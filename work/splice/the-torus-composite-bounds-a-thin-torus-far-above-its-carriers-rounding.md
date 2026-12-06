@@ -2,7 +2,9 @@
 id: the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding
 kind: issue
 title: The torus's canonical composite bounds a carrier on a thin torus (R/r 19 to 520) at 40 to 800 times the carrier's own rounding: a conditioning limit shared by spline carriers
-status: open
+status: closed
+closed: 2026-12-06
+pr: 8520
 opened: 2026-10-26
 priority: P0
 cost: M
@@ -77,3 +79,25 @@ The pose's `Lies`, the edge certificate's limbs 1 and 2 and the tangent witness 
 ## Re-banded P0 (2026-12-03, SPLICE orchestrator)
 
 SPLICE's P0 `lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus` parks on this row: lily wall 8 at ε 1e-12 spends the torus × spline march on the fitted carrier's limb 2, in band against the stem's thin torus (R 5, r 0.06; margin 1.61e-12 in (1e-12, 1e-11)). That row in turn holds `curved-demo-joins-build` (P0). A blocker inherits the band of what waits on it (`work/README.md`), so this row is P0. The within-band reader's kept closed forms (PR 7923) also name this row as the gate for retiring them.
+
+## Closed (SPLICE, PR 8520, 2026-12-06)
+
+The canonical torus form is posed per span, as the 2026-11-29 section worked by hand, by one function (`geom_core::spline::compose::TorusPose::of`, read from the span's own `f64` control data). Both homes read it: `compose`'s curve composite (`torus_by_span`, in certification arithmetic) and the generic piece rows (`CanonicalSurface::piece_rows`, the ring walk's, which take the pose as an argument). About a point `k` of the core in the span's meridian plane (the span's middle control ratio pushed to radius `R`, an exact `f64` point), `f = (C + 2k·p + |p|²)² + 4R²(p_z² − r²)`, `C = |k|² − R² − r²`. That is the same polynomial, so the `R⁴` constant never enters. On a span short against the tube no term exceeds `R²r²`; `C` carries the anchor's rounding, about `u·R²`, and the metred bound rounds at about `u·R`, the size of the net's own coordinate rounding, rather than at `u·r`. On a quarter-turn span (a circle's) the middle control ratio is a control point off the arc and `|p|` is about `0.4R` to `0.7R`, so the core pose buys less: a ring's equators bound at 1.2e-12 to 4.2e-11 alone at 1e-12 (`the-torus-composite-on-a-long-span-is-anchored-far-from-its-points`, P2, filed). Near the axis (a horn's or a spindle's apex, a fat ring's inner equator) `p` is of size `R` while `q` is small, and the form about the centre has the smaller terms; each span is posed whichever way its terms at its middle point are smaller, pinned by `geom_core` `canonical_rows::tests::each_torus_piece_is_posed_the_narrower_way`. Posing about the core everywhere red the horn and sheet rows of `closed_form_limb2` and a fat ring's meridian in `circle_torus::meridian_rows`. The patch's association (`A² + 4R²(z² − r²)`, `A = |q|² − R² − r²`) measured the same on every row but one, where it was 5 times wider (the 200 m by 1 m ring's meridian: 3.2e-13 against 6.8e-14); `pair_section::spline_implicit::curved` now takes that association.
+
+Limb 2's enclosure alone at ε 1e-12, bound (m), before → after:
+
+| row | f64 before | after | Interval before | after |
+|---|---|---|---|---|
+| ring (5, 0.06) coaxial | KernelLimit 3.9e-12 (w 3.1e-14) | 9.5e-17 | Stalled | Ok |
+| ring (5, 0.06) meridian | KernelLimit 3.2e-12 (w 2.6e-14) | 7.1e-13 | Stalled | Ok |
+| ring (5, 0.06) Villarceau | KernelLimit 4.5e-12 (w 3.7e-14) | Ok | Stalled | Ok |
+| ring (200, 60) coaxial | KernelLimit 6.5e-12 (w 1.1e-12) | 9.5e-14 | Stalled | Ok |
+| ring (200, 60) meridian | KernelLimit 8.6e-12 (w 1.6e-12) | 9.6e-13 | Stalled | Ok |
+| ring (90, 27) at (900, −900, 900) coaxial | KernelLimit 2.6e-12 | 4.4e-14 | Stalled | Ok |
+| same, meridian | KernelLimit 2.7e-12 | 5.4e-13 | Stalled | Ok |
+| ring (450, 135) at (3000, −3000, 3000) coaxial | KernelLimit 1.4e-11 | 2.5e-13 | Stalled | Ok |
+| same, meridian | KernelLimit 1.8e-11 (w 3.4e-12) | KernelLimit 2.2e-12 (under w) | Stalled | Stalled |
+| ring (200, 1) at (700, 700, −700) coaxial | KernelLimit 3.8e-10 | 1.3e-15 | Stalled | Ok |
+| same, meridian | KernelLimit 2.8e-10 | 6.8e-14 | Stalled | Ok |
+
+The spheres' and the plane's rows do not move. The within-band reader keeps its torus closed forms, the coaxial circle and the meridian. Its gate (`within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses`) is now a census, per placement and scalar, of the carriers only a closed form reads and those neither reads. It holds the equators of every ring it reads, the fat (90, 81) ring's top circle and meridian, and far placements at 5 and 28 km. Their retirement waits on the long-span row. Turned around: the thin ring's Villarceau circle (`a_thin_rings_villarceau_circle_lies_on_its_torus`) and `closed_form_limb2`'s R/r 50 Villarceau arc (`a_thin_torus_circle_certifies_through_its_composite`) now certify. Lily wall 8 at 1e-12 moved past its limb-2 stop. Its new stop is SECTARMS' `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`.

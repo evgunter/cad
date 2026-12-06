@@ -636,6 +636,7 @@ pub(crate) fn sources_of<T: topo::AtRestPolicy + Decide>(
             unreachable!("`one_body` answers every one-body value")
         }
         ValuePayload::Profile(_)
+        | ValuePayload::Path(_)
         | ValuePayload::Measure { .. }
         | ValuePayload::Assertion(_)
         | ValuePayload::Datum(_) => None,

@@ -72,14 +72,7 @@ fn cut(body: &Body<f64>, tilt: f64, below: bool) -> Body<f64> {
 fn op(o: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Result<BooleanResult<f64>, BooleanError> {
     let a = topo::test_support::finished("a", a.clone(), tol());
     let b = topo::test_support::finished("b", b.clone(), tol());
-    boolean_op_with(
-        o,
-        &a,
-        &b,
-        &topo::BooleanInputs::default(),
-        SweepStrategy::Realized,
-        tol(),
-    )
+    boolean_op_with(o, &a, &b, SweepStrategy::Realized, tol())
 }
 
 /// The inner rod below `z = y·tan(t_a)` and the outer above

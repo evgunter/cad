@@ -2406,13 +2406,15 @@ pub enum ValidationError {
         /// Where the touch was read, as coordinates.
         witness: String,
     },
-    /// Tier 3′ (D1 tier 3, C4): two faces of one solid that share no
-    /// edge, on carriers whose closed-form tangent line runs strictly
-    /// through both faces' interiors, with the solid's material in the
-    /// crescent between them (a bore tangent to a face from inside).
-    /// Such a line carries two coincident cusp edges, wedge 0, one per
-    /// cusp, and this body has none there: a defect of the body, which
-    /// no contact record answers for.
+    /// Tier 3′ (D1 tier 3, C4): two faces of one solid on carriers whose
+    /// closed-form tangent locus runs strictly through both faces'
+    /// interiors, with the solid's material in the crescent between them
+    /// (a bore tangent to a face from inside). Such a locus carries two
+    /// coincident cusp edges, wedge 0, one per cusp, and this body has
+    /// none there: a defect of the body, which no contact record answers
+    /// for. Found by the same-solid sweep for a pair that shares no edge
+    /// and no record, and read so by the confirm of a face–face record
+    /// naming the pair.
     CuspEdgesMissing {
         /// One face through the line.
         a: FaceKey,
@@ -2422,13 +2424,15 @@ pub enum ValidationError {
         /// read after "at" in the message.
         witness: String,
     },
-    /// Tier 3′ (D1 tier 3, C4): two faces of one solid that share no
-    /// edge and no record touch along the closed-form tangent line both
-    /// their carriers derive, with their outward normals agreeing there,
-    /// or agreeing at one sample and opposing at another
-    /// (`contact::TangentRuling`). The solid's material then lies on both
-    /// sides of a face along the line: a defect of the body, which no
-    /// contact record answers for. The sibling of
+    /// Tier 3′ (D1 tier 3, C4): two faces of one solid touch along the
+    /// closed-form tangent locus both their carriers derive, with their
+    /// outward normals agreeing there, or agreeing at one sample and
+    /// opposing at another (`contact::TangentRuling`). The solid's
+    /// material then lies on both sides of a face along the locus: a
+    /// defect of the body, which no contact record answers for. Found by
+    /// the same-solid sweep for a pair that shares no edge and no record,
+    /// and read so by the confirm of a face–face record naming the pair.
+    /// The sibling of
     /// [`Self::CuspEdgesMissing`], whose crescent both materials hold.
     MaterialOnBothSides {
         /// One face through the line.

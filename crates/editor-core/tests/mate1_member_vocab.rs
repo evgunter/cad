@@ -194,8 +194,14 @@ impl Cube {
             }
         };
         fixture::corner_frame(
-            name(EntityKind::Edge, RoleSeg::LateralEdge(self.corners[0])),
-            name(EntityKind::Vertex, RoleSeg::CapVertex(end, self.corners[1])),
+            name(
+                EntityKind::Edge,
+                RoleSeg::LateralEdge(self.corners[0].clone()),
+            ),
+            name(
+                EntityKind::Vertex,
+                RoleSeg::CapVertex(end, self.corners[1].clone()),
+            ),
         )
     }
 }

@@ -164,7 +164,11 @@ outside the face; the zero is cut only within `vc` or in the strip.
 
 Parked: the orchestrator's condition was a bridge with no concession.
 A sound form would have to bound the gap between the two readings by
-structure, not by `on_vertex`, and account for the curve in the band.
+structure, not by `on_vertex`, and account for the curve in the band. Its
+hull is formed from two readings' endpoints: a revival forms it through
+`hull` of readings `PastVertex::off_strip` or `places_line` asks, never
+by an `Interval::from_bounds` rebuild of `vc`'s and `O`'s ends, which
+hands the strip check a fresh certified enclosure (PR 8539).
 
 ## Closed (2026-12-06, PR 8450)
 

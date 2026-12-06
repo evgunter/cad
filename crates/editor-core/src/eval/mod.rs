@@ -1635,6 +1635,10 @@ pub enum ValuePayload<T: topo::AtRestPolicy + Decide> {
     /// its naming anchor, and the radius expression each
     /// of its edges is authored at ([`ProfileValue`]).
     Profile(Arc<ProfileValue<T>>),
+    /// A path (D10 `[variables.kinds]`, `Path`): the planar open chain
+    /// its program replays to (`profile::replay_open`), in its own
+    /// coordinates.
+    Path(Arc<profile::PlanarChain<T>>),
     /// A single body: every one-body op (extrude, revolve, the tubes,
     /// loft, sweep, blends, shell, union, assemble, instantiate) and a
     /// `Place` of one body (a placement over a family is evaluated once per
@@ -1689,6 +1693,9 @@ macro_rules! family_word {
     (profile) => {
         "profile"
     };
+    (path) => {
+        "path"
+    };
     (body) => {
         "body"
     };
@@ -1719,6 +1726,7 @@ macro_rules! family_word {
 pub(crate) mod family {
     pub(crate) const POSE: &str = family_word!(pose);
     pub(crate) const PROFILE: &str = family_word!(profile);
+    pub(crate) const PATH: &str = family_word!(path);
     pub(crate) const BODY: &str = family_word!(body);
     pub(crate) const BOOLEAN: &str = family_word!(boolean);
     pub(crate) const SPLIT: &str = family_word!(split);
@@ -1825,6 +1833,7 @@ impl<T: topo::AtRestPolicy + Decide> ValuePayload<T> {
     pub fn kind_name(&self) -> &'static str {
         match self {
             Self::Profile(_) => family::PROFILE,
+            Self::Path(_) => family::PATH,
             Self::Body(_) => family::BODY,
             Self::Boolean(_) => family::BOOLEAN,
             Self::Split { .. } => family::SPLIT,
@@ -2186,13 +2195,9 @@ pub enum NodeErrorKind {
     /// [`sweep::LoftError`] — geometry, section-profile validation,
     /// Euler assembly, pcurve mint, stacking orientation.
     Loft(sweep::LoftError),
-    /// A curved-solid NODE lane whose front door does not exist yet,
-    /// named precisely. Since M6-3 the LOFT body assembles and this
-    /// variant no longer fires for it; what remains is the SWEEP
-    /// node's joined-path composition lane (a recipe path operand is a
-    /// closed profile LOOP, and §10.4 needs ONE curve — banked past
-    /// M6), pinned in `sweep/tests/m5_pr10_frontier.rs`'s flipped
-    /// rows' successor and `editor-core`'s node suites.
+    /// A curved-solid NODE whose build is not wired yet, named
+    /// precisely: the path sweep's (`eval::wire::SWEEP_FRONTIER`),
+    /// whose operands and slots are read before it refuses.
     ///
     /// A named sub-frontier, never a laundered catch-all.
     CurvedSolidFrontier {
@@ -2844,9 +2849,10 @@ impl crate::spoken::Say for NodeErrorKind {
                     )
                 ),
             },
-            Self::ProfileReplay { loop_, error } => {
-                write!(f, "profile loop {loop_} refused at {error}")
-            }
+            Self::ProfileReplay { loop_, error } => match error.vocabulary() {
+                profile::Vocabulary::Path => write!(f, "the path refused at {error}"),
+                _ => write!(f, "profile loop {loop_} refused at {error}"),
+            },
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
             Self::Mate(fault) => say!(f, "the mate solve refused: ", Said(&**fault, by)),
             Self::SpaceMismatch { a, b } => say!(
@@ -4258,6 +4264,15 @@ pub trait ProfileLane: profile_lane::Sealed {
         None
     }
 
+    /// [`Self::pass_one`] for a path's chain.
+    fn path_pass_one<'p>(
+        _chain: &'p profile::PlanarChain<f64>,
+        _params: &crate::expr::VarEnv<Self>,
+        _nominal: &crate::expr::VarEnv<f64>,
+    ) -> Option<&'p profile::PlanarChain<Self>> {
+        None
+    }
+
     /// **This lane's results as the nominal document's**, where this
     /// lane is the first pass ([`Self::pass_one`]'s condition): what a
     /// profile reading a trace resolves its first pass off
@@ -4296,6 +4311,14 @@ impl ProfileLane for f64 {
         nominal: &crate::expr::VarEnv<f64>,
     ) -> Option<&'p profile::ValidatedProfile<f64>> {
         binds_nominal(params, nominal).then_some(validated)
+    }
+
+    fn path_pass_one<'p>(
+        chain: &'p profile::PlanarChain<f64>,
+        params: &crate::expr::VarEnv<f64>,
+        nominal: &crate::expr::VarEnv<f64>,
+    ) -> Option<&'p profile::PlanarChain<f64>> {
+        binds_nominal(params, nominal).then_some(chain)
     }
 
     #[allow(private_interfaces)] // the trait's own
@@ -6715,6 +6738,52 @@ where
                 frame: drawn.map(|d| d.on),
             }
         }
+        // A path's program resolves and replays as a profile's does
+        // (above), as one open chain and with no validation: at the
+        // nominal for its structure, then at the lane, guided by that
+        // record. It is drawn on no frame, so a step lowering against
+        // the pen reads no face.
+        crate::node::Node::Path(program) => {
+            let band = match wire::band(tol) {
+                Ok(band) => band,
+                Err(kind) => return fail(bracket, kind),
+            };
+            let nominal_traces = program.runs_from_the_pen().then_some(crate::trace::Traces {
+                faces: None,
+                records: None,
+                tol,
+                band,
+            });
+            let resolved = match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref())
+            {
+                Ok(r) => r,
+                Err(fault) => return fail(bracket, resolve_refusal(fault)),
+            };
+            let pre = match wire::prepare_path(&resolved, tol) {
+                Ok(pre) => pre,
+                Err(kind) => return fail(bracket, kind),
+            };
+            let form = match op_env.lane.path_pass_one(&pre) {
+                Some(first) => wire::PathForm::FirstPass(first.clone()),
+                None => {
+                    let lane_traces = program.runs_from_the_pen().then_some(crate::trace::Traces {
+                        faces: None,
+                        records: Some(core::slice::from_ref(&pre.structure)),
+                        tol,
+                        band,
+                    });
+                    match program.resolve_with(env, lane_traces.as_ref()) {
+                        Ok(r) => wire::PathForm::Lane(r.loops),
+                        Err(fault) => return fail(bracket, resolve_refusal(fault)),
+                    }
+                }
+            };
+            wire::OpInput::Path {
+                resolved: resolved.loops,
+                pre: Box::new(pre),
+                form,
+            }
+        }
         // AN ASSERTION'S EXPRESSIONS (E10): a value claim's value and
         // bound, which are payload, and a clearance's bound slots, which
         // `slots::eval_slots` leaves to this arm. They are evaluated exactly once here, under the
@@ -7545,7 +7614,12 @@ where
         // must never be reused for a new meaning.
         // 15 is retired (`RETIRED_NODE_KIND_TAGS`).
         Node::Loft { .. } => 41,
-        Node::Sweep { .. } => 16,
+        // 16 is retired (`RETIRED_NODE_KIND_TAGS`) with the stationed
+        // sweep it tagged.
+        Node::Sweep { .. } => 46,
+        // A fresh word: a path and a profile of one program are
+        // different values.
+        Node::Path(_) => 47,
         // The number is not written here: a migrated verb's tag is a
         // function of the KERNEL's name for it, so it comes out of
         // `verb_content_tag`.
@@ -7620,7 +7694,9 @@ where
     // The tag match above is exhaustive for the same reason; the two
     // halves of one key had different answers to that until now.
     match node {
-        Node::Profile(program) => {
+        // A path's program feeds as a profile's: it is the same payload,
+        // resolved and replayed the same way.
+        Node::Profile(program) | Node::Path(program) => {
             // LIB-SWITCH §4e: the program's structural payload feeds
             // as (tag, payload) tokens — per loop a LoopStart tag and
             // per RESOLVED step the verb
@@ -8028,8 +8104,7 @@ where
         | Node::Sweep {
             profile: _,
             path: _,
-            stations: _,
-            v_degree: _,
+            heading: _,
         }
         | Node::Split { target: _, tool: _ }
         | Node::Mirror { body: _, plane: _ } => {}
@@ -8276,6 +8351,7 @@ const RETIRED_NODE_KIND_TAGS: &[(u8, &str)] = &[
     (13, "Circular pattern"),
     (14, "Declare"),
     (15, "Loft over sections on datum frames"),
+    (16, "Sweep over stations"),
     (19, "Explicit pattern"),
     (20, "Linear placed union"),
     (21, "Circular placed union"),
@@ -8786,6 +8862,17 @@ impl<'a> SegFeed<'a> {
     }
 }
 
+/// **Where a member stands in its family**, as a name's key feeds it
+/// wherever a name holds one (a [`crate::names::RoleSeg::Member`], a piece's
+/// member): the count, then each index's id and its value.
+fn feed_member_at(h: &mut SegFeed<'_>, at: &crate::names::MemberAt) {
+    h.write_u64(at.len() as u64);
+    for &(index, value) in at {
+        h.write_id(index.0);
+        h.write_u64(u64::from(value));
+    }
+}
+
 /// A crossing sense's key: its tag, and a `Through`'s things after it.
 fn feed_sense<'a>(h: &mut SegFeed<'a>, sense: &'a crate::names::Sense) {
     use crate::names::Sense;
@@ -8907,41 +8994,60 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         crate::names::SectionCircle::Outer => 1u8,
         crate::names::SectionCircle::Bore => 2,
     };
-    let pe = |h: &mut SegFeed<'a>, e: crate::names::ProfileEdgeRef| match e {
-        crate::names::ProfileEdgeRef::Piece { step, role: r } => {
+    // A piece's member, where it has one: under a word no locator
+    // starts with, so a piece outside any block digests as it did
+    // before members existed.
+    let member = |h: &mut SegFeed<'a>, at: &crate::names::MemberAt| {
+        if !at.is_empty() {
+            h.write_tag(4);
+            feed_member_at(h, at);
+        }
+    };
+    let pe = |h: &mut SegFeed<'a>, e: &crate::names::ProfileEdgeRef| match e {
+        crate::names::ProfileEdgeRef::Piece {
+            step,
+            role: r,
+            member: at,
+        } => {
+            member(h, at);
             h.write_tag(1);
             h.write_id(step.0);
-            role(h, r);
+            role(h, *r);
         }
         crate::names::ProfileEdgeRef::Section { circle: c, role: r } => {
             h.write_tag(2);
-            h.write_tag(circle(c));
-            role(h, r);
+            h.write_tag(circle(*c));
+            role(h, *r);
         }
     };
     // A run of pieces: one piece feeds as that piece, so a one-piece
     // run digests as the bare locator did; several feed under a tag no
     // locator starts with, then the count and the pieces.
-    let run = |h: &mut SegFeed<'a>, r: &crate::names::PieceRun| match r.single() {
-        Some(e) => pe(h, e),
-        None => {
+    let run = |h: &mut SegFeed<'a>, r: &crate::names::PieceRun| match r.pieces() {
+        [e] => pe(h, e),
+        pieces => {
             h.write_tag(3);
-            h.write_u64(r.pieces().len() as u64);
-            for e in r.pieces() {
-                pe(h, *e);
+            h.write_u64(pieces.len() as u64);
+            for e in pieces {
+                pe(h, e);
             }
         }
     };
-    let pv = |h: &mut SegFeed<'a>, v: crate::names::ProfileVertexRef| match v {
-        crate::names::ProfileVertexRef::Piece { step, role: r } => {
+    let pv = |h: &mut SegFeed<'a>, v: &crate::names::ProfileVertexRef| match v {
+        crate::names::ProfileVertexRef::Piece {
+            step,
+            role: r,
+            member: at,
+        } => {
+            member(h, at);
             h.write_tag(1);
             h.write_id(step.0);
-            role(h, r);
+            role(h, *r);
         }
         crate::names::ProfileVertexRef::Section { circle: c, role: r } => {
             h.write_tag(2);
-            h.write_tag(circle(c));
-            role(h, r);
+            h.write_tag(circle(*c));
+            role(h, *r);
         }
     };
     let qual = |h: &mut SegFeed<'a>, q: &'a Qualifier| {
@@ -8977,33 +9083,33 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             run(h, r);
         }
         RoleSeg::LateralEdge(v) => {
-            pv(h, *v);
+            pv(h, v);
         }
         RoleSeg::CapVertex(c, v) => {
             h.write_tag(cap(*c));
-            pv(h, *v);
+            pv(h, v);
         }
         RoleSeg::LoftWall(es) => {
             h.write_u64(es.len() as u64);
             for (s, e) in es {
                 h.write_id(s.0);
-                pe(h, *e);
+                pe(h, e);
             }
         }
         RoleSeg::LoftSeam(vs) => {
             h.write_u64(vs.len() as u64);
             for (s, v) in vs {
                 h.write_id(s.0);
-                pv(h, *v);
+                pv(h, v);
             }
         }
         RoleSeg::LoftSectionEdge(s, e) => {
             h.write_id(s.0);
-            pe(h, *e);
+            pe(h, e);
         }
         RoleSeg::LoftSectionVertex(s, v) => {
             h.write_id(s.0);
-            pv(h, *v);
+            pv(h, v);
         }
         RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) => {
             h.write_u64(u64::from(*q));
@@ -9012,7 +9118,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             run(h, r);
         }
         RoleSeg::BandRim(v) => {
-            pv(h, *v);
+            pv(h, v);
         }
         RoleSeg::Meridian(m, r) => {
             h.write_tag(mer(*m));
@@ -9020,13 +9126,13 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
         RoleSeg::MeridianVertex(m, v) => {
             h.write_tag(mer(*m));
-            pv(h, *v);
+            pv(h, v);
         }
         RoleSeg::RevolveCap(m) => {
             h.write_tag(mer(*m));
         }
         RoleSeg::Pole(v) => {
-            pv(h, *v);
+            pv(h, v);
         }
         RoleSeg::AxisEdge(r) => {
             run(h, r);
@@ -9081,12 +9187,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.name(of);
         }
         RoleSeg::Member { at, of } => {
-            h.write_u64(at.len() as u64);
-            for &(index, value) in at {
-                h.write_u64(u64::from(index.0.ordinal()));
-                h.write_u64(index.0.digest());
-                h.write_u64(u64::from(value));
-            }
+            feed_member_at(h, at);
             h.name(of);
         }
         RoleSeg::BlendFace(n) => {
@@ -9789,6 +9890,45 @@ mod name_feed_tests {
             node: RecipeNodeId::new(0, level as u64 + 10),
             path: vec![seg, RoleSeg::Fragment(Qualifier::Borders(Vec::new()))],
         }
+    }
+
+    /// **A piece outside any block keys as its bare locator did**; a
+    /// member's piece keys apart from it and from every other member's.
+    #[test]
+    fn a_pieces_member_keys_only_where_it_has_one() {
+        use crate::names::{PieceRole, ProfileEdgeRef};
+        use crate::node::StepId;
+        let step = StepId::new(0, 4);
+        let wall = |member| StableName {
+            kind: EntityKind::Face,
+            node: RecipeNodeId::new(0, 1),
+            path: vec![RoleSeg::Lateral(
+                ProfileEdgeRef::Piece {
+                    step,
+                    role: PieceRole::Leg,
+                    member,
+                }
+                .into(),
+            )],
+        };
+        let bare = wall(Vec::new());
+        let mut h = KeyHasher::new();
+        h.write_tag(2);
+        h.write_id(bare.node.0);
+        h.write_u64(1);
+        h.write_tag(super::seg_content_tag(super::SegTag::of(&bare.path[0])));
+        h.write_tag(1);
+        h.write_id(step.0);
+        h.write_tag(1);
+        assert_eq!(
+            key(&bare),
+            h.finish(),
+            "no member, the bare locator's stream"
+        );
+        let index = crate::VarId::new(1, 9);
+        let (zero, one) = (wall(vec![(index, 0)]), wall(vec![(index, 1)]));
+        assert_ne!(key(&bare), key(&zero), "a member moves the key");
+        assert_ne!(key(&zero), key(&one), "each member keys apart");
     }
 
     #[test]

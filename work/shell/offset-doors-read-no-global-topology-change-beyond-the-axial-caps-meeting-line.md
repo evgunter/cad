@@ -57,3 +57,5 @@ slot's half-width, or a polyhedron with an edge shrunk past zero.
 Measure the two doors on such fixtures. Then, for each case listed
 above, decide whether it can be reached and whether to widen the axial
 read.
+
+- 2026-12-06 — (SHELL orchestrator, from PR 8525's re-review) A fixture to try: the cut-away skip treats an operand-supporting plane, in its MOVED pose, as bounding the extend-and-trim offset. That holds where the plane is a face of the support set. It has not been tried on a body whose extreme along the plane's normal is reached only at a vertex of two other faces.
