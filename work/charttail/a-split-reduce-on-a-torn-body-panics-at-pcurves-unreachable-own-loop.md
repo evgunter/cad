@@ -94,3 +94,5 @@ And `CAD_FUZZ_SEED=0xac749c42205debe5` on the next run of that gate: the same pa
 Another seed (EMBEDCHART lane `embedchart/clip-end-k`, PR 8328's `corrupt input (release profile)` gate, 2026-12-05): `CAD_FUZZ_SEED=0x9899ad11a27d17a7`, the same panic at `HalfEdgeKey(3v1)` (`crates/topo/src/pcurves/site.rs:407`). Replayed locally with that seed, it fails identically on main `ba98c9e1d` and on the branch.
 
 - 2026-12-05 — **another seed, from EMBEDCHART's PR 8336** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0x94954e9d760824d8` (run 47567650694) and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:407`. It reproduces on main (`1d79044ae3`) with the command above and that seed.
+
+- 2026-12-06 — **another seed, from EMBEDCORNER's PR 8191** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0x2d05bfe7eae550c3` on head `fe1584b839` (run 47648001542) and panicked on `HalfEdgeKey(3v1)` at `crates/topo/src/pcurves/site.rs:407`. It reproduces on the PR's base (`f597ffeaee`, which carries main) and on the head alike, with the command above and that seed.

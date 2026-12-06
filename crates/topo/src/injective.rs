@@ -179,10 +179,11 @@
 //! separator, or the two tied curves meet, only to the band, and the two
 //! leave it, or each other, at a sine zero only to the band. On one side
 //! of the tie's plane ([`tied_parted`]'s crease), which reads no
-//! separator, it concedes the same terms in each slice square to the
-//! ray: the two tied sides' places there are ordered only to the band,
-//! and only for faces whose lines run along the ray by no more than the
-//! band over their reach.
+//! separator, it concedes the same terms where it bridges the two faces:
+//! the two tied sides' places at the bridge's slice `s*` are ordered only
+//! to the band (steps 3 and 4). The bridge holds for any run of the faces'
+//! lines along the ray. The case is narrowed, not premised, to faces whose
+//! lines run along the ray by no more than the band over their reach.
 //!
 //! - **At a vertex** the arm decides both terms itself, at the tie's arm:
 //!   the slopes are decided `Zero` (at a lens's end, not off the face),
@@ -1748,9 +1749,10 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 ///   Every such line's velocity lies in `f`, the chart's derivative
 ///   across the side enclosed over the whole rectangle
 ///   ([`Presented::leaving`]).
-/// - **Along a line, place and depth move in a fixed ratio.** A line
-///   moves along the parting by `f·â` and off `ψ` by `f·n̂` per unit
-///   parameter. Their ratio is the cotangent of `h`'s angle off the
+/// - **Along a line, place over depth stays within the cotangents'
+///   enclosure.** A line moves along the parting by `f·â` and off `ψ` by
+///   `f·n̂` per unit parameter. Their ratio, which may vary along the line
+///   within `[cot_min, cot_max]`, is the cotangent of `h`'s angle off the
 ///   parting, `h` being `f` made square to the ray, whatever `f·r̂` is,
 ///   because `â` and `n̂` are square to the ray. On one side of `ψ` that
 ///   cotangent rises with the lean `(h·â)/|h|` at a rate of at least 1. So
@@ -1779,9 +1781,11 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 ///   second stands past every point of the first, in its slice at its
 ///   depth, by a positive multiple of `|z|`. A common point would need it
 ///   zero, so there is none, but within the conceded first-order terms.
-///   Step 2 decides that excess. An unbounded `steep`, a side whose run
-///   along the ray reaches zero over an arm, makes the excess unbounded
-///   below, and the case refuses.
+///   Step 2 decides that excess. Where a side's run along the ray reaches
+///   zero over an arm, `steep` is unbounded. The fold does not refuse
+///   that by itself: an exact zero `off` gives a zero fold. Step 4 refuses
+///   it, since the bend divides by the same run. So no row can pin the
+///   fold's behaviour there.
 ///
 /// **A narrowing, not a premise.** The case also reads only where each
 /// face's lines run along the ray by no more than the band over the
@@ -2087,18 +2091,20 @@ fn tied_read(
 /// made unit — the cosine of the angle between them in that plane
 /// ([`TiedSide::lean`]).
 ///
-/// **The projection is what the argument reads.** Along a line of the
-/// face, place over depth is `(f·â)/(f·n̂)`, `h`'s cotangent, and the lean
-/// orders it ([`tied_parted`]). The raw cosine `(f·â)/|f|` is `h`'s lean
-/// times `|h|/|f| = √(1 − η²)`, less by at most `η²/2`, with `η` the
-/// face's `|f·r̂|/|f|`. Read raw, a crossing would certify only where that
-/// gap carries a projected excess of at most the fold past the band's
-/// threshold at the arm, `K·zero/arm`. Under the guard `η ≤ zero/reach`,
-/// so that needs `zero·arm ≥ 2K·reach²`: a cell shorter than
-/// `√(zero·arm/2K)`, a few micrometres at a metre's arm. Elsewhere the raw
-/// cosine moves only band-edge reads
-/// (`a_lean_at_the_bands_threshold_is_read_square_to_the_ray`,
-/// `a_skewed_faces_lean_at_the_threshold_is_read_square_to_the_ray`).
+/// **The projection is what the argument reads, and it is load-bearing.**
+/// Along a line of the face, place over depth is `(f·â)/(f·n̂)`, `h`'s
+/// cotangent, which the lean `λ = (h·â)/|h|` orders ([`tied_parted`]).
+/// The raw cosine `(f·â)/|f|` is `λ·|h|/|f| = λ·√(1 − η²)`, with `η` the
+/// face's `|f·r̂|/|f|`. So it falls short of the lean by
+/// `|λ|·(1 − √(1 − η²)) = |λ|·η²/(1 + √(1 − η²))`. Since `|λ| ≤ 1`, that is
+/// at most `η²/(1 + √(1 − η²)) ≤ η²`, and `η²/2` to leading order. With
+/// both faces skewed the two gaps add. Read raw, a refused pair could
+/// therefore read only where the gaps reach the band's threshold at the
+/// arm, `K·zero/arm`. Under the guard `η ≤ zero/reach`, so that takes a
+/// cell shorter than `√(zero·arm/K)` to leading order. In cells that small
+/// the projection keeps a crossing refused
+/// (`a_micrometre_cell_whose_raw_lean_would_cross_is_not_read_apart`), and
+/// so it does at any size wherever the guard is dropped.
 fn lean(f: Vec3<Interval>, tie: &Tie) -> Interval {
     let h = square_to(tie.ray, f);
     h.dot(tie.parting_dir) / (h.norm() * tie.parting_dir.norm())
@@ -46239,12 +46245,13 @@ mod crease_rows {
     /// (review B's probe): the first face leans `0.5` along the parting,
     /// the second `0.2`, the second standing past along `+y`, so in the
     /// slice the first's lines run into the second's. Refused on the
-    /// square chart by the lean order, and on the chart skewed `10` along
-    /// the ray by the square case's guard. The leans the other way round
-    /// read on the square chart and refuse on the skewed one, which leaves
-    /// its tied side off square to the ray. Red if the same-side case reads
-    /// a face off square to the ray and its lean is the raw cosine (`mfr`
-    /// with `mraw`).
+    /// square chart by the lean order. On the chart skewed `10` along the
+    /// ray it is refused by the guard, and, with the guard dropped, by the
+    /// projected lean order still: only the raw cosine reads it (`mnoguard`
+    /// with `mraw`). The leans the other way round read on the square
+    /// chart. On the skewed one that pair is sound to read (its bridge
+    /// fold is about `0.1` against an excess of `0.3`) and the guard
+    /// refuses it, as a narrowing: red under `mnoguard`, and under `mside`.
     #[test]
     fn a_crossing_on_a_chart_skewed_along_the_ray_is_not_read_apart() {
         let parted = |lx: f64, ly: f64, k: f64| {
@@ -46278,7 +46285,8 @@ mod crease_rows {
     /// first face, a corner whose side is the ray itself, folds nothing,
     /// and leans two thresholds less than the second: an excess past the
     /// band at the arm but inside the fold. Unskewed the pair reads. Red
-    /// if the excess is not decided less the fold.
+    /// if the excess is not decided less the fold. The fold's size here is
+    /// a copy of [`opening`]'s formula at the fixture's nominal values.
     #[test]
     fn a_same_side_excess_within_the_fold_is_not_read_apart() {
         let (zero, k_band) = (band().zero(), band().k());
@@ -46313,7 +46321,8 @@ mod crease_rows {
     /// thresholds, with the first face's lean set `d` thresholds past the
     /// fold. Half a threshold either side of it refuses (the band), `0.95`
     /// past refuses, `1.05` past reads. Red if the fold or the band is
-    /// misplaced.
+    /// misplaced. The fold here is a copy of [`opening`]'s formula at the
+    /// fixture's nominal values, `tan 1.2` the second face's slope.
     #[test]
     fn the_fold_reads_an_excess_by_its_side_of_the_fold() {
         let (zero, k_band, esc) = (band().zero(), band().k(), band().escalate());
@@ -46439,7 +46448,7 @@ mod crease_rows {
     /// about `1e-9`). Red if both are dropped.
     #[test]
     fn a_crease_whose_lines_run_past_its_arms_end_is_not_read_apart() {
-        if band().escalate() < 0.006 * 1e-6 {
+        if band().escalate() < 0.012 * 1e-6 {
             assert!(arm_end(0.0), "square to the ray: reads");
         }
         assert!(!arm_end(0.9e-3), "the crossing past the arm's end");
@@ -46453,7 +46462,8 @@ mod crease_rows {
     /// face's lines leave their slices, and the second side bridges them,
     /// so the fold is `tan 1.2 · |off|/σ`. Folded by each face's own slope
     /// it would be zero. The excess lies past the band at the arm by half
-    /// that fold. Red if the fold reads each face's own slope.
+    /// that fold. Red if the fold reads each face's own slope. The fold here
+    /// is a copy of [`opening`]'s formula at the fixture's nominal values.
     #[test]
     fn an_excess_inside_the_bridge_by_the_steeper_side_is_not_read_apart() {
         let (zero, esc) = (band().zero(), band().escalate());
@@ -46576,12 +46586,13 @@ mod crease_rows {
     /// circle over `±0.01`, leaning `0.5`, on a chart skewed `1e-6` along
     /// the ray, whose lines run over a reach half the band's zero over
     /// that, so the guard reads half the band's zero. The first face leans
-    /// past the read threshold (the band at the arm `5e-4`, plus the
-    /// fold read off both faces' enclosures) by `d_over`.
+    /// past the read threshold (the band at the unit arm, plus the fold
+    /// read off both faces' enclosures, its formula a copy of
+    /// [`opening`]'s) by `d_over`.
     fn raw_pair(d_over: f64) -> bool {
         let k = 1e-6;
         let off = k / (1.0 + k * k).sqrt();
-        let arm = 5e-4;
+        let arm = 1.0;
         let t = tie(arm, 1.0);
         let ly = 0.5f64;
         let sy = plane(dir(ly, -(1.0 - ly * ly).sqrt()));
@@ -46627,13 +46638,116 @@ mod crease_rows {
     /// leaving direction. A band-edge row, not a crossing ([`lean`]).
     #[test]
     fn a_skewed_faces_lean_at_the_threshold_is_read_square_to_the_ray() {
-        if band().zero() > 1e-8 {
-            return;
-        }
         assert!(raw_pair(1.25e-13), "1.25e-13 past: reads");
         assert!(!raw_pair(-1.25e-13), "1.25e-13 under: refused");
         assert!(raw_pair(1e-9), "well past: reads");
         assert!(!raw_pair(-1e-9), "well under: refused");
+    }
+
+    /// **A micrometre cell whose raw lean would cross is not read apart**
+    /// (review A's third round). The first face is the fixtures' corner on
+    /// the ray, leaning `0.5`, its chart skewed `1e-3` along the ray, its
+    /// lines `5e-7` long, inside the guard at `ε = 1e-9`. The second is a
+    /// circle of radius `1e4` over `±1e-8` rad, bending toward `+y`, its
+    /// face ruled square to the ray, leaning `0.5 − d`.
+    /// - For `d` = `5e-8`, `1e-7` and `2e-7`, the first leans past the
+    ///   second, and its lines pass the second's circle by up to `1.3e-13`,
+    ///   `5e-7` from the vertex: a crossing. The projected lean order
+    ///   refuses it.
+    /// - Read raw, the first face's lean falls by `0.5·k²/2 ≈ 2.5e-7`, past
+    ///   `d`, and the pair would read: the projection is load-bearing for
+    ///   soundness in a cell this small ([`lean`]).
+    /// - At `d = −1e-7` the pair is apart, and reads wherever the guard
+    ///   admits the first face's lines and the band passes the excess at the
+    ///   unit arm.
+    ///
+    /// Red if the lean is read off the raw leaving direction.
+    #[test]
+    fn a_micrometre_cell_whose_raw_lean_would_cross_is_not_read_apart() {
+        let parted = |d: f64| {
+            let sx = plane(dir(0.5, -(0.75f64).sqrt()));
+            let mut x = skew(corner(&sx), 1e-3);
+            x.y = (0.0, 5e-7);
+            let ly = 0.5 - d;
+            let sy = plane(dir(ly, -(1.0 - ly * ly).sqrt()));
+            let rho = 1e4;
+            let mut y = conic_on(
+                &sy,
+                [0.0, rho, 0.0],
+                [0.0, -rho, 0.0],
+                [rho, 0.0, 0.0],
+                (-1e-8, 1e-8),
+                2,
+            );
+            y.y = (0.0, 0.01);
+            tied_parted(
+                &x,
+                &y,
+                key(1),
+                origin(),
+                &tie(1.0, 1.0),
+                Sign::Positive,
+                band(),
+            )
+        };
+        for d in [5e-8, 1e-7, 2e-7] {
+            assert!(!parted(d), "the crossing at d = {d:e}");
+        }
+        if band().zero() >= 5e-10 && band().escalate() < 1e-7 {
+            assert!(parted(-1e-7), "apart: reads");
+        }
+    }
+
+    /// **A crossing the bridge refuses where each face's own slope would
+    /// read it** (review B's third round; a draw of its random search). X
+    /// is a `±` few-`1e-4` rad arc of radius `1.8e-4`, ruled along
+    /// `(−0.742, −0.547, −0.837)`: its lines run along the ray steeply,
+    /// far outside the guard. Y is an ellipse of semi-axes `3.2e-3` along
+    /// `x` and `0.043` along `y`, ruled square to the ray. The tie's arm is
+    /// `0.6`. B's Newton oracle finds a common point of the two true
+    /// faces off the vertex. The head refuses it twice over: by the guard,
+    /// and, with the guard dropped, by the bridge, since Y's slope over its
+    /// span bridges X's run along the ray. Folded by each face's own slope
+    /// with the guard dropped, the pair reads. It is the bridge's witness
+    /// past the guard. Red under `mnoguard` with `mS`.
+    #[test]
+    fn a_crossing_bridged_by_the_steeper_side_is_not_read_apart() {
+        // X's tied conic `c + a·cos t + b·sin t` over `tx`, its ruling `dx`,
+        // its lines `lx` of its chart; Y's likewise. B's draw, to its digits.
+        let (cx, ax, bx) = (
+            [0.0, -1.801004979602014e-4, 0.0],
+            [0.0, 1.801004979602014e-4, 0.0],
+            [3.2803650028966e-5, 0.0, 0.0],
+        );
+        let tx = (-7.988780415524051e-5, 4.734486896052464e-4);
+        let dx = [
+            -0.7424893148901085,
+            -0.5469296024448813,
+            -0.8371786009983079,
+        ];
+        let lx = 0.0027514967458349125;
+        let (cy, ay, by) = (
+            [0.0, -0.04299481925052856, 0.0],
+            [0.0, 0.04299481925052856, 0.0],
+            [0.003178122526519141, 0.0, 0.0],
+        );
+        let ty = (-0.27831697921495957, 0.0018577945545220614);
+        let dy = [0.0, 0.1002718010669611, -0.9949600825715511];
+        let ly = 0.07887468421978469;
+        let (sx, sy) = (plane(v3(0.0, dx[1], dx[2])), plane(v3(0.0, dy[1], dy[2])));
+        let mut x = skew(conic_on(&sx, cx, ax, bx, tx, 1), dx[0]);
+        x.y = (0.0, lx);
+        let mut y = conic_on(&sy, cy, ay, by, ty, 2);
+        y.y = (0.0, ly);
+        assert!(!tied_parted(
+            &x,
+            &y,
+            key(1),
+            origin(),
+            &tie(0.599843892637802, 1.0),
+            Sign::Positive,
+            band(),
+        ));
     }
 
     /// **Opposite sides still read**, the curve side's control: the wall

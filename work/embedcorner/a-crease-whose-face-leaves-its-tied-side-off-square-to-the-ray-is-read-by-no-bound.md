@@ -43,3 +43,23 @@ Drop the narrowing once the bridge has witnesses past it: cone
 generators, oblique cylinders and skewed charts that a body presents at a
 tied vertex, read apart by the fold alone, with no crossing the fold
 admits. Then the guard goes, and its row's control reads.
+
+Dropping it carries three things a cold lane must take with it:
+
+- **The projection becomes load-bearing at every cell size.** Without the
+  guard, reading the lean off the raw leaving direction (`mraw`) is a
+  crossing mutant, not a band-edge one: under `mnoguard` with `mraw`,
+  `crease_rows::a_crossing_on_a_chart_skewed_along_the_ray_is_not_read_apart`'s
+  skew-10 crossing reads (PR 8191's round-3 review A). `lean`'s doc
+  (`crates/topo/src/injective.rs`) bounds the gap; the guard is what
+  keeps it to cells shorter than `√(zero·arm/K)`.
+- **The bridge's own witness past the guard.**
+  `crease_rows::a_crossing_bridged_by_the_steeper_side_is_not_read_apart`
+  (round-3 review B's random-search draw) crosses, is refused by the
+  bridge with the guard dropped, and reads under `mnoguard` with `mS`
+  (each face's own slope). It is the row that shows the bridge, not the
+  guard, carries the case.
+- **The module concession** (`injective.rs`'s module doc) says the case
+  "is narrowed, not premised, to faces whose lines run along the ray by
+  no more than the band over their reach". That sentence goes with the
+  guard.
