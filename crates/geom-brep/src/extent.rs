@@ -2176,6 +2176,8 @@ enum Locus<T: Real> {
     /// a station's distance is the greater of the two readings, each a
     /// distance from below.
     Pieces {
+        // Read only by `run_from_edge_by_covers`, a test-support reference.
+        #[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
         over: (T, T),
         pieces: Pieced<T>,
         gauge: Option<Gauge<T>>,
