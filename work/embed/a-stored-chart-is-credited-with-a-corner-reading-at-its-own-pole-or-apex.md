@@ -49,6 +49,19 @@ apex.
 corner from `Stuck` where `reading_in` gives it `Reading::Conic`, from
 the kinds alone.
 
+**A third, an edge rather than a corner** (the delta review of PR 8404):
+`beside_curve`'s last arm types a curved shared edge `Structural(Edge)`
+only where `reads_curve` finds no `Form` and there is no wall image, so
+it answers `Local` wherever `reads_curve` finds a `Form`. A curved shared
+edge through a cone's apex, or one that only a rectangle `chart_regular`
+refuses could present, would then be `Local` where `Structural(Edge)` is
+true. By inspection; no fixture built.
+
+`corner_read`'s other two arms are not of this class: `vertex_corner_in`
+and `curves_corner_in` are gated by `alone_pair`, which asks
+`quadrant_chart` (a plane or a cylinder, and not the whole face), and
+those charts are regular everywhere.
+
 **Why P2 and not P0**: a credited reading only declines to type a
 corner stuck, which sends the cell to `Local` and the walk to a split; a
 certificate is read only from a presentation of a cell, which carries

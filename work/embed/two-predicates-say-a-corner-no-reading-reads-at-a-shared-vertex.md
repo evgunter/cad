@@ -110,7 +110,7 @@ cell: the "pie" (a cap `x ≥ 0.6` between two great circles through the
 `x` axis, the apex `(1, 0, 0)` the cap circle's pose's pole). Asking
 every pose of the face had spread main's flaw (main `Local` where the
 cell reached the cap circle, `Structural` below) to every cell holding
-the apex. A pose now reads nothing at its own pole (`places`), and the
+the apex. A pose now reads nothing at its own pole, and the
 apex is stuck at every width of the ladder, the cells reaching the cap
 circle included: main's older flaw is fixed with it. Rows:
 `posed_rows::a_pies_apex_at_a_poses_pole_is_stuck_in_every_cell_holding_it`,
@@ -121,3 +121,17 @@ and asking the poses in reach differ on no cell, nor does asking the
 poses without the stored chart. The same class in the stored chart, at
 its own pole or a cone's apex, is filed:
 `a-stored-chart-is-credited-with-a-corner-reading-at-its-own-pole-or-apex`.
+
+**The delta review (2026-12-06).** The first pole rule read the vertex's
+own point (`frame.azimuth(p)`), a second spelling beside `posed_cell`'s
+box test: with the pie's walls turned 1e-15 to 1e-9 off the cap's axis
+(a computed apex), the point was decided off the axis and the pose
+credited again, `Local` at every width, where main is `Structural`. The
+rule is now read off the walls (`at_its_pole`): two walls at the vertex
+that the pose holds as meridians of two great circles meet at its pole
+alone, by the same decision its lines carry, and the vertex's point is
+not read. Row:
+`posed_rows::a_pies_apex_a_rounding_off_a_poses_pole_is_stuck_in_every_cell`
+(turns 0, 1e-15, 1e-13, 1e-11, 1e-9, 1e-6, stuck at every width). After
+it, every pose and the poses in reach differ on 0 of the review's 100
+ladder asks on ten pies, and on 0 of 38,424 fixture cells.
