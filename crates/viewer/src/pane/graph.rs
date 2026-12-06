@@ -1125,15 +1125,15 @@ mod tests {
 
     /// **The plate with a second branch and a diamond**: the profile,
     /// the plate's extrude and its placement, a second extrude of the
-    /// profile whose depth reads a variable, placed in turn, and the
-    /// union of the plate's extrude and its placement, whose read of
-    /// the extrude skips the placement. The graph, the document, the
-    /// variable and the six boxes in that order.
+    /// profile whose depth reads a variable, placed in turn, a copy of
+    /// the plate's placement, and the union of that placement and its
+    /// copy, whose read of the placement skips the copy. The graph, the
+    /// document, the variable and the seven boxes in that order.
     fn branched() -> (
         RecipeGraph,
         pncad::document::Doc<pncad::document::ProfileProgram>,
         VarId,
-        [RecipeNodeId; 6],
+        [RecipeNodeId; 7],
     ) {
         let tol = pncad::tolerance::witness();
         let (doc, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
@@ -1173,10 +1173,19 @@ mod tests {
             tol,
         );
         let read = |node| BodyRead::plain(Operand::from(node));
+        let (doc, again) = crate::test_support::inserted(
+            &doc,
+            Node::place(
+                read(placed),
+                Operand::Var(VarId::WORLD),
+                editor_core::stand().bundle(),
+            ),
+            tol,
+        );
         let (doc, joined) = crate::test_support::inserted(
             &doc,
             Node::Union {
-                members: Bodies::spelled(vec![read(extrude), read(placed)]),
+                members: Bodies::spelled(vec![read(placed), read(again)]),
             },
             tol,
         );
@@ -1185,7 +1194,7 @@ mod tests {
             graph,
             doc,
             depth,
-            [profile, extrude, placed, tip, tip_placed, joined],
+            [profile, extrude, placed, tip, tip_placed, again, joined],
         )
     }
 
@@ -1339,14 +1348,15 @@ mod tests {
     /// cone is drawn as within it.
     #[test]
     fn the_cones_painted_are_the_graphs_cones() {
-        let (graph, doc, depth, [profile, extrude, placed, tip, tip_placed, joined]) = branched();
+        let (graph, doc, depth, [profile, extrude, placed, tip, tip_placed, again, joined]) =
+            branched();
         let readers = doc.var_readers(depth);
         assert_eq!(
             readers,
             vec![tip],
             "the premise: only the second extrude reads it"
         );
-        let mut selections: Vec<_> = [profile, extrude, placed, tip, tip_placed, joined]
+        let mut selections: Vec<_> = [profile, extrude, placed, tip, tip_placed, again, joined]
             .into_iter()
             .map(|id| {
                 (
@@ -1484,7 +1494,7 @@ mod tests {
     /// anchors it.
     #[test]
     fn around_the_selection_hides_exactly_the_rest() {
-        let (graph, doc, depth, [_, extrude, placed, tip, _, joined]) = branched();
+        let (graph, doc, depth, [_, _, placed, tip, _, again, joined]) = branched();
         let readers = doc.var_readers(depth);
         let all: BTreeSet<RecipeNodeId> = graph.boxes().iter().map(|held| held.id()).collect();
         let neighbourhood = |centre: RecipeNodeId| -> BTreeSet<RecipeNodeId> {
@@ -1495,28 +1505,24 @@ mod tests {
                 .chain([centre])
                 .collect()
         };
-        let skips_of_placed: Vec<RecipeNodeId> = graph
+        let skips_of_again: Vec<RecipeNodeId> = graph
             .arrows()
             .filter(|a| {
-                graph.upstream_cone(placed).contains(&a.from)
-                    && graph.downstream_cone(placed).contains(&a.to)
+                graph.upstream_cone(again).contains(&a.from)
+                    && graph.downstream_cone(again).contains(&a.to)
             })
             .map(|a| a.to)
             .collect();
         assert_eq!(
             (
-                skips_of_placed.clone(),
-                graph.upstream_cone(placed).contains(&extrude)
+                skips_of_again.clone(),
+                graph.upstream_cone(again).contains(&placed)
             ),
             (vec![joined], true),
-            "the premise: the union's read of the extrude skips the placement"
+            "the premise: the union's read of the placement skips its copy"
         );
         for (selection, kept, skips) in [
-            (
-                Selection::Node(placed),
-                neighbourhood(placed),
-                skips_of_placed,
-            ),
+            (Selection::Node(again), neighbourhood(again), skips_of_again),
             (
                 Selection::Variable(depth),
                 graph
@@ -1622,7 +1628,7 @@ mod tests {
     #[test]
     fn find_selects_centres_and_wraps() {
         let (graph, _, _, ids) = branched();
-        let [_, extrude, _, tip, _, _] = ids;
+        let [_, extrude, _, tip, _, _, _] = ids;
         let holding: Vec<RecipeNodeId> = ids
             .into_iter()
             .filter(|&id| {
@@ -1743,7 +1749,7 @@ mod tests {
     /// none, or the committed document's rather than the drawn one's.
     #[test]
     fn the_pane_marks_the_readers_in_the_document_it_draws() {
-        let (_, doc, depth, [_, _, _, tip, tip_placed, _]) = branched();
+        let (_, doc, depth, [_, _, _, tip, tip_placed, _, _]) = branched();
         let mut session = DocSession::inline(doc, pncad::tolerance::witness());
         let landed = session.pump();
         assert!(!landed.is_empty(), "the premise: the run lands");
