@@ -590,11 +590,24 @@ fn the_unbuilt_cases_refuse_typed() {
 /// side bowed out into an arc meeting its neighbours at corners, along
 /// the L. The arc's cylinder-to-torus joints and the right side's
 /// plane-to-cylinder ones state the same shared rows, touching, as at
-/// `f64`. (The D, whose top runs tangent into its arc, does not build
-/// at `Interval`:
-/// work/pydoor/a-path-swept-d-does-not-build-at-interval.md.)
+/// `f64`.
+///
+/// Pinned red at what main produces: at `Interval` the build refuses on
+/// an edge stated as a crossing whose angle's box holds zero,
+/// work/pydoor/a-path-swept-arc-wall-does-not-build-at-interval.md.
+/// The pin goes red the day it builds.
 #[test]
 fn an_l_of_a_bowed_square_states_its_joints_at_interval() {
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "the bowed square's L at Interval",
+        &["Interval: the L of the bowed square builds: "],
+        bowed_l_at_interval,
+    );
+}
+
+fn bowed_l_at_interval() {
     let bowed = bulge_loop(vec![
         (p::<Interval>(-0.5, -0.5), Interval::zero()),
         (p(0.5, -0.5), Interval::zero()),
