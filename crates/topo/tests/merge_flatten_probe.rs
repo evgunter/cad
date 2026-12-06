@@ -756,7 +756,14 @@ fn fold_order_perms() {
     use topo::test_support::finished;
     let tol = Tol::witness();
     let eps = tol.eps();
-    let perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    let perms = [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
     let report = |name: &str, blocks: &[topo::AtRestBody<f64>]| {
         for p in perms {
             let b: Vec<_> = p.iter().map(|&i| blocks[i].clone()).collect();
