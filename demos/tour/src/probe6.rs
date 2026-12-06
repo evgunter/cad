@@ -24,7 +24,7 @@ use pncad::document::{
 };
 use pncad::geom_core::k_stats::{self, Probe};
 use pncad::geom_core::sym::report;
-use pncad::geom_core::{Interval, ParamSymbol, Sym, SymBudget, Tol};
+use pncad::geom_core::{Bounds, Interval, ParamSymbol, Sym, SymBudget, Tol};
 
 use crate::chain::study;
 
@@ -117,7 +117,7 @@ fn sym_part(built: &crate::chain::Chain, joints: &[(VarId, String, f64, f64, f64
                     None => println!("P6 PIN {k} map none (in the world's coordinates)"),
                     Some(m) => {
                         let o = m.origin();
-                        let (u, v, w) = (m.u().vec(), m.v().vec(), m.w().vec());
+                        let (u, v, w) = (m.u().get(), m.v().get(), m.w().get());
                         println!(
                             "P6 PIN {k} map origin x {:?} y {:?} z {:?}",
                             iv(o.x),
@@ -170,11 +170,19 @@ fn sym_part(built: &crate::chain::Chain, joints: &[(VarId, String, f64, f64, f64
                         .or_default() += 1;
                 }
                 println!("P6 PIN {k} move {secs:.2} s decisions {counts:?}");
-                let mut dag_it = dags.iter();
+                let mut shown_dag = 0;
+                for (pred, d) in &dags {
+                    if *pred == "dihedral_sign" && shown_dag < 1 {
+                        shown_dag += 1;
+                        println!("P6 PIN {k} BLOCKED {pred} DAG {d}");
+                    } else {
+                        println!("P6 PIN {k} BLOCKED {pred} (census {} bytes)", d.len());
+                    }
+                }
                 let mut shown = 0;
                 for (i, s) in shapes.iter().enumerate() {
                     let blocked = s.form.is_some();
-                    let dag = if blocked { dag_it.next() } else { None };
+                    let dag: Option<&(&str, String)> = None;
                     if s.predicate != "dihedral_sign" {
                         continue;
                     }

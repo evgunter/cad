@@ -6067,6 +6067,9 @@ impl<T: Decide> Sym<T> {
         // it, and the report records its numeric outcome alone.
         if report::active() && refuted {
             report::record(&numeric, false, None, self.value.enclosure_probe());
+            // PROBE (boxfinish/probe-6, M31): the refuted margin's DAG census.
+            #[cfg(feature = "probe")]
+            report::p6_note(self.node);
         } else if report::active() {
             #[cfg(feature = "sym-profile-testing")]
             let origin = profile::set_origin(profile::Origin::Report);

@@ -932,7 +932,16 @@ thread_local! {
 /// beside the shape just recorded.
 #[cfg(feature = "probe")]
 pub(super) fn p6_note(id: SymId) {
-    let dag = p6_dag(id).unwrap_or_default();
+    let mut dag = p6_dag(id).unwrap_or_default();
+    if let Some(r) = render_node(id) {
+        dag.push_str(&format!(
+            "  sizes {:?}\n  PLAIN {}\n  EARLY {}\n  EXPLAIN\n{}",
+            r.sizes,
+            r.plain,
+            r.early.unwrap_or_default(),
+            r.explain.unwrap_or_default()
+        ));
+    }
     P6.with(|p| {
         p.borrow_mut()
             .push((crate::k_stats::current_predicate(), dag));
