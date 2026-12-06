@@ -2,11 +2,12 @@
 id: check-7s-volume-reading-is-loose-over-a-box
 kind: issue
 title: Check 7's volume reading encloses a slab of volume [0.95, 1.05] as [-1.62, 4.13] over a ±0.05 box, and reads only below width 0.03
-status: open
+status: parked
 opened: 2026-11-14
 priority: P2
 cost: M
 design: true
+blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
@@ -131,3 +132,9 @@ is this row's question.
 `crates/sweep/tests/volume_premises_over_a_box.rs`
 `a_planes_term_is_read_by_its_own_formula_over_a_box` pins today's
 reading and moves with the answer.
+
+## Parked on the read door (2026-12-06)
+
+A reported range is one of the reads ERROR-DESIGN E12 (Ev, PR 7852)
+sends through the value's expression; the volume is taken with
+`a-reported-measures-range-over-a-box-is-its-values-bracket`.

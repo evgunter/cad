@@ -2281,13 +2281,17 @@ add-variable form and the selection's own buttons (re-point,
   the split's are (`combine::PlaneSeats`, below), and the button is
   withheld, naming the missing pick, until both are held.
 - **Assertion.** One tool authors every claim between two seats
-  (`SessionOp::AddAssertion`). The form asks for the two seats and the
-  measure: a clearance, a `Gap` or a `Distance`. A `Gap` or a
+  (`SessionOp::AddAssertion`) and the existence claim over one
+  (`SessionOp::AssertSolids`). The form asks for the seats and the
+  measure: a clearance, a `Gap`, a `Distance` or `solids`. A `Gap` or a
   `Distance` is the measure node over the seats and a value assertion
-  over its output, inserted as one action. One bound choice serves
-  every measure (at least, at most, exactly, between); a band bounds
-  only a clearance, and the commit is withheld for a band over a value.
-  A value claim's insert writes the bound at contact, `0`. A holding
+  over its output, inserted as one action; `solids` is the count over
+  the first seat alone and the assertion over it, likewise one action,
+  and the two-seat door refuses it (`Refusal::OneSeatMeasure`). One
+  bound choice serves every measure (at least, at most, exactly,
+  between); a band bounds only a clearance, and the commit is withheld
+  for a band over a value. A value claim's insert writes the bound at
+  contact, `0`, and a `solids` claim's at existence, `1`. A holding
   `= 0` over a measure that says what an unproven coincidence decided
   quiets it, by the rule `[assertions.quiet]` states
   (`checks::at_rest::saying`: a `Gap` over two faces at rest, a
