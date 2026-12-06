@@ -12009,13 +12009,15 @@ fn stops_by(
 /// **The corner is the face's extreme on the column axis** toward the
 /// strip past the vertex ([`stops_by`]):
 ///
-/// - (a) the other edge `O` lies exactly on a coordinate line of the
-///   column axis, within the vertex's reading (off a plane, its pcurve
-///   an iso holding that axis, its held value within the reading; on a
-///   plane, a line whose direction's component on the column's
-///   reference is an exact zero, its ends read within the reading), or,
-///   a plane's line, leaves the vertex certified away from the strip,
-///   its ends read nowhere past the reading;
+/// - (a) the other edge `O` lies within the vertex's reading with the
+///   strip on its side the face is not on (off a plane, its pcurve an
+///   iso holding the column axis, its held value within the reading,
+///   [`face_side`] away from the strip; on a plane, a line whose ends
+///   read within the reading and whose normal toward the face leaves
+///   the strip, however its direction's component on the column's
+///   reference rounds about zero), or, a plane's line, leaves the vertex
+///   certified away from the strip, its ends read nowhere past the
+///   reading;
 /// - (b) the curve leaves the vertex certified away from the strip;
 /// - (c) the corner is convex: `away` lies certified on `O`'s face side.
 ///   Off a plane `O`'s face side is read by [`face_side`] on the side
@@ -12049,21 +12051,14 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
         let dir = carrier.deriv(*t0);
         let d = [dir.dot(frame.u_ref()), dir.dot(frame.v_ref())];
         let step = d[column.index()] * at(end.away());
-        let along = step.lo() == 0.0 && step.hi() == 0.0;
         let on = |x: Point3<Interval>| (x - frame.origin()).dot(reference);
         let (p, q) = (on(carrier.eval(*t0)), on(carrier.eval(*t1)));
         let reading = Interval::from_bounds(p.lo().min(q.lo()), p.hi().max(q.hi()));
-        let placed = if along {
-            past.within(reading)
-        } else {
-            past.leaves(step) && past.short_of(reading)
-        };
-        if !placed {
-            return false;
-        }
         let tau = if u.plus { d } else { d.map(|x| -x) };
         let n = toward_face(tau, b.orientation());
-        (n[0] * away[0] + n[1] * away[1]).lo() > 0.0
+        let placed = (past.within(reading) && past.leaves(n[column.index()]))
+            || (past.leaves(step) && past.short_of(reading));
+        placed && (n[0] * away[0] + n[1] * away[1]).lo() > 0.0
     } else {
         let Some(iso) = u.iso.filter(|i| i.held == column && !i.full) else {
             return false;
@@ -12808,7 +12803,11 @@ impl Psi {
     /// (a distance less a radius), `√(cos² + sin²)` for a cone's (its
     /// gradient is `cos` times a unit square to the unit axis, less
     /// `nappe·sin` times that axis), `|n|` for a plane and a linear
-    /// separator, and the graph's `|m − t·γ′|` over its slope. A reader of
+    /// separator, and the graph's `|m − t·γ′|` over its slope, as
+    /// `√(|m|² − a²/c + c·(γ′ − a/c)²)`, `a = m·t` and `c = |t|²`, the
+    /// slope named once: read per component, its hull lands in every
+    /// component `t` has, each may straddle zero, and the norm reads
+    /// zero though it is at least `m`'s part square to `t`. A reader of
     /// the angle between `∇ψ` and a direction divides [`Self::rate`] by
     /// this and the direction's norm: a vector gradient read over a box
     /// would bring back the slop `rate` keeps out.
@@ -12817,7 +12816,10 @@ impl Psi {
             Self::Linear { n, .. } | Self::Carrier(Implicit::Plane { n, .. }) => n.norm(),
             Self::Carrier(Implicit::Cylinder { .. } | Implicit::Sphere { .. }) => at(1.0),
             Self::Carrier(Implicit::Cone { cos, sin, .. }) => (cos.powi(2) + sin.powi(2)).sqrt(),
-            Self::Graph { m, t, slope, .. } => (m - t * slope).norm(),
+            Self::Graph { m, t, slope, .. } => {
+                let (a, c) = (m.dot(t), t.dot(t));
+                (m.dot(m) - a.powi(2) / c + c * (slope - a / c).powi(2)).sqrt()
+            }
         }
     }
 
@@ -23552,12 +23554,13 @@ mod presentation_rows {
     /// vertex's reading `[−1e-17, 1e-17]`. Stopped past the reading by
     /// one ulp and by `0.1`, the line reaching the vertex along `v = 0`
     /// (an exact zero on `v`) or leaving it up and to the left (certified
-    /// away), and at the reading itself. Not stopped, each by one
-    /// condition:
+    /// away), and at the reading itself; and a line along the `u` axis of
+    /// a frame turned a generic angle, its `v` part an enclosure of zero
+    /// that is no exact zero, its ends within a reading `[−1e-15, 1e-15]`.
+    /// Not stopped, each by one condition:
     ///
-    /// - (a) the line leaving into `v < 0`; and a line along the frame's
-    ///   `u` axis on a frame turned a generic angle, its `v` part an
-    ///   enclosure of zero that is no exact zero;
+    /// - (a) the line leaving into `v < 0`; and the turned frame's line
+    ///   against a reading its vertex end reads below;
     /// - (b) the curve leaving into the strip;
     /// - (c) the line reaching the vertex from `(2, 0)`, a reflex corner;
     /// - (d) an edge in reach across the strip, at the reading too; one
@@ -23597,9 +23600,21 @@ mod presentation_rows {
             ),
         };
         let skew = quarter(segment(20, [3, 1], (-c, -sn), (0.0, 0.0)), Vec::new());
+        let skew_reading = Interval::from_bounds(-1e-15, 1e-15);
         assert!(
-            !stops_below(&turned, &skew, 0.0, up, vc, ulp),
-            "(a) a line on the column's line by an enclosure only"
+            stops_below(&turned, &skew, 0.0, up, skew_reading, -0.1),
+            "(a) a line on the column's line by an enclosure only, its ends within the reading"
+        );
+        assert!(
+            !stops_below(
+                &turned,
+                &skew,
+                0.0,
+                up,
+                Interval::from_bounds(1e-16, 1e-15),
+                -0.1
+            ),
+            "(a) that line, its ends reading past the reading into the strip"
         );
         assert!(
             !stops_below(&s, &b, 0.0, [iv0(0.0), iv0(-1.0)], vc, ulp),
@@ -23618,6 +23633,34 @@ mod presentation_rows {
         assert!(
             stops_below(&s, &above, 0.0, up, vc, -0.1),
             "(d) an edge wholly above the reading"
+        );
+    }
+
+    /// **A line within the vertex's reading is placed by the side its
+    /// face is on, not by its direction** ([`corner_extreme`]'s (a)): a
+    /// corner at `(1, 0)` all but straight, its face below. The other
+    /// edge leaves the vertex to `(0, −9e-16)`, within the reading
+    /// `[−1e-15, 1e-15]`; the arc leaves along `(1, 1e-17)`, away from the
+    /// strip below, and lies on the line's face side, so (b) and (c) hold.
+    /// The face holds the strip's points below the vertex, `(1, −0.01)`
+    /// among them. Not stopped: the line's normal toward its face points
+    /// into the strip. Above the line, the face's side, the same corner
+    /// stops, the arc leaving up. Red on a mutant placing a line within
+    /// the reading by its ends alone.
+    #[test]
+    fn a_line_within_the_reading_with_its_face_on_the_strips_side_takes_the_stop_away() {
+        let s = floor();
+        let vc = Interval::from_bounds(-1e-15, 1e-15);
+        let away = [iv0(1.0), iv0(1e-17)];
+        let below = quarter(segment(20, [1, 3], (1.0, 0.0), (0.0, -9e-16)), Vec::new());
+        assert!(
+            !stops_below(&s, &below, 0.0, away, vc, -0.1),
+            "the face below the line, on the strip's side"
+        );
+        let above = quarter(segment(20, [3, 1], (0.0, -9e-16), (1.0, 0.0)), Vec::new());
+        assert!(
+            stops_below(&s, &above, 0.0, [iv0(0.0), iv0(1.0)], vc, -0.1),
+            "the face above the line"
         );
     }
 
@@ -39334,6 +39377,48 @@ mod rate_rows {
             w(rate),
             w(unit_first)
         );
+    }
+
+    /// **The graph's `|∇ψ|` names its slope once**: `m` and `t` unit on
+    /// a generic heading, the slope `[−5, 5]`. Square to each other, the
+    /// norm is read at least `|m|` less roundings, where read per
+    /// component every component straddles zero and it reads `0`; at a
+    /// `60°` to each other it holds `|m − t·γ′|` at every sampled slope
+    /// and reads it no lower than `m`'s part square to `t`. Red where the
+    /// norm is read per component, or a term of the square is dropped.
+    #[test]
+    fn the_graphs_gradient_norm_names_its_slope_once() {
+        let t = geom_core::UnitVec3::chord(Vec3::new(0.3, 0.5, -0.4).map(iv0))
+            .0
+            .get();
+        let square = geom_core::UnitVec3::chord(Vec3::new(0.5, -0.3, 0.0).map(iv0))
+            .0
+            .get();
+        let slope = Interval::from_bounds(-5.0, 5.0);
+        let graph = |m: Vec3<Interval>| Psi::Graph {
+            m,
+            t,
+            slope,
+            piece: (0.0, 1.0),
+        };
+        let per_component = (square - t * slope).norm();
+        let norm = graph(square).gradient_norm();
+        assert!(
+            per_component.lo() == 0.0 && norm.lo() > 1.0 - 1e-12 && norm.is_certified(),
+            "square: {norm:?}, per component {per_component:?}"
+        );
+        let (h, k) = (0.5f64, 0.75f64.sqrt());
+        let m = t * at(h) + square * at(k);
+        let norm = graph(m).gradient_norm();
+        for i in 0..=20 {
+            let g = -5.0 + 0.5 * f64::from(i);
+            let exact = ((h - g).powi(2) + k * k).sqrt();
+            assert!(
+                norm.lo() - 1e-12 <= exact && exact <= norm.hi() + 1e-12,
+                "at 60 degrees, slope {g}: {exact} against {norm:?}"
+            );
+        }
+        assert!(norm.lo() > k - 1e-12, "at 60 degrees: {norm:?}");
     }
 
     /// **`|∇ψ|` holds each arm's gradient norm**: a central difference
