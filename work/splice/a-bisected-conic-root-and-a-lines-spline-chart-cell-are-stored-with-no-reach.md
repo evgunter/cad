@@ -27,3 +27,14 @@ Who reads them, each on the candidate alone, by an arm that names this row (PR 7
 This is the live inconsistent answer the crossing-parameter unit is for, on the common door (a circle edge against a cylinder, a cone, a sphere or a torus), which is why it is P0 under that unit.
 
 What it asks: each door states its reach as the composite's walk does (`composite::walk::reach`), or its stored check is narrowed to what its search bounds and that is stated.
+
+## What PR 8161 built (2026-12-04)
+
+The text above describes main before it. On PR 8161's branch:
+
+- **A conic's bisected root** is stored only inside the bracket its bisection closed on (`half_angle::Bisected`, sealed: only the walk makes one), on the copy of the turn the root is reported on: at `f64` two adjacent scalars, at an enclosure scalar the two hulls the undecided halvings leave. The storing door (`NurbsLane::admit_stored`) refuses a candidate outside it (`StoreRefusal::OutsideBracket`), reads the residual's sign change at its two ends again (`conic_stored_root_bracket`, `StoreRefusal::Unbracketed`), and admits with the carrier's length over it for the reach.
+- **A line's crossing of a spline chart** is closed on where it is searched (`line_patch`'s `closed`: each part read by proved signs), to a few scalars of the line's parameter at `f64`, and stored only inside that advance (`line_patch::Advance`, sealed) with its length for the reach. The door's Newton steps are gone. The chart rectangle a reader places against the trim is still the walk's cell.
+- `Candidates::Unbounded`, `Bounded::Unstated` and `geom_core::solved::Unstated` have no producer and are removed. Every reader this row lists decides with the bracket or is shown at its site not to turn on it; the list and each disposition are in the PR's description.
+- A joined end's root is read at every scalar of its bracket (`Place::decide_each`, `face_reading`'s `every_candidates_walk`) and refuses where two differ.
+
+Left, as rows: a cell the closing cannot narrow (`work/scalar/a-lines-chart-cell-the-closing-cannot-narrow-keeps-the-cells-length-as-its-reach.md`); the cost of the closing and of the second bisection (`work/scalar/the-line-chart-closing-and-the-conics-second-bisection-are-not-timed.md`); what the seals rest on (`work/scalar/the-bracket-seals-rest-on-inputs-their-callers-state.md`); second homes (`work/scalar/the-crossing-reach-left-second-homes.md`).
