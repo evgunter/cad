@@ -153,7 +153,7 @@ impl<T: geom_brep::ScalarLanes> BoolSector<T> {
             section_span(
                 surface,
                 (at, bound.dir.get(), normal.vec()),
-                (arm.length(), &window),
+                (arm, &window),
                 band,
             )
         };
@@ -217,7 +217,7 @@ impl<T: geom_brep::ScalarLanes> BoolSector<T> {
 fn section_span<T: Decide>(
     surface: &geom::Surface<T>,
     (at, dir, n): (Point3<T>, Vec3<T>, Vec3<T>),
-    (reach, window): (T, &geom_brep::Reach<T>),
+    (arm, window): (Lever<T>, &geom_brep::Reach<T>),
     band: Band,
 ) -> Option<BoundCurve<T>> {
     use geom_brep::intersect::{
@@ -242,7 +242,7 @@ fn section_span<T: Decide>(
                         l.param_near(at, T::zero()).is_some_and(|t| {
                             let off = (l.eval(t) - at).norm();
                             matches!(
-                                decide("bool_departure_sense", Margin::of(off), band),
+                                decide("bool_divider_section", Margin::of(off), band),
                                 Ok(Sign::Zero)
                             )
                         })
@@ -269,8 +269,15 @@ fn section_span<T: Decide>(
     let speed = tangent.norm();
     // Within a quarter turn on a closed section: the departure reads the
     // stretch to its next meeting, which a divider's reach bounds.
-    let sweep = (reach / speed).min(T::from_f64(core::f64::consts::FRAC_PI_2));
-    let forward = decide("bool_departure_sense", Margin::of(tangent.dot(dir)), band).ok()?;
+    let sweep = (arm.length() / speed).min(T::from_f64(core::f64::consts::FRAC_PI_2));
+    // The section leaves along the divider or against it: the cosine of
+    // its tangent against the divider, levered at the divider's arm.
+    let forward = decide(
+        "bool_divider_section",
+        Margin::levered(tangent.normalize().dot(dir.normalize()), arm),
+        band,
+    )
+    .ok()?;
     let (params, from) = match forward {
         Sign::Positive => ((t, t + sweep), geom_brep::curve_pair::SpanEnd::Start),
         Sign::Negative => ((t - sweep, t), geom_brep::curve_pair::SpanEnd::Stop),
@@ -2934,36 +2941,92 @@ fn cut_above(codes: SidePair) -> bool {
 /// vertical edges, which leave the vertex one up and one down). Any
 /// other cut sector leaves from its `above` end ([`cut_above`]), along
 /// `n_s × n_d`: `+m` for A's sector, `−m` for B's (`a_side`).
+///
+/// A bound read `On` names a ray only where it lies along the line:
+/// within the band and `other`'s face's curvature charge at its reach
+/// (`L²/R`, [`charge_lever`]), its sine off the line levered at the
+/// reach, and then its cosine against the line, levered too, is
+/// decided. One read `On` off the line, or a sector with both bounds
+/// `On` (it lies in `other`'s face, and names no ray), refuses as the
+/// sectors' coincidence; a ray is never named by a projection.
 fn cut_ray<T: Decide>(
     s: &BoolSector<T>,
+    other: &BoolSector<T>,
     codes: SidePair,
     m: Vec3<T>,
     a_side: bool,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    let along = match codes {
-        (SideCode::On, SideCode::On) => None,
-        (SideCode::On, _) => Some(s.start),
-        (_, SideCode::On) => Some(s.end),
-        _ => None,
+    use geom_core::{SizedPass, k_stats};
+    let refuse = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
+    let m = m.normalize();
+    let (d, reach) = match codes {
+        (SideCode::On, SideCode::On) => {
+            // The start bound's side of `other`'s plane, which a ray would
+            // need decided off it.
+            let arm = s.start_reach.lever();
+            let read = k_stats::decide_reported(
+                "bool_cut_on_ray",
+                Margin::levered(s.start.normalize().dot(other.tangent().vec()), arm),
+                band,
+            )
+            .map_err(refuse)?;
+            let passes = if read.sign == Sign::Zero {
+                SizedPass::NonZero
+            } else {
+                SizedPass::Zero
+            };
+            return Err(refuse(k_stats::gate_rejection(
+                "bool_cut_on_ray",
+                read,
+                band,
+                passes,
+            )));
+        }
+        (SideCode::On, _) => (s.start.normalize(), s.start_reach),
+        (_, SideCode::On) => (s.end.normalize(), s.end_reach),
+        _ => return Ok(cut_above(codes) == a_side),
     };
-    let Some(d) = along else {
-        return Ok(cut_above(codes) == a_side);
-    };
-    // A bound read `On` lies along the line, so its sense is the line's
-    // to within the band: its cosine against it is ±1.
-    match decide(
+    let arm = reach.lever();
+    // The charge less the bound's sine off the line, at the reach: not
+    // negative where the bound lies along the line.
+    let charge = arm.length() / charge_lever(other, arm.length());
+    let along = k_stats::decide_reported(
         "bool_cut_on_ray",
-        Margin::of(d.normalize().dot(m.normalize())),
+        Margin::levered(charge - d.cross(m).norm(), arm),
         band,
     )
-    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))?
+    .map_err(refuse)?;
+    if along.sign == Sign::Negative {
+        return Err(refuse(k_stats::gate_rejection(
+            "bool_cut_on_ray",
+            along,
+            band,
+            SizedPass::NonNegative,
+        )));
+    }
+    match k_stats::decide_nonzero("bool_cut_on_ray", Margin::levered(d.dot(m), arm), band)
+        .map_err(refuse)?
     {
-        Sign::Positive => Ok(true),
-        Sign::Negative => Ok(false),
-        Sign::Zero => Err(BooleanError::ClassificationInvariant {
-            what: "a bound read On against a face lies square to the faces' line",
-        }),
+        geom_core::NonzeroSign::Positive => Ok(true),
+        geom_core::NonzeroSign::Negative => Ok(false),
+    }
+}
+
+/// **The lever a bound's side of `other`'s face is charged at**
+/// ([`charged_read`]'s): the face's least radius of curvature within the
+/// bound's reach `length` ([`PierceLever`]); none on a plane, or a face
+/// with no carrier held.
+fn charge_lever<T: Decide>(other: &BoolSector<T>, length: T) -> T {
+    match (
+        other
+            .carried
+            .as_deref()
+            .and_then(|c| c.face.as_ref().map(|f| (f, c.at))),
+        other.bend,
+    ) {
+        (_, FaceBend::Plane) | (None, _) => NO_CURVATURE(),
+        (Some((surface, at)), _) => PierceLever::of(surface, at).within(length),
     }
 }
 
@@ -3029,8 +3092,8 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
         _ => {}
     }
     match (other.at_vertex, other.carried.as_deref()) {
-        (StarFace::Tangent(normal), Some(carried)) => {
-            charged_read(dir, reach, other, normal, carried, Reading::plain(band))
+        (StarFace::Tangent(normal), Some(_)) => {
+            charged_read(dir, reach, other, normal, Reading::plain(band))
         }
         (StarFace::Tangent(_), None) => bound_read(dir, reach, other.datum(), Reading::plain(band)),
         (StarFace::Apex(_), _) => super::fan::face_side_code(dir, reach, other, band)
@@ -3051,14 +3114,10 @@ fn charged_read<T: Decide>(
     reach: BoundSupport<T>,
     other: &BoolSector<T>,
     normal: OutwardNormal<T>,
-    carried: &BoundCarriers<T>,
     rd: Reading<T>,
 ) -> Result<BoundRead, BooleanError> {
     let band = rd.band;
-    let lever = match (&carried.face, other.bend) {
-        (_, FaceBend::Plane) | (None, _) => NO_CURVATURE(),
-        (Some(surface), _) => PierceLever::of(surface, carried.at).within(reach.lever().length()),
-    };
+    let lever = charge_lever(other, reach.lever().length());
     let read = bound_read(
         dir,
         reach,
@@ -3088,15 +3147,14 @@ pub(super) fn charge_clears<T: Decide>(
     other: &BoolSector<T>,
     rd: Reading<T>,
 ) -> Result<(), BooleanError> {
-    let (StarFace::Tangent(normal), Some(carried)) = (other.at_vertex, other.carried.as_deref())
-    else {
+    let (StarFace::Tangent(normal), Some(_)) = (other.at_vertex, other.carried.as_deref()) else {
         return Ok(());
     };
     let (dir, reach) = match which {
         Which::Start => (s.start, s.start_reach),
         Which::End => (s.end, s.end_reach),
     };
-    match charged_read(dir, reach, other, normal, carried, rd) {
+    match charged_read(dir, reach, other, normal, rd) {
         Err(refused @ BooleanError::CurvedSectorSideUnsupported { .. }) => Err(refused),
         _ => Ok(()),
     }
@@ -3274,8 +3332,8 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                             continue;
                         }
                         let m = sa.tangent().vec().cross(sb.tangent().vec());
-                        if cut_ray(sa, sa_codes, m, true, band)?
-                            != cut_ray(sb, sb_codes, m, false, band)?
+                        if cut_ray(sa, sb, sa_codes, m, true, band)?
+                            != cut_ray(sb, sa, sb_codes, m, false, band)?
                         {
                             continue;
                         }
@@ -6169,5 +6227,68 @@ mod wall_side_rows {
         let away = line([1.0, 0.0, 0.0], [1.0, 0.0, -1.0]);
         assert_eq!(read(toward, &rim(), n), Some(Sign::Positive));
         assert_eq!(read(away, &rim(), n), Some(Sign::Negative));
+    }
+}
+
+/// **[`cut_ray`]'s rows**: a sector of the floor (`z = 0`) cut by the
+/// wall `x = 0`, the faces' line `m = n_a × n_b = +y`. A bound read `On`
+/// along `±y` names that ray; one read `On` off the line, past the band
+/// with no curvature to charge, and a sector with both bounds `On`,
+/// refuse as the sectors' coincidence.
+#[cfg(test)]
+mod cut_ray_rows {
+    #![allow(clippy::unwrap_used)]
+
+    use geom_core::Vec3;
+
+    use super::{
+        BooleanDecision, BooleanError, Coincide, FaceBend, SideCode, cut_ray, hand_sector,
+    };
+
+    fn band() -> geom_core::Band {
+        geom_core::Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    fn sectors_coincide(got: Result<bool, BooleanError>) -> bool {
+        matches!(
+            got,
+            Err(BooleanError::Escalated {
+                decision: BooleanDecision::Coincidence(Coincide::Sectors, _),
+                ..
+            })
+        )
+    }
+
+    #[test]
+    fn an_on_bound_names_its_ray_and_one_off_the_line_refuses() {
+        let (z, x) = (Vec3::unit_z(), Vec3::unit_x());
+        let wall = hand_sector((z, -z), x, 1.0, 2, FaceBend::Plane);
+        let m = z.cross(x);
+        let floor = |start: Vec3<f64>| {
+            hand_sector(
+                (start, Vec3::new(1.0, 1.0, 0.0).normalize()),
+                z,
+                1.0,
+                1,
+                FaceBend::Plane,
+            )
+        };
+        let codes = (SideCode::On, SideCode::Out);
+        let read = |start| cut_ray(&floor(start), &wall, codes, m, true, band());
+        assert_eq!(read(Vec3::unit_y()).ok(), Some(true), "along +m");
+        assert_eq!(read(-Vec3::unit_y()).ok(), Some(false), "along −m");
+        assert!(
+            sectors_coincide(read(Vec3::new(0.1, 1.0, 0.0).normalize())),
+            "read On a tenth off the line"
+        );
+        let both = cut_ray(
+            &floor(Vec3::unit_y()),
+            &wall,
+            (SideCode::On, SideCode::On),
+            m,
+            true,
+            band(),
+        );
+        assert!(sectors_coincide(both), "both bounds On");
     }
 }
