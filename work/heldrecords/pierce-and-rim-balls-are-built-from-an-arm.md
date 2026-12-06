@@ -16,10 +16,8 @@ Two extent balls are built from an arm through `ExtentBall::unsourced`, a region
 
 `PlannedRun.order` holds a lever and no region, so the honest answer (a ball read off the runs' edges, `edge_cover`'s far distance from `p`) needs the plan's record to hold its runs' geometry. The `sizes-are-read-back-out-of-extent-levers` unit left this site for that reason.
 
-## 2026-12-06 — the pierce's half, built from its runs' edges
+## 2026-12-06 — the pierce's half: the verdict reads both faces
 
-`PlannedRun` holds its run's region: the ball about the pierce point out to the far distance of the covers of the edges of every corner its sectors lie in, cut sector to cut sector (`ExtentBall::of_covers_from`, read in `read_vertex_on_face`). `held_reads` hands `one_carrier` the ball enclosing its runs' regions; the shortest arm stays the germ line's, the bend charge's and `PierceLever::within`'s lever. A ring vertex's run in a face and a node's hold no region, and `held_reads` refuses one by name.
+`one_carrier` reads its carrier ladder over the ball enclosing both faces it compares (`boolean::carrier_pair::pair_extent`, `ConsumedExtent`'s contract), not a ball about the pierce point; an extent that does not read is no verdict, and the face is read. `PlannedRun` keeps its lever and holds no region: the shortest arm meters the held face's margins (`bool_germ_line`, the bend charge, `PierceLever::within`). Pinned by `vtxfac_held_carrier_rows`: a long wall tilted off a short one's carrier, passed over at the pierce's arm and read over both faces.
 
-Not settled here: `ConsumedExtent`'s own doc asks for a ball enclosing both faces the carrier verdict compares, and the runs' region holds the own face's corner edges near the pierce, not the held face. Whether the verdict is consumed over the runs (what it decides is whether the face holds the pierce point) or over both faces is the question `oneround`'s `the-sector-machinerys-defects-found-while-weighing-what-a-bound-holds` names.
-
-The planar rim is band's: `work/band/a-planar-turns-mitre-section-ball-is-built-from-the-links-arms.md` (the edges' ball under-states the bands' region; which region is band's call).
+The planar rim is band's: `work/band/a-planar-turns-mitre-section-ball-is-built-from-the-links-arms.md`.
