@@ -433,14 +433,7 @@ fn the_holdings_over_a_cut_in_name_only_their_operands_faces() {
             topo::BooleanOp::Subtract,
         ] {
             let what = format!("{op:?}, {order}");
-            let out = match topo::boolean_op_with(
-                op,
-                x,
-                y,
-                &topo::BooleanInputs::default(),
-                topo::SweepStrategy::Realized,
-                tol,
-            ) {
+            let out = match topo::boolean_op_with(op, x, y, topo::SweepStrategy::Realized, tol) {
                 Ok(topo::BooleanResult::Body(out)) => out,
                 other => {
                     println!("{what}: no body to read: {other:?}");
@@ -453,16 +446,9 @@ fn the_holdings_over_a_cut_in_name_only_their_operands_faces() {
         }
         for op in [topo::NaryOp::Union, topo::NaryOp::Intersect] {
             let what = format!("n-ary {op:?}, {order}");
-            let inputs = topo::MemberInputs::default();
             let members: [topo::NaryMember<'_, f64>; 2] = [
-                topo::NaryMember {
-                    body: x,
-                    inputs: &inputs,
-                },
-                topo::NaryMember {
-                    body: y,
-                    inputs: &inputs,
-                },
+                topo::NaryMember { body: x, rank: 0 },
+                topo::NaryMember { body: y, rank: 0 },
             ];
             let run = topo::nary_boolean(op, &members, topo::SweepStrategy::Realized, tol);
             if let Some(step) = run.steps.first() {
