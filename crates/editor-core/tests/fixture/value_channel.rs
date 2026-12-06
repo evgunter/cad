@@ -235,8 +235,8 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                                 profile::SegmentKind::Line { .. } => d.u64(0),
                                 profile::SegmentKind::Arc { arc, turn, .. } => {
                                     d.u64(match turn {
-                                        geom_core::Sign::Negative => 2,
-                                        geom_core::Sign::Zero | geom_core::Sign::Positive => 1,
+                                        geom_core::ArcSweep::Cw => 2,
+                                        geom_core::ArcSweep::Ccw => 1,
                                     });
                                     d.scalar(arc.centre.x);
                                     d.scalar(arc.centre.y);
