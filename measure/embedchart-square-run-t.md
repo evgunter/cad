@@ -27,3 +27,17 @@ every run.
 (10/0): they need the strip-side misses, which the design excludes. The
 far-side bridge recovers 198 stops on the tie bar (`TMPCES`) and moves no
 ask.
+
+## Final head (part 2 reverted; threshold and retry in), `58d9cf23`
+
+Switch: `TMP_SQ_OFF` only (main's `t`).
+
+| | main | this head |
+|---|---|---|
+| fat bar (265) | 185 / 80 | 191 / 74 |
+| tie bar (10) | 7 / 3 | 7 / 3 |
+| tour walk (release) | 82 / 85 | 82 / 85, every `WALK` line identical |
+
+Fat bar, per ask: the moved asks are 44, 56, 96, 108, 148, 160 (`T ∖ P`
+at B5′, three spellings, each asked twice), identical to the part-1
+runs before the revert and the retry.
