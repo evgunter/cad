@@ -8792,8 +8792,8 @@ pub(crate) const SELF_INTERSECTION_CORNER_DEPTH: &str = "self_intersection_corne
 /// two** ([`crate::order_two`]): `rate` an enclosure of its height's first
 /// derivative at the vertex's own parameter, `bend` of the second over a
 /// piece from the vertex, both against the parameter's distance from the
-/// vertex and oriented so the face's side is positive, `lever` metres per
-/// unit of height. Read only where `rate` holds zero (the first order cannot
+/// vertex and oriented so the face's side is positive, `metres_per_unit`
+/// the metres one unit of height stands for. Read only where `rate` holds zero (the first order cannot
 /// sign it there; no smaller piece holding the vertex changes that). The
 /// side is the bend's sign off its enclosure, held against no band, where
 /// the depth is decided within ε at [`SELF_INTERSECTION_CORNER_DEPTH`];
@@ -8801,7 +8801,7 @@ pub(crate) const SELF_INTERSECTION_CORNER_DEPTH: &str = "self_intersection_corne
 fn side_at_order_two(
     rate: Interval,
     bend: impl FnOnce() -> Interval,
-    lever: f64,
+    metres_per_unit: f64,
     band: Band,
 ) -> Option<Sign> {
     if !(rate.lo() <= 0.0 && 0.0 <= rate.hi()) {
@@ -8818,7 +8818,7 @@ fn side_at_order_two(
     } else {
         return None;
     };
-    crate::order_two::depth_within(SELF_INTERSECTION_CORNER_DEPTH, rate, least, lever, band)
+    crate::order_two::depth_within(SELF_INTERSECTION_CORNER_DEPTH, rate, least, metres_per_unit, band)
         .map(|_| side)
 }
 
@@ -9956,7 +9956,13 @@ fn leaving(
     let leaves = match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rate), band) {
         Ok(Sign::Positive) => Leaves::Face,
         Ok(Sign::Negative) => Leaves::Reflex,
-        _ if bends_off_graph((tau_a, tau_b), jet, (da, db), side, lever, band) => Leaves::Face,
+        _ if th.corner.on != OnShared::Both
+            && column_advance(da * at(lever), band)
+                == Some(toward(rising != (th.end == End::Start)))
+            && bends_off_graph((tau_a, tau_b), jet, (da, db), side, lever, band) =>
+        {
+            Leaves::Face
+        }
         _ => Leaves::Undecided,
     };
     Some(Leaving {
@@ -10134,8 +10140,14 @@ fn leaves_curve(
     let graph = graph_jet((tau_a, tau_b), jet.second)
         .zip(graph_jet(jet.at_vertex, jet.second))
         .filter(|((_, _, s), (_, _, s_v))| s == s_v);
+    // A straight angle: the edge runs on across the columns the way the
+    // curve came to the vertex; one that runs back is a tied vertex. A
+    // corner whose other edge is shared too is read as one run along both
+    // ([`OnShared::Both`]): the curve alone parts no partner across it.
+    let onward = toward(rising != (th.end == End::Start));
+    let both = th.corner.on == OnShared::Both;
     let order_two = |t: Interval| {
-        let Some(((slope, second, sign), (slope_v, _, _))) = graph else {
+        let (false, Some(((slope, second, sign), (slope_v, _, _)))) = (both, graph) else {
             return false;
         };
         let orient = at(side * sign);
@@ -10144,8 +10156,10 @@ fn leaves_curve(
         let bend =
             || (h.second_rate(b, t) - slope * h.second_rate(a, t) - second * ha.powi(2)) * orient;
         let width = t.hi() - t.lo();
-        side_at_order_two(rate, bend, lever, band) == Some(Sign::Positive)
-            && advances(ha * at(away * width * lever))
+        let ha_away = ha * at(away * width * lever);
+        column_advance(ha_away, band) == Some(onward)
+            && side_at_order_two(rate, bend, lever, band) == Some(Sign::Positive)
+            && advances(ha_away)
     };
     let walked = walk_from_vertex(&h, (t0, t1), end, (periodic, k), r, rises, order_two);
     match walked {
@@ -10430,6 +10444,17 @@ fn present_line_corner<'a>(
         lift(at_vertex.pick((i0, i1))),
         lift(at_vertex.pick((i1, i0))),
     );
+    // The line's way from the vertex along its moving axis, where decided.
+    let line_away = {
+        let d = vm_far - vm;
+        if d.lo() > 0.0 {
+            Some(1.0)
+        } else if d.hi() < 0.0 {
+            Some(-1.0)
+        } else {
+            None
+        }
+    };
     let (lo, hi) = held.of(cell);
     let across = if sigma > 0.0 {
         (line.lo(), hi.max(line.hi()))
@@ -10509,11 +10534,19 @@ fn present_line_corner<'a>(
         *span,
         End::of(o, c.vertex).ok_or(Unpresented::Local)?,
         (held, sigma),
+        line_away,
         point(vm),
         band,
     )?;
     if let Some(f) = &second {
-        f.leaves(&walked, &f.path, (held, sigma), point(vm_far), band)?;
+        f.leaves(
+            &walked,
+            &f.path,
+            (held, sigma),
+            line_away.map(|w| -w),
+            point(vm_far),
+            band,
+        )?;
     }
     if !beside.is_empty() {
         let side = Side::of(held, sigma > 0.0);
@@ -10635,12 +10668,20 @@ fn present_plane_corner<'a>(
         (span.0.lo(), span.1.hi()),
         End::of(o, c.vertex).ok_or(Unpresented::Local)?,
         (Axis::V, 1.0),
+        Some(1.0 - 2.0 * vx),
         [at(vx), at(0.0)],
         band,
     )?;
     if let Some(f) = &second {
         let path = f.path.in_frame(p, lin);
-        f.leaves(&reach, &path, (Axis::V, 1.0), [at(1.0 - vx), at(0.0)], band)?;
+        f.leaves(
+            &reach,
+            &path,
+            (Axis::V, 1.0),
+            Some(2.0 * vx - 1.0),
+            [at(1.0 - vx), at(0.0)],
+            band,
+        )?;
     }
     // Any path is read in the affine frame ([`ChartCurve::in_frame`]).
     let above = |h: &ChartCurve, span| {
@@ -11287,6 +11328,9 @@ fn quadrant<'a>(
                 leg.span,
                 leg.end,
                 (held, 1.0),
+                // Two legs at an angle: the quadrant's frame holds no
+                // straight angle.
+                None,
                 [zero, zero],
                 band,
             )
@@ -11394,6 +11438,7 @@ impl FarCorner {
         reach: &Presented<'_>,
         path: &ChartCurve,
         side: (Axis, f64),
+        line_away: Option<f64>,
         vertex: [Interval; 2],
         band: Band,
     ) -> Result<(), Unpresented> {
@@ -11405,6 +11450,7 @@ impl FarCorner {
             self.span,
             self.end,
             side,
+            line_away,
             vertex,
             band,
         )
@@ -11580,6 +11626,7 @@ fn leaves_line(
     (t0, t1): (f64, f64),
     end: End,
     (held, sigma): (Axis, f64),
+    line_away: Option<f64>,
     vertex: [Interval; 2],
     band: Band,
 ) -> Result<(), Unpresented> {
@@ -11610,7 +11657,17 @@ fn leaves_line(
     // vertex: its rate is signed by the end's direction, its bend (even in
     // that distance) by the face's side alone.
     let rate = h.rate(held, at(t_v)) * at(sigma * away);
+    // A straight angle: `h` leaves along the line's continuation, against
+    // the line's own way from the vertex (`line_away`); along the line's
+    // own ray it is a tied vertex, tier 3's, and not read here.
+    let straight = line_away.is_some_and(|w| {
+        let along = h.rate(held.other(), at(t_v)) * at(away * w);
+        along.hi() < 0.0
+    });
     let bends_in = |t: Interval| {
+        if !straight {
+            return false;
+        }
         let bend = || h.second_rate(held, t) * at(sigma);
         side_at_order_two(rate, bend, lever, band) == Some(Sign::Positive)
     };
@@ -28971,6 +29028,7 @@ mod presentation_rows {
                     (0.0, 0.5),
                     End::Start,
                     (Axis::V, 1.0),
+                    None,
                     at_vertex,
                     band,
                 )
