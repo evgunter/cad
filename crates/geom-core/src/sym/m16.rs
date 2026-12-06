@@ -2486,6 +2486,47 @@ pub mod m28 {
         );
     }
 
+    /// `BOXFINISH_M28_SEL=1`: every Select whose condition the interval
+    /// leaves open has the condition read from its expression (observe only).
+    #[must_use]
+    pub fn sel() -> bool {
+        static ON: OnceLock<bool> = OnceLock::new();
+        *ON.get_or_init(|| std::env::var_os("BOXFINISH_M28_SEL").is_some())
+    }
+
+    thread_local! {
+        /// Per leaf: open selects read, their ns, misses, decided by the reading.
+        static SEL: Cell<(u64, u128, u64, u64)> = const { Cell::new((0, 0, 0, 0)) };
+    }
+
+    pub(in crate::sym) fn select_read<T: 'static>(cond: SymId, value: &T) {
+        use crate::interval::Interval;
+        use crate::real::Bounds;
+        let Some(v) = (value as &dyn std::any::Any).downcast_ref::<Interval>() else { return };
+        if v.hi() <= 0.0 || v.lo() > 0.0 {
+            return;
+        }
+        SESSION.with(|s| {
+            let mut slot = s.borrow_mut();
+            let Some(sess) = slot.as_mut() else { return };
+            let boxes = super::moving(sess);
+            if boxes.is_empty() {
+                return;
+            }
+            super::memo_guard(&boxes);
+            let before = super::M22_MEMO.with(|m| m.borrow().len());
+            let t0 = std::time::Instant::now();
+            let a = super::affine(sess, cond, &boxes);
+            let ns = t0.elapsed().as_nanos();
+            let misses = (super::M22_MEMO.with(|m| m.borrow().len()) - before) as u64;
+            let decided = a.as_ref().is_ok_and(|a| a.v.hi() <= 0.0 || a.v.lo() > 0.0);
+            SEL.with(|c| {
+                let (n, t, m, d) = c.get();
+                c.set((n + 1, t + ns, m + misses, d + u64::from(decided)));
+            });
+        });
+    }
+
     /// The reading taken at a decide the value settled (observe only).
     pub(in crate::sym) fn every(node: SymId) {
         if !all() {
@@ -2537,6 +2578,7 @@ pub mod m28 {
         let (n, t, m, r) = LEAF.with(|c| c.replace((0, 0, 0, 0)));
         let (an, at) = ALLNS.with(|c| c.replace((0, 0)));
         let (dt, du, art, aru) = OPS.with(|c| c.replace((0, 0, 0, 0)));
+        let (sn, st, sm, sd) = SEL.with(|c| c.replace((0, 0, 0, 0)));
         let byop = BYOP.with(|m| std::mem::take(&mut *m.borrow_mut()));
         let byop: String = {
             let mut v: Vec<_> = byop.into_iter().collect();
@@ -2550,7 +2592,7 @@ pub mod m28 {
         let (nodes, cap, forms, early, atoms) = SNAP.with(|c| c.replace((0, 0, 0, 0, 0)));
         let _ = writeln!(
             f.lock().unwrap(),
-            "L28\t{label}\t{dt_ms:.3}\t{verdict}\treads={n}\tread_ns={t}\tmisses={m}\treach_sum={r}\tdistinct_roots={}\tunion={union}\tmemo={memo}\tall_reads={an}\tall_ns={at}\tdom={dt}\tdom_open={du}\tarm={art}\tarm_open={aru}\tnodes={nodes}\tcap={cap}\tforms={forms}\tearly={early}\tatoms={atoms}\tnode_bytes={}\trss_kb={}\tbyop={byop}",
+            "L28\t{label}\t{dt_ms:.3}\t{verdict}\treads={n}\tread_ns={t}\tmisses={m}\treach_sum={r}\tdistinct_roots={}\tunion={union}\tmemo={memo}\tall_reads={an}\tall_ns={at}\tsel_reads={sn}\tsel_ns={st}\tsel_misses={sm}\tsel_decided={sd}\tdom={dt}\tdom_open={du}\tarm={art}\tarm_open={aru}\tnodes={nodes}\tcap={cap}\tforms={forms}\tearly={early}\tatoms={atoms}\tnode_bytes={}\trss_kb={}\tbyop={byop}",
             roots.len(),
             std::mem::size_of::<(SymId, super::super::SymNode)>(),
             crate::k_stats::probe_tally::rss_kb(),

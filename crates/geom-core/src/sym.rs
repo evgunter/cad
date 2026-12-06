@@ -5385,6 +5385,9 @@ impl<T: 'static> Sym<T> {
         if m16::m28::on() {
             m16::m28::mint(op, &self.value, None);
         }
+        if m16::m28::sel() && op == SymOp::Select {
+            m16::m28::select_read(self.node, &self.value);
+        }
         Sym { value, node }
     }
 }
