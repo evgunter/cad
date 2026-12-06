@@ -481,6 +481,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
             | MateFault::NoChart { .. }
             | MateFault::Backwards { .. }
             | MateFault::Unoriented { .. }
+            | MateFault::Reversed { .. }
             | MateFault::SideUnevaluated { .. }
             | MateFault::ReadUnevaluated { .. } => NodeAct::None,
         },
@@ -511,7 +512,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::Motion { .. }
         | K::Skin { .. }
         | K::Loft { .. }
-        | K::CurvedSolidFrontier { .. }
+        | K::PathSweep { .. }
         | K::MissingInput { .. }
         | K::UnresolvedRead { .. }
         | K::SelectResolve { .. }

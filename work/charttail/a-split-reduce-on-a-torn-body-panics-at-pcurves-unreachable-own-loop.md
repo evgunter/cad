@@ -105,3 +105,5 @@ naming no row-four premise. Replayed on `origin/main`
 (`CAD_FUZZ_SEED=0x7821f6d76af7e021`, release,
 `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false`): the same panic, so it
 is main's, not that diff's.
+
+- 2026-12-06 — **another seed, from HELDRECORDS' PR 8490** (its diff touches no file under `pcurves/`, `splitting/` or `review_d18.rs`): the same job drew `0xeeaccf8d1be60e69` (run 47619945301) and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:407`. It reproduces on main (`b4d0615bb`) with the command above and that seed.

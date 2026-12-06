@@ -1137,7 +1137,7 @@ const BOX_MISSES_ITS_MIDDLE: &str = "spline face: a meeting's box does not hold 
 
 /// What [`admit_in_box`] admits: the parameter with the check's reach,
 /// and the carrier's point there.
-type InBox<T> = (Admitted<T, Reach>, Point3<T>);
+type InBox<T> = (Admitted<T>, Point3<T>);
 
 /// **The check a meeting's stored parameter is admitted by**
 /// ([`settle`]): `candidate` lies in `within`, the parameters of the box

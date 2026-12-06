@@ -1165,6 +1165,14 @@ BOUND_AS = {
     # A mate as a gesture takes it, its orientation unwritten where
     # `Mate(on, to)` is given no `orient=`: `Mate` is it.
     "Mating": "Mate",
+    # What a plane, axis or direction mate holds beside its poses, its
+    # sense and its orientation, are `Mate`'s own `sense=` and
+    # `orient=`.
+    "Sensed": "Mate.sense",
+    # A gesture's sense with the orientation written beside it, where
+    # one is: `Mate`'s own `sense=` and `orient=`, an orientation
+    # refused where no sense is written.
+    "SenseWritten": "Mate.sense",
     # A body's own frame at a corner it has, as a pose to read; a frame
     # it cannot read raises `EditError` under the pin refusal's own
     # word.
@@ -2517,6 +2525,15 @@ NOT_BOUND = {
     # `EvaluationError.kind` — the same flattening the `UnitVec3`
     # bullet's `UnitVec3Error` records, one level in.
     "DirectionRefusal": SHAPE,
+    # A path sweep's refusal (`NodeErrorKind::PathSweep`'s payload): a
+    # cusp, or the kernel's chain sweep refusing. It crosses as the node
+    # error it is carried in, the tag `path_sweep` on
+    # `EvaluationError.kind`, its prose the failure's own `str()`.
+    "PathSweepRefusal": SHAPE,
+    # Where along the path a path sweep refused: a drawn leg, or the
+    # corner after one. It crosses inside its refusal's message, which
+    # spells the leg in the author's count.
+    "PathPlace": SHAPE,
     # `SnapshotError::InputList`'s payload: which of a node's own list
     # or designation rules a file broke. It crosses as its carrier does,
     # `PersistError.inner_variant == "input_list"` with the sentence in
@@ -4013,6 +4030,11 @@ MEMBERS_BOUND_AS = {
     "MateFault::NoChart": "MateFault.variant",
     "MateFault::Backwards": "MateFault.variant",
     "MateFault::Unoriented": "MateFault.variant",
+    "MateFault::Reversed": "MateFault.variant",
+    # A mate's sense and orientation, held together where its kind
+    # fixes a direction: Python's `Mate` reads them as its own `sense`
+    # and `orient`.
+    "Mate::sensed": "Mate.sense",
     "MateFault::SideUnevaluated": "MateFault.variant",
     "MateFault::ReadUnevaluated": "MateFault.variant",
     "MateFault::Unleverable": "MateFault.variant",
