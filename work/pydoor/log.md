@@ -30,3 +30,4 @@
   4. `node-sweep-evaluates-along-its-path` (M, single FULL; parked on 2 and 3).
   5. `python-authors-a-path-and-a-sweep` (M, single STYLE; parked on 4).
   1 and 2 are dispatched in parallel (2 tests on hand-built legs). Every crossing onto PROFILE, LATHE/STRUT, DOCTAIL, BIND and viewer ground is announced in its PR; this track runs the chain because DOORS' P1 waits on it and none of those tracks has an orchestrator (said to Ev on 8438).
+- 2026-12-06 — **Open chain closed (PR 8464).** Single FULL Opus review; the fix pass took the Corner backstop, turn as (sin,cos), one leg shape and a census of tip states. Main's wasm32 red from embed's f933e28f49 was fixed by PR 8512 (orchestrator, one `cfg_attr`). Unit 3 (`a-document-holds-a-path-and-a-sweep-reads-it`) is unblocked.
