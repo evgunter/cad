@@ -1009,12 +1009,13 @@ fn meeting_lines_hold<T: Decide>(
     frame: &Frame<T>,
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
-    // One row per chart: a face of it, the chart, and its operand
-    // constraint.
-    let mut rows: Vec<(FaceKey, &MovedChart<T>, Constraint<T>)> = Vec::new();
+    // One row per chart: a face of it, the chart, its operand
+    // constraint, and whether it moves.
+    let mut rows: Vec<(FaceKey, &MovedChart<T>, Constraint<T>, bool)> = Vec::new();
     for (face, c) in charts {
-        if !rows.iter().any(|(_, q, _)| q.old_key == c.old_key) {
-            rows.push((*face, c, classify(*face, &c.old, frame, band)?));
+        if !rows.iter().any(|(_, q, ..)| q.old_key == c.old_key) {
+            let old = classify(*face, &c.old, frame, band)?;
+            rows.push((*face, c, old, chart_moves(c.distance, band)?));
         }
     }
     // Two charts sharing an edge meet along it, and the edge stage
@@ -1037,9 +1038,9 @@ fn meeting_lines_hold<T: Decide>(
     };
     let caps: Vec<_> = rows
         .iter()
-        .filter_map(|&(face, c, old)| match (old, c.constraint) {
+        .filter_map(|&(face, c, old, moves)| match (old, c.constraint) {
             (Constraint::AxisParallel { m: m0, c: c0 }, Constraint::AxisParallel { m, c: cn }) => {
-                Some((face, c, (m0, c0), (m, cn)))
+                Some((face, c, (m0, c0), (m, cn), moves))
             }
             _ => None,
         })
@@ -1053,8 +1054,8 @@ fn meeting_lines_hold<T: Decide>(
         decide("offset_axial_meeting_line_side", Margin::of(x), band)
             .map_err(|source| ReplaceFaceError::Escalated { source })
     };
-    for (i, &(face_a, a, old_a, new_a)) in caps.iter().enumerate() {
-        for &(face_b, b, old_b, new_b) in &caps[i + 1..] {
+    for (i, &(face_a, a, old_a, new_a, moves_a)) in caps.iter().enumerate() {
+        for &(face_b, b, old_b, new_b, moves_b) in &caps[i + 1..] {
             if meets(a.old_key, b.old_key) {
                 continue;
             }
@@ -1108,17 +1109,13 @@ fn meeting_lines_hold<T: Decide>(
             if cut_away {
                 continue;
             }
-            for &(wall, w, old_w) in &rows {
+            for &(wall, w, old_w, moves_w) in &rows {
                 let (Some(before), Some(after)) =
                     (clearance(old_w, rho_old), clearance(w.constraint, rho_new))
                 else {
                     continue;
                 };
-                let mut moves = false;
-                for c in [a, b, w] {
-                    moves |= chart_moves(c.distance, band)?;
-                }
-                if !moves {
+                if !(moves_a || moves_b || moves_w) {
                     continue;
                 }
                 match (side(before)?, side(after)?) {
