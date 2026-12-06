@@ -1,0 +1,6 @@
+PROBE_M23B_BRICK f64 split rim: Err(NotFinished { findings: [JoinableVertexAtRest { vertex: VertexKey(9v1) }] })
+PROBE_M23B_BRICK f64 inside out: Err(NotFinished { findings: [NegativeVolume { solid: SolidKey(1v1) }] })
+PROBE_M23B_BRICK f64 z = 1e30: Err(NotFinished { findings: [OutsideSessionBox { margin: MarginDiag(Value(-1.0000000000000002e30, None, ZeroWord(0))) }] })
+PROBE_M23B_BRICK Dual64 split rim: Ok(())
+PROBE_M23B_BRICK Dual64 inside out: Ok(())
+PROBE_M23B_BRICK Dual64 z = 1e30: Ok(())
