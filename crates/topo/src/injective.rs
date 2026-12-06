@@ -7079,8 +7079,10 @@ struct Chart<'c> {
 /// near the vertex alone asks it, finds a corner reading; a pose reads
 /// nothing where two of those walls are its meridians, which meet at its
 /// pole alone ([`at_its_pole`]). On `piece`'s own chart the walls at a
-/// candidate are never all coordinate lines, as one is curved there, a
-/// use no line holds: its reading comes through [`corner_read`] alone.
+/// candidate are never all coordinate lines: one is curved there, which
+/// on a chart is a use no coordinate line holds, and on a plane a carrier
+/// that is no line, where no use holds one (a plane stores no row,
+/// `geom_brep`'s C4). Its reading comes through [`corner_read`] alone.
 /// So the answer is a fact of the face, the vertex and the shared cells
 /// at it, and of the set of poses: what the cell contributes is only
 /// which vertices it holds.
@@ -7091,8 +7093,12 @@ struct Chart<'c> {
 /// the face, not only the poses of the circles in the cell's reach: a
 /// cell's reach is not monotone under a split (a half-cell's ball is not
 /// inside its parent's), so a smaller cell may reach a circle its parent
-/// does not and be read in its pose. The one premise about reach this
-/// keeps is that a cell holding a vertex reaches every wall ending at it,
+/// does not and be read in its pose. No cell is known to need the wider ask: asking
+/// only the poses of the circles in reach, or the poses without the own
+/// chart, answers alike on every cell measured (0 of 15,249 posed asks on
+/// sixteen pies, 0 of 38,424 cells of eleven convex polygons, 2026-12).
+/// It is kept as the general form, the narrowings being special cases
+/// nothing needs. The one premise about reach this keeps is that a cell holding a vertex reaches every wall ending at it,
 /// as each passes through it; [`Local::of`] decides vertices and arcs
 /// apart, and a wall it leaves out makes the corner a candidate less
 /// often, never more.
@@ -7182,6 +7188,28 @@ fn unread_corners_m(
 /// a vertex computed a rounding off the pole is at the pole wherever its
 /// walls are decided meridians, so a pose that would read the corner by
 /// those lines reads it at no depth.
+///
+/// **It denies the corner reading as well as the lines**
+/// ([`unread_corners`]), and no row tells the two apart, for want of a
+/// cell that could. At three walls or more [`corner_read`] reads nothing,
+/// each of its readings being of a corner of two walls. At two, both
+/// meridians: with neither shared, no arm of it reads two lines of a
+/// sphere at a vertex shared alone ([`alone_run`] reads curves, the
+/// quadrant readings a plane or a cylinder, [`alone_pair`]); with one
+/// shared it may credit them, but then another chart reads the corner:
+/// the pie with either wall shared is presented in every cell from a
+/// half-width of 0.3 down, and `Local` above, the pole rule in or out.
+///
+/// **Two walls on one great circle**, longitudes equal or a half turn
+/// apart, are not taken to meet at the pole, though they may: that circle
+/// is the face's, and either a coordinate line of the stored chart (two
+/// such walls make no candidate, neither being curved) or one with a pose
+/// of its own, among every pose of the face, which holds both as its
+/// equator, off its poles. So a credit for them here is one that pose
+/// gives anyway.
+///
+/// Two longitudes are apart where their difference is decided off the
+/// whole number of half turns nearest it, whatever their range.
 fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
     let meridians: Vec<Interval> = walls
         .iter()
@@ -7192,10 +7220,10 @@ fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
         .collect();
     let half_turn = Interval::tau() * at(0.5);
     let apart = |x: Interval, y: Interval| {
-        [-2.0, -1.0, 0.0, 1.0, 2.0].into_iter().all(|k| {
-            let d = x - y - half_turn * at(k);
-            d.lo() > 0.0 || d.hi() < 0.0
-        })
+        let d = x - y;
+        let k = (0.5 * (d.lo() + d.hi()) / (0.5 * TURN)).round();
+        let off = d - half_turn * at(k);
+        off.lo() > 0.0 || off.hi() < 0.0
     };
     meridians
         .iter()
@@ -39252,6 +39280,7 @@ mod posed_rows {
         include!("uc_review_common.rs");
         include!("uc_review_focus.rs");
         include!("uc_review_delta2.rs");
+        include!("uc_review_delta3.rs");
     }
 
     /// The caps' planes `x = A` and `y = A`.
@@ -39970,23 +39999,49 @@ mod posed_rows {
 
     /// **A pose reads no corner at its pole when the vertex is a rounding
     /// off it** ([`at_its_pole`]): the pie with its walls turned `delta`
-    /// off the cap circle's axis, the pair touching at the apex alone. Up
-    /// to `1e-9` the cap circle's pose still holds both walls as its
-    /// meridians, so they meet at its pole and it reads nothing there,
-    /// whatever the computed apex: stuck at every width. At `1e-6` the
-    /// walls are no meridians of that pose, which then reads no line at
-    /// the apex, and no other chart reads the corner (in each wall's own
-    /// pose one wall is a line and the other a curve meeting it at a vertex
-    /// shared alone): stuck at every width again, by no pole. Red if the
-    /// pose's pole is read off the vertex's own point: then every turned
-    /// pie up to `1e-9` is `Local`, its apex decided off the axis.
+    /// off the cap circle's axis, the pair touching at the apex alone.
+    /// Where `delta` is within the run's ε, the cap circle's pose holds both
+    /// walls as its meridians (the pose decides its lines at the band), so
+    /// they meet at its pole and it reads nothing there, whatever the
+    /// computed apex: stuck at each width read. Past ε the walls are none of
+    /// that pose's lines, so it reads no line at the apex, and no other
+    /// chart reads the corner (in each wall's own pose one wall is a line
+    /// and the other a curve meeting it at a vertex shared alone): stuck at
+    /// each width read again, by no pole. The row asserts which reason
+    /// holds at each `delta`, at each ε row. Red if the pose's pole is read
+    /// off the vertex's own point: then every turned pie within ε is
+    /// `Local`, its apex decided off the axis.
     #[test]
     fn a_pies_apex_a_rounding_off_a_poses_pole_is_stuck_in_every_cell() {
         let apex = vertex(2);
         let stuck = Some(Err(Unpresented::Structural(Stuck::Vertices(vec![apex]))));
         for delta in [0.0, 1e-15, 1e-13, 1e-11, 1e-9, 1e-6] {
             let b = pie_turned(1.1, 0.3, delta);
-            for w in LADDER {
+            let face_poses = FacePoses::default();
+            let cap = face_poses
+                .get(&sphere(), &b, band())
+                .iter()
+                .find(|p| p.edges.contains(&0))
+                .map(|p| {
+                    (
+                        at_its_pole(&p.boundary, &[1, 2]),
+                        lines(&p.boundary, &[1, 2]),
+                    )
+                })
+                .expect("the cap circle's pose");
+            assert_eq!(
+                cap,
+                if delta <= Tol::witness().eps() {
+                    (true, true)
+                } else {
+                    (false, false)
+                },
+                "turned {delta}: the cap's pose holds both walls as meridians within ε, \
+                 and neither as any line past it"
+            );
+            // A width reaching the cap circle, and three that do not: the
+            // full ladder is the exact pie's row's.
+            for w in [0.9, 0.1, 1e-3, 1e-6] {
                 assert_eq!(
                     at_apex(&b, w, (&[], &[apex])),
                     stuck,
