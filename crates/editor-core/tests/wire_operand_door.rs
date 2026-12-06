@@ -438,7 +438,6 @@ mod source_rules {
     use test_utils::source::{boundary_before, line};
 
     const WIRE: &str = include_str!("../src/eval/wire.rs");
-    const SPLIT: &str = include_str!("../src/verbs/split.rs");
     const MOD: &str = include_str!("../src/eval/mod.rs");
 
     /// The byte range of the operand door, located once.
@@ -568,13 +567,9 @@ mod source_rules {
     ///   is non-empty and would no longer be covered. That is what
     ///   replaces a count floor here.
     ///
-    /// Two arguments are admitted without naming the vocabulary, and
-    /// both are FORWARDED LABELS rather than fresh words — the final
-    /// path segment is `expected` or `<x>_expected`, and the spelling
-    /// is pinned where the thing is declared. A door's own `expected`
-    /// parameter (the two calls inside the sentinels, and only there)
-    /// and `verb.tool_expected`, whose value the row below reads out of
-    /// `fn split` itself.
+    /// One argument is admitted without naming the vocabulary, as a
+    /// FORWARDED LABEL rather than a fresh word: a door's own `expected`
+    /// parameter, inside the sentinels and only there.
     #[test]
     fn every_expected_phrase_comes_from_the_vocabulary() {
         let code = source::blanked(source::code_and_literals, "eval/wire.rs", WIRE);
@@ -606,19 +601,14 @@ mod source_rules {
                 };
                 let whole = &args[arg.clone()];
                 let text = whole.trim();
-                // A FORWARDED LABEL is not a fresh word: its final
-                // path segment is `expected` or `<x>_expected`, and
-                // its own spelling is pinned where it is DECLARED —
-                // the door's own parameter needs no pin, and
-                // `verb.tool_expected` has the split row below. A
-                // hoisted const (`const R2: &str = "split";`) has no
-                // such segment and fails the form test, which is the
-                // move a `plain_string_literal` test would have
-                // passed.
-                let last = text.rsplit('.').next().unwrap_or(text);
-                if last == "expected" || last.ends_with("_expected") {
+                // A FORWARDED LABEL is not a fresh word: the door's own
+                // `expected` parameter, inside the door. A hoisted
+                // const (`const R2: &str = "split";`) is not one and
+                // fails the form test, which is the move a
+                // `plain_string_literal` test would have passed.
+                if text.rsplit('.').next() == Some("expected") {
                     assert!(
-                        last != "expected" || door.contains(&at),
+                        door.contains(&at),
                         "eval/wire.rs line {}: `{name}` forwards a bare `expected` from \
                          outside the operand door",
                         line(WIRE, at)
@@ -652,49 +642,6 @@ mod source_rules {
             "every `family::`/`phrase::` const in eval/wire.rs is a door call's `expected` \
              argument and every such argument is one of them; the lines above are the \
              vocabulary's, the lines below are the door calls'"
-        );
-    }
-
-    /// **The split verb's `tool_expected` is a vocabulary const too.**
-    ///
-    /// It is the one `expected:` this crate carries as correspondence
-    /// DATA rather than as a door argument, so the door census above
-    /// cannot see it. Read out of `fn split`'s own `SplitVerb` literal
-    /// — not by searching the file for `tool_expected:`, which also
-    /// matches the field DECLARATION and would leave the row non-empty
-    /// while the real initializer moved.
-    #[test]
-    fn the_split_tools_label_comes_from_the_vocabulary() {
-        let code = source::blanked(source::code_and_literals, "verbs/split.rs", SPLIT);
-        let head = code
-            .find("pub(crate) fn split<")
-            .expect("`fn split` is declared");
-        let source::ItemBody::Body(body) = source::item_body(&code, head) else {
-            panic!("`fn split` has a body");
-        };
-        let open = body.start
-            + code[body.clone()]
-                .find("SplitVerb {")
-                .expect("`fn split` returns a `SplitVerb` literal")
-            + "SplitVerb ".len();
-        let close = source::balanced_end(&code, open).expect("the literal closes");
-        let fields = &code[open + 1..close];
-        let mut found: Vec<&str> = source::top_level_split(fields, ',')
-            .into_iter()
-            .filter_map(|r| fields[r].trim().strip_prefix("tool_expected:"))
-            .collect();
-        assert_eq!(
-            found.len(),
-            1,
-            "`fn split`'s `SplitVerb` literal sets `tool_expected` {} times, not once",
-            found.len()
-        );
-        let value = found.remove(0).trim();
-        assert!(
-            value.starts_with("crate::eval::phrase::")
-                || value.starts_with("crate::eval::family::"),
-            "verbs/split.rs: `tool_expected` is `{value}` — the correspondence owns the FIELD, \
-             and `eval::phrase` owns the word"
         );
     }
 

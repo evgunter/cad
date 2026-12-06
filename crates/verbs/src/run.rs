@@ -12,103 +12,52 @@ use topo::{
     ShellError, ShellNaming, Shelled, SplitError, SplitPart, SplitResult, SweepStrategy, split,
 };
 
-use crate::verb::{Blend, Boolean, Members, Shell, Split, Sweep};
+use crate::verb::{Blend, Boolean, Extrude, Members, Revolve, Shell, Split};
 
-/// **What a verb produced**: the body, and the operation's own record
-/// of what it minted, in the record channel for the verb's family.
+/// **What a one-body verb produced**: the body, the operation's own
+/// record of what it minted, and the coincidences it decided.
 ///
-/// No record is RESTATED here — each family's channel carries the
-/// operation's own value across ([`VerbRecord`]), so a change INSIDE
-/// any moved type reaches this door with no edit. A record GROWN at
-/// the top level (a new `BooleanBody` field, a new `SplitResult`
-/// field, a new blend record beside `naming`) is a compile-time visit
-/// here instead — the pair door and the split door each destructure
-/// their result exhaustively so a grown field cannot vanish in the
-/// move.
+/// `R` is the door's own record type — the blends' `BlendNaming`, the
+/// boolean's [`BooleanRecord`], the shell's `ShellNaming` — moved across
+/// by value and never restated, so a change INSIDE a record reaches this
+/// door with no edit, and a consumer holds its family's record with
+/// nothing to project and no other family to refuse. A record GROWN at
+/// the top level (a new `BooleanBody` field, a new blend record beside
+/// `naming`) is a compile-time visit at the door instead: each door
+/// destructures its op's result exhaustively, so a grown field cannot
+/// vanish in the move.
 ///
 /// The blend doors also hand back their solid, shell and per-role face
 /// lists. Those are geometry a caller who wants them reads off the door
 /// directly; the lowering reads the body and the record, so those are
 /// what a verb result carries.
 #[derive(Debug)]
-pub struct VerbOut<T: topo::AtRestPolicy> {
+pub struct VerbOut<T: topo::AtRestPolicy, R> {
     /// The operation's output body, finished at the door that built it
     /// ([`topo::AtRestPolicy::finish`]).
     pub body: T::Finished,
-    /// The operation's own record of the result, per family.
-    pub record: VerbRecord<T>,
+    /// The operation's own record of the result.
+    pub record: R,
     /// The coincidences the operation decided from values, in decision
     /// order and its operands' keys ([`topo::coincidence`]).
     pub coincidences: Vec<topo::Coincidence>,
 }
 
-/// **The record channel, one variant per record family** — the
-/// operation's own types, moved across by value, never restated.
-///
-/// Closed with no wildcard arm (D3): a verb family with a new record
-/// shape adds a variant, and the lowerings that consume the channel
-/// match it exhaustively — a new family breaks them at compile time
-/// and is routed deliberately, never silently refused. Which variant a
-/// given verb's run produces is fixed by the verb's family; a consumer
-/// handed another family's variant is holding a kernel bug and refuses
-/// typed rather than emitting names from the wrong record (the same
-/// class as a blend body arriving with `None` records).
-///
-/// **The sweep families carry their door's whole bundle, body
-/// included**, and that is why the profile door hands back a record
-/// rather than a [`VerbOut`]. A blend's and a boolean's records are
-/// beside their body; `Extruded` and `Revolved` are records WITH the
-/// body in them, and the naming door each family owns reads the whole
-/// bundle — so splitting the body out would either restate the bundle
-/// field by field (the thing this channel exists not to do) or hand
-/// the consumer a record its own emitter cannot be called with.
-// Size skew is inherent: the sweep bundles carry their finished body,
-// and a record is moved once per verb.
-#[allow(clippy::large_enum_variant)]
+/// **The boolean's record**: the fields of the kernel's `BooleanBody`
+/// beside the body and its coincidences, each the kernel's own type
+/// moved across by value.
 #[derive(Debug)]
-pub enum VerbRecord<T: topo::AtRestPolicy> {
-    /// A blend door's per-entity birth records. The `Option` is the op
-    /// door's own and its whole point is that an EMPTY record must not
-    /// be constructible: `None` says "this body has no birth records",
-    /// which the document layer panics on as a kernel bug, and an empty
-    /// struct would be caught by nothing.
-    Blend(Option<BlendNaming>),
-    /// The boolean's non-body result, whole — the fields of the
-    /// kernel's `BooleanBody` beside the body and its coincidences,
-    /// each the kernel's own type moved across by value.
-    Boolean {
-        /// How the result body came to be.
-        kind: BooleanResultKind,
-        /// Mint-time naming facts the naming layer consumes.
-        naming: BooleanNaming,
-        /// The face pairs the op glued on its own decision — what an
-        /// n-ary union's pairwise judgement hands its fold steps.
-        verdicts: Vec<GlueVerdict<T>>,
-        /// Per result face, and per discarded face, the operand faces
-        /// whose area it holds.
-        holdings: Box<topo::Holdings>,
-    },
-    /// The extrude door's whole bundle — body, solid, shell, caps,
-    /// side walls per loop, struts per loop.
-    Extrude(Extruded<T>),
-    /// The revolve door's whole bundle — body, solid, shell,
-    /// cavities, walls, rims, poles and the case split's own keys.
-    Revolve(Revolved<T>),
-    /// The split's mint-time naming facts — the section faces with
-    /// their side, the chord-mef fragment rows and the null-edge
-    /// vertex pairs — the kernel's own type moved across by value.
-    /// It sits BESIDE the two sides rather than around them
-    /// ([`SplitOut`]): the split's emitter takes the sides and the
-    /// record as separate arguments, so nothing is restated by
-    /// taking the door's result apart — unlike a sweep's bundle,
-    /// whose emitter reads the whole.
-    Split(SplitNaming),
-    /// The shell's mint-time naming facts — the outer wall rows, the
-    /// cavity twins per arena, the rim rows and what the construction
-    /// retired — the kernel's own type moved across by value, beside
-    /// the body for the split's reason: the shell's naming is read
-    /// alongside the operand, not out of a bundle that contains it.
-    Shell(ShellNaming),
+pub struct BooleanRecord<T: Real> {
+    /// How the result body came to be.
+    pub kind: BooleanResultKind,
+    /// Mint-time naming facts the naming layer consumes.
+    pub naming: BooleanNaming,
+    /// The face pairs the op glued on its own decision — what an n-ary
+    /// union's pairwise judgement hands its fold steps.
+    pub verdicts: Vec<GlueVerdict<T>>,
+    /// Per result face, and per discarded face, the operand faces whose
+    /// area it holds.
+    pub holdings: topo::Holdings,
 }
 
 /// **What the split produced**: its two sides, each a body or the
@@ -124,18 +73,17 @@ pub enum VerbRecord<T: topo::AtRestPolicy> {
 /// the plane's own fact and a role the consumer selects by, and
 /// never a single body with a side marker, because an EMPTY side is
 /// a value of the split's contract (a plane that misses the material
-/// on one side) and not a failure. The record is the third field of
-/// the door's own result moved into the closed channel; the door
-/// destructures that result exhaustively, so a field grown onto it
-/// breaks the door at compile time instead of vanishing in the move.
+/// on one side) and not a failure.
 #[derive(Debug)]
 pub struct SplitOut<T: topo::AtRestPolicy> {
     /// The material on the plane normal's side.
     pub above: SplitPart<T>,
     /// The material on the opposite side.
     pub below: SplitPart<T>,
-    /// The split's own record of what it minted, in its channel.
-    pub record: VerbRecord<T>,
+    /// The split's mint-time naming facts — the section faces with
+    /// their side, the chord-mef fragment rows and the null-edge vertex
+    /// pairs.
+    pub record: SplitNaming,
     /// The coincidences the split decided from values (its pinches), in
     /// the operand's keys ([`topo::coincidence`]).
     pub coincidences: Vec<topo::Coincidence>,
@@ -156,7 +104,7 @@ pub enum PairOut<T: topo::AtRestPolicy> {
     /// The regularized result is empty.
     Empty,
     /// A real result body, finished, and its record.
-    Out(VerbOut<T>),
+    Out(VerbOut<T, BooleanRecord<T>>),
 }
 
 /// **Why a verb refused**, carrying the op door's own typed refusal
@@ -253,7 +201,11 @@ impl<T: DoorScalar> Blend<T> {
     /// verbatim; the door's own docs
     /// (`sweep::blend::build::fillet_edges`,
     /// `sweep::blend::build::chamfer_edges`) enumerate the cases.
-    pub fn run(&self, operand: &T::Finished, tol: Tol) -> Result<VerbOut<T>, VerbError<T>> {
+    pub fn run(
+        &self,
+        operand: &T::Finished,
+        tol: Tol,
+    ) -> Result<VerbOut<T, BlendNaming>, VerbError<T>> {
         let blended = match self {
             Self::Fillet { edges, radius } => {
                 sweep::blend::build::fillet_edges(operand, edges, *radius, tol)
@@ -265,7 +217,7 @@ impl<T: DoorScalar> Blend<T> {
         .map_err(VerbError::Blend)?;
         Ok(VerbOut {
             body: blended.body,
-            record: VerbRecord::Blend(blended.naming),
+            record: blended.naming,
             coincidences: blended.coincidences,
         })
     }
@@ -329,11 +281,11 @@ impl Boolean {
                 } = bb;
                 PairOut::Out(VerbOut {
                     body,
-                    record: VerbRecord::Boolean {
+                    record: BooleanRecord {
                         kind,
                         naming,
                         verdicts,
-                        holdings: Box::new(holdings),
+                        holdings,
                     },
                     coincidences,
                 })
@@ -403,42 +355,52 @@ impl Members {
     }
 }
 
-impl<T: DoorScalar> Sweep<T> {
-    /// **Run this sweep against its operand profile.**
+impl<T: DoorScalar> Extrude<T> {
+    /// **Run this extrude against its operand profile.**
     ///
     /// The validated profile comes in BORROWED, never in the payload:
     /// it is the thing operated on, and a declaration owning a clone
     /// of it is what the operand rule exists to prevent.
     ///
-    /// What comes back is the record alone, not a [`VerbOut`], for the
-    /// reason [`VerbRecord`]'s docs give: a sweep door's bundle IS its
-    /// record and the body is a field of it, so a consumer takes the
-    /// body out of the record after its emitter has read it.
+    /// What comes back is the door's whole bundle, not a [`VerbOut`]:
+    /// the bundle IS the record, its body a field of it, and the
+    /// extrude's emitter reads the whole — so a consumer takes the body
+    /// out after naming, and nothing is restated by splitting it here.
     ///
     /// # Errors
     ///
-    /// [`VerbError::Extrude`] / [`VerbError::Revolve`] carrying the
-    /// door's own typed refusal verbatim (`sweep::extrude` and
-    /// `sweep::revolve` enumerate the cases).
+    /// [`VerbError::Extrude`] carrying the door's own typed refusal
+    /// verbatim (`sweep::extrude` enumerates the cases).
     pub fn run_profile(
         &self,
         operand: &ValidatedProfile<T>,
         tol: Tol,
-    ) -> Result<VerbRecord<T>, VerbError<T>> {
-        match self {
-            Self::Extrude { distance, side } => {
-                let extrusion = sweep::Extrusion::Distance {
-                    depth: *distance,
-                    side: *side,
-                };
-                sweep::extrude(operand, extrusion, tol)
-                    .map(VerbRecord::Extrude)
-                    .map_err(VerbError::Extrude)
-            }
-            Self::Revolve { axis, revolution } => sweep::revolve(operand, *axis, *revolution, tol)
-                .map(VerbRecord::Revolve)
-                .map_err(VerbError::Revolve),
-        }
+    ) -> Result<Extruded<T>, VerbError<T>> {
+        let Self { distance, side } = self;
+        let extrusion = sweep::Extrusion::Distance {
+            depth: *distance,
+            side: *side,
+        };
+        sweep::extrude(operand, extrusion, tol).map_err(VerbError::Extrude)
+    }
+}
+
+impl<T: DoorScalar> Revolve<T> {
+    /// **Run this revolve against its operand profile**, borrowed as at
+    /// [`Extrude::run_profile`], and for its reason the door's whole
+    /// bundle comes back.
+    ///
+    /// # Errors
+    ///
+    /// [`VerbError::Revolve`] carrying the door's own typed refusal
+    /// verbatim (`sweep::revolve` enumerates the cases).
+    pub fn run_profile(
+        &self,
+        operand: &ValidatedProfile<T>,
+        tol: Tol,
+    ) -> Result<Revolved<T>, VerbError<T>> {
+        let Self { axis, revolution } = self;
+        sweep::revolve(operand, *axis, *revolution, tol).map_err(VerbError::Revolve)
     }
 }
 
@@ -472,7 +434,7 @@ impl<T: DoorScalar> Split<T> {
         Ok(SplitOut {
             above,
             below,
-            record: VerbRecord::Split(naming),
+            record: naming,
             coincidences,
         })
     }
@@ -517,7 +479,7 @@ impl<T: DoorScalar> Shell<T> {
         operand: &T::Finished,
         tol: Tol,
         door: T::ShellDoor,
-    ) -> Result<VerbOut<T>, VerbError<T>> {
+    ) -> Result<VerbOut<T, ShellNaming>, VerbError<T>> {
         let Self { thickness, open } = self;
         // Exhaustive destructure, deliberately: a field grown onto
         // `Shelled` breaks this door at compile time instead of
@@ -527,7 +489,7 @@ impl<T: DoorScalar> Shell<T> {
             .map_err(|error| VerbError::Shell(Box::new(error)))?;
         Ok(VerbOut {
             body,
-            record: VerbRecord::Shell(naming),
+            record: naming,
             // The shell's offsets glue nothing a margin decided.
             coincidences: Vec::new(),
         })

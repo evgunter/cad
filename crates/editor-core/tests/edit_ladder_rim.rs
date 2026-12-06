@@ -5,7 +5,7 @@
 //! [`RoleSeg::BandFace`] and [`RoleSeg::BandSlit`].
 //!
 //! **What is first here is the ARGUMENT, not the roles.** All four
-//! already reach `names::emit_fillet` from the registry — the corpus's
+//! already reach `names::emit_blend` from the registry — the corpus's
 //! `die_composed` and `die_composed_tour` carve LADDER rims at their pip
 //! cavities, and `blend5_rim_support` drives the ANNULUS arm — but no
 //! NAME's argument is read anywhere. What `emit_blend::name_blend`'s

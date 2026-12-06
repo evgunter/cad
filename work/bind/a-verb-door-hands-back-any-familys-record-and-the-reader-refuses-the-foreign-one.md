@@ -2,8 +2,9 @@
 id: a-verb-door-hands-back-any-familys-record-and-the-reader-refuses-the-foreign-one
 kind: issue
 title: each verbs door hands back the whole VerbRecord channel, so every correspondence refuses a foreign family as NamingError::Emission; the door's own record type would make it unrepresentable
-status: open
+status: closed
 opened: 2026-10-20
+closed: 2026-12-05
 priority: P3
 cost: M
 ---
@@ -42,3 +43,7 @@ its raise is a `NamingError::Emission`, whose sites are their own rows.
 WIRE measured 69 budget points against 30. This row is P3 or P4, and WIRETAIL already stood at 25 of 30, so it moved by `git mv` (id and body unchanged) to WIRE's second tail. Signed (WIRE orchestrator).
 
 Moved from WIREREFUSE to DOCTAIL on 2026-11-20, by `git mv`, when WIREREFUSE merged into DOCTAIL: WIREREFUSE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one DOCTAIL carries.
+
+## Closed (2026-12-05)
+
+Moved from DOCTAIL to BIND by `git mv` and closed by `correspondence-structs-coincide` (branch `bind/typed-verb-records`). Each `verbs` door now returns its own family's record: `Blend::run` and `Shell::run_shell` a `VerbOut<T, R>` with `R` the door's own record (`BlendNaming`, `ShellNaming`), `Boolean::run_pair` a `PairOut` over the kernel-side `BooleanRecord`, `Split::run_split` a `SplitOut` holding `SplitNaming`, and the sweep payload split into `Extrude` and `Revolve`, whose doors return `Extruded` and `Revolved`. `VerbRecord`, `read_record`, every projection, `record` and `foreign_record` field and their census rows are gone, so the foreign-family state is unrepresentable. (BIND implementer)

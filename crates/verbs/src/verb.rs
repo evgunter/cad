@@ -5,10 +5,10 @@
 //! at `T`; entity references are arena keys, resolved by whoever built
 //! the value. The OPERANDs are not here — they are borrowed at the run
 //! doors ([`Blend::run`], [`Boolean::run_pair`], [`Members::run_members`],
-//! [`Sweep::run_profile`], [`Split::run_split`], [`Shell::run_shell`]), because an operand is
-//! not a parameter of the operation, it is the thing operated on, and
-//! putting it in the payload would make every declaration own a clone
-//! of it. That holds for the sweeps' validated PROFILE exactly as it
+//! [`Extrude::run_profile`], [`Revolve::run_profile`],
+//! [`Split::run_split`], [`Shell::run_shell`]), because an operand is not
+//! a parameter of the operation, it is the thing operated on, and putting
+//! it in the payload would make every declaration own a clone of it. That holds for the sweeps' validated PROFILE exactly as it
 //! holds for a body: it is borrowed at the door and never stored.
 //!
 //! **Each door is a method of its own payload type**, so a verb cannot
@@ -106,41 +106,39 @@ pub struct Members {
     pub apart: topo::Apart,
 }
 
-/// **The two sweeps of a profile** — the verbs [`Sweep::run_profile`]
-/// answers.
+/// **Extrudes the operand profile along its sketch normal** — the verb
+/// [`Extrude::run_profile`] answers.
+///
+/// The payload is the door's parameter list minus the operand: the
+/// depth and the side it goes toward. The door's second extrusion form —
+/// an explicit world VECTOR — is deliberately absent: no recipe spells
+/// one, so a payload for it would be a row every commitment on this
+/// vocabulary (content tag, wire spelling, Python constructor, viewer
+/// label) had to name and no document could ever reach.
 #[derive(Clone, Debug)]
-pub enum Sweep<T: Real> {
-    /// Extrudes the operand profile along its sketch normal.
-    ///
-    /// The payload is the door's parameter list minus the operand:
-    /// the depth and the side it goes toward. The door's second extrusion form —
-    /// an explicit world VECTOR — is deliberately absent: no recipe
-    /// spells one, so a variant for it would be an arm every
-    /// commitment on this vocabulary (content tag, wire spelling,
-    /// Python constructor, viewer label) had to name and no document
-    /// could ever reach.
-    Extrude {
-        /// The depth, a size (`sweep::Extrusion::Distance`).
-        distance: T,
-        /// Which side of the profile plane the depth goes toward.
-        side: sweep::ExtrudeSide,
-    },
-    /// Revolves the operand profile about an axis written in its own
-    /// sketch plane.
-    ///
-    /// Both fields are the kernel door's own values. The `Revolution`
-    /// in particular is CLASSIFIED, not raw: whether an authored angle
-    /// is the exact full turn or a partial one is a decided predicate
-    /// at the document layer's own funnel site, and its escalation is
-    /// a document-layer refusal — so what reaches the payload is the
-    /// classified value, exactly as the boolean's inputs reach it
-    /// already resolved to arena keys.
-    Revolve {
-        /// The axis of revolution, in sketch-plane coordinates.
-        axis: RevolveAxis<T>,
-        /// How far to revolve.
-        revolution: Revolution<T>,
-    },
+pub struct Extrude<T: Real> {
+    /// The depth, a size (`sweep::Extrusion::Distance`).
+    pub distance: T,
+    /// Which side of the profile plane the depth goes toward.
+    pub side: sweep::ExtrudeSide,
+}
+
+/// **Revolves the operand profile about an axis written in its own
+/// sketch plane** — the verb [`Revolve::run_profile`] answers.
+///
+/// Both fields are the kernel door's own values. The `Revolution` in
+/// particular is CLASSIFIED, not raw: whether an authored angle is the
+/// exact full turn or a partial one is a decided predicate at the
+/// document layer's own funnel site, and its escalation is a
+/// document-layer refusal — so what reaches the payload is the
+/// classified value, exactly as the boolean's inputs reach it already
+/// resolved to arena keys.
+#[derive(Clone, Debug)]
+pub struct Revolve<T: Real> {
+    /// The axis of revolution, in sketch-plane coordinates.
+    pub axis: RevolveAxis<T>,
+    /// How far to revolve.
+    pub revolution: Revolution<T>,
 }
 
 /// **Parts the operand body by a plane into its two sides** — the verb
@@ -219,9 +217,9 @@ pub enum VerbKind {
     Fillet,
     /// [`Blend::Chamfer`].
     Chamfer,
-    /// [`Sweep::Extrude`].
+    /// [`Extrude`].
     Extrude,
-    /// [`Sweep::Revolve`].
+    /// [`Revolve`].
     Revolve,
     /// [`Boolean`] running the named regularized op.
     Boolean(BooleanOp),
@@ -323,14 +321,19 @@ impl Members {
     }
 }
 
-impl<T: Real> Sweep<T> {
-    /// Which sweep this is.
+impl<T: Real> Extrude<T> {
+    /// [`VerbKind::Extrude`].
     #[must_use]
     pub fn kind(&self) -> VerbKind {
-        match self {
-            Self::Extrude { .. } => VerbKind::Extrude,
-            Self::Revolve { .. } => VerbKind::Revolve,
-        }
+        VerbKind::Extrude
+    }
+}
+
+impl<T: Real> Revolve<T> {
+    /// [`VerbKind::Revolve`].
+    #[must_use]
+    pub fn kind(&self) -> VerbKind {
+        VerbKind::Revolve
     }
 }
 

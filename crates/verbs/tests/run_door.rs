@@ -21,7 +21,9 @@ use topo::{
     AtRestBody, Body, BooleanInputs, BooleanOp, BooleanResult, SplitPart, SweepStrategy,
     boolean_op_with, split,
 };
-use verbs::{Blend, Boolean, Members, PairOut, Shell, Split, Sweep, VerbError, VerbRecord};
+use verbs::{
+    Blend, Boolean, BooleanRecord, Extrude, Members, PairOut, Revolve, Shell, Split, VerbError,
+};
 
 use crate::fixture::{disc, offset_disc, pinch_plane, pinch_prism, tol, x_axis, z_plane};
 use sweep::test_support::finished;
@@ -58,14 +60,6 @@ fn dump(body: &Body<f64>) -> String {
     s
 }
 
-/// The blend channel of a run's record, or a loud failure.
-fn blend_record(record: VerbRecord<f64>) -> Option<sweep::blend::naming::BlendNaming> {
-    let VerbRecord::Blend(naming) = record else {
-        panic!("a blend run produced another family's record: {record:?}");
-    };
-    naming
-}
-
 #[test]
 fn the_fillet_dispatch_is_the_fillet_door() {
     let cube = sweep::test_support::cube::<f64>(1.0, tol());
@@ -88,7 +82,7 @@ fn the_fillet_dispatch_is_the_fillet_door() {
     assert_eq!(dump(&door.body), dump(&via.body));
     assert_eq!(
         format!("{:?}", door.naming),
-        format!("{:?}", blend_record(via.record)),
+        format!("{:?}", via.record),
         "the birth record is carried across, not rebuilt"
     );
 }
@@ -113,10 +107,7 @@ fn the_chamfer_dispatch_is_the_chamfer_door() {
     .unwrap();
 
     assert_eq!(dump(&door.body), dump(&via.body));
-    assert_eq!(
-        format!("{:?}", door.naming),
-        format!("{:?}", blend_record(via.record))
-    );
+    assert_eq!(format!("{:?}", door.naming), format!("{:?}", via.record));
 }
 
 /// **A refusal crosses unaltered**, verb label included — the whole
@@ -208,15 +199,12 @@ fn the_boolean_dispatch_is_the_boolean_door() {
         topo::FinishedBody::records(&via.body),
         "the surviving contacts ride the body"
     );
-    let VerbRecord::Boolean {
+    let BooleanRecord {
         kind,
         naming,
         verdicts: _,
         holdings: _,
-    } = via.record
-    else {
-        panic!("a boolean run produced another family's record");
-    };
+    } = via.record;
     assert_eq!(door.kind, kind, "the result classification is carried");
     assert_eq!(
         format!("{:?}", door.naming),
@@ -405,12 +393,7 @@ fn the_split_dispatch_is_the_split_door() {
         dump_sides(&door.above, &door.below),
         dump_sides(&via.above, &via.below)
     );
-    let VerbRecord::Split(naming) = via.record else {
-        panic!(
-            "a split run produced another family's record: {:?}",
-            via.record
-        );
-    };
+    let naming = via.record;
     assert!(
         !naming.sections.is_empty(),
         "the mid-plane cut minted no section face; the fixture no longer exercises the record"
@@ -476,9 +459,7 @@ fn the_split_dispatch_agrees_with_the_door_through_a_pinch_below_the_plane() {
         dump_sides(&door.above, &door.below),
         dump_sides(&via.above, &via.below)
     );
-    let VerbRecord::Split(naming) = via.record else {
-        panic!("a split run produced another family's record");
-    };
+    let naming = via.record;
     assert_eq!(format!("{:?}", door.naming), format!("{naming:?}"));
 }
 
@@ -540,16 +521,13 @@ fn the_extrude_dispatch_is_the_extrude_door() {
         tol(),
     )
     .unwrap();
-    let via = Sweep::Extrude {
+    let via = Extrude {
         distance: 1.0,
         side: ExtrudeSide::Along,
     }
     .run_profile(&profile, tol())
     .unwrap();
 
-    let VerbRecord::Extrude(via) = via else {
-        panic!("an extrude run produced another family's record");
-    };
     assert_eq!(dump(&door.body), dump(&via.body));
     assert_eq!(
         format!("{:?}", door.side_faces()),
@@ -572,16 +550,13 @@ fn the_revolve_dispatch_is_the_revolve_door() {
     // `(p − origin).perp_dot(dir) ≥ 0`, which is `−y`.
     let profile = offset_disc(0.25, 1.0);
     let door = sweep::revolve(&profile, x_axis(), Revolution::Full, tol()).unwrap();
-    let via = Sweep::Revolve {
+    let via = Revolve {
         axis: x_axis(),
         revolution: Revolution::Full,
     }
     .run_profile(&profile, tol())
     .unwrap();
 
-    let VerbRecord::Revolve(via) = via else {
-        panic!("a revolve run produced another family's record");
-    };
     assert_eq!(dump(&door.body), dump(&via.body));
     assert_eq!(
         format!("{:?}", door.walls()),
@@ -615,7 +590,7 @@ fn a_sweep_refusal_crosses_the_dispatch_unaltered() {
         tol(),
     )
     .unwrap_err();
-    let via = Sweep::Extrude {
+    let via = Extrude {
         distance: 0.0,
         side: ExtrudeSide::Along,
     }
@@ -632,7 +607,7 @@ fn a_sweep_refusal_crosses_the_dispatch_unaltered() {
 
     let off = offset_disc(0.25, 1.0);
     let door = sweep::revolve(&off, x_axis(), Revolution::Partial(0.0), tol()).unwrap_err();
-    let via = Sweep::Revolve {
+    let via = Revolve {
         axis: x_axis(),
         revolution: Revolution::Partial(0.0),
     }
@@ -693,9 +668,7 @@ fn the_shell_dispatch_is_the_shell_door() {
         });
 
         assert_eq!(dump(&door.body), dump(&via.body));
-        let VerbRecord::Shell(carried) = via.record else {
-            panic!("a shell run produced another family's record");
-        };
+        let carried = via.record;
         // Field by field, as the revolve's row is: the whole-record
         // equality below would pass on a record rebuilt from the same
         // parts, and these say WHICH part moved if one stops.

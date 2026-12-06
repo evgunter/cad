@@ -78,7 +78,7 @@ fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
 /// node id is minted from the node itself (N1), so a fillet and a
 /// chamfer mint two ids and their names differ in `node` alone; read by
 /// place, those are the same names.
-/// `emit_fillet.rs`'s tie probe asserts the within-one-document case,
+/// `emit_blend.rs`'s tie probe asserts the within-one-document case,
 /// where the two nodes differ and the names must be disjoint.
 ///
 /// A row moves when its document's names move, and a row is added with every document the registry gains.
