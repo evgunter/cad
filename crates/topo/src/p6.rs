@@ -28,36 +28,49 @@ pub fn start() -> Option<std::time::Instant> {
     path().map(|_| std::time::Instant::now())
 }
 
-/// The calling frames outside `topo`, innermost first, generics stripped.
+/// The calling frames outside `topo`, `geom*` and std, innermost
+/// first: `name@file:line` (the build's debug info is line tables only,
+/// so a frame's name is short and its file says where it is).
 pub fn callers() -> String {
     let text = std::backtrace::Backtrace::force_capture().to_string();
     let mut out: Vec<String> = Vec::new();
+    let mut name: Option<String> = None;
     for l in text.lines() {
         let l = l.trim();
-        let Some((_, name)) = l.split_once(": ") else { continue };
-        let keep = ["editor_core::", "pncad::", "demo_tour::", "sweep::", "pncad_py::", "<editor_core", "<pncad", "<demo_tour", "<sweep"]
-            .iter()
-            .any(|p| name.starts_with(p))
-            || (name.contains("::tests") || name.contains("all::"));
-        if !keep || name.contains("p6::") {
-            continue;
-        }
-        let mut n = String::new();
-        let mut depth = 0i32;
-        for ch in name.chars() {
-            match ch {
-                '<' => depth += 1,
-                '>' => depth -= 1,
-                _ if depth == 0 => n.push(ch),
-                _ => {}
+        if let Some(rest) = l.strip_prefix("at ") {
+            let Some(n) = name.take() else { continue };
+            let path = rest.replace("/home/user/cad/", "").replace("/home/user/probe6-main/", "");
+            let skip = path.starts_with("/rustc")
+                || path.contains("crates/topo/")
+                || path.contains("crates/geom")
+                || path.contains(".cargo/registry")
+                || path.contains("library/");
+            if skip {
+                continue;
             }
-        }
-        let n = n.trim_end_matches(|c: char| c.is_ascii_hexdigit() || c == ':' || c == 'h').to_owned();
-        if out.last() != Some(&n) {
-            out.push(n);
-        }
-        if out.len() >= 8 {
-            break;
+            let n: String = {
+                let mut o = String::new();
+                let mut depth = 0i32;
+                for ch in n.chars() {
+                    match ch {
+                        '<' => depth += 1,
+                        '>' => depth -= 1,
+                        _ if depth == 0 => o.push(ch),
+                        _ => {}
+                    }
+                }
+                o
+            };
+            let path = path.split("/src/").collect::<Vec<_>>().join("/");
+            let entry = format!("{n}@{path}");
+            if out.last() != Some(&entry) {
+                out.push(entry);
+            }
+            if out.len() >= 6 {
+                break;
+            }
+        } else if let Some((_, n)) = l.split_once(": ") {
+            name = Some(n.to_owned());
         }
     }
     out.join(" < ")
