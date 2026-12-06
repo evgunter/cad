@@ -1393,8 +1393,8 @@ mod tests {
                 .any(|(_, up, down, _, _)| !up.is_empty() && !down.is_empty()),
             "the premise: some selection has both cones"
         );
+        let ctx = egui::Context::default();
         for (selection, up, down, read, centre) in selections {
-            let ctx = egui::Context::default();
             let drawn = painted_on(
                 &ctx,
                 Vec::new(),
