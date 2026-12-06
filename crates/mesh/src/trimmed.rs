@@ -1436,6 +1436,7 @@ impl TrimmedFace<'_> {
         measure: &mut AttemptMeasure,
         falsification: &mut Falsification,
     ) -> Result<Emitted, TessellateError> {
+        crate::measure::emit_started();
         let Cdt {
             cdt, meta, pinches, ..
         } = at;
@@ -1640,10 +1641,41 @@ impl TrimmedFace<'_> {
                 })?;
                 // Folded unless wound outward: a zero dot, or NaN where
                 // `outward` is poison, is a fold.
-                if self
-                    .outward(crate::validate::centroid(tri))
-                    .is_some_and(|n| crate::validate::wound_against(normal, n.vec()))
-                {
+                // The measurement's fold-read probe: (a) the read as shipped,
+                // at the flat centroid; (b) at the surface image of the
+                // triangle's chart centroid. `CAD_MEASURE_FOLD_READ=chart`
+                // makes (b) the read; `CAD_MEASURE_FOLD_DUMP=1` prints both.
+                let flat = crate::validate::centroid(tri);
+                let (cu, cv) = crate::correction::chart_centroid(&uv);
+                let image = self.surface.eval(cu, cv);
+                let read_a = self
+                    .outward(flat)
+                    .is_some_and(|n| crate::validate::wound_against(normal, n.vec()));
+                let read_b = self
+                    .outward(image)
+                    .is_some_and(|n| crate::validate::wound_against(normal, n.vec()));
+                if std::env::var("CAD_MEASURE_FOLD_DUMP").is_ok_and(|v| v == "1") {
+                    // On a torus: the flat centroid's signed distance to the
+                    // surface and its foot's chart v.
+                    let (dist, foot_v) = match self.surface {
+                        geom::Surface::Torus { frame, ring } => {
+                            let (x, y, h) = frame.local(flat);
+                            let q = x.hypot(y) - ring.major_radius();
+                            (q.hypot(h) - ring.minor_radius(), h.atan2(q))
+                        }
+                        _ => (f64::NAN, f64::NAN),
+                    };
+                    eprintln!(
+                        "FOLD-DUMP emit {} face {:?} uv {:?} dist {dist:e} foot_v {foot_v} a {} b {}",
+                        crate::measure::emit_count(),
+                        self.fk,
+                        uv,
+                        read_a,
+                        read_b
+                    );
+                }
+                let chart_read = std::env::var("CAD_MEASURE_FOLD_READ").is_ok_and(|v| v == "chart");
+                if if chart_read { read_b } else { read_a } {
                     a_fold = true;
                 }
                 let (bound, scale) = self.row.cert(tri, uv, singular);

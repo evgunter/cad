@@ -103,6 +103,18 @@ pub(crate) fn cone_rows_off(fk: FaceKey) -> bool {
     }
 }
 
+static EMITS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Counts the chart lane's emit passes (the fold probe's attempt marker).
+pub(crate) fn emit_started() {
+    EMITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The emit passes counted so far.
+pub(crate) fn emit_count() -> usize {
+    EMITS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// A labelled number the running lane reports about its face.
 pub(crate) fn note(key: &'static str, value: f64) {
     NOTES.with(|n| n.borrow_mut().push((key, value)));

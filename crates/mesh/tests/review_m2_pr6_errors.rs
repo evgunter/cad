@@ -145,3 +145,72 @@ fn survives_self_intersecting_profile_never_reaches_spade() {
         .validate(geom_core::Tol::witness());
     assert!(res.is_err(), "self-intersecting profile must be refused");
 }
+
+/// Measurement probe (branch `tesslane/rectangle-measure` only): the
+/// extreme torus's tiers, and its curved-lane triangles read for a fold
+/// two ways, (a) at the flat centroid as the chart lane reads it and (b)
+/// at the surface image of the triangle's chart centroid. Run with
+/// `--no-capture`; prints, asserts nothing.
+#[test]
+#[ignore = "measurement probe"]
+fn at_rest_probe_extreme_torus() {
+    let tol = Tol::witness();
+    let lp = bulge_loop(vec![(Point2::new(10.0, -0.05), 1.0), (Point2::new(10.0, 0.05), 1.0)]);
+    let body = revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol).unwrap().body.into_body();
+    crate::common::at_rest_probe::report("extreme torus", &body, &[]);
+    let on = std::env::var("CAD_MESH_RECTANGLES_ON_CHART_LANE").is_ok_and(|v| v == "1");
+    for delta in [3.0, 1.4, 0.7, 0.35, 0.18, 0.09] {
+        eprintln!("PROBE-DELTA {delta}");
+        let mesh = match tessellate(&body, delta, tol) {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("PROBE-RESULT δ {delta}: {e:?}");
+                continue;
+            }
+        };
+        for patch in &mesh.patches {
+            let surface = body.face_surface(patch.face).unwrap();
+            let geom::Surface::Torus { frame, ring } = surface else { continue };
+            let sense = body.get_face(patch.face).unwrap().sense;
+            let (big, small) = (ring.major_radius(), ring.minor_radius());
+            let chart = |p: geom_core::Point3<f64>| {
+                let (x, y, h) = frame.local(p);
+                (y.atan2(x), h.atan2(x.hypot(y) - big))
+            };
+            let (mut inward_a, mut inward_b, mut foot_off) = (0, 0, 0);
+            for t in &patch.triangles {
+                let [a, b, c] = t.map(|i| mesh.positions[i as usize]);
+                let n = (b - a).cross(c - a);
+                let flat = geom_core::Point3::new((a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0, (a.z + b.z + c.z) / 3.0);
+                let unwrap = |base: f64, x: f64| {
+                    let tau = core::f64::consts::TAU;
+                    x - tau * ((x - base) / tau).round()
+                };
+                let (ua, va) = chart(a);
+                let (ub, vb) = chart(b);
+                let (uc, vc) = chart(c);
+                let (ub, uc, vb, vc) = (unwrap(ua, ub), unwrap(ua, uc), unwrap(va, vb), unwrap(va, vc));
+                let image = surface.eval((ua + ub + uc) / 3.0, (va + vb + vc) / 3.0);
+                let out = |p| geom_brep::implicit_outward_normal(surface, sense, p).vec();
+                if n.dot(out(flat)) <= 0.0 {
+                    inward_a += 1;
+                }
+                if n.dot(out(image)) <= 0.0 {
+                    inward_b += 1;
+                }
+                let (_, fv) = chart(flat);
+                let fv = unwrap(va, fv);
+                let (lo, hi) = (va.min(vb).min(vc), va.max(vb).max(vc));
+                if fv < lo - 1e-12 || fv > hi + 1e-12 {
+                    foot_off += 1;
+                }
+            }
+            eprintln!(
+                "PROBE-RESULT δ {delta} [{}] face {:?} R {big} r {small}: {} triangles; read inward (a) flat centroid {inward_a}, (b) chart-centroid image {inward_b}; flat centroid's foot outside the triangle's v span {foot_off}",
+                if on { "chart" } else { "curved" },
+                patch.face,
+                patch.triangles.len()
+            );
+        }
+    }
+}
