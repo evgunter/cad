@@ -3408,6 +3408,8 @@ fn one_carrier<T: Decide>(
         crate::face_normal::face_carrier_desc(body, a),
         crate::face_normal::face_carrier_desc(body, b),
     ) {
+        panic!("PROBE: one_carrier reaches the ladder");
+        #[allow(unreachable_code)]
         return matches!(
             carrier_eq(&x, &y, extent, band),
             Ok(CarrierRelation::SameOriented | CarrierRelation::SameOpposite)
