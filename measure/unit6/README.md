@@ -14,8 +14,11 @@ The instrument is `crates/mesh/src/face_census.rs` (feature
 - `base-*.jsonl.gz`: the curved lane's column, taken on `5aa54eaf2d`
   (the branch base plus the instrument).
 - `after-*.jsonl.gz`: the same runs after the move.
-- `compare.py BASE_DIR AFTER_DIR [--list N]`: the table per scale and
-  chart (each body/δ/scale/face counted once).
+- `compare.py BASE AFTER [--list N]` (a census directory or a `.jsonl.gz`
+  each): the table per scale and chart (each body/δ/scale/face
+  counted once).
+- The tour's census (1,606 face rows per scale, 4,818 rows) is equal
+  on every face at δ, 2δ and δ/2.
 
 Runs, release, `RAYON_NUM_THREADS` unset, `-j 4`:
 

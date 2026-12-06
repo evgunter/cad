@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Compare two face-census directories (base, after): per chart, per scale.
 
-Usage: compare.py BASE_DIR AFTER_DIR [--list N] [--scale 1]
+Usage: compare.py BASE AFTER (each a census directory or a .jsonl.gz) [--list N] [--scale 1]
 """
 import collections
 import glob
+import gzip
 import json
 import sys
 
 def load(d):
     rows = {}
     conflicts = 0
-    for f in glob.glob(d + "/*.jsonl"):
-        for line in open(f):
+    files = [d] if d.endswith(".gz") else glob.glob(d + "/*.jsonl")
+    for f in files:
+        for line in gzip.open(f, "rt") if f.endswith(".gz") else open(f):
             line = line.strip()
             if not line.startswith("{"):
                 continue
