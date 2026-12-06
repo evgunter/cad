@@ -232,7 +232,11 @@ fn a_cavity_crossing_its_own_piece_in_an_overlapping_assembly_refuses() {
     let joined = topo::finish_assembled(join, tol()).expect("the ⊔ finishes");
     let got = crossing(
         "the ⊔",
-        topo::shell(&joined.body, Interval::from_f64(0.1), tol()),
+        topo::shell(
+            &joined.body,
+            <Interval as geom_core::Real>::from_f64(0.1),
+            tol(),
+        ),
     );
     let mut got = [got.0, got.1];
     let carried = |f: FaceKey| keys.face(f).expect("a vessel face is grafted");
