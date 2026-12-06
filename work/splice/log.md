@@ -2178,3 +2178,9 @@ re-pinned the two lines. **Please check these dispositions:**
   - **Lane A** pushed `0c77002f34` (`cut_ray`) and is running the full re-run.
   - **Lane C:** render run 47669448276 succeeded. The lane pushed `f08d63e88e`, filing the plugged spout bore it saw in the re-baselined frame. Its report is pending.
   - This branch now has main merged in.
+- 2026-12-06 18:30Z — **Lane C's report on PR 8540, head `f08d63e88e`.**
+  - **CI:** gate green on `4bde1fe45d` and render green on run 47669448276. Lint is red on the head only because main's PYDOOR parked row is red; I confirmed `work.py lint` fails on main for that row.
+  - **Built:** `Union[cup, handle, spout]` builds at 1e-9 and 1e-6. At 1e-12 it refuses at wall 3, and the old four bodies are drawn. The spout-first spelling refuses with a keys-only mint, so a new P0 row `a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint` is filed as an umbrella blocker.
+  - **Render cost:** the scene-inputs job takes about 70 → 160 min, so lane C set its timeout 75 → 200. I accepted the timeout and raised `a-unions-fold-re-runs-…` to P1, since the cost is paid on every render run.
+  - **Also filed:** P2 `the-joined-teapots-spout-bore-is-plugged-by-the-belly-wall`.
+  - **Review:** a single STYLE review on Opus (`session_01BJC3B4oJv2KfjTPqiJd8dk`, 8 claims) was dispatched on the frozen head.
