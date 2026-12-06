@@ -998,11 +998,7 @@ impl Shared {
     }
 
     /// Every shared feature, as the [`Near`] of a pair whose cells may
-    /// hold none of them in common. The vertices are read: a piece that
-    /// holds a shared edge's end is presented with its corner there as a
-    /// zero, which certifies a plane against a torus across their edge
-    /// that the edge alone does not (the four-arc barrel and the rounded
-    /// octagon, turned).
+    /// hold none of them in common.
     pub(crate) fn as_near(&self) -> Near {
         Near {
             edges: self.edges.clone(),
