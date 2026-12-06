@@ -539,3 +539,82 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
         );
     }
 }
+
+/// REVIEW PROBE (claim 7): the notch with `T`'s rim a stated fraction of
+/// the band over `P`, `P` against `T` read alone and the whole body, in
+/// every pose and mirrored: prints each verdict; none may be `Embedded`
+/// where the rim is inside the band.
+#[test]
+fn review_probe_a_notch_whose_rim_is_inside_the_band_over_the_plate_is_not_embedded() {
+    for (label, gap_in_bands, may_embed) in [("0.03 band", 0.03, false), ("0.3 band", 0.3, false), ("5 bands (control)", 5.0, true)] {
+        let width = gap_in_bands * band() / sine();
+        let mut bodies: Vec<(String, crate::AtRestBody<T>, BTreeMap<&'static str, FaceKey>)> = POSES
+            .iter()
+            .map(|pose| {
+                let built = the_revolved_notch(width, *pose);
+                let what = format!("{label} {}, at {SCALAR}", pose.name);
+                let body = crate::test_support::finished(&what, built.body, tol());
+                (what, body, built.faces)
+            })
+            .collect();
+        let reflection = crate::Reflection::across(
+            pt([0.1, -0.2, 0.3]),
+            geom_core::Vec3::new(T::from_f64(1.0), T::from_f64(2.0), T::from_f64(3.0)),
+            tol(),
+        )
+        .expect("a mirror");
+        let mirrored = bodies[0].1.mirrored(&reflection, tol()).expect("a mirror keeps it finished");
+        let faces = bodies[0].2.clone();
+        bodies.push((format!("{label} mirrored, at {SCALAR}"), mirrored, faces));
+        for (what, body, faces) in &bodies {
+            let pair = ask(body, faces, &["P", "T"]);
+            let whole = ask(body, faces, &[]);
+            println!("PROBE7 eps {:e} {what}: P,T {pair:?}; whole {whole:?}", tol().eps());
+            if !may_embed {
+                assert!(!matches!(pair, Embedding::Embedded), "{what}: P,T reads Embedded with the rim inside the band");
+                assert!(!matches!(whole, Embedding::Embedded), "{what}: the whole body reads Embedded with the rim inside the band");
+            }
+        }
+    }
+}
+
+/// REVIEW PROBE (claims 7, 11): the clear notch in every pose and
+/// mirrored: each of `PAIRS`, `S` against `stepR` alone, every face but
+/// `P`, and the whole, printed with wall time.
+#[test]
+fn review_probe_the_clear_notch_verdicts_printed() {
+    let mut bodies: Vec<(String, crate::AtRestBody<T>, BTreeMap<&'static str, FaceKey>)> = POSES
+        .iter()
+        .map(|pose| {
+            let built = the_revolved_notch(clear(), *pose);
+            let what = format!("{}, at {SCALAR}", pose.name);
+            let body = crate::test_support::finished(&what, built.body, tol());
+            (what, body, built.faces)
+        })
+        .collect();
+    let reflection = crate::Reflection::across(
+        pt([0.1, -0.2, 0.3]),
+        geom_core::Vec3::new(T::from_f64(1.0), T::from_f64(2.0), T::from_f64(3.0)),
+        tol(),
+    )
+    .expect("a mirror");
+    let mirrored = bodies[0].1.mirrored(&reflection, tol()).expect("a mirror keeps it finished");
+    let faces = bodies[0].2.clone();
+    bodies.push((format!("mirrored, at {SCALAR}"), mirrored, faces));
+    for (what, body, faces) in &bodies {
+        let no_p: Vec<&str> = faces.keys().copied().filter(|n| *n != "P").collect();
+        let asks: Vec<(String, Vec<&str>)> = vec![
+            ("back,S".into(), vec!["back", "S"]),
+            ("P,T".into(), vec!["P", "T"]),
+            ("S,P".into(), vec!["S", "P"]),
+            ("S,stepR".into(), vec!["S", "stepR"]),
+            ("all but P".into(), no_p),
+            ("whole".into(), vec![]),
+        ];
+        for (name, of) in asks {
+            let t = std::time::Instant::now();
+            let verdict = ask(body, faces, &of);
+            println!("PROBE11 eps {:e} {what}: {name}: {verdict:?} in {:.2?}", tol().eps(), t.elapsed());
+        }
+    }
+}
