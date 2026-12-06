@@ -586,19 +586,35 @@ fn the_unbuilt_cases_refuse_typed() {
     }
 }
 
-/// **The D's joints at `Interval`**: the arc's cylinder-to-torus joints
-/// and the right side's plane-to-cylinder ones state the same shared
-/// rows, touching, as at `f64`.
+/// **An arc's joints at `Interval`**: the unit square with its `−x`
+/// side bowed out into an arc meeting its neighbours at corners, along
+/// the L. The arc's cylinder-to-torus joints and the right side's
+/// plane-to-cylinder ones state the same shared rows, touching, as at
+/// `f64`. (The D, whose top runs tangent into its arc, does not build
+/// at `Interval`:
+/// work/pydoor/a-path-swept-d-does-not-build-at-interval.md.)
 #[test]
-fn an_l_of_a_d_states_its_joints_at_interval() {
+fn an_l_of_a_bowed_square_states_its_joints_at_interval() {
+    let bowed = bulge_loop(vec![
+        (p::<Interval>(-0.5, -0.5), Interval::zero()),
+        (p(0.5, -0.5), Interval::zero()),
+        (p(0.5, 0.5), Interval::zero()),
+        (p(-0.5, 0.5), Interval::from_f64(0.5)),
+    ]);
     let t = path_sweep(
-        &validated::<Interval>(vec![d_section()]),
+        &validated::<Interval>(vec![bowed]),
         &[line(2.0), turn(3.0, FRAC_PI_2), line(2.0)],
         tol(),
     )
-    .unwrap_or_else(|e| panic!("Interval: the L of the D builds: {e}"));
+    .unwrap_or_else(|e| panic!("Interval: the L of the bowed square builds: {e}"));
     assert_eq!(t.slabs.len(), 3);
-    assert_joints("Interval L of the D", &*t.body, &t.slabs);
+    let ends: Vec<bool> = t.slabs[0].far_rims[0].iter().map(Option::is_some).collect();
+    assert_eq!(
+        ends,
+        [false, true, false, true],
+        "the right side and the arc meet a joint"
+    );
+    assert_joints("Interval L of the bowed square", &*t.body, &t.slabs);
 }
 
 const BUDGET: SymBudget = SymBudget {
