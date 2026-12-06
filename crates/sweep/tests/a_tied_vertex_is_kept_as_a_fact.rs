@@ -318,3 +318,16 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
         }
     }
 }
+
+/// MEASUREMENT ONLY: every lens half in every pose.
+#[test]
+fn tmp_pt_lens_halves_alone() {
+    let (halves, _) = bore_rim_halves();
+    for (i, half) in halves.iter().enumerate() {
+        for (label, body, _) in posed(&format!("half {i}"), half) {
+            for (solid, verdict) in at_its_ties(&label, &body) {
+                eprintln!("TMP_PT half {label} {solid:?}: {verdict:?}");
+            }
+        }
+    }
+}
