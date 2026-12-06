@@ -1,0 +1,211 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.12s
+────────────
+ Nextest run ID dc2161c8-9210-4d70-8337-c8aa473112e6 with nextest profile: ci
+    Starting 5 tests across 2 binaries (5260 tests skipped)
+       START [         ] (1/5) topo injective::posed_rows::uc_review::cells_holding_a_vertex_without_its_arcs
+
+running 1 test
+ARCS triangle x,y,equator: cells holding their vertex 4242, of which without both its arcs 0
+ARCS three small circles: cells holding their vertex 4258, of which without both its arcs 0
+ARCS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3: cells holding their vertex 4296, of which without both its arcs 0
+ARCS pie at the x pole, one wall the equator: cells holding their vertex 4206, of which without both its arcs 0
+ARCS pie at the x pole, perpendicular walls: cells holding their vertex 4285, of which without both its arcs 0
+ARCS x,y and a great circle through the x axis (tilt .2): cells holding their vertex 4264, of which without both its arcs 0
+ARCS x,y and a great circle through the x axis (tilt -.3): cells holding their vertex 4278, of which without both its arcs 0
+ARCS x, y(.4) and a small circle about the tilted axis: cells holding their vertex 4292, of which without both its arcs 0
+ARCS x, the parallel z<=.8, y, equator: cells holding their vertex 5746, of which without both its arcs 0
+ARCS the meridian x>=0, cap y>=.25, great circle tilt .35: cells holding their vertex 3956, of which without both its arcs 0
+ARCS great circles: x>=0 meridian, tilt .35, and a great circle about (1,1,0): cells holding their vertex 4599, of which without both its arcs 0
+test injective::posed_rows::uc_review::cells_holding_a_vertex_without_its_arcs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3937 filtered out; finished in 14.00s
+
+        PASS [  14.011s] (1/5) topo injective::posed_rows::uc_review::cells_holding_a_vertex_without_its_arcs
+       START [         ] (2/5) topo injective::posed_rows::uc_review::large_cells_with_two_shared_vertices
+
+running 1 test
+LARGE triangle x,y,equator: asks 1103, with two or more shared vertices in reach 196, unread non-empty 456, of which a pose in reach presents 0, of which main left it to the poses 0; head's answers where unread: {"Stuck(Vertices([VertexKey(1v1)]))": 456}
+LARGE three small circles: asks 1099, with two or more shared vertices in reach 180, unread non-empty 818, of which a pose in reach presents 0, of which main left it to the poses 0; head's answers where unread: {"Stuck(Vertices([VertexKey(1v1), VertexKe": 120, "Stuck(Vertices([VertexKey(1v1)]))": 312, "Stuck(Vertices([VertexKey(2v1), VertexKe": 60, "Stuck(Vertices([VertexKey(2v1)]))": 170, "Stuck(Vertices([VertexKey(3v1)]))": 156}
+LARGE pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3: asks 1189, with two or more shared vertices in reach 348, unread non-empty 0, of which a pose in reach presents 0, of which main left it to the poses 0; head's answers where unread: {}
+LARGE pie at the x pole, one wall the equator: asks 1196, with two or more shared vertices in reach 350, unread non-empty 0, of which a pose in reach presents 0, of which main left it to the poses 0; head's answers where unread: {}
+LARGE pie at the x pole, perpendicular walls: asks 1096, with two or more shared vertices in reach 262, unread non-empty 0, of which a pose in reach presents 0, of which main left it to the poses 0; head's answers where unread: {}
+LARGE x,y and a great circle through the x axis (tilt .2): asks 1146, with two or more shared vertices in reach 212, unread non-empty 686, of which a pose in reach presents 0, of which main left it to the poses 0; head's answers where unread: {"Stuck(Vertices([VertexKey(1v1), VertexKe": 90, "Stuck(Vertices([VertexKey(1v1)]))": 382, "Stuck(Vertices([VertexKey(2v1)]))": 214}
+LARGE x,y and a great circle through the x axis (tilt -.3): asks 1069, with two or more shared vertices in reach 158, unread non-empty 632, of which a pose in reach presents 0, of which main left it to the poses 0; head's answers where unread: {"Stuck(Vertices([VertexKey(1v1), VertexKe": 68, "Stuck(Vertices([VertexKey(1v1)]))": 328, "Stuck(Vertices([VertexKey(2v1)]))": 236}
+        SLOW [> 60.000s] (───) topo injective::posed_rows::uc_review::large_cells_with_two_shared_vertices
+test injective::posed_rows::uc_review::large_cells_with_two_shared_vertices has been running for over 60 seconds
+LARGE x, y(.4) and a small circle about the tilted axis: asks 1198, with two or more shared vertices in reach 314, unread non-empty 975, of which a pose in reach presents 0, of which main left it to the poses 0; head's answers where unread: {"Stuck(Vertices([VertexKey(1v1), VertexKe": 235, "Stuck(Vertices([VertexKey(1v1)]))": 293, "Stuck(Vertices([VertexKey(2v1), VertexKe": 79, "Stuck(Vertices([VertexKey(2v1)]))": 177, "Stuck(Vertices([VertexKey(3v1)]))": 191}
+LARGE x, the parallel z<=.8, y, equator: asks 1781, with two or more shared vertices in reach 806, unread non-empty 1110, of which a pose in reach presents 0, of which main left it to the poses 0; head's answers where unread: {"Stuck(Vertices([VertexKey(1v1), VertexKe": 294, "Stuck(Vertices([VertexKey(1v1)]))": 408, "Stuck(Vertices([VertexKey(2v1)]))": 408}
+LARGE the meridian x>=0, cap y>=.25, great circle tilt .35: asks 1031, with two or more shared vertices in reach 166, unread non-empty 244, of which a pose in reach presents 0, of which main left it to the poses 0; head's answers where unread: {"Stuck(Vertices([VertexKey(2v1)]))": 244}
+LARGE great circles: x>=0 meridian, tilt .35, and a great circle about (1,1,0): asks 1007, with two or more shared vertices in reach 160, unread non-empty 296, of which a pose in reach presents 0, of which main left it to the poses 0; head's answers where unread: {"Stuck(Vertices([VertexKey(2v1)]))": 244, "Vacuous": 52}
+test injective::posed_rows::uc_review::large_cells_with_two_shared_vertices ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3937 filtered out; finished in 88.03s
+
+        PASS [  88.039s] (2/5) topo injective::posed_rows::uc_review::large_cells_with_two_shared_vertices
+       START [         ] (3/5) topo injective::posed_rows::uc_review::the_pie_apex_ladder
+
+running 1 test
+LADDER pie(1.1, 0.3) apex shared alone half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex shared alone half-width 9e-1: reach edges [0, 1, 2] vertices 3; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex shared alone half-width 6e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex shared alone half-width 3e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex shared alone half-width 1e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex shared alone half-width 3e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex shared alone half-width 1e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex shared alone half-width 1e-3: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex shared alone half-width 1e-4: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex shared alone half-width 1e-6: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex and the cap circle shared half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([0], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex and the cap circle shared half-width 9e-1: reach edges [0, 1, 2] vertices 3; near ([0], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex and the cap circle shared half-width 6e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex and the cap circle shared half-width 3e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex and the cap circle shared half-width 1e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex and the cap circle shared half-width 3e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex and the cap circle shared half-width 1e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex and the cap circle shared half-width 1e-3: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex and the cap circle shared half-width 1e-4: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(1.1, 0.3) apex and the cap circle shared half-width 1e-6: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex shared alone half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex shared alone half-width 9e-1: reach edges [0, 1, 2] vertices 3; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex shared alone half-width 6e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex shared alone half-width 3e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex shared alone half-width 1e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex shared alone half-width 3e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex shared alone half-width 1e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex shared alone half-width 1e-3: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex shared alone half-width 1e-4: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex shared alone half-width 1e-6: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex and the cap circle shared half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([0], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex and the cap circle shared half-width 9e-1: reach edges [0, 1, 2] vertices 3; near ([0], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex and the cap circle shared half-width 6e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex and the cap circle shared half-width 3e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex and the cap circle shared half-width 1e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex and the cap circle shared half-width 3e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex and the cap circle shared half-width 1e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex and the cap circle shared half-width 1e-3: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex and the cap circle shared half-width 1e-4: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(0.9, 0.0: one wall the equator) apex and the cap circle shared half-width 1e-6: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(perpendicular) apex shared alone half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([], 1 vertices) => Local
+LADDER pie(perpendicular) apex shared alone half-width 9e-1: reach edges [0, 1, 2] vertices 3; near ([], 1 vertices) => Local
+LADDER pie(perpendicular) apex shared alone half-width 6e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(perpendicular) apex shared alone half-width 3e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex shared alone half-width 1e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex shared alone half-width 3e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex shared alone half-width 1e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex shared alone half-width 1e-3: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex shared alone half-width 1e-4: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex shared alone half-width 1e-6: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex and the cap circle shared half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([0], 1 vertices) => Local
+LADDER pie(perpendicular) apex and the cap circle shared half-width 9e-1: reach edges [0, 1, 2] vertices 3; near ([0], 1 vertices) => Local
+LADDER pie(perpendicular) apex and the cap circle shared half-width 6e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER pie(perpendicular) apex and the cap circle shared half-width 3e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex and the cap circle shared half-width 1e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex and the cap circle shared half-width 3e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex and the cap circle shared half-width 1e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex and the cap circle shared half-width 1e-3: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex and the cap circle shared half-width 1e-4: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER pie(perpendicular) apex and the cap circle shared half-width 1e-6: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+test injective::posed_rows::uc_review::the_pie_apex_ladder ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3937 filtered out; finished in 0.43s
+
+        PASS [   0.442s] (3/5) topo injective::posed_rows::uc_review::the_pie_apex_ladder
+       START [         ] (4/5) topo injective::posed_rows::uc_review::the_rows_three_halves
+
+running 1 test
+HALF parent ((0.2, 0.275), (0.6, 1.25)): reach Local { edges: [1], vertices: [] } => Vacuous
+     child ((0.2375, 0.275), (0.6, 1.25)): reach Local { edges: [0, 1], vertices: [VertexKey(3v1)] } => Stuck(Vertices([VertexKey(3v1)]))
+HALF parent ((1.08828125, 1.09375), (0.925, 1.25)): reach Local { edges: [0], vertices: [] } => Local
+     child ((1.08828125, 1.091015625), (0.925, 1.25)): reach Local { edges: [0, 1], vertices: [VertexKey(3v1)] } => Stuck(Vertices([VertexKey(3v1)]))
+HALF parent ((0.0, 0.8), (1.2609375, 1.275)): reach Local { edges: [1], vertices: [] } => Vacuous
+     child ((0.0, 0.8), (1.2609375, 1.26796875)): reach Local { edges: [0, 1], vertices: [VertexKey(3v1)] } => Vacuous
+test injective::posed_rows::uc_review::the_rows_three_halves ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3937 filtered out; finished in 0.03s
+
+        PASS [   0.039s] (4/5) topo injective::posed_rows::uc_review::the_rows_three_halves
+       START [         ] (5/5) topo injective::posed_rows::uc_review::the_triangle_ladders
+
+running 1 test
+LADDER triangle, E1 and T shared, toward T half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([], 2 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, E1 and T shared, toward T half-width 9e-1: reach edges [0, 1, 2] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, E1 and T shared, toward T half-width 6e-1: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, E1 and T shared, toward T half-width 3e-1: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, E1 and T shared, toward T half-width 1e-1: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, E1 and T shared, toward T half-width 3e-2: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, E1 and T shared, toward T half-width 1e-2: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, E1 and T shared, toward T half-width 1e-3: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, E1 and T shared, toward T half-width 1e-4: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, E1 and T shared, toward T half-width 1e-6: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, E1 and T shared, toward E1 half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([], 2 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, E1 and T shared, toward E1 half-width 9e-1: reach edges [0, 1, 2] vertices 3; near ([], 2 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, E1 and T shared, toward E1 half-width 6e-1: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER triangle, E1 and T shared, toward E1 half-width 3e-1: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, E1 and T shared, toward E1 half-width 1e-1: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, E1 and T shared, toward E1 half-width 3e-2: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, E1 and T shared, toward E1 half-width 1e-2: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, E1 and T shared, toward E1 half-width 1e-3: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, E1 and T shared, toward E1 half-width 1e-4: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, E1 and T shared, toward E1 half-width 1e-6: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, equator and T shared, toward T half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([2], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, equator and T shared, toward T half-width 9e-1: reach edges [0, 1, 2] vertices 1; near ([2], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, equator and T shared, toward T half-width 6e-1: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, equator and T shared, toward T half-width 3e-1: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, equator and T shared, toward T half-width 1e-1: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, equator and T shared, toward T half-width 3e-2: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, equator and T shared, toward T half-width 1e-2: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, equator and T shared, toward T half-width 1e-3: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, equator and T shared, toward T half-width 1e-4: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, equator and T shared, toward T half-width 1e-6: reach edges [0, 1] vertices 1; near ([], 1 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, x-circle and E2 shared, toward E2 half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([0], 1 vertices) => Local
+LADDER triangle, x-circle and E2 shared, toward E2 half-width 9e-1: reach edges [0, 1, 2] vertices 3; near ([0], 1 vertices) => Local
+LADDER triangle, x-circle and E2 shared, toward E2 half-width 6e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER triangle, x-circle and E2 shared, toward E2 half-width 3e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, x-circle and E2 shared, toward E2 half-width 1e-1: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, x-circle and E2 shared, toward E2 half-width 3e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, x-circle and E2 shared, toward E2 half-width 1e-2: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, x-circle and E2 shared, toward E2 half-width 1e-3: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, x-circle and E2 shared, toward E2 half-width 1e-4: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, x-circle and E2 shared, toward E2 half-width 1e-6: reach edges [1, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, y-circle and E1 shared, toward E1 half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([1], 1 vertices) => Local
+LADDER triangle, y-circle and E1 shared, toward E1 half-width 9e-1: reach edges [0, 1, 2] vertices 3; near ([1], 1 vertices) => Local
+LADDER triangle, y-circle and E1 shared, toward E1 half-width 6e-1: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Local
+LADDER triangle, y-circle and E1 shared, toward E1 half-width 3e-1: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, y-circle and E1 shared, toward E1 half-width 1e-1: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, y-circle and E1 shared, toward E1 half-width 3e-2: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, y-circle and E1 shared, toward E1 half-width 1e-2: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, y-circle and E1 shared, toward E1 half-width 1e-3: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, y-circle and E1 shared, toward E1 half-width 1e-4: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, y-circle and E1 shared, toward E1 half-width 1e-6: reach edges [0, 2] vertices 1; near ([], 1 vertices) => Read
+LADDER triangle, both circles shared, toward T half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([0, 1], 0 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, both circles shared, toward T half-width 9e-1: reach edges [0, 1, 2] vertices 1; near ([0, 1], 0 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, both circles shared, toward T half-width 6e-1: reach edges [0, 1] vertices 1; near ([0, 1], 0 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, both circles shared, toward T half-width 3e-1: reach edges [0, 1] vertices 1; near ([0, 1], 0 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, both circles shared, toward T half-width 1e-1: reach edges [0, 1] vertices 1; near ([0, 1], 0 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, both circles shared, toward T half-width 3e-2: reach edges [0, 1] vertices 1; near ([0, 1], 0 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, both circles shared, toward T half-width 1e-2: reach edges [0, 1] vertices 1; near ([0, 1], 0 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, both circles shared, toward T half-width 1e-3: reach edges [0, 1] vertices 1; near ([0, 1], 0 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, both circles shared, toward T half-width 1e-4: reach edges [0, 1] vertices 1; near ([0, 1], 0 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, both circles shared, toward T half-width 1e-6: reach edges [0, 1] vertices 1; near ([0, 1], 0 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, both circles shared, toward E1 half-width 1.2e0: reach edges [0, 1, 2] vertices 3; near ([0, 1], 0 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, both circles shared, toward E1 half-width 9e-1: reach edges [0, 1, 2] vertices 3; near ([0, 1], 0 vertices) => Stuck(Vertices([VertexKey(3v1)]))
+LADDER triangle, both circles shared, toward E1 half-width 6e-1: reach edges [0, 2] vertices 1; near ([0], 0 vertices) => Read
+LADDER triangle, both circles shared, toward E1 half-width 3e-1: reach edges [0, 2] vertices 1; near ([0], 0 vertices) => Read
+LADDER triangle, both circles shared, toward E1 half-width 1e-1: reach edges [0, 2] vertices 1; near ([0], 0 vertices) => Read
+LADDER triangle, both circles shared, toward E1 half-width 3e-2: reach edges [0, 2] vertices 1; near ([0], 0 vertices) => Read
+LADDER triangle, both circles shared, toward E1 half-width 1e-2: reach edges [0, 2] vertices 1; near ([0], 0 vertices) => Read
+LADDER triangle, both circles shared, toward E1 half-width 1e-3: reach edges [0, 2] vertices 1; near ([0], 0 vertices) => Read
+LADDER triangle, both circles shared, toward E1 half-width 1e-4: reach edges [0, 2] vertices 1; near ([0], 0 vertices) => Read
+LADDER triangle, both circles shared, toward E1 half-width 1e-6: reach edges [0, 2] vertices 1; near ([0], 0 vertices) => Read
+CELL whole triangle, x-circle and E2: reach Local { edges: [0, 1, 2], vertices: [VertexKey(1v1), VertexKey(2v1), VertexKey(3v1)] } => Local
+CELL whole triangle, y-circle and E1: reach Local { edges: [0, 1, 2], vertices: [VertexKey(1v1), VertexKey(2v1), VertexKey(3v1)] } => Local
+CELL whole triangle, equator and T: reach Local { edges: [0, 1, 2], vertices: [VertexKey(1v1), VertexKey(2v1), VertexKey(3v1)] } => Stuck(Vertices([VertexKey(3v1)]))
+CELL whole triangle, E1 and T: reach Local { edges: [0, 1, 2], vertices: [VertexKey(1v1), VertexKey(2v1), VertexKey(3v1)] } => Stuck(Vertices([VertexKey(3v1)]))
+CELL whole triangle, E1, E2 and T: reach Local { edges: [0, 1, 2], vertices: [VertexKey(1v1), VertexKey(2v1), VertexKey(3v1)] } => Stuck(Vertices([VertexKey(3v1)]))
+test injective::posed_rows::uc_review::the_triangle_ladders ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3937 filtered out; finished in 0.38s
+
+        PASS [   0.397s] (5/5) topo injective::posed_rows::uc_review::the_triangle_ladders
+────────────
+     Summary [ 102.948s] 5 tests run: 5 passed (1 slow), 5260 skipped

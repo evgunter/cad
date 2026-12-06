@@ -1,0 +1,872 @@
+SCAN triangle x,y,equator: cells 3432, holding their vertex 3432; Structural at v 770, with a READ smaller cell 0; unread yet a pose in reach presents 0; reach-only differs 0; stored-dropped differs 0; main's predicate differs 143
+    v1 near([0, 1],0) Stuck[1]: 132
+    v1 near([0, 1],0) Vacuous: 11
+    v1 near([0],0) Read: 132
+    v1 near([0],0) Vacuous: 11
+    v1 near([0],1) Read: 132
+    v1 near([0],1) Vacuous: 11
+    v1 near([1],0) Read: 132
+    v1 near([1],0) Vacuous: 11
+    v1 near([1],1) Read: 132
+    v1 near([1],1) Vacuous: 11
+    v1 near([2],1) Stuck[1]: 132
+    v1 near([2],1) Vacuous: 11
+    v1 near([],1) Stuck[1]: 132
+    v1 near([],1) Vacuous: 11
+    v1 near([],2) Stuck[1]: 132
+    v1 near([],2) Vacuous: 11
+    v2 near([0],1) Stuck[2]: 121
+    v2 near([0],1) Vacuous: 22
+    v2 near([1, 2],0) Read: 121
+    v2 near([1, 2],0) Vacuous: 22
+    v2 near([1],0) Read: 121
+    v2 near([1],0) Vacuous: 22
+    v2 near([1],1) Read: 121
+    v2 near([1],1) Vacuous: 22
+    v2 near([2],0) Read: 121
+    v2 near([2],0) Vacuous: 22
+    v2 near([2],1) Read: 121
+    v2 near([2],1) Vacuous: 22
+    v2 near([],1) Read: 121
+    v2 near([],1) Vacuous: 22
+    v2 near([],2) Read: 121
+    v2 near([],2) Vacuous: 22
+    v3 near([0],0) Read: 121
+    v3 near([0],0) Vacuous: 22
+    v3 near([0],1) Read: 121
+    v3 near([0],1) Vacuous: 22
+    v3 near([1],1) Stuck[3]: 121
+    v3 near([1],1) Vacuous: 22
+    v3 near([2, 0],0) Read: 121
+    v3 near([2, 0],0) Vacuous: 22
+    v3 near([2],0) Read: 121
+    v3 near([2],0) Vacuous: 22
+    v3 near([2],1) Read: 121
+    v3 near([2],1) Vacuous: 22
+    v3 near([],1) Read: 121
+    v3 near([],1) Vacuous: 22
+    v3 near([],2) Read: 121
+    v3 near([],2) Vacuous: 22
+SCAN three small circles: cells 3432, holding their vertex 3432; Structural at v 1592, with a READ smaller cell 0; unread yet a pose in reach presents 0; reach-only differs 0; stored-dropped differs 0; main's predicate differs 429
+    v1 near([0, 1],0) Stuck[1]: 132
+    v1 near([0, 1],0) Vacuous: 11
+    v1 near([0],0) Read: 132
+    v1 near([0],0) Vacuous: 11
+    v1 near([0],1) Read: 132
+    v1 near([0],1) Vacuous: 11
+    v1 near([1],0) Read: 132
+    v1 near([1],0) Vacuous: 11
+    v1 near([1],1) Read: 132
+    v1 near([1],1) Vacuous: 11
+    v1 near([2],1) Stuck[1]: 132
+    v1 near([2],1) Vacuous: 11
+    v1 near([],1) Stuck[1]: 132
+    v1 near([],1) Vacuous: 11
+    v1 near([],2) Stuck[1]: 132
+    v1 near([],2) Vacuous: 11
+    v2 near([0],1) Stuck[2]: 132
+    v2 near([0],1) Vacuous: 11
+    v2 near([1, 2],0) Stuck[2]: 132
+    v2 near([1, 2],0) Vacuous: 11
+    v2 near([1],0) Read: 132
+    v2 near([1],0) Vacuous: 11
+    v2 near([1],1) Read: 132
+    v2 near([1],1) Vacuous: 11
+    v2 near([2],0) Read: 132
+    v2 near([2],0) Vacuous: 11
+    v2 near([2],1) Read: 132
+    v2 near([2],1) Vacuous: 11
+    v2 near([],1) Stuck[2]: 132
+    v2 near([],1) Vacuous: 11
+    v2 near([],2) Stuck[2]: 132
+    v2 near([],2) Vacuous: 11
+    v3 near([0],0) Read: 129
+    v3 near([0],0) Vacuous: 14
+    v3 near([0],1) Read: 129
+    v3 near([0],1) Vacuous: 14
+    v3 near([1],1) Stuck[3]: 134
+    v3 near([1],1) Vacuous: 9
+    v3 near([2, 0],0) Stuck[3]: 134
+    v3 near([2, 0],0) Vacuous: 9
+    v3 near([2],0) Read: 134
+    v3 near([2],0) Vacuous: 9
+    v3 near([2],1) Read: 134
+    v3 near([2],1) Vacuous: 9
+    v3 near([],1) Stuck[3]: 134
+    v3 near([],1) Vacuous: 9
+    v3 near([],2) Stuck[3]: 134
+    v3 near([],2) Vacuous: 9
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([],1) cell ((-0.225, 0.225), (-0.225, 0.225)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([],1) cell ((-0.005625000000000001, 0.050625), (-0.028125, 0.028125)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([],1) cell ((-0.006328125, 0.0007031249999999999), (-0.003515625, 0.003515625)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([],1) cell ((-0.000439453125, 0.000439453125), (-8.789062500000001e-5, 0.000791015625)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([1, 2],0) cell ((-0.1125, 0.1125), (-0.2025, 0.022499999999999996)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([1, 2],0) cell ((-0.00421875, 0.02390625), (-0.005625000000000001, 0.022500000000000003)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([1, 2],0) cell ((-0.00298828125, 0.0005273437500000001), (-0.0028125000000000003, 0.0007031249999999999)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([1, 2],0) cell ((-8.789062500000001e-5, 0.00035156250000000004), (-0.00037353515625, 6.591796875000002e-5)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([],2) cell ((-0.09000000000000001, 0.022499999999999996), (-0.016875, 0.095625)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([],2) cell ((0.0007031250000000001, 0.014765625000000001), (-0.00703125, 0.00703125)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([],2) cell ((-0.00087890625, 0.00087890625), (8.789062500000001e-5, 0.0018457031250000001)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([0],1) cell ((-0.47250000000000003, -0.02250000000000002), (-0.225, 0.225)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([0],1) cell ((-0.028125, 0.028125), (-0.059062500000000004, -0.0028125000000000025)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([0],1) cell ((-0.0017578125, 0.0017578125), (-0.0017578125, 0.0017578125)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3 v2 near ([0],1) cell ((-4.3945312500000005e-5, 0.0003955078125), (-0.0002197265625, 0.0002197265625)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+SCAN pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3: cells 3432, holding their vertex 3432; Structural at v 242, with a READ smaller cell 0; unread yet a pose in reach presents 0; reach-only differs 572; stored-dropped differs 0; main's predicate differs 429
+    v1 near([0, 1],0) Read: 132
+    v1 near([0, 1],0) Vacuous: 11
+    v1 near([0],0) Read: 132
+    v1 near([0],0) Vacuous: 11
+    v1 near([0],1) Read: 132
+    v1 near([0],1) Vacuous: 11
+    v1 near([1],0) Read: 132
+    v1 near([1],0) Vacuous: 11
+    v1 near([1],1) Read: 132
+    v1 near([1],1) Vacuous: 11
+    v1 near([2],1) Read: 132
+    v1 near([2],1) Vacuous: 11
+    v1 near([],1) Read: 132
+    v1 near([],1) Vacuous: 11
+    v1 near([],2) Read: 132
+    v1 near([],2) Vacuous: 11
+    v2 near([0],1) Stuck[2]: 121
+    v2 near([0],1) Vacuous: 22
+    v2 near([1, 2],0) Stuck[2]: 121
+    v2 near([1, 2],0) Vacuous: 22
+    v2 near([1],0) Read: 121
+    v2 near([1],0) Vacuous: 22
+    v2 near([1],1) Read: 121
+    v2 near([1],1) Vacuous: 22
+    v2 near([2],0) Read: 121
+    v2 near([2],0) Vacuous: 22
+    v2 near([2],1) Read: 121
+    v2 near([2],1) Vacuous: 22
+    v2 near([],1) Local: 121
+    v2 near([],1) Vacuous: 22
+    v2 near([],2) Local: 121
+    v2 near([],2) Vacuous: 22
+    v3 near([0],0) Read: 132
+    v3 near([0],0) Vacuous: 11
+    v3 near([0],1) Read: 132
+    v3 near([0],1) Vacuous: 11
+    v3 near([1],1) Read: 132
+    v3 near([1],1) Vacuous: 11
+    v3 near([2, 0],0) Read: 132
+    v3 near([2, 0],0) Vacuous: 11
+    v3 near([2],0) Read: 132
+    v3 near([2],0) Vacuous: 11
+    v3 near([2],1) Read: 132
+    v3 near([2],1) Vacuous: 11
+    v3 near([],1) Read: 132
+    v3 near([],1) Vacuous: 11
+    v3 near([],2) Read: 132
+    v3 near([],2) Vacuous: 11
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([],1) cell ((-0.10125, 0.011249999999999998), (-0.05625, 0.05625)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([],1) cell ((-0.00703125, 0.00703125), (-0.0014062500000000002, 0.01265625)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([],1) cell ((-0.00087890625, 0.00087890625), (-0.00158203125, 0.00017578124999999997)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([1, 2],0) cell ((-0.0675, 0.3825), (-0.09000000000000001, 0.36000000000000004)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([1, 2],0) cell ((-0.0478125, 0.008437500000000002), (-0.045000000000000005, 0.011249999999999998)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([1, 2],0) cell ((-0.0014062500000000002, 0.005625000000000001), (-0.0059765625, 0.0010546875000000003)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([1, 2],0) cell ((-0.0007031250000000001, 0.00017578124999999997), (-0.0001318359375, 0.0007470703125)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([],2) cell ((0.011250000000000001, 0.23625000000000002), (-0.1125, 0.1125)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([],2) cell ((-0.0140625, 0.0140625), (0.0014062500000000002, 0.029531250000000002)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([],2) cell ((-0.0036914062500000002, -0.00017578125000000016), (-0.0017578125, 0.0017578125)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([],2) cell ((-0.0002197265625, 0.0002197265625), (-0.00046142578125000003, -2.197265625000002e-5)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([0],1) cell ((-0.028125, 0.028125), (-0.028125, 0.028125)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([0],1) cell ((-0.0007031250000000001, 0.006328125), (-0.003515625, 0.003515625)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+  REACH-ONLY DIFFERS pie at the x pole, one wall the equator v2 near ([0],1) cell ((-0.000791015625, 8.789062499999998e-5), (-0.000439453125, 0.000439453125)) local Local { edges: [1, 2], vertices: [VertexKey(2v1)] } every []
+SCAN pie at the x pole, one wall the equator: cells 3432, holding their vertex 3432; Structural at v 242, with a READ smaller cell 0; unread yet a pose in reach presents 0; reach-only differs 572; stored-dropped differs 0; main's predicate differs 429
+    v1 near([0, 1],0) Read: 132
+    v1 near([0, 1],0) Vacuous: 11
+    v1 near([0],0) Read: 132
+    v1 near([0],0) Vacuous: 11
+    v1 near([0],1) Read: 132
+    v1 near([0],1) Vacuous: 11
+    v1 near([1],0) Read: 132
+    v1 near([1],0) Vacuous: 11
+    v1 near([1],1) Read: 132
+    v1 near([1],1) Vacuous: 11
+    v1 near([2],1) Read: 132
+    v1 near([2],1) Vacuous: 11
+    v1 near([],1) Read: 132
+    v1 near([],1) Vacuous: 11
+    v1 near([],2) Read: 132
+    v1 near([],2) Vacuous: 11
+    v2 near([0],1) Stuck[2]: 121
+    v2 near([0],1) Vacuous: 22
+    v2 near([1, 2],0) Stuck[2]: 121
+    v2 near([1, 2],0) Vacuous: 22
+    v2 near([1],0) Read: 121
+    v2 near([1],0) Vacuous: 22
+    v2 near([1],1) Read: 121
+    v2 near([1],1) Vacuous: 22
+    v2 near([2],0) Read: 121
+    v2 near([2],0) Vacuous: 22
+    v2 near([2],1) Read: 121
+    v2 near([2],1) Vacuous: 22
+    v2 near([],1) Local: 121
+    v2 near([],1) Vacuous: 22
+    v2 near([],2) Local: 121
+    v2 near([],2) Vacuous: 22
+    v3 near([0],0) Read: 121
+    v3 near([0],0) Vacuous: 22
+    v3 near([0],1) Read: 121
+    v3 near([0],1) Vacuous: 22
+    v3 near([1],1) Read: 121
+    v3 near([1],1) Vacuous: 22
+    v3 near([2, 0],0) Read: 121
+    v3 near([2, 0],0) Vacuous: 22
+    v3 near([2],0) Read: 121
+    v3 near([2],0) Vacuous: 22
+    v3 near([2],1) Read: 121
+    v3 near([2],1) Vacuous: 22
+    v3 near([],1) Read: 121
+    v3 near([],1) Vacuous: 22
+    v3 near([],2) Read: 121
+    v3 near([],2) Vacuous: 22
+SCAN pie at the x pole, perpendicular walls: cells 3432, holding their vertex 3432; Structural at v 132, with a READ smaller cell 0; unread yet a pose in reach presents 0; reach-only differs 0; stored-dropped differs 0; main's predicate differs 0
+    v1 near([0, 1],0) Read: 132
+    v1 near([0, 1],0) Vacuous: 11
+    v1 near([0],0) Read: 132
+    v1 near([0],0) Vacuous: 11
+    v1 near([0],1) Read: 132
+    v1 near([0],1) Vacuous: 11
+    v1 near([1],0) Read: 132
+    v1 near([1],0) Vacuous: 11
+    v1 near([1],1) Read: 132
+    v1 near([1],1) Vacuous: 11
+    v1 near([2],1) Read: 132
+    v1 near([2],1) Vacuous: 11
+    v1 near([],1) Read: 132
+    v1 near([],1) Vacuous: 11
+    v1 near([],2) Read: 132
+    v1 near([],2) Vacuous: 11
+    v2 near([0],1) Stuck[2]: 132
+    v2 near([0],1) Vacuous: 11
+    v2 near([1, 2],0) Read: 132
+    v2 near([1, 2],0) Vacuous: 11
+    v2 near([1],0) Read: 132
+    v2 near([1],0) Vacuous: 11
+    v2 near([1],1) Read: 132
+    v2 near([1],1) Vacuous: 11
+    v2 near([2],0) Read: 132
+    v2 near([2],0) Vacuous: 11
+    v2 near([2],1) Read: 132
+    v2 near([2],1) Vacuous: 11
+    v2 near([],1) Read: 132
+    v2 near([],1) Vacuous: 11
+    v2 near([],2) Read: 132
+    v2 near([],2) Vacuous: 11
+    v3 near([0],0) Read: 132
+    v3 near([0],0) Vacuous: 11
+    v3 near([0],1) Read: 132
+    v3 near([0],1) Vacuous: 11
+    v3 near([1],1) Read: 132
+    v3 near([1],1) Vacuous: 11
+    v3 near([2, 0],0) Read: 132
+    v3 near([2, 0],0) Vacuous: 11
+    v3 near([2],0) Read: 132
+    v3 near([2],0) Vacuous: 11
+    v3 near([2],1) Read: 132
+    v3 near([2],1) Vacuous: 11
+    v3 near([],1) Read: 132
+    v3 near([],1) Vacuous: 11
+    v3 near([],2) Read: 132
+    v3 near([],2) Vacuous: 11
+SCAN x,y and a great circle through the x axis (tilt .2): cells 3432, holding their vertex 3432; Structural at v 1144, with a READ smaller cell 0; unread yet a pose in reach presents 0; reach-only differs 0; stored-dropped differs 0; main's predicate differs 286
+    v1 near([0, 1],0) Stuck[1]: 132
+    v1 near([0, 1],0) Vacuous: 11
+    v1 near([0],0) Read: 132
+    v1 near([0],0) Vacuous: 11
+    v1 near([0],1) Read: 132
+    v1 near([0],1) Vacuous: 11
+    v1 near([1],0) Read: 132
+    v1 near([1],0) Vacuous: 11
+    v1 near([1],1) Read: 132
+    v1 near([1],1) Vacuous: 11
+    v1 near([2],1) Stuck[1]: 132
+    v1 near([2],1) Vacuous: 11
+    v1 near([],1) Stuck[1]: 132
+    v1 near([],1) Vacuous: 11
+    v1 near([],2) Stuck[1]: 132
+    v1 near([],2) Vacuous: 11
+    v2 near([0],1) Stuck[2]: 121
+    v2 near([0],1) Vacuous: 22
+    v2 near([1, 2],0) Stuck[2]: 121
+    v2 near([1, 2],0) Vacuous: 22
+    v2 near([1],0) Read: 121
+    v2 near([1],0) Vacuous: 22
+    v2 near([1],1) Read: 121
+    v2 near([1],1) Vacuous: 22
+    v2 near([2],0) Read: 121
+    v2 near([2],0) Vacuous: 22
+    v2 near([2],1) Read: 121
+    v2 near([2],1) Vacuous: 22
+    v2 near([],1) Stuck[2]: 121
+    v2 near([],1) Vacuous: 22
+    v2 near([],2) Stuck[2]: 121
+    v2 near([],2) Vacuous: 22
+    v3 near([0],0) Local: 10
+    v3 near([0],0) Read: 122
+    v3 near([0],0) Vacuous: 11
+    v3 near([0],1) Local: 10
+    v3 near([0],1) Read: 122
+    v3 near([0],1) Vacuous: 11
+    v3 near([1],1) Stuck[3]: 132
+    v3 near([1],1) Vacuous: 11
+    v3 near([2, 0],0) Local: 10
+    v3 near([2, 0],0) Read: 122
+    v3 near([2, 0],0) Vacuous: 11
+    v3 near([2],0) Read: 131
+    v3 near([2],0) Vacuous: 12
+    v3 near([2],1) Read: 131
+    v3 near([2],1) Vacuous: 12
+    v3 near([],1) Local: 9
+    v3 near([],1) Read: 122
+    v3 near([],1) Vacuous: 12
+    v3 near([],2) Local: 9
+    v3 near([],2) Read: 122
+    v3 near([],2) Vacuous: 12
+SCAN x,y and a great circle through the x axis (tilt -.3): cells 3432, holding their vertex 3432; Structural at v 1211, with a READ smaller cell 0; unread yet a pose in reach presents 0; reach-only differs 0; stored-dropped differs 0; main's predicate differs 286
+    v1 near([0, 1],0) Stuck[1]: 132
+    v1 near([0, 1],0) Vacuous: 11
+    v1 near([0],0) Read: 132
+    v1 near([0],0) Vacuous: 11
+    v1 near([0],1) Read: 132
+    v1 near([0],1) Vacuous: 11
+    v1 near([1],0) Read: 132
+    v1 near([1],0) Vacuous: 11
+    v1 near([1],1) Read: 132
+    v1 near([1],1) Vacuous: 11
+    v1 near([2],1) Stuck[1]: 132
+    v1 near([2],1) Vacuous: 11
+    v1 near([],1) Stuck[1]: 132
+    v1 near([],1) Vacuous: 11
+    v1 near([],2) Stuck[1]: 132
+    v1 near([],2) Vacuous: 11
+    v2 near([0],1) Stuck[2]: 138
+    v2 near([0],1) Vacuous: 5
+    v2 near([1, 2],0) Stuck[2]: 138
+    v2 near([1, 2],0) Vacuous: 5
+    v2 near([1],0) Read: 132
+    v2 near([1],0) Vacuous: 11
+    v2 near([1],1) Read: 132
+    v2 near([1],1) Vacuous: 11
+    v2 near([2],0) Read: 138
+    v2 near([2],0) Vacuous: 5
+    v2 near([2],1) Read: 138
+    v2 near([2],1) Vacuous: 5
+    v2 near([],1) Stuck[2]: 138
+    v2 near([],1) Vacuous: 5
+    v2 near([],2) Stuck[2]: 138
+    v2 near([],2) Vacuous: 5
+    v3 near([0],0) Read: 121
+    v3 near([0],0) Vacuous: 22
+    v3 near([0],1) Read: 121
+    v3 near([0],1) Vacuous: 22
+    v3 near([1],1) Stuck[3]: 131
+    v3 near([1],1) Vacuous: 12
+    v3 near([2, 0],0) Read: 121
+    v3 near([2, 0],0) Vacuous: 22
+    v3 near([2],0) Read: 121
+    v3 near([2],0) Vacuous: 22
+    v3 near([2],1) Read: 121
+    v3 near([2],1) Vacuous: 22
+    v3 near([],1) Read: 121
+    v3 near([],1) Vacuous: 22
+    v3 near([],2) Read: 121
+    v3 near([],2) Vacuous: 22
+SCAN x, y(.4) and a small circle about the tilted axis: cells 3432, holding their vertex 3432; Structural at v 1540, with a READ smaller cell 0; unread yet a pose in reach presents 0; reach-only differs 0; stored-dropped differs 0; main's predicate differs 429
+    v1 near([0, 1],0) Stuck[1]: 132
+    v1 near([0, 1],0) Vacuous: 11
+    v1 near([0],0) Read: 132
+    v1 near([0],0) Vacuous: 11
+    v1 near([0],1) Read: 132
+    v1 near([0],1) Vacuous: 11
+    v1 near([1],0) Read: 132
+    v1 near([1],0) Vacuous: 11
+    v1 near([1],1) Read: 132
+    v1 near([1],1) Vacuous: 11
+    v1 near([2],1) Stuck[1]: 132
+    v1 near([2],1) Vacuous: 11
+    v1 near([],1) Stuck[1]: 132
+    v1 near([],1) Vacuous: 11
+    v1 near([],2) Stuck[1]: 132
+    v1 near([],2) Vacuous: 11
+    v2 near([0],1) Stuck[2]: 121
+    v2 near([0],1) Vacuous: 22
+    v2 near([1, 2],0) Stuck[2]: 121
+    v2 near([1, 2],0) Vacuous: 22
+    v2 near([1],0) Read: 121
+    v2 near([1],0) Vacuous: 22
+    v2 near([1],1) Read: 121
+    v2 near([1],1) Vacuous: 22
+    v2 near([2],0) Read: 121
+    v2 near([2],0) Vacuous: 22
+    v2 near([2],1) Read: 121
+    v2 near([2],1) Vacuous: 22
+    v2 near([],1) Stuck[2]: 121
+    v2 near([],1) Vacuous: 22
+    v2 near([],2) Stuck[2]: 121
+    v2 near([],2) Vacuous: 22
+    v3 near([0],0) Read: 132
+    v3 near([0],0) Vacuous: 11
+    v3 near([0],1) Read: 132
+    v3 near([0],1) Vacuous: 11
+    v3 near([1],1) Stuck[3]: 132
+    v3 near([1],1) Vacuous: 11
+    v3 near([2, 0],0) Stuck[3]: 132
+    v3 near([2, 0],0) Vacuous: 11
+    v3 near([2],0) Read: 129
+    v3 near([2],0) Vacuous: 14
+    v3 near([2],1) Read: 129
+    v3 near([2],1) Vacuous: 14
+    v3 near([],1) Stuck[3]: 132
+    v3 near([],1) Vacuous: 11
+    v3 near([],2) Stuck[3]: 132
+    v3 near([],2) Vacuous: 11
+SCAN x, the parallel z<=.8, y, equator: cells 4576, holding their vertex 4576; Structural at v 1298, with a READ smaller cell 0; unread yet a pose in reach presents 0; reach-only differs 0; stored-dropped differs 0; main's predicate differs 288
+    v1 near([0, 1],0) Stuck[1]: 132
+    v1 near([0, 1],0) Vacuous: 11
+    v1 near([0],0) Read: 132
+    v1 near([0],0) Vacuous: 11
+    v1 near([0],1) Read: 132
+    v1 near([0],1) Vacuous: 11
+    v1 near([1],0) Read: 132
+    v1 near([1],0) Vacuous: 11
+    v1 near([1],1) Read: 132
+    v1 near([1],1) Vacuous: 11
+    v1 near([2],1) Stuck[1]: 132
+    v1 near([2],1) Vacuous: 11
+    v1 near([],1) Stuck[1]: 132
+    v1 near([],1) Vacuous: 11
+    v1 near([],2) Stuck[1, 2]: 2
+    v1 near([],2) Stuck[1]: 130
+    v1 near([],2) Vacuous: 11
+    v2 near([0],1) Stuck[2]: 132
+    v2 near([0],1) Vacuous: 11
+    v2 near([1, 2],0) Stuck[2]: 132
+    v2 near([1, 2],0) Vacuous: 11
+    v2 near([1],0) Read: 132
+    v2 near([1],0) Vacuous: 11
+    v2 near([1],1) Read: 132
+    v2 near([1],1) Vacuous: 11
+    v2 near([2],0) Read: 132
+    v2 near([2],0) Vacuous: 11
+    v2 near([2],1) Read: 132
+    v2 near([2],1) Vacuous: 11
+    v2 near([],1) Stuck[2]: 132
+    v2 near([],1) Vacuous: 11
+    v2 near([],2) Stuck[2]: 132
+    v2 near([],2) Vacuous: 11
+    v3 near([0],1) Stuck[3]: 121
+    v3 near([0],1) Vacuous: 22
+    v3 near([2, 3],0) Read: 121
+    v3 near([2, 3],0) Vacuous: 22
+    v3 near([2],0) Read: 121
+    v3 near([2],0) Vacuous: 22
+    v3 near([2],1) Read: 121
+    v3 near([2],1) Vacuous: 22
+    v3 near([3],0) Read: 121
+    v3 near([3],0) Vacuous: 22
+    v3 near([3],1) Read: 121
+    v3 near([3],1) Vacuous: 22
+    v3 near([],1) Read: 121
+    v3 near([],1) Vacuous: 22
+    v3 near([],2) Read: 121
+    v3 near([],2) Vacuous: 22
+    v4 near([0],0) Read: 121
+    v4 near([0],0) Vacuous: 22
+    v4 near([0],1) Read: 121
+    v4 near([0],1) Vacuous: 22
+    v4 near([1],1) Stuck[4]: 121
+    v4 near([1],1) Vacuous: 22
+    v4 near([3, 0],0) Read: 121
+    v4 near([3, 0],0) Vacuous: 22
+    v4 near([3],0) Read: 121
+    v4 near([3],0) Vacuous: 22
+    v4 near([3],1) Read: 121
+    v4 near([3],1) Vacuous: 22
+    v4 near([],1) Read: 121
+    v4 near([],1) Vacuous: 22
+    v4 near([],2) Read: 121
+    v4 near([],2) Vacuous: 22
+SCAN the meridian x>=0, cap y>=.25, great circle tilt .35: cells 3432, holding their vertex 3272; Structural at v 728, with a READ smaller cell 0; unread yet a pose in reach presents 0; reach-only differs 0; stored-dropped differs 0; main's predicate differs 143
+    v1 near([0, 1],0) Read: 112
+    v1 near([0, 1],0) Vacuous: 11
+    v1 near([0],0) Read: 112
+    v1 near([0],0) Vacuous: 11
+    v1 near([0],1) Read: 112
+    v1 near([0],1) Vacuous: 11
+    v1 near([1],0) Read: 112
+    v1 near([1],0) Vacuous: 11
+    v1 near([1],1) Read: 112
+    v1 near([1],1) Vacuous: 11
+    v1 near([2],1) Stuck[1]: 112
+    v1 near([2],1) Vacuous: 11
+    v1 near([],1) Read: 112
+    v1 near([],1) Vacuous: 11
+    v1 near([],2) Read: 112
+    v1 near([],2) Vacuous: 11
+    v2 near([0],1) Stuck[2]: 121
+    v2 near([0],1) Vacuous: 22
+    v2 near([1, 2],0) Stuck[2]: 121
+    v2 near([1, 2],0) Vacuous: 22
+    v2 near([1],0) Read: 121
+    v2 near([1],0) Vacuous: 22
+    v2 near([1],1) Read: 121
+    v2 near([1],1) Vacuous: 22
+    v2 near([2],0) Read: 121
+    v2 near([2],0) Vacuous: 22
+    v2 near([2],1) Read: 121
+    v2 near([2],1) Vacuous: 22
+    v2 near([],1) Stuck[2]: 121
+    v2 near([],1) Vacuous: 22
+    v2 near([],2) Stuck[2]: 121
+    v2 near([],2) Vacuous: 22
+    v3 near([0],0) Read: 132
+    v3 near([0],0) Vacuous: 11
+    v3 near([0],1) Read: 132
+    v3 near([0],1) Vacuous: 11
+    v3 near([1],1) Stuck[3]: 132
+    v3 near([1],1) Vacuous: 11
+    v3 near([2, 0],0) Local: 9
+    v3 near([2, 0],0) Read: 121
+    v3 near([2, 0],0) Vacuous: 13
+    v3 near([2],0) Read: 130
+    v3 near([2],0) Vacuous: 13
+    v3 near([2],1) Read: 130
+    v3 near([2],1) Vacuous: 13
+    v3 near([],1) Local: 9
+    v3 near([],1) Read: 121
+    v3 near([],1) Vacuous: 13
+    v3 near([],2) Local: 9
+    v3 near([],2) Read: 121
+    v3 near([],2) Vacuous: 13
+SCAN great circles: x>=0 meridian, tilt .35, and a great circle about (1,1,0): cells 3432, holding their vertex 3120; Structural at v 616, with a READ smaller cell 0; unread yet a pose in reach presents 0; reach-only differs 0; stored-dropped differs 0; main's predicate differs 239
+    v1 near([0, 1],0) Vacuous: 104
+    v1 near([0],0) Vacuous: 104
+    v1 near([0],1) Vacuous: 104
+    v1 near([1],0) Vacuous: 104
+    v1 near([1],1) Vacuous: 104
+    v1 near([2],1) Vacuous: 104
+    v1 near([],1) Vacuous: 104
+    v1 near([],2) Vacuous: 104
+    v2 near([0],1) Stuck[2]: 121
+    v2 near([0],1) Vacuous: 22
+    v2 near([1, 2],0) Stuck[2]: 121
+    v2 near([1, 2],0) Vacuous: 22
+    v2 near([1],0) Read: 121
+    v2 near([1],0) Vacuous: 22
+    v2 near([1],1) Read: 121
+    v2 near([1],1) Vacuous: 22
+    v2 near([2],0) Read: 121
+    v2 near([2],0) Vacuous: 22
+    v2 near([2],1) Read: 121
+    v2 near([2],1) Vacuous: 22
+    v2 near([],1) Stuck[2]: 121
+    v2 near([],1) Vacuous: 22
+    v2 near([],2) Stuck[2]: 121
+    v2 near([],2) Vacuous: 22
+    v3 near([0],0) Read: 132
+    v3 near([0],0) Vacuous: 11
+    v3 near([0],1) Read: 132
+    v3 near([0],1) Vacuous: 11
+    v3 near([1],1) Stuck[3]: 132
+    v3 near([1],1) Vacuous: 11
+    v3 near([2, 0],0) Local: 7
+    v3 near([2, 0],0) Read: 121
+    v3 near([2, 0],0) Vacuous: 15
+    v3 near([2],0) Read: 128
+    v3 near([2],0) Vacuous: 15
+    v3 near([2],1) Read: 128
+    v3 near([2],1) Vacuous: 15
+    v3 near([],1) Local: 8
+    v3 near([],1) Read: 120
+    v3 near([],1) Vacuous: 15
+    v3 near([],2) Local: 8
+    v3 near([],2) Read: 120
+    v3 near([],2) Vacuous: 15
+FIXTURE triangle x,y,equator: 2 poses, of edges [[0], [1]]; iso [None, None, Some(V)]; curved [true, true, false]
+  v1 (0.7853981633974483, 1.2094292028881888) near ([],1) stored - poses -* -*
+  v1 (0.7853981633974483, 1.2094292028881888) near ([0],0) stored C poses C* C*
+  v1 (0.7853981633974483, 1.2094292028881888) near ([1],0) stored C poses C* C*
+  v1 (0.7853981633974483, 1.2094292028881888) near ([0, 1],0) stored - poses -* -*
+  v1 (0.7853981633974483, 1.2094292028881888) near ([0],1) stored C poses C* C*
+  v1 (0.7853981633974483, 1.2094292028881888) near ([1],1) stored C poses C* C*
+  v1 (0.7853981633974483, 1.2094292028881888) near ([],2) stored - poses -* -*
+  v1 (0.7853981633974483, 1.2094292028881888) near ([2],1) stored - poses -* -*
+  v2 (0.25268025514207865, 0.0) near ([],1) stored - poses - L*
+  v2 (0.25268025514207865, 0.0) near ([1],0) stored C poses C L*
+  v2 (0.25268025514207865, 0.0) near ([2],0) stored C poses C L*
+  v2 (0.25268025514207865, 0.0) near ([1, 2],0) stored - poses - L*
+  v2 (0.25268025514207865, 0.0) near ([1],1) stored C poses C L*
+  v2 (0.25268025514207865, 0.0) near ([2],1) stored C poses C L*
+  v2 (0.25268025514207865, 0.0) near ([],2) stored - poses - L*
+  v2 (0.25268025514207865, 0.0) near ([0],1) stored - poses - L*
+  v3 (1.318116071652818, 0.0) near ([],1) stored - poses L* -
+  v3 (1.318116071652818, 0.0) near ([2],0) stored C poses L* C
+  v3 (1.318116071652818, 0.0) near ([0],0) stored C poses L* C
+  v3 (1.318116071652818, 0.0) near ([2, 0],0) stored - poses L* -
+  v3 (1.318116071652818, 0.0) near ([2],1) stored C poses L* C
+  v3 (1.318116071652818, 0.0) near ([0],1) stored C poses L* C
+  v3 (1.318116071652818, 0.0) near ([],2) stored - poses L* -
+  v3 (1.318116071652818, 0.0) near ([1],1) stored - poses L* -
+FIXTURE three small circles: 3 poses, of edges [[0], [1], [2]]; iso [None, None, None]; curved [true, true, true]
+  v1 (0.7853981633974483, 1.2094292028881888) near ([],1) stored - poses -* -* -
+  v1 (0.7853981633974483, 1.2094292028881888) near ([0],0) stored C poses C* C* C
+  v1 (0.7853981633974483, 1.2094292028881888) near ([1],0) stored C poses C* C* C
+  v1 (0.7853981633974483, 1.2094292028881888) near ([0, 1],0) stored - poses -* -* -
+  v1 (0.7853981633974483, 1.2094292028881888) near ([0],1) stored C poses C* C* C
+  v1 (0.7853981633974483, 1.2094292028881888) near ([1],1) stored C poses C* C* C
+  v1 (0.7853981633974483, 1.2094292028881888) near ([],2) stored - poses -* -* -
+  v1 (0.7853981633974483, 1.2094292028881888) near ([2],1) stored - poses -* -* -
+  v2 (0.25268636998204824, 0.006882178040485913) near ([],1) stored - poses - -* -*
+  v2 (0.25268636998204824, 0.006882178040485913) near ([1],0) stored C poses C C* C*
+  v2 (0.25268636998204824, 0.006882178040485913) near ([2],0) stored C poses C C* C*
+  v2 (0.25268636998204824, 0.006882178040485913) near ([1, 2],0) stored - poses - -* -*
+  v2 (0.25268636998204824, 0.006882178040485913) near ([1],1) stored C poses C C* C*
+  v2 (0.25268636998204824, 0.006882178040485913) near ([2],1) stored C poses C C* C*
+  v2 (0.25268636998204824, 0.006882178040485913) near ([],2) stored - poses - -* -*
+  v2 (0.25268636998204824, 0.006882178040485913) near ([0],1) stored - poses - -* -*
+  v3 (1.3175770223989096, -0.06455940183117852) near ([],1) stored - poses -* - -*
+  v3 (1.3175770223989096, -0.06455940183117852) near ([2],0) stored C poses C* C C*
+  v3 (1.3175770223989096, -0.06455940183117852) near ([0],0) stored C poses C* C C*
+  v3 (1.3175770223989096, -0.06455940183117852) near ([2, 0],0) stored - poses -* - -*
+  v3 (1.3175770223989096, -0.06455940183117852) near ([2],1) stored C poses C* C C*
+  v3 (1.3175770223989096, -0.06455940183117852) near ([0],1) stored C poses C* C C*
+  v3 (1.3175770223989096, -0.06455940183117852) near ([],2) stored - poses -* - -*
+  v3 (1.3175770223989096, -0.06455940183117852) near ([1],1) stored - poses -* - -*
+FIXTURE pie at the x pole: cap x>=.6, great circles tilt 1.1 and 0.3: 3 poses, of edges [[0], [1], [2]]; iso [None, None, None]; curved [true, true, true]
+  v1 (0.5439376527867662, 0.7937189049700959) near ([],1) stored - poses L* -* -
+  v1 (0.5439376527867662, 0.7937189049700959) near ([0],0) stored C poses L* C* C
+  v1 (0.5439376527867662, 0.7937189049700959) near ([1],0) stored C poses L* C* C
+  v1 (0.5439376527867662, 0.7937189049700959) near ([0, 1],0) stored - poses L* -* -
+  v1 (0.5439376527867662, 0.7937189049700959) near ([0],1) stored C poses L* C* C
+  v1 (0.5439376527867662, 0.7937189049700959) near ([1],1) stored C poses L* C* C
+  v1 (0.5439376527867662, 0.7937189049700959) near ([],2) stored - poses L* -* -
+  v1 (0.5439376527867662, 0.7937189049700959) near ([2],1) stored - poses L* -* -
+  v2 (0.0, 0.0) near ([],1) stored - poses L -* -*  <== READ ONLY BY A POSE OF A CIRCLE NOT THROUGH v
+  v2 (0.0, 0.0) near ([1],0) stored C poses L C* C*
+  v2 (0.0, 0.0) near ([2],0) stored C poses L C* C*
+  v2 (0.0, 0.0) near ([1, 2],0) stored - poses L -* -*  <== READ ONLY BY A POSE OF A CIRCLE NOT THROUGH v
+  v2 (0.0, 0.0) near ([1],1) stored C poses L C* C*
+  v2 (0.0, 0.0) near ([2],1) stored C poses L C* C*
+  v2 (0.0, 0.0) near ([],2) stored - poses L -* -*  <== READ ONLY BY A POSE OF A CIRCLE NOT THROUGH v
+  v2 (0.0, 0.0) near ([0],1) stored - poses L -* -*  <== READ ONLY BY A POSE OF A CIRCLE NOT THROUGH v
+  v3 (0.9052294707457991, 0.2386757924651484) near ([],1) stored - poses L* - -*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([2],0) stored C poses L* C C*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([0],0) stored C poses L* C C*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([2, 0],0) stored - poses L* - -*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([2],1) stored C poses L* C C*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([0],1) stored C poses L* C C*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([],2) stored - poses L* - -*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([1],1) stored - poses L* - -*
+FIXTURE pie at the x pole, one wall the equator: 2 poses, of edges [[0], [1]]; iso [None, None, Some(V)]; curved [true, true, false]
+  v1 (0.6920647734806541, 0.6772618101412115) near ([],1) stored - poses L* -*
+  v1 (0.6920647734806541, 0.6772618101412115) near ([0],0) stored C poses L* C*
+  v1 (0.6920647734806541, 0.6772618101412115) near ([1],0) stored C poses L* C*
+  v1 (0.6920647734806541, 0.6772618101412115) near ([0, 1],0) stored - poses L* -*
+  v1 (0.6920647734806541, 0.6772618101412115) near ([0],1) stored C poses L* C*
+  v1 (0.6920647734806541, 0.6772618101412115) near ([1],1) stored C poses L* C*
+  v1 (0.6920647734806541, 0.6772618101412115) near ([],2) stored - poses L* -*
+  v1 (0.6920647734806541, 0.6772618101412115) near ([2],1) stored - poses L* -*
+  v2 (0.0, 0.0) near ([],1) stored - poses L -*  <== READ ONLY BY A POSE OF A CIRCLE NOT THROUGH v
+  v2 (0.0, 0.0) near ([1],0) stored C poses L C*
+  v2 (0.0, 0.0) near ([2],0) stored C poses L C*
+  v2 (0.0, 0.0) near ([1, 2],0) stored - poses L -*  <== READ ONLY BY A POSE OF A CIRCLE NOT THROUGH v
+  v2 (0.0, 0.0) near ([1],1) stored C poses L C*
+  v2 (0.0, 0.0) near ([2],1) stored C poses L C*
+  v2 (0.0, 0.0) near ([],2) stored - poses L -*  <== READ ONLY BY A POSE OF A CIRCLE NOT THROUGH v
+  v2 (0.0, 0.0) near ([0],1) stored - poses L -*  <== READ ONLY BY A POSE OF A CIRCLE NOT THROUGH v
+  v3 (0.9272952180016123, 0.0) near ([],1) stored - poses L* -
+  v3 (0.9272952180016123, 0.0) near ([2],0) stored C poses L* C
+  v3 (0.9272952180016123, 0.0) near ([0],0) stored C poses L* C
+  v3 (0.9272952180016123, 0.0) near ([2, 0],0) stored - poses L* -
+  v3 (0.9272952180016123, 0.0) near ([2],1) stored C poses L* C
+  v3 (0.9272952180016123, 0.0) near ([0],1) stored C poses L* C
+  v3 (0.9272952180016123, 0.0) near ([],2) stored - poses L* -
+  v3 (0.9272952180016123, 0.0) near ([1],1) stored - poses L* -
+FIXTURE pie at the x pole, perpendicular walls: 3 poses, of edges [[0], [1], [2]]; iso [None, None, None]; curved [true, true, true]
+  v1 (-0.3753466076140993, 0.8699073511397233) near ([],1) stored - poses L* -* -
+  v1 (-0.3753466076140993, 0.8699073511397233) near ([0],0) stored C poses L* C* C
+  v1 (-0.3753466076140993, 0.8699073511397233) near ([1],0) stored C poses L* C* C
+  v1 (-0.3753466076140993, 0.8699073511397233) near ([0, 1],0) stored - poses L* -* -
+  v1 (-0.3753466076140993, 0.8699073511397233) near ([0],1) stored C poses L* C* C
+  v1 (-0.3753466076140993, 0.8699073511397233) near ([1],1) stored C poses L* C* C
+  v1 (-0.3753466076140993, 0.8699073511397233) near ([],2) stored - poses L* -* -
+  v1 (-0.3753466076140993, 0.8699073511397233) near ([2],1) stored - poses L* -* -
+  v2 (0.0, 0.0) near ([],1) stored - poses L L* L*
+  v2 (0.0, 0.0) near ([1],0) stored C poses L L* L*
+  v2 (0.0, 0.0) near ([2],0) stored C poses L L* L*
+  v2 (0.0, 0.0) near ([1, 2],0) stored - poses L L* L*
+  v2 (0.0, 0.0) near ([1],1) stored C poses L L* L*
+  v2 (0.0, 0.0) near ([2],1) stored C poses L L* L*
+  v2 (0.0, 0.0) near ([],2) stored - poses L L* L*
+  v2 (0.0, 0.0) near ([0],1) stored - poses L L* L*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([],1) stored - poses L* - -*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([2],0) stored C poses L* C C*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([0],0) stored C poses L* C C*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([2, 0],0) stored - poses L* - -*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([2],1) stored C poses L* C C*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([0],1) stored C poses L* C C*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([],2) stored - poses L* - -*
+  v3 (0.9052294707457991, 0.2386757924651484) near ([1],1) stored - poses L* - -*
+FIXTURE x,y and a great circle through the x axis (tilt .2): 3 poses, of edges [[0], [1], [2]]; iso [None, None, None]; curved [true, true, true]
+  v1 (0.7853981633974483, 1.2094292028881888) near ([],1) stored - poses -* -* -
+  v1 (0.7853981633974483, 1.2094292028881888) near ([0],0) stored C poses C* C* C
+  v1 (0.7853981633974483, 1.2094292028881888) near ([1],0) stored C poses C* C* C
+  v1 (0.7853981633974483, 1.2094292028881888) near ([0, 1],0) stored - poses -* -* -
+  v1 (0.7853981633974483, 1.2094292028881888) near ([0],1) stored C poses C* C* C
+  v1 (0.7853981633974483, 1.2094292028881888) near ([1],1) stored C poses C* C* C
+  v1 (0.7853981633974483, 1.2094292028881888) near ([],2) stored - poses -* -* -
+  v1 (0.7853981633974483, 1.2094292028881888) near ([2],1) stored - poses -* -* -
+  v2 (0.2530124638650888, 0.050699225731307876) near ([],1) stored - poses - -* -*
+  v2 (0.2530124638650888, 0.050699225731307876) near ([1],0) stored C poses C C* C*
+  v2 (0.2530124638650888, 0.050699225731307876) near ([2],0) stored C poses C C* C*
+  v2 (0.2530124638650888, 0.050699225731307876) near ([1, 2],0) stored - poses - -* -*
+  v2 (0.2530124638650888, 0.050699225731307876) near ([1],1) stored C poses C C* C*
+  v2 (0.2530124638650888, 0.050699225731307876) near ([2],1) stored C poses C C* C*
+  v2 (0.2530124638650888, 0.050699225731307876) near ([],2) stored - poses - -* -*
+  v2 (0.2530124638650888, 0.050699225731307876) near ([0],1) stored - poses - -* -*
+  v3 (1.3131991111759367, 0.1935672621034107) near ([],1) stored - poses L* - -*
+  v3 (1.3131991111759367, 0.1935672621034107) near ([2],0) stored C poses L* C C*
+  v3 (1.3131991111759367, 0.1935672621034107) near ([0],0) stored C poses L* C C*
+  v3 (1.3131991111759367, 0.1935672621034107) near ([2, 0],0) stored - poses L* - -*
+  v3 (1.3131991111759367, 0.1935672621034107) near ([2],1) stored C poses L* C C*
+  v3 (1.3131991111759367, 0.1935672621034107) near ([0],1) stored C poses L* C C*
+  v3 (1.3131991111759367, 0.1935672621034107) near ([],2) stored - poses L* - -*
+  v3 (1.3131991111759367, 0.1935672621034107) near ([1],1) stored - poses L* - -*
+FIXTURE x,y and a great circle through the x axis (tilt -.3): 3 poses, of edges [[0], [1], [2]]; iso [None, None, None]; curved [true, true, true]
+  v1 (0.7853981633974483, 1.2094292028881888) near ([],1) stored - poses -* -* -
+  v1 (0.7853981633974483, 1.2094292028881888) near ([0],0) stored C poses C* C* C
+  v1 (0.7853981633974483, 1.2094292028881888) near ([1],0) stored C poses C* C* C
+  v1 (0.7853981633974483, 1.2094292028881888) near ([0, 1],0) stored - poses -* -* -
+  v1 (0.7853981633974483, 1.2094292028881888) near ([0],1) stored C poses C* C* C
+  v1 (0.7853981633974483, 1.2094292028881888) near ([1],1) stored C poses C* C* C
+  v1 (0.7853981633974483, 1.2094292028881888) near ([],2) stored - poses -* -* -
+  v1 (0.7853981633974483, 1.2094292028881888) near ([2],1) stored - poses -* -* -
+  v2 (0.25345589998631934, -0.07741135405889983) near ([],1) stored - poses - -* -*
+  v2 (0.25345589998631934, -0.07741135405889983) near ([1],0) stored C poses C C* C*
+  v2 (0.25345589998631934, -0.07741135405889983) near ([2],0) stored C poses C C* C*
+  v2 (0.25345589998631934, -0.07741135405889983) near ([1, 2],0) stored - poses - -* -*
+  v2 (0.25345589998631934, -0.07741135405889983) near ([1],1) stored C poses C C* C*
+  v2 (0.25345589998631934, -0.07741135405889983) near ([2],1) stored C poses C C* C*
+  v2 (0.25345589998631934, -0.07741135405889983) near ([],2) stored - poses - -* -*
+  v2 (0.25345589998631934, -0.07741135405889983) near ([0],1) stored - poses - -* -*
+  v3 (1.3068327605828332, -0.2901920073677048) near ([],1) stored - poses L* - -*
+  v3 (1.3068327605828332, -0.2901920073677048) near ([2],0) stored C poses L* C C*
+  v3 (1.3068327605828332, -0.2901920073677048) near ([0],0) stored C poses L* C C*
+  v3 (1.3068327605828332, -0.2901920073677048) near ([2, 0],0) stored - poses L* - -*
+  v3 (1.3068327605828332, -0.2901920073677048) near ([2],1) stored C poses L* C C*
+  v3 (1.3068327605828332, -0.2901920073677048) near ([0],1) stored C poses L* C C*
+  v3 (1.3068327605828332, -0.2901920073677048) near ([],2) stored - poses L* - -*
+  v3 (1.3068327605828332, -0.2901920073677048) near ([1],1) stored - poses L* - -*
+FIXTURE x, y(.4) and a small circle about the tilted axis: 3 poses, of edges [[0], [1], [2]]; iso [None, None, None]; curved [true, true, true]
+  v1 (1.0121970114513341, 1.0795796464657499) near ([],1) stored - poses -* -* -
+  v1 (1.0121970114513341, 1.0795796464657499) near ([0],0) stored C poses C* C* C
+  v1 (1.0121970114513341, 1.0795796464657499) near ([1],0) stored C poses C* C* C
+  v1 (1.0121970114513341, 1.0795796464657499) near ([0, 1],0) stored - poses -* -* -
+  v1 (1.0121970114513341, 1.0795796464657499) near ([0],1) stored C poses C* C* C
+  v1 (1.0121970114513341, 1.0795796464657499) near ([1],1) stored C poses C* C* C
+  v1 (1.0121970114513341, 1.0795796464657499) near ([],2) stored - poses -* -* -
+  v1 (1.0121970114513341, 1.0795796464657499) near ([2],1) stored - poses -* -* -
+  v2 (0.41903589429717913, 0.18415704647727807) near ([],1) stored - poses - -* -*
+  v2 (0.41903589429717913, 0.18415704647727807) near ([1],0) stored C poses C C* C*
+  v2 (0.41903589429717913, 0.18415704647727807) near ([2],0) stored C poses C C* C*
+  v2 (0.41903589429717913, 0.18415704647727807) near ([1, 2],0) stored - poses - -* -*
+  v2 (0.41903589429717913, 0.18415704647727807) near ([1],1) stored C poses C C* C*
+  v2 (0.41903589429717913, 0.18415704647727807) near ([2],1) stored C poses C C* C*
+  v2 (0.41903589429717913, 0.18415704647727807) near ([],2) stored - poses - -* -*
+  v2 (0.41903589429717913, 0.18415704647727807) near ([0],1) stored - poses - -* -*
+  v3 (1.3065610821597586, 0.29353595294845003) near ([],1) stored - poses -* - -*
+  v3 (1.3065610821597586, 0.29353595294845003) near ([2],0) stored C poses C* C C*
+  v3 (1.3065610821597586, 0.29353595294845003) near ([0],0) stored C poses C* C C*
+  v3 (1.3065610821597586, 0.29353595294845003) near ([2, 0],0) stored - poses -* - -*
+  v3 (1.3065610821597586, 0.29353595294845003) near ([2],1) stored C poses C* C C*
+  v3 (1.3065610821597586, 0.29353595294845003) near ([0],1) stored C poses C* C C*
+  v3 (1.3065610821597586, 0.29353595294845003) near ([],2) stored - poses -* - -*
+  v3 (1.3065610821597586, 0.29353595294845003) near ([1],1) stored - poses -* - -*
+FIXTURE x, the parallel z<=.8, y, equator: 2 poses, of edges [[0], [2]]; iso [None, Some(V), None, Some(V)]; curved [true, false, true, false]
+  v1 (1.141020895490369, 0.9272952180016123) near ([],1) stored - poses -* -
+  v1 (1.141020895490369, 0.9272952180016123) near ([0],0) stored C poses C* C
+  v1 (1.141020895490369, 0.9272952180016123) near ([1],0) stored C poses C* C
+  v1 (1.141020895490369, 0.9272952180016123) near ([0, 1],0) stored - poses -* -
+  v1 (1.141020895490369, 0.9272952180016123) near ([0],1) stored C poses C* C
+  v1 (1.141020895490369, 0.9272952180016123) near ([1],1) stored C poses C* C
+  v1 (1.141020895490369, 0.9272952180016123) near ([],2) stored - poses -* -
+  v1 (1.141020895490369, 0.9272952180016123) near ([2],1) stored - poses -* -
+  v2 (0.4297754313045278, 0.9272952180016123) near ([],1) stored - poses - -*
+  v2 (0.4297754313045278, 0.9272952180016123) near ([1],0) stored C poses C C*
+  v2 (0.4297754313045278, 0.9272952180016123) near ([2],0) stored C poses C C*
+  v2 (0.4297754313045278, 0.9272952180016123) near ([1, 2],0) stored - poses - -*
+  v2 (0.4297754313045278, 0.9272952180016123) near ([1],1) stored C poses C C*
+  v2 (0.4297754313045278, 0.9272952180016123) near ([2],1) stored C poses C C*
+  v2 (0.4297754313045278, 0.9272952180016123) near ([],2) stored - poses - -*
+  v2 (0.4297754313045278, 0.9272952180016123) near ([0],1) stored - poses - -*
+  v3 (0.25268025514207865, 0.0) near ([],1) stored - poses - L*
+  v3 (0.25268025514207865, 0.0) near ([2],0) stored C poses C L*
+  v3 (0.25268025514207865, 0.0) near ([3],0) stored C poses C L*
+  v3 (0.25268025514207865, 0.0) near ([2, 3],0) stored - poses - L*
+  v3 (0.25268025514207865, 0.0) near ([2],1) stored C poses C L*
+  v3 (0.25268025514207865, 0.0) near ([3],1) stored C poses C L*
+  v3 (0.25268025514207865, 0.0) near ([],2) stored - poses - L*
+  v3 (0.25268025514207865, 0.0) near ([0],1) stored - poses - L*
+  v4 (1.318116071652818, 0.0) near ([],1) stored - poses L* -
+  v4 (1.318116071652818, 0.0) near ([3],0) stored C poses L* C
+  v4 (1.318116071652818, 0.0) near ([0],0) stored C poses L* C
+  v4 (1.318116071652818, 0.0) near ([3, 0],0) stored - poses L* -
+  v4 (1.318116071652818, 0.0) near ([3],1) stored C poses L* C
+  v4 (1.318116071652818, 0.0) near ([0],1) stored C poses L* C
+  v4 (1.318116071652818, 0.0) near ([],2) stored - poses L* -
+  v4 (1.318116071652818, 0.0) near ([1],1) stored - poses L* -
+FIXTURE the meridian x>=0, cap y>=.25, great circle tilt .35: 2 poses, of edges [[1], [2]]; iso [Some(U), None, None]; curved [false, true, true]
+  v1 (1.5707963267948966, 1.3181160716528182) near ([],1) stored - poses L* -
+  v1 (1.5707963267948966, 1.3181160716528182) near ([0],0) stored C poses L* C
+  v1 (1.5707963267948966, 1.3181160716528182) near ([1],0) stored C poses L* C
+  v1 (1.5707963267948966, 1.3181160716528182) near ([0, 1],0) stored - poses L* -
+  v1 (1.5707963267948966, 1.3181160716528182) near ([0],1) stored C poses L* C
+  v1 (1.5707963267948966, 1.3181160716528182) near ([1],1) stored C poses L* C
+  v1 (1.5707963267948966, 1.3181160716528182) near ([],2) stored - poses L* -
+  v1 (1.5707963267948966, 1.3181160716528182) near ([2],1) stored - poses L* -
+  v2 (0.2537622909934248, 0.09138426354601814) near ([],1) stored - poses -* -*
+  v2 (0.2537622909934248, 0.09138426354601814) near ([1],0) stored C poses C* C*
+  v2 (0.2537622909934248, 0.09138426354601814) near ([2],0) stored C poses C* C*
+  v2 (0.2537622909934248, 0.09138426354601814) near ([1, 2],0) stored - poses -* -*
+  v2 (0.2537622909934248, 0.09138426354601814) near ([1],1) stored C poses C* C*
+  v2 (0.2537622909934248, 0.09138426354601814) near ([2],1) stored C poses C* C*
+  v2 (0.2537622909934248, 0.09138426354601814) near ([],2) stored - poses -* -*
+  v2 (0.2537622909934248, 0.09138426354601814) near ([0],1) stored - poses -* -*
+  v3 (1.5707963267948966, 0.35) near ([],1) stored - poses - L*
+  v3 (1.5707963267948966, 0.35) near ([2],0) stored C poses C L*
+  v3 (1.5707963267948966, 0.35) near ([0],0) stored C poses C L*
+  v3 (1.5707963267948966, 0.35) near ([2, 0],0) stored - poses - L*
+  v3 (1.5707963267948966, 0.35) near ([2],1) stored C poses C L*
+  v3 (1.5707963267948966, 0.35) near ([0],1) stored C poses C L*
+  v3 (1.5707963267948966, 0.35) near ([],2) stored - poses - L*
+  v3 (1.5707963267948966, 0.35) near ([1],1) stored - poses - L*
+FIXTURE great circles: x>=0 meridian, tilt .35, and a great circle about (1,1,0): 1 poses, of edges [[2]]; iso [Some(U), Some(U), None]; curved [false, false, true]
+  v1 (0.0, 1.5707963267948966) near ([],1) stored L poses -  <== read only by the stored chart
+  v1 (0.0, 1.5707963267948966) near ([0],0) stored L poses C
+  v1 (0.0, 1.5707963267948966) near ([1],0) stored L poses C
+  v1 (0.0, 1.5707963267948966) near ([0, 1],0) stored L poses -  <== read only by the stored chart
+  v1 (0.0, 1.5707963267948966) near ([0],1) stored L poses C
+  v1 (0.0, 1.5707963267948966) near ([1],1) stored L poses C
+  v1 (0.0, 1.5707963267948966) near ([],2) stored L poses -  <== read only by the stored chart
+  v1 (0.0, 1.5707963267948966) near ([2],1) stored L poses -  <== read only by the stored chart
+  v2 (0.7853981633974483, 0.2526007856432911) near ([],1) stored - poses -*
+  v2 (0.7853981633974483, 0.2526007856432911) near ([1],0) stored C poses C*
+  v2 (0.7853981633974483, 0.2526007856432911) near ([2],0) stored C poses C*
+  v2 (0.7853981633974483, 0.2526007856432911) near ([1, 2],0) stored - poses -*
+  v2 (0.7853981633974483, 0.2526007856432911) near ([1],1) stored C poses C*
+  v2 (0.7853981633974483, 0.2526007856432911) near ([2],1) stored C poses C*
+  v2 (0.7853981633974483, 0.2526007856432911) near ([],2) stored - poses -*
+  v2 (0.7853981633974483, 0.2526007856432911) near ([0],1) stored - poses -*
+  v3 (1.5707963267948966, 0.35) near ([],1) stored - poses L*
+  v3 (1.5707963267948966, 0.35) near ([2],0) stored C poses L*
+  v3 (1.5707963267948966, 0.35) near ([0],0) stored C poses L*
+  v3 (1.5707963267948966, 0.35) near ([2, 0],0) stored - poses L*
+  v3 (1.5707963267948966, 0.35) near ([2],1) stored C poses L*
+  v3 (1.5707963267948966, 0.35) near ([0],1) stored C poses L*
+  v3 (1.5707963267948966, 0.35) near ([],2) stored - poses L*
+  v3 (1.5707963267948966, 0.35) near ([1],1) stored - poses L*
+GENERIC VS HAND TRIANGLE: 4116 cells, 0 differ

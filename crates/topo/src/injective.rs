@@ -5143,10 +5143,58 @@ fn poses_of<'f>(
                 .is_some_and(|e| e.arc.is_some() && !seam(e))
         })
         .collect();
-    let charts: Vec<Chart<'_>> = core::iter::once((piece.surface, piece.boundary, piece.whole))
+    let stored_chart: Chart<'_> = (piece.surface, piece.boundary, piece.whole);
+    let every: Vec<Chart<'_>> = core::iter::once(stored_chart)
         .chain(all.iter().map(|p| (&p.surface, &p.boundary, false)))
         .collect();
-    let unread = unread_corners(piece, &walls, &charts, near_edges, near_vertices, band);
+    let in_reach: Vec<Chart<'_>> = core::iter::once(stored_chart)
+        .chain(charted.iter().map(|p| (&p.surface, &p.boundary, false)))
+        .collect();
+    let no_stored: Vec<Chart<'_>> = all.iter().map(|p| (&p.surface, &p.boundary, false)).collect();
+    let mutant = uc_probe::mutant();
+    let charts: Vec<Chart<'_>> = match mutant {
+        3 => vec![stored_chart],
+        5 => in_reach.clone(),
+        6 => no_stored.clone(),
+        _ => every.clone(),
+    };
+    let mut unread = unread_corners(piece, &walls, &charts, near_edges, near_vertices, band);
+    let shared_in_reach = piece
+        .local
+        .vertices
+        .iter()
+        .filter(|v| near_vertices.contains(v))
+        .count();
+    if mutant == 1 && shared_in_reach != 1 {
+        unread.clear();
+    }
+    if uc_probe::on() && mutant == 0 {
+        uc_probe::count("po.calls");
+        uc_probe::count(&format!("po.poses_of_face.{}", all.len()));
+        if shared_in_reach >= 2 {
+            uc_probe::count("po.two_or_more_shared_vertices_in_reach");
+        }
+        let was = unread_corner_main(piece, &charted, near_edges, near_vertices, band);
+        if was.is_some() {
+            uc_probe::count("po.main_some");
+        }
+        if !unread.is_empty() {
+            uc_probe::count("po.head_nonempty");
+        }
+        if was.map(|v| vec![v]).unwrap_or_default() != unread {
+            uc_probe::count("po.MAIN_VS_HEAD_DIFF");
+            uc_probe::note(format!(
+                "po diff main {was:?} head {unread:?} cell {:?} {:?} near {near_edges:?} {near_vertices:?}",
+                piece.u, piece.v
+            ));
+        }
+        if unread_corners(piece, &walls, &in_reach, near_edges, near_vertices, band) != unread {
+            uc_probe::count("po.REACH_ONLY_DIFF");
+        }
+        if unread_corners(piece, &walls, &no_stored, near_edges, near_vertices, band) != unread {
+            uc_probe::count("po.NO_STORED_DIFF");
+        }
+    }
     let image = piece.surface.rect_enclosure(piece.u, piece.v);
     let mut unplaced = false;
     let mut out = Vec::new();
@@ -5251,6 +5299,32 @@ fn present_posed<'h>(
     let set = store
         .set
         .get_or_init(|| poses_of(piece, near_edges, near_vertices, band, store.face));
+    if uc_probe::on() && uc_probe::mutant() == 0 {
+        uc_probe::count("pp.calls");
+        if !set.unread.is_empty() {
+            uc_probe::count("pp.unread_nonempty");
+            let would = set.poses.iter().any(|p| {
+                let posed = Piece {
+                    face: piece.face,
+                    surface: &p.pose.surface,
+                    whole: false,
+                    boundary: &p.pose.boundary,
+                    u: p.x,
+                    v: p.y,
+                    local: &p.local,
+                    ball: p.ball,
+                };
+                present_chart_in(&posed, near_edges, near_vertices, band, true).is_ok()
+            });
+            if would {
+                uc_probe::count("pp.UNREAD_BUT_A_POSE_IN_REACH_PRESENTS");
+                uc_probe::note(format!(
+                    "pp unread {:?} yet a pose presents: cell {:?} {:?} near {near_edges:?} {near_vertices:?}",
+                    set.unread, piece.u, piece.v
+                ));
+            }
+        }
+    }
     if !set.unread.is_empty() {
         return Some(Err(Unpresented::Structural(Stuck::Vertices(
             set.unread.clone(),
@@ -6832,6 +6906,169 @@ fn near_at<'v>(
     (at_v, shared_v)
 }
 
+
+/// REVIEW PROBE (not for merge): counters, notes and a runtime mutant switch.
+pub(crate) mod uc_probe {
+    use std::collections::BTreeMap;
+    use std::sync::{Mutex, OnceLock};
+    static COUNTS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+    static NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    fn dir() -> Option<&'static str> {
+        static D: OnceLock<Option<String>> = OnceLock::new();
+        D.get_or_init(|| std::env::var("UC_PROBE_DIR").ok()).as_deref()
+    }
+    pub(crate) fn on() -> bool {
+        dir().is_some()
+    }
+    pub(crate) fn mutant() -> u8 {
+        static M: OnceLock<u8> = OnceLock::new();
+        *M.get_or_init(|| {
+            std::env::var("UC_MUTANT")
+                .ok()
+                .and_then(|x| x.parse().ok())
+                .unwrap_or(0)
+        })
+    }
+    struct Guard(String);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            dump(&self.0);
+        }
+    }
+    thread_local! {
+        static G: Guard = Guard(std::thread::current().name().unwrap_or("?").to_string());
+    }
+    pub(crate) fn count(k: &str) {
+        if !on() {
+            return;
+        }
+        G.with(|_| {});
+        *COUNTS.lock().unwrap().entry(k.to_string()).or_default() += 1;
+    }
+    pub(crate) fn note(s: String) {
+        if !on() {
+            return;
+        }
+        let mut n = NOTES.lock().unwrap();
+        if n.len() < 40 {
+            n.push(s);
+        }
+    }
+    fn dump(name: &str) {
+        let Some(d) = dir() else { return };
+        let mut out = format!("thread\t{name}\n");
+        for (k, v) in COUNTS.lock().unwrap().iter() {
+            out.push_str(&format!("count\t{k}\t{v}\n"));
+        }
+        for n in NOTES.lock().unwrap().iter() {
+            out.push_str(&format!("note\t{n}\n"));
+        }
+        let _ = std::fs::write(format!("{d}/{}.txt", std::process::id()), out);
+    }
+    pub(crate) fn kind(s: &super::Surface<super::Interval>) -> &'static str {
+        match s {
+            super::Surface::Plane { .. } => "plane",
+            super::Surface::Nurbs(_) => "nurbs",
+            super::Surface::Cylinder { .. } => "cylinder",
+            super::Surface::Cone { .. } => "cone",
+            super::Surface::Sphere { .. } => "sphere",
+            super::Surface::Torus { .. } => "torus",
+            super::Surface::Spindle { .. } => "spindle",
+            super::Surface::Approx(_) => "approx",
+        }
+    }
+}
+
+/// REVIEW PROBE: main's `beside_curve` per-vertex loop, verbatim from 322c7c3dc5.
+fn unread_at_main(
+    piece: &Piece<'_>,
+    walls: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Vec<VertexKey> {
+    let b = piece.boundary;
+    let ends = |i: usize| b.edges.get(i).map_or(Vec::new(), |e| e.ends.to_vec());
+    let curved: Vec<usize> = walls
+        .iter()
+        .copied()
+        .filter(|&i| b.edges.get(i).is_some_and(|e| is_curved(piece.surface, e)))
+        .collect();
+    let on_shared = |v: &VertexKey| {
+        near_vertices.contains(v) || near_edges.iter().any(|&i| ends(i).contains(v))
+    };
+    piece
+        .local
+        .vertices
+        .iter()
+        .copied()
+        .filter(|v| {
+            let here = |edges: &[usize]| -> Vec<usize> {
+                edges
+                    .iter()
+                    .copied()
+                    .filter(|&w| ends(w).contains(v))
+                    .collect()
+            };
+            let at_v = here(walls);
+            on_shared(v)
+                && curved.iter().any(|&c| at_v.contains(&c) && at_v.len() > 1)
+                && !corner_read(
+                    piece.surface,
+                    b,
+                    piece.whole,
+                    &at_v,
+                    near_edges,
+                    near_vertices,
+                    *v,
+                    band,
+                )
+        })
+        .collect()
+}
+
+/// REVIEW PROBE: main's `unread_corner`, verbatim from 322c7c3dc5.
+fn unread_corner_main(
+    piece: &Piece<'_>,
+    charted: &[&FacePose],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Option<VertexKey> {
+    let b = piece.boundary;
+    let on_shared = |v: &VertexKey| near_vertices.contains(v);
+    let touched: Vec<&VertexKey> = piece
+        .local
+        .vertices
+        .iter()
+        .filter(|v| on_shared(v))
+        .collect();
+    let &[v] = touched.as_slice() else {
+        return None;
+    };
+    Some(*v).filter(|v| {
+        let at: Vec<usize> = piece
+            .local
+            .edges
+            .iter()
+            .copied()
+            .filter(|&i| {
+                b.edges
+                    .get(i)
+                    .is_some_and(|e| e.arc.is_some() && !seam(e) && e.ends.contains(v))
+            })
+            .collect();
+        let reads = |s: &Surface<Interval>, b: &Boundary, whole: bool| {
+            lines(b, &at) || corner_read(s, b, whole, &at, near_edges, near_vertices, *v, band)
+        };
+        at.len() > 1
+            && !reads(piece.surface, b, piece.whole)
+            && charted
+                .iter()
+                .all(|p| !reads(&p.surface, &p.boundary, false))
+    })
+}
+
 /// A chart a face is read on: the surface, the face's boundary lifted
 /// into it, and whether the cell is the whole face.
 type Chart<'c> = (&'c Surface<Interval>, &'c Boundary, bool);
@@ -6864,8 +7101,10 @@ fn unread_corners(
 ) -> Vec<VertexKey> {
     let b = piece.boundary;
     let ends = |i: usize| b.edges.get(i).map_or(Vec::new(), |e| e.ends.to_vec());
+    let mutant = uc_probe::mutant();
     let on_shared = |v: &VertexKey| {
-        near_vertices.contains(v) || near_edges.iter().any(|&i| ends(i).contains(v))
+        near_vertices.contains(v)
+            || (mutant != 4 && near_edges.iter().any(|&i| ends(i).contains(v)))
     };
     piece
         .local
@@ -6879,13 +7118,18 @@ fn unread_corners(
                 .filter(|&w| ends(w).contains(v))
                 .collect();
             let curved = |&w: &usize| b.edges.get(w).is_some_and(|e| is_curved(piece.surface, e));
+            let unread_in = |&(s, cb, whole): &Chart<'_>| {
+                !lines(cb, &at_v)
+                    && !corner_read(s, cb, whole, &at_v, near_edges, near_vertices, *v, band)
+            };
             on_shared(v)
                 && at_v.len() > 1
                 && at_v.iter().any(curved)
-                && charts.iter().all(|&(s, cb, whole)| {
-                    !lines(cb, &at_v)
-                        && !corner_read(s, cb, whole, &at_v, near_edges, near_vertices, *v, band)
-                })
+                && if mutant == 2 {
+                    charts.iter().any(unread_in)
+                } else {
+                    charts.iter().all(unread_in)
+                }
         })
         .collect()
 }
@@ -6919,6 +7163,20 @@ fn beside_curve(
         near_vertices,
         band,
     );
+    if uc_probe::on() && uc_probe::mutant() == 0 {
+        let k = uc_probe::kind(piece.surface);
+        uc_probe::count(&format!("bc.calls.{k}"));
+        let was = unread_at_main(piece, walls, near_edges, near_vertices, band);
+        if was != unread_at {
+            uc_probe::count("bc.MISMATCH");
+            uc_probe::note(format!(
+                "bc mismatch {k} main {was:?} head {unread_at:?} walls {walls:?} near {near_edges:?} {near_vertices:?}"
+            ));
+        }
+        if !unread_at.is_empty() {
+            uc_probe::count(&format!("bc.unread.{k}"));
+        }
+    }
     if !unread_at.is_empty() {
         return Unpresented::Structural(Stuck::Vertices(unread_at));
     }
@@ -38472,6 +38730,13 @@ mod posed_rows {
     //! chart about each circle's own axis ([`present_posed`]).
     use super::*;
     use geom_core::Tol;
+
+    mod uc_review {
+        use super::*;
+        include!("uc_review_common.rs");
+        include!("uc_review_focus.rs");
+        include!("uc_review_probe.rs");
+    }
 
     /// The caps' planes `x = A` and `y = A`.
     const A: f64 = 0.25;

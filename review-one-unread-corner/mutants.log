@@ -1,0 +1,29 @@
+== UC_MUTANT=0
+     Summary [   3.233s] 435 tests run: 435 passed, 4830 skipped
+== UC_MUTANT=1
+     Summary [   3.476s] 435 tests run: 433 passed, 2 failed, 4830 skipped
+injective::posed_rows::a_corner_no_chart_of_the_face_reads_is_structural_at_its_own_vertex
+injective::posed_rows::the_corner_at_t_is_unread_in_every_cell_that_holds_it
+== UC_MUTANT=2
+     Summary [   3.689s] 435 tests run: 431 passed, 4 failed, 4830 skipped
+injective::posed_rows::a_corner_no_chart_of_the_face_reads_is_structural_at_its_own_vertex
+injective::posed_rows::a_pose_reads_a_corner_zero
+injective::posed_rows::a_pose_reads_a_side_run_on_past_the_shared_cell
+injective::posed_rows::the_corner_at_t_is_unread_in_every_cell_that_holds_it
+== UC_MUTANT=3
+     Summary [   3.399s] 435 tests run: 431 passed, 4 failed, 4830 skipped
+injective::posed_rows::a_corner_no_chart_of_the_face_reads_is_structural_at_its_own_vertex
+injective::posed_rows::a_pose_reads_a_corner_zero
+injective::posed_rows::a_pose_reads_a_side_run_on_past_the_shared_cell
+injective::posed_rows::the_corner_at_t_is_unread_in_every_cell_that_holds_it
+== UC_MUTANT=4
+     Summary [   3.329s] 435 tests run: 430 passed, 5 failed, 4830 skipped
+injective::posed_rows::a_corner_no_chart_of_the_face_reads_is_structural_at_its_own_vertex
+injective::presentation_rows::a_corner_of_two_shared_arcs_is_read_at_a_straight_angle_alone
+injective::presentation_rows::a_corner_of_two_shared_arcs_no_run_reads_is_structural
+injective::presentation_rows::a_lying_back_arc_whose_direction_does_not_certify_is_not_read
+injective::presentation_rows::an_arc_of_one_circle_that_does_not_continue_the_shared_arc_is_not_read
+== UC_MUTANT=5
+     Summary [   3.233s] 435 tests run: 435 passed, 4830 skipped
+== UC_MUTANT=6
+     Summary [   3.405s] 435 tests run: 435 passed, 4830 skipped
