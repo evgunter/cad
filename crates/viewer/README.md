@@ -2146,7 +2146,7 @@ A create gesture asks for two things and nothing else:
 - **which kind of node.** The button pressed says it. A choice that
   decides the node's kind, or which nodes exist, is a button and not a
   field: union, intersect or subtract; fillet or chamfer; a pattern's
-  rule and whether its copies are fused. A clearance bound's shape
+  rule and whether its copies are fused. An assertion's bound shape
   (at least, at most, exactly, between) is not one: it decides neither
   the node's kind nor which nodes exist, so it is a row on the
   requirement, and the create gesture inserts at least.
@@ -2259,9 +2259,8 @@ the pick.** The seated tools', the blend tool's, the shell tool's and
 the profile-on-a-face form's commits are drawn by one row
 (`pane::create`'s `withheld_commit_row`), which takes the op as the
 tool's door forms it and reads the fault off it: a pick not held — a
-`seats::SeatError`, its role named the way the panel line names it —
-or, on the assertion form, a band over a measure's value. While one
-stands the commit is disabled and the fault is said under it and on
+`seats::SeatError`, its role named the way the panel line names it.
+While one stands the commit is disabled and the fault is said under it and on
 its hover (`no mirror plane picked yet: pick a face`). A panel line says an open
 pick `role: none picked` (`seats::open_pick`), and a pick that leaves
 the document is said by `seats::pick_gone`. The placement editor, the
@@ -2305,19 +2304,36 @@ add-variable form and the selection's own buttons (re-point,
   `Distance` is the measure node over the seats and a value assertion
   over its output, inserted as one action; `solids` is the count over
   the first seat alone and the assertion over it, likewise one action,
-  and the two-seat door refuses it (`Refusal::OneSeatMeasure`). One
-  bound choice serves every measure (at least, at most, exactly,
-  between); a band bounds only a clearance, and the commit is withheld
-  for a band over a value. A value claim's insert writes the bound at
-  contact, `0`, and a `solids` claim's at existence, `1`. A holding
+  and the two-seat door refuses it (`Refusal::OneSeatMeasure`). The
+  form holds no bound choice: the insert bounds every measure at least
+  (`combine::AssertionTool::relation`), save a finding's lead to a
+  `Gap`, which bounds it at most, and a cleared tool inserts at least
+  again. How the claim bounds is then the
+  requirement's bound shape row (`pane::properties::bound_shape_row`,
+  `SessionOp::SetBoundShape`, one `DocEdit::SetBoundShape`): at least,
+  at most or exactly for every measure, and between for a clearance
+  alone, since a band bounds only a clearance's bounds; the door refuses
+  a band over a value (`EditError::BoundShape`). A value claim's insert
+  writes the bound at contact, `0`, and a `solids` claim's at
+  existence, `1`, and a change of its shape keeps the bound. A holding
   `= 0` over a measure that says what an unproven coincidence decided
   quiets it, by the rule `[assertions.quiet]` states
   (`checks::at_rest::saying`: a `Gap` over two faces at rest, a
   `Distance` between the poses read off two cells, a `Gap` or a
   `Distance` against a split's tool); a clearance quiets nothing. For a
-  clearance the bound choice decides how many bound slots the
-  requirement has. The insert writes every end at contact,
-  `0`. Each end is then a slot row of the requirement,
+  clearance the shape decides how many bound slots the requirement
+  has. The insert writes its end at contact, `0`. A change of shape
+  keeps each end both shapes hold (`≥ c` made a band keeps `c` as its
+  low end, a band made `≤` keeps its high end), writes an end it gains
+  at contact, and drops an end it does not hold. `= c` is both ends at
+  `c` (`ClearanceBounds::reshaped`): made `≥` or `≤` it keeps `c`, made
+  a band it is `[c, c]`, and `≥ c` or `≤ c` made `=` keeps `c`; a band
+  made `=` keeps its low end and drops its high one. The shape a claim
+  already has is no change, and the door refuses it
+  (`BoundShapeFault::Unchanged`). A dropped end that read
+  a variable is said, naming the variables it read
+  (`Maintenance::BoundDropped`); they stay, and undo restores the end.
+  Each end is then a slot row of the requirement,
   `SlotId::ClearanceBound` (`Low` or `High`; `= c` holds the low end),
   taking a number or a formula. The evaluator reads a bound slot with
   the measured values bound, as it reads a value claim's payload, and a
@@ -2429,8 +2445,18 @@ something reads along a seen path (a copy, a `⊔`, the product) is
 read whole, and the combine takes that reader over: what one member's
 read does to a copy of its family is a takeover not yet ruled. Every other
 one-body seat handed a family refuses it by kind, and offers "each
-member" the same way. The held-picks line says which read it holds
-(`Pattern 1[1]`, `Pattern 1, every member`, `Split 1[1], above half`).
+member" the same way. The offer is the refusal's
+(`Refusal::WrongNodeKind`'s `each`, for the split's target, the
+mirror's body and a subtract's kept body), made only where taking it
+lands. It stands on the toolbar until it is taken, dismissed or
+replaced, or the document moves (an edit, an undo or redo, a
+replacement). Taken, `SessionOp::EachMember` writes
+`{k in xs: op(xs[k])}`: the creation inside the binder the family is
+yielded from, its seat reading the member at that binder's own
+indices, and what it defines added to the binder's yields. Nothing
+that reads the family is taken over. The held-picks line says which
+read it holds (`Pattern 1[1]`, `Pattern 1, every member`,
+`Split 1[1], above half`).
 
 **A body picked twice is not refused anywhere.** A repeated read
 glues — `A ∪ A` and `A ∩ A` are `A`, `A ∖ A` the typed empty body — so

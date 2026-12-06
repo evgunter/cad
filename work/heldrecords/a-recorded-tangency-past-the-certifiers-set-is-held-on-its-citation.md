@@ -2,10 +2,11 @@
 id: a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation
 kind: issue
 title: A recorded tangency past the tangent certifier's set is held on its citation at tier 3: the census has no lane that confirms it
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P0
 cost: M
+branch: heldrecords/held-tangency
 ---
 
 

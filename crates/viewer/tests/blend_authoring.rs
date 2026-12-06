@@ -871,7 +871,8 @@ fn the_blend_door_refuses_a_target_that_is_not_a_body() {
                 &outcome.refusal,
                 Some(Refusal::WrongNodeKind {
                     node,
-                    wanted: NodeKindWanted::Body
+                    wanted: NodeKindWanted::Body,
+                    each: None,
                 }) if node.id() == profile
             ),
             "expected a body-seat refusal, got {:?}",
