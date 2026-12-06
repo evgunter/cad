@@ -73,3 +73,29 @@ valuation.
 this row still has no reader. It waits on the row that makes a door
 read the record,
 `a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners`.
+
+## The line×line fillet records its radials (boxfinish/fillet-radials)
+
+That branch closes this row's first bullet: a line×line fillet whose
+construction proves its endpoint facts records its radials, its legs'
+directors turned a quarter away from the centre (`path.rs`
+`resolve_taken`), and an endpoint-free `Sweep`/`ArcLen` leg records its
+tangents turned (`family.rs` `arc_to_kernel`). An arc's facts are now
+`Facts<T>`, whose `Registered` arm carries the radials.
+
+Still here, each `Facts::RegisteredRadialMinted` (endpoint facts
+registered, radials minted at validation):
+
+- **Side arcs of fused verbs** (`family.rs`, the two arc-arrival
+  `side_arc` sites; `path.rs`, the fillet's arc run with
+  `run.head_on_circle`). The start is the fillet's tangent point on the
+  side's circle, `c + spoke·(R/‖spoke‖)`, built inline in
+  `sugar::Leg::tangent_point`; the unit `spoke/‖spoke‖` (signed by the
+  offset radius) is the radial the end was built from, and no value
+  keeps it past that function. Recording it means carrying it through
+  `ArcFilletCandidate`, `ArcFilletTrims` and each emission site. The
+  anchor end is the authored point on a mode-built circle, with its own
+  spelling per mode.
+- **Arc-carrier fillets** (`arc_fillet.rs`, the crossing branch,
+  `centre_facts` `ByConstruction`): their tangent points are the same
+  projections.
