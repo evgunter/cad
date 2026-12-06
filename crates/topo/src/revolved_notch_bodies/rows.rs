@@ -488,7 +488,9 @@ const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 ///   (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
 ///
 /// Each pair reads the same with the walk's cut at the midpoint; the
-/// whole body does not, as the cut's gain is another pair's.
+/// whole body does not. At `1e-12` a midpoint cut refuses every pose but
+/// the mirror earlier, at the departure between `S` and a step wall
+/// across their shared ruling: there the cut is what certifies the body.
 #[test]
 fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() {
     let tight = tol().eps() < 1e-7;
