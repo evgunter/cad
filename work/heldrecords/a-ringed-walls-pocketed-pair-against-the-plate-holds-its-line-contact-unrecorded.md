@@ -47,3 +47,19 @@ typed for now. Held, this ask would refuse typed. Unheld, it reads a
 crossing.
 
 Moved from `work/contacthold/` to `work/heldrecords/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live. Its test's `joined` helper drops the union's records, and `AtRestBody` holds none yet: re-measure it on `a-finished-body-holds-its-contact-records-at-every-door` (PR 7124) and make it that unit's pin or close it as covered.
+
+## 2026-12-06 — re-measured: covered
+
+Re-measured on `heldrecords/records-on-operand` (off `1fbb4577f`). The
+test's `joined` returns the union's finished body, which holds its
+records since PR 7124, and the pocketing `subtract` and the plate's
+`union` read each operand's records off it, so nothing in the fold drops
+the pair's line contact. The row's test now asserts it:
+`a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last`
+reads tier 3′ on each result's own records (and that it holds some) for
+the pocketed pair ∪ the plate, either operand first, and pocketing
+last, at turns 0.5 and 1.0. All pass: the record survives the pocketing
+cut and the plate's union, and no crossing is read. The path is the same
+on main (the plain doors carried the operands' own records there too),
+so the row was covered from PR 7124 on; this branch adds the pin.
+Close as covered.
