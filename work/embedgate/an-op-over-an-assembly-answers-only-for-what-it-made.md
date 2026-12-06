@@ -102,3 +102,34 @@ point 2 is over that lineage.
   finding.
 - A fillet whose added material reaches the neighbouring piece
   finishes, with a new interference finding at the fillet.
+
+## Probes of ops over an overlapping `⊔`, run (EMBEDGATE piece F, 2026-12-06)
+
+Run through the document (`Node::Assemble`, `Split`, `Subtract`,
+`Union`, `Intersect`, `Shell`, `Fillet`), at f64 and at Interval; pinned
+in `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`. The
+operand: crossed bars `x` 4 × 1 × 1 and `y` 1 × 4 × 1 from z 0.25,
+interiors overlapping in the centre cell, `x ⊔ y` (2 solids, 8, one
+interference finding). Volumes are each solid's, summed; every build
+had the volume the pieces give separately, so **no silent wrong answer
+was found**.
+
+| case | today (f64 / Interval) | the rule | row |
+|---|---|---|---|
+| split across x = 0.25, across z = 0.5 | builds both sides, 2 solids each, right volumes, the `⊔`'s 1 finding | same | holds |
+| split of a tee (`y`'s end inside `x`) across y = 0 or z = 0.5 | refuses `Split(Pieces(Overlapping))` at both; across x builds | builds, piece by piece | `a-split-of-an-overlapping-assemble-refuses-its-pieces-as-overlapping` (P1) |
+| `⊔ − t`, `⊔ ∩ t` (t through both) | builds by piece (2 solids, 4.25 / 3.75), **2** findings: the cut's census decides the overlap again | 1 finding, at the `⊔` | TALLY `a-cut-distributed-over-a-seat-…` (this row's pin 3) |
+| `⊔ ∪ t` (t through both) | refuses `JoinDesync` at both; `x ∪ t`, `y ∪ t` alone build | refuses on the embedding certificate | pin 4, piece (E) |
+| `⊔ ∪ t` (t reaching `x` only) | builds, 2 solids, the `⊔`'s 1 finding | same | holds |
+| centre cut out | 4 stubs, 6.0; 4 edge–edge records + 8 vertex–edge at their ends, each citing the cut's own decided rows; the `⊔`'s 1 finding | four edge records citing the cut | holds at the editor door: the distribution's census reads the made cells (the "read by nothing" of fact 4 is refuted here; it holds at the whole-body doors) |
+| shell of the `⊔` | f64 builds, 2 hollows, 1 finding; **Interval refuses `CavityCrosses`** (each bar alone builds there) | builds | SHELL `a-shell-of-an-overlapping-assemble-refuses-cavity-crosses-at-interval` (P1) |
+| fillet of `x`'s far edge | builds, 2 solids, 1 finding | same | holds |
+| fillet of an L's concave edge reaching a neighbouring piece | refuses `FaceClearance` at both; the L alone builds | builds, a new finding at the fillet | BAND `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance` (P1) |
+| kernel Boolean of a split side holding both crossed pieces | `−`/`∪`/`∩` t refuse `JoinDesync`; a slab through `x`'s piece alone refuses `SectionLoopMixed`; through `y`'s builds; the same slab builds against an apart side or one bar | the cut and the meet by piece | `a-boolean-of-a-body-whose-solids-overlap-refuses` (P1) |
+
+What this settles for the cut: fact (F)'s suspicion holds for a tee and
+not for the crossed pair (the sort's refusal is vertex-shaped); the
+Boolean case is wider than suspected: the kernel whole-body Boolean
+refuses any A whose solids overlap, so the editor's distribution
+cannot retire for it until piece (A) lands. The interference findings
+were read at f64 only.
