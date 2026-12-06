@@ -8297,8 +8297,10 @@ fn wedge_through_a_collar<T: Scalar>(s: f64) -> topo::AtRestBody<T> {
 /// times 1.1, lies within its rims on `v`**: the hull of every loop of
 /// its face is `v` exactly `[0, 1.1]` at `Interval`, though its window
 /// reaches a rounding below the rim and its outer loop wraps `u`. Red
-/// if a loop is left out (the hole's arc or a rim) or a corner's map is
-/// read past the rim.
+/// if the hull is read past a rim (a corner's map rounding below it) or
+/// short of one. Its outer loop alone spans both rims here, so this
+/// does not pin that every loop is read: the drum's wall does
+/// (`clearance::loop_hull_rows`).
 #[test]
 fn the_collars_bore_wall_lies_within_its_rims() {
     let body = wedge_through_a_collar::<Interval>(1.1).into_body();
