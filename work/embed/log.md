@@ -1051,3 +1051,40 @@ Two things the note raised beyond its unit: `near_from_edge` on `embed/near-run`
 The lane instrumented `present`'s quadric arm (ε 1e-9; the sweep file whole, 146 of 146 green; the tour walk, verdicts as main): of 14,941 sphere first-order cells in the sweep where both predicates are asked, and 294 in the tour, **none disagree**, and `unread_corner` fires on no cell of any kind, with or without its "exactly one shared vertex in reach" guard. The two are the same test in kind (`corner_read` per vertex, asked as the pair near that vertex alone); the posed one adds the guard and a narrower "on the shared cell" (near vertices only). A scratch fixture (a lune cavity in miniature, a cell holding two shared vertices E1 and T) shows the right answer is "unread at T only": the stored-chart predicate over-claims E1 and the guard costs a split at T; neither direction yields a wrong `Embedded`.
 
 **Answered: one predicate**, the stored chart's loop lifted and asked on each pose in reach, the posed answer the vertices unread in every pose, no guard, the stored-chart definition of "on the shared cell". Dropping the guard brings a refusal forward only if a smaller cell's poses are a subset of its parent's; that claim is pinned on the fixture rather than argued, and a cell that gains a pose stops the unit. EMBEDCORNER's one open row on this ground is `beside_curve`'s last arm, which the unit does not touch.
+
+## 2026-12-06T00:07Z — From EMBEDCORNER: a correction to the 20:50Z note
+
+8191 does not remove `tied_parted`. Under its current proposal `tied_parted` becomes the one tie reading, extended, and the carrier outcome (i) does not land. The coupling with near-run is unchanged.
+## 2026-12-05 23:16Z: Ev answers PR 8367: the question measures the run; the measure clause is widened (EMBED orchestrator)
+
+Ev, 23:14Z: "1. sounds great! 2. sure, sounds good". Merged: `[topology.tiers]` now says the run is a fact of the two faces and what they share, measured by the question from their whole boundaries as an enclosure refined until each margin it enters resolves; `[tolerance.measure]` says the same holds of any bound a kernel decision stands on. The fork-log row carries the decision and the mapping. The home row carries the ruling and what the build owes.
+
+**How it is cut.** The near side lands first, in the near-run unit (it cannot land on fixed counts). Its lane is measuring the search in the kernel in scratch and builds on the branch after that report. That lane has been the unit's implementer since 30 Nov, on Fable 5.2 from the model comparison's draw; it keeps the unit rather than hand five days of context to a fresh lane, and the unit's row says so. What remains behind it (tier 3's kept runs removed, the far side read by the same reader, the far run's fixed covers gone) is the home row's unit, on Opus 5.5, stacked on near-run once its reader exists. The alternative, one unit for all of it, was set aside: the near side is the part a main-certified body waits on.
+
+Coupled lanes: `embed/wedge-clears` reads the lever through `extent_of` (whichever lands second re-runs its sweep); `embed/spline-locus` states which points are the shared locus, which the new reader takes over unchanged.
+
+## 2026-12-05 23:34Z: the search measured in the kernel, and near-run's build is specified (EMBED orchestrator)
+
+The near-run lane's scratch prototype (gate profile, ε 1e-9, each row alone). It ran in tier 3's slot at the body's scalar with a factor-of-two stop, which is the set-aside answer's shape, so its failures on closed-form rows are that answer's known defect.
+
+| row | main | fixed counts (head as pushed) | the search |
+|---|---|---|---|
+| rounded cylinder cut clear of its torus | pass, 5.2 s | fail, 347 s | f64: all five poses hold; Interval: all five refuse; 125 s. The 1.08e-4 edge reads 7e-5 to 9e-5 in 10 to 15 cuts from four pieces |
+| band across a rod's seam | pass, 49.6 s | over 22 min | fail: one pair's low end stays zero through the cap of 64 cuts with the high end at 2.3e-3 |
+| hole a millimetre from a fillet strip | pass, 46.9 s | fail, 94 s | pass, 47 s (low 8.8e-4, high 1.75e-3, 20 cuts) |
+| Sym thread-invariance walk | 74.0 s | 109.6 s | 67.3 s |
+
+Over the unit's 472 rows: 1,323 slots cut at all, 25,290 cuts, 52 slots at the cap; most slots stop at their first reading.
+
+- **The search reads what fixed counts could not, and costs no more** (the Sym walk is faster than main's).
+- **Three breaks, traced next in scratch**: the band's stuck pair (a parallel strip cannot raise its least low end until every pair along it is cut, so a cap of 64 is too small and the search needs to prune by the high end; or a piece that loses its cover when cut small); the cylinder at Interval (suspected: the kept run is dropped where its enclosure does not certify, a path the ruled design removes); the revolved notch's S against P control, which holds on fixed counts and refuses under the search.
+
+**The build is specified to the lane** (in its session; the home row's "What the build owes" is the same list): the near side's bracket in `geom_brep::extent` (low, high, one step, pruned by the high end, deterministic), read by the question where `extent_of` is read, its margins evaluated at the two ends, the early refusal as the same decision's in-band arm, cuts counted per pair against one named constant; tier 3 keeps no near run; main's far-run slots stay for the second unit. Dual review at its report.
+
+## 2026-12-05 23:43Z: joint-lift stops on one verdict that turns; the change is taken and the row re-stated (EMBED orchestrator)
+
+The lane's build is in at `3f74f95247` (one held-line definition in `Pcurve::held_line`, `SingularJoints` made only by the lift, `JointKind` with runs derived from it, `Joint` with its one enclosure), with no reader's verdict, volume bound or fast-set row moved against main at three ε, and no NURBS body newly refusing (0 `Indeterminate` in 164 + 1,602 + 350 calls).
+
+It stopped on the last item (`chart_region`'s harmonic arm reading the joint): one row turns at all three ε, `pole_slit_tests::a_body_stated_periods_off_reads_downstream_as_its_principal_twin`, from `[PositiveArea, TouchingBoundary]` to `PositiveArea` on both faces at 6 periods. The pinned refusal is one the row's own doc calls a rounding (a corner reading π plus 4 ulp); read as the meet of the two held values the corner is π exactly, and the face reads as its principal twin, which is the row's title.
+
+**Answered: take it**, in its own commit. A turn from a refusal to a pass lands with: the row asserting the claim (each face reads what its twin reads, at 5, 6 and 10 periods) rather than a literal; a control whose loops really touch at such a corner and still reads `TouchingBoundary`; the change reverted as a built mutant, red by name; the tour walk before and after.
