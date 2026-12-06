@@ -2212,3 +2212,11 @@ re-pinned the two lines. **Please check these dispositions:**
   - Lane C was asked for the state sync (merge main, lint, rows) as the last commit before the merge.
 - 2026-12-06 21:17Z — **PR 8579's 19:38 reviewers never started (orchestrator's error).** I gave `source_revision` a short SHA, and both sessions failed at init with `ref_not_found`. That lost 1h40m. Both were archived and re-dispatched on the branch name, with the prompt checking out the full frozen SHA: R1 `session_01BJC3B2et6k44wnP55EFDNj`, R2 `session_01BJC3B5KFEQjugFqmPubFBu`. The lesson: a session's `source_revision` takes a branch name or a full SHA, never a short one.
 - 2026-12-06 21:17Z — **PR 8540:** lane C pushed the state sync (`bcc0e46f11`, main merged in). Its gate is pending.
+- 2026-12-06 21:20Z — **PR 8540 merged** (`502cd02874`, head `bcc0e46f11`).
+  - Gate green (run 47699832518); `work.py lint` clean.
+  - Both teapot P1 rows are closed.
+  - Open from it:
+    - P0 `a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint`, which blocks the umbrella;
+    - P1 `a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran`;
+    - P2 `the-joined-teapots-spout-bore-is-plugged-by-the-belly-wall`.
+  - Lane C is archived.
