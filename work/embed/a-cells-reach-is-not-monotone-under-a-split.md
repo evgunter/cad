@@ -16,9 +16,9 @@ claim its unit rested on: "a smaller cell's poses are a subset of its
 parent's".
 
 A cell's local boundary is `Local::of(b, ball, band)`
-(`crates/topo/src/injective.rs`, `Local::of`, line 981): every edge and
+(`crates/topo/src/injective.rs`, `Local::of`, line 1027): every edge and
 vertex of the face its ball is not decided clear of. The ball is
-`chart_ball` (`injective.rs`, `chart_ball`, line 9179): the ball about
+`chart_ball` (`injective.rs`, `chart_ball`, line 9514): the ball about
 the image of the rectangle's MIDDLE point that holds the rectangle's 3D
 enclosure (`Ball::holding`, `crates/topo/src/cell_region.rs`). A half
 of a cell has its own middle and its own ball, and that ball is not
@@ -37,7 +37,7 @@ clear of `T`; e.g. parent `u (0, 0.8) v (1.2609375, 1.275)`, child
 `v (1.2609375, 1.26796875)`, which is a vacuous cell (above `T`'s
 latitude) that nonetheless reaches `T`. No pair was found where both
 cells hold a vertex and the child reaches a circle not through it.
-Pinned: `injective::posed_rows::the_corner_at_t_is_unread_in_every_cell_that_holds_it`
+Pinned: `injective::posed_rows::the_corner_at_t_is_stuck_down_a_halving_and_in_halves_reaching_t_anew`
 holds three such halves as fixtures.
 
 **What it does NOT break.** The ball holds the cell's own enclosure,
