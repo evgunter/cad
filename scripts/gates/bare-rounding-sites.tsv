@@ -117,7 +117,7 @@ crates/geom-brep/tests/torus_doors_ssi.rs	test	1	oracle
 crates/geom/src/cover/tests.rs	test	6	oracle
 crates/geom/src/cover/tests/gauge_rows.rs	test	7	oracle
 crates/geom/src/cover/tests/held_arc_rows.rs	test	5	oracle
-crates/geom/src/cover/tests/held_arc_sweep.rs	test	4	oracle
+crates/geom/src/cover/tests/held_arc_sweep.rs	test	5	oracle
 crates/geom/src/curves.rs	test	3	oracle
 crates/geom/src/curves/conic.rs	prod	15	far-centre
 crates/geom/src/curves/conic.rs	test	9	oracle
