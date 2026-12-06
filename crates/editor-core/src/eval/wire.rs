@@ -3627,7 +3627,7 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<ProfileProgram>,
     (results, vals, params): (&View<'r, T>, &SlotValues<T>, &crate::expr::VarEnv<T>),
 ) -> Result<Option<View<'r, T>>, NodeErrorKind> {
-    let mut replaced: Vec<(RecipeNodeId, u32, super::NodeValue<T>, bool)> = Vec::new();
+    let mut replaced: Vec<reads::Replacement<T>> = Vec::new();
     for &(seat, row) in rows {
         // A selection is read in the body it states, and a source as the
         // body it reads: a member read of a source by its own indices.
@@ -3812,7 +3812,7 @@ fn split_port<T: topo::AtRestPolicy + Decide>(
     var: crate::VarId,
     doc: &crate::doc::Doc<ProfileProgram>,
     results: &View<'_, T>,
-) -> Result<Option<(RecipeNodeId, u32, super::NodeValue<T>, bool)>, NodeErrorKind> {
+) -> Result<Option<reads::Replacement<T>>, NodeErrorKind> {
     let Some((split, port)) = doc
         .var(var)
         .and_then(|held| held.def().output())

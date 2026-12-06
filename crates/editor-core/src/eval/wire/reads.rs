@@ -120,10 +120,8 @@ pub(crate) fn seen_reads<'v, T: topo::AtRestPolicy + Decide>(
     id: RecipeNodeId,
     node: &Node<ProfileProgram>,
     doc: &crate::doc::Doc<ProfileProgram>,
-    (stands, beneath): (
-        &BTreeMap<RecipeNodeId, Stand<'v, T>>,
-        &dyn Fn(RecipeNodeId) -> Option<Stand<'v, T>>,
-    ),
+    stands: &BTreeMap<RecipeNodeId, Stand<'v, T>>,
+    beneath: &dyn Fn(RecipeNodeId) -> Option<Stand<'v, T>>,
     vals: &SlotValues<T>,
     params: &crate::expr::VarEnv<T>,
 ) -> Reads<'v, T> {
@@ -317,6 +315,11 @@ impl<'v, T: topo::AtRestPolicy + Decide> Reads<'v, T> {
         View::of(self.list.iter(), self.beneath.iter())
     }
 }
+
+/// **A value a projection reads in place of its operation's**: the
+/// operation, the output it projects, the value, and whether the value
+/// is a member read out of its family ([`View::with_replaced`]).
+pub(crate) type Replacement<T> = (RecipeNodeId, u32, NodeValue<T>, bool);
 
 /// **An operation as a view holds it**: one value, or the family read
 /// whole, or one member of it.
@@ -564,10 +567,7 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
     /// `None` when `replaced` is empty. A projected member is that
     /// member, never its family read whole; a half or a piece stands
     /// where its operation stood.
-    pub(crate) fn with_replaced(
-        &self,
-        replaced: Vec<(RecipeNodeId, u32, NodeValue<T>, bool)>,
-    ) -> Option<Self> {
+    pub(crate) fn with_replaced(&self, replaced: Vec<Replacement<T>>) -> Option<Self> {
         if replaced.is_empty() {
             return None;
         }

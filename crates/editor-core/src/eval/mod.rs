@@ -6425,7 +6425,8 @@ fn nominal_reads<'v, T: topo::AtRestPolicy + Decide>(
         id,
         node,
         doc,
-        (&stands, &beneath),
+        &stands,
+        &beneath,
         vals,
         op_env.lane.nominal,
     ))
@@ -6567,7 +6568,7 @@ where
     // The op reads through the same list and no results
     // ([`wire::View`]), so it reads nothing its keys do not hash.
     let beneath = |at| stand_in(results, at);
-    let reads = wire::seen_reads(id, node, doc, (&stands, &beneath), &slot_values, env);
+    let reads = wire::seen_reads(id, node, doc, &stands, &beneath, &slot_values, env);
 
     // What the op reads beyond its inputs and slots, by the node's
     // kind ([`wire::OpInput`]), built here because each part of it
