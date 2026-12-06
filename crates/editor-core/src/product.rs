@@ -1052,9 +1052,17 @@ pub struct AssembleGather<T: topo::AtRestPolicy + Decide> {
 /// censused one group per arrival ([`topo::record_at_rest`],
 /// `flush_at_rest`), each piece's records carried and each touch
 /// between two arrivals recorded. A copy or a pick of the door's body
-/// carries the same census, so every reader of the door's meetings
-/// reads one verdict ([`Self::verdict`]): the product's gather, the
-/// at-rest check, a boolean reading the body, an outer `⊔`.
+/// carries the same census, so every reader of one census reads one
+/// verdict ([`Self::verdict`]): the product's gather, the at-rest
+/// check, a boolean reading the body, an outer `⊔`.
+///
+/// One door can hold several. A cut or a meet over a piece that holds
+/// pieces assembles what it made of that piece's pieces and censuses
+/// it at the same door, so the door's own census reads that piece as
+/// one arrival and the census over its pieces rides in the piece
+/// ([`Self::nested`]). The at-rest check reads every one of them
+/// ([`assemble_gathers`]); the product's gather, a boolean and an
+/// outer `⊔` read the door's own.
 ///
 /// The census is the door's, but it does not run at the door: the
 /// wire only sets it on the value, and it runs lazily, once, the first

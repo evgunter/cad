@@ -436,6 +436,9 @@ failure-output = "immediate-final"
 # at-rest gathers of every census at their doors (local dev, three runs,
 # beside its file's fast-set seat rows at 0.49–0.85 s):
 #    1.73 s  editor-core::all intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat
+# and two cuts over a seat beside a nut, and a family of two cuts over
+# nested seats, with the gathers (local dev, beside the same rows):
+#    1.67 s  editor-core::all intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat
 # A rational hemisphere's rim, minted and meshed at two δ (a local run):
 #    1.89 s  mesh::all faces_that_bound_no_region::a_spline_rim_only_cap_refuses_at_the_domain_door
 # Two sweep rows on the 1 s bar on a PR off their path (PR 7115's gate,
@@ -1260,7 +1263,7 @@ not (
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
   (binary_id(viewer::all) & test(=assertion_tool::solids_over_one_block_asserts_that_it_exists)) |
-  (binary_id(editor-core::all) & test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat))
+  (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat)))
 )
 """
 
