@@ -227,7 +227,9 @@ const RUN_PASSES: geom_core::SizedPass = geom_core::SizedPass::NonNegative;
 /// docs on the fillet constructor), extracted verbatim so the algebra
 /// lowering and the builder door share one code path: with legs
 /// v₁ = corner − head, v₂ = next − corner, computes tan(φ/2), the arc
-/// bulge, the setback, both `fillet_leg_fit` gates (on `band`, the
+/// bulge, the setback `σ·r·tan(φ/2)` (`sgn` the corner's decided turn
+/// as the literal ±1, the sign of tan(φ/2) wherever that decision
+/// holds, so no sign atom enters the setback), both `fillet_leg_fit` gates (on `band`, the
 /// run's linear band: a run validation would call degenerate is a Zero
 /// fit, and none is built), and the tangent points.
 ///
@@ -239,6 +241,7 @@ pub(crate) fn line_line_fillet_trims<T: Decide>(
     corner: Point2<T>,
     next: Point2<T>,
     radius: T,
+    sgn: T,
     band: Band,
 ) -> Result<LineFilletTrims<T>, TrimRefusal<T>> {
     let v1 = corner - head;
@@ -251,7 +254,7 @@ pub(crate) fn line_line_fillet_trims<T: Decide>(
     // arm cancels at a hairpin.
     let half_tan = split_half_tan(v1.perp_dot(v2), v1.dot(v2), m);
     let bulge = half_tan / (T::one() + (T::one() + half_tan.powi(2)).sqrt());
-    let setback = radius * half_tan.abs();
+    let setback = sgn * radius * half_tan;
     let len1 = v1.norm_squared().sqrt();
     let len2 = v2.norm_squared().sqrt();
     let fit = |len: T| {
@@ -1832,7 +1835,8 @@ mod tests {
                 second.to_bits(),
                 "{v2:?}: the two quotients agree to the bit, so this corner pins nothing"
             );
-            let trims = line_line_fillet_trims(head, corner, corner + v2, 0.5, test_band())
+            let sgn = v1.perp_dot(v2).signum();
+            let trims = line_line_fillet_trims(head, corner, corner + v2, 0.5, sgn, test_band())
                 .unwrap_or_else(|e| panic!("{v2:?}: the fillet refused: {e:?}"));
             let want = if past { second } else { first };
             assert_eq!(
@@ -1846,7 +1850,8 @@ mod tests {
         // A hairpin, about 1.2e-5 rad short of a half turn, where the
         // first quotient alone is off by about 1.5e-6 relative.
         let (v2, radius) = (Vec2::new(-7.0, -2.9999), 1e-6);
-        let trims = line_line_fillet_trims(head, corner, corner + v2, radius, test_band())
+        let sgn = v1.perp_dot(v2).signum();
+        let trims = line_line_fillet_trims(head, corner, corner + v2, radius, sgn, test_band())
             .unwrap_or_else(|e| panic!("the hairpin refused: {e:?}"));
         let half_tan = (v1.perp_dot(v2).atan2(v1.dot(v2)) * 0.5).tan().abs();
         let setback = (trims.t2 - corner).norm() / radius;

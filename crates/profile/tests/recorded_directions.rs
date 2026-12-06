@@ -862,10 +862,13 @@ fn each_verb_records_what_it_holds_on_the_loop() {
             );
         }
     }
-    // Fillets and the arc_fillet's side arc hold their tangency points,
-    // not a direction: nothing recorded. The hops beside them record
-    // their authored chord's director, whatever a fillet trims off the
-    // segment.
+    // A line×line fillet records the radials it holds: each leg's
+    // director turned a quarter away from the centre, the leg's own unit
+    // and no root. Its run in records the incoming leg's director, the
+    // unit `angle` built (`of_angle`, no axis decided: `π/2` at `f64`
+    // is not the axis, so neither is its director). The arc_fillet's
+    // side arc holds its tangency points, not a direction: nothing
+    // recorded.
     let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
     let (west, south) = (core::f64::consts::PI, -north);
     let t = tol();
@@ -895,7 +898,21 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .unwrap()
         .to(Start, t)
         .unwrap();
-    records(&rounded.loop_, &vec![None; 8], "the rounded square");
+    let leg = |theta: f64| {
+        let (sin, cos) = Real::sin_cos(theta);
+        Vec2::new(cos, sin)
+    };
+    // Counterclockwise corners: the radial is the director turned
+    // clockwise, (y, −x).
+    let away = |u: Vec2<f64>| Vec2::new(u.y, -u.x);
+    let sides = [east, north, west, south];
+    let want: Vec<Rec> = (0..4)
+        .flat_map(|k| {
+            let (u_in, u_out) = (leg(sides[k]), leg(sides[(k + 1) % 4]));
+            [line_rec(u_in.x, u_in.y), arc_rec(away(u_in), away(u_out))]
+        })
+        .collect();
+    records(&rounded.loop_, &want, "the rounded square");
     let side = Open
         .arc_fillet(
             profile::Center {

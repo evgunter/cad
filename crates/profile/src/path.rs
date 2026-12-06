@@ -5067,8 +5067,8 @@ impl<T: Decide> Core<T> {
         // (4) the shared line×line closed form, anchored: head = the
         // ray's origin, next = the arrival's anchor.
         let mut trims =
-            line_line_fillet_trims(pending.origin, corner, arr_pos, pending.radius, band).map_err(
-                |e| {
+            line_line_fillet_trims(pending.origin, corner, arr_pos, pending.radius, sgn, band)
+                .map_err(|e| {
                     if let TrimRefusal::DoesNotFit { tangents, .. } = e {
                         self.fit_answered(meta.bound_at, || {
                             program::FilletFit::Overrun(vec![program::Overrun::new(
@@ -5081,8 +5081,7 @@ impl<T: Decide> Core<T> {
                         });
                     }
                     map_fillet_err(e, corner, pending.radius, exact_fit_reach(band))
-                },
-            )?;
+                })?;
         // A straight carrier pair derives ONE corner and its
         // construction admits one candidate, so the fit signs are this
         // resolution's whole discrete content.
@@ -5099,19 +5098,23 @@ impl<T: Decide> Core<T> {
                 winding: sense,
             })
         });
-        let built = fillet_arc(
-            arc,
-            trims.bulge,
-            fillet_facts(crate::Facts::Registered, trims.fit_in),
-        )
-        .sensed(sense);
+        let facts = fillet_facts(crate::Facts::Registered, trims.fit_in);
+        let built = fillet_arc(arc, trims.bulge, facts).sensed(sense);
+        // The centre is each tangent point moved `σ·r` along its leg's
+        // left normal, so the radial there is that normal turned to the
+        // vertex: each leg's director a quarter turn the other way.
+        let away = |u: UnitVec2<T>| u.quarter_turn().sensed(sense.reversed());
+        let built = match facts {
+            crate::Facts::Registered => built.radial([away(pending.dir), away(arr_ang)]),
+            crate::Facts::Decided => built,
+        };
         register_incoming_tangency(&built, trims.t1, pending.dir, sgn * pending.radius, tol);
         // (5) incoming side emission: Positive fit emits the straight
         // piece + constructed joint (exactly the raw fillet's rule),
         // whatever leg the ray departs; Zero fit springs the arc off the
         // last vertex.
         if trims.fit_in == Sign::Positive {
-            self.push_straight_run_in(meta.bound_at, trims.t1)?;
+            self.push_straight_run_in(meta.bound_at, trims.t1, Some(pending.dir))?;
         }
         // (6) the arc. Interior: emitted, its outgoing joint declared
         // (Positive fit: as the raw fillet; Zero fit: the
@@ -5178,7 +5181,7 @@ impl<T: Decide> Core<T> {
             return Ok(());
         }
         match t.in_arc {
-            None => self.push_straight_run_in(meta.bound_at, t.t1),
+            None => self.push_straight_run_in(meta.bound_at, t.t1, None),
             Some((centre, sweep)) => {
                 let run = run.ok_or(PathError::UnderdeterminedLeg {
                     site: "an arc side's run without its opened arc side",
@@ -5216,10 +5219,17 @@ impl<T: Decide> Core<T> {
 
     /// A fillet's straight run in to its tangent point `t1`, credited
     /// to the step that bound the fillet, with the joint at `t1`
-    /// constructed — whatever leg the run departs from.
-    fn push_straight_run_in(&mut self, bound_at: usize, t1: Point2<T>) -> Result<(), PathError<T>> {
+    /// constructed — whatever leg the run departs from. `director` is
+    /// the incoming ray's unit where the run lies along that ray (the
+    /// line×line fillet's run, from the ray's origin forward to `t1`).
+    fn push_straight_run_in(
+        &mut self,
+        bound_at: usize,
+        t1: Point2<T>,
+        director: Option<UnitVec2<T>>,
+    ) -> Result<(), PathError<T>> {
         self.claim(bound_at, crate::structure::PieceRole::RunIn);
-        self.push_line(t1, None)?;
+        self.push_line(t1, director)?;
         self.construct_last();
         Ok(())
     }
