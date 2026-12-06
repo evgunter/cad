@@ -88,3 +88,54 @@ So the cut is not wrong in what it reads; it makes a cell side lie
 along a face's coordinate-line edge, and a convex line–curve corner at
 that edge's far end then meets a cell that holds the face only on its
 side, which the quadrant reading never read.
+
+## Fix (the orchestrator's ruling: ours, a non-degenerate `R`)
+
+`quadrant` takes `R`'s range on each axis through `past_line`: where
+the cell reaches `Q` on that axis no further than `V`'s line (the hull's
+top is `0`), the cell's reach below the line is mirrored above it,
+`(lo, −lo)`. `present_quadrant`'s argument holds for any rectangle
+holding the cell and `V` whose reads pass, and every read is of the
+mirrored `R`, so the face's part of the cell is in `R ∩ Q`; a separator
+signed over that superset is signed over the face's part. `R` at most
+doubles along the axis and narrows with the cell.
+
+Rows (`injective::presentation_rows`):
+`a_line_corner_is_its_quadrant_from_a_cell_past_either_axis` (each
+convex corner of the ruling and the parallel; a cell whose side is the
+ruling, the `y` axis, and one short of the parallel's level, the
+leaning `x` axis) and
+`two_cylinder_corners_certify_from_a_cell_whose_side_is_the_ruling`.
+With the hull kept, all eight presentations are `Local`, at both leans
+(`present_quadrant` returns the last rung's refusal), and the pair is
+not certified.
+
+A cell that reaches `Q` by only a rounding needs nothing: the node
+sectors' cell cornered at the node reads `R ∩ Q` `5.2e-16` wide, and its
+pair against the opposite sector certifies all the same, since
+`sign_on` levers a `Zero::Point` at its arm
+(`a_quadrant_of_no_width_departs_at_its_arm`). The cut's exact line is
+the case.
+
+The alternative, declined for now: answer that the cell holds the face
+only on its side, so the cell across that side covers those points. It
+changes what `Vacuous` means at the walk level.
+
+Measured at the fix's head `4fc335b74f` (dev, opt-level 1):
+- the brick's file (`band_planar_oblique_fillet`, 11 tests), the three
+  cited rows' tests (`split_section_rings`, `reach_split_gate_window`,
+  the named `tang_circle_cylinder`, `split_across_a_revolve_seam`,
+  `bisector_lane_stubs`, `band_turn_overrun_fillet` and
+  `band_turn_overrun_fillet_model` tests), 48 in all: pass, the brick in
+  46.6 s; `mesh` `winding_rows`, 4: pass;
+- `topo` `presentation_rows` and `margin_rows`, 331: pass;
+- EMBED's census door (`TMP_GATE` at `validate`, the 90 census tests)
+  on main `f6f1dd25ae` and on the fix: byte-identical, 3159 asks (2885
+  Embedded, 97 Crosses, 105 edge, 70 vertex, 2 budget), so `Crosses` is
+  too. The brick is not among the 90.
+
+The census on main with `split_by` at the midpoint tells what the cut
+itself moved: 8 asks it gains, and 8 it refuses at a shared edge in
+`a_ruling_through_a_box_corner_edge` and `parallel_cylinder_join`, which
+this fix does not read; they are filed as evidence on EMBEDCHART's
+`a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents`.
