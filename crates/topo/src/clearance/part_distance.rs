@@ -969,3 +969,178 @@ pub(super) fn ask<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
     }
     None
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rows {
+    use geom::{Curve3, Surface};
+    use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
+
+    use super::{lo_signed, off_carrier, off_carrier_along, piece_of};
+
+    /// The carriers a floor reads, posed about a generic axis and off the
+    /// origin: a plane, a sphere, a cylinder, a cone and a ring torus.
+    fn carriers() -> Vec<(&'static str, Surface<f64>)> {
+        let o = Point3::new(0.3, -0.2, 0.1);
+        let axis = Vec3::new(1.0, 2.0, 3.0);
+        let u = Vec3::new(3.0, 0.0, -1.0);
+        let frame = || geom::Frame::new(o, axis, u);
+        let tol = Tol::witness();
+        vec![
+            ("plane", Surface::Plane { frame: frame() }),
+            (
+                "sphere",
+                Surface::Sphere {
+                    frame: frame(),
+                    radius: geom::Radius::fixture(0.7, tol),
+                },
+            ),
+            (
+                "cylinder",
+                Surface::Cylinder {
+                    frame: frame(),
+                    radius: geom::Radius::fixture(0.7, tol),
+                },
+            ),
+            (
+                "cone",
+                Surface::Cone {
+                    frame: frame(),
+                    half_angle: geom::HalfAngle::fixture(0.4),
+                },
+            ),
+            (
+                "torus",
+                Surface::Torus {
+                    frame: frame(),
+                    ring: geom::RingTorus::fixture(1.0, 0.3, tol),
+                },
+            ),
+        ]
+    }
+
+    /// The distance from `p` to the whole carrier, in closed form at
+    /// `f64` (a cone: the double cone).
+    fn distance(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
+        let around = |frame: &geom::Frame<f64>| {
+            let a = frame.axis_unit().get();
+            let w = p - frame.origin();
+            let h = w.dot(a);
+            ((w - a * h).norm(), h)
+        };
+        match surface {
+            Surface::Plane { frame } => (p - frame.origin()).dot(frame.axis_unit().get()).abs(),
+            Surface::Sphere { frame, radius } => ((p - frame.origin()).norm() - radius.get()).abs(),
+            Surface::Cylinder { frame, radius } => (around(frame).0 - radius.get()).abs(),
+            Surface::Cone { frame, half_angle } => {
+                let (rho, h) = around(frame);
+                let (s, c) = half_angle.get().sin_cos();
+                (rho * c - h * s).abs().min((rho * c + h * s).abs())
+            }
+            Surface::Torus { frame, ring } => {
+                let (rho, h) = around(frame);
+                (((rho - ring.major_radius()).powi(2) + h * h).sqrt() - ring.minor_radius()).abs()
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    /// The pieces read: chords through each carrier's singular set (the
+    /// axis, the centre, the apex and its plane, the torus's spine) and
+    /// a spread of segments and arcs about it.
+    fn pieces(surface: &Surface<f64>) -> Vec<(Curve3<f64>, (f64, f64))> {
+        let frame = match surface {
+            Surface::Plane { frame }
+            | Surface::Sphere { frame, .. }
+            | Surface::Cylinder { frame, .. }
+            | Surface::Cone { frame, .. }
+            | Surface::Torus { frame, .. } => *frame,
+            _ => unreachable!(),
+        };
+        let (o, a, u) = (frame.origin(), frame.axis_unit().get(), frame.u_ref());
+        let v = a.cross(u);
+        let mut out = Vec::new();
+        let seg = |p: Point3<f64>, q: Point3<f64>| {
+            let d = q - p;
+            let len = d.norm();
+            (
+                Curve3::line(p, UnitVec3::squared(d * (1.0 / len))),
+                (0.0, len),
+            )
+        };
+        // Through the axis and the centre, across the apex plane, along
+        // the axis through the apex, and through the torus's spine.
+        out.push(seg(o - u * 0.2 + a * 0.5, o + u * 0.2 + a * 0.5));
+        out.push(seg(o - u * 0.3 - v * 0.1, o + u * 0.3 + v * 0.1));
+        out.push(seg(o + u * 0.4 - a * 0.3, o + u * 0.4 + a * 0.3));
+        out.push(seg(o - a * 0.2, o + a * 0.2));
+        out.push(seg(o + u * 0.8 - a * 0.1, o + u * 1.2 + a * 0.1));
+        // A spread of segments and arcs.
+        let mut x = 0.123_f64;
+        let mut next = || {
+            x = (x * 3.917 + 0.31).fract();
+            2.0 * x - 1.0
+        };
+        for _ in 0..40 {
+            let p = o + u * (1.5 * next()) + v * (1.5 * next()) + a * (1.5 * next());
+            let q = p + u * (0.6 * next()) + v * (0.6 * next()) + a * (0.6 * next());
+            out.push(seg(p, q));
+            let n = Vec3::new(next(), next(), next() + 0.01);
+            let (r, span) = (0.2 + 0.4 * (next() + 1.0), 1.0 + next());
+            let w = n.cross(Vec3::new(1.0, 0.0, 0.0));
+            let circle = Curve3::circle(p, n, geom_core::Size::fixture(r), w);
+            let t0 = 3.0 * next();
+            out.push((circle, (t0, t0 + 0.1 + span)));
+        }
+        out
+    }
+
+    /// **Every carrier floor is a distance to the carrier from below, its
+    /// singular sets included**: over chords through a cylinder's or
+    /// cone's axis, a sphere's centre, a cone's apex and apex plane and a
+    /// torus's spine, and a spread of posed segments and arcs, each
+    /// floor (the box's, the mean value's, a circle's exact height off a
+    /// plane) is no more than the piece's sampled least distance to the
+    /// carrier, less what the samples' spacing may hide. Read at
+    /// `Interval`, where the floors are taken. Red if a floor encloses
+    /// a gradient that does not hold on its box (the axis, the centre,
+    /// where the cone's two lines are equally near), or reads a
+    /// circle's coefficients wrongly.
+    #[test]
+    fn every_carrier_floor_is_a_distance_from_below_across_its_singular_sets() {
+        let mut wrong = Vec::new();
+        for (name, surface) in carriers() {
+            let lifted = surface.map_scalar(geom_core::lift::Certified);
+            for (k, (curve, (t0, t1))) in pieces(&surface).into_iter().enumerate() {
+                const N: usize = 4000;
+                let step = (t1 - t0) / N as f64;
+                let least = (0..=N)
+                    .map(|i| distance(&surface, curve.eval(t0 + step * i as f64)))
+                    .fold(f64::INFINITY, f64::min);
+                let speed = (0..=8)
+                    .map(|i| curve.deriv(t0 + (t1 - t0) * i as f64 / 8.0).norm())
+                    .fold(0.0_f64, f64::max);
+                let slack = 2.0 * speed * step + 1e-12;
+                let icurve = curve.map_scalar(geom_core::lift::Certified);
+                let enc = icurve.eval(Interval::from_bounds(t0, t1));
+                let floors = [
+                    ("box", off_carrier(&lifted, &enc)),
+                    (
+                        "mean value",
+                        off_carrier_along(&lifted, &icurve, (t0, t1), &enc),
+                    ),
+                    ("piece", piece_of(&icurve, (t0, t1), &lifted).floor),
+                ];
+                for (which, floor) in floors {
+                    if !(floor <= least + slack) {
+                        wrong.push(format!(
+                            "{name} piece {k}: {which} floor {floor:e} past the least {least:e}"
+                        ));
+                    }
+                }
+                let _ = lo_signed;
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+}
