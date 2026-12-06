@@ -210,7 +210,7 @@ fn polyhedron(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built
     let corners: Vec<(&'static str, P)> = corners.iter().map(|&(n, p)| (n, pose(p))).collect();
     let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
     let spec = |a: &str, b: &str| line(pt(pos[a]), pt(pos[b]));
-    let (mut built, _) = topology(&corners, &faces, &spec);
+    let (mut built, _) = topology(&corners, faces, &spec);
     plane_every_face(&mut built.body, tol());
     describe_as_intersections(&mut built.body, tol());
     built
