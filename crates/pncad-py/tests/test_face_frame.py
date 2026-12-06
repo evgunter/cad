@@ -693,7 +693,7 @@ class TestARestTurnedOver(unittest.TestCase):
         """Breaks if a door that reads no geometry writes anything but the
         identity for an unwritten orientation."""
         doc = Doc()
-        body, mate = self.scene(doc)
+        _, mate = self.scene(doc)
         placed = Placed.of(doc, [mate], [])
         self.assertEqual(placed.mates[0].orient, Orientation.identity())
 
