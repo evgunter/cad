@@ -10714,7 +10714,10 @@ fn quadrant<'a>(
     }
     let x = past_line(cell[0].lo().min(0.0), cell[0].hi().max(0.0));
     let y = past_line(cell[1].lo().min(0.0), cell[1].hi().max(0.0));
+    let probe = std::env::var_os("QPROBE").is_some();
+    if probe { eprintln!("QPROBE cell x [{:e},{:e}] y [{:e},{:e}] -> R x {:?} y {:?}", cell[0].lo(), cell[0].hi(), cell[1].lo(), cell[1].hi(), x, y); }
     if !(x.1 > 0.0 && y.1 > 0.0) {
+        if probe { eprintln!("QPROBE refuse: no width"); }
         return Err(Unpresented::Local);
     }
     let affine = Map::Affine { o: vc, a, b: bv };
@@ -10738,6 +10741,7 @@ fn quadrant<'a>(
     // and [`sheets`] refuses it first, and `R`'s footprint along a
     // coordinate line's held axis is the hull of the cell and `V`.
     if wraps(periodic, [footprint.0, footprint.1]) {
+        if probe { eprintln!("QPROBE refuse: wraps {footprint:?}"); }
         return Err(Unpresented::Local);
     }
     let mut framed = Vec::with_capacity(legs.len());
@@ -10746,12 +10750,14 @@ fn quadrant<'a>(
         let curve_reach = reach_of(pieces_of(leg.span, PIECES).iter().map(|&t| leg.chart.at(t)));
         for c in copies(periodic, curve_reach, footprint).ok_or(Unpresented::Local)? {
             if c != kc && !copy_misses(&leg.chart, leg.span, c, footprint) {
+                if probe { eprintln!("QPROBE refuse: copy"); }
                 return Err(Unpresented::Local);
             }
         }
         framed.push(leg.chart.in_frame(shifted(vc, kc.map(|k| -k)), lin));
     }
     if !reach_holds_only(piece, &reach, walls, &[v], band) {
+        if probe { eprintln!("QPROBE refuse: reach_holds_only"); }
         return Err(Unpresented::Local);
     }
     let zero = at(0.0);
@@ -10769,9 +10775,10 @@ fn quadrant<'a>(
                 [zero, zero],
                 band,
             )
-            .map_err(|_| Unpresented::Local)?;
+            .map_err(|_| { if probe { eprintln!("QPROBE refuse: leaves_line"); } Unpresented::Local })?;
         }
     }
+    if probe { eprintln!("QPROBE presented x {:?} y {:?}", (0.0, x.1), (0.0, y.1)); }
     Ok(Presentation::Of(Box::new(Presented {
         surface,
         map: affine,
@@ -28837,6 +28844,70 @@ mod presentation_rows {
         let b = quadrant_piece(&s, &across, &local, 2, ((0.98, 1.02), (0.48, 0.52)));
         let got = certify_pair(&a, &b, &near, band());
         assert!(matches!(got, Outcome::Certified { .. }), "{got:?}");
+    }
+
+    /// REVIEW PROBE (not for merge): the mirrored `R` under the reads.
+    #[test]
+    fn review_probe_past_line() {
+        let s = cylinder();
+        let local = Local { edges: vec![0, 1], vertices: vec![vertex(1)] };
+        let near = Near { edges: Vec::new(), vertices: vec![vertex(1)] };
+        let convex = vertex_quadrant(10, true, true, true, None);
+        let show = |b: &Boundary, cell, what: &str| {
+            eprintln!("--- {what}: cell {cell:?}");
+            let piece = quadrant_piece(&s, b, &local, 1, cell);
+            let got = present_chart(&piece, &[], &[vertex(1)], band());
+            match &got {
+                Ok(Presentation::Of(q)) => eprintln!("PRESENTED x {:?} y {:?} zero {:?}", q.x, q.y, q.zero),
+                _ => eprintln!("NOT: {:?}", read(got)),
+            }
+        };
+        // 2a: the mirror reaching the parallel's far end, vertex 3 at (½, ½).
+        show(&convex, ((1.0, 1.3), (0.48, 0.52)), "beyond, mirror short of vertex 3");
+        show(&convex, ((1.0, 1.55), (0.48, 0.52)), "beyond, mirror reaches vertex 3");
+        show(&convex, ((1.0, 1.55), (0.495, 0.505)), "beyond, mirror reaches vertex 3, thin v");
+        // 2b: periodic: doubled reach past a turn.
+        show(&convex, ((1.0, 1.0 + 0.4 * TURN), (0.48, 0.52)), "beyond, 0.4 turn");
+        show(&convex, ((1.0, 1.0 + 0.6 * TURN), (0.48, 0.52)), "beyond, 0.6 turn");
+        // 1c: a curve that comes back across the ruling within the cell beyond it.
+        let weave = harmonic_rim(
+            11,
+            [1, 3],
+            Harmonic {
+                p0: [iv0(1.0), iv0(0.5)],
+                pa: [iv0(0.0), iv0(0.0)],
+                pb: [iv0(-0.02), iv0(0.0)],
+                pl: [iv0(0.0), iv0(0.004)],
+            },
+            (0.0, 20.0),
+        );
+        let woven = vertex_quadrant(10, true, true, true, Some(weave));
+        show(&woven, ((1.0, 1.02), (0.48, 0.515)), "woven, beyond");
+        show(&woven, ((1.0, 1.02), (0.48, 0.505)), "woven, beyond, below the crossing");
+        // 1c': the reflex corner from beyond.
+        let reflex = vertex_quadrant(10, true, false, true, None);
+        show(&reflex, ((1.0, 1.02), (0.48, 0.52)), "reflex, beyond");
+        // 3: a cell that reaches Q by a rounding: hi tiny positive, R thin.
+        for eps in [1e-15, 1e-12, 1e-9] {
+            show(&convex, ((1.0 - eps, 1.02), (0.48, 0.52)), &format!("beyond less {eps:e}"));
+            let across = vertex_quadrant(20, false, false, true, None);
+            let a = quadrant_piece(&s, &convex, &local, 1, ((1.0 - eps, 1.02), (0.48, 0.52)));
+            let b = quadrant_piece(&s, &across, &local, 2, ((0.98, 1.02), (0.48, 0.52)));
+            let got = certify_pair(&a, &b, &near, band());
+            eprintln!("PAIR eps {eps:e}: certified {}", matches!(got, Outcome::Certified { .. }));
+        }
+        // 3: a point / segment cell on the line.
+        show(&convex, ((1.0, 1.0), (0.48, 0.52)), "a segment on the ruling");
+        show(&convex, ((1.0, 1.0), (0.5, 0.5)), "the vertex as a point");
+        // the pair against the across face from the side cell, and the beside face (should not part)
+        let beside = vertex_quadrant(30, false, true, false, None);
+        let a = quadrant_piece(&s, &convex, &local, 1, ((1.0, 1.02), (0.48, 0.52)));
+        let b = quadrant_piece(&s, &beside, &local, 3, ((0.98, 1.02), (0.48, 0.52)));
+        let got = certify_pair(&a, &b, &near, band());
+        eprintln!("PAIR beside from beyond: certified {}", matches!(got, Outcome::Certified { .. }));
+        // x.1 == 0: cell short of the parallel; the face has no part in it.
+        show(&convex, ((0.98, 1.02), (0.46, 0.49)), "short");
+        show(&convex, ((0.98, 1.02), (0.30, 0.49)), "short, deep");
     }
 
     /// **An arc of a node's section ellipse on [`cylinder`]**: the plane
