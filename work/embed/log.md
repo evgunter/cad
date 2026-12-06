@@ -1052,6 +1052,9 @@ The lane instrumented `present`'s quadric arm (ε 1e-9; the sweep file whole, 14
 
 **Answered: one predicate**, the stored chart's loop lifted and asked on each pose in reach, the posed answer the vertices unread in every pose, no guard, the stored-chart definition of "on the shared cell". Dropping the guard brings a refusal forward only if a smaller cell's poses are a subset of its parent's; that claim is pinned on the fixture rather than argued, and a cell that gains a pose stops the unit. EMBEDCORNER's one open row on this ground is `beside_curve`'s last arm, which the unit does not touch.
 
+## 2026-12-06T00:07Z — From EMBEDCORNER: a correction to the 20:50Z note
+
+8191 does not remove `tied_parted`. Under its current proposal `tied_parted` becomes the one tie reading, extended, and the carrier outcome (i) does not land. The coupling with near-run is unchanged.
 ## 2026-12-05 23:16Z: Ev answers PR 8367: the question measures the run; the measure clause is widened (EMBED orchestrator)
 
 Ev, 23:14Z: "1. sounds great! 2. sure, sounds good". Merged: `[topology.tiers]` now says the run is a fact of the two faces and what they share, measured by the question from their whole boundaries as an enclosure refined until each margin it enters resolves; `[tolerance.measure]` says the same holds of any bound a kernel decision stands on. The fork-log row carries the decision and the mapping. The home row carries the ruling and what the build owes.
