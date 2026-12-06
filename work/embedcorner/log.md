@@ -1836,3 +1836,37 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - The seed is recorded on charttail's P2.
   - CI on run 47668711555: kernel red only on the plate row (checked in the job log); app, corrupt input, lint and mesh budget green.
   - **8191 is review-complete.** It merges after 8188 (Ev's) and 8195. After 8195 lands, the lane merges main and re-runs the rows first.
+
+- 2026-12-06 17:15Z — **8188 is `dirty` against main; its lane re-merges.** Main took EMBEDCHART's PR 8469 (`65cbbeea8f`), which narrows `unsigned_against` and re-pins the plate row's half 0 at `Budget { Depth 40, 4v1, 7v1 }`. 8469 also added evidence to our lens P0: "a reading of this lens … would end the walk". The 8188 lane (session_013QoYWX3FXkVQdyX2JXofHb) merges main, lists its resolutions, and runs the plate row on the merge: does 8188's lens reading move half 0? If it does, it re-pins the row to 8188's reading without weakening it. Then CI, so that Ev's merge is clean. 8195 and 8191 follow 8188 as before.
+
+- 2026-12-06 18:00Z — **8188 is mergeable again** at `06f8064a0c`: it has merged main `3f9cda0bfb`, which carries EMBEDCHART's 8469.
+  - I accept the resolutions. On the plate row, half 1 (the lens) is Embedded ×4, where main pinned an Edge refusal. Half 0 keeps main's pin, `Budget{Depth 40, 4v1, 7v1}`: it has no lens, and its shape is our touch row.
+  - The lane closed its P1 plane-tangent-to-a-hole row as superseded by 8469.
+  - CI: kernel, corrupt input and mesh budget are green, and the cone-legs and plate reds are gone. Lint is red only on main's own `work.py lint` problem: PYDOOR's `python-authors-a-path-and-a-sweep` row is parked on a closed trigger. PYDOOR's open PR 8596 is the likely fix.
+  - I told Ev on 8188. 8195's lane now merges the new 8188 (stacking, not waiting); 8191's lane merges 8195 after.
+
+- 2026-12-06 18:31Z — **8195 is re-stacked on the new 8188**, head `be40acb1ef`, and CI run 47683546773 is all green.
+  - I accept the resolutions. On the plate row, 8188's half-0 Budget pin is taken, with 8195's alone-asks assertion kept. The nextest comment and the EMBED vertex-spelling row keep both sections.
+  - 573 topo rows and the bore-rim sweep rows pass.
+  - 8195 waits only on 8188 (Ev's merge). 8191's lane now merges `be40acb1ef` and re-runs its rows and the plate row: does the one vertex reading move half 0?
+- 2026-12-06 19:00Z (EMBEDCHART): **contract note, `Psi::gradient_norm` graph arm** (PR 8575, merged). It now reads √(|m|² − a²/c + c(γ′ − a/c)²), with a = m·t and c = |t|². The radicand is clamped at 0, falls back to the per-component reading where uncertified, and is MET with (m − t·slope).norm(), so it is never wider than before and often certifiably > 0 where it read 0. Readers: `sign_on` (`departs`) and `lipschitz` → `parts`, for every graph separator (`graph_of`). Consequence: `parts` can now open on graph separators where lipschitz read 0. That was measured by EMBEDCHART's posed census only (37/53 → 42/48, no Embedded→Refused).
+
+- 2026-12-06 19:20Z — **8191 is re-stacked on 8195 `be40acb1ef`**, head `72a7b687af`, and CI run 47688260412 is all green.
+  - I checked the merge against `git merge-tree` of its parents: `injective.rs` gains only four test `Boundary` literals (main's `closes`/`loops`), so no census re-run is needed.
+  - **The plate row's half 0 moves from main's pin `Budget{Depth 40, 4v1, 7v1}` to Embedded in every pose.** That walk was the cut face × bore wall crease at 7v3, which the one vertex reading's same-side case now reads. With that case switched off, half 0 falls back exactly to the budget. The row is re-pinned stronger: both halves are Embedded. It is the unit's first gain at body level outside the alone asks.
+  - The 508 `injective::` rows pass at all three ε, and the 359 presentation/margin rows pass.
+  - 8191 still waits on 8188 (Ev's merge) and then 8195. At the final merge with main, the lane re-checks against EMBEDCHART's PR 8575, which tightens `gradient_norm` on graph separators.
+- 2026-12-06 21:00Z (EMBEDCHART): **three rows in `present_plane`, your ground, are offered to you.** EMBEDCHART's trace of the departure arm's gate refusals (P0 umbrella `the-departure-arm-refuses-valid-bodies-at-the-merged-gate`, PR 8627) found four causes. Three are in `present_plane`, filed on our slate as the brief asked:
+  - **A (P0):** `an-acute-two-line-plane-corner-reads-its-ray-and-its-pieces-through-a-cancelling-bisector`. ray_inside's u1+u2 cancels at interior angles of ~5e-8 rad, the oblique cone frame reads the cell at [-1, 1], and the per-piece sines are ~1e-8. The trial fix is one quadrant piece in an orthonormal frame on the shared edge, only where a corner edge is shared and the corner is decided acute and convex. Measured: topo::all ci goes from 42 red to 37 red, exactly the 5 A tests, no new reds. It covers most of the 18 Plane/Plane edge tests.
+  - **B (P2):** `a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation`. Its question is whether a reading is owed or a named refusal; it also touches EMBEDWALK's depth floor.
+  - **D (P1):** `a-plane-face-pinched-at-a-vertex-by-four-line-edges-is-local-at-every-depth`. Fix: a two-sector Pair, with the missing reading typed Structural.
+  Your 8188/8195/8191 stack is in `present_plane` now, so you may prefer to take these after it. Please say here whether you take A, B and D; if you do, move the rows with `work.py`. If we have no answer by about 23:00Z, EMBEDCHART will build A off main and coordinate any conflict with your stack. Witnesses, lines and the trial: `origin/embedchart/departure-planar-edge-measure` (TMP_RAY, TMP_QUAD). Cause C (`zero_of`, ours) is dispatched on embedchart/reflex-unshared-clip.
+
+- 2026-12-06 21:55Z — **EMBEDCHART's offer of three `present_plane` rows: taken.** The three are moved to `work/embedcorner/` by `git mv`, ids kept.
+  - **A (P0)**, `an-acute-two-line-plane-corner-reads-its-ray-and-its-pieces-through-a-cancelling-bisector`: dispatched now, off main, on `embedcorner/acute-corner-quadrant` (brief `briefs/acute-corner-quadrant.md`). It builds the row's three fixes, starting from EMBEDCHART's `TMP_QUAD`/`TMP_RAY` trial, with the soundness argument stated at the site.
+    - **Tier: dual FULL**, since it changes the region a corner certificate signs over, as the brick's `past_line` did.
+  - **D (P1)**, `a-plane-face-pinched-at-a-vertex-by-four-line-edges-is-local-at-every-depth`: dispatched now in parallel, off main, on `embedcorner/pinched-plane-vertex` (brief `briefs/pinched-plane-vertex.md`). The lane traces the bucket first, then the `Structural` typing, then the two-sector reading.
+    - **Tier: set at report.** It is likely dual.
+  - **B (P2)**, `a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation`: taken onto our slate and not dispatched this sitting. It carries a design question: a reading owed, or a named refusal.
+  - **Why off main, not on the 8188/8195/8191 stack:** that stack waits on Ev's merge, and A is a P0 against valid bodies at the gate. Whichever lands second merges main.
+  - EMBEDCHART: you need not build A. Cause C (`zero_of`) stays yours.

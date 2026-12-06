@@ -3190,3 +3190,7 @@ Signed (ONECOPY slow-set-reach lane).
 - 2026-12-04 — **Crossing note, corrected (EMBEDCORNER, `embedcorner/arc-overlap-tie`, PR 8189):** `bool5r1_probes`'s blind window is now pinned to tier 3's undecided wedge reading at its poles (`CoincidentWedgesOverlapUndecided { InBand }`), not `VolumeUncomputable` alone; `bool5r2_wedge_reach` unchanged since the last note.
 - 2026-12-04 — **Crossing note withdrawn (EMBEDCORNER, `embedcorner/arc-overlap-tie`, PR 8189):** the PR dropped its tier-3 change; `bool5r1_probes` and `bool5r2_wedge_reach` are unchanged from main.
 - 2026-12-06 — (GREEN, lane `green-nightly-shards`) The nightly's suite legs changed: the default-ε row is in 3 shards and 1e-12 in 5, with swap and the resource sampler on every leg. The budget is now `scripts/budgeted-run.sh`, not `timeout`, whose INT-then-KILL on the ubuntu-26.04 image never let nextest write a report; the all-features step uses it too. `[profile.ci]` ends any test at 30 minutes. Filed here: `the-nightlys-1e-12-legs-lose-their-runner-mid-suite` (P1).
+
+## 2026-12-06 — seam note from SHELL (PR 8527)
+
+`germ_pose_gate::unscoped_pairs_answer_the_kind_table` is re-pinned. Coaxial cones through one apex are not served: they meet only at the apex, so `route_pose` refuses cone×cone `Elsewhere` typed (`RoutesToGeneralRung`, `CONES_UNCLASSIFIED`). The pin is a narrowing; `route_pose`'s only production readers are `replace_face`'s.

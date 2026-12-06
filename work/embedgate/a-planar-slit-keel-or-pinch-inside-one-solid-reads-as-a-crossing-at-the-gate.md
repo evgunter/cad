@@ -2,11 +2,13 @@
 id: a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate
 kind: issue
 title: A slit, keel, pinch or shared line inside one solid, held by no record, reads as a crossing at the at-rest gate
-status: open
+status: parked
 opened: 2026-12-06
 priority: P0
 cost: M
 design: true
+pr: 8574
+blocked_on: [the-embedding-question-reads-two-vertices-on-one-point-key-as-one, the-gate-reads-a-confirmed-contact-record-as-a-tie, the-booleans-slit-and-pinch-lanes-write-no-edge-edge-record, 7481]
 ---
 
 ## Finding
@@ -48,3 +50,24 @@ contact a door owes a record for, which `[open.self-contact]` would then
 refuse. That makes it a design question for Ev, and the gate cannot land
 until it is answered: about 220 valid bodies (this row plus the
 recorded self-contacts) refuse.
+
+## Answered (PR 8574, 2026-12-06)
+
+Ev: yes, as recommended. A place where a solid meets itself away from
+its shared cells is a **tie** only where the op that made it says so,
+through a shared point key or a contact record. The gate infers none,
+and the question reads ties as shared cells. So this row's 84 split
+three ways:
+
+- pinch rows on one point key: the question reads point keys as
+  shared vertices
+  (`the-embedding-question-reads-two-vertices-on-one-point-key-as-one`, P0);
+- slits and keels from the Boolean: their door owes the PR 5967 record
+  (`heldrecords/the-booleans-slit-and-pinch-lanes-write-no-edge-edge-record`, P0);
+  from the split: PR 7481 (HELDRECORDS step 3);
+- once recorded, the gate reads each record as a tie
+  (`the-gate-reads-a-confirmed-contact-record-as-a-tie`, P0).
+
+This row closes when the three have landed and the census shows none of
+its rows refusing. The untraced refusing rows named above are re-pinned
+there if they are true crossings.

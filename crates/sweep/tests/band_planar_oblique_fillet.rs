@@ -73,7 +73,7 @@ fn a_pocket_floor_edge_at_slanted_walls_adds_its_section_on_both_verbs() {
             "a slanted pocket's floor edge",
         );
         if let Verb::Fillet = verb {
-            let rec = out.naming.as_ref().expect("births");
+            let rec = &out.naming;
             let ellipses = rec
                 .arcs
                 .iter()
@@ -137,7 +137,7 @@ fn a_near_perpendicular_end_builds_its_ellipse_or_decides_the_circle() {
         removed,
         &format!("a definite lean of {s}"),
     );
-    for (arc, _, _) in &out.naming.as_ref().expect("births").arcs {
+    for (arc, _, _) in &out.naming.arcs {
         assert!(
             matches!(carrier(&out, *arc), Some(Curve3::Ellipse(..))),
             "a definite lean of {s} is the ellipse"
@@ -164,7 +164,7 @@ fn a_near_perpendicular_end_builds_its_ellipse_or_decides_the_circle() {
         (dv - removed).abs() < 10.0 * s * Verb::Fillet.section(),
         "a lean of {s}: ΔV {dv} vs the closed form {removed}"
     );
-    for (arc, _, _) in &out.naming.as_ref().expect("births").arcs {
+    for (arc, _, _) in &out.naming.arcs {
         let c = out.body.get_edge(*arc).unwrap().curve;
         assert!(
             matches!(
@@ -295,7 +295,7 @@ fn the_oblique_fillet_carves_at_the_certified_scalar() {
     .expect("carves at Interval");
     validate_geometric(&out.body, tol()).expect("tier 3 at Interval");
     assert_naming_totality(&body, &out, &[e], "the oblique fillet at Interval");
-    for (arc, _, _) in &out.naming.as_ref().expect("births").arcs {
+    for (arc, _, _) in &out.naming.arcs {
         let c = out.body.get_edge(*arc).unwrap().curve;
         assert!(
             matches!(
@@ -424,7 +424,7 @@ fn a_drafted_wall_builds_its_ellipse() {
             pad < pad_ceiling() && (dv - removed).abs() < 1e-12 + pad,
             "{deg}°: ΔV {dv:e} ± {pad:e} vs the closed form {removed:e}"
         );
-        let arcs = &out.naming.as_ref().expect("births").arcs;
+        let arcs = &out.naming.arcs;
         assert!(!arcs.is_empty(), "{deg}°: the band ends in arcs");
         for (arc, _, _) in arcs {
             let c = out.body.get_edge(*arc).unwrap().curve;

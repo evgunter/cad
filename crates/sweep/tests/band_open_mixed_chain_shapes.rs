@@ -589,7 +589,7 @@ fn an_open_mixed_runs_naming_does_not_depend_on_the_request_order() {
     let run = edges_at(&body, 0.5, |x, _| x > 1e-9);
     let rows = |edges: &[EdgeKey]| {
         let out = fillet_edges(&at_rest(&body, tol()), edges, 0.1, tol()).unwrap();
-        let r = out.naming.unwrap();
+        let r = out.naming;
         let sorted = |mut v: Vec<String>| {
             v.sort();
             v
