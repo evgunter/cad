@@ -813,9 +813,9 @@ fn analytic_pair(
             let crossing = normals.0.cross(normals.1).norm() * extent.below().length();
             Err(file.refused(id, file.touching(STEP_PLANES_CROSS, crossing)))
         }
-        Err(V::Unsupported { .. }) => {
-            served_pair(id, spec, (sa, sb), region, extent, (file, eps_band))
-        }
+        // The section reading built the pair's section and the lane does
+        // not carry it: the reading's own consumer does.
+        Err(V::Value(_)) => served_pair(id, spec, (sa, sb), region, extent, (file, eps_band)),
         Err(verdict) => Err(unbuilt(
             file,
             id,
@@ -848,7 +848,8 @@ fn plane_normals(a: &Surface<f64>, b: &Surface<f64>) -> Option<(Vec3<f64>, Vec3<
     }
 }
 
-/// A pair the offset's closed forms do not serve: the pair section's
+/// A pair whose section the section reading builds and the offset's
+/// closed forms do not carry ([`topo::SectionVerdict::Value`]): the pair section's
 /// classification at the file band, and the run's carried component
 /// through the printed middle. The edge is the pair's tangency only where
 /// a tangency decided the arm and the printed middle lies on no crossing

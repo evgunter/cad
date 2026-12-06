@@ -1814,7 +1814,8 @@ pub use merge_faces::{
 pub use null::CurveGeom;
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{
-    CornerVerdict, SectionLane, SectionLaneOf, SectionVerdict, root_along, section_near,
+    CornerVerdict, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer, root_along,
+    section_near,
 };
 pub use offset_general::offset_surfaces_together;
 pub use offset_nappe::{Nappe, face_nappe, group_nappe};

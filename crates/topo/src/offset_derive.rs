@@ -59,13 +59,9 @@ pub enum SectionVerdict {
         /// The corner.
         corner: geom_brep::ChartCorner,
     },
-    /// The section value lists a component on the general rung (marched,
-    /// or fitted by its own reading), or only the march lists the
-    /// section's components: no closed form states it.
-    GeneralRung,
-    /// The section value lists a component it mints no carrier for, for
-    /// the reason given.
-    Unminted(geom_brep::NoCarrier),
+    /// The section reading answered this, and this lane does not carry
+    /// it.
+    Value(ValueAnswer),
     /// The door does not derive this section, in its own words.
     Unsupported {
         /// What the door could not do.
@@ -108,11 +104,19 @@ impl SectionVerdict {
                 "the moved surface meets the neighbour only at {corner} of its window, a point \
                  rather than an edge"
             ),
-            Self::GeneralRung => f.write_str(
-                "the moved surfaces meet in a section the general rung marches, which this \
-                 offset carries only in closed form",
+            Self::Value(ValueAnswer::GeneralRung) => f.write_str(
+                "the surfaces meet in a section the general rung marches, which this lane \
+                 carries only in closed form",
             ),
-            Self::Unminted(why) => write!(f, "{why}"),
+            Self::Value(ValueAnswer::Unminted(why)) => write!(f, "{why}"),
+            Self::Value(ValueAnswer::Apart) => {
+                f.write_str("the surfaces' section lists no component: they do not meet")
+            }
+            Self::Value(ValueAnswer::Refused(e)) => write!(
+                f,
+                "the section reading refused: {}",
+                geom_brep::recourse::read_at(e, at)
+            ),
             Self::Unsupported { what } => f.write_str(what),
             Self::OpenConic { conic } => write!(
                 f,
@@ -124,6 +128,25 @@ impl SectionVerdict {
 }
 
 geom_brep::ended_by_write!(SectionVerdict);
+
+/// **What the section reading answered** where [`section_closed`] carries
+/// none of it ([`SectionVerdict::Value`]): the value
+/// ([`geom_brep::pair_section`]) built the pair's section, and this lane
+/// carries only the closed forms it lists.
+#[derive(Clone, Debug)]
+pub enum ValueAnswer {
+    /// A component on the general rung (marched, or fitted by its own
+    /// reading), or components only the march lists: no closed form
+    /// states the section.
+    GeneralRung,
+    /// A component the value mints no carrier for, for the reason given:
+    /// a tangency among them.
+    Unminted(geom_brep::NoCarrier),
+    /// No component: the surfaces do not meet.
+    Apart,
+    /// The value refused the pair, verbatim.
+    Refused(geom_brep::SectionError),
+}
 
 /// Why a moved corner is not a root of a surface along an edge.
 #[derive(Clone, Debug)]
@@ -789,7 +812,7 @@ fn nearest<T: Decide>(
 /// torus on an axis-aligned pose). This door carries closed forms only:
 /// a section the value lists with a component it does not state in
 /// closed form refuses, typed by what the value answered
-/// ([`SectionVerdict::GeneralRung`], [`SectionVerdict::Unminted`]).
+/// ([`SectionVerdict::Value`]).
 ///
 /// The plane × cylinder pair reads its closed form
 /// ([`geom_brep::plane_cylinder_section`], the door the value's arm reads)
@@ -895,13 +918,17 @@ fn closed_candidates<T: Decide>(
         (Surface::Cylinder { .. }, Surface::Cone { .. }) => return cone_with(held, new),
         _ => {}
     }
-    let read = geom_brep::pair_section_held(
+    let read = match geom_brep::pair_section_held(
         new,
         held,
         Some(region.ball()),
         None::<geom_core::NoLane>,
         band,
-    )?;
+    ) {
+        Ok(read) => read,
+        Err(e @ geom_brep::SectionError::Escalated(_)) => return Err(e),
+        Err(e) => return Ok(Err(SectionVerdict::Value(ValueAnswer::Refused(e)))),
+    };
     let route = match read {
         HeldRead::Read(SectionRead::Built(section)) => return Ok(listed(&section)),
         HeldRead::ClosedPlaneTorus(pose) => {
@@ -967,17 +994,15 @@ fn closed_candidates<T: Decide>(
 
 /// **The carriers a built section lists**: every component a closed
 /// form states, whole or over a span. A section with a component it does
-/// not state in closed form holds none this door can carry, wherever
-/// that component lies, since no closed-form distance to it ranks it
-/// against the rest: a tangency refuses as [`SectionVerdict::Tangent`],
-/// a component the value mints no carrier for as
-/// [`SectionVerdict::Unminted`], and a marched one, or a section whose
-/// components only the march lists, as [`SectionVerdict::GeneralRung`].
+/// not state in closed form holds none this lane can carry, wherever that
+/// component lies, since no closed-form distance to it ranks it against
+/// the rest: the value's answer is the verdict ([`ValueAnswer`]).
 fn listed<T: Decide>(
     section: &geom_brep::PairSection<T>,
 ) -> Result<Vec<Curve3<T>>, SectionVerdict> {
     use geom_brep::{ClassCarrier, NoCarrier};
-    let components = section.counted().ok_or(SectionVerdict::GeneralRung)?;
+    let answer = |a| SectionVerdict::Value(a);
+    let components = section.counted().ok_or(answer(ValueAnswer::GeneralRung))?;
     let mut carriers = Vec::with_capacity(components.len());
     for component in components {
         match &component.carrier {
@@ -985,16 +1010,16 @@ fn listed<T: Decide>(
                 carriers.push(curve.clone());
             }
             ClassCarrier::General | ClassCarrier::Fitted(_) => {
-                return Err(SectionVerdict::GeneralRung);
+                return Err(answer(ValueAnswer::GeneralRung));
             }
-            ClassCarrier::Tangent(_) | ClassCarrier::Unminted(NoCarrier::Tangent) => {
-                return Err(SectionVerdict::Tangent);
+            ClassCarrier::Tangent(_) => {
+                return Err(answer(ValueAnswer::Unminted(NoCarrier::Tangent)));
             }
-            &ClassCarrier::Unminted(why) => return Err(SectionVerdict::Unminted(why)),
+            &ClassCarrier::Unminted(why) => return Err(answer(ValueAnswer::Unminted(why))),
         }
     }
     if carriers.is_empty() {
-        return Err(SectionVerdict::NoBranch);
+        return Err(answer(ValueAnswer::Apart));
     }
     Ok(carriers)
 }

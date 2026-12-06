@@ -947,6 +947,11 @@ impl<T: Real> ReplaceFaceError<T> {
                 verdict:
                     crate::offset_derive::SectionVerdict::Closed(
                         refused @ geom_brep::SectionError::Size { .. },
+                    )
+                    | crate::offset_derive::SectionVerdict::Value(
+                        crate::offset_derive::ValueAnswer::Refused(
+                            refused @ geom_brep::SectionError::Size { .. },
+                        ),
                     ),
                 ..
             } => refused.refusal(),
@@ -5490,7 +5495,7 @@ mod pose_reach_rows {
     /// implemented. Past the gate the offset door derives the moved
     /// edge's section in closed form only (`offset_derive::section_closed`),
     /// reading the same section value: the general pose's section is the
-    /// march's, so the edge refuses as `GeneralRung` and no carrier is
+    /// march's, so the edge refuses as the value's answer (`GeneralRung`) and no carrier is
     /// minted for it.
     #[test]
     fn a_general_cylinder_torus_pose_is_served() {
@@ -5539,7 +5544,9 @@ mod pose_reach_rows {
             assert!(
                 matches!(
                     derived,
-                    Ok(Err(crate::offset_derive::SectionVerdict::GeneralRung))
+                    Ok(Err(crate::offset_derive::SectionVerdict::Value(
+                        crate::offset_derive::ValueAnswer::GeneralRung,
+                    )))
                 ),
                 "({label}): the offset door's derivation past the gate, got {derived:?}"
             );
@@ -5596,7 +5603,9 @@ mod pose_reach_rows {
         assert!(
             matches!(
                 &off,
-                Ok(Err(crate::offset_derive::SectionVerdict::GeneralRung))
+                Ok(Err(crate::offset_derive::SectionVerdict::Value(
+                    crate::offset_derive::ValueAnswer::GeneralRung,
+                )))
             ),
             "the off-axis edge refuses as the march's, got {off:?}"
         );
@@ -5653,7 +5662,9 @@ mod pose_reach_rows {
             assert!(
                 matches!(
                     got,
-                    Ok(Err(crate::offset_derive::SectionVerdict::GeneralRung))
+                    Ok(Err(crate::offset_derive::SectionVerdict::Value(
+                        crate::offset_derive::ValueAnswer::GeneralRung,
+                    )))
                 ),
                 "({label}): the off-axis section is the march's, got {got:?}"
             );
