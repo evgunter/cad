@@ -1554,3 +1554,4 @@ Ev said go.
 - The focused re-review confirms claims (a), (b), (c) and (e): the import mutants pin the Tangent hand-back and the parallel-plane arm, and the coaxial-cone re-pin is a narrowing.
 - MAJOR M-1, taken: the fix pass's end hint reads a whole turn on `param_near`'s tie, so about 9% of start/frame poses get span −2π (a reversed whole circle). It is not reachable end to end today, because imported and native carriers share the C5 frame. But the derived value is wrong and the row claims the case.
 - Sent back to the section lane: read a whole turn as a whole turn, add a pose-sweep row, and sweep the start in the span row. The reviewer approves once that lands.
+- 16:23Z: The section lane fixed M-1 at 204a8dc8 (quarter-point span walk, pose-sweep row, CI green). The reviewer has the delta for a focused check.
