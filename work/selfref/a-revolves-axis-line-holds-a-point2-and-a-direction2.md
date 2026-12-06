@@ -2,7 +2,7 @@
 id: a-revolves-axis-line-holds-a-point2-and-a-direction2
 kind: unit
 title: A revolve's axis line holds a Point2 and a Direction2 in its profile's coordinates, so it can turn about a piece of its own profile
-status: open
+status: parked
 opened: 2026-11-02
 priority: P1
 cost: M

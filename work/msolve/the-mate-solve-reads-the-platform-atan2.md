@@ -62,3 +62,13 @@ CHARTTAIL's `charttail/solve-atan2` deleted `Atan2Branch` and `SolveScalar::atan
 Only `f64`, `Probe` and a dual over `f64` still read the platform `atan2`. If this row closes by moving `f64` onto `Real`, `f64` and `Probe` can read `box_atan2` too.
 
 Weigh one thing first: at `f64` the spin is not read only through its sine and cosine. The gesture read-back quotes it (`mate/value.rs`, `Coord::Spin(None) => chart.spin(..)` over `Chart::<f64>`). Through `box_atan2` a read-back spin would leave `(−π, π]` for `(−1, τ − 1]`.
+
+## The first half done by ONEROUND's system-libm unit (2026-12-04)
+
+`f64`'s and `Probe`'s `solve_atan2` read `Real::atan2` (the pinned
+`libm`) now, because `clippy.toml` disallows `f64::atan2` in every
+library (`scripts/system_libm_census.py`). So every lane's `f64` value
+channel is `libm`'s, and the `Sym` lane's value equals the `f64`
+lane's. What is left of "What would close it" is the trait method
+itself: deleting it moves `f64` and `Probe` onto `box_atan2`, which is
+the read-back range question above.

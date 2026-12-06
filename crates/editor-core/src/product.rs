@@ -88,6 +88,8 @@
 //! the at-rest check reports. It reports rather than refuses, because a
 //! viewer must keep drawing a document it can diagnose.
 
+use crate::say;
+use crate::sentence;
 use std::sync::Arc;
 
 use geom_core::Decide;
@@ -122,6 +124,16 @@ pub enum ProductError {
     /// before it, or the id is not the document's), failed, or poisoned
     /// through its nearest failed ancestor.
     Read(NodeStanding),
+    /// **The read the product slot makes refused** (D10 `[repetition]`):
+    /// a yielded half of a split inside a binder is the half of each
+    /// member, and a member whose half is empty, or whose half's names
+    /// cannot be gathered, refuses it as it refuses every reader.
+    ReadRefused {
+        /// The split whose half the slot reads.
+        node: RecipeNodeId,
+        /// The refusal, as an operation reading the same half raises it.
+        kind: Box<crate::eval::NodeErrorKind>,
+    },
     /// **The product slot reads nothing** (D10 `[operations]`): there
     /// is no product for a door that needs one, and nothing has gone
     /// wrong. The reading is [`ProductErrorKind::means_no_body`]'s.
@@ -215,7 +227,7 @@ impl core::fmt::Display for ProductError {
 
 /// The refusal under its stage word, each node said by `by`.
 impl Say for ProductError {
-    fn say(&self, f: &mut core::fmt::Formatter<'_>, by: Speaker<'_>) -> core::fmt::Result {
+    fn say(&self, f: &mut crate::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         Labelled::<Self>::open(f, Labels::Kept)?;
         self.fmt_said(f, Labels::Kept, by)
     }
@@ -228,8 +240,13 @@ impl Say for ProductError {
 impl Staged for ProductError {
     const STAGE: &'static str = "product";
 
-    fn fmt_labelled(&self, f: &mut core::fmt::Formatter<'_>, labels: Labels) -> core::fmt::Result {
-        self.fmt_said(f, labels, Speaker::TAG)
+    fn say_labelled(
+        &self,
+        f: &mut crate::Sentence,
+        labels: Labels,
+        by: Speaker<'_>,
+    ) -> core::fmt::Result {
+        self.fmt_said(f, labels, by)
     }
 }
 
@@ -237,8 +254,9 @@ impl Staged for ProductError {
 /// speaker: what a carrier that names the stage draws.
 pub(crate) struct BareSentence<'a>(&'a ProductError, Speaker<'a>);
 
-impl core::fmt::Display for BareSentence<'_> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+/// Said by its own speaker: the one it was made with.
+impl Say for BareSentence<'_> {
+    fn say(&self, f: &mut crate::Sentence, _: Speaker<'_>) -> core::fmt::Result {
         self.0.fmt_said(f, Labels::Stripped, self.1)
     }
 }
@@ -252,7 +270,7 @@ impl ProductError {
     /// **The refusal as the frame holding the gathered document says
     /// it**: each node as `doc` holds it now ([`crate::Doc::spoken`]).
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> String {
+    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 
@@ -260,17 +278,17 @@ impl ProductError {
     /// node said by `by`; the sentence is the same at either `Labels`.
     fn fmt_said(
         &self,
-        f: &mut core::fmt::Formatter<'_>,
+        f: &mut crate::Sentence,
         _labels: Labels,
         by: Speaker<'_>,
     ) -> core::fmt::Result {
         // The findings are the at-rest gate's.
-        let list = |f: &mut core::fmt::Formatter<'_>, errors: &[ValidationError]| {
+        let list = |f: &mut crate::Sentence, errors: &[ValidationError]| {
             crate::finding::render_lines(
                 f,
                 errors
                     .iter()
-                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest)),
+                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest).to_string()),
             )
         };
         let piece = |id: RecipeNodeId| by.node_as(id, "piece");
@@ -280,7 +298,10 @@ impl ProductError {
                 "the evaluation is of document {found}, not of \
                  document {expected}",
             ),
-            Self::Read(standing) => write!(f, "{}", Said(&standing.of_read(), by)),
+            Self::Read(standing) => say!(f, Said(&standing.of_read(), by)),
+            Self::ReadRefused { kind, .. } => {
+                say!(f, sentence!("the body the slot reads: ", Said(&kind, by)))
+            }
             Self::EmptyProduct => write!(
                 f,
                 "the product slot reads nothing, so the document has no product. {}",
@@ -298,16 +319,22 @@ impl ProductError {
                 "the product reads a body outside the world. {}",
                 crate::sentence::Recourse("set the product to a body in the world")
             ),
-            Self::Frame { node, kind } => write!(
+            Self::Frame { node, kind } => say!(
                 f,
-                "{}'s body could not be read into the frame the product computes in: {kind}",
-                piece(*node)
-            ),
-            Self::Graft { node, source } => write!(
-                f,
-                "the kernel could not graft {}'s body: {}",
                 piece(*node),
-                source.render(geom_brep::recourse::Reading::Build)
+                sentence!(
+                    "'s body could not be read into the frame the product computes in: ",
+                    Said(&kind, by)
+                )
+            ),
+            Self::Graft { node, source } => say!(
+                f,
+                "the kernel could not graft ",
+                piece(*node),
+                format_args!(
+                    "'s body: {}",
+                    source.render(geom_brep::recourse::Reading::Build)
+                )
             ),
             Self::ProductInvalid { findings } => {
                 // Every copy is finished in its own frame, so a refusal
@@ -317,14 +344,16 @@ impl ProductError {
                 f.write_str("the product does not finish:")?;
                 list(f, findings.as_slice())
             }
-            Self::ContactLineage { node, what } => write!(
+            Self::ContactLineage { node, what } => say!(
                 f,
-                "{}'s declared contact names {} {what} the \
+                piece(*node),
+                format_args!(
+                    "'s declared contact names {} {what} the \
                  graft's descendant map has no image for — the key bridge is \
                  incomplete; declarations are never dropped to make a gather \
                  succeed",
-                piece(*node),
-                crate::sentence::article(what)
+                    crate::sentence::article(what)
+                )
             ),
         }
     }
@@ -360,7 +389,9 @@ impl ProductRefusal {
 /// One variant per [`ProductError`] arm, except [`ProductError::Read`],
 /// whose standing decides which refusal it is to a caller: one variant
 /// per state the feature tree draws that node in — no entry, failed,
-/// poisoned. [`ProductError::kind`] matches exhaustively, the standing
+/// poisoned — and a family that is no one value, which is the read
+/// refusing ([`ProductErrorKind::ReadRefused`], beside
+/// [`ProductError::ReadRefused`]'s own). [`ProductError::kind`] matches exhaustively, the standing
 /// included, so an arm added to the error or a state added to
 /// [`NodeStanding`] reds `kind` itself, here in this crate.
 ///
@@ -384,6 +415,9 @@ pub enum ProductErrorKind {
     ReadFailed,
     /// [`ProductError::Read`] carrying [`NodeStanding::Poisoned`].
     ReadPoisoned,
+    /// [`ProductError::ReadRefused`], and [`ProductError::Read`] carrying
+    /// [`NodeStanding::Members`]: the read the slot makes refused.
+    ReadRefused,
     /// [`ProductError::EmptyProduct`].
     EmptyProduct,
     /// [`ProductError::StrandedProduct`].
@@ -443,6 +477,7 @@ impl ProductErrorKind {
             | Self::UnknownNode
             | Self::ReadFailed
             | Self::ReadPoisoned
+            | Self::ReadRefused
             | Self::Frame
             | Self::Graft
             | Self::ProductInvalid
@@ -468,7 +503,12 @@ impl ProductError {
                 }
                 NodeStanding::Failed { .. } => ProductErrorKind::ReadFailed,
                 NodeStanding::Poisoned { .. } => ProductErrorKind::ReadPoisoned,
+                // A family that is no one value, and no split whose
+                // yielded half the gather reads (a family of measures,
+                // say): the read refuses.
+                NodeStanding::Members { .. } => ProductErrorKind::ReadRefused,
             },
+            Self::ReadRefused { .. } => ProductErrorKind::ReadRefused,
             Self::EmptyProduct => ProductErrorKind::EmptyProduct,
             Self::StrandedProduct { .. } => ProductErrorKind::StrandedProduct,
             Self::ProductOutsideWorld { .. } => ProductErrorKind::ProductOutsideWorld,
@@ -478,6 +518,60 @@ impl ProductError {
             Self::ContactLineage { .. } => ProductErrorKind::ContactLineage,
         }
     }
+}
+
+/// **The body-denoting sources of `node`**, as [`sources_of`] reads a
+/// value's: a value's own, or a family of bodies' — the bodies its read
+/// gathers at port 0 through the one door
+/// ([`crate::eval::FamilyResult::bodies`]), member `i` at output body
+/// `i` with its own carry, an empty member contributing nothing and
+/// shifting no other's index. `Ok(None)` for a value that denotes no
+/// body.
+///
+/// # Errors
+///
+/// The node's standing where it has no value and is no family of
+/// bodies (a family of splits, whose halves are two ports, or of
+/// measures, is no one value).
+pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
+    ev: &crate::Evaluation<T>,
+    node: RecipeNodeId,
+) -> Result<Option<Vec<Source0<T>>>, NodeStanding> {
+    let standing = match ev.usable(node) {
+        Ok(value) => return Ok(sources_of(value)),
+        Err(standing) => standing,
+    };
+    let Some(Ok(bodies)) = ev
+        .result(node)
+        .and_then(crate::eval::NodeResult::family)
+        .map(|family| family.bodies_of_family())
+    else {
+        return Err(standing);
+    };
+    // The bodies a family holds, each at its place: an empty place holds
+    // none and shifts no later one, as [`sources_of`] lists an empty
+    // boolean or an empty half, and as the product gathers a family
+    // (`gather_family`).
+    Ok(Some(
+        bodies
+            .places
+            .iter()
+            .enumerate()
+            .filter_map(|(i, place)| {
+                let body = place.body.as_ref()?;
+                let ix = crate::names::narrow(i, crate::names::Numbered::OutputBody)
+                    .unwrap_or_else(|e| {
+                        unreachable!("member {i} outlived its family's place refusal: {e}")
+                    });
+                Some((
+                    ix,
+                    body.clone(),
+                    Arc::new(place.carry.contacts(body.holding().records()).into_owned()),
+                    Arc::clone(&place.carry.findings),
+                ))
+            })
+            .collect(),
+    ))
 }
 
 /// The body-denoting sources one piece contributes, in gather order,
@@ -514,32 +608,6 @@ pub(crate) fn sources_of<T: topo::AtRestPolicy + Decide>(
         );
     }
     match &value.payload {
-        // A family's body stands at its member's place, an empty member
-        // contributing nothing and shifting no later one, as a split's
-        // empty half shifts nothing. Cannot refuse: a family is minted
-        // by `family_value`, whose naming refuses any place
-        // `names::narrow` does not fit, or by a placement of one, which
-        // keeps its places.
-        ValuePayload::Instances(bodies) => Some(
-            bodies
-                .iter()
-                .enumerate()
-                .filter_map(|(i, body)| {
-                    let body = body.as_ref()?;
-                    let ix = crate::names::narrow(i, crate::names::Numbered::OutputBody)
-                        .unwrap_or_else(|e| {
-                            unreachable!("member {i} outlived its family's place refusal: {e}")
-                        });
-                    let member = value.carry.member(i);
-                    Some((
-                        ix,
-                        body.clone(),
-                        of(member, body),
-                        Arc::clone(&member.findings),
-                    ))
-                })
-                .collect(),
-        ),
         // Split's halves are output bodies by `SplitHalf::output_body`
         // (the one definition of that mapping); an EMPTY half
         // contributes nothing but does not shift the other half's
@@ -570,7 +638,7 @@ pub(crate) fn sources_of<T: topo::AtRestPolicy + Decide>(
         ValuePayload::Profile(_)
         | ValuePayload::Measure { .. }
         | ValuePayload::Assertion(_)
-        | ValuePayload::Family => None,
+        | ValuePayload::Datum(_) => None,
     }
 }
 
@@ -636,6 +704,11 @@ pub fn product<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// them would be a second truth about what a document's product is.
 #[derive(Debug)]
 pub struct Product<T: topo::AtRestPolicy + Decide> {
+    /// What the gather left in the symbolic session
+    /// ([`geom_core::sym::NodeRecord`]): the decisions it took after
+    /// the nodes, in a scope of its own. Empty at every scalar but a
+    /// symbolic one.
+    pub sym: Arc<geom_core::sym::NodeRecord>,
     /// The document this product is OF (DI3).
     ///
     /// A gather is a statement about one document, and the doors that
@@ -747,8 +820,10 @@ impl<T: topo::AtRestPolicy + Decide> Product<T> {
             assembles: _,
             pieces,
             parts,
+            sym,
         } = self;
         Self {
+            sym: Arc::clone(sym),
             document: *document,
             body: body.clone(),
             frame: frame.clone(),
@@ -899,8 +974,11 @@ pub fn assemble_gathers<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 ) -> Vec<AssembleGather<T>> {
     doc.ids()
         .into_iter()
-        .filter_map(|id| Some((id, doc.output(id, 0)?, evaluation.value(id)?)))
-        .flat_map(|(id, var, value)| {
+        .filter_map(|id| {
+            let carry = evaluation.result(id)?.carry()?;
+            Some((id, doc.output(id, 0)?, carry))
+        })
+        .flat_map(|(id, var, carry)| {
             // A door's own census, not one a copy carries from its
             // source's. A family of doors is a door per member, each
             // censused at its own; the product's gather reads each
@@ -912,9 +990,9 @@ pub fn assemble_gathers<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                     .filter(|census| census.node == id)
                     .cloned()
             };
-            let censuses: Vec<Arc<Census<T>>> = match &value.carry.members {
+            let censuses: Vec<Arc<Census<T>>> = match &carry.members {
                 Some(members) => members.iter().filter_map(own).collect(),
-                None => own(&value.carry)
+                None => own(carry)
                     .filter(|_| Some(var) != product)
                     .into_iter()
                     .collect(),
@@ -1102,6 +1180,8 @@ fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             unreachable!("a member's table keyed by its read stays a table: {e:?}")
         }));
         for (i, body) in piece.bodies.iter().enumerate() {
+            // A place that is ∅ brings no body.
+            let Some(body) = body else { continue };
             // Each member of a family brings its own carry; its records
             // are its body's.
             let carry = piece.carry.member(i);
@@ -1159,47 +1239,14 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     if doc.space_of(var).is_none() {
         return Err(ProductError::StrandedProduct { read: var });
     }
-    let value = evaluation.usable(node).map_err(ProductError::Read)?;
-    let carry = &value.carry;
-    let mut product = match carry.census.as_ref().filter(|census| census.node == node) {
-        // A door that assembled pieces: its own census, as it kept it.
-        Some(census) => census.verdict(doc, tol)?.fresh(),
-        None => {
-            let Some(bodies) = sources_of(value) else {
-                return Err(ProductError::Read(NodeStanding::NotEvaluated { node }));
-            };
-            // A split's port is its own half.
-            let half = matches!(doc.node(node), Some(crate::node::Node::Split { .. }))
-                .then(|| SplitHalf::of_output_body(u32::from(port)))
-                .flatten()
-                .map(SplitHalf::output_body);
-            let table = evaluation
-                .shared_table_at(var)
-                .unwrap_or_else(crate::names::empty);
-            // A family's member brings the records its own door kept,
-            // and each body's carry is at its place: an empty member or
-            // half holds one, and shifts no later body onto it.
-            let sources = bodies
-                .into_iter()
-                .filter(|(ix, ..)| half.is_none_or(|h| h == *ix))
-                .map(|(ix, body, _, rows)| {
-                    let member = carry.member(ix as usize);
-                    Source {
-                        node,
-                        var,
-                        ix,
-                        body,
-                        table: Arc::clone(&table),
-                        rows,
-                        censused: member.censused,
-                    }
-                })
-                .collect();
-            let mut product = gather_sources(doc, tol, sources, None)?;
-            product.pieces = carry.pieces.clone();
-            product.parts = carry.parts;
-            product
-        }
+    // A family evaluated once per member is read as the family of bodies
+    // its port yields, through the one door (D10 `[repetition]`).
+    let mut product = match evaluation
+        .result(node)
+        .and_then(crate::eval::NodeResult::family)
+    {
+        Some(family) => gather_family(doc, tol, (node, var, port), family)?,
+        None => gather_value(doc, evaluation, tol, (node, var, port))?,
     };
     product.document = doc.id();
     product.gap_assertions = crate::checks::at_rest::gap_assertions(
@@ -1211,6 +1258,114 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         tol,
     );
     Ok(product)
+}
+
+/// **The product of one value's variable**: a door's own census where it
+/// assembled pieces, else its bodies at the read's port — a split's port
+/// its own half — each with what its carry holds.
+fn gather_value<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+    doc: &Doc<P>,
+    evaluation: &Evaluation<T>,
+    tol: Tol,
+    (node, var, port): (RecipeNodeId, crate::VarId, u8),
+) -> Result<Product<T>, ProductError> {
+    let value = evaluation.usable(node).map_err(ProductError::Read)?;
+    let carry = &value.carry;
+    Ok(
+        match carry.census.as_ref().filter(|census| census.node == node) {
+            // A door that assembled pieces: its own census, as it kept it.
+            Some(census) => census.verdict(doc, tol)?.fresh(),
+            None => {
+                let Some(bodies) = sources_of(value) else {
+                    return Err(ProductError::Read(NodeStanding::NotEvaluated { node }));
+                };
+                // A split's port is its own half.
+                let half = matches!(doc.node(node), Some(crate::node::Node::Split { .. }))
+                    .then(|| SplitHalf::of_output_body(u32::from(port)))
+                    .flatten()
+                    .map(SplitHalf::output_body);
+                let table = evaluation
+                    .shared_table_at(var)
+                    .unwrap_or_else(crate::names::empty);
+                // A split's half brings its own carry, at its port: an empty
+                // half holds none and shifts no other body onto it.
+                let sources = bodies
+                    .into_iter()
+                    .filter(|(ix, ..)| half.is_none_or(|h| h == *ix))
+                    .map(|(ix, body, _, rows)| {
+                        let member = carry.member(ix as usize);
+                        Source {
+                            node,
+                            var,
+                            ix,
+                            body,
+                            table: Arc::clone(&table),
+                            rows,
+                            censused: member.censused,
+                        }
+                    })
+                    .collect();
+                sourced(doc, tol, sources, carry)?
+            }
+        },
+    )
+}
+
+/// **A product gathered from its sources**, carrying the pieces and the
+/// part count of what it was read from.
+fn sourced<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+    doc: &Doc<P>,
+    tol: Tol,
+    sources: Vec<Source<T>>,
+    carry: &crate::Carry<T>,
+) -> Result<Product<T>, ProductError> {
+    let mut product = gather_sources(doc, tol, sources, None)?;
+    product.pieces = carry.pieces.clone();
+    product.parts = carry.parts;
+    Ok(product)
+}
+
+/// **The product of a family's variable** (D10 `[repetition]`): the
+/// family of bodies its port yields ([`crate::eval::FamilyResult::bodies`],
+/// the one door), each body at its place, named in the family's one
+/// table, each bringing the records its own member kept. An empty place
+/// (a boolean member's empty result, a split member's empty half)
+/// contributes no body and shifts no later place: a family is many
+/// copies, and one empty copy is not an empty product (Ev, PR 7938,
+/// 2026-12-02).
+fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+    doc: &Doc<P>,
+    tol: Tol,
+    (node, var, port): (RecipeNodeId, crate::VarId, u8),
+    family: &crate::eval::FamilyResult<T>,
+) -> Result<Product<T>, ProductError> {
+    let bodies = family
+        .bodies(port)
+        .map_err(|kind| ProductError::ReadRefused {
+            node,
+            kind: Box::new(kind),
+        })?;
+    let table = bodies.names.shared_table();
+    let sources = bodies
+        .places
+        .iter()
+        .enumerate()
+        .filter_map(|(i, place)| Some((i, place, place.body.as_ref()?)))
+        .map(|(i, place, body)| {
+            let ix = crate::names::narrow(i, crate::names::Numbered::OutputBody)
+                .unwrap_or_else(|e| unreachable!("place {i} outlived its family's naming: {e}"));
+            Source {
+                node,
+                var,
+                ix,
+                body: body.clone(),
+                table: Arc::clone(&table),
+                rows: Arc::clone(&place.carry.findings),
+                censused: place.carry.censused,
+            }
+        })
+        .collect();
+    sourced(doc, tol, sources, &bodies.carry)
 }
 
 /// **The product a pick reads** ([`crate::VarDef::Pick`]): the piece its
@@ -1237,6 +1392,7 @@ fn gather_pick<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         .bodies
         .iter()
         .enumerate()
+        .filter_map(|(i, body)| Some((i, body.as_ref()?)))
         .map(|(i, body)| {
             let ix = crate::names::narrow(i, crate::names::Numbered::OutputBody)
                 .unwrap_or_else(|e| unreachable!("piece body {i} outlived its place refusal: {e}"));
@@ -1284,12 +1440,12 @@ fn picked<'e, P, T: Decide + AtRestPolicy>(
         .map(|(node, _)| node)
         .filter(|&node| doc.node(node).is_some())
         .ok_or_else(stranded)?;
+    // A value's pieces, or a family's (its members' together).
+    evaluation.built(node).map_err(ProductError::Read)?;
     let mut pieces = evaluation
-        .usable(node)
-        .map_err(ProductError::Read)?
-        .carry
-        .pieces
-        .as_deref();
+        .result(node)
+        .and_then(crate::eval::NodeResult::carry)
+        .and_then(|carry| carry.pieces.as_deref());
     let mut reached = None;
     for &step in &path {
         let piece = pieces
@@ -1313,7 +1469,23 @@ pub(crate) const GRAFTED_WITHIN_U32: &str = "a product's grafted source: each gr
 
 /// [`gather`] over its sources: grafted, gated, carried and
 /// censused, each source its own group.
+/// [`gather_into`] as a scope of its own in the symbolic session: the
+/// gather runs after the nodes, in no node's scope, and what it
+/// decides is the product's, on the product ([`Product::sym`]).
 fn gather_sources<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
+    doc: &Doc<P>,
+    tol: Tol,
+    sources: Vec<Source<T>>,
+    decided: Option<topo::Censused<T>>,
+) -> Result<Product<T>, ProductError> {
+    let (product, record) = geom_core::sym::apart(|| gather_into(doc, tol, sources, decided));
+    product.map(|mut product| {
+        product.sym = Arc::new(record);
+        product
+    })
+}
+
+fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
     sources: Vec<Source<T>>,
@@ -1355,9 +1527,9 @@ fn gather_sources<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                 // The image is the aggregate's data: past the box, it is
                 // the aggregate that stands there.
                 crate::eval::GraftIn::Moved(findings) => ProductError::ProductInvalid { findings },
-                read @ crate::eval::GraftIn::Motion(_) => ProductError::Frame {
+                crate::eval::GraftIn::Motion(e) => ProductError::Frame {
                     node: *node,
-                    kind: Box::new(read.into()),
+                    kind: Box::new(crate::eval::NodeErrorKind::Motion(e)),
                 },
                 crate::eval::GraftIn::Carry(refusal) => ProductError::ContactLineage {
                     node: *node,
@@ -1384,8 +1556,8 @@ fn gather_sources<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         // two are held to one arena here.
         Some(decided) => {
             assert!(
-                same_arena(aggregate.body(), &decided.body),
-                "a product's graft and the graft its `⊔` door finished mint one arena: \
+                same_keys(aggregate.body(), &decided.body),
+                "a product's graft and the graft its `⊔` door finished mint the same keys: \
                  every name, record and census row below is keyed through the first \
                  onto the second"
             );
@@ -1517,11 +1689,12 @@ fn gather_sources<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         .collect();
     if !decided.is_empty() {
         census.retain(|finding| {
-            crate::checks::at_rest::finding_group(&aggregate, &groups, finding)
+            crate::checks::at_rest::finding_group(&*aggregate, &groups, finding)
                 .is_none_or(|group| !decided.contains(&group))
         });
     }
     Ok(Product {
+        sym: Arc::default(),
         document: doc.id(),
         body: aggregate,
         frame,
@@ -1608,9 +1781,10 @@ fn carry_names(
     }
 }
 
-/// Whether two bodies hold the same solid, face, edge and vertex keys:
-/// what two grafts of the same sources in the same order leave.
-fn same_arena<T: geom_core::Real>(a: &Body<T>, b: &Body<T>) -> bool {
+/// Whether two bodies hold the same solid, face, edge and vertex keys,
+/// in order: what two grafts of the same sources in the same order
+/// leave. It compares keys only, not what they name.
+fn same_keys<T: geom_core::Real>(a: &Body<T>, b: &Body<T>) -> bool {
     a.solids().map(|(k, _)| k).eq(b.solids().map(|(k, _)| k))
         && a.faces().map(|(k, _)| k).eq(b.faces().map(|(k, _)| k))
         && a.edges().map(|(k, _)| k).eq(b.edges().map(|(k, _)| k))
@@ -1644,6 +1818,11 @@ mod tests {
             ProductError::Read(NodeStanding::NotInDocument { node }),
             ProductError::Read(NodeStanding::Failed { node }),
             ProductError::Read(NodeStanding::Poisoned { node, through }),
+            ProductError::Read(NodeStanding::Members { node }),
+            ProductError::ReadRefused {
+                node,
+                kind: Box::new(crate::eval::NodeErrorKind::EmptyOperand { input: node }),
+            },
             ProductError::EmptyProduct,
             ProductError::StrandedProduct {
                 read: crate::VarId::new(0, test_utils::refusal::tagged(1)),
@@ -1703,6 +1882,7 @@ mod tests {
                 ProductErrorKind::UnknownNode => "UnknownNode",
                 ProductErrorKind::ReadFailed => "ReadFailed",
                 ProductErrorKind::ReadPoisoned => "ReadPoisoned",
+                ProductErrorKind::ReadRefused => "ReadRefused",
                 ProductErrorKind::EmptyProduct => "EmptyProduct",
                 ProductErrorKind::StrandedProduct => "StrandedProduct",
                 ProductErrorKind::ProductOutsideWorld => "ProductOutsideWorld",
@@ -1718,6 +1898,8 @@ mod tests {
             "UnknownNode",
             "ReadFailed",
             "ReadPoisoned",
+            "ReadRefused",
+            "ReadRefused",
             "EmptyProduct",
             "StrandedProduct",
             "ProductOutsideWorld",

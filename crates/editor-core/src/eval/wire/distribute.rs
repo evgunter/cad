@@ -64,7 +64,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         tol: Tol,
     ) -> Result<Self, NodeErrorKind> {
-        let value = super::value_of(results, node)?;
+        let value = super::value_as(results, node, crate::eval::family::BODY)?;
         Ok(Self {
             node,
             read,
@@ -130,8 +130,11 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
                 seat: self.seat,
                 wraps: wraps.clone(),
             };
+            // A piece at a place that is ∅ is ∅ under `−` and `∩` alike,
+            // so it makes nothing and is no unit.
             if piece.family {
                 for (j, body) in bodies.into_iter().enumerate() {
+                    let Some(body) = body else { continue };
                     let index = names::narrow(j, names::Numbered::OutputBody)
                         .map_err(NodeErrorKind::Naming)?;
                     let table = piece
@@ -141,10 +144,12 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
                     units.push(unit(body, Arc::new(table), piece.carry.member(j)));
                 }
             } else {
-                let Some(body) = bodies.into_iter().next() else {
-                    unreachable!("a piece that is a body holds one")
+                let [body] = &bodies[..] else {
+                    unreachable!("a piece that is a body holds one place")
                 };
-                units.push(unit(body, Arc::clone(&piece.table), &piece.carry));
+                if let Some(body) = body {
+                    units.push(unit(body.clone(), Arc::clone(&piece.table), &piece.carry));
+                }
             }
         }
         Ok(units)
@@ -211,7 +216,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
             .filter_map(|(_, out)| out.payload.one_body().flatten()),
     )
     .map_or(crate::eval::Frame::Own, |first| first.frame().clone());
-    let mut named: Vec<(crate::VarId, Arc<NameTable>, Vec<topo::GraftKeys>)> = Vec::new();
+    let mut named: Vec<crate::names::AssembledMember> = Vec::new();
     let mut pieces: Vec<Piece<T>> = Vec::new();
     let mut coincidences: Vec<crate::coincide::NamedCoincidence> = Vec::new();
     let mut citing: Vec<crate::coincide::CitedInput> = Vec::new();
@@ -226,8 +231,9 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
             ValuePayload::Body(body) => (body.clone(), topo::BooleanResultKind::OperandA),
             _ => unreachable!("a boolean of one piece makes a body or nothing"),
         };
+        // The piece is a body this node built, which no operand names.
         let keys = crate::eval::Framed::graft_into(&frame, &mut fused, &body, tol)
-            .map_err(NodeErrorKind::from)?;
+            .map_err(|e| e.refused(crate::eval::site::Side::<T>::Built))?;
         // What each of the piece's records cites, in this value's terms:
         // its own inputs at their places in the assembled list, its own
         // rows after the rows of the pieces before it.
@@ -282,20 +288,15 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         kinds.push(kind);
         pieces.push(Piece {
             read,
-            bodies: vec![body],
+            bodies: vec![Some(body)],
             family: false,
             table: Arc::clone(&table),
             carry: out.carry.clone(),
         });
-        named.push((read, table, vec![keys]));
+        named.push((read, table, vec![Some(keys)]));
     }
     let kind = match kinds.as_slice() {
-        [] => {
-            return Ok(OpOut::plain(
-                ValuePayload::Boolean(BooleanValue::Empty),
-                names::empty(),
-            ));
-        }
+        [] => return Ok(OpOut::empty()),
         [one] => *one,
         _ => topo::BooleanResultKind::Assembly,
     };

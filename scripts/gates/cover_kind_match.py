@@ -118,12 +118,22 @@ NOT_DOORS = {
     # The band's own tolerance a box is padded by: its reader reads the
     # box it pads, and that box's reader is the site.
     'sweep_pad',
+    # The same pad as the width a scalar enters it by.
+    'sweep_pad_width',
     # A direction's three brackets, the narrow phase's key for telling
     # two axes apart: no region.
     'axis_key',
     # An edge's end vertex's point, which the edge's cover hulls: a
     # point of the region, not a bound on it.
     'edge_end_point',
+}
+# Region doors outside topo's homes whose readers are registered as
+# topo's are, each with its home, which is not a reader.
+EXTRA_DOORS = {
+    # An edge's reach from a point over a carrier's span, geom-brep's
+    # reading of the carrier's cover there (topo's own is
+    # `piece_reach_bounds`).
+    'span_reach_bounds': 'crates/geom-brep/src/extent.rs',
 }
 VARIANTS_FROM = {
     'Surface': 'crates/geom/src/surfaces.rs',
@@ -651,8 +661,17 @@ def walk(seq, bound, out, flat, skip):
         i = max(j, i + 1)
 
 
+CALLED_DISTANCE = re.compile(r'(?<![A-Za-z0-9_])(?:norm|distance)(?![A-Za-z0-9_])')
+
+
 def balls(text):
     """Each ball's position: the start of the sum it is read in."""
+    # A ball pairs a `major` leaf with a `minor` one, or a `distance` leaf
+    # (a called `norm` or `distance`) with a radius; text spelling neither
+    # pair's first half has none, and the walk below is the gate's cost.
+    low = text.lower()
+    if not ('major' in low and 'minor' in low) and not CALLED_DISTANCE.search(text):
+        return []
     bound = set(re.findall(r'\blet\s+(?:mut\s+)?([a-z_]\w*)\s*=[^;=]*?(?:radius|speed_hi)\b[^;]*;', text))
     out = []
     walk(nest(tokens(text)), bound, out, set(), set())
@@ -672,7 +691,7 @@ def door_names(files):
             last = m.start()
             if depth == 0:
                 names.add(m.group(1))
-    return sorted(names - NOT_DOORS)
+    return sorted((names - NOT_DOORS) | set(EXTRA_DOORS))
 
 
 def sites(path, lines, variants, doors):

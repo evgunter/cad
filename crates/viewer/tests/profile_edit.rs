@@ -672,7 +672,8 @@ fn a_step_running_to_a_written_coordinate_opens_and_its_neighbours_edit() {
         matches!(pen.step(&|_| None, Tol::witness()), Err(HeldStepFault::Pen)),
         "the pen step has no view outside an evaluation"
     );
-    assert!(pen.words().starts_with("line_to"), "{}", pen.words());
+    let words = pen.words(session.doc(), &[], Notation::CANONICAL);
+    assert!(words.starts_with("line_to"), "{words}");
     let canonical = Notation::CANONICAL;
     set(
         &mut held,
@@ -866,7 +867,7 @@ fn numbers_loaded_from_a_program_since_replaced_refuse_stale() {
     });
     assert!(
         matches!(&out.refusal, Some(Refusal::ProfileEditStale { node }) if node.id() == profile
-            && node.to_string().starts_with("Profile \"outline\" (")),
+            && editor_core::test_support::node_text(node).starts_with("\"outline\" (")),
         "{:?}",
         out.refusal
     );

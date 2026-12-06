@@ -11,8 +11,8 @@ const A: f64 = 1e4;
 fn conic() -> SectionConic<f64> {
     section_conic(geom::Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        A,
-        1.0,
+        geom_core::Size::fixture(A),
+        geom_core::Size::fixture(1.0),
     )))
     .unwrap()
 }
@@ -60,7 +60,7 @@ fn the_seam_goes_to_the_nearest_principal_vertex() {
     let circle = section_conic(geom::Curve3::circle(
         Point3::origin(),
         Vec3::unit_z(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     ))
     .unwrap()

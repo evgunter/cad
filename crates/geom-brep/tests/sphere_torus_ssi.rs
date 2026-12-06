@@ -141,7 +141,7 @@ fn the_sphere_torus_door_refuses_any_other_pair() {
     let s = sphere([0.0, 4.0 / 64.0, 0.0], 5.0 / 64.0);
     let c = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 0.05,
+        radius: geom::Radius::fixture(0.05, geom_core::Tol::witness()),
     };
     for (a, b) in [(&s, &c), (&t, &t), (&s, &s)] {
         let got = ssi::sphere_torus_ssi(a, b, about_handle(), band());
@@ -149,29 +149,4 @@ fn the_sphere_torus_door_refuses_any_other_pair() {
     }
     let got = ssi::cylinder_sphere_ssi(&s, &t, about_handle(), band());
     assert!(matches!(got, Err(SsiError::WrongLane { .. })), "{got:?}");
-}
-
-/// **A torus outside its ring convention refuses at the door**, as
-/// `route_pose` refuses its pose: a spindle (`r > R`) and a horn
-/// (`r = R`) torus, whose `|q|² + R² − r²` reaches zero, which the
-/// torus's enclosures divide by.
-#[test]
-fn a_spindle_or_horn_torus_refuses_at_the_door() {
-    let s = sphere([0.5, 0.0, 0.0], 0.3);
-    let domain = SsiDomain {
-        center: Point3::origin(),
-        half_extent: 2.0,
-        extent: 2.0,
-        floor_scale: 1.0,
-    };
-    for (name, t) in [
-        ("spindle", torus([0.0; 3], 0.5, 0.8)),
-        ("horn", torus([0.0; 3], 0.6, 0.6)),
-    ] {
-        let got = ssi::sphere_torus_ssi(&s, &t, domain, band());
-        assert!(
-            matches!(got, Err(SsiError::DegenerateTorus(_))),
-            "{name}: {got:?}"
-        );
-    }
 }

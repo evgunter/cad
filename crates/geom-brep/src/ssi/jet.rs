@@ -261,15 +261,15 @@ pub(crate) fn implicit_path_jet(
             let center = frame.origin();
             let q = r.sub_const(center);
             let d2q = q.dot(q);
-            d2q.sub(Poly3::constant(radius * radius))
-                .scale(1.0 / (2.0 * radius))
+            d2q.sub(Poly3::constant(radius.get() * radius.get()))
+                .scale(1.0 / (2.0 * radius.get()))
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let (_, w) = axial_radial(r, origin, axis);
             let w2 = w.dot(w);
-            w2.sub(Poly3::constant(radius * radius))
-                .scale(1.0 / (2.0 * radius))
+            w2.sub(Poly3::constant(radius.get() * radius.get()))
+                .scale(1.0 / (2.0 * radius.get()))
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -282,17 +282,14 @@ pub(crate) fn implicit_path_jet(
             // The cone arm refuses at both the enclosure and the
             // certificate today, so nothing depends on it yet; that is
             // exactly when a fork is cheap to remove.
-            let (s_a, c_a) = geom_core::Real::sin_cos(half_angle);
+            let (s_a, c_a) = geom_core::Real::sin_cos(half_angle.get());
             let (h, w) = axial_radial(r, apex, axis);
             let rho = w.dot(w).sqrt();
             rho.scale(c_a).sub(h.abs_stable().scale(s_a))
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let (h, w) = axial_radial(r, center, axis);
             let rho = w.dot(w).sqrt();
@@ -337,7 +334,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.25,
+            radius: geom::Radius::fixture(1.25, geom_core::Tol::witness()),
         }
     }
 
@@ -348,7 +345,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 0.8,
+            radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
         }
     }
 
@@ -359,8 +356,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 1.0,
-            minor_radius: 0.3,
+            ring: geom::RingTorus::fixture(1.0, 0.3, geom_core::Tol::witness()),
         }
     }
 
@@ -371,7 +367,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         }
     }
 
@@ -449,7 +445,7 @@ mod tests {
 
     #[test]
     fn a_nurbs_operand_yields_poison_never_a_number() {
-        let s = Surface::nurbs_placeholder();
+        let s = geom::test_support::unit_patch();
         let j = implicit_path_jet(&s, Point3::new(0.0, 0.0, 0.0), Vec3::zero(), Vec3::zero());
         assert!(j.value().is_nan() && j.d3().is_nan());
     }

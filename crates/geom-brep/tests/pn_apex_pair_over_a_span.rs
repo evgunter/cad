@@ -51,7 +51,12 @@ fn cut_of(cone: &Surface<f64>, plane: &Surface<f64>) -> ConeCut {
     };
     let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let (origin, normal) = plane_of(plane);
-    ConeCut::new(p3(apex), w3(axis), half_angle, (p3(origin), w3(normal)))
+    ConeCut::new(
+        p3(apex),
+        w3(axis),
+        half_angle.get(),
+        (p3(origin), w3(normal)),
+    )
 }
 
 /// A served pair's stored lines.
@@ -60,7 +65,7 @@ fn lines(l1: &Curve3<f64>, l2: &Curve3<f64>) -> [(P3, P3); 2] {
         let Curve3::Line(geom::Line { origin, dir }) = *l else {
             panic!("a line outcome carries a line, got {l:?}");
         };
-        (p3(origin), w3(dir))
+        (p3(origin), w3(dir.get()))
     })
 }
 
@@ -101,7 +106,7 @@ fn cone(axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
 fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 

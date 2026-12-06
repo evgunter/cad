@@ -343,8 +343,8 @@ fn on_the_world(s: &mut Scene, h: f64) -> Mate<Formula> {
     );
     s.doc = doc;
     Mate {
-        on: fixture::plane(s.bottom(s.other)),
-        to: fixture::flip(top),
+        on: fixture::plane(s.bottom(s.other)).into(),
+        to: fixture::flip(top).into(),
         orient: editor_core::Orientation::IDENTITY,
     }
 }
@@ -526,7 +526,7 @@ fn a_member_reads_index_that_does_not_evaluate_is_refused_at_the_read() {
         ev.result(part)
     );
     assert!(
-        matches!(ev.result(s.pattern), Some(NodeResult::Ok(_))),
+        matches!(ev.result(s.pattern), Some(NodeResult::Members(_))),
         "the family below it is healthy: {:?}",
         ev.result(s.pattern)
     );
@@ -659,7 +659,7 @@ fn a_box_run_over_an_overconstrained_bundle_refuses_at_its_witness() {
         panic!("expected WitnessDoesNotBuild, got {refusal:?}");
     };
     assert!(
-        cause.contains("no part resolver"),
+        cause.to_string().contains("no part resolver"),
         "the driver's evaluation has no resolver, so no instance resolves: {cause}"
     );
 }

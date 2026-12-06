@@ -64,7 +64,7 @@ One of:
 - **A record.** The split returns its own contact records for the
   pinches it builds.
 
-Neighbour: `work/contacthold/two-coincident-curved-edges-touching-record-no-edge-edge-row.md`
+Neighbour: `work/heldrecords/two-coincident-curved-edges-touching-record-no-edge-edge-row.md`
 (the boolean's curved edge-edge rows).
 
 Once this lands, lift `CurvedSlitTrace` from `Sweep::section_kind`, and
@@ -130,13 +130,13 @@ and the ring form and the one-end slit build and pass tier 3′ against
 their records, both normals, the tip at 0 and `±0.6 ε`, at the default
 ε, 1e-6 and 1e-12
 (`crates/sweep/tests/a_curved_keel_in_the_plane.rs`
-`a_curved_keel_slit_or_ring_passes_tier_3_prime_on_its_records`). The
+`a_curved_keel_closed_at_both_ends_refuses_at_its_rings_ties`). The
 Boolean's parting of an arc lying in a plane face mints its second edge
 on the arc's own carrier and records the pair, citing the records that
 put the arc or its ends on the face; `EdgeInFaceGap::Curved` is gone,
 and `Unbacked` refuses an arc nothing recorded on the face. Its twin
 builds both forms at the closed-form volume with 3′
-(`a_curved_keel_on_the_floor_builds_its_slit_form.rs`), and so do the
+(`a_curved_keel_on_the_floor_refuses_its_slit_form.rs`), and so do the
 closed rims in a plane face (`a_closed_rider_lying_in_a_face.rs`). Arcs
 in a curved face now stop at `CurvedFace`
 (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`),
@@ -171,3 +171,19 @@ Not reached by that run: the split's curved pinch along a closed keel
 (filed: `a-splits-curved-pinch-along-a-closed-keel-records-no-edge-edge-pair`).
 A later cut along a recorded slit now refuses `Carry { Parted }`
 (`work/heldrecords/a-record-the-split-parts-has-no-consumption-rule.md`).
+
+## 2026-12-06 — latent behind tier 3's tie (PR 7481 on main)
+
+PR 7481 now carries main, and with it EMBEDCORNER's PR 8189 sequencing
+ruling: tier 3 refuses every coincident curved tie
+(`TiedVertexUnread { CurveAlike }`, `crates/topo/src/tied_vertex.rs`,
+the tier question with Ev). The split still mints the slit's and the
+ring's `SplitOn` rows and their edge–edge record, but every keel it
+reaches refuses at its finish with the lips' ties. The pins now say so:
+`a_curved_keel_in_the_plane::a_curved_keels_lips_tie_at_higher_order_and_the_split_refuses`
+(main's), `::a_curved_keel_closed_at_both_ends_refuses_at_its_rings_ties`,
+the split half of `::a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur`,
+and the Boolean's floor twin
+`a_curved_keel_on_the_floor_refuses_its_slit_form`. No row sees the
+records before the refusal: the split refuses whole and returns none.
+The curved build is latent until the tie question is answered.

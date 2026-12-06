@@ -81,10 +81,12 @@
 //!   and back, whose two sides [`wrap_strip`] places a period apart;
 //! - **a meridian that stops short of the pole** — a spur into a face
 //!   whose pole is still interior — is not checked here at all. The
-//!   walk traces the spur as a column, and the face is refused
-//!   downstream by its deviation certificate (`CertificateExceeded`, a
-//!   comparison against δ rather than a statement about the loop) at
-//!   the two δ `mesh/tests/loops_the_meridian_guard_admits.rs` tries.
+//!   walk traces the spur as a column. Such a spur is a scaffolding
+//!   strut: its body fails `topo::validate_closed` and is outside
+//!   `tessellate`'s contract. What the lanes then answer is not a
+//!   guard's: a typed refusal at some δ, the join's census at
+//!   others (`mesh/tests/loops_the_meridian_guard_admits.rs` has the
+//!   counts).
 //!
 //! A pole junction between two meridians emits *two* polygon entries —
 //! one closing the incoming meridian's column, one opening the
@@ -212,14 +214,7 @@ pub(crate) fn traversals(
             .get_half_edge(half_edge)
             .ok_or(TessellateError::MissingEntity { what: "half-edge" })?
             .start;
-        let edge = body
-            .get_edge(ek)
-            .ok_or(TessellateError::MissingEntity { what: "edge" })?;
-        let curve = body
-            .get_curve_geom(edge.curve)
-            .ok_or(TessellateError::MissingEntity { what: "edge curve" })?
-            .certified()
-            .ok_or(TessellateError::NullScaffoldEdge { edge: ek })?;
+        let curve = edge_curve(body, ek)?;
         let mut ids = chords
             .get(&ek)
             .ok_or(TessellateError::MissingEntity {
@@ -284,6 +279,18 @@ pub(crate) struct UvPoint {
     pub id: u32,
     /// Whether this entry is a pole/apex corner.
     pub pole: bool,
+}
+
+/// A curved face's loop walked into its UV polygon, with the one decision
+/// the walk takes on the way that the lane's grid reads.
+#[derive(Clone, Debug)]
+pub(crate) struct LoopPolygon {
+    /// The entries, in walk order.
+    pub points: Vec<UvPoint>,
+    /// Whether the loop is the wrap strip ([`wrap_strip`]): all spurs, its
+    /// two tips on two singular points, so both rows are singular and the
+    /// two sides are one meridian's points.
+    pub wrap_strip: bool,
 }
 
 /// The undirected key of the edge `(a, b)`: endpoints ascending.
@@ -576,9 +583,9 @@ pub(crate) fn gap_is_noise(gap: f64, lever: f64, eps: Eps) -> bool {
 /// HERE and not about pole HANDLING downstream. [`Chart::poles`] is
 /// empty for `Torus`, so `loop_polygon`'s `pole_v` returns `None` at a
 /// toroidal axis point and the walk emits one ordinary entry instead
-/// of the two-entry fan. Dormant — `revolve` refuses horn and spindle
-/// at construction, and `topo::validate`'s tier-3 `DegenerateTorus`
-/// covers the import door that reads both radii verbatim — but it is a
+/// of the two-entry fan. Dormant — a torus's ring is a
+/// [`geom::RingTorus`], decided a ring at every door that mints one —
+/// but it is a
 /// different question from this one and this function does not answer
 /// it.
 ///
@@ -666,17 +673,15 @@ fn iso_side_starts(
 /// curved lane refuses one that reaches it otherwise
 /// (`curved::PINCHED_FACE_ROUTED_HERE`).
 pub(crate) fn pinches(body: &Body<f64>, lk: LoopKey) -> Result<bool, TessellateError> {
-    topo::loop_points::loop_pinches(body, lk).map_err(|unresolved| TessellateError::MissingEntity {
-        what: match unresolved.entity() {
-            topo::EntityId::Solid(_) => "solid",
-            topo::EntityId::Shell(_) => "shell",
-            topo::EntityId::Face(_) => "face",
-            topo::EntityId::Loop(_) => "loop",
-            topo::EntityId::HalfEdge(_) => "half-edge",
-            topo::EntityId::Edge(_) => "edge",
-            topo::EntityId::Vertex(_) => "vertex",
-        },
-    })
+    match body.cycle_loop(lk) {
+        Ok(lp) => Ok(topo::loop_points::loop_pinches(lp)),
+        // A lone vertex has no corners, so passes no point twice.
+        Err(topo::NoCycle::Lone(_)) => Ok(false),
+        Err(topo::NoCycle::Stale) => Err(TessellateError::MissingEntity { what: "loop" }),
+        Err(topo::NoCycle::Torn) => Err(TessellateError::MissingEntity {
+            what: "a loop that does not walk",
+        }),
+    }
 }
 
 /// **Whether a straight side of face `fk`'s outer loop holds a point
@@ -728,13 +733,7 @@ pub(crate) fn splits_a_straight_side(
             .ok_or(TessellateError::MissingEntity {
                 what: "vertex position",
             })?;
-        let carrier = body
-            .get_edge(ek)
-            .and_then(|edge| body.get_curve_geom(edge.curve))
-            .ok_or(TessellateError::MissingEntity { what: "edge curve" })?
-            .certified()
-            .ok_or(TessellateError::NullScaffoldEdge { edge: ek })?
-            .carrier();
+        let carrier = edge_curve(body, ek)?.carrier();
         walk.push((
             chart.v_of(*point),
             matches!(carrier, geom::Curve3::Line(..)),
@@ -921,8 +920,9 @@ fn closing_side(starts: &[bool]) -> usize {
     (0..starts.len()).rev().find(|&k| starts[k]).unwrap_or(0)
 }
 
-/// **The wrap strip**: where a loop walks one wrap edge from pole to pole
-/// and back (the one-face ball), how the walk places its two sides.
+/// **The wrap strip**: where a loop walks its meridian from one singular
+/// point to another and back (the one-face ball, a lemon revolved full),
+/// how the walk places its two sides.
 #[derive(Clone, Copy, Debug)]
 struct WrapStrip {
     /// The far side's column less the near side's: `±τ`.
@@ -945,12 +945,13 @@ struct WrapStrip {
 ///    tip is the far one.
 ///
 /// The far side stands one period from the near side, and the loop's lift
-/// (`topo::Body::loop_lift`) says which: the strip's two traversals are
-/// one edge's two halves, so they share a chart image, and the lift moves
-/// the far half's by the turn the face takes round the far tip, the joint's
-/// stored element there (`topo::pcurves`' singular turn: the walk leaves
-/// along the edge it arrived on, a whole turn on the face's side). The
-/// period is that move less the near half's. No height, side or area is
+/// (`topo::Body::loop_lift`) says which: the strip walks each of its
+/// meridian's edges once each way, so its two sides share a chart image,
+/// and the lift moves the side the far tip opens by the turn the face
+/// takes round the far tip, the joint's stored element there
+/// (`topo::pcurves`' singular turn: the walk leaves along the edge it
+/// arrived on, a whole turn on the face's side). The period is that
+/// move less the near side's. No height, side or area is
 /// read here. The loop's shape is the strip's, so a lift that does not
 /// move the far half one whole turn of the azimuth, and by nothing else,
 /// contradicts it.
@@ -1214,7 +1215,7 @@ pub(crate) fn loop_polygon(
     lk: LoopKey,
     eps: Eps,
     band: Band,
-) -> Result<Vec<UvPoint>, TessellateError> {
+) -> Result<LoopPolygon, TessellateError> {
     let mut travs = traversals(body, chart, rectangle, chords, face, lk)?;
     let kinds = LoopKinds::of(&travs);
     let surface = crate::tessellate::face_surface(body, face)?;
@@ -1637,7 +1638,31 @@ pub(crate) fn loop_polygon(
              the closing vertex's own azimuth, so these are the same f64"
         );
     }
-    Ok(out)
+    Ok(LoopPolygon {
+        points: out,
+        wrap_strip: strip.is_some(),
+    })
+}
+
+/// **Edge `ek`'s certified curve, every miss typed**: the one mesh read
+/// of an edge's curve. [`crate::tessellate()`] takes a body it does not
+/// re-validate and refuses a dangling key typed, so the curve is read
+/// raw through [`Body::get_curve_geom`] rather than through
+/// [`topo::EdgeView`], whose curve link panics:
+/// [`TessellateError::MissingEntity`] for a stale edge (`"edge"`) or a
+/// curve key it names that does not resolve (`"edge curve"`), and
+/// [`TessellateError::NullScaffoldEdge`] for null scaffolding.
+pub(crate) fn edge_curve(
+    body: &Body<f64>,
+    ek: EdgeKey,
+) -> Result<&geom_brep::EdgeCurve<f64>, TessellateError> {
+    let edge = body
+        .get_edge(ek)
+        .ok_or(TessellateError::MissingEntity { what: "edge" })?;
+    body.get_curve_geom(edge.curve)
+        .ok_or(TessellateError::MissingEntity { what: "edge curve" })?
+        .certified()
+        .ok_or(TessellateError::NullScaffoldEdge { edge: ek })
 }
 
 #[cfg(test)]
@@ -1688,25 +1713,23 @@ mod tests {
         let surface = match kind {
             ChartKind::Cylinder { r } => Surface::Cylinder {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             ChartKind::Cone { half_angle } => Surface::Cone {
                 frame: geom::Frame::new(o, axis, u_ref),
-                half_angle,
+                half_angle: geom::HalfAngle::fixture(half_angle),
             },
             ChartKind::Sphere { r } => Surface::Sphere {
                 frame: geom::Frame::new(o, axis, u_ref),
-                radius: r,
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             ChartKind::Torus { major, minor } => Surface::Torus {
                 frame: geom::Frame::new(o, axis, u_ref),
-                major_radius: major,
-                minor_radius: minor,
+                ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
             },
             ChartKind::Spindle { major, minor } => Surface::Spindle {
                 frame: geom::Frame::new(o, axis, u_ref),
-                major_radius: major,
-                minor_radius: minor,
+                sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
             },
         };
         Chart::of(&surface).unwrap()
@@ -2111,7 +2134,7 @@ mod tests {
                 .unwrap();
         let (fk, _) = body
             .faces()
-            .find(|&(k, _)| matches!(body.face_surface(k), Some(Surface::Sphere { .. })))
+            .find(|&(k, _)| matches!(body.face_surface(k), Ok(Surface::Sphere { .. })))
             .expect("the revolve mints a sphere wall");
         let chart = Chart::of(body.face_surface(fk).unwrap()).unwrap();
         let rectangle = routes

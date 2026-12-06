@@ -340,7 +340,7 @@ fn leaned_meridian(theta: f64, lean: f64, a: u32, b: u32) -> LoopEdge<f64> {
         geom::Curve3::circle(
             geom_core::Point3::origin(),
             n * c + axis * s,
-            RS,
+            geom_core::Size::fixture(RS),
             axis * -c + n * s,
         ),
         0.0,

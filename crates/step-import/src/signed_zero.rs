@@ -81,7 +81,9 @@ pub(crate) fn plus_zero_curve(c: geom::Curve3<f64>) -> geom::Curve3<f64> {
     use geom::Curve3;
     match c {
         Curve3::Line(geom::Line { origin, dir }) => {
-            Curve3::line(plus_zero_point(origin), plus_zero(dir))
+            // A sign of zero folded moves no value: the direction is
+            // carried within its kind, each `−0` entry read `+0`.
+            Curve3::line(plus_zero_point(origin), dir.map_scalar(fold_signed_zero))
         }
         // A conic's frame is carried with each `−0` entry folded: the
         // stored rotation within one kind, never squared again. The
@@ -137,9 +139,15 @@ mod tests {
                 .into_iter()
                 .map(|b| if b == (-0.0_f64).to_bits() { 0 } else { b })
                 .collect();
-            let circle = super::plus_zero_curve(Curve3::Circle(geom::Circle::new(frame, 2.0)));
-            let ellipse =
-                super::plus_zero_curve(Curve3::Ellipse(geom::Ellipse::new(frame, 3.0, 2.0)));
+            let circle = super::plus_zero_curve(Curve3::Circle(geom::Circle::new(
+                frame,
+                geom_core::Size::fixture(2.0),
+            )));
+            let ellipse = super::plus_zero_curve(Curve3::Ellipse(geom::Ellipse::new(
+                frame,
+                geom_core::Size::fixture(3.0),
+                geom_core::Size::fixture(2.0),
+            )));
             for c in [circle, ellipse] {
                 let got = match &c {
                     Curve3::Circle(c) => bits(&c.frame()),

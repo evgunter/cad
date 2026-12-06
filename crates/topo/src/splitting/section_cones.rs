@@ -43,7 +43,7 @@ use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::fuse::{Joint, fuse};
 use crate::unresolved::Unresolved;
 use crate::validate::{
-    CornerSide, PointCorner, WedgeNames, corner_normal, point_corners, wedge_holds_named,
+    CornerSide, PointCorner, WedgeNames, WedgeSide, corner_normal, point_corners, wedge_holds_named,
 };
 
 /// The split's cone-corner names ([`wedge_holds_named`]).
@@ -136,11 +136,12 @@ fn next_fusion<T: Decide>(
         if s != side {
             continue;
         }
-        let Some(f) = body.get_face(face) else {
+        let Some(f) = body.face(face) else {
             continue;
         };
-        for l in f.loop_keys() {
-            let loop_corners = crate::loop_points::loop_corners(body, l).map_err(desync)?;
+        // A lone loop has no corner.
+        for (lp, _) in f.cycle_loops() {
+            let loop_corners = crate::loop_points::loop_corners(lp);
             for group in loop_corners.groups().iter().filter(|g| g.pinches()) {
                 let at = group.corners();
                 let corners = point_corners(body, loop_corners.cycle(), at);
@@ -195,8 +196,15 @@ fn fusion_at<T: Decide>(
                     continue;
                 }
                 let dep = d.2.ok_or_else(unread)?;
-                if wedge_holds_named(&CONE_CORNER, n, a, b, dep, band)
-                    .map_err(|source| SplitFinishError::ConeCornerEscalated { vertex, source })?
+                if wedge_holds_named(
+                    &CONE_CORNER,
+                    n,
+                    WedgeSide::of(&a),
+                    WedgeSide::of(&b),
+                    WedgeSide::of(&dep),
+                    band,
+                )
+                .map_err(|source| SplitFinishError::ConeCornerEscalated { vertex, source })?
                 {
                     return Ok(true);
                 }

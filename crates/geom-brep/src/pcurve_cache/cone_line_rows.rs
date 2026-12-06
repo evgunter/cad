@@ -21,7 +21,7 @@ fn cone(half_angle: f64) -> Surface<f64> {
             Vec3::new(0.1, -0.2, 1.0).normalize(),
             Vec3::new(1.0, 0.0, -0.1).normalize(),
         ),
-        half_angle,
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -54,7 +54,10 @@ fn ruling(surface: &Surface<f64>, phi: f64, sigma: f64, h: f64, off: f64) -> Cur
     };
     let apex = frame.origin();
     let (g, n) = generator(surface, phi, sigma);
-    Curve3::line(apex + g * (h / half_angle.cos()) + n * off, g)
+    Curve3::line(
+        apex + g * (h / half_angle.cos()) + n * off,
+        geom::stated_direction(g),
+    )
 }
 
 /// A height whose nappe reading lies in band: the geometric mean of the
@@ -75,10 +78,10 @@ fn derived(
     (
         chart_pcurve_over(carrier, t0, t1, surface, band()),
         chart_pcurve_over(
-            &carrier.map_scalar(f),
+            &carrier.map_scalar(geom_core::lift::Stated(f)),
             f(t0),
             f(t1),
-            &surface.map_scalar(f),
+            &surface.map_scalar(geom_core::lift::Stated(&f)),
             band(),
         ),
     )
@@ -127,8 +130,8 @@ fn certifies_projected(
         image_i,
         f(span.0),
         f(span.1),
-        &carrier.map_scalar(f),
-        &surface.map_scalar(f),
+        &carrier.map_scalar(geom_core::lift::Stated(f)),
+        &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
     )
     .unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}"));
@@ -258,7 +261,7 @@ fn the_cone_lines_incidence_over_reads_by_at_most_the_lever_spread() {
         unreachable!("a ruling is a line")
     };
     let frame = |v: Vec3<f64>| Vec3::new(v.dot(e[0]), v.dot(e[1]), v.dot(e[2]));
-    let (p, l) = (frame(origin - o), frame(dir));
+    let (p, l) = (frame(origin - o), frame(dir.get()));
     let (sa, ca) = alpha.sin_cos();
     for (t0, t1, once_over) in [(0.5, 2.0, 3.5), (1e-3, 2.0, 1e3)] {
         let (q0, q1) = (p + l * t0, p + l * t1);

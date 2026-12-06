@@ -10,10 +10,17 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
+/// **Points of indent per level of nesting**, one step for every pane
+/// that nests a line under another: a failure's traceback and a site
+/// entry's note in a node's status, a pointer under a tree row, a body
+/// under its space in the View pane.
+pub(crate) const INDENT_STEP: f32 = 12.0;
+
 pub mod create;
 pub mod features;
 pub mod profile;
 pub mod properties;
+pub mod status;
 pub mod view;
 pub mod viewport;
 
@@ -359,6 +366,36 @@ pub(crate) mod headless {
             .iter()
             .find(|landed| landed.text == text)
             .unwrap_or_else(|| panic!("`{text}` was never painted"))
+    }
+
+    /// **What `draw` answers to a click at `at`**: the ops it returned
+    /// on every frame of one context — one laying it out, one moving
+    /// the pointer there, one pressing and releasing — in order.
+    pub(crate) fn ops_after_clicking_at<T>(
+        at: egui::Pos2,
+        mut draw: impl FnMut(&mut egui::Ui) -> Vec<T>,
+    ) -> Vec<T> {
+        let ctx = egui::Context::default();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        let mut ops = Vec::new();
+        for events in [
+            Vec::new(),
+            vec![egui::Event::PointerMoved(at)],
+            vec![press(true), press(false)],
+        ] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| ops.extend(draw(ui)));
+            output.textures_delta.clear();
+        }
+        ops
     }
 
     /// Every row of `landed` inside `region`'s right-hand edge.

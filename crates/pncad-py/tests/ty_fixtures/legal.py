@@ -9,6 +9,7 @@ the guide's own executed blocks.
 from typing import Literal
 
 from pncad import (
+    Each,
     Var,
     IndexedRead,
     MeasurePrimitive,
@@ -108,7 +109,8 @@ from pncad import (
     Ray,
     Selector,
     Severity,
-    SketchedOnFace,
+    Chain,
+    Orientation,
     Start,
     AuthoredStep,
     Piece,
@@ -117,8 +119,15 @@ from pncad import (
     StepId,
     SurfaceKind,
     Workspace,
+    WorkspaceError,
+    History,
+    HistoryNode,
+    HistoryNodeId,
     StationMove,
     InterferenceFinding,
+    FaceSite,
+    Quieting,
+    QuietingRef,
     CarriedCoincidence,
     CarriedInterference,
     canonical_bytes,
@@ -128,9 +137,7 @@ from pncad import (
     rad,
     enforce_checks,
     band,
-    band_pi,
     band_rim,
-    band_rim_pi,
     carried,
     evaluate,
     meridian_vertex,
@@ -205,7 +212,7 @@ assert plate_space is not None
 hole: NodeId = doc.place(hole_body, plate_space, Placed.unmated([MateValue(Coord.slide("z"), -1 * mm)]))
 lightened = doc.insert(Node.subtract(plate, hole))
 volume: float = (
-    evaluate(doc).value(lightened).body().mass_properties(Settle.resolution(1.024e-6 * m)).enclosure.volume
+    evaluate(doc).value(lightened).body().mass_properties(Settle.resolution(1.024e-6 * m).within(65536.0)).enclosure.volume
 )
 
 # A profile is 2-D: its points are length pairs on its own xy, and a
@@ -269,7 +276,7 @@ station: StationMove = stations[0][1][0]
 station_kind: str = station.kind
 station_axis: str = station.axis
 # A deciding predicate's answer: why it stopped, and what it decided.
-_skinned: MassMeasurement = evaluate(doc).value(skinned).body().mass_properties(Settle.sign())
+_skinned: MassMeasurement = evaluate(doc).value(skinned).body().mass_properties(Settle.sign().within(65536.0))
 skinned_stop: Literal["settled", "met", "floor", "wall", "band"] = _skinned.stop
 skinned_verdict: Literal["outer", "void"] | bool | None = _skinned.verdict
 skinned_volume: float = _skinned.enclosure.volume
@@ -492,7 +499,7 @@ spin_axis: PoseDef = PoseDef.axis(plate, evaluate(doc).all_edges(plate)[0])
 # `family[i]` (`family[i, j]` for a grid), the family whole a union's
 # one members argument.
 index_k: DocEdit = DocEdit.declare_var(VarName("k"), VarDecl.index(5))
-index_j: DocEdit = DocEdit.declare_var(VarName("j"), VarDecl.index(Formula.count(2), within=VarName("k")))
+index_j: DocEdit = DocEdit.declare_var(VarName("j"), VarDecl.index(Formula.count(2), after=VarName("k")))
 index_count: Formula | None = VarDecl.index(5).count
 family: NodeId = doc.insert(Node.linear_pattern(VarName("k"), plate, doc.world, [("x", Formula.length_in(0.5, m))]))
 grid: Node = Node.grid((VarName("k"), "x", 0.5 * m), (VarName("j"), "y", 0.5 * m), plate, doc.world)
@@ -533,12 +540,34 @@ store: Workspace = Workspace("parts")
 store_root: str = store.root
 listing: dict[str, str] = store.documents()
 written: str = store.create(doc)
-rewritten: str = store.resave(doc)
-saved_at: str = store.save_at(doc, "part.pncad")
+rewritten: str = store.resave(doc, replaces=content_pin(doc))
+overwritten: str = store.resave(doc, replaces="overwrite")
+saved_at: str = store.save_at(doc, "part.pncad", replaces="overwrite")
 forked: tuple[str, str] = store.save_as_new_document(doc, "fork.pncad")
 resolved: Doc = store.resolve(reference)
 current: ContentPin = store.current_pin(doc.id)
+head_doc, head_pin = store.head(doc.id)
+head_read: tuple[Doc, ContentPin] = (head_doc, head_pin)
 held: int = len(store)
+scratch: Workspace = Workspace.in_memory()
+sourced: str = scratch.create(doc, from_=store)
+sourced_many: str = scratch.resave(doc, replaces="overwrite", from_=[store, scratch])
+sourced_at: str = scratch.save_at(doc, "a.pncad", replaces="overwrite", from_=None, missing="keep")
+sourced_fork: tuple[str, str] = scratch.save_as_new_document(doc, "b.pncad", from_=(store,))
+history: History = store.history(doc.id)
+history_nodes: dict[HistoryNodeId, HistoryNode] = history.nodes()
+history_at: HistoryNodeId | None = history.at
+history_skipped: list[WorkspaceError] = history.skipped
+history_head_refused: WorkspaceError | None = history.head_refused
+node_name: HistoryNodeId = HistoryNodeId("0" * 64)
+node_parent: HistoryNode | None = history.parent(node_name)
+node_children: list[HistoryNode] = history.children(node_name)
+node_state: Doc = history.state(node_name)
+history_node: HistoryNode = node_children[0]
+history_node_parent: HistoryNodeId | None = history_node.parent
+history_node_pin: ContentPin = history_node.pin
+history_node_name: str = history_node.name.hex
+history_node_id: str = history_node.id
 
 # LIB-G18a: the document seam and the memo, `evaluate`'s two keyword
 # doors. A store is passed AS the resolver — it IS one — and a prior
@@ -586,8 +615,8 @@ mate: Mate = Mate(PoseDef.plane(instance, "a-name"), floor)
 between: Mate = Mate(
     PoseDef.plane(instance, "a-name"), PoseDef.flip(PoseDef.plane(sideways, "b-name"))
 )
-mate_on: PoseDef = mate.on
-mate_to: PoseDef = mate.to
+mate_on: PoseDef | RoleRead = mate.on
+mate_to: PoseDef | RoleRead = mate.to
 pinned_on: DocEdit = DocEdit.add_constraint(instance, mate)
 placer: Node = Node.place(
     sideways, doc.world, [mate, MateValue(Coord.slide("x"), 0.1 * m)]
@@ -650,17 +679,28 @@ outward: tuple[float, float, float] = (
 # not a string.
 carrier: SurfaceKind = seamed.face_carrier_kind(upright, cap_name)
 is_flat: bool = carrier == SurfaceKind.Plane
-# A sketch on that face: the body, an opaque name, the outline, the
-# depth and a DIMENSIONED spin, written as one action that answers its
-# four nodes.
-on_the_face: SketchedOnFace = doc.sketch_on_face(
-    upright, cap_name, circle((0 * m, 0 * m), 0.1 * m), 0.1 * m, Formula.angle_in(0.3, rad), label="boss"
+# A profile drawn on that face: the body, an opaque name and the
+# outline, with a DIMENSIONED spin and two slides, answering the one
+# profile node; the boss and the pocket are ordinary extrudes of it, by
+# a signed depth.
+boss_profile: NodeId = doc.draw_on_face(
+    upright,
+    cap_name,
+    circle((0 * m, 0 * m), 0.1 * m),
+    spin=Formula.angle_in(0.3, rad),
+    slides=(0.1 * m, Formula.length_in(0, m)),
+    label="boss",
 )
-boss_profile: NodeId = on_the_face.profile
-boss_extrude: NodeId = on_the_face.extrude
-boss_placement: NodeId = on_the_face.placement
-boss_union: NodeId = on_the_face.union
-on_the_face_level: SketchedOnFace = doc.sketch_on_face(upright, cap_name, circle((0 * m, 0 * m), 0.1 * m), 0.1 * m)
+boss_extrude: NodeId = doc.insert(Node.extrude(boss_profile, 0.1 * m))
+pocket_tool: NodeId = doc.insert(Node.extrude(boss_profile, -0.1 * m))
+# The orientation written, and a traced chain beside a closed loop.
+on_the_face_level: NodeId = doc.draw_on_face(
+    upright,
+    cap_name,
+    [Chain.at(0 * m, 0 * m).line(1 * m).line_to(Start), circle((0 * m, 0 * m), 0.1 * m)],
+    orient=Orientation.identity(),
+    traced=[(upright, cap_name)],
+)
 # The advisory checks: a report out of one door, a gate the caller
 # opens at the other, and the subject a finding names.
 report: ChecksReport = run_checks(doc, seamed)
@@ -678,6 +718,24 @@ at_rest: list[CheckFinding] = [f for f in findings if f.check == CheckId.AtRest]
 census: Var | None = at_rest[0].census
 quieted_by: NodeId | None = at_rest[0].quiet
 overlap: InterferenceFinding | None = at_rest[0].evidence.interference
+# What an assertion recourse determines, as data: the pair of faces a
+# quieting `gap` is written over, and the claim an unproven coincidence
+# carries, authored as one action.
+gap_over: tuple[FaceSite, FaceSite] | None = overlap.quieting if overlap is not None else None
+gap_refs: tuple[QuietingRef, QuietingRef] | None = (
+    overlap.quieting_references if overlap is not None else None
+)
+claim: Quieting | None = findings[0].evidence.quieting
+if claim is not None:
+    claim_measure: str = claim.measure
+    claim_refs: tuple[QuietingRef, QuietingRef] = claim.references
+    claim_cell: tuple[Var, str | None, str | None] = (
+        claim_refs[0].read,
+        claim_refs[0].name,
+        claim_refs[0].pose,
+    )
+    claim_same: bool = claim == claim and hash(claim) == hash(claim)
+    claim_authored: NodeId = doc.assert_quieting(claim)
 carried_overlap: CarriedInterference | None = at_rest[0].evidence.carried_interference
 carried_glue: CarriedCoincidence | None = at_rest[0].evidence.carried_coincidence
 could_not_look: AtRestEvidence | None = at_rest[0].evidence.at_rest
@@ -843,14 +901,21 @@ symbol: str | None = declared.unit
 table: dict[VarName, FreeVar] = doc.params
 
 # Authoring a measurement. The verb vocabulary is a value class over
-# its two references — each a node or a member read `xs[i]`, and a
-# name, the body and face `PoseDef.plane` reads a mate side's face by —
-# and its arithmetic is an ordinary formula over the measures' outputs.
+# its references — two for a distance, a gap or an angle, each a node
+# or a member read `xs[i]`, and a name, the body and face
+# `PoseDef.plane` reads a mate side's face by; one body for a count of
+# solids — and its arithmetic is an ordinary formula over the measures'
+# outputs.
 reach: MeasurePrimitive = MeasurePrimitive.distance((upright, cap_name), (upright, cap_name))
 which_verb: str = reach.verb
-which_pair: tuple[
-    tuple[NodeId | IndexedRead, str] | PoseDef | Var, tuple[NodeId | IndexedRead, str] | PoseDef | Var
-] = reach.refs
+which_refs: (
+    tuple[
+        tuple[NodeId | IndexedRead, str] | PoseDef | Var,
+        tuple[NodeId | IndexedRead, str] | PoseDef | Var,
+    ]
+    | tuple[NodeId | Var | IndexedRead]
+) = reach.refs
+exists: MeasurePrimitive = MeasurePrimitive.solids(upright)
 measured_kind: str = reach.dimension
 recorded: Measured = doc.measure([reach])
 spans: list[NodeId] = recorded.measures
@@ -988,7 +1053,7 @@ _report: ImportReport = import_step(
 imported_body: Body = _report.body
 # The gate's own certificate, measured — continuing its rounds rather
 # than running the quadrature a second time.
-enclosure: MassProperties = _report.measure(Settle.resolution(1.024e-6 * m)).enclosure
+enclosure: MassProperties = _report.measure(Settle.resolution(1.024e-6 * m).within(65536.0)).enclosure
 imported_volume: float = enclosure.volume
 imported_area: float = enclosure.surface_area
 imported_volume_pad: float = enclosure.volume_pad
@@ -1052,9 +1117,7 @@ _carrier: AuthoredStep = circle((2 * m, 1 * m), 0.5 * m).step
 _first: Piece = _names_doc.piece(_names_profile, 0, _carrier.piece(0))
 _second: Piece = Piece(_names_doc.step(_names_profile, 0, _carrier), Role.piece(1))
 minted_band: str = band(_revolved, _first)
-minted_half: str = band_pi(_revolved, _pieces[0][0])
 minted_rim: str = band_rim(_revolved, _second)
-minted_rim_half: str = band_rim_pi(_revolved, _second)
 minted_vertex: str = meridian_vertex(MeridianEnd.Seam, _revolved, _second)
 _revolved_read = _names_doc.output(_revolved, 0)
 assert _revolved_read is not None
@@ -1063,7 +1126,7 @@ _blended: NodeId = _names_doc.insert(
     Node.fillet(_revolved, Formula.length_in(0.1, m), [minted_rim])
 )
 _hollowed: NodeId = _names_doc.insert(
-    Node.shell(_revolved, Formula.length_in(0.1, m), [minted_band, minted_half])
+    Node.shell(_revolved, Formula.length_in(0.1, m), [minted_band])
 )
 
 # INTENT-LITERALS Q9: a slot takes a variable, a formula, or a value of
@@ -1077,3 +1140,34 @@ DocEdit.set_param(q9_solid, "distance", 1 * m)
 held: Var | None = doc.slot(q9_solid, "distance")
 if held is not None:
     Node.extrude(q9_solid, held)
+
+
+# A binder, written as one action (`Doc.each`): over a count, its body
+# handed the index and answering the yield; over several counts, a tuple
+# of indices; without a body, a block whose ends are the yields; and the
+# preset writers, each a binder around one placement.
+_each_doc = Doc()
+_each_body: NodeId = _each_doc.insert(
+    Node.extrude(
+        _each_doc.insert(Node.profile(circle((0 * m, 0 * m), 1 * m))),
+        Formula.length_in(1, m),
+    )
+)
+_each_space_or_none = _each_doc.space(_each_body)
+assert _each_space_or_none is not None
+_each_space: Var = _each_space_or_none
+_each_pitch: list[tuple[Literal["x", "y", "z"], Formula]] = [("x", Formula.length_in(3, m))]
+
+
+def _each_row(k: Var) -> NodeId:
+    return _each_doc.insert(
+        Node.linear_pattern(k, _each_body, _each_space, _each_pitch)
+    )
+
+
+_each_family: NodeId = _each_doc.each(3, _each_row)
+_each_named: NodeId = _each_doc.each(2, _each_row, name=VarName("j"))
+_each_block: Each = _each_doc.each(3)
+with _each_doc.each(3) as _each_k:
+    _each_doc.insert(Node.linear_pattern(_each_k, _each_body, _each_space, _each_pitch))
+_each_preset: NodeId = _each_doc.linear_pattern(3, _each_body, _each_space, _each_pitch)

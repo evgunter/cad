@@ -108,7 +108,7 @@ pub(crate) fn frames() -> [Frame; 3] {
 pub(crate) fn cone(f: Frame, mirror: bool) -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(f.o, if mirror { -f.z } else { f.z }, f.x),
-        half_angle: FRAC_PI_6,
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
     }
 }
 
@@ -191,7 +191,10 @@ fn arc_between(
 pub(crate) fn ruling(apex: Point3<f64>, (x0, x1): (Point3<f64>, Point3<f64>)) -> IslandEdge {
     let dir = (x1 - x0).normalize();
     IslandEdge {
-        carrier: geom::Curve3::Line(geom::Line { origin: apex, dir }),
+        carrier: geom::Curve3::Line(geom::Line {
+            origin: apex,
+            dir: geom::stated_direction(dir),
+        }),
         params: ((x0 - apex).dot(dir), (x1 - apex).dot(dir)),
         plane: None,
     }

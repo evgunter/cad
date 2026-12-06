@@ -19,9 +19,8 @@
 //! centre/radius are the exact intent values) instead of a validated
 //! profile. Classification, sense derivation, seam placement, the
 //! reading of each arc against the axis (a tube whose circle reaches
-//! the axis has an arc across it, or ends one at its cusp) and the
-//! final whole-body pcurve mint are all the revolve's own code, not
-//! copies.
+//! the axis has an arc across it, or ends one at its cusp) are all the
+//! revolve's own code, not copies.
 //!
 //! **No cross-door bit-identity contract**: a tube-door body and a
 //! revolve-door body of the same torus may differ by ulps (the
@@ -61,7 +60,8 @@ use geom_core::k_stats::decide;
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::predicate::BandError;
 use geom_core::{
-    Band, Decide, Indeterminate, InfSpeed, Margin, Point2, Real, RigidMotion, Sign, Tol, Vec2,
+    Band, Decide, Indeterminate, InfSpeed, Margin, Point2, Real, RigidMotion, Sign, Tol, UnitVec2,
+    Vec2,
 };
 
 use super::axis::AxisFrame;
@@ -102,9 +102,7 @@ pub enum TubeError {
     /// thickness itself: under this door's `T: Decide` bound there is
     /// no f64 door out of a `T` (that is `Bounds`, and the
     /// compound-`Bounds` seam rule keeps it out of this file), so the
-    /// arm reports the number it CAN state exactly. The chamfer's
-    /// `NonpositiveSize` reports the caller's value because its file
-    /// is an allowlisted seam.
+    /// arm reports the number it CAN state exactly.
     NonpositiveWall {
         /// The run's coincidence threshold, meters: a thickness at or
         /// under this is not a wall.
@@ -230,11 +228,12 @@ impl TubeDecision {
     /// where [`Self::sized`], the lever alone otherwise (D4 ¶1 (i)).
     #[must_use]
     pub fn ending(self, diag: &Indeterminate) -> String {
-        if self.sized() {
-            diag.ending(geom_core::COINCIDENCE_RECOURSE)
+        let kind = if self.sized() {
+            geom_core::EndingKind::Sized(geom_core::COINCIDENCE_RECOURSE)
         } else {
-            diag.lever_ending(geom_core::COINCIDENCE_RECOURSE)
-        }
+            geom_core::EndingKind::Lever(geom_core::COINCIDENCE_RECOURSE)
+        };
+        kind.end(diag)
     }
 }
 
@@ -410,7 +409,6 @@ pub fn tube_along_arc_hollow<T: Decide + topo::AtRestPolicy>(
 }
 
 /// Both doors' body (module docs). `wall` present ⇔ hollow.
-#[allow(clippy::too_many_arguments)]
 fn build<T: Decide + topo::AtRestPolicy>(
     frame: RigidMotion<T>,
     major_radius: T,
@@ -512,17 +510,14 @@ fn build<T: Decide + topo::AtRestPolicy>(
     // (`u_ref` rotated by t0; exactly `u_ref` for Full and t0 = 0). ----
     //
     // The sketch frame is the spine frame turned about its axis onto
-    // the window's start ([`RigidMotion::spun_toward`] of `(cos t0,
-    // sin t0)`; the frame itself for a full tube), its axes re-chosen
+    // the window's start ([`RigidMotion::spun_onto`] of
+    // [`UnitVec2::of_angle`] of `t0`; the frame itself for a full tube), its axes re-chosen
     // among their own ([`RigidMotion::rolled`]): sketch x the start
     // radial, sketch y the axis, and the normal `x × axis`, the turned
     // frame's `0 − v`. Rigid by construction, so nothing is re-squared.
     let start = match window {
         TubeWindow::Full => frame,
-        TubeWindow::Arc { t0, .. } => {
-            let (sin, cos) = t0.sin_cos();
-            frame.spun_toward(Vec2::new(cos, sin))
-        }
+        TubeWindow::Arc { t0, .. } => frame.spun_onto(UnitVec2::of_angle(t0)),
     };
     let sketch = start.rolled();
     let sketch_frame = AxisFrame::build_on(
@@ -531,7 +526,6 @@ fn build<T: Decide + topo::AtRestPolicy>(
             origin: Point2::new(T::zero(), T::zero()),
             dir: Vec2::new(T::zero(), T::one()),
         },
-        frame.w(),
         band,
     )
     .map_err(TubeError::Revolve)?;
@@ -567,16 +561,12 @@ fn build<T: Decide + topo::AtRestPolicy>(
         );
     }
 
-    let mut out = if full {
+    let out = if full {
         full::build_full(&sketch_frame, &loops, &classes, theta, band, tol)
     } else {
         partial::build_partial(&sketch_frame, &loops, &classes, theta, true, band, tol)
     }
     .map_err(TubeError::Revolve)?;
-    // The same final pass as every constructor since M6-3: stored
-    // certified pcurves at rest.
-    topo::mint_pcurves(&mut out.body, tol)
-        .map_err(|e| TubeError::Revolve(RevolveError::Pcurve(e)))?;
     out.leaf(tol)
         .map_err(|findings| TubeError::Revolve(RevolveError::NotFinished { findings }))
 }
@@ -624,7 +614,7 @@ fn circle_traversal<T: Real>(
     // the centre moved by the radius along the sketch `x` axis, which
     // is the construction itself, for the positive radius a circle
     // carrier stores.
-    let x = Vec2::new(T::one(), T::zero());
+    let x = UnitVec2::exact_x();
     let arc = |a, b, radial, canonical_vertex, canonical_segment| SweptSeg {
         a,
         b,
@@ -714,8 +704,16 @@ mod tests {
                     };
                     let what = format!("turn {turn:?}, reversed {reversed}, half {k}");
                     let bits = |p: Point2<f64>| (p.x.to_bits(), p.y.to_bits());
-                    assert_eq!(bits(c + rs * r), bits(seg.a), "{what}: the start radial");
-                    assert_eq!(bits(c + re * r), bits(seg.b), "{what}: the end radial");
+                    assert_eq!(
+                        bits(c + rs.get() * r),
+                        bits(seg.a),
+                        "{what}: the start radial"
+                    );
+                    assert_eq!(
+                        bits(c + re.get() * r),
+                        bits(seg.b),
+                        "{what}: the end radial"
+                    );
                 }
             }
         }

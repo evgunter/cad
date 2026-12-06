@@ -6,10 +6,7 @@
 //!
 //! **The carrier's own count**: a chord's worst point lands at the
 //! edge's target from its carrier (the edge-chord theorem at
-//! `sizing::sagitta_step`). The target is the least of the two faces'
-//! ([`edge_target`], `trimmed::face_target`): δ, or the headroom's share
-//! of it beside an arm that sizes its lattice there, so that arm's trim
-//! polygon is the one its lattice was sized beside.
+//! `sizing::sagitta_step`). The target is δ, on every lane.
 //!
 //! - Line carriers: 1 chord (a segment of the exact locus).
 //! - Circle carriers (radius ρ, forward span Δt): per-chord step
@@ -21,7 +18,7 @@
 //!
 //! **The one rule** ([`tighten`]): a face whose lattice the rule reads
 //! ([`FaceLattice::of`]: the curved lane's and every trimmed arm's but the
-//! cylinder's) certifies triangles about that lattice's cells, so a
+//! cylinder's, which lays none) certifies triangles about that lattice's cells, so a
 //! boundary chord beside it spans at most one lattice step on each chart
 //! axis: `n ≥ ⌈s_u·Δt/h_u⌉` and `⌈s_v·Δt/h_v⌉`, with `(h_u, h_v)` the
 //! face's lattice steps (its chart row's at its target, the spline arm's
@@ -37,6 +34,17 @@
 //! for its `k` traversals, through the rule above, so every loop draws a
 //! polygon of at least three points and no lane reads a coarse
 //! schedule as a loop with no region.
+//!
+//! **The coincident-end floor** ([`coincident_end_floors`]): two edges
+//! joining one pair of vertices are never both chorded to the one segment
+//! between them. Where two or more of them are one chord each, every one
+//! that is not a line takes two, through the rule above: one segment
+//! carried by two edges is a side of four triangles, two per edge, which
+//! the census where the patches join counts as two chords' and
+//! [`crate::validate::check_mesh`] refuses as an edge that is not
+//! manifold. Two line edges between one vertex pair are one segment
+//! whatever their counts; that body's mesh is the open question of
+//! `work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`.
 //!
 //! **Crease joints**: an arc rim of `m ≥ 2` sub-arcs meets its face's C⁰
 //! creases at the sub-arc joints, and the trimmed lane cuts its triangles
@@ -83,35 +91,17 @@ pub(crate) struct ChordPass {
     pub params: HashMap<EdgeKey, Vec<f64>>,
     /// **The faces holding each edge's chord points**: the face its
     /// `he_plus` bounds, then the face its `he_minus` bounds (one face
-    /// twice on an edge one face's loops use twice, a seam). Read once
-    /// per body, here, and through [`ChordPass::across`] only: the
-    /// trimmed lane's shared-side rule reads it
-    /// (`trimmed::faces_across`), and so the memo key folds it
-    /// (`memo::EdgeInputs::across`), off this one copy.
+    /// twice on an edge one face's loops use twice, a seam). Read once per
+    /// body, here, for the census where the patches join: a face holding a
+    /// chord that carries a side keeps it (`crate::join::census`).
     holders: HashMap<EdgeKey, [FaceKey; 2]>,
 }
 
 impl ChordPass {
-    /// **The face across edge `ek` from face `fk`**, off
-    /// [`ChordPass::holders`]: the holder that is not `fk`, or `None`
-    /// where `fk` holds both halves (a seam, whose sides between its
-    /// points are `fk`'s own).
-    ///
-    /// # Errors
-    ///
-    /// `MissingEntity` where the pass holds no such edge.
-    pub(crate) fn across(
-        &self,
-        ek: EdgeKey,
-        fk: FaceKey,
-    ) -> Result<Option<FaceKey>, TessellateError> {
-        let holders = self
-            .holders
-            .get(&ek)
-            .ok_or(TessellateError::MissingEntity {
-                what: "the faces holding an edge",
-            })?;
-        Ok(holders.iter().copied().find(|&f| f != fk))
+    /// The two faces holding edge `ek`'s chord points ([`Self::holders`]'s
+    /// entry), `None` for an edge the pass did not chord.
+    pub(crate) fn holders(&self, ek: EdgeKey) -> Option<[FaceKey; 2]> {
+        self.holders.get(&ek).copied()
     }
 }
 
@@ -136,30 +126,25 @@ pub(crate) fn compute_chords(
     let mut counts: HashMap<EdgeKey, usize> = HashMap::new();
     let mut holders = HashMap::new();
     for (ek, _) in body.edges() {
-        let curve = certified(body, ek)?;
+        let curve = crate::walk::edge_curve(body, ek)?;
         let (t0, t1) = curve.params();
         let span = t1 - t0;
-        let target = edge_target(body, routes, ek, delta)?;
         let n = match *curve.carrier() {
             Curve3::Line(_) => 1,
             Curve3::Circle(..) => {
-                ceil_count(span, sagitta_step(target, circle_radius(curve.carrier())))?
+                ceil_count(span, sagitta_step(delta, circle_radius(curve.carrier())))?
             }
             // Ellipse arcs (curved-cut boundaries, M5 PR 5): the
             // certified-conservative curvature-bound step.
-            Curve3::Ellipse(ref e) => ceil_count(span, ellipse_step(target, e))?,
+            Curve3::Ellipse(ref e) => ceil_count(span, ellipse_step(delta, e))?,
             // Spiric arcs (the hollowed partial revolve's torus rim):
             // the curvature-bound step from the closed-form `sup|C″|`
             // (`spiric_step`).
-            Curve3::Spiric {
-                major_radius,
-                minor_radius,
-                offset,
-                ..
-            } => ceil_count(
-                span,
-                spiric_step(target, major_radius, minor_radius, offset),
-            )?,
+            Curve3::Spiric { ring, offset, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                ceil_count(span, spiric_step(delta, major_radius, minor_radius, offset))?
+            }
             // B-spline carriers (rung-3 edges at rest, M5 PR 9):
             // the hull-bounded sagitta generalization (C9/PR 11) —
             // secant deviation on a parameter step h is ≤ h²·sup|C″|/8
@@ -171,7 +156,7 @@ pub(crate) fn compute_chords(
             // for a RATIONAL one (M8-5; a
             // rational-walled body's seam edges read back rational,
             // so this gate is what makes the face bound reachable).
-            Curve3::Nurbs(ref n) => nurbs_chord_count(n, span, target, ek)?,
+            Curve3::Nurbs(ref n) => nurbs_chord_count(n, span, delta, ek)?,
             // An edge on a periodic cubic is read on its clamped view
             // over the edge's span (`EdgeCurve::carrier`), the arm
             // above; the loop itself is no edge's reading.
@@ -192,12 +177,19 @@ pub(crate) fn compute_chords(
     // The short-loop floor (module docs): raised through `tighten`, so a
     // raised count still lands on every crease joint.
     for (ek, floor) in short_loop_floors(body, &counts) {
-        let curve = certified(body, ek)?;
+        let curve = crate::walk::edge_curve(body, ek)?;
         let n = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, floor)?;
         counts.insert(ek, n);
     }
+    // The coincident-end floor (module docs), after the short-loop floor,
+    // whose raised counts it reads.
+    for ek in coincident_end_floors(body, &counts)? {
+        let curve = crate::walk::edge_curve(body, ek)?;
+        let n = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, 2)?;
+        counts.insert(ek, n);
+    }
     for (ek, _) in body.edges() {
-        let curve = certified(body, ek)?;
+        let curve = crate::walk::edge_curve(body, ek)?;
         let (t0, t1) = curve.params();
         let span = t1 - t0;
         let n = counts[&ek];
@@ -497,8 +489,9 @@ enum Reads {
     /// this reader).
     Iso(crate::curved::Rectangle),
     /// The trimmed lane's analytic arms read the stored row: a rim's, a
-    /// meridian's or a ruling's harmonic image, a tilted circle's projected
-    /// one, a section conic's focal-section one, a spiric's. On a chart
+    /// meridian's or a ruling's harmonic image, a tilted circle's or a
+    /// spline section's projected one, a section conic's focal-section one,
+    /// a spiric's. On a chart
     /// with singular rows an image through one has no speed bound
     /// (`SphereTrimShape { ThroughPole }`), and on the sphere each edge
     /// is held to the arm's per-edge budget
@@ -518,8 +511,7 @@ impl FaceLattice {
     /// `work/tesslane/the-trimmed-cylinder-arm-chords-its-boundary-to-no-lattice.md`).
     /// Its steps are the face's chart row's ([`ChartRow::steps`]):
     ///
-    /// Every lattice is sized at the face's target
-    /// ([`crate::trimmed::face_target`]).
+    /// Every lattice is sized at δ.
     ///
     /// - **Curved lane**, beside a circle (its rims and meridians, the iso
     ///   sides its lattice is sized against: a ruling moves along a ruled
@@ -543,7 +535,6 @@ impl FaceLattice {
         bounds: &mut FaceBounds,
     ) -> Result<Option<Self>, TessellateError> {
         use crate::tessellate::Lane;
-        let target = crate::trimmed::face_target(surface, lane, delta);
         Ok(match lane {
             Lane::Planar => None,
             Lane::Curved => {
@@ -551,7 +542,12 @@ impl FaceLattice {
                     what: "a curved-lane face the doors gave no rectangle (router defect)",
                 })?;
                 Some(Self {
-                    steps: AnalyticRow::of(body, fk, surface)?.steps(target),
+                    // The lane's own first guess
+                    // (`correction::first_guess_target`, δ outside a row's
+                    // seam), so the rims are tightened to the lattice the
+                    // lane lays.
+                    steps: AnalyticRow::of(body, fk, surface)?
+                        .steps(crate::correction::first_guess_target(delta)),
                     reads: Reads::Iso(rectangle.clone()),
                 })
             }
@@ -559,18 +555,15 @@ impl FaceLattice {
                 // The spline row borrows the face's cell table, which this
                 // pass is the one to assemble (`face_bound`).
                 if let Some(payload) = surface.spline_chart() {
-                    if payload.is_placeholder() {
-                        return Err(TessellateError::UnsupportedSurface { face: fk });
-                    }
                     face_bound(bounds, payload, fk)?;
                 }
                 match ChartRow::of(body, fk, surface, bounds)? {
                     row @ ChartRow::Spline { .. } => Some(Self {
-                        steps: row.steps(target),
+                        steps: row.steps(delta),
                         reads: Reads::SplineRows,
                     }),
                     ChartRow::Analytic(row) if row.chorded_to_lattice() => Some(Self {
-                        steps: crate::trimmed::arm_steps(&row, target),
+                        steps: crate::trimmed::arm_steps(&row, delta),
                         reads: Reads::ChartRows {
                             singular: !row.singular_points().is_empty(),
                             budget: row.chord_budget(),
@@ -656,20 +649,21 @@ impl FaceLattice {
 
 /// What an analytic arm's row must be beyond a bounded speed: a closed
 /// form an analytic chart mints — a rim's, a meridian's or a ruling's
-/// harmonic image, a section conic's focal-section one, a spiric's, or a
-/// conic's projected one. A projected image of a spline or a line carrier
-/// refuses here: the projected speed bound is a conic's only.
+/// harmonic image, a section conic's focal-section one, a spiric's, or
+/// the projected image of a conic or of a spline (a fitted section's).
+/// A projected image of a line carrier refuses here.
 fn chart_image(image: &Pcurve<f64>, ek: EdgeKey) -> Result<(), TessellateError> {
+    use geom_brep::FramedCarrier;
     let refuse = |note| TessellateError::UnsupportedCurve { edge: ek, note };
     match image {
         Pcurve::Harmonic { .. } | Pcurve::FocalSection(_) | Pcurve::Spiric { .. } => Ok(()),
-        Pcurve::Projected(p) if matches!(p.carrier(), geom_brep::FramedCarrier::Conic { .. }) => {
-            Ok(())
-        }
-        Pcurve::Projected(_) => Err(refuse(
-            "trimmed analytic face bounded by the projected image of a spline or line carrier \
-             — the trimmed lane bounds the UV speed of a conic's image only",
-        )),
+        Pcurve::Projected(p) => match p.carrier() {
+            FramedCarrier::Conic { .. } | FramedCarrier::Net(_) => Ok(()),
+            FramedCarrier::Line { .. } => Err(refuse(
+                "trimmed analytic face bounded by the projected image of a line carrier — the \
+                 trimmed lane reads the UV speed of a conic's or a spline's image only",
+            )),
+        },
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } | Pcurve::General(_) | Pcurve::Fitted(_) => {
             Err(refuse(
                 "trimmed analytic face half-edge carries an iso, arc-rim, general or fitted \
@@ -795,46 +789,12 @@ fn lcm(a: usize, b: usize) -> usize {
     a / x * b
 }
 
-/// The deviation target an edge's own carrier is chorded at: the least
-/// of its faces' targets ([`crate::trimmed::face_target`]), so the trim
-/// polygon of an arm that sizes at its headroom is the one its lattice
-/// was sized beside.
-fn edge_target(
-    body: &Body<f64>,
-    routes: &crate::tessellate::Routes,
-    ek: EdgeKey,
-    delta: f64,
-) -> Result<f64, TessellateError> {
-    adjacent_faces(body, ek)?
-        .into_iter()
-        .try_fold(delta, |least, fk| {
-            let lane = match routes.lane(fk)? {
-                crate::tessellate::Routed::To(lane) => lane,
-                // As in `tighten`: reported at its own turn.
-                crate::tessellate::Routed::Refused => return Ok(least),
-            };
-            let surface = crate::tessellate::face_surface(body, fk)?;
-            Ok(least.min(crate::trimmed::face_target(surface, lane, delta)))
-        })
-}
-
 /// The radius of a circle carrier (caller guarantees the variant).
 fn circle_radius(carrier: &Curve3<f64>) -> f64 {
     match *carrier {
         Curve3::Circle(circle) => circle.radius(),
         _ => f64::NAN,
     }
-}
-
-/// An edge's certified curve.
-fn certified(body: &Body<f64>, ek: EdgeKey) -> Result<&geom_brep::EdgeCurve<f64>, TessellateError> {
-    let edge = body
-        .get_edge(ek)
-        .ok_or(TessellateError::MissingEntity { what: "edge" })?;
-    body.get_curve_geom(edge.curve)
-        .ok_or(TessellateError::MissingEntity { what: "edge curve" })?
-        .certified()
-        .ok_or(TessellateError::NullScaffoldEdge { edge: ek })
 }
 
 /// **The short-loop floor**: the counts a loop's edges are raised to
@@ -870,6 +830,45 @@ fn short_loop_floors(body: &Body<f64>, counts: &HashMap<EdgeKey, usize>) -> Vec<
         .collect()
 }
 
+/// **The coincident-end floor**: the edges raised to two chords because
+/// another edge between the same two vertices is one chord too and both
+/// would chord to one segment. Every such edge that is not a line, in
+/// edge-arena order.
+///
+/// # Errors
+///
+/// An edge with no ends or no certified curve, named as the tessellator
+/// names it.
+fn coincident_end_floors(
+    body: &Body<f64>,
+    counts: &HashMap<EdgeKey, usize>,
+) -> Result<Vec<EdgeKey>, TessellateError> {
+    let ends =
+        |ek: EdgeKey| -> Result<Option<(topo::VertexKey, topo::VertexKey)>, TessellateError> {
+            let (a, b) = edge_ends(body, ek)?;
+            Ok((a != b && counts[&ek] == 1).then(|| if a < b { (a, b) } else { (b, a) }))
+        };
+    let mut one_chord: HashMap<(topo::VertexKey, topo::VertexKey), usize> = HashMap::new();
+    for (ek, _) in body.edges() {
+        if let Some(pair) = ends(ek)? {
+            *one_chord.entry(pair).or_default() += 1;
+        }
+    }
+    let mut raised = Vec::new();
+    for (ek, _) in body.edges() {
+        if let Some(pair) = ends(ek)?
+            && one_chord[&pair] >= 2
+            && !matches!(
+                *crate::walk::edge_curve(body, ek)?.carrier(),
+                Curve3::Line(_)
+            )
+        {
+            raised.push(ek);
+        }
+    }
+    Ok(raised)
+}
+
 /// The two end vertices of `ek` ([`Body::edge_vertices`]), the edge's
 /// miss named as the tessellator names it.
 pub(crate) fn edge_ends(
@@ -887,19 +886,9 @@ fn sides_of(body: &Body<f64>, ek: EdgeKey) -> Result<topo::EdgeSides, Tessellate
         .map_err(|_| TessellateError::MissingEntity { what: "edge" })
 }
 
-/// The (≤ 2 distinct) faces adjacent to an edge.
-fn adjacent_faces(body: &Body<f64>, ek: EdgeKey) -> Result<Vec<topo::FaceKey>, TessellateError> {
-    let (plus, minus) = sides_of(body, ek)?.faces();
-    Ok(if plus == minus {
-        vec![plus]
-    } else {
-        vec![plus, minus]
-    })
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::nurbs_cert::tests::Domination;
     use crate::sizing::{
@@ -953,18 +942,20 @@ mod tests {
         assert_eq!(settle(4, &[]), 4, "no side asks: the carrier's own count");
     }
 
-    /// **An analytic arm's projected row is a conic's.** A projected image
-    /// of a spline carrier refuses here, naming its class: the projected
-    /// speed bound the arms read is a conic's only (`chart_image`).
+    /// **An analytic arm admits a spline's projected row.** The one-span
+    /// rational quarter of a unit sphere's equator, imaged by the chart's
+    /// own door: `chart_image` takes it.
+    ///
+    /// *Breaks if* a projected image of a spline carrier is refused.
     #[test]
-    fn a_sphere_arm_row_of_a_spline_carrier_refuses() {
+    fn an_analytic_arm_admits_a_spline_carriers_projected_row() {
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let quarter = NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
@@ -981,16 +972,58 @@ mod tests {
             geom_brep::chart_pcurve(&Curve3::Nurbs(std::sync::Arc::new(quarter)), &sphere, band)
                 .expect("a spline arc of the equator has a projected image");
         assert!(matches!(image, Pcurve::Projected(_)), "{image:?}");
+        chart_image(&image, EdgeKey::default()).expect("a spline carrier's projected row");
+    }
+
+    /// **An analytic arm refuses a line's projected row, and an iso
+    /// line.** A line a hair off a ruling of a cylinder has a projected
+    /// image, which `chart_image` refuses by its class; an `IsoLine`, a
+    /// spline chart's form, refuses as no analytic mint's.
+    ///
+    /// The line's tilt is the run's own. Over `|t| ≤ 0.2` a tilt `τ`
+    /// moves it `0.2·τ` along the wall and lifts it `(0.2·τ)²/2` off the
+    /// radius: a lift of a tenth of ε is on the chart at every ε, and its
+    /// move along the wall, `√(0.2·ε)`, is hundreds of ε or more, so no
+    /// ruling. No fixed tilt is both at ε `10⁻¹²` and at `10⁻⁶`.
+    ///
+    /// *Breaks if* a line's projected row or an iso line is admitted.
+    #[test]
+    fn an_analytic_arm_refuses_a_lines_projected_row_and_an_iso_line() {
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let cylinder = geom::Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let eps = geom_core::Tol::witness().get().eps;
+        let tilt = (0.2 * eps).sqrt() / 0.2;
+        let skew = Curve3::line(
+            Point3::new(1.0, 0.0, 0.0),
+            geom_core::UnitVec3::squared(geom_core::Vec3::new(0.0, tilt, 1.0)),
+        );
+        let image = geom_brep::chart_pcurve_over(&skew, -0.2, 0.2, &cylinder, band)
+            .expect("a line off a ruling has a projected image");
+        assert!(
+            matches!(&image, Pcurve::Projected(p)
+                if matches!(p.carrier(), geom_brep::FramedCarrier::Line { .. })),
+            "{image:?}"
+        );
         match chart_image(&image, EdgeKey::default()) {
             Err(TessellateError::UnsupportedCurve { note, .. }) => {
-                assert!(note.contains("a conic's image only"), "{note}");
+                assert!(
+                    note.contains("the projected image of a line carrier"),
+                    "{note}"
+                );
             }
-            other => panic!("a spline carrier's projected row was admitted: {other:?}"),
+            other => panic!("a line carrier's projected row was admitted: {other:?}"),
         }
         let line = Pcurve::IsoLine {
-            p0: geom_core::Point2::new(0.0, 0.0),
-            pl: geom_core::Vec2::new(1.0, 0.0),
-            ends: None,
+            line: geom_brep::ChartLine::row(0.0),
+            at0: 0.0,
+            rate: 1.0,
         };
         assert!(
             matches!(chart_image(&line, EdgeKey::default()),
@@ -1002,6 +1035,18 @@ mod tests {
 
     /// The chord pass over `body`, its vertex ids minted first.
     fn chords_of(body: &Body<f64>, delta: f64) -> ChordPass {
+        witness_pass(body, delta).0
+    }
+
+    /// **The chord pass a witness run makes over `body` at `delta`**: the
+    /// pass, the shared positions (the vertices' points in arena order,
+    /// then the chord points it mints) and the face bounds it assembled,
+    /// on the witness route table. The setup a unit row of one face's
+    /// polygon reads.
+    pub(crate) fn witness_pass(
+        body: &Body<f64>,
+        delta: f64,
+    ) -> (ChordPass, Vec<geom_core::Point3<f64>>, FaceBounds) {
         let mut positions = Vec::new();
         let mut vids = HashMap::new();
         for (vk, p) in body.vertex_points() {
@@ -1011,7 +1056,9 @@ mod tests {
         }
         let mut bounds = FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(body);
-        compute_chords(body, delta, &routes, &vids, &mut positions, &mut bounds).unwrap()
+        let pass =
+            compute_chords(body, delta, &routes, &vids, &mut positions, &mut bounds).unwrap();
+        (pass, positions, bounds)
     }
 
     /// For every side of every edge of `body` whose lattice the rule reads:
@@ -1051,39 +1098,32 @@ mod tests {
                 else {
                     continue;
                 };
-                let target = crate::trimmed::face_target(surface, lane, delta);
                 let want = match (&lattice.reads, surface) {
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
                         geom::Surface::Sphere { radius, .. },
                     ) => {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
-                        sphere_grid_steps(target, *radius, widest)
+                        sphere_grid_steps(delta, radius.get(), widest)
                     }
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
-                        geom::Surface::Torus {
-                            major_radius,
-                            minor_radius,
-                            ..
-                        }
-                        | geom::Surface::Spindle {
-                            major_radius,
-                            minor_radius,
-                            ..
-                        },
-                    ) => torus_grid_steps(target, *major_radius, *minor_radius),
+                        geom::Surface::Torus { .. } | geom::Surface::Spindle { .. },
+                    ) => {
+                        let (major_radius, minor_radius) = surface.revolved_radii();
+                        torus_grid_steps(delta, major_radius, minor_radius)
+                    }
                     (Reads::Iso(_), geom::Surface::Cylinder { radius, .. }) => {
-                        (sagitta_step(target, *radius), f64::INFINITY)
+                        (sagitta_step(delta, radius.get()), f64::INFINITY)
                     }
                     (
                         Reads::Iso(_) | Reads::ChartRows { .. },
                         geom::Surface::Cone { half_angle, .. },
                     ) => (
                         cone_grid_step(
-                            target,
-                            *half_angle,
-                            cone_face_rho_max(body, s.face, *half_angle).unwrap(),
+                            delta,
+                            half_angle.get(),
+                            cone_face_rho_max(body, s.face, half_angle.get()).unwrap(),
                         ),
                         f64::INFINITY,
                     ),
@@ -1094,7 +1134,7 @@ mod tests {
                         let payload = surface.spline_chart().unwrap();
                         face_bound(&mut bounds, payload, s.face)
                             .unwrap()
-                            .grid_steps(crate::nurbs_cert::lattice_budget(target))
+                            .grid_steps(crate::nurbs_cert::lattice_budget(delta))
                     }
                 };
                 seen[match lattice.reads {
@@ -1115,13 +1155,7 @@ mod tests {
                 Curve3::Line(_) => Some(1),
                 Curve3::Circle(circle) => {
                     let radius = circle.radius();
-                    Some(
-                        ceil_count(
-                            span,
-                            sagitta_step(edge_target(body, &routes, ek, delta).unwrap(), radius),
-                        )
-                        .unwrap(),
-                    )
+                    Some(ceil_count(span, sagitta_step(delta, radius)).unwrap())
                 }
                 _ => None,
             };

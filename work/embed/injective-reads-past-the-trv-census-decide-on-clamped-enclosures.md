@@ -28,10 +28,9 @@ inputs that can still come out `Trv` with ordinary ends:
   defined values, so the question is whether a decision there needs the
   enclosure to be of the whole parameter range.
 - **`speeds`** (`injective.rs`): `[ju.norm().hi(), jv.norm().hi()]`
-  mints `f64` levers from `rect_jet`, read by `present_line_corner`'s
-  sliver (`at(across) * at(speed[..])`), `leaves_line` and
-  `leaves_graph`. TRV changed `present_chart`'s sliver to keep the
-  lever as its interval; this is the same read in its siblings. Over a
+  mints `f64` levers from `rect_jet`, read by `leaves_line` and
+  `leaves_graph`. (The two slivers that read it, or kept it as its
+  interval, are gone with the sliver: `embed/remeter`, PR 7329.) Over a
   certified analytic carrier the jet has no clamping operation, and a
   rational net's zero-crossing weight gives an infinite end, which the
   norm's `hi` carries, so it may be sound as it stands; that argument
@@ -44,3 +43,28 @@ of a lifted value; list them here if one turns out not to be.
 
 Close by asking or arguing each read at its site and replacing the
 census note's pointer to this row with the disposition.
+
+## Note (2026-12-03, `embedchart/chart-image`, PR 8050)
+
+`Wall::on` is deleted by that PR: a wall row's value is read by
+`geom_brep::Pcurve::chart_box` (the spiric arm, `geom::spiric_window`'s
+`f`) through `injective::ChartCurve::on`/`at`, so the clamped square
+root this row names now lives in `geom_brep`'s spiric box. The claim
+is unchanged.
+
+## Note (2026-12-05, `embedchart/endpoint-census`, PR 8295)
+
+The chart-row half is closed: `injective::bounds`, the one door every
+`ChartCurve` box is read through (`raw`, `rate`, `deck`), now refuses a
+box with an end that does not certify, and `ChartCurve::at` and `rate`
+read a refused box as the whole line, which no strict read passes. So
+`present_wall`'s and `present_walls`' `g` and reach, `graph_read`'s,
+`runs`', `Ends::before`/`after`, `narrow`, `reach_of` and the
+`meets_range`/`widened`/`within` helpers over them read a certified
+image or the whole line. The spiric's clamped square root (in
+`geom_brep`'s `chart_box`) is refused by that ask rather than argued.
+Row: `presentation_rows::a_chart_rows_box_that_does_not_certify_is_the_whole_line`.
+
+What remains is `speeds` (2 reads, `[fx.norm().hi(), fy.norm().hi()]`),
+the jet bound minted as `f64` levers; the census's roster note for
+`injective.rs` names it as this row's.

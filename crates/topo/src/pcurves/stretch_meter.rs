@@ -39,7 +39,7 @@ fn flat_chart(span: f64) -> Surface<f64> {
 }
 
 fn chart(s: &Surface<f64>) -> DescribedChart<'_, f64> {
-    DescribedChart::of(s).unwrap()
+    DescribedChart::of(s)
 }
 
 fn plane() -> Surface<f64> {
@@ -191,7 +191,7 @@ fn the_singular_gate_answers_all_three_ways() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     assert!(matches!(
         read(&sphere, Point3::new(0.0, 0.0, -2.0)),
@@ -213,7 +213,7 @@ fn the_singular_gate_answers_all_three_ways() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     assert!(matches!(
         read(&cylinder, Point3::new(0.0, 0.0, 0.0)),
@@ -329,7 +329,7 @@ fn a_narrow_cone_loop_joint_clear_of_the_apex_takes_a_lift_of_its_point() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     for d in [2.0, 5.0, 10.0, 100.0, 1000.0].map(|m| m * band().escalate()) {
         let vertex = Point3::new(d * alpha.sin(), 0.0, d * alpha.cos());
@@ -372,7 +372,7 @@ fn a_narrow_cone_loop_joint_clear_of_the_apex_takes_a_lift_of_its_point() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 2.0,
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let near_pole = Point3::new(5e-9, 0.0, 2.0);
     assert!(
@@ -452,7 +452,7 @@ fn a_half_turn_gap_answers_by_the_band_at_every_turn_count() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let (pi, tau) = (core::f64::consts::PI, core::f64::consts::TAU);
     let (zero, esc) = (band().zero(), band().escalate());
@@ -614,13 +614,4 @@ fn an_undecided_mark_keeps_its_own_cause() {
                 if cause.predicate == Some("undecided_mark_row")),
         "the marks' own escalation: {out:?}"
     );
-}
-
-/// A placeholder payload has no net to bound, so it has no arms:
-/// it is not a [`DescribedChart`], and these meters cannot be
-/// asked about it.
-#[test]
-fn a_placeholder_chart_is_not_a_described_chart() {
-    let s: Surface<f64> = Surface::Nurbs(Arc::new(NurbsSurface::placeholder()));
-    assert!(DescribedChart::of(&s).is_none());
 }

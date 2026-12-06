@@ -8,6 +8,7 @@ cost: M
 opened: 2026-11-01
 design: true
 closed: 2026-11-23
+refs: [a-finished-body-holds-its-contact-records-at-every-door]
 ---
 
 

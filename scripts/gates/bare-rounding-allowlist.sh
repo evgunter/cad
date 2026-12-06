@@ -53,8 +53,11 @@
 # THE LIST is `bare-rounding-sites.tsv` beside this file, one row per
 # (file, scope): file, scope, count, reason. The reason is one word, or
 # for a file whose sites are of more than one kind, its words joined by
-# commas (`re-pose,far-centre`). Every `prod` row other than
-# `exact-arith` and `fixture` is scheduled by
+# commas (`re-pose,far-centre`). A `door` site's bound leaving the home
+# bare is scheduled by
+# `work/oneround/a-rounding-bound-leaves-its-home-as-a-bare-scalar.md`.
+# Every other `prod` row other than `exact-arith` and `fixture` is
+# scheduled by
 # `work/oneround/site-rounding-charges-owed-a-re-posing.md`, which lists
 # its file (a `far-centre` site there points on to the far-centre conic
 # row); `oracle` rows are a test's own reading of the unit roundoff,
@@ -74,7 +77,11 @@
 #               product), which reads the unit roundoff to compute
 #               exactly, not to charge;
 #   fixture     test-support code compiled into the library (`prod`
-#               scope only).
+#               scope only);
+#   door        a call of one of `running`'s doors that forms no charge
+#               of its own: an exact input (`Rounded::exact`), or a bound
+#               carried or read whole by the home (`summed_bound`,
+#               `Tracked::net_drift`), where a hand formula stood.
 #
 # WHAT REDS:
 #
@@ -82,7 +89,7 @@
 #             holding sites with no row;
 #   STALE     a row whose (file, scope) holds fewer sites than it says
 #             (a site went: lower or drop the row in the same change, so
-#             the ratchet holds);
+#             the fall is recorded);
 #   UNRECOGNISED  a `pub` item of `running`, or a root re-export under
 #             it, that is no door kind the gate reads, and any `pub`
 #             inside a macro's body in `running`;
@@ -91,8 +98,11 @@
 #             row.
 #
 # The counts are compared with the tree, not with the merge base, so a
-# change may raise a row beside the site it adds; only review holds that
-# (`work/ciw/the-bare-rounding-list-rises-in-the-diff-that-adds-its-site.md`).
+# change may raise a row beside the site it adds: the gate records falls,
+# and a rise is a reviewed diff to the list carrying its reason. A base
+# ratchet is declined for its friction (a split credit in another gate's
+# pins turned main red after its own PR passed), and no rise here has been
+# recorded as wrong.
 #
 # KNOWN GAPS. A token scan sees spellings, not values: a literal
 # `2.220446049250313e-16`, `2f64.powi(-52)`, `f64::EPSILON` re-exported
@@ -125,56 +135,18 @@ gate() {
   if ! report=$(python3 - "$LIST" "$mounts" <<'PY'
 import functools, glob, os, re, sys
 
+sys.path.insert(0, os.environ["GATE_LIB_DIR"])
+import rust_strip  # noqa: E402
+
 list_path, mounts_path = sys.argv[1], sys.argv[2]
 RUNNING, LIB = "crates/geom-core/src/running.rs", "crates/geom-core/src/lib.rs"
 FIXED = re.compile(r"\bf64::EPSILON\b|\bcarrier_resolution::resolution\s*\(")
 USE = re.compile(r"\buse\s+([^;]*);")
-REASONS = {"oracle", "re-pose", "pose", "far-centre", "exact-arith", "fixture"}
+REASONS = {"oracle", "re-pose", "pose", "far-centre", "exact-arith", "fixture", "door"}
 
 
 def strip(text):
-    out, i, n = [], 0, len(text)
-    while i < n:
-        c, two = text[i], text[i:i + 2]
-        if two == "//":
-            j = text.find("\n", i)
-            i = n if j < 0 else j
-        elif two == "/*":
-            depth, j = 1, i + 2
-            while j < n and depth:
-                if text[j:j + 2] == "/*":
-                    depth, j = depth + 1, j + 2
-                elif text[j:j + 2] == "*/":
-                    depth, j = depth - 1, j + 2
-                else:
-                    j += 1
-            out.append("\n" * text.count("\n", i, j))
-            i = j
-        elif c == "r" and re.match(r'r#*"', text[i:i + 8]) and not (i and (text[i - 1].isalnum() or text[i - 1] == "_")):
-            hashes = len(re.match(r"r(#*)", text[i:]).group(1))
-            close = '"' + "#" * hashes
-            j = text.find(close, i + 2 + hashes)
-            j = n if j < 0 else j + len(close)
-            out.append('""')
-            i = j
-        elif c == '"':
-            j = i + 1
-            while j < n and text[j] != '"':
-                j += 2 if text[j] == "\\" else 1
-            out.append('""')
-            i = j + 1
-        elif c == "'":
-            m = re.match(r"'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^'\\\n])'", text[i:])
-            if m:
-                out.append("' '")
-                i += m.end()
-            else:
-                out.append(c)
-                i += 1
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
+    return rust_strip.strip(text, literal_newlines=False)
 
 
 def matching(text, at):
@@ -337,10 +309,11 @@ DOORS, ROOT, RMODS, ODD, METHODS = doors()
 def blocks(text):
     """Every `{ … }` span of a file, as `(open, close)`."""
     out, stack = [], []
-    for i, c in enumerate(text):
-        if c == "{":
+    for m in re.finditer(r"[{}]", text):
+        i = m.start()
+        if m.group() == "{":
             stack.append(i)
-        elif c == "}" and stack:
+        elif stack:
             out.append((stack.pop(), i))
     return out
 
@@ -467,6 +440,8 @@ def sites(text):
     via += [(r"\b" + re.escape(c) + r"\s*::\s*", scope, ROOT) for c, scope in crates]
     for prefix, (lo, hi), table in via:
         for name in table:
+            if code.find(name, lo, hi) < 0:
+                continue
             door = table[name] if table is ROOT else name
             kind = DOORS[door]
             pat = re.compile("(" + prefix + ")" + re.escape(name) + (SHAPE[kind] if kind == "type" else r"\b"))
@@ -476,6 +451,8 @@ def sites(text):
     names += [(d, d, (0, n)) for d in DOORS if d not in SHARED]
     names += [(r, d, (0, n)) for r, d in ROOT.items() if r not in SHARED and r not in DOORS]
     for name, door, (lo, hi) in names:
+        if code.find(name, lo, hi) < 0:
+            continue
         local = r"(?<![\w.:])" + re.escape(name)
         at |= {m.start() for m in re.compile(local + SHAPE[DOORS[door]]).finditer(code, lo, hi)}
         if DOORS[door] == "type":
@@ -557,7 +534,7 @@ PY
   fi
   if grep -q '^STALE ' <<<"$report"; then
     grep '^STALE ' <<<"$report"
-    gate_error "bare rounding sites fell — lower or drop the row in $LIST, so the list only shrinks"
+    gate_error "bare rounding sites fell — lower or drop the row in $LIST, so a fall is recorded (a rise is a reviewed edit to the list, with its reason)"
     exit 1
   fi
   local total prod

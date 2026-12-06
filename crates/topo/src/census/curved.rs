@@ -22,19 +22,36 @@
 //! are no meeting of their own.
 
 use geom::Curve3;
-use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, MeetUnread, Meeting, Span, meet};
+use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, MeetUnread, Meeting, Span, SpanEnd, meet};
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Real, Sign};
 
 use super::{CensusSubject, CensusUnsupportedCause, ValidationError};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId};
-use crate::validate::Departure;
+use crate::geometry::PointKey;
 
 /// An edge's certified curve as these lanes read it.
 struct Read<T: Real> {
     edge: EdgeKey,
     curve: Curve3<T>,
     span: (T, T),
+    /// Its two ends as the body stores them ([`stored_ends`]); `None`
+    /// only for a fixture's span no body holds (`Read::unheld`, a test fixture).
+    ends: Option<[StoredEnd<T>; 2]>,
+}
+
+impl<T: Real> Read<T> {
+    /// **A fixture's span no body holds**: `curve` over `span`, with no
+    /// stored ends, so it joins nothing ([`joined`]).
+    #[cfg(test)]
+    fn unheld(curve: Curve3<T>, span: (T, T)) -> Self {
+        Self {
+            edge: EdgeKey::default(),
+            curve,
+            span,
+            ends: None,
+        }
+    }
 }
 
 /// Pushes `edge`'s reading refused for `why`, the reason carried whole,
@@ -112,6 +129,7 @@ fn read<T: Decide>(
         edge,
         curve: carrier,
         span,
+        ends: Some(stored_ends(body, edge)),
     })
 }
 
@@ -122,12 +140,7 @@ fn read<T: Decide>(
 /// `q` on the span or refuses, or for an edge with no certified curve,
 /// leaving the question to the reading.
 pub(super) fn may_rest_on<T: Decide>(body: &Body<T>, e: EdgeKey, q: Point3<T>, band: Band) -> bool {
-    let Some(curve) = body
-        .edges
-        .get(e)
-        .and_then(|d| body.curves.get(d.curve))
-        .and_then(crate::null::CurveGeom::certified)
-    else {
+    let Some(curve) = body.edge(e).and_then(crate::live::EdgeView::certified) else {
         return true;
     };
     let (t0, t1) = curve.params();
@@ -179,29 +192,35 @@ fn on_interior_reading<T: Decide>(
 }
 
 /// **`e`'s tangent where `q` lies on its interior**, along its plus
-/// half and scaled to the edge's reach from `q`, its edge cover's far
-/// distance from above (`boolean::crate::cover::edge_reach_bounds`): the corner it bounds is read by
-/// the wedge, which acts on every sign, so its lever is the region's own
-/// measure from where it is read, and where that is known only from both
-/// sides (an ellipse, spiric or spline edge, whose bound from above can
-/// pass it many times over) the tangent carries both and the wedge acts
-/// only on a sign both read. The direction is [`edge_tangent_at`]'s.
-/// `Some(None)` where `q` is not on a curved edge's interior; `None`
-/// where a decision escalated or the edge is not read (pushed). Its
-/// caller reads a straight edge's departure off the snapshot's chord
-/// first, so a straight edge never reaches it; if one did, it would
-/// answer the line's direction at any `q`, as [`edge_tangent_at`] does.
+/// half, with the edge's two halves from there ([`super::edge_halves`]):
+/// each one's reach read from `q`'s foot on the edge, the point the
+/// tangent leaves, and placed at `q` with the gap between the two carried
+/// into every sign against it ([`geom_brep::EdgeReach::placed_at`]). The
+/// corner they bound is read by the wedge, which acts on every sign, so
+/// each half's lever is its own region's measure from where it is read,
+/// and where that is known only from both sides (an ellipse, spiric or
+/// spline edge, whose bound from above can pass it many times over) the
+/// half carries both and the wedge acts only on a sign both read. The
+/// direction is [`edge_tangent_at`]'s. `Some(None)` where `q` is not on a
+/// curved edge's interior; `None` where a decision escalated or the edge
+/// is not read (pushed). Its caller reads a straight edge's departure off
+/// the snapshot's chord first, so a straight edge never reaches it.
 pub(super) fn tangent_on_interior<T: Decide>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> Option<Option<Departure<T>>> {
-    let tangent = edge_tangent_at(body, e, q, band, errors)?;
-    let edge = crate::live::proven(&body.edges, e, EntityId::Edge);
-    let lever = crate::cover::edge_reach_bounds(body, e, edge, q)?;
-    Some(tangent.map(|tangent| Departure::along(tangent.dir(), lever)))
+) -> Option<Option<super::EdgeHalves<T>>> {
+    let Some(tangent) = edge_tangent_at(body, e, q, band, errors)? else {
+        return Some(None);
+    };
+    let EdgeTangent::Curved { dir, t, .. } = tangent else {
+        return Some(None);
+    };
+    Some(
+        super::edge_halves(body, e, t, q).map(|halves| (geom_core::UnitVec3::squared(dir), halves)),
+    )
 }
 
 /// An edge's unit tangent at a point, along its plus half
@@ -218,6 +237,9 @@ pub(super) enum EdgeTangent<T: Real> {
         dir: geom_core::Vec3<T>,
         /// The curvature vector ([`geom_brep::curvature_vector`]).
         bend: geom_core::Vec3<T>,
+        /// That parameter: `q`'s foot on the edge, the point the tangent
+        /// leaves.
+        t: T,
     },
 }
 
@@ -257,7 +279,7 @@ pub(super) fn edge_tangent_at<T: Decide>(
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<EdgeTangent<T>>> {
     if let Some(line) = super::edge_line(body, e) {
-        return Some(Some(EdgeTangent::Straight(line.dir.normalize())));
+        return Some(Some(EdgeTangent::Straight(line.dir.get().normalize())));
     }
     let r = read(body, e, band, errors)?;
     Some(on_interior_at(body, &r, q, band, errors)?.map(|(t, _)| {
@@ -265,6 +287,7 @@ pub(super) fn edge_tangent_at<T: Decide>(
         EdgeTangent::Curved {
             dir: deriv.normalize(),
             bend: geom_brep::curvature_vector(deriv, r.curve.deriv2(t)),
+            t,
         }
     }))
 }
@@ -334,21 +357,6 @@ fn meeting_unread(
     }
 }
 
-/// Whether `a`'s and `b`'s interiors meet, one of them curved (module
-/// docs). `None` where a decision escalated or an edge is not read
-/// (pushed).
-pub(super) fn curved_interiors_meet<T: Decide>(
-    body: &Body<T>,
-    a: EdgeKey,
-    b: EdgeKey,
-    band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<bool> {
-    let ra = read(body, a, band, errors)?;
-    let rb = read(body, b, band, errors)?;
-    reads_meet(body, &ra, &rb, band, errors)
-}
-
 /// **An edge's span as these lanes read it**: its certified curve over
 /// its span, with no ends where it is closed on a conventional vertex
 /// ([`span`]). The ray's edge read (`solid_contain`) reads a
@@ -376,15 +384,43 @@ impl<T: Decide> EdgeSpan<T> {
         if self.endless { span.endless() } else { span }
     }
 
-    /// A span of `curve` with its ends, owned by no edge.
+    /// Its span and `other`'s, joined where the two edges end on one
+    /// stored point ([`joined`]): what a reading of the two spans'
+    /// meetings takes.
+    pub(crate) fn joined_with<'s>(
+        &'s self,
+        other: &'s Self,
+        band: Band,
+    ) -> (Span<'s, T>, Span<'s, T>) {
+        joined(
+            (self.span(), self.read.ends),
+            (other.span(), other.read.ends),
+            band,
+        )
+    }
+
+    /// Its span, each end on the stored point `key` named that point
+    /// ([`Span::joined`]): a stored vertex read against the edge reads
+    /// as the edge's end where it is one, with no band between them.
+    pub(crate) fn span_on(&self, key: Option<PointKey>, band: Band) -> Span<'_, T> {
+        let mut span = self.span();
+        for (which, (k, p)) in [SpanEnd::Start, SpanEnd::Stop]
+            .into_iter()
+            .zip(self.read.ends.into_iter().flatten())
+        {
+            if super::on_one_point_key(Some(k), key) {
+                span = span.joined(which, p, band);
+            }
+        }
+        span
+    }
+
+    /// A span of `curve` with its ends, owned by no edge
+    /// ([`Read::unheld`]).
     #[cfg(test)]
     pub(crate) fn of(curve: Curve3<T>, span: (T, T)) -> Self {
         Self {
-            read: Read {
-                edge: EdgeKey::default(),
-                curve,
-                span,
-            },
+            read: Read::unheld(curve, span),
             endless: false,
         }
     }
@@ -424,6 +460,52 @@ fn span<'r, T: Decide>(body: &Body<T>, r: &'r Read<T>) -> Span<'r, T> {
     }
 }
 
+/// One end of a span as the body stores it: the point key its vertex
+/// sits on, and that point.
+pub(super) type StoredEnd<T> = (PointKey, Point3<T>);
+
+/// **`edge`'s two ends as the body stores them**, start then stop, in
+/// `he_plus`-forward order: the order of its curve's parameters, which
+/// tier 3's carrier re-certification holds each carrier to
+/// (`validate.rs`, check 2, its `edge_endpoints`: the `he_plus` start
+/// at the first parameter). `edge` is a live edge the census reached; a
+/// miss is a kernel bug and panics ([`crate::query::edge_ends`]).
+pub(super) fn stored_ends<T: Real>(body: &Body<T>, edge: EdgeKey) -> [StoredEnd<T>; 2] {
+    let (start, stop) = crate::query::edge_ends(body, edge);
+    [start, stop].map(|v| {
+        let vertex = crate::live::proven(&body.vertices, v, EntityId::Vertex);
+        (vertex.point, body.point_of(v, vertex))
+    })
+}
+
+/// **Two spans joined where their edges are**: each end of `a` and each
+/// of `b` on one stored point ([`super::on_one_point_key`]) is that
+/// point on both spans ([`Span::joined`]). The two ends are one point by
+/// topology (`[verdicts.closeness]`), so their meeting there is not read
+/// again from the carriers' own ends: each edge certifies its vertex
+/// within the band's zero of its carrier's end, so two carriers' ends at
+/// one vertex can lie up to twice that apart, in the band of each other.
+/// A span with no stored ends (`None`, a fixture's) joins nothing.
+pub(super) fn joined<'s, T: Decide>(
+    (mut a, a_ends): (Span<'s, T>, Option<[StoredEnd<T>; 2]>),
+    (mut b, b_ends): (Span<'s, T>, Option<[StoredEnd<T>; 2]>),
+    band: Band,
+) -> (Span<'s, T>, Span<'s, T>) {
+    const WHICH: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
+    let (Some(a_ends), Some(b_ends)) = (a_ends, b_ends) else {
+        return (a, b);
+    };
+    for (wa, (ka, p)) in WHICH.into_iter().zip(a_ends) {
+        for (wb, (kb, _)) in WHICH.into_iter().zip(b_ends) {
+            if super::on_one_point_key(Some(ka), Some(kb)) {
+                a = a.joined(wa, p, band);
+                b = b.joined(wb, p, band);
+            }
+        }
+    }
+    (a, b)
+}
+
 /// Whether `r`'s edge starts at a conventional vertex: a closed edge's
 /// vertex with no identity of its own, so its point is the edge's
 /// interior too.
@@ -434,28 +516,77 @@ fn on_conventional_vertex<T: Decide>(body: &Body<T>, r: &Read<T>) -> bool {
         .is_some_and(|h| crate::boolean::is_conventional_vertex(body, h.start))
 }
 
-/// [`curved_interiors_meet`] on two edges already read: whether
-/// [`geom_brep::curve_pair::meet`] places a meeting on both interiors
-/// (module docs). A meeting at an end of either is not one.
-fn reads_meet<T: Decide>(
-    body: &Body<T>,
-    ra: &Read<T>,
-    rb: &Read<T>,
-    band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<bool> {
-    interior_meeting(body, ra, rb, band, errors).map(|m| m.is_some())
-}
-
 /// A meeting on two edges' interiors, as pass 5′ reports it.
-pub(super) struct Interior<T: Real> {
+pub(crate) struct Interior<T: Real> {
     /// The meeting's point.
     pub(super) point: Point3<T>,
     /// The margin the first edge's reading put it on that edge by.
     pub(super) margin: MarginDiag,
+    /// Its parameter on each edge's carrier, the first edge's first.
+    pub(super) params: (T, T),
     /// Whether the carriers are one curve: the edges then overlap
     /// along a run of it, rather than crossing or touching at a point.
     pub(super) overlap: bool,
+}
+
+/// **The ends of two edges' run along one curve**, each with its
+/// parameter on both carriers: every end of either span, joined where
+/// their edges are ([`joined`]), that the other span reads as on it
+/// ([`Span::contact`]), its interior or its own end. An edge that does not
+/// read, or a contact the band leaves undecided, is a side not read there
+/// (`Err`), for the caller's ladder to rank.
+pub(super) fn run_ends<T: Decide>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+) -> Vec<super::RunPoint<T>> {
+    let unread = |e: EdgeKey| {
+        super::WedgeRefusal::Unread(
+            e,
+            crate::link::TouchUnread::Curved(crate::CurvedUnread::Unreadable),
+        )
+    };
+    let (Some(ra), Some(rb)) = (
+        read(body, a, band, &mut Vec::new()),
+        read(body, b, band, &mut Vec::new()),
+    ) else {
+        return vec![Err(unread(a))];
+    };
+    let (sa, sb) = joined((span(body, &ra), ra.ends), (span(body, &rb), rb.ends), band);
+    let on = |span: &Span<'_, T>, r: &Read<T>, p: Point3<T>| match span.contact(
+        p,
+        geom::mid_param(r.span.0, r.span.1),
+        band,
+    ) {
+        Ok(Some(Hit::On { t, .. })) => Some(Ok(t)),
+        Ok(Some(Hit::End(SpanEnd::Start))) => Some(Ok(r.span.0)),
+        Ok(Some(Hit::End(SpanEnd::Stop))) => Some(Ok(r.span.1)),
+        Ok(None) => None,
+        Err(refusal) => Some(Err(match refusal.escalation() {
+            Ok(cause) => super::WedgeRefusal::Undecided(cause),
+            Err(_) => unread(r.edge),
+        })),
+    };
+    let mut ends = Vec::new();
+    for (ta, p) in sa.ends() {
+        ends.extend(on(&sb, &rb, p).map(|tb| tb.map(|tb| (p, (ta, tb)))));
+    }
+    for (tb, p) in sb.ends() {
+        ends.extend(on(&sa, &ra, p).map(|ta| ta.map(|ta| (p, (ta, tb)))));
+    }
+    ends
+}
+
+/// **Whether a meeting [`interiors_meeting`] read is an overlap along one
+/// curve**: a meeting on both interiors of two carriers read as one
+/// curve. A meeting on both interiors of two curves that are not one is a
+/// crossing or a touch, even where the two leave a vertex alike to second
+/// order: an ellipse and its osculating circle at a point off the
+/// ellipse's vertices meet there three times over and cross once more
+/// (`an_ellipse_and_its_osculating_circle_cross_again_and_are_no_overlap`).
+pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> bool {
+    matches!(met, Some(Some(Interior { overlap: true, .. })))
 }
 
 /// **The first meeting [`geom_brep::curve_pair::meet`] places on both
@@ -486,15 +617,17 @@ fn interior_meeting<T: Decide>(
 ) -> Option<Option<Interior<T>>> {
     let interior = |points: &[Meeting<T>], shared: Option<_>| {
         points.iter().find_map(|m| match (m.on_a, m.on_b) {
-            (Hit::On { margin, .. }, Hit::On { .. }) => Some(Interior {
+            (Hit::On { t: ta, margin }, Hit::On { t: tb, .. }) => Some(Interior {
                 point: m.point,
                 margin,
+                params: (ta, tb),
                 overlap: shared.is_some(),
             }),
             _ => None,
         })
     };
-    let refusal = match meet(&span(body, ra), &span(body, rb), band) {
+    let (a, b) = joined((span(body, ra), ra.ends), (span(body, rb), rb.ends), band);
+    let refusal = match meet(&a, &b, band) {
         Ok(met) => return Some(interior(&met.points, met.shared)),
         Err(refusal) => match interior(&refusal.found, refusal.shared) {
             Some(found) => return Some(Some(found)),
@@ -525,7 +658,7 @@ mod tests {
     use geom::Curve3;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{Read, curved_interiors_meet, interior_meeting, reads_meet};
+    use super::{Read, ValidationError, interior_meeting, interiors_meeting};
     use crate::EdgeCurveSpec;
 
     /// **A touch read on a curved edge ends with its reason's recourse**:
@@ -562,9 +695,9 @@ mod tests {
             (TouchUnread::OffInterior, geom_core::kernel_defect_ending!()),
         ] {
             assert!(
-                why.sentence(None).ends_with(ending),
+                why.sentence().ends_with(ending),
                 "{why:?}: {}",
-                why.sentence(None)
+                why.sentence()
             );
         }
     }
@@ -774,7 +907,7 @@ mod tests {
         let c = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let mut body = Body::<f64>::new();
@@ -808,19 +941,160 @@ mod tests {
             let (body, [a, b]) = arcs(spans);
             let mut errors = Vec::new();
             assert_eq!(
-                curved_interiors_meet(&body, a, b, band, &mut errors),
+                interiors_meeting(&body, a, b, band, &mut errors).map(|m| m.is_some()),
                 Some(meet),
                 "{spans:?}: {errors:?}"
             );
         }
     }
 
-    fn read(curve: Curve3<f64>, span: (f64, f64)) -> Read<f64> {
-        Read {
-            edge: EdgeKey::default(),
-            curve,
-            span,
+    /// **Two edges joined at a vertex meet there, and nowhere near it**,
+    /// whatever their carriers leave between their own ends: a quarter
+    /// of the unit circle in `xy` and a quarter of the unit circle in
+    /// `xz`, joined at `v = (1, 0.9ε, 0)`. Each carrier's end lies `0.9ε`
+    /// from `v`, which the edge's endpoint certificate reads Zero, so they
+    /// lie `1.8ε` apart, in the band of each other, and the
+    /// carriers cross at the `xz` one's end. Red where the meeting at `v`
+    /// is read again from the carriers' ends, which escalates
+    /// `curve_pair_span_end_chord`.
+    #[test]
+    fn two_arcs_joined_at_a_vertex_meet_only_there() {
+        let tol = Tol::witness();
+        let flat = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let up = Curve3::circle(
+            Point3::origin(),
+            -Vec3::unit_y(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let (quarter, turn) = (core::f64::consts::FRAC_PI_2, 1.8 * tol.eps());
+        let v = Point3::new(1.0, 0.9 * tol.eps(), 0.0);
+        let mut body = Body::<f64>::new();
+        let born = body.mvfs(v, true).unwrap();
+        let a = body
+            .mev(
+                MevSite::Lone {
+                    r#loop: born.r#loop,
+                },
+                flat.eval(quarter),
+                EdgeCurveSpec::arc_of_circle(flat.clone(), turn, quarter).unwrap(),
+                tol,
+            )
+            .unwrap()
+            .edge;
+        let at_v = body.get_edge(a).unwrap().he_plus;
+        let b = body
+            .mev(
+                MevSite::Fan {
+                    he1: at_v,
+                    he2: at_v,
+                },
+                up.eval(quarter),
+                EdgeCurveSpec::arc_of_circle(up.clone(), 0.0, quarter).unwrap(),
+                tol,
+            )
+            .unwrap()
+            .edge;
+        let apart = (up.eval(0.0) - flat.eval(turn)).norm();
+        assert!(
+            apart > 1.5 * tol.eps() && apart < 2.0 * tol.eps(),
+            "the carriers' ends at v lie in the band of each other: {apart:e}"
+        );
+        let mut errors = Vec::new();
+        let met = super::interiors_meeting(&body, a, b, band(), &mut errors);
+        assert!(errors.is_empty(), "no reading escalates: {errors:?}");
+        assert!(
+            matches!(met, Some(None)),
+            "no meeting on both interiors: {:?}",
+            met.map(|m| m.map(|m| m.point))
+        );
+    }
+
+    /// **An end on another edge's interior, on its own point key, is no
+    /// joint**: a quarter of the unit circle in `xy` from `(1, 0, 0)`, and
+    /// an arc of the unit circle in `xz` from −45° to 45°, whose interior
+    /// passes through `(1, 0, 0)`, each its own lamina with its own
+    /// vertices. Nothing joins, and the meeting reads at the first arc's
+    /// start and on the second's interior. Red where ends are joined on
+    /// anything but one stored point.
+    #[test]
+    fn an_end_on_another_edges_interior_is_no_joint() {
+        use geom_brep::curve_pair::{Hit, SpanEnd, meet};
+        let tol = Tol::witness();
+        let flat = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let up = Curve3::circle(
+            Point3::origin(),
+            -Vec3::unit_y(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let quarter = core::f64::consts::FRAC_PI_2;
+        let mut body = Body::<f64>::new();
+        let mut arc = |c: &Curve3<f64>, (t0, t1): (f64, f64)| {
+            let born = body.mvfs(c.eval(t0), true).unwrap();
+            body.mev(
+                MevSite::Lone {
+                    r#loop: born.r#loop,
+                },
+                c.eval(t1),
+                EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                tol,
+            )
+            .unwrap()
+            .edge
+        };
+        let a = arc(&flat, (0.0, quarter));
+        let b = arc(&up, (-0.5 * quarter, 0.5 * quarter));
+        let mut errors = Vec::new();
+        let ra = super::read(&body, a, band(), &mut errors).unwrap();
+        let rb = super::read(&body, b, band(), &mut errors).unwrap();
+        let (x, y) = super::joined(
+            (super::span(&body, &ra), ra.ends),
+            (super::span(&body, &rb), rb.ends),
+            band(),
+        );
+        for (span, r) in [(&x, &ra), (&y, &rb)] {
+            let carrier = [r.curve.eval(r.span.0), r.curve.eval(r.span.1)];
+            assert!(
+                span.ends().count() == 2
+                    && span
+                        .ends()
+                        .zip(carrier)
+                        .all(|((_, p), q)| p.equals_exactly(q)),
+                "no end is joined: {:?}",
+                span.ends().collect::<Vec<_>>()
+            );
         }
+        let met = meet(&x, &y, band()).expect("the spans meet");
+        assert!(
+            met.points
+                .iter()
+                .any(|m| matches!((m.on_a, m.on_b), (Hit::End(SpanEnd::Start), Hit::On { .. }))),
+            "the meeting at the first arc's start, on the second's interior: {:?}",
+            met.points
+        );
+        assert!(
+            matches!(
+                super::interior_meeting(&body, &ra, &rb, band(), &mut errors),
+                Some(None)
+            ),
+            "no meeting on both interiors"
+        );
+        assert!(errors.is_empty(), "nothing escalates: {errors:?}");
+    }
+
+    fn read(curve: Curve3<f64>, span: (f64, f64)) -> Read<f64> {
+        Read::unheld(curve, span)
     }
 
     fn band() -> Band {
@@ -830,16 +1104,21 @@ mod tests {
     fn ellipse(major: f64, minor: f64, u_ref: Vec3<f64>) -> Curve3<f64> {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), u_ref),
-            major,
-            minor,
+            geom_core::Size::fixture(major),
+            geom_core::Size::fixture(minor),
         ))
     }
 
     fn circle(center: Point3<f64>, radius: f64) -> Curve3<f64> {
-        Curve3::circle(center, Vec3::unit_z(), radius, Vec3::unit_x())
+        Curve3::circle(
+            center,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(radius),
+            Vec3::unit_x(),
+        )
     }
 
-    fn line(origin: Point3<f64>, dir: Vec3<f64>) -> Curve3<f64> {
+    fn line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> Curve3<f64> {
         Curve3::Line(geom::Line { origin, dir })
     }
 
@@ -865,7 +1144,7 @@ mod tests {
     /// vertex of theirs is conventional.
     fn meet(a: &Read<f64>, b: &Read<f64>) -> (Option<bool>, Vec<crate::ValidationError>) {
         let mut errors = Vec::new();
-        let met = reads_meet(&Body::new(), a, b, band(), &mut errors);
+        let met = interior_meeting(&Body::new(), a, b, band(), &mut errors).map(|m| m.is_some());
         (met, errors)
     }
 
@@ -903,19 +1182,24 @@ mod tests {
                             Vec3::unit_z(),
                             Vec3::unit_x(),
                         ),
-                        major_radius: 2.0,
-                        minor_radius: r,
+                        ring: geom::RingTorus::fixture(2.0, r, geom_core::Tol::witness()),
                         offset: d,
                     },
                     (-3.0, 0.3),
                 ),
-                read(line(Point3::new(d, 2.0, -1.0), Vec3::unit_z()), (0.0, 2.0)),
+                read(
+                    line(Point3::new(d, 2.0, -1.0), geom_core::UnitVec3::exact_z()),
+                    (0.0, 2.0),
+                ),
                 Some(true),
             ),
             (
                 "spline × line",
                 read(spline(), (0.0, 1.0)),
-                read(line(on - Vec3::unit_z() * 0.3, Vec3::unit_z()), (0.0, 1.0)),
+                read(
+                    line(on - Vec3::unit_z() * 0.3, geom_core::UnitVec3::exact_z()),
+                    (0.0, 1.0),
+                ),
                 Some(true),
             ),
             (
@@ -955,7 +1239,7 @@ mod tests {
                 "a line tangent to a circle",
                 unit,
                 read(
-                    line(Point3::new(-1.0, 1.0, 0.0), Vec3::unit_x()),
+                    line(Point3::new(-1.0, 1.0, 0.0), geom_core::UnitVec3::exact_x()),
                     (0.0, 2.3),
                 ),
                 Some(true),
@@ -970,7 +1254,10 @@ mod tests {
                 "a line crossing it at 0.01 rad",
                 unit,
                 read(
-                    line(Point3::new(0.0, 1.0, 0.0) - shallow * 0.2, shallow),
+                    line(
+                        Point3::new(0.0, 1.0, 0.0) - shallow * 0.2,
+                        geom::stated_direction(shallow),
+                    ),
                     (0.0, 0.4),
                 ),
                 Some(true),
@@ -985,7 +1272,10 @@ mod tests {
                 "a line 1e-4 off it",
                 unit,
                 read(
-                    line(Point3::new(-1.0, 1.0 + 1e-4, 0.0), Vec3::unit_x()),
+                    line(
+                        Point3::new(-1.0, 1.0 + 1e-4, 0.0),
+                        geom_core::UnitVec3::exact_x(),
+                    ),
                     (0.0, 2.3),
                 ),
                 Some(false),
@@ -1040,7 +1330,10 @@ mod tests {
         let thin = read(ellipse(1.0, 0.02, Vec3::unit_x()), (t0, t0 + 1.0));
         let (q, d) = thin.curve.ders1(t0 - 30.0 * eps);
         let across = Vec3::unit_z().cross(d).normalize();
-        let crossing = read(line(q - across * 0.1, across), (0.0, 0.2));
+        let crossing = read(
+            line(q - across * 0.1, geom::stated_direction(across)),
+            (0.0, 0.2),
+        );
         assert_eq!(
             meet(&thin, &crossing),
             (Some(false), vec![]),
@@ -1080,7 +1373,10 @@ mod tests {
                     continue;
                 }
                 let across = Vec3::unit_z().cross(d).normalize();
-                let crossing = read(line(q - across * 0.1, across), (0.0, 0.2));
+                let crossing = read(
+                    line(q - across * 0.1, geom::stated_direction(across)),
+                    (0.0, 0.2),
+                );
                 assert_eq!(
                     meet(&r, &crossing),
                     (Some(inside), vec![]),
@@ -1166,7 +1462,12 @@ mod tests {
         ] {
             let mut body = Body::<f64>::new();
             let mut arc = |center: Point3<f64>, radius: f64, (t0, t1): (f64, f64)| {
-                let c = geom::Curve3::circle(center, Vec3::unit_z(), radius, Vec3::unit_x());
+                let c = geom::Curve3::circle(
+                    center,
+                    Vec3::unit_z(),
+                    geom_core::Size::fixture(radius),
+                    Vec3::unit_x(),
+                );
                 let (t0, t1) = (t0.to_radians(), t1.to_radians());
                 let born = body.mvfs(c.eval(t0), true).unwrap();
                 body.mev(
@@ -1184,7 +1485,7 @@ mod tests {
             let b = arc(Point3::new(cx, 0.0, 0.0), r, (t - 30.0, t + 30.0));
             let mut errors = Vec::new();
             assert_eq!(
-                curved_interiors_meet(&body, a, b, band, &mut errors),
+                interiors_meeting(&body, a, b, band, &mut errors).map(|m| m.is_some()),
                 meet,
                 "{what}: {errors:?}"
             );
@@ -1194,6 +1495,83 @@ mod tests {
                 "{what}: an escalation is pushed exactly where undecided: {errors:?}"
             );
         }
+    }
+
+    /// **A meeting on both interiors of two curves that are not one is no
+    /// overlap.** Two unit circles about `(0, 0)` and `(1, 0)`, each
+    /// spanned over most of its turn, cross on both interiors: the meeting
+    /// is read and is no overlap along one curve. The ellipse `a = 2`,
+    /// `b = 1` and its osculating circle at `θ = π/4`, off its vertices,
+    /// both leaving that one stored point, tie there at higher order
+    /// (`tied_vertex::rows::an_ellipse_and_its_osculating_circle_tie_at_higher_order`)
+    /// and cross again at `5π/4`; the reading escalates in band
+    /// (`curve_pair_coplanar_sub_side`) at the triple contact, so it reads
+    /// no overlap either. Red if a meeting on both interiors is read as an
+    /// overlap whatever the carriers.
+    #[test]
+    fn a_meeting_of_two_curves_that_are_not_one_is_no_overlap() {
+        use core::f64::consts::{FRAC_PI_4, PI};
+        let one =
+            |met: &Option<Option<super::Interior<f64>>>| super::one_curve_overlap(met.as_ref());
+        let a = read(
+            circle(Point3::new(0.0, 0.0, 0.0), 1.0),
+            (-0.5 * PI, 1.5 * PI - 0.1),
+        );
+        let b = read(
+            circle(Point3::new(1.0, 0.0, 0.0), 1.0),
+            (0.5 * PI, 2.5 * PI - 0.1),
+        );
+        let mut errors = Vec::new();
+        let met = interior_meeting(&Body::new(), &a, &b, band(), &mut errors);
+        assert!(
+            errors.is_empty() && matches!(&met, Some(Some(m)) if !m.overlap),
+            "a crossing on both interiors: {errors:?}"
+        );
+        assert!(!one(&met), "two crossing circles are no overlap");
+        let e = ellipse(2.0, 1.0, Vec3::unit_x());
+        let theta = FRAC_PI_4;
+        let p = e.eval(theta);
+        let (d1, d2) = (e.deriv(theta), e.deriv2(theta));
+        let speed = d1.norm();
+        let unit = d1 / speed;
+        // The curvature vector square to the tangent, toward the centre.
+        let bend = (d2 - unit * d2.dot(unit)) / (speed * speed);
+        let radius = 1.0 / bend.norm();
+        let centre = p + bend * (radius * radius);
+        let osculating = Curve3::circle(
+            centre,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(radius),
+            (p - centre) / radius,
+        );
+        // Both start on one stored point, as two edges leaving a vertex do.
+        let key = |k: u64| -> crate::geometry::PointKey {
+            slotmap::KeyData::from_ffi(k | 1 << 32).into()
+        };
+        let held = |curve: Curve3<f64>, span: (f64, f64), end: u64| {
+            let ends = Some([(key(1), p), (key(end), curve.eval(span.1))]);
+            Read {
+                ends,
+                ..read(curve, span)
+            }
+        };
+        let ellipse_arc = held(e, (theta, theta + 1.75 * PI), 2);
+        let circle_arc = held(osculating, (0.0, 1.9 * PI), 3);
+        let mut errors = Vec::new();
+        let met = interior_meeting(&Body::new(), &ellipse_arc, &circle_arc, band(), &mut errors);
+        assert!(
+            met.is_none()
+                && matches!(
+                    errors.as_slice(),
+                    [ValidationError::CensusEscalated { cause }]
+                        if cause.predicate == Some("curve_pair_coplanar_sub_side")
+                ),
+            "the triple contact escalates: {errors:?}"
+        );
+        assert!(
+            !one(&met),
+            "an ellipse and its osculating circle are no overlap"
+        );
     }
 
     /// **An arc ending tangent on a line's interior meets it at no
@@ -1216,12 +1594,12 @@ mod tests {
             (met, errors)
         };
         let joint = read(
-            line(Point3::new(0.0, 1.0, 0.0), -Vec3::unit_x()),
+            line(Point3::new(0.0, 1.0, 0.0), -geom_core::UnitVec3::exact_x()),
             (0.0, 1.0),
         );
         assert_eq!(pass(&joint), (Some(None), vec![]), "the joint");
         let through = read(
-            line(Point3::new(1.0, 1.0, 0.0), -Vec3::unit_x()),
+            line(Point3::new(1.0, 1.0, 0.0), -geom_core::UnitVec3::exact_x()),
             (0.0, 2.0),
         );
         assert_eq!(
@@ -1231,7 +1609,10 @@ mod tests {
         );
         let radial = arc.curve.eval(0.5) - Point3::new(0.0, 0.0, 0.0);
         let across = read(
-            line(Point3::new(0.0, 0.0, 0.0) + radial * 0.5, radial),
+            line(
+                Point3::new(0.0, 0.0, 0.0) + radial * 0.5,
+                geom::stated_direction(radial),
+            ),
             (0.0, 1.0),
         );
         assert_eq!(pass(&across), (Some(Some(false)), vec![]), "a crossing");

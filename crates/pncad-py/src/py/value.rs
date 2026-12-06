@@ -9,7 +9,7 @@
 //! | `Body`         | full — opaque handle + `mass_properties` / `validate` doors, and `validate_geometric_measured`, the pair that pays once |
 //! | `Boolean`      | full — unwraps to a `Body`, or `None` when empty |
 //! | `Split`        | full — `above` / `below` as optional bodies |
-//! | `Instances`    | full — a list of bodies |
+//! | family of bodies | full — a list of bodies, and its members (`Value.members`) |
 //! | `Profile`      | KIND ONLY — sketch geometry does not ship to Python before the v2 switch |
 //!
 //! The kind-only row is a SCOPE decision, not a capability limit.
@@ -115,7 +115,13 @@ fn node_failure(
     node: NodeId,
     error: &d::NodeError,
 ) -> PyErr {
-    let err = refused(py, node, &error.kind, error.spoken(doc, evaluation), None);
+    let err = refused(
+        py,
+        node,
+        &error.kind,
+        error.spoken(doc, evaluation).to_string(),
+        None,
+    );
     with_carried(py, err, error.kind.carried_chain(), Some(doc))
 }
 
@@ -156,7 +162,8 @@ fn standing_raise(
         (
             d::NodeStanding::Failed { .. }
             | d::NodeStanding::NotEvaluated { .. }
-            | d::NodeStanding::NotInDocument { .. },
+            | d::NodeStanding::NotInDocument { .. }
+            | d::NodeStanding::Members { .. },
             _,
         ) => eval_err(
             py,
@@ -253,8 +260,8 @@ pub(crate) fn carried_cause(
 ) -> Option<PyErr> {
     let levels: Vec<d::CarriedLevel<'_>> = chain.collect();
     let line = |level: &d::CarriedLevel<'_>| match here {
-        Some(doc) => level.line_in(doc),
-        None => level.line(),
+        Some(doc) => level.line_in(doc).to_string(),
+        None => level.line().to_string(),
     };
     let (linked, folded) = levels.split_at(levels.len().min(LINKED_LEVELS).saturating_sub(1));
     let raise = |level: &d::CarriedLevel<'_>, message: String| {
@@ -270,7 +277,7 @@ pub(crate) fn carried_cause(
     let lines: Vec<String> = folded.iter().rev().map(line).collect();
     let innermost = raise(deepest, lines.join("\n"));
     Some(linked.iter().rev().fold(innermost, |inner, level| {
-        let err = raise(level, line(level));
+        let err = raise(level, line(level).to_string());
         err.set_cause(py, Some(inner));
         err
     }))
@@ -324,7 +331,7 @@ fn poisoning(
         None => {
             fields.push(("kind", py.None().into_any()));
             fields.push(("inner_kind", py.None().into_any()));
-            standing.spoken(doc)
+            standing.spoken(doc).to_string()
         }
     };
     let err = typed_err(
@@ -426,6 +433,64 @@ impl MassProperties {
 #[derive(Clone, Copy)]
 pub(crate) struct Settle(topo::Settle<f64>);
 
+/// `x` as a Python expression that evaluates to it: `float('nan')` and
+/// `float('inf')` where a literal has no spelling.
+fn py_float(x: f64) -> String {
+    if x.is_nan() {
+        "float('nan')".to_owned()
+    } else if x.is_infinite() {
+        if x > 0.0 {
+            "float('inf')"
+        } else {
+            "-float('inf')"
+        }
+        .to_owned()
+    } else {
+        format!("{x:?}")
+    }
+}
+
+/// **A measurement's question** (`[tolerance.measure]`): its predicate
+/// and the budget its caller states with it, in readings of the measured
+/// surface (`Settle.within`). Every measurement door takes one.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct Question {
+    settle: topo::Settle<f64>,
+    /// The budget, in readings of the measured surface.
+    readings: f64,
+}
+
+impl Question {
+    /// The question as the kernel asks it.
+    fn asked(self) -> topo::Question<f64> {
+        self.settle.within(topo::Budget::readings(self.readings))
+    }
+}
+
+#[pymethods]
+impl Question {
+    /// The predicate asked.
+    #[getter]
+    fn settle(&self) -> Settle {
+        Settle(self.settle)
+    }
+
+    /// The budget, in readings of the measured surface.
+    #[getter]
+    fn budget(&self) -> f64 {
+        self.readings
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "{}.within({})",
+            Settle(self.settle).__repr__(),
+            py_float(self.budget())
+        )
+    }
+}
+
 #[pymethods]
 impl Settle {
     /// The volume's sign: `verdict` is `"outer"` for a positive volume
@@ -473,23 +538,46 @@ impl Settle {
         })
     }
 
-    /// Each face refined until its enclosure spans at most `length` of
-    /// mean boundary displacement: the predicate of a caller that wants
-    /// the number. Decides nothing, and is recorded nowhere. A length
-    /// finer than the tolerance is refused (`measure_refusal`
+    /// The measured surface refined until its enclosure spans at most
+    /// `length` of mean boundary displacement over the surface as a
+    /// whole: the predicate of a caller that wants the number. Decides
+    /// nothing, and is recorded nowhere. A length finer than the
+    /// tolerance is refused (`measure_refusal`
     /// `"resolution_finer_than_eps"`).
     #[staticmethod]
     fn resolution(length: &Length) -> Self {
         Self(topo::Settle::Resolution(length.0))
     }
 
+    /// **The question this predicate is asked as**, spending at most
+    /// `budget` readings of the measured surface to resolve it. A
+    /// reading is every face's first round, and every measurement door
+    /// here continues a quadrature the validity gate already ran
+    /// (`Body.mass_properties`, `Body.validate_geometric_measured`,
+    /// `StepImport.measure`), so the budget is spent past the rounds the
+    /// gate ran: `within(1.0)` already refines. It refines where the
+    /// enclosure is widest. There is no default. A budget under one
+    /// reading is refused (`measure_refusal` `"budget"`).
+    fn within(&self, budget: f64) -> Question {
+        Question {
+            settle: self.0,
+            readings: budget,
+        }
+    }
+
     fn __repr__(&self) -> String {
         match self.0 {
             topo::Settle::Sign(_) => "Settle.sign()".to_owned(),
-            topo::Settle::AtMost { bound, .. } => format!("Settle.at_most({bound})"),
-            topo::Settle::AtLeast { bound, .. } => format!("Settle.at_least({bound})"),
-            topo::Settle::Contains { lo, hi, .. } => format!("Settle.contains({lo}, {hi})"),
-            topo::Settle::Resolution(len) => format!("Settle.resolution({} m)", len.meters()),
+            topo::Settle::AtMost { bound, .. } => format!("Settle.at_most({})", py_float(bound)),
+            topo::Settle::AtLeast { bound, .. } => {
+                format!("Settle.at_least({})", py_float(bound))
+            }
+            topo::Settle::Contains { lo, hi, .. } => {
+                format!("Settle.contains({}, {})", py_float(lo), py_float(hi))
+            }
+            topo::Settle::Resolution(len) => {
+                format!("Settle.resolution({} * m)", py_float(len.meters()))
+            }
         }
     }
 }
@@ -497,10 +585,10 @@ impl Settle {
 /// **What a measurement reached**: the narrowest enclosure it held, why
 /// it stopped, and what a deciding predicate decided.
 ///
-/// `stop` is `"settled"` (a deciding predicate settled), `"met"` (every
-/// face met the resolution), `"floor"` (refinement stopped paying short
-/// of the question), `"wall"` (a face short of the question reached the
-/// work wall) or `"band"` (the enclosure lies wholly in the predicate's
+/// `stop` is `"settled"` (a deciding predicate settled), `"met"` (the
+/// measured surface met the resolution), `"floor"` (refinement stopped
+/// paying short of the question), `"wall"` (the question's budget ran
+/// out) or `"band"` (the enclosure lies wholly in the predicate's
 /// band). `verdict` is `"outer"`/`"void"` for `Settle.sign()` settled,
 /// a bool for a relation or containment settled, and `None` otherwise.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
@@ -666,17 +754,22 @@ impl Body {
 
 #[pymethods]
 impl Body {
-    /// Volume and area enclosures under `settle`, and why the
+    /// Volume and area enclosures under `question`, and why the
     /// measurement stopped.
     ///
     /// **The measurement reads a finished body** (Ev's decision on PR
     /// 4822), so this is [`Self::validate_geometric_measured`]: tier 3
     /// gates the body, and its own certified quadrature, continued under
-    /// `settle`, is the measurement — one quadrature. A body the gate
+    /// `question`, is the measurement — one quadrature. A body the gate
     /// refuses raises the gate's `ValidationError` (door
     /// `validate_geometric`) rather than being measured.
-    fn mass_properties(&self, py: Python<'_>, settle: Settle) -> PyResult<MassMeasurement> {
-        self.validate_geometric_measured(py, settle)
+    ///
+    /// The question is a continuation: the gate already read the
+    /// surface, so `budget` readings are spent past the gate's rounds,
+    /// and `within(1.0)` already refines. A budget under one reading
+    /// raises before the gate runs.
+    fn mass_properties(&self, py: Python<'_>, question: Question) -> PyResult<MassMeasurement> {
+        self.validate_geometric_measured(py, question)
     }
 
     /// Full validation. Raises `ValidationError` listing the failures.
@@ -726,7 +819,7 @@ impl Body {
     /// Tier 3's +V check IS a certified quadrature, and a measurement
     /// after it would start another from round 0. This door keeps the
     /// certificate the gate decided the sign on and continues THAT
-    /// quadrature under `settle`, so the rounds the gate already paid for
+    /// quadrature under `question`, so the rounds the gate already paid for
     /// are not paid again.
     ///
     /// **Why a door and not a certificate.** The Rust certificate
@@ -738,29 +831,28 @@ impl Body {
     /// A resolution the quadrature cannot reach is no refusal: the
     /// `MassMeasurement`'s `stop` is `"floor"` or `"wall"`, and its enclosure
     /// is the bracket it reached.
+    ///
+    /// The question is a continuation: the gate already read the
+    /// surface, so `budget` readings are spent past the gate's rounds,
+    /// and `within(1.0)` already refines. A budget under one reading
+    /// raises before the gate runs.
     fn validate_geometric_measured(
         &self,
         py: Python<'_>,
-        settle: Settle,
+        question: Question,
     ) -> PyResult<MassMeasurement> {
-        let tol = Tol::witness();
-        let certificate = match topo::validate_geometric_certificate(&self.inner, tol) {
-            Ok(certificate) => certificate,
+        match crate::gated::gated_measurement(&self.inner, question.asked(), Tol::witness()) {
+            Ok(measured) => Ok(MassMeasurement::from(measured)),
             // The gate that spoke is `validate_geometric`, and that is
             // the tag its refusal carries: a caller reading `door`
             // learns which gate refused, not which door it called.
-            Err(failures) => {
-                return Err(Self::validator_err(
-                    py,
-                    ValidationRefusal::Geometric,
-                    &failures,
-                )?);
-            }
-        };
-        certificate
-            .measure(settle.0)
-            .map(MassMeasurement::from)
-            .map_err(|err| measurement_err(py, &err))
+            Err(crate::gated::GatedRefusal::Gate(failures)) => Err(Self::validator_err(
+                py,
+                ValidationRefusal::Geometric,
+                &failures,
+            )?),
+            Err(crate::gated::GatedRefusal::Measure(err)) => Err(measurement_err(py, &err)),
+        }
     }
 
     /// **Tier 3′** — the ladder's fourth rung: tier 3's whole local
@@ -1150,7 +1242,7 @@ fn names(py: Python<'_>, found: Vec<pncad::prelude::StableName>) -> PyResult<Vec
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct Value {
-    payload: d::ValuePayload<f64>,
+    held: Held,
     node: NodeId,
     /// A family's members (D10 `[repetition]`), in index order: each
     /// member's index values, outermost first, and its value. Empty for
@@ -1158,20 +1250,71 @@ pub(crate) struct Value {
     members: Vec<(Vec<u32>, Value)>,
 }
 
+/// **What a [`Value`] holds**: one value, or a family of bodies — the
+/// bodies its read gathers through the kernel's one door
+/// (`FamilyResult::bodies`), `None` at an empty member.
+#[derive(Clone)]
+enum Held {
+    One(d::ValuePayload<f64>),
+    Family {
+        /// The family's kind word, `FamilyResult::kind_name`.
+        kind: &'static str,
+        bodies: Vec<Option<d::Framed<f64>>>,
+    },
+}
+
+impl Held {
+    /// The kind word, the kernel's own: a payload's `kind_name`, or the
+    /// family's.
+    fn kind_name(&self) -> &'static str {
+        match self {
+            Self::One(payload) => payload.kind_name(),
+            Self::Family { kind, .. } => kind,
+        }
+    }
+
+    /// One payload, where this holds one.
+    fn one(&self) -> Option<&d::ValuePayload<f64>> {
+        match self {
+            Self::One(payload) => Some(payload),
+            Self::Family { .. } => None,
+        }
+    }
+}
+
 impl Value {
-    /// `node`'s value as the evaluation holds it, its members with it.
+    /// `node`'s value as the evaluation holds it.
     pub(crate) fn of(node_value: &d::NodeValue<f64>, node: NodeId) -> Self {
         Self {
-            payload: node_value.payload.clone(),
+            held: Held::One(node_value.payload.clone()),
             node,
-            members: node_value.members.as_ref().map_or_else(Vec::new, |family| {
-                family
-                    .members
-                    .iter()
-                    .map(|(at, member)| (at.clone(), Self::of(member, node)))
-                    .collect()
-            }),
+            members: Vec::new(),
         }
+    }
+
+    /// **`node`'s family of bodies** (D10 `[repetition]`): its members'
+    /// bodies as the one door gathers them at the node's port 0, and its
+    /// members, each as [`Self::of`] reads it. `None` for a family whose
+    /// members are not each one body — a split's, whose two halves are
+    /// two ports, or a measure's — which is no one value.
+    pub(crate) fn family(family: &d::FamilyResult<f64>, node: NodeId) -> Option<Self> {
+        let bodies = family.bodies_of_family().ok()?;
+        let members = &family.members.members;
+        Some(Self {
+            held: Held::Family {
+                kind: family.kind_name(),
+                bodies: bodies
+                    .places
+                    .iter()
+                    .map(|place| place.body.clone())
+                    .collect(),
+            },
+            node,
+            members: members
+                .iter()
+                .map(|(at, member)| (at.clone(), Self::of(member, node)))
+                .collect(),
+        })
     }
 
     /// One of this value's bodies, as it stands in its space, through
@@ -1192,14 +1335,15 @@ impl Value {
     /// from the document layer's.
     #[getter]
     fn kind(&self) -> &'static str {
-        self.payload.kind_name()
+        self.held.kind_name()
     }
 
     /// **A family's members** (D10 `[repetition]`), in index order: each
     /// member's index values (one per index the family reaches,
     /// outermost first) and its value. Empty for a node evaluated once.
-    /// A family of bodies also answers them flat (`bodies`); a family
-    /// of anything else (`kind == "family"`) answers them here only.
+    /// A family of bodies also answers them flat (`bodies`). A family
+    /// of anything else (a split's, a measure's) is no one value:
+    /// `Evaluation.value` raises `node_members` for it.
     fn members(&self) -> Vec<(Vec<u32>, Value)> {
         self.members.clone()
     }
@@ -1210,7 +1354,7 @@ impl Value {
     /// among them) and a non-empty `Boolean`; raises for every other
     /// kind, and for an empty Boolean.
     fn body(&self, py: Python<'_>) -> PyResult<Body> {
-        match self.payload.one_body() {
+        match self.held.one().and_then(d::ValuePayload::one_body) {
             Some(Some(body)) => self.recorded_body(py, body),
             Some(None) => Err(eval_err(
                 py,
@@ -1220,7 +1364,7 @@ impl Value {
             )),
             None => Err(eval_err(
                 py,
-                format!("a `{}` value is not a body", self.payload.kind_name()),
+                format!("a `{}` value is not a body", self.held.kind_name()),
                 EvalReason::WrongKind,
                 self.node,
             )),
@@ -1228,7 +1372,7 @@ impl Value {
     }
 
     /// Every body this value denotes: one for `Body`/`Boolean`, each
-    /// member's for `Instances`, each side's for a `Split`. An empty
+    /// member's for a family of bodies, each side's for a `Split`. An empty
     /// boolean, an empty member and an empty side denote none.
     fn bodies(&self, py: Python<'_>) -> PyResult<Vec<Body>> {
         let wrap = |body: &d::Framed<f64>| self.recorded_body(py, body);
@@ -1236,11 +1380,14 @@ impl Value {
             d::SplitSide::Body(body) => Some(wrap(body)),
             d::SplitSide::Empty => None,
         };
-        if let Some(body) = self.payload.one_body() {
+        let payload = match &self.held {
+            Held::Family { bodies, .. } => return bodies.iter().flatten().map(wrap).collect(),
+            Held::One(payload) => payload,
+        };
+        if let Some(body) = payload.one_body() {
             return body.map(wrap).into_iter().collect();
         }
-        match &self.payload {
-            d::ValuePayload::Instances(bodies) => bodies.iter().flatten().map(wrap).collect(),
+        match payload {
             d::ValuePayload::Split { above, below } => {
                 [side(above), side(below)].into_iter().flatten().collect()
             }
@@ -1256,11 +1403,11 @@ impl Value {
                 .map_err(|err| compose_err(py, self.node, &err)),
             d::SplitSide::Empty => Ok(None),
         };
-        match &self.payload {
-            d::ValuePayload::Split { above, below } => Ok((side(above)?, side(below)?)),
-            other => Err(eval_err(
+        match self.held.one() {
+            Some(d::ValuePayload::Split { above, below }) => Ok((side(above)?, side(below)?)),
+            _ => Err(eval_err(
                 py,
-                format!("a `{}` value is not a split", other.kind_name()),
+                format!("a `{}` value is not a split", self.held.kind_name()),
                 EvalReason::WrongKind,
                 self.node,
             )),
@@ -1269,16 +1416,16 @@ impl Value {
 
     /// The quantity a `Measure` node evaluated to (E3).
     fn measure(&self, py: Python<'_>) -> PyResult<Measurement> {
-        match &self.payload {
-            d::ValuePayload::Measure { value, dim } => Ok(Measurement {
+        match self.held.one() {
+            Some(d::ValuePayload::Measure { value, dim }) => Ok(Measurement {
                 dimension: measurement_dimension_tag(*dim),
                 value: *value,
                 length: (*dim == d::Dimension::Length)
                     .then(|| Length(pncad::quantity::Length::from_meters(*value))),
             }),
-            other => Err(eval_err(
+            _ => Err(eval_err(
                 py,
-                format!("a `{}` value is not a measure", other.kind_name()),
+                format!("a `{}` value is not a measure", self.held.kind_name()),
                 EvalReason::WrongKind,
                 self.node,
             )),
@@ -1288,10 +1435,10 @@ impl Value {
     /// The verdict an `Assertion` node evaluated to (E10) — report
     /// only: reading it changes nothing about the document.
     fn assertion(&self, py: Python<'_>) -> PyResult<Verdict> {
-        let d::ValuePayload::Assertion(verdict) = &self.payload else {
+        let Some(d::ValuePayload::Assertion(verdict)) = self.held.one() else {
             return Err(eval_err(
                 py,
-                format!("a `{}` value is not an assertion", self.payload.kind_name()),
+                format!("a `{}` value is not an assertion", self.held.kind_name()),
                 EvalReason::WrongKind,
                 self.node,
             ));
@@ -1332,7 +1479,7 @@ impl Value {
     }
 
     fn __repr__(&self) -> String {
-        format!("Value({})", self.payload.kind_name())
+        format!("Value({})", self.held.kind_name())
     }
 }
 
@@ -1520,6 +1667,10 @@ impl Evaluation {
     /// A node with no ENTRY at all is two states, kept apart:
     /// `unknown_node` for an id this document does not have, and
     /// `node_not_evaluated` for a node a canceled run never reached.
+    /// A node evaluated once per member is its family: of bodies, the
+    /// bodies its read gathers (`bodies`) and its members (`members`);
+    /// of anything else (a split's, a measure's), no one value, which
+    /// raises `node_members`.
     fn value(&self, py: Python<'_>, node: &NodeId) -> PyResult<Value> {
         let standing = match self.inner.usable(node.0) {
             Ok(node_value) => {
@@ -1527,6 +1678,14 @@ impl Evaluation {
             }
             Err(standing) => standing,
         };
+        if let Some(family) = self
+            .inner
+            .result(node.0)
+            .and_then(d::NodeResult::family)
+            .and_then(|family| Value::family(family, *node))
+        {
+            return Ok(family);
+        }
         Err(standing_raise(py, &self.doc, &self.inner, *node, standing))
     }
 
@@ -1597,9 +1756,10 @@ impl Evaluation {
             .collect()
     }
 
-    /// Whether the node produced a value.
+    /// Whether the node built: a value, or a family evaluated once per
+    /// member (`Evaluation::built`).
     fn succeeded(&self, node: &NodeId) -> bool {
-        self.inner.value(node.0).is_some()
+        self.inner.built(node.0).is_ok()
     }
 
     /// The evaluation order: every node the evaluation ran or would
@@ -1932,7 +2092,9 @@ impl Evaluation {
                     }
                     return Err(pyo3::exceptions::PyValueError::new_err(format!(
                         "{} defines several outputs; resolve in one of them, by `Doc.output`",
-                        self.doc.spoken(node.0)
+                        pncad::document::sentence!(
+                            pncad::document::Speaker::TAG.mention(&self.doc.spoken(node.0))
+                        )
                     )));
                 }
             },
@@ -1965,10 +2127,9 @@ impl Evaluation {
     ///
     /// **A miss is `None`, and it is typed.** The ray hitting no
     /// offered triangle is not a failure, and a failure is never
-    /// flattened into it. Ties are broken totally and documented
-    /// kernel-side: the winner minimizes `(t, position in targets,
-    /// triangle position)`, so a ray down a shared edge answers the
-    /// same face every time.
+    /// flattened into it. A tie is not broken: faces the run's band does
+    /// not order (a ray down a cube's shared edge) raise `ambiguous`
+    /// naming every one of them.
     ///
     /// Raises `HitTestError`, typed: the pairing refusal
     /// (`evaluation_of_another_document`) for a target built from an
@@ -2509,11 +2670,11 @@ fn census(c: pncad::step_import::FaceCensus) -> FaceCensus {
 /// about the file.
 ///
 /// The body is a `Body` handle like any other and gains nothing from
-/// arriving this way; the report is what is new. `measure(settle)`
+/// arriving this way; the report is what is new. `measure(question)`
 /// measures the body through the certificate the import's own at-rest
 /// gate decided the body's orientation invariant on — **not a second
 /// computation**: it continues the gate's rounds, where
-/// `report.body.mass_properties(settle)` gates the body again and runs
+/// `report.body.mass_properties(question)` gates the body again and runs
 /// its certified quadrature from round 0.
 ///
 /// The three record lists are the adoption's own report, "as data,
@@ -2542,15 +2703,17 @@ pub(crate) struct ImportReport {
 
 #[pymethods]
 impl ImportReport {
-    /// The body measured under `settle` through the at-rest gate's own
-    /// certificate of it, continuing the rounds the gate took.
+    /// The body measured under `question` through the at-rest gate's own
+    /// certificate of it, continuing the rounds the gate took: a
+    /// continuation, so `budget` readings are spent past the gate's
+    /// rounds, and `within(1.0)` already refines.
     ///
     /// # Errors
     ///
     /// The measurement refusal `validate_geometric_measured` raises.
-    fn measure(&self, py: Python<'_>, settle: Settle) -> PyResult<MassMeasurement> {
+    fn measure(&self, py: Python<'_>, question: Question) -> PyResult<MassMeasurement> {
         self.certified
-            .measure(settle.0)
+            .measure(question.asked())
             .map(MassMeasurement::from)
             .map_err(|err| measurement_err(py, &err))
     }
@@ -2595,8 +2758,8 @@ impl ImportReport {
 /// journey — import a file, then ask what it encloses — measure the
 /// solid once. The importer's gate has already run the certified
 /// quadrature to decide the body's orientation invariant, so
-/// `report.measure(settle)` continues that quadrature, where
-/// `body.mass_properties(settle)` gates and measures the body over again.
+/// `report.measure(question)` continues that quadrature, where
+/// `body.mass_properties(question)` gates and measures the body over again.
 ///
 /// `eps_in` overrides the file's declared
 /// `UNCERTAINTY_MEASURE_WITH_UNIT` as the import's input tolerance —
@@ -2817,19 +2980,19 @@ impl CancelToken {
 ///
 /// **A memo hit is served WITHOUT re-running the seam's gates.** A
 /// reused `InstantiatePart` node never asks the resolver, so the
-/// AVAILABILITY refusals — `part_pin_mismatch`, `part_unresolved`,
+/// AVAILABILITY refusals — `part_not_held`, `part_unresolved`,
 /// and `part_no_resolver` with them — are raised only for nodes that
 /// actually re-resolve. What the memo serves is what the document's
 /// own `DocRef` PINS, certified by content key: it is never a
 /// different part, and it is not re-checked against the store. Two
 /// consequences, and both are real:
 ///
-/// * Edit a part on disk and re-evaluate with a prior, and the run
-///   succeeds serving the previously pinned body where a run without
-///   the prior refuses `part_pin_mismatch`. Relative to the STORE
-///   that is a stale answer; relative to the DOCUMENT it is the
-///   pinned one.
-/// * "A pin that moved refuses, and is never silently retargeted"
+/// * Re-evaluate with a prior against a store that does not hold a
+///   pinned version, and the run succeeds serving the pinned body
+///   where a run without the prior refuses `part_not_held`. The
+///   served body is the one the DOCUMENT pins; the store lacks it.
+/// * "A pin the store does not hold refuses, and is never silently
+///   retargeted"
 ///   therefore holds for evaluations that cross the seam. It is not
 ///   weakened for the ones that do — nothing is retargeted either
 ///   way — but it is not RE-ASSERTED by a run that never asks.
@@ -3040,7 +3203,7 @@ impl Coincidence {
     /// `tangent_witness`, `coaxial_sphere`, `sphere_on_torus_axis`,
     /// `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`,
     /// `split_on`, `battery_turn`, `battery_joint`, `battery_support_axis`,
-    /// `profile_junction`, `vertex_fusion`, `iso_join`, `census_at_rest`, `smooth_join` or
+    /// `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest`, `smooth_join` or
     /// `arc_on_face`.
     #[getter]
     fn site(&self) -> &'static str {
@@ -3080,6 +3243,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Body>()?;
     m.add_class::<MassProperties>()?;
     m.add_class::<Settle>()?;
+    m.add_class::<Question>()?;
     m.add_class::<MassMeasurement>()?;
     m.add_class::<ImportReport>()?;
     m.add_class::<StructureNormalization>()?;

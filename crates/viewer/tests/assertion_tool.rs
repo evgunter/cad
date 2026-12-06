@@ -13,7 +13,7 @@
 
 use pncad::document::{
     AssertionRelation, CheckEvidence, CheckId, Claim, ClearanceBounds, Dimension, Doc, Formula,
-    MeasureVerb, Node, Operand, ProfileProgram, RecipeNodeId,
+    Node, Operand, PairMeasure, ProfileProgram, RecipeNodeId,
 };
 use pncad::geom_core::Tol;
 use viewer::session::{AssertedClaim, AssertedSeat, DocSession, FaceSelection, Refusal, SessionOp};
@@ -71,7 +71,7 @@ fn walls(session: &DocSession, copies: [RecipeNodeId; 2]) -> [AssertedSeat; 2] {
 }
 
 /// `value relation 0` over `measure`.
-fn valued(measure: MeasureVerb, relation: AssertionRelation) -> AssertedClaim {
+fn valued(measure: PairMeasure, relation: AssertionRelation) -> AssertedClaim {
     AssertedClaim::Value {
         measure,
         relation,
@@ -128,13 +128,13 @@ fn add(session: &mut DocSession, op: SessionOp) -> RecipeNodeId {
 /// offers no `Gap` claim for a band; a `Gap ≥ 0`, a `Gap ≤ 0` and a
 /// `Distance = 0` between the walls leave the contact loud.
 ///
-/// The same `Gap`, its seats read as given ([`AssertedSeat::Read`])
-/// rather than picked, quiets it too.
+/// The same `Gap`, its seats the references the contact's finding
+/// carries ([`AssertedSeat::Minted`]) rather than picks, quiets it too.
 ///
 /// Red if the tool writes a `Gap` claim in any other vocabulary than
 /// the one the quieting rule reads, writes another relation than the
-/// one chosen, the clearance arm writes a value, or a read seat is
-/// written as anything but the read it was given.
+/// one chosen, the clearance arm writes a value, or a minted seat is
+/// written as anything but the reference the kernel minted.
 #[test]
 fn a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_does_not() {
     use viewer::combine::{AssertionMeasure, AssertionTool, BoundChoice};
@@ -219,37 +219,45 @@ fn a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_doe
         "the Gap = 0 quiets the contact, named"
     );
 
-    // Filled from values rather than the tool: each seat the selection
-    // of the wall's name in the copy that draws it, read as given.
+    // Filled from the finding rather than the tool: each seat the
+    // reference the kernel minted for the contact.
     let undone = session.perform(SessionOp::Undo);
     assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
     session.pump();
     assert_eq!(contact(&session).quiet, None, "undone, the contact is loud");
-    let (a, b) = (as_read(&session, copies[0]), as_read(&session, copies[1]));
+    let [a, b] = minted(&session);
     let read = add(
         &mut session,
         SessionOp::AddAssertion {
-            a: AssertedSeat::Read(a),
-            b: AssertedSeat::Read(b),
-            claim: valued(MeasureVerb::Gap, AssertionRelation::Equal),
+            a: AssertedSeat::Minted(a),
+            b: AssertedSeat::Minted(b),
+            claim: valued(PairMeasure::Gap, AssertionRelation::Equal),
         },
     );
     assert_eq!(
         contact(&session).quiet,
         Some(read),
-        "the Gap = 0 over seats read as given quiets it too"
+        "the Gap = 0 over the finding's own references quiets it too"
     );
 }
 
-/// The wall of the block `copy` draws, as the measure reads it: the
-/// selection of its name in the copy.
-fn as_read(session: &DocSession, copy: RecipeNodeId) -> Operand {
-    Operand::select(copy, vec![wall(session, copy).name])
+/// The two references the loud contact's finding carries for the `Gap`
+/// that would quiet it, outer then inner.
+fn minted(session: &DocSession) -> [pncad::document::QuietingRef; 2] {
+    let CheckEvidence::UnprovenCoincidence {
+        quieting: Some(quieting),
+        ..
+    } = contact(session).evidence
+    else {
+        panic!("the walls' contact carries the assertion that quiets it")
+    };
+    assert_eq!(quieting.measure(), PairMeasure::Gap, "a rest is a Gap");
+    quieting.references().clone()
 }
 
 /// **A value claim is the kernel's measure and assertion pair**, bit
 /// for bit: for `Gap` and `Distance` under `=`, `≥` and `≤` at a 3 mm
-/// bound, the op over two read seats writes the document the kernel's
+/// bound, the op over two minted seats writes the document the kernel's
 /// `measure` door and an assertion over its output write — the pair the
 /// Python binding writes. Over two picks, the measure's first reference
 /// is the first seat's face.
@@ -260,8 +268,10 @@ fn as_read(session: &DocSession, copy: RecipeNodeId) -> Operand {
 fn a_value_claim_is_the_kernels_measure_and_assertion_pair_in_seat_order() {
     let tol = Tol::witness();
     let (mut session, copies) = touching(tol);
-    let (a, b) = (as_read(&session, copies[0]), as_read(&session, copies[1]));
-    for measure in [MeasureVerb::Gap, MeasureVerb::Distance] {
+    let [ra, rb] = minted(&session);
+    let doc = session.committed_doc().clone();
+    let (a, b) = (ra.operand(&doc), rb.operand(&doc));
+    for measure in [PairMeasure::Gap, PairMeasure::Distance] {
         for relation in [
             AssertionRelation::Equal,
             AssertionRelation::AtLeast,
@@ -270,8 +280,8 @@ fn a_value_claim_is_the_kernels_measure_and_assertion_pair_in_seat_order() {
             let why = format!("{measure:?} {relation:?}");
             let before = session.committed_doc().clone();
             let outcome = session.perform(SessionOp::AddAssertion {
-                a: AssertedSeat::Read(a.clone()),
-                b: AssertedSeat::Read(b.clone()),
+                a: AssertedSeat::Minted(ra.clone()),
+                b: AssertedSeat::Minted(rb.clone()),
                 claim: AssertedClaim::Value {
                     measure,
                     relation,
@@ -282,7 +292,7 @@ fn a_value_claim_is_the_kernels_measure_and_assertion_pair_in_seat_order() {
             let measured = pncad::document::measure(
                 &before,
                 &[match measure {
-                    MeasureVerb::Gap => pncad::document::MeasurePrimitive::Gap {
+                    PairMeasure::Gap => pncad::document::MeasurePrimitive::Gap {
                         outer: a.clone(),
                         inner: b.clone(),
                     },
@@ -319,7 +329,7 @@ fn a_value_claim_is_the_kernels_measure_and_assertion_pair_in_seat_order() {
     let outcome = session.perform(SessionOp::AddAssertion {
         a: first,
         b: second,
-        claim: valued(MeasureVerb::Gap, AssertionRelation::Equal),
+        claim: valued(PairMeasure::Gap, AssertionRelation::Equal),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let doc = session.committed_doc();
@@ -361,8 +371,8 @@ fn every_claim_undone_leaves_no_trace() {
             AssertedClaim::Clearance(ClearanceBounds::AtLeast(len(0.0))),
             1,
         ),
-        (valued(MeasureVerb::Gap, AssertionRelation::Equal), 2),
-        (valued(MeasureVerb::Distance, AssertionRelation::AtLeast), 2),
+        (valued(PairMeasure::Gap, AssertionRelation::Equal), 2),
+        (valued(PairMeasure::Distance, AssertionRelation::AtLeast), 2),
     ] {
         let before = session.committed_doc().clone();
         let outcome = session.perform(SessionOp::AddAssertion {
@@ -418,14 +428,14 @@ fn a_seat_the_measure_cannot_read_is_refused_in_the_kernels_words() {
     let picked = Operand::select(face.node, vec![face.name.clone()]);
     for (measure, primitive) in [
         (
-            MeasureVerb::Gap,
+            PairMeasure::Gap,
             M::Gap {
                 outer: body.clone(),
                 inner: picked.clone(),
             },
         ),
         (
-            MeasureVerb::Distance,
+            PairMeasure::Distance,
             M::Distance {
                 a: body.clone(),
                 b: picked.clone(),
@@ -465,5 +475,74 @@ fn a_seat_the_measure_cannot_read_is_refused_in_the_kernels_words() {
         clearance.refusal.is_none(),
         "a clearance reads a body: {:?}",
         clearance.refusal
+    );
+}
+
+/// **Through the tool, `solids(x) ≥ 1` over one picked block is the
+/// kernel's count and the assertion over it, which holds**: the tool
+/// reads the first seat alone, though a second is held, the op is
+/// [`SessionOp::AssertSolids`] over the first, and the landed verdict
+/// counts the one block's one solid against the bound 1. The two-seat
+/// door takes no count at all: its claim names a measure between two
+/// seats (`PairMeasure`), so no refusal of one stands in for the type.
+///
+/// Red if the tool hands a count to the two-seat door, reads the second
+/// seat, or the count is authored as anything but `solids` over the
+/// first seat.
+#[test]
+fn solids_over_one_block_asserts_that_it_exists() {
+    use viewer::combine::{AssertionMeasure, AssertionTool, BoundChoice};
+    let tol = Tol::witness();
+    let (mut session, copies) = touching(tol);
+    let mut tool = AssertionTool::new();
+    assert!(
+        tool.seat_body(session.committed_doc(), copies[0]).is_none(),
+        "the block is drawn once"
+    );
+    assert!(
+        tool.seat_body(session.committed_doc(), copies[1]).is_none(),
+        "the second seat is held too"
+    );
+    let claim = AssertionMeasure::Solids
+        .claim(BoundChoice::AtLeast, AssertionMeasure::Solids.at(len(0.0)))
+        .expect("solids ≥ 1 is a claim");
+    let op = tool.op(claim).expect("the one seat it reads is held");
+    assert!(
+        matches!(
+            &op,
+            SessionOp::AssertSolids {
+                of: AssertedSeat::Body(Operand::Node(of)),
+                relation: AssertionRelation::AtLeast,
+                ..
+            } if *of == copies[0]
+        ),
+        "the tool authors the one-seat op over the first seat: {op:?}"
+    );
+    let made = add(&mut session, op);
+    let doc = session.committed_doc();
+    let Some(Node::Assertion(Claim::Value { value, .. })) = doc.node(made) else {
+        panic!("a value claim");
+    };
+    assert!(
+        matches!(
+            doc.var(*value)
+                .and_then(|var| var.def().output())
+                .and_then(|(measure, _)| doc.node(measure)),
+            Some(Node::Measure {
+                primitive: pncad::document::MeasurePrimitive::Solids { .. },
+            })
+        ),
+        "the claim reads a count of solids"
+    );
+    let (_, eval) = session.landed_pair().expect("the scene landed");
+    assert!(
+        matches!(
+            eval.value(made).map(|v| &v.payload),
+            Some(pncad::document::ValuePayload::Assertion(
+                pncad::analysis::AssertionVerdict::Holds { measured, bound }
+            )) if (*measured, *bound) == (1.0, 1.0)
+        ),
+        "one block is one solid, which exists: {:?}",
+        eval.result(made)
     );
 }

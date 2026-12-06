@@ -354,7 +354,7 @@ mod crossing_rows {
             )
             .unwrap();
         body.kemr(strut.he_plus, strut.he_minus).unwrap();
-        let ruling = |u: f64| Curve3::line(at(u, 0.0), Vec3::unit_z());
+        let ruling = |u: f64| Curve3::line(at(u, 0.0), geom_core::UnitVec3::exact_z());
         let read = |u: f64| {
             boundary_crossing(
                 &body,
@@ -435,7 +435,7 @@ mod crossing_rows {
         let normal = (Vec3::new(-a.sin(), a.cos(), 0.0) + Vec3::unit_z() * 0.4).normalize();
         let p = Point3::origin() + radial;
         let out = radial * 0.6 + normal.cross(radial) * 0.8;
-        let tilted = Curve3::circle(p + out * 0.3, normal, 0.3, -out);
+        let tilted = Curve3::circle(p + out * 0.3, normal, geom_core::Size::fixture(0.3), -out);
         match boundary_crossing(
             &body,
             (Operand::B, EdgeKey::default(), true),
@@ -483,8 +483,8 @@ mod crossing_rows {
                 Vec3::new(-0.8, 0.0, 1.0) * (1.0 / k),
                 Vec3::new(1.0, 0.0, 0.8) * (1.0 / k),
             ),
-            k,
-            1.0,
+            geom_core::Size::fixture(k),
+            geom_core::Size::fixture(1.0),
         ));
         let crossing = |span| match boundary_crossing(
             &body,
@@ -564,8 +564,8 @@ mod crossing_rows {
                 Vec3::new(-m, 0.0, 1.0) * (1.0 / k),
                 Vec3::new(1.0, 0.0, m) * (1.0 / k),
             ),
-            k,
-            1.0,
+            geom_core::Size::fixture(k),
+            geom_core::Size::fixture(1.0),
         ));
         let attempt = |gap: f64| {
             boundary_crossing(
@@ -641,8 +641,8 @@ mod crossing_rows {
                 Vec3::new(-m * a.cos(), -m * a.sin(), 1.0) * (1.0 / k),
                 Vec3::new(a.cos(), a.sin(), m) * (1.0 / k),
             ),
-            k,
-            1.0,
+            geom_core::Size::fixture(k),
+            geom_core::Size::fixture(1.0),
         ));
         let tc = ((1.0 - c) / m).acos();
         assert!(
@@ -699,7 +699,7 @@ mod crossing_rows {
                 let c = body.get_curve_geom(e.curve)?.certified()?;
                 match *c.carrier() {
                     Curve3::Line(geom::Line { origin, dir })
-                        if dir.z.abs() > 0.9
+                        if dir.get().z.abs() > 0.9
                             && Point3::new(origin.x, origin.y, 0.0).distance(foot) < 1e-12 =>
                     {
                         Some((k, origin))
@@ -719,10 +719,10 @@ mod crossing_rows {
             _ => panic!("a ruling is a line"),
         };
         let mid = body
-            .split_edge(ruling, (0.5 - origin.z) / dir.z, tol)
+            .split_edge(ruling, (0.5 - origin.z) / dir.get().z, tol)
             .unwrap()
             .vertex;
-        let along = Curve3::line(foot, Vec3::unit_z());
+        let along = Curve3::line(foot, geom_core::UnitVec3::exact_z());
         match boundary_crossing(
             &body,
             (Operand::B, EdgeKey::default(), true),
@@ -765,7 +765,12 @@ mod crossing_rows {
         let radial = Vec3::new(a.cos(), a.sin(), 0.0);
         let normal = (Vec3::new(-a.sin(), a.cos(), 0.0) + Vec3::unit_z() * 0.4).normalize();
         let out = radial * 0.6 + normal.cross(radial) * 0.8;
-        let tilted = Curve3::circle(Point3::origin() + radial + out * 0.3, normal, 0.3, -out);
+        let tilted = Curve3::circle(
+            Point3::origin() + radial + out * 0.3,
+            normal,
+            geom_core::Size::fixture(0.3),
+            -out,
+        );
         assert!(
             matches!(
                 boundary_crossing(

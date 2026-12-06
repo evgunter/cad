@@ -261,8 +261,7 @@ fn mfkrh_plug_by(
         Door::KeysOnly => body.mfkrh_plug(ring, GENERATOR_SENSE),
         Door::Minting => body.mfkrh_minting(
             ring,
-            crate::euler::FaceSurface::New {
-                surface: geom::Surface::nurbs_placeholder(),
+            crate::euler::FaceSurface::Pending {
                 sense: GENERATOR_SENSE,
             },
             tol,
@@ -1054,17 +1053,16 @@ const SPLIT_FRACTION: f64 = geom_core::GOLDEN_SECTION;
 /// carrier (the self-loop circles `mef_chord` mints included), which
 /// a `line_between` guess would not be.
 fn split_site(body: &Body<f64>, edge: EdgeKey, tol: Tol) -> Option<(f64, EdgeCurveSpec<f64>)> {
-    let edge_data = body.get_edge(edge)?;
+    let curve = body.proven_edge(edge).certified()?;
     let (start, end) = body.edge_vertices(edge)?;
     let p0 = *body.get_point(body.get_vertex(start)?.point)?;
     let p1 = *body.get_point(body.get_vertex(end)?.point)?;
-    let curve = body.get_curve_geom(edge_data.curve)?.certified()?;
     let band = Band::linear(tol).ok()?;
     if let Err(error) = curve.recertify(
         p0,
         p1,
         |k| body.get_surface(k).cloned(),
-        crate::edge_wedge_reach(body, edge)?,
+        crate::edge_wedge_reach(body, edge, band)?.bounds(),
         band,
         geom_brep::NurbsLane::certified(),
     ) {
@@ -1235,15 +1233,16 @@ fn assert_unlisted_members_answer_to_the_gate(
         .filter(|&(i, _)| unlisted(i))
         .map(|(_, m)| m)
         .find(|m| {
-            let curve = body.get_edge(m.edge).expect("a member resolves").curve;
-            body.get_curve_geom(curve)
-                .and_then(crate::null::CurveGeom::certified)
+            body.proven_edge(m.edge)
+                .certified()
                 .expect("the walk mints no null edge")
                 .recertify(
                     m.start,
                     m.end,
                     |k| body.get_surface(k).cloned(),
-                    crate::edge_wedge_reach(body, m.edge).expect("the walk mints no null edge"),
+                    crate::edge_wedge_reach(body, m.edge, band)
+                        .expect("the walk mints no null edge")
+                        .bounds(),
                     band,
                     geom_brep::NurbsLane::certified(),
                 )
@@ -1325,7 +1324,7 @@ fn next_point(counter: &mut u32) -> Point3<f64> {
 /// own endpoints — the at-rest question [`split_site`] asks of a split
 /// candidate, asked here of a fan site's moved run.
 fn carrier_is_coherent(body: &Body<f64>, edge: EdgeKey, tol: Tol) -> bool {
-    let Some(edge_data) = body.get_edge(edge) else {
+    let Some(view) = body.edge(edge) else {
         return false;
     };
     let Some((start, end)) = body.edge_vertices(edge) else {
@@ -1337,16 +1336,13 @@ fn carrier_is_coherent(body: &Body<f64>, edge: EdgeKey, tol: Tol) -> bool {
     ) else {
         return false;
     };
-    let (Some(curve), Ok(band)) = (
-        body.get_curve_geom(edge_data.curve)
-            .and_then(crate::null::CurveGeom::certified),
-        Band::linear(tol),
-    ) else {
+    let (Some(curve), Ok(band)) = (view.certified(), Band::linear(tol)) else {
         return false;
     };
-    let Some(reach) = crate::edge_wedge_reach(body, edge) else {
+    let Some(reach_read) = crate::edge_wedge_reach(body, edge, band) else {
         return false;
     };
+    let reach = reach_read.bounds();
     curve
         .recertify(
             *p0,
@@ -1749,7 +1745,7 @@ pub(crate) fn teardown(body: &mut Body<f64>, tol: Tol) {
             assert_eq!(body.vertices().count(), 0);
             assert_eq!(body.points().count(), 0);
             assert_eq!(body.curves().count(), 0);
-            assert_eq!(body.surfaces().count(), 0);
+            assert_eq!(body.surface_slots().count(), 0);
             // Kill hygiene, the whole point: no provenance record
             // outlives its entity.
             assert_eq!(body.solid_provenance.len(), 0);

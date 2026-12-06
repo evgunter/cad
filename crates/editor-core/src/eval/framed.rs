@@ -124,7 +124,8 @@ impl<T: Real> Frame<T> {
     }
 
     /// **`self⁻¹ ∘ other`**: the map from `other`'s coordinates into
-    /// `self`'s, `None` where the two are one frame.
+    /// `self`'s ([`RigidMotion::relative`]), `None` where the two are one
+    /// frame, a map they share included.
     ///
     /// # Errors
     ///
@@ -136,12 +137,7 @@ impl<T: Real> Frame<T> {
         if self.same(other) {
             return Ok(None);
         }
-        Ok(Some(match (self.map(), other.map()) {
-            (None, Some(b)) => *b,
-            (Some(a), None) => a.inverse()?,
-            (Some(a), Some(b)) => a.inverse()?.compose(*b)?,
-            (None, None) => unreachable!("two `Own` frames are one frame"),
-        }))
+        RigidMotion::relative(self.map(), other.map())
     }
 }
 
@@ -346,9 +342,22 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     ///
     /// The inverse's overflow.
     pub(crate) fn space_origin(&self) -> Result<geom_core::Point3<T>, RigidMotionError> {
+        self.point_in_body(geom_core::Point3::origin())
+    }
+
+    /// **A point of its space, in the body's coordinates**: where a reach
+    /// about that point is measured from.
+    ///
+    /// # Errors
+    ///
+    /// The inverse's overflow.
+    pub(crate) fn point_in_body(
+        &self,
+        p: geom_core::Point3<T>,
+    ) -> Result<geom_core::Point3<T>, RigidMotionError> {
         Ok(match self.frame.map() {
-            None => geom_core::Point3::origin(),
-            Some(map) => map.inverse()?.origin(),
+            None => p,
+            Some(map) => map.inverse()?.transform_point(p),
         })
     }
 
@@ -454,10 +463,10 @@ impl<T: topo::AtRestPolicy> Framed<T> {
             .or_else(|| operands.into_iter().next())
     }
 
-    /// **The one door between two operands of one space**: the map from
-    /// `other`'s body coordinates into this one's
-    /// (`self.frame⁻¹ ∘ other.frame`), `None` where the two are in one
-    /// frame and the map is the identity.
+    /// **The map between two operands of one space**: from `other`'s
+    /// body coordinates into this one's (`self.frame⁻¹ ∘ other.frame`,
+    /// [`RigidMotion::relative`]), `None` where the two are in one frame
+    /// and the map is the identity.
     ///
     /// # Errors
     ///
@@ -522,16 +531,26 @@ impl GraftIn {
     }
 }
 
-impl From<GraftIn> for super::NodeErrorKind {
-    /// The refusal as an operation that grafts the copy raises it.
-    fn from(refusal: GraftIn) -> Self {
-        match refusal {
-            GraftIn::Motion(e) => Self::Motion(e),
-            GraftIn::Moved(findings) => Self::NotFinished { findings },
-            GraftIn::Graft(e) => Self::Boolean(*e),
-            GraftIn::Carry(refusal) => Self::Naming(crate::names::NamingError::Emission {
-                what: GraftIn::lost(&refusal),
-            }),
+impl GraftIn {
+    /// **The refusal as an operation that grafts `copy` raises it**: a
+    /// graft's site is read with its operand A the aggregate being built
+    /// and its B the copy.
+    pub(crate) fn refused<T: geom_core::Real>(
+        self,
+        copy: super::site::Side<'_, T>,
+    ) -> super::NodeErrorKind {
+        match self {
+            Self::Motion(e) => super::NodeErrorKind::Motion(e),
+            Self::Moved(findings) => super::NodeErrorKind::NotFinished { findings },
+            Self::Graft(error) => super::NodeErrorKind::Boolean {
+                site: super::Site::of(super::site::of_pair(&error, super::site::Side::Built, copy)),
+                error,
+            },
+            Self::Carry(refusal) => {
+                super::NodeErrorKind::Naming(crate::names::NamingError::Emission {
+                    what: Self::lost(&refusal),
+                })
+            }
         }
     }
 }

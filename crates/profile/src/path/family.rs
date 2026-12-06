@@ -138,9 +138,9 @@ use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, Step, Target};
 use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
 use super::{
-    Core, Dir, FirstSeg, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED, PartialPath,
-    PathError, PendingMeta, Plain, SeamArrival, Start, Tip, WithIncoming, in_state, leg_end_tip,
-    linear_band, seam_joint,
+    Core, FirstSeg, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED, PartialPath,
+    PathError, PendingMeta, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
+    leg_end_tip, linear_band, seam_joint,
 };
 
 // ------------------------------------------------------------------
@@ -153,7 +153,7 @@ use super::{
 pub(super) fn open_ray<T: geom_core::Decide>(
     core: &mut Core<T>,
     at: Point2<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     radius: T,
     tol: Tol,
 ) -> Result<(), PathError<T>> {
@@ -216,7 +216,7 @@ pub(super) struct ArrivalCircle<T: Real> {
 /// authored spec, so the emission is axiom-clean) — and the tip lands
 /// as an ordinary directed point at the anchor (a HARD anchor,
 /// uniform with line arrivals). `arrival_radius` is the authored
-/// carrier radius `|r|` where the arrival mode authors one; the run
+/// carrier radius where the arrival mode authors one; the run
 /// stores it, and otherwise the distance from `centre` to `anchor`.
 pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
     mut core: Core<T>,
@@ -710,7 +710,7 @@ impl<T: Real> RadiusArrivalAt<T> {
 pub struct RadiusArrivalDir<T: Real> {
     core: Core<T>,
     spec: Radius<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     resolver: verbs::ArcResolver<T>,
 }
 
@@ -734,7 +734,7 @@ fn radius_complete<T: geom_core::Decide>(
     core: Core<T>,
     spec: Radius<T>,
     at: Point2<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     resolver: verbs::ArcResolver<T>,
     tol: Tol,
 ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
@@ -751,7 +751,7 @@ fn radius_complete<T: geom_core::Decide>(
             winding,
             through: None,
         },
-        Some(spec.r.abs()),
+        Some(spec.r),
         tol,
     )
 }
@@ -776,7 +776,7 @@ impl<T: geom_core::Decide> RadiusArrival<T> {
         RadiusArrivalDir {
             core: self.core,
             spec: self.spec,
-            dir: Dir::from_angle(theta),
+            dir: UnitVec2::of_angle(theta),
             resolver: self.resolver,
         }
     }
@@ -815,7 +815,7 @@ impl<T: geom_core::Decide> RadiusArrivalAt<T> {
             self.core,
             self.spec,
             self.at,
-            Dir::from_angle(theta),
+            UnitVec2::of_angle(theta),
             self.resolver,
             tol,
         )
@@ -875,7 +875,7 @@ impl<T: geom_core::Decide> ViaArrival<T> {
             self.core,
             self.q,
             self.p,
-            Dir::from_angle(theta),
+            UnitVec2::of_angle(theta),
             self.resolver,
             tol,
         )
@@ -916,7 +916,7 @@ fn via_complete<T: geom_core::Decide>(
     core: Core<T>,
     q: Point2<T>,
     p: Point2<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     resolver: verbs::ArcResolver<T>,
     tol: Tol,
 ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
@@ -971,7 +971,7 @@ impl<T: geom_core::Decide> ViaArrivalStart<T> {
         via_close(
             self.core,
             self.q,
-            Dir::from_angle(theta),
+            UnitVec2::of_angle(theta),
             self.resolver,
             SeamArrival::Undeclared,
             tol,
@@ -1003,7 +1003,7 @@ impl<T: geom_core::Decide> ViaArrivalStart<T> {
 fn via_close<T: geom_core::Decide>(
     mut core: Core<T>,
     q: Point2<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     resolver: verbs::ArcResolver<T>,
     seam: SeamArrival,
     tol: Tol,
@@ -1125,7 +1125,7 @@ fn through_point<T: Real>(wire: &ArcData<T>) -> Option<Point2<T>> {
 
 /// A point-mode incoming's derived pieces: (centre, winding, start
 /// tangent, anchor).
-type PointCarrier<T> = (Point2<T>, crate::sugar::ArcSweep, Dir<T>, Point2<T>);
+type PointCarrier<T> = (Point2<T>, crate::sugar::ArcSweep, UnitVec2<T>, Point2<T>);
 
 /// The shared Bulge-shaped derivation: carrier from chord + bulge (the
 /// existing closed form), winding from the bulge's sign, start tangent
@@ -1137,7 +1137,7 @@ fn bulge_carrier<T: geom_core::Decide>(
     b: T,
     told: fn(T) -> geom_core::Told,
     tol: Tol,
-) -> Result<(Point2<T>, crate::sugar::ArcSweep, Dir<T>), PathError<T>> {
+) -> Result<(Point2<T>, crate::sugar::ArcSweep, UnitVec2<T>), PathError<T>> {
     let band = linear_band(tol)?;
     // The bulge's sign IS the travel sense, so the classification that
     // gates it degenerate also decides the winding — one funnel row.
@@ -1149,7 +1149,7 @@ fn bulge_carrier<T: geom_core::Decide>(
         }
         Err(source) => return Err(PathError::escalated(source)),
     };
-    let arc = crate::lower_arc(at, p, b);
+    let arc = crate::lower_arc(at, p, b, winding);
     let (start, _) = super::chord_tangents(p - at, arc.sweep);
     Ok((arc.centre, winding, start))
 }
@@ -1299,7 +1299,7 @@ pub enum FusedIncoming<T: Real> {
     /// tangent + authored anchor (junction-checked at the tip).
     Anchored(PointCarrier<T>),
     /// Arc extension: the carrier derived at the tip (centre, winding,
-    /// and the authored radius as `|r|`); the anchor is the tip itself.
+    /// and the authored radius); the anchor is the tip itself.
     FromTip(Point2<T>, crate::sugar::ArcSweep, T),
 }
 
@@ -1339,7 +1339,7 @@ impl<T: ArcCarrierScalar> LegEndIncoming<T> for Center<T, Point2<T>> {
 impl<T: ArcCarrierScalar> LegEndIncoming<T> for Radius<T> {
     fn incoming(&self, dp: DirectedPoint<T>, tol: Tol) -> Result<FusedIncoming<T>, PathError<T>> {
         let (centre, winding) = verbs::radius_carrier(dp, *self, linear_band(tol)?)?;
-        Ok(FusedIncoming::FromTip(centre, winding, self.r.abs()))
+        Ok(FusedIncoming::FromTip(centre, winding, self.r))
     }
     fn to_wire(&self, _tol: Tol) -> ArcData<T> {
         ArcData::Radius {

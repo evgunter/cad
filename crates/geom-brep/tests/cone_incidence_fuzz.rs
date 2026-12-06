@@ -27,7 +27,7 @@ use test_utils::fuzz;
 fn cone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -91,8 +91,8 @@ fn an_uncovered_perturbed_section_lies_within_the_sliver() {
             let ellipse = |(center, axis, u_ref, major, minor)| {
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(center, axis, u_ref),
-                    major,
-                    minor,
+                    geom_core::Size::fixture(major),
+                    geom_core::Size::fixture(minor),
                 ))
             };
             // The reading is linear in a small scale, so one probe

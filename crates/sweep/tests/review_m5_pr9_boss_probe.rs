@@ -12,7 +12,10 @@ use geom_core::Tol;
 use geom_core::{Point2, Point3, Vec3};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::test_support::finished;
+use sweep::test_support::{
+    CircleAt, RealizedBody, Within, assert_circle, assert_circle_census, assert_closed_circle,
+    finished,
+};
 use sweep::{Extrusion, extrude};
 use topo::splitting::split;
 use topo::{AtRestBody, Body};
@@ -50,7 +53,8 @@ fn boss(n: usize, z0: f64, len: f64) -> AtRestBody<f64> {
 }
 
 /// Tier-3 + closed-form volume + seam inventory + pcurve coverage.
-fn audit(body: &Body<f64>, expect_vol: f64, expect_seam_arcs: usize, seam_z: f64) {
+fn audit(made: &RealizedBody, expect_vol: f64, expect_seam_arcs: usize, seam_z: f64) {
+    let body: &Body<f64> = &made.body;
     if let Err(errs) = topo::validate_geometric(body, Tol::witness()) {
         panic!("tier-3 validity: {errs:?}");
     }
@@ -64,29 +68,42 @@ fn audit(body: &Body<f64>, expect_vol: f64, expect_seam_arcs: usize, seam_z: f64
         (vol - expect_vol).abs() < 1e-9,
         "volume {vol} vs closed form {expect_vol}"
     );
-    // Seam arcs: exact Circle carriers, intrinsic Intersection
-    // descriptions (D6).
-    let mut arcs = 0;
-    for (_, e) in body.edges() {
-        let Some(c) = body.get_curve_geom(e.curve).and_then(|g| g.certified()) else {
-            continue;
-        };
-        if let geom::Curve3::Circle(k) = *c.carrier()
-            && (k.frame().origin().z - seam_z).abs() < 1e-9
-            && (k.radius() - 0.35).abs() < 1e-9
-        {
-            arcs += 1;
-            assert!(
-                matches!(
-                    c.description(),
-                    geom_brep::EdgeDescription::Intersection { .. }
-                ),
-                "curved boolean seam must be intrinsic: {:?}",
-                c.description()
-            );
-        }
+    // The seam the boolean recorded: one arc per boss wall, between them
+    // covering once the circle of the boss's radius 0.35 about its axis
+    // (1.2, 1.7) at `seam_z`, each described intrinsically as
+    // Intersection (D6) — and no other edge of the body on that circle.
+    // 1e-9 (a length and a sine; the turns summed within 1e-9 radians)
+    // covers the boss's centre and radius surviving its n-arc authoring
+    // (each arc's centre recovered from its bulge) and the
+    // plane–cylinder rung.
+    let seam = made.seam_edges();
+    assert_eq!(
+        seam.len(),
+        expect_seam_arcs,
+        "rim seam arc count at z={seam_z}"
+    );
+    let rim = CircleAt {
+        centre: Point3::new(1.2, 1.7, seam_z),
+        axis: Vec3::unit_z(),
+        radius: 0.35,
+    };
+    let within = Within {
+        length: 1e-9,
+        angle: 1e-9,
+    };
+    assert_closed_circle(body, &seam, rim, within, "the seam");
+    assert_circle_census(body, &seam, rim, within, "the seam");
+    for &e in &seam {
+        let c = assert_circle(body, e, rim, within, "a seam edge");
+        assert!(
+            matches!(
+                c.description(),
+                geom_brep::EdgeDescription::Intersection { .. }
+            ),
+            "curved boolean seam must be intrinsic: {:?}",
+            c.description()
+        );
     }
-    assert_eq!(arcs, expect_seam_arcs, "rim seam arc count at z={seam_z}");
     // Pcurves: every half-edge bounding a curved face carries a
     // certified cache (the PR 6 exit criterion, re-checked from the
     // consumer side).
@@ -94,7 +111,7 @@ fn audit(body: &Body<f64>, expect_vol: f64, expect_seam_arcs: usize, seam_z: f64
     for (he_key, he) in body.half_edges() {
         let curved = body
             .get_loop(he.parent_loop)
-            .and_then(|l| body.face_surface(l.face))
+            .and_then(|l| body.face_surface(l.face).ok())
             .is_some_and(|s| !matches!(s, geom::Surface::Plane { .. }));
         if curved {
             assert!(
@@ -108,9 +125,8 @@ fn audit(body: &Body<f64>, expect_vol: f64, expect_seam_arcs: usize, seam_z: f64
 #[test]
 fn my_boss_union_all_the_way_down() {
     let out = topo::union(&plate(), &boss(3, 0.3, 1.0), Tol::witness()).expect("union");
-    let body = &out.body().expect("a body").body;
     let expect = 3.0 * 3.0 * 0.8 + std::f64::consts::PI * 0.35 * 0.35 * 0.5;
-    audit(body, expect, 3, 0.8);
+    audit(&RealizedBody::of(out).expect("a body"), expect, 3, 0.8);
 }
 
 #[test]
@@ -126,10 +142,11 @@ fn my_boss_subtract_makes_a_blind_hole_honestly() {
     // closed-form volume, tier 3, intrinsic seam arcs, pcurve coverage.
     let out = topo::subtract(&plate(), &boss(3, 0.3, 1.0), Tol::witness())
         .expect("curved subtract is live");
-    let body = &out.body().expect("a body").body;
+    let made = RealizedBody::of(out).expect("a body");
+    let body = &made.body;
     // The pocket runs from z = 0.3 to the top face at z = 0.8.
     let expect = 3.0 * 3.0 * 0.8 - std::f64::consts::PI * 0.35 * 0.35 * 0.5;
-    audit(body, expect, 3, 0.8);
+    audit(&made, expect, 3, 0.8);
     // Intersect takes the same live lane, and the pair is additive.
     let met = topo::intersect(&plate(), &boss(3, 0.3, 1.0), Tol::witness())
         .expect("curved intersect is live");
@@ -141,7 +158,12 @@ fn my_boss_subtract_makes_a_blind_hole_honestly() {
         "intersect meters the plug: {met_vol}"
     );
     assert!(
-        (topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume
+        (topo::test_support::pinned_volume(
+            "the measured body",
+            &finished("the measured body", Body::clone(body), Tol::witness()),
+            Tol::witness(),
+        )
+        .volume
             + met_vol
             - 3.0 * 3.0 * 0.8)
             .abs()
@@ -165,9 +187,8 @@ fn the_two_arc_boss_refuses_typed_not_silently() {
     // seam arcs, pcurves.
     let out = topo::union(&plate(), &boss(2, 0.3, 1.0), Tol::witness())
         .expect("the 2-arc authoring unions live since the fix pass");
-    let body = &out.body().expect("a body").body;
     let expect = 3.0 * 3.0 * 0.8 + std::f64::consts::PI * 0.35 * 0.35 * 0.5;
-    audit(body, expect, 2, 0.8);
+    audit(&RealizedBody::of(out).expect("a body"), expect, 2, 0.8);
 }
 
 #[test]
@@ -205,8 +226,12 @@ fn a_second_curved_boolean_chains_on_the_first_result() {
             if let Err(errs) = topo::validate_geometric(body, Tol::witness()) {
                 panic!("chained curved boolean must stay tier-3: {errs:?}");
             }
-            let vol =
-                topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume;
+            let vol = topo::test_support::pinned_volume(
+                "the measured body",
+                &finished("the measured body", Body::clone(body), Tol::witness()),
+                Tol::witness(),
+            )
+            .volume;
             // plate + slab + boss pieces outside both:
             // boss z in [0.3, 1.6]: exposed z in [0.8,1.0] and [1.15,1.6].
             let boss_extra = std::f64::consts::PI * 0.35 * 0.35 * ((1.0 - 0.8) + (1.6 - 1.15));
@@ -392,8 +417,12 @@ fn a_boss_overhanging_the_plate_edge_hits_the_curved_pierce_frontier() {
         Ok(out) => {
             // If it works, the volume must be right (overhang union).
             let body = &out.body().expect("body").body;
-            let vol =
-                topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume;
+            let vol = topo::test_support::pinned_volume(
+                "the measured body",
+                &finished("the measured body", Body::clone(body), Tol::witness()),
+                Tol::witness(),
+            )
+            .volume;
             eprintln!("PIERCE: union succeeded, vol {vol} — inspect");
         }
     }

@@ -16,8 +16,8 @@ use profile::SketchPlane;
 use sweep::Revolution;
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
-    ball_poled_z, bored_block_of_arcs, boss_of_arcs, brick, circle_arcs_at_z, cube, disc_of_arcs,
-    dome, finished, lantern, pocket_of_arcs, sphere_zone, waisted,
+    ball_poled_z, bored_block_of_arcs, boss_of_arcs, brick, cube, disc_of_arcs, dome, finished,
+    lantern, n_arc_rims, pocket_of_arcs, sphere_zone, waisted,
 };
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::query::rim_of;
@@ -312,12 +312,19 @@ fn corpus() -> Vec<(String, Body<f64>)> {
     }
     // Fillet outputs: the band's rims, on the closed-rim surgery.
     for n in [3, 4] {
-        for (name, body, z, r) in [
-            ("disc", disc_of_arcs(n, 0.5, 1.0, tol()), 1.0, 0.1),
-            ("boss", boss_of_arcs(n, 2.0, 0.5, 1.0, 2.0, tol()), 2.0, 0.1),
-            ("pocket", pocket_of_arcs(n, 2.0, 0.5, 1.5, tol()), 1.5, 0.1),
+        for (name, (body, rim), r) in [
+            ("disc", n_arc_rims::disc_top(n, 0.5, 1.0, tol()), 0.1),
+            (
+                "boss",
+                n_arc_rims::boss_foot(n, 2.0, 0.5, 1.0, 2.0, tol()),
+                0.1,
+            ),
+            (
+                "pocket",
+                n_arc_rims::pocket_floor(n, 2.0, 0.5, 1.5, tol()),
+                0.1,
+            ),
         ] {
-            let rim = circle_arcs_at_z(&body, z);
             let out = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &rim, r, tol())
                 .unwrap_or_else(|e| {
                     panic!(

@@ -130,8 +130,7 @@ fn every_certified_root_lands_on_the_tube_or_the_consumer_refuses() {
         let face = prism.sides[0].face;
         let surface = geom::Surface::Torus {
             frame: geom::Frame::new(center, axis, Vec3::new(1.0, 0.0, 0.0)),
-            major_radius: big_r,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         };
         body.set_face_surface(
             face,
@@ -172,10 +171,13 @@ fn every_certified_root_lands_on_the_tube_or_the_consumer_refuses() {
             }
             let d = d.normalize();
             let got = line_torus_roots(
-                geom::Line { origin: o, dir: d },
+                geom::Line {
+                    origin: o,
+                    dir: geom::stated_direction(d),
+                },
                 geom::Line {
                     origin: center,
-                    dir: axis,
+                    dir: geom::stated_direction(axis),
                 },
                 big_r,
                 r,
@@ -196,7 +198,7 @@ fn every_certified_root_lands_on_the_tube_or_the_consumer_refuses() {
                     Margin::of(torus_elevation(
                         geom::Line {
                             origin: center,
-                            dir: axis,
+                            dir: geom::stated_direction(axis),
                         },
                         big_r,
                         r,

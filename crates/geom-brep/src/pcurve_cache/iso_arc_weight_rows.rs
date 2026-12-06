@@ -135,7 +135,7 @@ impl ArcRow {
         Curve3::circle(
             Point3::new(f(0.0), f(0.0), f(0.0)),
             Vec3::new(f(0.0), f(0.0), f(1.0)),
-            f(self.radius),
+            geom_core::Size::fixture(f(self.radius)),
             Vec3::new(f(1.0), f(0.0), f(0.0)),
         )
     }

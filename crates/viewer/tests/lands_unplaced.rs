@@ -79,7 +79,7 @@ fn a_split_and_a_pattern_of_a_fresh_box_leave_every_drawn_body_pickable() {
     );
     session.pump();
     assert_eq!(
-        viewer::world::drawn_nodes(session.committed_doc()),
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing()),
         [split],
         "the split takes the box over"
     );
@@ -95,7 +95,7 @@ fn a_split_and_a_pattern_of_a_fresh_box_leave_every_drawn_body_pickable() {
         session.pump();
         let doc = session.committed_doc();
         assert_eq!(
-            viewer::world::drawn_nodes(doc),
+            viewer::world::drawn_nodes(doc, &session.run_standing()),
             [made],
             "fused {fused}: the family is drawn and the box is not"
         );
@@ -121,7 +121,7 @@ fn product_of_a_union(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId) {
     let (doc, union) = common::inserted(
         &doc,
         Node::Union {
-            members: Bodies::Spelled(vec![
+            members: Bodies::spelled(vec![
                 BodyRead::plain(copy(a_copy)),
                 BodyRead::plain(copy(b_copy)),
             ]),
@@ -132,7 +132,7 @@ fn product_of_a_union(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId) {
     let (doc, assemble) = common::inserted(
         &doc,
         Node::Assemble {
-            members: Bodies::Spelled(vec![
+            members: Bodies::spelled(vec![
                 BodyRead::plain(Operand::Node(union)),
                 BodyRead::plain(Operand::Node(other)),
             ]),
@@ -159,6 +159,7 @@ fn member(doc: &Doc<ProfileProgram>, assemble: RecipeNodeId, k: usize) -> VarId 
     else {
         panic!("a spelled `⊔`: {:?}", doc.node(assemble));
     };
+    let reads: Vec<_> = reads.iter().map(|m| m.read().clone()).collect();
     reads[k].read
 }
 
@@ -409,7 +410,7 @@ fn a_pick_through_a_union(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId) 
     let (doc, union) = common::inserted(
         &doc,
         Node::Union {
-            members: Bodies::Spelled(vec![
+            members: Bodies::spelled(vec![
                 BodyRead::plain(copy(&doc, a_copy)),
                 BodyRead::plain(copy(&doc, b_copy)),
             ]),
@@ -420,7 +421,7 @@ fn a_pick_through_a_union(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId) 
     let (doc, assemble) = common::inserted(
         &doc,
         Node::Assemble {
-            members: Bodies::Spelled(vec![
+            members: Bodies::spelled(vec![
                 BodyRead::plain(Operand::Node(union)),
                 BodyRead::plain(Operand::Node(other)),
             ]),
@@ -520,7 +521,7 @@ fn a_projected_member_is_drawn_once() {
     );
     session.pump();
     let doc = session.committed_doc();
-    let picture = viewer::world::Picture::of(doc);
+    let picture = viewer::world::Picture::of(doc, &session.run_standing());
     assert_eq!(
         picture.indices(doc, row),
         Some(vec![0]),
@@ -549,7 +550,7 @@ fn a_pick_through_a_copy_of_a_copy_is_guarded() {
     let (doc, assemble) = common::inserted(
         &doc,
         Node::Assemble {
-            members: Bodies::Spelled(vec![
+            members: Bodies::spelled(vec![
                 BodyRead::plain(Operand::Var(piece)),
                 BodyRead::plain(Operand::Node(b_copy)),
             ]),

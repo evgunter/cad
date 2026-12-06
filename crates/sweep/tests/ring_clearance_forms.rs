@@ -30,10 +30,9 @@
 use geom_core::{Sign, Tol};
 use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{
-    boss, domed_boss, narrowed_boss, plane_sphere_external_cut, rim_arcs_at, wedge_fill,
-};
-use topo::{Body, validate_geometric};
+use sweep::test_support::boss_rims::{DOME, TOP_OUTER};
+use sweep::test_support::{RevolvedBody, keyed, plane_sphere_external_cut, wedge_fill};
+use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -41,8 +40,8 @@ fn tol() -> Tol {
 
 /// The boss (or its dimple twin) after the repair every boolean
 /// consumer runs.
-fn repaired(up: bool) -> Body<f64> {
-    let mut b = boss(up, tol());
+fn repaired(up: bool) -> RevolvedBody<f64> {
+    let mut b = keyed::boss(up, tol());
     b.merge_coplanar_faces(tol())
         .expect("the pole-split caps repair");
     b
@@ -54,11 +53,10 @@ fn census(b: &Body<f64>) -> (usize, usize, usize) {
 
 /// The volume delta of one carve, tier-3 valid and closed-form, against
 /// the hand oracle: `(measured, census before, census after)`.
-fn carve(name: &str, body: &Body<f64>, rims: &[(f64, f64)], r: f64) -> (f64, Body<f64>) {
+fn carve(name: &str, body: &Body<f64>, rims: &[Vec<EdgeKey>], r: f64) -> (f64, Body<f64>) {
     let mut arcs = Vec::new();
-    for (rr, ry) in rims {
-        let a = rim_arcs_at(body, *rr, *ry);
-        assert_eq!(a.len(), 2, "{name}: the ({rr}, {ry}) rim is two arcs");
+    for (i, a) in rims.iter().enumerate() {
+        assert_eq!(a.len(), 1, "{name}: rim {i} is one closed edge");
         arcs.extend(a);
     }
     let before = topo::mass_properties(
@@ -130,11 +128,10 @@ fn the_bosss_dome_rim_carves_inside_its_hosts_circular_boundary() {
     for (up, adds) in [(true, true), (false, false)] {
         let name = if up { "boss dome rim" } else { "dimple rim" };
         let body = repaired(up);
-        assert_eq!(census(&body), (7, 10, 6), "{name}: the repaired census");
-        let (measured, out) = carve(name, &body, &[(0.5, 1.0)], 0.1);
-        // (7, 10, 6) + the two-crossing band's (1, 2, 1): its host
-        // trimlines join at the foot the slit does not reach.
-        assert_eq!(census(&out), (8, 12, 7), "{name}: the band's census delta");
+        assert_eq!(census(&body), (4, 5, 4), "{name}: the repaired census");
+        let (measured, out) = carve(name, &body, &[body.rim(0, DOME)], 0.1);
+        // (4, 5, 4) + the one-crossing band's (1, 2, 1).
+        assert_eq!(census(&out), (5, 7, 5), "{name}: the band's census delta");
         agrees(name, measured, if adds { form } else { -form });
     }
 }
@@ -161,7 +158,7 @@ fn the_bosss_top_outer_rim_carves_on_a_ringed_host() {
         // The shape: ONE plane host, the rim its whole outer cycle, and
         // that host also carrying a ring.
         let host = {
-            let arcs = rim_arcs_at(&body, 1.0, 1.0);
+            let arcs = body.rim(0, TOP_OUTER);
             let ed = body.get_edge(arcs[0]).unwrap();
             [ed.he_plus, ed.he_minus]
                 .into_iter()
@@ -178,9 +175,9 @@ fn the_bosss_top_outer_rim_carves_on_a_ringed_host() {
             1,
             "{name}: the host is an annulus"
         );
-        let (measured, out) = carve(name, &body, &[(1.0, 1.0)], 0.1);
-        // The two-crossing band's (1, 2, 1), its host trimlines joined.
-        assert_eq!(census(&out), (8, 12, 7), "{name}: the band's census delta");
+        let (measured, out) = carve(name, &body, &[body.rim(0, TOP_OUTER)], 0.1);
+        // The one-crossing band's (1, 2, 1).
+        assert_eq!(census(&out), (5, 7, 5), "{name}: the band's census delta");
         assert_eq!(
             body.get_face(host).unwrap().rings.len(),
             out.get_face(host).map_or(0, |fd| fd.rings.len()),
@@ -190,49 +187,58 @@ fn the_bosss_top_outer_rim_carves_on_a_ringed_host() {
     }
 }
 
-/// **The two rims of one host, together and in sequence.** Requesting
-/// the dome rim (a LADDER) and the top outer rim (an ANNULUS) in ONE
-/// call reaches `shared_support_gate`'s mixed arm — an annulus carve
-/// consumes structure of the shared face beyond its own rim — and takes
-/// that arm's SEQUENTIAL recourse. Following the recourse builds: the
-/// two calls in order give one tier-3-valid solid whose volume delta is
-/// the SUM of the two closed forms, on both material sides.
+/// **The two rims of one host, together and in sequence.** The dome
+/// rim and the top outer rim each plan as an ANNULUS on the merged flat
+/// top: the dome cap is one face across its seam, so its rim's crossing
+/// is the cap's one seam and the plan walks the ring as a one-edge
+/// annulus. Two annuli on a shared support are what the shared-support
+/// gate admits, so ONE call builds one tier-3-valid solid whose volume
+/// delta is the SUM of the two closed forms, on both material sides, and
+/// the two calls in order build the same cells at the same sum.
 #[test]
-fn the_bosss_two_rims_refuse_together_and_compose_sequentially() {
+fn the_bosss_two_rims_carve_together_and_compose_sequentially() {
     let ladder = plane_sphere_external_cut(0.5, 0.1);
     let annulus = wedge_fill((1.0, 1.0), (-1.0, 0.0), (0.0, -1.0), 0.1);
     for up in [true, false] {
         let name = if up { "boss" } else { "dimple" };
-        let body = topo::test_support::finished("body", repaired(up), tol());
-        let mut both = rim_arcs_at(&body, 0.5, 1.0);
-        both.extend(rim_arcs_at(&body, 1.0, 1.0));
-        match fillet_edges(
+        let made = repaired(up);
+        let body = topo::test_support::finished("body", made.body.clone(), tol());
+        let before = topo::test_support::pinned_volume("the measured body", &body, tol()).volume;
+        let want = if up { ladder } else { -ladder } - annulus;
+        let measure = |out: &Body<f64>| {
+            topo::test_support::pinned_volume(
+                "the measured body",
+                &topo::test_support::finished("the measured body", Body::clone(out), tol()),
+                tol(),
+            )
+            .volume
+                - before
+        };
+        let mut both = made.rim_in(&body, 0, DOME);
+        both.extend(made.rim_in(&body, 0, TOP_OUTER));
+        let one_call = fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
             &both,
             0.1,
             tol(),
         )
-        .map_err(|e| e.error)
-        {
-            Err(BlendError::UnsupportedChain { detail, .. }) => assert!(
-                detail.contains("SEQUENTIAL calls"),
-                "{name}: the mixed ladder/annulus arm and its recourse: {detail}"
-            ),
-            other => panic!("{name}: expected the mixed shared-support arm, got {other:?}"),
-        }
-        let before = topo::test_support::pinned_volume("the measured body", &body, tol()).volume;
-        let (_, after_ladder) = carve(name, &body, &[(0.5, 1.0)], 0.1);
-        let (_, out) = carve(name, &after_ladder, &[(1.0, 1.0)], 0.1);
-        // Each band's host trimlines joined: one vertex and one edge fewer apiece.
-        assert_eq!(census(&out), (9, 14, 8), "{name}: two bands' census");
-        let measured = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out), tol()),
-            tol(),
-        )
-        .volume
-            - before;
-        agrees(name, measured, if up { ladder } else { -ladder } - annulus);
+        .unwrap_or_else(|e| panic!("{name}: the two rims carve in one call, got {e:?}"));
+        let one_call = one_call.body.into_body();
+        assert_eq!(census(&one_call), (6, 9, 6), "{name}: two bands' census");
+        agrees(name, measure(&one_call), want);
+        let (_, after_ladder) = carve(name, &body, &[made.rim_in(&body, 0, DOME)], 0.1);
+        let (_, out) = carve(
+            name,
+            &after_ladder,
+            &[made.rim_in(&after_ladder, 0, TOP_OUTER)],
+            0.1,
+        );
+        assert_eq!(
+            census(&out),
+            (6, 9, 6),
+            "{name}: two bands' census, in sequence"
+        );
+        agrees(name, measure(&out), want);
     }
 }
 
@@ -241,16 +247,16 @@ fn the_bosss_two_rims_refuse_together_and_compose_sequentially() {
 // ------------------------------------------------------------------
 
 /// [`narrowed_boss`] after the repair every boolean consumer runs.
-fn narrowed(rr: f64) -> Body<f64> {
-    let mut b = narrowed_boss(rr, tol());
+fn narrowed(rr: f64) -> RevolvedBody<f64> {
+    let mut b = keyed::narrowed_boss(rr, tol());
     b.merge_coplanar_faces(tol())
         .expect("the pole-split caps repair");
     b
 }
 
 /// [`domed_boss`] after the same repair.
-fn domed(a: f64) -> Body<f64> {
-    let mut b = domed_boss(a, tol());
+fn domed(a: f64) -> RevolvedBody<f64> {
+    let mut b = keyed::domed_boss(a, tol());
     b.merge_coplanar_faces(tol())
         .expect("the pole-split caps repair");
     b
@@ -311,7 +317,7 @@ fn a_ladder_boundary_nested_inside_its_trim_circle_refuses() {
     let want = 0.55 - ((0.5 + 0.1f64).powi(2) - 0.01).sqrt();
     assert!(want < -0.04, "the derived margin is definitely negative");
     let body = narrowed(0.55);
-    let arcs = rim_arcs_at(&body, 0.5, 1.0);
+    let arcs = body.rim(0, DOME);
     let (predicate, read) = refusal_reading(
         fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
@@ -336,7 +342,7 @@ fn a_ladder_boundary_nested_inside_its_trim_circle_refuses() {
     // The other side of the same zero: widen the flat top by 0.05 and
     // the containment margin turns positive and the carve goes through.
     let wide = narrowed(0.6);
-    let arcs = rim_arcs_at(&wide, 0.5, 1.0);
+    let arcs = wide.rim(0, DOME);
     assert!(
         0.6 - ((0.5 + 0.1f64).powi(2) - 0.01).sqrt() > 0.008,
         "and the derived margin there is positive"
@@ -378,7 +384,7 @@ fn a_ladder_boundary_nested_inside_its_trim_circle_refuses() {
 #[test]
 fn a_hostless_annulus_ring_in_the_excised_strip_refuses() {
     let body = domed(0.92);
-    let arcs = rim_arcs_at(&body, 1.0, 1.0);
+    let arcs = body.rim(0, TOP_OUTER);
     let (predicate, read) = refusal_reading(
         fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
@@ -405,7 +411,7 @@ fn a_hostless_annulus_ring_in_the_excised_strip_refuses() {
     );
     // The other side of the same zero.
     let wide = domed(0.85);
-    let arcs = rim_arcs_at(&wide, 1.0, 1.0);
+    let arcs = wide.rim(0, TOP_OUTER);
     let out = fillet_edges(
         &sweep::test_support::at_rest(&wide, tol()),
         &arcs,

@@ -1,15 +1,16 @@
 //! **Patterns are index variables** (D10 `[repetition]`): the programs
 //! a pattern writes, and the display-only reading of one back.
 //!
-//! A pattern is one placement whose values read an index `k = index(N)`:
-//! the placement is evaluated once per value of `k`, and its copy is a
-//! family of `N` members. The writers here author that program — the
-//! index's declaration and the placement — and nothing else; the
-//! document's doors decide it like any other edit. A row slides each
+//! A pattern is a binder around one placement whose values read its
+//! index `k`: the placement is evaluated once per value of `k`, and the
+//! binder yields its copy, a family of `N` members. The writers here
+//! author that program — the index's declaration, the placement and the
+//! yield ([`yields_edit`]) — and nothing else; the document's doors
+//! decide it like any other edit. A row slides each
 //! member `scalar(k)·pitch` along a target axis or a direction read
 //! off a body; a ring spins each member `scalar(k)·step` about an
-//! `Axis` mate's line or about an axis read in the target; a grid is two
-//! indices, one within the other.
+//! `Axis` mate's line or about an axis read in the target; a grid is one
+//! binder of two indices, the inner after the outer.
 //!
 //! [`recognise`] reads a placement whose values are multiples of the
 //! indices it reaches back as the row, grid or ring it is, for a form
@@ -25,20 +26,61 @@ use editor_core::{
 /// An authored node.
 pub type AuthoredNode = editor_core::AuthoredNode;
 
-/// **The declaration of `name = index(count)`**, `within` another index
-/// or none (D10 `[repetition]`).
+/// **The definition `index(count)`**, the binder's first index, or its
+/// next one `after` the index read (D10 `[repetition]`: a binder of
+/// several indices, outermost first). The one spelling of an index's
+/// declaration: [`index_decl`], Python's binder door (`Doc.each`) and the
+/// viewer's pattern tool each write it.
+#[must_use]
+pub fn index_def<R: IndexRead>(count: Formula, after: Option<&R>) -> VarDecl {
+    VarDecl::Index {
+        count,
+        after: after.map(IndexRead::count_read),
+    }
+}
+
+/// **The declaration of `name = index(count)`**, the binder's first
+/// index, or its next one `after` the index named ([`index_def`]).
 #[must_use]
 pub fn index_decl(
     name: VarName,
     count: Formula,
-    within: Option<&VarName>,
+    after: Option<&VarName>,
 ) -> DocEdit<ProfileProgram> {
     DocEdit::DeclareVar {
         name,
-        def: VarDecl::Index {
-            count,
-            within: within.map(|w| Formula::named(w.clone(), Dimension::Count)),
-        },
+        def: index_def(count, after),
+    }
+}
+
+/// **The edit naming what the binder `binder` yields** (D10
+/// `[repetition]`): its first index and the yields, whole and in order. A
+/// pattern writer yields its placement, so every reader outside the
+/// binder reads the copies as a family.
+#[must_use]
+pub fn yields_edit(binder: VarId, yields: &[VarId]) -> DocEdit<ProfileProgram> {
+    DocEdit::SetYields {
+        binder: binder.into(),
+        yields: yields.iter().map(|&y| y.into()).collect(),
+    }
+}
+
+/// **An index, as a pattern writer reads it**: by its name, or by its
+/// id (the handle a binder door answers).
+pub trait IndexRead {
+    /// The index read at `Count`.
+    fn count_read(&self) -> Formula;
+}
+
+impl IndexRead for VarName {
+    fn count_read(&self) -> Formula {
+        Formula::named(self.clone(), Dimension::Count)
+    }
+}
+
+impl IndexRead for VarId {
+    fn count_read(&self) -> Formula {
+        Formula::var(*self, Dimension::Count)
     }
 }
 
@@ -46,15 +88,15 @@ pub fn index_decl(
 ///
 /// # Panics
 ///
-/// Never: an index named at `Count` converts.
+/// Never: an index read at `Count` converts.
 #[must_use]
-pub fn scalar_of(index: &VarName) -> Formula {
-    Formula::count_to_scalar(Formula::named(index.clone(), Dimension::Count))
+pub fn scalar_of(index: &impl IndexRead) -> Formula {
+    Formula::count_to_scalar(index.count_read())
         .unwrap_or_else(|_| unreachable!("a count converts to a scalar"))
 }
 
 /// `scalar(index)·by`.
-fn times(index: &VarName, by: Formula) -> Result<Formula, editor_core::DimensionError> {
+fn times(index: &impl IndexRead, by: Formula) -> Result<Formula, editor_core::DimensionError> {
     Formula::mul(scalar_of(index), by)
 }
 
@@ -92,7 +134,7 @@ impl RowDirection {
 ///
 /// A pitch that is not a length.
 pub fn linear_pattern(
-    index: &VarName,
+    index: &impl IndexRead,
     source: BodyRead<Formula>,
     target: Operand,
     steps: &[(RowDirection, Formula)],
@@ -109,17 +151,17 @@ pub fn linear_pattern(
     ))
 }
 
-/// **A grid**: [`linear_pattern`] over two indices, `inner` declared
-/// within `outer` ([`index_decl`]), member `(outer, inner)` slid along
-/// both; with two directions that are not target axes, a parallelogram
+/// **A grid**: [`linear_pattern`] over two indices of one binder,
+/// `inner` declared after `outer` ([`index_decl`]), member
+/// `(outer, inner)` slid along both; with two directions that are not target axes, a parallelogram
 /// lattice.
 ///
 /// # Errors
 ///
 /// A pitch that is not a length.
 pub fn grid(
-    (outer, along_outer): (&VarName, (RowDirection, Formula)),
-    (inner, along_inner): (&VarName, (RowDirection, Formula)),
+    (outer, along_outer): (&impl IndexRead, (RowDirection, Formula)),
+    (inner, along_inner): (&impl IndexRead, (RowDirection, Formula)),
     source: BodyRead<Formula>,
     target: Operand,
     across: Option<SlideAxes>,
@@ -175,7 +217,7 @@ pub enum RingAxis {
 /// A step that is not an angle, or a count that is not a count.
 pub fn circular_pattern(
     doc: &ProfileDoc,
-    index: &VarName,
+    index: &impl IndexRead,
     source: BodyRead<Formula>,
     target: Operand,
     axis: RingAxis,
@@ -190,8 +232,8 @@ pub fn circular_pattern(
         RingAxis::Mated { on, to, slide } => Placed::of(
             doc,
             vec![Mate {
-                on,
-                to,
+                on: on.into(),
+                to: to.into(),
                 orient: editor_core::Orientation::IDENTITY,
             }],
             vec![(Coord::SPIN, spun), (Coord::SLIDE, slide)],
@@ -210,7 +252,7 @@ pub fn circular_pattern(
 /// As [`circular_pattern`].
 pub fn bolt_circle(
     doc: &ProfileDoc,
-    index: &VarName,
+    index: &impl IndexRead,
     count: Formula,
     source: BodyRead<Formula>,
     target: Operand,
@@ -229,7 +271,7 @@ pub enum Recognised {
         /// Each slide's direction and its step per member.
         steps: Vec<(RowDirection, Formula)>,
     },
-    /// A grid: two indices, the inner within the outer, each slide a
+    /// A grid: two indices, the inner after the outer, each slide a
     /// multiple of one of them, no mate.
     Grid {
         /// The outer index and its slides' directions and steps per

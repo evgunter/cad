@@ -16,13 +16,13 @@ use crate::validate::ValidationError;
 ///
 /// `None` for a finding that names no pair of solids: an escalation,
 /// which names no entity at all
-/// (`work/contacthold/an-escalated-census-finding-names-no-pair.md`), a
+/// (`work/censusread/an-escalated-census-finding-names-no-pair.md`), a
 /// stale record, a lane subject that is one entity, a touch with a cell
 /// of an input or a tool, and every finding about one body's own
 /// topology. The match is exhaustive, so a reader that sorts findings
-/// by solid never keeps one it could not place by accident: a finding
-/// added to [`ValidationError`] fails to compile here until it is
-/// placed.
+/// by solid (the in-arrival discard, `editor_core`'s `finding_group`)
+/// never keeps one it could not place by accident: a finding added to
+/// [`ValidationError`] fails to compile here until it is placed.
 pub fn census_finding_solids<T: Real>(
     body: &Body<T>,
     error: &ValidationError,
@@ -88,7 +88,7 @@ pub fn census_finding_solids<T: Real>(
         // Census findings that name no two solids: a stale record is
         // about the record a door carried, not a meeting; an escalation
         // names no entity at all
-        // (`work/contacthold/an-escalated-census-finding-names-no-pair.md`);
+        // (`work/censusread/an-escalated-census-finding-names-no-pair.md`);
         // an arc end off its corner names one face.
         E::StaleContactDeclaration { .. }
         | E::CensusEscalated { .. }
@@ -99,22 +99,17 @@ pub fn census_finding_solids<T: Real>(
         // geometry, never a pair of solids. Listed rather than a
         // wildcard, so a finding topo adds is placed here by hand.
         E::OutsideSessionBox { .. }
+        | E::SessionBoxUnshown { .. }
+        | E::SessionBoxUncovered { .. }
         | E::Band { .. }
         | E::DanglingDescription { .. }
         | E::UncertifiableSurface { .. }
         | E::PoisonedSurfaceDescription { .. }
         | E::ApproxCertification { .. }
         | E::ApproxLaneUnsupported { .. }
-        | E::DegenerateTorus { .. }
-        | E::DegenerateTorusEscalated { .. }
-        | E::DegenerateSpindle { .. }
         | E::SheetApexReached { .. }
         | E::PoisonedSurfaceDatum { .. }
-        | E::UnrepresentableSurfaceDatum { .. }
         | E::PoisonedCurveDatum { .. }
-        | E::UnrepresentableCurveDatum { .. }
-        | E::SurfaceDatumUndecided { .. }
-        | E::CurveDatumUndecided { .. }
         | E::EdgeCertification { .. }
         | E::DescriptionNotAdjacent { .. }
         | E::PlanarFaceResidual { .. }
@@ -127,6 +122,8 @@ pub fn census_finding_solids<T: Real>(
         | E::ScaffoldAtRest { .. }
         | E::JoinableVertexAtRest { .. }
         | E::JoinUndecidedAtRest { .. }
+        | E::MergeableFacesAtRest { .. }
+        | E::MergeUndecidedAtRest { .. }
         | E::TangentNotIntrinsic { .. }
         | E::LaminaWedge { .. }
         | E::NoDihedralArm { .. }
@@ -156,6 +153,7 @@ pub fn census_finding_solids<T: Real>(
         | E::RingPairContactEscalated { .. }
         | E::PinchCornerCrossed { .. }
         | E::PinchCornerEscalated { .. }
+        | E::TiedVertexUnread { .. }
         | E::ShellWinding { .. }
         | E::SolidOuterShells { .. }
         | E::ShellRoleUndecided { .. }

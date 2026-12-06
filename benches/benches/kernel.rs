@@ -300,9 +300,11 @@ fn kernel_ops(c: &mut Criterion) {
         let at_rest = pncad::topo::finish(pncad::topo::Built::of(body.clone()), Tol::witness())
             .expect("the washer certifies");
         // The series is timed at the resolution it was taken at: 1.024 µm
-        // of mean boundary displacement, 1024·ε at the witness ε.
+        // of mean boundary displacement, 1024·ε at the witness ε, within
+        // 2^16 readings of the washer's surface.
         let resolution =
-            pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6));
+            pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6))
+                .within(pncad::topo::Budget::readings(65536.0));
         group.bench_function(id("mass_props/washer"), |b| {
             b.iter(|| {
                 pool.install(|| {

@@ -2,10 +2,13 @@
 id: blend-spells-the-half-edge-to-face-walk-five-times
 kind: issue
 title: sweep/src spells the half-edge to face walk five times where topo now exports one door
-status: open
+status: closed
 opened: 2026-09-19
 priority: P1
 cost: E
+closed: 2026-11-29
+pr: 7861
+branch: strut/half-edge-walk-folds
 ---
 
 
@@ -83,3 +86,24 @@ all-or-nothing door does not give:
   would merge with the face refusal — the blend program's call;
 - `face_of_half` / `loop_of_half` themselves, and `build.rs`
   `vertex_faces` (one side, not an edge's two).
+
+## Closed
+
+PR #7861 deleted `blend/surgery.rs` `face_of_half` (the door's exact
+twin) and routed its 15 callers in `surgery.rs`, `consume.rs` and
+`open/{end_face,planar,ruled}.rs` to `Body::face_of_half_edge`; folded
+`test_support.rs`'s band-neighbour `unwrap` chain onto the door; and
+routed `examples/r2_p2_consumer.rs`'s per-side surface read onto
+`topo::readback::edge_sides(..).surfaces()` and
+`examples/near_tangent_census_probe.rs` `edge_ends`'s closure onto the
+door. `build.rs` `vertex_faces`, `battery.rs` `face_of` and the
+`test_support.rs` ~:397 closure had already gone on main.
+
+Left, deliberately: `loop_of_half` and the LoopKey-wanting
+`parent_loop` reads (surgery.rs rim `host_loop`/`plane_loop`,
+planar.rs `survivor_loop`) — their callers want the loop, not the face;
+`open/ruled.rs` `band_face` and surgery.rs's sphere-trim `band_face`,
+which keep the `halves_of` refusal distinct from the face refusal;
+and `crates/sweep/tests`, which is
+`work/fixture/the-half-edge-to-face-walk-is-spelled-per-test-file.md`.
+The PR body carries the sweep's hit list.

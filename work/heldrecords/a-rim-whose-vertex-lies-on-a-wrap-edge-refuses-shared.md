@@ -15,7 +15,7 @@ Found by `heldrecords/parting-division` (2026-11-25), on
 `CurvedFace` ahead of the surgery; now they reach it and refuse
 `EdgeInFace { gap: Shared }`, pinned by
 `crates/sweep/tests/a_closed_rider_lying_in_a_face.rs`
-`a_rim_whose_vertex_lies_on_a_wrap_edge_refuses_shared`:
+`a_rim_whose_vertex_lies_on_a_wrap_edge_refuses_there`:
 
 - the tube of radii 1 and 2 about `y` less the full revolve of
   `(1, .5), (1.2, .7), (1.2, .3)`: a closed circle in the bore;
@@ -51,3 +51,19 @@ parted or joined at the pass of the loop on its own side. The rows
 above build at their closed forms with tiers 3 and 3′ at three ε, or
 meet `PartsTouch` where they part the result into pieces: the torus
 less the puck does (`∩ = 13.381483883`).
+
+## 2026-12-06 — two gaps, and two sphere poses join (PR 7481 on main)
+
+On main's records the rim's vertex on the wrap edge is read before its
+joins. The tube's bore, the torus's top parallel (full and quarter turn)
+and the puck as built now refuse `EndOnBoundary`, since a carried record
+puts the vertex on the inside of the wrap edge
+(`boolean/slit.rs`, `touches_boundary_between`). The puck turned 1 rad
+still refuses `Shared`. Two poses of `a_rim_on_a_sphere_divides_its_face`
+that divided their lunes on the branch before it took main now refuse
+`Shared` too: the poled ball's keel turned 1.2 about `x`, and the
+revolved ball's turned 0.3, each with an arc ending on the face's wrap
+meridian. Against main they were refused before (`Curved`) and are
+refused still. Pinned in
+`a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_refuses_there`
+and `::a_rim_on_a_sphere_divides_its_face`.

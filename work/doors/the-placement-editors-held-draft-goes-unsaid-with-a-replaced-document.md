@@ -19,8 +19,8 @@ replacement. `Drafts::document_replaced` lets the profile editor's
 draft go with `DropWhy::DocumentMoved`, which the status line says
 ("discarded — the document changed under them"). `Tools::document_replaced`
 (`crates/viewer/src/tools.rs`) rebuilds the open tool from its kind, so
-a placement editor holding changes (`MateTool::holds_changes`) becomes
-`MateTool::new()` and the changes go with nothing said — where an undo
+a placement editor holding changes (`PlacementEditor::holds_changes`) becomes
+`PlacementEditor::new()` and the changes go with nothing said — where an undo
 over the same draft says it (`Tools::undo_pending`,
 `ViewerApp::undo_placement_draft`, `Drafts::placement_undone`).
 

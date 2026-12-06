@@ -2,10 +2,11 @@
 id: readable-below-zero-restates-the-bracket-layout
 kind: issue
 title: geom-core: MarginDiag::readable_below_zero restates render's bracket layout instead of passing render a negated reading
-status: open
+status: closed
 opened: 2026-10-19
 priority: P4
 cost: E
+closed: 2026-12-04
 ---
 
 
@@ -26,3 +27,7 @@ Two options:
 - a reading's own negation produces a `MarginDiag` that `readable` renders.
 
 Either way, one layout. The class to sweep: any other `[`/`, `/`]` writer of a `Reading` (`rg -n '"\[".*\n?.*", "' crates/geom-core/src`).
+
+## Closed
+
+No longer true. Since `8081c481ee` ("geom-core: the told quantity, and the margin's sentence rendering on it") `MarginDiag::readable` and `readable_below_zero` are the same private `told_number`, each passing it how to map the reading's ends (`readable_below_zero` passes the negated, swapped ends), and `told_number` hands a `told::Reading` to `Told::computed_reading`, which owns the layout. `render` is the one remaining `[`, `, `, `]` writer of a `Reading` in `predicate.rs`, read by the `Display` and `LowerExp` impls alone. That is the first of the row's two repair shapes.

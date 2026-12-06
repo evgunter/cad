@@ -64,6 +64,7 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use pncad::document::say;
 use std::collections::BTreeSet;
 
 use pncad::document::{
@@ -240,24 +241,26 @@ pub enum BlendEvent {
 }
 
 impl Say for BlendEvent {
-    fn say(&self, f: &mut core::fmt::Formatter<'_>, by: Speaker<'_>) -> core::fmt::Result {
+    fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::OtherTarget { held, picked } => write!(
+            Self::OtherTarget { held, picked } => say!(
                 f,
-                "the held edges are on {}, so {} was not taken; cancel to start on another body",
+                "the held edges are on ",
                 Said(held, by),
-                Said(&PickedName::edge(picked), by)
+                ", so ",
+                Said(&PickedName::edge(picked), by),
+                " was not taken; cancel to start on another body"
             ),
             Self::NoEdgesOnTarget { target } => {
-                write!(f, "{} has no edges to select", Said(target, by))
+                say!(f, Said(target, by), " has no edges to select")
             }
             Self::EdgesUnnamed { refused } => {
-                write!(f, "the tool loaded no edges: {}", Said(refused, by))
+                say!(f, "the tool loaded no edges: ", Said(refused, by))
             }
-            Self::TargetHasNoValue { target, standing } => write!(
+            Self::TargetHasNoValue { target, standing } => say!(
                 f,
-                "{} has no edges to select: {}",
                 Said(target, by),
+                " has no edges to select: ",
                 Said(standing, by.about(target.node()))
             ),
             Self::TargetLost {
@@ -266,11 +269,13 @@ impl Say for BlendEvent {
                 edges,
             } => {
                 // The node is gone, so it is said as the tool kept it.
-                let kept: HeldNodes = [node.clone()].into_iter().collect();
-                write!(
+                let kept = HeldNodes::of_nodes(by.document(), [node.clone()]);
+                say!(
                     f,
-                    "{} is no longer in the document; the tool dropped all {edges} picked edges",
-                    Said(target, Speaker::held(&kept))
+                    Said(target, Speaker::held(&kept)),
+                    format_args!(
+                        " is no longer in the document; the tool dropped all {edges} picked edges"
+                    )
                 )
             }
             Self::EdgesLost {
@@ -278,18 +283,21 @@ impl Say for BlendEvent {
                 names: _,
                 picks,
                 kept,
-            } => write!(
+            } => say!(
                 f,
-                "an edit removed all or part of {picks} of the picked edges from {}; the tool \
-                 dropped what went and still holds {kept}",
-                Said(target, by)
+                format_args!("an edit removed all or part of {picks} of the picked edges from "),
+                Said(target, by),
+                format_args!(
+                    "; the tool \
+                 dropped what went and still holds {kept}"
+                )
             ),
             Self::Unindexed { picked, why } => {
-                write!(
+                say!(
                     f,
-                    "{} was not taken: without a pick index the tool cannot tell a whole edge \
-                     from one arc of a circle; ",
-                    Said(&PickedName::edge(picked), by)
+                    Said(&PickedName::edge(picked), by),
+                    " was not taken: without a pick index the tool cannot tell a whole edge \
+                     from one arc of a circle; "
                 )?;
                 match why {
                     NotIndexed::Building => {
@@ -307,7 +315,7 @@ impl Say for BlendEvent {
                 }
             }
             Self::RimUnanswered { fault } => {
-                write!(f, "the edge was not taken: {}", Said(fault, by))
+                say!(f, "the edge was not taken: ", Said(fault, by))
             }
         }
     }
@@ -316,7 +324,7 @@ impl Say for BlendEvent {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for BlendEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        self.say(f, Speaker::TAG)
+        pncad::document::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -579,7 +587,9 @@ impl BlendTool {
         eval: &Evaluation<f64>,
         index: &PickIndex,
     ) -> Option<BlendEvent> {
-        if let Err(standing) = eval.usable(target.node()) {
+        // A pattern target built, as its members did: its edges are named
+        // in its family's table (`Evaluation::built`).
+        if let Err(standing) = eval.built(target.node()) {
             return Some(BlendEvent::TargetHasNoValue {
                 target,
                 standing: crate::tree::standing_as_drawn(standing, eval),
@@ -703,7 +713,7 @@ impl BlendTool {
     ///
     /// **With nothing landed, (2) is not asked**, which is the honest
     /// answer: "we cannot tell" is not "it is gone", the same rule the
-    /// mate tool's survival step takes.
+    /// placement editor's survival step takes.
     ///
     /// The membership test is the target NODE's edge names
     /// (`all_edges`), not the drawn body's: a name that survived on
@@ -744,7 +754,7 @@ impl BlendTool {
         // picks the moment an upstream slot went momentarily bad. Say
         // nothing and wait for a run that has an answer; the node's
         // badge carries its standing.
-        if eval.usable(target.node()).is_err() {
+        if eval.built(target.node()).is_err() {
             return Vec::new();
         }
         let live: BTreeSet<StableName> = pncad::select::all_edges(eval, target.node())
@@ -896,7 +906,9 @@ mod tests {
         assert!(
             said.contains(&refused.to_string())
                 && said.contains(
-                    &Said(&EdgeNameFault::Unnamed(first), Speaker::TAG.about(copy)).to_string()
+                    &Said(&EdgeNameFault::Unnamed(first), Speaker::TAG.about(copy))
+                        .sentence()
+                        .to_string()
                 ),
             "the index's own words, through its Display: {said}"
         );

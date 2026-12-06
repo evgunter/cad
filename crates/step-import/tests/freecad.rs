@@ -81,18 +81,20 @@ fn expect(name: &str) -> Expect {
             ..plain((1, 1, 3, 3, 2), PI * (1.0 + 0.5 + 0.25) / 3.0)
         },
         // makeCone(1, 0, 1): a full cone, V = π R² h / 3. Its lateral
-        // face is re-minted (the apex is a valence-1 vertex as stated),
-        // so the census is the kernel's 2 lateral halves + 1 cap.
+        // face walks its seam generator out to the apex and back, a
+        // valence-1 vertex: the wrap tip, adopted as stated — the
+        // lateral face and its cap, the seam and the rim, apex and rim
+        // vertex.
         "cone_apex" => Expect {
             dialect_rel: 1.0e-12,
-            normalizations: 1,
-            ..plain((1, 1, 3, 4, 3), PI / 3.0)
+            ..plain((1, 1, 2, 2, 2), PI / 3.0)
         },
         // makeSphere(1): one edge-free face in the file; the kernel's
-        // canonical ball splitting after normalization. V = 4π r³ / 3.
+        // own ball after normalization, one face reaching each pole by
+        // one wrap edge. V = 4π r³ / 3.
         "sphere" => Expect {
             normalizations: 1,
-            ..plain((1, 1, 2, 2, 2), 4.0 * PI / 3.0)
+            ..plain((1, 1, 1, 1, 2), 4.0 * PI / 3.0)
         },
         // makeTorus(1, 0.25): one fundamental-polygon face, adopted as
         // stated — one face, its two wrap edges, one vertex (D1).
@@ -105,10 +107,12 @@ fn expect(name: &str) -> Expect {
         // 0.5·0.5·1. V = 1 + 1 − 0.25. The union tiles its top and its
         // bottom into three coplanar PLANE records each, and the two
         // later records of each are made one with the first
-        // (`NormalizationKind::OneRecord`): four joins.
+        // (`NormalizationKind::OneRecord`): four joins. The three faces
+        // on each are then one face (`NormalizationKind::MergedFaces`):
+        // the native union's 10 faces.
         "fuse_boxes" => Expect {
-            normalizations: 4,
-            ..plain((1, 1, 14, 32, 20), 1.75)
+            normalizations: 6,
+            ..plain((1, 1, 10, 24, 16), 1.75)
         },
         // Unit box with ONE vertical edge filleted at r = 0.25: the
         // fillet replaces a square corner prism by a quarter cylinder
@@ -130,7 +134,7 @@ fn expect(name: &str) -> Expect {
         // reached through the assembly layer (identity transforms).
         "compound_two" | "twobody_importexport" => Expect {
             normalizations: 1,
-            ..plain((2, 2, 8, 14, 10), 1.0 + 4.0 * PI * 0.125 / 3.0)
+            ..plain((2, 2, 7, 13, 10), 1.0 + 4.0 * PI * 0.125 / 3.0)
         },
         other => panic!("no expectations stated for fixture {other}"),
     }
@@ -449,39 +453,32 @@ fn structure_normalizations_are_reported_with_their_census_mapping() {
     if !corpus_scale_gate("structure_normalizations") {
         return;
     }
-    use step_import::{FaceCensus, NormalizationKind, SingularityFound};
+    use step_import::{FaceCensus, NormalizationKind};
+    // cone_apex.step's lateral face, its seam generator ending at a
+    // valence-1 apex, is the wrap tip as stated: it imports with no
+    // record (its `expect` row).
     let cases = [
         // sphere.step #17: ADVANCED_FACE over the whole sphere, its
-        // only bound a VERTEX_LOOP — 1 face, 0 edges, 1 vertex.
+        // only bound a VERTEX_LOOP — 1 face, 0 edges, 1 vertex; the
+        // kernel's ball is 1 face, 1 wrap edge, 2 poles.
         (
             "sphere",
             NormalizationKind::EdgeFreeSphere,
             (1, 0, 1),
-            (2, 2, 2),
+            (1, 1, 2),
         ),
         // compound_two.step #167 and twobody's sphere: the same shape.
         (
             "compound_two",
             NormalizationKind::EdgeFreeSphere,
             (1, 0, 1),
-            (2, 2, 2),
+            (1, 1, 2),
         ),
         (
             "twobody_importexport",
             NormalizationKind::EdgeFreeSphere,
             (1, 0, 1),
-            (2, 2, 2),
-        ),
-        // cone_apex.step #17: the lateral face, its seam generator
-        // ending at a valence-1 apex — 1 face, 2 edges, 2 vertices;
-        // the pole form completes it with the seam's half-turn twin.
-        (
-            "cone_apex",
-            NormalizationKind::ChartSingularityVertex {
-                found: SingularityFound::ValenceOneVertex,
-            },
-            (1, 2, 2),
-            (2, 4, 3),
+            (1, 1, 2),
         ),
     ];
     let cens = |(faces, edges, vertices)| FaceCensus {
@@ -499,6 +496,20 @@ fn structure_normalizations_are_reported_with_their_census_mapping() {
         assert_eq!(n.kernel_census, cens(kernel), "{name}: the kernel's census");
         assert!(n.face > 0, "{name}: the normalization names a real entity");
     }
+    // fuse_boxes' top and bottom, each three faces the file states on
+    // one plane, become one face each: the two edges and the vertex
+    // between each pair of tiles go with them.
+    let (_body, _eps, norms) = freecad_body("fuse_boxes");
+    let merged: Vec<_> = norms
+        .iter()
+        .filter(|n| n.kind == NormalizationKind::MergedFaces)
+        .map(|n| (n.file_census, n.kernel_census))
+        .collect();
+    assert_eq!(
+        merged,
+        vec![(cens((3, 4, 2)), cens((1, 0, 0))); 2],
+        "fuse_boxes: the top and the bottom each merged: {norms:?}"
+    );
     // And nothing else in the corpus is re-minted: normalization is a
     // bounded repair of named cases, not a habit.
     for name in FREECAD_FIXTURES {
@@ -765,7 +776,7 @@ fn millimetre_lengths_scale_by_one_rounded_multiply() {
 fn base_placement_cone_apex_matches_the_closed_form() {
     let (body, eps_in, _) = freecad_body("cone_apex");
     let apexes: Vec<_> = body
-        .surfaces()
+        .described_surfaces()
         .filter_map(|(_, s)| match *s {
             geom::Surface::Cone { frame, .. } => {
                 let apex = frame.origin();

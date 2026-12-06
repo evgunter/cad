@@ -82,22 +82,23 @@ pub enum PartSelectSpec {
 ///
 /// Union and intersect take a LIST — any count is a document the door
 /// accepts (one member builds that body, none the typed empty body,
-/// and a node spelled twice glues) — while subtract takes exactly two
-/// operands that are not interchangeable: `from` is the body KEPT and
-/// `tool` the body REMOVED. Three arms rather than an operation beside
-/// a list, so a subtraction of the wrong count has no spelling.
+/// and a node spelled twice glues) — while subtract's operands are not
+/// interchangeable: `from` is the body KEPT and each `tool` a body
+/// REMOVED, the cut the fold over them (DM4). Three arms rather than an
+/// operation beside a list, so a subtraction with no body kept has no
+/// spelling.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BooleanSpec {
     /// The material in any member, members in fold order.
     Union(Vec<BodyRead<Formula>>),
     /// The material in every member, members in fold order.
     Intersect(Vec<BodyRead<Formula>>),
-    /// `from` with `tool` cut away.
+    /// `from` with every tool cut away, the tools in pick order.
     Subtract {
         /// The body kept.
         from: BodyRead<Formula>,
-        /// The body removed.
-        tool: BodyRead<Formula>,
+        /// The bodies removed.
+        tool: Vec<BodyRead<Formula>>,
     },
 }
 
@@ -112,11 +113,13 @@ impl BooleanSpec {
     }
 
     /// Every operand, in the node's order: the members, or `from`
-    /// then `tool`.
+    /// then each tool.
     pub fn operands(&self) -> Vec<BodyRead<Formula>> {
         match self {
             Self::Union(members) | Self::Intersect(members) => members.clone(),
-            Self::Subtract { from, tool } => vec![from.clone(), tool.clone()],
+            Self::Subtract { from, tool } => core::iter::once(from.clone())
+                .chain(tool.iter().cloned())
+                .collect(),
         }
     }
 
@@ -126,23 +129,29 @@ impl BooleanSpec {
     ///
     /// # Panics
     ///
-    /// A subtraction given other than two operands: the list is always
-    /// one [`Self::operands`] answered, re-read.
+    /// A subtraction given no operand: the list is always one
+    /// [`Self::operands`] answered, re-read.
     #[must_use]
     pub fn with_operands(&self, operands: Vec<BodyRead<Formula>>) -> Self {
         match self {
             Self::Union(_) => Self::Union(operands),
             Self::Intersect(_) => Self::Intersect(operands),
-            Self::Subtract { .. } => match <[BodyRead<Formula>; 2]>::try_from(operands) {
-                Ok([from, tool]) => Self::Subtract { from, tool },
-                Err(_) => unreachable!("a subtraction's operands are two"),
-            },
+            Self::Subtract { .. } => {
+                let mut operands = operands.into_iter();
+                let Some(from) = operands.next() else {
+                    unreachable!("a subtraction's operands hold its body kept")
+                };
+                Self::Subtract {
+                    from,
+                    tool: operands.collect(),
+                }
+            }
         }
     }
 
     /// Lower to the node.
     pub fn node(&self) -> AuthoredNode {
-        let spelled = |members: &[BodyRead<Formula>]| Bodies::Spelled(members.to_vec());
+        let spelled = |members: &[BodyRead<Formula>]| Bodies::spelled(members.to_vec());
         match self {
             Self::Union(members) => Node::Union {
                 members: spelled(members),
@@ -152,8 +161,77 @@ impl BooleanSpec {
             },
             Self::Subtract { from, tool } => Node::Subtract {
                 from: from.clone(),
-                tool: tool.clone(),
+                tool: spelled(tool),
             },
+        }
+    }
+}
+
+/// **A creation written once per member of the family its seat for one
+/// body reads** ([`super::SessionOp::EachMember`], D10
+/// `[repetition]`): `{k in xs: op(xs[k])}`. The creation is written
+/// inside the binder the family is yielded from, its seat reading the
+/// member at the binder's own indices, and the binder yields what it
+/// makes. One arm per creation whose seat for one body a tree pick
+/// fills, each holding that creation's payload with the family at the
+/// seat.
+#[derive(Clone, Debug, PartialEq)]
+pub enum EachMember {
+    /// A split of each member ([`super::SessionOp::AddSplit`]).
+    Split {
+        /// The family split.
+        target: pncad::document::Operand,
+        /// The plane each member is cut along.
+        plane: super::ToolPlane,
+    },
+    /// A mirror image of each member ([`super::SessionOp::AddMirror`]).
+    Mirror {
+        /// The family reflected.
+        body: pncad::document::Operand,
+        /// The plane each member is reflected across.
+        plane: super::ToolPlane,
+    },
+    /// Each member with every tool cut away
+    /// ([`super::SessionOp::AddBoolean`]'s subtract).
+    Subtract {
+        /// The family kept.
+        from: pncad::document::Operand,
+        /// The bodies removed from each member.
+        tool: Vec<BodyRead<Formula>>,
+    },
+}
+
+impl EachMember {
+    /// **The creation once**, its seat reading the family whole: the
+    /// op whose refusal offers this.
+    #[must_use]
+    pub fn op(&self) -> super::SessionOp {
+        use super::SessionOp;
+        match self {
+            Self::Split { target, plane } => SessionOp::AddSplit {
+                target: target.clone(),
+                plane: plane.clone(),
+            },
+            Self::Mirror { body, plane } => SessionOp::AddMirror {
+                body: body.clone(),
+                plane: plane.clone(),
+            },
+            Self::Subtract { from, tool } => SessionOp::AddBoolean {
+                spec: BooleanSpec::Subtract {
+                    from: BodyRead::plain(from.clone()),
+                    tool: tool.clone(),
+                },
+            },
+        }
+    }
+
+    /// The family the seat for one body reads.
+    #[must_use]
+    pub fn family(&self) -> &pncad::document::Operand {
+        match self {
+            Self::Split { target: family, .. }
+            | Self::Mirror { body: family, .. }
+            | Self::Subtract { from: family, .. } => family,
         }
     }
 }

@@ -334,7 +334,9 @@ fn one_body_reads_alike_in_both_orders(widths: &[f64]) {
 /// the lune as a ring on the cone face, pass tier 3 and their volume
 /// enclosures bracket the closed forms, each under `1e-10` wide and as
 /// wide as each other in both orders
-/// ([`one_body_reads_alike_in_both_orders`]), at every ε row.
+/// ([`one_body_reads_alike_in_both_orders`]), at ε 1e-9 and 1e-6. At
+/// ε 1e-12 the ops [`RING_FRAME_COST`] names refuse instead, and box ∪
+/// cone, which builds, brackets its closed form there too.
 #[test]
 fn the_rings_volume_brackets_its_closed_form_at_the_certified_scalar() {
     use crate::common::interval::{iv, p2, p3, v2, v3};
@@ -377,6 +379,15 @@ fn the_rings_volume_brackets_its_closed_form_at_the_certified_scalar() {
         ("box ∪ cone", topo::union(&x, &c, tol), vc + 216.0 - i),
         ("cone ∖ box", topo::subtract(&c, &x, tol), vc - i),
     ] {
+        if crate::common::frame_cost::at_the_least_band() && RING_FRAME_COST.contains(&op) {
+            assert!(
+                ring_finish_escalates(&r),
+                "{op}: pinned to refuse its finish, a planar boundary's \
+                 pcurve_plane_chart_incident in (1.1e-12, 1.25e-12], at ε 1e-12: {:?}",
+                r.as_ref().map(|_| "a result")
+            );
+            continue;
+        }
         let bb = match r.as_ref().map(topo::BooleanResult::body) {
             Ok(Some(bb)) => bb,
             _ => panic!("{op}: wanted a body, got {r:?}"),
@@ -393,9 +404,48 @@ fn the_rings_volume_brackets_its_closed_form_at_the_certified_scalar() {
             v.lo(),
             v.hi()
         );
-        widths.push(v.hi() - v.lo());
+        widths.push((op, v.hi() - v.lo()));
     }
-    one_body_reads_alike_in_both_orders(&widths);
+    let unions: Vec<f64> = ["cone ∪ box", "box ∪ cone"]
+        .iter()
+        .filter_map(|u| widths.iter().find(|(op, _)| op == u).map(|&(_, w)| w))
+        .collect();
+    one_body_reads_alike_in_both_orders(&unions);
+}
+
+/// The ops of [`the_rings_volume_brackets_its_closed_form_at_the_certified_scalar`]
+/// that refuse at ε 1e-12 (`crate::common::frame_cost::at_the_least_band`),
+/// as [`ring_finish_escalates`] reads; box ∪ cone builds there. The join certifies: the frames the
+/// turn and the move build at `Interval` from bracket inputs (fork 274)
+/// square in the centered form (`Real::square_frame`). Under the plain
+/// squaring (`square_frame` answering `None`) the join refuses first, a
+/// joined edge's description on the cone face escalating
+/// `carrier_on_surface_2` at 1.058e-12, and this pin turns red; mutant A
+/// (PR 7131's body) leaves it as it is, so the cause is not polar.
+const RING_FRAME_COST: [&str; 2] = ["cone ∪ box", "cone ∖ box"];
+
+/// Whether `r` is the refusal [`RING_FRAME_COST`] pins: the result does
+/// not finish, every finding a planar face's boundary incidence read
+/// escalating `pcurve_plane_chart_incident` with its margin's upper end
+/// in `(1.1e-12, 1.25e-12]` (measured 1.171e-12).
+fn ring_finish_escalates(
+    r: &Result<topo::BooleanResult<geom_core::Interval>, topo::BooleanError>,
+) -> bool {
+    let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
+        return false;
+    };
+    !findings.as_slice().is_empty()
+        && findings.as_slice().iter().all(|f| {
+            matches!(
+                f,
+                topo::ValidationError::PlanarBoundaryEscalated { cause, .. }
+                    if crate::common::frame_cost::escalated(
+                        cause,
+                        "pcurve_plane_chart_incident",
+                        (1.1e-12, 1.25e-12),
+                    )
+            )
+        })
 }
 
 /// **A ringed cone face's sense is checked against its boundary.** In

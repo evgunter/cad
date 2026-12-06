@@ -65,15 +65,14 @@ fn at<T: Decide>(c: f64, s: f64, h: f64) -> Point3<T> {
 fn cylinder<T: Decide>(radius: f64) -> Surface<T> {
     Surface::Cylinder {
         frame: placed::<T>(),
-        radius: T::from_f64(radius),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 
 fn torus<T: Decide>(major: f64, minor: f64) -> Surface<T> {
     Surface::Torus {
         frame: placed::<T>(),
-        major_radius: T::from_f64(major),
-        minor_radius: T::from_f64(minor),
+        ring: geom::RingTorus::fixture_at(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -83,7 +82,7 @@ fn rim<T: Decide>(r: f64, h: f64, u0: f64, u1: f64) -> LoopEdge<T> {
     edge(
         Curve3::Circle(geom::Circle::new(
             placed::<T>().with_origin(at(0.0, 0.0, h)),
-            T::from_f64(r),
+            geom_core::Size::fixture(T::from_f64(r)),
         )),
         u0,
         u1,
@@ -94,7 +93,7 @@ fn rim<T: Decide>(r: f64, h: f64, u0: f64, u1: f64) -> LoopEdge<T> {
 
 fn ruling<T: Decide>(r: f64, u: f64, z0: f64, z1: f64) -> LoopEdge<T> {
     edge(
-        Curve3::line(at(r * u.cos(), r * u.sin(), 0.0), placed::<T>().axis()),
+        Curve3::line(at(r * u.cos(), r * u.sin(), 0.0), placed::<T>().axis_unit()),
         z0,
         z1,
         0,
@@ -113,7 +112,7 @@ fn meridian<T: Decide>(major: f64, minor: f64, u: f64, v0: f64, v1: f64) -> Loop
     edge(
         Curve3::Circle(geom::Circle::new(
             lifted.with_origin(at(major * c, major * s, 0.0)),
-            T::from_f64(minor),
+            geom_core::Size::fixture(T::from_f64(minor)),
         )),
         v0,
         v1,
@@ -497,7 +496,7 @@ fn a_hand_built_far_wall_whose_rim_disagrees_refuses_before_its_turns() {
             edge(
                 Curve3::Circle(geom::Circle::new(
                     placed::<T>().reversed().with_origin(at(0.0, 0.0, 0.0)),
-                    T::from_f64(r),
+                    geom_core::Size::fixture(T::from_f64(r)),
                 )),
                 t0,
                 t1,
@@ -537,7 +536,7 @@ fn a_hand_built_far_wall_whose_rim_disagrees_refuses_before_its_turns() {
                 Curve3::circle(
                     at(0.0, 0.0, 0.0),
                     n * T::from_f64(c) + y * T::from_f64(s),
-                    T::from_f64(r),
+                    geom_core::Size::fixture(T::from_f64(r)),
                     x,
                 ),
                 0.0,

@@ -99,7 +99,7 @@ fn circle(r: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.3, -0.2, 0.1),
         Vec3::unit_z(),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::unit_x(),
     )
 }
@@ -107,8 +107,8 @@ fn circle(r: f64) -> Curve3<f64> {
 fn ellipse(a: f64, b: f64) -> Curve3<f64> {
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(-0.4, 0.2, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        a,
-        b,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
     ))
 }
 
@@ -167,8 +167,7 @@ fn rows() -> Vec<Row> {
         Point3::new(0.3, -0.2, 0.7),
         Vec3::unit_z(),
         Vec3::unit_x(),
-        1.2,
-        0.225,
+        geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
         0.05,
         band(),
     )
@@ -179,8 +178,7 @@ fn rows() -> Vec<Row> {
         Point3::new(0.3, -0.2, 0.7),
         Vec3::unit_z(),
         Vec3::unit_x(),
-        1.2,
-        0.225,
+        geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
         0.97,
         band(),
     )

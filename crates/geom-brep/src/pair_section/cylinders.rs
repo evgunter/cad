@@ -28,7 +28,7 @@ use super::{
 use crate::ExtentBall;
 use crate::extent::Reach;
 use crate::intersect::{
-    SectionError, SectionRadius, cylinder_axes_parallel_reported, parallel_axes_at,
+    SectionError, cylinder_axes_parallel_reported, parallel_axes_at,
     parallel_cylinder_gap_reported, parallel_swing, tilted_section_major,
 };
 use geom_core::k_stats::decide_across_reported;
@@ -37,8 +37,6 @@ use geom_core::k_stats::decide_across_reported;
 /// margin in metres.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CcDecision {
-    /// `cc_cylinder_radius`: each radius definitely positive.
-    Radius,
     /// `cc_axes_parallel`: `‖a₁ × a₂‖` levered across the region.
     Parallel,
     /// `cc_coaxial`: parallel, the axes' distance `d` against zero.
@@ -64,7 +62,6 @@ impl CcDecision {
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Radius => "cc_cylinder_radius",
             Self::Parallel => "cc_axes_parallel",
             Self::Coaxial => "cc_coaxial",
             Self::ParallelGap => "cc_parallel_gap",
@@ -85,8 +82,7 @@ impl CcDecision {
             Self::Coaxial => "cc_coaxial_floor",
             Self::ParallelGap => "cc_parallel_gap_floor",
             Self::ParallelNest => "cc_parallel_nest_floor",
-            Self::Radius
-            | Self::Parallel
+            Self::Parallel
             | Self::CrossingGap
             | Self::CrossingNest
             | Self::RadiusEquality
@@ -202,6 +198,7 @@ pub struct CylinderCylinderPose<T: Real> {
     second: Surface<T>,
     lines: [geom::Line<T>; 2],
     radii: [T; 2],
+    sizes: [geom_core::Size<T>; 2],
     region: ExtentBall<T>,
     stance: CcStance<T>,
     placed: RegionPlacement,
@@ -219,16 +216,15 @@ impl<T: Decide> CylinderCylinderPose<T> {
     /// ([`Reach::Ball`]), or the consumed extent a pose question names
     /// ([`crate::route_pose`]). In order:
     ///
-    /// 1. `cc_cylinder_radius`, each radius definitely positive.
-    /// 2. `cc_axes_parallel`, levered across `reach`.
-    /// 3. Parallel: `cc_parallel_gap`, read across the region with the
+    /// 1. `cc_axes_parallel`, levered across `reach`.
+    /// 2. Parallel: `cc_parallel_gap`, read across the region with the
     ///    axes' swing beside it; where it is positive,
     ///    `cc_radius_equality`, then the inner level across the same
     ///    swing: for one radius `cc_coaxial` (`d` against zero), whose
     ///    `Zero` is one surface, and for two `cc_parallel_nest`
     ///    (`d − |r₁ − r₂|`). Only both `Zero` are a coincidence: coaxial
     ///    walls of two radii nest.
-    /// 4. Crossing: `cc_crossing_gap`, then where the walls cross
+    /// 3. Crossing: `cc_crossing_gap`, then where the walls cross
     ///    `cc_crossing_nest`; at its `Zero` the node pose, by
     ///    `cc_radius_equality` and `cc_axes_coplanar`; at two loops
     ///    `cc_thinner`.
@@ -237,9 +233,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
     ///
     /// # Errors
     ///
-    /// [`SectionError::RadiusEscalated`] or
-    /// [`SectionError::DegenerateOperand`] for a radius not definitely
-    /// positive; [`SectionError::CoincidentSurfaces`] for one surface;
+    /// [`SectionError::CoincidentSurfaces`] for one surface;
     /// [`SectionError::Escalated`] for a question in the band.
     pub fn decide(
         a: &Surface<T>,
@@ -267,24 +261,27 @@ impl<T: Decide> CylinderCylinderPose<T> {
         let lines = [
             geom::Line {
                 origin: o1,
-                dir: f1.axis(),
+                dir: f1.axis_unit(),
             },
             geom::Line {
                 origin: o2,
-                dir: f2.axis(),
+                dir: f2.axis_unit(),
             },
         ];
         let region = reach.ball();
         Some(
-            Self::decide_stance(lines, [r1, r2], reach, band).map(|(stance, placed)| Self {
-                first: a.clone(),
-                second: b.clone(),
-                lines,
-                radii: [r1, r2],
-                region,
-                stance,
-                placed,
-            }),
+            Self::decide_stance(lines, [r1.get(), r2.get()], reach, band).map(
+                |(stance, placed)| Self {
+                    first: a.clone(),
+                    second: b.clone(),
+                    lines,
+                    radii: [r1.get(), r2.get()],
+                    sizes: [r1.size(), r2.size()],
+                    region,
+                    stance,
+                    placed,
+                },
+            ),
         )
     }
 
@@ -294,29 +291,6 @@ impl<T: Decide> CylinderCylinderPose<T> {
         reach: &Reach<T>,
         band: Band,
     ) -> Result<(CcStance<T>, RegionPlacement), SectionError> {
-        for r in [r1, r2] {
-            match geom_core::k_stats::decide_reported(
-                CcDecision::Radius.name(),
-                Margin::of(r),
-                band,
-            ) {
-                Ok(Decided {
-                    sign: Sign::Positive,
-                    ..
-                }) => {}
-                Ok(_) => {
-                    return Err(SectionError::DegenerateOperand {
-                        what: "a cylinder's radius is not definitely positive",
-                    });
-                }
-                Err(diag) => {
-                    return Err(SectionError::RadiusEscalated {
-                        radius: SectionRadius::Cylinder,
-                        diag,
-                    });
-                }
-            }
-        }
         let parallel = cylinder_axes_parallel_reported(reach, l1, l2, band)
             .map_err(SectionError::Escalated)?;
         if parallel.sign == Sign::Zero {
@@ -427,9 +401,14 @@ impl<T: Decide> CylinderCylinderPose<T> {
         self.radii
     }
 
+    /// The radii as the cylinders' witnesses hold them, in that order.
+    pub fn sizes(&self) -> [geom_core::Size<T>; 2] {
+        self.sizes
+    }
+
     /// The axes as the operands store them (unit only to their
     /// rounding), in that order.
-    pub fn axes(&self) -> [Vec3<T>; 2] {
+    pub fn axes(&self) -> [geom_core::UnitVec3<T>; 2] {
         self.lines.map(|l| l.dir)
     }
 
@@ -469,8 +448,21 @@ impl<T: Decide> CylinderCylinderPose<T> {
             pick(foot.y, other.y),
             pick(foot.z, other.z),
         );
-        let (axis, partner) = (pick3(a1, a2), pick3(a2, a1));
-        let frame = geom::Frame::new(foot, axis, normal);
+        let (axis, partner) = (pick3(a1.get(), a2.get()), pick3(a2.get(), a1.get()));
+        // The picked axis and the common perpendicular, square to both
+        // axes by its construction: squared about the axis, nothing
+        // decided.
+        // The picked axis is one of the two the cylinders' frames hold (a
+        // hull of both where the pick is open, which holds each): taken as
+        // held, not squared again.
+        let held = geom_core::UnitVec3::checked(axis);
+        debug_assert!(
+            geom_core::RigidMotion::square_to_rounding(held, normal),
+            "the common perpendicular is square to the picked axis"
+        );
+        let frame = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            foot, held, normal,
+        ));
         let v = frame.v_ref();
         Some(RuledCylinders {
             frame,
@@ -510,7 +502,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
         else {
             return None;
         };
-        let [p, q] = parallel_rulings(foot, across, self.lines[0].dir, self.radii);
+        let [p, q] = parallel_rulings(foot, across, self.lines[0].dir.get(), self.radii);
         Some(match (gap.sign, nest.map(|n| n.sign)) {
             (Sign::Negative, _) | (Sign::Positive, Some(Sign::Negative)) => ParallelSection::Empty,
             (Sign::Zero, _) | (Sign::Positive, Some(Sign::Zero)) => {
@@ -591,7 +583,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
         else {
             return None;
         };
-        let (normals, _) = bisector_normals(((self.lines[0].dir), (self.lines[1].dir)));
+        let (normals, _) = bisector_normals(((self.lines[0].dir).get(), (self.lines[1].dir).get()));
         Some((foot, normals))
     }
 
@@ -677,9 +669,10 @@ pub(super) fn region_span<T: Decide>(
     band: Band,
 ) -> Option<(T, T)> {
     let to = region.center() - origin;
-    let t = to.dot(dir);
+    let t = to.dot(dir.get());
     let off = (to.norm_squared() - t.powi(2)).max(T::zero()).sqrt();
-    if placement(Occupant::point(origin + dir * t), region, band) == RegionPlacement::Outside {
+    if placement(Occupant::point(origin + dir.get() * t), region, band) == RegionPlacement::Outside
+    {
         return None;
     }
     let half = (region.radius().powi(2) - off.powi(2))
@@ -725,13 +718,17 @@ fn bisector_normals<T: Real>((a1, a2): (Vec3<T>, Vec3<T>)) -> ([Vec3<T>; 2], [T;
 pub(crate) fn bisector_ellipses<T: Decide>(
     p: Point3<T>,
     (a1, a2): (Vec3<T>, Vec3<T>),
-    r: T,
-    band: Band,
+    r: geom_core::Size<T>,
 ) -> Result<[Curve3<T>; 2], SectionError> {
     let ([n1, n2], [sin_half, cos_half]) = bisector_normals((a1, a2));
+    // The minor semi-axis is the first wall's radius witness; the major
+    // is it over the half-angle's sine or cosine, at most one, which the
+    // node pose decided apart from zero (the axes meet off parallel).
     let mk = |n: Vec3<T>, c: T| -> Result<Curve3<T>, SectionError> {
         let u_major = tilted_section_major(n, a1.cross(n));
-        Ok(Curve3::ellipse(p, n, r / c, r, u_major, band)?)
+        let major =
+            crate::intersect::section_size(r.get() / c, "bisector ellipse's major semi-axis")?;
+        Ok(Curve3::ellipse(p, n, major, r, u_major)?)
     };
     Ok([mk(n1, sin_half)?, mk(n2, cos_half)?])
 }
@@ -770,7 +767,7 @@ fn bisector_nodes<T: Decide>(
     band: Band,
 ) -> (Vec<SectionNode<T>>, [NodeEnds; 4]) {
     let u = |e: &Curve3<T>| match e {
-        Curve3::Ellipse(e) => e.frame().u_ref(),
+        Curve3::Ellipse(e) => e.u_ref(),
         _ => unreachable!("the bisector pose's sections are ellipses"),
     };
     let (u1, u2) = (u(e1), u(e2));
@@ -880,7 +877,6 @@ pub(super) fn cylinder_cylinder<T: Decide>(
     pose: CylinderCylinderPose<T>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
-    let [r1, _] = pose.radii;
     let axis = pose.lines[0].dir;
     let mut decided = Vec::new();
     let component = SectionComponent::closed_form;
@@ -970,7 +966,11 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                             margin,
                         });
                     }
-                    let [e1, e2] = bisector_ellipses(foot, (axis, (pose.lines[1].dir)), r1, band)?;
+                    let [e1, e2] = bisector_ellipses(
+                        foot,
+                        (axis.get(), (pose.lines[1].dir).get()),
+                        pose.sizes[0],
+                    )?;
                     let (bisector, ends) =
                         bisector_nodes(&pose, normal, [&e1, &e2], &against, band);
                     nodes = bisector;

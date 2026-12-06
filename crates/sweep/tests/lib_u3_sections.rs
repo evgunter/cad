@@ -47,7 +47,7 @@ fn tangent_bite() -> Section {
 /// body.)
 ///
 /// Red if the profile door refuses a tangency no constructor made (the
-/// loft refuses `SkinError::SectionProfile`), or derives the joints
+/// loft refuses `ProfileRefusal::Invalid`), or derives the joints
 /// without recording them (no decided joint).
 #[test]
 fn an_exactly_tangent_section_loop_lofts_and_records_its_joints() {

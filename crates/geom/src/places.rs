@@ -13,7 +13,10 @@
 //! instance [`NurbsCurve3::value_view`]), and evaluated there.
 //!
 //! The one step from the `f64` to the scalar is private to this module,
-//! so no caller holds a place as a scalar. At `Sym` that step is its own
+//! so no caller of these evaluators holds a place as a scalar. (A crate
+//! whose own evaluators take a scalar parameter steps a place itself,
+//! privately and under the same bound: `from-computed-sites.sh` lists
+//! each as a `place-step`.) At `Sym` that step is its own
 //! unknown: the place was chosen at the nominal values, so a
 //! re-valuation of what is read there at other values refuses rather
 //! than reading at a place nobody would have chosen there.
@@ -53,6 +56,45 @@
 //!     c.value_view().eval_at(0.5).x
 //! }
 //! ```
+//!
+//! **What is read on a value view is not the scalar** (DL5.3: code a
+//! dual reaches through its value view returns no `T`). A view's
+//! geometry is held at `T::Value`, which code generic over `T` cannot
+//! turn back into a `T`: `Real` has no function from one to the other,
+//! and an `f64` read off it re-enters only through `from_computed` or
+//! `from_f64`, each of which a gate lists site by site
+//! (`scripts/gates/from-computed-sites.sh`, `from-f64-allowlist.sh`). So
+//! a point read there cannot be returned as the build's own, and a
+//! reader takes it at `T::Value` or takes a selection from it:
+//!
+//! ```compile_fail,E0308
+//! fn a_point_of_the_build<T: geom_core::Decide>(
+//!     c: &geom::NurbsCurve3<T>,
+//! ) -> geom_core::Point3<T> {
+//!     c.value_view().eval_at(0.5)
+//! }
+//! ```
+//!
+//! ```
+//! fn a_point_on_the_value_channel<T: geom_core::Decide>(
+//!     c: &geom::NurbsCurve3<T>,
+//! ) -> geom_core::Point3<T::Value> {
+//!     c.value_view().eval_at(0.5)
+//! }
+//! ```
+//!
+//! ```compile_fail,E0308
+//! fn a_scalar_of_the_build<T: geom_core::Real>(x: T) -> T {
+//!     x.without_tangent()
+//! }
+//! ```
+//!
+//! ```
+//! use geom_core::spline::SpanLocate;
+//! fn a_selection<T: geom_core::Decide>(x: T, y: T) -> bool {
+//!     x.without_tangent().value_channel() < y.without_tangent().value_channel()
+//! }
+//! ```
 
 use geom_core::spline::SpanLocate;
 use geom_core::{CertifiedBounds, Point2, Point3, Real, Vec2, Vec3};
@@ -78,15 +120,20 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
 }
 
 macro_rules! value_views {
-    ($($family:ident: $($ty:ident)::+;)*) => {$(
+    (@lift $f:ident) => { |s| $f.of(s) };
+    (@lift $f:ident sealed) => { &$f };
+    ($($family:ident: $($ty:ident)::+ $(, $sealed:ident)?;)*) => {$(
         /// The family `Real::view` maps this type through.
         struct $family;
 
         impl geom_core::OverScalar for $family {
             type At<S: Real> = $($ty)::+<S>;
 
-            fn map<S: Real, U: Real>(x: &$($ty)::+<S>, f: impl Fn(S) -> U) -> $($ty)::+<U> {
-                x.map_scalar(f)
+            fn map<S: Real, U: Real>(
+                x: &$($ty)::+<S>,
+                f: impl geom_core::lift::Lift<S, U>,
+            ) -> $($ty)::+<U> {
+                x.map_scalar(value_views!(@lift f $($sealed)?))
             }
         }
 
@@ -104,8 +151,8 @@ macro_rules! value_views {
 }
 
 value_views! {
-    CurveValues: crate::curves::Curve3;
-    SurfaceValues: crate::surfaces::Surface;
+    CurveValues: crate::curves::Curve3, sealed;
+    SurfaceValues: crate::surfaces::Surface, sealed;
     NurbsCurve2Values: crate::curves::NurbsCurve2;
     NurbsCurve3Values: crate::curves::NurbsCurve3;
     NurbsSurfaceValues: crate::surfaces::NurbsSurface;
@@ -189,7 +236,9 @@ mod tests {
     #[test]
     fn the_step_to_a_place_is_this_files_own() {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let own = std::fs::read_to_string(src.join("places.rs")).expect("places.rs reads");
+        let own = test_utils::source::code_only(
+            &std::fs::read_to_string(src.join("places.rs")).expect("places.rs reads"),
+        );
         let body = own.split("#[cfg(test)]").next().unwrap_or_default();
         let declared: Vec<&str> = body.lines().filter(|l| l.contains("fn at_place")).collect();
         assert_eq!(
@@ -197,23 +246,16 @@ mod tests {
             ["fn at_place<T: Real<Value = T>>(x: f64) -> T {"],
             "at_place is declared once, at column zero, with no visibility"
         );
-        let mut stack = vec![src];
-        let mut elsewhere = Vec::new();
-        while let Some(dir) = stack.pop() {
-            for entry in std::fs::read_dir(&dir).expect("the source tree reads") {
-                let path = entry.expect("an entry reads").path();
-                if path.is_dir() {
-                    stack.push(path);
-                } else if path.extension().is_some_and(|e| e == "rs")
-                    && !path.ends_with("places.rs")
-                    && std::fs::read_to_string(&path)
-                        .expect("a source file reads")
-                        .contains("at_place")
-                {
-                    elsewhere.push(path);
-                }
-            }
-        }
+        let elsewhere: Vec<std::path::PathBuf> = test_utils::source::rust_sources(&src)
+            .into_iter()
+            .filter(|path| {
+                !path.ends_with("places.rs")
+                    && test_utils::source::code_only(
+                        &std::fs::read_to_string(path).expect("a source file reads"),
+                    )
+                    .contains("at_place")
+            })
+            .collect();
         assert!(
             elsewhere.is_empty(),
             "at_place named outside places.rs: {elsewhere:?}"

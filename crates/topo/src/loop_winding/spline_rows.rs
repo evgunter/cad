@@ -57,7 +57,7 @@ fn quarter(r: f64) -> Curve3<f64> {
 /// `carrier`'s arc `(t0, t1)` lifted to the interval scalar.
 fn lifted(carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> (Curve3<Interval>, (Interval, Interval)) {
     (
-        carrier.map_scalar(Interval::from_certified),
+        carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified)),
         (Interval::from_certified(t0), Interval::from_certified(t1)),
     )
 }
@@ -165,7 +165,7 @@ fn a_rational_arc_is_enclosed_and_winds_at_a_certifying_scalar() {
             );
         }
     }
-    let dual = carrier.map_scalar(Dual64::constant);
+    let dual = carrier.map_scalar(geom_core::lift::Embed);
     let span = (Dual64::constant(0.0), Dual64::constant(1.0));
     let wound = Body::<Dual64>::winding_of_steps(
         &[(dual.eval(span.0), Some(((&dual, span), true)))],

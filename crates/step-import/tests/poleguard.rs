@@ -209,13 +209,13 @@ fn the_halfcap_eps7_witness_is_band_shaped() {
     // sphere face's undeclared north pole.
     let (mut pole, mut radius) = (None, 0.0f64);
     for (fk, _) in body.faces() {
-        if let Some(geom::Surface::Sphere {
+        if let Ok(geom::Surface::Sphere {
             frame, radius: r, ..
         }) = body.face_surface(fk)
         {
             let (center, axis) = (frame.origin(), frame.axis());
-            pole = Some(center + axis * *r);
-            radius = *r;
+            pole = Some(center + axis * r.get());
+            radius = r.get();
         }
     }
     let pole = pole.expect("a sphere face");
@@ -305,19 +305,20 @@ fn the_singularitys_file_band_ending_names_the_eps_in_that_decides_it() {
     };
     let text = e.render();
     assert!(
-        text.contains(
+        test_utils::pinned_text::reads(
+            &text,
             "Recourse: move the face's boundary, or its vertex, onto that point or clear of it, \
-             or, if this distance is intended, import with ε_in below 1.0000000011961913e-10 m"
+             or, if this distance is intended, import with ε_in below ⟨1e-10..1.1e-10⟩ m"
         ),
         "the ending names the move and the ε_in that decides it: {text}"
     );
     assert_eq!(
-        text.contains("tighten the tolerance below 1.0000000011961913e-10 m"),
-        eps >= 1.0000000011961913e-10,
+        test_utils::pinned_text::reads(&text, "tighten the tolerance below ⟨1e-10..1.1e-10⟩ m"),
+        eps >= 1e-10 * 1.0000000012,
         "the run's tolerance is named exactly where it does not already decide: {text}"
     );
     assert!(
-        text.contains("with ε_in ≥ 1.0000000011961913e-9 m"),
+        test_utils::pinned_text::reads(&text, "with ε_in ≥ ⟨1e-9..1.1e-9⟩ m"),
         "and the ε_in that reads it as one: {text}"
     );
 }

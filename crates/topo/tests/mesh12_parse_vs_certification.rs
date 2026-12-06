@@ -41,7 +41,7 @@ fn sphere() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: RS,
+        radius: geom::Radius::fixture(RS, geom_core::Tol::witness()),
     }
 }
 /// The meridian great circle in the xz plane:
@@ -50,7 +50,7 @@ fn meridian() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        RS,
+        geom_core::Size::fixture(RS),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }

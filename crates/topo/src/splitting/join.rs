@@ -63,6 +63,7 @@
 //! loop. Last, it writes the F9 record.
 
 use geom_core::NonzeroSign;
+use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 use slotmap::SecondaryMap;
 
@@ -312,7 +313,7 @@ fn he_edge<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Result<EdgeKey, JoinEr
 /// mid-operation, where a face's surface is a link
 /// ([`crate::live::OPERATORS_KEEP_LINKS`]), and a torn one is not
 /// curved.
-fn fixed_partners<T: Decide>(
+fn fixed_partners<T: geom_brep::ScalarLanes>(
     red: &SplitReduction<T>,
     above_set: &SecondaryMap<VertexKey, ()>,
     band: Band,
@@ -344,7 +345,7 @@ fn fixed_partners<T: Decide>(
             continue;
         }
         let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
-        let wall = view.surface();
+        let wall = view.expect_described();
         let mut crossings = Vec::with_capacity(halves.len());
         for &h in &halves {
             let start = body.get_half_edge(h).ok_or_else(|| corrupt_he(h))?.start;
@@ -432,7 +433,7 @@ fn split_leave<T: Decide>(
 ) -> Result<geom_core::Vec3<T>, JoinError> {
     let face = he_face(body, half)?;
     let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
-    let wall = view.surface();
+    let wall = view.expect_described();
     leave_on(body, plane_normal, above_set, half, (wall, view.sense()))
 }
 
@@ -532,7 +533,7 @@ fn line_pairs<T: Decide>(
     let along: Vec<&Crossing<T>> = crossings.iter().collect();
     let line = geom::Line {
         origin: red.plane.origin,
-        dir: d.normalize(),
+        dir: UnitVec3::squared(d),
     };
     Ok(pair_along_line(face, &along, line, band)?.0)
 }
@@ -621,7 +622,7 @@ fn ruling_pairs<T: Decide>(
         };
         lines.push(geom::Line {
             origin,
-            dir: dir.normalize(),
+            dir: UnitVec3::squared(dir.get()),
         });
     }
     let off = |p: Point3<T>, line: geom::Line<T>| line.distance(p);
@@ -634,7 +635,7 @@ fn ruling_pairs<T: Decide>(
             Some(germ) => decide_nonzero(
                 "split_join_ruling_germ",
                 Margin::levered(
-                    germ.cross(lines[1].dir).norm() - germ.cross(lines[0].dir).norm(),
+                    germ.cross(lines[1].dir.get()).norm() - germ.cross(lines[0].dir.get()).norm(),
                     crossing_reach(crossings, c.point),
                 ),
                 band,
@@ -1147,10 +1148,8 @@ impl<T: Decide> Sweep<T> {
         let mut placeholders = 0;
         for &he in &hes {
             let he_data = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
-            let edge = body
-                .get_edge(he_data.edge)
-                .ok_or_else(|| corrupt_edge(he_data.edge))?;
-            let CurveGeom::Certified(curve) = body.edge_curve_linked(he_data.edge, edge) else {
+            let edge = body.linked_edge(he_data.edge, EntityId::HalfEdge(he), "edge");
+            let CurveGeom::Certified(curve) = edge.curve() else {
                 continue;
             };
             let end = body.half_edge_end(he).ok_or_else(|| corrupt_he(he))?;
@@ -1179,13 +1178,12 @@ impl<T: Decide> Sweep<T> {
             let ((sa, sb), reach) = (conic.semi_axes(), conic.speed_hi());
             let (t0, t1) = curve.params();
             let span = t1 - t0;
-            let forward = edge.he_plus == he;
+            let forward = edge.record().he_plus == he;
             let a_pt = body.resolve_vertex_point(he_data.start, crate::live::Proven);
             let b_pt = body.resolve_vertex_point(end, crate::live::Proven);
             let dt_signed = if forward { span } else { T::zero() - span };
-            let excess =
-                geom_brep::props::arc_segment_term(conic.frame().axis(), sa * sb, dt_signed)
-                    .dot(self.plane.normal.get());
+            let excess = geom_brep::props::arc_segment_term(conic.axis(), sa * sb, dt_signed)
+                .dot(self.plane.normal.get());
             twice_area = twice_area + excess;
             // The arc's length over-stated by its larger semi-axis
             // (`reach`), whichever is stored first.
@@ -1984,7 +1982,7 @@ mod curved_section_rows {
                 let carrier = geom::Curve3::circle(
                     Point3::new(3.0, 2.0 - far, 0.0),
                     Vec3::unit_z(),
-                    far,
+                    geom_core::Size::fixture(far),
                     Vec3::unit_y(),
                 );
                 let body = lens(carrier, span, tol);
@@ -2070,7 +2068,8 @@ mod curved_section_rows {
                 let v = Vec3::new(-psi.sin(), psi.cos(), 0.0);
                 let tm = 0.5 * (ta + tb);
                 let centre = q - (u * tm.cos() + v * tm.sin()) * far;
-                let carrier = geom::Curve3::circle(centre, Vec3::unit_z(), far, u);
+                let carrier =
+                    geom::Curve3::circle(centre, Vec3::unit_z(), geom_core::Size::fixture(far), u);
                 let body = lens(carrier, (ta, tb), tol);
                 let dt = tb - ta;
                 let (d2, lead) = (dt * dt, far * far * dt * dt * dt / 6.0);

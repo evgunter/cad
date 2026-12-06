@@ -27,8 +27,8 @@ use common::drawn;
 use common::{displayed_face_at, len, plate_index};
 use pncad::document::Bodies;
 use pncad::document::{
-    AuthoredNode, Dimension, Doc, DocEdit, Formula, Node, Operand, OperandSlot, ProfileProgram,
-    RecipeNodeId, SlotId, VarId, VarName,
+    AuthoredNode, Doc, DocEdit, Formula, Node, Operand, OperandSlot, ProfileProgram, RecipeNodeId,
+    SlotId, VarId, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
@@ -55,7 +55,7 @@ fn world(doc: &Doc<ProfileProgram>) -> World {
             .map(|id| (id, doc.node(id).map(|node| node.written(doc))))
             .collect(),
         doc.product(),
-        viewer::world::drawn_nodes(doc),
+        viewer::world::drawn_nodes(doc, &viewer::world::RunStanding::healthy()),
     )
 }
 
@@ -169,15 +169,28 @@ fn plus_x_wall(session: &DocSession, y: f64) -> FaceSelection {
     displayed_face_at(session, &index, &common::along_x(-1.0, y, SIZE[2] / 2.0))
 }
 
-/// The gestures a copy is picked for, each named, with whether deleting
-/// what it made is its inverse (a pattern's, a split's and a fused
-/// pattern's is undo).
+/// **How what a gesture made reads the copy it was picked on.**
+#[derive(Clone, Copy)]
+enum Reads {
+    /// As a body: built on the copy, and said so with the way to the
+    /// bracket.
+    AsABody,
+    /// Through a frame alone — a profile drawn on the copy's face: it
+    /// reads the copy directly and nothing else placed, and is built on
+    /// no copy, so the pane says nothing of one (`world::built_on_copy`:
+    /// a body that reaches a copy only through a frame is not on it).
+    ThroughAFrame,
+}
+
+/// The gestures a copy is picked for, each named, with how what it
+/// made reads the copy ([`Reads`]) and whether deleting what it made is
+/// its inverse (a pattern's, a split's and a fused pattern's is undo).
 fn gestures_on(
     session: &DocSession,
     body: RecipeNodeId,
     copy: RecipeNodeId,
     other: RecipeNodeId,
-) -> Vec<(&'static str, SessionOp, bool)> {
+) -> Vec<(&'static str, SessionOp, Reads, bool)> {
     let edge = lateral_edges(session, copy)[0].clone();
     let row = || PatternRuleSpec::Linear {
         direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
@@ -191,6 +204,7 @@ fn gestures_on(
                 radius: len(0.001),
                 selection: vec![edge.clone()],
             },
+            Reads::AsABody,
             true,
         ),
         (
@@ -200,6 +214,7 @@ fn gestures_on(
                 distance: len(0.001),
                 selection: vec![edge],
             },
+            Reads::AsABody,
             true,
         ),
         (
@@ -208,16 +223,17 @@ fn gestures_on(
                 body: copy.into(),
                 plane: viewer::session::ToolPlane::Face(plus_x_wall(session, 0.0)),
             },
+            Reads::AsABody,
             true,
         ),
         (
-            "sketch on face",
-            SessionOp::SketchOnFace {
+            "draw on face",
+            SessionOp::DrawOnFace {
                 face: top(body, copy),
-                loops: vec![common::rectangle_loop([0.0, 0.0], 0.004, 0.004)],
-                distance: len(0.003),
-                spin: Formula::zero(Dimension::Angle),
+                traced: Vec::new(),
+                chains: vec![common::rectangle_chain([0.0, 0.0], 0.004, 0.004)],
             },
+            Reads::ThroughAFrame,
             true,
         ),
         (
@@ -226,6 +242,7 @@ fn gestures_on(
                 target: copy.into(),
                 plane: common::cut_across(session, copy, SIZE[2] / 2.0),
             },
+            Reads::AsABody,
             false,
         ),
         (
@@ -235,6 +252,7 @@ fn gestures_on(
                 count: 2,
                 rule: row(),
             },
+            Reads::AsABody,
             false,
         ),
         (
@@ -244,6 +262,7 @@ fn gestures_on(
                 count: 2,
                 rule: row(),
             },
+            Reads::AsABody,
             false,
         ),
         (
@@ -251,6 +270,7 @@ fn gestures_on(
             SessionOp::AddBoolean {
                 spec: viewer::session::BooleanSpec::Union(vec![copy.into(), other.into()]),
             },
+            Reads::AsABody,
             false,
         ),
     ]
@@ -273,7 +293,7 @@ fn two_own_space_copies(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, Re
         session.pump();
         copies.push(out.made.expect("a placement"));
     }
-    let op = common::transformed(&mut session, copies[1], &common::slides([0.0, 0.1, 0.0]));
+    let op = common::placed_with(&mut session, copies[1], &common::slides([0.0, 0.1, 0.0]));
     assert!(session.perform(op).refusal.is_none());
     session.pump();
     (session, body, copies[0], copies[1])
@@ -295,12 +315,16 @@ fn two_world_copies_in_a_product(
 /// **Whether the pane says `node` is on the copy `copy` of `body`**, with
 /// the way back to `body` ([`viewer::frame::placement_offers`]).
 fn says_on_copy(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: RecipeNodeId) -> bool {
-    viewer::frame::placement_offers(doc, node, pncad::geom_core::Tol::witness())
-        .iter()
-        .any(|offer| {
-            offer.said.contains("placed copy")
-                && offer.op == SessionOp::Select(Selection::Node(body))
-        })
+    viewer::frame::placement_offers(
+        doc,
+        &viewer::world::RunStanding::healthy(),
+        node,
+        pncad::geom_core::Tol::witness(),
+    )
+    .iter()
+    .any(|offer| {
+        offer.said.contains("placed copy") && offer.op == SessionOp::Follow(Selection::Node(body))
+    })
 }
 
 /// **Every feature gesture picked on the first copy of `make`'s
@@ -308,8 +332,10 @@ fn says_on_copy(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: RecipeNodeI
 /// copies placing the bracket, the second drawn, and the node the
 /// gesture made — the one the app selects after it, so the one the
 /// pane speaks of — said to be on the first copy, with the way to the
-/// bracket. Deleting what a fillet, a chamfer, a mirror or a sketch
-/// made is the identity; a split's, a pattern's, a fused pattern's and
+/// bracket; a profile drawn on the copy's face reads the copy through
+/// its frame alone, and is said to be on no copy ([`Reads`]). Deleting
+/// what a fillet, a chamfer, a mirror or a drawing on a face made is the
+/// identity; a split's, a pattern's, a fused pattern's and
 /// a combine's inverse is one undo. Answers the failures.
 fn every_gesture_on(
     make: impl Fn(Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, RecipeNodeId),
@@ -320,7 +346,7 @@ fn every_gesture_on(
     let count = gestures_on(&probe, body, first, second).len();
     for at in 0..count {
         let (mut session, body, first, second) = make(tol);
-        let (name, op, inverse) = gestures_on(&session, body, first, second).swap_remove(at);
+        let (name, op, reads, inverse) = gestures_on(&session, body, first, second).swap_remove(at);
         let before = world(session.committed_doc());
         let read = session.committed_doc().output(body, 0);
         let out = session.perform(op);
@@ -337,22 +363,53 @@ fn every_gesture_on(
             bad.push(format!("{name}: a copy no longer places the bracket"));
         }
         let made = out.made.expect("made");
-        // Built on the first copy, or on a family repeating it, or the
-        // family itself.
-        let repeats_first =
-            |copy: RecipeNodeId| copy == first || source_of(doc, copy) == doc.output(first, 0);
-        let on_first = viewer::world::built_on_copy(doc, made)
-            .is_some_and(|(copy, _)| repeats_first(copy))
-            || repeats_first(made);
-        if !on_first {
-            bad.push(format!("{name}: what it made does not read the first copy"));
-        }
-        if !says_on_copy(doc, made, body) {
-            bad.push(format!(
-                "{name}: the pane does not say the made node is on the copy, with the way \
-                 to the bracket: {:?}",
-                viewer::frame::placement_offers(doc, made, pncad::geom_core::Tol::witness())
-            ));
+        match reads {
+            Reads::AsABody => {
+                // Built on the first copy, or on a family repeating it,
+                // or the family itself.
+                let repeats_first = |copy: RecipeNodeId| {
+                    copy == first || source_of(doc, copy) == doc.output(first, 0)
+                };
+                let on_first = viewer::world::built_on_copy(doc, made)
+                    .is_some_and(|(copy, _)| repeats_first(copy))
+                    || repeats_first(made);
+                if !on_first {
+                    bad.push(format!("{name}: what it made does not read the first copy"));
+                }
+                if !says_on_copy(doc, made, body) {
+                    bad.push(format!(
+                        "{name}: the pane does not say the made node is on the copy, with \
+                         the way to the bracket: {:?}",
+                        viewer::frame::placement_offers(
+                            doc,
+                            &session.run_standing(),
+                            made,
+                            pncad::geom_core::Tol::witness()
+                        )
+                    ));
+                }
+            }
+            Reads::ThroughAFrame => {
+                let reads = doc.upstream(made);
+                if !reads.contains(&first) || reads.contains(&second) || reads.contains(&body) {
+                    bad.push(format!(
+                        "{name}: what it made reads {reads:?}, not the first copy alone"
+                    ));
+                }
+                if viewer::world::built_on_copy(doc, made).is_some()
+                    || !viewer::frame::placement_offers(
+                        doc,
+                        &session.run_standing(),
+                        made,
+                        pncad::geom_core::Tol::witness(),
+                    )
+                    .is_empty()
+                {
+                    bad.push(format!(
+                        "{name}: a profile on a copy's frame is said to be on a copy"
+                    ));
+                }
+            }
         }
         for row in session.tree_rows() {
             if row.status != RowStatus::Ok {
@@ -383,8 +440,8 @@ fn every_gesture_on(
 ///
 /// *Breaks if* a seat reads through a copy to its body (the result reads
 /// the bracket, and the copies are re-pointed), a gesture writes a
-/// placement, the made node does not say it is on the copy (a sketch's
-/// profile), or a delete is not the gesture's inverse.
+/// placement, the made node does not say it is on the copy (or, drawn on
+/// its face, reads more than the copy), or a delete is not the gesture's inverse.
 #[test]
 fn a_feature_picked_on_a_copy_reads_that_copy_alone() {
     let bad = every_gesture_on(two_world_copies);
@@ -452,8 +509,13 @@ fn a_feature_on_a_body_picked_as_itself_offers_the_re_point() {
         [Some(shared); 2],
         "no placement is re-pointed unasked"
     );
-    let offer = viewer::world::repoint_offer(&after, fillet, pncad::geom_core::Tol::witness())
-        .expect("the fillet offers");
+    let offer = viewer::world::repoint_offer(
+        &after,
+        &session.run_standing(),
+        fillet,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("the fillet offers");
     assert_eq!(
         offer.rows,
         [viewer::world::RepointRow {
@@ -463,7 +525,12 @@ fn a_feature_on_a_body_picked_as_itself_offers_the_re_point() {
         }],
         "one row, the shared source and both its placements"
     );
-    let offers = viewer::frame::placement_offers(&after, fillet, pncad::geom_core::Tol::witness());
+    let offers = viewer::frame::placement_offers(
+        &after,
+        &session.run_standing(),
+        fillet,
+        pncad::geom_core::Tol::witness(),
+    );
     let repoint = SessionOp::RepointPlacements {
         source: bracket,
         onto: fillet.into(),
@@ -515,7 +582,12 @@ fn a_feature_on_a_body_picked_as_itself_offers_the_re_point() {
         "the product reads the copy"
     );
     assert_eq!(
-        viewer::world::repoint_offer(doc, fillet, pncad::geom_core::Tol::witness()),
+        viewer::world::repoint_offer(
+            doc,
+            &session.run_standing(),
+            fillet,
+            pncad::geom_core::Tol::witness()
+        ),
         None,
         "nothing is left to offer"
     );
@@ -581,7 +653,7 @@ fn a_place_into_the_bodys_own_space_is_a_copy() {
         "the tree badges the bracket with both copies"
     );
 
-    let op = common::transformed(&mut session, second, &common::slides([0.05, 0.0, 0.0]));
+    let op = common::placed_with(&mut session, second, &common::slides([0.05, 0.0, 0.0]));
     assert!(session.perform(op).refusal.is_none());
     session.pump();
     let index = plate_index(&session);
@@ -629,7 +701,7 @@ fn designer_as_worked_example() {
         copies.push(out.made.expect("a placement"));
     }
     let [c1, c2] = copies[..] else { unreachable!() };
-    let op = common::transformed(&mut session, c2, &common::slides([0.05, 0.0, 0.0]));
+    let op = common::placed_with(&mut session, c2, &common::slides([0.05, 0.0, 0.0]));
     assert!(session.perform(op).refusal.is_none());
     session.pump();
     let index = plate_index(&session);
@@ -658,10 +730,15 @@ fn designer_as_worked_example() {
         viewer::world::built_on_copy(doc, on_c1),
         Some((c1, bracket))
     );
-    let offers = viewer::frame::placement_offers(doc, on_c1, pncad::geom_core::Tol::witness());
+    let offers = viewer::frame::placement_offers(
+        doc,
+        &session.run_standing(),
+        on_c1,
+        pncad::geom_core::Tol::witness(),
+    );
     assert!(
         offers.iter().any(|offer| offer.said.contains("placed copy")
-            && offer.op == SessionOp::Select(Selection::Node(bracket))),
+            && offer.op == SessionOp::Follow(Selection::Node(bracket))),
         "on the placed copy, with a way to B: {offers:?}"
     );
     assert_eq!(drawn::extent(&mut session, c2), stood, "C2 stands");
@@ -677,9 +754,13 @@ fn designer_as_worked_example() {
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     assert!(!writes_a_source(&out.committed));
     let f = out.made.expect("F");
-    let offer =
-        viewer::world::repoint_offer(session.committed_doc(), f, pncad::geom_core::Tol::witness())
-            .expect("F offers");
+    let offer = viewer::world::repoint_offer(
+        session.committed_doc(),
+        &session.run_standing(),
+        f,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("F offers");
     assert_eq!(offer.rows.len(), 1, "one source: {:?}", offer.rows);
     assert_eq!(offer.rows[0].placements, [c1, c2]);
     let done = session.perform(SessionOp::RepointPlacements {
@@ -930,7 +1011,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
             tol,
         );
         let (mut session, u) = if gesture {
-            let op = common::transformed(&mut session, c1, &common::slides([0.01, 0.0, 0.0]));
+            let op = common::placed_with(&mut session, c1, &common::slides([0.01, 0.0, 0.0]));
             assert!(session.perform(op).refusal.is_none());
             session.pump();
             let u = common::session_insert(
@@ -945,7 +1026,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
             with(
                 &session,
                 Node::Union {
-                    members: pncad::document::Bodies::Spelled(vec![
+                    members: pncad::document::Bodies::spelled(vec![
                         Operand::Node(body).into(),
                         Operand::Node(c1).into(),
                     ]),
@@ -954,8 +1035,13 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
             )
         };
         let doc = session.committed_doc().clone();
-        let offer = viewer::world::repoint_offer(&doc, u, pncad::geom_core::Tol::witness())
-            .expect("U offers");
+        let offer = viewer::world::repoint_offer(
+            &doc,
+            &session.run_standing(),
+            u,
+            pncad::geom_core::Tol::witness(),
+        )
+        .expect("U offers");
         assert_eq!(
             offer.rows,
             [viewer::world::RepointRow {
@@ -965,10 +1051,15 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
             }],
             "gesture={gesture}: C1's source left out"
         );
-        let offer = viewer::frame::placement_offers(&doc, u, pncad::geom_core::Tol::witness())
-            .into_iter()
-            .find(|offer| matches!(offer.op, SessionOp::RepointPlacements { .. }))
-            .expect("the button");
+        let offer = viewer::frame::placement_offers(
+            &doc,
+            &session.run_standing(),
+            u,
+            pncad::geom_core::Tol::witness(),
+        )
+        .into_iter()
+        .find(|offer| matches!(offer.op, SessionOp::RepointPlacements { .. }))
+        .expect("the button");
         assert!(
             offer.label.starts_with("Re-point the copy "),
             "{}",
@@ -1054,7 +1145,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
     let (session, u) = with(
         &session,
         Node::Union {
-            members: pncad::document::Bodies::Spelled(vec![
+            members: pncad::document::Bodies::spelled(vec![
                 Operand::Node(body).into(),
                 Operand::Node(c1).into(),
             ]),
@@ -1062,7 +1153,12 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         tol,
     );
     assert_eq!(
-        viewer::world::repoint_offer(session.committed_doc(), u, pncad::geom_core::Tol::witness()),
+        viewer::world::repoint_offer(
+            session.committed_doc(),
+            &session.run_standing(),
+            u,
+            pncad::geom_core::Tol::witness()
+        ),
         None,
         "redefining the shared source onto U would read U's own copy"
     );
@@ -1071,7 +1167,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
     // words.
     let bracket = viewer::props::source_rows(session.committed_doc())
         .into_iter()
-        .find(|row| row.label.to_string() == "bracket")
+        .find(|row| viewer::tree::spelled_var(&row.label) == "bracket")
         .expect("bracket's source row")
         .var;
     assert_eq!(
@@ -1159,9 +1255,13 @@ fn a_chain_on_a_copy_survives_the_re_point_and_its_delete() {
         },
     );
     session.pump();
-    let offer =
-        viewer::world::repoint_offer(session.committed_doc(), f, pncad::geom_core::Tol::witness())
-            .expect("F offers");
+    let offer = viewer::world::repoint_offer(
+        session.committed_doc(),
+        &session.run_standing(),
+        f,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("F offers");
     let out = session.perform(SessionOp::RepointPlacements {
         source: offer.rows[0].source,
         onto: f.into(),
@@ -1227,7 +1327,7 @@ fn a_continuation_is_a_body_read_whole() {
     let (session, u) = with(
         &session,
         Node::Union {
-            members: pncad::document::Bodies::Spelled(vec![m0, Operand::Node(copy).into()]),
+            members: pncad::document::Bodies::spelled(vec![m0, Operand::Node(copy).into()]),
         },
         tol,
     );
@@ -1247,6 +1347,7 @@ fn a_continuation_is_a_body_read_whole() {
     else {
         panic!("the union stays")
     };
+    let members: Vec<_> = members.iter().map(|m| m.read().clone()).collect();
     assert!(
         matches!(&members[..], [one] if one.is_indexed() && Some(one.read) == doc.output(family, 0)),
         "with member 0 its one operand: {members:?}"
@@ -1282,25 +1383,44 @@ fn a_continuation_is_a_body_read_whole() {
         "the copy's source reads member 0 of the family: {held:?}"
     );
 
-    // A fillet over the family, read by member: a list operand is handed
+    // A fillet of each member of the family, `{k in xs: fillet(xs[k])}`
+    // (D10 `[repetition]`), read by member: a list operand is handed
     // the same member of the family; a placement's source, which the slot
     // door writes whole, refuses typed.
-    let (mut session, body, family, copy) = family_and_copy(tol);
+    let (session, body, family, copy) = family_and_copy(tol);
     let edge = lateral_edges(&session, body)[..1].to_vec();
-    let fillet = common::session_insert(
-        &mut session,
-        SessionOp::AddFillet {
-            target: family,
-            radius: len(0.001),
-            selection: edge,
-        },
+    let doc = session.committed_doc();
+    let copies = doc.output(family, 0).expect("the family's copies");
+    let binder = doc
+        .yielding(copies)
+        .expect("the pattern's binder yields it");
+    let at: Vec<Formula> = doc
+        .binder_indices(binder)
+        .into_iter()
+        .map(|k| Formula::var(k, pncad::document::Dimension::Count))
+        .collect();
+    let (session, fillet) = with(
+        &session,
+        Node::fillet(
+            pncad::document::BodyRead::indexed(Operand::Var(copies), at),
+            len(0.001),
+            edge,
+        ),
+        tol,
     );
+    let doc = session.committed_doc();
+    let mut yields = doc.yields(binder).to_vec();
+    yields.push(doc.output(fillet, 0).expect("the fillet's body"));
+    let doc = pncad::document::apply(doc, &pncad::pattern::yields_edit(binder, &yields), tol)
+        .expect("the binder yields the fillets")
+        .doc;
+    let mut session = common::inline_without_door(doc, tol);
     session.pump();
     let f0 = member0(session.committed_doc(), fillet);
     let (session, u) = with(
         &session,
         Node::Union {
-            members: pncad::document::Bodies::Spelled(vec![f0.clone(), Operand::Node(copy).into()]),
+            members: pncad::document::Bodies::spelled(vec![f0.clone(), Operand::Node(copy).into()]),
         },
         tol,
     );
@@ -1335,6 +1455,7 @@ fn a_continuation_is_a_body_read_whole() {
     else {
         panic!("the union stays")
     };
+    let members: Vec<_> = members.iter().map(|m| m.read().clone()).collect();
     assert!(
         matches!(&members[..], [one, _] if one.is_indexed() && Some(one.read) == doc.output(family, 0)),
         "handed member 0 of the family: {members:?}"
@@ -1379,7 +1500,12 @@ fn on_this_copy_reaches_down_a_chain_and_to_the_body() {
     assert!(
         says_on_copy(doc, k, body),
         "{:?}",
-        viewer::frame::placement_offers(doc, k, pncad::geom_core::Tol::witness())
+        viewer::frame::placement_offers(
+            doc,
+            &session.run_standing(),
+            k,
+            pncad::geom_core::Tol::witness()
+        )
     );
 
     let (session, body, family, _) = family_and_copy(tol);
@@ -1402,7 +1528,12 @@ fn on_this_copy_reaches_down_a_chain_and_to_the_body() {
     assert!(
         says_on_copy(doc, member, body),
         "{:?}",
-        viewer::frame::placement_offers(doc, member, pncad::geom_core::Tol::witness())
+        viewer::frame::placement_offers(
+            doc,
+            &session.run_standing(),
+            member,
+            pncad::geom_core::Tol::witness()
+        )
     );
     let edge = pncad::select::all_edges(session.evaluation().expect("landed"), member)[0].clone();
     let on_member = common::session_insert(
@@ -1465,8 +1596,12 @@ fn rows_ok(session: &DocSession, when: &str) -> Vec<String> {
         .collect()
 }
 
-/// fillet(C) → chamfer → sketch on its top → fillet of what the sketch
-/// made, on the copy `copy` of `body`: answers the made nodes.
+/// fillet(C) → chamfer → a boss drawn on its top, extruded, placed
+/// where it stands and combined with it → fillet of the union, on the
+/// copy `copy` of `body`: answers the made nodes. The union reads two
+/// copies, `copy` and the boss's, so what it is built on is the one
+/// minted first; the boss's profile is said on `copy` through the union
+/// made from it.
 fn mixed_chain(
     session: &mut DocSession,
     body: RecipeNodeId,
@@ -1494,28 +1629,26 @@ fn mixed_chain(
     );
     session.pump();
     let face = face_carrying(session, k, &top_name(body));
-    let out = session.perform(SessionOp::SketchOnFace {
-        face: FaceSelection {
+    let (_, boss) = common::drawn_boss(
+        session,
+        FaceSelection {
             name: face,
             node: k,
             body: 0,
         },
-        loops: vec![common::rectangle_loop([0.0, 0.0], 0.004, 0.004)],
-        distance: len(0.003),
-        spin: Formula::zero(Dimension::Angle),
-    });
-    assert!(out.refusal.is_none(), "sketch: {:?}", out.refusal);
+        common::rectangle_chain([0.0, 0.0], 0.004, 0.004),
+        0.003,
+    );
+    let place = SessionOp::place_where_it_stands(session.committed_doc(), boss.into())
+        .expect("the boss stands in a space");
+    let placed = common::session_insert(session, place);
+    let fused = common::session_insert(
+        session,
+        SessionOp::AddBoolean {
+            spec: viewer::session::BooleanSpec::Union(vec![k.into(), placed.into()]),
+        },
+    );
     session.pump();
-    let made: Vec<RecipeNodeId> = out.minted.clone();
-    let fused = *made
-        .iter()
-        .find(|&&n| {
-            matches!(
-                session.committed_doc().node(n),
-                Some(Node::Union { .. } | Node::Assemble { .. })
-            )
-        })
-        .unwrap_or_else(|| panic!("the sketch's union among {made:?}"));
     let e2 = edge_carrying(session, fused, &edges[2]);
     let h = common::session_insert(
         session,
@@ -1540,9 +1673,13 @@ fn fillet_and_repoint(session: &mut DocSession, body: RecipeNodeId) -> RecipeNod
         },
     );
     session.pump();
-    let offer =
-        viewer::world::repoint_offer(session.committed_doc(), f, pncad::geom_core::Tol::witness())
-            .expect("F offers");
+    let offer = viewer::world::repoint_offer(
+        session.committed_doc(),
+        &session.run_standing(),
+        f,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("F offers");
     let out = session.perform(SessionOp::RepointPlacements {
         source: offer.rows[0].source,
         onto: f.into(),
@@ -1552,7 +1689,7 @@ fn fillet_and_repoint(session: &mut DocSession, body: RecipeNodeId) -> RecipeNod
     f
 }
 
-/// **Delete is the inverse four features deep** (re-check, claim 2): a mixed chain (fillet, chamfer, sketch, fillet) on
+/// **Delete is the inverse four features deep** (re-check, claim 2): a mixed chain (fillet, chamfer, placed boss, fillet) on
 /// the copy BEFORE the re-point; F = fillet(B), re-point, delete F: the
 /// document (nodes, product, drawn) is the one before F, rows well.
 #[test]
@@ -1653,7 +1790,7 @@ fn a_cut_of_a_member_read_by_a_list_is_handed_the_member() {
     let (mut session, u) = with(
         &session,
         Node::Union {
-            members: Bodies::Spelled(vec![Operand::Node(cut).into(), m1]),
+            members: Bodies::spelled(vec![Operand::Node(cut).into(), m1]),
         },
         tol,
     );
@@ -1671,6 +1808,7 @@ fn a_cut_of_a_member_read_by_a_list_is_handed_the_member() {
     else {
         panic!("the union stays")
     };
+    let members: Vec<_> = members.iter().map(|m| m.read().clone()).collect();
     let family_out = doc.output(family, 0);
     assert!(
         matches!(&members[..], [a, b] if a.is_indexed() && b.is_indexed()
@@ -1689,7 +1827,7 @@ fn an_intersection_left_with_a_member_keeps_it() {
     let (session, i) = with(
         &session,
         Node::Intersect {
-            members: Bodies::Spelled(vec![m0, Operand::Node(copy).into()]),
+            members: Bodies::spelled(vec![m0, Operand::Node(copy).into()]),
         },
         tol,
     );
@@ -1700,8 +1838,11 @@ fn an_intersection_left_with_a_member_keeps_it() {
     assert_eq!(source_of(doc, reader), doc.output(i, 0), "reads the ∩");
 }
 
-/// **On this copy at depth** (re-check, claim 4): a copy of a copy, four features deep with a sketch, says it
-/// is on the copy and goes to B; a copy of a member copy reaches B.
+/// **On this copy at depth** (re-check, claim 4): a copy of a copy, four
+/// features deep, one of them reaching a second copy (the placed boss),
+/// says it is on the copy minted first and goes to B; every profile, the
+/// boss's drawn one among them, is said on a placed copy through what is
+/// made from it; a copy of a member copy reaches B.
 #[test]
 fn on_this_copy_at_depth_and_through_member_copies() {
     let tol = Tol::witness();
@@ -1715,10 +1856,15 @@ fn on_this_copy_at_depth_and_through_member_copies() {
     let doc = session.committed_doc();
     let mut bad = Vec::new();
     for &n in &chain {
-        let offers = viewer::frame::placement_offers(doc, n, pncad::geom_core::Tol::witness());
+        let offers = viewer::frame::placement_offers(
+            doc,
+            &session.run_standing(),
+            n,
+            pncad::geom_core::Tol::witness(),
+        );
         let ok = offers.iter().any(|offer| {
             offer.said.contains("placed copy")
-                && offer.op == SessionOp::Select(Selection::Node(body))
+                && offer.op == SessionOp::Follow(Selection::Node(body))
         });
         if !ok || viewer::world::built_on_copy(doc, n).map(|(c, _)| c) != Some(c2) {
             bad.push(format!(
@@ -1729,7 +1875,12 @@ fn on_this_copy_at_depth_and_through_member_copies() {
     }
     for id in doc.ids() {
         if matches!(doc.node(id), Some(Node::Profile(_))) {
-            let offers = viewer::frame::placement_offers(doc, id, pncad::geom_core::Tol::witness());
+            let offers = viewer::frame::placement_offers(
+                doc,
+                &session.run_standing(),
+                id,
+                pncad::geom_core::Tol::witness(),
+            );
             if !offers
                 .iter()
                 .any(|offer| offer.said.contains("placed copy"))
@@ -1806,13 +1957,18 @@ fn the_offer_leaves_out_a_placement_read_through_a_mate() {
     let (mut session, u) = with(
         &session,
         Node::Union {
-            members: Bodies::Spelled(vec![Operand::Node(body).into(), Operand::Node(c1).into()]),
+            members: Bodies::spelled(vec![Operand::Node(body).into(), Operand::Node(c1).into()]),
         },
         tol,
     );
     let doc = session.committed_doc().clone();
-    let offer =
-        viewer::world::repoint_offer(&doc, u, pncad::geom_core::Tol::witness()).expect("U offers");
+    let offer = viewer::world::repoint_offer(
+        &doc,
+        &session.run_standing(),
+        u,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("U offers");
     assert_eq!(
         offer.rows.len(),
         1,
@@ -1820,11 +1976,16 @@ fn the_offer_leaves_out_a_placement_read_through_a_mate() {
         offer.rows
     );
     assert_eq!(offer.rows[0].placements, [c3]);
-    let op = viewer::frame::placement_offers(&doc, u, pncad::geom_core::Tol::witness())
-        .into_iter()
-        .map(|offer| offer.op)
-        .find(|op| matches!(op, SessionOp::RepointPlacements { .. }))
-        .expect("the button");
+    let op = viewer::frame::placement_offers(
+        &doc,
+        &session.run_standing(),
+        u,
+        pncad::geom_core::Tol::witness(),
+    )
+    .into_iter()
+    .map(|offer| offer.op)
+    .find(|op| matches!(op, SessionOp::RepointPlacements { .. }))
+    .expect("the button");
     let out = session.perform(op);
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     let doc = session.committed_doc();
@@ -1857,8 +2018,13 @@ fn a_split_of_a_body_only_placements_read_offers_the_re_point() {
         .iter()
         .find(|&&n| matches!(doc.node(n), Some(Node::Assemble { .. })))
         .expect("above ⊔ below");
-    let offer = viewer::world::repoint_offer(doc, both, pncad::geom_core::Tol::witness())
-        .expect("the ⊔ offers");
+    let offer = viewer::world::repoint_offer(
+        doc,
+        &session.run_standing(),
+        both,
+        pncad::geom_core::Tol::witness(),
+    )
+    .expect("the ⊔ offers");
     assert_eq!(offer.rows.len(), 1, "one source: {:?}", offer.rows);
     assert_eq!(offer.rows[0].placements, [copy], "the copy");
     assert_eq!(Some(offer.rows[0].body), doc.output(body, 0));

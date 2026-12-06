@@ -55,7 +55,7 @@ fn build(
     };
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let mut body = Body::<f64>::new();
     let (p0, p1) = (c.eval(0.0), c.eval(1.0));

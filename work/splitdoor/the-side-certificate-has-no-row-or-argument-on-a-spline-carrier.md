@@ -39,7 +39,7 @@ Every input to that is analytic today:
 - Every row that pins the side certificate is over cylinders, cones,
   tori, planes and spheres (`two_rims_review_probes`,
   `reach_continuation`, `reach_aligned_half_rods`,
-  `strut_cover_on_cylinder_pairs`, `cone_operand_rows`,
+  `tangent_cover_on_cylinder_pairs`, `cone_operand_rows`,
   `germ_torus_doors`). So was the review's membership oracle.
 
 So a spline wall lying on a spline wall refuses today, before any of

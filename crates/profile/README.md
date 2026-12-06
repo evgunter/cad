@@ -231,9 +231,10 @@ replayed output under every binding: constructed tangency verified,
 never trusted (`TangencyContradicted`); a value-decided junction
 recorded; same-carrier continuation is a tangent joint, constructed or
 decided; fit gating. A `ValidatedProfile` is minted on segments by the
-doors its type's docs list (the validations, and three crossings of a
-canonical form already validated: `lift_onto`, `value_channel`,
-`on_plane`); extrude/revolve/fillet/loft/sweep never see a program. Junction
+doors its type's docs list (the validations, and two crossings of a
+canonical form already validated: `value_channel`, `on_plane`; a
+fixture's `lift_onto` is behind `test-support`);
+extrude/revolve/fillet/loft/sweep never see a program. Junction
 predicates classify at replay exactly as at typed authoring. Replay is
 deterministic (libm-pure, no ordering effects). A chain's seam still
 sits at a junction or fillet, never mid-carrier (PQ4); `circle` and
@@ -291,7 +292,8 @@ applies is a fact of the loop's provenance, carried by its type.
 - **A table** (`ProfileLoop`: the fixture door, a hand-built loop,
   `map_scalar`) is checked: `Profile::validate` decides
   the three as ε-decisions at the validating scalar
-  (`arc_start_on_carrier`, `arc_landing`, `arc_sweep_range`) and refuses
+  (`arc_start_on_carrier`, `arc_landing`, `arc_sweep_range`, and first
+  that a table's stored radius is positive, `arc_radius`) and refuses
   `InconsistentArc`. A check whose difference the scene cannot resolve
   at ε (its scale times the check's stated rounding bound in ulps past
   the band) refuses `ArcBelowSceneResolution` instead.
@@ -592,9 +594,11 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   identically zero by the symbolic tier's structural question
   (ERROR-DESIGN E12), signed by a
   reading of the other component; the chord over its length
-  otherwise). A table's are minted the same way, once at validate. A
-  door that needs a direction reads it here, and the mint is the one
-  place that divides the difference of two vertices by its length. The
+  otherwise). A table carries none, and has its minted the same way,
+  once at validate. Each is a `geom_core::UnitVec2`, a unit by the
+  maker that made it. A door that needs a direction reads it here, and
+  the mint is the one place that divides the difference of two
+  vertices by its length. The
   form is redundant (the vertices lie on the
   carrier, a recorded direction agrees with them, Δθ agrees with them
   mod 2π, 0 < |Δθ| ≤ 2π), and those

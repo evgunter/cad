@@ -134,14 +134,14 @@ fn r2_the_cone_floor_is_the_escalation_threshold_from_both_sides() {
     let s = core::f64::consts::FRAC_1_SQRT_2;
     let cone = Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let cone_rim = |v: f64, u0: f64, u1: f64, a, b| {
         edge(
             Curve3::circle(
                 p3(0.0, 0.0, v * s),
                 v3(0.0, 0.0, 1.0),
-                (v * s).abs(),
+                geom_core::Size::fixture((v * s).abs()),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -152,7 +152,10 @@ fn r2_the_cone_floor_is_the_escalation_threshold_from_both_sides() {
     };
     let generator = |u: f64, v0: f64, v1: f64, a, b| {
         edge(
-            Curve3::line(p3(0.0, 0.0, 0.0), v3(u.cos() * s, u.sin() * s, s)),
+            Curve3::line(
+                p3(0.0, 0.0, 0.0),
+                crate::shared::point::unit3(u.cos() * s, u.sin() * s, s),
+            ),
             v0,
             v1,
             a,

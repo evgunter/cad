@@ -521,7 +521,7 @@ fn ring_about_a_meet(a_origin: [f64; 3], a_tilt: f64) -> String {
     }));
     let (doc, _, ring) = fixture::circular(doc, block, meet, std::f64::consts::FRAC_PI_2, 3);
     let ev = eval(&doc);
-    format!("{:?}", ev.value(ring).expect("the ring builds").payload)
+    format!("{:?}", fixture::gathered(&ev, ring))
 }
 
 /// The spin that turns the world's x to `(0.6, 0, 0.8)` about its y:
@@ -1009,7 +1009,7 @@ fn a_revolves_axis_output_is_the_axis_its_body_turns_about() {
     // wall's axis read off the revolve: its `to` side.
     let read = fixture::bundle(&doc, ring)
         .into_iter()
-        .find_map(|c| c.mate().map(|m| m.to))
+        .find_map(|c| c.mate().map(|m| m.to.read))
         .expect("the ring");
     let ((o1, d1), (o2, d2)) = (axis_of(port), axis_of(read));
     let slack = 8.0 * f64::EPSILON * 4.0;

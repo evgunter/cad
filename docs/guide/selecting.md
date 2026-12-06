@@ -448,7 +448,7 @@ let (doc, resting) = insert(
 // The union glues the rest its margin decides, and records it.
 let (doc, uni) = insert(
     &doc,
-    Node::Union { members: Bodies::Spelled(vec![base.into(), resting.into()]) },
+    Node::Union { members: Bodies::spelled(vec![base.into(), resting.into()]) },
 );
 let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
 let value = ev.value(uni).expect("the union evaluates");
@@ -456,7 +456,7 @@ let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else
     panic!("expected a body");
 };
 let body = (*body.holding().finished(tol).expect("an f64 value holds a finished body")).clone();
-assert_eq!(mass_properties(&body, tol, Settle::Resolution(Length::from_meters(1e-6))).expect("mass").met().expect("mass").volume, 1.125);
+assert_eq!(mass_properties(&body, tol, Settle::Resolution(Length::from_meters(1e-6)).within(Budget::readings(4096.0))).expect("mass").met().expect("mass").volume, 1.125);
 assert_eq!(
     value.coincidences.len(),
     5,

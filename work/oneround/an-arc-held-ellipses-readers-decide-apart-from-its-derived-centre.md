@@ -2,13 +2,15 @@
 id: an-arc-held-ellipses-readers-decide-apart-from-its-derived-centre
 kind: unit
 title: Readers of an arc-held ellipse decide from its derived centre with no charge: curve_pair::meet misses, the plane door says Miss for the ellipse's own plane, on_carrier says Off inside the gap
-status: dispatched
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: H
 branch: oneround/conic-pair-readers
 parent: the-certified-lanes-harmonics-of-a-conic-are-formed-about-its-centre
 refs: [7203, 7510]
+closed: 2026-12-01
+pr: 7543
 ---
 
 
@@ -163,4 +165,50 @@ Every reading of where a conic is that `curve_pair` makes (`pose.rs`, `pose/wind
 
 **All of `curve_pair/` was in scope from the start; the six above are in it and each reproduction becomes a row.** **Extended on the 23rd to the two readers above** (`curve_face::pose::plane_conic`'s belly graze, which reads `curve_pair::pose::height`; `Curve3::clearance`'s ellipse arm in `geom/src/curves/on_carrier.rs`) **and to any further reader the lane's sweep table marks as answering wrongly**: each re-posed from the stored point through the conic, or metered so that it refuses.
 
-Acceptance: the reproductions above as rows, and the lane's ladder (`a` from 1e4 to 1e9, fat and thin, line and circle doors, near the anchor and far from it) at 1e-9 and 1e-12 against the 60-digit oracle: no pose certified wrongly, and every refusal that remains named and metered. A differential against the base: every verdict that moves, judged against the oracle.
+Acceptance: the reproductions above as rows, and the lane's ladder (`a` from 1e4 to 1e9, fat and thin, line and circle doors, near the anchor and far from it) at 1e-6, 1e-9 and 1e-12 against the 60-digit oracle, each pose marked in the session box or past it and joined to the base: no pose whose spans lie in the session box, on an ellipse whose parameter is zero at its anchor, is certified wrongly, nor newly wrong against the base, and every refusal that remains is named and metered. The first cut ("no pose certified wrongly") was not met and was re-cut on 2026-11-23: the wrong certificates left stand 1.2e4 m or more from the stored point, past the box, where the README's statement about rounding does not reach and no site charges a coordinate's rounding; they are the row `a-meeting-on-an-arc-held-ellipse-away-from-its-anchor-is-certified-past-its-evaluators-rounding`.
+
+## From GERM (2026-11-23, PR 7553): the belly is read through the conic; two plane readers folded in
+
+PR 7553 adds `Conic::belly_along(o, n)` (`crates/geom/src/curves/conic.rs`): the reach `√(A² + B²) − |D|` of the conic's height extreme nearer a plane.
+- It is read from the placement the conic stores: the stored point and its phase, the axis, the seam, and the across-seam direction crossed exactly. Everything is exact (`geom_core::Real::harmonic_belly`), so no derived centre is formed.
+- Its readers:
+  - `curve_face::pose::plane_conic`'s belly graze and its graze value;
+  - `curve_pair::pose`'s `line_conic` and `transverse` (the extreme nearer zero), and `conic_conic`'s parallel screen;
+  - `splitting::section_loops::line_clears_conic`.
+- Judged against an exact dyadic oracle on the stored data, it reads 0 wrong for an arc-held ellipse at far 1e4, 1e5 and 1e6, at any angle round the turn. **This branch's `plane_conic` takes the belly from `Height::extremes`.** For a conic held at its centre that is `at ± swing`, which cancels to `u·far` again: PR 7553's probe reads 78 / 596 / 478 wrong of 2000 that way. The merge should keep `belly_along` for the extreme nearer zero.
+
+GERM's row `an-arc-held-ellipses-plane-is-read-at-its-derived-centre` is closed as a duplicate of this unit. Its remaining two readers are folded in here:
+- **`OnSurface::plane`** (`curve_pair/on_surface.rs`) hands `Curve3::frame` out as the edge's plane, at an arc-held ellipse's derived centre. That frame's origin can stand off the true plane by `u·far` along its normal, and `under` / `cross` read curves across it. This is likely one cause of this row's item 6.
+- **`LoopArc::plane`** (`crates/topo/src/ring_path.rs`) builds a section arc's plane from `c.conic().frame()`; `plane_roots` and `misses_in_plane` read pieces across it.
+
+A plane stated through the stored point (which lies in the plane exactly) with the stored axis would not carry that rounding.
+
+Evidence for item 1 (the router and the slant), from PR 7553's rows:
+- **The shape.** A line in an arc-held ellipse's plane (semi-axes 1e6 and 3.3e5), along its tangent at a point at any angle round the turn, set off it within ±2× the escalation at ε 1e-12.
+- **The answers.** At seeds `0x7efbaa71e6759d86` and `0xf0ab266f92cdb939`, one pose in 1000 each is answered `Apart` where the exact belly is +9.3e-14 m, inside the zero band. `Conic::belly_along` reads 9.28e-14, so the `Apart` is decided by a reader of the derived centre, not by the belly.
+- **The row.** PR 7553's line row (`curve_pair::far_graze_rows`) runs centre-held only until this unit lands, and it says so.
+
+## From GERM (2026-11-23, PR 7553's confirmation review): two notes
+
+- **Two first-harmonic doors on `Conic` once both merge.** This branch's `Height` holds `(p, q)` from `Conic::along`, which reads the rounded `v_ref` (`axis × u_ref` crossed on each read). PR 7553's `Conic::belly_along` reads `B = b·((axis × u_ref)·n)` crossed exactly, because a `B` from the rounded `v_ref` carries `u·b`. With a graze away from the seam vertex, that is `u·far` in the belly: the reviewer's probe at θ ∈ (0.5, 1.2) read 6 / 40 / 121 wrong at far 1e4 / 1e5 / 1e6.
+  - So a belly read off `Height` (`extremes`, or `at ± swing`) would bring the far-centre loss back.
+  - Whichever of the two merges second reconciles them: the extreme nearer zero is read through `belly_along`, or `Height` takes its parts from the stored terms.
+- **Correction to the line-row evidence above.** PR 7553's reviewer traced the arc-held line-row residual (seeds `0x7efbaa71e6759d86` and `0xf0ab266f92cdb939`). It exits through `Harmonic::Touch` → `place(theta)` returning `None`: the slant `H` from the derived centre, or `clear_by`. It does not go through the router.
+
+- 2026-11-23 (GERM, PR 7553's CI red): **the `Touch` → `place` → `None` exit is not arc-held-only.**
+  - The case: a centre-held ellipse at far 1e6, seed `0x310ae3910d809302`. The exact belly is +7.5e-13 and `belly_along` reads it in the zero band.
+  - What drops it: `place`'s `b.clear_by(k.point_at(θ), e)`. The carrier walk (`Curve3::clear_by`, CONIC's `on_carrier.rs`) reads the conic clear of its own point because both are evaluated about the far centre at `u·far`, so the pose answers `Apart`.
+  - Filed on CONIC as `a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre`. The fix to `place`, or to the walk, serves both placements.
+
+## Closed (2026-12-01, PR 7543)
+
+Every reading of where a conic is that `curve_pair` makes, the plane door (`curve_face::pose::plane_conic`) and `Curve3::clearance`'s ellipse arm read from the point the conic stores, through the conic: a point's height over its plane, a line's or a plane's height along it as a first harmonic about the stored point (an opaque `Height`, whose roots are posed from its own extremes), a foreign point's parameter and level. Nothing outside `conic.rs` learns the placement. The reproductions above are rows. On the ladder as re-cut, at 1e-6, 1e-9 and 1e-12 and on both lanes, no pose in the session box is certified wrongly or newly wrong against the base, and no reading a body reaches is newly refused.
+
+What is left, each on its own row:
+
+- the wrong certificates past the session box, on spans no door asks the box of: `a-meeting-on-an-arc-held-ellipse-away-from-its-anchor-is-certified-past-its-evaluators-rounding`;
+- where the re-posed readers refuse and the base answered rightly (the circle door's basin at Interval, a small ellipse 30 ε off an arc-held one): `an-arc-held-pairs-new-refusals-at-interval-and-at-a-coplanar-touch`;
+- a minute spent refusing two thin arc-held ellipses at Interval: `an-interval-meeting-of-two-thin-arc-held-ellipses-spends-a-minute-to-refuse`;
+- the arc-held rows' census of excused refusals, kept by hand: `the-arc-held-rows-refusals-are-a-census-kept-by-hand-in-the-test`;
+- on CONIC: the belly and the height reading two models at f64 (`a-conics-belly-and-height-read-two-models-at-f64`, a design question), and the ring path's section-arc plane stated at the derived centre (`a-section-arcs-plane-in-the-ring-path-is-stated-at-the-conics-derived-centre`);
+- on ONEHOME: that a frame at an enclosure holds a rotation only because every mint makes one, which the readers' meet rests on (`an-enclosure-frame-holds-a-rotation-by-its-mints-and-no-type-states-it`).

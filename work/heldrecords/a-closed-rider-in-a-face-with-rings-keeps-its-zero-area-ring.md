@@ -19,7 +19,7 @@ with a ring takes the zero-area ring arm instead: the rim's two
 circles bound the one face. On a plane that builds sound: tiers 1, 3
 and 3′, the closed-form volume, one edge–edge record
 (`crates/sweep/tests/a_closed_rider_lying_in_a_face.rs`
-`a_closed_rim_in_a_holed_plane_face_keeps_its_ring`, a pin's bore
+`a_closed_rim_in_a_holed_plane_face_refuses_at_its_rings_ties`, a pin's bore
 outside the disc and at its centre). On a curved face the ring refuses
 `CurvedFace`.
 
@@ -31,3 +31,12 @@ the face lying inside the disc moves to the new piece: a ring move
 (`Body::ring_move`) read by which side of the rim each ring lies on.
 That would make the closed rider one final state, a division, on
 every face, and lift the curved ringed case off `CurvedFace`.
+
+## 2026-12-06 — the ring refuses at its ties (PR 7481 on main)
+
+With main's tier 3 the zero-area ring this row keeps is two coincident
+circles tied at their vertex and curving alike, refused
+`TiedVertexUnread { CurveAlike }`. The block bored outside or inside
+the disc, less the ring, now refuses `ResultInvalid` with those ties
+(`a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_refuses_at_its_rings_ties`).
+Moving the rings into the divided disc would make it build again.

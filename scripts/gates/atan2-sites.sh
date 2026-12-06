@@ -18,7 +18,7 @@
 #
 # EXEMPT, not in the table: the angle home `crates/geom/src/azimuth.rs`,
 # and the scalar implementations of `Real::atan2`
-# (`crates/geom-core/src/{dual,interval,sym}.rs`).
+# (`crates/geom-core/src/{real,dual,interval,sym,sym/point,k_stats}.rs`).
 #
 # THE CLASSES. Each row names one; the class says why the site is not a
 # door's question. There is NO in-frame class: the angle of a point or
@@ -60,13 +60,17 @@
 # shows it. The sites are listed in
 # `work/onecopy/frame-azimuth-waits-on-the-frame-module.md`.
 #
-# WHAT IS READ: `.atan2(` (whitespace allowed before the paren) in every
+# WHAT IS READ: `.atan2(`, `Real::atan2(` and `libm::atan2(` (the
+# spellings of `atan2` on a concrete `f64`, clippy.toml's system-libm
+# entries; `libm`'s only in a certification file), whitespace
+# allowed before the paren, in every
 # `crates/*/src/**/*.rs`, comments and literals out, `#[cfg(test)]`
 # modules out. A file is test-only, and not read, where a
 # `#[cfg(test)] mod NAME;` declares it (with every file under its
 # directory `NAME/`), or where its name ends `_rows.rs`
-# or `_fuzz.rs` or starts `test_support`. BLIND SPOTS: a call through a
-# path (`f64::atan2(y, x)`, `Real::atan2(y, x)`), through a function
+# or `_fuzz.rs` or starts `test_support`. BLIND SPOTS: a call through
+# another path (`geom_core::Real::atan2` is read, `T::atan2(y, x)` and
+# `<f64 as Real>::atan2` are not), through a function
 # pointer, or inside a macro's expansion; a test-only module declared
 # with a `#[path]` attribute or a `cfg` other than `test`. The second
 # pass shaped at the first: `grep -rn 'atan2(' crates/*/src | grep -v
@@ -84,60 +88,26 @@ gate() {
   if ! report=$(python3 - "$TABLE" <<'PY'
 import glob, os, re, sys
 
+sys.path.insert(0, os.environ["GATE_LIB_DIR"])
+import rust_strip  # noqa: E402
+
 table_path = sys.argv[1]
-CALL = re.compile(r"\.atan2\s*\(")
+CALL = re.compile(r"(?:\.|\b(?:Real|libm)::)atan2\s*\(")
 EXEMPT = {
     "crates/geom/src/azimuth.rs",
     "crates/geom-core/src/dual.rs",
     "crates/geom-core/src/interval.rs",
     "crates/geom-core/src/sym.rs",
+    "crates/geom-core/src/real.rs",
+    "crates/geom-core/src/sym/point.rs",
+    "crates/geom-core/src/k_stats.rs",
 }
 CLASSES = {"turn", "harmonic", "chart", "upper-half", "past-at-real", "user", "awaits-6443"}
 TEST_NAME = re.compile(r"(?:_rows|_fuzz)\.rs$|^test_support")
 
 
 def strip(text):
-    out, i, n = [], 0, len(text)
-    while i < n:
-        c, two = text[i], text[i:i + 2]
-        if two == "//":
-            j = text.find("\n", i)
-            i = n if j < 0 else j
-        elif two == "/*":
-            depth, j = 1, i + 2
-            while j < n and depth:
-                if text[j:j + 2] == "/*":
-                    depth, j = depth + 1, j + 2
-                elif text[j:j + 2] == "*/":
-                    depth, j = depth - 1, j + 2
-                else:
-                    j += 1
-            out.append("\n" * text.count("\n", i, j))
-            i = j
-        elif c == "r" and re.match(r'r#*"', text[i:i + 8]) and not (i and (text[i - 1].isalnum() or text[i - 1] == "_")):
-            hashes = len(re.match(r"r(#*)", text[i:]).group(1))
-            j = text.find('"' + "#" * hashes, i + 2 + hashes)
-            j = n if j < 0 else j + 1 + hashes
-            out.append('""' + "\n" * text.count("\n", i, j))
-            i = j
-        elif c == '"':
-            j = i + 1
-            while j < n and text[j] != '"':
-                j += 2 if text[j] == "\\" else 1
-            out.append('""' + "\n" * text.count("\n", i, j))
-            i = j + 1
-        elif c == "'":
-            m = re.match(r"'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^'\\\n])'", text[i:])
-            if m:
-                out.append("' '")
-                i += m.end()
-            else:
-                out.append(c)
-                i += 1
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
+    return rust_strip.strip(text, literal_newlines=True)
 
 
 def matching(text, at):

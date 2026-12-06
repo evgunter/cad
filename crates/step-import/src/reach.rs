@@ -107,7 +107,12 @@ impl Reach {
                 }
             }
             let region = boundary
-                .and_then(|b| solid.surface_of(face).face_region(b).ok())
+                .and_then(|b| {
+                    solid
+                        .surface_of(face)
+                        .face_region(b, geom::cover::Apex::MayHold)
+                        .ok()
+                })
                 .ok_or(NoRegion::Face(face.id))?;
             all = Some(match all {
                 Some(c) => c.hull(region),
@@ -130,8 +135,8 @@ impl Reach {
     /// The two points of `line` (its direction unit) at the ends of the
     /// region's extent along it.
     pub(crate) fn ends_on(&self, line: geom::Line<f64>) -> [Point3<f64>; 2] {
-        let (lo, hi) = self.along(line.dir);
-        let at = |s: f64| line.at(s - line.dir.dot(line.origin - Point3::origin()));
+        let (lo, hi) = self.along(line.dir.get());
+        let at = |s: f64| line.at(s - line.dir.get().dot(line.origin - Point3::origin()));
         [at(lo), at(hi)]
     }
 
@@ -184,7 +189,12 @@ mod tests {
         let rim = crate::entities::EdgeSpec {
             start: 1,
             end: 1,
-            carrier: geom::Curve3::circle(Point3::new(0.0, 0.0, 0.9), z, 0.19_f64.sqrt(), x),
+            carrier: geom::Curve3::circle(
+                Point3::new(0.0, 0.0, 0.9),
+                z,
+                geom_core::Size::fixture(0.19_f64.sqrt()),
+                x,
+            ),
             t0: 0.0,
             t1: std::f64::consts::TAU,
             reversed: false,
@@ -213,7 +223,7 @@ mod tests {
                 900,
                 geom::Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), z, x),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
             band_seams: std::collections::BTreeSet::new(),

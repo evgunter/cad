@@ -23,8 +23,9 @@ use mesh::validate::{check_mesh, signed_volume, triangle_count};
 /// this one is the suites' (`topo::test_support::pinned_resolution`),
 /// stated here because an example is no test and carries no test
 /// vocabulary.
-fn resolution(tol: Tol) -> topo::Settle<f64> {
+fn resolution(tol: Tol) -> topo::Question<f64> {
     topo::Settle::Resolution(quantity::Length::from_meters(1024.0 * tol.eps()))
+        .within(topo::Budget::readings(65536.0))
 }
 
 fn main() {

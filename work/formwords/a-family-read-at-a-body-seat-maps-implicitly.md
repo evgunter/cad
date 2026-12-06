@@ -2,11 +2,12 @@
 id: a-family-read-at-a-body-seat-maps-implicitly
 kind: issue
 title: An operation that reads a family maps over its members implicitly; Ev: mapping over a list should be written, not inferred
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
 refs: [a-subtract-tool-seat-takes-a-whole-family-and-cuts-once-per-member, a-split-of-a-family-has-no-halves-a-read-reaches]
+closed: 2026-12-01
 ---
 
 
@@ -86,3 +87,29 @@ Ratified text this changes once Ev rules: D10 `[repetition]` (its core,
 `[placement.placement]`'s pattern sentence, `[assertions]` Families,
 DM3's implicit-member sentences, and the sentence merged on PR 7386
 ("`subtract(a, holes[k])` cuts it member by member").
+
+## Closed (2026-12-01)
+
+Repetition is written, and nothing maps over a family implicitly:
+
+- **PR 7506** (the binder kernel). Binders, their yields and
+  containment. A one-body seat handed a family is refused by kind at
+  the edit door and on load
+  (`review_binders_a::every_one_body_seat_refuses_a_family_at_the_door`,
+  `::every_one_body_seat_refuses_a_family_at_load`). `within`, the
+  two-unrelated-indices rule and `repetition::takes_whole` are retired.
+- **PR 7647**. Readers of per-member nodes read a family through its
+  members, so the split of a family yields two families.
+- **PR 7938** (the unification). Every per-member node's result is
+  `NodeResult::Members`, gathered through one door. It deletes
+  `ValuePayload::Instances`, the last place a family stood as one
+  node's value.
+
+DESIGN `[repetition]` states the rule as ratified.
+
+**Residue**, each its own item:
+- `python-writes-repetition-through-doc-each-and-binder-presets`
+- `python-and-pncad-still-spell-an-index-within-another`
+- `the-tours-pattern-scenes-write-their-yields-by-hand`
+- `a-family-picked-at-a-one-body-seat-offers-each-member` (the viewer's
+  "each member" offer)

@@ -227,16 +227,11 @@ struct TorusWall {
 fn tori(body: &Body<f64>) -> Vec<TorusWall> {
     let mut out = Vec::new();
     for (fk, _) in body.faces() {
-        if let Some(Surface::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-        }) = body.face_surface(fk)
-        {
+        if let Ok(Surface::Torus { frame, ring }) = body.face_surface(fk) {
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             out.push(TorusWall {
-                minor: *minor_radius,
-                major: *major_radius,
+                minor: ring.minor_radius(),
+                major: ring.major_radius(),
                 center,
                 axis,
                 u_ref,

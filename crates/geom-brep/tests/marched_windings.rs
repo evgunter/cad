@@ -31,11 +31,8 @@ fn oracle_turns(s: &Surface<f64>, pts: &[Point3<f64>]) -> Option<Vec<i64>> {
                 ((p - origin).dot(u_ref), (p - origin).dot(e2))
             })]
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
             let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             let e2 = axis.cross(u_ref);
             vec![
@@ -114,19 +111,18 @@ fn marched_windings_agree_with_a_projected_oracle() {
         let axis = axis.normalize();
         Surface::Torus {
             frame: geom::Frame::new(center, axis, axis.orthonormal_basis().0),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         }
     };
     let ball = |center: Point3<f64>, radius: f64| Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     let wall = |origin: Point3<f64>, axis: Vec3<f64>, radius: f64| {
         let axis = axis.normalize();
         Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     };
     for k in 0..fuzz::scaled(48) {

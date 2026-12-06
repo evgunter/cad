@@ -124,7 +124,7 @@ so the curved ring ships again. Measured on that branch at the default
   1e-2 and 0.1 with the tip at 0 and `+0.6 ε`, and meshes clean at
   `−0.6 ε`.
 - **The Boolean's twin**
-  (`crates/sweep/tests/a_curved_keel_on_the_floor_builds_its_slit_form.rs`),
+  (`crates/sweep/tests/a_curved_keel_on_the_floor_refuses_its_slit_form.rs`),
   both forms: clean at 1e-2 and 0.1, `Triangulation` at 1e-3.
 
 ## Re-banded P1 (2026-11-23, HELDRECORDS split-on, on its orchestrator's word)

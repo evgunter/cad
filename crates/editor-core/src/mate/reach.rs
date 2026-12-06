@@ -26,6 +26,8 @@
 //! that voice ([`ReachRefusal::MalformedBody`]); a bound that reads
 //! back non-finite refuses where it is read.
 
+use crate::Said;
+use crate::say;
 use geom_core::{Band, Decide, Point3};
 use topo::Body;
 use topo::entity::FaceKey;
@@ -57,6 +59,12 @@ pub enum ReachRefusal {
         /// Its surface kind.
         kind: SurfaceKind,
     },
+    /// The body has a face with no surface yet (a body mid-construction,
+    /// [`topo::SurfaceMiss::Pending`]), so its reach cannot be bounded.
+    FacePending {
+        /// The face, in the part body's own arena.
+        face: FaceKey,
+    },
     /// The body has a face whose surface key resolves to no surface
     /// in its own arena: not a face this module cannot bound but a
     /// body that is not well formed, refused in that voice.
@@ -72,12 +80,13 @@ pub enum ReachRefusal {
     NoFiniteBound,
 }
 
-impl core::fmt::Display for ReachRefusal {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for ReachRefusal {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::PartUnresolved { fault } => write!(
+            Self::PartUnresolved { fault } => say!(
                 f,
-                "is not in hand, so the mate has no extent to lever a verdict over: {fault}"
+                "is not in hand, so the mate has no extent to lever a verdict over: ",
+                Said(&fault, by)
             ),
             Self::FaceUnbounded { kind, .. } => write!(
                 f,
@@ -86,6 +95,10 @@ impl core::fmt::Display for ReachRefusal {
                  mate on this part",
                 crate::sentence::article(kind.name()),
                 kind.name()
+            ),
+            Self::FacePending { .. } => f.write_str(
+                "has a face with no surface yet, so no bound on the part's extent can be \
+                 stated. Recourse: describe every face's surface before mating the part",
             ),
             Self::MalformedBody { .. } => write!(
                 f,
@@ -107,6 +120,13 @@ impl core::fmt::Display for ReachRefusal {
     }
 }
 
+/// Its sentence, each node said by tag.
+impl core::fmt::Display for ReachRefusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
+    }
+}
+
 /// The kind a refusal names a face's surface by — `geom`'s closed
 /// mirror of [`geom::Surface`], with its one name table
 /// ([`SurfaceKind::name`]), so no second string table stands beside
@@ -122,7 +142,10 @@ pub use geom::SurfaceKind;
 ///
 /// [`ReachRefusal::FaceUnbounded`], [`ReachRefusal::MalformedBody`],
 /// [`ReachRefusal::NoExtent`].
-pub fn part_reach<T: Decide>(body: &Body<T>, band: Band) -> Result<T, ReachRefusal> {
+pub fn part_reach<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Result<T, ReachRefusal> {
     part_reach_from(body, Point3::origin(), band)
 }
 
@@ -133,7 +156,7 @@ pub fn part_reach<T: Decide>(body: &Body<T>, band: Band) -> Result<T, ReachRefus
 /// # Errors
 ///
 /// As [`part_reach`].
-pub fn part_reach_from<T: Decide>(
+pub fn part_reach_from<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     about: Point3<T>,
     band: Band,
@@ -156,12 +179,15 @@ pub fn part_reach_from<T: Decide>(
 /// deterministic; [`ReachRefusal::MalformedBody`] for a face whose
 /// surface key resolves to nothing, which is a fault of the body and
 /// not of this table.
-pub fn body_reach<T: Decide>(body: &Body<T>, band: Band) -> Result<Option<T>, ReachRefusal> {
+pub fn body_reach<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Result<Option<T>, ReachRefusal> {
     reach_from(body, Point3::origin(), band)
 }
 
 /// [`body_reach`] about `origin`.
-fn reach_from<T: Decide>(
+fn reach_from<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     origin: Point3<T>,
     band: Band,
@@ -175,7 +201,7 @@ fn reach_from<T: Decide>(
 /// # Errors
 ///
 /// As [`part_reach`], for the first of `faces` that refuses.
-pub(crate) fn faces_reach_from<T: Decide>(
+pub(crate) fn faces_reach_from<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: impl IntoIterator<Item = FaceKey>,
     origin: Point3<T>,
@@ -183,9 +209,10 @@ pub(crate) fn faces_reach_from<T: Decide>(
 ) -> Result<Option<T>, ReachRefusal> {
     let mut reach: Option<T> = None;
     for key in faces {
-        let Some(surface) = body.face_surface(key) else {
-            return Err(ReachRefusal::MalformedBody { face: key });
-        };
+        let surface = body.face_surface(key).map_err(|miss| match miss {
+            topo::SurfaceMiss::Stale => ReachRefusal::MalformedBody { face: key },
+            topo::SurfaceMiss::Pending => ReachRefusal::FacePending { face: key },
+        })?;
         let bound = reach_of(body, key, origin, band).ok_or(ReachRefusal::FaceUnbounded {
             face: key,
             kind: surface.kind(),
@@ -202,6 +229,10 @@ pub(crate) fn faces_reach_from<T: Decide>(
 /// # Errors
 ///
 /// [`ReachRefusal::NoFiniteBound`] for a segment with no finite cover.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic restated on a frame the caller holds, or a point read about a centre an arc-held ellipse derives: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 pub(crate) fn loops_reach_from<T: Decide>(
     validated: &profile::ValidatedProfile<T>,
     origin: Point3<T>,
@@ -220,17 +251,25 @@ pub(crate) fn loops_reach_from<T: Decide>(
                 turn,
                 radials: [start, _],
             } => {
-                let up = geom_core::Vec3::new(T::zero(), T::zero(), T::one());
+                // The arc's plane normal, `±ẑ` exactly, and its start
+                // radial, a sketch radial square to it: squared about the
+                // normal, nothing decided.
+                let up = geom_core::UnitVec3::exact_z();
                 let axis = if turn == geom_core::Sign::Negative {
                     -up
                 } else {
                     up
                 };
-                let frame = geom::Frame::new(
+                let start = geom_core::Vec3::new(start.get().x, start.get().y, T::zero());
+                debug_assert!(
+                    geom_core::RigidMotion::square_to_rounding(axis, start),
+                    "a sketch radial lies in the sketch plane"
+                );
+                let frame = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                     lift(arc.centre),
                     axis,
-                    geom_core::Vec3::new(start.x, start.y, T::zero()),
-                );
+                    start,
+                ));
                 Cover::arc(
                     &frame,
                     (arc.radius, arc.radius),

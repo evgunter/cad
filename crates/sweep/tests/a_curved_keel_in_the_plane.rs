@@ -5,12 +5,13 @@
 //! radius 2 in the plane `y = 1`. Turned so that one end of the keel
 //! opens through the annulus's end face, the material above the plane
 //! runs round its closed end; turned so that both ends close inside the
-//! annulus, it runs round both. Split by that plane either way up: with
-//! one end open, each side keeps its volume and passes tier 3, and
-//! `plane_section` reads one region, the 270° annular sector, which the
-//! keel's arc leaves whole. Either way, the side round the keel holds it
-//! as two coincident arcs, a slit or a zero-area ring, and passes tier 3′
-//! on the edge–edge record the split makes of them.
+//! annulus, it runs round both. With one end open, `plane_section` reads
+//! one region, the 270° annular sector, which the keel's arc leaves
+//! whole. Split by that plane either way up, the side round the keel
+//! holds it as two coincident arcs, a slit or a zero-area ring, which
+//! leave their shared ends along one ray and curve alike: tier 3 refuses
+//! the tie (`TiedVertexUnread { CurveAlike }`), so the split refuses at
+//! its finish, whatever records it makes of the arcs.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::bores::halves_at_rest;
@@ -19,7 +20,7 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
 use topo::splitting::plane_section;
-use topo::{Body, BooleanResult, subtract, transform_rigid};
+use topo::{Body, BooleanResult, ValidationError, subtract, transform_rigid};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -52,28 +53,15 @@ fn keeled(s: f64, turn: f64) -> Body<f64> {
     }
 }
 
+/// **Split by the keel's plane, the keel refuses at its tie; its section
+/// has no spur** (module docs): the V turned −20°, 160° and −160°, its
+/// tip on the plane, `0.6 ε` and `0.9 ε` either side of it, the plane's
+/// normal either way up. Each split refuses `ResultNotAtRest` with the
+/// keel's lips' ties alone ([`refuses_at_its_tie`]), and `plane_section`
+/// reads one region, the 270° annular sector, with the keel's open end
+/// its one corner past the sector's four.
 #[test]
 fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur() {
-    // Pinned red at 1e-6: with the tip 0.6 ε off the plane the halves
-    // hold 5.2e-7 less than the body, where the row wants them to keep
-    // its volume to 1e-9 of it
-    // (`work/onedoor/main-red-four-sweep-rows-hold-volumes-the-one-surface-record-moves-at-1e-6.md`).
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &[1e-6],
-        "the curved keel in the plane",
-        &[
-            "the V turned -20°, its tip 0.6 ε off the plane, the plane's normal 1 y",
-            "the halves hold 40.32583257",
-            "the body 40.32583309",
-        ],
-        a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur_row,
-    );
-}
-
-/// The row [`a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur`]
-/// runs, under its pin.
-fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur_row() {
     let eps = tol().eps();
     // The 270° sector of the annulus between radii 0.5 and 3.
     let section = 0.75 * PI * (3.0f64.powi(2) - 0.5f64.powi(2));
@@ -81,7 +69,6 @@ fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur_row() {
         for s in [0.0, 0.6, -0.6, 0.9, -0.9] {
             let what = format!("the V turned {turn}°, its tip {s} ε off the plane");
             let body = topo::test_support::finished("body", keeled(s, turn), tol());
-            let whole = topo::test_support::pinned_volume("the measured body", &body, tol()).volume;
             for up in [1.0, -1.0] {
                 let what = format!("{what}, the plane's normal {up} y");
                 let plane = topo::test_support::split_plane(
@@ -89,26 +76,7 @@ fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur_row() {
                     Vec3::new(0.0, up, 0.0),
                     tol(),
                 );
-                let halves = halves_at_rest(&what, &body, &plane);
-                let sum: f64 = halves
-                    .iter()
-                    .map(|h| {
-                        topo::test_support::pinned_volume(
-                            "the measured body",
-                            &topo::test_support::finished(
-                                "the measured body",
-                                topo::Body::clone(h),
-                                tol(),
-                            ),
-                            tol(),
-                        )
-                        .volume
-                    })
-                    .sum();
-                assert!(
-                    (sum - whole).abs() < 1e-9 * whole,
-                    "{what}: the halves hold {sum}, the body {whole}"
-                );
+                refuses_at_its_tie(&what, &body, &plane);
                 let cut = plane_section(
                     &finished("the body", topo::Body::clone(&body.clone()), tol()),
                     &plane,
@@ -139,89 +107,126 @@ fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur_row() {
     }
 }
 
-/// **A curved keel's slit and ring pass tier 3′ on the split's records.**
-/// The V turned 60° about `y` lies inside the annulus's 270°, so the
-/// material on the walls' side of `y = 1` joins round both ends of its
-/// keel and carries it as a zero-area ring of two coincident arcs; turned
-/// −20°, the keel opens through the end face and the arcs are a slit of
-/// the section's outline. Either way up, with the V's tip on the plane
-/// and `0.6 ε` either side, each side passes tiers 1, 3 and 3′, and the
-/// walls' side holds one
-/// edge–edge record of its two arcs, citing the split's row of the
-/// keel ON the plane (`DecisionSite::SplitOn`, an operand edge and the
-/// plane). *Breaks if* the split mints the arcs unrecorded (3′ refuses an
-/// `EdgeEdgeOverlap`) or records a pair whose interiors do not meet (the
-/// gate refuses it stale).
+/// **The keel's two coincident arcs tie at higher order, so the split
+/// refuses at its finish.** Split by the keel's plane, the side that
+/// carries the keel holds it as two arcs of one circle, its slit's two
+/// lips, which leave each of their shared ends along one ray and curve
+/// alike: tier 3 refuses the tie `TiedVertexUnread { CurveAlike }` and
+/// the split refuses `ResultNotAtRest` with it, nothing else
+/// (`work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`
+/// owes the slit its records). The poses: the V turned −20°, 160°, −160°,
+/// −60° and 130°, its tip on the plane; turned −20° with its tip `0.6 ε`
+/// either side of it; and turned −20° and 160° with the body turned over
+/// about `x`, split at `y = −1`; each with the plane's normal either way
+/// up, eighteen splits.
+///
+/// No half finishes, so neither its reversal nor `∖` can take it: the
+/// refusal of coincident arcs before `∖` reverts, and tier 3′'s reading
+/// of their sides, are pinned on an untied pair instead
+/// (`a_cylinder_and_an_annulus_pinched_along_one_circle`). The shared-rim
+/// union
+/// (`a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent`)
+/// refuses at its tie alike. Red if tier 3 passes a coincident curved tie.
 #[test]
-fn a_curved_keel_slit_or_ring_passes_tier_3_prime_on_its_records() {
-    for turn in [60.0, -20.0] {
-        for s in [0.0, 0.6, -0.6] {
-            let body = finished("the body", keeled(s, turn), tol());
-            for up in [1.0, -1.0] {
-                let what =
-                    format!("the V turned {turn}°, its tip {s} ε off the plane, normal {up} y");
-                let plane = topo::test_support::split_plane(
-                    Point3::new(0.0, 1.0, 0.0),
-                    Vec3::new(0.0, up, 0.0),
-                    tol(),
-                );
-                let cut = topo::split(&body, &plane, tol())
-                    .unwrap_or_else(|e| panic!("{what}: splits: {e:?}"));
-                let mut recorded = Vec::new();
-                for (side, part) in [("above", &cut.above), ("below", &cut.below)] {
-                    let topo::SplitPart::Body(half) = part else {
-                        panic!("{what} {side}: material on both sides");
-                    };
-                    assert_eq!(topo::validate(half), Ok(()), "{what} {side}: tier 1");
-                    assert_eq!(
-                        topo::validate_geometric(half, tol()),
-                        Ok(()),
-                        "{what} {side}: tier 3"
-                    );
-                    assert_eq!(
-                        topo::validate_pseudomanifold(half, half.records(), tol()),
-                        Ok(()),
-                        "{what} {side}: tier 3′ on its records {:?}",
-                        half.records()
-                    );
-                    recorded.extend(half.records().rows().iter().map(|r| (side, r.clone())));
-                }
-                let [(side, record)] = recorded.as_slice() else {
-                    panic!("{what}: records {recorded:?}, not one");
-                };
-                let walls = if up > 0.0 { "above" } else { "below" };
-                assert_eq!(*side, walls, "{what}: the record is on the walls' side");
-                assert!(
-                    matches!(record.kind(), topo::ContactKind::EdgeEdge(..)),
-                    "{what}: {record:?} is no edge–edge record"
-                );
-                let rows: Vec<_> = record
-                    .cites
-                    .iter()
-                    .map(|b| match b {
-                        topo::Backing::Decided(k) => cut.coincidences[k as usize],
-                        other => panic!("{what}: {record:?} cites {other:?}, not the split's row"),
-                    })
-                    .collect();
-                let [row] = rows.as_slice() else {
-                    panic!("{what}: {record:?} cites {rows:?}, not one row");
-                };
-                assert!(
-                    row.site == topo::DecisionSite::SplitOn
-                        && row.relation == topo::Relation::OnCarrier
-                        && matches!(
-                            row.cells,
-                            [
-                                topo::RowCell::Input {
-                                    cell: topo::Cell::Edge(_),
-                                    ..
-                                },
-                                topo::RowCell::Tool
-                            ]
-                        ),
-                    "{what}: {row:?} is not the keel's ON row"
-                );
-            }
+fn a_curved_keels_lips_tie_at_higher_order_and_the_split_refuses() {
+    let flip = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), PI);
+    for (s, turn, over) in [
+        (0.0, -20.0, false),
+        (0.0, 160.0, false),
+        (0.0, -160.0, false),
+        (0.0, -60.0, false),
+        (0.0, 130.0, false),
+        (0.6, -20.0, false),
+        (-0.6, -20.0, false),
+        (0.0, -20.0, true),
+        (0.0, 160.0, true),
+    ] {
+        let mut keel = keeled(s, turn);
+        if over {
+            keel = transform_rigid(&keel, &geom_core::test_support::rigid(&flip, tol())).unwrap();
+        }
+        let y = if over { -1.0 } else { 1.0 };
+        let body = finished("body", keel, tol());
+        for up in [1.0, -1.0] {
+            let what = format!(
+                "the V turned {turn}°, its tip {s} ε off the plane, turned over {over}, the \
+                 plane's normal {up} y"
+            );
+            let plane = topo::test_support::split_plane(
+                Point3::new(0.0, y, 0.0),
+                Vec3::new(0.0, up, 0.0),
+                tol(),
+            );
+            let got = topo::split(&body, &plane, tol()).map(drop);
+            assert!(
+                matches!(
+                    &got,
+                    Err(topo::SplitError::Finish(topo::SplitFinishError::ResultNotAtRest {
+                        findings,
+                        ..
+                    })) if findings.as_slice().iter().all(|e| matches!(
+                        e,
+                        ValidationError::TiedVertexUnread {
+                            cause: topo::TieRefused::CurveAlike,
+                            ..
+                        }
+                    ))
+                ),
+                "{what}: {got:?}"
+            );
+        }
+    }
+}
+
+/// **A split refuses with the keel's tie alone**: `body` split by
+/// `plane` refuses `ResultNotAtRest` whose every finding is a tie of two
+/// edges that curve alike, `TiedVertexUnread { CurveAlike }`. *Breaks
+/// if* tier 3 passes a coincident curved tie, or the split refuses
+/// anything else first.
+fn refuses_at_its_tie(what: &str, body: &topo::AtRestBody<f64>, plane: &topo::SplitPlane<f64>) {
+    let got = topo::split(body, plane, tol()).map(drop);
+    assert!(
+        matches!(
+            &got,
+            Err(topo::SplitError::Finish(topo::SplitFinishError::ResultNotAtRest {
+                findings,
+                ..
+            })) if !findings.as_slice().is_empty()
+                && findings.as_slice().iter().all(|e| matches!(
+                    e,
+                    ValidationError::TiedVertexUnread {
+                        cause: topo::TieRefused::CurveAlike,
+                        ..
+                    }
+                ))
+        ),
+        "{what}: {got:?}"
+    );
+}
+
+/// **A curved keel closed at both ends refuses at its ring's ties.** The
+/// V turned 60° about `y` lies inside the annulus's 270°, so the material
+/// on the walls' side of `y = 1` joins round both ends of its keel and
+/// would carry it as a zero-area ring of two coincident arcs, tied at
+/// both ends and curving alike: either way up, with the V's tip on the
+/// plane and `0.6 ε` either side, the split refuses at its tie
+/// ([`refuses_at_its_tie`]), as the open keel's lips do
+/// ([`a_curved_keels_lips_tie_at_higher_order_and_the_split_refuses`]).
+#[test]
+fn a_curved_keel_closed_at_both_ends_refuses_at_its_rings_ties() {
+    for s in [0.0, 0.6, -0.6] {
+        let body = finished("the body", keeled(s, 60.0), tol());
+        for up in [1.0, -1.0] {
+            let plane = topo::test_support::split_plane(
+                Point3::new(0.0, 1.0, 0.0),
+                Vec3::new(0.0, up, 0.0),
+                tol(),
+            );
+            refuses_at_its_tie(
+                &format!("the V turned 60°, its tip {s} ε off the plane, normal {up} y"),
+                &body,
+                &plane,
+            );
         }
     }
 }
@@ -341,35 +346,4 @@ fn a_round_keel_in_the_plane_reads_the_side_it_is_read_from_row() {
             );
         }
     }
-}
-
-/// **The curved ring's walls side holds its arcs' record and passes 3′ on
-/// it**, in the fast set: the V turned 60°, its tip on `y = 1`, split by
-/// that plane, normal `+y`. The split's gate reads the side at tier 3
-/// with its records confirmed, so a split that stops recording the arcs
-/// still builds; this row reads the record and tier 3′. Red on a split
-/// that mints the ring's arcs unrecorded.
-#[test]
-fn the_curved_rings_side_holds_its_arcs_record() {
-    let body = finished("the body", keeled(0.0, 60.0), tol());
-    let plane = topo::test_support::split_plane(
-        Point3::new(0.0, 1.0, 0.0),
-        Vec3::new(0.0, 1.0, 0.0),
-        tol(),
-    );
-    let cut = topo::split(&body, &plane, tol()).unwrap();
-    let topo::SplitPart::Body(walls) = &cut.above else {
-        panic!("the walls lie above");
-    };
-    assert_eq!(
-        walls.records().edge_edge().count(),
-        1,
-        "the ring's two arcs are one edge–edge record: {:?}",
-        walls.records()
-    );
-    assert_eq!(
-        topo::validate_pseudomanifold(walls, walls.records(), tol()),
-        Ok(()),
-        "the walls side at tier 3′ on its records"
-    );
 }

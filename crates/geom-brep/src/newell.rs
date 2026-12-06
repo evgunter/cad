@@ -150,6 +150,10 @@ impl std::error::Error for NewellError {}
 ///
 /// [`NewellError`] — arity, definite non-planarity, or escalation (the
 /// first failing vertex, in order).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the Newell normal and seam squared with no decision: owed a decided mint (work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md)"
+)]
 pub fn newell_plane<T: Decide>(
     points: &[Point3<T>],
     u_ref: Vec3<T>,
@@ -159,7 +163,7 @@ pub fn newell_plane<T: Decide>(
         return Err(NewellError::TooFewVertices { got: points.len() });
     }
     // Centroid (translate-to-origin's translation).
-    let n = T::from_f64(points.len() as f64);
+    let n = T::count(points.len());
     let mut sum = Vec3::zero();
     for p in points {
         sum = sum + (*p - Point3::origin());

@@ -211,8 +211,8 @@ use geom_core::spline::compose::{self, CurveCertData, ImplicitSurface};
 use geom_core::{Bounds, Interval, Point3, Vec2, Vec3};
 
 use crate::interpret::{
-    FileBand, Read, STEP_RECOGNIZED_CLOSURE, STEP_RECOGNIZED_CONDITIONING,
-    STEP_RECOGNIZED_RESIDUAL, STEP_STRAIGHT_MAP,
+    FileBand, Read, STEP_RECOGNIZED_CIRCLE_FRAME, STEP_RECOGNIZED_CLOSURE,
+    STEP_RECOGNIZED_CONDITIONING, STEP_RECOGNIZED_RESIDUAL, STEP_STRAIGHT_MAP,
 };
 use crate::signed_zero::{plus_zero, plus_zero_point};
 
@@ -498,7 +498,10 @@ pub(crate) fn try_line(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<LineC
     if file.read(STEP_RECOGNIZED_RESIDUAL, residual) != Read::Zero {
         return None;
     }
-    let line = Curve3::line(plus_zero_point(first), plus_zero(dir));
+    let line = Curve3::line(
+        plus_zero_point(first),
+        geom_core::UnitVec3::stated(plus_zero(dir))?,
+    );
     Some((line, residual, length))
 }
 
@@ -544,7 +547,13 @@ pub(crate) fn straight_map(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<(
     if file.read(STEP_STRAIGHT_MAP, hull) != Read::Zero {
         return None;
     }
-    Some((Curve3::line(plus_zero_point(first), plus_zero(dir)), hull))
+    Some((
+        Curve3::line(
+            plus_zero_point(first),
+            geom_core::UnitVec3::stated(plus_zero(dir))?,
+        ),
+        hull,
+    ))
 }
 
 /// An upper bound on `|p − q|`, rounded outward.
@@ -591,6 +600,9 @@ pub(crate) fn try_circle(
     let Some((chord_dir, _)) = chord.checked_direction().ok() else {
         return Ok(None);
     };
+    let Some(chord_dir) = geom_core::UnitVec3::stated(chord_dir) else {
+        return Ok(None);
+    };
     let off = geom::Line {
         origin: s0,
         dir: chord_dir,
@@ -630,12 +642,29 @@ pub(crate) fn try_circle(
     if file.read(STEP_RECOGNIZED_RESIDUAL, residual) != Read::Zero {
         return Ok(None);
     }
-    let circle = Curve3::circle(
+    // The sagitta read apart from zero (`STEP_RECOGNIZED_CONDITIONING`)
+    // is what makes the samples' plane, and so `axis`, a direction, and
+    // the radius read apart from zero is what makes `u_ref` one. Both are
+    // an estimator's choices, which the certificate above decides, so the
+    // frame they state is minted decided at the least band, as a promoted
+    // carrier's is: a seam with no part square to the axis declines the
+    // candidate where the undecided square would have poisoned the frame.
+    let Ok(motion) = geom_core::RigidMotion::from_axis_and_reference(
         plus_zero_point(center),
         plus_zero(axis),
-        radius,
         plus_zero(u_ref),
-    );
+        STEP_RECOGNIZED_CIRCLE_FRAME,
+        geom_core::Band::least(),
+    ) else {
+        return Ok(None);
+    };
+    // The radius is the checked norm read apart from zero above: a size
+    // wherever the format holds it, and a candidate whose radius is none
+    // declines as one with no frame does.
+    let Ok(radius) = geom_core::Size::new(radius) else {
+        return Ok(None);
+    };
+    let circle = Curve3::Circle(geom::Circle::new(geom::Frame::of_motion(&motion), radius));
     Ok(Some((circle, residual, (!closed).then_some(total))))
 }
 
@@ -833,6 +862,10 @@ const TURN_MARGIN: f64 = core::f64::consts::FRAC_PI_6;
 // silently accept it. Same convention, same reason, as
 // `geom_core::spline::compose`'s weight checks.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a certification file may not name Real (certification-doors): libm's trig, the same function"
+)]
 fn turning(
     curve: &NurbsCurve3<f64>,
     center: Point3<f64>,
@@ -876,7 +909,7 @@ fn turning(
         // cone is the same test with `δ` of clearance, and it is still
         // a convex set containing no direction and its opposite, so
         // every step below reads the same.
-        let clearance = (TURN_MARGIN / 2.0).sin();
+        let clearance = libm::sin(TURN_MARGIN / 2.0);
         let (mut sx, mut sy) = (0.0f64, 0.0f64);
         for p in &control[j - degree..=j] {
             let (x, y) = plane(*p);
@@ -887,7 +920,7 @@ fn turning(
         let (dx, dy) = (d.x, d.y);
         for p in &control[j - degree..=j] {
             let (x, y) = plane(*p);
-            let radial = x.hypot(y);
+            let radial = libm::hypot(x, y);
             // A control point AT the centre has no azimuth and would
             // put the centre in the hull; `!(… > 0.0)` also refuses a
             // NaN, here and below.
@@ -1457,7 +1490,7 @@ mod tests {
             Some((0.0, a.distance(b))),
             "a chord covers its segment"
         );
-        assert!((dir.x - 1.0).abs() < 1e-15, "dir {dir:?}");
+        assert!((dir.get().x - 1.0).abs() < 1e-15, "dir {dir:?}");
         let reversed = NurbsCurve3::new(knots, vec![b, a], vec![1.0, 1.0]).unwrap();
         let CurveRecognition::Promoted {
             curve: Curve3::Line(geom::Line { dir: rdir, .. }),
@@ -1466,7 +1499,7 @@ mod tests {
         else {
             panic!("the reversed chord certifies too");
         };
-        assert!((rdir.x + 1.0).abs() < 1e-15, "reversed dir {rdir:?}");
+        assert!((rdir.get().x + 1.0).abs() < 1e-15, "reversed dir {rdir:?}");
     }
 
     /// L2: **the segment obligation and the map, each pinned at its
@@ -1580,7 +1613,15 @@ mod tests {
                         residual,
                         ..
                     } => (
-                        [origin.x, origin.y, origin.z, dir.x, dir.y, dir.z].map(f64::to_bits),
+                        [
+                            origin.x,
+                            origin.y,
+                            origin.z,
+                            dir.get().x,
+                            dir.get().y,
+                            dir.get().z,
+                        ]
+                        .map(f64::to_bits),
                         residual,
                     ),
                     other => panic!("weights [{w}; 3] at ε = {eps:e} must promote: {other:?}"),
@@ -1658,7 +1699,7 @@ mod tests {
         else {
             panic!("the re-timing is 0.05/3, inside a 0.02 budget");
         };
-        assert!((dir.x - 1.0).abs() < 1e-15);
+        assert!((dir.get().x - 1.0).abs() < 1e-15);
         assert!(
             (residual - 0.05 / 3.0).abs() < 1e-12,
             "the residual IS the re-timing hull: {residual:e}"
@@ -1726,8 +1767,8 @@ mod tests {
             let mut worst = 0.0f64;
             for k in 0..=4096 {
                 let p = curve.eval(d0 + (d1 - d0) * f64::from(k) / 4096.0);
-                let t = (p - origin).dot(dir).clamp(0.0, len);
-                worst = worst.max(p.distance(origin + dir * t));
+                let t = (p - origin).dot(dir.get()).clamp(0.0, len);
+                worst = worst.max(p.distance(origin + dir.get() * t));
             }
             assert!(
                 worst <= residual,
