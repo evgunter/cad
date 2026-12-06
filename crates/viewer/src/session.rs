@@ -4498,6 +4498,7 @@ impl DocSession {
                     body,
                     name,
                     &the_forms_chart(Vec::new()),
+                    self.tol,
                 )))
             }
             Repicked::Seat(AssertedSeat::Face(face)) if matches!(slot, OperandSlot::Traced(_)) => {
