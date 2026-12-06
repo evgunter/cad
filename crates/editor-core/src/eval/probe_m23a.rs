@@ -229,6 +229,15 @@ pub(crate) fn check<T: EvalScalar, B: EvalScalar>(
             out.push(format!("M23A_NOREC\t{}\t{docs}\t{id:?}", test_name()));
             continue;
         };
+        {
+            let kind = doc
+                .node(*id)
+                .map(|n| format!("{n:?}").split(|c: char| c == ' ' || c == '{' || c == '(').next().unwrap_or("").to_string())
+                .unwrap_or_default();
+            if matches!(res, NodeResult::Ok(_) | NodeResult::Members(_)) {
+                q1_node(&mut out, &docs, &format!("{id:?}"), &kind, res, rres);
+            }
+        }
         let db = bodies(res);
         let rb = bodies(rres);
         if db.is_empty() && !rb.is_empty() {
@@ -476,4 +485,151 @@ fn float_literals(s: &str) -> usize {
         }
     }
     n
+}
+
+// ---------------------------------------------------------------------
+// PROBE M27 Q1/Q3: every float a node value prints, by Type.field, the
+// dual reduced to its value channel; and the step and lower times.
+// ---------------------------------------------------------------------
+
+thread_local! {
+    pub(crate) static STEP_US: std::cell::RefCell<BTreeMap<String, u128>> =
+        const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+pub(crate) fn step_timer<T>() -> Option<std::time::Instant> {
+    (std::env::var_os("PROBE_M23A_LOG").is_some()
+        && core::any::type_name::<T>().contains("Dual<f64>"))
+    .then(std::time::Instant::now)
+}
+
+pub(crate) fn step_done(
+    t: Option<std::time::Instant>,
+    doc: &crate::doc::Doc<crate::program::ProfileProgram>,
+    id: crate::node::RecipeNodeId,
+    at: &[(crate::VarId, i64)],
+) {
+    if let Some(t) = t {
+        if at.is_empty() {
+            let us = t.elapsed().as_micros();
+            STEP_US.with(|m| *m.borrow_mut().entry(format!("{:?}{id:?}", doc.id())).or_insert(0) += us);
+        }
+    }
+}
+
+/// `Dual { value: A, deriv: B }` -> `A` (Dual<f64> only).
+fn dual_to_value(s: &str) -> String {
+    let pat = "Dual { value: ";
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find(pat) {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + pat.len()..];
+        let Some(j) = after.find(", deriv: ") else {
+            out.push_str(&rest[i..]);
+            return out;
+        };
+        let value = &after[..j];
+        let tail = &after[j + ", deriv: ".len()..];
+        let Some(k) = tail.find(" }") else {
+            out.push_str(&rest[i..]);
+            return out;
+        };
+        out.push_str(value);
+        rest = &tail[k + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn is_float(tok: &str) -> bool {
+    let t = tok.trim_start_matches('-');
+    (t.contains('.') || t.contains('e') || t == "inf" || t == "NaN")
+        && t.chars().next().is_some_and(|c| c.is_ascii_digit() || c == 'i' || c == 'N')
+}
+
+/// Every float literal, labelled `Type.field`, as bits.
+fn labelled_floats(s: &str) -> BTreeMap<String, Vec<u64>> {
+    let b = s.as_bytes();
+    let mut types: Vec<String> = vec!["_".into()];
+    let mut field = String::from("_");
+    let mut word = String::new();
+    let mut last_word = String::new();
+    let mut out: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i] as char;
+        if c.is_ascii_alphanumeric() || c == '_' || c == '.' || ((c == '-' || c == '+') && word.is_empty()) || ((c == '-' || c == '+') && word.ends_with('e')) {
+            word.push(c);
+            i += 1;
+            continue;
+        }
+        if !word.is_empty() {
+            if is_float(&word) {
+                if let Ok(v) = word.parse::<f64>() {
+                    let label = format!("{}.{}", types.last().unwrap(), field);
+                    out.entry(label).or_default().push(v.to_bits());
+                }
+            } else {
+                last_word = word.clone();
+            }
+            word.clear();
+        }
+        match c {
+            ':' if b.get(i + 1) == Some(&b' ') => field = last_word.clone(),
+            '{' | '(' => types.push(last_word.clone()),
+            '}' | ')' => {
+                if types.len() > 1 {
+                    types.pop();
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    for v in out.values_mut() {
+        v.sort_unstable();
+    }
+    out
+}
+
+/// One node: per label, dual-vs-record counts and mismatches.
+pub(crate) fn q1_node<T: EvalScalar, B: EvalScalar>(
+    out: &mut Vec<String>,
+    doc: &str,
+    id: &str,
+    kind: &str,
+    dual: &NodeResult<T>,
+    rec: &NodeResult<B>,
+) {
+    if !core::any::type_name::<T>().contains("Dual<f64>") {
+        return;
+    }
+    let t = std::time::Instant::now();
+    let d = labelled_floats(&dual_to_value(&format!("{dual:?}")));
+    let r = labelled_floats(&format!("{rec:?}"));
+    let mut cells = Vec::new();
+    let mut eq = 0usize;
+    let mut bad = 0usize;
+    for label in d.keys().chain(r.keys()).collect::<std::collections::BTreeSet<_>>() {
+        let (dv, rv) = (d.get(label), r.get(label));
+        match (dv, rv) {
+            (Some(dv), Some(rv)) if dv == rv => eq += dv.len(),
+            (Some(dv), Some(rv)) => {
+                bad += 1;
+                cells.push(format!("MISMATCH:{label}:{}/{}", dv.len(), rv.len()));
+            }
+            (Some(dv), None) => cells.push(format!("DUAL_ONLY:{label}:{}", dv.len())),
+            (None, Some(rv)) => cells.push(format!("RECORD_ONLY:{label}:{}", rv.len())),
+            (None, None) => {}
+        }
+    }
+    let us = t.elapsed().as_micros();
+    let step = STEP_US.with(|m| m.borrow().get(&format!("{doc}{id}")).copied());
+    out.push(format!(
+        "Q1_NODE\t{}\t{doc}\t{id}\t{kind}\tequal_numbers={eq}\tmismatched_labels={bad}\tlower_us={us}\tstep_us={}\t{}",
+        test_name(),
+        step.map_or("?".into(), |s| s.to_string()),
+        cells.join(" ")
+    ));
 }

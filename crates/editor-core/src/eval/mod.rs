@@ -6174,9 +6174,11 @@ where
         .map(|row| Arc::new(row.sym.identities_alone()))
         .filter(|record| record.registrations() > 0);
     let q6 = probe_m23a::q6_enter::<T>();
+    let q3 = probe_m23a::step_timer::<T>();
     let (step, record) = node_mints(op_env.mints, id, at).node(part.as_deref(), || {
         eval_node_in(doc, env, id, results, prior, op_env, at, tol)
     });
+    probe_m23a::step_done(q3, doc, id, at);
     if let Some(q6) = q6 {
         probe_m23a::q6_leave(q6, doc, id, at, &step.result);
     }
