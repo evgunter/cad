@@ -6753,7 +6753,7 @@ where
                 Ok(r) => r,
                 Err(fault) => return fail(bracket, resolve_refusal(fault)),
             };
-            let pre = match wire::prepare_path(&resolved.loops, tol) {
+            let pre = match wire::prepare_path(&resolved, tol) {
                 Ok(pre) => pre,
                 Err(kind) => return fail(bracket, kind),
             };

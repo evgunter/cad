@@ -1251,6 +1251,21 @@ pub enum PathFault {
     /// The one loop is a complete-loop form (`circle`, `circle_split`
     /// or `rectangle`), which is closed.
     CompleteLoop,
+    /// The one chain closes the loop (a step targets `Start`).
+    Closes,
+    /// The one chain cannot take a step, or ends where no leg ends: the
+    /// lattice refusal a profile's loop would carry
+    /// ([`ProgramRefusal::Transition`]), spoken as a path's
+    /// (`profile::Vocabulary::Path`).
+    Lattice {
+        /// The offending written step (one past the end for a chain
+        /// that ends at no leg end).
+        step: u32,
+        /// The tip's lattice state.
+        state: profile::TipState,
+        /// The ill-typed verb, `None` for end-of-program.
+        verb: Option<profile::Verb>,
+    },
     /// The program is drawn on a frame.
     DrawnOn,
 }
@@ -1268,6 +1283,15 @@ impl core::fmt::Display for PathFault {
                 "a path is an open chain of legs, and a circle, split circle or rectangle is a \
                  closed loop",
             ),
+            Self::Closes => f.write_str("the program closes the loop, and a path ends open"),
+            Self::Lattice { step, state, verb } => {
+                let refused = state.refused(*verb, profile::Vocabulary::Path);
+                write!(
+                    f,
+                    "{refused}, at step {step}. {}",
+                    crate::sentence::Recourse(refused.recourse())
+                )
+            }
             Self::DrawnOn => f.write_str(
                 "a path is drawn on no frame: its numbers are read only against each other",
             ),
@@ -3086,19 +3110,28 @@ impl ProfileProgram {
     /// the walk a profile's loop takes ([`ProfileProgram::loop_shape`]),
     /// whose one end-of-program refusal is a path's end where the tip is
     /// a leg end (`TipState::DirectedPoint`, the one tip
-    /// `profile::replay_open` ends), and a chain that closes is no path.
+    /// `profile::replay_open` ends). A chain that closes is no path
+    /// ([`PathFault::Closes`]), and every other lattice refusal is spoken
+    /// as a path's ([`PathFault::Lattice`]).
     fn open_lattice(&self) -> Result<(), ProgramRefusal> {
         let (shapes, written) = self.walk();
         let (Some(shapes), Some(at)) = (shapes.first(), written.loops.first()) else {
             unreachable!("a path's program is one chain, which lowers to one kernel loop")
         };
         match Self::loop_shape(shapes, at) {
-            Ok(_) => Err(ProgramRefusal::NotAPath(PathFault::CompleteLoop)),
+            Ok(_) => Err(ProgramRefusal::NotAPath(PathFault::Closes)),
             Err(ProgramRefusal::Transition {
                 verb: None,
                 state: profile::TipState::DirectedPoint,
                 ..
             }) => Ok(()),
+            Err(ProgramRefusal::Transition {
+                step, state, verb, ..
+            }) => Err(ProgramRefusal::NotAPath(PathFault::Lattice {
+                step,
+                state,
+                verb,
+            })),
             Err(refusal) => Err(refusal),
         }
     }

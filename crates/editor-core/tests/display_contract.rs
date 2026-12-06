@@ -3256,7 +3256,7 @@ fn a_step_id_fault_names_the_id_or_the_count() {
             node: held(4, "Extrude"),
         },
         &[
-            "Extrude 000000000004 holds no profile program",
+            "Extrude 000000000004 holds no profile or path program",
             "no program to set",
         ],
         &["SetProgramOnNonProfile"],

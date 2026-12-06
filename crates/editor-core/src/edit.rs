@@ -2981,7 +2981,7 @@ pub enum EditError {
         /// What is wrong with it.
         fault: LoftFault,
     },
-    /// `SetProgram` aimed at a node that holds no profile program: a
+    /// `SetProgram` aimed at a node that holds no profile or path program: a
     /// node of another kind, or a `Node::Profile` over a payload that
     /// carries no program ([`crate::ProfilePayload::loops`] answers
     /// `None` — the `Doc<P>` test payloads). Replacing "the program"
@@ -4438,15 +4438,15 @@ impl EditError {
                     ),
                 )
             }
-            // A document's profile node always holds a program; the
-            // node named is of another kind.
+            // A document's profile or path node always holds a program;
+            // the node named is of another kind.
             Self::SetProgramOnNonProfile { node } => {
                 say!(
                     f,
                     by.mention(node),
-                    " holds no profile program, so it has no program to set"
+                    " holds no profile or path program, so it has no program to set"
                 )?;
-                tail.recourse(f, format_args!("aim the edit at a profile node"))
+                tail.recourse(f, format_args!("aim the edit at a profile or path node"))
             }
             // The fault owns its sentence, shared with the load door;
             // the door adds which node's program the ids were about,

@@ -175,3 +175,108 @@ fn set_program_re_authors_a_path_and_keeps_it_a_path() {
         other => panic!("expected the path door's refusal, got {other:?}"),
     }
 }
+
+/// `SetProgram` re-authoring a path as a chain that returns to its start
+/// is refused as closing the loop, the question the insert door asks.
+#[test]
+fn set_program_refuses_a_path_chain_that_closes() {
+    let (doc, path) = bent();
+    let mut closing = bent_steps();
+    closing.push(ProgramStep::LineTo(ProgramTarget::Start));
+    let mut ids = match doc.node(path) {
+        Some(Node::Path(p)) => p.kept_in_place(),
+        other => panic!("the path is a path: {other:?}"),
+    };
+    ids[0].push(None);
+    let refusal = apply(
+        &doc,
+        &DocEdit::SetProgram {
+            node: path,
+            loops: vec![LoopProgram::Chain(closing)],
+            ids,
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .expect_err("a chain that closes is no path");
+    match refusal {
+        EditError::ProfileProgramRefused { refusal, .. } => {
+            assert_eq!(*refusal, ProgramRefusal::NotAPath(PathFault::Closes));
+            assert_eq!(
+                refusal.to_string(),
+                "the program closes the loop, and a path ends open"
+            );
+        }
+        other => panic!("expected the path door's refusal, got {other:?}"),
+    }
+}
+
+/// **A path ends at a leg end, and its refusal says so in a path's
+/// words**: a chain ending at a bare director, or at a fillet's open
+/// arrival side, is refused at insert naming the tip it ends at — never
+/// offering to close a loop, which a path does not.
+#[test]
+fn a_path_ending_where_no_leg_ends_refuses_in_path_words() {
+    let director = vec![
+        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Angle(ang(0.0)),
+    ];
+    let fillet = vec![
+        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Angle(ang(0.0)),
+        ProgramStep::Line(len(2.0)),
+        ProgramStep::Fillet(len(0.5)),
+    ];
+    for (name, steps) in [("a bare director", director), ("a fillet arrival", fillet)] {
+        let ends = u32::try_from(steps.len()).unwrap();
+        let refusal = refused_as(vec![LoopProgram::Chain(steps)]);
+        let ProgramRefusal::NotAPath(PathFault::Lattice { step, verb, .. }) = refusal else {
+            panic!("{name}: expected the path's lattice refusal, got {refusal:?}");
+        };
+        assert_eq!((step, verb), (ends, None), "{name}: refused at its end");
+        let said = refusal.to_string();
+        assert!(said.contains("which is not a leg end"), "{name}: {said}");
+        assert!(!said.contains("closing the loop"), "{name}: {said}");
+    }
+}
+
+/// A path drawn on a frame is refused: its numbers are read only
+/// against each other.
+#[test]
+fn a_path_drawn_on_a_frame_refuses() {
+    let doc = ProfileDoc::empty_derived("a_path_node", Tol::witness());
+    let (doc, profile) = fixture::on_frame(
+        doc,
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]],
+    );
+    let (doc, block) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+        },
+    );
+    let frame = editor_core::test_support::frame_on(
+        &doc,
+        &block.into(),
+        &editor_core::Frame::IDENTITY,
+        Tol::witness(),
+    );
+    let drawn = Node::Path(ProfileProgram {
+        loops: vec![LoopProgram::Chain(bent_steps())],
+        ids: Vec::new(),
+        on: Some(editor_core::DrawnOn {
+            frame,
+            faces: Vec::new(),
+        }),
+    });
+    match fixture::insert_refused(&doc, drawn) {
+        EditError::ProfileProgramRefused { refusal, .. } => {
+            assert_eq!(*refusal, ProgramRefusal::NotAPath(PathFault::DrawnOn));
+        }
+        other => panic!("expected the path door's refusal, got {other:?}"),
+    }
+}

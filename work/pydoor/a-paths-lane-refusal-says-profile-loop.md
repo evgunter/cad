@@ -7,25 +7,38 @@ opened: 2026-12-06
 ---
 
 A path node's second pass at a lane scalar refuses through
-`lane_replay_refusal(0, &error)` (`crates/editor-core/src/eval/wire.rs:2013`),
-so the refusal is `NodeErrorKind::ProfileLaneReplay { loop_: 0, .. }`. Its
-sentence (`crates/editor-core/src/eval/mod.rs:2714`) reads "profile loop 0's
-lane elaboration refused at step …", and its recourse says "until the
-profile builds". A path has no loops, and the node is no profile.
+`eval::wire::lane_replay_refusal`, which `run_op`'s `OpInput::Path` arm
+shares with `lane_profile`. The refusal is
+`NodeErrorKind::ProfileLaneReplay { loop_: 0, .. }`, and its sentence
+(the `ProfileLaneReplay` arm of `NodeErrorKind`'s `Display`,
+`eval/mod.rs`) reads "profile loop 0's lane elaboration refused at step
+…". Its recourse says "until the profile builds". A path has no loops,
+and the node is no profile.
 
-The f64 pass does not have this problem. `ProfileReplay` reads the
-vocabulary off its `ReplayError` (`eval/mod.rs`, the `ProfileReplay` arm) and
-says "the path refused at …". The lane arm carries only `loop_`, `step` and
-`structure`, so it has nothing to read the vocabulary from.
+The f64 pass does not have this problem: the `ProfileReplay` arm reads
+the vocabulary off its `ReplayError` and says "the path refused at …".
+`ProfileLaneReplay` carries only `loop_`, `step` and `structure`, so
+there is nothing to read the vocabulary from.
 
-The fix is one of two things:
+The fix is one of two:
 
-- Carry the vocabulary, or an `Option<u32>` loop, on `ProfileLaneReplay`.
-- Give the path its own arm.
+- carry the vocabulary, or an `Option<u32>` loop, on `ProfileLaneReplay`;
+- give the path its own arm.
 
 Either one moves the class census (`eval/class`), its witness, pncad-py's
 `node_error_tag`, and `refusal_concision_chains`. That is why the unit
 that introduced `Node::Path` left it alone.
+
+Two more things were recorded at that unit's review, for later:
+
+- **`PathFault` crosses to Python only as prose.** pncad-py tags
+  `ProgramRefusal::NotAPath` as `not_a_path` (`tags::program_refusal_tag`)
+  and carries which fault only in the message. The unit that binds a
+  path in Python (`python-authors-a-path-and-a-sweep`) must bind
+  `PathFault`'s arms as words.
+- **The viewer has no path picture.** It draws a path node with the
+  profile glyph (`graph::kind_glyph`) and draws no wire for it
+  (`world::outline_kind` answers no outline).
 
 Done when a path's lane refusal names the path, not a profile loop, and a
 row pins the sentence.

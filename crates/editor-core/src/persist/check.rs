@@ -229,8 +229,9 @@ pub(crate) enum Walk {
     /// variable with no name has exactly one reader (VR2, VR9).
     UnnamedReader,
     /// [`first_program_fault`] over the profile programs' lattice of
-    /// verbs, the one question the edit door asks a program too
-    /// (`[recipe.doors]`): a violation is the corrupt-file class, which
+    /// verbs and the path programs' open walk of it
+    /// ([`crate::ProfilePayload::path_fault`]), the one question the edit
+    /// door asks a program too (`[recipe.doors]`): a violation is the corrupt-file class, which
     /// no authoring surface produces. No value is read, so a program
     /// whose values refuse loads (V1 class 2: legal at rest) and is
     /// refused typed at evaluation. A step argument's kind is
@@ -3160,6 +3161,39 @@ mod tests {
                 );
             }
             other => panic!("a closed path refuses at save, got {other:?}"),
+        }
+    }
+
+    /// A path's chain that returns to its start is refused at the load
+    /// door as closing the loop, the walk the edit door asks.
+    #[test]
+    fn the_load_door_refuses_a_path_chain_that_closes() {
+        use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep, ProgramTarget};
+        let tol = Tol::witness();
+        let doc = ProfileDoc::empty_derived("check-path-closes", tol);
+        let applied = doc
+            .apply(
+                &crate::DocEdit::InsertNode {
+                    node: Box::new(crate::test_support::straight_path(1.0)),
+                    fresh: Vec::new(),
+                },
+                tol,
+            )
+            .expect("a straight path inserts");
+        let path = applied.record.minted.expect("an insert mints a node");
+        let mut doc = applied.doc;
+        let Some(Node::Path(program)) = doc.nodes.get_mut(&path) else {
+            panic!("the path is a path");
+        };
+        let LoopProgram::Chain(steps) = &mut program.loops[0] else {
+            panic!("a straight path is a chain");
+        };
+        steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+        match save(&doc, tol) {
+            Err(PersistError::ProfileProgram { refusal, .. }) => {
+                assert_eq!(*refusal, ProgramRefusal::NotAPath(PathFault::Closes),)
+            }
+            other => panic!("a closing path refuses at save, got {other:?}"),
         }
     }
 

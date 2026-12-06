@@ -447,7 +447,7 @@ where
                 // record, as `lane_profile` replays a profile's loops.
                 PathForm::Lane(resolved) => {
                     profile::replay_open_guided(one_chain(resolved), &pre.structure, tol)
-                        .map_err(|error| lane_replay_refusal(0, &error))?
+                        .map_err(|error| lane_replay_refusal(&pre.written, &error))?
                 }
             };
             return Ok(OpOut::plain(
@@ -1982,10 +1982,13 @@ fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded 
 /// node's own. A path is not validated as a region, so the replay is
 /// the whole of it.
 pub(crate) fn prepare_path(
-    resolved: &[Vec<profile::Step<f64>>],
+    resolved: &crate::ResolvedProgram<f64>,
     tol: Tol,
 ) -> Result<PathPre, NodeErrorKind> {
-    let steps = one_chain(resolved);
+    let steps = one_chain(&resolved.loops);
+    let [written] = resolved.written.loops() else {
+        unreachable!("a path's one chain lowers to one kernel loop")
+    };
     let (replayed, recording) = geom_core::k_stats::detached(|| {
         profile::replay_open_recording(steps, tol)
             .map_err(|error| NodeErrorKind::ProfileReplay { loop_: 0, error })
@@ -1996,6 +1999,7 @@ pub(crate) fn prepare_path(
     Ok(PathPre {
         chain_f64,
         structure,
+        written: written.clone(),
         decided,
     })
 }
@@ -2007,6 +2011,9 @@ pub(crate) struct PathPre {
     /// The discrete decisions it made, which the lane's guided replay
     /// consumes and re-verifies at its own scalar.
     pub structure: profile::ReplayStructure,
+    /// Where its kernel steps were written, which a lane refusal names
+    /// its step by.
+    pub written: crate::LoopWrittenAt,
     /// What the second pass logs at `f64` over the nominal
     /// ([`unpinned`]), logged in its place where it is skipped.
     pub decided: geom_core::k_stats::Recorded,
@@ -2028,12 +2035,13 @@ fn one_chain<T: geom_core::Real>(resolved: &[Vec<profile::Step<T>>]) -> &[profil
 /// ([`NodeErrorKind::ProfileLaneReplay`]): the consumed decision, where
 /// the record was the wall.
 fn lane_replay_refusal<T: geom_core::Real>(
-    loop_: u32,
+    at: &crate::LoopWrittenAt,
     error: &profile::ReplayError<T>,
 ) -> NodeErrorKind {
+    // A refusal names the written step by the lane's own map.
     NodeErrorKind::ProfileLaneReplay {
-        loop_,
-        step: error.step(),
+        loop_: at.loop_(),
+        step: at.written_point(error.step()) as usize,
         structure: match &error.kind {
             profile::ReplayErrorKind::Path(source) => match source.refusal() {
                 profile::PathError::Structure(r) => Some(r.clone()),
@@ -2073,20 +2081,8 @@ pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
                 pre.structure.replay.len()
             )
         };
-        // A refusal names the written step by the lane's own map.
-        let lp = profile::replay_guided(steps, record, tol).map_err(|error| {
-            NodeErrorKind::ProfileLaneReplay {
-                loop_: at.loop_(),
-                step: at.written_point(error.step()) as usize,
-                structure: match &error.kind {
-                    profile::ReplayErrorKind::Path(source) => match source.refusal() {
-                        profile::PathError::Structure(r) => Some(r.clone()),
-                        _ => None,
-                    },
-                    profile::ReplayErrorKind::Transition { .. } => None,
-                },
-            }
-        })?;
+        let lp = profile::replay_guided(steps, record, tol)
+            .map_err(|error| lane_replay_refusal(at, &error))?;
         loops.push(lp);
     }
     profile::ConstructedProfile::new(plane, loops)

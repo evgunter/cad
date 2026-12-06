@@ -20,20 +20,23 @@ use geom_core::Tol;
 
 #[test]
 fn review_a_closed_loop_is_no_path() {
-    // The loops a profile closes — a rectangle, and a full circle —
-    // are refused as a path's program, named by what makes them no path.
-    let paths: Vec<(&str, editor_core::LoopProgram<Formula>)> = vec![
+    // The loops a profile closes are refused as a path's program, each
+    // named by what makes it no path: a chain whose last step returns to
+    // its start closes the loop, and a circle is a complete curve.
+    let paths: Vec<(&str, editor_core::LoopProgram<Formula>, PathFault)> = vec![
         (
             "rectangle path",
             editor_core::LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 2.0), (0.0, 2.0)])
                 .unwrap(),
+            PathFault::Closes,
         ),
         (
             "circle path",
             editor_core::LoopProgram::circle(1.5, 0.0, 1.5).unwrap(),
+            PathFault::CompleteLoop,
         ),
     ];
-    for (name, path_loop) in paths {
+    for (name, path_loop, want) in paths {
         let doc = ProfileDoc::empty_derived("review_m5_pr10_sweep_node", Tol::witness());
         let refusal = fixture::insert_refused(
             &doc,
@@ -44,10 +47,9 @@ fn review_a_closed_loop_is_no_path() {
             }),
         );
         match &refusal {
-            editor_core::EditError::ProfileProgramRefused { refusal, .. } => assert!(
-                matches!(**refusal, ProgramRefusal::NotAPath(PathFault::CompleteLoop)),
-                "{name}: {refusal:?}"
-            ),
+            editor_core::EditError::ProfileProgramRefused { refusal, .. } => {
+                assert_eq!(**refusal, ProgramRefusal::NotAPath(want), "{name}")
+            }
             other => panic!("{name}: expected the path door's refusal, got {other:?}"),
         }
     }

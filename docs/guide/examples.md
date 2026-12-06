@@ -111,8 +111,10 @@ not to a tolerance. And `vocabulary()` derives node-kind and edit-kind
 tallies *from the documents themselves*, so adding a `Node` or
 `DocEdit` variant fails `vocabulary_coverage_is_total` until some
 document covers it — the corpus cannot silently fall behind the
-vocabulary. (Only `Sweep` sits knowingly at zero, waiting on the
-joined-path composition lane.)
+vocabulary. (Only `Sweep` sits knowingly at zero: it reads its profile
+and its path and stops at its frontier until the swept solid is built.
+No document holds a `Path` either, and the hand-written roster does not
+list it yet.)
 
 | document | demonstrates | pins |
 |---|---|---|
