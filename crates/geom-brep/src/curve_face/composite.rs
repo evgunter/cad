@@ -18,7 +18,9 @@
 //! at each point, `|f(p)| ≤ d(p)·divisor(p)` with `d` the distance from
 //! the form's zero set (`projected::Meters::divisor`), not a bound along
 //! a path to it, so the hull, which holds every point of the span, is the
-//! region it is read over. **A piece never straddles a knot**: the
+//! region it is read over, and a crossing's reach reads it over the hull
+//! of the part of its piece within the band, which holds every point
+//! there that reads ON (`walk::reach`). **A piece never straddles a knot**: the
 //! pieces start as the carrier's knot spans cut at the span's ends, and
 //! every later piece is a part of one, so each row is one polynomial and
 //! a derivative read on it is the derivative there.

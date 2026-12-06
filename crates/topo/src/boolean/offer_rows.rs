@@ -813,7 +813,6 @@ fn wedge_on_a_block(
         op,
         &block,
         &wedge,
-        &super::super::BooleanInputs::default(),
         super::super::SweepStrategy::Realized,
         tol,
     )
@@ -831,14 +830,7 @@ fn tool_on_a_block_corner(margin: f64) -> Result<(), BooleanError> {
     let (block, tool) = (finished("block", block, tol), finished("tool", tool, tol));
     for op in [Intersect, Subtract, Union] {
         for (a, b) in [(&block, &tool), (&tool, &block)] {
-            super::super::boolean_op_with(
-                op,
-                a,
-                b,
-                &super::super::BooleanInputs::default(),
-                super::super::SweepStrategy::Realized,
-                tol,
-            )?;
+            super::super::boolean_op_with(op, a, b, super::super::SweepStrategy::Realized, tol)?;
         }
     }
     Ok(())
@@ -878,7 +870,6 @@ fn sunk_wedge_in_a_block(opening_deg: f64, tilt: f64) -> Result<(), BooleanError
         super::super::BooleanOp::Union,
         &block,
         &wedge,
-        &super::super::BooleanInputs::default(),
         super::super::SweepStrategy::Realized,
         tol,
     )
@@ -906,15 +897,8 @@ fn wedge_in_band_every_op() {
     let tol = Tol::witness();
     let (block, wedge) = lane_wedge(5.0, 2e-9);
     let run = |op, a, b| {
-        super::super::boolean_op_with(
-            op,
-            a,
-            b,
-            &super::super::BooleanInputs::default(),
-            super::super::SweepStrategy::Realized,
-            tol,
-        )
-        .map(|_| ())
+        super::super::boolean_op_with(op, a, b, super::super::SweepStrategy::Realized, tol)
+            .map(|_| ())
     };
     let outcomes = [
         run(Union, &block, &wedge),
@@ -1625,7 +1609,6 @@ fn public_op(
         op,
         a,
         b,
-        &super::super::BooleanInputs::default(),
         super::super::SweepStrategy::Realized,
         Tol::witness(),
     )

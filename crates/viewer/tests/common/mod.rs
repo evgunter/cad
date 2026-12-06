@@ -756,6 +756,19 @@ pub fn row_of(rows: &[viewer::tree::TreeRow], id: RecipeNodeId) -> &viewer::tree
         .unwrap_or_else(|| panic!("node {id:?} has a row"))
 }
 
+/// **A placement's constraints as the Properties pane lists them**
+/// ([`viewer::tree::constraint_rows`]), off the committed document.
+pub fn constraints_of(
+    session: &viewer::session::DocSession,
+    id: RecipeNodeId,
+) -> Vec<viewer::tree::ConstraintRow> {
+    let doc = session.committed_doc();
+    let node = doc
+        .node(id)
+        .unwrap_or_else(|| panic!("node {id:?} is in the document"));
+    viewer::tree::constraint_rows(id, node)
+}
+
 /// One node's row status out of a tree render ([`row_of`]).
 pub fn status_of(rows: &[viewer::tree::TreeRow], id: RecipeNodeId) -> viewer::tree::RowStatus {
     row_of(rows, id).status.clone()
@@ -852,7 +865,7 @@ pub fn index_at(
     PickIndex::build(
         doc,
         eval,
-        PictureKey::of(generation, delta, session.display().shown()),
+        PictureKey::of(generation, delta, session.display().picture_shown()),
         session.tol(),
     )
 }
@@ -1209,7 +1222,7 @@ pub fn proposed(
         .proposal(doc, ev, session.tol())
 }
 
-/// **The Place tool opened by a tree pick on `node`**, nothing open
+/// **The Place tool opened by a graph pick on `node`**, nothing open
 /// before ([`viewer::placement::PlacementEditor::pick_node`]): the editor,
 /// or what it said instead.
 #[allow(clippy::result_large_err)]
@@ -1261,7 +1274,7 @@ pub fn half_picked(
 }
 
 /// **The Place tool, through the doors a person's clicks take**: the
-/// placement editor opened on `node` by a tree pick
+/// placement editor opened on `node` by a graph pick
 /// ([`viewer::placement::PlacementEditor::pick_node`]), a split's half
 /// chosen where `body` names one — on a body picked as
 /// itself, its Place performed and the editor opened on the placement
@@ -1509,4 +1522,31 @@ pub fn product_assemble(session: &DocSession) -> RecipeNodeId {
         "the product is a ⊔"
     );
     node
+}
+
+/// **The picture stood as the open re-pick tool stands it**, by the
+/// rule the application's batch follows each frame
+/// (`Tools::standing`): before the node the tool is aimed at while one
+/// is open, at the document's end otherwise. A pick on the session's
+/// index then names what the person sees.
+pub fn stand_as_the_tool_does(session: &mut DocSession, tools: &viewer::tools::Tools) {
+    if let Some(stand) = tools.standing(session.display().before()) {
+        let stood = session.perform(stand);
+        assert!(stood.refusal.is_none(), "{:?}", stood.refusal);
+    }
+}
+
+/// **The committed document saves and opens again bit for bit**: what a
+/// re-pick wrote is a document like any other.
+pub fn saves_and_reloads_bit_for_bit(session: &mut DocSession, label: &str) {
+    let path = tempdir(label).join("saved.pncad");
+    let saved = session.perform(SessionOp::Save(path.clone()));
+    assert!(saved.refusal.is_none(), "save: {:?}", saved.refusal);
+    let authored = session.committed_doc().clone();
+    let opened = session.perform(SessionOp::Open(path));
+    assert!(opened.refusal.is_none(), "open: {:?}", opened.refusal);
+    assert!(
+        session.committed_doc().bit_eq(&authored),
+        "the reloaded document is the written one, bit for bit"
+    );
 }

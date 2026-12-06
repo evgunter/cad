@@ -220,6 +220,23 @@ pub(crate) fn on_frame<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     )))
 }
 
+/// **The datum a frame read is**, where it reads one datum's frame
+/// plainly: the datum whose placement stands what is drawn on it.
+/// `None` for a face's chart or a frame built from poses.
+pub(crate) fn frame_datum(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    read: VarId,
+) -> Option<crate::RecipeNodeId> {
+    match doc.var(read).map(crate::Var::def) {
+        Some(VarDef::Output { node, port: 0 })
+            if matches!(doc.node(*node), Some(Node::Datum { .. })) =>
+        {
+            Some(*node)
+        }
+        _ => None,
+    }
+}
+
 /// **The datums' charts `read` holds** (D10 `[placement.datums]`), for
 /// the reader that carries it to decide: those of each datum it reads,
 /// plainly, through a role or inside a definition, each once
@@ -395,7 +412,7 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             let vals = slots::eval_slots(revolve, env)
                 .map_err(|(slot, source)| NodeErrorKind::Expr { slot, source })?;
             let origin = super::slot_point2(&vals, SlotId::Origin);
-            let dir = super::axis_heading(&vals);
+            let dir = super::heading(&vals, SlotId::AxisHeading);
             // The sweep's own arithmetic (`sweep::revolve`'s authored
             // axis frame): the origin placed as a point, the direction
             // decided in the sketch and turned by the plane's frame, so

@@ -243,11 +243,14 @@ walls"):
   A fillet's pieces belong to the step that authors its radius (the replay's
   `RadiusEmission.step`), not to the later step whose arrival resolves the
   corner.
-- **The locator.** `ProfileEdgeRef::Piece { step, role }` names the piece that
-  role of that step drew. `ProfileVertexRef::Piece { step, role }` names the
-  vertex where that piece starts, in authored order: a loop's vertex `k` is
-  where its piece `k` starts. A locator holds no loop index and no segment
-  index.
+- **The locator.** `ProfileEdgeRef::Piece { step, role, member }` names the
+  piece that role of that step drew, as the member `member` of the blocks
+  enclosing the step drew it. `member` is keyed as a family's
+  `Member { at }` is, each index outermost first at the member's value; it is
+  empty outside any block, and an empty member is absent from the wire.
+  `ProfileVertexRef::Piece { step, role, member }` names the vertex where that
+  piece starts, in authored order: a loop's vertex `k` is where its piece `k`
+  starts. A locator holds no loop index and no segment index.
 - **A kernel-built section.** A section a kernel door builds rather than an
   author — a tube's circle and a hollow tube's bore — has no authored step. It
   is named structurally under the node that builds it:
