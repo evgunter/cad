@@ -2,10 +2,11 @@
 id: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
 kind: issue
 title: a Dual (Replay) finish runs tier 2 only, so it admits a body the f64 finish of the same structure refuses, and a consumer can be asked to build on it
-status: open
+status: parked
 opened: 2026-11-30
 priority: P1
 cost: H
+blocked_on: [a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map, the-storing-door-admits-at-a-dual-on-the-value-channel, the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel]
 ---
 
 
@@ -407,3 +408,16 @@ the probe's own table is `probe/m27/dual-side-census.md` on
   `should-topos-dual-doors-take-tier-3-evidence-by-type` asks a
   question this state removes (there is no record-bound gate to hold
   the contract); a note is on ONECOPY's log.
+
+## The cut (2026-12-06): six units, and this row is the switch
+
+Both designers who signed the text were asked for a cut, independently, and gave the same one in substance (`probe/briefs/fork-replay-finish/build-cut-opus.md`, `build-cut-fable.md` on `boxfinish/briefs`). Decided:
+
+1. `a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map` (H): the copy-out map. Starts now.
+2. `a-duals-tangent-holds-a-compiled-count-of-slots` (H): several slots. Starts now, beside 1: it reshapes only the scalar.
+3. `the-storing-door-admits-at-a-dual-on-the-value-channel` (M): after 1 (its value views use the map's mechanism).
+4. `the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel` (M): after 1 unless its opening note shows today's views reach what the quadrature reads.
+5. **This row, the switch** (H): no body at a dual is finished. `AtRestPolicy for Dual`'s finished and leaf types are the pair (the base's finished body or leaf, with the dual body beside it); `finish`, `finish_assembled`, `leaf` and `take` copy out by unit 1 and run the base scalar's own; the at-rest census and flush at a dual read the base; a move keeps the base's verdict and asks nothing more (the riding row). After 1, 3 and 4: without 3 an admission is made only by the record, without 4 a dual build refuses where a plain build completes. **The record stays through this unit**, so every refusal of a dual build's own gate is compared with the record's, node for node, over the whole dual corpus: the strongest test this design will have, and free only in this window. Deleted here: `Replay` as a dual's finished type and its "tier-3 premise at a dual" doc; the dual policy's tier-2 finish; the session-box ask in a dual's move. Its review tries to falsify: the row's reproduction and the designers' two (the split brick, the inside-out brick, the far brick) refuse at `Dual64`; no corpus document refuses at a dual where `f64` completes or completes where `f64` refuses; every inner finish copies out (the finish count of a dual build equals the plain build's), at an `Interval` base too, where it is a leaf and the taker finishes; no reader of a finished body reads a verdict, fact or certificate off the dual body. It owes: the gate's and the copy-out's share of a dual build at one slot, the first point where the undertaking's shape is measurable; the list of test fixtures that now refuse (53 files call doors at a dual directly). **Tier**: letter H; dual review: it is the finished type at a scalar, the type every door takes.
+6. `a-sensitivity-request-is-one-gated-build-and-the-record-goes` (H): after this row and 2. Between the switch and it, a request pays the gate per parameter on top of the record, so 2 is ready before the switch merges.
+
+Where the two cuts differed, and what I took: the door's value views ride the door's unit, not the map's (the map is already the largest unit) and not a unit of their own; the door and the request take two reviewers (a soundness door; published surface), the sort one. Each unit's PR names the design-page sentences it makes true; none makes a true sentence false.
