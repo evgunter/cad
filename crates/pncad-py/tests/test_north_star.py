@@ -2468,7 +2468,9 @@ class TestKlein(unittest.TestCase):
         self.assertAlmostEqual(min(p[1] for p in at), md["z_tube"], delta=1e-9)
         # The 270 degree arc replays and sweeps as ONE leg: the two-arc
         # loop has exactly twice the leg walls of the one-arc sweep.
-        walls = Selector.of(NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Leg)))
+        walls = Selector.of(
+            NamePat.of_kind(EntityKind.Face).path([SegPat.any(), SegPat.tag(SegTag.Leg)])
+        )
         self.assertEqual(len(ev.select(swept, walls)), 2 * len(ev.select(one_arc, walls)))
         self.assertTrue(ev.select(one_arc, walls), "the one-arc sweep has leg walls")
 
@@ -4091,6 +4093,11 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # `clearance` is the clearance requirement, an assertion whose
         # claim is a clearance between two seats rather than a value
         # against a bound. The positive form is `tests/test_measures.py`.
+        #
+        # `path` and `sweep` JOINED it at PYDOOR: an ended PATHS chain
+        # as a node, and a profile carried along one. The positive
+        # forms are `tests/test_path_sweep.py`, `TestKlein`'s loop and
+        # `TestSDuct`.
         self.assertEqual(
             sorted(n for n in dir(Node) if not n.startswith("_")),
             [
@@ -4099,9 +4106,9 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "extrude",
                 "fillet", "grid",
                 "hollow_tube", "instantiate_part", "intersect",
-                "linear_pattern", "loft", "measure", "mirror", "place",
+                "linear_pattern", "loft", "measure", "mirror", "path", "place",
                 "polygon", "profile", "revolve", "shell", "space",
-                "split", "subtract", "tube", "union",
+                "split", "subtract", "sweep", "tube", "union",
             ],
         )
         #

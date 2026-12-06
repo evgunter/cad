@@ -4480,6 +4480,10 @@ ARMS_SPELLED_BY_A_PROPERTY = {
     # "read_failed"`, `"read_poisoned"`, `"unknown_node"`), with its
     # node as `node`.
     "ProductError::Read": "ProductError.read",
+    # The arm's PAYLOAD, whole: the leg, or the leg before the corner,
+    # `None` on the other arm. Which one is set IS the arm.
+    "PathPlace::Leg": "PathPlace.leg",
+    "PathPlace::CornerAfter": "PathPlace.corner_after",
 }
 
 #: Members with no Python spelling at all, by family — `NOT_BOUND`'s three

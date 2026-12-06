@@ -6948,14 +6948,14 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // A coincidence: a path sweep's line leg refusing, and a promoted
     // curve's kind.
     ("line", 2),
-    // A coincidence: a path's program holding other than one loop
-    // (`path_fault_tag`), and a profile's ids not one list per loop
-    // (`step_id_fault_tag`).
-    ("loop_count", 2),
     // One fact at the edit and load doors: a loft written as no loft
     // can be. The edit door publishes its fault on `inner_variant`;
     // the load door says it in the message alone.
     ("loft_shape", 2),
+    // A coincidence: a path's program holding other than one loop
+    // (`path_fault_tag`), and a profile's ids not one list per loop
+    // (`step_id_fault_tag`).
+    ("loop_count", 2),
     // One fact at the edit and load doors: a constraint the per-mate
     // admission refuses, its fault carried whole.
     ("mate_refused", 2),
