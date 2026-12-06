@@ -1,0 +1,21 @@
+M26, part 3 (probe lane): additions 3 and 5, MEASURED on the same pass; plus ONE CORRECTION to parts 1 and 2 and what is running.
+
+CORRECTION (read from the code, count running now): the "tier: exact zero" column is `SymCounts::symbolic`, which `Sym::decide_sign` bumps whenever the tier answers; and the tier is asked on every read the value did not decide NONZERO, including reads where the plain interval already sat inside the band (`Interval::sign_within` returns Zero for an enclosure within ±band.zero). So the 42 % is not "reads the interval could not decide": some share of it the interval alone reads as in-band Zero, and the rest it leaves undecided. Parts 1 and 2 cannot split that. I have added a counter (pushed, 082e04e867) that records per leaf what the plain interval said at each read (nonzero / in-band zero / exact [0,0] / undecided / invalid) and what the tier answered over; it is running with addition 6. That split is the number the owner's question turns on; treat the 42 % as an upper bound on the tier's own share until it lands.
+
+ADDITION 3, what the value decides that the expression could not have. A sample of the reads the value decides nonzero (tour 1 in 64, editor drives 1 in 256, cut 1 in 16), each re-read from the expression alone by the first-order (affine) reading with no enclosure handed in:
+| population | sampled | expression alone decides | does not | path through a Hull | through an opaque atom |
+| tour drive 1 | 38,587 | 38,587 (100 %) | 0 | 344 (0.9 %) | 0 |
+| editor drives | 26,580 | 26,563 (99.94 %) | 17 | 118 (0.4 %) | 18 (0.07 %) |
+| tilted cut | 66,137 | 66,107 (99.95 %) | 30 | 0 | 0 |
+- "Does not" is in every case an opaque atom with no recorded value. At a Hull or an opaque atom the first-order reading itself takes the node's stored interval, so those rows ARE the value channel's irreplaceable share among decided reads: about 0.9 % (tour), 0.5 % (editor), 0.05 % (cut).
+- The rest of the path mix: plain arithmetic 46 % / 73 % / 68 %; a non-smooth step (sqrt, abs, atan2: the reading falls back to the operation's interval image of its child's first-order range) 45 % / 25 % / 32 %; a select atom 7.6 % / 1.4 % / 0.
+- Not told apart: frozen forms and iteration results have no flag of their own; they show as opaque atoms where they have no expression. The sample is of nonzero reads only.
+
+ADDITION 5, a reported measure against its members.
+- Premise: the plates carry no reported volume. A body's volume is not a document value on the leaf lane; the only reported quantities are `Measure` nodes (lengths here). Not taken for volume.
+- Tour drive 1: one `Measure` (a length), 1,023 leaves. On the 211 certified leaves (11 f64 members each: the corners and three interior points): leaf enclosure width / member spread = 1.00 on all 211; the first-order enclosure is the same interval; members outside the enclosure: 0.
+- Editor drives: 369 leaf-measures, 141 with member replays. Members outside the enclosure: 0. Constant at every member with an enclosure ≤ 3e-16 wide: 33. Enclosure within 1 % of the member spread: 104. Twice the spread: 2 (node 41 of the three-parameter slab, in `the_shared_prior_does_not_move_the_hull` and `a_stale_chamber_verdict_marks_an_edited_document_certified`: enclosure 5e-10 wide, members 2.5e-10). 3.7e7 times the spread: 2 (`r2_the_door_moves_nothing_but_the_receipt_on_every_m10_fixture`, drives 18 and 19: enclosure [0, 8e-12], every member ≤ 2e-19, i.e. a gap that is zero at every member and reported as up to the box's width).
+- The first-order enclosure of the editor's measures is not in this pass (the reading's session is closed where the leaf note is written); it is re-taken at the measure node in the run below.
+- So on these documents the reported enclosure is tight except where one parameter is read twice (4 of 141), and it never excludes a member.
+
+RUNNING NOW, about 60 min in all (rebuild 12, then tour drive 1, cut and the editor drives twice: tier on with the new counter, and tier OFF = addition 6; then the measure tests for the first-order column). One message when it ends with: the in-band split, addition 6, addition 1's column (it is the already-reported first-order share: tour 65,204 of 4.37 M reads = 1.5 %, editor 36,105 = 0.32 %, cut 632 = 0.03 %; none of it decided on main today), and addition 4's estimate.
