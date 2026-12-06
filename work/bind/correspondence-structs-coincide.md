@@ -5,7 +5,8 @@ title: BlendVerb and ShellVerb coincide field for field: the generic corresponde
 status: open
 opened: 2026-09-08
 priority: P1
-cost: D
+cost: M
+design: true
 ---
 
 `crates/editor-core/src/verbs/blend.rs`'s `BlendVerb<T>` and
@@ -24,3 +25,5 @@ lands, the generic's fields are the five above, the per-verb
 differences are the type parameters and two literals, and `wire_blend`
 / `wire_shell` become one lowering over it. Recorded from R1's S1/S2
 and R2's Q1 on PR 2150.
+
+- 2026-12-05 — re-priced from legacy D to M, `design: true`. The third one-body-in verb is here (`SplitVerb`, `verbs/split.rs`), and it does not coincide field for field: it has a tool pose and no size slot. All five correspondences (`BlendVerb`, `ShellVerb`, `SplitVerb`, `PairVerb`, `ProfileVerb`) share `build`/`emitter`/`record`/`foreign_record`. Whether one generic now pays is weighed by two Opus designers before a lane builds it. (BIND orchestrator, held by the PYDOOR orchestrator)

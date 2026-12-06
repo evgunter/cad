@@ -2,10 +2,11 @@
 id: persist-err-projects-fourteen-arms-through-a-fifteen-slot-positional-tuple
 kind: issue
 title: pncad-py — persist_err is a 319-line function projecting 14 arms through a 15-slot positional tuple, where a transposed pair is invisible
-status: open
+status: dispatched
+branch: bind/persist-err-named-fields
 opened: 2026-09-15
 priority: P1
-cost: D
+cost: M
 ---
 
 
