@@ -1,0 +1,184 @@
+//! **A body cut by a tilted wall, driven over the wall's pivot**: a
+//! prism over a slanted polygon, slid, then subtracted, all through the
+//! kernel's own verbs. Its margins read the pivot twice in their values
+//! (a plane's offset against a point on it), so over a box the value
+//! leaves them undecided where their expressions do not: the read door's
+//! document (ERROR-DESIGN E12).
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::fixture::{desc, insert, len, slid, step};
+use crate::m10_3_driver_interval::uniform;
+
+use editor_core::analysis::{AnalysisPolicy, analyzed_box};
+use editor_core::drive::{DriveConfig, ParamBoxVerdict, certifying_vector, drive};
+use editor_core::{
+    Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeResult,
+    Operand, ProfileDoc, ProfileProgram, UnitSym, VarName,
+};
+use geom_core::Tol;
+
+/// The cut, its pivot at `lift` and the pivot's distribution `± half`.
+pub(crate) fn tilted_cut(lift: f64, half: f64) -> ProfileDoc {
+    let doc = ProfileDoc::empty_derived("a-tilted-cut", Tol::witness());
+    let (doc, _) = step(
+        doc,
+        DocEdit::DeclareVar {
+            name: VarName::from_static("lift"),
+            def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Length,
+                value: lift,
+                display_unit: UnitSym::canonical_for(Dimension::Length),
+                distribution: Some(uniform(half)),
+            }),
+        },
+    );
+    let lift = || Formula::named(VarName::from_static("lift"), Dimension::Length);
+    let (doc, p) = insert(
+        doc,
+        Node::Profile(desc(vec![vec![
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+        ]])),
+    );
+    let (doc, stock) = insert(
+        doc,
+        Node::Extrude {
+            profile: p.into(),
+            distance: len(1.0),
+        },
+    );
+    let (doc, q) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon_expr([
+                [len(-1.0), lift()],
+                [len(2.0), len(0.9)],
+                [len(2.0), len(3.0)],
+                [len(-1.0), len(3.0)],
+            ])],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, tool) = insert(
+        doc,
+        Node::Extrude {
+            profile: q.into(),
+            distance: len(3.0),
+        },
+    );
+    let (doc, placed) = slid(doc, stock, tool, [0.0, 0.0, -1.0]);
+    let (doc, _) = insert(
+        doc,
+        Node::Subtract {
+            from: BodyRead::plain(Operand::Node(stock)),
+            tool: Bodies::spelled(vec![BodyRead::plain(Operand::Node(placed))]),
+        },
+    );
+    doc
+}
+
+/// The pivot's offset from its nominal over each leaf of `v`.
+fn span(b: &editor_core::analysis::ParamBox) -> (f64, f64) {
+    b.varying()
+        .map(|(_, lo, hi)| (lo, hi))
+        .next()
+        .expect("one varying parameter")
+}
+
+/// The cut driven at `± half` around `0.5`.
+fn driven(half: f64, max_leaves: usize) -> ParamBoxVerdict {
+    let doc = tilted_cut(0.5, half);
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    drive(
+        &doc,
+        &analyzed,
+        &DriveConfig {
+            max_leaves,
+            ..DriveConfig::default()
+        },
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the cut's nominal builds")
+}
+
+/// **Every certified leaf speaks for its members' `f64` builds**: at its
+/// ends and at interior points, the cut rebuilt at `f64` takes the
+/// witness's decisions and fails no node. The soundness regression of a
+/// read that encloses more than it should.
+fn members_agree(v: &ParamBoxVerdict, half: f64) {
+    let witness = v.witness_vector().key();
+    for l in v.certified() {
+        let (lo, hi) = span(&l.box_);
+        for f in [0.0, 1.0, 0.5, 0.123, 0.377, 0.61, 0.889] {
+            let at = lo + f * (hi - lo);
+            let member = tilted_cut(at, half);
+            let ev = crate::blocks::run(&member);
+            let failed = ev
+                .nodes
+                .values()
+                .filter(|r| matches!(r, NodeResult::Failed(_)))
+                .count();
+            assert_eq!(
+                (certifying_vector(&member, &ev).key(), failed),
+                (witness, 0),
+                "± {half}: the member at lift {at} of the certified leaf [{lo}, {hi}] does not \
+                 build the witness's decisions"
+            );
+        }
+    }
+}
+
+/// **The cut certifies whole at ± 0.025 and ± 0.05, through the door**,
+/// and every certified leaf's members rebuild the witness's decisions.
+/// Red on main, which leaves the pivot's offset margins undecided at
+/// these widths and refuses part of each box.
+#[test]
+fn the_tilted_cut_certifies_whole_through_the_door() {
+    for (half, leaves) in [(0.025, 2), (0.05, 4)] {
+        let v = driven(half, 64);
+        let refused: Vec<String> = v
+            .refused()
+            .iter()
+            .map(|l| format!("{:?}: {:?}", span(&l.box_), l.reason))
+            .collect();
+        assert!(refused.is_empty(), "± {half}: refused {refused:?}");
+        assert!(
+            v.certified().len() <= leaves,
+            "± {half}: {} certified leaves, at most {leaves} expected",
+            v.certified().len()
+        );
+        members_agree(&v, half);
+    }
+}
+
+/// **Its certified set ends short of the real change**: the cut's `f64`
+/// build takes the witness's decisions up to an offset of 0.399574 and
+/// other decisions from 0.399576 on, so no certified leaf of the ± 0.4
+/// drive reaches 0.399575, and the members of every one rebuild the
+/// witness's decisions.
+#[test]
+fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
+    const CHANGE: f64 = 0.5 + 0.399_575;
+    let at = |offset: f64| {
+        let doc = tilted_cut(0.5 + offset, 0.4);
+        certifying_vector(&doc, &crate::blocks::run(&doc)).key()
+    };
+    let witness = at(0.0);
+    assert_eq!(at(0.399_574), witness, "the build before the change");
+    assert_ne!(at(0.399_576), witness, "the build after it");
+    let v = driven(0.4, 256);
+    let reach = v
+        .certified()
+        .iter()
+        .map(|l| span(&l.box_).1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(
+        reach < CHANGE,
+        "a certified leaf reaches {reach}, past the change at {CHANGE}"
+    );
+    members_agree(&v, 0.4);
+}

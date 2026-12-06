@@ -48,6 +48,9 @@ LINT = "clippy::disallowed_methods"
 # The system-libm entries `clippy.toml` also lists are another census's
 # (`scripts/system_libm_census.py`), not reads of a conic's centre.
 SYSTEM_LIBM = re.compile(r"`(?:f64|f32|libm)::\w+`")
+# The box value's value channel is the read door's census
+# (`scripts/read_door_census.py`), not a read of a conic's centre.
+SYM_VALUE = "`geom_core::Sym::value`"
 # The frame mints `clippy.toml` also disallows. They are not reads of a
 # conic's centre; their production uses are held apart, at their own pins
 # (the module docs).
@@ -100,7 +103,7 @@ def census(lines):
         diag = msg["message"]
         if (diag.get("code") or {}).get("code") != LINT:
             continue
-        if SYSTEM_LIBM.search(diag.get("message", "")):
+        if SYSTEM_LIBM.search(diag.get("message", "")) or SYM_VALUE in diag.get("message", ""):
             continue
         kind = msg["target"]["kind"][0]
         if kind not in ("lib", "bin", "rlib", "cdylib", "proc-macro"):

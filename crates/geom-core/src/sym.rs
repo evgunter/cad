@@ -1112,6 +1112,9 @@ use form::{Form, Poly, powi_form, within};
 mod read;
 pub use memo::{DriveMemo, MemoSize};
 pub use read::LaneBox;
+/// The read door's instrument: asks by the method that settled them.
+#[cfg(feature = "sym-profile-testing")]
+pub use read::tally as read_tally;
 pub use mint::{MintGuard, MintScope};
 use rational::Rat;
 
@@ -1841,6 +1844,14 @@ pub struct SymRules {
     /// plain walk, the cheapest, answers what it reaches without paying
     /// for the registry.
     pub registered: bool,
+    /// **The READ DOOR** ([`read`], ERROR-DESIGN E12): a margin the value
+    /// and the identity test leave unsettled, or whose value is invalid,
+    /// over a box, is read on its expression's enclosures. Not a rewrite
+    /// and not the tier's: a read of the box, beside it. Off, a decision
+    /// at `Sym<T>` reads its value's interval and the identity test and
+    /// nothing else, so [`Self::none`] with a budget of no terms decides
+    /// as the plain lane does.
+    pub read: bool,
 }
 
 impl SymRules {
@@ -1863,6 +1874,7 @@ impl SymRules {
             root_quotient: true,
             decision_read: true,
             registered: true,
+            read: true,
         }
     }
 
@@ -1912,6 +1924,7 @@ impl SymRules {
             root_quotient: true,
             decision_read: true,
             registered: true,
+            read: true,
         }
     }
 
@@ -1935,6 +1948,7 @@ impl SymRules {
             root_quotient: false,
             decision_read: false,
             registered: false,
+            read: false,
         }
     }
 
@@ -2154,6 +2168,7 @@ impl SymRules {
             root_quotient: self.root_quotient && mask.root_quotient,
             decision_read: self.decision_read && mask.decision_read,
             registered: self.registered && mask.registered,
+            read: self.read && mask.read,
         }
     }
 }

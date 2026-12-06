@@ -220,6 +220,7 @@ impl<T: ContentBits> ContentBits for geom_core::Sym<T>
 where
     geom_core::Sym<T>: Real,
 {
+    #[expect(clippy::disallowed_methods, reason = "a content key hashes the value's bits beside its node; it reads no sign")]
     fn feed(&self, h: &mut KeyHasher) {
         self.value().feed(h);
         let id = self.node().bits();

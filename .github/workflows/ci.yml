@@ -346,7 +346,9 @@ jobs:
           # (scripts/gates/conic-centre-reads.sh holds this wiring), and
           # scripts/system_libm_census.py holds the production calls
           # into the system libm at zero, read off two library-only passes
-          # (scripts/gates/system-libm-calls.sh holds that wiring).
+          # (scripts/gates/system-libm-calls.sh holds that wiring), and
+          # scripts/read_door_census.py holds the production uses of a box
+          # value's value channel at theirs (scripts/gates/read-door.sh).
           if [ "$TIER" = all ]; then
             SCOPE="--workspace --exclude viewer"
           else
@@ -367,6 +369,7 @@ jobs:
           cargo clippy $SCOPE --lib --bins --all-features --message-format=json -- --force-warn clippy::disallowed_methods >> "$LIBRARIES"
           status=0
           python3 scripts/conic_centre_census.py --check < "$DIAGNOSTICS" || status=1
+          python3 scripts/read_door_census.py --check < "$DIAGNOSTICS" || status=1
           python3 scripts/system_libm_census.py --check --scope "$SCOPE" --tests "$DIAGNOSTICS" < "$LIBRARIES" || status=1
           exit "$status"
       - name: rustdoc (the doc gate's workspace pass)

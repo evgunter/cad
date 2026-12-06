@@ -145,6 +145,12 @@ pub(super) fn read(
     })
 }
 
+/// **Whether the door is open in this session**: the one place its
+/// condition is written. Shut by the session's rules ([`super::SymRules::read`]).
+fn opens(sess: &Session) -> bool {
+    sess.rules.read
+}
+
 fn read_in(
     sess: &mut Session,
     node: SymId,
@@ -152,6 +158,9 @@ fn read_in(
     band: Band,
     climbed: bool,
 ) -> Option<Result<Decided, Indeterminate>> {
+    if !opens(sess) {
+        return None;
+    }
     let held = value.is_certified();
     let domain = if held { Domain::Held } else { Domain::Checked };
     #[cfg(feature = "sym-profile-testing")]
@@ -186,8 +195,42 @@ fn read_in(
             if r.is_ok() { *m } else { Method::Declined }
         }),
         t0.elapsed(),
+        axes(sess).is_empty() && answer.as_ref().is_some_and(|(_, r)| r.is_ok()),
     );
     answer.map(|(_, r)| r)
+}
+
+impl super::Sym<Interval> {
+    /// **This value's enclosure over the leaf's box, through the door**:
+    /// its value's enclosure met with its expression's first-order one,
+    /// memoized per node for the leaf, so every reader of one node over
+    /// one leaf reads the same bits. `None` where the value is invalid
+    /// and the expression shows no member defined; the value where the
+    /// door is shut, outside a session, or where the value is a point
+    /// (nothing to narrow, nothing walked).
+    #[must_use]
+    pub fn enclosure_over_the_box(self) -> Option<Interval> {
+        let value = self.value;
+        let held = value.is_certified();
+        if held && value.lo() == value.hi() {
+            return Some(value);
+        }
+        let read = SESSION.with(|s| {
+            let mut slot = s.borrow_mut();
+            let sess = slot.as_mut()?;
+            if !opens(sess) {
+                return None;
+            }
+            let domain = if held { Domain::Held } else { Domain::Checked };
+            Some(first_order(sess, self.node, domain))
+        });
+        match (read, held) {
+            (Some(Some(e)), true) => meet(value, e),
+            (Some(Some(e)), false) => Some(e),
+            (_, true) => Some(value),
+            (_, false) => None,
+        }
+    }
 }
 
 /// The methods behind the door, in the order asked, and what the
@@ -448,7 +491,7 @@ fn walk(
             stack.extend(n.kids().iter().map(|k| (*k, false)));
             continue;
         }
-        let out = node(&n, memo, axes, np, domain);
+        let out = node(&n, memo, (axes, &sess.params), np, domain);
         memo.insert(id, out.map(Arc::new));
     }
     memo.get(&root).cloned().flatten()
@@ -470,7 +513,7 @@ fn select_arms(d: Option<&Affine>) -> &'static [usize] {
 fn node(
     n: &SymNode,
     memo: &IdMap<Option<Arc<Affine>>>,
-    axes: &[(u128, (f64, f64))],
+    (axes, params): (&[(u128, (f64, f64))], &super::IndetMap<(f64, f64)>),
     np: usize,
     domain: Domain,
 ) -> Option<Affine> {
@@ -489,7 +532,10 @@ fn node(
                 }
                 // A parameter of no width is its point; one with no
                 // bracket (a lane that recorded none) has no enclosure.
-                None => None,
+                None => {
+                    let &(lo, hi) = params.get(&indet)?;
+                    fresh(Interval::from_bounds(lo, hi), np)
+                }
             }
         }
         SymOp::Lit => fresh(iv(f64::from_bits(n.payload)), np),
@@ -703,8 +749,11 @@ pub mod tally {
     /// Asks the door settled by the first-order enclosure, by the
     /// normal form, and those it read and left unsettled, with the
     /// time spent in each.
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    #[derive(Clone, Debug, Default, PartialEq, Eq)]
     pub struct Tally {
+        /// Asks the door answered on a leaf with no moving parameter (a
+        /// zero-width replay), by predicate.
+        pub zero_width: std::collections::BTreeMap<&'static str, u64>,
         /// Settled by the first-order enclosure.
         pub first_order: (u64, Duration),
         /// Settled by the normal form's enclosure.
@@ -717,9 +766,14 @@ pub mod tally {
         static TALLY: RefCell<Tally> = RefCell::new(Tally::default());
     }
 
-    pub(super) fn asked(m: Method, spent: Duration) {
+    pub(super) fn asked(m: Method, spent: Duration, at_zero_width: bool) {
         TALLY.with(|t| {
             let mut t = t.borrow_mut();
+            if at_zero_width {
+                *t.zero_width
+                    .entry(crate::k_stats::current_predicate())
+                    .or_default() += 1;
+            }
             let slot = match m {
                 Method::FirstOrder => &mut t.first_order,
                 Method::Form => &mut t.form,
