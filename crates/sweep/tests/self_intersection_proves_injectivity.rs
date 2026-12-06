@@ -3238,7 +3238,8 @@ fn a_conical_and_a_toroidal_wall_hold_within_the_default_budget() {
 // ------------------------------------------- a face across its seam
 
 /// **A cylinder face across its chart's seam, pierced by a planar face
-/// it shares an edge with, never `Holds`.** The wall is the unit
+/// it shares an edge with, is refused on the two at that edge and never
+/// `Holds`.** The wall is the unit
 /// cylinder over `u ∈ [β, α + 2π]`, `β = 4`, `α = 0.2`, so its chart
 /// window crosses `u = 0`. A planar flap hangs off its `α` strut along
 /// the chord toward the ruling at `u = 5` and past it: the flap crosses
@@ -3251,7 +3252,12 @@ fn a_conical_and_a_toroidal_wall_hold_within_the_default_budget() {
 /// one left, presented the wall as the sliver `(0, α)` and certified the
 /// pair at its root — `Holds` over a body that crosses itself. The wall
 /// is presented on the one sheet of its own span a cell meets, and a
-/// cell that meets two is split, so the crossing is reached.
+/// cell that meets two is split, so the crossing is reached. The two
+/// share the strut, so the cells about the crossing are read by distance
+/// only to clear them; the angle reading neither certifies nor convicts
+/// them, and the pair is refused `Uncertified { Departure }` at the
+/// strut. Red too if such a pair is certified without being asked: it
+/// then `Holds`.
 #[test]
 fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
     fn pierced<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
@@ -3370,15 +3376,30 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
         "[selfx] the seam-crossing wall and its flap: {:?} {:?}",
         report.verdict, report.receipt
     );
+    let strut = body
+        .edges()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            let [f, g] = topo::edge_faces(&body, k);
+            (f, g) == (wall, flap) || (f, g) == (flap, wall)
+        })
+        .expect("the wall and the flap share the strut");
+    let BoundVerdict::Refused(EngineRefusal::Uncertified {
+        a,
+        b,
+        shared: SharedCell::Edge(at),
+        arm: CertificateArm::Departure,
+    }) = report.verdict
+    else {
+        panic!(
+            "the flap crosses the wall at u = 5 and is refused at Departure: {:?} {:?}",
+            report.verdict, report.receipt
+        )
+    };
     assert!(
-        !matches!(report.verdict, BoundVerdict::Holds),
-        "the flap crosses the wall at u = 5: {:?} {:?}",
-        report.verdict,
-        report.receipt
+        ((a, b) == (wall, flap) || (a, b) == (flap, wall)) && at == strut,
+        "refused on the wall {wall:?} and the flap {flap:?} at the strut {strut:?}: {a:?} {b:?} {at:?}"
     );
-    if let BoundVerdict::Violated(w) = &report.verdict {
-        assert!(w.d < 1e-9, "a coincidence: {w:?}");
-    }
 }
 
 // ------------------------------------------- a two-line corner in pieces
