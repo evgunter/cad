@@ -1,0 +1,7 @@
+Design fork: embedgate-self-contact (EMBEDGATE, 2026-12-06)
+Protocol: ddd201f411
+Draw at dispatch 2026-12-06T13:53Z: bytes 174 204
+Arm: two designers (174 >= 86)
+Labels: 204 even -> Opus is A, Fable is B
+A: Opus 5.5 (subagent, model opus)
+B: Fable 5.2 (subagent, model fable) -- dispatched at the Fable usage reset
