@@ -135,3 +135,9 @@ Pin 2–4's earlier refusal is the same class one step sooner: `dihedral_wedge`,
   undecided over `[0, 5.08e-5]`; the move takes 38.3 s against 0.15 s (172,480 `curve_face_window` reads Invalid, 1,760
   `curve_face_end_run_at`, 3,520 `period_near_mark` among them). Pins 2–4: `dihedral_wedge` now passes, and they refuse at
   `dihedral_sign` reading **Invalid** on its value (4 per pin), which the door does not settle. Pin 0 as before.
+
+## Addendum — the 16 arm-off reds with the arm ON, same tree (measured, nextest `-j 2`, `--ignore-default-filter`)
+15 pass with the arm on (m10_3 ×3, m10_8 plain pin, m10_bulge ×3, m10_9_pins ×2, m10_10_pins ×3, decide_3,
+m10_sym_profile ×2): red only with the arm off. `sym_9_retry_interval::sym_9_the_drive_writes_the_ladders_receipt` is red in
+both arms (arm on: symbolic 1492 against its pin 1436), held by
+`work/green/main-red-sym-9-the-ladders-receipt-reads-symbolic-1492-against-its-pin-1436.md` (open).
