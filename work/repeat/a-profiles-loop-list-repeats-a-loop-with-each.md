@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: H
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: [profile-readers-read-kernel-steps-through-the-written-address-map, a-profile-piece-name-carries-its-member]
+blocked_on: [a-profile-piece-name-carries-its-member]
 ---
 
 
