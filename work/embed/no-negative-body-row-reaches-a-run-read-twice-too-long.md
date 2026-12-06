@@ -18,7 +18,7 @@ and owed a negative body row that goes red when the run is read too
 long. Mutant: `run_from`'s fold times 2 (every kept run doubled), on
 the unit's tree.
 
-- `split_section_rings::a_block_through_a_seam_corners_section_face_beside_its_arc_never_holds`
+- `split_section_rings::a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing`
   (a block grafted through the section face and the wall beside an
   ellipse arc they share) reads `Crosses` at both scalars with the
   mutant as without: the crossing is a pair of the block's faces with
@@ -44,3 +44,14 @@ within the band of the other but is by less than a factor of two (the
 holds at every ε row). It is ambiguous, so the door answers a refusal;
 red if it answers `Embedded`. Hard because the shape has to be built
 through doors that accept it at every ε.
+
+## The review's attempt (2026-12-06)
+
+The review of `embed/conic-run` (PR 8394) built the shape above: a
+sliver beside an ellipse's minor vertex, its width from `10⁻²` down to
+`10⁻⁸`. It is `Embedded` down to `6·10⁻⁸` and `Budget(Pairs)` from
+`5·10⁻⁸`, at every run scale from `×0.5` to `×1000`: the threshold does
+not move with the run, so the pair budget decides it and not the
+lever. The unit was ruled to land without such a body; the unit behind
+`embed/near-run`, which reads the far side through the question's own
+reader, owes it.
