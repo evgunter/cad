@@ -2,13 +2,15 @@
 id: graph-layered-layout
 kind: unit
 title: graph: a deterministic layered layout of the recipe graph
-status: dispatched
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: H
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
 branch: graph/layered-layout
+closed: 2026-12-05
+pr: 8405
 ---
 
 
@@ -37,3 +39,13 @@ seed order, edges with a weight class), so it does not wait on
   document is the scale) and report it.
 
 Review: single (FULL), Opus 5.5.
+
+## Closed
+
+PR 8405: `crate::graph_layout`. Its first FULL review found M1, a
+solid chain bent by reference reads. The fix places each layer in two
+stages, solid nodes first, and a delta review found it mergeable. The
+residue, a long solid arrow bending a chain, is filed as
+`a-long-solid-arrow-from-a-chains-base-bends-the-chain`. Box sizes must
+not depend on values; that obligation is the pane's
+(`graph-pane`).

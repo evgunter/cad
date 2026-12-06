@@ -714,6 +714,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::UpdateOnNonInstance { .. } => "update_on_non_instance",
         EditError::PinUnchanged { .. } => "pin_unchanged",
         EditError::LabelUnchanged { .. } => "label_unchanged",
+        EditError::BoundShape { .. } => "bound_shape",
         // The solve's own per-mate admission, met at the door: the
         // word is the door's, the fault's word rides `inner_variant`.
         EditError::MateRefused { .. } => "mate_refused",
@@ -1359,6 +1360,11 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::UpdateOnNonInstance { .. } => None,
         EditError::PinUnchanged { .. } => None,
         EditError::LabelUnchanged { .. } => None,
+        EditError::BoundShape { fault, .. } => Some(match fault {
+            pncad::document::BoundShapeFault::NotAnAssertion => "not_an_assertion",
+            pncad::document::BoundShapeFault::BandOverValue => "band_over_value",
+            pncad::document::BoundShapeFault::Unchanged { .. } => "unchanged",
+        }),
     }
 }
 
@@ -1395,8 +1401,6 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::NearFullArc(_) => "near_full_arc",
         ProfileError::InconsistentArc { .. } => "inconsistent_arc",
         ProfileError::ArcBelowSceneResolution { .. } => "arc_below_scene_resolution",
-        ProfileError::InconsistentDirection { .. } => "inconsistent_direction",
-        ProfileError::DirectionBelowSceneResolution { .. } => "direction_below_scene_resolution",
         ProfileError::NonSimple { .. } => "non_simple",
         ProfileError::TangentialContact { .. } => "tangential_contact",
         ProfileError::TangentJointOutOfRange { .. } => "tangent_joint_out_of_range",
@@ -3552,6 +3556,7 @@ pub fn maintenance_tag(maintenance: &Maintenance) -> &'static str {
         Maintenance::ValueDropped { .. } => "value_dropped",
         Maintenance::AnonymousVarRemoved { .. } => "anonymous_var_removed",
         Maintenance::YieldRemoved { .. } => "yield_removed",
+        Maintenance::BoundDropped { .. } => "bound_dropped",
     }
 }
 

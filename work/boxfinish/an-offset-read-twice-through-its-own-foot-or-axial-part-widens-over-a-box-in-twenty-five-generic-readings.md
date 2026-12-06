@@ -2,8 +2,11 @@
 id: an-offset-read-twice-through-its-own-foot-or-axial-part-widens-over-a-box-in-twenty-five-generic-readings
 kind: issue
 title: Twenty-five generic readings take a norm or dot of an offset built from a box input and a parameter derived from that input (x − a·(x·a), x + d·t at a foot), so over a box the input is read twice
-status: open
+status: parked
 opened: 2026-11-28
+blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
+priority: P2
+cost: M
 ---
 
 
@@ -77,3 +80,12 @@ the two readings are met (`Real::meet_readings`), as PR 7724 does.
 - twice-reads through box types that are not `T: Real` (`ssi::enclose`'s `[Interval; 3]` helpers beyond `axial_split`).
 
 Each fix is its owner's. Say what moved at `f64`, and keep any pin that reads the old bits.
+
+## Parked on the read door (2026-12-06)
+
+ERROR-DESIGN E12 (Ev, PR 7852): over a box a read encloses the
+value's expression, and no site is re-spelled for the box's sake. This
+row schedules a re-spelling, so it waits for the door and is re-judged
+with it: whether the defect is still there with the door on, and
+whether what remains is the door's or the site's
+(`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).
