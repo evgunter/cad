@@ -691,3 +691,37 @@ fn a_tangency_recorded_over_a_merged_face_confirms_at_tier_3_prime() {
         assert_eq!(finished.bar(), bar, "{what}");
     }
 }
+
+/// REVIEW PROBE (not for merge): the merged-face rod across leans.
+#[test]
+fn review_probe_merged_face_lean_sweep() {
+    let eps = Tol::witness().eps();
+    eprintln!("eps {eps}");
+    for k in [0.1_f64, 0.5, 0.9, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0, 30.0, 100.0, 1000.0] {
+        let (doc, plate) = plate();
+        let (doc, rod) = leaning_rod(doc, plate, k * eps);
+        let (doc, long) = block_on(doc, plate, (2.0, 300.0), (-2.0, 2.0), 0.0, 1.0);
+        for (what, members) in [
+            ("plate, rod", vec![plate, rod]),
+            ("plate, long, rod", vec![plate, long, rod]),
+            ("rod, plate, long", vec![rod, plate, long]),
+        ] {
+            let (doc, u) = union_over(doc.clone(), &members);
+            let ev = run(&doc);
+            let out = if let Some(e) = failure(&ev, u) {
+                let s = format!("REFUSED {e:?}");
+                s.chars().take(300).collect::<String>()
+            } else {
+                let value = ev.value(u).expect("the union evaluated");
+                let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
+                    panic!("{what}: not a boolean body");
+                };
+                match body.holding().finished(Tol::witness()) {
+                    Ok(f) => format!("{:?}", f.bar()),
+                    Err(e) => { let s = format!("NOTFINISHED {e:?}"); s.chars().take(300).collect() }
+                }
+            };
+            eprintln!("PROBE lean={k}eps {what}: {out}");
+        }
+    }
+}

@@ -21788,6 +21788,31 @@ mod two_carrier_records {
             }
         }
     }
+
+    /// REVIEW PROBE (not for merge): two unit cylinders on skew axes,
+    /// exactly tangent at (1, 0, 0), the second axis tilted by `phi`.
+    #[test]
+    fn review_probe_skew_tangent_small_phi() {
+        let tol = Tol::witness();
+        eprintln!("eps {}", tol.eps());
+        for phi in [0.3_f64, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8] {
+            for gap in [0.0_f64, 0.5 * tol.eps(), 3.0 * tol.eps()] {
+                let mut body = Body::<f64>::new();
+                let a = cyl_wall_sheet(&mut body, CylFrame::canonical(1.0), (-0.5, 0.5), (-0.5, 0.5), tol);
+                let fb = CylFrame {
+                    origin: Point3::new(2.0 + gap, 0.0, 0.0),
+                    axis: Vec3::new(0.0, phi.sin(), phi.cos()),
+                    radius: 1.0,
+                    u_ref: Vec3::new(-1.0, 0.0, 0.0),
+                };
+                let b = cyl_wall_sheet(&mut body, fb, (-0.5, 0.5), (-0.5, 0.5), tol);
+                let errors = census_and_certify(&body, &one(&body, Cell::Face(a), Cell::Face(b)), band(), tol, None);
+                let short: Vec<String> = errors.iter().map(|e| { let s = format!("{e:?}"); s.chars().take(220).collect() }).collect();
+                eprintln!("PROBE phi={phi:e} gap={gap:e}: {} findings {short:?}", errors.len());
+            }
+        }
+    }
+
 }
 
 /// **What the edge–face confirm reads off a line and a plane.**
