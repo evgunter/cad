@@ -49,7 +49,8 @@
 // it is `EditError::ProfileProgramRefused`'s payload, and nothing else
 // this crate carries answers in it, so without it a consumer can match
 // the variant and read its refusal only out of prose; `PathFault` rides
-// with it as `ProgramRefusal::NotAPath`'s payload. `AttrKind` rides
+// with it as `ProgramRefusal::NotAPath`'s payload, and `StraySeat` as
+// `ProgramRefusal::StrayIndexRead`'s. `AttrKind` rides
 // for the same reason at the appearance arms — it is what
 // `EditError::{RebindAppearanceCollision, AppearanceNotSet}` name, and
 // which of the three display attributes collided is the whole of what
@@ -98,7 +99,7 @@ pub use editor_core::{
     Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord,
     LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, PathFault,
     ProductReadFault, ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue,
-    StepId, StepIdFault, Took, apply, apply_replayed, slot_admits,
+    StepId, StepIdFault, StraySeat, Took, apply, apply_replayed, slot_admits,
 };
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
 // what `Doc::read_index` answers: what a node reads, and what reads it.

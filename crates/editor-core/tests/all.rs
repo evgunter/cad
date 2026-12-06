@@ -307,6 +307,8 @@ mod refusal_concision_chains;
 mod refusal_concision_refactor;
 #[path = "remap_reorders_ids.rs"]
 mod remap_reorders_ids;
+#[path = "repeat_a_loop_with_each.rs"]
+mod repeat_a_loop_with_each;
 #[path = "resolve_cited_line.rs"]
 mod resolve_cited_line;
 #[path = "resolve_group_membership.rs"]

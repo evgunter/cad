@@ -1038,6 +1038,10 @@ BOUND_AS = {
     # refusal crosses as `not_a_path` at the carrier's second word, and
     # which fault it was in the message.
     "PathFault": "EditError.inner_variant",
+    # `StraySeat` is what `ProgramRefusal::StrayIndexRead` carries: the
+    # refusal crosses as `stray_index_read` at the carrier's second
+    # word, and which seat read the index in the message.
+    "StraySeat": "EditError.inner_variant",
     # Which primitive a measure is, without its references: Python reads
     # it as the primitive's verb word.
     "MeasureVerb": "MeasurePrimitive.verb",
