@@ -1,0 +1,10 @@
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name ask=[|] door=validate f64 solid=SolidKey(1v1) faces=2 verdict=Embedded 
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name ask=[|] door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded 
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name ask=[|T ∪ P] door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(5v5), shared: Edge(EdgeKey(17v1)), arm: Departure }) 
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name ask=[|P ∪ T] door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Refused(Uncertified { a: FaceKey(7v3), b: FaceKey(11v1), shared: Edge(EdgeKey(34v1)), arm: Departure }) 
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name ask=[|T ∩ P] door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded 
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name ask=[|T ∩ P] door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded 
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name ask=[|P ∩ T] door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded 
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name ask=[|P ∩ T] door=validate f64 solid=SolidKey(2v1) faces=6 verdict=Embedded 
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name ask=[|T ∖ P] door=validate f64 solid=SolidKey(1v1) faces=12 verdict=Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(10v1), shared: Edge(EdgeKey(17v1)), arm: Departure }) 
+TMPGATE test=germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name ask=[|P ∖ T] door=validate f64 solid=SolidKey(1v1) faces=6 verdict=Embedded 
