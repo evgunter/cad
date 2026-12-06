@@ -160,7 +160,7 @@ impl Path<'_> {
 
     /// Every decision, checks included, and every candidate, in the
     /// order the run met them.
-    fn whole(self) -> Vec<Step> {
+    fn every_step(self) -> Vec<Step> {
         self.walk(None)
     }
 
@@ -298,7 +298,7 @@ pub enum Difference {
 /// else is a parting, at its step along the whole record.
 #[must_use]
 pub fn first_difference(old: Path<'_>, new: Path<'_>) -> Difference {
-    first_of(&old.whole(), &new.whole())
+    first_of(&old.every_step(), &new.every_step())
 }
 
 /// The first difference of two walks.
