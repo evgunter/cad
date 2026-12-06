@@ -104,6 +104,8 @@ mod door_at_rest;
 mod drawn_on_face;
 #[path = "drive.rs"]
 mod drive;
+#[path = "each_member.rs"]
+mod each_member;
 #[path = "edge_pick.rs"]
 mod edge_pick;
 #[path = "edit_maintenance.rs"]
@@ -140,12 +142,12 @@ mod lands_unplaced;
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
 mod mate_kinds;
-#[path = "mate_tool_flow.rs"]
-mod mate_tool_flow;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "placement_editor.rs"]
+mod placement_editor;
 #[path = "range_reading.rs"]
 mod range_reading;
 #[path = "review_bundle_editor_r2.rs"]
@@ -193,6 +195,8 @@ mod product_door;
 mod profile_draw;
 #[path = "profile_edit.rs"]
 mod profile_edit;
+#[path = "recipe_graph.rs"]
+mod recipe_graph;
 #[path = "refusal_concision_edits.rs"]
 mod refusal_concision_edits;
 #[path = "review_6302.rs"]
@@ -253,8 +257,6 @@ mod takeovers;
 mod theme;
 #[path = "tree_badges.rs"]
 mod tree_badges;
-#[path = "tree_shape.rs"]
-mod tree_shape;
 #[path = "undo_tree.rs"]
 mod undo_tree;
 #[path = "view_toggles.rs"]

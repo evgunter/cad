@@ -1022,6 +1022,14 @@ impl<T: crate::real::Real> Lever<T> {
         self.0
     }
 
+    /// **This arm without its tangent**, for a reading taken on the
+    /// value channel ([`crate::real::Real::without_tangent`]): the same
+    /// arm, of the same source.
+    #[must_use]
+    pub fn without_tangent(self) -> Lever<T::Value> {
+        Lever(self.0.without_tangent())
+    }
+
     /// **This arm on the `Interval` lane**, its length carried through
     /// the one certified crossing ([`crate::Interval::from_certified`]):
     /// the arm a verdict kept at the body's scalar, read by a question

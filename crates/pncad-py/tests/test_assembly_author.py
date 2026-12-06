@@ -108,6 +108,7 @@ from pncad import (
     Node,
     Placed,
     PoseDef,
+    MateSense,
     RoleRead,
     SegTag,
     CheckId,
@@ -268,7 +269,7 @@ class TestBenchLayout(BenchWorkspace):
         fused = doc.insert(Node.union(family))
         ev = evaluate(doc, resolver=self.ws)
         value = ev.value(family)
-        self.assertEqual(value.kind, "instances")
+        self.assertEqual(value.kind, "family")
         bodies = value.bodies()
         self.assertEqual(len(bodies), PATTERN_COUNT)
         # The plural value has no single-body door, and says so typed
@@ -558,7 +559,7 @@ class TestBenchStand(BenchWorkspace):
         # reads another copy pins nothing of this one.
         doc.apply(DocEdit.delete_node(upper))
         stranded = [m.variant for m in doc.last_maintenance]
-        elsewhere = Mate(PoseDef.plane(shelf_i, s_bottom), PoseDef.plane(shelf_i, s_bottom))
+        elsewhere = Mate(PoseDef.plane(shelf_i, s_bottom), PoseDef.plane(shelf_i, s_bottom), sense=MateSense.Same)
         with self.assertRaises(pncad.EditError) as caught:
             doc.set_constraints(post_b, [elsewhere, *zeros()])
         self.assertEqual(caught.exception.inner_variant, "mate_not_on_the_copy")
@@ -737,7 +738,8 @@ class TestAssemblyRefusals(BenchWorkspace):
                 [
                     Mate(
                         PoseDef.plane(shelf_i, s_bottom),
-                        PoseDef.flip(PoseDef.plane(post_a, a_top)),
+                        PoseDef.plane(post_a, a_top),
+                        sense=MateSense.Opposed,
                     )
                 ],
             )
@@ -760,15 +762,15 @@ class TestAssemblyRefusals(BenchWorkspace):
         shelf_i = doc.insert(Node.instantiate_part(self.shelf_ref, doc.world))
         a_top = self.instance_face(doc, post_a, CapEnd.End)
         s_bottom = self.instance_face(doc, shelf_i, CapEnd.Start)
-        seat = PoseDef.flip(PoseDef.plane(post_a, a_top))
+        seat = PoseDef.plane(post_a, a_top)
         lower = PoseDef.slide(seat, RoleRead(seat, "normal"), 0.01 * m)
         before = doc.bundle(shelf_i)
         with self.assertRaises(pncad.EditError) as caught:
             doc.set_constraints(
                 shelf_i,
                 [
-                    Mate(PoseDef.plane(shelf_i, s_bottom), seat),
-                    Mate(PoseDef.plane(shelf_i, s_bottom), lower),
+                    Mate(PoseDef.plane(shelf_i, s_bottom), seat, sense=MateSense.Opposed),
+                    Mate(PoseDef.plane(shelf_i, s_bottom), lower, sense=MateSense.Opposed),
                 ],
             )
         fault = caught.exception.fault
@@ -798,7 +800,8 @@ class TestAssemblyRefusals(BenchWorkspace):
                 [
                     Mate(
                         PoseDef.plane(post_i, face),
-                        PoseDef.flip(PoseDef.plane(post_i, face)),
+                        PoseDef.plane(post_i, face),
+                        sense=MateSense.Opposed,
                     ),
                     *zeros(),
                 ],
@@ -833,7 +836,8 @@ class TestAssemblyRefusals(BenchWorkspace):
             [
                 Mate(
                     PoseDef.plane(post_a, a_top),
-                    PoseDef.flip(PoseDef.plane(lifted, s_bottom)),
+                    PoseDef.plane(lifted, s_bottom),
+                    sense=MateSense.Opposed,
                 ),
                 *zeros(),
             ],
@@ -872,7 +876,8 @@ class TestAssemblyRefusals(BenchWorkspace):
                 [
                     Mate(
                         PoseDef.plane(post_i, top),
-                        PoseDef.flip(PoseDef.plane(dead, bottom)),
+                        PoseDef.plane(dead, bottom),
+                        sense=MateSense.Opposed,
                     ),
                     *zeros(),
                 ],
@@ -896,16 +901,16 @@ class TestAssemblyRefusals(BenchWorkspace):
             return caught.exception.fault
 
         kinds = refused(
-            Mate(PoseDef.plane(post_i, top), PoseDef.axis(shelf_i, edge))
+            Mate(PoseDef.plane(post_i, top), PoseDef.axis(shelf_i, edge), sense=MateSense.Same)
         )
         self.assertEqual(kinds.variant, "mate_kinds_differ")
         self.assertEqual((kinds.on_kind, kinds.to_kind), ("plane", "axis"))
         self.assertEqual(kinds.mate.placement, post_i)
         elsewhere = refused(
-            Mate(PoseDef.plane(shelf_i, bottom), PoseDef.plane(shelf_i, bottom))
+            Mate(PoseDef.plane(shelf_i, bottom), PoseDef.plane(shelf_i, bottom), sense=MateSense.Same)
         )
         self.assertEqual(elsewhere.variant, "mate_not_on_the_copy")
-        seat = Mate(PoseDef.plane(post_i, top), PoseDef.flip(PoseDef.plane(shelf_i, bottom)))
+        seat = Mate(PoseDef.plane(post_i, top), PoseDef.plane(shelf_i, bottom), sense=MateSense.Opposed)
         fixed = refused(seat, *zeros(), MateValue(Coord.slide("z"), 0.1 * m))
         self.assertEqual(fixed.variant, "mate_overconstrained")
         self.assertEqual(fixed.placement, post_i)
@@ -928,7 +933,7 @@ class TestAssemblyRefusals(BenchWorkspace):
             doc.set_constraints(
                 post_i,
                 [
-                    Mate(PoseDef.plane(post_i, edge), PoseDef.flip(PoseDef.plane(shelf_i, bottom))),
+                    Mate(PoseDef.plane(post_i, edge), PoseDef.plane(shelf_i, bottom), sense=MateSense.Opposed),
                     *zeros(),
                 ],
             )
@@ -982,31 +987,73 @@ class TestAssemblyRefusals(BenchWorkspace):
             self.assertIn('"lonely post" (', str(gather.exception))
             self.assertEqual(gather.exception.node, lonely)
 
-    def test_a_moved_pin_refuses_and_carries_its_recourse_once_by_either_door(self):
+    def test_a_resaved_part_keeps_drawing_the_version_the_assembly_pins(self):
         doc, post_i, _ = self.two_instances()
         # A part legitimately changes on disk. The assembly still pins
-        # the old version and is never silently retargeted.
+        # the old version, which the store kept, and is never silently
+        # retargeted.
         taller = bench_scene.post(height=POST_HEIGHT * 2)
-        self.ws.resave(taller)
+        self.ws.resave(taller, replaces=self.post_ref.pin)
+        self.assertEqual(self.ws.current_pin(self.post.id), content_pin(taller))
+        self.assertTrue(evaluate(doc, resolver=self.ws).succeeded(post_i))
+        self.assertEqual(content_pin(self.ws.resolve(self.post_ref)), self.post_ref.pin)
+
+    def test_a_version_not_held_refuses_and_carries_its_recourse_once_by_either_door(self):
+        # An instance of a version no save wrote: the post edited and
+        # pinned before it was saved.
+        unsaved = DocRef(self.post.id, content_pin(bench_scene.post(height=POST_HEIGHT * 3)))
+        doc = Doc("refuse-not-held")
+        post_i = doc.insert(Node.instantiate_part(unsaved, doc.world))
         with self.assertRaises(pncad.EvaluationError) as caught:
             evaluate(doc, resolver=self.ws).value(post_i)
-        self.assertEqual(caught.exception.kind, "part_pin_mismatch")
+        self.assertEqual(caught.exception.kind, "part_not_held")
         with self.assertRaises(pncad.WorkspaceError) as direct:
-            self.ws.resolve(self.post_ref)
+            self.ws.resolve(unsaved)
+        self.assertEqual(direct.exception.variant, "not_held")
         # There are two doors onto this one refusal — the evaluation,
         # which reads the resolver's classified message, and the store,
         # which reads its own `WorkspaceError` — and BOTH have to tell
         # the author what to do about it. Both do, and each says it
-        # exactly once: the recourse is written in exactly one place,
-        # the store's own message, and the seam carries that message
-        # through unaltered rather than re-appending the paragraph
-        # (which is what it used to do, #947 — the count through the
-        # evaluation was 2 against the store's 1). Counting rather than
-        # `assertIn` is the point: `assertIn` passes on one copy and on
-        # five, and the failure this pins is a DUPLICATE, not an
-        # absence.
-        self.assertEqual(str(caught.exception).count(pncad.PIN_MISMATCH_RECOURSE), 1)
-        self.assertEqual(str(direct.exception).count(pncad.PIN_MISMATCH_RECOURSE), 1)
+        # exactly once: inside a part's failure the store's message is
+        # the diagnosis alone and the part's sentence states the
+        # recourse after it, while the store's own door states it
+        # itself. Counting rather than `assertIn` is the point:
+        # `assertIn` passes on one copy and on five, and the failure
+        # this pins is a DUPLICATE, not an absence.
+        self.assertEqual(str(caught.exception).count(pncad.NOT_HELD_RECOURSE), 1)
+        self.assertEqual(str(direct.exception).count(pncad.NOT_HELD_RECOURSE), 1)
+
+    def test_a_document_pinning_a_version_not_held_saves_only_when_told_to(self):
+        """Saving an assembly that pins a version no store holds refuses
+        `not_held` by every door unless the save says `missing="keep"`.
+        Then the head lands, the version the shelf pin names is carried,
+        and the post's version stays not held, as it already was."""
+        unsaved = DocRef(self.post.id, content_pin(bench_scene.post(height=POST_HEIGHT * 3)))
+        doc = Doc("save-not-held")
+        doc.insert(Node.instantiate_part(unsaved, doc.world))
+        doc.insert(Node.instantiate_part(self.shelf_ref, doc.world))
+        for save in (
+            lambda **kw: self.ws.create(doc, **kw),
+            lambda **kw: self.ws.save_at(doc, "anyway.pncad", replaces="overwrite", **kw),
+            lambda **kw: self.ws.save_as_new_document(doc, "fork.pncad", **kw),
+        ):
+            with self.assertRaises(pncad.WorkspaceError) as caught:
+                save()
+            self.assertEqual(caught.exception.variant, "not_held")
+            self.assertEqual(caught.exception.wanted, unsaved.pin)
+        self.assertNotIn(doc.id, self.ws.documents())
+        with self.assertRaises(ValueError):
+            self.ws.create(doc, missing="ignore")
+
+        path = self.ws.create(doc, missing="keep")
+        self.assertEqual(self.ws.documents()[doc.id], path)
+        saved = DocRef(doc.id, content_pin(doc))
+        self.assertEqual(content_pin(self.ws.resolve(saved)), saved.pin)
+        self.assertEqual(content_pin(self.ws.resolve(self.shelf_ref)), self.shelf_ref.pin)
+        with self.assertRaises(pncad.WorkspaceError) as still:
+            self.ws.resolve(unsaved)
+        self.assertEqual(still.exception.variant, "not_held")
+        self.ws.resave(doc, replaces=content_pin(doc), missing="keep")
 
 
 class TestMateFaultPayload(BenchWorkspace):
@@ -1043,8 +1090,8 @@ class TestMateFaultPayload(BenchWorkspace):
             doc.set_constraints(
                 post,
                 [
-                    Mate(facing(post, (0.0, 0.0, -1.0)), PoseDef.flip(facing(floor, (0.0, 0.0, 1.0)))),
-                    Mate(facing(post, (0.0, 0.0, 1.0)), facing(floor, (0.0, 0.0, 1.0))),
+                    Mate(facing(post, (0.0, 0.0, -1.0)), facing(floor, (0.0, 0.0, 1.0)), sense=MateSense.Opposed),
+                    Mate(facing(post, (0.0, 0.0, 1.0)), facing(floor, (0.0, 0.0, 1.0)), sense=MateSense.Same),
                 ],
             )
         fault = caught.exception.fault
@@ -1086,7 +1133,7 @@ class TestPinUpdateDoor(BenchWorkspace):
     def thicker_shelf(self):
         """The shelf, changed on disk. Same id, new content, new pin."""
         thicker = bench_scene.shelf(thickness=SHELF_THICKNESS * 2)
-        self.ws.resave(thicker)
+        self.ws.resave(thicker, replaces=self.shelf_ref.pin)
         return thicker
 
     def test_update_references_reads_no_store_and_takes_the_pin_as_given(self):
@@ -1113,7 +1160,7 @@ class TestPinUpdateDoor(BenchWorkspace):
         self.assertEqual(doc.reference(shelf_i).pin, invented)
         with self.assertRaises(pncad.EvaluationError) as caught:
             evaluate(doc, resolver=self.ws).value(shelf_i)
-        self.assertEqual(caught.exception.kind, "part_pin_mismatch")
+        self.assertEqual(caught.exception.kind, "part_not_held")
 
     def test_the_two_empty_update_arms_are_separate_because_recourses_differ(self):
         doc, _, _ = self.layout()
@@ -1139,7 +1186,7 @@ class TestPinUpdateDoor(BenchWorkspace):
         # snapshot, not a subscription. This is the contract stated at
         # the door, executed.
         second = bench_scene.shelf(thickness=SHELF_THICKNESS * 3)
-        self.ws.resave(second)
+        self.ws.resave(second, replaces=content_pin(first))
         for edit in edits:
             doc.apply(edit)
         self.assertEqual(doc.reference(shelf_i).pin, content_pin(first))
@@ -1268,17 +1315,17 @@ class TestRefactorings(BenchWorkspace):
         self.assertEqual(collides.exception.variant, "part_id_collides")
         self.assertEqual(collides.exception.id, doc.id)
 
-    def test_inline_crosses_the_seam_at_the_call_and_refuses_a_stale_pin(self):
-        doc, _, shelf_i = self.layout()
+    def test_inline_crosses_the_seam_at_the_call_and_refuses_a_pin_not_held(self):
         thicker = bench_scene.shelf(thickness=SHELF_THICKNESS * 2)
-        self.ws.resave(thicker)
+        doc = Doc("refactor-not-held")
+        shelf_i = self.pinned(doc, DocRef(self.shelf.id, content_pin(thicker)))
         with self.assertRaises(pncad.InlineError) as caught:
             pncad.inline(doc, shelf_i, self.ws)
         # Inline resolves the referenced document AT THIS CALL, under
-        # the full pin gate — so a stale pin refuses under the SEAM's
-        # own tag, the one `EvaluationError.kind` already speaks,
-        # rather than splicing the version on disk.
-        self.assertEqual(caught.exception.variant, "part_pin_mismatch")
+        # the full pin gate — so a version the store never held refuses
+        # under the SEAM's own tag, the one `EvaluationError.kind`
+        # already speaks, rather than splicing another version.
+        self.assertEqual(caught.exception.variant, "part_not_held")
 
     def test_inline_of_a_node_that_is_not_an_instance_refuses(self):
         doc = Doc("plain")
@@ -1507,7 +1554,8 @@ class TestNestedAcrossTheSeam(BenchWorkspace):
             [
                 Mate(
                     PoseDef.plane(shelf_i, s_bottom),
-                    PoseDef.flip(PoseDef.plane(post_a, a_top)),
+                    PoseDef.plane(post_a, a_top),
+                    sense=MateSense.Opposed,
                 ),
                 MateValue(Coord.slide("x"), slide[0] * m),
                 MateValue(Coord.slide("y"), slide[1] * m),
@@ -1556,7 +1604,8 @@ class TestAPoseFollowsItsFace(BenchWorkspace):
             [
                 Mate(
                     PoseDef.plane(shelf_i, s_bottom),
-                    PoseDef.flip(PoseDef.plane(post_i, a_top)),
+                    PoseDef.plane(post_i, a_top),
+                    sense=MateSense.Opposed,
                 ),
                 *(
                     MateValue(Coord.slide(axis), by if isinstance(by, Formula) else by * m)
@@ -1588,7 +1637,7 @@ class TestAPoseFollowsItsFace(BenchWorkspace):
         self.post.apply(
             DocEdit.set_param(extrude, "distance", Formula.length_in(POST_HEIGHT + 0.1, m))
         )
-        self.ws.resave(self.post)
+        self.ws.resave(self.post, replaces=self.post_ref.pin)
         for edit in pncad.update_references(doc, self.post.id, content_pin(self.post)):
             doc.apply(edit)
         evaluate(doc, resolver=self.ws).value(mate.placement)

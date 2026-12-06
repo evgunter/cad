@@ -51,12 +51,18 @@ pub fn donut_profile() -> ProfileLoop<f64> {
 /// whole, two sheet faces, each a π-band between meridians ending at
 /// both apexes.
 pub fn football(big: f64, r: f64, by: f64) -> ProfileLoop<f64> {
-    let h = ((r - big) * (r + big)).sqrt();
+    let h = half_length(big, r);
     let v_star = (-big / r).acos();
     bulge_loop(vec![
         (Point2::new(0.0, by - h), (v_star / 2.0).tan()),
         (Point2::new(0.0, by + h), 0.0),
     ])
+}
+
+/// The football's half-length along the axis: half the chord the axis
+/// cuts from the sheet's circle `(R, r)`.
+pub fn half_length(big: f64, r: f64) -> f64 {
+    ((r - big) * (r + big)).sqrt()
 }
 
 /// A horn's needle tip: the horn of radius 1 (its centre `(1, 0)`, its

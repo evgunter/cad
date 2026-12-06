@@ -19,6 +19,7 @@
 pub mod arc;
 pub mod bisect;
 pub mod bit_identity;
+pub mod certify_half;
 pub mod constant;
 pub mod dual;
 pub mod exact;
@@ -65,6 +66,7 @@ pub const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
 pub const GOLDEN_SECTION: f64 = 0.618_033_988_749_895;
 
 pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt};
+pub use certify_half::CertifyHalf;
 pub use constant::{Constant, Integer, Lit, Natural, Share};
 pub use dual::{Dual, Dual64, DualInterval};
 pub use interval::Interval;
@@ -73,8 +75,9 @@ pub use k_stats::{MarginSample, Probe, SampleOutcome};
 pub use linalg::{
     Affine3, Angle, FrameError, FrameInput, LEAST_TURN_CONDITIONING, LengthOutOfFormat,
     LeveredUnitError, Mat3, MotionPart, Negated, NoDirection, OrthoAxis, OrthonormalizeError,
-    Point2, Point3, RigidMotion, RigidMotionError, TurnError, Turns, UNIT_DIRECTION_ARM, UnitVec3,
-    UnitVec3Error, Vec2, Vec3, decide_unit_direction, not_rigid_reading,
+    PlaneUnitTarget, Point2, Point3, RigidMotion, RigidMotionError, TurnError, Turns,
+    UNIT_DIRECTION_ARM, UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction,
+    not_rigid_reading,
 };
 pub use line2::{Line2, LineMeet};
 pub use param::{bracket_mid, mid_param};
@@ -93,10 +96,10 @@ pub use predicate::{
 pub use quantity::{self, Notation};
 pub use readable::Readable;
 pub use real::{
-    Bounds, CertifiedBounds, CertifiedEnclosure, Certifies, Expression, NoExpression, NoLane,
-    ProvedZero, Real, StoredHarmonic, TangentTransport, Uncertified, Witness, fold_signed_zero,
-    is_exact_zero, is_finite_length, is_underflowed_length, is_zero_length, poison, pow2,
-    radius_gap, width,
+    Admission, Bounds, CertifiedBounds, CertifiedEnclosure, Certifies, Expression, NoExpression,
+    NoLane, ProvedZero, Real, StoredHarmonic, TangentTransport, Unadmitted, Uncertified, Witness,
+    fold_signed_zero, is_exact_zero, is_finite_length, is_underflowed_length, is_zero_length,
+    poison, pow2, radius_gap, width,
 };
 pub use running::{Rounded, SHORT_CHAIN_ULPS, UNIT_ROUNDOFF, rounding_charge};
 pub use size::{Size, SizeRefusal, SizeRole};

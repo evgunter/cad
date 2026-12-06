@@ -167,7 +167,13 @@ pub struct Retired {
 /// `turn_feet` and `dead`,
 /// leaving every rim field empty;
 /// a closed (rim) chain fills the rim phase as well.
-#[derive(Clone, Debug, Default)]
+///
+/// The fields are public, so a caller can assemble a record by hand;
+/// what a blend run returns is one its surgery wrote. What keeps a
+/// hand-built or partial record from naming a document is the reader:
+/// the editor's blend naming (`name_blend`) refuses a result the record
+/// leaves uncovered (`NamingError::Unnamed`).
+#[derive(Clone, Debug)]
 pub struct BlendNaming {
     // ---- The open bands: the blank phase (plane–plane chains between
     // corners) and the ruled band (between plane caps). ----
@@ -209,10 +215,26 @@ pub struct BlendNaming {
     /// corner, one face, so the pair edge tells them apart.
     pub host_feet: Vec<(VertexKey, VertexKey, EdgeKey)>,
 
-    // ---- The rim phase (closed chains). ----
-    /// Torus band face ← the band's identity: its closed chain's
-    /// source edges, a SET in chain order (`surgery::band_identity`).
-    /// The seam-split and slit rows below carry the same value.
+    // ---- The rim phase (closed chains), and runs across a cut. ----
+    /// Band face over several source edges ← the source edges it covers,
+    /// a SET in chain order:
+    ///
+    /// - a closed rim on one support pair (a ladder's or an annulus's
+    ///   torus or cone band): its whole chain, the band's identity
+    ///   (`surgery::band_identity`), which its seam-split and slit rows
+    ///   below carry too;
+    /// - a mixed chain's (closed or open) run of links carried across a
+    ///   cut as one face (`junction::carry_through`): the run's edges
+    ///   alone, a lone link's face being a `blends` row
+    ///   (`junction::name_run`).
+    ///
+    /// A mixed chain's split rows (`meridian_splits`, at a section and
+    /// at a cut alike) carry the whole chain's edges, not the run's: the
+    /// band there only has to tell apart the two rims at the two ends
+    /// of one edge running off them (the two rims of an extruded wall),
+    /// which the whole chain does at every junction, while a run's face
+    /// names what it covers. So on a mixed chain a split's band need
+    /// not be any face's set.
     pub bands: Vec<(FaceKey, Vec<EdgeKey>)>,
     /// Rim trim arc ← (the source rim edge it replaces, which support
     /// it lies on).
@@ -274,6 +296,30 @@ pub struct BlendNaming {
 }
 
 impl BlendNaming {
+    /// The record before the surgery writes its first row.
+    pub(crate) fn unwritten() -> Self {
+        Self {
+            blends: Vec::new(),
+            corners: Vec::new(),
+            trims: Vec::new(),
+            feet: Vec::new(),
+            arcs: Vec::new(),
+            mitres: Vec::new(),
+            turn_feet: Vec::new(),
+            host_feet: Vec::new(),
+            bands: Vec::new(),
+            rim_trims: Vec::new(),
+            rim_feet: Vec::new(),
+            meridian_splits: Vec::new(),
+            meridian_remnants: Vec::new(),
+            slits: Vec::new(),
+            sections: Vec::new(),
+            dead: Retired::default(),
+            edge_joins: Vec::new(),
+            source: topo::SourceGeometry::default(),
+        }
+    }
+
     /// **What the blend made of each source cell** (D1), read through the
     /// closing join. The blend keeps every key it does not carve away,
     /// in place. It removes each edge it replaces with a band

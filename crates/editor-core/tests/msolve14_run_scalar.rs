@@ -246,9 +246,9 @@ fn seat(
     fixture::mated(
         doc,
         mover,
-        fixture::mate(
+        fixture::opposed(
             fixture::plane(head(foot)),
-            fixture::flip(standoff(fixture::plane(head(onto)), by)),
+            standoff(fixture::plane(head(onto)), by),
         ),
         &[
             (Coord::slide(TargetAxis::X), x),
@@ -504,8 +504,8 @@ fn shaft(label: &str, off: (f64, f64)) -> Shaft {
     let doc = declare(doc, idle(), IDLE, Dimension::Length);
     let line = || p.slab_line(slab, 4.0, 4.0);
     let mates = [
-        fixture::mate(p.bolt_edge(bolt, 0), line()),
-        fixture::mate(
+        fixture::same(p.bolt_edge(bolt, 0), line()),
+        fixture::same(
             p.bolt_edge(bolt, 0),
             slid(
                 slid(line(), p.slab_side(slab, 1), len(off.0)),
@@ -513,14 +513,14 @@ fn shaft(label: &str, off: (f64, f64)) -> Shaft {
                 len(off.1),
             ),
         ),
-        fixture::mate(
+        fixture::opposed(
             fixture::plane(head(p.bolt_foot(bolt))),
-            fixture::flip(standoff(
+            standoff(
                 fixture::plane(head(p.slab_top(slab))),
                 named(rise(), Dimension::Length),
-            )),
+            ),
         ),
-        fixture::mate(
+        fixture::same(
             p.bolt_edge(bolt, 1),
             slid(line(), p.slab_side(slab, 1), len(BOLT_WIDTH)),
         ),
@@ -587,7 +587,7 @@ fn corpus() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
     let (doc, _) = fixture::mated(
         doc,
         bolts[0],
-        fixture::mate(p.bolt_edge(bolts[0], 0), p.slab_line(slab, 4.0, 4.0)),
+        fixture::same(p.bolt_edge(bolts[0], 0), p.slab_line(slab, 4.0, 4.0)),
         &[
             (Coord::slide(TargetAxis::Z), len(SLAB_HEIGHT + 0.25)),
             (Coord::SPIN, ang(0.3)),
@@ -613,7 +613,7 @@ fn corpus() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
                 body,
                 CapEnd::Start,
                 match names.corner[1].path.as_slice() {
-                    [RoleSeg::CapVertex(_, v)] => *v,
+                    [RoleSeg::CapVertex(_, v)] => v.clone(),
                     other => panic!("a cap vertex, not {other:?}"),
                 },
             ),
@@ -804,10 +804,16 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// documents carry `SetYields`, so the ids this digest feeds move; every
 /// solved pose, placement, fault and refusal kind is unchanged (the
 /// id-free rows beside it hold).
+///
+/// RE-PINNED for the one family door: the digest it feeds
+/// (`fixture::digest`) feeds a family the word `family`, where its
+/// `Instances` value fed `instances`; fed `instances` instead, the 1e-9
+/// row's old pin holds, and every solved pose, placement and fault is
+/// unchanged.
 const PINNED_CORPUS_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 0xb86d_0600_d939_c347),
-    (1e-6, 0xbf0b_441e_c788_25df),
-    (1e-12, 0xa9b0_d925_b676_bf4a),
+    (1e-9, 0x139d_8700_56e0_248d),
+    (1e-6, 0x65f1_c239_10ff_13be),
+    (1e-12, 0x01ee_d8c3_c852_535b),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -904,6 +910,14 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// defect 2.54u → 2.29u, its rigidity defect 6u → 3u over the spelling
 /// probe's draws), so the digest's bits moved; a pair one direction keeps
 /// the identity bit for bit.
+///
+/// RE-PINNED when a plane, axis or direction mate came to hold its sense:
+/// every rest the corpus writes is an opposed plane mate where it was a
+/// flip on a side, so each placement's mint preimage moved and with it
+/// every id the documents the digest feeds hold. The seats' positions
+/// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
+/// on the change; the solved maps were not dumped on both trees. The
+/// 1e-6 and 1e-12 rows were measured on `probe.yml`.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
@@ -1305,7 +1319,7 @@ fn a2_over_a_wide_box_the_bolt_builds_its_copy_unbuilt() {
         ev.node_error(b.bolt)
     );
     assert!(
-        matches!(ev.result(b.pattern), Some(NodeResult::Ok(_))),
+        matches!(ev.result(b.pattern), Some(NodeResult::Members(_))),
         "the family builds over the box: {:?}",
         ev.node_error(b.pattern)
     );
@@ -1567,13 +1581,13 @@ fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
     let (doc, mate) = fixture::mated(
         doc,
         bolt,
-        fixture::mate(
+        fixture::opposed(
             fixture::plane(head(p.bolt_foot(bolt))),
-            fixture::flip(slid(
+            slid(
                 fixture::plane(head(p.slab_top(slab))),
                 p.slab_side(slab, 1),
                 named(drift(), Dimension::Length),
-            )),
+            ),
         ),
         &[
             (Coord::slide(TargetAxis::X), len(x)),
@@ -1874,6 +1888,9 @@ fn structure<T: editor_core::EvalScalar>(
             let said = match ev.result(id) {
                 Some(NodeResult::Ok(v)) => {
                     format!("{} in {:?}", v.payload.kind_name(), doc.node_space(id))
+                }
+                Some(NodeResult::Members(family)) => {
+                    format!("{} in {:?}", family.kind_name(), doc.node_space(id))
                 }
                 Some(other) => format!("failed: {}", fault_class(other)),
                 None => "absent".to_string(),

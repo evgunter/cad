@@ -3,9 +3,8 @@
 //! result is two-sided.
 //!
 //! `Node::Split` builds a `verbs::Split`, runs it through the split
-//! door, takes its birth record out of the closed record channel and
-//! its two sides out of the door's own out-type, and emits names from
-//! the record. A re-plumbing's failure mode is a difference nobody
+//! door, takes its birth record and its two sides out of the door's own
+//! out-type, and emits names from the record. A re-plumbing's failure mode is a difference nobody
 //! looks for — so:
 //!
 //! - **The wire format**: a registered document carrying a split AND
@@ -39,9 +38,7 @@ use crate::corpus;
 use crate::fixture;
 
 use corpus::{Recorder, eval, failures};
-use editor_core::{
-    Node, NodeErrorKind, NodeResult, RecipeNodeId, SplitHalf, SplitSide, ValuePayload, persist,
-};
+use editor_core::{Node, NodeResult, RecipeNodeId, SplitHalf, SplitSide, ValuePayload, persist};
 use fixture::digest::digest;
 use fixture::{len, square, tol};
 
@@ -144,16 +141,30 @@ fn a_split_document_read_by_port_round_trips_byte_identical() {
 /// re-minted id moves no row; a renamed field or a moved bit does.
 /// They are goldens in the ordinary sense — when one moves the question
 /// is whether the new behaviour is right, never how to restore the old
-/// number — and the PR that re-cuts one says what moved and why.
+/// number — and the PR that re-cuts one says what moved and why. A row
+/// whose body moved with no one judging the new body is PINNED at what
+/// main reads and named below with the row that owes the judgment: the
+/// pin holds it still so the next move reds, and says nothing about the
+/// body being right.
+///
+/// **Pinned, unjudged**: `cut_cylinder` and `kitchen_sink`, which moved
+/// when conic radii became minted sizes, on
+/// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
+/// `kitchen_sink`'s earlier pin was blessed without that move, on
+/// `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
+/// `part_select` is judged.
 #[test]
 fn the_split_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        // Re-cut: PR 7299 places the x = -0.5 seam's split vertex at cross's root, z one ulp up onto the rounded crossing.
-        ("cut_cylinder", 0x578d_6718_4b8b_6b9f_u64),
+        // This and `kitchen_sink`: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
+        ("cut_cylinder", 0x99c1_525e_17a3_bba9_u64),
         // Re-cut: PR 7471's along-edge chord keeps the edge's own description, so the cut box's rim lines name the surface record their edges carried in.
-        ("part_select", 0x93b9_dff5_cd18_00d3),
-        ("kitchen_sink", 0x0027_ff77_60b2_466b),
+        // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
+        // its `Instances` value fed `instances` (every per-member node is
+        // `NodeResult::Members`); fed `instances` instead, the old pin holds.
+        ("part_select", 0x543d_2465_e40b_2739),
+        ("kitchen_sink", 0x1981_eade_2e8c_0957),
     ] {
         assert!(SPLIT_DOCUMENTS.contains(&name));
         let doc = corpus::documents()
@@ -323,19 +334,11 @@ fn a_split_with_an_empty_side_evaluates_to_its_committed_digest() {
     );
 }
 
-/// The typed root cause of one node, or a loud failure.
-fn error_of(ev: &editor_core::Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Failed(e)) => &e.kind,
-        other => panic!("node {id:?} did not fail typed: {other:?}"),
-    }
-}
-
 /// **What a read of a half needs from the two-sided value, pinned where
 /// it reads it.** Each port is one half by ROLE — above or below the
-/// plane's normal (`SplitHalf::port`) — a read of an empty half refuses
-/// typed (`EmptyHalf`, naming the split and the side), and a present
-/// half is read as the split's own side. Those three are the contract
+/// plane's normal (`SplitHalf::port`) — a read of an empty half is ∅,
+/// which a copy keeps (`docs/DESIGN.md` `[topology.conventions]`), and
+/// a present half is read as the split's own side. Those three are the contract
 /// the split's out-type carries two role-tagged `Body | Empty` sides
 /// for, and the reason it is not a list of bodies or a body with a side
 /// marker.
@@ -352,13 +355,17 @@ fn a_read_of_a_half_reads_the_two_sided_value_by_role() {
     let above = r.insert(still(SplitHalf::Above));
     let below = r.insert(still(SplitHalf::Below));
     let ev = eval::<f64>(&r.doc);
-    assert!(
-        matches!(
-            error_of(&ev, above),
-            NodeErrorKind::EmptyHalf { input, half: SplitHalf::Above } if *input == split
+    let empty = match ev.result(above) {
+        Some(NodeResult::Members(_)) => matches!(fixture::gathered(&ev, above)[..], [None]),
+        _ => matches!(
+            ev.value(above).map(|v| &v.payload),
+            Some(ValuePayload::Boolean(editor_core::BooleanValue::Empty))
         ),
-        "the empty half must refuse typed, naming the split and the side: {:?}",
-        error_of(&ev, above)
+    };
+    assert!(
+        empty,
+        "a copy of the empty half is the empty value, not a refusal: {:?}",
+        ev.result(above)
     );
     let Some(ValuePayload::Split {
         below: SplitSide::Body(side),
@@ -367,15 +374,19 @@ fn a_read_of_a_half_reads_the_two_sided_value_by_role() {
     else {
         panic!("the split's below side is a body");
     };
-    let read = match ev.value(below).map(|v| &v.payload) {
-        Some(ValuePayload::Body(body)) => body,
-        Some(ValuePayload::Instances(copies)) => {
+    let copies;
+    let read = match ev.result(below) {
+        Some(NodeResult::Members(_)) => {
+            copies = fixture::gathered(&ev, below);
             let [Some(read)] = &copies[..] else {
                 panic!("one copy of the half: {}", copies.len());
             };
             read
         }
-        _ => panic!("the present half is read: {:?}", ev.result(below).is_some()),
+        _ => match ev.value(below).map(|v| &v.payload) {
+            Some(ValuePayload::Body(body)) => body,
+            _ => panic!("the present half is read: {:?}", ev.result(below).is_some()),
+        },
     };
     assert_eq!(
         (

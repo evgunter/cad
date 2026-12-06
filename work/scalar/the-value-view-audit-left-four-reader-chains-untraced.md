@@ -2,8 +2,9 @@
 id: the-value-view-audit-left-four-reader-chains-untraced
 kind: issue
 title: The value-view audit left four reader chains untraced
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-04
 priority: P1
 parent: a-value-view-door-may-return-a-number-and-spline-walls-feet-do
 ---
@@ -66,3 +67,8 @@ end in a selection with nothing stored on the way, or is moved to the
 value channel as `SplineWall` was (`PierceRead`'s normal first: read at
 `T::Value`, its readers handed signs), with the `owed` entry of
 `spline_outward_normal_at` off the gate's list.
+
+
+## Closed by PR 8165 (2026-12-04)
+
+The pierce normal: `spline_outward_normal_at` returns the normal at `T::Value`; `slit` and `join` read theirs there; `vtxfac`'s spline arm reads it through the scalar's NURBS lane, taken by the door itself, as an interim (a dual's spline pierce refuses where main's did). What is left for a dual to pierce a spline face is `a-dual-pierces-a-spline-face-on-the-value-channel` (P1). The three other chains were traced: no shipped site feeds a `value_channel()` number through `Embed`; `turn_breaks` has one test reader; `crease_columns`' cut values rest on a comment (a dated section on `a-place-entered-through-from-f64-reads-as-a-constant-at-sym`); the clamped view's one open end is `a-periodic-views-cover-reads-the-views-frozen-end-knot-for-the-windows-end`.

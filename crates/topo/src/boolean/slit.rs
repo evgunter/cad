@@ -47,6 +47,15 @@
 //! a record puts on the face's corner: the two vertices' cones are one
 //! once the line parts.
 //!
+//! A ring or a slit puts the edge, its twin and their ends on the face's
+//! boundary, after the Boolean's carry placed its records: a vertex that
+//! rested on the face at an end's point rests on that end now. So every
+//! record naming such a face is read again once the parting is built,
+//! the face divided into itself and those cells, and lands on each pair
+//! whose interiors meet (`[topology.records]`'s carry), except a record
+//! naming a parted edge or a divided end, which its twin holds too, by
+//! hand ([`part_riders`]).
+//!
 //! Where it reads an edge whose material parts it and the parting is not
 //! built, the Boolean refuses ([`EdgeInFaceGap`]) rather than leave the
 //! one edge: an edge one of whose faces is tangent to the face leaves a
@@ -143,7 +152,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
 use geom_brep::ladder::{Answering, Climb, Rung, climb};
-use geom_core::{Band, Decide, Margin, Point3, Sign, Tol};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol};
 
 use super::ops::{DoorInBand, PieceRead, piece_reading};
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
@@ -379,8 +388,10 @@ pub(super) struct Parted {
 /// both of the edge's faces leave the line into**, and returns the
 /// records that hold after it: the edge-on-face and vertex-on-face
 /// records the parting makes structure are dropped, a record of a joined
-/// end is its kept vertex's, and a record of the edge, or of an end it
-/// divides, is held by the twin too.
+/// end is its kept vertex's, a record of the edge, or of an end it
+/// divides, is held by the twin too, and any other record naming a face
+/// the parting rode in and did not divide is read again on it
+/// ([`reread_on_parted`]).
 ///
 /// An edge lies in a face `f` it does not bound where its carrier lies
 /// on `f`'s surface and an edge-on-face record names the pair, or `f`
@@ -559,7 +570,16 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
         body.movefac(shell)?;
     }
     let mut kept = ContactRecords::default();
-    for row in records.rows() {
+    // A face a parting rode in and did not divide holds the parted edge,
+    // its twin and their ends on its boundary now. The records naming it
+    // are read again there, beside the parting's own cells.
+    let rode: BTreeSet<FaceKey> = parted
+        .iter()
+        .filter(|p| p.divided.is_none())
+        .map(|p| p.face)
+        .collect();
+    let mut reread: Vec<(Contact, usize)> = Vec::new();
+    for (index, row) in records.rows().iter().enumerate() {
         let [x, y] = row.record.cells();
         let settle = |c: Cell| match c {
             Cell::Vertex(v) => Cell::Vertex(fused.survivor(v)),
@@ -596,6 +616,18 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
                 gap: EdgeInFaceGap::Recorded,
             });
         }
+        // A record naming a parting's own edge or divided end goes to its
+        // twin below, by hand, not through the re-read: one parting's
+        // cell on another's face is that path's
+        // (`work/heldrecords/the-parting-carries-its-twins-and-joined-ends-by-hand.md`).
+        if cells
+            .iter()
+            .any(|c| matches!(c, Cell::Face(f) if rode.contains(f)))
+            && !twins.iter().any(|&(of, ..)| cells.contains(&of))
+        {
+            reread.push((record, index));
+            continue;
+        }
         kept.push(Cited::new(record, row.cites.clone()));
         for &(of, twin, edge, face) in &twins {
             let Some(k) = cells.iter().position(|&c| c == of) else {
@@ -617,7 +649,90 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             kept.push(Cited::new(contact, row.cites.clone()));
         }
     }
+    for (record, cites) in reread_on_parted(body, &parted, &reread, band)? {
+        kept.push(Cited::new(record, records.rows()[cites].cites.clone()));
+    }
     Ok((parted, kept))
+}
+
+/// **The records naming a face a parting rode in, read again after it**
+/// (`[topology.records]`'s carry): the face is divided into itself and
+/// the cells the partings put on its boundary (each parted edge, its
+/// twin, their ends and the ends' copies), every other cell kept, and
+/// each record lands on every pair of images whose interiors meet. A
+/// vertex resting on the face at the point of a parted end lands on that
+/// end, the vertex pair. Each landing is returned with its record's
+/// index in `rows`.
+///
+/// # Errors
+///
+/// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
+/// record the carry refuses, a stale one among them;
+/// [`BooleanError::JoinDesync`] where a landing pairs two of the
+/// parting's own cells, which no record here names.
+fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    parted: &[Parted],
+    rows: &[(Contact, usize)],
+    band: Band,
+) -> Result<Vec<(Contact, usize)>, BooleanError> {
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut divisions: BTreeMap<FaceKey, BTreeSet<Cell>> = BTreeMap::new();
+    for p in parted.iter().filter(|p| p.divided.is_none()) {
+        let (start, end) = p.ends;
+        let copies = p.copies.iter().map(|&(copy, _)| Cell::Vertex(copy));
+        divisions.entry(p.face).or_default().extend(
+            [
+                Cell::Edge(p.kept),
+                Cell::Edge(p.minted),
+                Cell::Vertex(start),
+                Cell::Vertex(end),
+            ]
+            .into_iter()
+            .chain(copies),
+        );
+    }
+    let mut lineage = crate::Lineage::new();
+    for (face, minted) in divisions {
+        let division = crate::lineage::Division {
+            pieces: vec![Cell::Face(face)],
+            minted: minted.into_iter().collect(),
+            removed: Vec::new(),
+        };
+        lineage = lineage
+            .with(Cell::Face(face), crate::Fate::Divided(division))
+            .unwrap_or_else(|e| unreachable!("each face is stated once: {e:?}"));
+    }
+    let cells: Vec<[Cell; 2]> = rows.iter().map(|(record, _)| record.cells()).collect();
+    let landed = super::records::landings(
+        &cells,
+        &lineage,
+        (&[body], None),
+        &mut super::records::Confirms::new(1),
+        band,
+        T::region_lane(),
+        None,
+    )
+    .map_err(|refusal| {
+        let index = rows[refusal.record() as usize].1;
+        BooleanError::CarryRefused {
+            row: super::RefusedRow::PartingReread,
+            refusal: refusal.renumbered(super::reduce::index(index)),
+        }
+    })?;
+    landed
+        .into_iter()
+        .map(|l| {
+            if l.minted {
+                return Err(BooleanError::JoinDesync {
+                    what: "a record read on a parted face landed on two of the parting's cells",
+                });
+            }
+            Ok((l.pair, rows[l.row].1))
+        })
+        .collect()
 }
 
 /// One sliver the output stage merged away ([`merge_slivers`]).
@@ -2310,7 +2425,7 @@ mod torus_rows {
 /// tangent to it along the line and does not bend away from its
 /// material ([`bend_across`]); [`BooleanError::Escalated`] where a side,
 /// a bend, or a normal, is in band.
-fn walls_inside<T: Decide>(
+fn walls_inside<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: EdgeKey,
     f: FaceKey,
@@ -2370,8 +2485,10 @@ fn walls_inside<T: Decide>(
     // band of it where `holding` asks whether that reading matters: the
     // floor's side is read at its carrier's foot of the midpoint, which
     // asks nothing of where the midpoint stands.
+    // The floor's normal is read to decide the walls' sides, on the
+    // value channel: a spline floor's is read at a place.
     let floor = match crate::face_normal::face_outward_normal_at_foot(body, f, mid, band) {
-        Ok(Some(n)) => n.vec(),
+        Ok(Some(n)) => n.vec().map(Real::without_tangent),
         Ok(None) => return Err(desync()),
         Err(crate::face_normal::FootNormalError::Unread) => {
             spline_floor(body, f, mid, band)?.ok_or_else(|| refused(EdgeInFaceGap::NoNormal))?
@@ -2398,23 +2515,41 @@ fn walls_inside<T: Decide>(
     {
         let wall = body.face_of_half_edge(he).ok_or_else(desync)?;
         let normal = normal_at(wall)?;
-        let into = normal.cross(dir);
+        let into = normal.cross(dir).map(Real::without_tangent);
+        let normal = normal.map(Real::without_tangent);
         // How far the wall leaves the floor grows across the line: the
         // lever is the wall's own reach from the line's middle, as a
         // seam's dihedral reads it ([`crate::wedge_reach`]).
-        let arm = crate::wedge_reach(body, [wall, wall], curve.carrier(), (t0, t1));
+        let arm_read = crate::wedge_reach(body, [wall, wall], curve.carrier(), (t0, t1), band);
+        // Read on the value channel, as the side's coefficient is.
+        let arm_free = geom_brep::TangentFree::of(arm_read.bounds());
+        let arm = arm_free.bounds();
         let sectors =
             |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
         // Bent alike, the wall's sheet and the floor's are one to the
         // order read ([`coplanar_wall_inside`]).
         let coplanar = || coplanar_wall_inside(normal, floor, arm, band, refused);
+        // The two sheets' bends across the line, apart by `bend`, read at
+        // the wall's reach ([`RIDER_WALL_BEND_ACROSS`]).
+        let bend_side = |bend: geom_core::Vec3<T::Value>| {
+            geom_brep::decide_at_reach(
+                RIDER_WALL_BEND_ACROSS_ROWS,
+                geom_brep::Levered::second(bend.dot(floor)),
+                arm,
+                band,
+            )
+            .map_err(sectors)
+        };
         let surface = |face: FaceKey| body.proven_face(face).expect_described();
-        inside[k] = match crate::validate::decide(
-            "bool_rider_wall_side",
-            Margin::levered(into.dot(floor), arm),
+        let side = into.dot(floor);
+        inside[k] = match geom_brep::decide_at_reach(
+            RIDER_WALL_SIDE_ROWS,
+            geom_brep::Levered::first(side),
+            arm,
             band,
         )
         .map_err(sectors)?
+        .sign
         {
             Sign::Negative => true,
             Sign::Positive => false,
@@ -2446,10 +2581,7 @@ fn walls_inside<T: Decide>(
                 ) else {
                     return Err(refused(unread));
                 };
-                let apart = geom_brep::parting(floor_bend - wall_bend, floor, arm);
-                let side = crate::validate::decide(RIDER_WALL_BEND_ACROSS, apart, band)
-                    .map_err(sectors)?;
-                match side {
+                match bend_side((floor_bend - wall_bend).map(Real::without_tangent))?.sign {
                     Sign::Negative => false,
                     Sign::Positive | Sign::Zero if !floor_flat => {
                         return Err(refused(EdgeInFaceGap::CurvedFace));
@@ -2475,7 +2607,8 @@ fn walls_inside<T: Decide>(
 
 /// **A spline face `f`'s outward normal at the in-trim foot its placement
 /// reads `p` at** ([`crate::spline_region::spline_face_placement`],
-/// [`crate::face_normal::spline_outward_normal_at`]): `None` where `p`
+/// [`crate::face_normal::spline_outward_normal_at`]), on the value
+/// channel, the foot being a place: `None` where `p`
 /// reads at no in-trim foot, or where the placement or the normal
 /// refuses as a refusal that keeps its query ([`ContainError::refusal`],
 /// [`crate::face_normal::NormalAtError::refusal`]): the chart has no one
@@ -2498,7 +2631,7 @@ fn spline_floor<T: Decide>(
     f: FaceKey,
     p: Point3<T>,
     band: Band,
-) -> Result<Option<geom_core::Vec3<T>>, BooleanError> {
+) -> Result<Option<geom_core::Vec3<T::Value>>, BooleanError> {
     use crate::face_normal::{NormalAtError, SplineNormalError};
     let chart = body.proven_face(f).expect_described();
     if chart.spline_chart().is_none() {
@@ -2556,6 +2689,27 @@ fn spline_floor<T: Decide>(
 /// the two sheets' bends across the line under.
 pub(super) const RIDER_WALL_BEND_ACROSS: &str = "bool_rider_wall_bend_across";
 
+/// [`RIDER_WALL_BEND_ACROSS`]'s straddle row ([`geom_brep::decide_at_reach`]).
+pub(super) const RIDER_WALL_BEND_ACROSS_STRADDLE: &str = "bool_rider_wall_bend_across_straddle";
+
+/// The bend across's rows at the wall's reach
+/// ([`geom_brep::decide_at_reach`]): outside, inside on a flat floor, and
+/// the coplanar reading are three actions.
+const RIDER_WALL_BEND_ACROSS_ROWS: geom_brep::ReachRows<geom_brep::EverySign> =
+    geom_brep::ReachRows {
+        name: RIDER_WALL_BEND_ACROSS,
+        straddle: RIDER_WALL_BEND_ACROSS_STRADDLE,
+        acts: geom_brep::EverySign,
+    };
+
+/// The wall's side at its reach ([`geom_brep::decide_at_reach`]): inside,
+/// outside, and the bend across are three actions.
+const RIDER_WALL_SIDE_ROWS: geom_brep::ReachRows<geom_brep::EverySign> = geom_brep::ReachRows {
+    name: "bool_rider_wall_side",
+    straddle: "bool_rider_wall_side_straddle",
+    acts: geom_brep::EverySign,
+};
+
 /// **Whether a wall lying on the floor's own sheet along the line goes
 /// into the floor's material** (`bool_rider_wall_coplanar`): never.
 /// Glued to the floor from outside (outward normals opposed), its
@@ -2568,15 +2722,19 @@ pub(super) const RIDER_WALL_BEND_ACROSS: &str = "bool_rider_wall_bend_across";
 fn coplanar_wall_inside<T: Decide>(
     normal: geom_core::Vec3<T>,
     floor: geom_core::Vec3<T>,
-    arm: geom_core::Lever<T>,
+    arm: geom_brep::ReachBounds<'_, T>,
     band: Band,
     refused: impl Fn(EdgeInFaceGap) -> BooleanError,
 ) -> Result<bool, BooleanError> {
-    match crate::validate::decide_nonzero(
-        "bool_rider_wall_coplanar",
-        Margin::levered(normal.dot(floor), arm),
-        band,
-    )
+    // A nonzero gate: a Zero is refused whichever bound reads it, so the
+    // bound from below decides it ([`geom_brep::gate_at_reach`]).
+    match geom_brep::gate_at_reach(arm, |lo| {
+        crate::validate::decide_nonzero(
+            "bool_rider_wall_coplanar",
+            Margin::levered(normal.dot(floor), lo),
+            band,
+        )
+    })
     .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))?
     {
         geom_core::NonzeroSign::Negative => Ok(false),

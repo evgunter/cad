@@ -248,7 +248,7 @@ impl<T: topo::AtRestPolicy> Lofted<T, Body<T>> {
 }
 
 /// Typed refusal of the loft/sweep body assembly (closed enum, D4 ¶3).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum LoftError {
     /// The run's tolerance could not form a classification band.
     Band(BandError),
@@ -1175,15 +1175,14 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
         }
         profile::SegmentKind::Arc {
             arc,
+            turn,
             radials: [start_radial, end_radial],
-            ..
         } => {
             // The skin decided the sub-arc count over the sweep's bracket
             // (`segment_curve`) before this arc reached a wall, so a
             // sweep with no bracket here is the two disagreeing.
             let (lo, _) = arc
-                .sweep
-                .abs()
+                .angle_swept(turn)
                 .structure_bracket()
                 .ok_or(LoftError::SectionStructure)?;
             let m = crate::skin::sub_arc_count(lo);
@@ -1209,17 +1208,8 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
                 .collect::<Result<_, _>>()?;
             let last = fractions.len() - 2;
             // The unit radial at a cut: the start radial turned by the
-            // cut's angle, the rotation `point_from` applies about a
-            // unit circle at the origin, so nothing divides.
-            let unit = geom_core::Arc2 {
-                centre: Point2::new(T::zero(), T::zero()),
-                radius: T::one(),
-                ..arc
-            };
-            let radial_at = |f: T| {
-                unit.point_from(Point2::new(start_radial.x, start_radial.y), f)
-                    - Point2::new(T::zero(), T::zero())
-            };
+            // cut's angle, so nothing divides.
+            let radial_at = |f: T| arc.radial_from(start_radial, f);
             Ok(fractions
                 .windows(2)
                 .enumerate()
@@ -1457,13 +1447,12 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         sense: true,
     };
 
-    // ---- Phase 1: bottom lamina (the extrude shape: the seed face's
-    // chain is minted at the BOTTOM vertices and survives as the TOP
-    // cap after the sweep; the mef'd close face is the bottom cap,
-    // its loop reversed so the outward normal opposes stacking). ----
-    let outer = &bloops[0];
-    let qs = &bq[0];
-    let n = outer.len();
+    // ---- Phases 1–2: the bottom lamina and its hole rings, extrude's
+    // (`swept::lay_lamina`): the seed face's chain is minted at the
+    // BOTTOM vertices and survives as the TOP cap after the sweep; the
+    // mef'd close face is the bottom cap, its loop reversed so the
+    // outward normal opposes stacking. Every loop is cut into two
+    // segments or more (module docs), so none is swept whole. ----
     // One surgery scope for the whole assembly: the tier-1
     // postcondition is this door's, paid once over the finished body
     // (`topo::surgery`), and the tier-2 check below subsumes it.
@@ -1473,88 +1462,21 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         surface: cap_plane(place_bottom.frame(), false, CapEnd::Start),
         sense: true,
     };
-    let mut bases: Vec<Vec<topo::HalfEdgeKey>> = Vec::with_capacity(bloops.len());
-    let seed = body.mvfs(qs[0], true)?;
-    let mut hes = Vec::with_capacity(n);
-    let first = body.mev(
-        MevSite::Lone {
-            r#loop: seed.r#loop,
-        },
-        qs[1],
-        rim_spec(0, 0, 0, qs[0]),
-        tol,
-    )?;
-    hes.push(first.he_plus);
-    let mut prev = first;
-    for j in 2..n {
-        let m = body.mev(
-            MevSite::Fan {
-                he1: prev.he_minus,
-                he2: prev.he_minus,
-            },
-            qs[j],
-            rim_spec(0, 0, j - 1, qs[j - 1]),
-            tol,
-        )?;
-        hes.push(m.he_plus);
-        prev = m;
-    }
-    let close = body.mef(
-        MefSite::Chords {
-            he1: prev.he_minus,
-            he2: first.he_plus,
-        },
-        rim_spec(0, 0, n - 1, qs[n - 1]),
+    let lamina_loops: Vec<&[SweptSeg<T>]> = bloops.iter().map(|segs| &segs[..]).collect();
+    let lamina = crate::swept::lay_lamina(
+        &mut body,
+        places[0].frame(),
+        &lamina_loops,
+        bq,
+        |li| unreachable!("loop {li} is cut at its sub-arc joints, so it has two segments"),
         bottom_cap,
+        |_, li, _, _| -> Result<(crate::swept::FullTurn, ()), LoftError> {
+            unreachable!("loop {li} is cut at its sub-arc joints, so it has two segments")
+        },
         tol,
     )?;
-    hes.push(close.he_plus);
-    let (bottom_face, anchor) = (close.face, hes[0]);
-    bases.push(hes);
+    let (seed, bottom_face, bases) = (lamina.seed, lamina.start_face, lamina.hes);
     let top_face = seed.face;
-    let bottom_surface = face_surface_key(&body, bottom_face);
-
-    // ---- Phase 2: holes (rings in the seed face + kfmrh into the
-    // bottom cap) — extrude's phase verbatim, loft rim specs. ----
-    for (li, segs) in bloops.iter().enumerate().skip(1) {
-        let hq = &bq[li];
-        let m = segs.len();
-        let (ring, _) = crate::swept::plant_hole_ring(&mut body, anchor, hq[0], tol)?;
-        let mut hole_hes = Vec::with_capacity(m);
-        let first = body.mev(
-            MevSite::Lone { r#loop: ring },
-            hq[1],
-            rim_spec(0, li, 0, hq[0]),
-            tol,
-        )?;
-        hole_hes.push(first.he_plus);
-        let mut prev = first;
-        for j in 2..m {
-            let mv = body.mev(
-                MevSite::Fan {
-                    he1: prev.he_minus,
-                    he2: prev.he_minus,
-                },
-                hq[j],
-                rim_spec(0, li, j - 1, hq[j - 1]),
-                tol,
-            )?;
-            hole_hes.push(mv.he_plus);
-            prev = mv;
-        }
-        let close = body.mef(
-            MefSite::Chords {
-                he1: prev.he_minus,
-                he2: first.he_plus,
-            },
-            rim_spec(0, li, m - 1, hq[m - 1]),
-            crate::swept::transient_disc(bottom_surface),
-            tol,
-        )?;
-        hole_hes.push(close.he_plus);
-        body.kfmrh(bottom_face, close.face)?;
-        bases.push(hole_hes);
-    }
 
     // ---- Phases 3–4: per loop, slab after slab, sweep struts and
     // close the wall quads. A slab's far rims stay in the seed face as
@@ -1996,7 +1918,9 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
 /// [`loft_body`]'s at `f64` short of its finish, and the assembly's at
 /// `T`.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn f64_body_held_as_points<T: Decide + topo::AtRestPolicy>(
+pub(crate) fn f64_body_held_as_points<
+    T: Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget,
+>(
     sections: &[Section<profile::ProfileLoop<f64>>],
     places: &[SketchPlane<f64>],
     v_degree: usize,

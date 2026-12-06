@@ -14,7 +14,7 @@ the name↔entity table and re-resolution is a lookup, never a match.
 |---|---|
 | N1 `StableName`, `RolePath`, `RoleSeg`, `EntityKind`; N2 `Qualifier`; N1's pass-through set as the recipe walks read it (`verbatim_edge`: the mate member walk, the coincidence door's walk to a construction and the takeover door's walk to the nodes carrying a copy's names, each reading a placement's source down to the body it reads, `Doc::through_sources`) | `role.rs`; `RecipeNodeId` in `crates/editor-core/src/node.rs` |
 | N4 `NameTable`, `Entry::{Unique,Tied}`, `EntityRef` | `table.rs` |
-| N4 emission, `NamingError` | `emit.rs` (helpers, totality check), `emit_sweep.rs` (extrude/revolve/loft), `emit_topo.rs` (boolean, split, N3 merge), `emit_union.rs` (the n-ary union: member-keying in, collapse out), `emit_blend.rs` behind `emit_fillet.rs`/`emit_chamfer.rs` (an edge its closing join made over several trims, rim trims or survivors `Merged`), `emit_shell.rs` (the shell: survivors `From` the target's read, cavity twins `Inner`, a chart's rim `Rim` of its first designated face, a hole's promoted annulus `HoleRim`, an edge its closing join made over several input edges `Merged`) |
+| N4 emission, `NamingError` | `emit.rs` (helpers, totality check), `emit_sweep.rs` (extrude/revolve/loft), `emit_topo.rs` (boolean, split, N3 merge), `emit_union.rs` (the n-ary union: member-keying in, collapse out), `emit_blend.rs` (the fillet and the chamfer; an edge its closing join made over several trims, rim trims or survivors `Merged`), `emit_shell.rs` (the shell: survivors `From` the target's read, cavity twins `Inner`, a chart's rim `Rim` of its first designated face, a hole's promoted annulus `HoleRim`, an edge its closing join made over several input edges `Merged`) |
 | N1's node and profile step ids: the mint chain and mint log (`Mint`) | `crates/editor-core/src/mint.rs`; `RecipeNodeId` and `StepId` in `crates/editor-core/src/node.rs` |
 | N2 discriminators — `Borders` over the kernel's record of what a boolean discarded and over a Split's tool plane, `Keeps`, `Ends`, the crossing's sense; tie propagation | `borders.rs`, `plane_pieces.rs`, `discriminate.rs`; `defer.rs` |
 | A path's canonical form: its name-ordered positions (N3 sets, `Borders` walls, `Keeps` edges, `Ends` pairs, a junction's lines, an `EdgeCrossing`'s run, a seam's sides, a `Through` sense's things) | `canonical.rs`, which the mint, the union's collapse and every rewrite of a published name end in; `seam_pair.rs` (which seam an edge lies on, and which of its faces is which side) |
@@ -243,11 +243,14 @@ walls"):
   A fillet's pieces belong to the step that authors its radius (the replay's
   `RadiusEmission.step`), not to the later step whose arrival resolves the
   corner.
-- **The locator.** `ProfileEdgeRef::Piece { step, role }` names the piece that
-  role of that step drew. `ProfileVertexRef::Piece { step, role }` names the
-  vertex where that piece starts, in authored order: a loop's vertex `k` is
-  where its piece `k` starts. A locator holds no loop index and no segment
-  index.
+- **The locator.** `ProfileEdgeRef::Piece { step, role, member }` names the
+  piece that role of that step drew, as the member `member` of the blocks
+  enclosing the step drew it. `member` is keyed as a family's
+  `Member { at }` is, each index outermost first at the member's value; it is
+  empty outside any block, and an empty member is absent from the wire.
+  `ProfileVertexRef::Piece { step, role, member }` names the vertex where that
+  piece starts, in authored order: a loop's vertex `k` is where its piece `k`
+  starts. A locator holds no loop index and no segment index.
 - **A kernel-built section.** A section a kernel door builds rather than an
   author — a tube's circle and a hollow tube's bore — has no authored step. It
   is named structurally under the node that builds it:
@@ -351,6 +354,27 @@ walls"):
   is offered the run wall, and an edit that breaks a run offers its pieces'
   walls. A `LoftWall` holds one locator per section of ONE wall, not a set
   of walls, so it has no constituents in that view.
+- **Path sweep legs.** A path sweep (`Node::Sweep`) is named in the
+  extrude's vocabulary, each entity along the path composed with the leg
+  it lies on, as a loft's sub-arc pieces are with theirs. The legs count
+  as the sweep reads the path: its legs in order, with each corner a leg
+  of its own, a turn of radius zero. A run's wall on leg `k` is
+  `[Lateral(..), Leg(k)]` and its strut `[LateralEdge(..), Leg(k)]`; at
+  the joint into leg `k`, the ring edge between two walls is
+  `[Lateral(..), LegJoint(k)]` and the ring vertex between two struts
+  `[LateralEdge(..), LegJoint(k)]`. Consecutive legs the sweep builds as
+  one (lines along one line, turns about one axis) have no joint between
+  them, and are named by the first. A plane wall that runs on across a
+  joint is one face, named by the first leg it is built on, and has no
+  ring edge there. The caps, their rims and their vertices are named as an
+  extrude's. The legs are numbered by place, so an edit that adds or
+  removes a leg renumbers those after it; filleting a corner keeps the
+  number, since the corner was a leg already. That is why this count is
+  the sweep's and not the author's: the author's count, which a path
+  sweep's refusals spell (`PathPlace`), numbers only the legs the path
+  draws, so a fillet would renumber every name after it. Both counts are
+  spelled from one, and the words read a name's leg as "the sweep's leg
+  k", as a refusal does where the two counts differ.
 
 **N2 — Split discriminators are covariant margined predicates.** When one source
 yields n fragments, `Fragment(Qualifier)` follows the parent-bearing segment.

@@ -47,3 +47,19 @@ in its band as the door's checks do
 **The tests that say it is closed.**
 - The pinned document validates, or refuses with a resolution reading
   that names the pose's rounding, and the pin is restated.
+
+**Moved by `boxfinish/unit-vec2` (2026-12-05).** A table no longer
+carries directions and the `segment_direction` reading is gone, so the
+far bulge and via documents read back as tables validate, their radials
+minted from their points (`profile`'s
+`a_far_poses_table_validates_with_its_radials_minted`, re-cut from the
+row that pinned the escalation). A constructed loop's recorded radial
+was never read against its vertex at validate, so what remains of this
+row is the door's reading (`carrier_endpoint_end`,
+`carrier_matches_mapped_source`) of the recorded radial at a far pose.
+Measured in the fix pass: the far bulge read as a table validates and
+its extrude refuses typed at the door, `DescriptionUncertified` →
+`EndpointEnd` (`carrier_endpoint_end`), margin `1.862645149230957e-9`
+against the band `(1e-9, 1e-8)`, the same number base escalated
+`segment_direction` on (`sweep`'s
+`a_far_poses_table_bulge_is_refused_typed_at_the_door`).

@@ -2,19 +2,20 @@
 //! node picks is built out of — its pick rule and survival step — and
 //! the sentences a seated tool says about a held pick: the still-empty
 //! refusal ([`SeatError`]), the drop notice ([`SeatEvent`]) and the
-//! panel line ([`seat_line`]). The mate tool's panel line is composed
+//! panel line ([`seat_line`]). The placement editor's panel line is composed
 //! by the same function (`picks_line`); its drop notice and refusals
-//! are its own (`crate::matetool`), and the blend tool's held-picks
+//! are its own (`crate::placement`), and the blend tool's held-picks
 //! line is drawn in its panel (`crate::pane`), not here.
 //!
 //! **What a creation tool's commit waits for is a [`SeatError`]**,
 //! wherever the picks it waits on are held: the seated tools', the
-//! boolean tool's member list, the blend tool's edge set
+//! boolean tool's member list, the loft tool's section list, the shell
+//! tool's body, the blend tool's edge set
 //! ([`EdgeRole`]) and the profile-on-a-face form's latch
 //! ([`FaceRole::DrawnOn`]). Those commits are drawn by
 //! `crate::pane::create`'s one withheld commit row, which takes the
 //! formed op and reads the fault off it, so none of those forms has a
-//! string of its own to say it with. The mate tool, the add-variable
+//! string of its own to say it with. The placement editor, the add-variable
 //! form and the selection's own buttons gate their controls apart.
 //!
 //! # Why one value and not one per tool
@@ -31,7 +32,14 @@
 //! beside its body kept; the boolean tool keeps both
 //! (`crate::combine::BooleanTool`) and says their drops and their empty
 //! refusals in this module's words, naming [`Seat::Member`],
-//! [`Seat::SubtractFrom`] and [`Seat::SubtractTool`].
+//! [`Seat::SubtractFrom`] and [`Seat::SubtractTool`]. A loft's sections
+//! are a list of the same shape (`crate::combine::LoftTool`), each pick
+//! appended in skin order, said as [`Seat::LoftSection`]; it waits on
+//! [`SeatError::Empty`] while it holds none and [`SeatError::OnlyOne`]
+//! while it holds one. The shell tool's body is [`Seat::ShelledBody`],
+//! held beside an ordered list of its faces (`crate::shelltool`); it
+//! waits on [`SeatError::Empty`] for the body alone, since a shell
+//! opening no face is the sealed hollow.
 //!
 //! # The picks are ROLES
 //!
@@ -43,14 +51,14 @@
 //! in without promoting the survivor: moving a node between seats that
 //! mean different things is not a correction, it is a different edit.
 //!
-//! **The mate tool is the deliberate exception and stays outside this
+//! **The placement editor is the deliberate exception and stays outside this
 //! module**: its two picks are an interchangeable pair (`a`/`b` of one
 //! mate), so its survival step promotes the survivor into the one-pick
 //! step — meaningful there, wrong here. Its picks are also faces rather
 //! than nodes, so it shares neither the state nor the rule; the
 //! divergence is stated in both module docs and neither is the other's
 //! accident. **What it does share is the panel line**: a held pick is
-//! still a role and what fills it, so the mate panel composes its line
+//! still a role and what fills it, so the placement panel composes its line
 //! through `picks_line` — the same empty-state sentence, item shape
 //! and mark — and a picked node is called what [`seat_line`] calls it.
 //!
@@ -75,12 +83,12 @@
 //!
 //! A pick is a node and the output of it the seat reads (`Port`): the
 //! node alone, one output of a node that defines several, or a split's
-//! half by its port. A viewport pick names the output it hit; a tree
+//! half by its port. A viewport pick names the output it hit; a graph
 //! pick of a split names none, so a body seat holding it waits for its
 //! half ([`Seats::choose_half`]) and its commit refuses
 //! [`SeatError::HalfUnchosen`] until then. At a seat reading one member
 //! ([`Seat::reads_member`]) a viewport pick on a drawn member of a family
-//! nothing copies reads that member by its indices; a tree pick of the
+//! nothing copies reads that member by its indices; a graph pick of the
 //! family reads it whole until a member is chosen
 //! ([`Seats::choose_member`]). A member read keeps its output, so a
 //! split of a family reads one half of one member.
@@ -153,6 +161,19 @@ vocabulary! {
         AssertedFirst,
         /// Its second seat, held as a body.
         AssertedSecond,
+        /// A loft's section — one of two or more, held in skin order by
+        /// the loft tool rather than in a [`Seats`].
+        LoftSection,
+        /// The body a shell hollows, held by the shell tool beside the
+        /// faces it opens rather than in a [`Seats`].
+        ShelledBody,
+        /// The profile a live node's profile, section or path is
+        /// re-picked onto (`crate::combine::RepickTool`).
+        Profile,
+        /// The body a live node's reference is re-picked onto: a
+        /// clearance's or a measure's, which reads a body whole as well
+        /// as one face (`crate::combine::RepickTool`).
+        Referenced,
     }
 
     /// Every seat, so a sweep over the vocabulary cannot silently
@@ -180,6 +201,7 @@ impl Seat {
     pub fn wants(self) -> NodeKindWanted {
         match self {
             Self::PartInstance => NodeKindWanted::Instances,
+            Self::LoftSection | Self::Profile => NodeKindWanted::Profile,
             Self::Member
             | Self::SubtractFrom
             | Self::SubtractTool
@@ -187,7 +209,9 @@ impl Seat {
             | Self::PatternBody
             | Self::MirrorBody
             | Self::AssertedFirst
-            | Self::AssertedSecond => NodeKindWanted::Body,
+            | Self::AssertedSecond
+            | Self::ShelledBody
+            | Self::Referenced => NodeKindWanted::Body,
         }
     }
 
@@ -203,7 +227,11 @@ impl Seat {
             | Self::PartInstance
             | Self::MirrorBody
             | Self::AssertedFirst
-            | Self::AssertedSecond => false,
+            | Self::AssertedSecond
+            | Self::LoftSection
+            | Self::ShelledBody
+            | Self::Profile
+            | Self::Referenced => false,
         }
     }
 
@@ -219,7 +247,11 @@ impl Seat {
             | Self::PartInstance
             | Self::MirrorBody
             | Self::AssertedFirst
-            | Self::AssertedSecond => false,
+            | Self::AssertedSecond
+            | Self::LoftSection
+            | Self::ShelledBody
+            | Self::Profile
+            | Self::Referenced => false,
         }
     }
 
@@ -235,6 +267,10 @@ impl Seat {
             Self::MirrorBody => "mirrored body",
             Self::AssertedFirst => FaceRole::AssertedFirst.name(),
             Self::AssertedSecond => FaceRole::AssertedSecond.name(),
+            Self::LoftSection => "loft section",
+            Self::ShelledBody => "shelled body",
+            Self::Profile => "profile",
+            Self::Referenced => "referenced body",
         }
     }
 }
@@ -250,6 +286,10 @@ pub enum FaceRole {
     AssertedFirst,
     /// Its second seat, held as a face.
     AssertedSecond,
+    /// The face a live node's reference is re-picked onto: a face a
+    /// profile traces, a clearance's or a measure's
+    /// (`crate::combine::RepickTool`).
+    Referenced,
 }
 
 impl FaceRole {
@@ -259,6 +299,7 @@ impl FaceRole {
             Self::DrawnOn => "face to draw on",
             Self::AssertedFirst => "first seat",
             Self::AssertedSecond => "second seat",
+            Self::Referenced => "referenced face",
         }
     }
 }
@@ -309,6 +350,12 @@ pub enum SeatError {
         /// Which one.
         seat: Seat,
     },
+    /// A list that needs two or more picks holds one: the loft tool's
+    /// sections, which skin nothing until there is a second.
+    OnlyOne {
+        /// The list's seat.
+        seat: Seat,
+    },
     /// The plane the commit reads is not held yet — a split's or a
     /// mirror's, held beside its body seat as a face or as a plane
     /// variable, named by the role the panel line gives it.
@@ -329,7 +376,7 @@ pub enum SeatError {
         /// The set's role.
         role: EdgeRole,
     },
-    /// A seat holds a split picked in the tree, and which of its two
+    /// A seat holds a split picked in the graph, and which of its two
     /// halves it reads is not chosen yet.
     HalfUnchosen {
         /// Which one.
@@ -341,6 +388,9 @@ impl core::fmt::Display for SeatError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let (unpicked, how) = match self {
             Self::Empty { seat } => (seat.name(), ""),
+            Self::OnlyOne { seat } => {
+                return write!(f, "one {} picked: pick a second", seat.name());
+            }
             Self::NoFace { role } => (role.name(), ""),
             Self::NoPlane { role } => (role.name(), ": pick a face or a datum"),
             Self::NoEdges { role } => (role.name(), ""),
@@ -352,8 +402,19 @@ impl core::fmt::Display for SeatError {
                 );
             }
         };
-        write!(f, "no {unpicked} picked yet{how}")
+        unpicked_yet(f, unpicked, how)
     }
+}
+
+/// **The one sentence a pick still to make is said in**: `no <what>
+/// picked yet`, then `how` — every seated tool's ([`SeatError`]) and the
+/// placement editor's (`PlacementError::{NoDoor, SeatEmpty}`).
+pub(crate) fn unpicked_yet(
+    f: &mut core::fmt::Formatter<'_>,
+    what: impl core::fmt::Display,
+    how: &str,
+) -> core::fmt::Result {
+    write!(f, "no {what} picked yet{how}")
 }
 
 impl core::error::Error for SeatError {}
@@ -393,7 +454,7 @@ impl core::fmt::Display for SeatEvent {
 /// document**: its role and what it held, by the last label the
 /// document gave it. [`SeatEvent`]'s, and a held plane variable's
 /// (`crate::combine::PlaneEvent`); a held FACE that stops resolving is
-/// said by `crate::matetool::pick_lost`.
+/// said by `crate::placement::pick_lost`.
 pub(crate) fn pick_gone(
     f: &mut editor_core::Sentence,
     role: &str,
@@ -435,7 +496,7 @@ pub struct Seats {
     /// **The drawn part each viewport pick hit**: the node whose drawn
     /// part was under the pointer, a copy or a body drawn as itself,
     /// which the seat reads as it is ([`crate::world::seat_read`]).
-    /// `None` for a tree pick, which hit no part. Where the person aimed, for a preview drawn where they
+    /// `None` for a graph pick, which hit no part. Where the person aimed, for a preview drawn where they
     /// aimed.
     through: [Option<RecipeNodeId>; 2],
 }
@@ -451,7 +512,7 @@ pub(crate) enum Output {
     Port(u8),
     /// A split's half, read by its port.
     Half(SplitHalf),
-    /// A split picked in the tree, its half not chosen yet.
+    /// A split picked in the graph, its half not chosen yet.
     HalfPending,
 }
 
@@ -500,7 +561,7 @@ impl Output {
 pub(crate) enum Members {
     /// The read as it is: no family, or a seat that reads one whole.
     Plain,
-    /// A family read whole where one member may be chosen: a tree pick,
+    /// A family read whole where one member may be chosen: a graph pick,
     /// which names the node and so every member.
     Every,
     /// One member, by its index values (`xs[i]`,
@@ -531,7 +592,7 @@ impl Port {
     /// output ([`Output::of_pick`]), and at a seat reading one member a family
     /// nothing reads along a seen path ([`crate::world::is_seen`]) reads
     /// the member drawn where a viewport pick hit (`body`,
-    /// [`crate::world::seat_member`]), or for a tree pick every member.
+    /// [`crate::world::seat_member`]), or for a graph pick every member.
     /// A family something copies, a `⊔` reads or the product reads is
     /// read whole: those readers read it whole, and a member read leaves
     /// them drawing the family beside the result — what a member read
@@ -670,7 +731,7 @@ impl Seats {
         Some(self.ports[i].body_read(node))
     }
 
-    /// **The half a seat holding a split reads**, chosen after a tree
+    /// **The half a seat holding a split reads**, chosen after a graph
     /// pick named the split alone; a no-op on a seat holding anything
     /// else.
     pub fn choose_half(&mut self, i: usize, half: SplitHalf) {
@@ -748,7 +809,7 @@ impl Seats {
     /// Ev, PR 6353): a placement's row, or the copy it draws, is a pick
     /// of that copy, which is what a tool authors against — a split's
     /// half by its port. `body` is the output a viewport pick hit; a
-    /// tree pick names none, and a split picked so waits for its half
+    /// graph pick names none, and a split picked so waits for its half
     /// ([`Seats::choose_half`]).
     pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
         self.pick_at(doc, node, None);
@@ -756,7 +817,7 @@ impl Seats {
 
     /// [`Seats::pick`] of the output `body` a viewport pick hit.
     pub fn pick_at(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: Option<u32>) {
-        // A viewport pick names the body it hit; a tree pick names none.
+        // A viewport pick names the body it hit; a graph pick names none.
         let through = body.map(|_| node);
         let picked = node;
         let read = crate::world::seat_read(doc, node, body);
@@ -855,7 +916,7 @@ impl Seats {
     }
 
     /// **The drawn part seat `i`'s viewport pick hit** (the field's
-    /// rule), `None` for a tree pick or an empty seat.
+    /// rule), `None` for a graph pick or an empty seat.
     pub fn through(&self, i: usize) -> Option<RecipeNodeId> {
         self.through.get(i).copied().flatten()
     }
@@ -928,7 +989,7 @@ fn admits_pick(
 }
 
 /// **Each held node spoken again from `doc`** ([`SpokenNode::respoken`]):
-/// the seats' picks and the mate tool's.
+/// the seats' picks and the placement editor's.
 pub(crate) fn respeak_each(held: &mut [Option<SpokenNode>], doc: &Doc<ProfileProgram>) {
     for node in held.iter_mut().flatten() {
         *node = node.respoken(doc);
@@ -954,11 +1015,11 @@ pub fn seat_line(seats: &Seats, by: Speaker<'_>) -> String {
     picks_line((0..seats.arity()).map(|i| (seats.roles[i].name(), seats.said(by, i))))
 }
 
-/// **The composition of the seated tools' and the mate tool's
+/// **The composition of the seated tools' and the placement editor's
 /// held-picks line**: [`NONE_PICKED`] while nothing is held, else one
 /// `role: pick` item per seat, [`NONE_PICKED`] for an open one, joined on `"; "`.
 /// [`seat_line`] reaches it for the seated tools and
-/// [`crate::matetool::MateTool::line`] for the mate tool, whose
+/// [`crate::placement::PlacementEditor::line`] for the placement editor, whose
 /// picks are faces and whose state is not [`Seats`] (module docs) but
 /// whose line has this shape. Each caller spells its own items; the
 /// shape, the empty sentence and the mark are this function's.

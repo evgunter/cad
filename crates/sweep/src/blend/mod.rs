@@ -77,9 +77,10 @@
 //! the same reason the margin is: it is an enclosure at the interval
 //! scalar and stating one end of it as the distance is the same defect
 //! one field over. A quantity the caller REQUESTED — a blend radius, a
-//! chamfer size — stays a bare `f64`: it is thin by construction at
-//! every scalar, there is no enclosure of it to report, and
-//! [`BlendError::NonpositiveSize`]'s `size` has said so all along.
+//! chamfer size — is no measurement: it is thin by construction at
+//! every scalar, there is no enclosure of it to report, so a companion
+//! quoting it is a bare `f64`, and [`BlendError::Size`] tells it as
+//! given.
 //!
 //! Beside them sits one **routing** decision, which is not a validity
 //! predicate and is named apart for that reason:
@@ -1318,15 +1319,6 @@ pub const FILLET3_CARRIER_FRAME_RECOURSE: &str = "move the faces the blend round
 /// `blend_recourse_followability::the_corner_independence_recourse_is_followed_by_each_of_its_levers`.
 pub const FILLET3_CORNER_INDEPENDENCE_RECOURSE: &str = "tilt the faces meeting at the corner so the three are \
      clearly not all parallel to one line, or blend at a larger size, which the margin grows with";
-/// The whole text of [`BlendError::SeamCrossing`]: the blocker, and no
-/// recourse, since no request the caller can make today crosses the
-/// cut. It ends in `geom_core::NOT_YET_ENDING`, the one ending of a
-/// refusal at a shape the kernel does not build yet.
-pub const SEAM_CROSSING_TEXT: &str = concat!(
-    "a blend band cannot yet cross a curved support's seam inside a mixed or open chain: \
-     the band would cross the cut between two faces of one support surface here. ",
-    geom_core::not_yet_ending!()
-);
 /// The recourse for a chain that stops at a CHART SEAM on an otherwise
 /// smooth rim.
 ///
@@ -1571,7 +1563,6 @@ pub enum Breach {
 /// | a stored `Surface`, carrier or trimline | [`BlendError::UnsupportedGeometry`] |
 /// | a band end: its vertex's valence, normals or seam, how many of its edges the request names, the shape of its end face or feet | [`BlendError::UnbuiltEnd`] |
 /// | a corner whose edges round both ways, at the lean of the face the pair shares | [`BlendError::ObliqueMixedCorner`] |
-/// | a junction of a chain that is not a whole closed rim, whose two links lie on one support record pair across the cut between two faces of one record | [`BlendError::SeamCrossing`] |
 /// | any other property of the chain or how it sits on its supports | [`BlendError::UnsupportedChain`] |
 #[derive(Clone, Debug)]
 pub enum BlendError {
@@ -1595,7 +1586,7 @@ pub enum BlendError {
         /// `fillet3_radius_headroom` classified it.
         margin: ClassifiedMargin,
         /// The blend radius, meters — the lever arm. A bare `f64`
-        /// deliberately, as [`BlendError::NonpositiveSize`]'s `size`
+        /// deliberately, as [`BlendError::Size`]'s told value
         /// is: this is the REQUEST, the number the caller handed in,
         /// thin by construction at every scalar. It is not a
         /// measurement and there is no enclosure of it to report.
@@ -1865,47 +1856,34 @@ pub enum BlendError {
         /// The edge the request repeats.
         edge: EdgeKey,
     },
-    /// **The band's size is not definitely positive** (D2 addendum row
-    /// 1: invalid input, checked at the door before anything resolves).
+    /// **The band's size is not a size** (DESIGN `[sizes]`): the
+    /// request's radius or setback refused at the one mint, as given
+    /// ([`geom_core::Size::given`]), at the door before anything
+    /// resolves. A zero, a negative (at an enclosure scalar, an enclosure
+    /// at or below zero at every point) and NaN are invalid input (D2
+    /// addendum row 1); a size past the float range is a limit (row
+    /// 1(b)), whose lever is the size itself. An enclosure that straddles
+    /// zero is a size, and the battery's predicates read it on the band.
     ///
-    /// A zero or negative size is not a small blend, and neither is
-    /// one whose bracket straddles zero: there is no band to build and
-    /// no margin to meter. It is refused at the door because a
-    /// nonpositive size silently LEVERS the margins that quote it —
+    /// It is refused at the door because a nonpositive size silently
+    /// LEVERS the margins that quote it —
     /// `fillet3_corner_independence`'s `|det(n₁,n₂,n₃)|·d` collapses
     /// to zero at `d = 0`, so the consumer would read "a trihedron
     /// with dependent support normals" about a cube corner whose
-    /// normals are exactly orthonormal. A false fact about the BODY is
-    /// worse than no diagnosis.
+    /// normals are exactly orthonormal — and the arms build their
+    /// conics from it and from sums of it, which no unbounded length is.
     ///
     /// **Not a metered predicate, deliberately.** Whether the caller
-    /// handed in a positive number is a fact about the REQUEST, not a
-    /// geometric quantity of the body, so it takes no `k_stats` name
-    /// and no band — a K-corpus row here would meter the caller.
-    NonpositiveSize {
-        /// The size as handed in, meters: its bracket's low end, so a
-        /// straddling or poisoned enclosure reports the end that fails.
-        size: f64,
-    },
-    /// **The band's size is positive and beyond the representable
-    /// range**: its bracket's upper end is not finite. A limit (D2
-    /// addendum row 1(b)), not invalid input: the request is a size,
-    /// and the kernel's arms build their conics from it and from sums
-    /// of it, which no unbounded length is. Its lever is the size
-    /// itself. Checked at the door with [`Self::NonpositiveSize`], and
-    /// for the reason that variant gives: it is a fact about the
-    /// request.
-    SizeBeyondRange {
-        /// The size as handed in, meters: its bracket's upper end, the
-        /// end that fails.
-        size: f64,
+    /// handed in a size is a fact about the REQUEST, not a geometric
+    /// quantity of the body, so it takes no `k_stats` name and no band —
+    /// a K-corpus row here would meter the caller.
+    Size {
+        /// The mint's refusal, its value told as given.
+        refusal: geom_core::SizeRefusal,
     },
     /// **A size of the band is not a size** (DESIGN `[sizes]`), refused
     /// at the one mint ([`geom_core::Size`]), and where:
     ///
-    /// - the ball's radius, at its arm, before the battery: the
-    ///   request's own number, gated at the doors, so only a caller of
-    ///   the bare battery reaches it (a negative, a zero, `∞`, NaN);
     /// - a circular spine's radius, where predicate 3 decides it
     ///   `Positive` and it is past the float range;
     /// - a trim circle's radius, at the post-battery mint, where every
@@ -1919,8 +1897,7 @@ pub enum BlendError {
         at: EntityId,
         /// Which size.
         size: arms::ArmSize,
-        /// The mint's refusal, its value told in its role: the ball's as
-        /// given, every other as computed.
+        /// The mint's refusal, its value told as computed.
         refusal: geom_core::SizeRefusal,
     },
     /// **Frontier** (D2 addendum row 2): a property of the requested
@@ -1943,23 +1920,6 @@ pub enum BlendError {
         edge: EdgeKey,
         /// Which chain shape is not built.
         detail: &'static str,
-    },
-    /// **Frontier** (D2 addendum row 2): the band would cross the cut
-    /// between two faces of one surface record (the junction verdict's
-    /// `AcrossCut`) at a junction of a chain that is not one whole closed
-    /// rim on that support pair: an open chain, or a closed one whose
-    /// other links lie on other supports. At rest such a cut is a curved
-    /// record's period cut, tier 3's maximal faces leaving no two faces
-    /// of one plane record meeting. The band is one surface through the
-    /// cut, and only the closed rim's carve on one support pair crosses
-    /// one yet. Its text, [`SEAM_CROSSING_TEXT`], names that blocker
-    /// and no recourse (Ev, PR 7924): the work that lifts it is
-    /// `work/strut/a-blend-band-crosses-a-curved-supports-seam-inside-a-mixed-or-open-chain.md`.
-    SeamCrossing {
-        /// An edge of the chain that names the site.
-        edge: EdgeKey,
-        /// The junction vertex on the cut.
-        vertex: VertexKey,
     },
     /// **Frontier** (D2 addendum row 2): a stored carrier, trimline or
     /// surface is not one of the shapes the surgery's closed forms
@@ -2191,7 +2151,6 @@ impl BlendError {
             | Self::WedgeUnsettled { edge, .. }
             | Self::RepeatedEdge { edge }
             | Self::UnsupportedChain { edge, .. }
-            | Self::SeamCrossing { edge, .. }
             | Self::ObliqueMixedCorner { odd: edge, .. }
             | Self::UnbuiltEnd(
                 UnbuiltEnd::FeetCross { edge }
@@ -2219,8 +2178,7 @@ impl BlendError {
             | Self::ChainNotG1 { .. }
             | Self::UnbuiltEnd(_)
             | Self::Escalated { .. }
-            | Self::NonpositiveSize { .. }
-            | Self::SizeBeyondRange { .. }
+            | Self::Size { .. }
             | Self::NotFinished { .. }
             | Self::Carry { .. }
             | Self::RingClearance { .. }
@@ -2422,15 +2380,10 @@ impl BlendError {
                 f,
                 "the request names one edge twice. Recourse: request each edge once"
             ),
-            Self::NonpositiveSize { size } => write!(
+            Self::Size { refusal } => write!(
                 f,
-                "the band size {size} m is not definitely positive. Recourse: supply a \
-                 positive radius or setback"
-            ),
-            Self::SizeBeyondRange { size } => write!(
-                f,
-                "the band size {size} m is beyond the representable range. Recourse: supply a \
-                 finite radius or setback"
+                "the band's {refusal}. Recourse: supply a {supply} radius or setback",
+                supply = refusal.wanted(),
             ),
             Self::ComputedSize { size, refusal, .. } => write!(
                 f,
@@ -2441,7 +2394,6 @@ impl BlendError {
             Self::UnsupportedChain { detail, .. } => {
                 write!(f, "{detail}. Recourse: {FILLET3_ASSEMBLY_RECOURSE}")
             }
-            Self::SeamCrossing { .. } => f.write_str(SEAM_CROSSING_TEXT),
             Self::UnsupportedGeometry { detail, .. } => {
                 write!(f, "{detail}. Recourse: {FILLET3_GEOMETRY_RECOURSE}")
             }
@@ -2640,9 +2592,8 @@ mod recourse_tests {
     enum Recourse {
         /// This sentence, and no other.
         Exactly(&'static str),
-        /// None at all: the variant reports invalid input, forwards
-        /// another error's own text, or names a blocker no request lifts
-        /// today (`SeamCrossing`).
+        /// None at all: the variant reports invalid input, or forwards
+        /// another error's own text.
         None,
     }
 
@@ -2653,7 +2604,7 @@ mod recourse_tests {
     ///
     /// **What `Recourse::None` means, exactly.** It says the variant
     /// appends no named CONSTANT — not that it offers the caller
-    /// nothing. `NonpositiveSize` and `RepeatedEdge` both route here
+    /// nothing. `Size` and `RepeatedEdge` both route here
     /// and both end their own `Display` arm in a second request
     /// ("supply a positive radius or setback", "request each edge
     /// once"), which is a recourse by the definition issue 1278 uses.
@@ -2731,15 +2682,14 @@ mod recourse_tests {
             BlendError::Escalated { decision, .. } => Recourse::Exactly(decision.lever()),
             // The surgery's own frontiers (D2 addendum row 2).
             BlendError::UnsupportedChain { .. } => Recourse::Exactly(FILLET3_ASSEMBLY_RECOURSE),
-            BlendError::SeamCrossing { .. } => Recourse::None,
             BlendError::UnsupportedGeometry { .. } => Recourse::Exactly(FILLET3_GEOMETRY_RECOURSE),
             BlendError::RingClearance { .. } => Recourse::Exactly(FILLET3_RING_RECOURSE),
             BlendError::WhollyInside { .. } => Recourse::Exactly(FILLET3_INSIDE_RECOURSE),
             // Invalid input (row 1), and the two forwarding variants.
             BlendError::RepeatedEdge { .. } => Recourse::None,
-            BlendError::NonpositiveSize { .. } => Recourse::None,
-            // A limit whose own Display ends on its lever, the size.
-            BlendError::SizeBeyondRange { .. } => Recourse::None,
+            // Invalid input or a limit, whose own Display ends on its
+            // lever, the size.
+            BlendError::Size { .. } => Recourse::None,
             BlendError::ComputedSize { .. } => Recourse::None,
             BlendError::BodyNotIntact { .. } => Recourse::None,
             BlendError::NotFinished { .. } => Recourse::None,
@@ -2875,9 +2825,12 @@ mod recourse_tests {
             BlendError::RepeatedEdge {
                 edge: EdgeKey::default(),
             },
-            BlendError::NonpositiveSize { size: 0.0 },
-            BlendError::SizeBeyondRange {
-                size: f64::INFINITY,
+            BlendError::Size {
+                refusal: geom_core::Size::given(0.0).expect_err("zero refuses"),
+            },
+            BlendError::Size {
+                refusal: geom_core::Size::given(f64::INFINITY)
+                    .expect_err("an infinite size refuses"),
             },
             BlendError::ComputedSize {
                 at: EntityId::Edge(EdgeKey::default()),
@@ -2887,10 +2840,6 @@ mod recourse_tests {
             BlendError::UnsupportedChain {
                 edge: EdgeKey::default(),
                 detail: "a chain shape that is not built",
-            },
-            BlendError::SeamCrossing {
-                edge: EdgeKey::default(),
-                vertex: VertexKey::default(),
             },
             BlendError::UnsupportedGeometry {
                 at: EntityId::Face(FaceKey::default()),

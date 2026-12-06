@@ -45,12 +45,8 @@ fn bodies_of(payload: &ValuePayload<f64>) -> Vec<(u32, &Body<f64>)> {
             }
             out
         }
-        ValuePayload::Instances(v) => v
-            .iter()
-            .enumerate()
-            .filter_map(|(i, b)| Some((u32::try_from(i).unwrap(), b.as_ref()?.body())))
-            .collect(),
         ValuePayload::Profile(_)
+        | ValuePayload::Path(_)
         // Neither sink denotes a body, so neither offers an entity to
         // invert.
         | ValuePayload::Measure { .. }
@@ -67,8 +63,24 @@ fn assert_total(doc: &editor_core::ProfileDoc, ev: &Evaluation<f64>) -> usize {
     let ctx = RunCtx { doc, eval: ev };
     let mut checked = 0usize;
     for &node in &ev.order {
-        let Some(v) = ev.value(node) else { continue };
-        for (body_ix, body) in bodies_of(&v.payload) {
+        // A family of bodies: the bodies its read gathers, member `i` at
+        // body `i`.
+        let gathered: Vec<Option<editor_core::Framed<f64>>>;
+        let bodies = match ev.result(node) {
+            Some(editor_core::NodeResult::Members(family)) if family.of_bodies() => {
+                gathered = fixture::gathered(ev, node);
+                gathered
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, b)| Some((u32::try_from(i).unwrap(), b.as_ref()?.body())))
+                    .collect()
+            }
+            _ => match ev.value(node) {
+                Some(v) => bodies_of(&v.payload),
+                None => continue,
+            },
+        };
+        for (body_ix, body) in bodies {
             let mut keys: Vec<EntityKey> = vec![EntityKey::Body];
             keys.extend(body.faces().map(|(k, _)| EntityKey::Face(k)));
             keys.extend(body.edges().map(|(k, _)| EntityKey::Edge(k)));
@@ -207,7 +219,7 @@ fn inversion_is_total_on_boolean_split_revolve_and_pattern() {
     let ev = run(&doc);
     for &id in &ev.order {
         assert!(
-            ev.value(id).is_some(),
+            ev.built(id).is_ok(),
             "corpus node {id:?} failed: {:?}",
             ev.nodes.get(&id)
         );

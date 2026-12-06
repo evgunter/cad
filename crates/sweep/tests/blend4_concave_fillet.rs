@@ -61,7 +61,7 @@ fn the_concave_arm_rests_the_ball_in_the_void_at_depth_r() {
     let ball = corner_ball(
         [Point3::new(0.0, 0.0, 0.0); 3],
         normals,
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Concave,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -100,7 +100,7 @@ fn the_concave_rest_holds_at_an_oblique_trihedron() {
     let concave = corner_ball(
         verts,
         normals,
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Concave,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -116,7 +116,7 @@ fn the_concave_rest_holds_at_an_oblique_trihedron() {
     let convex = corner_ball(
         verts,
         normals,
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -148,7 +148,7 @@ fn the_convex_feet_formula_is_two_r_off_the_wall_under_the_concave_rest() {
     let ball = corner_ball(
         [Point3::new(0.0, 0.0, 0.0); 3],
         normals,
-        r,
+        geom_core::Size::fixture(r),
         Convexity::Concave,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -188,7 +188,7 @@ fn the_stored_chart_equator_runs_through_each_sides_own_feet() {
         let ball = corner_ball(
             [Point3::new(0.0, 0.0, 0.0); 3],
             normals,
-            r,
+            geom_core::Size::fixture(r),
             convex,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )

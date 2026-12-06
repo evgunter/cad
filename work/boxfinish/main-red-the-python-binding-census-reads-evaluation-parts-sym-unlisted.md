@@ -2,10 +2,11 @@
 id: main-red-the-python-binding-census-reads-evaluation-parts-sym-unlisted
 kind: issue
 title: Main red: pncad-py's binding census fails on Evaluation::parts_sym, which 9a418e3843 added unspelled and unlisted
-status: open
+status: closed
 opened: 2026-11-30
 priority: P0
 cost: E
+closed: 2026-12-05
 ---
 
 
@@ -18,3 +19,7 @@ Filed by the TANG orchestrator (2026-11-30). Three TANG PRs (7870, 7875, 7880) h
 ## Fix
 
 Spell `parts_sym` in the binding, or list it with its reason, in the census's list (it is E).
+
+## Closed
+
+Fixed on main by `b392f201446` (2026-11-30, "binding census: Evaluation::parts_sym (main's new field) is interior"): the member is listed `INTERIOR` in `test_binding_census.py`. Read on main at `b3dc7dfb034`; ONEROUND's log records the python suite at 999 of 999 on a merge ref after it.

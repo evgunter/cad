@@ -638,16 +638,16 @@ fn row3_uncut_param_reference_refuses() {
     assert!(out.part.var_named("h").is_some());
 }
 
-/// Row 3c — inline of a stale pin is the resolver's PinMismatch,
+/// Row 3c — inline of a pin the store does not hold is the resolver's NotHeld,
 /// typed; the reference is never silently retargeted.
 #[test]
-fn row3_inline_of_stale_pin_is_pin_mismatch() {
+fn row3_inline_of_an_unheld_pin_is_not_held() {
     let mut store = PartStore::default();
     let doc_ref = store.insert(part("asm4-r3i-part", 0.0, 1.0), Tol::witness());
     let host = ProfileDoc::empty(DocumentId::derive("asm4-r3i"), Tol::witness());
     let (host, id) = insert(host, crate::fixture::mated_instance(doc_ref));
-    // The referenced document moves on under the same id: the pin the
-    // host carries no longer holds.
+    // The fixture store keeps one version per id, so the version the
+    // host pins is no longer held once the document moves on.
     store.insert(part("asm4-r3i-part", 0.0, 2.0), Tol::witness());
     match inline(
         &host,
@@ -656,9 +656,9 @@ fn row3_inline_of_stale_pin_is_pin_mismatch() {
         Tol::witness(),
     ) {
         Err(InlineError::Unresolved { failure }) => {
-            assert_eq!(failure.fault, ResolveFault::PinMismatch);
+            assert_eq!(failure.fault, ResolveFault::NotHeld);
         }
-        other => panic!("expected Unresolved(PinMismatch), got {other:?}"),
+        other => panic!("expected Unresolved(NotHeld), got {other:?}"),
     }
 }
 
@@ -1658,6 +1658,7 @@ fn reshaped_component(
         let dropped = editor_core::ProfileEdgeRef::Piece {
             step: program.ids[0][position],
             role: editor_core::PieceRole::Leg,
+            member: Vec::new(),
         };
         let (doc, id) = insert(
             doc,
@@ -1957,6 +1958,7 @@ fn lateral_edge(body: RecipeNodeId, step: editor_core::StepId) -> StableName {
         path: vec![RoleSeg::LateralEdge(editor_core::ProfileVertexRef::Piece {
             step,
             role: editor_core::PieceRole::Leg,
+            member: Vec::new(),
         })],
     }
 }

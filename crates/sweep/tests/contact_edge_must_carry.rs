@@ -172,8 +172,14 @@ fn contact_readings(body: &Body<f64>) -> Vec<ContactReading> {
         let stations = (1..CERT_SAMPLES - 1)
             .map(|i| {
                 let t = sample_param(t0, t1, i);
-                let reading =
-                    tangent_second_order(s1, s2, carrier.eval(t), carrier.deriv(t), extent, band);
+                let reading = tangent_second_order(
+                    s1,
+                    s2,
+                    carrier.eval(t),
+                    carrier.deriv(t),
+                    geom_brep::ReachBounds::exact(extent),
+                    band,
+                );
                 let margin = Margin::sagitta(reading.jet.kappa_rel.abs(), reading.arm).value();
                 let tag = match reading.verdict.map(|d| d.sign) {
                     Ok(Sign::Positive) => "+",
@@ -184,7 +190,15 @@ fn contact_readings(body: &Body<f64>) -> Vec<ContactReading> {
                 (margin, tag)
             })
             .collect();
-        let verdict = must_carry_over_edge(s1, s2, carrier, t0, t1, extent, band);
+        let verdict = must_carry_over_edge(
+            s1,
+            s2,
+            carrier,
+            t0,
+            t1,
+            geom_brep::ReachBounds::exact(extent),
+            band,
+        );
         out.push(ContactReading {
             kinds: kinds_of(s1.kind(), s2.kind()),
             in_lane,
@@ -807,8 +821,24 @@ fn the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval() {
                 edge_extent_inf(c.carrier(), t0, t1).length(),
             ));
             let (t0, t1) = (Interval::from_f64(t0), Interval::from_f64(t1));
-            let ab = must_carry_over_edge(&a, &b, &carrier, t0, t1, extent, band);
-            let ba = must_carry_over_edge(&b, &a, &carrier, t0, t1, extent, band);
+            let ab = must_carry_over_edge(
+                &a,
+                &b,
+                &carrier,
+                t0,
+                t1,
+                geom_brep::ReachBounds::exact(extent),
+                band,
+            );
+            let ba = must_carry_over_edge(
+                &b,
+                &a,
+                &carrier,
+                t0,
+                t1,
+                geom_brep::ReachBounds::exact(extent),
+                band,
+            );
             assert_eq!(
                 ab,
                 MustCarryVerdict::JetDeterminate,

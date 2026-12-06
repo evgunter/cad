@@ -1357,7 +1357,7 @@ fn rim_of<T: geom_core::SpanLocate>(carrier: &geom::Curve3<T>) -> Option<Rim<T>>
 /// convex crease all along it: a concave or smooth edge, a mixed one, one
 /// in band. It answers only "certified convex"; every other reading is
 /// the door's to read as it would without the junction.
-pub(crate) fn rim_edges_convex<T: Decide>(
+pub(crate) fn rim_edges_convex<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     rim: Rim<T>,
@@ -1460,7 +1460,7 @@ pub(crate) fn classify_shared_rim<T: Decide>(
     s_minus: &geom::Surface<T>,
     sense_minus: bool,
     rim: Rim<T>,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<RimRouting, Indeterminate> {
     if s_plus.spline_chart().is_some() || s_minus.spline_chart().is_some() {
@@ -1769,7 +1769,7 @@ mod redfirst {
             &cylinder,
             true,
             equator,
-            rim_diameter(equator),
+            geom_brep::ReachBounds::exact(rim_diameter(equator)),
             band(),
         )
         .expect("the equator tangency routes");
@@ -1779,7 +1779,7 @@ mod redfirst {
             &cylinder,
             false,
             equator,
-            rim_diameter(equator),
+            geom_brep::ReachBounds::exact(rim_diameter(equator)),
             band(),
         )
         .expect("and so does its reversed reading");
@@ -1827,14 +1827,29 @@ mod redfirst {
             )),
             geom_core::Size::fixture(0.8),
         );
-        let got = classify_shared_rim(&sphere, true, &plane, true, rim, rim_diameter(rim), band());
+        let got = classify_shared_rim(
+            &sphere,
+            true,
+            &plane,
+            true,
+            rim,
+            geom_brep::ReachBounds::exact(rim_diameter(rim)),
+            band(),
+        );
         println!("transverse rim answers {got:?}");
         assert!(
             !matches!(got, Ok(RimRouting::Seam)),
             "a definite 53-degree crossing is not a smooth seam: {got:?}"
         );
-        let flipped =
-            classify_shared_rim(&sphere, true, &plane, false, rim, rim_diameter(rim), band());
+        let flipped = classify_shared_rim(
+            &sphere,
+            true,
+            &plane,
+            false,
+            rim,
+            geom_brep::ReachBounds::exact(rim_diameter(rim)),
+            band(),
+        );
         println!("transverse rim, reversed sense, answers {flipped:?}");
         assert!(
             !matches!(flipped, Ok(RimRouting::Cusp(_))),
@@ -1912,7 +1927,7 @@ mod r2_probes {
             &cut_plane(1.0),
             true,
             cut_rim(),
-            rim_diameter(cut_rim()),
+            geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
         println!("[r2] transverse sphere/plane rim routes to {got:?}");
@@ -1942,7 +1957,7 @@ mod r2_probes {
             &cut_plane(1.0),
             true,
             cut_rim(),
-            rim_diameter(cut_rim()),
+            geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
         let down = classify_shared_rim(
@@ -1951,7 +1966,7 @@ mod r2_probes {
             &cut_plane(-1.0),
             true,
             cut_rim(),
-            rim_diameter(cut_rim()),
+            geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
         println!("[r2] normal up routes to {up:?}; normal down routes to {down:?}");

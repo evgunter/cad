@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: H
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: [a-profiles-loop-list-repeats-a-loop-with-each]
+blocked_on: [8561, 8600]
 ---
 
 
@@ -82,6 +82,24 @@ read `k`."
    until it is answered. If it is still open when this unit is
    dispatched, the unit lands with such a run refused, typed, and says
    so.
+4. **Readers unit 1 left addressing a kernel step** (found by
+   `profile-readers-read-kernel-steps-through-the-written-address-map`;
+   all identity until a run exists):
+   - `NodeErrorKind::ProfileReplay` (`crates/editor-core/src/eval/mod.rs`)
+     carries `profile::ReplayError` unaltered, so its step is the
+     kernel's. Its `loop_` is routed through the map. The step needs a
+     written-step field beside the error, or the error re-addressed.
+   - `resolve_written_loops` (`crates/editor-core/src/program.rs`)
+     answers the kernel's steps and drops the map; its callers (the
+     viewer's preview, `crates/viewer/src/sketch.rs` `written_steps`
+     and `HeldStep` resolution) read them as written. VSEAM's row
+     `the-profile-editor-shows-and-writes-a-repeated-loop-or-run`
+     holds the viewer half.
+   - `coincide.rs` `leaves_along_a_trace` reads the two steps drawn
+     before a piece's step at the FIRST kernel position the map gives
+     its written step. Inside a run, copy 0's predecessors differ from
+     copy k's; once a piece's name carries its member, read that
+     member's position instead.
 
 ## Ordering with the smooth-continuation build (PR 7251)
 
@@ -114,3 +132,10 @@ wire, so:
 - Review: **dual**. The door's value-free check and the address rule
   are where a wrong answer silently names the wrong copy. Difficulty
   **H**.
+
+## Waits on (2026-12-06)
+
+This unit waits on two `[ev]` PRs. Once they are answered, update this row before dispatching it:
+- **#8561:** the run check is a fixed point over what the walk's refusals read (lattice state, an open corner). Whether anything is drawn yet and whether the first segment was straight are settled by the first copy that draws. A count of zero gets its own walk with the run removed. The flagship example passes the fixed-point check but not the old equality check.
+- **#8600:** a segment is named by the step that draws it. The run-out takeover goes, together with whatever structure round 2 adds. Without it, copy k's first leg would be named by copy k−1, and the leg after the run by member N−1.
+- **Member per step:** `publish` and `drawn` today put one member on a whole kernel loop. A run needs a member per kernel step.

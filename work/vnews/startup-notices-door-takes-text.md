@@ -2,11 +2,14 @@
 id: startup-notices-door-takes-text
 kind: issue
 title: frame::startup_notices takes &[String], so the last message door a type does not pin accepts anyone's text
-status: open
+status: closed
 opened: 2026-09-28
 priority: P1
 cost: M
 refs: [document-news-has-no-home, startup-notices-need-holding-to-badge]
+closed: 2026-12-04
+pr: 8202
+branch: vnews/startup-notices-typed
 ---
 
 
@@ -39,3 +42,7 @@ type rather than at a `format!`.
 `work/vseam/startup-notices-need-holding-to-badge` would change this
 door anyway (holding the notices means holding values, which is the
 typed shape this row asks for). Whoever takes either should read both.
+
+## Closed (2026-12-04, PR 8202)
+
+`frame::startup_notices` takes `&[frame::StartupNotice]`: one arm per startup source (`Preferences`, `PrefsUnparsed`, `PrefsUnread`, `LaunchDirUnreadable`), each rendered by its source's own `Display`; the launch-directory sentence has its home in its arm. The type limits where a sentence comes from, not who may build one. Follow-ups filed: `two-writers-pick-their-message-subject-at-their-own-site`, `launch-dir-notice-is-filed-under-preferences`.
