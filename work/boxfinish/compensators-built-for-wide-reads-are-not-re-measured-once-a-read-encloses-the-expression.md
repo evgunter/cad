@@ -35,3 +35,20 @@ The unit re-measures each on the tour and the box-lane suites with the
 door on: what it still decides or saves, and whether it stays.
 
 Signed: (BOXFINISH orchestrator)
+
+- 2026-12-06 — `boxfinish/plain-box-lane` (PR 8496): one more, found
+  merging PR 8427's rows. `editor_core::clearance::RebuildHold` holds a
+  served clearance to the rebuild's point AND its two sides' content
+  keys; the side keys were for plain `Interval` over a box, where two
+  definitions of one enclosure and nominal key alike (PR 8427's
+  `a-clearances-rebuild-is-fixed-by-its-point-only-while-expressions-agree`).
+  That case cannot be built any more, and at `Sym<Interval>` the key
+  holds the expression ("there the record is a second hold"). The four
+  rows that built it at plain `Interval`
+  (`m10_6_clearance_assertion_interval`'s `a_gap_redefined_at_an_ordinary_width_*`,
+  `the_units_own_example_is_not_served_the_first_pair`,
+  `a_refusal_read_off_the_rebuild_is_decided_again_over_a_redefined_gap`)
+  are deleted with the lane; the point half still matters across boxes
+  (`a_drives_store_serves_a_clearance_only_at_its_own_box`). Whether the
+  side keys stay as a second hold is this row's question; not measured.
+
