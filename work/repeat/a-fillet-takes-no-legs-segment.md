@@ -2,14 +2,14 @@
 id: a-fillet-takes-no-legs-segment
 kind: unit
 title: A fillet takes no leg's segment: the run-out takeover goes from both namers
-status: parked
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: M
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: [8600]
----
 
+branch: repeat/a-fillet-takes-no-legs-segment
+---
 
 Unit 1 of the one-namer build ruled on `[ev]` PR 8600. The rule is in `crates/editor-core/src/names/README.md` N1, "One namer: the walk's schedule". The PR body's round-3 summary and the designers' reports are the spec's background.
 

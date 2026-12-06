@@ -52,3 +52,4 @@ Picked up; `active`. Units 1 (`profile-readers-read-kernel-steps-through-the-wri
   - Filed the five-unit build: `a-fillet-takes-no-legs-segment` → `the-walk-emits-a-per-step-schedule-of-pieces` → `the-replay-fills-the-walks-schedule` → `a-steps-edges-are-the-pieces-it-owns`, plus `no-test-compares-two-namers`. Unit 1 is parked on PR 8600.
   - Filed Ev's suggestion as a design issue: `a-plain-fillet-might-give-way-to-fused-fillet-verbs`.
   - Unit 4 (runs) is re-parked on 8561 and `a-steps-edges-are-the-pieces-it-owns`.
+- 2026-12-06: Ev merged `[ev]` PR 8600. Unit `a-fillet-takes-no-legs-segment` is dispatched (Opus implementer, single FULL review).
