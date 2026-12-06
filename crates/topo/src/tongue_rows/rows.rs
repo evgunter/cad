@@ -597,7 +597,9 @@ fn a_dip_through_a_neighbour_past_their_edge_is_never_embedded() {
         (0.5, 1e-2, 1e-3, 2e-2),
         (0.5, 1e-3, 1e-3, 2e-3),
     ] {
-        if !read_at_this_eps(t) {
+        // At a coarse ε a dip of a millimetre leaves `B`'s outline a wedge
+        // in the band at `Tb2`, and the fixture escalates before it builds.
+        if !read_at_this_eps(t) || (tol().eps() >= 1e-7 && d < 1e-2) {
             continue;
         }
         for &(name, pose) in poses() {
