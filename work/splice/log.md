@@ -2081,3 +2081,19 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - A bound's side within the shared plane is the departure from the face across that bound.
     - A germ ray's curve is its two faces' section, from the sanctioned door, as for dividers.
     - If that only moves the contradiction again, the question goes to Ev with the trace.
+- 2026-12-06 10:30Z — **PR 8520 R2** (`session_01BJC3B3gUs7kG2ANvtEQnAJ`, Opus 5.5, frozen `38314b59`): **APPROVE-WITH-FIXES**, MAJOR 4 / MINOR 6.
+  - **M1, DEMONSTRATED.** The same closed-form loss R1 found: 20 circles at 1e-12, all honest refusals (bound under width). R2 treats it as disclosure; R1 as blocking.
+  - **M2.** `chosen_point` callers while `[ev]` PR 7835 is open; not needed.
+  - **M3, DEMONSTRATED.** The rows' per-span choice is unpinned: the "always core" mutant survives 348 of 352.
+  - **M4, DEMONSTRATED.** The sweep omitted `curved.rs`'s third copy of the centre form, plus the `ssi/residual.rs` and `implicit.rs` sites.
+  - **The pre-existing reds.** The L-plate red is confirmed on main, but with a different cause from the evidence the lane filed.
+  - **Probe.** Reach against the true ON stretch: worst 1.0001 at Interval, so never short.
+- 2026-12-06 10:35Z — **PR 8520 adjudication** (unblinded; both reviewers are Opus 5.5). Everything is taken, in one fix pass by the implementer.
+  - **M1: KEEP the torus closed forms.** Ordinary coaxial circles inside the session box would lose an answer main gives, so the retirement is not met. The gate gains equators, a fat ring and far placements. A P2 row is filed for long-span conditioning as the retirement's new gate. The body's u·R claim is corrected.
+  - **M2: one home** for the anchor and the choice, k from the net's f64 data, no `chosen_point`. This also closes both reviewers' S1 duplication and the drifted middle index.
+  - **M3:** a row that kills the "always core" mutant.
+  - **R2's reach probe becomes an Interval row.**
+  - **M4:** each listed site gets a disposition.
+  - **Minors:** all taken, including correcting the L-plate evidence on BAND's row.
+  - The fix pass is the orchestrator's read; no third round unless something structural moves.
+  - R2's scratch branch `splice/review-8520-nAJ-1` cannot be deleted through the proxy (refused, as R2 found). It points at main's `5a89f1a` and is harmless.
