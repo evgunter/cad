@@ -259,7 +259,7 @@ pub(crate) fn loops_reach_from<T: Decide>(
                     geom_core::ArcSweep::Cw => -up,
                     geom_core::ArcSweep::Ccw => up,
                 };
-                let start = geom_core::Vec3::new(start.x, start.y, T::zero());
+                let start = geom_core::Vec3::new(start.get().x, start.get().y, T::zero());
                 debug_assert!(
                     geom_core::RigidMotion::square_to_rounding(axis, start),
                     "a sketch radial lies in the sketch plane"

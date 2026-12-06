@@ -33,7 +33,7 @@ fn arc_reading(kind: &SegmentKind<f64>) -> Option<ArcReading> {
                 ArcSweep::Ccw => '+',
                 ArcSweep::Cw => '-',
             },
-            radials,
+            radials.map(|r| r.get()),
         )),
     }
 }
