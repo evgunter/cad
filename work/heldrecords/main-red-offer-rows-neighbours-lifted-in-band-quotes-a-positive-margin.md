@@ -2,7 +2,8 @@
 id: main-red-offer-rows-neighbours-lifted-in-band-quotes-a-positive-margin
 kind: issue
 title: Main red: offer_rows' every_offered_tolerance_passes_just_below_it quotes a positive margin on neighbours_lifted_in_band, declared negative
-status: open
+status: closed
+closed: 2026-12-06
 opened: 2026-11-30
 priority: P2
 cost: E
