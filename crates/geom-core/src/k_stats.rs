@@ -149,7 +149,15 @@
 //! one-margin case [`check_unlogged`] are the deliberate exception: what
 //! they decide reaches neither channel of the caller's frame (their own
 //! docs say why), so "every escalation this funnel produces" would be
-//! one door too wide. A site whose escalation a definite outcome of the same
+//! one door too wide. Inside an attempt of the reader door
+//! ([`read_in_turn`]) their escalations reach the attempt's frame, which
+//! never reaches a node.
+//!
+//! **The reader door** ([`read_in_turn`]) is the one place code may
+//! catch an undecided reading and try another: a reader that tries
+//! sufficient readings in turn records its answer once and nothing of
+//! its route (ERROR-DESIGN E6). `scripts/gates/reader-door-catches.sh`
+//! registers every catch outside it. A site whose escalation a definite outcome of the same
 //! op superseded splices that reading with [`splice_superseded`], which
 //! carries its verdicts and samples and leaves the escalation out. The
 //! tangency certificate (`geom_brep::certify`) does; `topo`'s contact
@@ -841,8 +849,9 @@ fn record_verdict(verdict: Verdict) {
 /// remembering to log it. The minters are [`classify`], for the
 /// funnel's own escalation; `mint_rejection` / [`gate_measured`], for
 /// the requirement a predicate puts on an answer the funnel gave
-/// definitely; and [`straddle`], for two decided bounds on one quantity
-/// that straddle the band.
+/// definitely; [`straddle`], for two decided bounds on one quantity
+/// that straddle the band; and [`read_in_turn`], for a question no
+/// attempt answered.
 ///
 /// It is not the only place the channel is WRITTEN: [`splice`] extends
 /// it with a [`detached`] run's escalations, which this function minted

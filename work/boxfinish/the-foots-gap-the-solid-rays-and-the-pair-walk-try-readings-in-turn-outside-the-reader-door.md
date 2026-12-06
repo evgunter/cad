@@ -37,3 +37,39 @@ condition E6's text is sound on.
 
 One of the gates of `a-parted-leaf-panics-once-its-known-causes-are-closed`.
 (BOXFINISH orchestrator)
+
+## Registered by the reader door's census (2026-12-05)
+
+The reader door's unit
+(`an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log`)
+pins every production catch of an undecided outcome outside the door
+(`scripts/gates/reader-door-catches.sh`). These sites are registered
+against this row, by file and function, in
+`scripts/gates/reader-door-catches.counts`:
+
+- The point-in-solid rays: `ray_walk::walk` (a `RayFault::InBand`
+  read as a kept rung, and its `Answering::Any` ladder),
+  `ray_walk::on_boundary` and `solid_contain::point_in_faces` (ladders).
+  Under these rows `turned_inside`'s unlogged winding (F23) is caught
+  outside the door: the next ray is read past it.
+- The foot's gap: `curve_pair::span`'s held runs (`read`, `held_end`,
+  `far_inside` twice, `clear_by`, `of`), each a `detached` run of
+  `Foot::on_carrier` or the span's clearance, spliced superseded or not
+  as the answer falls.
+- `point_in_loop`'s arm (M20-pruning's fourth reader):
+  `splitting::containment`'s held runs in `hit` and `read`.
+- **Two the row did not name, found by the census** (unlogged doors
+  whose undecided outcome is answered by another reading):
+  `profile::seg::read_back_arc` (F24: a poisoned straightness reading
+  falls through to the carrier's checks) and `topo::census::span_charge`
+  (F25: a room not definitely positive reads the spans charged). Neither
+  is measured to part a leaf; each is the door's shape.
+
+**What the census cannot see, and this row holds**: the Boolean's pair
+walk. Its route is taken on DECIDED comparisons of boxes (a pruning
+query handing on candidates, `k_stats::mark_candidates`), no undecided
+outcome is caught there, and M20-pruning measured that the route
+differs between `f64` members too. The census's shapes name catches of
+undecided outcomes; a route chosen by decided readings that differ with
+the parameter is out of their reach and is this row's to argue.
+(BOXFINISH reader-door lane)

@@ -1396,12 +1396,20 @@ mod pre_filter_tests {
         *body.surfaces.get_mut(key).expect("its surface resolves") =
             geom::test_support::unit_patch().into();
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
+        let bracket = Bracket::open();
         let read = side_at_infinity(
             &body,
             &sel,
             band,
             || Err::<SolidContainment, _>("the volume"),
             |_| "the volume overruled",
+        );
+        // Nothing read, and nothing undecided: the reader refuses, the
+        // same at every member, and records nothing.
+        assert_eq!(
+            bracket.finish(),
+            geom_core::k_stats::Recorded::default(),
+            "an unread question leaves nothing on the record"
         );
         let want = PointInSolidError::PartialSplineFace { face: spline };
         assert!(
