@@ -2,12 +2,12 @@
 id: two-shared-walls-converging-are-presented-on-one-and-never-parted
 kind: issue
 title: a cell holding two shared walls that converge with no vertex in reach is presented by one of them, its zero that one alone, so no separator parts the pair at any depth
-status: open
+status: dispatched
 opened: 2026-12-02
 priority: P0
 cost: M
 pr: 8064
-branch: embedcorner/shared-walls
+branch: embedcorner/shared-walls-remeasure
 ---
 
 ## Finding
