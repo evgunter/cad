@@ -476,8 +476,9 @@ mod tests {
     /// station written with the literal `0.375` keys, so `sqrt` of the
     /// two differ by the zero form, asked of the plain form alone.
     #[test]
+    #[allow(clippy::expect_used)]
     fn a_stations_share_at_sym_is_the_form_of_its_literal() {
-        let band = crate::predicate::Band::new(1.0e-9, 1.0e-8).unwrap();
+        let band = crate::predicate::Band::new(1.0e-9, 1.0e-8).expect("a band");
         let budget = crate::SymBudget {
             max_terms: 4096,
             max_degree: 128,

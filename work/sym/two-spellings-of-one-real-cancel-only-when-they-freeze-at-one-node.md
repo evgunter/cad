@@ -50,6 +50,6 @@ node, and the shape report's explanation ends above `v`.
 
 Whether a theorem that rests on two sides freezing at one node is one the
 tier should count on, and whether a freeze should be keyed by something
-two equal spellings share. The instrument row's floor (805) is far under
+two equal spellings share. The instrument row's floor (833) is under
 both trees' 857 and 853, so nothing reds; the move is a theorem lost,
 which is what that floor exists to see once it is narrowed.
