@@ -89,6 +89,31 @@ asks only the session box; `certified_pin_boxes` reads the pin's cylinder origin
 tier 3 runs on the moved pin and nothing there asks `dihedral_sign`. A taker of that moved replay would finish its image
 from values (`Replay`'s `take` → `finish`), as the arm-off move does now.
 
+## 4. How much of the tour and the box-lane suites this is (measured, arm off, `P6_MOVELOG`)
+Scope: `demo-tour certified` whole; and every row of `editor-core::all` and `sweep::all` whose module ends `_interval` or
+`_sym` (350 rows, all of them: none is held back by the default filter), nextest `-j 2`. Every move of a held body and every
+take is logged; a "leaf move" is `LeafBody::moved_by` (with the arm off at the box scalars, the image finished again).
+| where | door (frames) | scalar | leaf moves | decides |
+|---|---|---|---|---|
+| certified, `certified_pin_boxes` pin 0 | `body_in_space` (`export.rs:243`) ← `chaintol.rs:452` | `Sym<Interval>` | 1 | yes |
+| certified, `certified_pin_boxes` pin 1 | same | `Sym<Interval>` | 1 | **no** (`dihedral_sign`, §2); the command panics, pins 2–4 are not reached (they refuse too, §2) |
+| certified, everything else (the plate's five drives, the chain table's 8 rows, the 1-link drive) | — | all | 0 | — |
+| `m4_pr8_corpus_interval::every_document_evaluates_green_at_interval` | `wire_mirror` (`wire.rs:3438`) | `Interval` | 1 | yes |
+| `e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers` | `wire_mirror` | `f64` | 14 | yes |
+| `m10_4_r2_probes_interval::the_guided_dual_pass_…` | `wire_mirror` | `f64` 2, `Dual<f64>` 1 (a `Replay`) | 3 | yes |
+| the other 347 rows | — | — | 0 | — |
+- Not a leaf: the suites' 6,216 finished moves (`FinishedBody::moved_by`, all decided) are the booleans' placed operands
+  after a take (`verbs::run_pair` ← `wire_subtract`, `run_members` ← `fold_members`): 6,092 at `f64`, 115 at `Interval`, 9 at
+  `Sym<Interval>`. Takes: certified 3,102 `f64`, 20 `Dual`, 6 `Sym`; suites 6,931 `f64`, 182 `Interval`, 25 `Sym`, 112 `Dual`;
+  none refused. The twist (`wire.rs:815`) moved nothing in either.
+- Read, not run: `demos/tour/tests/chaintol.rs::the_whole_studys_pin_enclosures_are_the_lever_sum` calls the same
+  `certified_pin_boxes(LINKS)` and so meets the same pin; `world::in_its_space` is the tour's other caller of
+  `body_in_space`, generic over the scalar, and the certified command does not reach it.
+- 16 of the 350 rows are red with the arm off (m10_3 ×3, m10_8 plain pin, m10_bulge ×3, m10_9_pins ×2, m10_10_pins ×3,
+  decide_3, m10_sym_profile ×2, sym_9_retry). None involves a leaf move (no refused move or take in the log). I did not run
+  them arm ON on this tree; probe-4's M24b measured the m10_3 three and the m10_8 row as arm-off reds, and sym_9's is main's
+  (`work/green/main-red-sym-9-the-ladders-receipt-reads-symbolic-1492-against-its-pin-1436.md`).
+
 ## 5. Is it a wide read
 **Yes** (measured). The margin's sign is definite at every member sampled (98 members, `f64`: 8.0e-4 everywhere, the
 pin radius) and its expression is the constant 8.0e-4 (early form, §2); its value channel over the box reads

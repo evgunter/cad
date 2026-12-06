@@ -1,0 +1,399 @@
+PASS [   0.174s] (  1/350) editor-core::all a_bore_taken_alone_is_smooth_at_its_seams_interval::the_pads_bore_finishes_alone_at_f64
+PASS [   0.196s] (  2/350) editor-core::all a_bore_taken_alone_is_smooth_at_its_seams_interval::the_pads_bore_finishes_alone_at_interval
+PASS [   0.785s] (  3/350) editor-core::all a_bore_taken_alone_is_smooth_at_its_seams_interval::the_pads_bore_finishes_alone_over_the_box_at_sym_interval
+FAIL [   0.818s] (  4/350) editor-core::all decide_3_split_rows_interval::decide_3_no_predicate_loses_a_decision
+test decide_3_split_rows_interval::decide_3_no_predicate_loses_a_decision ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 0.80s
+PASS [   0.676s] (  5/350) editor-core::all decide_6_read_cost_interval::decide_6_the_profile_decides_nothing
+PASS [   0.785s] (  6/350) editor-core::all decide_7_rule_g_cost_interval::decide_7_the_profile_decides_nothing
+PASS [   0.055s] (  7/350) editor-core::all docm1_face_frame_interval::an_interval_extrude_of_a_widened_height
+PASS [   0.249s] (  8/350) editor-core::all docm1_face_frame_interval::a_boss_placed_on_a_face_is_placed_at_the_lane_scalar
+PASS [   0.266s] (  9/350) editor-core::all docm2_part_interval::a7_the_corpus_document_evaluates_at_interval_with_a_widened_height
+PASS [   0.535s] ( 10/350) editor-core::all docm2_part_interval::the_part_select_document_evaluates_at_sym_interval
+PASS [   0.040s] ( 11/350) editor-core::all e6_drive_over_a_loft_at_interval::an_arc_loft_refuses_the_root_under_a_box_elsewhere
+PASS [   0.036s] ( 12/350) editor-core::all e6_drive_over_a_loft_at_interval::with_no_box_an_arc_section_refuses_and_a_rotated_copy_places
+PASS [   0.902s] ( 13/350) editor-core::all docm2_part_interval::a7_the_width_ladder_of_the_split_of_a_widened_box
+PASS [   0.113s] ( 14/350) editor-core::all e6_split_reads_interval::a_read_set_at_its_depth_budget_refuses_budget_and_splits_nothing_else
+PASS [   0.243s] ( 15/350) editor-core::all e6_split_reads_interval::a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_child
+PASS [   0.099s] ( 16/350) editor-core::all e6_split_reads_interval::a_read_through_a_definition_counts
+PASS [   0.143s] ( 17/350) editor-core::all e6_split_reads_interval::a_variable_the_deciding_node_does_not_read_is_never_split
+PASS [   0.170s] ( 18/350) editor-core::all e6_split_reads_interval::a_tie_goes_to_the_earliest_variable_read_and_a_read_through_an_input_counts
+PASS [   0.057s] ( 19/350) editor-core::all e6_split_reads_interval::the_first_undecided_node_in_evaluation_order_chooses_the_axis
+PASS [   0.029s] ( 20/350) editor-core::all eval6_placers_over_instances_interval::a_family_of_families_is_one_member_per_pair_at_interval
+PASS [   2.502s] ( 21/350) editor-core::all m10_10_evidence_interval::sym12_no_copysign_atom_reaches_a_decision_on_the_cheap_documents
+FAIL [   0.776s] ( 22/350) editor-core::all m10_10_pins_interval::m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors
+test m10_10_pins_interval::m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 0.76s
+PASS [   3.193s] ( 23/350) editor-core::all m10_10_pins_interval::m10_10_the_plate_needs_no_door
+FAIL [   1.248s] ( 24/350) editor-core::all m10_10_pins_interval::m10_10_the_plates_ceiling_is_the_flip
+test m10_10_pins_interval::m10_10_the_plates_ceiling_is_the_flip ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 1.22s
+PASS [   0.007s] ( 25/350) editor-core::all m10_10_pins_interval::m10_10_the_shipped_set_carries_the_algebra
+FAIL [   1.071s] ( 26/350) editor-core::all m10_10_pins_interval::m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box
+test m10_10_pins_interval::m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 1.04s
+FAIL [   6.502s] ( 27/350) editor-core::all m10_3_driver_interval::a_band_parameter_certifies_normally_and_prices_nothing
+test m10_3_driver_interval::a_band_parameter_certifies_normally_and_prices_nothing ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 6.48s
+PASS [   0.062s] ( 28/350) editor-core::all m10_3_driver_interval::a_box_inside_the_witness_chamber_certifies_whole
+PASS [   0.009s] ( 29/350) editor-core::all m10_3_driver_interval::a_document_with_nothing_varying_refuses_up_front
+PASS [   0.059s] ( 30/350) editor-core::all m10_3_driver_interval::a_macroscopic_box_certifies_at_the_shipped_depth_budget
+PASS [  10.401s] ( 31/350) editor-core::all m10_3_driver_interval::a_planted_flip_refuses_flip_crossing_and_names_what_flipped
+PASS [   0.540s] ( 32/350) editor-core::all m10_3_driver_interval::a_sliver_wrapped_in_the_ops_own_error_is_priced_sliver_terminal_not_budget
+PASS [   0.224s] ( 33/350) editor-core::all m10_3_driver_interval::a_terminal_sliver_refuses_naming_its_predicate_and_is_not_refined
+PASS [   0.010s] ( 34/350) editor-core::all m10_3_driver_interval::a_widened_box_at_f64_refuses_loudly
+PASS [   0.010s] ( 35/350) editor-core::all m10_3_driver_interval::a_witness_that_does_not_build_refuses_up_front
+PASS [   0.012s] ( 36/350) editor-core::all m10_3_driver_interval::an_exhausted_depth_budget_refuses_the_whole_box
+PASS [   0.124s] ( 37/350) editor-core::all m10_3_driver_interval::an_exhausted_leaf_budget_refuses_typed_and_priced
+PASS [   1.453s] ( 38/350) editor-core::all m10_3_driver_interval::an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect
+PASS [   0.015s] ( 39/350) editor-core::all m10_3_driver_interval::an_unused_box_seam_changes_no_decision
+PASS [   0.331s] ( 40/350) editor-core::all m10_3_driver_interval::cert4r1_the_driver_widening_scales_with_the_box_not_with_a_period
+PASS [   0.061s] ( 41/350) editor-core::all m10_3_driver_interval::certification_reads_the_vector_and_nothing_else
+PASS [   0.567s] ( 42/350) editor-core::all m10_3_driver_interval::containment_does_not_fire_while_a_boundary_leaf_certifies
+PASS [   0.151s] ( 43/350) editor-core::all m10_3_driver_interval::driving_writes_nothing
+FAIL [   5.539s] ( 44/350) editor-core::all m10_3_driver_interval::the_certification_width_is_no_longer_bounded_by_epsilon
+test m10_3_driver_interval::the_certification_width_is_no_longer_bounded_by_epsilon ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 5.53s
+PASS [   0.008s] ( 45/350) editor-core::all m10_3_driver_interval::the_parameter_door_widens_exactly_the_declared_axes
+PASS [   0.007s] ( 46/350) editor-core::all m10_3_driver_interval::the_split_rule_is_relative_width_with_a_lowest_index_tie
+PASS [   0.019s] ( 47/350) editor-core::all m10_3_driver_interval::the_tier_off_reproduces_the_pre_e12_refusal
+FAIL [   5.295s] ( 48/350) editor-core::all m10_3_driver_interval::the_two_parameter_drive_certifies_after_bisection_and_accounts_for_all_of_it
+test m10_3_driver_interval::the_two_parameter_drive_certifies_after_bisection_and_accounts_for_all_of_it ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 5.28s
+PASS [   0.406s] ( 49/350) editor-core::all m10_3_driver_interval::the_verdict_is_bit_identical_across_repeats_and_schedules
+PASS [   0.057s] ( 50/350) editor-core::all m10_3_r1_probes_interval::a_normal_axis_drive_totals_one_including_its_tail
+PASS [   0.011s] ( 51/350) editor-core::all m10_3_r1_probes_interval::a_one_leaf_budget_still_covers_the_box_exactly
+PASS [   0.359s] ( 52/350) editor-core::all m10_3_r1_probes_interval::a_wrapped_escalation_never_certifies_inside_the_band
+PASS [   0.011s] ( 53/350) editor-core::all m10_3_r1_probes_interval::a_zero_leaf_budget_refuses_the_root_and_the_receipt_holds
+PASS [   0.057s] ( 54/350) editor-core::all m10_3_r1_probes_interval::an_unsplittable_box_refuses_resolution_or_certifies_and_the_receipt_holds
+PASS [   0.007s] ( 55/350) editor-core::all m10_3_r1_probes_interval::evidence_only_a_negative_zero_axis_refuses_at_f64
+PASS [   0.006s] ( 56/350) editor-core::all m10_3_r1_probes_interval::total_composes_inside_mass_and_tail_additively
+PASS [   0.017s] ( 57/350) editor-core::all m10_3_r2_probes_interval::a_closed_and_a_fixed_box_agree_on_verdicts_and_on_content_keys
+PASS [   0.987s] ( 58/350) editor-core::all m10_3_r2_probes_interval::a_consumer_drives_a_two_parameter_document_at_four_widths
+PASS [   0.008s] ( 59/350) editor-core::all m10_3_r2_probes_interval::a_degenerate_varying_axis_is_one_leaf_and_never_a_silent_partial
+PASS [   7.639s] ( 60/350) editor-core::all m10_3_r2_probes_interval::containment_fires_when_the_chamber_is_strictly_inside_the_box
+PASS [   0.010s] ( 61/350) editor-core::all m10_3_r2_probes_interval::nothing_constructs_the_two_unreachable_refusals
+PASS [   0.057s] ( 62/350) editor-core::all m10_3_r2_probes_interval::the_accounting_columns_plus_the_tail_sum_to_one_under_a_normal
+PASS [   1.330s] ( 63/350) editor-core::all m10_3_r2_probes_interval::the_certification_width_threshold_is_no_longer_a_fraction_of_epsilon
+PASS [   0.059s] ( 64/350) editor-core::all m10_3_r2_probes_interval::the_leaf_budget_prices_the_whole_unexamined_frontier
+PASS [   0.008s] ( 65/350) editor-core::all m10_3_r2_probes_interval::the_point_scalar_door_refuses_by_bits_not_by_value
+PASS [   0.414s] ( 66/350) editor-core::all m10_3_r2_probes_interval::the_receipt_identity_holds_on_every_edge_drive
+PASS [   0.183s] ( 67/350) editor-core::all m10_3_r2_probes_interval::the_unresolved_budget_is_refused_mass_plus_tail
+PASS [   0.399s] ( 68/350) editor-core::all m10_4_r1_probes_interval::r1_a_real_tolerance_study_on_the_stepped_shaft
+PASS [   0.316s] ( 69/350) editor-core::all m10_4_r1_probes_interval::r1_a_stale_verdict_still_mints_a_chamber_certificate
+PASS [   0.015s] ( 70/350) editor-core::all m10_4_r1_probes_interval::r1_an_arc_carrying_profile_propagates_the_seed
+PASS [   0.296s] ( 71/350) editor-core::all m10_4_r1_probes_interval::r1_another_documents_verdict_certifies_this_one
+PASS [   0.036s] ( 72/350) editor-core::all m10_4_r1_probes_interval::r1_dl2_two_passes_share_a_subgraph_without_aliasing
+PASS [   0.830s] ( 73/350) editor-core::all m10_4_r1_probes_interval::r1_rss_totality_and_the_fixed_parameter_door
+PASS [   0.018s] ( 74/350) editor-core::all m10_4_r1_probes_interval::r1_seed_env_refuses_a_foreign_name
+PASS [   0.054s] ( 75/350) editor-core::all m10_4_r1_probes_interval::r1_seed_hygiene_and_schedule_independence_on_a_stepped_shaft
+PASS [   0.059s] ( 76/350) editor-core::all m10_4_r1_probes_interval::r1_seed_none_is_bit_identical_at_every_scalar
+PASS [   0.025s] ( 77/350) editor-core::all m10_4_r1_probes_interval::r1_std_deviation_matches_an_independent_quadrature
+PASS [   0.008s] ( 78/350) editor-core::all m10_4_r1_probes_interval::r1_tangent_degraded_does_not_check_that_the_value_is_finite
+PASS [   0.007s] ( 79/350) editor-core::all m10_4_r1_probes_interval::r1_the_abs_kink_reports_a_confident_one_sided_derivative
+PASS [   0.009s] ( 80/350) editor-core::all m10_4_r1_probes_interval::r1_worst_case_is_the_range_not_the_linearization_on_a_cubic
+PASS [   0.055s] ( 81/350) editor-core::all m10_4_r2_probes_interval::a_circle_radius_seed_reaches_the_gap_through_the_lifted_carrier
+PASS [   0.043s] ( 82/350) editor-core::all m10_4_r2_probes_interval::a_loft_section_dimension_seed_is_not_a_silent_zero
+PASS [   0.620s] ( 83/350) editor-core::all m10_4_r2_probes_interval::a_sqrt_zero_tangent_forfeits_every_parameter_and_a_max_kink_forfeits_none
+PASS [   0.285s] ( 84/350) editor-core::all m10_4_r2_probes_interval::a_stale_chamber_verdict_marks_an_edited_document_certified
+PASS [   0.024s] ( 85/350) editor-core::all m10_4_r2_probes_interval::the_binding_binds_only_the_build_of_record
+PASS [   6.087s] ( 86/350) editor-core::all m10_4_r2_probes_interval::the_guided_dual_pass_evaluates_the_build_paths_nodes_over_the_corpus
+PASS [   0.089s] ( 87/350) editor-core::all m10_4_r2_probes_interval::the_memo_serves_only_the_seed_independent_subgraph_in_every_threading_order
+PASS [   0.010s] ( 88/350) editor-core::all m10_4_r2_probes_interval::the_rss_sigma_of_every_distribution_form_derived_independently
+PASS [   0.036s] ( 89/350) editor-core::all m10_4_r2_probes_interval::the_seed_rides_exactly_one_binding_on_an_aliasing_shaped_fixture
+PASS [   0.320s] ( 90/350) editor-core::all m10_4_r2_probes_interval::the_shared_prior_does_not_move_the_hull
+PASS [   0.008s] ( 91/350) editor-core::all m10_4_r2_probes_interval::where_the_linearization_says_zero_the_hull_still_encloses_the_range
+PASS [   0.016s] ( 92/350) editor-core::all m10_4_r2_probes_interval::without_a_drive_every_mark_is_local_and_there_is_no_report_path
+PASS [   5.990s] ( 93/350) editor-core::all m10_4_stackup_interval::a_band_contributor_refuses_the_rss_whole_naming_every_band
+PASS [   0.142s] ( 94/350) editor-core::all m10_4_stackup_interval::a_drift_on_every_parameter_refuses_the_same_in_either_schedule
+PASS [   0.016s] ( 95/350) editor-core::all m10_4_stackup_interval::a_drifted_measured_value_refuses
+PASS [   0.392s] ( 96/350) editor-core::all m10_4_stackup_interval::a_foreign_verdict_or_box_refuses_typed
+PASS [   0.668s] ( 97/350) editor-core::all m10_4_stackup_interval::a_loft_section_seed_rides_the_section_to_the_measure
+PASS [   0.045s] ( 98/350) editor-core::all m10_4_stackup_interval::a_refusing_measure_is_a_per_entry_refusal_not_a_driver_failure
+PASS [   2.032s] ( 99/350) editor-core::all m10_4_stackup_interval::a_stale_or_foreign_verdict_is_refused_by_content
+PASS [   0.937s] (100/350) editor-core::all m10_4_stackup_interval::an_untoleranced_parameter_is_no_axis_and_blocks_no_rss
+PASS [   0.128s] (101/350) editor-core::all m10_4_stackup_interval::no_drive_or_a_refused_nominal_marks_local_only_and_gates_nothing
+PASS [   0.193s] (102/350) editor-core::all m10_4_stackup_interval::tangent_poison_forfeits_its_uses_and_never_refuses
+PASS [   0.081s] (103/350) editor-core::all m10_4_stackup_interval::the_binding_is_red_capable_on_a_stale_build
+PASS [   0.986s] (104/350) editor-core::all m10_4_stackup_interval::the_bore_pin_gap_stackup_pins_the_lift
+PASS [   1.886s] (105/350) editor-core::all m10_4_stackup_interval::the_driver_and_the_report_are_schedule_independent
+PASS [   1.008s] (106/350) editor-core::all m10_4_stackup_interval::the_two_hole_plate_stackup
+PASS [   0.010s] (107/350) editor-core::all m10_4_stackup_interval::worst_case_is_the_hull_not_the_linearized_sum
+PASS [   1.513s] (108/350) editor-core::all m10_5_clearance_interval::a_band_costs_the_larger_of_its_bounds_not_their_sum
+PASS [   0.067s] (109/350) editor-core::all m10_5_clearance_interval::a_bound_over_the_parameter_band_is_violated
+PASS [   0.062s] (110/350) editor-core::all m10_5_clearance_interval::a_bound_under_the_parameter_band_holds
+PASS [   0.545s] (111/350) editor-core::all m10_5_clearance_interval::a_degraded_tangent_forfeits_the_pruning_and_nothing_else
+PASS [   0.376s] (112/350) editor-core::all m10_5_clearance_interval::a_driver_certified_leaf_carries_the_certificate
+PASS [   0.343s] (113/350) editor-core::all m10_5_clearance_interval::a_generous_wall_clearance_holds_over_the_dumbbell
+PASS [   0.171s] (114/350) editor-core::all m10_5_clearance_interval::a_lofts_walls_have_windows_and_its_boundary_is_injective
+PASS [   0.092s] (115/350) editor-core::all m10_5_clearance_interval::a_node_that_does_not_exist_refuses_at_the_selection
+PASS [   0.080s] (116/350) editor-core::all m10_5_clearance_interval::a_selection_that_is_not_a_face_refuses_naming_itself
+PASS [   0.088s] (117/350) editor-core::all m10_5_clearance_interval::a_slanted_pair_the_tree_cannot_exclude_is_discharged_at_its_root
+PASS [   0.321s] (118/350) editor-core::all m10_5_clearance_interval::a_sound_prism_certifies_its_boundary_injective
+PASS [   0.311s] (119/350) editor-core::all m10_5_clearance_interval::a_starved_cell_budget_refuses_typed
+PASS [   0.320s] (120/350) editor-core::all m10_5_clearance_interval::a_starved_cell_depth_refuses_on_its_own_axis
+PASS [   0.358s] (121/350) editor-core::all m10_5_clearance_interval::early_exit_accounts_for_what_it_did_not_examine
+PASS [   1.902s] (122/350) editor-core::all m10_5_clearance_interval::every_run_lands_in_exactly_one_arm_with_a_holding_receipt
+PASS [   0.172s] (123/350) editor-core::all m10_5_clearance_interval::pruning_does_not_change_a_definite_verdict
+PASS [   0.114s] (124/350) editor-core::all m10_5_clearance_interval::pruning_restricts_the_box_to_the_facet_it_names
+PASS [   2.477s] (125/350) editor-core::all m10_5_clearance_interval::the_answer_is_deterministic_across_repeats
+PASS [   0.185s] (126/350) editor-core::all m10_5_clearance_interval::the_bound_the_neck_breaks_is_violated_with_a_verified_witness
+PASS [   4.821s] (127/350) editor-core::all m10_5_clearance_interval::the_cost_curve_is_measured_at_both_ends
+PASS [   1.543s] (128/350) editor-core::all m10_5_clearance_interval::the_fold_replays_a_leaf_on_the_drives_own_lane
+PASS [   0.163s] (129/350) editor-core::all m10_5_clearance_interval::the_query_door_refuses_a_bound_that_is_not_a_distance
+PASS [   0.114s] (130/350) editor-core::all m10_5_clearance_interval::two_selections_of_one_body_are_asked_on_its_one_verdict
+PASS [   0.213s] (131/350) editor-core::all m10_5_r1_probes_interval::a_block_with_a_rounded_bump_certifies_strictly_positive
+PASS [   0.013s] (132/350) editor-core::all m10_5_r1_probes_interval::a_nan_bound_is_not_refused_at_the_door
+PASS [   0.058s] (133/350) editor-core::all m10_5_r1_probes_interval::a_pair_the_tree_hands_over_is_classified_at_the_funnel
+PASS [   0.256s] (134/350) editor-core::all m10_5_r1_probes_interval::a_partial_revolve_about_z_is_the_control_for_the_hulled_band
+PASS [   0.258s] (135/350) editor-core::all m10_5_r1_probes_interval::a_partial_revolve_band_holds_on_its_quarter_turn
+PASS [   0.101s] (136/350) editor-core::all m10_5_r1_probes_interval::a_refused_leaf_is_priced_under_its_own_refusal_by_the_fold
+PASS [   0.256s] (137/350) editor-core::all m10_5_r1_probes_interval::an_l_shaped_face_holds_where_it_has_no_material
+PASS [   0.210s] (138/350) editor-core::all m10_5_r1_probes_interval::degenerate_queries_land_in_an_arm_with_a_holding_receipt
+PASS [   0.393s] (139/350) editor-core::all m10_5_r1_probes_interval::e2e_a_real_tolerance_gets_a_holds_over_zero_leaves
+PASS [   0.546s] (140/350) editor-core::all m10_5_r1_probes_interval::e2e_channel_slider_over_an_epsilon_box
+PASS [   0.007s] (141/350) editor-core::all m10_5_r1_probes_interval::separation_lo_bounds_below_at_a_magnitude_that_used_to_overflow
+PASS [   6.045s] (142/350) editor-core::all m10_5_r1_probes_interval::the_bvh_prune_decides_inside_the_band_where_the_funnel_would_not
+PASS [   3.926s] (143/350) editor-core::all m10_5_r1_probes_interval::the_fold_is_the_same_under_both_driver_schedules
+PASS [   0.009s] (144/350) editor-core::all m10_5_r1_probes_interval::the_orthonormal_basis_is_exact_at_interval_when_nz_is_zero
+PASS [   0.247s] (145/350) editor-core::all m10_5_r1_probes_interval::what_the_sound_prism_rows_hand_to_the_funnel
+PASS [   0.017s] (146/350) editor-core::all m10_5_r2_probes_interval::a_bound_that_is_not_a_number_still_lands_in_the_trichotomy
+PASS [   0.021s] (147/350) editor-core::all m10_5_r2_probes_interval::a_fold_over_zero_certified_leaves_refuses_by_name
+PASS [   0.325s] (148/350) editor-core::all m10_5_r2_probes_interval::a_lying_oracle_is_indistinguishable_at_the_seam
+PASS [   0.174s] (149/350) editor-core::all m10_5_r2_probes_interval::a_one_pair_budget_refuses_and_still_accounts_for_every_candidate
+PASS [   0.172s] (150/350) editor-core::all m10_5_r2_probes_interval::a_single_face_against_itself_meets_itself_and_reads_zero
+PASS [   0.127s] (151/350) editor-core::all m10_5_r2_probes_interval::a_sub_epsilon_gap_reaches_the_funnel_that_calls_it_a_violation
+PASS [   0.174s] (152/350) editor-core::all m10_5_r2_probes_interval::a_violation_outranks_a_refusal_and_the_receipt_shows_both
+PASS [   0.170s] (153/350) editor-core::all m10_5_r2_probes_interval::a_violation_witness_cannot_land_where_the_face_is_not
+PASS [   0.169s] (154/350) editor-core::all m10_5_r2_probes_interval::an_interpenetration_is_reported_violated_not_refused
+PASS [ 110.656s] (155/350) editor-core::all e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers
+PASS [   0.123s] (156/350) editor-core::all m10_5_r2_probes_interval::holds_over_the_window_is_holds_over_the_face
+PASS [   0.557s] (157/350) editor-core::all m10_5_r2_probes_interval::no_tangents_forfeits_the_pruning_and_nothing_else_on_the_comb
+PASS [   0.245s] (158/350) editor-core::all m10_5_r2_probes_interval::self_intersection_ends_at_its_first_refusal
+PASS [   0.225s] (159/350) editor-core::all m10_5_r2_probes_interval::self_intersection_over_a_sound_body_examines_every_face_pair
+PASS [   0.867s] (160/350) editor-core::all m10_5_r2_probes_interval::the_accelerator_changes_no_verdict_on_the_comb
+PASS [   0.340s] (161/350) editor-core::all m10_5_r2_probes_interval::the_answer_does_not_depend_on_the_order_names_are_written_in
+PASS [   0.540s] (162/350) editor-core::all m10_5_r2_probes_interval::the_combs_internal_gaps_answer_at_three_bounds
+PASS [   0.187s] (163/350) editor-core::all m10_5_r2_probes_interval::the_combs_violation_witness_re_verifies_from_its_own_points
+PASS [   8.089s] (164/350) editor-core::all m10_5_r2_probes_interval::every_configuration_lands_in_one_arm_with_a_holding_receipt
+PASS [   0.667s] (165/350) editor-core::all m10_5_r2_probes_interval::the_fold_is_the_same_over_a_parallel_and_a_sequential_drive
+PASS [   0.497s] (166/350) editor-core::all m10_5_r2_probes_interval::the_leaf_fold_answers_the_same_question_over_a_real_drive
+PASS [   0.682s] (167/350) editor-core::all m10_5_r2_probes_interval::the_strict_question_is_total_over_budgets_too
+PASS [   0.247s] (168/350) editor-core::all m10_5_r2_probes_interval::the_unsupported_arm_names_its_carrier_class_when_it_fires
+PASS [   0.227s] (169/350) editor-core::all m10_6_ci_rows_interval::a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced
+PASS [   1.465s] (170/350) editor-core::all m10_6_ci_rows_interval::every_assertion_carrying_corpus_document_has_a_budget
+PASS [   2.913s] (171/350) editor-core::all m10_6_ci_rows_interval::every_registered_assertion_holds_over_the_certified_leaves_within_budget
+PASS [   0.027s] (172/350) editor-core::all m10_6_ci_rows_interval::the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened
+PASS [   7.323s] (173/350) editor-core::all m10_5_r2_probes_interval::the_cost_curve_is_flat_where_the_bound_is_broken
+PASS [   0.146s] (174/350) editor-core::all m10_6_clearance_assertion_interval::a_band_and_an_equality_run_one_fused_sweep
+PASS [   0.068s] (175/350) editor-core::all m10_6_clearance_assertion_interval::a_bound_that_is_not_a_distance_refuses_as_the_third_state
+PASS [   0.032s] (176/350) editor-core::all m10_6_clearance_assertion_interval::a_clearance_against_a_placed_copy_maps_no_body
+PASS [   0.064s] (177/350) editor-core::all m10_6_clearance_assertion_interval::a_clearance_over_a_prior_of_another_off_nominal_box_stands_at_its_own_midpoint
+PASS [   0.064s] (178/350) editor-core::all m10_6_clearance_assertion_interval::a_drives_store_serves_a_clearance_only_at_its_own_box
+PASS [   0.016s] (179/350) editor-core::all m10_6_clearance_assertion_interval::a_file_holding_the_retired_measure_refuses_naming_its_replacement
+PASS [   0.063s] (180/350) editor-core::all m10_6_clearance_assertion_interval::a_holding_clearance_is_served_across_boxes_of_a_variable_no_body_reads
+PASS [   0.065s] (181/350) editor-core::all m10_6_clearance_assertion_interval::a_lower_bound_the_neck_breaks_is_violated_by_a_verified_pair
+PASS [   0.021s] (182/350) editor-core::all m10_6_clearance_assertion_interval::a_point_scalar_reads_the_third_state_naming_the_certifying_lane
+PASS [   0.014s] (183/350) editor-core::all m10_6_clearance_assertion_interval::a_saved_assertion_mixing_two_claims_refuses_by_name
+PASS [   0.413s] (184/350) editor-core::all m10_6_clearance_assertion_interval::an_undecided_clearance_is_not_split_on_a_variable_beside_it
+PASS [   0.068s] (185/350) editor-core::all m10_6_clearance_assertion_interval::an_upper_bound_is_proved_by_a_pair_and_exceeded_by_none
+PASS [   0.257s] (186/350) editor-core::all m10_6_clearance_assertion_interval::an_upper_bound_over_a_box_is_proved_at_every_point_or_not_at_all
+PASS [   0.140s] (187/350) editor-core::all m10_6_clearance_assertion_interval::facet_pruning_answers_an_upper_bound_as_the_whole_box_does
+PASS [   6.654s] (188/350) editor-core::all m10_6_clearance_assertion_interval::scopes_that_meet_are_within_any_upper_bound_over_a_box
+PASS [   1.115s] (189/350) editor-core::all m10_6_clearance_assertion_interval::the_drive_answers_each_certified_leaf_through_the_assertion
+PASS [   0.106s] (190/350) editor-core::all m10_6_clearance_assertion_interval::the_fold_keeps_an_upper_bounds_proving_pair
+PASS [   0.025s] (191/350) editor-core::all m10_6_r1_probes_interval::a_body_against_itself_meets_itself_at_zero_clearance
+PASS [   9.549s] (192/350) editor-core::all m10_6_ci_rows_interval::the_margin_thin_accounting_is_goldened_bit_exact
+PASS [   0.023s] (193/350) editor-core::all m10_6_r1_probes_interval::a_convex_pair_brackets_the_built_gap_at_every_budget
+PASS [   0.064s] (194/350) editor-core::all m10_6_r1_probes_interval::a_mixed_document_is_forced_by_its_band_alone_and_split_band_masses_refuse_typed
+PASS [   0.206s] (195/350) editor-core::all m10_6_r1_probes_interval::a_bound_straddled_within_the_band_reads_holds_while_the_stackup_reads_under
+PASS [   0.216s] (196/350) editor-core::all m10_6_r1_probes_interval::a_wall_against_itself_reads_zero_and_violates_its_at_least_bound
+PASS [   0.391s] (197/350) editor-core::all m10_6_r1_probes_interval::a_planted_violated_reads_violated_over_a_certified_leaf
+PASS [   0.036s] (198/350) editor-core::all m10_6_r1_probes_interval::an_at_least_assertion_over_a_notch_does_not_read_violated_when_the_faces_clear_it
+PASS [   0.194s] (199/350) editor-core::all m10_6_r1_probes_interval::a_wide_box_over_a_copy_certifies_whole
+PASS [   0.033s] (200/350) editor-core::all m10_6_r1_probes_interval::an_at_most_assertion_over_a_notch_does_not_read_holds_when_the_faces_exceed_it
+PASS [   0.099s] (201/350) editor-core::all m10_6_r1_probes_interval::an_upper_bound_over_a_notch_is_proved_only_by_face_points
+PASS [   0.682s] (202/350) editor-core::all m10_6_r1_probes_interval::equal_over_a_clearance_is_violated_off_either_bound
+PASS [   0.695s] (203/350) editor-core::all m10_6_r1_probes_interval::report_key_tells_two_budgets_apart
+PASS [   0.400s] (204/350) editor-core::all m10_6_r1_probes_interval::the_at_least_arm_reads_violated_off_the_faces_upper_end
+PASS [   0.052s] (205/350) editor-core::all m10_6_r1_probes_interval::the_mc_lane_over_a_clearance_document_decides_nothing_and_says_so
+PASS [   0.035s] (206/350) editor-core::all m10_6_r1_probes_interval::the_notch_clearance_records_none_of_the_engines_region_readings
+PASS [   0.064s] (207/350) editor-core::all m10_6_r1_probes_interval::the_shipped_witness_vector_drops_the_assertion_row_for_any_assertion_document
+PASS [   1.513s] (208/350) editor-core::all m10_6_r1_probes_interval::the_bracket_walk_through_the_public_doors
+PASS [   1.272s] (209/350) editor-core::all m10_6_r1_probes_interval::the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails
+PASS [   0.064s] (210/350) editor-core::all m10_6_reports_interval::the_budget_renders_its_tail_and_its_containment
+PASS [   0.345s] (211/350) editor-core::all m10_6_reports_interval::a_content_key_moves_exactly_when_the_report_does
+PASS [   0.150s] (212/350) editor-core::all m10_6_reports_interval::the_cache_serves_equal_keys_and_only_those
+PASS [   0.101s] (213/350) editor-core::all m10_6_reports_interval::the_histogram_joins_leaf_mass_to_the_measures_enclosure
+PASS [   0.037s] (214/350) editor-core::all m10_6_reports_interval::the_mc_lane_changes_no_document_and_mints_no_assertion
+PASS [   0.013s] (215/350) editor-core::all m10_6_reports_interval::the_mc_lane_refuses_a_band_typed
+PASS [   0.271s] (216/350) editor-core::all m10_6_reports_interval::the_goldening_forms_are_schedule_free_and_the_human_form_is_not_one
+PASS [   0.770s] (217/350) editor-core::all m10_6_reports_interval::the_mc_report_is_deterministic_and_labeled
+PASS [   0.023s] (218/350) editor-core::all m10_6_reports_interval::the_two_xorshift_streams_agree_bit_for_bit
+PASS [   0.149s] (219/350) editor-core::all m10_7_r1_probes_interval::r1_e2e_bracket_nominal_measures_three_eighths_w
+PASS [   1.158s] (220/350) editor-core::all m10_6_reports_interval::the_mc_tail_fraction_converges_on_the_accountings_tail
+PASS [   0.763s] (221/350) editor-core::all m10_7_r2_probes_interval::r2_a_zero_term_budget_reproduces_the_tier_off_verdict
+PASS [   0.665s] (222/350) editor-core::all m10_8_pins_interval::m10_8_the_a0_set_is_a0_alone
+FAIL [   0.203s] (223/350) editor-core::all m10_8_pins_interval::m10_8_the_shipped_set_is_inert_on_straight_geometry
+test m10_8_pins_interval::m10_8_the_shipped_set_is_inert_on_straight_geometry ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 0.19s
+PASS [   0.704s] (224/350) editor-core::all m10_8_r2_probes_interval::r2_the_shape_report_attributes_each_decision_to_its_own_door
+PASS [   0.111s] (225/350) editor-core::all m10_9_pins_interval::m10_9_the_door_is_inert_on_straight_geometry
+PASS [   1.486s] (226/350) editor-core::all m10_9_pins_interval::m10_9_the_pad_at_both_rule_f_dials
+PASS [   2.556s] (227/350) editor-core::all m10_9_pins_interval::m10_9_no_registrant_lies_on_any_measured_document
+PASS [   0.011s] (228/350) editor-core::all m10_9_pins_interval::m10_9_the_shipped_set_carries_the_door
+FAIL [   0.697s] (229/350) editor-core::all m10_9_pins_interval::m10_9_the_plates_registrants_discharge_through_the_door
+test m10_9_pins_interval::m10_9_the_plates_registrants_discharge_through_the_door ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 0.68s
+PASS [   0.683s] (230/350) editor-core::all m10_9_pins_interval::m10_9_the_value_channel_is_untouched_on_a_certifying_box
+PASS [   0.007s] (231/350) editor-core::all m10_9_r1_probes_interval::r1_circle_at_and_eval_agree_bit_for_bit
+PASS [   0.009s] (232/350) editor-core::all m10_9_r2_probes_interval::r2_circle_at_is_the_old_arm_at_f64_and_both_hold_the_circle_at_interval
+FAIL [   4.849s] (233/350) editor-core::all m10_9_pins_interval::m10_9_what_the_registry_buys
+test m10_9_pins_interval::m10_9_what_the_registry_buys ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 4.83s
+FAIL [   0.337s] (234/350) editor-core::all m10_bulge_interval::m10_bulge_the_bosss_split_at_the_nominal
+test m10_bulge_interval::m10_bulge_the_bosss_split_at_the_nominal ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 0.32s
+FAIL [   0.413s] (235/350) editor-core::all m10_bulge_interval::m10_bulge_the_d_tabs_literal_split_at_the_nominal
+test m10_bulge_interval::m10_bulge_the_d_tabs_literal_split_at_the_nominal ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 0.40s
+PASS [   5.299s] (236/350) editor-core::all m10_9_r2_probes_interval::r2_the_door_moves_nothing_but_the_receipt_on_every_m10_fixture
+PASS [   0.442s] (237/350) editor-core::all m10_derived_frame_interval::m10_the_derived_frame_extrude_agrees_with_its_authored_twin_below_that_width
+FAIL [   0.570s] (238/350) editor-core::all m10_bulge_interval::m10_bulge_the_d_tabs_parameter_split_at_the_nominal
+test m10_bulge_interval::m10_bulge_the_d_tabs_parameter_split_at_the_nominal ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 0.56s
+PASS [   0.161s] (239/350) editor-core::all m10_derived_frame_interval::m10_the_derived_frames_refusal_is_not_a_freeze
+PASS [   0.115s] (240/350) editor-core::all m10_derived_frame_interval::m10_the_transform_lifted_shape_with_an_extrude_above_it
+PASS [   0.008s] (241/350) editor-core::all m10_sym_drive_memo_interval::a_drive_memo_refuses_a_leaf_it_was_not_made_for
+PASS [   0.476s] (242/350) editor-core::all m10_derived_frame_tilted_interval::m10_the_tilted_derived_boss_certifies_where_its_authored_twin_does
+PASS [  22.484s] (243/350) editor-core::all m10_sym_drive_memo_interval::a_freezing_drive_is_identical_across_schedules_and_the_dial
+PASS [  24.433s] (244/350) editor-core::all m10_sym_drive_memo_interval::every_leaf_reports_one_column_under_every_schedule_and_both_dials
+FAIL [   1.207s] (245/350) editor-core::all m10_sym_profile_interval::the_plains_ledger_lines_are_the_same_under_every_dial_set
+test m10_sym_profile_interval::the_plains_ledger_lines_are_the_same_under_every_dial_set ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 1.19s
+FAIL [   2.367s] (246/350) editor-core::all m10_sym_profile_interval::the_plates_largest_form_is_under_the_growth_guard
+test m10_sym_profile_interval::the_plates_largest_form_is_under_the_growth_guard ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 2.33s
+PASS [   0.230s] (247/350) editor-core::all m10_sym_profile_interval::the_slabs_walks_build_one_ledger_and_freeze_nothing
+PASS [   0.231s] (248/350) editor-core::all m4_pr2_eval_interval::interval_evaluation_of_a_boolean_doc_brackets_the_oracle
+PASS [   2.467s] (249/350) editor-core::all m4_pr2_eval_interval::the_die_evaluates_at_interval_and_brackets_the_oracle
+PASS [   0.748s] (250/350) editor-core::all m4_pr3_names_interval::f64_and_interval_lanes_emit_identical_name_tables
+PASS [   0.461s] (251/350) editor-core::all m4_pr4_interval::diagnosis_output_agrees_between_f64_and_interval
+PASS [   0.325s] (252/350) editor-core::all m4_pr7_appearance_interval::f64_and_interval_lanes_resolve_appearance_identically
+PASS [   9.067s] (253/350) editor-core::all m4_pr8_corpus_interval::every_document_evaluates_green_at_interval
+PASS [   0.009s] (254/350) editor-core::all onb_seam_class_interval::a_chamfer_face_decides_and_its_frame_is_a_unit_direction
+PASS [   0.143s] (255/350) editor-core::all onb_seam_class_interval::a_tilted_extrude_certifies_on_its_stored_charts
+PASS [   0.008s] (256/350) editor-core::all onb_seam_class_interval::the_seam_hulls_over_a_minted_normal_and_decides_at_a_point
+PASS [   1.125s] (257/350) editor-core::all onehome_switch_parity_interval::a_boxed_lofts_placements_finish_at_the_walks_take
+PASS [   0.695s] (258/350) editor-core::all onehome_switch_parity_interval::a_slab_placed_then_unioned_certifies_in_one_leaf
+PASS [   0.344s] (259/350) editor-core::all onehome_switch_parity_interval::a_slab_under_a_union_certifies_in_one_leaf
+PASS [   0.361s] (260/350) editor-core::all onehome_switch_parity_interval::a_union_of_a_block_and_a_boxed_loft_evaluates
+PASS [   0.463s] (261/350) editor-core::all onehome_switch_parity_interval::review_probe_6371_union_after_a_box_extrude
+PASS [   1.238s] (262/350) editor-core::all parallel_node_map_interval::a_session_decides_and_counts_as_the_serial_walk_at_one_and_four_threads
+PASS [   0.807s] (263/350) editor-core::all parallel_node_map_interval::the_shape_report_is_the_serial_walks_at_one_and_four_threads
+PASS [   0.118s] (264/350) editor-core::all r2_m10_6_probes_interval::a_clearance_between_two_separated_bodies_reads_their_gap
+PASS [   0.040s] (265/350) editor-core::all r2_m10_6_probes_interval::min_separation_brackets_a_curved_pair_at_every_budget
+PASS [   0.465s] (266/350) editor-core::all r2_m10_6_probes_interval::report_key_tells_the_dials_that_move_a_report_apart
+PASS [   0.119s] (267/350) editor-core::all r2_m10_6_probes_interval::the_certifying_filter_changes_a_pre_m10_6_documents_drive
+PASS [   0.020s] (268/350) editor-core::all r2_m10_6_probes_interval::the_header_roster_names_every_row_in_this_file
+PASS [   0.809s] (269/350) editor-core::all r2_m10_6_probes_interval::the_mc_stream_is_re_derived_bit_for_bit
+PASS [   0.011s] (270/350) editor-core::all review_m5_pr1_e2e_interval::a_degenerate_document_refuses_typed_end_to_end
+PASS [   0.008s] (271/350) editor-core::all review_m5_pr1_e2e_interval::a_non_finite_dimension_cannot_enter_the_document
+PASS [   0.242s] (272/350) editor-core::all review_m5_pr1_e2e_interval::rotated_cutter_boolean_at_interval_certifies_end_to_end
+FAIL [  23.933s] (273/350) editor-core::all sym_9_retry_interval::sym_9_the_drive_writes_the_ladders_receipt
+test sym_9_retry_interval::sym_9_the_drive_writes_the_ladders_receipt ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3526 filtered out; finished in 23.87s
+PASS [   3.247s] (274/350) editor-core::all trim_3_windows_interval::a_holed_cylinder_wall_drops_the_cells_in_its_hole
+PASS [   1.096s] (275/350) editor-core::all trim_3_windows_interval::a_negative_band_is_not_intersected_with_the_canonical_turn
+PASS [   0.180s] (276/350) editor-core::all trim_3_windows_interval::a_planted_approach_to_the_notch_wall_is_still_violated
+PASS [   3.196s] (277/350) editor-core::all trim_3_windows_interval::a_quarter_ball_beside_its_missing_quarters_holds_against_a_dense_distance
+PASS [   0.334s] (278/350) editor-core::all trim_3_windows_interval::a_revolved_quarter_band_is_windowed_and_holds
+PASS [   0.207s] (279/350) editor-core::all trim_3_windows_interval::a_scallop_band_is_violated_at_its_built_approach_on_its_arc
+PASS [   0.591s] (280/350) editor-core::all vessel_cavity_interval::the_vessels_cavity_certifies_embedded_at_both_scalars
+PASS [   0.763s] (281/350) sweep::all band_planar_cut_off_interval::a_feature_across_a_requested_edges_line_is_clear_at_the_certified_scalar
+PASS [   0.450s] (282/350) sweep::all band_planar_cut_off_interval::a_fillet_foot_line_carries_the_bands_axis
+PASS [   4.745s] (283/350) sweep::all band_planar_cut_off_interval::a_fillet_foot_on_atan2s_cut_at_an_oblique_end_carves_at_the_certified_scalar
+PASS [   1.038s] (284/350) sweep::all band_planar_cut_off_interval::a_sheared_fillets_foot_lines_certify_with_headroom
+PASS [   0.175s] (285/350) sweep::all band_planar_cut_off_interval::the_box_rows_carve_at_the_certified_scalar_and_bracket_their_closed_forms
+PASS [   0.007s] (286/350) sweep::all blend_margin_payload_interval::certified::a_point_bracket_margin_reports_as_a_thin_enclosure
+PASS [   0.007s] (287/350) sweep::all blend_margin_payload_interval::certified::a_second_predicate_carries_the_same_enclosure_shape
+PASS [   0.006s] (288/350) sweep::all blend_margin_payload_interval::certified::a_wide_enclosure_margin_reports_as_an_enclosure_and_not_an_endpoint
+PASS [   0.022s] (289/350) sweep::all bool2_cone_doors_interval::interval_cone_doors_classify_in_out_and_the_mirror_nappe
+PASS [   0.017s] (290/350) sweep::all bool3_torus_doors_interval::interval_torus_doors_classify_in_out_and_the_hole
+PASS [   0.055s] (291/350) sweep::all bool6r1_probes_interval::a_forward_stack_builds_at_interval_at_every_station_count
+PASS [   0.008s] (292/350) sweep::all bool6r1_probes_interval::an_interior_slab_at_the_band_edges_decides_the_same_at_interval
+PASS [   0.013s] (293/350) sweep::all copied_carriers_at_interval::a_lattice_arc_lifted_to_interval_extrudes
+PASS [   0.014s] (294/350) sweep::all copied_carriers_at_interval::a_valid_table_off_its_vertices_below_eps_extrudes_lifted
+PASS [   1.624s] (295/350) sweep::all copied_carriers_at_interval::random_copied_carriers_extrude_at_interval_without_contradiction
+PASS [   0.021s] (296/350) sweep::all extrude_interval::interval_disc_extrudes_a_shared_cylinder
+PASS [   0.019s] (297/350) sweep::all extrude_interval::interval_l_profile_extrudes_and_passes_all_tiers
+PASS [   0.096s] (298/350) sweep::all fillet_h4_concave_rim_interval::the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill
+PASS [   0.208s] (299/350) sweep::all fillet_h5_hostless_rim_interval::the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides
+PASS [   0.077s] (300/350) sweep::all fillet_h5_hostless_rim_interval::the_plane_sphere_hostless_carve_brackets_its_closed_form_at_the_certified_scalar
+PASS [   0.006s] (301/350) sweep::all fillet_h7_transverse_cap_interval::cap_transverse_trio_at_the_certified_scalar
+PASS [   0.057s] (302/350) sweep::all fillet_h7_transverse_cap_interval::the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form
+PASS [   0.007s] (303/350) sweep::all m5_pr10_skin_interval::the_interval_lane_encloses_the_same_definitional_surface
+PASS [   0.116s] (304/350) sweep::all m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form
+PASS [   0.009s] (305/350) sweep::all m5_pr9c_sphere_doors_interval::interval_sphere_doors_classify_in_out_and_boundary
+PASS [   0.023s] (306/350) sweep::all m5_s11_concave_sense_interval::interval_notch_door_reads_out
+PASS [   0.076s] (307/350) sweep::all m5_s11_concave_sense_interval::interval_union_keeps_the_pellet
+PASS [   0.024s] (308/350) sweep::all m5_s11_concave_sense_interval::interval_washer_props_and_bore_door
+PASS [   0.029s] (309/350) sweep::all m5_s12_curved_ops_interval::certified::interval_curved_revert_is_bitwise
+PASS [   0.132s] (310/350) sweep::all m5_s12_curved_ops_interval::certified::interval_curved_subtract_and_intersect_decide_definitely
+PASS [   0.145s] (311/350) sweep::all m5_s12_curved_ops_interval::certified::interval_sphere_subtract_decides_definitely_after_the_recut
+PASS [   0.067s] (312/350) sweep::all m5_s12_curved_ops_interval::certified::interval_split_of_a_reversed_wall_inherits_the_bit
+PASS [   0.073s] (313/350) sweep::all m5_s13_pips_interval::certified::interval_finding_union_is_bracketed
+PASS [   0.073s] (314/350) sweep::all m5_s13_pips_interval::certified::interval_pip_pair_is_bracketed_and_additive
+PASS [   0.783s] (315/350) sweep::all m6_surgery_interval::certified::interval_one_pip_composed_die_is_bracketed
+PASS [   0.010s] (316/350) sweep::all mass_props_interval::ball_interval_encloses_closed_forms
+PASS [   0.015s] (317/350) sweep::all mass_props_interval::cone_interval_encloses_closed_forms
+PASS [   0.010s] (318/350) sweep::all mass_props_interval::f64_value_within_interval_enclosure
+PASS [   0.018s] (319/350) sweep::all mass_props_interval::l_prism_interval_encloses_closed_forms
+PASS [   0.024s] (320/350) sweep::all mass_props_interval::washer_interval_encloses_closed_forms
+PASS [   0.025s] (321/350) sweep::all mass_props_interval::wedge_interval_encloses_closed_forms
+PASS [   0.023s] (322/350) sweep::all review_m2_pr4_interval::fixed_interval_diagonal_bridge_builds_tier_valid
+PASS [   0.016s] (323/350) sweep::all review_m2_pr4_interval::fixed_interval_rotated_placement_builds_tier_valid
+PASS [   0.027s] (324/350) sweep::all review_m2_pr4_interval::interval_axis_aligned_bridge_ring_path_genus_one
+PASS [   0.018s] (325/350) sweep::all review_m2_pr4_interval::interval_reversed_l_profile_all_tiers
+PASS [   0.024s] (326/350) sweep::all review_m2_pr5_interval::survives_interval_dome_two_band_wire
+PASS [   0.020s] (327/350) sweep::all review_m2_pr5_interval::survives_interval_donut_wrap_run
+PASS [   0.019s] (328/350) sweep::all review_m2_pr5_interval::survives_interval_negative_non_dyadic_wedge
+PASS [   0.023s] (329/350) sweep::all review_m2_pr7_interval::cup_interval_encloses_reviewer_forms
+PASS [   0.043s] (330/350) sweep::all review_m2_pr7_interval::dome_wedge_interval_encloses_reviewer_forms
+PASS [   0.025s] (331/350) sweep::all review_m2_pr7_interval::frustum_interval_encloses_reviewer_forms
+PASS [   0.018s] (332/350) sweep::all review_m2_pr7_interval::major_arc_prism_interval_encloses_reviewer_forms
+PASS [   0.026s] (333/350) sweep::all review_m2_pr7_interval::quarter_donut_interval_encloses_reviewer_forms
+PASS [   0.044s] (334/350) sweep::all review_m2_pr7_interval::two_hole_plate_interval_encloses_reviewer_forms
+PASS [   0.115s] (335/350) sweep::all review_m5_pr10_interval::review_interval_containment_dense_loft_and_sweep
+PASS [   0.009s] (336/350) sweep::all revolve_interval::interval_ball_builds_tier_valid
+PASS [   0.013s] (337/350) sweep::all revolve_interval::interval_cone_builds_tier_valid
+PASS [   0.018s] (338/350) sweep::all revolve_interval::interval_partial_wedge_builds_tier_valid
+PASS [   0.023s] (339/350) sweep::all revolve_interval::interval_washer_builds_tier_valid
+PASS [   0.072s] (340/350) sweep::all rim_of_rows_interval::the_rim_door_answers_identically_at_the_certified_scalar_and_the_answer_carves
+PASS [   0.687s] (341/350) sweep::all shallow_arc_extrude_grid_interval::the_shallow_arc_grid_census_is_mains_at_every_eps_row
+PASS [   1.997s] (342/350) sweep::all torax_interval::interval_the_klein_elbow_hollows_to_its_measured_volume
+PASS [   0.019s] (343/350) sweep::all torax_interval::interval_the_sphere_lune_rim_encloses_its_corners
+PASS [   0.063s] (344/350) sweep::all torax_interval::interval_the_torus_barrel_hollows_and_encloses_its_corners
+PASS [   0.096s] (345/350) sweep::all verbs_germarms2_interval::a_skew_pair_stays_off_the_nodes_at_the_certified_scalar
+PASS [   0.494s] (346/350) sweep::all verbs_germarms2_interval::the_meeting_axes_pose_builds_at_the_certified_scalar
+PASS [   0.263s] (347/350) sweep::all verbs_germarms2_interval::the_steinmetz_pose_builds_at_the_certified_scalar
+PASS [   0.040s] (348/350) sweep::all verbs_germarms_interval::a_clear_bar_still_answers_and_the_enclosure_is_narrow
+PASS [   0.127s] (349/350) sweep::all verbs_germarms_interval::the_ring_lane_builds_at_the_certified_scalar
+PASS [  81.287s] (350/350) editor-core::all m10_sym_drive_memo_interval::the_plain_memo_moves_no_decision
+Summary [ 251.971s] 350 tests run: 334 passed (2 slow), 16 failed, 7449 skipped
+FAIL [   0.818s] (  4/350) editor-core::all decide_3_split_rows_interval::decide_3_no_predicate_loses_a_decision
+FAIL [   0.776s] ( 22/350) editor-core::all m10_10_pins_interval::m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors
+FAIL [   1.248s] ( 24/350) editor-core::all m10_10_pins_interval::m10_10_the_plates_ceiling_is_the_flip
+FAIL [   1.071s] ( 26/350) editor-core::all m10_10_pins_interval::m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box
+FAIL [   6.502s] ( 27/350) editor-core::all m10_3_driver_interval::a_band_parameter_certifies_normally_and_prices_nothing
+FAIL [   5.539s] ( 44/350) editor-core::all m10_3_driver_interval::the_certification_width_is_no_longer_bounded_by_epsilon
+FAIL [   5.295s] ( 48/350) editor-core::all m10_3_driver_interval::the_two_parameter_drive_certifies_after_bisection_and_accounts_for_all_of_it
+FAIL [   0.203s] (223/350) editor-core::all m10_8_pins_interval::m10_8_the_shipped_set_is_inert_on_straight_geometry
+FAIL [   0.697s] (229/350) editor-core::all m10_9_pins_interval::m10_9_the_plates_registrants_discharge_through_the_door
+FAIL [   4.849s] (233/350) editor-core::all m10_9_pins_interval::m10_9_what_the_registry_buys
+FAIL [   0.337s] (234/350) editor-core::all m10_bulge_interval::m10_bulge_the_bosss_split_at_the_nominal
+FAIL [   0.413s] (235/350) editor-core::all m10_bulge_interval::m10_bulge_the_d_tabs_literal_split_at_the_nominal
+FAIL [   0.570s] (238/350) editor-core::all m10_bulge_interval::m10_bulge_the_d_tabs_parameter_split_at_the_nominal
+FAIL [   1.207s] (245/350) editor-core::all m10_sym_profile_interval::the_plains_ledger_lines_are_the_same_under_every_dial_set
+FAIL [   2.367s] (246/350) editor-core::all m10_sym_profile_interval::the_plates_largest_form_is_under_the_growth_guard
+FAIL [  23.933s] (273/350) editor-core::all sym_9_retry_interval::sym_9_the_drive_writes_the_ladders_receipt
