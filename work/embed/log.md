@@ -1292,3 +1292,22 @@ First reports are in and recorded there before any reconciliation. They agree on
 **Filed from the first reports:** `two-faces-that-do-not-meet-a-slot-of-one-to-two-bands-apart-are-refused-by-budget` (P2; the same window on the walk's own distance arm, read, not run).
 
 **Sequencing (mine).** The asks' lane keeps building as briefed and pins the window as it stands, with its row; whatever Ev rules lands as a change to that reading, on that unit if it is still open and as a follow-up if not. Not chosen: holding the asks' unit for the ruling (the two asks and their fixtures are needed under every answer on the table, and the lever-removal unit stacks on them).
+
+## 2026-12-06 08:36Z: the part-reading fork is with Ev (PR 8521)
+
+Two designers, four rounds (record: `analysis/design-fork/what-the-part-reading-asks-near-a-trim-and-of-an-edge-that-meets-what-is-shared`). They ended agreed on every sentence; the PR's diff is their text.
+
+**What they found the window to be.** Not a limit of the rule. `cell_region_lifted` uses the verdict's band as placement's own margin in both of its steps: a cell's ball is clear of the trim only past one band (`Ball::clear_as`), and its centre is then placed by `place` → `contfp(…, band)`, whose boundary pre-pass turns an in-band margin into `Undecided`. So surface up to a band outside a trim is never dropped, and the distance to what is kept is asked against the band again. Read from the code by both; **not yet run** (the prototype lane is measuring it, M6). Every reader of placement inherits it, the walk's distance between faces that do not meet included (row `two-faces-that-do-not-meet-a-slot-of-one-to-two-bands-apart-are-refused-by-budget`).
+
+**What went to Ev.**
+1. The promise "more than the band clears it" stands; the mend is code (placement decides at the trim's certified error in both steps; near a trim a part is read against the other face's boundary edge against edge, one placed point of each connected piece of surface saying on or off), described on the crate page. The clause's bound sentence is unchanged.
+2. The rest of each unshared edge that meets what the two faces share is asked past where it first leaves the band of the other face, followed from each of its ends there; one that never leaves it refuses.
+3. A face is shown not wholly within the band of the other by one point more than the band away; it refuses as within the band only where every point is decided so, and a search that finds no point is a budget refusal.
+4. The flat-face formula sentence goes.
+5. `[tolerance.measure]` gains: "A reading that only builds such a bound keeps or drops what it reads on certified error, and asks no band of its own."
+
+**How the rounds went**, for whoever weighs the next one: the first reports each held half of the final state (one the placement margin, one the edge-against-edge reading) and met in one round. The three rounds after that were wording, and the texts crossed three times because each designer deferred to the other; what ended it was handing both one assembled draft and telling them not to move in order to converge. One catch came out of that: the first draft's sentence refused every pair of adjacent faces (a shared edge "meets what they share" and never clears), fixed by "unshared" and "first leaves the band of that face".
+
+**Sequencing (mine).** The placement mend touches `cell_region` for every reader, so it is its own unit, filed when M6 has confirmed the diagnosis, not folded into the asks' unit; the edge-against-edge reading goes into the asks' unit if M6 shows it cheap; the neighbour edge's rest waits for Ev, and the lever-removal unit does not merge before it. Not chosen: holding the asks' unit for the ruling (item 1 changes no clause text, so the unit can build to the text as it stands).
+
+**Class** (from the designers, for reviewers of any reading built from two readings): a reading that only feeds a bound and applies the verdict's band itself spends the band twice. Two instances are read (this window, the walk's); a third is a candidate, not checked: the P0 row's station 8.9e-10 m off a trim taken as on its face.

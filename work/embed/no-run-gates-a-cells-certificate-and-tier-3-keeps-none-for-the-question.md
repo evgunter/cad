@@ -84,3 +84,13 @@ asked as a part, refuses at about half a band. The text has no rule
 for where a part that meets what is shared is cut, or for asking its
 rest. That question goes to designers and Ev with the fringe; this
 unit's build does not merge until it is answered.
+
+## Carried from the near-run row: the far run's doors take a span nothing reads
+
+The far run's public doors (`EdgeLocus::of`,
+`BoundaryStations::run_from_edge`, `run_from_edge_by_covers`, and
+`WedgeReach::run_from_edge` / `runs_from_edge`) take the shared edge's
+span and do not read it. With tier 3 keeping no run for the question,
+each of these doors either goes with its last caller or keeps a caller
+outside the question; the unit's measure-first lists which, and a door
+that stays loses the unread argument.
