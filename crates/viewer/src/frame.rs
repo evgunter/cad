@@ -2971,9 +2971,9 @@ enum BadgeSite {
 /// is its guard, and a fourth non-`Ok` state reds there. The tree
 /// badges each AT the node and carries the typed cause with it, and a
 /// node that failed on its own account is already named on the toolbar
-/// by [`failed_badge`], as a link to that row; a product badge would be
-/// a second, wordier copy of the same failure, and its words are the
-/// row's. The tree's own tone goes further:
+/// by [`failed_badge`], as a link to that node; a product badge would
+/// be a second, wordier copy of the same failure, and its words are the
+/// node's status's. The tree's own tone goes further:
 /// [`crate::tree::RowStatus::tone`] makes a poisoned row
 /// [`Tone::Advisory`], reserving [`Tone::Actionable`] for the row a
 /// reader can act on, and the Features pane draws that value; a badge
@@ -3068,11 +3068,12 @@ pub fn product_badge(fault: Option<&ProductError>, doc: &Doc<ProfileProgram>) ->
 /// **What the chrome badges about the nodes that failed on their own
 /// account**: each row the feature tree draws `Failed`
 /// ([`crate::tree::failed_rows`], the tree's own reading, not a second
-/// one), named as a link to its row, every one of them; `None` while
+/// one), named as a link to its node, every one of them; `None` while
 /// the landed run failed nothing, or before a run has landed.
 ///
-/// It says WHERE, never what: the failure's words are its row's, and
-/// following a name selects the node, which brings the row on screen.
+/// It says WHERE, never what: the failure's words are its node's
+/// status (`crate::pane::status`), and following a name selects the
+/// node, which opens that status and brings its row on screen.
 /// A row a failure merely reached (`Poisoned`) is not named — it points
 /// at a named one. Every failure is named rather than the first and a
 /// count, because a tooltip cannot hold a link.

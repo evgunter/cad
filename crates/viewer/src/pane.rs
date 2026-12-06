@@ -14,6 +14,7 @@ pub mod create;
 pub mod features;
 pub mod profile;
 pub mod properties;
+pub mod status;
 pub mod view;
 pub mod viewport;
 

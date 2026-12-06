@@ -58,6 +58,15 @@ impl ViewerBehavior<'_> {
         self.create_ui(ui);
         let standing = self.session.standing();
         self.standing_ui(ui, &standing);
+        // Under the node's name, above everything that edits it: what
+        // its run said, the one place a failure is put into words.
+        if let Standing::Node {
+            node,
+            present: true,
+        } = &standing
+        {
+            self.node_status_ui(ui, *node);
+        }
         if let Some(node) = self.session.selection().node() {
             self.display_ui(ui, node);
         }

@@ -57,7 +57,7 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
                 message.as_deref(),
                 Some(
                     format!(
-                        "upstream failure at Extrude {} — that row carries the cause",
+                        "upstream failure at Extrude {} — its status says why",
                         test_utils::refusal::tag(extrude.0.digest())
                     )
                     .as_str()
@@ -635,9 +635,11 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         "the at-rest badge takes no verdict on a gather refusal; the tree's row carries it"
     );
 
-    // **The failure is loud in two places, and only two**: its own row,
-    // and the toolbar badge naming it as a link to that row. Every other
-    // surface the failure reached is quiet and points at that row.
+    // **The failure is loud in two places, and only two**: its own row's
+    // badge, and the toolbar badge naming it as a link to its node. Its
+    // words are its node's status (`pane::status`, drawn once there:
+    // `a_failures_words_have_one_drawer`). Every other surface the
+    // failure reached is quiet and points at that node.
     let failed: Vec<_> = rows
         .iter()
         .filter(|row| matches!(row.status, RowStatus::Failed { .. }))
@@ -678,10 +680,10 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     assert_eq!(
         viewer::frame::product_badge(session.product_fault(), doc),
         None,
-        "the product badge stays silent: the failed badge and the row carry it"
+        "the product badge stays silent: the failed badge and the node's status carry it"
     );
     // The held face waits on the refused shelf, said as the tree names
-    // it and linked to its row; the standing has no tone of its own, so
+    // it and linked to its node; the standing has no tone of its own, so
     // the Properties pane draws it quiet (`pane::properties`'
     // `verdict_tests`).
     let by = viewer::frame::landed_speaker(Some((doc, ev)));
@@ -1336,7 +1338,7 @@ fn a_placement_row_carries_its_constraints() {
 /// instance's id alone: the instance as the document speaks it.
 fn downstream_at(instance: pncad::document::RecipeNodeId) -> String {
     format!(
-        "upstream failure at InstantiatePart {} — that row carries the cause",
+        "upstream failure at InstantiatePart {} — its status says why",
         test_utils::refusal::tag(instance.0.digest())
     )
 }
@@ -1546,6 +1548,77 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
 /// What it cannot see: a door that hands `Follow` where a pick was
 /// meant, which no tool would then take; the pick rows' own tests
 /// (`app::tests`' seat rows) carry that side.
+/// **A node's failure is put into words by one drawer**: the status
+/// section at the top of the Properties pane (GUI-DESIGN G4, G6).
+///
+/// A source census over the production code under `crates/viewer/src`
+/// of every way to reach a node's failure: destructuring a
+/// `RowStatus::Failed` (its words, carried refusals and site), and the
+/// kernel's error itself (`NodeResult::Failed`, `node_error`,
+/// `own_error`). Each file's count is admitted with what it does with
+/// what it reads, and only `pane/status.rs` draws it; a second drawer
+/// is a new site here. What it cannot see: a failure reached through a
+/// helper in another crate, and an error's words carried in a value
+/// that names none of these (a `Sentence` handed on already spoken).
+/// `pane::features`' `a_failure_is_said_once_in_its_status_and_the_tree_row_points`
+/// draws a failed row both ways.
+#[test]
+fn a_failures_words_have_one_drawer() {
+    /// `(file, count, what the file does with what it reads)`.
+    const ADMITTED: &[(&str, usize, &str)] = &[
+        (
+            "marks.rs",
+            2,
+            "`site` reads which failed node's site to light, and `say_unlit` writes why an \
+             entry lights nothing into the row the status draws; neither says the words",
+        ),
+        (
+            "pane/status.rs",
+            2,
+            "the one drawer: the failure's words, carried refusals and site, and its badge",
+        ),
+        (
+            "session.rs",
+            3,
+            "`Current::node` and the tree rows' offers read the error's recourse, which the \
+             status draws; `contradicts_the_read` asks whether a part's refusal is the store's",
+        ),
+        (
+            "tree.rs",
+            TREE_SITES,
+            "the reading itself: builds the row's status from the run and asks which node a \
+             failure is",
+        ),
+    ];
+    /// `tree.rs`'s sites: the row's construction, its badge and tone,
+    /// and the cause and repair readings.
+    const TREE_SITES: usize = 0;
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let sites = test_utils::source::production_sites(
+        &src,
+        &[
+            "RowStatus::Failed",
+            "NodeResult::Failed",
+            "node_error",
+            "own_error",
+        ],
+    );
+    let mut found: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for site in &sites {
+        let (file, _) = site.rsplit_once(':').expect("a site is file:line");
+        *found.entry(file.to_owned()).or_default() += 1;
+    }
+    let admitted: std::collections::BTreeMap<String, usize> = ADMITTED
+        .iter()
+        .map(|(file, count, _)| ((*file).to_owned(), *count))
+        .collect();
+    assert_eq!(
+        found, admitted,
+        "every production read of a node's failure is admitted by file, and only the \
+         status section draws its words. Sites: {sites:#?}"
+    );
+}
+
 #[test]
 fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
     /// `(file, count, why)`: each file's production `SessionOp::Select`s.
