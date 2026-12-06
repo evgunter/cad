@@ -6477,9 +6477,12 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// its gate carries each arrival's verdict and asks none of them again. A
 /// check added here that reads two solids, or two faces of different
 /// solids, is one that gate does not ask; it is the tier-3′ census's, or
-/// the gate has to ask it. The row that goes red when one is added is
-/// `topo`'s `at_f64_a_carried_gather_is_what_a_finish_derives` (its copies
-/// standing in one place, overlapping and touching).
+/// the gate has to ask it. Only prose holds this: the row
+/// `topo`'s `at_f64_a_carried_gather_is_what_a_finish_derives` goes red
+/// when such a check REFUSES one of its grafts (copies in one place,
+/// overlapping, touching, apart, turned), and not when it passes there
+/// or only records a fact, which every carrying gate would skip unseen
+/// (`work/embedgate/tier-3s-locality-the-carried-gate-rests-on-is-held-by-prose-and-a-row-that-sees-only-a-refusing-cross-solid-check.md`).
 pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     body: &Body<T>,
     tol: Tol,
@@ -11216,7 +11219,11 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         tol: Tol,
         kept: Vec<crate::finish::KeptArrival<T>>,
     ) -> (crate::props::KeptSign<T>, crate::Tier3Facts<T>) {
-        let quad = kept.first().and_then(|arrival| arrival.sign.read_at().2);
+        // The gate's own lane, as its derive arm reads it
+        // (`validate_geometric_certified`); every arrival was finished by
+        // this scalar's gate through the same lane, and the assembly
+        // asserts each part's against it.
+        let quad = Some(CertifiedLanes::<T>::held().quad);
         let mut facts = crate::Tier3Facts::default();
         let mut parts = Vec::with_capacity(kept.len());
         for arrival in kept {
@@ -11228,8 +11235,11 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         (sign, facts)
     }
 
-    /// **Tier 3 over a `⊔`'s graft, then its census as the deciding
-    /// operation** ([`crate::census::record_at_rest`]): the certifying
+    /// **Tier 3 over a `⊔`'s graft, carried or derived, then its census
+    /// as the deciding operation** ([`crate::census::record_at_rest`]).
+    /// Tier 3 is carried from the arrivals where every one came finished
+    /// (`Arrivals::carries`, [`Self::carried`]) and derived over the graft
+    /// otherwise; the census runs after either. The certifying
     /// scalars' [`crate::AtRestPolicy::finish_assembled`]. The finished
     /// body holds the records its arrivals carried and each touch the
     /// census recorded between two of them; what the census reports
@@ -11246,18 +11256,15 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             body,
             carried,
             arrivals,
-            first_row,
-            kept,
         } = assembled;
         let band = linear_band(tol)?;
         // Tier 3 is local (`validate_geometric`), and a disjoint graft
         // shares no cell between arrivals, so where every arrival came
-        // finished (at the run's one tolerance, the gate's) the graft's
-        // tier 3 is theirs: carried, none of it derived again. Otherwise
-        // it is derived.
-        let carried_verdict = kept
-            .filter(|kept| !kept.is_empty())
-            .map(|kept| Self::carried(&body, band, tol, kept));
+        // finished (`Arrivals::carries`, at the run's one tolerance, the
+        // gate's) the graft's tier 3 is theirs: carried, none of it
+        // derived again. Otherwise it is derived.
+        let (arrivals, first_row, kept) = arrivals.into_parts();
+        let carried_verdict = kept.map(|kept| Self::carried(&body, band, tol, kept));
         let (sign, facts) = match carried_verdict {
             Some(verdict) => verdict,
             None => {
@@ -11432,6 +11439,17 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
             facts: std::sync::Arc::new(facts),
             held: self.held.clone(),
         })
+    }
+
+    /// **Its kept certificate's reference points**, in run order: where
+    /// each face's flux is read about. A row compares a carried
+    /// certificate's against one derived on the same body, to see that
+    /// what was kept moved with the body.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn kept_reference_points(&self) -> Vec<geom_core::Point3<T>> {
+        self.sign.reference_points()
     }
 
     /// **Its tier-3 verdict, for a `⊔`'s gate to carry**

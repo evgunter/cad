@@ -382,3 +382,120 @@ fn at_interval_the_census_between_carried_members_reads_undecided_in_one_place_a
         );
     }
 }
+
+/// Whether two tier-3 facts' `Debug` readings are one: every key, class
+/// and order the same, and every number one reading to rounding at the
+/// scale of these blocks (`topo`'s row file reads them the same way, for
+/// want of a typed comparison: `Tier3Facts` has no `PartialEq`).
+fn same_facts(a: &str, b: &str) -> bool {
+    let split = |text: &str| -> (String, Vec<f64>) {
+        let mut shape = String::new();
+        let mut numbers = Vec::new();
+        let mut chars = text.chars().peekable();
+        while let Some(ch) = chars.next() {
+            let starts = ch.is_ascii_digit()
+                || (ch == '-' && chars.peek().is_some_and(char::is_ascii_digit));
+            if !starts || shape.ends_with(|c: char| c.is_ascii_alphanumeric()) {
+                shape.push(ch);
+                continue;
+            }
+            let mut number = String::from(ch);
+            while let Some(&next) = chars.peek() {
+                if next.is_ascii_digit() || matches!(next, '.' | 'e' | '-' | '+') {
+                    number.push(next);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            shape.push('#');
+            numbers.push(number.parse().unwrap_or(f64::NAN));
+        }
+        (shape, numbers)
+    };
+    let ((sa, na), (sb, nb)) = (split(a), split(b));
+    sa == sb
+        && na.len() == nb.len()
+        && na
+            .iter()
+            .zip(&nb)
+            .all(|(&x, &y)| (x - y).abs() <= 1e-12 * x.abs().max(y.abs()).max(1.0))
+}
+
+/// **A mirror of a `⊔` of finished members is taken with what tier 3
+/// derives on its image**, at `f64` and at plain `Interval` on the
+/// nominal (PR 7723's re-review, its document probe made to compare). A
+/// mirror moves what its source holds (`Held::moved_by`): at `f64` the
+/// leaf is finished again on its image; at a box scalar the `⊔`'s replay
+/// moves its arrivals' kept verdicts with its body and its taker's gate
+/// carries them. The taken body's kept certificate's reference points and
+/// its tier-3 facts are compared with a finish of the same body from
+/// values.
+#[test]
+fn a_mirror_of_a_gather_of_finished_members_is_taken_with_its_images_tier_3() {
+    let tol = Tol::witness();
+    let (doc, gather) = product(true, -0.03);
+    let plane = fixture::plane_on(&doc, gather, [0.1, 0.0, 0.0], [-1.0, 0.0, 0.0]);
+    let (doc, mirror) = fixture::insert(
+        doc,
+        Node::Mirror {
+            body: editor_core::Operand::output(gather, 0).into(),
+            plane,
+        },
+    );
+    macro_rules! compare {
+        ($t:ty, $carries:expr) => {{
+            let ev: Evaluation<$t> = evaluate(
+                &doc,
+                None,
+                &CancelToken::new(),
+                &EvalOptions::default(),
+                tol,
+            );
+            let taken = held(&ev, mirror)
+                .finished(tol)
+                .unwrap_or_else(|e| panic!("{}: the mirror is taken: {e:?}", stringify!($t)));
+            let derived = topo::finish(topo::Built::of(topo::Body::clone(&taken)), tol)
+                .unwrap_or_else(|e| {
+                    panic!("{}: the mirror finishes from values: {e:?}", stringify!($t))
+                });
+            // Where a face's flux is read about moves with the body: the
+            // mirror's points are the `⊔`'s, reflected across the plane
+            // `x = 0.1` (a finish from values may choose others, as a
+            // mirror reverses the loops it walks).
+            let source = held(&ev, gather)
+                .finished(tol)
+                .unwrap_or_else(|e| panic!("{}: the `⊔` is taken: {e:?}", stringify!($t)));
+            let two_tenths = <$t as geom_core::Real>::from_f64(0.2);
+            let want: Vec<String> = source
+                .kept_reference_points()
+                .into_iter()
+                .map(|p| format!("{:?}", geom_core::Point3::new(two_tenths - p.x, p.y, p.z)))
+                .collect();
+            let got: Vec<String> = taken
+                .kept_reference_points()
+                .into_iter()
+                .map(|p| format!("{p:?}"))
+                .collect();
+            // At `f64` the mirror's leaf is finished again on its image, so
+            // its points are that finish's: only a box lane carries.
+            assert!(
+                !$carries || same_facts(&got.join(";"), &want.join(";")),
+                "{}: the taken certificate's reference points are the `⊔`'s, reflected\n \
+                 taken: {got:?}\n want: {want:?}",
+                stringify!($t)
+            );
+            let (c, d) = (
+                format!("{:?}", taken.geometric().facts()),
+                format!("{:?}", derived.geometric().facts()),
+            );
+            assert!(
+                same_facts(&c, &d),
+                "{}: the taken tier-3 facts are the image's\n taken: {c}\n derived: {d}",
+                stringify!($t)
+            );
+        }};
+    }
+    compare!(f64, false);
+    compare!(Interval, true);
+}

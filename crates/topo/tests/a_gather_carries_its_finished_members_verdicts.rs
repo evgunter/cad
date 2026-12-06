@@ -472,3 +472,170 @@ fn a_move_refuses_an_image_whose_reach_is_not_a_number() {
         );
     }
 }
+
+/// The `⊔` of two finished bricks where they stand, as its scalar's leaf.
+fn leaf_of_two<T: AtRestPolicy + geom_core::Decide>() -> T::Leaf {
+    let tol = Tol::witness();
+    let fin = |x0: f64| finished(brick::<T>(x0), tol).expect("the brick finishes");
+    let (a, b) = (fin(-0.02), fin(0.03));
+    let mut assembled = topo::Assembled::<T>::new();
+    assembled.graft_finished(&a, None, tol).expect("grafts");
+    assembled.graft_finished(&b, None, tol).expect("grafts");
+    assert!(
+        assembled.carries_its_arrivals(),
+        "every arrival came finished"
+    );
+    T::leaf_assembled(assembled, tol)
+        .expect("the `⊔`'s leaf")
+        .leaf
+}
+
+/// **The `⊔`'s leaf at plain `Interval`, moved by `iso` and taken, holds
+/// what was kept about the moved body**: its kept certificate's reference
+/// points are the unmoved leaf's, taken, carried through `iso` (where a
+/// face's flux is read about moves with the body; a finish from values may
+/// choose other points, as a mirror reverses the loops it walks), and its
+/// tier-3 facts are those of a finish of the same body from values. A
+/// replay that moved its body and not what it keeps hands its taker the
+/// unmoved points and facts (`Replay::moved_by`).
+fn taken_after_a_move_is_derived(iso: topo::Isometry<Interval>, what: &str) {
+    let tol = Tol::witness();
+    let leaf = leaf_of_two::<Interval>();
+    let unmoved = topo::take::<Interval>(&std::sync::Arc::new(leaf.clone()), tol)
+        .unwrap_or_else(|e| panic!("{what}: the unmoved leaf is taken: {e:?}"));
+    let moved = topo::LeafBody::moved_by(&leaf, &iso, tol)
+        .unwrap_or_else(|e| panic!("{what}: the leaf moves: {e:?}"));
+    let taken = topo::take::<Interval>(&std::sync::Arc::new(moved), tol)
+        .unwrap_or_else(|e| panic!("{what}: the moved leaf is taken: {e:?}"));
+    let derived = finished((*taken).clone().into_body(), tol)
+        .unwrap_or_else(|e| panic!("{what}: the moved body finishes from values: {e:?}"));
+    let mid = |x: Interval| (x.lo() + x.hi()) / 2.0;
+    let render = |points: Vec<geom_core::Point3<Interval>>| {
+        points
+            .into_iter()
+            .map(|p| format!("{:.9} {:.9} {:.9}", mid(p.x), mid(p.y), mid(p.z)))
+            .collect::<Vec<_>>()
+    };
+    let map = iso.to_affine();
+    assert_eq!(
+        render(taken.kept_reference_points()),
+        render(
+            unmoved
+                .kept_reference_points()
+                .into_iter()
+                .map(|p| map.transform_point(p))
+                .collect()
+        ),
+        "{what}: the taken certificate's reference points are the unmoved ones, moved"
+    );
+    let (c, d) = (
+        format!("{:?}", taken.geometric().facts()),
+        format!("{:?}", derived.geometric().facts()),
+    );
+    assert!(
+        same_facts(&c, &d),
+        "{what}: the taken tier-3 facts are the moved body's\n taken: {c}\n derived: {d}"
+    );
+}
+
+/// **A lifted, a turned and a mirrored `⊔` leaf at plain `Interval` is
+/// taken with what tier 3 derives on its image** (PR 7723's re-review:
+/// the lift's carried reference points stayed at the unlifted `z`).
+#[test]
+fn a_moved_gather_leaf_is_taken_with_its_images_tier_3_at_interval() {
+    let at = |x: f64| Interval::from_bounds(x, x);
+    let lift = RigidMotion::<Interval>::translation(Vec3::new(at(0.0), at(0.0), at(0.5))).unwrap();
+    taken_after_a_move_is_derived(topo::Isometry::Proper(lift), "a lift of 0.5 m");
+    let turn = RigidMotion::<Interval>::half_turn_z()
+        .translated(Vec3::new(at(0.1), at(0.0), at(0.25)))
+        .unwrap();
+    taken_after_a_move_is_derived(topo::Isometry::Proper(turn), "a half turn");
+    let mirror = topo::Reflection::across_unit(
+        geom_core::Point3::new(at(0.5), at(0.0), at(0.0)),
+        UnitVec3::exact_x(),
+    );
+    taken_after_a_move_is_derived(topo::Isometry::Improper(mirror), "a mirror");
+}
+
+/// **Unmoved, the two lanes' takers of a `⊔` leaf log one vector**
+/// (PR 7723's re-review, its baseline row): what the box lane's taker
+/// logs carrying is what the `f64` leaf held and its taker relogs.
+#[test]
+fn an_unmoved_gather_leaf_is_taken_alike_at_f64_and_interval() {
+    fn taken<T: AtRestPolicy + geom_core::Decide>() -> Vec<geom_core::k_stats::Verdict> {
+        let leaf = std::sync::Arc::new(leaf_of_two::<T>());
+        let bracket = geom_core::k_stats::Bracket::open();
+        topo::take::<T>(&leaf, Tol::witness()).expect("the taker takes it");
+        bracket.finish().verdicts
+    }
+    assert_eq!(taken::<f64>(), taken::<Interval>());
+}
+
+/// **No public door carries over a body no gate read** (PR 7723's
+/// re-review, its forge probe): a graft seeded with an import's solids and
+/// then given a finished arrival derives, and refuses the far solid; a
+/// leaf arrival stops the carry while the switch keeps the box scalars'
+/// leaf unfinished.
+#[test]
+fn no_public_door_carries_over_a_body_no_gate_read() {
+    let tol = Tol::witness();
+    let far = common::brick::<f64>((2.0e3, 2.0e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+    let arrival = finished(brick::<f64>(0.03), tol).expect("the brick finishes");
+    let mut seeded = topo::Assembled::<f64>::of_solids(far);
+    seeded
+        .graft_finished(&arrival, None, tol)
+        .expect("the finished arrival grafts");
+    assert!(!seeded.carries_its_arrivals(), "a seeded graft derives");
+    assert!(
+        topo::finish_assembled(seeded, tol).is_err(),
+        "and its gate refuses the far solid"
+    );
+    let mut with_leaf = topo::Assembled::<f64>::new();
+    with_leaf
+        .graft_finished(&arrival, None, tol)
+        .expect("the finished arrival grafts");
+    let leaf = <f64 as AtRestPolicy>::leaf(Built::of(brick::<f64>(-0.02)), tol).expect("a leaf");
+    with_leaf
+        .graft_leaf(&leaf, None, tol)
+        .expect("the leaf grafts");
+    assert_eq!(
+        with_leaf.carries_its_arrivals(),
+        topo::BOX_SCALAR_LEAVES_ARE_FINISHED,
+        "a leaf arrival is carried only where the box scalars' leaf is finished"
+    );
+}
+
+/// **A `⊔` grafted through a map that is no proper motion derives, and
+/// refuses as a finish of the image does**: `RigidMotion::map_scalar`
+/// carries a point inversion as a motion (`x -> -x`,
+/// `work/boxfinish/rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion.md`).
+/// Carried, the arrival's verdict would stand on a reflected image with
+/// its ties' sides unswapped; the gate reads the frame's handedness, ends
+/// the carry, and derives, refusing each moved plane's datum.
+#[test]
+fn a_gather_through_an_inversion_derives_and_refuses_its_image() {
+    let tol = Tol::witness();
+    let a = fin((1.0, 2.0), (1.0, 2.0), (1.0, 2.0));
+    let inversion = RigidMotion::<f64>::identity().map_scalar(|x| -x);
+    let mut assembled = topo::Assembled::<f64>::new();
+    assembled
+        .graft_finished(&a, None, tol)
+        .expect("the arrival grafts");
+    assembled
+        .graft_finished(&a, Some(inversion), tol)
+        .expect("the inverted image grafts: it is finite and in the box");
+    assert!(
+        !assembled.carries_its_arrivals(),
+        "an arrival moved by a map that is no proper motion is not carried"
+    );
+    let refused = topo::finish_assembled(assembled, tol)
+        .map(|_| ())
+        .expect_err("the gate derives the inverted image and refuses it");
+    assert!(
+        refused
+            .as_slice()
+            .iter()
+            .any(|f| matches!(f, topo::ValidationError::PoisonedSurfaceDatum { .. })),
+        "refused on the image's surface data, as a finish of it is: {refused:?}"
+    );
+}

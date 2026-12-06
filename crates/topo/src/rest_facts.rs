@@ -349,10 +349,12 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     pub(crate) fn absorb(&mut self, other: Self) {
         fn into<K: slotmap::Key, V>(mine: &mut SecondaryMap<K, V>, theirs: SecondaryMap<K, V>) {
             for (k, v) in theirs {
-                assert!(
-                    mine.insert(k, v).is_none(),
-                    "two arrivals of one disjoint graft hold a fact at one key"
-                );
+                if mine.insert(k, v).is_some() {
+                    unreachable!(
+                        "two arrivals of one disjoint graft hold a fact at one key: the graft \
+                         mints fresh keys for every cell, so this is a kernel defect"
+                    );
+                }
             }
         }
         let Self {
@@ -392,6 +394,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         map: &geom_core::Affine3<T>,
         reflected: bool,
     ) -> Result<Self, crate::TransformError> {
+        if !reflected {
+            return Ok(self.turned(map));
+        }
         let mut moved = self.clone();
         let turned = |v: geom_core::Vec3<T>| {
             let v = map.transform_vec(v);
@@ -418,6 +423,26 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             }
         }
         Ok(moved)
+    }
+
+    /// **These facts on their body's image under a rigid motion's
+    /// affine form `map`** ([`Self::moved`] without a reflection): each
+    /// tie's directions move as vectors, and nothing else changes. A rigid
+    /// motion keeps every loop's direction, so no side is read again and
+    /// nothing can refuse.
+    pub(crate) fn turned(&self, map: &geom_core::Affine3<T>) -> Self {
+        let mut turned = self.clone();
+        for (_, ties) in &mut turned.ties {
+            for tie in ties {
+                tie.ray = map.transform_vec(tie.ray);
+                tie.parting = map.transform_vec(tie.parting);
+                tie.parting_dir = map.transform_vec(tie.parting_dir);
+                if let Some(horn) = &mut tie.horn {
+                    horn.across = map.transform_vec(horn.across);
+                }
+            }
+        }
+        turned
     }
 
     /// `vertex`'s ties: empty where no two of its sides leave it along

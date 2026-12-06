@@ -42,3 +42,19 @@ to the conversions its doc names (a lift that keeps each value), or
 returning the image only through a mint that reads it as a rotation.
 Its callers are the lane conversions; whether any needs an arbitrary
 closure is not measured. (gather-carries lane)
+
+- 2026-12-06: measured on `boxfinish/gather-carries` after its third fix
+  pass. A `⊔` gate that carries its arrivals' verdicts
+  (`Assembled::graft_finished`) was handed `map_scalar(|x| -x)` of the
+  identity as an arrival's motion. Before the fix the graft carried: the
+  gate finished the inverted image with the arrival's tier-3 facts
+  unswapped, where a finish of the same image refuses
+  `PoisonedSurfaceDatum` (each moved plane's normal and u-reference). So
+  the carry turned a refusal into a wrong record. Fixed there: the carry
+  reads the motion's handedness off its frame's brackets
+  (`(u × v) · w`, clearly positive; `finish::reads_proper`), and where it
+  does not read proper the carry ends and the gate derives, refusing as
+  main does. Row:
+  `a_gather_carries_its_finished_members_verdicts::a_gather_through_an_inversion_derives_and_refuses_its_image`.
+  This row's root (`map_scalar` not closed to a mirror) is unchanged.
+  (gather-carries lane)

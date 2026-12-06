@@ -10,7 +10,7 @@
 //! the scalars with certification rights (`f64`, `Probe`, `Interval`,
 //! `Sym`) it is [`AtRestBody`], which only a certifying scalar can
 //! construct. At a dual it is [`Replay`]: a body that passed tier 2
-//! alone and carries no verdict, so nothing that reads a verdict
+//! alone and holds no verdict of its own, so nothing that reads a verdict
 //! accepts one (DUAL-DESIGN DL3).
 //!
 //! The refusal is [`NotFinished`]: every finding the gate made, none
@@ -115,13 +115,93 @@ impl<T: Real> Built<T> {
 pub struct Assembled<T: AtRestPolicy> {
     pub(crate) body: Body<T>,
     pub(crate) carried: ContactRecords,
-    pub(crate) arrivals: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
+    pub(crate) arrivals: Arrivals<T>,
+}
+
+/// **What a `⊔` knows of its arrivals, about its body**: which arrival
+/// each solid came by, where the census numbers its rows from, and each
+/// arrival's kept tier-3 verdict in the body's keys and frame. An
+/// [`Assembled`] holds it beside the graft it is about; a `⊔`'s replay
+/// ([`Replay`]) holds it, unread, for its taker's gate
+/// ([`Replay::assembled`]), and moves it with its body
+/// ([`Self::moved`]).
+#[derive(Clone)]
+pub(crate) struct Arrivals<T: AtRestPolicy> {
+    pub(crate) by_solid: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
     pub(crate) first_row: u32,
     /// Each arrival's tier-3 verdict, moved with it and re-keyed into the
-    /// graft, while every arrival so far came finished
-    /// ([`Self::carries_its_arrivals`]); `None` from the first that did
-    /// not.
+    /// graft, while every arrival so far came finished; `None` from the
+    /// first that did not ([`Self::carries`]).
     pub(crate) kept: Option<Vec<KeptArrival<T>>>,
+}
+
+impl<T: AtRestPolicy> Arrivals<T> {
+    /// **Whether the gate over these arrivals carries their verdicts**:
+    /// at least one arrival came, and every one came finished (a
+    /// [`Assembled::graft_finished`], or a [`Assembled::graft_leaf`]
+    /// whose leaf is a finished body at every lane). The one spelling of
+    /// the carry-or-derive decision: [`Assembled::carries_its_arrivals`]
+    /// and the gate (`AtRestBody::validate_assembled`, through
+    /// [`Self::into_parts`]) read it.
+    pub(crate) fn carries(&self) -> bool {
+        self.kept.as_ref().is_some_and(|kept| !kept.is_empty())
+    }
+
+    /// **These given up to the gate**: the arrival map, the row
+    /// numbering, and the arrivals' kept verdicts where [`Self::carries`]
+    /// holds (`None` where the gate derives).
+    #[allow(clippy::type_complexity)] // three parts the gate reads apart
+    pub(crate) fn into_parts(
+        self,
+    ) -> (
+        Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
+        u32,
+        Option<Vec<KeptArrival<T>>>,
+    ) {
+        let carried = if self.carries() { self.kept } else { None };
+        (self.by_solid, self.first_row, carried)
+    }
+
+    /// **These, about `source`'s image under `iso`**: the arrival map and
+    /// the row numbering are keys and counts, which a move keeps; each kept
+    /// verdict moves with the body ([`KeptArrival::moved`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`moved_kept`].
+    pub(crate) fn moved(
+        &self,
+        source: &Body<T>,
+        iso: &crate::Isometry<T>,
+    ) -> Result<Self, crate::TransformError> {
+        let Self {
+            by_solid,
+            first_row,
+            kept,
+        } = self;
+        Ok(Self {
+            by_solid: Arc::clone(by_solid),
+            first_row: *first_row,
+            kept: kept
+                .as_ref()
+                .map(|kept| {
+                    kept.iter()
+                        .map(|arrival| arrival.moved(source, iso))
+                        .collect()
+                })
+                .transpose()?,
+        })
+    }
+}
+
+impl<T: AtRestPolicy> fmt::Debug for Arrivals<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Arrivals")
+            .field("by_solid", &self.by_solid)
+            .field("first_row", &self.first_row)
+            .field("carries", &self.carries())
+            .finish()
+    }
 }
 
 /// **A finished arrival's tier-3 verdict, in the graft's keys**
@@ -147,29 +227,69 @@ impl<T: AtRestPolicy> KeptArrival<T> {
     }
 }
 
+/// **Whether `motion` reads as a proper isometry off its frame's
+/// brackets**: `(u × v) · w`, which is `+1` for every frame a mint makes
+/// (a rotation's, or a box of rotations', within its rounding) and `−1`
+/// for a reflected one, read as clearly positive (its bracket's low end
+/// above `½`). A comparison of numbers that decides no sign. A
+/// [`geom_core::RigidMotion`] is proper by its mints, but
+/// `RigidMotion::map_scalar` carries each entry through any closure, so
+/// a point inversion is typed as one
+/// (`work/boxfinish/rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion.md`).
+/// Where this does not hold, a `⊔` arrival's verdict is not carried
+/// through the motion ([`Assembled::graft_finished`]), and the gate
+/// derives the image, whose surface data then refuses as a finish of it
+/// would.
+fn reads_proper<T: geom_core::Decide>(motion: &geom_core::RigidMotion<T>) -> bool {
+    let (u, v, w) = (motion.u().get(), motion.v().get(), motion.w().get());
+    u.cross(v)
+        .dot(w)
+        .structure_bracket()
+        .is_some_and(|(lo, _)| lo > 0.5)
+}
+
 /// **What tier 3 kept about a body, moved with it**: the one door every
 /// mover of a value holding kept verdicts moves them through
-/// ([`crate::AtRestBody::moved_by`], [`Replay::moved_by`],
-/// [`Assembled::graft_finished`]), so the verdict and the body it is about
-/// stand in one frame. Check 7's runs are read about points that move
-/// with the body ([`crate::props::KeptSign::moved`]); tier 3's facts move
-/// their directions and, under a reflection, swap each tie's sides to
-/// their mates on `source` ([`crate::Tier3Facts::moved`]), which keeps
-/// its keys through the mirror.
+/// ([`crate::AtRestBody::moved_by`], [`Replay::moved_by`] through
+/// [`Arrivals::moved`], and [`moved_kept_by_motion`] for an arrival
+/// grafted at its motion), so the verdict and the body it is about stand
+/// in one frame. Check 7's runs are read about points that move with the
+/// body ([`crate::props::KeptSign::moved`]); tier 3's facts move their
+/// directions and, under a reflection, swap each tie's sides to their
+/// mates on `source` ([`crate::Tier3Facts::moved`]), which keeps its keys
+/// through the mirror.
 ///
 /// # Errors
 ///
 /// [`crate::TransformError::Corrupt`] where, under a reflection, a kept
-/// tie's side has no mate on `source`.
+/// tie's side has no mate on `source`: a stored contradiction. A proper
+/// motion reads no mate and cannot refuse ([`moved_kept_by_motion`]).
 pub(crate) fn moved_kept<T: AtRestPolicy>(
     sign: &crate::props::KeptSign<T>,
     facts: &crate::Tier3Facts<T>,
     source: &Body<T>,
     iso: &crate::Isometry<T>,
 ) -> Result<(crate::props::KeptSign<T>, crate::Tier3Facts<T>), crate::TransformError> {
-    let map = iso.to_affine();
-    let reflected = matches!(iso, crate::Isometry::Improper(_));
-    Ok((sign.moved(&map), facts.moved(source, &map, reflected)?))
+    match iso {
+        crate::Isometry::Proper(motion) => Ok(moved_kept_by_motion(sign, facts, motion)),
+        crate::Isometry::Improper(_) => {
+            let map = iso.to_affine();
+            Ok((sign.moved(&map), facts.moved(source, &map, true)?))
+        }
+    }
+}
+
+/// **[`moved_kept`] under a rigid motion**, which keeps every loop's
+/// direction and so reads no mate: infallible by type, for the callers
+/// that can be handed no reflection (a `⊔` arrival is grafted at a
+/// [`geom_core::RigidMotion`]).
+pub(crate) fn moved_kept_by_motion<T: AtRestPolicy>(
+    sign: &crate::props::KeptSign<T>,
+    facts: &crate::Tier3Facts<T>,
+    motion: &geom_core::RigidMotion<T>,
+) -> (crate::props::KeptSign<T>, crate::Tier3Facts<T>) {
+    let map = crate::Isometry::Proper(*motion).to_affine();
+    (sign.moved(&map), facts.turned(&map))
 }
 
 impl<T: AtRestPolicy> fmt::Debug for KeptArrival<T> {
@@ -198,7 +318,8 @@ pub struct KeptVerdict<T: AtRestPolicy> {
 
 /// **Whether the box scalars' leaf is a finished body**: false while the
 /// switch makes it tier 2 alone ([`AtRestPolicy::leaf`]), read off the
-/// switch's own types. A `⊔` carries a leaf arrival's verdict only where
+/// two box scalars' [`AtRestPolicy::TAKE_FINISHES`] (a taker that finishes
+/// is a leaf that is not finished). A `⊔` carries a leaf arrival's verdict only where
 /// this holds, so it logs the same verdicts at every lane: where it does
 /// not, a box lane's leaf is no finished body, and every lane derives
 /// ([`Assembled::graft_leaf`]). It goes with the switch
@@ -246,9 +367,11 @@ impl<T: AtRestPolicy> Assembled<T> {
         Self {
             body: Body::new(),
             carried: ContactRecords::default(),
-            arrivals: Arc::default(),
-            first_row: 0,
-            kept: Some(Vec::new()),
+            arrivals: Arrivals {
+                by_solid: Arc::default(),
+                first_row: 0,
+                kept: Some(Vec::new()),
+            },
         }
     }
 
@@ -260,9 +383,11 @@ impl<T: AtRestPolicy> Assembled<T> {
         Self {
             body,
             carried: ContactRecords::default(),
-            arrivals: Arc::new(arrivals),
-            first_row: 0,
-            kept: None,
+            arrivals: Arrivals {
+                by_solid: Arc::new(arrivals),
+                first_row: 0,
+                kept: None,
+            },
         }
     }
 
@@ -273,7 +398,7 @@ impl<T: AtRestPolicy> Assembled<T> {
     /// ([`AtRestPolicy::finish_assembled`]); and at least one came.
     #[must_use]
     pub fn carries_its_arrivals(&self) -> bool {
-        self.kept.as_ref().is_some_and(|kept| !kept.is_empty())
+        self.arrivals.carries()
     }
 
     /// The graft so far.
@@ -285,15 +410,16 @@ impl<T: AtRestPolicy> Assembled<T> {
     /// Which arrival `solid` came by.
     #[must_use]
     pub fn arrival_of(&self, solid: crate::SolidKey) -> Option<u32> {
-        self.arrivals.get(&solid).copied()
+        self.arrivals.by_solid.get(&solid).copied()
     }
 
     /// This, its census's rows numbered from `first_row` in the door's
     /// own list ([`crate::Backing::Decided`]): the rows the door's value
     /// holds ahead of them.
     #[must_use]
-    pub fn numbering_from(self, first_row: u32) -> Self {
-        Self { first_row, ..self }
+    pub fn numbering_from(mut self, first_row: u32) -> Self {
+        self.arrivals.first_row = first_row;
+        self
     }
 }
 
@@ -376,23 +502,18 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         motion: Option<geom_core::RigidMotion<T>>,
         keys: &crate::GraftKeys,
     ) {
-        let (Some(kept), Some(verdict)) = (self.kept.as_mut(), verdict) else {
-            self.kept = None;
+        // A motion the carry cannot read as proper ends the carry: the
+        // gate derives the image, as it derives an arrival no gate read
+        // ([`reads_proper`]).
+        let proper = motion.as_ref().is_none_or(reads_proper);
+        let (Some(kept), Some(verdict), true) = (self.arrivals.kept.as_mut(), verdict, proper)
+        else {
+            self.arrivals.kept = None;
             return;
         };
         let (sign, facts) = match motion {
             None => ((*verdict.sign).clone(), (*verdict.facts).clone()),
-            Some(motion) => {
-                let Ok(moved) = moved_kept(
-                    &verdict.sign,
-                    &verdict.facts,
-                    arrival,
-                    &crate::Isometry::Proper(motion),
-                ) else {
-                    unreachable!("facts move under a rigid motion without reading a mate")
-                };
-                moved
-            }
+            Some(motion) => moved_kept_by_motion(&verdict.sign, &verdict.facts, &motion),
         };
         kept.push(KeptArrival {
             sign: sign.grafted(keys),
@@ -411,6 +532,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         use crate::Cell;
         let arrival = self
             .arrivals
+            .by_solid
             .values()
             .max()
             .map_or(0, |last| last.saturating_add(1));
@@ -430,7 +552,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
             })
             .map_err(AssembleError::Carry)?;
         self.carried.extend(carried.rows().iter().cloned());
-        Arc::make_mut(&mut self.arrivals)
+        Arc::make_mut(&mut self.arrivals.by_solid)
             .extend(keys.solids().iter().map(|&solid| (solid, arrival)));
         Ok(keys)
     }
@@ -528,7 +650,8 @@ pub trait FinishedBody:
 
     /// **Its tier-3 verdict, for a `⊔`'s gate to carry**
     /// ([`Assembled::graft_finished`]): check 7's kept certificate and
-    /// tier 3's facts; `None` for a replay, which carries no verdict.
+    /// tier 3's facts; `None` for a replay, which holds no verdict of its
+    /// own.
     /// **The kernel's alone** ([`KernelOnly`]).
     #[doc(hidden)]
     fn kept_verdict(&self, kernel: KernelOnly) -> Option<KeptVerdict<Self::Scalar>>;
@@ -845,7 +968,12 @@ pub(crate) fn fed<T: AtRestPolicy, E>(
 }
 
 /// **A body that passed tier 2 alone** ([`crate::validate_closed`]),
-/// and carries no verdict.
+/// holding no verdict of its own. A `⊔`'s replay at a box scalar also
+/// holds what the `⊔` knows of its arrivals ([`Arrivals`]), their kept
+/// verdicts among them, unread, in its body's keys and frame: its taker's
+/// gate carries them ([`Self::assembled`]), and its move moves them with
+/// the body ([`Self::moved_by`]). At a dual no arrival holds a verdict,
+/// so a replay there holds none.
 ///
 /// # A tier-3 premise at a dual
 ///
@@ -874,48 +1002,12 @@ pub(crate) fn fed<T: AtRestPolicy, E>(
 pub struct Replay<T: AtRestPolicy> {
     body: Body<T>,
     records: ContactRecords,
-    /// A `⊔`'s leaf at a box scalar: the arrivals its taker's census
-    /// decides between ([`AtRestPolicy::take`]), and the verdicts its
-    /// arrivals brought for its taker's gate to carry
-    /// ([`Assembled::carries_its_arrivals`]). A replay reads none of them.
-    assembled: Option<ReplayedAssembly<T>>,
-}
-
-/// What a `⊔`'s replay holds for its taker's gate ([`Replay::assembled`]).
-#[derive(Clone)]
-struct ReplayedAssembly<T: AtRestPolicy> {
-    arrivals: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
-    first_row: u32,
-    kept: Option<Vec<KeptArrival<T>>>,
-}
-
-impl<T: AtRestPolicy> ReplayedAssembly<T> {
-    /// **This, about `source`'s image under `iso`**: the arrival map and
-    /// the row numbering are keys and counts, which a move keeps; each
-    /// kept verdict moves with the body ([`KeptArrival::moved`]).
-    fn moved(
-        &self,
-        source: &Body<T>,
-        iso: &crate::Isometry<T>,
-    ) -> Result<Self, crate::TransformError> {
-        let Self {
-            arrivals,
-            first_row,
-            kept,
-        } = self;
-        Ok(Self {
-            arrivals: Arc::clone(arrivals),
-            first_row: *first_row,
-            kept: kept
-                .as_ref()
-                .map(|kept| {
-                    kept.iter()
-                        .map(|arrival| arrival.moved(source, iso))
-                        .collect()
-                })
-                .transpose()?,
-        })
-    }
+    /// A `⊔`'s leaf at a box scalar: what the `⊔` knows of its
+    /// arrivals ([`Arrivals`]), for its taker's gate
+    /// ([`AtRestPolicy::take`]): the arrivals its census decides between,
+    /// and the verdicts they brought for it to carry. The replay reads
+    /// none of them; its move moves them with its body.
+    assembled: Option<Arrivals<T>>,
 }
 
 impl<T: AtRestPolicy> fmt::Debug for Replay<T> {
@@ -987,38 +1079,25 @@ impl<T: AtRestPolicy> Replay<T> {
             body,
             carried,
             arrivals,
-            first_row,
-            kept,
         } = assembled;
         geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
             .map_err(NotFinished::new)?;
         Ok(Self {
             body,
             records: carried,
-            assembled: Some(ReplayedAssembly {
-                arrivals,
-                first_row,
-                kept,
-            }),
+            assembled: Some(arrivals),
         })
     }
 
     /// A `⊔`'s leaf as its door hands it to a gate; `None` for any
     /// other leaf.
     pub(crate) fn assembled(&self) -> Option<Assembled<T>> {
-        let ReplayedAssembly {
-            arrivals,
-            first_row,
-            kept,
-        } = self.assembled.as_ref()?;
+        // The replay read none of its arrivals' verdicts; its taker's
+        // gate carries them, as a finish of the graft would.
         Some(Assembled {
             body: self.body.clone(),
             carried: self.records.clone(),
-            arrivals: Arc::clone(arrivals),
-            first_row: *first_row,
-            // The replay read none of its arrivals' verdicts; its
-            // taker's gate carries them, as a finish of the graft would.
-            kept: kept.clone(),
+            arrivals: self.assembled.clone()?,
         })
     }
 }
@@ -1035,8 +1114,11 @@ impl<T: AtRestPolicy> Replay<T> {
     /// **This replay under an isometry**: its data mapped, and every
     /// family not up to isometry asked of the image
     /// ([`asked_after_isometry`]), the session box: a move asks the box
-    /// whatever it moves. A replay carries no other verdict and its tier
-    /// 2 is topology, which no map moves.
+    /// whatever it moves. Its tier 2 is topology, which no map moves; what
+    /// a `⊔`'s replay holds of its arrivals is moved with the body
+    /// ([`Arrivals::moved`]: the arrival map and row numbering as they are,
+    /// each kept verdict through [`moved_kept`], a reflection's side swap
+    /// included).
     ///
     /// **Two logs, and which one this ask reaches.** A node's VERDICT log
     /// (`geom_core::k_stats`' record of the decisions a node made, which a
