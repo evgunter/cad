@@ -2076,3 +2076,113 @@ fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
         }
     }
 }
+
+// ---- review probe (not for merge) ----
+fn probe_dump(label: &str, r: &AtRestBody<f64>) {
+    let p = |v| { let q = readback::vertex_point(r, v).unwrap(); format!("({:.3},{:.3},{:.3})", q.x, q.y, q.z) };
+    let ends = |e: topo::EdgeKey| {
+        let ed = r.get_edge(e).unwrap();
+        let a = r.get_half_edge(ed.he_plus).unwrap().start;
+        let b = r.get_half_edge(ed.he_minus).unwrap().start;
+        format!("{}-{}", p(a), p(b))
+    };
+    let fz = |f: topo::FaceKey| format!("{f:?}");
+    eprintln!("== {label}: {} records", r.records().len());
+    for (v, w) in r.records().vertex_vertex() { eprintln!("  VV {} {}", p(v), p(w)); }
+    for (v, e) in r.records().vertex_edge() { eprintln!("  VE {} {}", p(v), ends(e)); }
+    for (v, f) in r.records().vertex_face() { eprintln!("  VF {} {}", p(v), fz(f)); }
+    for (e, d) in r.records().edge_edge() { eprintln!("  EE {} {}", ends(e), ends(d)); }
+    for (e, f) in r.records().edge_face() { eprintln!("  EF {} {}", ends(e), fz(f)); }
+    for (f, g) in r.records().face_face() { eprintln!("  FF {} {}", fz(f), fz(g)); }
+}
+
+#[test]
+fn review_probe_records_after_parting() {
+    let pose = Pose::rest();
+    let plate = posed_box("the plate", PLATE, &pose, t());
+    let y = built("plate+lying", union(&plate, &tet(lying(0.0), &pose), t()));
+    let under = [bearing(60.0, 0.3, 0.0), bearing(100.0, 0.4, -0.3), bearing(20.0, 0.4, -0.3)];
+    // (a) the PR's scene
+    match subtract(&y, &tet(under, &pose), t()) {
+        Ok(BooleanResult::Body(b)) => probe_dump("a: under ray (PR scene)", &b.body),
+        other => eprintln!("a: {other:?}"),
+    }
+    // (b) cutter's ray edge reaching past the lying ray's end (r 0.5): that end rests inside the slit
+    let long = [bearing(60.0, 0.7, 0.0), bearing(100.0, 0.4, -0.3), bearing(20.0, 0.4, -0.3)];
+    match subtract(&y, &tet(long, &pose), t()) {
+        Ok(BooleanResult::Body(b)) => probe_dump("b: slit past the lying end", &b.body),
+        Ok(other) => eprintln!("b: not a body {other:?}"),
+        Err(e) => eprintln!("b: ERR {e}"),
+    }
+    // (c) PR scene plus a block resting on the top far away (face-face on the rode face)
+    let block = posed_box("block", [(0.2, 0.5), (0.2, 0.5), (1.0, 1.3)], &pose, t());
+    let y2 = built("plate+lying+block", union(&y, &block, t()));
+    match subtract(&y2, &tet(under, &pose), t()) {
+        Ok(BooleanResult::Body(b)) => probe_dump("c: + block away", &b.body),
+        Ok(other) => eprintln!("c: not a body {other:?}"),
+        Err(e) => eprintln!("c: ERR {e}"),
+    }
+    // (d) no lying pyramid: plate less the cutter, nothing recorded on the top
+    match subtract(&plate, &tet(under, &pose), t()) {
+        Ok(BooleanResult::Body(b)) => probe_dump("d: plate alone", &b.body),
+        Ok(other) => eprintln!("d: not a body {other:?}"),
+        Err(e) => eprintln!("d: ERR {e}"),
+    }
+}
+
+#[test]
+fn review_probe_away() {
+    let pose = Pose::rest();
+    let plate = posed_box("the plate", PLATE, &pose, t());
+    let y = built("plate+lying", union(&plate, &tet(lying(0.0), &pose), t()));
+    // a pyramid standing on its apex on the top at (0.7, 0.5, 1), away from the slit
+    let away = Pose::turn("shift", [0.0, 0.0, 1.0], 0.0, [-0.8, -0.5, 0.0]);
+    let y3 = built("plate+lying+standing away", union(&y, &tet(corners(200.0, 0.5, 0.3), &away), t()));
+    probe_dump("e0: before the cut", &y3);
+    let under = [bearing(60.0, 0.3, 0.0), bearing(100.0, 0.4, -0.3), bearing(20.0, 0.4, -0.3)];
+    match subtract(&y3, &tet(under, &pose), t()) {
+        Ok(BooleanResult::Body(b)) => probe_dump("e: + standing pyramid away", &b.body),
+        Ok(other) => eprintln!("e: not a body {other:?}"),
+        Err(e) => eprintln!("e: ERR {e}"),
+    }
+    // (f) a standing pyramid whose apex rests inside the slit (at r 0.15 on the ray)
+    let on = bearing(60.0, 0.15, 0.0);
+    let onp = Pose::turn("on slit", [0.0, 0.0, 1.0], 0.0, on);
+    let y4 = built("plate+standing on the slit point", union(&plate, &tet(corners(200.0, 0.5, 0.3), &onp), t()));
+    match subtract(&y4, &tet(under, &pose), t()) {
+        Ok(BooleanResult::Body(b)) => probe_dump("f: apex inside the slit", &b.body),
+        Ok(other) => eprintln!("f: not a body {other:?}"),
+        Err(e) => eprintln!("f: ERR {e}"),
+    }
+}
+
+#[test]
+fn review_probe_slit() {
+    let pose = Pose::rest();
+    let plate = posed_box("the plate", PLATE, &pose, t());
+    // the lying pyramid turned to run its ray at 90 degrees
+    let ly = [bearing(110.0, 0.4, 0.5), bearing(70.0, 0.4, 0.5), bearing(90.0, 0.5, 0.0)];
+    let y = built("plate+lying90", union(&plate, &tet(ly, &pose), t()));
+    // (g) the cutter's ray edge runs from MEET to the top's far boundary (y = 2): a slit
+    let slit = [bearing(90.0, 1.0, 0.0), bearing(130.0, 0.4, -0.3), bearing(50.0, 0.4, -0.3)];
+    match subtract(&y, &tet(slit, &pose), t()) {
+        Ok(BooleanResult::Body(b)) => probe_dump("g: slit to the boundary", &b.body),
+        Ok(other) => eprintln!("g: not a body {other:?}"),
+        Err(e) => eprintln!("g: ERR {e}"),
+    }
+}
+
+#[test]
+fn review_probe_three_prime() {
+    let pose = Pose::rest();
+    let plate = posed_box("the plate", PLATE, &pose, t());
+    let y = built("plate+lying", union(&plate, &tet(lying(0.0), &pose), t()));
+    let away = Pose::turn("shift", [0.0, 0.0, 1.0], 0.0, [-0.8, -0.5, 0.0]);
+    let y3 = built("plate+lying+standing away", union(&y, &tet(corners(200.0, 0.5, 0.3), &away), t()));
+    let under = [bearing(60.0, 0.3, 0.0), bearing(100.0, 0.4, -0.3), bearing(20.0, 0.4, -0.3)];
+    for (l, yy) in [("a", &y), ("e", &y3)] {
+        if let Ok(BooleanResult::Body(r)) = subtract(yy, &tet(under, &pose), t()) {
+            eprintln!("3prime {l}: {:?}", validate_pseudomanifold(&r.body, r.contacts(), t()).err().map(|e| format!("{e:?}").chars().take(400).collect::<String>()));
+        }
+    }
+}
