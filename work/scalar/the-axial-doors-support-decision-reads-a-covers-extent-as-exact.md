@@ -40,7 +40,10 @@ whose fixture hollows a revolved vessel with an arc in its profile
 margin: 5.009566983460445e-9, band: (1e-9, 1e-8), predicate:
 "offset_axial_meeting_line_support" } } }`. Green on main `ff12c6550c`
 (probe 47682904489), red on PR 8186's head `7d402a687e` (probe
-47682915299, and the CI run's `mesh budget` job). The decision landed on
+47682915299, and the CI run's `mesh budget` job). The same refusal,
+on the same hollowed vessel, reds `mesh::all`
+`lift_probes::the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon`
+(CI run 47683737698). The decision landed on
 main in `75ebfca0fb`, after the PR's review froze, which is why the
 review's runs did not meet it.
 
