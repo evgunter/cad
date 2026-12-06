@@ -118,14 +118,16 @@ fn per_shell_volumes_sum_to_the_body_volume() {
     assert!((area_sum - props.enclosure.surface_area).abs() < 1e-12);
 }
 
-/// The role read is the NAMED funnel site: each shell's role is read
-/// off a ray aimed at one of its faces, its closest crossing decided by
-/// `side_at_infinity_order`, and no shell's volume sign is read.
+/// The role read is the side reader's: each shell's role is read off a
+/// ray aimed at one of its faces, never the shell's volume sign, and the
+/// record holds each shell's side once (`side_read`) and nothing of the
+/// rays or the volume (the reader door, ERROR-DESIGN E6).
 #[test]
 fn role_read_is_the_aimed_ray() {
     // Finished before the bracket opens, so it holds the classification's
     // reads alone.
     let body = voided();
+    let watch = geom_core::k_stats::door_watch::watch();
     let bracket = geom_core::k_stats::Bracket::open();
     let classes = classify_shells(&body, Tol::witness()).unwrap();
     let read: Vec<&str> = bracket
@@ -134,15 +136,18 @@ fn role_read_is_the_aimed_ray() {
         .iter()
         .map(|v| v.predicate)
         .collect();
+    let answered = watch.finish();
     assert_eq!(classes.len(), 2);
-    assert!(
-        read.contains(&"side_at_infinity_order"),
-        "the roles are read by aimed rays: {read:?}"
+    assert_eq!(
+        read,
+        ["side_read", "side_read"],
+        "each shell's side, once, and no ray's or volume's step"
     );
+    // A shell's faces are its first attempts and its volume its last: a
+    // cube's shell has six faces, so an answer at an index below six is
+    // a ray's.
     assert!(
-        !read
-            .iter()
-            .any(|p| p.starts_with("chk_shell_volume_sign") || p.starts_with("positive_volume")),
-        "no shell's volume sign is read: {read:?}"
+        answered.len() == 2 && answered.iter().all(|a| a.at < 6),
+        "the roles are read by aimed rays: {answered:?}"
     );
 }
