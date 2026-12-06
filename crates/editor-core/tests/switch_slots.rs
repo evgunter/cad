@@ -523,6 +523,7 @@ test_utils::f6_variants! {
     /// value in `one_of_every_node_shape`.
     const NODE_KIND: ProfileNode = [
         Profile,
+        Path,
         Extrude,
         Revolve,
         Tube,
@@ -615,6 +616,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
     };
     nodes.extend([
         Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, 0.5)])),
+        editor_core::test_support::straight_path(1.0),
         Node::Extrude {
             profile: nid(1).into(),
             distance: len(1.0),
@@ -660,8 +662,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         Node::Sweep {
             profile: nid(1).into(),
             path: nid(2).into(),
-            stations: Formula::count(4),
-            v_degree: Formula::count(1),
+            heading: ang(0.25),
         },
         Node::Fillet {
             radius: len(0.1),

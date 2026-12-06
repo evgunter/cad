@@ -144,6 +144,8 @@ mod lift_census;
 mod onarc_probe;
 #[path = "one_segment_loop.rs"]
 mod one_segment_loop;
+#[path = "open_path.rs"]
+mod open_path;
 #[path = "path_differential.rs"]
 mod path_differential;
 #[path = "path_program.rs"]

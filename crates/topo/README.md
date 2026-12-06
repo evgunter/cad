@@ -1430,7 +1430,7 @@ What a caller observes:
   - A planar face–face record inside one solid is a solid touching itself over an area, `TouchesItself`.
   - A record key the tool does not hold is `InvalidInput`, as for any carried record.
   - A record the fold cannot carry onto the material is `ToolSeatUnread` naming it.
-- **A caller's face–face record is taken at its word.** One handed in through `BooleanInputs` between two planar faces of two solids is glued as `Rest`. One that is no touch fails loudly, where the union certifies the glue (`ToolFuseRefused`, the union's `OneRecordUncertified`), and never builds.
+- **A face–face record the tool holds is taken at its word.** One between two planar faces of two solids is glued as `Rest`. One that is no touch fails loudly, where the union certifies the glue (`ToolFuseRefused`, the union's `OneRecordUncertified`), and never builds.
 - **Names.** The result names the tool's cells: every operand-B cell of the cut's naming, rows, holdings and records is read back through the union to the tool's (`boolean::material::Through`).
   - A face the union divided is a piece of the tool's face, and a merged face holds each face it holds.
   - An edge along which the union fused two solids is a seam between two of the tool's faces (`BooleanNaming::fused_seams`), as a union's is.

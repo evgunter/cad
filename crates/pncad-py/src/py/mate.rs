@@ -68,17 +68,22 @@ impl MateSide {
 /// kind is the primitive: plane to plane rests, axis to axis is
 /// coaxial, frame to frame coincides, point to point is a ball, and
 /// direction to direction is parallel. A plain plane mate equates
-/// outward normals, so two faces resting against each other carry a
-/// flip on the target (`PoseDef.flip`). A mate holds no number: what
+/// outward normals; a flip (`PoseDef.flip`) on either side turns one
+/// round, so two faces resting against each other are a plane mate
+/// with one side flipped, either side, the one contact. A mate holds no
+/// number: what
 /// it leaves free is set by a `MateValue`, and a standoff is a slide of the
 /// target plane along its own normal. A mate declares no contact: where
 /// the copies it places touch is the at-rest census's to record.
 ///
 /// `orient` is the mate's `Orientation`, where the copy's
-/// axes lie along the target space's: the identity unless written, and
-/// read only beside a mate fixing a direction (a plane, an axis, a
-/// direction) — a point or a frame mate written with any other refuses
-/// `mate_unoriented`.
+/// axes lie along the target space's, read only beside a mate fixing a
+/// direction (a plane, an axis, a direction) — a point or a frame mate
+/// written with any other refuses `mate_unoriented`. Unwritten
+/// (`None`), the gestures `Doc.constrain` and `Doc.place_mated` write
+/// the one nearest where the copy stands, turned toward the mated
+/// direction; every other door (`Doc.place`, `Placed.of`,
+/// `DocEdit.add_constraint`) reads no geometry and writes the identity.
 ///
 /// Where it is added, the door refuses an `on` that does not read the
 /// copy (`mate_not_on_the_copy`) and poses of two kinds
@@ -87,7 +92,15 @@ impl MateSide {
 /// where it evaluates (`mate_side_unevaluated`).
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
-pub(crate) struct Mate(pub(crate) d::Mate<d::Formula>);
+pub(crate) struct Mate(pub(crate) d::Mating);
+
+impl Mate {
+    /// The mate a door that reads no geometry writes: the identity
+    /// where no orientation is written.
+    pub(crate) fn raw(&self) -> d::Mate<d::Formula> {
+        self.0.clone().oriented(d::Orientation::IDENTITY)
+    }
+}
 
 #[pymethods]
 impl Mate {
@@ -98,10 +111,10 @@ impl Mate {
         to: super::pose::PoseArg,
         orient: Option<Orientation>,
     ) -> Self {
-        Self(d::Mate {
+        Self(d::Mating {
             on: on.read(),
             to: to.read(),
-            orient: orient.map_or(d::Orientation::IDENTITY, |o| o.0),
+            orient: orient.map(|o| o.0),
         })
     }
 
@@ -119,15 +132,16 @@ impl Mate {
         super::pose::side_object(py, &self.0.to)
     }
 
-    /// The orientation, as written.
+    /// The orientation, as written: `None` where none is.
     #[getter]
-    fn orient(&self) -> Orientation {
-        Orientation(self.0.orient)
+    fn orient(&self) -> Option<Orientation> {
+        self.0.orient.map(Orientation)
     }
 
-    /// BIT-exact equality: the same poses, the same orientation.
+    /// BIT-exact equality: the same poses, the same orientation, both
+    /// unwritten or both written alike.
     fn __eq__(&self, other: &Self) -> bool {
-        self.0.bit_eq(&other.0)
+        self.0 == other.0
     }
 
     fn __repr__(&self) -> String {
@@ -135,7 +149,9 @@ impl Mate {
             "Mate(on={}, to={}, orient={})",
             super::pose::side_repr(&self.0.on),
             super::pose::side_repr(&self.0.to),
-            Orientation(self.0.orient).__repr__()
+            self.0
+                .orient
+                .map_or_else(|| "None".to_owned(), |o| Orientation(o).__repr__())
         )
     }
 }
@@ -357,12 +373,6 @@ pub(crate) fn target_axis(axis: &str) -> PyResult<d::TargetAxis> {
 #[derive(Clone)]
 pub(crate) struct MateValue(pub(crate) d::Value<d::Formula>);
 
-/// The id a bundle written whole holds its entry at `at` under until
-/// its write mints one.
-fn placeholder(at: u32) -> d::ConstraintId {
-    d::ConstraintId::placeholder(at.saturating_add(1))
-}
-
 /// **One entry of a bundle as Python writes it**: a mate, or a value.
 #[derive(FromPyObject, Clone)]
 pub(crate) enum ConstraintArg {
@@ -388,13 +398,12 @@ pub(crate) enum BundleArg {
 pub(crate) fn bundle(entries: BundleArg) -> Vec<d::Constraint<d::Formula>> {
     match entries {
         BundleArg::Placed(placed) => placed.0.bundle(),
-        BundleArg::Entries(entries) => (0..)
-            .zip(entries)
-            .map(|(at, entry)| match entry {
-                ConstraintArg::Mate(mate) => d::Constraint::of_mate(placeholder(at), mate.0),
-                ConstraintArg::Value(value) => d::Constraint::of_value(placeholder(at), value.0),
-            })
-            .collect(),
+        BundleArg::Entries(entries) => {
+            d::Constraint::numbered(entries.into_iter().map(|entry| match entry {
+                ConstraintArg::Mate(mate) => d::ConstraintKind::Mate(mate.raw()),
+                ConstraintArg::Value(value) => d::ConstraintKind::Value(value.0),
+            }))
+        }
     }
 }
 
@@ -487,7 +496,7 @@ impl Placed {
     fn of(doc: &super::doc::Doc, mates: Vec<Mate>, values: Vec<MateValue>) -> Self {
         Self(d::Placed::of(
             &doc.inner,
-            mates.into_iter().map(|m| m.0).collect(),
+            mates.iter().map(Mate::raw).collect(),
             values.into_iter().map(|v| (v.0.coord, v.0.by)).collect(),
         ))
     }
@@ -495,7 +504,11 @@ impl Placed {
     /// The mates, in order.
     #[getter]
     fn mates(&self) -> Vec<Mate> {
-        self.0.mates.iter().cloned().map(Mate).collect()
+        self.0
+            .mates
+            .iter()
+            .map(|m| Mate(m.clone().into()))
+            .collect()
     }
 
     /// The values, the author's first in the order written, then the
@@ -520,7 +533,7 @@ impl Placed {
             .0
             .mates
             .iter()
-            .map(|m| Ok(Py::new(py, Mate(m.clone()))?.into_any()));
+            .map(|m| Ok(Py::new(py, Mate(m.clone().into()))?.into_any()));
         let values = self
             .values()
             .into_iter()
@@ -1102,6 +1115,12 @@ impl Maintenance {
             | d::Maintenance::StrandedSpace { node, .. }
             | d::Maintenance::ValueDropped {
                 placement: node, ..
+            }
+            | d::Maintenance::ValueRemeasured {
+                placement: node, ..
+            }
+            | d::Maintenance::BoundDropped {
+                assertion: node, ..
             } => Some(NodeId(node.id())),
             d::Maintenance::StrandedSelection { readers, .. } => {
                 readers.first().map(|reader| NodeId(reader.id()))
@@ -1134,8 +1153,10 @@ impl Maintenance {
             | d::Maintenance::StrandedSpace { .. }
             | d::Maintenance::ProductOutsideWorld { .. }
             | d::Maintenance::ValueDropped { .. }
+            | d::Maintenance::ValueRemeasured { .. }
             | d::Maintenance::AnonymousVarRemoved { .. }
-            | d::Maintenance::YieldRemoved { .. } => Ok(None),
+            | d::Maintenance::YieldRemoved { .. }
+            | d::Maintenance::BoundDropped { .. } => Ok(None),
         }
     }
 

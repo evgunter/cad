@@ -7824,7 +7824,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) {
-    use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
+    use crate::contact::TangentVerdict;
     let (carrier, overlap) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
         Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
         Ok(_) => return,
@@ -7863,23 +7863,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
             witness: at,
             margin: None,
         }),
-        TangentVerdict::Ruled(TangentRuling::Row {
-            row: TangentRow::Overlap,
-            ..
-        }) => errors.push(ValidationError::CuspEdgesMissing { a, b, witness: at }),
-        TangentVerdict::Ruled(
-            ruling @ (TangentRuling::Row {
-                row: TangentRow::SensesAligned,
-                ..
-            }
-            | TangentRuling::SidesMixed { .. }),
-        ) => errors.push(ValidationError::MaterialOnBothSides {
-            a,
-            b,
-            witness: at,
-            ruling,
-        }),
-        TangentVerdict::Ruled(TangentRuling::Row { .. }) => {}
+        TangentVerdict::Ruled(ruling) => errors.extend(sides_defect(a, b, at, ruling)),
         TangentVerdict::InBand(cause) => errors.push(ValidationError::CensusEscalated { cause }),
         TangentVerdict::NotCertifiable(why) => errors.push(pair_lane_refused(
             a,
@@ -7889,6 +7873,40 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
                 reach: why.reach(),
             },
         )),
+    }
+}
+
+/// **The body's defect a tangent ruling of two faces of one solid
+/// reads** (D1 tier 3, C7), whether or not a record names the pair: a
+/// crescent both sheets' material holds owes two coincident cusp edges
+/// ([`ValidationError::CuspEdgesMissing`]), and outward normals that
+/// agree, or agree at one sample and oppose at another, put the solid's
+/// material on both sides of a face
+/// ([`ValidationError::MaterialOnBothSides`]). Any other ruling is no
+/// defect of the body: the pair does not touch as a tangency.
+fn sides_defect(
+    a: FaceKey,
+    b: FaceKey,
+    witness: String,
+    ruling: crate::contact::TangentRuling,
+) -> Option<ValidationError> {
+    use crate::contact::{TangentRow, TangentRuling};
+    match ruling {
+        TangentRuling::Row {
+            row: TangentRow::Overlap,
+            ..
+        } => Some(ValidationError::CuspEdgesMissing { a, b, witness }),
+        TangentRuling::Row {
+            row: TangentRow::SensesAligned,
+            ..
+        }
+        | TangentRuling::SidesMixed { .. } => Some(ValidationError::MaterialOnBothSides {
+            a,
+            b,
+            witness,
+            ruling,
+        }),
+        TangentRuling::Row { .. } => None,
     }
 }
 
@@ -11729,9 +11747,11 @@ enum Reading {
 ///   line misses does not meet. Some station inside both reads the
 ///   table along it, sides included
 ///   ([`crate::boolean::tangent_table_at_rest`]), which confirms or
-///   contradicts the record. A pair that reads no line across both faces
-///   is read again where the record can stand, what their covers share.
-///   A plane
+///   contradicts the record; inside one solid, a ruling the body's
+///   sides make a defect ([`sides_defect`]: a material crescent, or
+///   material on both sides of a face) is that defect, which no record
+///   answers for. A pair that reads no line across both faces is read
+///   again where the record can stand, what their covers share. A plane
 ///   across a cylinder's axis is tangent to it nowhere, which
 ///   contradicts the record; two cylinders on skew axes are read as a
 ///   point touch ([`point::skew_cylinders`]). Refused typed where no
@@ -11832,6 +11852,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             return;
         }
     };
+    let at = witness(carrier.eval(geom::mid_param(overlap.0, overlap.1)));
     let through = crate::boolean::rest_line_in_both_faces(
         body,
         [a, b],
@@ -11855,9 +11876,16 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         return;
     }
     use crate::contact::{ContactVerdict, TangentVerdict};
+    let one_solid =
+        body.solid_of_face(a).is_some() && body.solid_of_face(a) == body.solid_of_face(b);
     match crate::boolean::tangent_table_at_rest(&line, band) {
         TangentVerdict::Touch(_) => {}
-        TangentVerdict::Ruled(ruling) => errors.push(contradicted(ContactVerdict::Tangent(ruling))),
+        TangentVerdict::Ruled(ruling) => {
+            errors.push(match one_solid.then(|| sides_defect(a, b, at, ruling)) {
+                Some(Some(defect)) => defect,
+                _ => contradicted(ContactVerdict::Tangent(ruling)),
+            })
+        }
         TangentVerdict::InBand(cause) => errors.push(ValidationError::CensusEscalated { cause }),
         TangentVerdict::NotCertifiable(why) => errors.push(pair_lane_refused(
             a,
