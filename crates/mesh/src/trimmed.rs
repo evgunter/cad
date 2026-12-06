@@ -1059,9 +1059,9 @@ impl TrimmedFace<'_> {
     /// is folded against the face ([`crate::validate::folded`]), on an
     /// analytic arm; never on the NURBS arm, whose winding the census
     /// does not read.
-    fn folded(&self, normal: geom_core::Vec3<f64>, uv: [[f64; 2]; 3]) -> bool {
+    fn folded(&self, normal: geom_core::Vec3<f64>, uv: [[f64; 2]; 3], singular: [bool; 3]) -> bool {
         match self.row {
-            ChartRow::Analytic(a) => a.folded(self.sense, normal, uv),
+            ChartRow::Analytic(a) => a.folded(self.sense, normal, uv, singular),
             ChartRow::Spline { .. } => false,
         }
     }
@@ -1569,7 +1569,7 @@ impl TrimmedFace<'_> {
                         unresolved: Box::new(unresolved),
                     }
                 })?;
-                if self.folded(normal, uv) {
+                if self.folded(normal, uv, singular) {
                     a_fold = true;
                 }
                 let (bound, scale) = self.row.cert(tri, uv, singular);
@@ -3818,7 +3818,7 @@ fn walk_face(
                 unresolved: Box::new(unresolved),
             }
         })?;
-        if row.folded(sense, normal, c.map(|c| c.1)) {
+        if row.folded(sense, normal, c.map(|c| c.1), c.map(|c| c.2)) {
             return Err(TessellateError::FoldedTriangle { face: fk });
         }
         // Which corners are the apex: an apex corner's chart `u` is a copy's
@@ -4920,8 +4920,11 @@ pub(super) mod tests {
     ///   budget at zero): `CertificateExceeded`, so no triangle over δ is
     ///   returned on either path.
     /// - **The correction has its own budget.** With the fold and
-    ///   shared-side budget at nothing (`LAST_ATTEMPT` at zero) the
-    ///   correction still runs and the body meshes.
+    ///   shared-side budget at nothing (`LAST_ATTEMPT` at zero) and the
+    ///   steps a quarter coarse, over δ without a round, the correction
+    ///   still runs and the body meshes. At twice the steps the face
+    ///   lays a pole's fan triangle edge-on to it, a fold, which that
+    ///   budget cannot cure.
     /// - **At its own steps the first guess stands, and it is sized at
     ///   δ**: no round is run, and some sphere triangle, sampled 45
     ///   times, stands farther than `δ/2` from its sphere and none past
@@ -4980,7 +4983,7 @@ pub(super) mod tests {
             "steps doubled: the correction ran {rounds} rounds, of a budget of {}",
             crate::correction::MAX_CORRECTION_ROUNDS
         );
-        let (own_budget, _) = run(2.0, None, Some(0), 1e-2);
+        let (own_budget, _) = run(1.25, None, Some(0), 1e-2);
         sound(
             &own_budget.expect("the correction counts against its own budget alone"),
             "steps doubled, no fold or shared-side rebuild allowed",

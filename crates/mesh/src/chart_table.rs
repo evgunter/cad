@@ -21,8 +21,8 @@
 //! - the per-triangle **certificate** ([`ChartRow::cert`], `crate::cert`
 //!   and the spline cell table), with the magnitude it rounds at;
 //! - on an analytic chart, its **singular points** and the rows they are
-//!   ([`AnalyticRow::singular_points`], below), its **outward normal**
-//!   ([`AnalyticRow::outward`]) and the per-edge chord budget its arm
+//!   ([`AnalyticRow::singular_points`], below), its **fold read**
+//!   ([`AnalyticRow::folded`]) and the per-edge chord budget its arm
 //!   holds ([`AnalyticRow::chord_budget`]).
 //!
 //! A row carries the face's own window where a chart's steps read one: a
@@ -612,8 +612,14 @@ impl<'a> AnalyticRow<'a> {
     /// Whether a triangle with `normal` and corners at chart points `uv`
     /// is folded against its face on this chart under `sense`
     /// ([`crate::validate::folded`]).
-    pub(crate) fn folded(&self, sense: bool, normal: Vec3<f64>, uv: [[f64; 2]; 3]) -> bool {
-        crate::validate::folded(self.surface, sense, normal, uv)
+    pub(crate) fn folded(
+        &self,
+        sense: bool,
+        normal: Vec3<f64>,
+        uv: [[f64; 2]; 3],
+        singular: [bool; 3],
+    ) -> bool {
+        crate::validate::folded(self.surface, sense, normal, uv, singular)
     }
 
     /// **Whether the trimmed lane's arm on this chart chords its boundary
