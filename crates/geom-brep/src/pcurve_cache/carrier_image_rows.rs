@@ -1099,12 +1099,34 @@ fn an_arc_starting_within_the_band_short_of_a_seam_is_imaged() {
     let lane = FittedLane::<f64>::certified();
     let within = 0.1 * band().zero();
     for short in [1e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10] {
+        let span = (-short, 1.0);
+        let got = lane.general_image(&circle, span, &wall, band());
         if short > within {
+            // A start farther short of the seam than the band holds is
+            // an arc across it: refused as that, or, read in the band,
+            // imaged from `u = 0` as the nearer starts are. Never an
+            // image off the arc.
+            match got {
+                Err(PcurveCertifyError::FittedCertificate {
+                    limb: None,
+                    what: crate::carrier_image::CLOSED_SIDE,
+                    ..
+                }) => {}
+                Ok(image) => {
+                    let gap = image_gap(&circle, span, &wall, &image);
+                    assert!(
+                        gap <= band().escalate(),
+                        "an arc starting {short:e} rad short of the seam, imaged: {gap:e} m off"
+                    );
+                }
+                Err(e) => panic!(
+                    "an arc starting {short:e} rad short of the seam crosses it or is imaged: \
+                     {e:?}"
+                ),
+            }
             continue;
         }
-        let span = (-short, 1.0);
-        let image = lane
-            .general_image(&circle, span, &wall, band())
+        let image = got
             .unwrap_or_else(|e| panic!("an arc starting {short:e} rad short of the seam: {e:?}"));
         let gap = image_gap(&circle, span, &wall, &image);
         let start = image.eval(span.0).x;

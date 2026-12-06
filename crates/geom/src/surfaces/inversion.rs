@@ -19,10 +19,16 @@
 //!
 //! What survives is answered by Newton ([`NurbsSurface::project_from_seed`])
 //! from each surviving leaf's centre. A foot within the radius is an
-//! answer; feet that agree in the chart are one answer. A leaf Newton
-//! does not settle from is reported ([`SurfaceInversion::unsettled`]),
-//! never dropped: an empty answer with nothing unsettled means no point
-//! of the surface is within the radius.
+//! answer; feet that agree in the chart are one answer. The surviving
+//! leaves that touch one another in the chart are a **patch**: one
+//! stretch of the surface within the radius of the point. A leaf Newton
+//! does not settle from, in a patch no foot was found in, is reported
+//! ([`SurfaceInversion::unsettled`]), never dropped: that patch may hold
+//! a foot the answer lacks. Beside a foot of its own patch such a leaf
+//! is that foot's surroundings (a point near a focal line of a tightly
+//! curved surface leaves them round its foot). An empty answer with
+//! nothing unsettled means no point of the surface is within the
+//! radius.
 //!
 //! Structure is `f64` (C6): which cells are cut and where Newton starts.
 //! The discard is decided on enclosures. The feet are the projection's,
@@ -57,7 +63,8 @@ pub struct SurfaceInversion<T: Real> {
     /// same chart point. In the order the subdivision reached them, which
     /// is fixed by the surface and the point (D9).
     pub feet: Vec<SurfaceProjection<T>>,
-    /// The centres of surviving leaves Newton did not settle from. Where
+    /// The centres of surviving leaves Newton did not settle from, in a
+    /// patch of surviving leaves (module docs) that holds no foot. Where
     /// this is not empty the feet may not be all of them.
     pub unsettled: Vec<(f64, f64)>,
 }
@@ -222,6 +229,9 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             unsettled: Vec::new(),
         };
         let mut cells = 0usize;
+        // The surviving leaves: each one's chart rectangle, and whether
+        // Newton settled from its centre.
+        let mut leaves: Vec<([f64; 4], bool)> = Vec::new();
         while let Some((cu, cv, depth)) = stack.pop() {
             cells += 1;
             if cells > INVERT_MAX_CELLS {
@@ -284,7 +294,9 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 cuts_u
             };
             if diagonal <= radius || depth >= INVERT_DEPTH || !(cuts_u || cuts_v) {
-                match self.project_from_seed(p, mu, mv) {
+                let settled = self.project_from_seed(p, mu, mv);
+                leaves.push(([cu.a, cu.b, cv.a, cv.b], settled.is_ok()));
+                match settled {
                     Ok(foot) => {
                         let d = Bounds::lo(foot.distance);
                         let known = out.feet.iter().any(|f| {
@@ -294,7 +306,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                             out.feet.push(foot);
                         }
                     }
-                    Err(_) => out.unsettled.push((mu, mv)),
+                    Err(_) => {}
                 }
                 continue;
             }
@@ -308,6 +320,104 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 stack.push((cu, Cut { b: mv, ..cv }, depth + 1));
             }
         }
+        out.unsettled = unanswered(&leaves, &out.feet);
         Ok(out)
+    }
+}
+
+/// The centres of the leaves Newton did not settle from whose patch
+/// holds no foot (module docs): the patches are the runs of `leaves`
+/// whose rectangles touch, and a foot is a patch's where its chart point
+/// lies in one of the patch's leaves.
+fn unanswered<T: Real>(
+    leaves: &[([f64; 4], bool)],
+    feet: &[SurfaceProjection<T>],
+) -> Vec<(f64, f64)> {
+    if leaves.iter().all(|(_, settled)| *settled) {
+        return Vec::new();
+    }
+    let touch =
+        |a: &[f64; 4], b: &[f64; 4]| a[0] <= b[1] && b[0] <= a[1] && a[2] <= b[3] && b[2] <= a[3];
+    let holds_a_foot = |r: &[f64; 4]| {
+        feet.iter()
+            .any(|f| r[0] <= f.u && f.u <= r[1] && r[2] <= f.v && f.v <= r[3])
+    };
+    // Each leaf's patch, grown from each leaf not yet in one.
+    let mut patch = vec![usize::MAX; leaves.len()];
+    let mut answered: Vec<bool> = Vec::new();
+    for start in 0..leaves.len() {
+        if patch[start] != usize::MAX {
+            continue;
+        }
+        let id = answered.len();
+        let (mut frontier, mut foot) = (vec![start], false);
+        patch[start] = id;
+        while let Some(i) = frontier.pop() {
+            foot |= holds_a_foot(&leaves[i].0);
+            for j in 0..leaves.len() {
+                if patch[j] == usize::MAX && touch(&leaves[i].0, &leaves[j].0) {
+                    patch[j] = id;
+                    frontier.push(j);
+                }
+            }
+        }
+        answered.push(foot);
+    }
+    leaves
+        .iter()
+        .zip(&patch)
+        .filter(|((_, settled), id)| !settled && !answered[**id])
+        .map(|((r, _), _)| (0.5 * (r[0] + r[1]), 0.5 * (r[2] + r[3])))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn foot(u: f64, v: f64) -> SurfaceProjection<f64> {
+        SurfaceProjection {
+            u,
+            v,
+            foot: Point3::new(0.0, 0.0, 0.0),
+            distance: 0.0,
+            iterations: 0,
+        }
+    }
+
+    /// **A leaf Newton did not settle from is reported where its patch
+    /// holds no foot, and only there.** Two patches of two touching
+    /// leaves each, far apart in the chart, each with one unsettled
+    /// leaf: with a foot in the first patch's settled leaf, the second
+    /// patch's unsettled leaf alone is reported; with no foot, both are;
+    /// with a foot in each, none.
+    ///
+    /// Red against: every unsettled leaf reported (the first case lists
+    /// two), and none reported beside any foot (the first case lists
+    /// none).
+    #[test]
+    fn an_unsettled_leaf_is_reported_where_its_patch_holds_no_foot() {
+        let leaves = [
+            ([0.0, 0.1, 0.0, 0.1], true),
+            ([0.1, 0.2, 0.0, 0.1], false),
+            ([0.7, 0.8, 0.5, 0.6], true),
+            ([0.7, 0.8, 0.6, 0.7], false),
+        ];
+        let (first, second) = ((0.5 * (0.1 + 0.2), 0.05), (0.75, 0.5 * (0.6 + 0.7)));
+        assert_eq!(
+            unanswered(&leaves, &[foot(0.05, 0.05)]),
+            vec![second],
+            "a foot in the first patch"
+        );
+        assert_eq!(
+            unanswered::<f64>(&leaves, &[]),
+            vec![first, second],
+            "no foot"
+        );
+        assert_eq!(
+            unanswered(&leaves, &[foot(0.05, 0.05), foot(0.75, 0.55)]),
+            Vec::new(),
+            "a foot in each patch"
+        );
     }
 }

@@ -75,7 +75,7 @@
 
 use geom::{Curve3, NurbsCurve2, NurbsSurface};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds, Decide, Point2, Point3, Vec3};
+use geom_core::{Band, Bounds, Decide, Point2, Point3};
 
 use crate::edge_nurbs::CarrierDomainRefusal;
 
@@ -129,12 +129,17 @@ pub(crate) const CLOSED_SIDE: &str = "the carrier crosses a side of the wall's c
 pub(crate) enum ImageRefusal {
     /// The carrier's interval is not one the knot door accepts.
     CarrierDomain(CarrierDomainRefusal),
-    /// The foot path could not be read at the carrier's parameter `t`:
-    /// the projection did not settle there at any halving of the step,
-    /// or, at the entry, the inversion left a cell of the wall
-    /// unsettled. A foot that settles off the carrier past the band is
-    /// not this: it is [`Self::OffWall`], or [`Self::ClosedSide`] on a
-    /// side the wall closes across.
+    /// The foot path could not be read at the carrier's parameter `t`.
+    /// Along the path, the projection did not settle there from the last
+    /// foot at any halving of the step. At the entry, the inversion did
+    /// not answer: it was refused (its cell budget, or a coordinate that
+    /// is not finite), or it left unsettled a patch of the wall within
+    /// the band that it read no foot in, where a sheet of the wall may
+    /// stand unread. No sheet is checked here: a foot that settles off
+    /// the carrier past the band is [`Self::OffWall`], or
+    /// [`Self::ClosedSide`] on a side the wall closes across, and two
+    /// sheets within the band at the entry are
+    /// [`Self::AmbiguousBranch`].
     Foot {
         /// The parameter the path stopped short of.
         t: f64,
@@ -273,17 +278,11 @@ struct Foot {
     standoff: f64,
 }
 
-/// A settled foot: its chart point, the wall's point there, and the
-/// carrier's distance from it.
-type Settled<T> = (Point2<f64>, Point3<T>, f64);
-
 /// How many ulps of a wall point's largest coordinate a length there is
-/// resolved to ([`resolution`]): a foot whose tangential offset is under
-/// it is settled ([`settle`]), and a miss under it asks no knot
-/// ([`miss`]). A rounding charge, owed a re-posing
-/// (`work/sectarms/the-wall-images-foot-resolution-counts-ulps-at-the-walls-point.md`):
-/// the projection's own thresholds are absolute, and settle no foot that
-/// stands off a wall hundreds of metres from the origin.
+/// resolved to ([`resolution`]): a miss under it asks no knot
+/// ([`miss`]), since the two wall points it is read between are each
+/// evaluated no finer. A rounding charge, owed a re-posing
+/// (`work/sectarms/the-wall-images-foot-resolution-counts-ulps-at-the-walls-point.md`).
 const RESOLUTION_ULPS: f64 = 64.0;
 
 /// The length `f64` resolves at the wall point `p`
@@ -292,44 +291,33 @@ fn resolution<T: Decide + Bounds>(p: Point3<T>) -> f64 {
     RESOLUTION_ULPS * f64::EPSILON * mid(p.x).abs().max(mid(p.y).abs()).max(mid(p.z).abs())
 }
 
-/// **The wall's foot of `p` from the seed `(u, v)`**: Newton's
-/// ([`NurbsSurface::project_from_seed`]). Where Newton's own acceptance
-/// is not met, its last iterate stands as the foot if both its
-/// tangential offsets from the nearest point, `|S_u · r| / |S_u|` and
-/// `v`'s, are within [`RESOLUTION_ULPS`] ulps of the wall point's
-/// largest coordinate.
+/// **The wall's foot of the carrier's point at `at`, from the seed
+/// `(u, v)`**: Newton's ([`NurbsSurface::project_from_seed`]), accepted
+/// as the projection accepts it and no looser.
 ///
 /// # Errors
 ///
-/// The last distance read, where the last iterate is no such foot.
-fn settle<T>(wall: &NurbsSurface<T>, p: Point3<T>, (u, v): (f64, f64)) -> Result<Settled<T>, f64>
+/// The last distance read, where the projection does not settle.
+fn settle<T>(
+    read: &Read<'_, T>,
+    wall: &NurbsSurface<T>,
+    at: f64,
+    (u, v): (f64, f64),
+) -> Result<Foot, f64>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    match wall.project_from_seed(p, u, v) {
-        Ok(proj) => Ok((Point2::new(proj.u, proj.v), proj.foot, mid(proj.distance))),
-        Err(e) => {
-            let jet = wall.ders(T::from_computed(e.last_u), T::from_computed(e.last_v));
-            let floor = resolution(jet.point);
-            let (su, sv) = (mid3(jet.du).norm(), mid3(jet.dv).norm());
-            let settled = e.last_orthogonality_u <= floor * su
-                && e.last_orthogonality_v <= floor * sv
-                && e.last_distance.is_finite();
-            if settled {
-                Ok((Point2::new(e.last_u, e.last_v), jet.point, e.last_distance))
-            } else {
-                Err(e.last_distance)
-            }
-        }
-    }
+    wall.project_from_seed(read.point(at), u, v)
+        .map(|foot| Foot {
+            at,
+            uv: Point2::new(foot.u, foot.v),
+            standoff: mid(foot.distance),
+        })
+        .map_err(|e| e.last_distance)
 }
 
 fn mid<T: Decide + Bounds>(x: T) -> f64 {
     geom::mid_param(x.lo(), x.hi())
-}
-
-fn mid3<T: Decide + Bounds>(v: Vec3<T>) -> Vec3<f64> {
-    Vec3::new(mid(v.x), mid(v.y), mid(v.z))
 }
 
 /// **The image of `carrier` on `wall`** (module docs), on the carrier's
@@ -734,8 +722,8 @@ where
 /// [`ImageRefusal::AmbiguousBranch`] where several are, farther apart
 /// than the band; [`ImageRefusal::ClosedSide`] where several are one
 /// point of the wall (the entry is on a seam, which the path would
-/// cross); [`ImageRefusal::Foot`] where the inversion settles no foot
-/// and leaves a cell unsettled.
+/// cross); [`ImageRefusal::Foot`] where the inversion is refused, or
+/// leaves unsettled a patch of the wall it read no foot in.
 fn entry<T>(read: &Read<'_, T>, wall: &NurbsSurface<T>, band: Band) -> Result<Foot, ImageRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
@@ -751,11 +739,9 @@ where
     let found = wall
         .invert_within(p, band.escalate())
         .map_err(|_| unsettled(f64::NAN))?;
-    // A leaf Newton did not settle from, with no foot found: nothing is
-    // known. Beside a foot that was found it is read as that foot's
-    // neighbourhood (a carrier point near a focal line of a tightly
-    // curved wall leaves such leaves all round its foot).
-    if !found.unsettled.is_empty() && found.feet.is_empty() {
+    // A patch of the wall within the band that the inversion read no
+    // foot in: the feet it answered may not be all of them.
+    if !found.unsettled.is_empty() {
         return Err(unsettled(f64::NAN));
     }
     match found.feet.as_slice() {
@@ -904,11 +890,6 @@ where
     }
 }
 
-/// A settled foot ([`settle`]) as a foot of the path.
-fn settled<T: geom_core::Real>(at: f64, (uv, _, standoff): Settled<T>) -> Foot {
-    Foot { at, uv, standoff }
-}
-
 /// Whether the wall's points at two chart points are one, within the
 /// band: the two sides of a seam the wall closes across.
 fn closes<T>(wall: &NurbsSurface<T>, a: Point2<f64>, b: Point2<f64>, band: Band) -> bool
@@ -1019,14 +1000,11 @@ fn follow<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let why = match settle(wall, read.point(at), (last.uv.x, last.uv.y)) {
-        Ok(foot) => {
-            let foot = settled(at, foot);
-            match crate::ssi::certify::off_wall::<T>(foot.standoff, band) {
-                None => return Ok(foot),
-                Some(read) => Stop::Off(read, foot.uv, foot.standoff),
-            }
-        }
+    let why = match settle(read, wall, at, (last.uv.x, last.uv.y)) {
+        Ok(foot) => match crate::ssi::certify::off_wall::<T>(foot.standoff, band) {
+            None => return Ok(foot),
+            Some(read) => Stop::Off(read, foot.uv, foot.standoff),
+        },
         Err(last_distance) => Stop::Unsettled(last_distance),
     };
     let half = 0.5 * (last.at + at);

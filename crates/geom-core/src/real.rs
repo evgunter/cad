@@ -2174,10 +2174,15 @@ pub mod bounds_allowlist {
     //! `Bounds::lo`/`hi`. Those reads place feet and knots, and three of
     //! them are compared with the band's zero as raw `f64`: the miss
     //! against the image's share of it (whether a span takes a knot),
-    //! and, at a start on a closed wall's seam, whether the two chart
-    //! points are one point of the wall (`closes`) and whether their
-    //! standoffs tie (`tied`). Each chooses structure, never a
-    //! certificate's verdict: the image is evidence its consumer bounds.
+    //! at the path's entry, how far apart the wall's points within the
+    //! band of the carrier stand (`entry`: one path, or an ambiguous
+    //! branch); and, of a foot on a side of the wall's rectangle, whether
+    //! the wall's point across the chart is the same point (`closes`: a
+    //! closed side, or an open one). Each chooses structure or which
+    //! refusal is returned, never a certificate's verdict: the image is
+    //! evidence its consumer bounds. Whether a foot of the path stands
+    //! within the band of the carrier is decided through the classifier
+    //! (`ssi::certify::off_wall`), as limb 1 decides a foot.
     //! Past its cap the function refuses on the last round's sampled miss,
     //! through the classifier, in limb 2's words
     //! (`ssi::certify::image_miss`): a refusal, never a certificate. The

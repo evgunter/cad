@@ -63,8 +63,10 @@ fn above() -> AtRestBody<f64> {
 /// are certified at rest before the join pairs loose ends, each on the
 /// wall's image of its carrier built on the carrier's own knots, graded
 /// toward the node, and a refusal of one would stand here in the
-/// pairing's place. The join then leaves the four chord ends that meet
-/// at the node unpaired, for a cause not yet known
+/// pairing's place. The join then leaves four germs unpaired, the
+/// four node arcs' ends on the block's side walls: no germ is minted at
+/// the node, which the node pass reads for a pair of cylinder walls
+/// alone, so each arc has one end to match
 /// (`work/sectarms/a-saddle-cut-by-its-tangent-plane-leaves-its-nodes-four-chord-ends-unpaired.md`).
 /// Its held pierce reads first: the block's corner edges pierce the
 /// plane at `(±1, 0, ±1)`, a unit off the wall, which reads them off
