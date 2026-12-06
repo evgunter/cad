@@ -4,6 +4,7 @@ kind: issue
 title: Main red at e375bda8e: a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose refuses its union on the grid as built at f64, Uncertified at a vertex alone
 status: dispatched
 branch: embedcorner/brick-steep-end
+pr: 8433
 opened: 2026-12-05
 priority: P0
 cost: M
