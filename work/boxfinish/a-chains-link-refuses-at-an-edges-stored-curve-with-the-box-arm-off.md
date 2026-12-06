@@ -69,6 +69,13 @@ plain `Interval` with the box arm off. Not put to Ev: no ratified text
 changes (DESIGN `[one-way.places]` already states the carry) and the
 designers agree.
 
+## The box arm off is a lane that goes (2026-12-06)
+
+PR 7852 (Ev): no document is built over a parameter box at plain
+`Interval`. This row's subject is that lane, so it closes with
+`a-document-can-still-be-built-over-a-parameter-box-at-plain-interval`
+unless the gather unit closes it first.
+
 ## Closed (2026-12-06): its subject left with the plain-`Interval` box
 
 `boxfinish/plain-box-lane` (ERROR-DESIGN E1, E6, Ev on PR 7852): no

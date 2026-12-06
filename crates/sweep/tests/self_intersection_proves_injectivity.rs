@@ -2762,7 +2762,7 @@ fn decided_at_both(
 /// A 0.1 square lofted at `f64` along [`arc_spine_places`] at 17
 /// stations, `v`-degree 3, its carriers held at `T` as points
 /// ([`sweep::test_support::f64_body_held_as_points_construction`]).
-fn arc_spine<T: Scalar>(curl: f64) -> sweep::Lofted<T, Body<T>> {
+fn arc_spine<T: Scalar + geom_core::PlaneUnitTarget>(curl: f64) -> sweep::Lofted<T, Body<T>> {
     let square = quad([(-0.05, -0.05), (0.05, -0.05), (0.05, 0.05), (-0.05, 0.05)]);
     let sections: Vec<_> = (0..17).map(|_| square.clone()).collect();
     sweep::test_support::f64_body_held_as_points_construction::<T>(
@@ -6283,7 +6283,7 @@ fn adjacent<T: Real>(body: &Body<T>, caps: bool) -> Vec<(FaceKey, FaceKey)> {
 /// one chord, stacked one apart three times (`lily_leaf_a`'s section),
 /// lofted straight at `f64` and its carriers held at `T` as points
 /// ([`sweep::test_support::f64_body_held_as_points_construction`]).
-fn lens_walled<T: Scalar>() -> Body<T> {
+fn lens_walled<T: Scalar + geom_core::PlaneUnitTarget>() -> Body<T> {
     let lens = vec![profile::test_support::bulge_loop(vec![
         (Point2::new(0.5, 0.0), -0.3),
         (Point2::new(-0.5, 0.0), -0.3),
@@ -6311,7 +6311,7 @@ fn lens_walled<T: Scalar>() -> Body<T> {
 /// build at `f64` only.
 #[test]
 fn lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars() {
-    fn row<T: Scalar>(what: &str) {
+    fn row<T: Scalar + geom_core::PlaneUnitTarget>(what: &str) {
         let home = lens_walled::<T>();
         let by = geom_core::Vec3::new(10.0, 10.0, 10.0).map(T::from_f64);
         let motion = geom_core::RigidMotion::translation(by).expect("a translation");
@@ -6524,7 +6524,7 @@ fn the_half_turn_helixs_caps_hold_against_its_walls_at_both_scalars() {
 /// built at `Interval` holds as an enclosure no carrier takes yet).
 /// Its two wide walls are near-parallel sheets `g` apart with a radius
 /// of about 1, sharing no vertex; they are returned with the body.
-fn slab_wall_pair<T: Scalar>(
+fn slab_wall_pair<T: Scalar + geom_core::PlaneUnitTarget>(
     g: f64,
     curl: f64,
     phi: f64,
@@ -10563,7 +10563,7 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
 /// past its reference levers a pair further than the covers support.
 #[test]
 fn tier_3s_kept_runs_are_the_runs_read_cover_by_cover() {
-    fn slots<T: Scalar>() -> BTreeSet<String> {
+    fn slots<T: Scalar + geom_core::PlaneUnitTarget>() -> BTreeSet<String> {
         let bodies: [(&str, Body<T>); 3] = [
             ("an oblique cut", oblique_cut::<T>().into_body()),
             ("a lens-walled cap", lens_walled::<T>()),

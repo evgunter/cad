@@ -3,17 +3,18 @@
 //!
 //! The picture draws bodies, not placements (`crates/viewer/README.md`,
 //! *The picture draws bodies*). **A body is drawn unless an operation
-//! that has a value reads it as a body** ([`Picture::of`]): as an
-//! operator's operand (`∪ − ∩ ⊔`), as a one-input operation's input
-//! (through the selection a fillet, a chamfer or a shell reads, or the
-//! body a split or a mirror reads), or as a placement's source,
-//! wherever the copy lands. A read of one member of a family, or of one
-//! half of a split, takes over that body alone. A mate, a selection, a
-//! measure and an assertion read no body as a body, so none of them
-//! hides one. A `⊔` is drawn as its pieces: each operand it reads is
-//! drawn as itself, where it stands. Which readers have a value is the
-//! landed run's ([`RunStanding`]): a body some reader with no value reads
-//! is drawn, and is a **stand-in** for that reader
+//! that has a value reads it as a body** ([`Picture::of`]), at a
+//! material seat (`crate::seatclass`): as an operator's operand
+//! (`∪ − ∩ ⊔`), as a one-input operation's input (through the
+//! selection a fillet, a chamfer or a shell reads, or the body a split
+//! or a mirror reads), or as a placement's source, wherever the copy
+//! lands. A read of one member of a family, or of one half of a split,
+//! takes over that body alone. A mate, a selection, a measure and an
+//! assertion read no body as a body, so none of them hides one. A `⊔`
+//! is drawn as its pieces: each operand it reads is drawn as itself,
+//! where it stands. Which readers have a value is the landed run's
+//! ([`RunStanding`]): a body some reader with no value reads is drawn,
+//! and is a **stand-in** for that reader
 //! ([`Picture::stands_in_for`]).
 //! What this derives is the picture only: the product stays the slot the
 //! document writes, and nothing here re-enters the model.
@@ -32,9 +33,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    Doc, Evaluation, Node, Operand, OperandSlot, PortKind, ProfileProgram, RecipeNodeId, VarDef,
-    VarId, VarKind, eval_var_count,
+    Doc, Evaluation, Node, Operand, PortKind, ProfileProgram, RecipeNodeId, VarDef, VarId, VarKind,
+    eval_var_count,
 };
+
+use crate::seatclass::{self, SeatClass};
 
 /// **Which of a node's bodies a read takes, or a drawing covers**, by
 /// the body index the node's value holds them at (a family's members in
@@ -206,44 +209,6 @@ pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Optio
     u32::try_from(members_of(doc, node)?.len()).ok()
 }
 
-/// **Whether a read at `seat` reads a body as a body**: an operand of
-/// an operator, a one-input operation's input (a split's target, a
-/// mirror's body, the body a blend's or a shell's selection is read
-/// in), a placement's source. A mate's side, a measure's reference, a
-/// profile's face or frame, a split's or a mirror's plane and a
-/// placement's target read no body as one.
-fn reads_as_body(seat: OperandSlot) -> bool {
-    match seat {
-        OperandSlot::Source
-        | OperandSlot::Target
-        | OperandSlot::Body
-        | OperandSlot::From
-        | OperandSlot::Cut(_)
-        | OperandSlot::Cuts
-        | OperandSlot::Member(_)
-        | OperandSlot::Members
-        | OperandSlot::Selection
-        | OperandSlot::Open => true,
-        OperandSlot::Profile
-        | OperandSlot::Section(_)
-        | OperandSlot::Path
-        | OperandSlot::Axis
-        | OperandSlot::Frame
-        | OperandSlot::Face
-        | OperandSlot::Traced(_)
-        | OperandSlot::Side { .. }
-        | OperandSlot::Along { .. }
-        | OperandSlot::About { .. }
-        | OperandSlot::Measured(..)
-        | OperandSlot::Cleared(_)
-        | OperandSlot::Tool
-        | OperandSlot::Input
-        | OperandSlot::Of
-        | OperandSlot::Plane
-        | OperandSlot::Space => false,
-    }
-}
-
 /// **The reads the node `id` takes bodies by**, each resolved to what
 /// it takes ([`taken_by`]), in field order.
 fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeNodeId, Covers)> {
@@ -252,7 +217,7 @@ fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeNodeId, Cove
     };
     node.operand_rows()
         .into_iter()
-        .filter(|&(seat, _)| reads_as_body(seat))
+        .filter(|&(seat, _)| seatclass::class(seat) == SeatClass::Material)
         .filter_map(|(seat, var)| {
             let at = node
                 .body_read(seat)
@@ -732,7 +697,7 @@ pub fn repeats(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
 }
 
 /// **What `node` is built on**: everything it reads as a body, at any
-/// depth and in no order — down the seats [`reads_as_body`] admits
+/// depth and in no order — down the [`SeatClass::Material`] seats
 /// alone — the walk stopping at each copy it reaches ([`copy_source`]).
 /// One rule for both questions (Ev, PR 6917): the copies reached answer
 /// "built on a copy" ([`built_on_copy`]) and the outputs read answer
@@ -778,7 +743,7 @@ fn built_on(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> BuiltOn {
             .node(at)
             .into_iter()
             .flat_map(Node::operand_rows)
-            .filter(|&(seat, _)| reads_as_body(seat))
+            .filter(|&(seat, _)| seatclass::class(seat) == SeatClass::Material)
             .flat_map(|(_, var)| doc.read_ports(var))
             .collect();
         built.from_nothing |= reads.is_empty() && at != node;

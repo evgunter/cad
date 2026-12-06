@@ -1209,17 +1209,8 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
                 .collect::<Result<_, _>>()?;
             let last = fractions.len() - 2;
             // The unit radial at a cut: the start radial turned by the
-            // cut's angle, the rotation `point_from` applies about a
-            // unit circle at the origin, so nothing divides.
-            let unit = geom_core::Arc2 {
-                centre: Point2::new(T::zero(), T::zero()),
-                radius: T::one(),
-                ..arc
-            };
-            let radial_at = |f: T| {
-                unit.point_from(Point2::new(start_radial.x, start_radial.y), f)
-                    - Point2::new(T::zero(), T::zero())
-            };
+            // cut's angle, so nothing divides.
+            let radial_at = |f: T| arc.radial_from(start_radial, f);
             Ok(fractions
                 .windows(2)
                 .enumerate()
@@ -1996,7 +1987,9 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
 /// [`loft_body`]'s at `f64` short of its finish, and the assembly's at
 /// `T`.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn f64_body_held_as_points<T: Decide + topo::AtRestPolicy>(
+pub(crate) fn f64_body_held_as_points<
+    T: Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget,
+>(
     sections: &[Section<profile::ProfileLoop<f64>>],
     places: &[SketchPlane<f64>],
     v_degree: usize,
