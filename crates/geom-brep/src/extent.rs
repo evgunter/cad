@@ -4733,9 +4733,10 @@ mod tests {
     /// end never falls and the high end never rises, so a reading that
     /// passes at the low end stays a pass refined past where it stopped;
     /// and a bracket stepped 300 times reads the same state, pair for
-    /// pair, as one stepped 120 times, read, and stepped 180 more. Red
-    /// where a half does not inherit its parent's low, or a step depends
-    /// on what was read in between.
+    /// pair, as one stepped 120 times, read, and stepped 180 more; and no
+    /// live pair ever holds a low at or past the high end (it is pruned).
+    /// Red where a half does not inherit its parent's low, a step depends
+    /// on what was read in between, or the prune is off.
     #[test]
     fn a_near_runs_ends_move_one_way_and_its_state_is_one_sequence() {
         let ((line, span), (arc, arc_span)) = cylinder_shape();
@@ -4751,6 +4752,10 @@ mod tests {
             assert!(
                 l >= low && h <= high,
                 "cut {k}: [{l:e}, {h:e}] after [{low:e}, {high:e}]"
+            );
+            assert!(
+                cold.state().live.iter().all(|(.., pair)| pair.0 < h),
+                "cut {k}: no live pair holds a low at or past the high end {h:e}"
             );
             (low, high) = (l, h);
         }
