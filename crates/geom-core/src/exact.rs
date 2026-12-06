@@ -480,7 +480,9 @@ pub fn harmonic_belly_near(
         .minus(d.times(d));
     let u_ = f64::EPSILON / 2.0;
     let magnitude = m_a.powi(2) + m_b.powi(2) + m_d.powi(2);
-    let rise = big_a.hi.hypot(big_b.hi) + d.hi.abs();
+    // `libm`'s `hypot`, not the system's: theirs differ by an ulp between
+    // machines, and the belly is read at the escalation.
+    let rise = libm::hypot(big_a.hi, big_b.hi) + d.hi.abs();
     let clear = squares.hi.abs() > 2048.0 * u_ * magnitude && magnitude.is_finite();
     clear.then(|| squares.hi / rise)
 }

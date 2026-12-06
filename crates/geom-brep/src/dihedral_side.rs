@@ -91,7 +91,9 @@
 
 use geom::{NurbsSurface, RunSide, SpanBeside, Surface, SurfaceJet};
 use geom_core::k_stats::Magnitude;
-use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Real, Vec3};
+use geom_core::{
+    Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Real, UnitVec3, Vec3,
+};
 
 #[cfg(test)]
 use crate::certify::NurbsLane;
@@ -718,8 +720,8 @@ fn normal_of_jet<T: Decide>(
 /// the corner ([`crate::Pcurve::chart_box`]). Each box's side of each line
 /// is decided ([`side_of_line`]): where both name one side of every
 /// line, and the corner is decided convex about that side's normal
-/// ([`crate::sector_shape::sector_shape`] on `(own, next)`, the corner's
-/// counter-clockwise-last and -first bounding chords as that module
+/// ([`crate::sector_shape::sector_shape`] on `(own, next)` at `arm`, the
+/// corner's counter-clockwise-last and -first bounds as that module
 /// takes them), the jet is read on the span beside each line there
 /// ([`geom::NurbsSurface::ders_beside`]). Otherwise the sector may hold
 /// both sides, and it reads only if the one-sided normals on every side
@@ -741,7 +743,10 @@ pub fn chart_normal_beside<T: Decide>(
     sense: bool,
     (u, v): (T, T),
     bounds: [&crate::ChartWindow<T>; 2],
-    (own, next): (Vec3<T>, Vec3<T>),
+    ((own, next), arm): (
+        (UnitVec3<T>, UnitVec3<T>),
+        crate::sector_shape::CornerArm<T>,
+    ),
     reach: Lever<T>,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
@@ -792,7 +797,7 @@ pub fn chart_normal_beside<T: Decide>(
     // lie beside, so it holds every side.
     if let ([bu], [bv]) = (of_u.as_slice(), of_v.as_slice()) {
         let side = normal_of_jet(&chart.ders_beside(u, v, (*bu, *bv)), sense, reach, band)?;
-        if let Ok(shape) = crate::sector_shape::sector_shape(own, next, side.0, false, band)
+        if let Ok(shape) = crate::sector_shape::sector_shape((own, next), arm, side.0, false, band)
             && shape.bisector.is_none()
         {
             return Ok(side);
@@ -1472,8 +1477,19 @@ mod tests {
         let [a, b] = bounds.map(window);
         let net = geom::cover::Cover::net(chart.control().to_vec());
         let reach = crate::ExtentBall::of_cover_from(net.as_ref(), at).lever();
-        chart_normal_beside(chart, true, (u, v), [&a, &b], chords, reach, band())
-            .map(|(normal, _)| normal.vec())
+        let bound = |c: Vec3<f64>| (UnitVec3::chord(c).0, crate::EdgeReach::of_chord(at, at + c));
+        let ((own, ro), (next, rn)) = (bound(chords.0), bound(chords.1));
+        let arm = crate::sector_shape::CornerArm::of(ro, rn);
+        chart_normal_beside(
+            chart,
+            true,
+            (u, v),
+            [&a, &b],
+            ((own, next), arm),
+            reach,
+            band(),
+        )
+        .map(|(normal, _)| normal.vec())
     }
 
     /// A convex corner's chords inside the box `bound`: from the chart

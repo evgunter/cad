@@ -285,6 +285,14 @@ fn cone() -> Body<f64> {
     )
 }
 
+/// The valid seamed cap: the hemisphere's curved face, its pole reached
+/// from its rim by one wrap edge ([`a_wrap_tip_cap_meshes_off_its_rim`]
+/// holds it tier-3 valid). `loops_the_meridian_guard_admits` meshes it
+/// beside the scaffolding strut that only looks like it.
+pub(crate) fn wrap_tip_hemisphere() -> Body<f64> {
+    one_wrap_edge(hemisphere(), NORTH)
+}
+
 /// FNV-1a over [`common::dump`]: every position's bits, every patch's
 /// triangles and every boundary polyline.
 fn digest(mesh: &mesh::Mesh) -> u64 {

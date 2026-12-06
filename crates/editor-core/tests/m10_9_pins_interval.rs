@@ -459,12 +459,15 @@ fn m10_9_no_registrant_lies_on_any_measured_document() {
 fn m10_9_what_the_registry_buys() {
     // Pinned red at main's count at every ε row, while `work/sym/the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin`
     // stays open: the filleted bracket's door discharges one decision more
-    // than its pin, 51 against 50, at every row.
+    // than its pin, 51 against 50, at every row. A wedge's reading decided
+    // at both bounds of its reach (`geom_brep::decide_at_reach`) asks the
+    // bracket's 14 `dihedral_wedge` Zeros again, and the door discharges 7
+    // of them: 58 at every row (traced on GREEN's closed registry row).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &test_utils::pinned_red::EVERY_ROW,
         "what the registry buys",
-        &["r2_filleted_bracket: the door discharges Some(51) decisions, measured 50"],
+        &["r2_filleted_bracket: the door discharges Some(58) decisions, measured 50"],
         what_the_registry_buys,
     );
 }

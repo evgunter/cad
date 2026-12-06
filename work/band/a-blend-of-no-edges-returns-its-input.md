@@ -20,7 +20,7 @@ at least one name) and kept only an `unreachable!` in
 
 `crates/sweep/src/blend/build.rs` `fillet_edges_inner` (and
 `chamfer_edges`, through the same preamble) gates the operand, the
-size (`nonpositive_size_gate`) and a repeated edge
+size (`request_size`, the one mint) and a repeated edge
 (`repeated_edge_gate`), and nothing gates an empty `edges`: the battery
 returns a verdict with no chains, and `surgery::blend_surgery` carves
 nothing and hands the body back. It is pinned as intended by

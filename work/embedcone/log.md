@@ -12,6 +12,7 @@ For EMBEDCONE. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pull
 - Main moved this after `765a1e2da`. It will red main's nightly.
 - **Yours to judge:** either the pin is stale (some landed reading now certifies it, and the row can close), or main certifies a body it should not.
 - EMBEDCORNER leaves the pin as main has it.
+- 2026-12-03 — (`embedchart/nodes-union-repin`, PR 8152) Evidence on `a-cone-cut-whose-rim-vertex-lies-beside-the-walls-wrap-edge-refuses-departure`, which reads ready to close (status left to EMBEDCONE): PR 8075's ellipse piece walk reads it (the wall cell at the wrap vertex is clear of the section arc, and the base's carrier signs the wall). Traced sound, and re-pinned `Embedded` in the line-corner row.
 
 ## 2026-12-03 21:00Z — seam note from EMBEDCHART
 

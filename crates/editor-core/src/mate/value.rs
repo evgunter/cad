@@ -35,9 +35,12 @@
 //! translation; otherwise it runs along its part there, and the written
 //! slides are admitted only where those parts span what the mate
 //! leaves, decided once from the source's geometry
-//! ([`super::NoChartWhy::SlidesDoNotSpan`]). A read direction is
-//! admitted where it lies in what the mate leaves and the slides stay
-//! independent, decided at evaluation
+//! ([`super::NoChartWhy::SlidesDoNotSpan`]). A slide along a read
+//! direction runs along its part in what the mate leaves, and is
+//! admitted where its stand-off, the length its value would leave the
+//! copy off what the mate leaves (a length, so levered over no arm), is
+//! within the band and the slides stay independent over the session
+//! box, decided at evaluation at the placement
 //! ([`super::NoChartWhy::ReadSlidesDoNotSpan`]). On axes that lie in
 //! what the mate leaves the sum is the copy's origin measured along
 //! them. The values are taken in one order whatever order they are
@@ -85,8 +88,6 @@ pub(crate) struct Chart<T: geom_core::Real> {
     /// Where the mate seats the copy, read off its two values' own
     /// invariants ([`Seat`]).
     seat: Seat<T>,
-    /// The bundle's arm, which the span's verdict is levered over.
-    arm: Arm,
     /// The band.
     band: Band,
 }
@@ -293,8 +294,66 @@ enum Mint {
 enum ChartRefusal {
     /// The least turn's pole verdict or conditioning refused.
     Pole,
+    /// The least turn's conditioning refused under every orientation:
+    /// its lever passes the run's rounding reach even at the one nearest
+    /// the target ([`super::LeverRefusal::PastRoundingReach`]).
+    Lever(Box<super::LeverRefusal>),
     /// The chart's own refusal.
     Kind(Box<NodeErrorKind>),
+}
+
+/// **The orientation nearest `orient` that puts the copy's mated
+/// direction `copy_d` nearest the target's `d`** ([`Orientation::toward`],
+/// read off their quoted midpoints: a choice, not a claim).
+fn nearest<T: SolveScalar>(
+    orient: Orientation,
+    copy_d: UnitVec3<T>,
+    d: UnitVec3<T>,
+) -> Orientation {
+    let q = |v: Vec3<T>| Vec3::new(v.x.quoted(), v.y.quoted(), v.z.quoted());
+    orient.toward(q(copy_d.get()), q(d.get()))
+}
+
+/// **Whether no orientation decides the least turn's conditioning**: the
+/// least turn minted at the orientation nearest the target ([`nearest`]),
+/// whose chord from the pole is the longest any orientation gives, over
+/// the same `lever`, refuses its conditioning
+/// ([`RigidMotion::least_turn`]: `2·arm/|n + d|` against the run's rounding
+/// reach, on its enclosure). Where it does, past the reach or straddling
+/// it, the refusal is the lever's, not the pole band's (`[placement.values]`:
+/// that band is about one pole, and its recourse is an orientation to
+/// write, which here would refuse too).
+fn past_rounding_reach<T: SolveScalar>(
+    copy_d: UnitVec3<T>,
+    d: UnitVec3<T>,
+    orient: Orientation,
+    lever: geom_core::Lever<T>,
+    band: Band,
+    tol: geom_core::Tol,
+) -> Option<super::LeverRefusal> {
+    let from = copy_d
+        .signed_permutation(nearest(orient, copy_d, d).signed_permutation())
+        .unwrap_or_else(|| unreachable!("an orientation is a permutation of the axes"));
+    let about = geom_core::linalg::Point3::origin();
+    match RigidMotion::least_turn(from, d, about, lever, "mate_chart_nearest", band, tol) {
+        Err(geom_core::TurnError::IllConditioned { lever, reach }) => {
+            Some(super::LeverRefusal::PastRoundingReach { lever, reach })
+        }
+        // Straddling the reach: the lever's midpoint, read for the report.
+        Err(geom_core::TurnError::ConditioningUndecided(_)) => {
+            let chord = (from.get() + d.get()).norm().quoted();
+            Some(super::LeverRefusal::PastRoundingReach {
+                lever: 2.0 * lever.length().quoted() / chord,
+                reach: tol.rounding_reach(),
+            })
+        }
+        Ok(_)
+        | Err(
+            geom_core::TurnError::Opposed
+            | geom_core::TurnError::Undecided(_)
+            | geom_core::TurnError::NonFinite(_),
+        ) => None,
+    }
 }
 
 /// **Why [`Chart::read`] refused**, before its caller names whose chart
@@ -309,8 +368,10 @@ pub(crate) enum ChartFault {
         /// mated direction nearest the mated one.
         write: Orientation,
     },
-    /// The arm is too short to decide an angle over
-    /// ([`Arm::decides_over`]).
+    /// The turn cannot be levered: its arm is too short to decide an
+    /// angle over ([`Arm::decides_over`]), or its lever passes the run's
+    /// rounding reach under every orientation
+    /// ([`super::LeverRefusal::PastRoundingReach`]).
     Unleverable(Box<super::LeverRefusal>),
     /// The chart's own refusal.
     Kind(Box<NodeErrorKind>),
@@ -335,14 +396,6 @@ impl ChartFault {
 }
 
 impl<T: SolveScalar> Chart<T> {
-    /// **The chart, its settle's verdicts levered over `arm`** (the
-    /// span of its slides, their independence, a read slide in what the
-    /// mates leave): a datum's, minted over the session box, settles
-    /// over its own bundle's arm.
-    pub(crate) fn settled_over(self, arm: Arm) -> Self {
-        Self { arm, ..self }
-    }
-
     /// **The chart of `mate`, equating `on` with `to`**, both read in
     /// the target space, under its orientation. `None` for a point or a
     /// frame mate, which fixes no one direction.
@@ -351,7 +404,8 @@ impl<T: SolveScalar> Chart<T> {
     ///
     /// [`MateFault::Backwards`] in the band about the least turn's pole;
     /// [`MateFault::Unleverable`] over an arm too short to decide an
-    /// angle; a direction the band cannot mint.
+    /// angle, or a lever past the rounding reach under every orientation;
+    /// a direction the band cannot mint.
     #[allow(clippy::too_many_arguments)] // the mate's two poses and its seat, the arm, and the run
     pub(crate) fn of(
         mate: MateRef,
@@ -396,7 +450,9 @@ impl<T: SolveScalar> Chart<T> {
     /// # Errors
     ///
     /// [`ChartFault::Backwards`] in the band about the least turn's pole,
-    /// naming the orientation to write; [`ChartFault::Kind`] a direction
+    /// naming the orientation to write; [`ChartFault::Unleverable`] over
+    /// an arm too short to decide an angle, or a lever past the rounding
+    /// reach under every orientation; [`ChartFault::Kind`] a direction
     /// the band cannot mint.
     pub(crate) fn read(
         on: &PoseValue<T>,
@@ -456,15 +512,13 @@ impl<T: SolveScalar> Chart<T> {
         // read spells. The least turn levers its pole and its conditioning at an arm
         // in `T`.
         let lever = geom_core::Lever::unsourced(T::from_computed(arm.get()));
-        Self::charted(d, copy_d, seat, to_flipped, orient, arm, lever, band, tol)
+        Self::charted(d, copy_d, seat, to_flipped, orient, lever, band, tol)
             .map(Some)
             .map_err(|refusal| match refusal {
-                ChartRefusal::Pole => {
-                    let q = |v: Vec3<T>| Vec3::new(v.x.quoted(), v.y.quoted(), v.z.quoted());
-                    ChartFault::Backwards {
-                        write: orient.toward(q(copy_d.get()), q(d.get())),
-                    }
-                }
+                ChartRefusal::Pole => ChartFault::Backwards {
+                    write: nearest(orient, copy_d, d),
+                },
+                ChartRefusal::Lever(refusal) => ChartFault::Unleverable(refusal),
                 ChartRefusal::Kind(kind) => ChartFault::Kind(kind),
             })
     }
@@ -489,7 +543,13 @@ impl<T: SolveScalar> Chart<T> {
     /// `lever` (its pole verdict and, against `tol`, its conditioning,
     /// [`RigidMotion::least_turn`]; as a selection under a site its pole verdict alone,
     /// [`RigidMotion::least_turn_selected`]), refusing
-    /// [`ChartRefusal::Pole`] where either refuses.
+    /// [`ChartRefusal::Pole`] where either refuses, or
+    /// [`ChartRefusal::Lever`] where no orientation clears the
+    /// conditioning over `lever` ([`past_rounding_reach`]). `lever` is
+    /// every decision the turn makes; the chart's slides are decided at
+    /// the placement, over the session box ([`slide_lever`]). A
+    /// placement levers the turn over its own arm; a gesture's read-back,
+    /// with no bundle's arm in hand, over the session box.
     #[allow(clippy::too_many_arguments)]
     fn charted(
         d: UnitVec3<T>,
@@ -497,7 +557,6 @@ impl<T: SolveScalar> Chart<T> {
         seat: Seat<T>,
         to_flipped: bool,
         orient: Orientation,
-        arm: Arm,
         lever: geom_core::Lever<T>,
         band: Band,
         tol: Mint,
@@ -527,9 +586,13 @@ impl<T: SolveScalar> Chart<T> {
                     RigidMotion::least_turn_selected(from, d, about, lever, site, band)
                 }
             }
-            .map_err(|e| match e {
-                geom_core::TurnError::NonFinite(_) => degenerate(),
-                _ => ChartRefusal::Pole,
+            .map_err(|e| match (e, tol) {
+                (geom_core::TurnError::NonFinite(_), _) => degenerate(),
+                // Any other refusal, at the pole or about it, is the band's
+                // unless no orientation clears the conditioning.
+                (_, Mint::Decided(tol)) => past_rounding_reach(copy_d, d, orient, lever, band, tol)
+                    .map_or(ChartRefusal::Pole, |r| ChartRefusal::Lever(Box::new(r))),
+                (_, Mint::Selection(_)) => ChartRefusal::Pole,
             })?;
             // A pair one direction at every point the scalar stands for
             // turns by the identity's own axes, exactly: nothing to
@@ -565,7 +628,6 @@ impl<T: SolveScalar> Chart<T> {
             orient,
             across,
             seat,
-            arm,
             band,
         })
     }
@@ -663,7 +725,8 @@ impl<T: SolveScalar> Chart<T> {
 
     /// **Whether the written slides span what the mate leaves**: the
     /// component of `n` along `along` is decided nonzero, levered over
-    /// the arm — exactly, with no verdict, where `n` is a target axis.
+    /// the session box ([`slide_lever`]) — exactly, with no verdict,
+    /// where `n` is a target axis.
     fn spans(&self, along: usize) -> bool {
         if let Some(j) = self.aligned {
             return j == along;
@@ -672,7 +735,7 @@ impl<T: SolveScalar> Chart<T> {
         matches!(
             geom_core::k_stats::decide(
                 "mate_chart_slides_span",
-                Margin::levered_at(comp, self.arm.lever()),
+                Margin::levered_at(comp, slide_lever()),
                 self.band,
             ),
             Ok(Sign::Positive | Sign::Negative)
@@ -702,17 +765,24 @@ impl<T: SolveScalar> Chart<T> {
     ///   axes (or the mate leaves every translation), and otherwise runs
     ///   along its part there, a direction decided once from the source's
     ///   geometry ([`Self::spans`]);
-    /// - a direction read off a body, admitted where it lies in what the
-    ///   mate leaves, decided at evaluation, since it moves with its body.
+    /// - a direction read off a body, `read` its line and the slide's
+    ///   written value, running along its part in what the mate leaves,
+    ///   admitted where the stand-off that value would leave off the mate
+    ///   is within the band: the value times the direction's tilt out of
+    ///   what the mate leaves, `v·(u·d)` beside a plane mate and
+    ///   `|v|·|d × u|` beside an axis mate, a length, so no arm. It is
+    ///   decided at evaluation, since the direction moves with its body.
     ///
     /// # Errors
     ///
-    /// [`NoChartWhy::ReadSlidesDoNotSpan`] for a read direction across
-    /// what the mate leaves, or one the band cannot mint.
+    /// [`NoChartWhy::ReadSlidesDoNotSpan`] for a read direction whose
+    /// stand-off is not within the band, or whose part in what the mate
+    /// leaves the band cannot mint (one along `d` beside a plane mate, at
+    /// any value).
     pub(crate) fn slide_direction<R>(
         &self,
         coord: &Coord<R>,
-        line: Option<crate::pose::AxisLine<T>>,
+        read: Option<(crate::pose::AxisLine<T>, T)>,
     ) -> Result<Heading<T>, NoChartWhy> {
         let unit = |v: Vec3<T>, why: NoChartWhy| {
             UnitVec3::new(v, topo::query::POSE_UNIT_NORM, self.band)
@@ -745,23 +815,22 @@ impl<T: SolveScalar> Chart<T> {
                 }
             }
             Coord::SlideAlong(_) => {
-                let Some(line) = line else {
+                let Some((line, by)) = read else {
                     unreachable!("a slide along a read direction is evaluated with its line")
                 };
                 let u = line.dir().get();
                 let d = self.d.get();
-                let across = match self.seat {
-                    Seat::Depth(_) => Some(d.dot(u)),
-                    Seat::Line { .. } => {
-                        let c = d.cross(u);
-                        Some(c.norm())
-                    }
+                // The stand-off: a length, the reading itself.
+                let stand_off = match self.seat {
+                    Seat::Depth(_) => Some(by * d.dot(u)),
+                    // `|v|·|d × u|`, signed as `v` is: only its size is held.
+                    Seat::Line { .. } => Some(by * d.cross(u).norm()),
                     Seat::Free => None,
                 };
-                if let Some(across) = across {
+                if let Some(stand_off) = stand_off {
                     let within = geom_core::k_stats::decide(
                         super::MATE_READ_SLIDE_WITHIN,
-                        Margin::levered_at(across, self.arm.lever()),
+                        Margin::of(stand_off),
                         self.band,
                     );
                     if within != Ok(Sign::Zero) {
@@ -782,12 +851,6 @@ impl<T: SolveScalar> Chart<T> {
             Seat::Free => 3,
         }
     }
-
-    /// **Whether `heads` are independent within what the mate leaves**:
-    /// their determinant there decided nonzero, levered over the arm.
-    fn independent(&self, heads: &[Heading<T>]) -> bool {
-        independent(heads, self.d.get(), self.arm, self.band)
-    }
 }
 
 /// **A slide's direction, as the settle runs it**: a unit direction in
@@ -803,10 +866,21 @@ pub(crate) struct Heading<T: geom_core::Real> {
     frame: bool,
 }
 
+/// **The lever a placement's slide verdicts other than the stand-off
+/// are decided over**: the session box (`[placement.values]`), at the
+/// placement, a datum's and a copy's alike, since the freedom ranges
+/// wherever the copy may stand and no geometry of it is in hand. The
+/// verdicts claim a definite sign, so the box is read from below, as its
+/// half-width.
+fn slide_lever() -> geom_core::Lever<f64> {
+    geom_core::Lever::session_box()
+}
+
 /// **Whether `heads` are independent**: as many as the space they span
 /// (a line, a plane across `d`, or every direction), their determinant
-/// there decided nonzero, levered over `arm`.
-fn independent<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, arm: Arm, band: Band) -> bool {
+/// there decided nonzero, levered over the session box
+/// ([`slide_lever`]).
+fn independent<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, band: Band) -> bool {
     let det = match heads {
         [] | [_] => return true,
         [a, b] => a.dir.cross(b.dir).dot(d),
@@ -816,7 +890,7 @@ fn independent<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, arm: Arm, band:
     matches!(
         geom_core::k_stats::decide(
             super::MATE_SLIDES_INDEPENDENT,
-            Margin::levered_at(det, arm.lever()),
+            Margin::levered_at(det, slide_lever()),
             band,
         ),
         Ok(Sign::Positive | Sign::Negative)
@@ -1053,14 +1127,12 @@ pub fn read_back<R>(
     // from the caller is
     // `work/onehome/the-gesture-read-back-decides-its-least-turn-over-the-session-box.md`.
     let read = Chart::<f64>::sides(charted.on, charted.to).and_then(|(d, copy_d, seat)| {
-        let arm = Arm::of(0.0, 0.0).ok()?;
         Chart::charted(
             d,
             copy_d,
             seat,
             charted.to_flipped,
             charted.orient,
-            arm,
             geom_core::Lever::session_box(),
             band,
             Mint::Decided(tol),
@@ -1122,12 +1194,15 @@ fn chain_read<R>(r: &Mat3<f64>, coords: &[Coord<R>]) -> Option<[f64; 3]> {
 #[must_use]
 pub fn chain_turns(r: &Mat3<f64>) -> [f64; 3] {
     // Column k is `r·e_k`, so the entry at row i, column k is `r.ck[i]`.
-    let cos_beta = r.c0.x.hypot(r.c0.y);
-    let beta = (-r.c0.z).atan2(cos_beta);
+    let cos_beta = libm::hypot(r.c0.x, r.c0.y);
+    let beta = geom_core::Real::atan2(-r.c0.z, cos_beta);
     let (alpha, gamma) = if cos_beta > f64::EPSILON.sqrt() {
-        (r.c1.z.atan2(r.c2.z), r.c0.y.atan2(r.c0.x))
+        (
+            geom_core::Real::atan2(r.c1.z, r.c2.z),
+            geom_core::Real::atan2(r.c0.y, r.c0.x),
+        )
     } else {
-        ((-r.c2.y).atan2(r.c1.y), 0.0)
+        (geom_core::Real::atan2(-r.c2.y, r.c1.y), 0.0)
     };
     [alpha, beta, gamma]
 }
@@ -1249,7 +1324,8 @@ fn chain<T: SolveScalar>(
 /// axes the copy's origin is its slides. Composed as motions. The bundle
 /// rule has admitted the values as the six freedoms, each once; where a
 /// slide reads a direction, the three are admitted where they are
-/// independent, decided here over `lever`.
+/// independent, decided here over the session box ([`independent`]) in
+/// `band`.
 ///
 /// # Errors
 ///
@@ -1259,7 +1335,7 @@ fn chain<T: SolveScalar>(
 /// bounded number.
 pub(crate) fn unmated_motion<T: SolveScalar>(
     values: &[ReadValue<T>],
-    lever: Option<(Arm, Band)>,
+    band: Option<Band>,
 ) -> Result<RigidMotion<T>, NodeErrorKind> {
     let mut shift = Vec3::zero();
     let mut heads = Vec::new();
@@ -1292,10 +1368,10 @@ pub(crate) fn unmated_motion<T: SolveScalar>(
         .filter(|v| matches!(v.coord, Coord::SlideAlong(_)))
         .collect();
     if let Some(first) = reads.first() {
-        let Some((arm, band)) = lever else {
-            unreachable!("a bundle reading a direction is folded with its lever")
+        let Some(band) = band else {
+            unreachable!("a bundle reading a direction is folded with its band")
         };
-        if !independent(&heads, Vec3::unit_z(), arm, band) {
+        if !independent(&heads, Vec3::unit_z(), band) {
             return Err(NodeErrorKind::Mate(Box::new(MateFault::NoChart {
                 value: first.value,
                 why: NoChartWhy::ReadSlidesDoNotSpan,
@@ -1517,7 +1593,7 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
         .iter()
         .map(|v| {
             chart
-                .slide_direction(&v.coord, v.line)
+                .slide_direction(&v.coord, v.line.map(|line| (line, v.by)))
                 .map_err(|why| refuse(v.value, why))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -1525,7 +1601,7 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
     // from the source's geometry (their parts in what the mate leaves
     // are independent exactly where they span it); any other set is
     // decided here, at evaluation, since a read moves with its body.
-    if carried.is_none() && !chart.independent(&heads) {
+    if carried.is_none() && !independent(&heads, chart.d.get(), chart.band) {
         let why = if slides
             .iter()
             .any(|v| matches!(v.coord, Coord::SlideAlong(_)))
@@ -1777,7 +1853,8 @@ impl<T: SolveScalar> FaceChart<T> {
     /// [`crate::pose::PoseConstruction::FaceChartBackwards`] within the
     /// band about the least turn's pole, naming the orientation to write;
     /// [`crate::pose::PoseConstruction::FaceChartUnleverable`] for a
-    /// carried body with no reach, or an arm past the format's reach; a
+    /// carried body with no reach, an arm past the format's reach, or a
+    /// lever past the run's rounding reach under every orientation; a
     /// direction the band cannot mint; a motion's overflow.
     pub(crate) fn mint(
         self,
@@ -1799,9 +1876,10 @@ impl<T: geom_core::Real> MintedChart<T> {
 
 impl<T: SolveScalar> MintedChart<T> {
     /// **Whether the chart carries what reaches `reach`** from its origin:
-    /// its verdict over that reach alone. The settle reads no arm on a
-    /// face's chart (its slides run along carried target axes, exactly),
-    /// so the chart's own decisions are all a carriage owes.
+    /// its verdict over that reach alone. The settle reads nothing a
+    /// carriage holds (a slide's verdicts are the placement's, over the
+    /// session box), so the chart's own decisions are all a carriage
+    /// owes.
     ///
     /// # Errors
     ///
@@ -1888,8 +1966,9 @@ impl<T: SolveScalar> DatumChart<T> {
     ///
     /// [`MateFault::Backwards`] naming the datum's mate within the band
     /// about the least turn's pole; [`MateFault::Unleverable`] for a
-    /// reader with no reach, or an arm past the format's reach; a
-    /// direction the band cannot mint.
+    /// reader with no reach, an arm past the format's reach, or a lever
+    /// past the run's rounding reach under every orientation; a direction
+    /// the band cannot mint.
     fn decided(
         &self,
         reach: Result<f64, super::LeverRefusal>,
@@ -2122,11 +2201,47 @@ fn residual_turn_point<T: geom_core::Real>(g: Subgroup<T>) -> Option<Point3<T>> 
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::{Chart, Coord, Mint, ReadValue, RigidMotion, Seat, settle};
-    use crate::mate::coset::{Arm, Coset, Subgroup};
+    use crate::mate::coset::{Coset, Subgroup};
     use crate::mate::{MateRef, Orientation, TargetAxis};
     use crate::node::{ConstraintId, RecipeNodeId};
     use geom_core::linalg::{Affine3, Point3, UnitVec3, Vec3};
     use geom_core::predicate::Band;
+
+    /// **A turn refused at its pole asks whether any orientation clears
+    /// its conditioning**: `−z` written onto `+z` under the identity, an
+    /// exact pole, over a lever of twice the run's rounding reach, refuses
+    /// as the lever ([`super::ChartRefusal::Lever`]), since even the
+    /// orientation nearest (a chord of 2) levers the turn past the reach;
+    /// over a quarter of the reach it is the pole band's. At every `ε`.
+    #[test]
+    fn an_exact_pole_past_the_rounding_reach_refuses_as_its_lever() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let reach = tol.rounding_reach();
+        let chart = |lever: f64| {
+            Chart::charted(
+                UnitVec3::exact_z(),
+                -UnitVec3::exact_z(),
+                Seat::Depth(0.0),
+                false,
+                Orientation::IDENTITY,
+                geom_core::test_support::fixture_lever(lever),
+                band,
+                Mint::Decided(tol),
+            )
+        };
+        let past = chart(2.0 * reach);
+        assert!(
+            matches!(&past, Err(super::ChartRefusal::Lever(r))
+                if matches!(**r, crate::mate::LeverRefusal::PastRoundingReach { .. })),
+            "a lever of 2R at the pole refuses as the lever: {past:?}"
+        );
+        let short = chart(reach / 4.0);
+        assert!(
+            matches!(short, Err(super::ChartRefusal::Pole)),
+            "a lever of R/4 at the pole is the band's: {short:?}"
+        );
+    }
 
     /// **A selected face chart's pole band is levered at the session
     /// box's reach about the frame's origin**: a face 5 m off the origin,
@@ -2185,7 +2300,6 @@ mod tests {
             Seat::Depth(0.25),
             false,
             Orientation::IDENTITY,
-            Arm::of(0.5, 0.0).unwrap(),
             geom_core::Lever::session_box(),
             band,
             Mint::Decided(geom_core::Tol::witness()),
@@ -2282,7 +2396,6 @@ mod tests {
             Seat::Depth(0.25),
             false,
             Orientation::IDENTITY,
-            Arm::of(0.5, 0.0).unwrap(),
             geom_core::Lever::session_box(),
             band,
             Mint::Decided(tol),
@@ -2320,7 +2433,11 @@ mod tests {
             let t = spun.origin() - Point3::origin();
             let heads: Vec<super::Heading<f64>> = values[1..]
                 .iter()
-                .map(|v| chart.slide_direction(&v.coord, v.line).unwrap())
+                .map(|v| {
+                    chart
+                        .slide_direction(&v.coord, v.line.map(|l| (l, v.by)))
+                        .unwrap()
+                })
                 .collect();
             let w = super::coordinates(&heads, t).expect("the Gram system is posed");
             let solved = Point3::origin()
@@ -2367,7 +2484,6 @@ mod tests {
                 Seat::Depth(0.25),
                 false,
                 Orientation::IDENTITY,
-                Arm::of(0.5, 0.0).unwrap(),
                 geom_core::Lever::session_box(),
                 band,
                 Mint::Decided(tol),
@@ -2451,7 +2567,6 @@ mod tests {
             Seat::Depth(0.25),
             false,
             Orientation::IDENTITY,
-            Arm::of(0.5, 0.0).unwrap(),
             geom_core::Lever::session_box(),
             band,
             Mint::Decided(geom_core::Tol::witness()),
@@ -2549,7 +2664,6 @@ mod tests {
             Seat::Free,
             false,
             Orientation::IDENTITY,
-            Arm::of(0.5, 0.0).unwrap(),
             geom_core::Lever::session_box(),
             band,
             Mint::Decided(geom_core::Tol::witness()),
@@ -2594,7 +2708,6 @@ mod tests {
             Seat::Free,
             false,
             Orientation::IDENTITY,
-            Arm::of(arm, 0.0).unwrap(),
             geom_core::test_support::fixture_lever(T::from_computed(arm)),
             band,
             Mint::Decided(geom_core::Tol::witness()),

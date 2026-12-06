@@ -4,7 +4,7 @@ kind: issue
 title: a census that compared nothing reads 'at rest: clear'
 status: open
 opened: 2026-12-03
-priority: P3
+priority: P4
 cost: M
 ---
 
@@ -37,3 +37,7 @@ census and an all-clear one both leave no `CheckId::AtRest` finding. The
 fix needs the census to report what it compared (an arrival or pair count
 per census), carried in the report for the badge to read. It is not a
 filter on the report as it stands.
+
+**Ev (in chat, 2026-12-04):** having heard how this compares with the other cases (no badge when the document is empty, the gather refuses or the checks didn't run; the general checks badge silent when clean), "silence would also be good on a single body tbh", but "not worth extra code though". Ev also expects to revisit the badge later, possibly showing it only when there is a finding, and is not sure yet what to want.
+
+So: no census pair count is to be added for this row alone. If the badge is reworked (for example, shown only when there is a finding), single-body silence should fall out of that rework. Until then, "at rest: clear" on a single body stands.

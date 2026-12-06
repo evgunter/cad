@@ -390,20 +390,6 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
-        path: "crates/sweep/src/blend/build.rs",
-        subject: "nonpositive_size_gate",
-        why: Selection(
-            "both blend doors' size gate: the read decides whether the REQUEST is \
-             admissible at all — `lo() > 0` refuses, anything else proceeds — and that \
-             classification is value-channel-decided (a dual's bracket is its value \
-             channel's, so the door answers exactly what the f64 lane answers). The \
-             selected quantity is locally constant in the choice: on either side of the \
-             boundary the whole neighbourhood takes the same branch, and the branch it \
-             takes when refusing carries no geometry, only the low end as an f64 payload \
-             in `BlendError::NonpositiveSize`",
-        ),
-    },
-    Site {
         path: "crates/sweep/src/blend/reach.rs",
         subject: "sure",
         why: Selection(
@@ -626,28 +612,6 @@ const ROSTER: &[Site] = &[
             "a point's bracket becomes an f64 `Aabb` through `Aabb::from_points` and is \
              tested against the f64 hull of the prototype's padded face boxes; the \
              endpoints stop in that box, as the `bvh` constructor's do",
-        ),
-    },
-    Site {
-        path: "crates/topo/src/validate.rs",
-        subject: "surface_datum_errors",
-        why: Selection(
-            "check 1's surface datum findings: reads no bracket itself, and carries the \
-             bound only to hand the surface's margins to `analytic_datum_verdicts`, whose \
-             line is this file's one representability read",
-        ),
-    },
-    Site {
-        path: "crates/topo/src/validate.rs",
-        subject: "analytic_datum_verdicts",
-        why: Selection(
-            "tier-3 check 1's representability read: `Bounds::lo` of each STORED datum's \
-             convention margin (`geom::Surface::representability_margins`) compared \
-             with zero — whether a datum lies inside the convention its variant states, a \
-             locally constant fact about data, not a geometric quantity of the body. It \
-             selects the refusal and never crosses into a certificate; the argument is \
-             the `bounds_allowlist` 2026-09-02 certified at-rest entry in `real.rs`, which \
-             discloses this as the file's one bracket read",
         ),
     },
 ];

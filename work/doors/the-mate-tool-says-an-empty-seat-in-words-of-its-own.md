@@ -2,10 +2,13 @@
 id: the-mate-tool-says-an-empty-seat-in-words-of-its-own
 kind: issue
 title: The mate tool says an empty seat, and a missing door, in words of its own rather than the seats' vocabulary
-status: open
+status: closed
 opened: 2026-11-22
 priority: P3
 cost: E
+closed: 2026-12-04
+branch: doors/place-tool
+pr: 8219
 ---
 
 
@@ -39,3 +42,7 @@ Say `SeatEmpty` in the seats' shape (`no mate 1 to face picked yet`,
 composed from the role words the panel line already uses), or state in
 `matetool`'s module doc why the editor's refusal is worded apart, with
 the test that holds it.
+
+## Closed
+
+On `doors/place-tool`: `SeatEmpty` says `no mate N <role> picked yet`, its role the panel line's (`matetool::seat_role`, shared with `PlacementEditor::line` and the `PickLost` sentence), and `NoDoor` says `no body or copy picked yet`, both in `SeatError`'s shape. `SeatEmpty` now arises only for a loaded mate whose seat was emptied, since a new row's empty seat is left out of the bundle.
