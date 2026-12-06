@@ -179,6 +179,8 @@ mod finish;
 #[cfg(test)]
 pub(crate) mod fixtures;
 pub(crate) mod fuse;
+#[doc(hidden)]
+pub mod gate_measure;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;

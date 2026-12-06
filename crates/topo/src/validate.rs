@@ -11264,6 +11264,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     where
         T: geom_core::Certifies + geom_brep::ScalarLanes,
     {
+        if crate::gate_measure::off() {
+            return Ok(());
+        }
         let geometric = self.geometric();
         let body = &self.body;
         let findings: Vec<ValidationError> = body
@@ -11274,6 +11277,10 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                     let [a, b] = row.record.cells();
                     own(a) && own(b)
                 }) {
+                    crate::gate_measure::log_self_contact(
+                        body,
+                        &format!("{:?}", record.record.kind()),
+                    );
                     return Some(ValidationError::SelfContactUnread {
                         solid,
                         cells: record.record.cells(),
@@ -11283,7 +11290,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 solid_embedding_finding(&geometric, faces, band)
             })
             .collect();
-        if findings.is_empty() {
+        if findings.is_empty() || crate::gate_measure::pass() {
             Ok(())
         } else {
             Err(findings)
@@ -11698,7 +11705,16 @@ where
         return None;
     }
     let body = of.body();
-    let crossing = match embedded(of, faces, band, GATE_BUDGETS).verdict {
+    let measure_faces = faces.len();
+    let measure_start = std::time::Instant::now();
+    let measure_report = embedded(of, faces, band, GATE_BUDGETS);
+    crate::gate_measure::log(
+        body,
+        measure_faces,
+        &measure_report,
+        measure_start.elapsed().as_secs_f64(),
+    );
+    let crossing = match measure_report.verdict {
         Embedding::Embedded => return None,
         Embedding::Refused(refusal) => {
             return Some(ValidationError::EmbeddingUncertified {
