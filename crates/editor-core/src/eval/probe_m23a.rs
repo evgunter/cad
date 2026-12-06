@@ -429,6 +429,24 @@ pub(crate) fn q6_document(
     let us_dual_mint = u128::from((topo::probe_dual_mint_ns() - m0) / 1000);
     let dual_failed = ev_d.nodes.values().filter(|r| matches!(r, NodeResult::Failed(_))).count();
     drop(ev_d);
+    // The driver's sequence (stackup.rs driver): one unseeded base,
+    // then one seeded pass per toleranced axis with the base as prior.
+    let mut ob = opts.clone();
+    ob.parallel = false;
+    ob.seed = None;
+    let t = std::time::Instant::now();
+    let base = super::evaluate_recorded::<geom_core::Dual<f64>>(doc, None, &ev_f, &cancel, &ob, tol);
+    let us_base = t.elapsed().as_micros();
+    let mut us_passes = Vec::new();
+    for (var, _) in doc.free_vars().filter(|(_, f)| crate::analysis::is_axis(f)) {
+        let mut op = ob.clone();
+        op.seed = Some(var);
+        let t = std::time::Instant::now();
+        let _ = super::evaluate_recorded::<geom_core::Dual<f64>>(doc, Some(&base), &ev_f, &cancel, &op, tol);
+        us_passes.push(t.elapsed().as_micros());
+    }
+    drop(base);
+    let us_passes = us_passes.iter().map(u128::to_string).collect::<Vec<_>>().join(",");
     let free = doc.free_vars().count();
     let axes = doc.free_vars().filter(|(_, f)| crate::analysis::is_axis(f)).count();
     let stored_f64: usize = ev_f
@@ -464,7 +482,7 @@ pub(crate) fn q6_document(
     lines.insert(
         0,
         format!(
-            "Q6_DOC\t{}\t{:?}\tnodes={}\tops={}\tstored_numbers={stored}\tf64_float_literals={stored_f64}\tus_f64={us_f64}\tus_f64_gate={us_f64_gate}\tus_f64_cert={us_f64_cert}\tus_dual={us_dual}\tus_dual_mint={us_dual_mint}\tdual_failed={dual_failed}\tfree_vars={free}\taxes={axes}\tus_probe_off={us_probe_off}\tus_probe_on={us_probe_on}",
+            "Q6_DOC\t{}\t{:?}\tnodes={}\tops={}\tstored_numbers={stored}\tf64_float_literals={stored_f64}\tus_f64={us_f64}\tus_f64_gate={us_f64_gate}\tus_f64_cert={us_f64_cert}\tus_dual={us_dual}\tus_base={us_base}\tus_passes={us_passes}\tus_dual_mint={us_dual_mint}\tdual_failed={dual_failed}\tfree_vars={free}\taxes={axes}\tus_probe_off={us_probe_off}\tus_probe_on={us_probe_on}",
             test_name(),
             doc.id(),
             ev_p.nodes.len(),
