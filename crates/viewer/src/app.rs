@@ -11828,10 +11828,11 @@ mod properties_pane_tests {
         use pncad::profile::{Step, Target};
         use pncad::select::{all_faces, all_vertices, vertex_position};
 
-        use super::Driven;
+        use super::{Driven, WINDOW};
         use crate::pane::create::{NEW_PROFILE_ON_FACE, TRACE_NOTHING, USE_THE_PICKED_FACE};
         use crate::session::{DocSession, FaceSelection, Selection, SessionOp, SketchTraceFault};
         use crate::test_support::{inserted, len, placed};
+        use eframe::egui;
 
         /// The cylinder's radius, height, and the boss's reach, back
         /// wall and height, as `boss_tangent_by_value` types them.
@@ -11929,7 +11930,15 @@ mod properties_pane_tests {
         /// **The form, its latches taken from picks of `on` and
         /// `traced`, and the heading against the trace.**
         fn drive(session: DocSession, on: FaceSelection, traced: FaceSelection) -> Driven {
-            let mut pane = Driven::with_seams(Vec::new(), |app| app.session = session);
+            // Taller than [`WINDOW`]: the open creation section, the
+            // recipe graph above Properties and a traced profile's
+            // rows do not all fit in it, and the hold message is the
+            // last thing drawn.
+            let mut pane = Driven::in_window(
+                Vec::new(),
+                |app| app.session = session,
+                egui::vec2(WINDOW.x, 1600.0),
+            );
             pane.app.drafts.on_face_open = true;
             pane.settle();
             pane.click(crate::pane::create::ADD_FEATURE);

@@ -42,6 +42,10 @@ mod driven {
             .click("New profile", 0)
             .expect("the profile is added");
         driver.settle().expect("settles");
+        // Folded again, as a person would, so the editor below it is
+        // on screen under the recipe graph at the real window's size.
+        driver.click("Add feature", 0).expect("the section folds");
+        driver.settle().expect("settles");
         driver
             .click("Add rectangle loop", 0)
             .expect("the editor is open on it");
