@@ -2,7 +2,8 @@
 id: a-material-crescent-face-face-record-refuses-typed-at-the-op-and-the-carry
 kind: issue
 title: Until the cusp-edge arm exists, an op or carry that would land a face–face record whose crescent reads material refuses typed, not ContactContradicted
-status: open
+status: closed
+closed: 2026-12-06
 opened: 2026-10-20
 priority: P2
 cost: M
@@ -100,3 +101,38 @@ Still owed:
 - the refusal's name: the defect is the missing cusp edges, not a
   contradicted contact (this row's *What*);
 - the carry's own refusal where it lands such a record.
+
+## 2026-12-06 — closed by the census's confirm (`heldrecords/crescent`); moved from `work/tang/`
+
+The census's confirm of a face–face record (`census::confirm_face_pair`)
+now reads a record of two faces of one solid whose tangent ruling the
+body's sides make a defect as that defect, through the arm the
+same-solid sweep reads an unrecorded pair with (`census::sides_defect`):
+`Overlap` is `CuspEdgesMissing`, `SensesAligned` or mixed sides
+`MaterialOnBothSides`. Between two solids the ruling still contradicts
+the record. So every op that lands such a record refuses at its finish
+`ResultInvalid { CuspEdgesMissing }`, glued and carried alike, and so
+does every other door that hands one to a finish (shell, blend surgery,
+the editor's carries): the census is the one home, and no door reads
+the crescent itself.
+
+*Owed*'s "at its glue decision" is reconciled with C7's home ("a result
+form no arm builds refuses typed where it is met"): the glue decides a
+tangency under a claim that says nothing of the crescent, and is the
+same for every op; the crescent is material or void only under the
+result's sides, which exist first on the result, so the op meets the
+form at its finish, where the census reads every record it hands. The
+named-arm pattern (`RimCuspArmUnbuilt`) is not taken: the defect is the
+body's missing edges, and `CuspEdgesMissing` names exactly that.
+
+Pins: `face_face_touch::a_bore_tangent_from_inside_refuses_on_its_missing_cusp_edges`,
+`the_void_and_material_pinches_read_alike_at_every_pose` (the bore at
+every scale and pose), `a_cut_reads_the_records_its_tools_solids_hold`
+(`big ∖ tool`, the mould's shape: the tool's void crescent turned
+material), the nested-disc rows, and the coaxial circle's nested
+difference (`a_coaxial_kiss_along_a_circle`). A crescent across a
+divided wall still refuses `CarryRefused { Unread }` first: the carry
+cannot place the record, a typed limit of its own that goes when the
+line form builds
+(`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
+Nothing of this row is left.

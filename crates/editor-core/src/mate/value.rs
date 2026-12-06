@@ -1013,7 +1013,7 @@ pub enum MatedHold<T: geom_core::Real> {
 /// **What a mate equating `on` with `to` fixes**, where it fixes one
 /// direction (two planes, two axes, two directions): the one reading
 /// of a mate's poses the value chart ([`read_back`]) and a gesture's
-/// snap both take. `None` for a point or a frame mate.
+/// seat ([`super::seat`]) both take. `None` for a point or a frame mate.
 #[must_use]
 pub fn mated_direction<T: geom_core::Real>(
     on: &PoseValue<T>,
@@ -1122,7 +1122,7 @@ pub fn read_back<R>(
     // box, which refuses widest (about 4e-4 rad from the pole at the
     // default ε), so a freedom read here is one the placement's
     // evaluation, over its own arm, reads too. That is conservative and
-    // costs no gesture: the snap writes the nearest orientation, so no
+    // costs no gesture: the seat writes the nearest orientation, so no
     // gesture lands that near the pole. Threading the copy's reach in
     // from the caller is
     // `work/onehome/the-gesture-read-back-decides-its-least-turn-over-the-session-box.md`.
