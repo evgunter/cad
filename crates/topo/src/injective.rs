@@ -3390,10 +3390,18 @@ fn face_extent(
     let periodic = periodic_axes(surface);
     if wraps(periodic, extent) {
         let regular = chart_has_no_singular_set(surface);
-        let closed = b
-            .closes
-            .then(|| reaching_its_singular_points(surface, b, band, extent))
+        let closed = (b.closes && !tmp_env("TMP_NOCLOSE"))
+            .then(|| {
+                if tmp_env("TMP_NOREACH") {
+                    Some(extent)
+                } else {
+                    reaching_its_singular_points(surface, b, band, extent)
+                }
+            })
             .flatten();
+        if tmp_env("TMP_TRACE_CLOSE") && closed.is_some() && !regular {
+            eprintln!("TMPCLOSE test={} v={:?}", std::thread::current().name().unwrap_or("?"), closed.map(|e| e[1]));
+        }
         let within = [0, 1].map(|k| match () {
             () if periodic[k] => None,
             () if regular => b.loops[k],
@@ -16675,6 +16683,67 @@ mod presentation_rows {
             Ok(Some([Sheet::Free; 2])),
             "a seamless cap, a cell past its loop's hull toward the pole"
         );
+    }
+
+    /// REVIEW PROBE (A): edges of the closed-loop claim.
+    #[test]
+    fn review_a_probe_a_seamed_cap_reaching_its_pole_by_a_vertex() {
+        let s = unit_sphere();
+        let pole = core::f64::consts::FRAC_PI_2;
+        let north = Point3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        // The hull stops a rounding short of the pole; the pole is a
+        // vertex: the extent is widened to the pole, a cell at the pole
+        // is on the cap.
+        let mut b = polar_cap((CAP_V, pole - 1e-11), true);
+        b.vertices.insert(vertex(9), north);
+        let got = sheet_of(&s, &b, ((0.0, 3.0e-3), (pole - 1e-12, pole)));
+        println!("[probe] rounding short, pole vertex: {got:?}");
+        assert!(matches!(got, Ok(Some(_))), "a cell at the pole holds the cap: {got:?}");
+        // The hull stops well short of the pole but a vertex is at it:
+        // the data contradict; nothing may read the strip missed.
+        let mut b = polar_cap((CAP_V, 1.5), true);
+        b.vertices.insert(vertex(9), north);
+        let got = sheet_of(&s, &b, ((0.0, 3.0e-3), (1.52, 1.56)));
+        println!("[probe] short hull, pole vertex: {got:?}");
+        assert!(!matches!(got, Ok(None)), "the strip below the pole is not missed: {got:?}");
+    }
+
+    /// REVIEW PROBE (A): a seamed frustum and a seamed cone face through
+    /// its apex on both nappes.
+    #[test]
+    fn review_a_probe_seamed_cone_faces() {
+        let frame = geom::Frame::new(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        );
+        let cone = Surface::Cone {
+            frame,
+            half_angle: geom::HalfAngle::fixture(iv0(0.5)),
+        };
+        let frustum = |v: (f64, f64)| {
+            let mut b = polar_cap(v, true);
+            b.edges = vec![
+                rim(1, [1, 1], Axis::V, v.0, (0.0, v.0), (TURN, v.0)),
+                rim(2, [2, 2], Axis::V, v.1, (TURN, v.1), (0.0, v.1)),
+            ];
+            b.with_runs()
+        };
+        let b = frustum((0.2, 0.8));
+        let past = sheet_of(&cone, &b, ((0.0, 3.0e-3), (0.85, 0.9)));
+        let on = sheet_of(&cone, &b, ((0.0, 3.0e-3), (0.5, 0.6)));
+        let below = sheet_of(&cone, &b, ((0.0, 3.0e-3), (0.0, 0.1)));
+        println!("[probe] frustum: past {past:?}, on {on:?}, below {below:?}");
+        assert_eq!(past, Ok(None));
+        assert_eq!(below, Ok(None));
+        assert_eq!(on, Ok(Some([Sheet::Free, Sheet::Within(0.2, 0.8)])));
+        // Both nappes, the apex a vertex: no one nappe, so not widened;
+        // the hull spans the apex anyway.
+        let mut b = frustum((-0.5, 0.5));
+        b.vertices.insert(vertex(9), origin());
+        let at = sheet_of(&cone, &b, ((0.0, 3.0e-3), (-0.1, 0.1)));
+        println!("[probe] both nappes: {at:?}");
+        assert!(matches!(at, Ok(Some(_))) || at.is_err());
     }
 
     /// **A band's sheet on its axis with no period is its rims', though
@@ -45373,4 +45442,12 @@ mod tied_rows {
             }
         }
     }
+}
+
+/// MEASUREMENT ONLY (review probe).
+fn tmp_env(name: &'static str) -> bool {
+    use std::sync::OnceLock;
+    static C: OnceLock<std::sync::Mutex<std::collections::BTreeMap<&'static str, bool>>> = OnceLock::new();
+    let m = C.get_or_init(Default::default);
+    *m.lock().unwrap().entry(name).or_insert_with(|| std::env::var_os(name).is_some())
 }
