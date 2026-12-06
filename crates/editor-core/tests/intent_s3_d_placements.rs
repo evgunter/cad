@@ -85,18 +85,16 @@ fn placed(
     )
 }
 
-/// The box's start cap, read as a plane, flipped so it looks up its
-/// own `+z` as the world's `xy` does.
+/// The box's start cap, read as a plane: it looks down its own `−z`,
+/// so a mate rests it on the world's `xy` opposed.
 fn start_cap(box_: RecipeNodeId) -> Operand {
-    Operand::Pose(Box::new(PoseDef::Flip {
-        pose: editor_core::pose::RoleRead::plain(fixture::plane(Operand::select(
+    fixture::plane(Operand::select(
+        box_,
+        vec![fixture::fname(
             box_,
-            vec![fixture::fname(
-                box_,
-                editor_core::RoleSeg::Cap(editor_core::CapEnd::Start),
-            )],
-        ))),
-    }))
+            editor_core::RoleSeg::Cap(editor_core::CapEnd::Start),
+        )],
+    ))
 }
 
 /// Every point of `want` has one of `got` within rounding, and the two
@@ -422,7 +420,7 @@ fn the_door_admits_a_bundle_with_no_mate_only_whole() {
     let mate = Mate {
         on: start_cap(b).into(),
         to: fixture::plane(Operand::select(Operand::output(base, 0), vec![top])).into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let mated = stood
         .doc
@@ -830,7 +828,7 @@ fn a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes(
     let mate = |to: Operand| Mate {
         on: start_cap(b).into(),
         to: to.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let (level, flat, _) = fixture::floor(doc.clone(), Vec::new());
     let (by_spin, p_spin) = placed(
@@ -883,7 +881,7 @@ fn a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes(
         Mate {
             on: edge.into(),
             to: line.into(),
-            orient: editor_core::Orientation::IDENTITY,
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
         },
         vec![
             (Coord::slide(Z), zero(editor_core::Dimension::Length)),
@@ -1052,7 +1050,7 @@ fn a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run() {
     let mate = |on: Operand, to: Operand| Mate {
         on: on.into(),
         to: to.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let (level, flat, _) = fixture::floor(doc.clone(), Vec::new());
     let mut cases: Vec<(&str, ProfileDoc, ProfileDoc, RecipeNodeId)> = Vec::new();

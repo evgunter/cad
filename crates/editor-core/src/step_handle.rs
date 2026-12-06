@@ -244,7 +244,7 @@ fn arc_of_program<S>(spec: &ProgramArcData<S>) -> ArcShape {
 
 impl<S> LoopProgram<S> {
     /// **This loop's program, values erased**: one [`StepShape`] per
-    /// authored step, in program order.
+    /// authored step, in program order; a block's are its body's.
     #[must_use]
     pub fn shape(&self) -> Vec<StepShape> {
         match self {
@@ -252,6 +252,7 @@ impl<S> LoopProgram<S> {
             LoopProgram::Circle { .. } => vec![StepShape::Circle],
             LoopProgram::CircleSplit { n, .. } => vec![StepShape::CircleSplit { n: *n as usize }],
             LoopProgram::Rectangle { .. } => vec![StepShape::Rectangle],
+            LoopProgram::Each { body, .. } => body.shape(),
         }
     }
 }
@@ -348,15 +349,13 @@ pub enum StepHandleRefusal {
         /// The role asked for.
         role: PieceRole,
     },
-    /// The stated loop is not drawn under exactly one member: a block
-    /// repeats it, so its step draws one piece per member, or nothing
-    /// draws it. A handle names no member; naming one by its index is
-    /// `a-selection-cannot-name-a-repeated-piece-by-an-index-expression`'s.
-    MemberNotOne {
+    /// The stated loop is a block ([`LoopProgram::Each`]), drawn once
+    /// per value of its index: a handle names no member.
+    Repeated {
         /// The loop the author stated.
         loop_: u32,
-        /// How many members draw it.
-        members: usize,
+        /// The index it repeats over.
+        index: crate::VarId,
     },
 }
 
@@ -383,11 +382,11 @@ impl core::fmt::Display for StepHandleRefusal {
                     RoleWords(RoleList::of(*verb))
                 )
             }
-            Self::MemberNotOne { loop_, members } => write!(
+            Self::Repeated { loop_, index } => write!(
                 f,
-                "loop {loop_} is drawn under {members} members, not one, so a handle names no \
-                 one piece of its steps; a repeated piece is named by its member's index, which \
-                 this door does not take yet"
+                "loop {loop_} repeats over index {index}, one loop per value, so a handle names \
+                 no one piece of its steps; a repeated piece is named by its member's index, \
+                 which this door does not take yet"
             ),
         }
     }
@@ -450,17 +449,16 @@ impl ProfileProgram {
     ///
     /// A role the step's verb draws but whose current values do not
     /// draw it is still a piece: its names resolve `Vanished` (N1).
-    /// The piece carries the member its loop is drawn under, read from
-    /// the program's written-address map ([`ProfileProgram::walk`]);
-    /// a loop outside any block is drawn under the one empty member.
+    /// A loop outside any block is drawn once, under the one empty
+    /// member, which the piece carries; a block draws one piece per
+    /// member, which a handle alone does not say.
     ///
     /// # Errors
     ///
     /// Everything [`ProfileProgram::step`] refuses,
     /// [`StepHandleRefusal::RoleNotDrawn`] for a role the step's verb
-    /// never draws, and [`StepHandleRefusal::MemberNotOne`] for a loop
-    /// drawn under several members or none, where a handle alone does
-    /// not say which piece it means.
+    /// never draws, and [`StepHandleRefusal::Repeated`] for a block,
+    /// where a handle alone does not say which piece it means.
     pub fn piece(
         &self,
         loop_: u32,
@@ -474,8 +472,14 @@ impl ProfileProgram {
                 role,
             });
         }
-        let member = one_member(&self.walk().1, loop_)?;
-        Ok(ProfileEdgeRef::Piece { step, role, member })
+        if let Some((&index, _)) = self.loops.get(loop_ as usize).and_then(LoopProgram::block) {
+            return Err(StepHandleRefusal::Repeated { loop_, index });
+        }
+        Ok(ProfileEdgeRef::Piece {
+            step,
+            role,
+            member: Vec::new(),
+        })
     }
 }
 
@@ -515,63 +519,4 @@ pub fn keep_grid<S>(
             Ok(row)
         })
         .collect()
-}
-
-/// **The one member written loop `loop_` is drawn under** in `written`:
-/// refused where the loop is drawn under several, or under none.
-fn one_member(
-    written: &crate::WrittenAt,
-    loop_: u32,
-) -> Result<crate::names::MemberAt, StepHandleRefusal> {
-    let members: std::collections::BTreeSet<&crate::names::MemberAt> = written
-        .kernel_loops(loop_)
-        .map(|(_, at)| at.member())
-        .collect();
-    match members.into_iter().collect::<Vec<_>>().as_slice() {
-        [one] => Ok((*one).clone()),
-        several => Err(StepHandleRefusal::MemberNotOne {
-            loop_,
-            members: several.len(),
-        }),
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::expect_used)]
-mod member_tests {
-    use super::{StepHandleRefusal, one_member};
-
-    /// **A handle's loop is drawn under exactly one member, or the
-    /// handle is refused**: one loop drawn once reads its member, one
-    /// drawn as two members or not at all is refused, naming the count.
-    #[test]
-    fn a_handle_reads_its_loops_one_member_or_is_refused() {
-        let member = |k| vec![(crate::VarId::new(1, 9), k)];
-        let written = crate::WrittenAt::new(
-            vec![1, 1, 1],
-            vec![
-                (0, member(4), vec![0]),
-                (1, member(0), vec![0]),
-                (1, member(1), vec![0]),
-            ],
-        )
-        .expect("every kernel step names a written step of its loop");
-        assert_eq!(one_member(&written, 0), Ok(member(4)), "drawn once");
-        assert_eq!(
-            one_member(&written, 1),
-            Err(StepHandleRefusal::MemberNotOne {
-                loop_: 1,
-                members: 2
-            }),
-            "drawn as two members"
-        );
-        assert_eq!(
-            one_member(&written, 2),
-            Err(StepHandleRefusal::MemberNotOne {
-                loop_: 2,
-                members: 0
-            }),
-            "drawn by nothing"
-        );
-    }
 }

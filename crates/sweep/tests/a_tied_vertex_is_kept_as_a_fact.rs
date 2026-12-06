@@ -21,7 +21,8 @@ use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::test_support::{brick, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::clearance::{
-    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
+    Budgets, CellBudget, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal,
+    SharedCell,
 };
 use topo::{AtRestBody, Body};
 
@@ -281,8 +282,11 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
 /// The second-order arm reads the wall and the hole at the vertex they
 /// share alone, and the first-order separators read the horns in smaller
 /// cells, where those pairs split rather than refuse at once. The bore
-/// rim's lens halves, which no arm reads, refuse typed. Red if a tie
-/// refuses at once where the arm reads it, or a lens half is certified.
+/// rim's lens halves, which no arm reads, refuse typed: half 0 walks to
+/// the depth floor on its cut face against the bore's wall, the two
+/// tangent at the vertex they share alone, and half 1 refuses `Departure`
+/// at a shared edge. Red if a tie refuses at once where the arm reads it,
+/// or a lens half is certified or refuses otherwise.
 #[test]
 fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
@@ -298,13 +302,20 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     // The bore rim's lens halves: no arm reads a lens
     // (`work/embedcorner/a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner.md`),
     // and a tie whose arm the question reads does not refuse at once, so
-    // each half walks and refuses typed, `Departure` at a shared edge.
+    // each half walks and refuses typed.
     let (halves, _) = bore_rim_halves();
     for (i, half) in halves.iter().enumerate() {
         for (label, body, _) in posed(&format!("half {i}"), half) {
             for (solid, verdict) in at_its_ties(&label, &body) {
-                assert!(
-                    matches!(
+                let refused = match i {
+                    0 => matches!(
+                        verdict,
+                        Embedding::Refused(EngineRefusal::Budget {
+                            stop: CellBudget::Depth { .. },
+                            ..
+                        })
+                    ),
+                    _ => matches!(
                         verdict,
                         Embedding::Refused(EngineRefusal::Uncertified {
                             shared: SharedCell::Edge(_),
@@ -312,6 +323,9 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
                             ..
                         })
                     ),
+                };
+                assert!(
+                    refused,
                     "{label}, {solid:?}: a lens half refuses typed: {verdict:?}"
                 );
             }

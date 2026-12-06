@@ -199,9 +199,13 @@ pub enum DecisionSite {
     /// radius whose axes meet, cut by each other in the two
     /// bisector-plane ellipses.
     CrossingCylinders,
-    /// A split's ON verdict at a vertex whose neighbourhood leaves it
+    /// A split's ON verdict: at a vertex whose neighbourhood leaves it
     /// with two or more runs on one side, so pieces of one side touch
-    /// there.
+    /// there; or of an operand edge lying in the plane, so one side
+    /// touches itself along the two edges a slit or a pinch makes of it.
+    /// A line's row is the worse of its two ends' verdicts; a curved
+    /// edge's is the margin the within-band reader decided its pose's
+    /// `Lies` by.
     SplitOn,
     /// The blend battery's turn whose two bands' feet on its third edge
     /// are one point (`fillet3_turn_feet_gap` and
@@ -235,6 +239,13 @@ pub enum DecisionSite {
     /// rest (two copies, two imported instances) decided one, or two
     /// placed faces decided one carrier, opposed.
     CensusAtRest,
+    /// A boolean's parting of an arc of its result lying in a face of
+    /// it: the arc's carrier read on the face's surface over its span,
+    /// in its plane by the curve × face pose's `Lies` or on a sphere, a
+    /// cylinder or a torus by the bound between its samples, cells of the
+    /// result ([`RowCell::Result`]). The parting's two coincident edges
+    /// cite it.
+    ArcOnFace,
     /// A sweep's join decided smooth by the dihedral read across it,
     /// between two faces whose carriers that makes one (a half
     /// revolve's two caps across its axis edge,
@@ -352,6 +363,22 @@ pub enum Backing {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Cites(Vec<Backing>);
 
+/// [`Cites::decided`], one body at either visibility: public as a test
+/// door, the kernel's own otherwise.
+macro_rules! decided {
+    ($(#[$attr:meta])* $vis:vis) => {
+        /// Row `row` of the operation's own coincidences: a door's,
+        /// which hands that row back beside its body. Outside this
+        /// crate, a test door: a citation that names a row no gate
+        /// returns is what the gates refuse.
+        $(#[$attr])*
+        #[must_use]
+        $vis fn decided(row: u32) -> Self {
+            Self::one(Backing::Decided(row))
+        }
+    };
+}
+
 impl Cites {
     /// The one decision `backing`.
     #[must_use]
@@ -359,11 +386,10 @@ impl Cites {
         Self(vec![backing])
     }
 
-    /// Row `row` of the operation's own coincidences.
-    #[must_use]
-    pub fn decided(row: u32) -> Self {
-        Self::one(Backing::Decided(row))
-    }
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+    decided!(#[doc(hidden)] pub);
+    #[cfg(not(any(test, feature = "test-support", feature = "sweep-testing")))]
+    decided!(pub(crate));
 
     /// The set of `backings`, or `None` when there is none: a record
     /// with nothing to cite cannot be built.

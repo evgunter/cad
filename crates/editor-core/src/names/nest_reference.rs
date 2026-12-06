@@ -136,6 +136,8 @@ pub(super) enum RoleSeg {
     LoftSectionVertex(SectionId, ProfileVertexRef),
     SubArc(u32),
     SubArcJoint(u32),
+    Leg(u32),
+    LegJoint(u32),
 
     Band(PieceRun),
     BandRim(ProfileVertexRef),

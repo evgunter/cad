@@ -2339,7 +2339,7 @@ pub(crate) fn limb2<T: Decide>(
     read: Result<crate::pcurve_cache::projected::OffsetRead<T>, crate::PcurveCertifyError>,
     ends: Option<[(geom_core::Interval, geom_core::Interval); 2]>,
     band: Band,
-) -> Result<(), AnalyticRung3Refusal> {
+) -> Result<MarginDiag, AnalyticRung3Refusal> {
     use crate::pcurve_cache::projected::{Offset, OffsetRead};
     let kind = operand.kind();
     let refused = |e| AnalyticRung3Refusal::of_offset(kind, e);
@@ -2361,7 +2361,7 @@ pub(crate) fn limb2<T: Decide>(
             .and_then(|()| upper_bound(kind, bound.map_err(refused)?, upper, size, band)),
     };
     match (decided, ends) {
-        (Err(AnalyticRung3Refusal::Limb { .. }), _) | (_, None) | (Ok(()), _) => decided,
+        (Err(AnalyticRung3Refusal::Limb { .. }), _) | (_, None) | (Ok(_), _) => decided,
         // The sup is at an end, so the ends decide where they measure:
         // both in the band certify, one past it is a miss, and one whose
         // enclosure excludes zero but lies in the ambiguity band (or
@@ -2396,7 +2396,7 @@ fn limb2_enclosure_as<T: Decide>(
     upper: f64,
     band: Band,
     identity: impl FnOnce(&dyn Fn(T) -> T) -> T,
-) -> Result<(), AnalyticRung3Refusal> {
+) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let (predicate, limb) = if floor > 0.0 {
         ("ssi_hull_value", Rung3Limb::HullValue)
     } else {
@@ -2407,8 +2407,9 @@ fn limb2_enclosure_as<T: Decide>(
         .free_identity(identity);
     match crate::dihedral::decide_reported(predicate, geom_core::Margin::of(enclosure), band) {
         Ok(Decided {
-            sign: Sign::Zero, ..
-        }) => Ok(()),
+            sign: Sign::Zero,
+            margin,
+        }) => Ok(margin),
         Ok(Decided { margin, .. }) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
         Err(cause) if floor > 0.0 => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
@@ -2492,7 +2493,7 @@ fn measured_ends(
     operand: geom::SurfaceKind,
     ends: [(geom_core::Interval, geom_core::Interval); 2],
     band: Band,
-) -> Option<Result<(), AnalyticRung3Refusal>> {
+) -> Option<Result<MarginDiag, AnalyticRung3Refusal>> {
     use crate::ladder::{Answering, Climb, Rung, climb};
     // One end's distance from the plane, decided.
     let decide = |(measure, lever): (geom_core::Interval, geom_core::Interval)| {
@@ -2548,7 +2549,17 @@ fn measured_ends(
         }
         Climb::Undecided(Some(refusal)) => Some(Err(refusal)),
         Climb::Undecided(None) => None,
-        Climb::Passed => Some(Ok(())),
+        // Both ends passed: the worse of their two Zeros, read again
+        // detached as the miss above is.
+        Climb::Passed => {
+            let (margins, _unrecorded) =
+                geom_core::k_stats::detached(|| ends.map(|end| decide(end).1));
+            let [a, b] = margins.map(|decided| match decided {
+                Ok(Decided { margin, .. }) => margin,
+                Err(_) => unreachable!("an end the identity passed was decided"),
+            });
+            Some(Ok(a.worst(b)))
+        }
     }
 }
 
@@ -2613,7 +2624,7 @@ fn upper_bound<T: Decide>(
     upper: f64,
     size: crate::pcurve_cache::projected::NetSize,
     band: Band,
-) -> Result<(), AnalyticRung3Refusal> {
+) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let limit = |margin| AnalyticRung3Refusal::KernelLimit {
         operand,
         bound: upper,
@@ -2623,8 +2634,9 @@ fn upper_bound<T: Decide>(
     };
     match crate::dihedral::decide_reported("ssi_hull_sup", geom_core::Margin::of(bound), band) {
         Ok(Decided {
-            sign: Sign::Zero, ..
-        }) => Ok(()),
+            sign: Sign::Zero,
+            margin,
+        }) => Ok(margin),
         Ok(Decided { margin, .. }) => Err(limit(margin)),
         Err(cause) => Err(limit(cause.margin)),
     }
@@ -4587,7 +4599,7 @@ mod tests {
             geom::Line::chord(Point3::new(0.0, 1e-6, 0.0), Point3::new(1.0, 3e-6, 0.0));
         let line = Curve3::Line(chord).map_scalar(geom_core::lift::Stated(lift));
         let ends = line_plane_ends(&line, (lift(0.0), lift(len)), &wall).unwrap();
-        let reach = |got: Option<Result<(), AnalyticRung3Refusal>>| match got {
+        let reach = |got: Option<Result<MarginDiag, AnalyticRung3Refusal>>| match got {
             Some(Err(AnalyticRung3Refusal::Limb { margin, .. })) => margin.readable().to_string(),
             other => panic!("both ends decided off answer a miss: {other:?}"),
         };

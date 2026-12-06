@@ -398,6 +398,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         slit::PARTING_ORDER | slit::PARTING_ONE_POINT | slit::PARTING_STRADDLE => {
             BooleanDecision::PartingOrder.subject()
         }
+        slit::RIDER_CLOSED_DISC => BooleanDecision::ClosedDisc.subject(),
         // The line's wedges the result gate reads (`census::line_wedges`),
         // tier 3's pinch-corner reading under names of its own.
         crate::census::LINE_WEDGE_AFTER_LEAVING
@@ -452,6 +453,10 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         }
         "spline_face_stored_root_on" => {
             "whether a line's crossing a spline face's search found lies on the face"
+        }
+        "conic_stored_root_bracket" => {
+            "whether a conic crosses the face's carrier between the two points its search \
+             closed on"
         }
         face_reading::RUN_BOX_APART => {
             "whether a face's boundary edge stands clear of the ball that holds a \

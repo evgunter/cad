@@ -2,8 +2,8 @@
 id: a-mate-holds-its-sense
 kind: unit
 title: A plane, axis or direction mate holds its sense; a reversing flip on its side is refused
-status: dispatched
-branch: pydoor/sense-field
+status: closed
+closed: 2026-12-06
 priority: P2
 cost: H
 opened: 2026-12-06
@@ -34,3 +34,5 @@ Ev's ruling on PR 8497 (2026-12-06, after two Opus designers over four rounds): 
    - the docstrings, which teach `sense=` instead.
 
 **Tier:** DUAL review on two Opus reviewers. It changes the persisted format and the mate solver's chart.
+
+- 2026-12-06 — closed by PR 8566: plane, axis and direction mates hold `MateSense` (Same | Opposed) beside their orientation. A side whose flips reverse it, counted through `Slide`, `Spin` and the frame roles a flip reverses, up to a carried pose, is refused at every edit door and again, typed, at evaluation. The spin undoes every flip. Dual Opus review; fix pass taken. Filed: the meet of a flipped plane (P3), and the tour die corpus regeneration. (PYDOOR orchestrator)

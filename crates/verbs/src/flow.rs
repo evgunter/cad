@@ -58,9 +58,9 @@ pub enum ScalarParam {
     FilletRadius,
     /// [`crate::Blend::Chamfer`]'s `distance`.
     ChamferDistance,
-    /// [`crate::Sweep::Extrude`]'s `distance`.
+    /// [`crate::Extrude`]'s `distance`.
     ExtrudeDistance,
-    /// [`crate::Sweep::Revolve`]'s angle — the scalar a `Revolution::Partial`
+    /// [`crate::Revolve`]'s angle — the scalar a `Revolution::Partial`
     /// carries. `Revolution::Full` carries none, and the name still
     /// covers it: the flow is keyed on the parameter's NAME, and the
     /// row this name owns is empty for either spelling (an angle is an

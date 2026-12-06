@@ -116,9 +116,9 @@ fn rest_mate_at(body: RecipeNodeId, a: RecipeNodeId, b: RecipeNodeId, origin: [f
         }))
     };
     Seat {
-        mate: fixture::mate(
+        mate: fixture::opposed(
             fixture::plane(fixture::head_at(b, in_part(b, body, CapEnd::Start))),
-            fixture::flip(top),
+            top,
         ),
         slide: [origin[0], origin[1]],
     }
@@ -1514,24 +1514,21 @@ fn a_mate_proves_its_faces_only_in_the_sense_it_states() {
     );
 }
 
-/// The seating mate with its flip stripped: a plain plane mate, which
-/// equates the two caps' outward normals, written under the orientation
-/// that turns the copy over about `x`.
-fn unflip(mate: &mut Mate<Formula>) {
-    if let Operand::Pose(p) = &mate.to.read
-        && let PoseDef::Flip { pose } = &**p
-    {
-        mate.to = pose.clone();
-    }
-    mate.orient = editor_core::Orientation::new(
-        editor_core::SignedAxis::PlusX,
-        editor_core::SignedAxis::MinusZ,
-    )
-    .expect("x and z lie along two axes");
+/// The seating mate written flush: the two caps' outward normals the
+/// same way, under the orientation that turns the copy over about `x`.
+fn flush(mate: &mut Mate<Formula>) {
+    mate.sensed = Some(editor_core::Sensed {
+        sense: editor_core::MateSense::Same,
+        orient: editor_core::Orientation::new(
+            editor_core::SignedAxis::PlusX,
+            editor_core::SignedAxis::MinusZ,
+        )
+        .expect("x and z lie along two axes"),
+    });
 }
 
-/// **A seat written without its flip turns the copy over beside its
-/// base, and the two abut.** The copy's start cap is set facing up on
+/// **A seat written flush turns the copy over beside its base, and the
+/// two abut.** The copy's start cap is set facing up on
 /// the base's top plane, so the copy turns over about x and lands at
 /// y in [-1, 0], sharing the base's y = 0 wall face to face. That is a
 /// rest (one opposed row) beside four flush pairs (the caps and the
@@ -1540,8 +1537,8 @@ fn unflip(mate: &mut Mate<Formula>) {
 /// where it solved. Red if the copy lands anywhere else, or if a flush
 /// pair's shared boundary is read as shared material.
 #[test]
-fn a_seat_without_its_flip_turns_the_copy_over_beside_its_base() {
-    let (doc, _ids, _mate, store, _) = stacked_as("unflipped", [0.0, 0.0, 1.0], unflip);
+fn a_seat_written_flush_turns_the_copy_over_beside_its_base() {
+    let (doc, _ids, _mate, store, _) = stacked_as("flush", [0.0, 0.0, 1.0], flush);
     let o = with_resolver(store);
     let pinned = pinned_where_solved(doc.clone(), &o);
     for (label, doc) in [("mated", doc), ("pinned", pinned)] {
@@ -1591,7 +1588,7 @@ fn copies_filling_one_volume_are_one_interference() {
     let (doc, _ids, _mate, store, _) = stacked_as("coincident", [0.0, 0.0, 0.0], |_| {});
     let o = with_resolver(store);
     let pinned = pinned_where_solved(doc.clone(), &o);
-    let (overhang, _ids, _mate, store, _) = stacked_as("overhang", [0.5, 0.5, 1.0], unflip);
+    let (overhang, _ids, _mate, store, _) = stacked_as("overhang", [0.5, 0.5, 1.0], flush);
     let overhang_o = with_resolver(store);
     for (label, doc, o) in [
         ("mated", doc, &o),
