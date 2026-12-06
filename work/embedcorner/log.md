@@ -1691,3 +1691,52 @@ Answered on EMBED's log: no lane of ours is in those functions.
   - To file: k=10 (P2), the band-edge order split (P3), the split door (P2), and the residual "left `Aborts` though not definite" list (P3).
 - **Class finding, logged here:** a table that re-derives a payload's standing from its variants drifts from the payload's own standing. Every one of five payload tables disagreed somewhere. So does a one-way agreement guard.
 - **Re-review:** the fix changes about a hundred standings, so one of the two reviewers re-reviews the fix-pass head rather than leaving it to my read.
+
+## 2026-12-05T22:56Z — A new P0 from EMBEDCHART: the brick through a steep elliptic end (main red), dispatched
+
+EMBEDCHART filed `main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-vertex-at-f64` (P0, M) on our board, from PR 8328's review B.
+- **The red:** `band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose` (slow set) refuses `Uncertified` at vertex 18, arm `Departure`.
+- **When it turned:** between main `4b70ad079` and `ba98c9e1d`. The first-parent merges there that touch `crates/` are three: PR 7634 (oneround/ev-sector-bound, 66 files), PR 8302 (embedchart/torus-wedge) and PR 8309 (embedchart/grid-on-line).
+- **Dispatched:** session_013QoYWVYGjM9J6XZPUQGULD, branch `embedcorner/brick-steep-end`, brief `briefs/brick-steep-end.md` (fa773f37b2). It bisects the three merges, traces the cell and reports before it builds, because the turning change may be another program's.
+- **Tier:** decided when the cause is known.
+
+## 2026-12-06T00:01Z — gate-standing: the lane's commits refused by its permission classifier
+
+From about 00:00Z the gate-standing lane's auto-mode classifier refuses every `git -c user.name=evgunter -c user.email=evgunter@gmail.com commit`, citing "Sensitive Information Leakage". Earlier commits on the same branch used the same form.
+- Per the standing rule, the lane is not routing around the refusal: no `git config`, no environment variables, no other session. I have asked Ev.
+- Meanwhile the lane does the fix pass's non-commit work in its tree (head 33e4b8785a; the uncommitted patch is saved).
+- Already done in the tree: the rim row's class pins; `curve_alike` → `Option`; the band-edge check; `gate_standing_rows` retired; the docs; three rows filed (the band edge P3, abort-though-not-definite P3, splitdoor P2).
+
+## 2026-12-06T00:07Z — Ev on 8191: "is the unification not happening anymore?"; answered
+
+I answered on the PR (comment 7448100032).
+- **The answer:** yes, there is still one reading. Only its direction reversed: the tie reading (ii) survives, extended to open curves through the vertex, and the carrier outcome (i) does not land. The reason is that (i)'s lemma fails at a plane tangent to a hole, which is `tied_parted`'s 82 asks.
+- **Correction to my 20:50Z entry**, and to the line on EMBED's log: 8191 does not "remove `tied_parted`". Under the current proposal `tied_parted` becomes the one tie reading. The coupling with near-run stands as written: whichever lands second carries the `Opening` call.
+- **Class finding:** a reversal's PR body must say in its first line which earlier agreement it reverses and what survives. Ev read "one reading" against the 12-04 direction.
+
+## 2026-12-06T00:12Z — Ev ruled on 8191: one vertex reading, the tie reading extended; build dispatched
+
+**Ruled.** Ev on PR 8191, 00:11Z: "ok sure, this sounds good i think", answering the 19:50Z question after the reversal was explained.
+- **Fork-log row 8191** is revised on the 8191 branch (12caa562bf): the reversal, round 4, the (e′) census, and the re-ruling. The match is both.
+- **PR 8191** is retitled without `[ev]`. The answer is at the top of the body, and the question is kept below.
+
+**Dispatched.** The 8191 lane (session_013QoYWVivhFsrWNT4TybbF1) builds (e′) on its PR branch.
+- It stacks on 8195's `embedcorner/two-shared-arcs`, since (e′) was measured on that tree, and retargets 8191's base to it.
+- What it builds:
+  - `tied_side` arms for an open curve through the vertex;
+  - the same-conic guard, sharing one spelling with `one_curve_overlap`;
+  - (i) removed;
+  - rows: the near misses, a lookalike conic, the 26 flips and the 82 kept;
+  - each guard's mutant;
+  - the census and tour re-taken.
+- **Tier:** dual FULL. It replaces a vertex reading that certifies embedding, and a broad, hard-to-reverse design.
+- `briefs/review-carrier-outcome.md` is rewritten for (e′) at dispatch.
+- **8195** stays held until 8191 is measured on top of it. Its lane was told to merge 8188 and main if they have moved.
+
+## 2026-12-06T00:16Z — The 8188 → 8195 → 8191 stack is far behind main
+
+The 8191 lane merged 8195 (306707a9c6) and retargeted PR 8191's base to `embedcorner/two-shared-arcs`. It did not merge main, and I agreed.
+- **The conflict:** main is about 3700 commits ahead. Merging it conflicts in about 25 hunks of `injective.rs`, almost all of them 8188's and 8195's unmerged code against EMBEDCHART's landings (clip-end-k, curve-ulp-past-v, opposite-quadrant).
+- **The route:** main comes in through the bottom of the stack. The 8188 lane (session_013QoYWX3FXkVQdyX2JXofHb) merges main and lists each non-trivial resolution for my read. Then 8195's lane merges 8188, and 8191's merges 8195.
+- **8188's merge** still waits on Ev: my merge call at 12-04 11:21Z was refused.
+- **Class finding:** an approved PR whose merge waits on a person drifts away from main while the program lands around it. The stack above it then pays for the drift.

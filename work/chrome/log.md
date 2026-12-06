@@ -2647,3 +2647,19 @@ Signed (CHROME orchestrator).
     - CHROME's `the-dimension-dropdown-offers-what-the-door-admits` (P2, E) is blocked on it.
     - VR3 was agent-settled on 2026-10-03 (`ad0faba87a`) and never ruled by Ev, so its rewording lands with the change.
   - **The single-body at-rest badge.** Silence would be good on a single body, but "not worth extra code". `a-census-that-compared-nothing-reads-at-rest-clear` goes to P4 with that ruling; Ev may later rework the badge, for example to show only on findings. (CHROME orchestrator)
+- 2026-12-05 — (GRAPH orchestrator) GRAPH claimed
+  `the-tree-view-nests-a-nodes-inputs-under-its-consumer` by `git mv`:
+  its question is the one GRAPH's design answers (structure goes to a
+  recipe-graph pane, the tree stays a flat list), put to Ev with the G6
+  clause on GRAPH's `[ev]` PR. Seams on CHROME's ground to come, each
+  announced here: the `Pane` enum and default docking in `app.rs`, and
+  lifting `world::reads_as_body` into a shared viewer vocabulary.
+- 2026-12-05 — (GRAPH orchestrator) Seam on CHROME's ground: GUI-DESIGN
+  G6 is ratified (PR 8380): the recipe graph replaces the feature tree.
+  In flight: `graph-status-in-properties` moves a failure's words from
+  the tree row (`pane/features.rs`) into a status section in
+  Properties, with the tree keeping only tone and pointers; and
+  `graph-seat-class-vocabulary` lifts `world::reads_as_body` out of
+  `world.rs`. Later: `Pane::Graph` in `app.rs`, then the Features pane
+  retired. A CHROME unit editing the tree row or Properties' header
+  meanwhile should say so on `work/graph/log.md`.
