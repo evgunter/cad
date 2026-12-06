@@ -1537,15 +1537,29 @@ impl Opening {
 /// and the slivers that reading concedes.
 ///
 /// No extent, or no worth of `ψ` in metres, decides nothing.
+#[track_caller]
 fn parts(parting: Opening, psi: &Psi, extent: Option<Lever<Interval>>, band: Band) -> bool {
     let (Some(extent), Some(lipschitz)) = (extent, psi.lipschitz()) else {
         return false;
     };
-    definite_as(
+    let got = definite_as(
         SELF_INTERSECTION_DEPARTURE,
         Margin::levered(parting.sine() * lipschitz, extent),
         band,
-    ) == Some(Sign::Positive)
+    ) == Some(Sign::Positive);
+    // Measurement hook (the near-locus probe): every lever the departure
+    // tests, with its caller.
+    #[cfg(test)]
+    if std::env::var_os("PROBE_PARTS").is_some() {
+        eprintln!(
+            "PARTS {} {parting:?} sine {:?} lipschitz {:?} extent {:?} -> {got}",
+            std::panic::Location::caller().line(),
+            parting.sine(),
+            lipschitz,
+            extent.length(),
+        );
+    }
+    got
 }
 
 /// **How a presented face curves off a separator across its zero**, at
@@ -13129,7 +13143,17 @@ fn first_order(
             let signed = |p: &Presented<'_>| {
                 sign_on(&psi, None, p, None, band).filter(|read| match read {
                     Departs::Clear(_) => true,
-                    Departs::At(_, rate) => parts(Opening::Off(*rate), &psi, extent, band),
+                    Departs::At(_, rate) => {
+                        let got = parts(Opening::Off(*rate), &psi, extent, band);
+                        #[cfg(test)]
+                        if std::env::var_os("PROBE_PARTS").is_some() {
+                            eprintln!(
+                                "CARRIER sep {:?} cells x {:?} u {:?} v {:?} | y {:?} u {:?} v {:?} rate {:?} -> {got}",
+                                sep.face, x.face, x.u, x.v, y.face, y.u, y.v, rate.lo()
+                            );
+                        }
+                        got
+                    }
                 })
             };
             let pieces = other.pieces();

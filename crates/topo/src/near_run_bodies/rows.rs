@@ -937,3 +937,45 @@ fn the_clear_tongues_pair_is_read() {
         println!("clear tongue y0={y0} w={w} xt={xt} {SCALAR}: A,B {:?} {:?}", got.verdict, got.receipt);
     }
 }
+
+/// The tongue's pair `A, B` at the shared edge `S`, on this branch's own
+/// path: each face's kept run from `S` (near from the span, far), and
+/// every lever the departure tests (`PROBE_PARTS=1` prints them from
+/// `injective::parts`). Run with
+/// `PROBE_PARTS=1 cargo test -p topo --lib the_tongues_departure_is_read -- --ignored --nocapture`.
+#[test]
+#[ignore = "measurement: the departure's levers on the tongue's pair A, B"]
+fn the_tongues_departure_is_read() {
+    let h = std::env::var("TONGUE_H_BANDS").map_or(0.5, |w| w.parse().unwrap());
+    let built = the_tongue(h * band(), 1e-2, 0.2, 1.5);
+    let (a, b) = (built.faces["A"], built.faces["B"]);
+    let reach = crate::WedgeReach::for_runs(&built.body);
+    for (ek, _) in built.body.edges() {
+        let fs = crate::edge_faces(&built.body, ek);
+        if fs.contains(&a) && fs.contains(&b) {
+            for (name, f) in [("A", a), ("B", b)] {
+                let run = reach.run_from_edge(f, ek).unwrap();
+                println!(
+                    "tongue {SCALAR}: S = {ek:?}: {name} near {:?} far {:?} lever {:?}",
+                    run.near().map(|l| l.length()),
+                    run.far().length(),
+                    run.lever().length()
+                );
+            }
+        }
+    }
+    for (name, f) in [("A", a), ("B", b)] {
+        let s = built.body.face_surface(f).unwrap();
+        let e = |u: f64, v: f64| s.eval(T::from_f64(u), T::from_f64(v));
+        println!(
+            "tongue {SCALAR}: chart {name}: (0,0) {:?} (1,0) {:?} (0,1) {:?}",
+            e(0.0, 0.0),
+            e(1.0, 0.0),
+            e(0.0, 1.0)
+        );
+    }
+    let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes");
+    let band = Band::linear(tol()).unwrap();
+    let got = crate::clearance::embedded(&geometric, vec![a, b], band, budgets());
+    println!("tongue {SCALAR}: A,B {:?}", got.verdict);
+}
