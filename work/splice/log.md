@@ -2204,3 +2204,9 @@ re-pinned the two lines. **Please check these dispositions:**
     - `curve_pair::` and the closed-conic set pass 259/262, the 3 reds all main's (EMBEDCORNER, and two CPAIR seeds, one added as evidence to CPAIR's row).
   - **`crossing_rods_build_past_the_ellipse_edge_copy`** moved to the slow set, the gate's own remedy (main's cost sits at the 0.25 s bar). Accepted.
   - **The dual review (two Opus, no draw; outage rule 12)** was dispatched on the frozen head: R1 `session_01BJC3B3BjEc4YTLKpxj9Ttq`, R2 `session_01BJC3B2juxvdgjJzciASA78`, 8 claims to falsify.
+- 2026-12-06 20:50Z — **PR 8540 fix pass read and accepted** (`71730920a6`, CI green).
+  - **The spout-joins rule:** `spout_joins` is its one home.
+  - **The drawn body:** the joined pot is drawn through `SceneBody::seamed` with the union's records (tier 3′ passes at 1e-9 in 237 s).
+  - **Assertions:** genus 1 is asserted in `wall_probes`. The gallery pins the unproven-coincidence count: 40 at 1e-6 and 1e-9 (32 spout loft seams × belly sphere, 8 handle section circle × revolve-seam meridian, each read twice) and 0 at 1e-12.
+  - **Prose:** re-cut to what holds. The render timeout comment now cites runs 47614673529 / 47669448276 / 47645373908.
+  - Lane C was asked for the state sync (merge main, lint, rows) as the last commit before the merge.
