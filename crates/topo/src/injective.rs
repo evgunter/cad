@@ -46278,4 +46278,198 @@ mod crease_rows {
             "opposite sides"
         );
     }
+
+    // ---------------------------------------------------------------
+    // Review b, second round (probes; never merged).
+
+    /// A curve presented on `s`: the image `c + a·cos t + b·sin t` over
+    /// `t`, edge `edge`, read past key(1).
+    fn conic_on<'s>(
+        s: &'s Surface<Interval>,
+        c: [f64; 3],
+        a: [f64; 3],
+        b: [f64; 3],
+        t: (f64, f64),
+        edge: u64,
+    ) -> Presented<'s> {
+        let mut p = curve(s, 1.0, 1.0, 0.0);
+        let Zero::Curve(_, cv) = &mut p.zero else {
+            unreachable!()
+        };
+        cv.form = Form::Harmonic {
+            chart: ChartCurve::harmonic_for_tests(Harmonic {
+                p0: [iv0(0.0); 2],
+                pa: [iv0(0.0); 2],
+                pb: [iv0(0.0); 2],
+                pl: [iv0(1.0), iv0(0.0)],
+            }),
+            image: Box::new(Trig {
+                c: Point3::new(iv0(c[0]), iv0(c[1]), iv0(c[2])),
+                a: v3(a[0], a[1], a[2]),
+                b: v3(b[0], b[1], b[2]),
+            }),
+        };
+        cv.t = t;
+        cv.along.edges = vec![key(edge)];
+        // Lines three metres long: the rectangle holds the crossing.
+        p.y = (0.0, 3.0);
+        p
+    }
+
+    /// The arm-end cell. X: a circle of radius `1e-5` in `z = 0`, tangent
+    /// to `+x` at the origin, bending toward `−y`, read over a `±1e-7` m
+    /// arc; its face the cylinder over that arc ruled along
+    /// `d_X = (k, −0.006, −√(1−0.006²))`, `k = 0.9e-3`: off square to the
+    /// ray by `|f·r̂|/|f| ≈ 0.9e-3`, inside the guard at the arm `1e-6`.
+    /// Y: the ellipse with semi-axes `4.5e-3` along `x` and `0.2` along
+    /// `y`, tangent to `+x` at the origin, bending toward `−y` at about
+    /// `9.9e3` (less than X's `1e5`), read over `t ∈ ±asin 0.6`; its face
+    /// the cylinder over it ruled along `d_Y = (0, 0.006, −√(1−0.006²))`,
+    /// square to the ray. Y stands past X toward `+y` and leans further by
+    /// `0.012`, past the band at the arm and the fold. X's lines out of
+    /// its short arc run along the ray by `k·L` and reach slices where Y's
+    /// ellipse has fallen below X's arc: at `L ≈ 2.5` (slice `≈ 2.3e-3`)
+    /// X's face meets Y's cylinder at `t′ ≈ 0.52`, inside Y's arc
+    /// (`review/armend.py`). The faces are the true cylinders' own: the
+    /// rulings are constant and the images exact.
+    fn arm_end(k: f64) -> bool {
+        let (lx, ly) = (-0.006f64, 0.006f64);
+        let dx = [k, lx, -(1.0 - lx * lx).sqrt()];
+        let n = (dx[0] * dx[0] + dx[1] * dx[1] + dx[2] * dx[2]).sqrt();
+        let dx = [dx[0] / n, dx[1] / n, dx[2] / n];
+        let dy = [0.0, ly, -(1.0 - ly * ly).sqrt()];
+        let ex = unit([1.0 - dx[0] * dx[0], -dx[0] * dx[1], -dx[0] * dx[2]]);
+        let sx = plane_ud(ex, dx);
+        let sy = plane_ud([1.0, 0.0, 0.0], dy);
+        let rx = 1e-5;
+        let x = conic_on(
+            &sx,
+            [0.0, -rx, 0.0],
+            [0.0, rx, 0.0],
+            [rx, 0.0, 0.0],
+            (-1e-7 / rx, 1e-7 / rx),
+            1,
+        );
+        let (al, be) = (4.5e-3, 0.2);
+        let ty = 0.6f64.asin();
+        let y = conic_on(
+            &sy,
+            [0.0, -be, 0.0],
+            [0.0, be, 0.0],
+            [al, 0.0, 0.0],
+            (-ty, ty),
+            2,
+        );
+        let t = tie(1e-6, 1.0);
+        let psi = Psi::Linear {
+            n: t.ray.cross(t.parting_dir),
+            q: origin(),
+        };
+        let (sx_, sy_) = (
+            tied_side(&psi, &x, key(1), origin(), &t, band()),
+            tied_side(&psi, &y, key(1), origin(), &t, band()),
+        );
+        eprintln!("k={k}\n X {sx_:?}\n Y {sy_:?}");
+        if let (Some(a), Some(b)) = (sx_, sy_) {
+            eprintln!(" opening {:?}", opening(&a, &b, at(1.0), &t, band()));
+        }
+        tied_parted(&x, &y, key(1), origin(), &t, Sign::Positive, band())
+    }
+
+    #[test]
+    fn probe_b2_arm_end_crossing_is_refused() {
+        assert!(arm_end(0.0), "control: square to the ray, reads");
+        assert!(!arm_end(0.9e-3), "the arm-end crossing must refuse");
+    }
+
+    /// The mraw row: X a corner on `ψ` whose side is the ray itself (it
+    /// folds nothing), its chart skewed `k` along the ray, leaning `lx`;
+    /// Y the unit circle unskewed, leaning `lx + 1e-5 + d`. At the arm
+    /// `1e-3` the band's threshold on the excess is `K·ε/arm = 1e-5`, and
+    /// the guard admits `|f·r̂|/|f| ≤ ε/arm = 1e-6`.
+    fn at_threshold(k: f64, d: f64) -> bool {
+        let lx = 0.5f64;
+        let ly = lx + 1e-5 + d;
+        let sx = plane(dir(lx, -(1.0 - lx * lx).sqrt()));
+        let sy = plane(dir(ly, -(1.0 - ly * ly).sqrt()));
+        let x = skew(corner(&sx), k);
+        let y = curve(&sy, 1.0, 1.0, 0.0);
+        tied_parted(
+            &x,
+            &y,
+            key(1),
+            origin(),
+            &tie(1e-3, 1.0),
+            Sign::Positive,
+            band(),
+        )
+    }
+
+    /// **Red under `mraw` with the guard intact.** With the chart skewed
+    /// `0.9e-6` along the ray (inside the guard), the raw cosine of X's
+    /// leaving direction is its projected lean times `1/√(1+k²)`, less by
+    /// `lx·k²/2 ≈ 2e-13`: far over the enclosures' width (about `1e-16`).
+    /// An excess `1e-13` under the threshold refuses on the projection;
+    /// read raw it is `1e-13` over, and reads.
+    #[test]
+    fn probe_b2_mraw_reds_at_the_bands_threshold() {
+        assert!(at_threshold(0.0, 1e-13), "control: just over, square");
+        assert!(!at_threshold(0.0, -1e-13), "control: just under, square");
+        assert!(
+            !at_threshold(0.9e-6, -1e-13),
+            "skewed inside the guard, just under on the projection: refused"
+        );
+    }
+
+    /// The fold pair: the lane's fold fixture, with the second face's
+    /// excess set `d` thresholds past its fold. Y: a unit circle over
+    /// `±1.2` rad at sine `σ`, its chart skewed `0.5·ε` along the ray.
+    fn fold_pair(d: f64) -> (bool, f64) {
+        let (zero, k_band, esc) = (band().zero(), band().k(), band().escalate());
+        let sigma = 1.2f64.tan() / (8.0 * k_band);
+        let ly = (1.0 - sigma * sigma).sqrt();
+        let k = 0.5 * zero;
+        // fold = η·steep/σ, η = k/√(1+k²) ≈ k, steep = tan 1.2.
+        let fold = k * 1.2f64.tan() / sigma;
+        let lx = ly - fold - d * esc;
+        let sx = plane(dir(lx, -(1.0 - lx * lx).sqrt()));
+        let sy = plane(dir(ly, -sigma));
+        let x = corner(&sx);
+        let mut y = skew(curve(&sy, 1.0, 1.0, 0.0), k);
+        let Zero::Curve(_, c) = &mut y.zero else {
+            unreachable!()
+        };
+        c.t = (-1.2, 1.2);
+        (
+            tied_parted(
+                &x,
+                &y,
+                key(1),
+                origin(),
+                &tie(1.0, 1.0),
+                Sign::Positive,
+                band(),
+            ),
+            fold / esc,
+        )
+    }
+
+    #[test]
+    fn probe_b2_fold_pair() {
+        let (inside, f) = fold_pair(0.5);
+        eprintln!("fold = {f} thresholds");
+        assert!(!inside, "excess past the fold by half a threshold: refused");
+        assert!(
+            !fold_pair(-0.5).0,
+            "excess half a threshold under the fold: refused"
+        );
+        assert!(
+            fold_pair(1.05).0,
+            "excess past the fold by 1.05 thresholds: reads"
+        );
+        assert!(
+            !fold_pair(0.95).0,
+            "excess past the fold by 0.95 thresholds: refused"
+        );
+    }
 }
