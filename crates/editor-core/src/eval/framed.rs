@@ -11,21 +11,64 @@
 //! "chosen so its arithmetic is well conditioned", the first operand's
 //! "where conditioning does not decide". The choice here is
 //! [`Framed::computing_among`]: the first operand in its space's
-//! coordinates ([`Frame::Own`], read through no map, so no widened
-//! rotation's inverse reaches the others on an enclosure lane), else the
-//! first operand. It reads the frames' structure and no value, so the
-//! `f64` witness and every lane over a box decide in one frame. Every
-//! operation over two or more operands of one space takes it — the
-//! booleans' fold, subtract and distribute, measure, the product gather,
-//! clearance and its witness rebuild, the coincidence replay's carrier
-//! verdict — and reads every other operand through
+//! coordinates ([`Frame::Own`], read through no map, so the others are
+//! read through their own placements and not through a widened
+//! rotation's inverse on an enclosure lane), else the first operand. The
+//! choice reads the frames' structure and no value, so the `f64` witness
+//! and every lane over a box decide in one frame. A reading within an
+//! operand that asks it about another's point
+//! ([`topo::Seat::into_own`]) does send that point through the inverse.
+//! Every operation over operands of one space takes it — the gathers
+//! (the `⊔`, a distribute's assembly, the product), the booleans' fold
+//! and subtract, measure, clearance and its witness rebuild, the
+//! coincidence replay's carrier verdict — and reads the other through
 //! [`Framed::relative`], the one door between two operands of a space;
-//! its result is in the frame it computed in.
+//! its result is in the frame it computed in. Copies more than the
+//! session box apart stand past it in either one's frame, so an
+//! operation over them refuses where each stands inside it
+//! (`work/onehome/an-operation-over-far-apart-copies-has-no-conditioned-computing-frame.md`).
+//!
+//! **A reading moves no operand.** A reader that relates two operands
+//! (measure, clearance and its witness, the replay's carrier verdict,
+//! the at-rest quieting rule) takes the other through
+//! [`Framed::seat`]: its body as it stands and the relative motion each
+//! datum it takes off it goes through ([`topo::Seat`]). An operation
+//! that builds one body out of its operands hands them to the kernel's
+//! door where they stand, and the door moves each one not in its
+//! computing frame: the Boolean pair, the n-ary fold and the at-rest
+//! intersection through a placed operand ([`topo::Placed`],
+//! `topo::boolean_placed`, `topo::nary_placed`), each gather of copies
+//! into one aggregate (the `⊔`, a distribute's assembly, the product)
+//! through [`Framed::graft_into`], which moves the copy's data into the
+//! aggregate's and asks the session box of the image. Every such motion
+//! is counted once, at [`Framed::moving_into`].
 //!
 //! A construction computes in its own coordinates ([`Frame::Own`]). A
 //! one-input construction over a body — blend, shell, split, mirror —
 //! computes in that body's frame, there being no second operand to
 //! condition against.
+//!
+//! **Where a body stands is asked by the door that puts it there**
+//! ([`Framed::asked_where_it_stands`]). The box is a cube about the
+//! space's origin, so it holds the convex hull of any body it holds, and
+//! a result that lies within its operand's hull stands where the box
+//! already admitted its operand. The doors that ask are those whose
+//! result need not lie within that hull:
+//! - a copy's placement and a profile's sketch frame, which stand a body
+//!   by a map;
+//! - a sweep lifted along its profile's `z`, which stands it by the lift;
+//! - the mirror, whose reflection can carry the image off the operand's
+//!   hull and past the box while its source stands inside it.
+//!
+//! Every other one-input operation's result lies within its operand's
+//! hull. A blend or chamfer removes material at a convex edge and adds it
+//! at a concave one, and what it adds lies between the two faces it joins,
+//! inside their hull. A split keeps pieces of the operand. A shell is the
+//! operand less its inward offset. The twist moves its body whole and
+//! asks as a move does, and a tube is built in the world and finished
+//! there. A gather builds one body out of its operands, each grafted
+//! into its computing frame ([`Framed::graft_into`]), which asks the box
+//! of each image there, and its finish asks of the whole.
 //!
 //! Nothing here composes a body into its space's coordinates for a
 //! reader outside the model: that is `crate::mate::in_space`'s, and only
@@ -81,7 +124,8 @@ impl<T: Real> Frame<T> {
     }
 
     /// **`self⁻¹ ∘ other`**: the map from `other`'s coordinates into
-    /// `self`'s, `None` where the two are one frame.
+    /// `self`'s ([`RigidMotion::relative`]), `None` where the two are one
+    /// frame, a map they share included.
     ///
     /// # Errors
     ///
@@ -93,12 +137,7 @@ impl<T: Real> Frame<T> {
         if self.same(other) {
             return Ok(None);
         }
-        Ok(Some(match (self.map(), other.map()) {
-            (None, Some(b)) => *b,
-            (Some(a), None) => a.inverse()?,
-            (Some(a), Some(b)) => a.inverse()?.compose(*b)?,
-            (None, None) => unreachable!("two `Own` frames are one frame"),
-        }))
+        RigidMotion::relative(self.map(), other.map())
     }
 }
 
@@ -188,6 +227,16 @@ impl<T: topo::AtRestPolicy> Held<T> {
     pub fn moved(&self, motion: &RigidMotion<T>, tol: Tol) -> Result<Self, topo::NotFinished> {
         self.moved_by(&topo::Isometry::Proper(*motion), tol)
             .map_err(topo::MoveError::under_a_motion)
+    }
+
+    /// **The contact records its body holds**
+    /// ([`topo::FinishedBody::records`], [`topo::LeafBody::records`]).
+    #[must_use]
+    pub fn records(&self) -> &topo::ContactRecords {
+        match self {
+            Self::Finished(body) => topo::FinishedBody::records(&**body),
+            Self::Leaf(body) => topo::LeafBody::records(&**body),
+        }
     }
 
     /// Whether the two hold one body, by `Arc`.
@@ -293,9 +342,22 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     ///
     /// The inverse's overflow.
     pub(crate) fn space_origin(&self) -> Result<geom_core::Point3<T>, RigidMotionError> {
+        self.point_in_body(geom_core::Point3::origin())
+    }
+
+    /// **A point of its space, in the body's coordinates**: where a reach
+    /// about that point is measured from.
+    ///
+    /// # Errors
+    ///
+    /// The inverse's overflow.
+    pub(crate) fn point_in_body(
+        &self,
+        p: geom_core::Point3<T>,
+    ) -> Result<geom_core::Point3<T>, RigidMotionError> {
         Ok(match self.frame.map() {
-            None => geom_core::Point3::origin(),
-            Some(map) => map.inverse()?.origin(),
+            None => p,
+            Some(map) => map.inverse()?.transform_point(p),
         })
     }
 
@@ -341,6 +403,39 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         })
     }
 
+    /// **This value, its placement asked the session box** (D4 ¶4,
+    /// `[placement.frame]`): where it stands in its space under a map,
+    /// the box asked of it there with no body moved
+    /// ([`topo::session_box_at`], the question a move asks of its image,
+    /// read off the same data). A copy's placement is asked by the door
+    /// that places it, not by the readers that read it: a placement
+    /// ([`super::wire`]'s `place`), a profile's sketch frame
+    /// ([`super::ProfileValue::framed`]) and a mirror of a placed copy
+    /// (`wire_mirror`: its image stands, under the copy's frame, where
+    /// the reflection carried it) each call this; a value in its space's own
+    /// coordinates was asked by its own finish. Which one-input
+    /// operations need it, and why the rest stand inside their operand,
+    /// is the module's account.
+    ///
+    /// # Errors
+    ///
+    /// [`super::NodeErrorKind::NotFinished`] holding the session box's
+    /// finding, or a carrier the map does not map
+    /// ([`topo::MoveError::under_a_motion`]).
+    pub(crate) fn asked_where_it_stands(self, tol: Tol) -> Result<Self, super::NodeErrorKind>
+    where
+        T: geom_core::Decide,
+    {
+        if let Some(map) = self.frame.map() {
+            topo::session_box_at(self.body(), map, tol).map_err(|e| {
+                super::NodeErrorKind::NotFinished {
+                    findings: e.under_a_motion(),
+                }
+            })?;
+        }
+        Ok(self)
+    }
+
     /// **Whether it is in its space's coordinates** ([`Frame::Own`]): a
     /// construction, or a copy under no map. Structural, so every scalar
     /// lane answers it alike.
@@ -368,10 +463,10 @@ impl<T: topo::AtRestPolicy> Framed<T> {
             .or_else(|| operands.into_iter().next())
     }
 
-    /// **The one door between two operands of one space**: the map from
-    /// `other`'s body coordinates into this one's
-    /// (`self.frame⁻¹ ∘ other.frame`), `None` where the two are in one
-    /// frame and the map is the identity.
+    /// **The map between two operands of one space**: from `other`'s
+    /// body coordinates into this one's (`self.frame⁻¹ ∘ other.frame`,
+    /// [`RigidMotion::relative`]), `None` where the two are in one frame
+    /// and the map is the identity.
     ///
     /// # Errors
     ///
@@ -379,28 +474,164 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     pub fn relative(&self, other: &Self) -> Result<Option<RigidMotion<T>>, RigidMotionError> {
         self.frame.relative(&other.frame)
     }
-}
 
-impl<T: topo::AtRestPolicy> Framed<T> {
-    /// **`other`'s body in this one's coordinates**: what it holds, as
-    /// it holds it, where the two are in one frame; else what it holds
-    /// moved once ([`Self::relative`], [`Held::moved`]), of the same
-    /// kind: a finished body stays finished, its verdict carried.
+    /// **`other` as a reader in this one's frame reads it** ([`topo::Seat`]):
+    /// its body as it stands, and the relative motion
+    /// ([`Self::relative`]) each datum the reader takes off it is mapped
+    /// through.
     ///
     /// # Errors
     ///
-    /// The relative map's overflow, or the move's one refusal: the image
-    /// reaches past the session box.
-    pub(crate) fn read_in(&self, other: &Self, tol: Tol) -> Result<Held<T>, super::NodeErrorKind> {
-        match self.relative(other).map_err(super::NodeErrorKind::Motion)? {
-            None => Ok(other.body.clone()),
-            Some(map) => {
-                super::counters::rigid_map();
-                other
-                    .body
-                    .moved(&map, tol)
-                    .map_err(|findings| super::NodeErrorKind::NotFinished { findings })
+    /// The relative map's overflow.
+    pub(crate) fn seat<'b>(&self, other: &'b Self) -> Result<topo::Seat<'b, T>, RigidMotionError> {
+        Ok(topo::Seat::from_motion(other.body(), self.relative(other)?))
+    }
+}
+
+/// **Why a copy did not graft into an aggregate** ([`Framed::graft_into`]):
+/// it did not read into the aggregate's frame, or the graft refused.
+#[derive(Debug)]
+pub(crate) enum GraftIn {
+    /// The relative motion overflowed.
+    Motion(RigidMotionError),
+    /// The copy's image refused its move: it reaches past the session
+    /// box.
+    Moved(topo::NotFinished),
+    /// The graft's own refusal.
+    Graft(Box<topo::BooleanError>),
+    /// A record the copy holds has no image through the graft's key
+    /// bridge ([`topo::AssembleError::Carry`]): the bridge's defect.
+    Carry(topo::CarryRefusal),
+}
+
+impl GraftIn {
+    /// Which kind of cell a [`GraftIn::Carry`] lost, as the refusals
+    /// that report it name it.
+    pub(crate) fn lost(refusal: &topo::CarryRefusal) -> &'static str {
+        use topo::Cell;
+        match refusal {
+            topo::CarryRefusal::Unmapped {
+                cell: Cell::Vertex(_),
+                ..
+            } => "vertex",
+            topo::CarryRefusal::Unmapped {
+                cell: Cell::Edge(_),
+                ..
+            } => "edge",
+            topo::CarryRefusal::Unmapped {
+                cell: Cell::Face(_),
+                ..
+            } => "face",
+            topo::CarryRefusal::Pair { .. }
+            | topo::CarryRefusal::Parted { .. }
+            | topo::CarryRefusal::Unread { .. }
+            | topo::CarryRefusal::Stale { .. }
+            | topo::CarryRefusal::MintedMeeting { .. } => "cell pair",
+        }
+    }
+}
+
+impl GraftIn {
+    /// **The refusal as an operation that grafts `copy` raises it**: a
+    /// graft's site is read with its operand A the aggregate being built
+    /// and its B the copy.
+    pub(crate) fn refused<T: geom_core::Real>(
+        self,
+        copy: super::site::Side<'_, T>,
+    ) -> super::NodeErrorKind {
+        match self {
+            Self::Motion(e) => super::NodeErrorKind::Motion(e),
+            Self::Moved(findings) => super::NodeErrorKind::NotFinished { findings },
+            Self::Graft(error) => super::NodeErrorKind::Boolean {
+                site: super::Site::of(super::site::of_pair(&error, super::site::Side::Built, copy)),
+                error,
+            },
+            Self::Carry(refusal) => {
+                super::NodeErrorKind::Naming(crate::names::NamingError::Emission {
+                    what: Self::lost(&refusal),
+                })
             }
         }
+    }
+}
+
+impl<T: topo::AtRestPolicy> Framed<T> {
+    /// **The motion that moves this body into `frame`'s coordinates**,
+    /// `None` where the two are one frame, counted as the one rigid map
+    /// it costs where it is a motion (`counters::rigid_map`): the one
+    /// home of that count. It counts each placement the evaluator makes
+    /// ([`Self::graft_into`], [`Self::placed_in`]), once per operand and
+    /// operation, not each move a kernel door makes of it: the at-rest
+    /// localization places a copy once and hands it to every pair it is
+    /// in, whose door moves it per pair.
+    ///
+    /// # Errors
+    ///
+    /// The relative map's overflow.
+    pub(crate) fn moving_into(
+        &self,
+        frame: &Frame<T>,
+    ) -> Result<Option<RigidMotion<T>>, RigidMotionError> {
+        let motion = frame.relative(&self.frame)?;
+        if motion.is_some() {
+            super::counters::rigid_map();
+        }
+        Ok(motion)
+    }
+}
+
+impl<T: topo::AtRestPolicy> Framed<T> {
+    /// **`held`, this value's body finished, placed in `frame`**
+    /// ([`topo::Placed`]): under the motion into `frame` ([`Self::moving_into`],
+    /// where that motion is counted), or alone where the two are one frame.
+    /// The door it is handed to moves it.
+    ///
+    /// # Errors
+    ///
+    /// The relative map's overflow.
+    pub(crate) fn placed_in<'a>(
+        &self,
+        frame: &Frame<T>,
+        held: &'a T::Finished,
+    ) -> Result<topo::Placed<'a, T::Finished>, RigidMotionError> {
+        Ok(topo::Placed::new(held, self.moving_into(frame)?))
+    }
+}
+
+impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
+    /// **`other` grafted into `dst`, an aggregate computed in `frame`**
+    /// ([`Self::computing_among`], [`topo::Assembled::graft_finished`]):
+    /// its body as it stands where `other` is in that frame, else its
+    /// data moved through its placement into it and the image asked the
+    /// session box, as a move of what `other` holds asks and logs it. The
+    /// image is the aggregate's data, so this door, which places it,
+    /// asks. The records `other`'s body holds ride in with it, the
+    /// kernel's carry. The aggregate's own finish decides the rest.
+    ///
+    /// # Errors
+    ///
+    /// [`GraftIn::Motion`]: the motion's overflow;
+    /// [`GraftIn::Moved`]: the image is past the session box;
+    /// [`GraftIn::Graft`]: the graft's; [`GraftIn::Carry`]: the carry's.
+    pub(crate) fn graft_into(
+        frame: &Frame<T>,
+        dst: &mut topo::Assembled<T>,
+        other: &Self,
+        tol: Tol,
+    ) -> Result<topo::GraftKeys, GraftIn> {
+        let motion = other.moving_into(frame).map_err(GraftIn::Motion)?;
+        let grafted = match other.holding() {
+            Held::Finished(body) => dst.graft_finished(body, motion, tol),
+            Held::Leaf(body) => dst.graft_leaf(body, motion, tol),
+        };
+        grafted.map_err(|e| match e {
+            topo::AssembleError::Graft(topo::boolean::PlacedGraftError::Move(e)) => {
+                GraftIn::Moved(topo::MoveError::under_a_motion(e))
+            }
+            topo::AssembleError::Graft(topo::boolean::PlacedGraftError::Graft(e)) => {
+                GraftIn::Graft(Box::new(e))
+            }
+            topo::AssembleError::Carry(refusal) => GraftIn::Carry(refusal),
+        })
     }
 }

@@ -64,6 +64,8 @@ probe = ["geom-core/probe", "geom-brep/probe"]
 door-tier3-meter = []
 
 [dependencies]
+# D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
+libm = { workspace = true }
 # Optional: `test-support` above (the `Undecided` roster).
 strum = { version = "0.28", features = ["derive"], optional = true }
 # The boolean sweep's candidate generation (M5 PR 8): the tree prunes,
@@ -78,6 +80,9 @@ quantity = { path = "../quantity" }
 slotmap = { workspace = true }
 
 [dev-dependencies]
+# The agreement pin of a certificate read by its support (geom-brep's
+# `read-pins-testing`), on in this crate's tests only.
+geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }
 # The symbolic tier's re-valuation instrument (`geom_core::sym::revalue`,
 # test-only), for the rows that pin a value kept in `T` rather than
 # re-entered as a constant (`chart_region`'s wrap band). `test-support`

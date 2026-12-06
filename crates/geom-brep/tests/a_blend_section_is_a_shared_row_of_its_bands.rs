@@ -37,8 +37,11 @@ impl Row<f64> {
     fn widened(&self, w: f64) -> Row<Interval> {
         let lift = |x: f64| Interval::from_bounds(x - w, x + w);
         Row {
-            walls: self.walls.clone().map(|s| s.map_scalar(lift)),
-            carrier: self.carrier.map_scalar(lift),
+            walls: self
+                .walls
+                .clone()
+                .map(|s| s.map_scalar(geom_core::lift::Stated(&lift))),
+            carrier: self.carrier.map_scalar(geom_core::lift::Stated(lift)),
             span: (lift(self.span.0), lift(self.span.1)),
         }
     }
@@ -59,20 +62,15 @@ fn junction(centre: Point3<f64>, big: f64, r: f64, heading: f64) -> Row<f64> {
     Row {
         walls: [
             Surface::Cylinder {
-                origin: spine,
-                axis: d,
-                radius: r,
-                u_ref: n,
+                frame: geom::Frame::new(spine, d, n),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             Surface::Torus {
-                center: centre,
-                axis: Vec3::new(0.0, 0.0, 1.0),
-                major_radius: big,
-                minor_radius: r,
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+                ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             },
         ],
-        carrier: Curve3::circle(spine, -d, r, n),
+        carrier: Curve3::circle(spine, -d, geom_core::Size::fixture(r), n),
         span: (0.0, FRAC_PI_2),
     }
 }
@@ -93,22 +91,26 @@ fn cylinder_through_sphere(angle: f64, span: (f64, f64)) -> Row<f64> {
     Row {
         walls: [
             Surface::Cylinder {
-                origin: Point3::new(0.0, 0.0, 0.0),
-                axis: Vec3::new(0.0, 0.0, 1.0),
-                radius: 1.0,
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Surface::Sphere {
-                center: Point3::new(0.0, 0.0, -angle.tan()),
-                radius: 1.0 / angle.cos(),
-                axis: Vec3::new(0.0, 0.0, 1.0),
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, -angle.tan()),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                radius: geom::Radius::fixture(1.0 / angle.cos(), geom_core::Tol::witness()),
             },
         ],
         carrier: Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
         span,
@@ -127,18 +129,14 @@ fn cone_generator(before: f64, span: (f64, f64)) -> Row<f64> {
     Row {
         walls: [
             Surface::Cone {
-                apex,
-                axis: Vec3::new(0.0, 0.0, 1.0),
-                half_angle: 30f64.to_radians(),
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+                half_angle: geom::HalfAngle::fixture(30f64.to_radians()),
             },
             Surface::Plane {
-                origin: apex,
-                normal: Vec3::new(0.0, 1.0, 0.0),
-                u_ref: along,
+                frame: geom::Frame::new(apex, Vec3::new(0.0, 1.0, 0.0), along),
             },
         ],
-        carrier: Curve3::line(apex - along * before, along),
+        carrier: Curve3::line(apex - along * before, geom::stated_direction(along)),
         span,
     }
 }
@@ -162,18 +160,14 @@ fn chamfer_junction(centre: Point3<f64>, big: f64, s: f64, heading: f64) -> Row<
     Row {
         walls: [
             Surface::Plane {
-                origin: on_plane,
-                normal: (n + up).normalize(),
-                u_ref: d,
+                frame: geom::Frame::new(on_plane, (n + up).normalize(), d),
             },
             Surface::Cone {
-                apex: centre + up * (big - s),
-                axis: -up,
-                half_angle: core::f64::consts::FRAC_PI_4,
-                u_ref: n,
+                frame: geom::Frame::new(centre + up * (big - s), -up, n),
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
         ],
-        carrier: Curve3::line(on_plane, g / len),
+        carrier: Curve3::line(on_plane, geom::stated_direction(g / len)),
         span: (0.0, len),
     }
 }
@@ -199,7 +193,7 @@ fn stated<T: geom_core::Decide>(row: &Row<T>) -> Option<CurveSelector<T>> {
 }
 
 /// `row`'s edge certified under `selector`.
-fn certify<T: geom_core::Decide + geom_core::CertifiedBounds>(
+fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     row: &Row<T>,
     selector: CurveSelector<T>,
 ) -> Result<EdgeCurve<T>, CertifyError> {
@@ -215,8 +209,13 @@ fn certify<T: geom_core::Decide + geom_core::CertifiedBounds>(
         spec,
         p0,
         p1,
-        |k| surfaces.get(k).cloned(),
-        geom_core::test_support::fixture_lever(T::from_f64(1.0)),
+        |k| {
+            surfaces
+                .get(k)
+                .cloned()
+                .ok_or(geom_brep::SurfaceMiss::Stale)
+        },
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(T::from_f64(1.0))),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -225,7 +224,7 @@ fn certify<T: geom_core::Decide + geom_core::CertifiedBounds>(
 /// `row` certified under its stated shared row, with the contact class
 /// read by the certificate's own reading at the certificate's own lever
 /// (`edge_extent_inf` over the edge), over each wall's certified image.
-fn certified<T: geom_core::Decide + geom_core::CertifiedBounds>(
+fn certified<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     row: &Row<T>,
 ) -> Result<RowContact, CertifyError> {
     let selector = stated(row).expect("both walls state the row and certify it");
@@ -248,10 +247,9 @@ fn certified<T: geom_core::Decide + geom_core::CertifiedBounds>(
     };
     let [ka, kb] = pair.keys();
     let (ca, cb) = (cache(ka), cache(kb));
-    let ends = (row.carrier.eval(t0), row.carrier.eval(t1));
     geom_brep::analytic_row_contact(
         [(ka, &surfaces[ka], &ca), (kb, &surfaces[kb], &cb)],
-        geom_brep::edge_extent_inf(&row.carrier, t0, t1, ends),
+        geom_brep::edge_extent_inf(&row.carrier, t0, t1),
         band(),
     )
 }

@@ -164,7 +164,7 @@ fn an_analytic_chart_refuses_a_fitted_grade_image() {
     let circle = Curve3::circle(
         Point3::origin(),
         geom_core::Vec3::new(0.6_f64.sin(), 0.0, 0.6_f64.cos()),
-        1.0,
+        geom_core::Size::fixture(1.0),
         geom_core::Vec3::new(0.6_f64.cos(), 0.0, -0.6_f64.sin()),
     );
     let got = PcurveCache::certify_general(
@@ -290,14 +290,14 @@ fn chorded_image(carrier: &Curve3<f64>, (t0, t1): (f64, f64), feet: u32) -> Arc<
 /// `NoGeneralLane { gap: Image }`, ending "not yet" with its own lever,
 /// never a tolerance offer.
 fn a_refused_bending_image_ends_as_the_lanes_gap<
-    T: geom_core::Decide + geom_core::CertifiedBounds,
+    T: geom_core::Certifies + geom_core::CertifiedBounds,
 >() {
     let lift = |x: f64| T::from_f64(x);
     let wall = Surface::Nurbs(Arc::new(fixture::quarter_cylinder_wall().map_scalar(lift)));
     for (name, carrier) in [("the circle", circle(0.5)), ("the ellipse", ellipse())] {
         let span = (0.1, 1.4);
         let image = Arc::new(chorded_image(&carrier, span, 9).map_scalar(lift));
-        let carrier = carrier.map_scalar(lift);
+        let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
         let (t0, t1) = (lift(span.0), lift(span.1));
         let refused = PcurveCache::certify_general(
             Arc::clone(&image),
@@ -342,7 +342,7 @@ fn circle(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -358,8 +358,8 @@ fn ellipse() -> Curve3<f64> {
             Vec3::new(-k / s, 0.0, 1.0 / s),
             Vec3::new(1.0 / s, 0.0, k / s),
         ),
-        s,
-        1.0,
+        geom_core::Size::fixture(s),
+        geom_core::Size::fixture(1.0),
     ))
 }
 
@@ -374,23 +374,19 @@ fn a_circle_and_an_ellipse_certify_on_a_spline_chart() {
     for (name, carrier, off) in [
         ("circle", circle(0.5), circle(0.501)),
         ("ellipse", ellipse(), {
-            let Curve3::Ellipse(geom::Ellipse {
-                frame:
-                    geom::Frame {
-                        origin: center,
-                        axis,
-                        u_ref,
-                    },
-                semi_u,
-                semi_v,
-            }) = ellipse()
-            else {
+            let Curve3::Ellipse(conic_k) = ellipse() else {
                 unreachable!()
             };
+            let (center, axis, u_ref) = (
+                conic_k.frame().origin(),
+                conic_k.frame().axis(),
+                conic_k.frame().u_ref(),
+            );
+            let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(center + Vec3::new(0.0, 0.0, 1e-3), axis, u_ref),
-                semi_u,
-                semi_v,
+                geom_core::Size::fixture(semi_u),
+                geom_core::Size::fixture(semi_v),
             ))
         }),
     ] {
@@ -489,8 +485,8 @@ fn a_curved_carriers_image_bowed_between_samples_refuses_at_the_hull_at_every_sc
             Arc::new(image.map_scalar(lift)),
             lift(span.0),
             lift(span.1),
-            &carrier.map_scalar(lift),
-            &wall.map_scalar(lift),
+            &carrier.map_scalar(geom_core::lift::Stated(lift)),
+            &wall.map_scalar(geom_core::lift::Stated(&lift)),
             band(),
             Some(FittedLane::<Interval>::certified()),
         )
@@ -614,7 +610,10 @@ fn a_general_image_wrong_between_samples_refuses_at_the_hull() {
     )
     .expect("the bent image builds");
     let bent = Arc::new(bent);
-    let line = Curve3::line(Point3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    let line = Curve3::line(
+        Point3::new(1.0, 0.0, 0.0),
+        geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+    );
     for (name, carrier) in [("spline", ruling()), ("line", line)] {
         let got = PcurveCache::certify_general(
             Arc::clone(&bent),
@@ -664,10 +663,13 @@ fn flat_wall() -> NurbsSurface<f64> {
 /// ring wall in two sub-arcs, where the circle crosses the knot line
 /// between them and the image breaks there.
 fn the_derived_route_certifies_a_line_and_a_bending_carrier<
-    T: geom_core::Decide + geom_core::CertifiedBounds,
+    T: geom_core::Certifies + geom_core::CertifiedBounds,
 >() {
     let r = core::f64::consts::FRAC_1_SQRT_2;
-    let diagonal = Curve3::line(Point3::new(0.1, 0.2, 0.0), Vec3::new(r, r, 0.0));
+    let diagonal = Curve3::line(
+        Point3::new(0.1, 0.2, 0.0),
+        geom::stated_direction(Vec3::new(r, r, 0.0)),
+    );
     derived_route_certifies::<T>("the diagonal", &diagonal, (0.0, 0.9), &flat_wall());
     let quarter = fixture::quarter_cylinder_wall();
     derived_route_certifies::<T>("the circle", &circle(0.5), (0.1, 1.4), &quarter);
@@ -683,7 +685,7 @@ fn the_derived_route_certifies_a_line_and_a_bending_carrier<
 /// `general_image` over `span` and then `certify_general`, which
 /// certifies within ε. At `Interval` a degree-5 image is about 1e-12 m
 /// wide at a sample, which an ε of that size reads in band.
-fn derived_route_certifies<T: geom_core::Decide + geom_core::CertifiedBounds>(
+fn derived_route_certifies<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     name: &str,
     carrier: &Curve3<f64>,
     span: (f64, f64),
@@ -691,7 +693,7 @@ fn derived_route_certifies<T: geom_core::Decide + geom_core::CertifiedBounds>(
 ) {
     let lane = FittedLane::<T>::certified();
     let lift = |x: f64| T::from_f64(x);
-    let carrier = carrier.map_scalar(lift);
+    let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
     let wall = wall.map_scalar(lift);
     let (t0, t1) = (lift(span.0), lift(span.1));
     let image = lane
@@ -728,7 +730,7 @@ fn derived_route_certifies<T: geom_core::Decide + geom_core::CertifiedBounds>(
 /// of a step past one, and within a few feet of either end of the span.
 /// The crossing is a node of every rung wherever it falls, and the image
 /// certifies.
-fn a_knot_crossing_anywhere_certifies<T: geom_core::Decide + geom_core::CertifiedBounds>() {
+fn a_knot_crossing_anywhere_certifies<T: geom_core::Certifies + geom_core::CertifiedBounds>() {
     let ring = ring_wall();
     let mut spans = vec![
         ("at a foot", (0.0, 1.2)),

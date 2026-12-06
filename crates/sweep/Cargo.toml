@@ -32,7 +32,7 @@ workspace = true
 # is what `scripts/gates/test-features-dev-only.sh` skips by
 # construction; what it refuses is the feature on the `[dependencies]`
 # line, which would reach every production dependent.
-test-support = ["profile/test-support", "topo/test-support"]
+test-support = ["profile/test-support", "topo/test-support", "geom-core/test-support"]
 # Forwards geom-core's K-telemetry recording scalar so the
 # workspace-wide `--features probe` lane builds uniformly. See geom-core's manifest
 # for why Probe is opt-in (it is a `Real` instantiation, so it
@@ -60,11 +60,17 @@ profile = { path = "../profile" }
 topo = { path = "../topo" }
 
 [dev-dependencies]
+# The agreement pin of a certificate read by its support (geom-brep's
+# `read-pins-testing`), on in this crate's tests only.
+geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }
 # The symbolic tier's re-valuation instrument (`geom_core::sym::revalue`,
 # test-only), for the rows that pin a computed value entered through
 # `Real::from_computed` rather than as a constant. `test-support` for
 # `geom_core::test_support::fixture_lever`, a row's stated arm.
 geom-core = { path = "../geom-core", features = ["sym-revalue-testing", "test-support"] }
+# `test-support` for `geom::Frame::admitted`, the `f64` door that keeps a
+# stated rigid fixture frame's bits.
+geom = { path = "../geom", features = ["test-support"] }
 # Self dev-dependency: turns `test-support` on for THIS crate's own
 # integration tests without exposing it to production dependents. A
 # dev-dependency is in no consumer's build graph, and a flagless

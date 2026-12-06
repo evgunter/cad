@@ -10,10 +10,11 @@
 //! substrate is.
 //!
 //! It is a REAL resolver, not a stub that answers anything: it
-//! computes the pin of what it holds and refuses a mismatch with
-//! [`ResolveFault::PinMismatch`], exactly as a store on disk does, so
-//! a suite that hands out a stale `DocRef` gets the refusal the
-//! shipped door would give it.
+//! computes the pin of what it holds and refuses any other pin with
+//! [`ResolveFault::NotHeld`], as a store on disk does for a version it
+//! never held, so a suite that hands out a stale `DocRef` gets the
+//! refusal the shipped door would give it. It keeps one version per
+//! id, so replacing a document drops the version it held.
 
 use std::collections::BTreeMap;
 
@@ -53,8 +54,38 @@ impl PartStore {
         (doc, body): (ProfileDoc, RecipeNodeId),
         tol: Tol,
     ) -> (DocRef, RecipeNodeId) {
+        assert!(
+            !is_yield(&doc, body),
+            "insert_part places one body; a family part is insert_family_part"
+        );
+        self.placed_part(doc, body, super::place, tol)
+    }
+
+    /// [`Self::insert_part`] for a part whose `body` is a family: the part
+    /// is its every member, placed one by one, `{k in xs: place(xs[k])}`
+    /// (D10 `[repetition]`), so the host reads it as one multi-solid
+    /// body. Panics where `body` is no yield.
+    pub fn insert_family_part(
+        &mut self,
+        (doc, body): (ProfileDoc, RecipeNodeId),
+        tol: Tol,
+    ) -> (DocRef, RecipeNodeId) {
+        assert!(
+            is_yield(&doc, body),
+            "insert_family_part places a family; one body is insert_part"
+        );
+        self.placed_part(doc, body, super::place_each, tol)
+    }
+
+    fn placed_part(
+        &mut self,
+        doc: ProfileDoc,
+        body: RecipeNodeId,
+        place: fn(ProfileDoc, RecipeNodeId) -> (ProfileDoc, RecipeNodeId),
+        tol: Tol,
+    ) -> (DocRef, RecipeNodeId) {
         let shape = super::body_read(&doc, body.into());
-        let (doc, placement) = super::place(doc, body);
+        let (doc, placement) = place(doc, body);
         let read = match shape {
             editor_core::Operand::Output { node, port } => doc.output(node, port),
             _ => doc.output(body, 0),
@@ -87,7 +118,7 @@ impl PartResolver for PartStore {
     fn resolve(&self, doc_ref: &DocRef, _tol: Tol) -> Result<ProfileDoc, ResolveFailure> {
         let fail = |fault, message: &str| ResolveFailure {
             fault,
-            message: message.to_string(),
+            message: message.into(),
         };
         let doc = self
             .docs
@@ -95,7 +126,7 @@ impl PartResolver for PartStore {
             .ok_or_else(|| fail(ResolveFault::Unresolved, "no such document"))?;
         let found = content_pin(doc, Tol::witness()).expect("the pin computes");
         if found != doc_ref.pin {
-            return Err(fail(ResolveFault::PinMismatch, "the pin does not hold"));
+            return Err(fail(ResolveFault::NotHeld, "the version is not held"));
         }
         Ok(doc.clone())
     }
@@ -233,4 +264,10 @@ pub fn in_part_of(
             path: vec![seg],
         },
     }
+}
+
+/// Whether `body`'s read is a yield of `doc`.
+fn is_yield(doc: &ProfileDoc, body: RecipeNodeId) -> bool {
+    let shape = super::body_read(doc, body.into());
+    super::operand_var(doc, &shape).is_some_and(|var| doc.yielding(var).is_some())
 }

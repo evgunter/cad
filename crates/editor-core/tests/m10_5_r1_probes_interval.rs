@@ -439,21 +439,12 @@ fn bumped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 }
 
 /// **EVIDENCE (claim 6 + D3 on the self-intersection door).** A sound
-/// body with one rounded feature. The bump face's window is the whole
-/// cylinder, whose phantom lower half touches the bottom wall's plane,
-/// and the bottom wall shares no vertex with the bump — so the wedge
-/// rule kept the pair and the engine had to classify a separation
-/// whose true value on the WINDOWS was 0. At `c = 0⁺` there is no
-/// slack, so neither `Violated` nor `Holds` was reachable and a sound
-/// rounded body got a budget refusal for its answer.
-///
-/// **FLIPPED by deciding cells off the face.** The bump's window is
-/// still the whole turn, so the pair reaches the tree; every cell of
-/// the phantom lower half meets no edge of the bump on its own carrier
-/// (the end circles read as their half arcs, not as whole circles) and
-/// its station is out of the face, so it drops (`outside > 0`) and the
-/// phantom contact is never classified. The body's real minimum gap is
-/// 0.5.
+/// body with one rounded feature, whose bump shares no vertex with the
+/// bottom wall. The bump's walk window is the azimuth its boundary
+/// spans, so no phantom half of its cylinder reaches the bottom wall's
+/// plane and no contact at separation zero is ever classified: at
+/// `c = 0⁺`, with no slack, the sound body holds. Its real minimum gap
+/// is 0.5.
 ///
 /// Since SELFX the question proves the boundary injective, so every
 /// face pair is examined, not just this one (`candidates > 1`), and the
@@ -494,21 +485,14 @@ fn a_block_with_a_rounded_bump_certifies_strictly_positive() {
         report.decided()
     );
     assert!(
-        r.candidates > 1 && r.outside > 0 && r.certified > 0,
-        "every pair is examined, the bump's whole-turn window reaches the bottom wall and its \
-         phantom cells drop, and the touching pairs certify: {}",
+        r.candidates > 1 && r.certified > 0,
+        "every pair is examined and the touching pairs certify: {}",
         report.serialize()
     );
     assert_eq!(
         report.verdict(),
         &ClearanceVerdict::Holds,
-        "the phantom lower half is decided out of the bump, so nothing on this sound body is \
-         at separation zero: {}",
-        report.serialize()
-    );
-    assert!(
-        report.decided() > 0,
-        "the faces' regions were read: some cell was decided against its face: {}",
+        "nothing on this sound body is at separation zero: {}",
         report.serialize()
     );
 }
@@ -516,12 +500,12 @@ fn a_block_with_a_rounded_bump_certifies_strictly_positive() {
 /// **EVIDENCE (D3, the dispatch's cylinder case).** A quarter-annulus
 /// (a rectangle `r ∈ [1, 2]`, `y ∈ [0, 1]` revolved 90° about the
 /// y-axis) beside a block that sits where the OTHER three quarters of
-/// the outer cylinder would be. The true clearance is above 2; the
-/// outer band's full-turn window comes within 0.1 of the block. Loud
-/// skip if the revolve does not build at the interval scalar over an
-/// ε-box.
+/// the outer cylinder would be. The true clearance is above 2, and the
+/// outer band's window is the quarter its boundary spans, so the pair
+/// never meets: the row pins `Holds` with no candidate. A whole-turn
+/// window would put the phantom three quarters beside the block.
 #[test]
-fn a_partial_revolve_band_reports_its_phantom_turn() {
+fn a_partial_revolve_band_holds_on_its_quarter_turn() {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
     let profile = r.insert(Node::Profile(fixture::desc(vec![vec![
@@ -572,32 +556,18 @@ fn a_partial_revolve_band_reports_its_phantom_turn() {
     );
     let rc = report.receipt();
     assert!(rc.holds(), "{rc:?}");
-    match report.verdict() {
-        ClearanceVerdict::Refused(ClearanceRefusal::Selection(s)) => {
-            println!("[r1] interval_lane_skipped_revolve_did_not_build: {s}");
-        }
-        ClearanceVerdict::Refused(ClearanceRefusal::Engine {
-            refusal: EngineRefusal::Unsupported { carrier, face, .. },
-            ..
-        }) => {
-            println!("[r1] interval_lane_skipped_unsupported: {carrier} at {face:?}");
-        }
-        ClearanceVerdict::Violated(v) => {
-            let d = recomputed_distance(&report);
-            println!(
-                "[r1] phantom-turn witness d = {d}: {:?} -> {:?}",
-                v.geometry.a_point, v.geometry.b_point
-            );
-            assert!(d < 1.0, "the witness is under the bound: {d}");
-            // The quarter annulus occupies x ≥ 0 only; a witness at
-            // x < 0 is on the phantom turn.
-            assert!(
-                v.geometry.a_point.x < 0.0 || v.geometry.b_point.x < 0.0,
-                "one witness point is on the phantom three quarters: {v:?}"
-            );
-        }
-        other => println!("[r1] quarter annulus answered {other:?}"),
-    }
+    assert_eq!(
+        report.verdict(),
+        &ClearanceVerdict::Holds,
+        "the block stands where only a phantom turn of the band would be: {}",
+        report.serialize()
+    );
+    assert_eq!(
+        rc.candidates,
+        0,
+        "the quarter's window never meets the block: {}",
+        report.serialize()
+    );
 }
 
 /// **CONTROL for the row above (claim 9, the sign hull one carrier
@@ -726,7 +696,10 @@ fn degenerate_queries_land_in_an_arm_with_a_holding_receipt() {
             matches!(
                 starved.verdict(),
                 ClearanceVerdict::Refused(ClearanceRefusal::Engine {
-                    refusal: EngineRefusal::Budget(CellBudget::Pairs { .. }),
+                    refusal: EngineRefusal::Budget {
+                        stop: CellBudget::Pairs { .. },
+                        ..
+                    },
                     ..
                 }) | ClearanceVerdict::Violated(_)
             ),
@@ -1034,22 +1007,11 @@ fn e2e_channel_slider_over_an_epsilon_box() {
          discharged at the funnel — not pruned away, and not all dropped: {}",
         whole.serialize()
     );
-    // Per ε row since the extrudes' caps and walls are their sketch
-    // frames (BOXFINISH's `boxfinish/sweep-frames`): on its merge base the
-    // receipt read (10, 1264, 1254, 532) at every row; on the branch the
-    // default row reads that still, and 1e-6 and 1e-12, where the box is
-    // ε/64 wide, read the cells below. The verdict holds at each; which
-    // stored value moves the cells near the box's edges is not traced.
-    let want = if eps() == 1e-6 {
-        (10, 1282, 1272, 572)
-    } else if eps() == 1e-12 {
-        (10, 1258, 1248, 526)
-    } else {
-        (10, 1264, 1254, 532)
-    };
+    // One receipt at every ε: the box is ε/64 wide, so no cell's fate may
+    // depend on ε.
     assert_eq!(
         (r.candidates, r.discharged, r.splits, r.outside),
-        want,
+        (10, 1264, 1254, 532),
         "the measured receipt, pinned; like the L-plate row's it is what catches a drop \
          rule that changes without changing a verdict. RE-BASELINED from \
          (10, 972, 962, 296) when cells came to be decided off the face's edges in model \

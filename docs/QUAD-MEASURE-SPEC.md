@@ -14,6 +14,12 @@ Line numbers cite main at `9f7f131` and drift. Each unit's lane re-greps.
   round removes), or until one per-face work bound. That bound is a single
   bound in a single unit, the same for every lane. It returns the narrowest
   enclosure reached and why it stopped.
+  - Superseded by `[ev]` PR 6102 (built by
+    `the-measurement-spends-a-question-budget-widest-first`): the bound is
+    one budget per question, stated by the caller as a multiple of reading
+    the surface once (a fixed constant for the kernel's own questions),
+    spent widest first; a resolution is read over the surface as a whole.
+    `FACE_WORK_WALL` below is `KERNEL_QUESTION_WORK` now.
 - **The predicate is closed data at the public doors:** `Sign`,
   `AtMost { bound }` and `AtLeast { bound }` (a relation, `≤` or `≥`),
   `Contains`, `Resolution(len)`.

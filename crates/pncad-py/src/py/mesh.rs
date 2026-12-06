@@ -193,9 +193,11 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
         | T::Triangulation { .. }
         | T::SelfTouchingTrimLoop { .. }
         | T::PinchWedge { .. }
+        | T::BoundaryBoundsNoRegion { .. }
         | T::TrimLoopOrientation { .. }
         | T::FoldedTriangle { .. }
-        | T::BoundaryEar { .. } => Ok(()),
+        | T::WrapStripTurn { .. }
+        | T::LiftedColumnOff { .. } => Ok(()),
     };
     if let Err(failed) = projected {
         return failed;

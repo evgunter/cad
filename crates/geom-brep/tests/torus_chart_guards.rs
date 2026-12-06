@@ -30,11 +30,8 @@ const R0: f64 = 0.005;
 
 fn torus() -> Surface<f64> {
     Surface::Torus {
-        center: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        major_radius: RR,
-        minor_radius: R0,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture(RR, R0, geom_core::Tol::witness()),
     }
 }
 
@@ -44,7 +41,7 @@ fn rim(v: f64, u0: f64, u1: f64, a: u32, b: u32) -> LoopEdge<f64> {
         Curve3::circle(
             p3(0.0, 0.0, R0 * v.sin()),
             v3(0.0, 0.0, 1.0),
-            RR + R0 * v.cos(),
+            geom_core::Size::fixture(RR + R0 * v.cos()),
             v3(1.0, 0.0, 0.0),
         ),
         u0,
@@ -60,7 +57,7 @@ fn mer(u: f64, v0: f64, v1: f64, a: u32, b: u32) -> LoopEdge<f64> {
         Curve3::circle(
             p3(RR * u.cos(), RR * u.sin(), 0.0),
             v3(u.sin(), -u.cos(), 0.0),
-            R0,
+            geom_core::Size::fixture(R0),
             v3(u.cos(), u.sin(), 0.0),
         ),
         v0,

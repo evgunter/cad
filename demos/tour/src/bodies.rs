@@ -187,7 +187,7 @@ pub fn sheave<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
     );
     let kind_count = |pred: fn(&pncad::topo::Surface<S>) -> bool| {
         body.faces()
-            .filter(|(fk, _)| body.face_surface(*fk).is_some_and(pred))
+            .filter(|(fk, _)| body.face_surface(*fk).is_ok_and(pred))
             .count()
     };
     assert_eq!(
@@ -558,7 +558,7 @@ pub fn bud_rim<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
                 .get_curve_geom(e.curve)
                 .and_then(|g| g.certified())
                 .and_then(|c| match *c.carrier() {
-                    pncad::geom::Curve3::Circle(pncad::geom::Circle { radius, .. }) => Some(radius),
+                    pncad::geom::Curve3::Circle(circle) => Some(circle.radius()),
                     _ => None,
                 });
             let two_sided = pncad::topo::readback::edge_sides(&body, *k)

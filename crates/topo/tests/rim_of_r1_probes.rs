@@ -32,18 +32,22 @@ fn rim_r() -> f64 {
 
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 0.0),
-        radius: 1.0,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
 fn rim_plane() -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(0.0, 0.0, RIM_Z),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, RIM_Z),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     }
 }
 
@@ -52,7 +56,7 @@ fn rim_circle() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, RIM_Z),
         Vec3::new(0.0, 0.0, 1.0),
-        rim_r(),
+        geom_core::Size::fixture(rim_r()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -65,7 +69,7 @@ fn rim_circle_negated_value() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, RIM_Z),
         -Vec3::new(0.0, 0.0, 1.0),
-        rim_r(),
+        geom_core::Size::fixture(rim_r()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -77,7 +81,7 @@ fn rim_circle_negated_fresh() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, RIM_Z),
         Vec3::new(0.0, 0.0, -1.0),
-        rim_r(),
+        geom_core::Size::fixture(rim_r()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -278,10 +282,11 @@ fn stored_axis(body: &Body<f64>, k: EdgeKey) -> [u64; 3] {
         .certified()
         .unwrap();
     match *g.carrier() {
-        Curve3::Circle(geom::Circle {
-            frame: geom::Frame { axis, .. },
-            ..
-        }) => [axis.x.to_bits(), axis.y.to_bits(), axis.z.to_bits()],
+        Curve3::Circle(the_circle @ geom::Circle { .. }) => {
+            let frame = the_circle.frame();
+            let axis = frame.axis();
+            [axis.x.to_bits(), axis.y.to_bits(), axis.z.to_bits()]
+        }
         ref other => panic!("a rim arc is a circle, got {other:?}"),
     }
 }

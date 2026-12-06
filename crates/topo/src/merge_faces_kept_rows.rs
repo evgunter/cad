@@ -126,7 +126,7 @@ fn an_undeclared_merge_on_distinct_keys_returns_no_strand() {
     // The absorbed key takes the survivor's description bit for bit —
     // the same plane, so every certificate naming it still holds.
     let plane = body.get_surface(ks).expect("live").clone();
-    *body.surfaces.get_mut(ka).expect("live") = plane;
+    *body.surface_mut(ka).expect("live") = plane;
     assert_eq!(intersections_naming(&body, ka).len(), 3);
 
     let outcome = body
@@ -152,7 +152,7 @@ fn a_same_key_merge_is_not_refused() {
     // named it.
     describe_as_intersections(&mut body, tol);
     assert!(
-        body.get_surface(ka).is_none(),
+        body.get_surface(ka).err() == Some(crate::SurfaceMiss::Stale),
         "nothing holds the old key any more"
     );
 
@@ -228,7 +228,7 @@ pub(crate) fn wall_beside_a_leaning_neighbour(tol: Tol) -> (Body<f64>, FaceKey, 
             &surfaces.0,
             &surfaces.1,
             witness,
-            geom_brep::ExtentBall::point(p0).lever_from(p1),
+            geom_brep::ReachBounds::exact(geom_brep::ExtentBall::point(p0).lever_from(p1)),
             band,
         ) {
             let mut spec = geom_brep::EdgeCurveSpec::line_between(p0, p1);

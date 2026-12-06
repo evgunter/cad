@@ -2,12 +2,15 @@
 id: a-refusing-ask-runs-on-to-its-whole-budget-looking-for-a-verified-crossing
 kind: issue
 title: An injectivity ask that has met a refusal keeps walking to the end of its budget for a verified crossing, so refusals are 45% of the gate's measured price and the dearest asks in the suites are refusals on 4 to 7 face bodies
-status: open
+status: closed
 opened: 2026-11-18
 priority: P1
 cost: M
 design: true
 refs: [the-at-rest-gate-certifies-embedding]
+pr: 7319
+branch: embed/first-finding
+closed: 2026-11-23
 ---
 
 
@@ -26,9 +29,10 @@ that refuse:
 - `Budget(Depth)` 468 s;
 - crossings 61 s.
 
-**A refusing ask does not stop at its first refusal.** `Bound` keeps
-the first (`lower_refusal.get_or_insert`) and the walk goes on looking
-for a verified crossing until the frontier empties or the budget is
+**A refusing ask did not stop at its first refusal** (it does since
+`embed/first-finding`, "Landed" below). `Bound` kept the first
+(`lower_refusal.get_or_insert`) and the walk went on looking for a
+verified crossing until the frontier emptied or the budget was
 spent. The twelve dearest asks in the whole suite are departure
 refusals on torus bodies of 4 to 7 faces (`germ_torus_components`,
 `germ_sphere_torus_placements`, `quadric_pair_sections`): 126 to 498 s
@@ -62,174 +66,170 @@ How many of the 12,173 s are on bodies that are truly not embedded
 yet read (1,056), and how many refusing asks end `Violated` after an
 earlier `Uncertified`, which is the case going on exists for.
 
-## Evidence (the gate lane, per-solid census on main `c2a0c41f40`, 2026-11-18)
+## Weighed (2026-11-21)
 
-Over the workspace suite with the slow set: 341,880 asks, 29,187 s of
-gate, of which 11,434 s on asks that refuse. An ask that ends in a
-verified crossing after it has already kept a refusal (the case going on
-exists for) happened 38 times, 5 s in all. Crossings of any kind cost
-little: the first take's 8,727 crossing asks took 61 s. So nearly all of
-the refusing seconds are spent on valid bodies the engine refuses (1,076
-failing tests), not on the bodies that truly cross. Measured with
-`REFUSED_FIRST` in the `GATE` rows of `embed/gate-measure`
-(`measure/gate/README.md`).
+Two designers weighed this over four rounds (fork-log row 296), with
+the gate lane's measurement of where a refusing ask's seconds go
+(`origin/embed/gate-measure`, `measure/gate/walk-rows.tsv`; the tables
+are on `embed/gate`'s copy of this row under Evidence). They end
+agreed, and they correct the finding above:
 
-## Evidence: where a refusing ask spends after its first refusal (the gate lane, 2026-11-21)
+- **The seconds are spent reaching refusals, not running on after
+  them.** On the 13 dearest refusing asks (4,434 s) the first refusal
+  comes within 3 splits and the pair that refused spends nothing more;
+  4 to 21 other face pairs then refuse in their turn, 3,250 s of it
+  before each reaches its own first refusal. On the cheap asks the
+  first refusal comes at the depth floor and 71 to 93% of the time
+  precedes it.
+- **What runs after a refusal is the whole proof**, not a search for a
+  crossing: local certificates on touching cell pairs, which cannot
+  produce a crossing. Crossings come from a cheap probe.
+- **A crossing ends the ask and a refusal does not** (`Sweep::run`), so
+  a crossing found after a refusal drops the refusal, and keeping the
+  first refusal while counting the rest is a fold.
+- **A refusal does not settle its face pair**: in 19 of the 38 asks
+  that crossed after a refusal the crossing lies in the pair that
+  refused first.
 
-`embed/gate-measure` at `95facbf3cb` (`CAD_GATE_WALK=1`, verdicts
-unchanged), the per-solid gate on the census-2 base (main `c2a0c41f40`
-merged to `4ef175f079`). Each refusing ask's walk was logged per cell pair,
-and its time after the first refusal was split into (a) the face pair that
-refused, (b) pairs that end certified, (c) other pairs that themselves
-refuse, before and after their own first refusal, and (d) cells left open
-when the budget ran out. Population, named in
-`measure/gate/walk-population.json`:
-- the four tests behind the census's twelve dearest refusing asks
-  (`germ_torus_components` ×2, `germ_sphere_torus_placements`,
-  `quadric_pair_sections`), 13 refusing asks;
-- 150 refusing tests drawn by shape in proportion, cheapest first
-  (departure at an edge 86, at a vertex 24, `Budget(Pairs)` 19,
-  `Budget(Depth)` 13, second order 8), 153 refusing asks;
-- the 22 tests behind the 38 asks that crossed after a refusal (206 more
-  refusing asks).
+**Now.** The embedding ask ends at its first finding, a verified
+crossing or a refusal, and reports it. The injectivity question only:
+the metric questions keep today's rule. Every refusal names the two
+faces of the cell pair it was made on (`Budget`, `Sliver` and
+`WitnessUnverified` carry none today).
 
-| population | asks | seconds | before the first refusal | (a) | (b) | (c) before own / after own | stopping the ask saves | settling per pair saves |
-|---|---:|---:|---:|---:|---:|---|---:|---:|
-| twelve dearest | 13 | 4,434 | 4.6 | 0.0 | 27.9 | 3,250 / 1,150 | 99.9% | 25.9% |
-| departure, edge | 89 | 2.8 | 2.5 | 0.0 | 0.0 | 0.1 / 0.2 | 10.0% | 7.0% |
-| departure, vertex | 24 | 0.7 | 0.5 | 0.0 | 0.1 | 0.0 / 0.0 | 18.9% | 0.5% |
-| `Budget(Pairs)` | 19 | 41.0 | 33.3 | 2.0 | 0.1 | 0.0 / 5.0 | 17.3% | 17.0% |
-| `Budget(Depth)` | 13 | 1.5 | 1.4 | 0.0 | 0.0 | 0.0 / 0.0 | 5.6% | 5.6% |
-| second order | 8 | 0.2 | 0.1 | 0.1 | 0.0 | 0.0 / 0.0 | 37% | 37% |
-| refusing asks of the M3 tests | 206 | 56.5 | 49.7 | 0.7 | 0.6 | 2.0 / 2.9 | 11.0% | 6.2% |
+**The engine defect this is evidence of**, to be filed and built as its
+own unit: a local certificate that fails answers "split, a smaller pair
+may" with no ground (`Outcome::Split`), so the engine learns that no
+cell of any size will certify only by reaching the depth floor or the
+budget. A split is to carry its ground, the thing a smaller cell would
+reduce; a failure with none refuses that cell at once, typed
+(`[one-way.readings]`: "an unlisted arm refuses typed, naming what it
+lacks"). Measured first: why each touching cell splits, and whether a
+child fails as its parent did.
 
-(d) was zero in every ask: no level overflowed whole; budget refusals came
-at admission, cell by cell.
+**Later, if a refusing ask then costs about what a body of its size
+costs when it holds:** the ask no longer ends at a refusal. It ends at
+its first verified crossing; with none it refuses and reports every
+refusal it met, each once by its faces and place. One crossing a run.
 
-- **The dear asks refuse at once and then pay for other pairs.** In all
-  13 the first refusal comes at depth 0 within 3 splits (departure at an
-  edge). The refusing pair then spends nothing more; almost all the time
-  is other pairs walking to their own refusals (4 to 21 refusing pairs an
-  ask, departure and `Budget(Pairs)`). Stopping the ask at its first
-  refusal saves 99.9%; settling each pair at its first finding saves 26%.
-- **The cheap asks spend before the first refusal.** Their first refusal
-  comes at the depth floor (median depth 40; second order at 10), so most
-  of their seconds precede it.
-- **M2.** Distinct refusing pairs per refusing ask, over the 372 sample
-  asks: 1 in 126, 2 in 75, 3 in 32, 4 in 56, 5 to 12 in the rest. Their
-  kinds: departure at an edge 406 pairs, `Budget(Depth)` 296,
-  `Budget(Pairs)` 206, departure at a vertex 67, and pairs refusing two
-  ways (depth and departure) 225. 38 of 136 crossing asks also hold a
-  refusing pair.
-- **M3, the 38 asks that crossed after keeping a refusal:** the crossing
-  is in the pair that refused first in 19, in another refusing pair in 2,
-  and in a pair that never refused in 17. So settling per pair keeps 17 of
-  the 38 crossings and loses 21 to a refusal; stopping the ask at its first
-  refusal loses all 38.
-- **M4, reading on past a crossing.** The 136 crossing asks in the
-  population, each run again with the walk going on past its first
-  verified crossing (the verdict kept): 7.8 s stopped against 15.3 s run
-  on (median ratio 3.0), every one still `Crosses`.
+**Dropped by both:** one finding per face pair as the shape of the
+answer; a face pair settled by its first finding; a change to
+`ERROR-DESIGN` E7; a second, smaller budget; a probe-only search after
+a refusal (near a shared edge it has no natural end).
 
-## Evidence: why a cell pair splits (M5, the gate lane, 2026-11-22)
+## Ruled (Ev, PR 7309, 2026-11-21)
 
-`embed/gate-measure` at `c5c02311de`: every split records its reason
-(class, site, shared cell), and each child inherits its parent's, so a
-child failing as its parent did is read directly. Verdicts unchanged.
-Population (`measure/gate/walk-population.json`): the four tests behind
-the twelve dearest refusing asks (13 asks); 40 asks whose first refusal
-comes at the depth floor, from 39 tests (departure at an edge 16, at a
-vertex 12, `Budget(Depth)` 12); the 22 tests behind the 38 asks that
-crossed after a refusal.
+"sounds great! i think there is no need for DESIGN.md to say anything
+about this, though, unless it explicitly says that it checks everything
+now". Both steps above stand as ruled, and no design text changes:
+`[topology.tiers]` says a refusal is the list of what was found, and
+nowhere says the embedding question reads on after a finding.
 
-**M5a, the reasons.**
+- **The unit, now:** the embedding ask ends at its first finding
+  (`Break` at each lower-bound refusal site of the injectivity
+  question; the metric questions unchanged; every refusal names the two
+  faces of its cell pair).
+- **Later**, with `a-failed-local-certificate-answers-split-with-no-ground`
+  built and measured: if a refusing ask then costs about what a body of
+  its size costs when it holds, the ask ends only at a verified
+  crossing and otherwise reports every refusal it met. Not asked again;
+  logged when it lands.
 
-| reason a cell pair splits | 13 dearest | depth-floor sample |
-|---|---:|---:|
-| not touching: distance undecided, separation straddling the band's edge | 904,922 (97%) | 18,059 (53%) |
-| touching, one part `Local` at `unread` (an edge no presentation reads, not shared) | 18,960 | — |
-| touching, one part `Structural` | 4,007 | — |
-| touching, `Local` in `present_plane`'s catch-all (three or more of a plane face's edges in the cell) | — | 9,746 |
-| touching, `Local` in `present_plane` at a corner (lean or span sign undecided; rims sharing no end) | — | 4,739 |
-| touching, `Local` in `zero_of` / `present_chart` | 501 | — |
-| touching, both presented, the departure margin wholly in band | 0 | 1,282 |
-| touching, both presented, the margin straddling zero | 354 | 0 |
-| touching, both presented, no margin read undecided | 0 | 299 |
 
-In the dearest asks the walk is not stuck in the local certificate: 97%
-of their splits are non-touching cell pairs whose separation keeps
-straddling the band's edge. These torus, ball and rod placements have
-faces that come within the band of each other off their shared cells,
-and the walk halves them to the floor or the budget.
+## Landed (2026-11-22, `embed/first-finding`)
 
-**M5b, per refusing face pair.** Two criteria:
+**The three outcomes, in plain words.** The embedding check asks
+whether a solid's surface passes through or touches itself anywhere
+but along its own edges. It ends one of three ways: it proves the
+solid clean (`Embedded`, accepted); it finds and verifies a place
+where the surface meets itself (`Crosses`, "a crossing", rejected);
+or it cannot decide a pair of faces and stops (`Refused`, "a refusal",
+rejected). "Refusing ask" below is a run of the check that ends the
+third way.
 
-| | 13 dearest (4,236 s) | depth-floor sample (1.4 s) |
-|---|---|---|
-| *strict*: a reason no smaller cell changes (a `Structural` part, a margin or separation wholly in band) | 9 of 166 pairs, first at depth 11; spent below it 293 s (6.9%) | 7 of 108 pairs, depth 8; 0.3 s (21%) |
-| *repeat*: every split below that depth repeats its parent exactly | 72 of 166 pairs, from depth 1 (at most 23); 3,718 s (87.8%) | 95 of 108 pairs, from depth 1 (at most 27); 0.4 s (28%) |
+**What the code reads.** One rule, `Bound::refuse_below`
+(`crates/topo/src/clearance.rs`): a refusal of the lower bound is kept,
+and the injectivity question (`Bound::injective`: the strict bound over
+one body) ends the walk there, as a verified crossing does, with the
+frontier counted `abandoned`. A metric bound keeps its first refusal
+and reads on. The policy is a named one (`AtRefusal`), read in that
+one function. Six sites read the rule: a face its kind does not make
+injective, a witness the verifier declines, a certificate's own
+refusal, a touching pair's refused split, a terminal sliver or poison
+enclosure, and a distance pair's refused split. A level that does not
+fit the pair budget ends the walk at every question: the verdict
+refuses and the level is counted abandoned, none of it refused, since
+none was examined. `Budget`, `Sliver` and `WitnessUnverified` carry
+the two faces of the cell pair they were made on.
 
-The repeat criterion is a ceiling, not a proof: nearly all of it is the
-distance straddle repeating, and a straddling separation can still narrow.
+**The order that makes a finding the first**: faces discharged by kind
+in the order of the side's faces, then the frontier a level at a time,
+candidates ascending by their faces' places in the side, a split's
+children in its cut's order.
 
-**M5c, the 38 crossings after a refusal.** 5 were found at depths 2 to 5,
-at a fresh subtree root; 33 at the depth floor (40), deep in the walk. In
-6 of the 38 the crossing's lineage holds a touching split made after the
-ask's first refusal. So a continuation that, after the first refusal,
-probes and splits only non-touching cell pairs would still find 32 of the
-38.
+**Whether a body passes is the shape's; which finding a body that
+does not pass is told is the walk's** (the review's measurement, taken
+in as a row). The plate whose void touches its top, placed 92 ways (44
+turns, a mirror, offsets, the void's base listed from each vertex, the
+faces in order and reversed): no placement reads `Embedded` under
+either rule; under this one 16 read `Crosses` and 76 refuse for the
+budget, where main's rule read 87 and 5. A cell's box is on the
+frame's axes, so the level a pair is refused at moves with the pose,
+and the candidates' order is the caller's order of faces. The
+question this raises for `[topology.tiers]`'s isometry sentence is
+Ev's, on PR 7319.
 
-## Evidence: where the straddling distance pairs are (the gate lane, 2026-11-22)
+**Measured.**
+- *The dearest asks*: the four tests behind 12 of the 13
+  (`germ_torus_components` twice, `germ_sphere_torus_placements`,
+  `quadric_pair_sections`), through the gate on
+  `embed/first-finding-measure`, before at `ad8a774ba` (main `df73fd38d`
+  and the harness at `c82f64759`) and after at `1c0e98740` (the same
+  and this branch). 38 asks both times, 11 of them refusing, all
+  departure at an edge. Before: ten take 107.9 to 386.6 s and one
+  0.38 s, 2,351 s together, 27,317 to 65,526 splits. After: 0.22 to
+  0.38 s each, 2.6 s together, within 3 splits. The tests end at their
+  first refused solid, so these are 11 asks, not the 12 of the gate
+  lane's own table (`measure/gate/walk-rows.tsv`, 4,433 s on main
+  `c2a0c41f40`, taken with the gate passing every body). The
+  thirteenth (`sliver_shell_role`, 4.9 s, `Budget(Pairs)`) was not
+  rerun.
+- *The 22 tests whose asks crossed after a refusal*, through the gate
+  before and after on that branch: 2,007 asks both times. Before: 136
+  cross, 38 of them after a refusal, in all 22 tests; 58.3 s in the
+  asks. After: 98 cross and none after a refusal; the 38 report the
+  refusal they met first (30 `Budget(Depth)`, 3 departure at an edge, 5
+  at a vertex); 52.7 s. Two of the 22 pass with the gate asking, before
+  and after, the same two.
+- *On main without the gate*, no test's verdict class moves. Two
+  receipts move in `self_intersection_proves_injectivity`: the
+  collinear-cap drum refuses one cell pair where it refused 210, and
+  the one-face torus cut's ask ends at its meridian, so its caps are
+  asked alone. Both re-pinned.
+- *The tour walk*, 85 stops: 78 hold, four refuse and three benches
+  cross, on main and here, each refusal naming the same faces and
+  edge. The four refusing stops' receipts read `refused 1` where they
+  read 56, 42, 56 and 76, with as many splits: their first refusal
+  comes on the walk's last level.
+- *`self_intersection_proves_injectivity` and `shell_cavity_embedded`*
+  at the default ε, 1e-6 and 1e-12: 57 of 57 on main, 60 of 60 here
+  (three rows added). Wall time 7.6 to 7.9 s on main, 7.2 to 7.4 s
+  here, two runs each on an idle four-core box: no change this suite
+  can show.
 
-`embed/gate-measure` at `1811b44d1a` (merged with main `b99f71c3da`).
-Each task now carries the reasons of its first and nearest touching
-ancestors that split; each distance split records whether its two faces
-share a cell, and, per face pair, the least upper end of a straddling
-separation and the deepest straddling split with its enclosure. The four
-tests behind the dearest asks (11 refusing asks this run, 3,365 s); the
-depth-floor sample from a partial run (40 asks).
+**What it gives up, as ruled.** A plate whose void touches its top
+(`a_plate_whose_void_touches_its_top_reads_the_refusal_it_meets_first`)
+read `Crosses` on the top and a wall of the void; it now refuses out of
+depth on those same two faces, on a cell a rounding off the apex that
+comes before the cell holding it on the same level.
 
-| straddling distance splits | dearest (647,151) | depth-floor sample (18,040) |
-|---|---:|---:|
-| faces share a cell, descending from a touching pair whose certificate split | 20.5% | 53.5% |
-| faces share nothing, no touching ancestor | 79.5% | 46.5% |
+**Left open**: two of the sites are reached by no built body and are
+pinned at the engine
+(`three-refusal-sites-of-the-embedding-ask-are-reached-by-no-built-body`).
 
-The two columns line up exactly: every straddle between faces that share a
-cell descends from a failed touching pair, and no straddle between faces
-that share nothing does.
-
-**The faces that share nothing are centimetres apart; their carriers
-cross in the cells the walk keeps.** On the dearest asks, 52 such face
-pairs straddle. At their deepest straddling split (depth 16 to 40) the
-separation's lower end is exactly 0 in all 52. A box trace of three of
-them, followed by a certified minimisation
-(`share-nothing-face-pairs-are-halved-over-their-carriers-crossing-off-the-faces`),
-shows:
-- each cell's box equals its sampled extent;
-- the faces are 1.4 to 5.5 cm apart (torus × sphere certified at least
-  1.38e-2 m);
-- the 0.14 to 0.54 mm closest sampled points are carrier points in
-  cells that hold the two carriers' crossing and no point of one face.
-
-The region reader drops none of those cells: the sphere and torus region
-readings read no face a spline edge bounds. So it is neither enclosure
-looseness nor faces that close.
-
-**Descendants of a failed touching pair, by its reason** (dearest; the
-nearest touching ancestor): one part `Local` in `unread` 77,915, in
-`present_chart` 39,555; one part `Structural` 15,260.
-
-**Per refusing face pair, the spend under the first touching pair whose
-certificate split, by its reason**
-
-| first touching ancestor | dearest: seconds | depth-floor sample |
-|---|---:|---:|
-| none (the share-nothing pairs) | 2,498 (74.6%) | 28% |
-| both parts `Local` in `unread` | 820 (24.5%) | — |
-| both parts `Local` in `present_chart` | 32 (1.0%) | — |
-| both parts `Local` in `present_plane`'s catch-all | — | 72% |
-
-So refusing a touching pair by its reason, descendants included, would
-save about a quarter on the dearest asks and most of the depth-floor
-sample's; the dearest asks' other three quarters are faces that share
-nothing, halved over their carriers' crossing off the faces.
+**A body whose only refusal is the pair budget gets no early end**
+(the review's note): two unit bricks 1 to 10ε apart spend the whole
+budget before the refusal they end at, about 6 s an ask. The stop
+saves what comes after a first refusal, not what comes before it;
+that is `a-failed-local-certificate-answers-split-with-no-ground`'s
+ground and the distance arm's.

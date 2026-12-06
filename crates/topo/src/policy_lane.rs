@@ -22,10 +22,12 @@
 //! policy does not, or omit the certificate at one whose policy does.
 
 use geom::Surface;
-use geom_brep::{Certificate, CertifyError, EdgeCurve, EdgeCurveSpec, NurbsLane, StatedImage};
+use geom_brep::{
+    Certificate, CertifyError, EdgeCurve, EdgeCurveSpec, LocusCertificate, NurbsLane, StatedImage,
+};
 use geom_core::{Band, Decide, Point3, TangentTransport};
 
-use crate::geometry::SurfaceKey;
+use crate::geometry::{SurfaceKey, SurfaceMiss};
 use crate::props::AtRestPolicy;
 
 /// **Whose data a certification reads**, named at the call.
@@ -123,35 +125,23 @@ impl Origin {
     }
 }
 
-/// [`AtRestPolicy::attach_edge`], the wedge levered at `reach`
-/// ([`fn@crate::wedge_reach`]).
-pub(crate) fn certify<T: AtRestPolicy>(
-    origin: Origin,
-    spec: EdgeCurveSpec<T>,
-    start: Point3<T>,
-    end: Point3<T>,
-    surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
-    reach: geom_core::Lever<T>,
-    band: Band,
-) -> Result<EdgeCurve<T>, CertifyError> {
-    certify_stated(origin, spec, start, end, surfaces, reach, band, None)
-}
-
 /// [`AtRestPolicy::attach_edge`] with a chart image the body already
-/// holds for the edge on one of its surfaces, the wedge levered at
-/// `reach` ([`fn@crate::wedge_reach`]).
-#[allow(clippy::too_many_arguments)] // `certify`'s, plus the stated image
+/// holds for the edge on one of its surfaces and the locus certificate
+/// of an edge whose carrier, interval and surfaces the door keeps, the
+/// wedge levered at `reach` ([`fn@crate::wedge_reach`]).
+#[allow(clippy::too_many_arguments)] // the door's inputs, plus the stated image and kept locus
 pub(crate) fn certify_stated<T: AtRestPolicy>(
     origin: Origin,
     spec: EdgeCurveSpec<T>,
     start: Point3<T>,
     end: Point3<T>,
-    surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
-    reach: geom_core::Lever<T>,
+    surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
     stated: Option<&StatedImage<T>>,
+    locus: &[&LocusCertificate<T>],
 ) -> Result<EdgeCurve<T>, CertifyError> {
-    T::attach_edge(spec, start, end, surfaces, reach, band, stated)
+    T::attach_edge(spec, start, end, surfaces, reach, band, stated, locus)
         .map_err(|error| origin.read(error))
 }
 
@@ -162,8 +152,8 @@ pub(crate) fn recertify<T: AtRestPolicy>(
     curve: &EdgeCurve<T>,
     start: Point3<T>,
     end: Point3<T>,
-    surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
-    reach: geom_core::Lever<T>,
+    surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<T::Carries<Certificate<T>>, CertifyError> {
     recertify_stated(origin, curve, start, end, surfaces, reach, band, None)
@@ -177,8 +167,8 @@ pub(crate) fn recertify_stated<T: AtRestPolicy>(
     curve: &EdgeCurve<T>,
     start: Point3<T>,
     end: Point3<T>,
-    surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
-    reach: geom_core::Lever<T>,
+    surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
     stated: Option<&StatedImage<T>>,
 ) -> Result<T::Carries<Certificate<T>>, CertifyError> {
@@ -190,28 +180,30 @@ pub(crate) fn recertify_stated<T: AtRestPolicy>(
 /// the mint and every check of the certificate, C2's limbs through the
 /// certification lane.
 #[allow(clippy::too_many_arguments)] // the door's own inputs
-pub(crate) fn certifying_attach<T: Decide + geom_core::CertifiedBounds>(
+pub(crate) fn certifying_attach<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     spec: EdgeCurveSpec<T>,
     start: Point3<T>,
     end: Point3<T>,
-    surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
-    reach: geom_core::Lever<T>,
+    surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
     stated: Option<&StatedImage<T>>,
+    locus: &[&LocusCertificate<T>],
 ) -> Result<EdgeCurve<T>, CertifyError> {
     let lane = NurbsLane::certified();
-    EdgeCurve::certify_stated(spec, start, end, surfaces, reach, band, lane, stated)
+    EdgeCurve::certify_carrying(spec, start, end, surfaces, reach, band, lane, stated, locus)
 }
 
 /// **A certifying scalar's edge door at rest**
-/// ([`AtRestPolicy::reattach_edge`]): the certificate re-derived in full.
+/// ([`AtRestPolicy::reattach_edge`]): every check run again, the edge's
+/// locus certificate read where its support is unchanged.
 #[allow(clippy::too_many_arguments)] // the door's own inputs
-pub(crate) fn certifying_reattach<T: Decide + geom_core::CertifiedBounds>(
+pub(crate) fn certifying_reattach<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     curve: &EdgeCurve<T>,
     start: Point3<T>,
     end: Point3<T>,
-    surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
-    reach: geom_core::Lever<T>,
+    surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
     stated: Option<&StatedImage<T>>,
 ) -> Result<T::Carries<Certificate<T>>, CertifyError> {
@@ -225,7 +217,7 @@ pub(crate) fn certifying_reattach<T: Decide + geom_core::CertifiedBounds>(
 /// the mint, held with no certificate (DUAL-DESIGN DL1, DL3).
 pub(crate) fn minting_attach<T: Decide + TangentTransport>(
     spec: EdgeCurveSpec<T>,
-    surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
+    surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
     band: Band,
 ) -> Result<EdgeCurve<T>, CertifyError> {
     EdgeCurve::mint(spec, surfaces, band).map(EdgeCurve::uncertified)
@@ -236,7 +228,7 @@ pub(crate) fn minting_attach<T: Decide + TangentTransport>(
 /// it stands.
 pub(crate) fn minting_reattach<T: Decide + TangentTransport>(
     curve: &EdgeCurve<T>,
-    surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
+    surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
     band: Band,
 ) -> Result<T::Carries<Certificate<T>>, CertifyError> {
     EdgeCurve::mint(curve.restated_spec(), surfaces, band).map(|_| T::uncertified())
@@ -364,13 +356,14 @@ mod tests {
 /// rows' (`crate::tier3_tests`).
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod origin_census {
+pub(crate) mod origin_census {
     use crate::source_walk::{CodeOnly, crate_sources, src_root};
     use test_utils::source::{attributed_extent, balanced_end, boundary_after, line};
 
     /// `geom_brep`'s edge certification doors.
-    const DOORS: [&str; 6] = [
+    const DOORS: [&str; 7] = [
         "certify",
+        "certify_carrying",
         "certify_stated",
         "mint",
         "recertify",
@@ -413,7 +406,7 @@ mod origin_census {
     /// `text`'s production code — comments and literals blanked, every
     /// item a test-only `cfg` gates blanked too — and the names of the
     /// file modules it declares under such a `cfg`.
-    pub(super) fn production(text: &str) -> (String, Vec<String>) {
+    pub(crate) fn production(text: &str) -> (String, Vec<String>) {
         let code = CodeOnly::of(text);
         let code = code.as_str();
         let mut kept = code.as_bytes().to_vec();

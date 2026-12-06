@@ -29,10 +29,12 @@ use topo::construction::{FaceSurface, MefSite, MevSite};
 /// The unit sphere about `+Z` at the origin.
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 0.0),
-        radius: 1.0,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -41,9 +43,11 @@ fn unit_sphere() -> Surface<f64> {
 /// material it caps.
 fn cut_plane(z: f64, up: bool) -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(0.0, 0.0, z),
-        normal: Vec3::new(0.0, 0.0, if up { 1.0 } else { -1.0 }),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, z),
+            Vec3::new(0.0, 0.0, if up { 1.0 } else { -1.0 }),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     }
 }
 
@@ -52,7 +56,7 @@ fn cut_circle(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        (1.0 - z * z).sqrt(),
+        geom_core::Size::fixture((1.0 - z * z).sqrt()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -160,7 +164,7 @@ fn tier_checked_volume(name: &str, body: &Body<f64>, poles: &[Singularity]) -> f
     assert_eq!(topo::validate_closed(body), Ok(()), "{name}: tier 2");
     let spheres = body
         .faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Some(Surface::Sphere { .. })))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Sphere { .. })))
         .map(|(face, _)| face);
     let inside = spheres.zip(poles).map(|(face, &point)| {
         topo::ValidationError::ChartSingularityNotAVertex {
@@ -279,7 +283,7 @@ fn a_pole_in_band_of_a_great_circle_cut_is_undecided_on_both_faces() {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(delta.cos(), 0.0, delta.sin()),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(0.0, 1.0, 0.0),
     );
     let (a, b) = (Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, -1.0, 0.0));
@@ -369,10 +373,12 @@ fn a_tilted_cap_holds_a_pole_by_its_region() {
     let z = 0.5;
     for (tilt, poles) in [(0.3_f64, &[Singularity::North][..]), (1.2, &[][..])] {
         let tilted = Surface::Sphere {
-            center: Point3::new(0.0, 0.0, 0.0),
-            radius: 1.0,
-            axis: Vec3::new(tilt.sin(), 0.0, tilt.cos()),
-            u_ref: Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(tilt.sin(), 0.0, tilt.cos()),
+                Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let body = cut_ball(z, tilted, Some(cut_plane(z, false)));
         let got = tier_checked_volume(&format!("cap tilted {tilt}"), &body, poles);
@@ -397,13 +403,13 @@ where
     let r = (1.0 - z * z).sqrt();
     let (a, b) = (Point3::new(r, 0.0, z), Point3::new(-r, 0.0, z));
     let (pi, tau) = (core::f64::consts::PI, core::f64::consts::TAU);
-    let rim = cut_circle(z).map_scalar(lift);
+    let rim = cut_circle(z).map_scalar(geom_core::lift::Stated(lift));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(point(a), true).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
-            surface: sphere.map_scalar(lift),
+            surface: sphere.map_scalar(geom_core::lift::Stated(&lift)),
             sense: true,
         },
     )
@@ -426,7 +432,7 @@ where
             },
             EdgeCurveSpec::arc_of_circle(rim, lift(pi), lift(tau)).unwrap(),
             FaceSurface::New {
-                surface: cut_plane(z, false).map_scalar(lift),
+                surface: cut_plane(z, false).map_scalar(geom_core::lift::Stated(&lift)),
                 sense: true,
             },
             tol,
@@ -464,7 +470,7 @@ where
 /// them).
 fn pole_findings<T>(body: &Body<T>) -> Vec<topo::ValidationError>
 where
-    T: geom_core::Decide + geom_core::CertifiedBounds + topo::AtRestPolicy,
+    T: geom_core::Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy,
 {
     let errors = topo::validate_geometric(body, Tol::witness()).unwrap_err();
     assert!(
@@ -500,10 +506,12 @@ fn a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars() {
     for delta in [1e-2_f64, 1e-3, 1e-4] {
         for (tilt, inside) in [(rim - delta, true), (rim + delta, false)] {
             let tilted = Surface::Sphere {
-                center: Point3::new(0.0, 0.0, 0.0),
-                radius: 1.0,
-                axis: Vec3::new(tilt.sin(), 0.0, tilt.cos()),
-                u_ref: Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(tilt.sin(), 0.0, tilt.cos()),
+                    Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
+                ),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let want = |face| {
                 if inside {

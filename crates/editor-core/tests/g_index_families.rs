@@ -22,10 +22,7 @@ pub(crate) fn index(doc: ProfileDoc, name: &str, count: Formula) -> (ProfileDoc,
         doc,
         DocEdit::DeclareVar {
             name: name.clone(),
-            def: VarDecl::Index {
-                count,
-                within: None,
-            },
+            def: VarDecl::Index { count, after: None },
         },
     )
     .0;
@@ -66,6 +63,8 @@ pub(crate) fn ring(n: i64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         placed.bundle(),
     );
     let (doc, ring) = insert(doc, node);
+    // The ring is the binder's yield (D10 `[repetition]`).
+    let doc = fixture::yielded(doc, ring);
     (doc, the_block, ring)
 }
 
@@ -74,14 +73,92 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
 }
 
 fn bodies(ev: &Evaluation<f64>, id: RecipeNodeId) -> usize {
+    if let Some(editor_core::NodeResult::Members(_)) = ev.result(id) {
+        return fixture::gathered(ev, id).len();
+    }
     match &ev
         .value(id)
         .unwrap_or_else(|| panic!("{id:?}: {:?}", ev.result(id)))
         .payload
     {
-        ValuePayload::Instances(bodies) => bodies.len(),
         ValuePayload::Body(_) | ValuePayload::Boolean(_) => 1,
         other => panic!("a body or a family, got {}", other.kind_name()),
+    }
+}
+
+/// **A family's gather is made once per port and shared**: two reads of
+/// `bodies(0)` answer the one gather, so does a clone of the family (a
+/// member's view of it is one), and so does a reader of the family's
+/// variable in the same run (`Evaluation::family_bodies`). Red if a read,
+/// a clone or another reader gathers the family again.
+#[test]
+fn a_familys_gather_is_made_once_and_shared_by_its_clones_and_readers() {
+    let (doc, _, ring) = ring(4);
+    let ev = run(&doc);
+    let Some(editor_core::NodeResult::Members(family)) = ev.result(ring) else {
+        panic!("the ring is a family: {:?}", ev.result(ring));
+    };
+    let first = family.bodies(0).expect("the ring gathers");
+    let again = family.bodies(0).expect("the ring gathers");
+    assert!(
+        std::ptr::eq(first, again),
+        "a second read is the first gather"
+    );
+    let clone = family.clone();
+    assert!(
+        std::ptr::eq(first, clone.bodies(0).expect("the clone gathers")),
+        "a clone shares the gather"
+    );
+    let var = doc.output(ring, 0).expect("the ring's read");
+    let read = ev
+        .family_bodies(var)
+        .expect("the ring's variable reads a family")
+        .expect("the ring gathers");
+    assert!(
+        std::ptr::eq(first, read),
+        "a reader of the variable reads the one gather"
+    );
+}
+
+/// **A member's names are the family's at the member's place**: for
+/// each member `i` of a ring, the table a read of it holds (`xs[i]`,
+/// `wire::member_projected`, named by `names::name_member`) and the
+/// family's one table at body `i` (`names::name_family`) name the same
+/// entities by the same names, both ways: every row of `xs[i]`'s table
+/// is the family's row at body `i` on the same entity, and every row of
+/// the family's at body `i` is in `xs[i]`'s. The two are named by one
+/// rule, over one `member_rows`. Red if a member read and the family
+/// disagree on any name of the member, either way.
+#[test]
+fn a_members_names_are_the_familys_rows_at_its_place() {
+    let (doc, _, ring) = ring(3);
+    let ev = run(&doc);
+    let family = fixture::table(&ev, ring);
+    for i in 0..3_u32 {
+        let read = editor_core::test_support::projected_table(&ev, ring, 0, &[i64::from(i)])
+            .expect("member i reads");
+        let theirs: std::collections::BTreeMap<_, _> = family
+            .iter()
+            .filter_map(|(name, entry)| match entry {
+                editor_core::Entry::Unique(e) if e.body == i => Some((name.clone(), e.key)),
+                _ => None,
+            })
+            .collect();
+        let mine: std::collections::BTreeMap<_, _> = read
+            .iter()
+            .map(|(name, entry)| {
+                let editor_core::Entry::Unique(e) = entry else {
+                    panic!("member {i}: {name:?} is unique in its read");
+                };
+                assert_eq!(e.body, 0, "member {i}: a read of one member is body 0");
+                (name.clone(), e.key)
+            })
+            .collect();
+        assert!(!mine.is_empty(), "member {i} has names");
+        assert_eq!(
+            mine, theirs,
+            "member {i}: its read's rows are the family's at body {i}, both ways"
+        );
     }
 }
 
@@ -95,10 +172,8 @@ fn a_ring_is_one_placement_whose_spin_reads_the_index() {
     let (doc, the_block, ring) = ring(12);
     let ev = run(&doc);
     assert_eq!(bodies(&ev, ring), 12, "one copy per value of k");
-    let ValuePayload::Instances(copies) = &ev.value(ring).unwrap().payload else {
-        unreachable!()
-    };
-    let copies = fixture::every_body(copies);
+    let copies = fixture::gathered(&ev, ring);
+    let copies = fixture::every_body(&copies);
     let ValuePayload::Body(source) = &ev.value(the_block).unwrap().payload else {
         panic!("the block is a body")
     };
@@ -148,7 +223,7 @@ fn a_union_reads_the_family_whole_and_an_indexed_read_one_member() {
     let (doc, one) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![editor_core::BodyRead::indexed(
+            members: Bodies::spelled(vec![editor_core::BodyRead::indexed(
                 ring,
                 vec![Formula::count(2)],
             )]),
@@ -192,13 +267,20 @@ fn sunk_fins(n: i64) -> (ProfileDoc, VarId, RecipeNodeId, RecipeNodeId) {
         placed.bundle(),
     );
     let (doc, fins) = insert(doc, node);
-    let doc = editor_core::test_support::assemble_world_copies(doc, Tol::witness());
+    // The fins are the binder's yield, `{k in 0..n: fins = place(fin)}`,
+    // and join the world's copies as one.
+    let doc = fixture::yielded(doc, fins);
     let (doc, gap) = fixture::measure_node(
         &doc,
         MeasurePrimitive::Gap { outer: 0, inner: 1 },
+        // Inside the binder the measure reads the fin of its own member,
+        // `fins[k]` (DM3): a selection of the member read at the key.
         vec![
-            SitedRef::new(fins, fixture::fname(fin, RoleSeg::Cap(CapEnd::Start))),
-            SitedRef::new(base_copy, fixture::fname(base, RoleSeg::Cap(CapEnd::End))),
+            Operand::select(
+                editor_core::BodyRead::indexed(fins, vec![Formula::var(k, Dimension::Count)]),
+                vec![fixture::fname(fin, RoleSeg::Cap(CapEnd::Start))],
+            ),
+            SitedRef::new(base_copy, fixture::fname(base, RoleSeg::Cap(CapEnd::End))).into(),
         ],
     );
     let value = fixture::value_of(&doc, gap);
@@ -267,7 +349,7 @@ fn one_assertion_over_a_family_quiets_each_members_own_finding() {
             var: editor_core::VarRef::Id(k),
             def: VarDecl::Index {
                 count: Formula::count(16),
-                within: None,
+                after: None,
             },
             fresh: Vec::new(),
         },
@@ -276,7 +358,7 @@ fn one_assertion_over_a_family_quiets_each_members_own_finding() {
 }
 
 /// A block of unit footprint at the origin, its own space.
-fn unit_block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn unit_block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
     block(doc, (0.0, 0.5), (0.0, 0.5), 0.5)
 }
 
@@ -301,7 +383,10 @@ fn a_grid_is_two_indices_one_within_the_other() {
         ],
     );
     let ev = run(&doc);
-    let members = ev.value(grid).unwrap().members.as_ref().expect("a family");
+    let members = ev
+        .result(grid)
+        .and_then(editor_core::NodeResult::members)
+        .expect("a family");
     assert_eq!(&*members.over, [i, j], "outer first");
     let at: Vec<Vec<u32>> = members.members.iter().map(|(at, _)| at.clone()).collect();
     assert_eq!(
@@ -322,11 +407,11 @@ fn a_grid_is_two_indices_one_within_the_other() {
     assert!(named.contains(&vec![(i, 2), (j, 1)]));
 }
 
-/// **Two unrelated indices meet in no reader**: a placement reading
-/// both refuses at the edit door, naming both. Red if the door admits
-/// it (the evaluation would then have to pick an order).
+/// **A reader repeats inside one binder**: a placement reading the
+/// indices of two binders refuses at the edit door, naming both. Red if
+/// the door admits it (it would repeat over both unwritten).
 #[test]
-fn a_reader_of_two_unrelated_indices_refuses_at_the_door() {
+fn a_reader_of_two_binders_indices_refuses_at_the_door() {
     let doc = ProfileDoc::empty_derived("g-unrelated", Tol::witness());
     let (doc, i) = fixture::index(doc, "i", 2);
     let (doc, j) = fixture::index(doc, "j", 2);
@@ -349,12 +434,12 @@ fn a_reader_of_two_unrelated_indices_refuses_at_the_door() {
             placed.bundle(),
         ),
     );
-    let editor_core::EditError::IndicesUnrelated { a, b, .. } = &refused else {
-        panic!("unrelated indices refuse: {refused:?}")
+    let editor_core::EditError::TwoBinders { a, b, .. } = &refused else {
+        panic!("two binders' indices refuse: {refused:?}")
     };
     assert_eq!([a.id(), b.id()], [i, j], "{refused}");
     assert!(
-        refused.to_string().contains("neither is within the other"),
+        refused.to_string().contains("which are of two binders"),
         "{refused}"
     );
 }
@@ -371,7 +456,7 @@ fn a_member_read_out_of_range_refuses_typed() {
         let (doc, read) = insert(
             doc.clone(),
             Node::Union {
-                members: Bodies::Spelled(vec![editor_core::BodyRead::indexed(
+                members: Bodies::spelled(vec![editor_core::BodyRead::indexed(
                     row,
                     vec![Formula::count(at)],
                 )]),
@@ -423,12 +508,12 @@ fn a_construction_reading_the_index_is_built_per_member() {
             distance: depth(0),
         },
     );
+    // Both extrusions are the binder's yields.
+    let doc = fixture::yielded(fixture::yielded(doc, tall), flat);
     let ev = run(&doc);
     let members = ev
-        .value(tall)
-        .unwrap()
-        .members
-        .as_ref()
+        .result(tall)
+        .and_then(editor_core::NodeResult::members)
         .expect("a family of extrudes");
     let heights: Vec<f64> = members
         .members
@@ -473,7 +558,7 @@ fn a_rings_neighbours_are_read_through_mod() {
     let (doc, pairs) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![
+            members: Bodies::spelled(vec![
                 editor_core::BodyRead::indexed(ring, vec![Formula::var(k, Dimension::Count)]),
                 editor_core::BodyRead::indexed(ring, vec![next]),
             ]),
@@ -481,11 +566,9 @@ fn a_rings_neighbours_are_read_through_mod() {
     );
     let ev = run(&doc);
     let members = ev
-        .value(pairs)
-        .unwrap_or_else(|| panic!("{:?}", ev.result(pairs)))
-        .members
-        .as_ref()
-        .expect("one union per k");
+        .result(pairs)
+        .and_then(editor_core::NodeResult::members)
+        .unwrap_or_else(|| panic!("one union per k: {:?}", ev.result(pairs)));
     assert_eq!(members.members.len(), 4);
     for (at, member) in &members.members {
         let ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) = &member.payload
@@ -516,7 +599,12 @@ fn a_member_is_reused_by_its_key() {
     let again = fixture::run_with_prior(&doc, &first);
     assert!(
         again.reused >= 1
-            && again.value(ring).unwrap().content_key == first.value(ring).unwrap().content_key,
+            && again
+                .result(ring)
+                .and_then(editor_core::NodeResult::content_key)
+                == first
+                    .result(ring)
+                    .and_then(editor_core::NodeResult::content_key),
         "the family is served again"
     );
     let k = doc.var_named("k").unwrap();
@@ -526,17 +614,15 @@ fn a_member_is_reused_by_its_key() {
             var: editor_core::VarRef::Id(k),
             def: VarDecl::Index {
                 count: Formula::count(6),
-                within: None,
+                after: None,
             },
             fresh: Vec::new(),
         },
     );
     let after = fixture::run_with_prior(&grown, &first);
     let keys = |ev: &Evaluation<f64>| -> Vec<editor_core::ContentKey> {
-        ev.value(ring)
-            .unwrap()
-            .members
-            .as_ref()
+        ev.result(ring)
+            .and_then(editor_core::NodeResult::members)
             .unwrap()
             .members
             .iter()
@@ -556,7 +642,7 @@ fn comb(doc: ProfileDoc, width: f64) -> (ProfileDoc, RecipeNodeId) {
     insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![
+            members: Bodies::spelled(vec![
                 editor_core::BodyRead::plain(Operand::Node(a)),
                 editor_core::BodyRead::plain(Operand::Node(b)),
             ]),
@@ -655,4 +741,268 @@ fn a_ring_canceled_mid_family_returns_the_completed_prefix() {
             "parallel {parallel}: the ring, canceled part-way, holds no result"
         );
     }
+}
+
+/// **A profile whose step reads the index is a family, and each
+/// member's walls are named by that member's profile pieces** (D10
+/// `[repetition]`; `[recipe.doors]`): the edit door admits the step,
+/// the profile is evaluated once per member, the extrude reading it is
+/// a family of three bodies, and each body's walls are
+/// `Member { (k), of: Lateral(piece) }` over the profile's own step
+/// ids. Red if the door refuses the step outside any member, if the
+/// profile is evaluated once, or if a member's walls are named by
+/// anything but the generic member machinery over the pieces.
+#[test]
+fn a_profile_reading_the_index_is_a_family_named_by_its_pieces() {
+    let doc = ProfileDoc::empty_derived("g-profile-family", Tol::witness());
+    let (doc, k) = fixture::index(doc, "k", 3);
+    let (doc, profile) = fixture::on_frame(
+        doc,
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![fixture::square(0.0, 0.0, 0.5)],
+    );
+    // The start corner's x slides left by a tenth per member.
+    let x = Formula::add(
+        fixture::len(-0.5),
+        Formula::mul(fixture::scalar_of(k), fixture::len(-0.1)).unwrap(),
+    )
+    .unwrap();
+    let doc = fixture::step(
+        doc,
+        DocEdit::SetParam {
+            node: profile,
+            slot: editor_core::SlotId::Profile {
+                loop_: 0,
+                step: 0,
+                arg: editor_core::StepArg::PointX,
+            },
+            value: x.into(),
+            fresh: Vec::new(),
+        },
+    )
+    .0;
+    let (doc, ext) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: fixture::len(1.0),
+        },
+    );
+    // The extrusion is the binder's yield.
+    let doc = fixture::yielded(doc, ext);
+    let ev = run(&doc);
+    // A family of profiles is no one value: its members are its result's.
+    let profiles = ev
+        .result(profile)
+        .and_then(editor_core::NodeResult::members);
+    assert_eq!(
+        profiles.map(|m| m.members.len()),
+        Some(3),
+        "the profile is evaluated once per member"
+    );
+    assert_eq!(bodies(&ev, ext), 3, "one extruded body per member");
+    let Some(Node::Profile(program)) = doc.node(profile) else {
+        panic!("{profile} is a profile")
+    };
+    let steps = &program.ids[0];
+    let walls: std::collections::BTreeSet<(Vec<(VarId, u32)>, editor_core::StepId)> =
+        fixture::table(&ev, ext)
+            .iter()
+            .filter_map(|(name, _)| match name.path.as_slice() {
+                [RoleSeg::Member { at, of }] => match of.path.as_slice() {
+                    [RoleSeg::Lateral(run)] => match run.pieces() {
+                        [editor_core::ProfileEdgeRef::Piece { step, .. }] => {
+                            Some((at.clone(), *step))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+    for member in 0..3 {
+        for step in &steps[1..] {
+            assert!(
+                walls.contains(&(vec![(k, member)], *step)),
+                "member {member} names the wall of step {step:?}: {walls:?}"
+            );
+        }
+    }
+    assert_every_name_is_a_members(&ev, ext);
+}
+
+/// Every name `ext`'s table holds is a member's: a family names
+/// nothing outside its members.
+fn assert_every_name_is_a_members(ev: &Evaluation<f64>, ext: RecipeNodeId) {
+    for (name, _) in fixture::table(ev, ext).iter() {
+        assert!(
+            matches!(name.path.as_slice(), [RoleSeg::Member { .. }]),
+            "a family's name is a member's: {name:?}"
+        );
+    }
+}
+
+/// `doc`'s profile `profile`, its step `step`'s `arg` written `formula`.
+fn written_at(
+    doc: ProfileDoc,
+    profile: RecipeNodeId,
+    step: u32,
+    arg: editor_core::StepArg,
+    formula: Formula,
+) -> ProfileDoc {
+    fixture::step(
+        doc,
+        DocEdit::SetParam {
+            node: profile,
+            slot: editor_core::SlotId::Profile {
+                loop_: 0,
+                step,
+                arg,
+            },
+            value: formula.into(),
+            fresh: Vec::new(),
+        },
+    )
+    .0
+}
+
+/// **A member whose values leave a fillet run undrawn names no wall for
+/// it, and the others do**: a corner fillet whose radius reads `k`
+/// (0.3, 1.15, 2), at 2 both runs fitting `Zero`. Each member is named
+/// by its own evaluation, through the generic member machinery. Red if
+/// the members share one naming (member 2 would name the runs), or the
+/// family names anything outside its members.
+#[test]
+fn a_members_own_values_decide_which_pieces_it_names() {
+    use editor_core::{LoopProgram, ProfileEdgeRef, ProgramStep, ProgramTarget};
+    use profile::PieceRole;
+    let doc = ProfileDoc::empty_derived("g-profile-family-fit", Tol::witness());
+    let (doc, k) = fixture::index(doc, "k", 3);
+    let toward = |dx, dy| ProgramStep::Toward {
+        dx: fixture::scl(dx),
+        dy: fixture::scl(dy),
+    };
+    let (doc, profile) = insert(
+        doc,
+        Node::Profile(editor_core::ProfileProgram {
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At(fixture::len2([0.0, 0.0])),
+                toward(1.0, 0.0),
+                ProgramStep::Fillet(fixture::len(0.3)),
+                toward(0.0, 1.0),
+                ProgramStep::FarEndTo(fixture::len2([2.0, 2.0])),
+                ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.0, 2.0]))),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let radius = Formula::add(
+        fixture::len(0.3),
+        Formula::mul(fixture::scalar_of(k), fixture::len(0.85)).unwrap(),
+    )
+    .unwrap();
+    let doc = written_at(doc, profile, 2, editor_core::StepArg::Radius, radius);
+    let (doc, ext) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: fixture::len(1.0),
+        },
+    );
+    // The extrusion is the binder's yield.
+    let doc = fixture::yielded(doc, ext);
+    let ev = run(&doc);
+    assert_eq!(bodies(&ev, ext), 3, "one extruded body per member");
+    let Some(Node::Profile(program)) = doc.node(profile) else {
+        panic!("{profile} is a profile")
+    };
+    let fillet = program.ids[0][2];
+    let named = |member: u32, role: PieceRole| {
+        fixture::table(&ev, ext)
+            .iter()
+            .any(|(name, _)| match name.path.as_slice() {
+                [RoleSeg::Member { at, of }] if at.as_slice() == [(k, member)] => {
+                    match of.path.as_slice() {
+                        [RoleSeg::Lateral(run)] => run
+                            .pieces()
+                            .contains(&ProfileEdgeRef::Piece { step: fillet, role }),
+                        _ => false,
+                    }
+                }
+                _ => false,
+            })
+    };
+    for member in [0, 1] {
+        for role in [PieceRole::RunIn, PieceRole::Arc, PieceRole::RunOut] {
+            assert!(
+                named(member, role),
+                "member {member} names its fillet's {role:?}"
+            );
+        }
+    }
+    assert!(named(2, PieceRole::Arc), "member 2 names its fillet's arc");
+    for role in [PieceRole::RunIn, PieceRole::RunOut] {
+        assert!(
+            !named(2, role),
+            "member 2's {role:?} fits Zero: no wall names it"
+        );
+    }
+    assert_every_name_is_a_members(&ev, ext);
+}
+
+/// **A member whose profile refuses refuses the family, naming the
+/// member, and its reader is poisoned**: the start corner of a unit
+/// square at `x = −0.5 + 0.6·k` crosses the right side at `k = 2`.
+/// Red if the bad member is dropped, the family is built from the
+/// others, or the refusal names no member.
+#[test]
+fn a_profile_member_that_refuses_refuses_the_family() {
+    let doc = ProfileDoc::empty_derived("g-profile-family-bad", Tol::witness());
+    let (doc, k) = fixture::index(doc, "k", 3);
+    let (doc, profile) = fixture::on_frame(
+        doc,
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![fixture::square(0.0, 0.0, 0.5)],
+    );
+    let x = Formula::add(
+        fixture::len(-0.5),
+        Formula::mul(fixture::scalar_of(k), fixture::len(0.6)).unwrap(),
+    )
+    .unwrap();
+    let doc = written_at(doc, profile, 0, editor_core::StepArg::PointX, x);
+    let (doc, ext) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: fixture::len(1.0),
+        },
+    );
+    // The extrusion is the binder's yield.
+    let doc = fixture::yielded(doc, ext);
+    let ev = run(&doc);
+    match ev.result(profile).and_then(|r| r.error()).map(|e| &e.kind) {
+        Some(editor_core::NodeErrorKind::MemberRefused { at, source }) => {
+            assert_eq!(at.as_slice(), [(k, 2)], "named at k = 2: {source:?}");
+            assert!(
+                matches!(
+                    **source,
+                    editor_core::NodeErrorKind::Profile(profile::ProfileError::NonSimple { .. })
+                ),
+                "the member's loop crosses itself: {source:?}"
+            );
+        }
+        other => panic!("the crossing member refuses the family: {other:?}"),
+    }
+    assert!(
+        matches!(ev.result(ext), Some(editor_core::NodeResult::Poisoned { through }) if *through == profile),
+        "the extrude is poisoned through the profile: {:?}",
+        ev.result(ext)
+    );
 }

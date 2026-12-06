@@ -35,7 +35,6 @@ use sweep::test_support::{
 use topo::boolean::BooleanOp;
 use topo::{Body, EdgeKey, validate_geometric};
 
-use crate::band_closed_mixed_chain_shapes::{assert_touch_escalation, tightest_interval};
 use crate::band_mixed_corner::{
     Scalar, boreless, chamfer_flush, edge, every_edge, fillet_flush, flush_at, inset, inset_at,
     l_corner, l_prism, realized_at, seams, tol, volume,
@@ -93,7 +92,7 @@ fn eps() -> f64 {
 /// One build: tier 3, `shells` closed shells, naming totality over the
 /// request, and `ΔV` at `truth` within the certified enclosure and
 /// `1e-12`.
-fn builds<T: Scalar>(
+fn builds<T: Scalar + topo::CertifiedPolicy>(
     body: &Body<T>,
     edges: &[EdgeKey],
     (verb, size): (Verb, f64),
@@ -105,7 +104,7 @@ fn builds<T: Scalar>(
 
 /// [`builds`], naming totality read over the request less `smooth`: a
 /// bore's seams, which the blend leaves as they are.
-fn builds_but<T: Scalar>(
+fn builds_but<T: Scalar + topo::CertifiedPolicy>(
     body: &Body<T>,
     (edges, smooth): (&[EdgeKey], &[EdgeKey]),
     (verb, size): (Verb, f64),
@@ -150,7 +149,7 @@ fn refuses<T: Scalar>(body: &Body<T>, edges: &[EdgeKey], (verb, size): (Verb, f6
 
 /// A feature clear of the patch: it builds at `truth`, or the meter,
 /// reading it through its box, refuses it as a bound.
-fn builds_or_bound<T: Scalar>(
+fn builds_or_bound<T: Scalar + topo::CertifiedPolicy>(
     body: &Body<T>,
     edges: &[EdgeKey],
     (verb, size): (Verb, f64),
@@ -210,7 +209,7 @@ fn inset_boss<T: Scalar>(h: f64) -> (Body<T>, [EdgeKey; 3]) {
 /// both verbs at `0.1`. The uniform reading refused every chamfer here
 /// `FaceClearance` at margin `0`, its side bounds read at a point on
 /// the walls' planes.
-fn the_short_and_close_witnesses_build<T: Scalar>() {
+fn the_short_and_close_witnesses_build<T: Scalar + topo::CertifiedPolicy>() {
     for h in [0.25, 0.26] {
         let body = l_prism::<T>(h);
         let edges = l_corner(&body, h);
@@ -265,18 +264,6 @@ fn the_short_and_close_witnesses_build<T: Scalar>() {
     let (body, edges) = inset_boss::<T>(0.25);
     for verb in VERBS {
         let what = "an inset boss 0.25 tall";
-        // The inset fillet's sections escalate their shared row's touch
-        // at the tightest Interval row, as every mixed rim's does
-        // (`work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`),
-        // past the reach.
-        if tightest_interval::<T>() && matches!(verb, Verb::Fillet) {
-            let got = verb.run(&body, &edges, S);
-            let e = got
-                .err()
-                .unwrap_or_else(|| panic!("{what}: escalates at Interval at 1e-12"));
-            assert_touch_escalation(what, &e);
-            continue;
-        }
         let truth = -verb.flush(S, (0.25, 1.0, 1.0));
         builds(&body, &edges, (verb, S), (truth, 1), what);
     }
@@ -401,7 +388,7 @@ fn voided<T: Scalar>(x: (f64, f64), y: (f64, f64)) -> Body<T> {
 /// which only the corner's region holds. The uniform reading cleared
 /// the fillet's voids inside the patch (the body then failed to finish)
 /// and refused every chamfer one, inside or out.
-fn a_feature_entering_the_flush_patch_refuses<T: Scalar>(offsets: &[f64]) {
+fn a_feature_entering_the_flush_patch_refuses<T: Scalar + topo::CertifiedPolicy>(offsets: &[f64]) {
     for verb in VERBS {
         let truth = verb.flush(S, (2.0, 1.0, 1.0));
         for &d in offsets {
@@ -556,25 +543,16 @@ fn a_feature_in_what_the_patch_leaves_as_it_was_refuses_as_a_bound() {
 
 /// **The inset witness's fillet at every ε row**, fast enough for the
 /// per-PR gate: the boss `0.25` tall fillets at `Interval` to tier 3
-/// (its closed form is the slow rows'), but at the tightest row, where its sections escalate their
-/// shared row's touch (the `_at_interval` witness row's branch).
+/// at every row, the tightest included (its closed form is the slow
+/// rows').
 #[test]
 fn the_inset_witness_fillets_or_escalates_at_every_eps_row() {
     let (body, edges) = inset_boss::<Interval>(0.25);
     let what = "an inset boss 0.25 tall filleted at Interval";
-    if tightest_interval::<Interval>() {
-        let e = Verb::Fillet
-            .run(&body, &edges, S)
-            .err()
-            .unwrap_or_else(|| panic!("{what}: escalates at 1e-12"));
-        assert_touch_escalation(what, &e);
-    } else {
-        let out = Verb::Fillet
-            .run(&body, &edges, S)
-            .unwrap_or_else(|e| panic!("{what}: builds, got {e:?}"));
-        validate_geometric(&out.body, tol())
-            .unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
-    }
+    let out = Verb::Fillet
+        .run(&body, &edges, S)
+        .unwrap_or_else(|e| panic!("{what}: builds, got {e:?}"));
+    validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
 }
 
 /// **At plan angles of 60° and 120°** a box void below the corner,

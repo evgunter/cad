@@ -104,7 +104,9 @@ fn rim_at<T: Decide + Bounds>(body: &Body<T>, z: f64) -> Vec<EdgeKey> {
 }
 
 /// A body's volume and the half-width of its certified enclosure.
-fn volume<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(body: &Body<T>) -> (f64, f64) {
+fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
+    body: &Body<T>,
+) -> (f64, f64) {
     let p = topo::mass_properties(
         &topo::test_support::finished("the measured body", Body::clone(body), tol()),
         tol(),
@@ -118,7 +120,7 @@ fn volume<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(body: &Body
 /// Fillet every edge of the plate at `r` and check the carve: tier 3,
 /// naming total, one band face and one section per link of each rim,
 /// and the volume removed at Pappus's closed form.
-fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     r: f64,
     size: T,
@@ -202,7 +204,7 @@ fn outline() -> crate::band_closed_mixed_chain_shapes::Outline {
 }
 
 /// A rim's chamfer, closed: one band face and one section per link.
-fn chamfer_rim<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+fn chamfer_rim<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     body: &Body<T>,
     (edges, requested): (&[EdgeKey], &[EdgeKey]),
@@ -217,7 +219,9 @@ fn chamfer_rim<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
 /// its top and bottom outlines in one call (every edge, the walls' smooth
 /// seams among them, which the blend leaves as they are), at both
 /// scalars and at a setback near the arcs' radius.
-fn rounded_plate_chamfers<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(scalar: &str) {
+fn rounded_plate_chamfers<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
+    scalar: &str,
+) {
     let body = plate::<T>(0.0, 0.0, 0.0, H);
     let top = rim_at(&body, H);
     let both: Vec<EdgeKey> = rim_at(&body, 0.0).into_iter().chain(top.clone()).collect();
@@ -376,4 +380,80 @@ fn a_rounded_pockets_floor_and_mouth_chamfer_whole() {
         let removed = outline().chamfer_pappus(s, false);
         chamfer_rim(&what, &body, (&mouth, &mouth), s, -removed);
     }
+}
+
+/// **Every edge of a rounded pocket, filleted, is embedded in every
+/// pose, at both scalars**: [`pocket`]'s block and rounded prism, on
+/// the grid and moved off it by `(0.13, 1/3, 0.07)`, every edge rounded
+/// at `r = 0.1`, in the poses of
+/// [`crate::band_open_mixed_chain::embedded_in_every_pose`]. The top
+/// meets the mouth's line fillets at the outline's tangent line-and-arc
+/// vertices, where a cell on the line's side reads the top as one run
+/// through the vertex, its other edge the arc, which the cell holds
+/// only at the vertex: the graph separator runs on along it
+/// (`topo::injective`'s `graph_run`).
+///
+/// Red if a pair at a tangent vertex is refused
+/// (`work/embed/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
+/// at `f64` as built, where the arc's advance was a length held
+/// against the band (editor-core's
+/// `every_edge_of_a_rounded_pocket_fillets_at_its_closed_form`). Red
+/// at `Interval` on the grid if a fillet cylinder's extent reaches past
+/// its seam line by its rows' looser end enclosures, so a cell just past
+/// the line keeps a sliver of it with no zero (`clearance::extent_of`).
+#[test]
+fn every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose() {
+    use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+    use topo::clearance::Embedding;
+    fn row<T>(scalar: &str, size: fn(f64) -> T)
+    where
+        T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy + geom_core::Certifies,
+        T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    {
+        for (grid, (sx, sy, sz)) in [
+            ("on the grid", (0.0, 0.0, 0.0)),
+            ("off the grid", (0.13, 1.0 / 3.0, 0.07)),
+        ] {
+            let what = format!("every edge of the rounded pocket {grid}, at {scalar}");
+            let block = sweep::test_support::brick::<T>(
+                (sx, 3.0 + sx),
+                (sy, 2.0 + sy),
+                (sz, 1.0 + sz),
+                tol(),
+            );
+            let cut = sweep::test_support::finished(
+                "the rounded prism",
+                plate::<T>(1.5 + sx, 1.0 + sy, 0.5 + sz, 1.0),
+                tol(),
+            );
+            let body = boolean_op_with(
+                BooleanOp::Subtract,
+                &sweep::test_support::finished("the block", block, tol()),
+                &cut,
+                &BooleanInputs::default(),
+                SweepStrategy::Realized,
+                tol(),
+            )
+            .unwrap_or_else(|e| panic!("{what}: the pocket builds: {e:?}"))
+            .body()
+            .expect("the pocket is a body")
+            .body
+            .clone()
+            .into_body();
+            let out = fillet_edges(&at_rest(&body, tol()), &every_edge(&body), size(0.1), tol())
+                .unwrap_or_else(|e| panic!("{what}: every edge fillets, got {e:?}"));
+            for (pose, report) in crate::band_open_mixed_chain::door_in_every_pose(
+                sweep::test_support::finished(&what, out.body, tol()),
+            ) {
+                assert!(
+                    matches!(report.verdict, Embedding::Embedded),
+                    "{what}, {pose}: {:?} {:?}",
+                    report.verdict,
+                    report.receipt
+                );
+            }
+        }
+    }
+    row::<f64>("f64", |r| r);
+    row::<Interval>("Interval", iv);
 }

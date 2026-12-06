@@ -24,18 +24,15 @@ fn a_whole_villarceau_circle_closes_one_edge_on_a_torus_face() {
     for family in [1.0_f64, -1.0] {
         let lean = x.cross(z) * tilt.cos() + z * (family * tilt.sin());
         let center = Point3::new(r, 0.0, 0.0);
-        let carrier = geom::Curve3::circle(center, x.cross(lean), big, x);
+        let carrier = geom::Curve3::circle(center, x.cross(lean), geom_core::Size::fixture(big), x);
         let mut body = Body::<f64>::new();
         let seed = body.mvfs(center + x * big, true).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: geom::Surface::Torus {
-                    center: Point3::origin(),
-                    axis: z,
-                    major_radius: big,
-                    minor_radius: r,
-                    u_ref: x,
+                    frame: geom::Frame::new(Point3::origin(), z, x),
+                    ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },

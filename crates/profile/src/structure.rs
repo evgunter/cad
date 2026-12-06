@@ -662,6 +662,61 @@ pub struct CanonicalStructure {
     pub loops: Vec<LoopCanonical>,
 }
 
+impl CanonicalStructure {
+    /// **Which canonical loop input loop `loop_` became**: the outer
+    /// loop first, then the holes in input order
+    /// ([`crate::ValidatedProfile`]'s canonical form), so the outer loop
+    /// is canonical loop 0 and a hole is one past the holes input before
+    /// it. The loop half of [`Self::canonical_vertex`].
+    ///
+    /// `None` where `loop_` is past what was input.
+    #[must_use]
+    pub fn canonical_loop(&self, loop_: usize) -> Option<usize> {
+        let rec = self.loops.get(loop_)?;
+        Some(match rec.role {
+            LoopRole::Outer => 0,
+            LoopRole::Hole => {
+                1 + self.loops[..loop_]
+                    .iter()
+                    .filter(|l| l.role == LoopRole::Hole)
+                    .count()
+            }
+        })
+    }
+
+    /// **Where the author's vertex `vertex` of input loop `loop_` sits
+    /// in the canonical profile**, as `(canonical loop, canonical
+    /// vertex)`: the index a sweep's per-loop, per-vertex records (a
+    /// revolve's rims and poles, an extrusion's struts) are read at.
+    ///
+    /// "Authored" means validation's input: the loops handed to it and
+    /// the vertices of each. For a profile written as a path program
+    /// with fillets, that is the program's replayed loop, whose
+    /// vertices include each fillet's tangent points, so it is not the
+    /// corner the author wrote.
+    ///
+    /// The loop is [`Self::canonical_loop`]'s. Within a loop the
+    /// canonical start is the authored vertex 0, and the one permutation
+    /// is the recorded reversal ([`crate::ProfileLoop::reversed`]),
+    /// which takes vertex `k` of `n` to [`crate::reversed_joint`]`(k, n)`.
+    ///
+    /// `None` where `loop_` or `vertex` is past what was input.
+    #[must_use]
+    pub fn canonical_vertex(&self, loop_: usize, vertex: usize) -> Option<(usize, usize)> {
+        let rec = self.loops.get(loop_)?;
+        let n = rec.segments.len();
+        if vertex >= n {
+            return None;
+        }
+        let k = if rec.reversed {
+            crate::reversed_joint(vertex, n)
+        } else {
+            vertex
+        };
+        Some((self.canonical_loop(loop_)?, k))
+    }
+}
+
 /// A whole profile's structure record: what its replays selected, per
 /// loop in program order, and what its validation canonicalized.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -952,14 +1007,26 @@ impl core::fmt::Display for Decision {
     }
 }
 
+/// A list of indices as a sentence writes it: `[0, 2, 5]`.
+pub(crate) fn index_list(indices: &[usize]) -> impl core::fmt::Display {
+    core::fmt::from_fn(move |f| {
+        f.write_str("[")?;
+        for (k, index) in indices.iter().enumerate() {
+            if k > 0 {
+                f.write_str(", ")?;
+            }
+            write!(f, "{index}")?;
+        }
+        f.write_str("]")
+    })
+}
+
 // A payload that has a vocabulary reaches prose through that
 // vocabulary's own `Display`, never through `Debug`: a refusal sentence
 // is read by a person, and a fieldless variant's `Debug` spelling is the
-// type's identifier, not a word. `Set` is the exception and keeps a
-// `Debug` list — its members are loop indices, identifiers-as-location,
-// which have no prose form to reach for — but a noun introduces it, so
-// the list reads as the value it is rather than as a dump that leaked
-// into a sentence.
+// type's identifier, not a word. `Set`'s members are loop indices,
+// identifiers-as-location with no prose form to reach for, so it is a
+// bracketed list a noun introduces.
 impl core::fmt::Display for DecisionValue {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -969,7 +1036,7 @@ impl core::fmt::Display for DecisionValue {
             Self::Count(n) => write!(f, "{n} of them"),
             Self::Shape(s) => write!(f, "{s}"),
             Self::Inside(b) => write!(f, "inside = {b}"),
-            Self::Set(v) => write!(f, "indices {v:?}"),
+            Self::Set(v) => write!(f, "indices {}", index_list(v)),
             Self::Role(r) => write!(f, "{r}"),
             Self::Span(s) => write!(f, "{s}"),
             Self::Emission(e) => write!(f, "{e}"),

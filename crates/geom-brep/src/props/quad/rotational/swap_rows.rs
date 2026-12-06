@@ -55,10 +55,8 @@ impl Chart {
 
     fn surface(self) -> Surface<f64> {
         Surface::Cylinder {
-            origin: self.o,
-            axis: self.axis,
-            radius: self.r,
-            u_ref: self.u_ref,
+            frame: geom::Frame::new(self.o, self.axis, self.u_ref),
+            radius: geom::Radius::fixture(self.r, geom_core::Tol::witness()),
         }
     }
 
@@ -385,7 +383,7 @@ fn holds(
         let got = met(rotational_cut_face_rounds::<f64>(
             face,
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(1e-9),
         ))
         .unwrap_or_else(|e| panic!("{label} ({which}): the lane refused: {e:?}"));
@@ -571,7 +569,12 @@ fn with_framed(
         loops: vec![loops],
     };
     let band = Band::linear(Tol::witness()).unwrap();
-    rotational_cut_face_rounds::<f64>(&face, band, RoundWindow::SCHEDULE, &mut to_target(1e-9))
+    rotational_cut_face_rounds::<f64>(
+        &face,
+        band,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        &mut to_target(1e-9),
+    )
 }
 
 /// [`with_framed`]'s rectangle holds its closed forms.

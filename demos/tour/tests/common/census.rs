@@ -1,7 +1,7 @@
 //! The Euler–Poincaré census as the tour's suites ask it — a built
 //! body's ring count and its genus, through
 //! `pncad::topo::readback::euler_counts`. Shared by every suite in this
-//! cargo root through `crate::common`, as `rim_select` is: one home, so a
+//! cargo root through `crate::common`, as `revolved_rims` is: one home, so a
 //! suite that asks a body its genus imports the question rather than
 //! spelling the identity.
 
@@ -17,6 +17,6 @@ pub fn rings(body: &Body<f64>) -> i64 {
 /// row fails on the door's typed refusal in its own words.
 pub fn genus(body: &Body<f64>) -> i64 {
     euler_counts(body)
-        .genus()
+        .h()
         .unwrap_or_else(|refusal| panic!("{refusal}"))
 }

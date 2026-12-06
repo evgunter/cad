@@ -88,54 +88,49 @@ impl Fnv {
             Curve3::Line(geom::Line { origin, dir }) => {
                 self.u64(40);
                 self.p3(origin);
-                self.v3(dir);
+                self.v3(&dir.get());
             }
-            Curve3::Circle(geom::Circle {
-                frame:
-                    geom::Frame {
-                        origin: center,
-                        axis,
-                        u_ref,
-                    },
-                radius,
-            }) => {
+            Curve3::Circle(circle) => {
+                let (center, axis, u_ref) = (
+                    circle.frame().origin(),
+                    circle.frame().axis(),
+                    circle.frame().u_ref(),
+                );
+                let radius = circle.radius();
                 self.u64(41);
-                self.p3(center);
-                self.v3(axis);
-                self.s(*radius);
-                self.v3(u_ref);
+                self.p3(&center);
+                self.v3(&axis);
+                self.s(radius);
+                self.v3(&u_ref);
             }
-            Curve3::Ellipse(geom::Ellipse {
-                frame:
-                    geom::Frame {
-                        origin: center,
-                        axis,
-                        u_ref,
-                    },
-                semi_u,
-                semi_v,
-            }) => {
+            Curve3::Ellipse(ellipse) => {
+                let (center, axis, u_ref) = (
+                    ellipse.frame().origin(),
+                    ellipse.frame().axis(),
+                    ellipse.frame().u_ref(),
+                );
+                let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
                 self.u64(42);
-                self.p3(center);
-                self.v3(axis);
-                self.s(*semi_u);
-                self.s(*semi_v);
-                self.v3(u_ref);
+                self.p3(&center);
+                self.v3(&axis);
+                self.s(semi_u);
+                self.s(semi_v);
+                self.v3(&u_ref);
             }
             Curve3::Spiric {
-                center,
-                axis,
-                u_ref,
-                major_radius,
-                minor_radius,
+                frame,
+                ring,
                 offset,
             } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(44);
-                self.p3(center);
-                self.v3(axis);
-                self.v3(u_ref);
-                self.s(*major_radius);
-                self.s(*minor_radius);
+                self.p3(&center);
+                self.v3(&axis);
+                self.v3(&u_ref);
+                self.s(major_radius);
+                self.s(minor_radius);
                 self.s(*offset);
             }
             Curve3::Nurbs(n) => {
@@ -166,79 +161,57 @@ impl Fnv {
 
     fn surface<T: Decide + Bounds>(&mut self, s: &Surface<T>) {
         match s {
-            Surface::Plane {
-                origin,
-                normal,
-                u_ref,
-            } => {
+            Surface::Plane { frame } => {
+                let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(60);
-                self.p3(origin);
-                self.v3(normal);
-                self.v3(u_ref);
+                self.p3(&origin);
+                self.v3(&normal);
+                self.v3(&u_ref);
             }
-            Surface::Cylinder {
-                origin,
-                axis,
-                radius,
-                u_ref,
-            } => {
+            Surface::Cylinder { frame, radius } => {
+                let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(61);
-                self.p3(origin);
-                self.v3(axis);
-                self.s(*radius);
-                self.v3(u_ref);
+                self.p3(&origin);
+                self.v3(&axis);
+                self.s(radius.get());
+                self.v3(&u_ref);
             }
-            Surface::Cone {
-                apex,
-                axis,
-                half_angle,
-                u_ref,
-            } => {
+            Surface::Cone { frame, half_angle } => {
+                let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(62);
-                self.p3(apex);
-                self.v3(axis);
-                self.s(*half_angle);
-                self.v3(u_ref);
+                self.p3(&apex);
+                self.v3(&axis);
+                self.s(half_angle.get());
+                self.v3(&u_ref);
             }
-            Surface::Sphere {
-                center,
-                radius,
-                axis,
-                u_ref,
-            } => {
+            Surface::Sphere { frame, radius } => {
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(63);
-                self.p3(center);
-                self.s(*radius);
-                self.v3(axis);
-                self.v3(u_ref);
+                self.p3(&center);
+                self.s(radius.get());
+                self.v3(&axis);
+                self.v3(&u_ref);
             }
-            Surface::Torus {
-                center,
-                axis,
-                major_radius,
-                minor_radius,
-                u_ref,
-            } => {
+            Surface::Torus { frame, ring } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(64);
-                self.p3(center);
-                self.v3(axis);
-                self.s(*major_radius);
-                self.s(*minor_radius);
-                self.v3(u_ref);
+                self.p3(&center);
+                self.v3(&axis);
+                self.s(major_radius);
+                self.s(minor_radius);
+                self.v3(&u_ref);
             }
-            Surface::Spindle {
-                center,
-                axis,
-                major_radius,
-                minor_radius,
-                u_ref,
-            } => {
+            Surface::Spindle { frame, sheet, .. } => {
+                let (major_radius, minor_radius) = sheet.radii();
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(67);
-                self.p3(center);
-                self.v3(axis);
-                self.s(*major_radius);
-                self.s(*minor_radius);
-                self.v3(u_ref);
+                self.p3(&center);
+                self.v3(&axis);
+                self.s(major_radius);
+                self.s(minor_radius);
+                self.v3(&u_ref);
             }
             Surface::Nurbs(n) => {
                 self.u64(65);
@@ -284,7 +257,7 @@ impl Fnv {
                 CurveGeom::NullScaffold(_) => self.u64(51),
             }
         }
-        for (_k, s) in body.surfaces() {
+        for (_k, s) in body.described_surfaces() {
             self.surface(s);
         }
     }
@@ -300,6 +273,32 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
             None => d.u64(0),
             Some(NodeResult::Failed(_)) => d.u64(1),
             Some(NodeResult::Poisoned { .. }) => d.u64(2),
+            // A family of bodies digests as its `Instances` value did:
+            // the bodies its read gathers, each at its place.
+            Some(NodeResult::Members(family)) if family.of_bodies() => {
+                d.u64(3);
+                d.u64(18);
+                let bodies = family
+                    .bodies_of_family()
+                    .expect("a family of bodies gathers");
+                d.u64(bodies.places.len() as u64);
+                for place in &bodies.places {
+                    match &place.body {
+                        None => d.u64(0),
+                        Some(b) => {
+                            d.u64(1);
+                            d.body(b.body());
+                        }
+                    }
+                }
+            }
+            // A family of anything else digests as its `Family` value
+            // did, its members its own nodes' values, digested where
+            // each is read.
+            Some(NodeResult::Members(_)) => {
+                d.u64(3);
+                d.u64(19);
+            }
             Some(NodeResult::Ok(v)) => {
                 d.u64(3);
                 match &v.payload {
@@ -340,20 +339,7 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                             }
                         }
                     }
-                    ValuePayload::Family => d.u64(19),
-                    ValuePayload::Instances(bodies) => {
-                        d.u64(18);
-                        d.u64(bodies.len() as u64);
-                        for b in bodies {
-                            match b {
-                                None => d.u64(0),
-                                Some(b) => {
-                                    d.u64(1);
-                                    d.body(b.body());
-                                }
-                            }
-                        }
-                    }
+                    ValuePayload::Datum(_) => d.u64(20),
                     // The measured quantity IS a lane value, so it is
                     // digested through the same value-channel bracket
                     // every coordinate takes.
@@ -605,7 +591,7 @@ fn direct_validation_door_behavior_at_dual64() {
     // called at a dual at all.
     let direct = topo::validate_geometric_structural(&body, tol);
     let policy: Result<topo::Replay<Dual64>, _> =
-        <Dual64 as topo::AtRestPolicy>::finish(body.clone(), tol);
+        <Dual64 as topo::AtRestPolicy>::finish(topo::Built::of(body.clone()), tol);
     assert!(
         policy.is_ok(),
         "the policy arm replays tier 2 and grants nothing: {policy:?}"

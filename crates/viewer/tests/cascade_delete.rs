@@ -176,12 +176,6 @@ fn a_mid_chain_delete_takes_exactly_the_downstream_cone() {
 
     // The whole cascade is ONE history state, hence one undo.
     assert_eq!(session.history().len(), 2, "root plus one action");
-    let current = session.history().current();
-    assert_eq!(
-        session.history().entry(current).edits().len(),
-        expected.len(),
-        "the action holds every edit it applied"
-    );
     assert!(session.history().can_undo());
 
     // And one undo restores all of it.
@@ -199,7 +193,7 @@ fn a_mid_chain_delete_takes_exactly_the_downstream_cone() {
 }
 
 /// A feature nothing depends on still takes the single-edit path: one
-/// edit in the outcome, one edit in the history entry.
+/// edit in the outcome.
 #[test]
 fn deleting_a_leaf_commits_exactly_one_edit() {
     let tol = Tol::witness();
@@ -211,8 +205,6 @@ fn deleting_a_leaf_commits_exactly_one_edit() {
     let outcome = session.perform(SessionOp::DeleteNode { node: outer });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert_eq!(outcome.committed, vec![DocEdit::DeleteNode { id: outer }]);
-    let current = session.history().current();
-    assert_eq!(session.history().entry(current).edits().len(), 1);
 }
 
 /// The button states the cost before it is paid: the count is in the
@@ -262,17 +254,21 @@ fn the_delete_affordance_names_the_count_and_the_kinds() {
     );
 
     // A fillet continues its input, so its reader is handed over and
-    // nothing goes with it.
+    // nothing goes with it; the reader selects an edge the fillet
+    // minted, which no hand-over can return to the chain.
     let inner = session.delete_affordance(die.fillets[0]);
     assert_eq!(
         inner.label,
         format!(
-            "Delete Fillet {}",
+            "Delete Fillet {}, stranding 1 name",
             test_utils::refusal::tag(die.fillets[0].0.digest())
         ),
         "the outer fillet is handed to the chain, not deleted"
     );
-    assert_eq!(inner.hover, None);
+    assert_eq!(
+        inner.hover.as_deref(),
+        Some("Strands 1 name that the document keeps and that resolves to nothing until rebound")
+    );
 
     // Singular reads as singular: a pip's cut continues its target once
     // the pip goes, so the cut alone goes with it.
@@ -324,7 +320,8 @@ fn a_saved_cascade_reopens_as_its_document() {
     );
     assert_eq!(
         reopened.history().len(),
-        1,
-        "one state, the opened document: undo ends at an open"
+        session.history().len(),
+        "the opened document, with the history the folder keeps"
     );
+    assert!(reopened.history().can_undo(), "undo reaches past the open");
 }

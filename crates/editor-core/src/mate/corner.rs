@@ -40,17 +40,6 @@ pub enum PinRefusal {
         /// The node.
         node: RecipeNodeId,
     },
-    /// A member read's index is an expression: a frame is read at
-    /// counts written in the document (a count literal, or a free
-    /// count), never at a value an evaluation gives.
-    UnwrittenIndex,
-    /// The family has no member at the index values read (`xs[i]`).
-    NoMember {
-        /// The family's node.
-        node: RecipeNodeId,
-        /// The index values.
-        member: Vec<u32>,
-    },
 }
 
 impl core::fmt::Display for PinRefusal {
@@ -68,14 +57,6 @@ impl core::fmt::Display for PinRefusal {
                 "{node} has no line edge between the corners named and no vertex at the \
                  third, so no frame is read off it there; read a frame off corners it has"
             ),
-            Self::UnwrittenIndex => f.write_str(
-                "the member is read at an index written as an expression, and a frame is \
-                 read at counts the document holds; write the index as a count or a free \
-                 count",
-            ),
-            Self::NoMember { node, member } => {
-                write!(f, "{node} has no member at {member:?}")
-            }
         }
     }
 }
@@ -121,74 +102,38 @@ pub(crate) fn read_of(
     evaluation: &Evaluation<f64>,
     body: &Operand,
 ) -> Result<ReadBody, PinRefusal> {
-    read_in(doc, evaluation, body, None)
-}
-
-/// [`read_of`] of one member of a family, `xs[i]` at counts the
-/// document holds (REFERENCES DM3): that member's body, in its own
-/// names, and its motion. A plain read is [`read_of`]'s. An index
-/// written as an expression refuses `UnwrittenIndex`; a member the
-/// family does not have, `NoMember`.
-pub(crate) fn read_of_member(
-    doc: &crate::ProfileDoc,
-    evaluation: &Evaluation<f64>,
-    body: &crate::BodyRead<crate::Formula>,
-) -> Result<ReadBody, PinRefusal> {
-    if !body.is_indexed() {
-        return read_of(doc, evaluation, &body.read);
-    }
-    let member = body.written_member(doc).ok_or(PinRefusal::UnwrittenIndex)?;
-    read_in(doc, evaluation, &body.read, Some(&member))
-}
-
-/// [`read_of`] of `body`, or of its member at `member`.
-fn read_in(
-    doc: &crate::ProfileDoc,
-    evaluation: &Evaluation<f64>,
-    body: &Operand,
-    member: Option<&[u32]>,
-) -> Result<ReadBody, PinRefusal> {
     let node = match body {
         Operand::Output { node, .. } | Operand::Node(node) => *node,
         Operand::Var(var) => doc.operation_of(*var).ok_or(PinRefusal::NoNode)?,
         _ => return Err(PinRefusal::NoNode),
     };
-    let Some(NodeResult::Ok(value)) = evaluation.result(node) else {
-        return Err(PinRefusal::Unevaluated { node });
+    let value = match evaluation.result(node) {
+        Some(NodeResult::Ok(value)) => value,
+        // A family is read through its first member that is a body, in
+        // that member's own names: the names a reader evaluated once per
+        // member reads at each (D10 `[repetition]`), which any member
+        // spells. An empty member is refused where that reader is
+        // evaluated at it; a family no member of which is a body holds
+        // no body to pin to.
+        Some(NodeResult::Members(family)) => {
+            let Some((first, solid)) = family
+                .members
+                .members
+                .iter()
+                .find_map(|(_, member)| Some((member, member.payload.one_body()??)))
+            else {
+                return Err(PinRefusal::NotABody { node });
+            };
+            let table = first
+                .output(0)
+                .ok_or(PinRefusal::NotABody { node })?
+                .table();
+            return Ok((node, solid.clone(), table.clone(), first.motion));
+        }
+        Some(NodeResult::Failed(_) | NodeResult::Poisoned { .. }) | None => {
+            return Err(PinRefusal::Unevaluated { node });
+        }
     };
-    if let Some(member) = member {
-        let (_, _, own) =
-            crate::names::interrogate::member_value(evaluation, crate::At::Node(node), member)
-                .ok_or_else(|| PinRefusal::NoMember {
-                    node,
-                    member: member.to_vec(),
-                })?;
-        let solid = own
-            .payload
-            .one_body()
-            .flatten()
-            .ok_or(PinRefusal::NotABody { node })?;
-        let table = own.output(0).ok_or(PinRefusal::NotABody { node })?.table();
-        return Ok((node, solid.clone(), table.clone(), own.motion));
-    }
-    // A family is read through its first member that is a body, in that
-    // member's own names: the names a reader evaluated once per member
-    // reads at each (D10 `[repetition]`), which any member spells. An
-    // empty member is refused where that reader is evaluated at it.
-    if let Some(members) = &value.members {
-        let Some((first, solid)) = members
-            .members
-            .iter()
-            .find_map(|(_, member)| Some((member, member.payload.one_body()??)))
-        else {
-            return Err(PinRefusal::NotABody { node });
-        };
-        let table = first
-            .output(0)
-            .ok_or(PinRefusal::NotABody { node })?
-            .table();
-        return Ok((node, solid.clone(), table.clone(), first.motion));
-    }
     let port = match body {
         Operand::Output { port, .. } => *port,
         Operand::Var(var) => match doc.var(*var).map(crate::Var::def) {
@@ -199,9 +144,6 @@ fn read_in(
     };
     let solid = match (value.payload.one_body(), &value.payload) {
         (Some(body), _) => body.cloned().ok_or(PinRefusal::NotABody { node })?,
-        (None, ValuePayload::Instances(_)) => {
-            unreachable!("family {node:?} keeps no members")
-        }
         (None, ValuePayload::Split { above, below }) => {
             let half = crate::names::SplitHalf::of_output_body(u32::from(port))
                 .ok_or(PinRefusal::NotABody { node })?;
@@ -279,14 +221,14 @@ pub fn corner_frame_in(
         vertex_at(up).ok_or_else(no_frame)?,
     );
     let edge = solid
-        .edges()
-        .find(|(e, _)| {
-            topo::readback::edge_carrier_ref(solid, *e).is_ok_and(|c| !c.is_curved())
+        .edge_views()
+        .find(|e| {
+            e.certified().is_some_and(|c| !c.carrier().is_curved())
                 && solid
-                    .edge_vertices(*e)
+                    .edge_vertices(e.key())
                     .is_some_and(|(a, b)| (a == from && b == to) || (a == to && b == from))
         })
-        .map(|(e, _)| e)
+        .map(topo::EdgeView::key)
         .ok_or_else(no_frame)?;
     let line = topo::readback::edge_pose(solid, edge).map_err(|_| no_frame())?;
     let read = |def: PoseDef<Operand, Formula>| RoleRead::plain(Operand::Pose(Box::new(def)));

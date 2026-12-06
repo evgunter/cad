@@ -14,14 +14,22 @@ use geom_core::{Band, Interval, Point3, Real, Vec3};
 
 /// A line crossing a unit circle twice, its normal's angle within the
 /// band's gap of the angle window's cut at `−1`, read at `Interval`: the
-/// phase's formula choice is a heuristic's, so it records nothing and
-/// the pose reads its two crossings.
+/// phase's formula choice is a heuristic's, so it records nothing, and
+/// the pose reads its crossings. The one at `θ ≈ −3.09` lies `0.09` rad
+/// past the circle's span `(−3, 3)`, where its stretch's ball is clear of
+/// the span (`curve_pair::pose`'s module docs, "A slanted pair in one
+/// plane"), so it is no candidate: the pose offers the one on the span.
 #[test]
 fn a_phase_on_the_window_cut_records_no_escalation() {
     let band = Band::new(1e-9, 1e-8).unwrap();
     let z = Vec3::new(0.0, 0.0, 1.0);
-    let circle = Curve3::circle(Point3::new(0.0, 0.0, 0.0), z, 1.0, Vec3::new(1.0, 0.0, 0.0));
-    let lift = |c: &Curve3<f64>| c.map_scalar(Interval::from_f64);
+    let circle = Curve3::circle(
+        Point3::new(0.0, 0.0, 0.0),
+        z,
+        geom_core::Size::fixture(1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let lift = |c: &Curve3<f64>| c.map_scalar(geom_core::lift::Embed);
     let x = Interval::from_f64;
     for delta in [-5e-9, 5e-9] {
         let phi = -1.0f64 + delta;
@@ -29,7 +37,10 @@ fn a_phase_on_the_window_cut_records_no_escalation() {
         let dir = m.cross(z);
         let origin = Point3::new(0.0, 0.0, 0.0) + m * -0.5 + dir * -3.0;
         let (li, ci) = (
-            lift(&Curve3::Line(geom::Line { origin, dir })),
+            lift(&Curve3::Line(geom::Line {
+                origin,
+                dir: geom::stated_direction(dir),
+            })),
             lift(&circle),
         );
         let bracket = Bracket::open();
@@ -40,7 +51,7 @@ fn a_phase_on_the_window_cut_records_no_escalation() {
         );
         let rec = bracket.finish();
         assert!(
-            matches!(got, Ok(Pose::Generic(ref cs)) if cs.len() == 2),
+            matches!(got, Ok(Pose::Generic(ref cs)) if cs.len() == 1),
             "{delta:e}: {got:?}"
         );
         let esc: Vec<_> = rec.escalations.iter().map(|e| e.predicate()).collect();
@@ -53,7 +64,12 @@ fn a_phase_on_the_window_cut_records_no_escalation() {
 #[test]
 fn a_circle_foot_is_its_angle_on_the_turn_at_from() {
     let c = Point3::new(0.3, -0.2, 0.1);
-    let k = Curve3::circle(c, Vec3::new(0.0, 0.0, 1.0), 2.0, Vec3::new(1.0, 0.0, 0.0));
+    let k = Curve3::circle(
+        c,
+        Vec3::new(0.0, 0.0, 1.0),
+        geom_core::Size::fixture(2.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
     for from in [-7.0, -1.0, 0.0, 2.5, 9.0] {
         for ang in [0.2, 1.0, 3.1, 4.0, 6.0] {
             let p = k.eval(ang) + Vec3::new(0.0, 0.0, 0.7);

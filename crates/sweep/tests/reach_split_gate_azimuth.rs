@@ -459,7 +459,7 @@ fn posed_bodies(f: &Fixture, s: f64) -> Vec<(&'static str, Affine3<f64>, AtRestB
             let at_rest = transform_rigid(&body, &geom_core::test_support::rigid(&map, tol))
                 .map_err(|e| format!("posing it refused ({e})"))
                 .and_then(|posed| {
-                    topo::finish(posed, tol)
+                    topo::finish(topo::Built::of(posed), tol)
                         .map_err(|e| format!("the posed body is not finished ({e:?})"))
                 });
             match at_rest {
@@ -553,7 +553,7 @@ fn cuts(f: &Fixture, sigma: f64, s: f64, clear: bool) -> Vec<(Vec3<f64>, f64)> {
 /// Two refusals downstream of the gate are named and let stand loudly,
 /// each under a floor: a half whose volume quadrature cannot decide its
 /// own convergence
-/// (`work/quadtail/the-escalation-tolerating-rows-can-assert-their-answers-now.md`),
+/// (`work/quad/the-escalation-tolerating-rows-can-assert-their-answers-now.md`),
 /// and the split's sector decision at a vertex a cut passes within
 /// `10²` ε of, on a body under `10⁷` ε across
 /// (`work/tally/split-bisector-side-in-band-off-a-corner-at-millimetre-scale.md`).

@@ -11,14 +11,17 @@
 //! how it bends ([`FaceBend`]), and the lever its curvature is charged
 //! at.
 //!
-//! The reading is first order, then one order down where first order
-//! ties ([`read`], [`Tie::descend`]):
+//! The reading is first order, then one order down where it ties
+//! ([`read`], [`Tie::descend`]):
 //!
 //! - **First order** (`d̂·n̂` at the bound's reach, a line edge's far
 //!   vertex in metres), charged for the face's curvature where the
-//!   datum carries a lever: decided off the band, the bound is
-//!   [`FirstOrder::Off`] the face on that side.
-//! - **A first-order tie** is a [`Tie`], which [`Tie::descend`] reads
+//!   datum carries a lever: decided off the band and its charge off it
+//!   too, the bound is [`FirstOrder::Off`] the face on that side.
+//! - **A tie** is a [`Tie`] ([`TiedBy`]): the first order's own (the
+//!   band's Zero, or a side the slack hid), or a decided first order
+//!   whose charge the band read Zero, too shallow to outlast the face's
+//!   bend. [`Tie::descend`] reads
 //!   one order down, the bound's bend past the face's normal section
 //!   along it, on the first order's own ladder: decided, the bound leaves
 //!   the face tangent to it, [`Descent::Leaves`]; within the zero band,
@@ -26,7 +29,10 @@
 //!   band and the escalation band, or where the bend is not certified
 //!   (a spline face, a spiric or spline edge against a curved face),
 //!   [`Descent::Unresolved`], which its consumers read as the first
-//!   order's tie; a poisoned reading refuses. A tied edge (a line or a
+//!   order's tie; a poisoned reading refuses. A tie the charge made is
+//!   read by its jet, the rise and the parting together, and refuses
+//!   what it leaves unresolved ([`ReadFault::Charge`]): its Zero is no
+//!   reading of the bound on the face. A tied edge (a line or a
 //!   conic) against a sphere or a cylinder is read on its witness too
 //!   ([`Tie::witnessed`]): off the zero band, the verdict stands only
 //!   where the edge's own point at the arm stands on that side.
@@ -43,7 +49,7 @@
 //! and the slack does not is a tie, and a descent that does not clear
 //! the slack is [`Unresolved::Slack`].
 
-use geom_brep::recourse::Refused;
+use geom_brep::recourse::{Classified, Refused};
 use geom_brep::{ConicBend, EntersMaterial, LeverEscalation, OutwardNormal, ReferenceNormal};
 use geom_core::{Band, Decide, Decided, Indeterminate, Mat3, Point3, Sign, Vec3};
 
@@ -99,6 +105,17 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> BoundSupport<T> {
+    /// The circle of the edge behind the bound, where the bound is a
+    /// circular arc's departure; `None` for any other bound.
+    pub(crate) fn circle(self) -> Option<geom::Circle<T>> {
+        match self {
+            Self::Conic { arc: Some(arc), .. } => arc.circle(),
+            Self::Chord { .. } | Self::Extent(_) | Self::Conic { .. } | Self::Bisector { .. } => {
+                None
+            }
+        }
+    }
+
     /// The length the bound reaches from its base vertex, in metres:
     /// a line edge's chord (its far vertex's distance), a curved edge's
     /// extent, a bisector's arm.
@@ -141,7 +158,9 @@ impl<T: Decide> BoundSupport<T> {
 
     /// A bisector of a sector on `face` (outward unit normal `n`) along
     /// the unit `dir`, levered at `arm`: it bends as the face's normal
-    /// section along it.
+    /// section along it. A row's bisector: the star's are its dividers
+    /// ([`crate::star::Bound::support`]).
+    #[cfg(test)]
     pub(crate) fn bisector(
         arm: geom_core::Lever<T>,
         dir: Vec3<T>,
@@ -155,7 +174,8 @@ impl<T: Decide> BoundSupport<T> {
     }
 
     /// A bisector of a straight section, levered at `arm`: a sector on a
-    /// plane, or a ruling.
+    /// plane, or a ruling. A row's bisector, as [`Self::bisector`].
+    #[cfg(test)]
     pub(crate) fn straight_bisector(arm: geom_core::Lever<T>) -> Self {
         Self::Bisector {
             arm,
@@ -346,6 +366,14 @@ enum ArcConic<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> ConicArc<T> {
+    /// The circle the arc walks; `None` for an ellipse's.
+    pub(crate) fn circle(&self) -> Option<geom::Circle<T>> {
+        match self.conic {
+            ArcConic::Circle(circle) => Some(circle),
+            ArcConic::Ellipse(_) => None,
+        }
+    }
+
     /// The arc of `curve` its walk leaves the vertex along (`he_plus`
     /// walks `t₀ → t₁`): `None` for a carrier that is not a circle or
     /// an ellipse.
@@ -374,10 +402,10 @@ impl<T: Decide> ConicArc<T> {
     /// the far end, so the point lies on the edge.
     fn at(self, l: T) -> Point3<T> {
         let (carrier, speed) = match self.conic {
-            ArcConic::Circle(circle) => (geom::Curve3::Circle(circle), circle.radius.abs()),
+            ArcConic::Circle(circle) => (geom::Curve3::Circle(circle), circle.radius().abs()),
             ArcConic::Ellipse(ellipse) => (
                 geom::Curve3::Ellipse(ellipse),
-                ellipse.semi_u.abs().max(ellipse.semi_v.abs()),
+                ellipse.semi_u().abs().max(ellipse.semi_v().abs()),
             ),
         };
         let span = self.to - self.from;
@@ -449,15 +477,15 @@ impl Side {
 pub(crate) enum BoundSide {
     /// Decided at first order.
     Off(Side),
-    /// Tied at first order, and read one order down ([`Tie::descend`]).
+    /// Tied ([`TiedBy`]), and read one order down ([`Tie::descend`]).
     Tied(Descent),
 }
 
-/// **A first-order tie read one order down** ([`Tie::descend`]).
+/// **A tie read one order down** ([`Tie::descend`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Descent {
-    /// Decided one order down: the bound leaves the face tangent to it,
-    /// toward this side. (A first-order tie, which
+    /// Decided one order down: the bound leaves the face tangent or near
+    /// tangent to it, toward this side. (A first-order tie, which
     /// [`EntersMaterial::Tangent`] names, is undecided; this is decided.)
     Leaves(Side),
     /// Within the zero band one order down too: the bound rides the face
@@ -466,7 +494,9 @@ pub(crate) enum Descent {
     Rides,
     /// Neither decided nor riding, for a reason no smaller reading here
     /// settles. Its consumers read it as the first order's tie, `On`, as
-    /// they did before the descent.
+    /// they did before the descent. A tie the charge made reaches it only
+    /// as [`Unresolved::Returned`]; any other is its refusal
+    /// ([`ReadFault::Charge`]).
     Unresolved(Unresolved),
 }
 
@@ -482,9 +512,10 @@ pub(crate) enum Unresolved {
     /// The bend is not certified: a spline face, a bisector of one, or a
     /// spiric or spline edge against a curved face.
     Uncertified,
-    /// The parting is off the zero band, and the edge's own point at its
-    /// arm ([`Tie::witnessed`]) is back within it: the leading term
-    /// leaves, the bound is on the face again at the reach read.
+    /// The bound is back on the face at the arm, though it leaves it
+    /// first: the parting off the zero band and the edge's own point at
+    /// the arm ([`Tie::witnessed`]) within it, or a tie the charge made
+    /// whose jet, its rise and its parting together, is within it.
     Returned,
     /// Read over a slack ([`crate::link::metric::Reading::tied`]): the
     /// parting is decided on the band and not over the slack, or the tie
@@ -516,8 +547,9 @@ pub(crate) struct Tie<T: geom_core::Real> {
     pub by: TiedBy,
     /// The predicate that decided the tie.
     pub predicate: &'static str,
-    /// The Zero, with the margin it was decided on; or, for a tie the
-    /// slack made, the sign the band decided.
+    /// The Zero, with the margin it was decided on (the charge's, for a
+    /// tie the charge made); or, for a tie the slack made, the sign the
+    /// band decided.
     pub decided: Decided,
 }
 
@@ -544,6 +576,11 @@ pub(crate) enum Hidden {
 pub(crate) enum TiedBy {
     /// The band read the first order Zero.
     Band,
+    /// The band decided a side whose curvature charge it read Zero
+    /// ([`read`]): the bound leaves the face so near tangent that the
+    /// face's bend could bring it back within the band, so its side is
+    /// second order. The tie's Zero is the charge's.
+    Charge,
     /// The band decided a side and the reading's slack refused it: the
     /// first order is the band's side, hidden in the slack, which hid
     /// what this says.
@@ -551,6 +588,19 @@ pub(crate) enum TiedBy {
 }
 
 impl TiedBy {
+    /// Whether the tie is the first order's own: the band's Zero, or a
+    /// side the band decided and the slack hid. A tie the charge made
+    /// has a first order decided off the face's tangent plane, its Zero
+    /// the charge's, so a consumer that keys on the bound lying in the
+    /// tangent plane (a lump of a flat sector, the bisector's Zero
+    /// between two bounds decided at first order) does not read it.
+    pub(crate) fn at_first_order(self) -> bool {
+        match self {
+            Self::Band | Self::Slack(_) => true,
+            Self::Charge => false,
+        }
+    }
+
     /// The tie a slack refusal makes: what it hid.
     fn slack(refusal: SlackRefusal) -> Self {
         Self::Slack(match refusal {
@@ -603,6 +653,15 @@ pub(crate) enum ReadFault<T: geom_core::Real> {
     /// the caller's bound, quoted as a poisoned reading under
     /// `tangent_sector_unwitnessed`.
     Unwitnessed(Indeterminate),
+    /// A tie the charge made ([`TiedBy::Charge`]) whose descent reads no
+    /// side: its bend not certified, its jet in the gap or within the
+    /// slack, or its parting from the face within the zero band, where
+    /// the jet's sign would be its first order's, against an order it
+    /// does not read. The charge's Zero is no reading of the bound on
+    /// the face, only of its first order not clearing the face's bend,
+    /// so it refuses as the charge's own verdict, its margin quoted
+    /// under `bool_pierce_sector_side_curved`.
+    Charge(Classified),
 }
 
 impl<T: geom_core::Real> ReadFault<T> {
@@ -614,6 +673,12 @@ impl<T: geom_core::Real> ReadFault<T> {
             | Self::Witness(diag)
             | Self::Unwitnessed(diag) => diag,
             Self::Departure { escalation, .. } | Self::Parting(escalation) => escalation.diag(),
+            Self::Charge(Classified { margin, band }) => Indeterminate {
+                margin,
+                band,
+                predicate: Some(PIERCE_SECTOR_SIDE_CURVED),
+                terminal_sliver: false,
+            },
         }
     }
 }
@@ -623,8 +688,12 @@ impl<T: geom_core::Real> ReadFault<T> {
 pub(crate) enum BoundSideFault<T: geom_core::Real> {
     /// The reading before any charge.
     Read(ReadFault<T>),
-    /// The curvature charge did not clear the band: the side is second
-    /// order there.
+    /// The curvature charge was decided negative, which only rounding
+    /// reaches: the charge is `s·l − l²/lever` at `l = min(s·lever/2,
+    /// reach)`, at least `s·l/2`, which is not negative for either sign
+    /// of the slope `s` ([`sagitta_charge`]). (A Zero ties the
+    /// bound, [`TiedBy::Charge`], and the tie's descent refuses what it
+    /// leaves unresolved, [`ReadFault::Charge`].)
     Charge(Refused),
     /// The curvature charge lies in the band.
     ChargeEscalated(Indeterminate),
@@ -766,9 +835,11 @@ fn first_order_as<T: Decide>(
 /// at the reach's own length: a separation witnessed only beyond the
 /// bound's own extent is a direction levered at a lever that is not
 /// the bound's length. The verdict stands iff that separation clears
-/// the band. What refuses is a bound leaving the face within about
-/// `2·sqrt(band/lever)` radians of tangent (or a reach too short to
-/// witness its slope), whose side is second order.
+/// the band. A bound leaving the face within about `2·sqrt(band/lever)`
+/// radians of tangent (or with a reach too short to witness its slope)
+/// has a side that is second order: a charge decided Zero ties it
+/// ([`TiedBy::Charge`]), and its descent reads the side by the jet, and
+/// a charge in the band escalates.
 ///
 /// The charge is direction-agnostic on purpose, which is sound for
 /// either bend. A plane's lever is infinite, the sagitta underflows to
@@ -818,6 +889,15 @@ pub(crate) fn read<T: Decide>(
     match metric::settle_reported(PIERCE_SECTOR_SIDE_CURVED, charge, rd) {
         Ok(cleared) => match Refused::of(cleared, band) {
             None => Ok(FirstOrder::Off(side)),
+            Some(Refused::Zero(_)) => Ok(FirstOrder::Tied(Tie {
+                dir,
+                reach,
+                face,
+                rd,
+                by: TiedBy::Charge,
+                predicate: PIERCE_SECTOR_SIDE_CURVED,
+                decided: cleared,
+            })),
             Some(refused) => Err(BoundSideFault::Charge(refused)),
         },
         Err(Refusal::InBand(diag)) => Err(BoundSideFault::ChargeEscalated(diag)),
@@ -961,7 +1041,16 @@ impl<T: Decide> Tie<T> {
     /// together ([`Departure::Jet`]), its point's displacement to second
     /// order, and rides nothing, its first order being the band's side.
     /// The certified lift reads on the band alone, so over a positive
-    /// slack it reads no side ([`Unresolved::Slack`]).
+    /// slack it reads no side ([`Unresolved::Slack`]). A tie the charge
+    /// made ([`TiedBy::Charge`]) descends by the same jet: its first
+    /// order is decided and too shallow to outlast the face's bend, so
+    /// the side at the arm is the rise and the parting together, and a
+    /// jet within the zero band there is the bound back on the face
+    /// ([`Unresolved::Returned`]), not riding it. Its jet stands only on
+    /// a parting decided off the zero band: an osculating bound's jet is
+    /// its first order alone, which the order past the parting may
+    /// outweigh at the arm. What it leaves unresolved otherwise refuses:
+    /// the charge's Zero is not the bound on the face.
     ///
     /// # Errors
     ///
@@ -972,16 +1061,54 @@ impl<T: Decide> Tie<T> {
     /// straddling the zero band. [`ReadFault::Witness`]: a witness decided
     /// against the parting's side, poisoned or straddling the zero band.
     /// [`ReadFault::Unwitnessed`]: a witnessed edge with no point to read.
+    /// [`ReadFault::Charge`]: a tie the charge made whose bend is not
+    /// certified, whose parting lies within the zero band or is not
+    /// decided off it, or whose jet lies in the gap or within the slack.
     pub(crate) fn descend(self) -> Result<Descent, ReadFault<T>> {
+        let read = self.read_down()?;
+        match (self.by, read) {
+            (TiedBy::Charge, Descent::Unresolved(why)) if why != Unresolved::Returned => {
+                Err(self.charge_refusal())
+            }
+            _ => Ok(read),
+        }
+    }
+
+    /// A tie the charge made that its descent reads no side of: the
+    /// charge's own Zero ([`ReadFault::Charge`]).
+    fn charge_refusal(self) -> ReadFault<T> {
+        ReadFault::Charge(Classified {
+            margin: self.decided.margin,
+            band: self.rd.band,
+        })
+    }
+
+    /// [`Self::descend`] before a tie the charge made refuses what it
+    /// leaves unresolved.
+    fn read_down(self) -> Result<Descent, ReadFault<T>> {
         let (face, reach, rd) = (self.face, self.reach, self.rd);
         let band = rd.band;
         let uncertified = Ok(Descent::Unresolved(Unresolved::Uncertified));
-        // A tie of the slack's has a first order the band decided: the
-        // descent's riding is no reading of it, nor a side read on the
-        // band alone.
-        let slack_tie = matches!(self.by, TiedBy::Slack(_));
         let slack = Descent::Unresolved(Unresolved::Slack);
-        let rides = if slack_tie { slack } else { Descent::Rides };
+        // What a reading no order below the first parts from the face
+        // reads, where the parting is read (`zero`) and where no parting
+        // is (`flat`: a straight bound or a conic on a plane), and whether
+        // the bound departs by its first order too (`jet`). A band tie
+        // rides. A slack tie's first order is the band's side, hidden in
+        // the slack, so neither its riding nor a side read on the band
+        // alone is a reading of it. A charge tie's first order is decided
+        // off the face's tangent plane: its jet within the zero band is
+        // the bound back on the face at the arm, and a plane, which takes
+        // no charge, reads it no side.
+        let (zero, flat, jet) = match self.by {
+            TiedBy::Band => (Descent::Rides, Descent::Rides, false),
+            TiedBy::Slack(_) => (slack, slack, true),
+            TiedBy::Charge => (
+                Descent::Unresolved(Unresolved::Returned),
+                Descent::Unresolved(Unresolved::Uncertified),
+                true,
+            ),
+        };
         // A slack that is not structurally nothing (a cone's tie of zero).
         let over_slack = rd.slack.is_some_and(|s| s.point_value() != Some(0.0));
         let own = match (face.bend, reach) {
@@ -997,15 +1124,16 @@ impl<T: Decide> Tie<T> {
                     band,
                 ) {
                     Ok(verdict) => Ok(match Side::of(verdict) {
-                        None => rides,
-                        Some(_) if slack_tie || over_slack => slack,
+                        None => flat,
+                        Some(_) if jet => flat,
+                        Some(_) if over_slack => slack,
                         Some(side) => Descent::Leaves(side),
                     }),
                     Err(diag) => Err(ReadFault::Bend(diag)),
                 };
             }
             (FaceBend::Plane, BoundSupport::Chord { .. } | BoundSupport::Extent(_)) => {
-                return Ok(rides);
+                return Ok(flat);
             }
             (
                 _,
@@ -1031,12 +1159,24 @@ impl<T: Decide> Tie<T> {
             .map(geom_core::Lever::curvature_radius)
             .fold(reach.lever(), geom_core::Lever::min);
         geom_brep::parting_arm(arm.length(), band).map_err(ReadFault::Parting)?;
-        // A tie of the slack's departs by its first order too, which the
-        // slack hid: its displacement at the arm is the rise and the
-        // parting together.
         let bend = own - n * section;
+        // A charge tie's jet stands on its parting: where the bound's
+        // bend and the face's normal section along it agree within the
+        // zero band (an osculating bound), the jet at the arm is its
+        // first order alone, and the order past the parting, which the
+        // jet does not read, may outweigh a rise that shallow there.
+        if self.by == TiedBy::Charge {
+            let parted = Distance::departure(Departure::Parted(bend), n, arm);
+            match metric::settle_as(TANGENT_SECTOR_ORDER2, parted, rd) {
+                Ok(Sign::Positive | Sign::Negative) => {}
+                Ok(Sign::Zero) | Err(_) => return Err(self.charge_refusal()),
+            }
+        }
+        // A tie of the slack's or the charge's departs by its first order
+        // too: its displacement at the arm is the rise and the parting
+        // together.
         let parting = Distance::departure(
-            if slack_tie {
+            if jet {
                 Departure::Jet(self.dir, bend)
             } else {
                 Departure::Parted(bend)
@@ -1044,8 +1184,8 @@ impl<T: Decide> Tie<T> {
             n,
             arm,
         );
-        let leading = match metric::settle_as("tangent_sector_order2", parting, rd) {
-            Ok(Sign::Zero) => return Ok(rides),
+        let leading = match metric::settle_as(TANGENT_SECTOR_ORDER2, parting, rd) {
+            Ok(Sign::Zero) => return Ok(zero),
             Ok(Sign::Negative) => Some(Side::Below),
             Ok(Sign::Positive) => Some(Side::Above),
             Err(Refusal::Slack { .. } | Refusal::Moved { .. }) => return Ok(slack),
@@ -1137,6 +1277,9 @@ impl<T: Decide> Tie<T> {
     }
 }
 
+/// The parting's reading, and a charge tie's jet ([`Tie::descend`]).
+const TANGENT_SECTOR_ORDER2: &str = "tangent_sector_order2";
+
 /// The witness's reading ([`Tie::witnessed`]).
 const TANGENT_SECTOR_WITNESS: &str = "tangent_sector_witness";
 
@@ -1181,13 +1324,13 @@ mod tests {
             t.dot(bend).abs() < 1e-15,
             "the bend is square to the tangent"
         );
-        let carrier = geom::Curve3::circle(Point3::origin() + bend, t.cross(bend), 1.0, -bend);
-        let extent = geom_brep::edge_extent_inf(
-            &carrier,
-            0.0,
-            span,
-            (carrier.eval(0.0), carrier.eval(span)),
+        let carrier = geom::Curve3::circle(
+            Point3::origin() + bend,
+            t.cross(bend),
+            geom_core::Size::fixture(1.0),
+            -bend,
         );
+        let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
         let tangent = carrier.deriv(0.0);
         let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
         (
@@ -1314,10 +1457,8 @@ mod tests {
             "a poisoned Hessian refuses"
         );
         let cone = geom::Surface::Cone {
-            apex: o,
-            axis: z,
-            half_angle: 0.5,
-            u_ref: x,
+            frame: geom::Frame::new(o, z, x),
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
         let apex = FaceDatum::of_face(
             OutwardNormal::from_chart(Vec3::new(0.5f64.cos(), 0.0, -0.5f64.sin()), true),
@@ -1588,38 +1729,29 @@ mod tests {
             (
                 "cylinder",
                 geom::Surface::Cylinder {
-                    origin: o,
-                    axis: a,
-                    radius: 0.7,
-                    u_ref: u,
+                    frame: geom::Frame::new(o, a, u),
+                    radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
                 },
             ),
             (
                 "cone",
                 geom::Surface::Cone {
-                    apex: o,
-                    axis: a,
-                    half_angle: 0.5,
-                    u_ref: u,
+                    frame: geom::Frame::new(o, a, u),
+                    half_angle: geom::HalfAngle::fixture(0.5),
                 },
             ),
             (
                 "sphere",
                 geom::Surface::Sphere {
-                    center: o,
-                    radius: 0.9,
-                    axis: a,
-                    u_ref: u,
+                    frame: geom::Frame::new(o, a, u),
+                    radius: geom::Radius::fixture(0.9, geom_core::Tol::witness()),
                 },
             ),
             (
                 "torus",
                 geom::Surface::Torus {
-                    center: o,
-                    axis: a,
-                    major_radius: 2.0,
-                    minor_radius: 0.6,
-                    u_ref: u,
+                    frame: geom::Frame::new(o, a, u),
+                    ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
                 },
             ),
         ]
@@ -1694,15 +1826,14 @@ mod tests {
                         let radius = 1.0 / k;
                         let center = p + toward * radius;
                         let u_ref = (p - center).normalize();
-                        let carrier =
-                            geom::Curve3::circle(center, u_ref.cross(d).normalize(), radius, u_ref);
-                        let span = 0.5 * k;
-                        let extent = geom_brep::edge_extent_inf(
-                            &carrier,
-                            0.0,
-                            span,
-                            (carrier.eval(0.0), carrier.eval(span)),
+                        let carrier = geom::Curve3::circle(
+                            center,
+                            u_ref.cross(d).normalize(),
+                            geom_core::Size::fixture(radius),
+                            u_ref,
                         );
+                        let span = 0.5 * k;
+                        let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
                         let tangent = carrier.deriv(0.0);
                         let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
                         (
@@ -1722,10 +1853,8 @@ mod tests {
                         let side = if rng(&mut st) < 0.5 { 1.0 } else { -1.0 };
                         let c = p + n * (side * rad);
                         let own = geom::Surface::Sphere {
-                            center: c,
-                            radius: rad,
-                            axis: n.cross(d).normalize(),
-                            u_ref: d,
+                            frame: geom::Frame::new(c, n.cross(d).normalize(), d),
+                            radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                         };
                         let own_n = (p - c).normalize();
                         (
@@ -1812,13 +1941,13 @@ mod tests {
         // toward unit `c`, over `span` radians.
         let arc = |p: Point3<f64>, t: Vec3<f64>, c: Vec3<f64>, radius: f64, span: f64| {
             let u_ref = -c;
-            let carrier = geom::Curve3::circle(p + c * radius, u_ref.cross(t), radius, u_ref);
-            let extent = geom_brep::edge_extent_inf(
-                &carrier,
-                0.0,
-                span,
-                (carrier.eval(0.0), carrier.eval(span)),
+            let carrier = geom::Curve3::circle(
+                p + c * radius,
+                u_ref.cross(t),
+                geom_core::Size::fixture(radius),
+                u_ref,
             );
+            let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
             let tangent = carrier.deriv(0.0);
             let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
             (
@@ -1871,10 +2000,8 @@ mod tests {
             "plane arc down"
         );
         let cyl = geom::Surface::Cylinder {
-            origin: o,
-            axis: z,
-            radius: 1.0,
-            u_ref: x,
+            frame: geom::Frame::new(o, z, x),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let p = pt(1.0, 0.0, 0.0);
         for (outward, across, wide, tight) in [(x, a, a, b), (-x, b, b, a)] {
@@ -1901,10 +2028,8 @@ mod tests {
             );
         }
         let sph = geom::Surface::Sphere {
-            center: o,
-            radius: 1.0,
-            axis: z,
-            u_ref: x,
+            frame: geom::Frame::new(o, z, x),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let p = pt(0.0, 0.0, 1.0);
         assert_eq!(side(&sph, p, z, line(p, x, 0.3)), a, "ball line");
@@ -1917,10 +2042,8 @@ mod tests {
             "great circle"
         );
         let cone = geom::Surface::Cone {
-            apex: o,
-            axis: z,
-            half_angle: q,
-            u_ref: x,
+            frame: geom::Frame::new(o, z, x),
+            half_angle: geom::HalfAngle::fixture(q),
         };
         let p = pt(1.0, 0.0, 1.0);
         let n = v(1.0, 0.0, -1.0).normalize();
@@ -1944,11 +2067,8 @@ mod tests {
         );
         assert_eq!(side(&cone, p, n, arc(p, y, -x, 2.0, q)), a, "cone wide arc");
         let tor = |minor| geom::Surface::Torus {
-            center: o,
-            axis: z,
-            major_radius: 2.0,
-            minor_radius: minor,
-            u_ref: x,
+            frame: geom::Frame::new(o, z, x),
+            ring: geom::RingTorus::fixture(2.0, minor, geom_core::Tol::witness()),
         };
         let p = pt(3.0, 0.0, 0.0);
         assert_eq!(side(&tor(1.0), p, x, line(p, y, 0.3)), a, "outer parallel");
@@ -2028,8 +2148,13 @@ mod tests {
         span: f64,
     ) -> (Vec3<f64>, BoundSupport<f64>) {
         let (radius, u_ref) = (1.0 / k, -toward);
-        let carrier = geom::Curve3::circle(p + toward * radius, u_ref.cross(d), radius, u_ref);
-        let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span, (p, carrier.eval(span)));
+        let carrier = geom::Curve3::circle(
+            p + toward * radius,
+            u_ref.cross(d),
+            geom_core::Size::fixture(radius),
+            u_ref,
+        );
+        let extent = geom_brep::edge_extent_inf(&carrier, 0.0, span);
         let tangent = carrier.deriv(0.0);
         let bend = ConicBend::of(&carrier, tangent, carrier.deriv2(0.0), span);
         (
@@ -2052,10 +2177,8 @@ mod tests {
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
         let o = Point3::new(shift, 0.0, 0.0);
         let cylinder = geom::Surface::Cylinder {
-            origin: o,
-            axis: x,
-            radius: 1.0,
-            u_ref: z,
+            frame: geom::Frame::new(o, x, z),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let d = Vec3::new(1.0, 1.0, 0.0).normalize();
         let p = o + z;
@@ -2083,7 +2206,7 @@ mod tests {
     /// - Bending a little less, the circle is back outside at its arm,
     ///   against its parting's side: a typed refusal.
     /// - Each of these reads alike at 0, 10, 100 and 1000 m from the
-    ///   origin and at 1e4 m, at the default band and at `ε = 1e-12`.
+    ///   origin and at 1e4 m, at the run's band.
     #[test]
     fn a_partings_verdict_stands_on_the_edges_own_point_at_its_arm() {
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
@@ -2104,16 +2227,15 @@ mod tests {
             arc_offset_at_its_arm(across) > 1e-3 && (across - 0.5) * 0.5 > 1e-3,
             "the shallower circle stands outside at its arm while it parts inside"
         );
-        for b in [band(), Band::new(1e-12, 1e-11).unwrap()] {
+        {
+            let b = band();
             let r = 2.2 * b.escalate();
             for shift in [0.0, 10.0, 100.0, 1000.0, 1e4] {
                 let o = Point3::new(shift, 0.0, 0.0);
                 let what = format!("ε {:e}, {shift} m", b.zero());
                 let ball = geom::Surface::Sphere {
-                    center: o - z * r,
-                    radius: r,
-                    axis: z,
-                    u_ref: x,
+                    frame: geom::Frame::new(o - z * r, z, x),
+                    radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                 };
                 let line = (
                     x * r,
@@ -2169,10 +2291,8 @@ mod tests {
         let (z, d) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(c, c, 0.0));
         let w = z.cross(d);
         let cylinder = geom::Surface::Cylinder {
-            origin: Point3::origin(),
-            axis: Vec3::new(1.0, 0.0, 0.0),
-            radius: 1.0,
-            u_ref: z,
+            frame: geom::Frame::new(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), z),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let descent = |cos_psi: f64, arm: f64| {
             let sin_psi = -(1.0 - cos_psi * cos_psi).sqrt();
@@ -2219,13 +2339,19 @@ mod tests {
         // Positive along the face's outward normal at the vertex `p`.
         let off = |s: &geom::Surface<f64>, n: Vec3<f64>, p: Point3<f64>, q: Point3<f64>| {
             let d = match *s {
-                geom::Surface::Sphere { center, radius, .. } => (q - center).norm() - radius,
-                geom::Surface::Cylinder {
-                    origin,
-                    axis,
-                    radius,
-                    ..
-                } => geom::Line { origin, dir: axis }.distance(q) - radius,
+                geom::Surface::Sphere { frame, radius, .. } => {
+                    let center = frame.origin();
+                    (q - center).norm() - radius.get()
+                }
+                geom::Surface::Cylinder { frame, radius, .. } => {
+                    let (origin, axis) = (frame.origin(), frame.axis());
+                    geom::Line {
+                        origin,
+                        dir: geom::stated_direction(axis),
+                    }
+                    .distance(q)
+                        - radius.get()
+                }
                 _ => unreachable!("a sphere or a cylinder"),
             };
             d * n.dot(geom_brep::implicit_gradient(s, p)).signum()
@@ -2242,17 +2368,13 @@ mod tests {
                 let (cylinder, sense) = (trial % 2 == 0, (trial / 2) % 2 == 0);
                 let s = if cylinder {
                     geom::Surface::Cylinder {
-                        origin: o,
-                        axis: a,
-                        radius: rad,
-                        u_ref: u,
+                        frame: geom::Frame::new(o, a, u),
+                        radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                     }
                 } else {
                     geom::Surface::Sphere {
-                        center: o,
-                        radius: rad,
-                        axis: a,
-                        u_ref: u,
+                        frame: geom::Frame::new(o, a, u),
+                        radius: geom::Radius::fixture(rad, geom_core::Tol::witness()),
                     }
                 };
                 let t = Vec3::new(rng(&mut st) - 0.5, rng(&mut st) - 0.5, rng(&mut st) - 0.5);
@@ -2282,7 +2404,7 @@ mod tests {
                 let carrier = geom::Curve3::circle(
                     p + toward * radius_c,
                     (-toward).cross(d),
-                    radius_c,
+                    geom_core::Size::fixture(radius_c),
                     -toward,
                 );
                 let at_arm = off(&s, n, p, carrier.eval((arm / radius_c).min(span)));

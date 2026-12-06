@@ -163,7 +163,11 @@ fn main() {
                         "      node {}: hide accepted, drawn triangles {baseline:?} -> {after:?}",
                         row.id
                     );
-                    let drawn = viewer::world::is_drawn(session.committed_doc(), row.id);
+                    let drawn = viewer::world::is_drawn(
+                        session.committed_doc(),
+                        &session.run_standing(),
+                        row.id,
+                    );
                     if drawn && after == baseline {
                         violations.push(format!(
                             "{name}: node {} hide ACCEPTED BUT DREW NOTHING DIFFERENT",

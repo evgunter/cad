@@ -21,14 +21,19 @@
 //!   once per germ ([`SectionTable::germ_foot`]), keyed by the germ's
 //!   operand, its half-edge and the pair it was read on.
 //!
+//! A plane×torus pair the value reads closed (its pose's closed form,
+//! [`geom_brep::PlaneTorusPose::closed_form`]) holds its pose instead of
+//! a section, which the join's frame takes ([`SectionTable::plane_torus`]),
+//! so the frame reads the pose as the value did.
+//!
 //! It also holds each plane×cone surface pair whose faces' boxes meet,
 //! read once at the glue door at the surface pair's reach (taken over
 //! every met face pair on it, `join::surface_pair_reach`), not one
 //! face's: the pair's frame or its apex line pair
 //! ([`SectionTable::plane_cone`]). The germ mint and the join's frame
-//! read take it. The value does not build the pair (neither a plane
-//! nor a cone is served), so no section of it is held among the
-//! sections, and the two maps never hold one pair.
+//! read take it. The value does not build the pair
+//! ([`geom_brep::pair_section::serves`]), so no section of it is held
+//! among the sections, and the two maps never hold one pair.
 //!
 //! A pair the value classifies without a march is classified when the
 //! table is built; a spline wall against an implicit partner is held
@@ -50,7 +55,7 @@ use std::collections::BTreeMap;
 
 use geom_brep::{
     CarriedComponent, CarriedSection, CarryError, ExtentBall, PairSection, SectionError, SiteFoot,
-    SiteRefusal, SsiLane,
+    SiteRefusal,
 };
 use geom_core::{Band, Indeterminate, Real};
 
@@ -93,7 +98,7 @@ enum Classified<T: Real> {
     },
 }
 
-impl<T: geom_core::Decide> Held<T> {
+impl<T: crate::props::AtRestPolicy> Held<T> {
     fn new(read: Classified<T>, band: Band) -> Self {
         Self {
             read,
@@ -107,7 +112,7 @@ impl<T: geom_core::Decide> Held<T> {
     /// **The pair's classification**, through `lane`: the door's, or,
     /// for a pair held unread ([`SectionReader::hold`]), read now on the
     /// first ask and kept.
-    fn read(&self, lane: Option<SsiLane<T>>) -> &Result<PairSection<T>, SectionError> {
+    fn read(&self, lane: Option<T::SsiLane>) -> &Result<PairSection<T>, SectionError> {
         match &self.read {
             Classified::Read(read) => read,
             Classified::Deferred {
@@ -158,7 +163,7 @@ pub(crate) struct GermFoot<T: Real> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ApexLines<T: Real> {
     pub(crate) apex: geom_core::Point3<T>,
-    pub(crate) dirs: [geom_core::Vec3<T>; 2],
+    pub(crate) dirs: [geom_core::UnitVec3<T>; 2],
     pub(crate) lever: geom_core::Lever<T>,
 }
 
@@ -186,15 +191,16 @@ struct FootKey {
 
 /// **The section table** (module docs).
 #[derive(Debug)]
-pub(crate) struct SectionTable<T: Real> {
+pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
     pairs: BTreeMap<PairKey, Held<T>>,
-    lane: Option<SsiLane<T>>,
+    lane: Option<T::SsiLane>,
     region: Option<ExtentBall<T>>,
     feet: RefCell<BTreeMap<FootKey, Result<GermFoot<T>, FootRefusal>>>,
     /// Whether a glue door read the table ([`Self::reader`]), not a
     /// sweep-only door's empty one (`Default`).
     at_a_door: bool,
     plane_cone: BTreeMap<PairKey, PlaneCone<T>>,
+    plane_torus: BTreeMap<PairKey, geom_brep::PlaneTorusPose<T>>,
 }
 
 /// A plane×cone pair's reading at the glue door: its section as the
@@ -205,12 +211,12 @@ pub(super) type PlaneCone<T> = Result<super::join::PkSection<T>, super::join::Fr
 /// it was made with, so one table holds one band
 /// ([`SectionTable::reader`]); [`Self::finish`] hands the table on.
 #[derive(Debug)]
-pub(crate) struct SectionReader<T: Real> {
+pub(crate) struct SectionReader<T: crate::props::AtRestPolicy> {
     table: SectionTable<T>,
     band: Band,
 }
 
-impl<T: Real> Default for SectionTable<T> {
+impl<T: crate::props::AtRestPolicy> Default for SectionTable<T> {
     fn default() -> Self {
         Self {
             pairs: BTreeMap::new(),
@@ -219,11 +225,12 @@ impl<T: Real> Default for SectionTable<T> {
             feet: RefCell::new(BTreeMap::new()),
             at_a_door: false,
             plane_cone: BTreeMap::new(),
+            plane_torus: BTreeMap::new(),
         }
     }
 }
 
-impl<T: geom_core::Decide> SectionReader<T> {
+impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     /// Reads surface `ka` of A against `kb` of B at the reader's band,
     /// the band the pair is classified and carried at, through the
     /// table's march door: the section on the pair's first read, the held
@@ -242,12 +249,24 @@ impl<T: geom_core::Decide> SectionReader<T> {
         let band = self.band;
         let region = self.table.region_for(sa, sb);
         let lane = self.table.lane;
-        match self.table.pairs.entry(PairKey { a: ka, b: kb }) {
+        let key = PairKey { a: ka, b: kb };
+        if self.table.plane_torus.contains_key(&key) {
+            return None;
+        }
+        match self.table.pairs.entry(key) {
             Entry::Occupied(held) => Some(held.into_mut().read(lane)),
             Entry::Vacant(slot) => {
-                let read = match geom_brep::pair_section(sa, sb, region, lane, band) {
-                    Ok(geom_brep::SectionRead::Elsewhere(_)) => return None,
-                    Ok(geom_brep::SectionRead::Built(section)) => Ok(section),
+                let read = match geom_brep::pair_section_held(sa, sb, region, lane, band) {
+                    Ok(geom_brep::HeldRead::ClosedPlaneTorus(pose)) => {
+                        self.table.plane_torus.insert(key, pose);
+                        return None;
+                    }
+                    Ok(geom_brep::HeldRead::Read(geom_brep::SectionRead::Elsewhere(_))) => {
+                        return None;
+                    }
+                    Ok(geom_brep::HeldRead::Read(geom_brep::SectionRead::Built(section))) => {
+                        Ok(section)
+                    }
                     Err(e) => Err(e),
                 };
                 Some(
@@ -304,11 +323,11 @@ impl<T: geom_core::Decide> SectionReader<T> {
     }
 }
 
-impl<T: geom_core::Decide> SectionTable<T> {
+impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// The reader of a table that classifies every pair at `band`, the
     /// operation's, and carries through `lane`.
     pub(crate) fn reader(
-        lane: Option<SsiLane<T>>,
+        lane: Option<T::SsiLane>,
         region: Option<ExtentBall<T>>,
         band: Band,
     ) -> SectionReader<T> {
@@ -496,6 +515,19 @@ impl<T: geom_core::Decide> SectionTable<T> {
         self.plane_cone.get(&Self::key(a, b))
     }
 
+    /// **The plane×torus pose held for A's face `fa` against B's `fb`**,
+    /// where the section value read it closed and so holds no section
+    /// of it: the one answer to whether the pose is the closed form's,
+    /// which the join's frame reads ([`geom_brep::PlaneTorusPose::closed_form`]).
+    /// `None` where the table holds no closed pose of the pair.
+    pub(super) fn plane_torus(
+        &self,
+        a: (&Body<T>, FaceKey),
+        b: (&Body<T>, FaceKey),
+    ) -> Option<&geom_brep::PlaneTorusPose<T>> {
+        self.plane_torus.get(&Self::key(a, b))
+    }
+
     /// A table holding the one plane×cone reading `reading` for A's face
     /// `a` against B's `b`, for rows.
     #[cfg(test)]
@@ -552,7 +584,7 @@ mod tests {
         let mut body = crate::fixtures::ops_genus2(geom_core::Tol::witness());
         let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
         let (f, g) = (faces[0], faces[1]);
-        let other = body.add_surface(crate::fixtures::test_surface(geom_core::Point3::origin()));
+        let other = body.add_pending_surface();
         body.get_face_mut(g).expect("a face of the body").surface = other;
         (body, f, g)
     }

@@ -295,9 +295,9 @@ dependencies = [
 name = "geom-brep"
 version = "0.0.0"
 dependencies = [
- "bvh",
  "geom",
  "geom-core",
+ "libm",
  "slotmap",
 ]
 
@@ -310,6 +310,7 @@ dependencies = [
  "num-bigint",
  "num-integer",
  "num-traits",
+ "quantity",
  "rayon",
 ]
 
@@ -400,6 +401,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "rayon",
  "spade",
  "topo",
@@ -496,6 +498,9 @@ dependencies = [
 [[package]]
 name = "quantity"
 version = "0.0.0"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "quote"
@@ -680,6 +685,8 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
+ "quantity",
  "topo",
 ]
 

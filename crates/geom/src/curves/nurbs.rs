@@ -173,7 +173,6 @@
 //! weights, once per combination
 //! ([`geom_core::spline::CurvePlan::apply_rational`]).
 
-use core::num::NonZeroUsize;
 use geom_core::spline::ProjectiveScalar;
 use geom_core::spline::{
     self, KnotAlgebraError, KnotSpan, KnotVector, Knots, Span, SpanLocate, SplineError, Weights,
@@ -586,6 +585,13 @@ macro_rules! nurbs_curve {
                 &self.control
             }
 
+            /// Is every control point a finite number, at the scalar's
+            /// own finiteness? A net that is not describes nothing: it
+            /// is corrupt.
+            pub fn is_finite(&self) -> bool {
+                crate::net::is_finite(&self.control)
+            }
+
             /// The weights, held in `T` (strictly positive on their
             /// value channel).
             pub fn weights(&self) -> &[T] {
@@ -690,8 +696,8 @@ macro_rules! nurbs_curve {
             /// keeps every value's point (`Real::from_f64`,
             /// `Dual::constant`, an interval's point), and then the
             /// lifted curve evaluates to the source and its structure is
-            /// still its values' value channel. What the placeholder and
-            /// a poisoned net lift to is argued once, in
+            /// still its values' value channel. What a poisoned net
+            /// lifts to is argued once, in
             /// `crate::scalar_lift`'s module docs.
             #[must_use]
             pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> $Curve<U> {
@@ -1285,35 +1291,61 @@ macro_rules! nurbs_curve {
             /// statement refuses, as [`Self::speed_upper_bound`].
             pub fn length_upper_bound(&self, a: T, b: T) -> T {
                 let poison = T::from_f64(f64::NAN);
-                let Some(pieces) = self.speed_pieces(self.is_rational()) else {
+                let Some(by_span) = self.speed_pieces_by_span(self.is_rational()) else {
                     return poison;
                 };
-                let kv = self.knots.structure();
-                let spans: Vec<usize> = (kv.first_span()..=kv.last_span())
-                    .filter(|&i| self.knots.span(i).is_some())
-                    .collect();
-                if spans.is_empty() || pieces.len() % spans.len() != 0 {
+                if by_span.is_empty() {
                     return poison;
                 }
-                let per = pieces.len() / spans.len();
                 let held = self.knots.values();
                 let (lo, hi) = (a.min(b), a.max(b));
-                #[allow(clippy::cast_precision_loss)]
-                let at = |start: T, width: T, j: usize| {
-                    start + width * T::from_f64(j as f64 / per as f64)
-                };
-                spans
+                by_span
                     .iter()
-                    .zip(pieces.chunks(per))
-                    .flat_map(|(&i, chunk)| {
-                        let (start, width) = (held[i], held[i + 1] - held[i]);
-                        chunk.iter().enumerate().map(move |(j, piece)| {
-                            let covered = hi.min(at(start, width, j + 1))
-                                - lo.max(at(start, width, j));
+                    .flat_map(|(i, pieces)| {
+                        let (start, width, per) = (held[*i], held[*i + 1] - held[*i], pieces.len());
+                        let at = move |j: usize| start + width * T::count_ratio(j, per);
+                        pieces.iter().enumerate().map(move |(j, piece)| {
+                            let covered = hi.min(at(j + 1)) - lo.max(at(j));
                             piece.sup_norm() * covered.max(T::zero())
                         })
                     })
                     .fold(T::zero(), |acc, x| acc + x)
+            }
+
+            /// A certified **upper** bound on `‖C′(t)‖` over each
+            /// nonempty knot span, in m/param: `(ends, bound)` in
+            /// ascending span order, one entry per nonempty span, `ends`
+            /// the span's two held knots (so consecutive entries share an
+            /// end and the entries tile the domain) and `bound` the max
+            /// over that span's own pieces
+            /// ([`geom_core::spline::speed_pieces_by_span`]) of
+            /// [`geom_core::spline::QuotientPiece::sup_norm`]. A span's
+            /// bound is at most the whole domain's
+            /// ([`Self::speed_upper_bound`], the max of these), so a
+            /// reader of one stretch is not charged a fast stretch
+            /// elsewhere. Certified at `Interval`, the same expression in
+            /// round-to-nearest at `f64`.
+            ///
+            /// `None` where the statement refuses for the net (a rational
+            /// degree above 28, as [`Self::speed_upper_bound`] reads
+            /// poison). A span whose pieces hold poison reads a poison
+            /// bound in its own entry, and the other spans read theirs.
+            #[allow(clippy::type_complexity)]
+            pub fn span_speed_upper_bounds(&self) -> Option<Vec<((T, T), T)>> {
+                let held = self.knots.values();
+                Some(
+                    self.speed_pieces_by_span(self.is_rational())?
+                        .iter()
+                        .map(|(i, pieces)| {
+                            let bound = pieces
+                                .iter()
+                                .map(spline::QuotientPiece::sup_norm)
+                                .reduce(Real::max)
+                                .unwrap_or_else(|| T::from_f64(f64::NAN));
+                            ((held[*i], held[*i + 1]), bound)
+                        })
+                        .collect(),
+                )
             }
 
             /// A certified **upper** bound on `‖C″(t)‖` over the whole
@@ -1372,6 +1404,11 @@ macro_rules! nurbs_curve {
             /// ([`geom_core::SpanLocate::structure_bracket`]), so at `Interval` a run
             /// whose end may lie on either side of a knot counts that
             /// knot's spans, and a poisoned bracket clears nothing.
+            /// `geom-brep`'s `pcurve_cache::speed::net_stretches` reads
+            /// which spans a span meets by another comparison (the held
+            /// knots' ends at `f64`), because it cuts each overlap into
+            /// parts and so needs its ends, where this keeps a largest
+            /// bound alone.
             pub fn accel_upper_bound_over(&self, (t0, t1): (T, T)) -> T {
                 let table = self.accel_spans();
                 let clear = |x: T, y: T| match (x.structure_bracket(), y.structure_bracket()) {
@@ -1571,8 +1608,25 @@ macro_rules! nurbs_curve {
             /// ([`geom_core::spline::QUOTIENT_MAX_DEGREE`], `2p ≤ 56`
             /// on the rational reading), an index past the net.
             fn speed_pieces(&self, rational: bool) -> Option<Vec<spline::QuotientPiece<T, $dim>>> {
+                Some(
+                    self.speed_pieces_by_span(rational)?
+                        .into_iter()
+                        .flat_map(|(_, pieces)| pieces)
+                        .collect(),
+                )
+            }
+
+            /// [`Self::speed_pieces`] held by the span each piece is cut
+            /// from ([`geom_core::spline::speed_pieces_by_span`]): the
+            /// one pairing of pieces to spans every per-span reader
+            /// takes.
+            #[allow(clippy::type_complexity)]
+            fn speed_pieces_by_span(
+                &self,
+                rational: bool,
+            ) -> Option<Vec<(usize, Vec<spline::QuotientPiece<T, $dim>>)>> {
                 let points: Vec<[T; $dim]> = self.control.iter().map(|p| [$(p.$c),+]).collect();
-                spline::speed_pieces(
+                spline::speed_pieces_by_span(
                     &self.knots,
                     &points,
                     rational.then_some(self.weights.values()),
@@ -2237,43 +2291,6 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve2<T> {
     }
 }
 
-impl<T: Real> NurbsCurve3<T> {
-    /// The "no description yet" placeholder payload for
-    /// [`crate::curves::Curve3::Nurbs`]: a structurally valid degree-1 segment
-    /// whose control points are all-poison, so every evaluation yields
-    /// the all-poison point — bit-for-bit the totality behavior the
-    /// former unit placeholder variant had (representable ≠ described;
-    /// fails every downstream certification loudly, D4 ¶2).
-    pub fn placeholder() -> Self {
-        let p = net::poison_point::<T, Point3<T>>();
-        Self {
-            // Structurally valid by construction: clamped degree-1
-            // vector, two positive weights, two control points.
-            knots: Knots::lift(
-                &Knots::from(KnotVector::unit_segment(NonZeroUsize::MIN)),
-                T::from_f64,
-            ),
-            control: vec![p, p],
-            weights: Weights::from_point_parts(vec![T::one(), T::one()], vec![1.0, 1.0]),
-            speed: OnceLock::new(),
-            speed_sup: OnceLock::new(),
-            accel: OnceLock::new(),
-            accel_spans: OnceLock::new(),
-            spans: None,
-        }
-    }
-
-    /// Is this payload the [`NurbsCurve3::placeholder`] — the "no
-    /// description yet" state — rather than a described curve?
-    ///
-    /// The discriminator and the reason it is `all` and not
-    /// `any` are the crate docs' totality-and-poison section;
-    /// the surface and curve halves answer it identically.
-    pub fn is_placeholder(&self) -> bool {
-        net::is_placeholder(&self.control)
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -2475,8 +2492,8 @@ mod tests {
         let rational = c.rational_speed_lower_bound();
         let integral = c.speed_lower_bound().get();
         let (mc, ml) = (
-            computed.speed_lower_bound().get().value,
-            literal.speed_lower_bound().get().value,
+            computed.speed_lower_bound().get().value(),
+            literal.speed_lower_bound().get().value(),
         );
         assert!(
             mc.to_bits() == rational.to_bits() && ml.to_bits() == integral.to_bits(),

@@ -28,7 +28,7 @@ use pncad::geom_core::{Point3, Tol, Vec3};
 use pncad::select::{HitTestError, Ray, Resolution};
 use viewer::camera::Camera;
 use viewer::display::DisplayView;
-use viewer::input::{InputMap, PickAction, PointerButton, ViewportEvent, ViewportSize};
+use viewer::input::{Binding, InputMap, PickAction, PointerButton, ViewportEvent, ViewportSize};
 use viewer::narrowing::Narrow;
 use viewer::pickindex::{IdMap, PatchId, PickIndex, PictureKey};
 use viewer::scene::{self, PLATE_EXTENT};
@@ -452,7 +452,12 @@ fn viewport_and_camera() -> (ViewportSize, Camera) {
 #[test]
 fn the_primary_button_is_the_select_binding_and_moves_no_camera() {
     let map = InputMap::default();
-    assert_eq!(map.select_button, PointerButton::Primary);
+    assert!(
+        map.bindings.contains(&Binding::Click {
+            button: PointerButton::Primary
+        }),
+        "the default table binds the primary click"
+    );
     let click = ViewportEvent::Click {
         button: PointerButton::Primary,
         pos_px: [10.0, 20.0],
@@ -900,16 +905,16 @@ fn a_product_scene_carries_no_ids_and_is_therefore_unpickable() {
     );
 }
 
-// --- the merge across display groups ------------------------------
+// --- moved and unmoved copies in one pick -------------------------
 
 /// **Two identical boxes, each placed, at one place.**
 ///
 /// The display view is what separates them: a copy it free-moves is
-/// picked in its own `pick_face` call, everything else in one batch.
-/// So this one document offers a tie INSIDE the unmoved batch (a ray
-/// across a top rim edge meets the top face and the wall under it) and
-/// a second copy the view can put anywhere along the ray — the two
-/// things the cross-group merge has to hold together.
+/// drawn under that move, the other as it stands, and both are offered
+/// to one `pick_face` call. So this one document offers a tie on the
+/// unmoved copy (a ray across a top rim edge meets the top face and the
+/// wall under it) and a second copy the view can put anywhere along
+/// the ray.
 ///
 /// Answers the document and the two placements, the drawn copies.
 fn two_boxes(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
@@ -956,18 +961,14 @@ fn across_the_rim() -> Ray {
     }
 }
 
-/// **A group that refuses does not shadow a nearer face in another
-/// group.**
+/// **A tie behind a nearer face does not shadow it.**
 ///
-/// The unmoved batch here refuses on its own — the ray crosses a top
-/// rim edge, and the top face and the wall under it are one certified
-/// tie — while the second copy is free-moved to sit squarely in front
-/// of it. Its face PRECEDES both tied ones, so it is the answer: the
-/// pick is a function of the whole candidate set and not of which
-/// batch the display view happened to split the scene into.
-///
-/// Reds a merge that propagates a group's refusal before the other
-/// groups are seen.
+/// The unmoved copy alone refuses — the ray crosses a top rim edge,
+/// and the top face and the wall under it are one tie — while the
+/// second copy is free-moved to sit squarely in front of it. Its face
+/// is ordered before both tied ones, so it is the answer: the pick is
+/// a function of the whole crossing set, whatever the display view
+/// moved.
 #[test]
 fn a_moved_face_in_front_of_a_tied_batch_is_the_answer() {
     let tol = Tol::witness();
@@ -986,7 +987,7 @@ fn a_moved_face_in_front_of_a_tied_batch_is_the_answer() {
         .pick_for(eval, &ray, &away)
         .expect_err("the rim ray ties the top face with the wall under it");
     let HitTestError::Ambiguous { hits } = refusal else {
-        panic!("the certified tie between faces: {refusal}")
+        panic!("the tie between faces: {refusal}")
     };
     assert_eq!(hits.len(), 2, "the top face and the wall: {hits:?}");
     assert!(
@@ -1008,18 +1009,17 @@ fn a_moved_face_in_front_of_a_tied_batch_is_the_answer() {
         "the moved copy's face is the answer, not the refusal of the batch behind it"
     );
     assert!(
-        hit.t_hi < hits[0].t_lo && hit.t_hi < hits[1].t_lo,
-        "and it is in front of both tied faces by the certified order: {hit:?} vs {hits:?}"
+        hit.t < hits[0].t && hit.t < hits[1].t,
+        "and it is in front of both tied faces: {hit:?} vs {hits:?}"
     );
 }
 
-/// **Two coincident faces in different groups refuse with both.**
+/// **Two coincident faces, one moved and one not, refuse with both.**
 ///
 /// The second copy is free-moved to exactly where the first one is
 /// drawn, so a ray down the two boxes' shared top face meets two faces
-/// the arithmetic cannot order — one in the unmoved batch, one in a
-/// moved instance's own call. Neither `pick_face` call sees the other,
-/// so the refusal is the MERGE's, and it names both.
+/// the band does not order — one drawn as it stands, one under the
+/// move — and the door names both.
 #[test]
 fn two_coincident_faces_across_groups_refuse_with_both() {
     let tol = Tol::witness();
@@ -1027,7 +1027,7 @@ fn two_coincident_faces_across_groups_refuse_with_both() {
     let (session, index) = indexed(doc, tol);
     let eval = session.evaluation().expect("an evaluation has landed");
     // The identity displacement: the copy is drawn where it always
-    // was, and is its own group because the display view holds it.
+    // was, and is drawn under the display view's (identity) move.
     let held = DisplayView {
         moved_nodes: BTreeMap::from([(second, Frame::translation([0.0, 0.0, 0.0]))]),
         ..DisplayView::none()
@@ -1036,12 +1036,12 @@ fn two_coincident_faces_across_groups_refuse_with_both() {
         .pick_for(eval, &common::down_at(0.01, 0.01), &held)
         .expect_err("two coincident top faces cannot be ordered");
     let HitTestError::Ambiguous { hits } = refusal else {
-        panic!("the certified tie between faces: {refusal}")
+        panic!("the tie between faces: {refusal}")
     };
     assert_eq!(
         hits.iter().map(|hit| hit.node).collect::<Vec<_>>(),
         vec![first, second],
-        "one hit per group, the unmoved batch first: {hits:?}"
+        "one hit per copy, in the parts' order: {hits:?}"
     );
     assert_eq!(
         hits[0].t, hits[1].t,

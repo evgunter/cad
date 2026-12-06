@@ -16,7 +16,7 @@
 use super::BooleanError;
 use super::join::{
     FrameError, FrameExtent, frame_extent, frame_reading, frame_refusal, one_loop,
-    pair_section_frame, pair_section_frame_at,
+    pair_section_frame_at,
 };
 use crate::entity::FaceKey;
 use geom_brep::OpenConic;
@@ -30,28 +30,30 @@ fn band() -> Band {
 
 fn widening() -> geom::Surface<f64> {
     geom::Surface::Cone {
-        apex: Point3::new(0.0, -1.0, 0.0),
-        axis: Vec3::new(0.0, 1.0, 0.0),
-        half_angle: 0.5_f64.atan(),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, -1.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
     }
 }
 
 fn full() -> geom::Surface<f64> {
     geom::Surface::Cone {
-        apex: Point3::new(0.0, 1.0, 0.0),
-        axis: Vec3::new(0.0, -1.0, 0.0),
-        half_angle: core::f64::consts::FRAC_PI_4,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, -1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     }
 }
 
 fn plane(origin: [f64; 3], normal: Vec3<f64>) -> geom::Surface<f64> {
     let normal = normal.normalize();
     geom::Surface::Plane {
-        origin: Point3::new(origin[0], origin[1], origin[2]),
-        normal,
-        u_ref: normal,
+        frame: geom::Frame::new(Point3::new(origin[0], origin[1], origin[2]), normal, normal),
     }
 }
 
@@ -80,7 +82,6 @@ fn frame(p: &geom::Surface<f64>, cone: &geom::Surface<f64>, at: Point3<f64>) -> 
         one_loop(pair_section_frame_at(
             a,
             b,
-            at,
             FrameExtent::Cone(measured(at, wall_reach())),
             band(),
         ))
@@ -104,10 +105,6 @@ fn shape(frame: &Frame) -> String {
         Err(FrameError::Desync(what)) => format!("desync {what}"),
         Err(FrameError::OpenConic { conic }) => format!("open conic {conic:?}"),
         Err(FrameError::NoArm) => "no arm".into(),
-        Err(FrameError::Spiric { loops, .. }) => format!("spiric {loops:?}"),
-        Err(FrameError::DegenerateTorus { convention, .. }) => {
-            format!("degenerate torus {convention:?}")
-        }
     }
 }
 
@@ -118,14 +115,14 @@ fn shape(frame: &Frame) -> String {
 /// `K = (cos α·|c| − sin α·s)·(cos α·|c| + sin α·s)`.
 fn dandelin_centre(cone: &geom::Surface<f64>, q: Point3<f64>, n: Vec3<f64>) -> Point3<f64> {
     let &geom::Surface::Cone {
-        apex,
-        axis,
+        frame: carrier_frame,
         half_angle,
         ..
     } = cone
     else {
         panic!("a cone")
     };
+    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let (axis, n) = (axis.normalize(), n.normalize());
     let (sin_a, cos_a) = half_angle.sin_cos();
     let (c, s_vec) = (axis.dot(n), axis.cross(n));
@@ -145,7 +142,7 @@ fn assert_conic_frame(got: &Frame, centre: Point3<f64>, normal: Vec3<f64>, what:
         "{what}: the frame's centre {c:?} is the conic's {centre:?}"
     );
     assert!(
-        a.normalize().cross(normal.normalize()).norm() < 1e-12,
+        a.get().normalize().cross(normal.normalize()).norm() < 1e-12,
         "{what}: the frame's axis {a:?} is the cutting plane's normal {normal:?}"
     );
 }
@@ -319,7 +316,6 @@ fn a_near_parabola_escalates_and_is_never_snapped_to_an_ellipse() {
         one_loop(pair_section_frame_at(
             p,
             &cone,
-            at,
             FrameExtent::Cone(measured(at, lever)),
             b,
         ))
@@ -344,10 +340,12 @@ fn a_near_parabola_escalates_and_is_never_snapped_to_an_ellipse() {
 /// `y ∈ [0, 1]`.
 fn far_cone() -> geom::Surface<f64> {
     geom::Surface::Cone {
-        apex: Point3::new(0.0, -100.0, 0.0),
-        axis: Vec3::new(0.0, 1.0, 0.0),
-        half_angle: 0.01_f64.atan(),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, -100.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        half_angle: geom::HalfAngle::fixture(0.01_f64.atan()),
     }
 }
 
@@ -391,14 +389,9 @@ fn a_frustum_far_from_its_apex_is_levered_at_its_own_reach() {
     let cone = far_cone();
     let alpha = 0.01_f64.atan();
     let b = band();
-    let on = super::carrier_pair::face_witnesses(&body, face).unwrap();
+    let cover = || crate::cover::face_cover(&body, face, b);
     let reading = |a: &geom::Surface<f64>, c: &geom::Surface<f64>| {
-        let (on_a, on_b) = if matches!(a, geom::Surface::Plane { .. }) {
-            (Vec::new(), on.clone())
-        } else {
-            (on.clone(), Vec::new())
-        };
-        let at = frame_reading(a, on_a, on_b).unwrap();
+        let at = frame_reading(a, cover, cover).unwrap();
         let extent = frame_extent((a, &body, face), (c, &body, face), at, b).unwrap();
         (at, extent)
     };
@@ -424,8 +417,8 @@ fn a_frustum_far_from_its_apex_is_levered_at_its_own_reach() {
     for (margin, want) in [(sliver, "pn_conic_type"), (4.0 * b.escalate(), "served")] {
         let p = turned(margin);
         for (label, a, c) in [("plane, cone", &p, &cone), ("cone, plane", &cone, &p)] {
-            let (at, extent) = reading(a, c);
-            let got = one_loop(pair_section_frame_at(a, c, at, extent, b));
+            let (_, extent) = reading(a, c);
+            let got = one_loop(pair_section_frame_at(a, c, extent, b));
             let verdict = match &got {
                 Ok(Some(_)) => "served",
                 Err(FrameError::Escalated { diag: d, .. }) => d.predicate.unwrap_or("unnamed"),
@@ -445,12 +438,14 @@ fn a_frustum_far_from_its_apex_is_levered_at_its_own_reach() {
 /// off axis-normal by `θ`, the tilt margin levered at the extent four
 /// band-widths clear: the table's classifier reads a tilted ellipse,
 /// whose semi-axes differ by `O(θ²)`, far inside the band, and the frame
-/// is that ellipse's own (its centre, the cutting plane's normal). At a
-/// tilt in the band the pose's own row escalates (`pn_axis_normal`,
-/// `pc_rim_alignment`). The cone is the widening frustum, levered at
-/// the face's reach; the cylinder is a unit wall, levered at its radius.
+/// is that ellipse's own (its centre, the cutting plane's normal). A
+/// tilt in the band reads the same: the pose's row (`pn_axis_normal`,
+/// `pc_rim_alignment`) is a lane choice, so in band takes the ellipse.
+/// The cone is the widening frustum, levered at the face's reach; the
+/// cylinder is a unit wall, its section the value's across a region of
+/// its radius about the reading point.
 #[test]
-fn a_near_circular_tilt_is_the_ellipses_frame_and_only_the_pose_escalates() {
+fn a_near_circular_tilt_is_the_ellipses_frame_in_band_too() {
     let b = band();
     let tilted = |margin: f64, lever: f64| {
         let theta = (margin / lever).asin();
@@ -458,52 +453,42 @@ fn a_near_circular_tilt_is_the_ellipses_frame_and_only_the_pose_escalates() {
     };
     let clear = 4.0 * b.escalate();
     let in_band = (b.zero() + b.escalate()) / 2.0;
-    let escalated = |got: &Frame| match got {
-        Err(FrameError::Escalated { diag: d, .. }) => d.predicate.unwrap_or("unnamed"),
-        _ => "another outcome",
-    };
     let cone = widening();
     let q = Point3::new(0.0, 0.5, 0.0);
-    let n = tilted(clear, wall_reach());
-    let got = frame(&plane([q.x, q.y, q.z], n), &cone, on_wall());
-    assert_conic_frame(&got, dandelin_centre(&cone, q, n), n, "the cone");
-    let got = frame(
-        &plane([q.x, q.y, q.z], tilted(in_band, wall_reach())),
-        &cone,
-        on_wall(),
-    );
-    assert_eq!(
-        escalated(&got),
-        "pn_axis_normal",
-        "the cone in band: got {}",
-        shape(&got)
-    );
-    let wall = geom::Surface::Cylinder {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::new(0.0, 1.0, 0.0),
-        radius: 1.0,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
-    };
-    let n = tilted(clear, 1.0);
-    let at = Point3::new(1.0, 0.5, 0.0);
-    let (p, banded) = (
-        plane([q.x, q.y, q.z], n),
-        plane([q.x, q.y, q.z], tilted(in_band, 1.0)),
-    );
-    for (label, x, y) in [("plane, wall", &p, &wall), ("wall, plane", &wall, &p)] {
-        assert_conic_frame(&pair_section_frame(x, y, at, b), q, n, label);
+    for (label, margin) in [("the cone", clear), ("the cone in band", in_band)] {
+        let n = tilted(margin, wall_reach());
+        let got = frame(&plane([q.x, q.y, q.z], n), &cone, on_wall());
+        assert_conic_frame(&got, dandelin_centre(&cone, q, n), n, label);
     }
-    for (label, x, y) in [
-        ("plane, wall", &banded, &wall),
-        ("wall, plane", &wall, &banded),
-    ] {
-        let got = pair_section_frame(x, y, at, b);
-        assert_eq!(
-            escalated(&got),
-            "pc_rim_alignment",
-            "the cylinder in band ({label}): got {}",
-            shape(&got)
-        );
+    let wall = geom::Surface::Cylinder {
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    let region = geom_brep::ExtentBall::fixture(Point3::new(1.0, 0.5, 0.0), 1.0);
+    for margin in [clear, in_band] {
+        let n = tilted(margin, 1.0);
+        let p = plane([q.x, q.y, q.z], n);
+        for (label, x, y) in [("plane, wall", &p, &wall), ("wall, plane", &wall, &p)] {
+            let label = format!("{label}, tilt margin {margin:e}");
+            let read = geom_brep::pair_section(x, y, Some(region), None::<geom_core::NoLane>, b);
+            let got = match read {
+                Ok(geom_brep::SectionRead::Built(section)) => match section.counted() {
+                    Some([c]) => match &c.carrier {
+                        geom_brep::ClassCarrier::Closed(e @ geom::Curve3::Ellipse(_)) => {
+                            Ok(e.frame().map(|f| f.axis_line()))
+                        }
+                        other => panic!("{label}: the loop's carrier is {other:?}"),
+                    },
+                    other => panic!("{label}: the section lists {other:?}"),
+                },
+                other => panic!("{label}: {other:?}"),
+            };
+            assert_conic_frame(&got, q, n, &label);
+        }
     }
 }
 
@@ -516,44 +501,32 @@ fn a_frame_handed_another_pairs_extent_is_a_desync() {
     let b = band();
     let cone = widening();
     let p = plane([0.0, 0.3, 0.0], Vec3::new(0.0, 1.0, 0.0));
-    for extent in [
-        FrameExtent::Radii,
-        FrameExtent::Wall {
-            below: 1.0,
-            above: 1.0,
-            across: geom_core::test_support::fixture_lever(1.0),
-        },
-    ] {
-        let got = one_loop(pair_section_frame_at(
-            &p,
-            &cone,
-            on_wall(),
-            extent.clone(),
-            b,
-        ));
-        assert!(
-            matches!(got, Err(FrameError::Desync(_))),
-            "plane×cone under {extent:?}: got {}",
-            shape(&got)
-        );
-    }
+    let got = one_loop(pair_section_frame_at(&p, &cone, FrameExtent::Radii, b));
+    assert!(
+        matches!(got, Err(FrameError::Desync(_))),
+        "plane×cone under its radii: got {}",
+        shape(&got)
+    );
     let wall = geom::Surface::Cylinder {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::new(0.0, 1.0, 0.0),
-        radius: 1.0,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let other = geom::Surface::Cylinder {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::new(1.0, 0.0, 0.0),
-        radius: 0.5,
-        u_ref: Vec3::new(0.0, 1.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     for (label, a, c) in [("plane, wall", &p, &wall), ("wall, wall", &wall, &other)] {
         let got = one_loop(pair_section_frame_at(
             a,
             c,
-            Point3::new(1.0, 0.3, 0.0),
             FrameExtent::Cone(measured(Point3::new(1.0, 0.3, 0.0), 1.0)),
             b,
         ));
@@ -581,10 +554,12 @@ fn a_frame_handed_another_pairs_extent_is_a_desync() {
 fn declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops() {
     let b = band();
     let wall = |phi: f64| geom::Surface::Cylinder {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::new(-phi.sin(), phi.cos(), 0.0),
-        radius: 1.0,
-        u_ref: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(-phi.sin(), phi.cos(), 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let phi = (4.0 * b.escalate()).asin();
     let (a, c) = (wall(0.0), wall(phi));
@@ -641,10 +616,12 @@ fn declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops() {
 fn the_frames_cone_window_holds_its_face() {
     let b = band();
     let cone = geom::Surface::Cone {
-        apex: Point3::origin(),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        half_angle: 0.5,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
     let p = plane([0.0, 0.0, 0.6], Vec3::new(1.0, 0.0, 0.0));
     for (u1, (z0, z1)) in [(1.0, (0.5, 1.0)), (1.0, (0.01, 2.0)), (5.0, (0.25, 0.75))] {
@@ -698,20 +675,20 @@ fn a_germ_on_the_apex_line_pair_rides_its_own_line() {
     );
     let unit = |d: Vec3<f64>| d / d.norm();
     for k in 0..2 {
-        let d = unit(plus.dirs[k]);
+        let d = unit(plus.dirs[k].get());
         assert!(
             (d.x.abs() < 1e-12) && ((d.y / d.z).abs() - 2.0).abs() < 1e-12,
             "line {k}: along (0, 2, ±1), not {d:?}"
         );
         assert!(
-            unit(minus.dirs[1 - k]).cross(d).norm() < 1e-12,
+            unit(minus.dirs[1 - k].get()).cross(d).norm() < 1e-12,
             "line {k}: the flipped normal reads it as line {}",
             1 - k
         );
     }
     let read = |site, dir| line_of(&plus, (site, dir), band());
     for k in 0..2 {
-        let d = unit(plus.dirs[k]);
+        let d = unit(plus.dirs[k].get());
         for (what, site, dir) in [
             ("a site up the line", apex + d * 0.4, -d),
             ("a site on the far nappe", apex - d * 0.3, d),
@@ -763,14 +740,14 @@ fn a_plane_off_the_apex_reads_one_loop() {
 }
 
 /// The cone wall about `z` with its apex at the origin (its lamina twin,
-/// which the fixture leaves on the seed's placeholder, put on the cone
+/// which the fixture leaves pending, put on the cone
 /// too, so the body moves) and the brick whose face `x = 0` holds the
 /// apex: its section the lines along `(0, ±1, 1)`.
 fn apex_pair() -> (crate::body::Body<f64>, crate::body::Body<f64>) {
     let tol = Tol::witness();
     let (mut wall, face) =
         crate::boxes::tests::cone_wall(core::f64::consts::FRAC_PI_4, 0.3, 2.8, 0.1, 2.0);
-    let carrier = wall.proven_face(face).surface().clone();
+    let carrier = wall.proven_face(face).surface().unwrap().clone();
     let twin = wall.faces().map(|(k, _)| k).find(|&k| k != face).unwrap();
     wall.lifting_rechart_refusals_for_tests(|b| {
         b.set_face_surfaces_describing(
@@ -795,13 +772,13 @@ fn apex_pair_faces(
     let face_of = |body: &crate::body::Body<f64>, keep: &dyn Fn(&geom::Surface<f64>) -> bool| {
         body.faces()
             .map(|(k, _)| k)
-            .find(|&k| keep(body.proven_face(k).surface()))
+            .find(|&k| keep(body.proven_face(k).surface().unwrap()))
             .unwrap()
     };
     let cone = face_of(cone_body, &|s| matches!(s, geom::Surface::Cone { .. }));
     let plane = face_of(plane_body, &|s| {
-        matches!(s, geom::Surface::Plane { origin, normal, .. }
-            if normal.cross(x).norm() < 1e-9 && (*origin - Point3::origin()).dot(x).abs() < 1e-9)
+        matches!(s, geom::Surface::Plane { frame, .. }
+            if frame.axis().cross(x).norm() < 1e-9 && (frame.origin() - Point3::origin()).dot(x).abs() < 1e-9)
     });
     (cone, plane)
 }
@@ -936,12 +913,12 @@ fn the_mint_takes_the_pairs_held_reading() {
     for k in 0..2 {
         let d = lines.dirs[k];
         assert_eq!(
-            mint(&door, d).unwrap(),
+            mint(&door, d.get()).unwrap(),
             SectionPick::Line(k),
             "line {k}: the door's reading"
         );
         assert_eq!(
-            mint(&swapped, d).unwrap(),
+            mint(&swapped, d.get()).unwrap(),
             SectionPick::Line(1 - k),
             "line {k}: a held reading with its lines swapped"
         );
@@ -951,7 +928,7 @@ fn the_mint_takes_the_pairs_held_reading() {
         b,
         Ok(PkSection::Loop(geom::Line {
             origin: Point3::new(0.0, 0.0, 1.0),
-            dir: Vec3::new(0.0, 0.0, 1.0),
+            dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
         })),
     );
     let at_apex = super::join::germ_branch(
@@ -959,7 +936,7 @@ fn the_mint_takes_the_pairs_held_reading() {
         a,
         b,
         loci,
-        (Point3::origin(), lines.dirs[0]),
+        (Point3::origin(), lines.dirs[0].get()),
         band(),
     )
     .unwrap();
@@ -970,5 +947,27 @@ fn the_mint_takes_the_pairs_held_reading() {
             Err(BooleanError::JoinDesync { .. })
         ),
         "a pierce germ along a ruling the held reading reads as a loop is a desync"
+    );
+}
+
+/// **A plane×cone surface pair's reach is read from inside its faces.**
+/// The glue door's reach ([`super::join::surface_pair_reach`]) of
+/// [`far_generator_wall`], its face its own window, is measured from a
+/// point of the face's region: its farthest distance from there is no
+/// more than the generator it holds, about 1 m, and no less than half
+/// it, where the apex a hundred metres off, or a carrier's stored
+/// origin, would read about a hundred.
+#[test]
+fn a_cone_surface_pairs_reach_is_read_from_inside_its_faces() {
+    let (body, face) = far_generator_wall();
+    let reach =
+        super::join::surface_pair_reach((&body, &body), &[(face, face)], &far_cone(), band())
+            .unwrap();
+    // A face reach's lever is its measure from its own `at`, whatever
+    // pivot it is asked from.
+    let across = reach.lever_from(Point3::new(1.0, 0.0, 0.0)).length();
+    assert!(
+        (0.5..=1.01).contains(&across),
+        "the surface pair's reach reads its faces from inside them, got {across}"
     );
 }

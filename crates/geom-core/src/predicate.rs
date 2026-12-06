@@ -156,8 +156,8 @@
 
 use core::fmt;
 
-use crate::Readable;
 use crate::spline::SpanLocate;
+use crate::told::{self, Dimension, Told};
 use crate::tolerance::{Tol, eps_min};
 
 /// The **default** ambiguity multiplier K = 10, re-exported from the
@@ -460,6 +460,87 @@ pub struct Band {
     escalate: f64,
 }
 
+/// **A width the run's tolerance fixes**: a band's zero or its
+/// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the
+/// run's ε ([`BandWidth::of_eps`]), or a combination of those with
+/// numbers the source wrote. The door a band enters a scalar by
+/// (the crate README, DL5.2). By type it is made only of a [`Band`]
+/// or a [`Tol`], and its one scale is a [`crate::Lit`]. That is all the
+/// type holds: a `Band` built or padded from a computed `f64`
+/// ([`Band::new`], [`Band::padded`]) has that number as its width, and
+/// nothing checks where a band's thresholds came from.
+///
+/// Its arithmetic is `f64`'s, in the order written, so a combination
+/// has the bits the same expression over `f64` thresholds has.
+///
+/// What [`BandWidth::at`] is at each scalar: the width at `f64`, its
+/// point at an enclosure scalar, a literal at [`crate::Sym`] (the
+/// tolerance is the run's, the same at every valuation of the
+/// document's unknowns), and a zero tangent at a dual (no parameter of
+/// the model moves the tolerance).
+///
+/// ```compile_fail,E0423
+/// let _ = geom_core::BandWidth(1e-9);
+/// ```
+///
+/// ```compile_fail,E0308
+/// use geom_core::{Band, Tol};
+/// let band = Band::linear(Tol::witness()).unwrap();
+/// let computed: f64 = band.zero() * 3.0;
+/// let _ = band.zero_width().times(computed);
+/// ```
+///
+/// ```
+/// use geom_core::{Band, Tol, lit};
+/// let band = Band::linear(Tol::witness()).unwrap();
+/// let pad = band.escalate_width() + band.zero_width().times(lit!(2.0));
+/// assert_eq!(pad.get(), band.escalate() + 2.0 * band.zero());
+/// assert_eq!(pad.at::<f64>(), pad.get());
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+pub struct BandWidth(f64);
+
+impl BandWidth {
+    /// The run's ε as a width.
+    #[must_use]
+    pub fn of_eps(tol: Tol) -> Self {
+        Self(tol.eps())
+    }
+
+    /// The width in metres, for what decides at `f64` (a box pad, a
+    /// floor).
+    #[must_use]
+    pub fn get(self) -> f64 {
+        self.0
+    }
+
+    /// `k` widths.
+    #[must_use]
+    pub fn times(self, k: crate::Lit) -> Self {
+        Self(k.get() * self.0)
+    }
+
+    /// The width at the scalar `T`.
+    #[must_use]
+    pub fn at<T: crate::Real>(self) -> T {
+        T::from_f64(self.0)
+    }
+}
+
+impl core::ops::Add for BandWidth {
+    type Output = Self;
+    fn add(self, other: Self) -> Self {
+        Self(self.0 + other.0)
+    }
+}
+
+impl core::ops::Sub for BandWidth {
+    type Output = Self;
+    fn sub(self, other: Self) -> Self {
+        Self(self.0 - other.0)
+    }
+}
+
 impl Band {
     /// **The least band**: its zero and its escalation the two least
     /// positive `f64`s, so a margin reads its sign alone (any nonzero
@@ -471,6 +552,23 @@ impl Band {
         Self {
             zero: f64::from_bits(1),
             escalate: f64::from_bits(2),
+        }
+    }
+
+    /// **The rounding band**: the band a dimensionless quantity computed in
+    /// a few correctly rounded steps of unit inputs is decided in, its
+    /// zero the rounding such a chain carries ([`crate::rounding_charge`]
+    /// of one, sixteen half-ulps) and its escalation twice that. A value
+    /// below it is rounding alone; the one home of that judgement for a
+    /// sine or a cosine read off unit directions (a reference's tilt off
+    /// an axis, a tangent's off a radius), which the metre band does not
+    /// measure and the least band admits as noise.
+    #[must_use]
+    pub fn rounding() -> Self {
+        let zero = crate::rounding_charge(1.0_f64);
+        Self {
+            zero,
+            escalate: 2.0 * zero,
         }
     }
 
@@ -525,7 +623,7 @@ impl Band {
     /// an offer against its margin.
     #[must_use]
     pub fn tolerance_deciding(self, margin: f64) -> f64 {
-        margin.abs() / (self.escalate / self.zero)
+        margin.abs() / self.k()
     }
 
     /// **The tolerance a refusal of `margin` offers to tighten below**,
@@ -534,9 +632,30 @@ impl Band {
     /// it" would ask for an ε no run admits (D4 ¶4). The one home of the
     /// floor rule for a point margin a decision passes on; readers that
     /// predict an ending ask this rather than restating the comparison.
+    ///
+    /// The value is the one the sentence names: the deciding tolerance
+    /// as an offered bound is told ([`Told::at_most`]), on the grid and
+    /// not above it, so every tolerance below the spelling decides the
+    /// margin, and above the least ε a run at this band's K admits, so
+    /// one below the spelling exists.
     #[must_use]
     pub fn offer_deciding(self, margin: f64) -> Option<f64> {
-        above_floor(self.tolerance_deciding(margin), self.escalate / self.zero)
+        self.offer_told(margin)?.spelled()
+    }
+
+    /// [`Band::offer_deciding`]'s tolerance as the sentence tells it:
+    /// an offered bound, which every ending that names it writes.
+    fn offer_told(self, margin: f64) -> Option<Told> {
+        let k = self.k();
+        let bound = above_floor(self.tolerance_deciding(margin), k)?;
+        Some(
+            Told::at_most_reading(
+                told::Reading::value(bound),
+                Dimension::Length,
+                Some(eps_min(k).next_up()),
+            )
+            .of_the_tolerance(),
+        )
     }
 
     /// The band for **linear** margins (meters): (ε, K·ε) from the run's
@@ -613,10 +732,9 @@ impl Band {
     /// because it is an INSTRUMENT rather than a door"*. The reason
     /// carries across exactly: naming your own ε beside the run's is
     /// what D4 ¶1's witness rule exists to stop in production code, and
-    /// a documented door invites it. Every consumer today is a suite
-    /// pinning a scale its row is about — `sweep`'s `common/approx.rs`
-    /// and `sf2b_r1_probes.rs`, `geom-brep`'s `pcurve_p1b_r2_probes.rs`
-    /// and `curved_torus_arc_residual.rs` (twice). It stays `pub`
+    /// a documented door invites it. Every consumer is a test pinning a
+    /// scale its row is about (`grep -rn linear_at crates` lists them).
+    /// It stays `pub`
     /// because those suites are outside this crate; a production caller
     /// that wants a band wants [`Band::linear`].
     ///
@@ -721,6 +839,27 @@ impl Band {
         self.escalate
     }
 
+    /// The band's `K`: its escalation threshold in zero thresholds,
+    /// `escalate / zero`.
+    #[must_use]
+    pub fn k(self) -> f64 {
+        self.escalate / self.zero
+    }
+
+    /// [`Band::zero`] as the width a scalar enters it by
+    /// ([`BandWidth`]).
+    #[must_use]
+    pub fn zero_width(self) -> BandWidth {
+        BandWidth(self.zero)
+    }
+
+    /// [`Band::escalate`] as the width a scalar enters it by
+    /// ([`BandWidth`]).
+    #[must_use]
+    pub fn escalate_width(self) -> BandWidth {
+        BandWidth(self.escalate)
+    }
+
     /// **The band read about a point known only within `pad` metres** of
     /// the one the reading is about: both thresholds moved out by `pad`,
     /// so a length that moves by at most `pad` with the point decides
@@ -738,6 +877,18 @@ impl Band {
         }
         Self::new(self.zero + pad, self.escalate + pad)
     }
+
+    /// **The band one K-step finer**, `(ε/K, ε)` for this band's
+    /// `(ε, K·ε)`: a length decided Zero in it lies within the `ε/K`
+    /// share of this band's zero, and one decided past it reaches that
+    /// zero itself. Where `ε/K` underflows to zero (a subnormal band or
+    /// an unbounded `K`, which no run's is) it is [`Band::least`], the
+    /// finest band there is: a length decided Zero there is zero to the
+    /// last subnormal.
+    #[must_use]
+    pub fn a_step_finer(self) -> Self {
+        Self::new(self.zero / self.k(), self.zero).unwrap_or(Self::least())
+    }
 }
 
 /// **A verdict's lever arm**: the length at which a dimensionless
@@ -751,8 +902,9 @@ impl Band {
 ///   payload `ExtentBall`, its `lever_from` and the two-sided
 ///   `LeverBounds`), the one place a length taken from consumed geometry
 ///   becomes an arm;
-/// - a curvature arm, [`Lever::curvature`] or
-///   [`Lever::curvature_radius`];
+/// - a curvature arm, read off the carrier it bends with
+///   (`geom_brep::curvature_arm`'s readers, which take the surface, the
+///   circle or the curve);
 /// - the session box, [`Lever::session_box`], where no geometry is in
 ///   hand.
 ///
@@ -760,41 +912,66 @@ impl Band {
 /// [`Margin::metered`] or [`Margin::metered_sup`], and a reciprocal arm
 /// through [`Margin::levered_inv`].
 ///
-/// **What holds this, and what does not.** The type has no constructor
-/// that takes a bare length without naming a source, and
-/// `scripts/gates/lever-sources.sh` holds the doors that do take one:
-/// the extent's own door ([`Lever::of_consumed_extent`]) is read only in
-/// the extent's home, and the escape hatch for an arm that fits no
-/// source ([`Lever::unsourced`]) and a test's fixture length
-/// (`test_support::fixture_lever`) are counted per file with their
-/// reasons. A geometric constructor takes its geometry's numbers (a
-/// sphere's radius, a box's corners, a curvature), so the type cannot
-/// tell a caller's honest radius from a length it calls one: that a
-/// named source is the true source of the arm is review's to hold.
+/// **What holds this, and what does not.** The field is private to
+/// this module, so a lever is built only through the doors here. Two
+/// gates hold the doors that take a bare length, by name.
+/// `scripts/gates/lever-sources.sh`: the extent's own door
+/// ([`Lever::of_consumed_extent`]) is read only in the extent's home,
+/// and the escape hatch for an arm that fits no source
+/// ([`Lever::unsourced`]) and a test's fixture length
+/// ([`fixture_lever`]) are counted with their reasons.
+/// `scripts/gates/lever-doors.sh`: the bare curvature doors
+/// ([`Lever::curvature_radius`], [`Lever::within_curvature`]) are read
+/// only in the curvature home, and with the extent's named doors that
+/// take a caller's point or number they stand elsewhere at pins, per
+/// file and door, that only fall.
+///
+/// That is a ratchet on those doors' names, not the rule itself. A
+/// function that wraps a pinned site, geometry a caller builds by hand
+/// (a carrier, a span, a cover) and the point a lever is read from all
+/// carry a caller's length to an arm with no gate seeing it; review
+/// holds those.
 ///
 /// Reading the arm back as a length ([`Lever::length`]) is the exit, not
 /// an entrance. [`Lever::max`] folds two reads into a read of their
 /// union; [`Lever::min`] keeps the shorter of two arms.
 #[repr(transparent)]
 #[derive(Debug, Clone, Copy)]
-pub struct Lever<T>(pub(crate) T);
+pub struct Lever<T>(T);
+
+/// **A fixture's length as a lever arm**: a test's arm with no geometry
+/// behind it (a hand-stated row, a probe at a stated scale). The one
+/// door for it, read as `test_support::fixture_lever` and counted by
+/// `scripts/gates/lever-sources.sh`; production code builds its levers
+/// from their sources. It stands here because [`Lever`]'s field is
+/// private to this module.
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn fixture_lever<T: crate::real::Real>(length: T) -> Lever<T> {
+    Lever(length)
+}
+
+impl Lever<f64> {
+    /// **This arm without its sign**: the length it levers by. A lever
+    /// arm's sign is no part of the displacement it scales.
+    #[must_use]
+    pub fn magnitude(self) -> Self {
+        Self(self.0.abs())
+    }
+}
 
 impl<T: crate::real::Real> Lever<T> {
-    /// **A curvature arm**: `1 / κ_rel`, the reach at which a relative
-    /// curvature `κ_rel` (1/m) turns a direction through the angle it
-    /// levers (D4 ¶1's tangency lever). One operation, bit-identical to
-    /// the bare quotient.
-    #[must_use]
-    pub fn curvature(kappa_rel: T) -> Self {
-        Self(T::one() / kappa_rel)
-    }
-
     /// **A curvature arm read as its radius**: a principal radius of
     /// curvature `1/κ` the carrier states in closed form (a sphere's or a
     /// cylinder's radius, a torus tube's — its meridians' — radius, a
     /// cone's radial distance, `f64::MAX` for a plane). It is the arm of a
     /// turn along that principal section, not a bound on every curvature
-    /// (a fat torus bends harder along its inner equator).
+    /// (a fat torus bends harder along its inner equator). The curvature
+    /// home's door (`geom_brep::curvature_arm`), whose readers take the
+    /// carrier: `scripts/gates/lever-doors.sh` holds every other
+    /// reference. Public because that home is in another crate;
+    /// `doc(hidden)` keeps it off the rendered page and is no privacy.
+    #[doc(hidden)]
     #[must_use]
     pub fn curvature_radius(radius: T) -> Self {
         Self(radius)
@@ -802,7 +979,10 @@ impl<T: crate::real::Real> Lever<T> {
 
     /// **This arm, no longer than the curvature arm `1/κ`**: the lesser
     /// of the two, spelled `arm / max(1, κ·arm)` so a flat pair (`κ = 0`)
-    /// reads the arm and poison stays poison.
+    /// reads the arm and poison stays poison. Held as
+    /// [`Self::curvature_radius`] is: a caller reaches it through
+    /// `geom_brep::within_carrier_bend`.
+    #[doc(hidden)]
     #[must_use]
     pub fn within_curvature(self, kappa: T) -> Self {
         Self(self.0 / T::one().max(kappa * self.0))
@@ -842,7 +1022,32 @@ impl<T: crate::real::Real> Lever<T> {
         self.0
     }
 
-    /// The larger of two arms: a read of the union of their extents.
+    /// **This arm without its tangent**, for a reading taken on the
+    /// value channel ([`crate::real::Real::without_tangent`]): the same
+    /// arm, of the same source.
+    #[must_use]
+    pub fn without_tangent(self) -> Lever<T::Value> {
+        Lever(self.0.without_tangent())
+    }
+
+    /// **This arm on the `Interval` lane**, its length carried through
+    /// the one certified crossing ([`crate::Interval::from_certified`]):
+    /// the arm a verdict kept at the body's scalar, read by a question
+    /// asked in enclosures. The source is the arm's own and the crossing
+    /// is fixed here, so no caller can state a length of its own through
+    /// it. The enclosure's lower end is then the arm from below, which
+    /// is the end a definite reading levered at it is decided on.
+    #[must_use]
+    pub fn certified(self) -> Lever<crate::Interval>
+    where
+        T: crate::CertifiedBounds,
+    {
+        Lever(crate::Interval::from_certified(self.0))
+    }
+
+    /// The larger of two arms: a read of the union of their extents
+    /// where both are read from one pivot. Read each from its own point
+    /// and the union's reach is across both, which this does not bound.
     /// Poison propagates ([`Real::max`](crate::real::Real::max)).
     #[must_use]
     pub fn max(self, other: Self) -> Self {
@@ -866,13 +1071,14 @@ impl<T: crate::real::Real> Lever<T> {
 /// point deviation from specified geometry — *by signature* (D4's
 /// margin dimensional convention, clause (i), RATIFIED 2026-08-05).
 ///
-/// `#[repr(transparent)]` and erased at compile time: **no dimension
-/// algebra, no generic dimension parameter**. Most kernel functions are
-/// single-kind per argument, so the annotation is a signature fact, not
-/// a genericity layer; the vector/linalg interior stays bare `T`. The
-/// typed surface is exactly the classify seam ([`crate::k_stats::decide`]
-/// and each crate's thin funnel wrappers): every margin the K-telemetry
-/// recorder sees is a `Margin<T>` by construction.
+/// Erased at compile time: **no dimension algebra, no generic dimension
+/// parameter**. Most kernel functions are single-kind per argument, so
+/// the annotation is a signature fact, not a genericity layer; the
+/// vector/linalg interior stays bare `T`. The typed surface is exactly
+/// the classify seam ([`crate::k_stats::decide`] and each crate's thin
+/// funnel wrappers): every margin the K-telemetry recorder sees is a
+/// `Margin` by construction, read in `T` alone (`Margin<T>`) or carrying
+/// an `f64` bound (`Margin<T, Allowance>`).
 ///
 /// The only constructors are the blessed doors below. Each door's doc
 /// states the dimensional argument it makes explicit at the call site;
@@ -886,9 +1092,123 @@ impl<T: crate::real::Real> Lever<T> {
 /// expression through its door is bit-identical to the bare
 /// expression — the K-telemetry margin stream is unchanged by
 /// construction (the rollout's acceptance).
-#[repr(transparent)]
+///
+/// **A bound decided against is never a `T` a caller holds** (the crate
+/// README, DL5.2). A margin built from an `f64` bound (a floor, a
+/// supremum, a rounding pad, an arm read off a bracket) carries it as its
+/// [`Allowance`], the second parameter; `()` there is a margin read in
+/// `T` alone. Which of the two a margin is, is a fact of its type, never
+/// of the bound's value. The bound stays `f64` until the decision, which
+/// forms the margin in the run's scalar with the operations the bound's
+/// lifted spelling used, so it decides and proves what that spelling
+/// did; the `T` it forms is the decision's and reaches no caller. A
+/// margin carrying a bound has no [`Margin::value`] exit.
 #[derive(Debug, Clone, Copy)]
-pub struct Margin<T>(T);
+pub struct Margin<T, A = ()> {
+    reading: T,
+    allowance: A,
+}
+
+/// **The `f64` term of a margin built from a bound.** Minted only by
+/// [`Margin`]'s doors that take an `f64`, here; no accessor hands it out,
+/// so nothing outside this module can apply one to a `T`.
+#[derive(Debug, Clone, Copy)]
+pub struct Allowance(Term);
+
+/// What a bound does to the margin's reading.
+#[derive(Debug, Clone, Copy)]
+enum Term {
+    /// `reading − bound`.
+    Less(f64),
+    /// `max(reading − bound, 0)`: a lower bound on a distance, which a
+    /// bound that lowers it past zero leaves saying nothing.
+    LessFloored(f64),
+    /// `reading · scale`.
+    Scale(f64),
+    /// The bound itself, with no `T` operand: the reading is unread.
+    Bound(f64),
+}
+
+impl Allowance {
+    /// **The margin, formed in `T`**: the reading with the bound entered
+    /// through [`crate::Real::from_computed`] (at `Sym` an unknown, at a
+    /// dual a constant, at `Interval` the point) and combined as its
+    /// lifted spelling combined it. Its callers are this module's
+    /// decision ([`MarginTerms`]) and [`Margin::at_f64`], which reads the
+    /// concrete `f64`; the `T` is decided and dropped.
+    fn apply<T: crate::real::Real>(self, reading: T) -> T {
+        let lift = T::from_computed;
+        match self.0 {
+            Term::Less(b) => reading - lift(b),
+            Term::LessFloored(b) => (reading - lift(b)).max(T::zero()),
+            Term::Scale(s) => reading * lift(s),
+            Term::Bound(b) => lift(b),
+        }
+    }
+}
+
+mod sealed {
+    use super::{Allowance, Band, Decide, Decided, Indeterminate};
+
+    /// The decision of a reading under its terms, private to this module.
+    pub trait Sealed: Copy {
+        fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate>;
+    }
+
+    impl Sealed for () {
+        fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate> {
+            reading.sign_within(band)
+        }
+    }
+
+    impl Sealed for Allowance {
+        fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate> {
+            self.apply(reading).sign_within(band)
+        }
+    }
+}
+
+/// What a [`Margin`]'s second parameter may be: `()`, a margin read in
+/// `T` alone, or an [`Allowance`]. Sealed.
+pub trait MarginTerms: sealed::Sealed {}
+
+impl MarginTerms for () {}
+
+impl MarginTerms for Allowance {}
+
+impl<T: Decide, A: MarginTerms> Margin<T, A> {
+    /// The classify seam's one read of a margin: its sign against
+    /// `band`, the bound (if any) applied.
+    pub(crate) fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
+        self.allowance.sign_of(self.reading, band)
+    }
+}
+
+impl Margin<f64, Allowance> {
+    /// **The margin at `f64`, its bound applied**: the number the `f64`
+    /// lane decides. A read of the concrete scalar, so nothing re-enters
+    /// a `T`.
+    #[must_use]
+    pub fn at_f64(self) -> f64 {
+        self.allowance.apply(self.reading)
+    }
+}
+
+impl<T> Margin<T> {
+    const fn plain(reading: T) -> Self {
+        Self {
+            reading,
+            allowance: (),
+        }
+    }
+
+    const fn with(reading: T, term: Term) -> Margin<T, Allowance> {
+        Margin {
+            reading,
+            allowance: Allowance(term),
+        }
+    }
+}
 
 impl<T: crate::real::Real> Margin<T> {
     /// Door: a value that **is** a length already. The dimensional
@@ -902,10 +1222,12 @@ impl<T: crate::real::Real> Margin<T> {
     /// documented as normalized to metres (`implicit_residual`'s `/2r`
     /// form); or a distance computed by upstream geometry code whose
     /// contract states metres. What this door does NOT admit: anything
-    /// whose metres-ness needs a lever, a root, or a quotient — those
-    /// have their own doors, and the operation belongs inside the door.
+    /// whose metres-ness needs a lever, a root, or a quotient that
+    /// changes dimension (a measure over a lever, a span over a rate) —
+    /// those have their own doors, and the operation belongs inside the
+    /// door.
     pub fn of(margin: T) -> Self {
-        Self(margin)
+        Self::plain(margin)
     }
 
     /// Door: a **dimensionless** quantity levered by an **arm** —
@@ -921,7 +1243,7 @@ impl<T: crate::real::Real> Margin<T> {
     /// `x`, radians included: it crosses through the rate pair
     /// ([`Margin::metered`], [`Margin::metered_sup`]; `[tolerance.margins]` clause (iii)).
     pub fn levered(x: T, arm: Lever<T>) -> Self {
-        Self(x * arm.0)
+        Self::plain(x * arm.0)
     }
 
     /// Levered door, second-order (sagitta) form: a **relative
@@ -933,8 +1255,8 @@ impl<T: crate::real::Real> Margin<T> {
     /// the half last) is the kernel's canonical osculation shape — the
     /// interval-square rule requires `powi(2)` — so wrapping the
     /// shipped sites is bit-identical.
-    pub fn sagitta(curvature_rel: T, arm: T) -> Self {
-        Self(curvature_rel * arm.powi(2) * T::from_f64(0.5))
+    pub fn sagitta(curvature_rel: T, arm: Lever<T>) -> Self {
+        Self::plain(curvature_rel * arm.0.powi(2) * T::from_f64(0.5))
     }
 
     /// Levered door, reciprocal form: a quantity levered by the
@@ -948,7 +1270,7 @@ impl<T: crate::real::Real> Margin<T> {
     /// direction. Both leave metres. One operation, bit-identical to
     /// the bare `x / per_length`.
     pub fn levered_inv(x: T, per_length: T) -> Self {
-        Self(x / per_length)
+        Self::plain(x / per_length)
     }
 
     /// Metric door (clause (iii) at the seam): a **parameter-space
@@ -971,7 +1293,7 @@ impl<T: crate::real::Real> Margin<T> {
     /// [`Margin::metered_sup`]. One operation, bit-identical to the
     /// bare `span * rate`.
     pub fn metered(span: T, rate: InfSpeed<T>) -> Self {
-        Self(rate.to_meters(span))
+        Self::plain(rate.to_meters(span))
     }
 
     /// Metric door, sup side: a **parameter-space overshoot** crossed
@@ -986,7 +1308,7 @@ impl<T: crate::real::Real> Margin<T> {
     /// same product as a positive-extent claim would be unsound, which
     /// is why that direction has its own door and its own type.
     pub fn metered_sup(span: T, rate: SupSpeed<T>) -> Self {
-        Self(rate.to_meters(span))
+        Self::plain(rate.to_meters(span))
     }
 
     /// Norm door (3-vector form): the Euclidean norm of a
@@ -995,13 +1317,13 @@ impl<T: crate::real::Real> Margin<T> {
     /// a metre-scaled residual vector), and the Euclidean norm of
     /// lengths is a length.
     pub fn norm3(v: crate::linalg::Vec3<T>) -> Self {
-        Self(v.norm())
+        Self::plain(v.norm())
     }
 
     /// Norm door (2-vector form): see [`Margin::norm3`]; the same
     /// argument for planar (sketch-plane) geometry.
     pub fn norm2(v: crate::linalg::Vec2<T>) -> Self {
-        Self(v.norm())
+        Self::plain(v.norm())
     }
 
     /// Door: an oriented/certified **measure over the lever that
@@ -1016,18 +1338,22 @@ impl<T: crate::real::Real> Margin<T> {
     /// when the measure is exactly zero, so non-strict pass directions
     /// are unmoved.
     pub fn over_lever(measure: T, lever: T) -> Self {
-        Self(measure / lever)
+        Self::plain(measure / lever)
     }
 
     /// Door: a quantity **read for its sign alone**, against
-    /// [`Band::enclosure_sign`] and no tolerance — a certified volume's
-    /// enclosure, whose side of zero is a shell's role (D10: certified by
-    /// its enclosure alone, never held against the band). No length is
-    /// claimed, because no band in metres is held against it, and none
-    /// may be: a margin from this door is decided under
-    /// [`Band::enclosure_sign`] only. One operation, the identity.
+    /// [`Band::enclosure_sign`] and no tolerance: a quantity whose side of
+    /// zero is the whole answer and that no tolerance governs. A certified
+    /// volume's enclosure, whose side of zero is a shell's role (D10:
+    /// certified by its enclosure alone, never held against the band); an
+    /// exact order between two values a heuristic picks by; a sign whose
+    /// magnitude is fixed by construction (an orientation `±1`), or a
+    /// stored coefficient's room from a cut its map is defined up to
+    /// exactly. No length is claimed, because no band in metres is held
+    /// against it, and none may be: a margin from this door is decided
+    /// under [`Band::enclosure_sign`] only. One operation, the identity.
     pub fn sign_of(measure: T) -> Self {
-        Self(measure)
+        Self::plain(measure)
     }
 
     /// The wrapped margin, for the classify seam and for diagnostics
@@ -1035,23 +1361,64 @@ impl<T: crate::real::Real> Margin<T> {
     /// an exit, not an entrance: reading the value back does not
     /// construct a `Margin`, so it cannot launder a dimension.
     pub fn value(self) -> T {
-        self.0
+        self.reading
+    }
+
+    /// **This margin less an `f64` bound**: `self − less`, the bound
+    /// carried as the margin's [`Allowance`] (a rounding pad, a
+    /// supremum; negative where one is added).
+    pub fn less(self, less: f64) -> Margin<T, Allowance> {
+        Self::with(self.reading, Term::Less(less))
+    }
+
+    /// **A floor less an `f64` bound**: `max(self − less, 0)`, for a
+    /// lower bound on a distance charged a rounding bound. A charge that
+    /// takes it past zero leaves it saying nothing (zero), never a
+    /// negative distance.
+    pub fn less_floored(self, less: f64) -> Margin<T, Allowance> {
+        Self::with(self.reading, Term::LessFloored(less))
+    }
+
+    /// Door: **a bound with no `T` operand**, an `f64` length (a floor, a
+    /// supremum, a bracket end) decided at the run's scalar on its value
+    /// alone, as `T::from_computed(x)` was: at `Interval` the point
+    /// `[x, x]`, at `Sym` an unknown no identity is proved over, at a dual
+    /// its value; a recording lane records it as it records every
+    /// margin. The dimensional argument is [`Margin::of`]'s.
+    pub fn bound(x: f64) -> Margin<T, Allowance> {
+        Self::with(T::zero(), Term::Bound(x))
+    }
+
+    /// **An `f64`-substrate margin decided at the run's scalar**, as
+    /// [`Margin::bound`] decides a bound: the certification-substrate
+    /// idiom (quadrature margins computed in certified `f64` enclosure
+    /// arithmetic, decided so every lane records identically). Its door
+    /// was chosen when the `Margin<f64>` was built.
+    pub fn bound_of(margin: Margin<f64>) -> Margin<T, Allowance> {
+        Self::bound(margin.reading)
+    }
+
+    /// Door: [`Margin::levered`] at an **arm read as an `f64` bound**
+    /// (an arm summed from distances, an arm read off a bracket):
+    /// `x · arm`.
+    pub fn levered_at(x: T, arm: Lever<f64>) -> Margin<T, Allowance> {
+        Self::with(x, Term::Scale(arm.0))
+    }
+
+    /// Door: [`Margin::levered`] of a **dimensionless `f64` bound** (an
+    /// enclosure's zero-free lower bound) at the arm `arm`: `arm · x`.
+    pub fn bound_levered(x: f64, arm: Lever<T>) -> Margin<T, Allowance> {
+        Self::with(arm.0, Term::Scale(x))
+    }
+
+    /// Door: [`Margin::metered`] of a **parameter span read as an `f64`
+    /// bound** (a window's room, a box's gap): `rate · span`.
+    pub fn metered_bound(span: f64, rate: InfSpeed<T>) -> Margin<T, Allowance> {
+        Self::with(rate.get(), Term::Scale(span))
     }
 }
 
 impl Margin<f64> {
-    /// Lifts an `f64`-substrate length to the deciding scalar (the
-    /// certification-substrate idiom: quadrature margins are computed
-    /// in certified `f64` enclosure arithmetic and lifted so every lane
-    /// records identically). Dimension-preserving, **not** a
-    /// construction door — the door was chosen when the `Margin<f64>`
-    /// was built. The value is a computed one, so it enters through
-    /// [`crate::Real::from_computed`]: at `Sym` it is an unknown, never
-    /// a constant a symbolic `Zero` could be proved over.
-    pub fn lift<T: crate::real::Real>(self) -> Margin<T> {
-        Margin(T::from_computed(self.0))
-    }
-
     /// Door: [`Margin::over_lever`]'s dimensional argument, for a
     /// certified LOWER-bound measure over an UPPER-bound lever, whose
     /// quotient is itself claimed from below. The quotient rounds down
@@ -1059,7 +1426,7 @@ impl Margin<f64> {
     /// nearest can land above the real one, the side that certifies a
     /// margin the geometry does not have.
     pub fn over_lever_down(measure: f64, lever: f64) -> Self {
-        Self(crate::interval::div_down(measure, lever))
+        Self::plain(crate::interval::div_down(measure, lever))
     }
 }
 
@@ -1543,11 +1910,12 @@ impl SizedPass {
 /// ([`Indeterminate::reading`]) and its ending
 /// ([`MarginDiag::sized_recourse`], [`MarginDiag::sized_recourse_in_file`])
 /// both read it, so the two cannot disagree.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Shows {
     /// A size on a side the decision passes, decided passing by every
-    /// tolerance a run admits below this one.
-    Offer(f64),
+    /// tolerance a run admits below this one: the tolerance to tighten
+    /// below, as the offer rule tells it ([`Band::offer_deciding`]).
+    Offer(Told),
     /// No size: an exact zero, a reading in band reaching no side the
     /// decision passes, or a zero the symbolic tier proved. What a
     /// decision's note on a zero verdict asserts is established here and
@@ -1748,8 +2116,7 @@ impl Shows {
         match self {
             Self::Offer(v) => format!(
                 "Recourse: {lever}, or, if this {size} is intended, tighten the tolerance below \
-                 {} m",
-                Readable(v)
+                 {v}"
             ),
             Self::NoSize | Self::Refused => match refused {
                 RefusedReading::AsShown => lever_recourse(lever, no_size),
@@ -1788,8 +2155,10 @@ impl FileCoincidence {
 
     /// **A residual's miss read at the import door** (D4 ¶1, D7): a
     /// certification refusal whose miss lies beyond ε and within ε_in
-    /// names setting ε to ε_in as a stopgap, beside re-exporting the file
-    /// more precisely. Beyond ε is the classifier's placement: a definite
+    /// names re-exporting the file more precisely. It offers no tolerance:
+    /// every cache an import adopts is built at ε from what the file is
+    /// read to describe at ε_in (D7 `[import]`), so ε_in is never a
+    /// setting that certification could be run at instead. Beyond ε is the classifier's placement: a definite
     /// miss lies past the band, and a banded one wholly past its zero
     /// threshold. Within ε_in is the reading's farther end; where only its
     /// nearer end lies within ε_in, the miss "may lie" within it.
@@ -1800,8 +2169,10 @@ impl FileCoincidence {
     /// coincidence distance, and where the miss may only lie within ε_in,
     /// that a miss persisting at ε_in is the file's or the kernel's
     /// defect. Where the kernel approximated a side ([`MissSource::Fit`]),
-    /// the miss may be the kernel's own, so the sentence keeps the
-    /// kernel-bug note.
+    /// the miss may be the kernel's own: no re-export moves what the
+    /// kernel fits, so the sentence names the kernel approximation
+    /// limit's recourse, loosening the tolerance
+    /// ([`KERNEL_LIMIT_RECOURSE`]).
     ///
     /// A certified bound on the miss ([`MissReading::Bound`]) places the
     /// miss nowhere but below it, so only a bound wholly within ε_in has
@@ -1819,11 +2190,9 @@ impl FileCoincidence {
         otherwise: &str,
     ) -> String {
         let eps_in = self.eps_in;
-        let eps_shown = Readable(eps_in);
-        let stopgap = format!(
-            "Recourse: re-export the file more precisely, or, as a stopgap, set the tolerance to \
-             ε_in = {eps_shown} m"
-        );
+        let eps_shown =
+            Told::given_reading(told::Reading::value(eps_in), Dimension::Length).of_the_tolerance();
+        let recourse = "Recourse: re-export the file more precisely";
         let within = match miss {
             MissReading::Banded(margin, band) => match margin.magnitudes() {
                 Some((near, _)) if near > band.zero => margin.within(eps_in),
@@ -1834,7 +2203,7 @@ impl FileCoincidence {
                 return match bound.within(eps_in) {
                     Some(Within::Wholly) => format!(
                         "The certificate's bound on this miss lies within the file's declared \
-                         coincidence distance ε_in = {eps_shown} m. {stopgap}; this refusal may \
+                         coincidence distance ε_in = {eps_shown}. {recourse}; this refusal may \
                          indicate a kernel bug worth reporting"
                     ),
                     Some(Within::Partly) | None => otherwise.to_owned(),
@@ -1850,11 +2219,11 @@ impl FileCoincidence {
         };
         let head = format!(
             "This miss lies beyond the tolerance and {lies} the file's declared coincidence \
-             distance ε_in = {eps_shown} m"
+             distance ε_in = {eps_shown}"
         );
         match (source, within) {
             (MissSource::File, Within::Wholly) => {
-                format!("{head}, to which alone the file's data claims to agree. {stopgap}")
+                format!("{head}, to which alone the file's data claims to agree. {recourse}")
             }
             (MissSource::File, Within::Partly) => format!(
                 concat!(
@@ -1862,11 +2231,14 @@ impl FileCoincidence {
                      there means the file is damaged, worth reporting ",
                     crate::to_the_files_writer!()
                 ),
-                head, stopgap
+                head, recourse
             ),
+            // The kernel approximated a side, so the miss may be its own:
+            // a re-export moves nothing the kernel fits, and the recourse
+            // is the kernel approximation limit's (D4 ¶1 (i)).
             (MissSource::Fit, _) => format!(
-                "{head}, and may be the kernel's own approximation. {stopgap}; this refusal may \
-                 indicate a kernel bug worth reporting"
+                "{head}, and may be the kernel's own approximation. {}",
+                crate::KERNEL_LIMIT_RECOURSE
             ),
         }
     }
@@ -1909,6 +2281,18 @@ pub enum MissSource {
 impl MarginDiag {
     /// A poisoned margin.
     pub const INVALID: Self = Self(Reading::Invalid);
+
+    /// The reading's bounds, `(x, x)` for a value and `(lo, hi)` for an
+    /// enclosure, exactly as classified; `None` where it was poisoned.
+    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]).
+    #[cfg(feature = "test-support")]
+    pub(crate) fn bounds(self) -> Option<(f64, f64)> {
+        match self.0 {
+            Reading::Value(x, ..) => Some((x, x)),
+            Reading::Enclosure { lo, hi, .. } => Some((lo, hi)),
+            Reading::Invalid => None,
+        }
+    }
 
     /// The reading of a point margin, as `f64` classification mints it.
     #[must_use]
@@ -2185,7 +2569,7 @@ impl MarginDiag {
             (true, _) if lo <= 0.0 && hi >= 0.0 => Shows::Unresolved,
             (true, true) => Shows::Unresolved,
             (true, false) => band
-                .offer_deciding(lo.abs().min(hi.abs()))
+                .offer_told(lo.abs().min(hi.abs()))
                 .map_or(Shows::Floor, Shows::Offer),
         }
     }
@@ -2310,27 +2694,29 @@ impl MarginDiag {
             ..
         } = words;
         let eps_in = file.eps_in;
-        let eps_shown = Readable(eps_in);
+        let eps_shown =
+            Told::given_reading(told::Reading::value(eps_in), Dimension::Length).of_the_tolerance();
         let (Some((near, _)), Some(within)) = (self.magnitudes(), self.within(eps_in)) else {
             return self.sized_recourse(band, words);
         };
         let untold = match within {
             Within::Wholly => format!(
                 "This {size} is within the file's declared coincidence distance ε_in = \
-                 {eps_shown} m, so the file cannot tell it from zero."
+                 {eps_shown}, so the file cannot tell it from zero."
             ),
             Within::Partly => format!(
                 "This {size} may lie within the file's declared coincidence distance ε_in = \
-                 {eps_shown} m, so the file might not tell it from zero."
+                 {eps_shown}, so the file might not tell it from zero."
             ),
         };
         match self.shows(band, passes) {
             Shows::Offer(below) => format!(
                 "{untold} Recourse: {lever}, or, if this {size} is intended, re-export the file \
-                 with its uncertainty declared below {} m and tighten the tolerance below \
-                 {} m",
-                Readable(near),
-                Readable(below)
+                 with its uncertainty declared below {} and tighten the tolerance below \
+                 {}",
+                Told::at_most_reading(told::Reading::value(near), Dimension::Length, None)
+                    .of_the_tolerance(),
+                below
             ),
             Shows::Floor => format!("{untold} Recourse: {lever}; {}", floor_note(size)),
             // Decided at this tolerance already, yet a size the file cannot
@@ -2373,12 +2759,11 @@ impl MarginDiag {
         }
     }
 
-    /// The reading as a sentence carries it: each number as
-    /// [`Readable`] renders it, so a round `2` reads `2` and `5e-10`
-    /// reads `5e-10`, and a zero of either sign reads `0`.
+    /// The reading as a sentence tells a computed length
+    /// ([`Told::computed`]), without the unit word its callers write.
     #[must_use]
     pub fn readable(self) -> impl fmt::Display {
-        fmt::from_fn(move |f| self.render(f, |x, f| readable_number(*x, f)))
+        self.told_number(|m| m, |lo, hi| (lo, hi))
     }
 
     /// [`Self::readable`] of how far the reading lies below zero, for a
@@ -2386,16 +2771,27 @@ impl MarginDiag {
     /// or `[-hi, -lo]` for an enclosure.
     #[must_use]
     pub fn readable_below_zero(self) -> impl fmt::Display {
-        fmt::from_fn(move |f| match self.0 {
-            Reading::Value(m, ..) => readable_number(-m, f),
-            Reading::Enclosure { lo, hi, .. } => {
-                f.write_str("[")?;
-                readable_number(-hi, f)?;
-                f.write_str(", ")?;
-                readable_number(-lo, f)?;
-                f.write_str("]")
-            }
-            Reading::Invalid => self.render(f, |x, f| readable_number(*x, f)),
+        self.told_number(|m| -m, |lo, hi| (-hi, -lo))
+    }
+
+    fn told_number(
+        self,
+        value: fn(f64) -> f64,
+        ends: fn(f64, f64) -> (f64, f64),
+    ) -> impl fmt::Display {
+        fmt::from_fn(move |f| {
+            let reading = match self.0 {
+                Reading::Value(m, ..) => told::Reading::value(value(m)),
+                Reading::Enclosure { lo, hi, .. } => {
+                    let (lo, hi) = ends(lo, hi);
+                    told::Reading::enclosure(lo, hi)
+                }
+                Reading::Invalid => return f.write_str(INVALID_READING),
+            };
+            fmt::Display::fmt(
+                &Told::computed_reading(reading, Dimension::Length).number(),
+                f,
+            )
         })
     }
 
@@ -2415,16 +2811,13 @@ impl MarginDiag {
                 num(&hi, f)?;
                 f.write_str("]")
             }
-            Reading::Invalid => f.write_str("invalid (NaN or a refused enclosure)"),
+            Reading::Invalid => f.write_str(INVALID_READING),
         }
     }
 }
 
-/// One number of a reading as [`Readable`] renders it, a zero of
-/// either sign as `0`.
-fn readable_number(x: f64, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    fmt::Display::fmt(&Readable(crate::fold_signed_zero(x)), f)
-}
+/// A poisoned reading, as every rendering of one says it.
+const INVALID_READING: &str = "invalid (NaN or a refused enclosure)";
 
 /// The reading as text: `m`, `[lo, hi]`, or
 /// `invalid (NaN or a refused enclosure)`.
@@ -3227,7 +3620,33 @@ impl Indeterminate {
     /// which only an escalation with a tolerance to offer can be.
     #[must_use]
     pub fn offers_tolerance(&self) -> bool {
-        matches!(self.margin.shows(self.band, self.passes()), Shows::Offer(_))
+        self.offer().is_some()
+    }
+
+    /// The tolerance [`Indeterminate::ending`] offers, as it tells it:
+    /// the one reading of whether this refusal offers one.
+    fn offer(&self) -> Option<Told> {
+        match self.margin.shows(self.band, self.passes()) {
+            Shows::Offer(offer) => Some(offer),
+            _ => None,
+        }
+    }
+
+    /// **The band at the tolerance this refusal offers**: `(ε′, K·ε′)`,
+    /// `ε′` the tolerance [`Indeterminate::ending`] offers to tighten
+    /// below, the float its sentence spells, and `K` this escalation's
+    /// band's. At it the refused margin stands at or past the
+    /// escalation edge, so a reading decided in it is decided as a run
+    /// at the offered tolerance decides it. `None` where the refusal
+    /// offers no tolerance ([`Indeterminate::offers_tolerance`]).
+    #[must_use]
+    pub fn offered_band(&self) -> Option<Band> {
+        let k = self.band.k();
+        self.offer()?.spelled().map(|eps| {
+            Band::from_thresholds(eps, k).unwrap_or_else(|e| {
+                unreachable!("an offered tolerance is above the least a run admits: {e:?}")
+            })
+        })
     }
 }
 
@@ -3457,12 +3876,45 @@ impl Decide for f64 {
 }
 
 #[cfg(test)]
+mod allowance_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::Readable;
     use crate::interval::certification::Certification;
     use crate::tolerance::{EPS_MIN, Tol};
     use proptest::prelude::*;
+
+    /// The band door at each scalar: the width at `f64`, its point at an
+    /// interval, one literal at `Sym` and no tangent at a dual; and a
+    /// combination has the bits the `f64` expression has.
+    #[test]
+    fn a_band_width_is_a_point_a_literal_and_no_tangent() {
+        use crate::{Bounds, Dual64, Interval, Real, Sym, lit};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let pad = band.escalate_width() + band.zero_width().times(lit!(2.0));
+        let want = band.escalate() + 2.0 * band.zero();
+        assert_eq!(pad.get().to_bits(), want.to_bits());
+        assert_eq!(pad.at::<f64>().to_bits(), want.to_bits());
+        let room = band.escalate_width() - band.zero_width();
+        assert_eq!(
+            room.get().to_bits(),
+            (band.escalate() - band.zero()).to_bits()
+        );
+        assert_eq!(
+            BandWidth::of_eps(Tol::witness()).get(),
+            Tol::witness().eps()
+        );
+        let i = pad.at::<Interval>();
+        assert_eq!((Bounds::lo(i), Bounds::hi(i)), (want, want));
+        let d = pad.at::<Dual64>();
+        assert_eq!((d.value, d.deriv), (want, 0.0));
+        let s = pad.at::<Sym<f64>>();
+        assert_eq!(s.node(), <Sym<f64> as Real>::from_f64(want).node());
+        assert_ne!(s.node(), <Sym<f64> as Real>::from_computed(want).node());
+    }
 
     /// **The larger of two misses reads the larger quantity**: each end
     /// the larger of the two readings' ends at that end, so `[2, 10]` and
@@ -3528,6 +3980,93 @@ mod tests {
     // property checks over continuous generators, which (almost surely)
     // never land a margin on an exact boundary — so they corroborate the
     // structure but do not, and cannot, pin the boundary semantics.
+
+    /// **A refusal's offered band is the band at the tolerance its
+    /// sentence spells**, at the refused band's own K: the told offer,
+    /// not the raw `|m|/K`; off an enclosure, the end nearer zero; and
+    /// none where the refusal offers none. The refused margin decides
+    /// in it, at both lanes.
+    #[test]
+    fn the_offered_band_stands_at_the_spelled_offer_with_the_refused_bands_k() {
+        let band = Band::new(1e-9, 7e-9).unwrap();
+        let k = band.k();
+        let refused = |margin: MarginDiag| Indeterminate {
+            margin,
+            terminal_sliver: false,
+            band,
+            predicate: None,
+        };
+        let m = 3.456_789_012_345e-9;
+        let offered = refused(MarginDiag::value(m)).offered_band().unwrap();
+        let spelled = band.offer_deciding(m).unwrap();
+        assert_eq!(offered.zero(), spelled, "the told offer");
+        assert!(
+            spelled < band.tolerance_deciding(m),
+            "the fixture's offer is told below the raw one: {spelled:e}"
+        );
+        assert_eq!(offered.escalate(), k * spelled, "the refused band's K");
+        assert!(
+            refused(MarginDiag::value(m))
+                .ending("L")
+                .contains(&format!("{spelled:e} m")),
+            "the sentence spells the band's zero: {}",
+            refused(MarginDiag::value(m)).ending("L")
+        );
+        assert_eq!(m.sign_within(offered).map(|d| d.sign), Ok(Sign::Positive));
+        let (lo, hi) = (2.345_678_901_2e-9, 6.5e-9);
+        let boxed = refused(MarginDiag::enclosure(lo, hi))
+            .offered_band()
+            .unwrap();
+        assert_eq!(
+            boxed.zero(),
+            band.offer_deciding(lo).unwrap(),
+            "the end nearer zero"
+        );
+        assert_eq!(
+            crate::Interval::from_bounds(lo, hi)
+                .sign_within(boxed)
+                .map(|d| d.sign),
+            Ok(Sign::Positive)
+        );
+        for none in [
+            MarginDiag::value(0.0),
+            MarginDiag::value(f64::NAN),
+            MarginDiag::enclosure(-2e-9, 3e-9),
+            MarginDiag::value(0.5 * EPS_MIN),
+        ] {
+            assert_eq!(refused(none).offered_band(), None, "{none}");
+        }
+    }
+
+    /// **The band one K-step finer is `(ε/K, ε)`**, its escalation the
+    /// coarser band's zero to the bit, and a band whose `ε/K` underflows
+    /// gets the least band.
+    #[test]
+    fn a_step_finer_ends_at_the_bands_own_zero() {
+        let band = Band::new(1e-9, 7e-9).unwrap();
+        let finer = band.a_step_finer();
+        assert_eq!(finer.zero(), 1e-9 / (7e-9 / 1e-9));
+        assert_eq!(finer.escalate(), 1e-9);
+        // `ε/K` underflows to zero: the least band, in which only a zero
+        // to the last subnormal reads Zero.
+        let wide = Band::new(1e-300, 1e300).unwrap();
+        for underflowing in [Band::least(), wide] {
+            assert_eq!(
+                underflowing.a_step_finer(),
+                Band::least(),
+                "{underflowing:?}"
+            );
+        }
+        assert_eq!(
+            f64::from_bits(1).sign_within(Band::least()).map(|d| d.sign),
+            Ok(Sign::Zero)
+        );
+        assert!(
+            f64::from_bits(2)
+                .sign_within(Band::least())
+                .is_ok_and(|d| d.sign == Sign::Positive)
+        );
+    }
 
     /// The fixed band used by the boundary table: exactly the default
     /// tolerance's linear band, but constructed purely.
@@ -3664,20 +4203,36 @@ mod tests {
             (Zero, v(5e-9), Shows::NoSize),
             (Zero, e(-2e-9, 3e-9), Shows::Unresolved),
             (Zero, v(5e-8), Shows::Refused),
-            (NonZero, e(2e-9, 5e-9), Shows::Offer(2e-10)),
-            (NonZero, e(-5e-9, -2e-9), Shows::Offer(2e-10)),
+            (
+                NonZero,
+                e(2e-9, 5e-9),
+                Shows::Offer(Told::at_most(&2e-10, Dimension::Length).of_the_tolerance()),
+            ),
+            (
+                NonZero,
+                e(-5e-9, -2e-9),
+                Shows::Offer(Told::at_most(&2e-10, Dimension::Length).of_the_tolerance()),
+            ),
             (NonZero, e(-2e-9, 3e-9), Shows::Unresolved),
             (NonZero, e(0.0, 3e-9), Shows::Unresolved),
             (NonZero, e(0.0, 0.0), Shows::NoSize),
             (NonZero, v(-0.0), Shows::NoSize),
-            (Positive, e(2e-9, 5e-9), Shows::Offer(2e-10)),
+            (
+                Positive,
+                e(2e-9, 5e-9),
+                Shows::Offer(Told::at_most(&2e-10, Dimension::Length).of_the_tolerance()),
+            ),
             (Positive, e(-5e-9, -2e-9), Shows::NoSize),
             (Positive, e(-2e-9, 3e-9), Shows::Unresolved),
             (Positive, e(-1.5e-12, 6e-12), Shows::Unresolved),
             (Positive, e(-5e-10, 0.0), Shows::NoSize),
             (Positive, v(0.0), Shows::NoSize),
             (Positive, v(-5e-10), Shows::NoSize),
-            (Positive, v(5e-10), Shows::Offer(5e-11)),
+            (
+                Positive,
+                v(5e-10),
+                Shows::Offer(Told::at_most(&5e-11, Dimension::Length).of_the_tolerance()),
+            ),
             (Positive, v(1.5e-12), Shows::Floor),
             (Positive, e(1.5e-12, 3e-12), Shows::Floor),
             (Positive, v(5e-8), Shows::Past),
@@ -3689,7 +4244,11 @@ mod tests {
             (NonZero, v(-5e-8), Shows::Past),
             (Positive, v(5e-10).as_proven(), Shows::NoSize),
             (NonNegative, v(-5e-10), Shows::NoSize),
-            (Negative, e(-5e-9, -2e-9), Shows::Offer(2e-10)),
+            (
+                Negative,
+                e(-5e-9, -2e-9),
+                Shows::Offer(Told::at_most(&2e-10, Dimension::Length).of_the_tolerance()),
+            ),
             (Negative, e(2e-9, 5e-9), Shows::NoSize),
             (Negative, e(-2e-9, 0.0), Shows::Unresolved),
             (AnySign, v(-1.5e-12), Shows::Floor),
@@ -3705,7 +4264,15 @@ mod tests {
             (AnySign, v(-0.0), Shows::Unresolved),
         ];
         for (pass, margin, want) in rows {
-            assert_eq!(margin.shows(band, pass), want, "{pass:?} over {margin:e}");
+            // An offer is pinned by what the person reads.
+            match (margin.shows(band, pass), want) {
+                (Shows::Offer(got), Shows::Offer(want)) => assert_eq!(
+                    crate::Tell::told_in(&got, quantity::Notation::CANONICAL).to_string(),
+                    crate::Tell::told_in(&want, quantity::Notation::CANONICAL).to_string(),
+                    "{pass:?} over {margin:e}"
+                ),
+                (got, want) => assert_eq!(got, want, "{pass:?} over {margin:e}"),
+            }
         }
     }
 
@@ -3788,7 +4355,7 @@ mod tests {
             assert_eq!(words(refused).sign_certain_recourse(), ending);
         }
         for class in [
-            Shows::Offer(0.0),
+            Shows::Offer(Told::at_most(&0.0, Dimension::Length).of_the_tolerance()),
             Shows::NoSize,
             Shows::Floor,
             Shows::Unresolved,
@@ -3953,7 +4520,7 @@ mod tests {
         // The largest margin whose deciding tolerance in `band` is
         // exactly ε_min, found by ulp search.
         let exact_floor = |band: Band| {
-            let mut m = EPS_MIN * (band.escalate() / band.zero());
+            let mut m = EPS_MIN * band.k();
             while band.tolerance_deciding(m) < EPS_MIN {
                 m = m.next_up();
             }
@@ -3964,7 +4531,7 @@ mod tests {
             m
         };
         let band = band_1e9();
-        let k = band.escalate() / band.zero();
+        let k = band.k();
         let at_floor = exact_floor(band);
         assert_eq!(
             band.offer_deciding(at_floor),
@@ -3999,6 +4566,17 @@ mod tests {
         }
         let offered = band.tolerance_deciding(above);
         assert!(offered > EPS_MIN);
+        // The offer is told below the bound and still above the floor,
+        // so a tolerance a run admits lies below what the sentence says.
+        let typed = band.offer_deciding(above).unwrap();
+        let told = format!("{} m", Readable(typed));
+        assert!(EPS_MIN < typed && typed <= offered, "{told}");
+        let unfloored = Told::at_most(&offered, Dimension::Length).to_string();
+        let on_the_grid: f64 = unfloored.trim_end_matches(" m").parse().unwrap();
+        assert!(
+            on_the_grid <= EPS_MIN,
+            "this bound's grid spelling {unfloored} clears the floor unaided"
+        );
         for margin in [
             MarginDiag::value(above),
             MarginDiag::enclosure(above, 1e-10),
@@ -4007,7 +4585,7 @@ mod tests {
                 margin.sized_recourse(band, words),
                 format!(
                     "Recourse: L, or, if this length is intended, tighten the tolerance below \
-                     {offered:e} m"
+                     {told}"
                 ),
                 "{margin}"
             );
@@ -4085,7 +4663,10 @@ mod tests {
     /// in a gate's rejection, whose word names the proof and whose payload
     /// does not call the reading unclassifiable.
     /// The same reading unproven is offered one, in band, in the zero
-    /// band and as an enclosure.
+    /// band and as an enclosure clear of 0. A proven enclosure straddles
+    /// 0 where the tier proved the margin's own expression zero (the
+    /// check on a proven zero, `sym::discharge_checked`), and need not
+    /// where a free identity's caller measured it.
     #[test]
     fn a_proven_zero_is_offered_no_tolerance() {
         let band = band_1e9();
@@ -4108,25 +4689,40 @@ mod tests {
         };
         let proved =
             "a zero the symbolic tier proved, which no tolerance makes a size; Recourse: L";
+        // Each row: the reading unproven, the reading the tier may stamp
+        // proven beside it, the offer, and the proven rejection's
+        // payload. Each reading is asked unproven and proven: the value
+        // rows and the clear enclosure's own twin differ only by the
+        // proof, and the straddling twin is the reading a proven zero
+        // of the margin's own expression has (`sym::discharge_checked`).
         let rows = [
             (
+                MarginDiag::value(5e-9),
                 MarginDiag::value(5e-9),
                 "5e-10",
                 "margin 5e-9 lies inside the ambiguity band (1e-9, 1e-8)",
             ),
             (
                 MarginDiag::value(5e-10),
+                MarginDiag::value(5e-10),
                 "5e-11",
                 "margin 5e-10 lies within the zero band (±1e-9)",
             ),
             (
                 MarginDiag::enclosure(2e-9, 5e-9),
+                MarginDiag::enclosure(-2e-9, 5e-9),
+                "2e-10",
+                "enclosure [-2e-9, 5e-9] reaches into the ambiguity band (1e-9, 1e-8)",
+            ),
+            (
+                MarginDiag::enclosure(2e-9, 5e-9),
+                MarginDiag::enclosure(2e-9, 5e-9),
                 "2e-10",
                 "enclosure [2e-9, 5e-9] reaches into the ambiguity band (1e-9, 1e-8)",
             ),
         ];
-        for (unproven, below, payload) in rows {
-            let proven = unproven.as_proven();
+        for (unproven, twin, below, payload) in rows {
+            let proven = twin.as_proven();
             assert_eq!(
                 unproven.sized_recourse(band, words),
                 format!(
@@ -4142,17 +4738,22 @@ mod tests {
             assert_eq!(
                 proven.sized_recourse(band, words),
                 "Recourse: L; n",
-                "{unproven}: proven, at rest"
+                "{twin}: proven, at rest"
+            );
+            assert_ne!(
+                unproven.sized_recourse_in_file(band, words, file),
+                head,
+                "{unproven}: unproven, at the import door"
             );
             assert_eq!(
                 proven.sized_recourse_in_file(band, words, file),
                 head,
-                "{unproven}: proven, at the import door"
+                "{twin}: proven, at the import door"
             );
             assert_eq!(
                 rejected(proven).under("L").to_string(),
                 format!("{payload} — {proved}"),
-                "{unproven}: proven, a gate's rejection"
+                "{twin}: proven, a gate's rejection"
             );
         }
         // Only a proof takes the subdivision lever from an enclosure a
@@ -4167,12 +4768,117 @@ mod tests {
                 ending.starts_with("Recourse: subdivide the parameter box"),
                 "{unproven}: unproven, a gate's rejection: {ending}"
             );
-            assert_eq!(
-                rejected(unproven.as_proven()).ending("L"),
-                "Recourse: L",
-                "{unproven}: proven, a gate's rejection"
-            );
         }
+        let straddling = MarginDiag::enclosure(-2e-9, 5e-9);
+        assert_eq!(
+            rejected(straddling.as_proven()).ending("L"),
+            "Recourse: L",
+            "{straddling}: proven, a gate's rejection"
+        );
+        // A free identity's zero (`Decide::free_identity`) is proven over
+        // the bound its caller measured, which need not hold 0: the
+        // limb-2 row (`geom-brep/src/edge_nurbs.rs`'s tests) returns
+        // one over [1e-12, 3e-12]. Proven, it reads as every proven zero
+        // does.
+        let free = MarginDiag::enclosure(1e-12, 3e-12).as_proven();
+        assert_eq!(
+            free.sized_recourse(band, words),
+            "Recourse: L; n",
+            "{free}: at rest"
+        );
+        assert_eq!(
+            free.sized_recourse_in_file(band, words, file),
+            head,
+            "{free}: at the import door"
+        );
+        assert_eq!(
+            rejected(free).under("L").to_string(),
+            format!("enclosure [1e-12, 3e-12] lies within the zero band (±1e-9) — {proved}"),
+            "{free}: a gate's rejection"
+        );
+    }
+
+    /// **An offer is the deciding tolerance told on its working side**,
+    /// against `|m|/K` at every band and size: never above it, within
+    /// the four-figure grid of it, above the least ε the band's K
+    /// admits, and a tolerance below it does decide the margin.
+    #[test]
+    fn every_offer_is_at_most_the_deciding_tolerance_and_above_the_floor() {
+        let mut offers = 0;
+        for (zero, k) in [(1e-9, 10.0), (1e-9, 2.0), (1e-7, 10.0), (1e-11, 100.0)] {
+            let band = Band::new(zero, zero * k).unwrap();
+            let k = band.k();
+            let mut m = eps_min(k) * k * 0.5;
+            while m < 1.0 {
+                for margin in [m, -m] {
+                    let exact = m / k;
+                    match band.offer_deciding(margin) {
+                        None => assert!(exact <= eps_min(k), "{margin:e} is withheld"),
+                        Some(y) => {
+                            offers += 1;
+                            assert!(eps_min(k) < y && y <= exact, "{margin:e}: {y:e}");
+                            assert!(
+                                exact - y <= exact * 1e-3,
+                                "{margin:e}: {y:e} is off the grid of {exact:e}"
+                            );
+                            assert!(
+                                k * y.next_down() < m,
+                                "{margin:e}: following {y:e} does not decide"
+                            );
+                        }
+                    }
+                }
+                m *= 1.37;
+            }
+        }
+        assert!(offers > 300, "the sweep reached {offers} offers");
+    }
+
+    /// **Each number a sized ending names is told in its role**, on
+    /// fixtures no rounding leaves alone: the margin's reading as a
+    /// computed length, the uncertainty to declare and the tolerance to
+    /// tighten below as bounds rounded down.
+    #[test]
+    fn a_sized_endings_numbers_are_told_in_their_roles() {
+        let band = band_1e9();
+        let margin = MarginDiag::value(5.000_49e-9);
+        assert_eq!(margin.readable().to_string(), "5e-9");
+        assert_eq!(
+            MarginDiag::value(3.725_290_298_461_914e-9)
+                .readable()
+                .to_string(),
+            "3.725e-9"
+        );
+        assert_eq!(
+            MarginDiag::enclosure(-2.000_04e-9, -1.000_04e-9)
+                .readable_below_zero()
+                .to_string(),
+            "[1e-9, 2.001e-9]"
+        );
+        let words = SizedWords {
+            lever: "L",
+            size: "length",
+            passes: SizedPass::Positive,
+            no_size: Some("n"),
+            unreadable: "u",
+            refused: RefusedReading::AsShown,
+        };
+        assert_eq!(
+            MarginDiag::value(5.999_95e-9).sized_recourse(band, words),
+            "Recourse: L, or, if this length is intended, tighten the tolerance below \
+             5.999e-10 m"
+        );
+        assert_eq!(
+            MarginDiag::value(5.999_95e-9).sized_recourse_in_file(
+                band,
+                words,
+                FileCoincidence::new(1.000_000_04e-8)
+            ),
+            "This length is within the file's declared coincidence distance ε_in = \
+             1.00000004e-8 m, so the file cannot tell it from zero. Recourse: L, or, if this \
+             length is intended, re-export the file with its uncertainty declared below \
+             5.999e-9 m and tighten the tolerance below 5.999e-10 m"
+        );
     }
 
     /// **No offer at the import door keeps a size the file cannot tell
@@ -4211,10 +4917,10 @@ mod tests {
         let offer = |eps_in: f64, near: f64, partly: bool| {
             format!(
                 "{}, or, if this length is intended, re-export the file with its uncertainty \
-                 declared below {} m and tighten the tolerance below {} m",
+                 declared below {} m and tighten the tolerance below {}",
                 head(eps_in, partly),
                 Readable(near),
-                Readable(band.tolerance_deciding(near))
+                band.offer_told(near).unwrap()
             )
         };
         let both = |eps_in: f64, near: f64| offer(eps_in, near, false);
@@ -4285,30 +4991,29 @@ mod tests {
         }
     }
 
-    /// **A miss within ε_in but beyond ε names the stopgap** (D4 ¶1):
+    /// **A miss within ε_in but beyond ε names re-exporting the file** (D4 ¶1):
     /// a banded miss past the zero threshold, or a definite one, where its
     /// reading lies within ε_in, or "may lie" within it where only its
     /// nearer end does. A miss the kernel's fit may have made keeps the
     /// kernel-bug note and claims nothing of the file's data. Anything
     /// else keeps its at-rest ending.
     #[test]
-    fn a_miss_within_eps_in_names_setting_eps_to_eps_in() {
+    fn a_miss_within_eps_in_names_re_exporting_the_file() {
         let band = band_1e9();
         let file = FileCoincidence::new(1e-6);
         let file_words = |lies: &str, tail: &str| {
             format!(
                 "This miss lies beyond the tolerance and {lies} the file's declared coincidence \
                  distance ε_in = 1e-6 m, to which alone the file's data claims to agree. \
-                 Recourse: re-export the file more precisely, or, as a stopgap, set the \
-                 tolerance to ε_in = 1e-6 m{tail}"
+                 Recourse: re-export the file more precisely{tail}"
             )
         };
         let fit_words = |lies: &str| {
             format!(
                 "This miss lies beyond the tolerance and {lies} the file's declared coincidence \
                  distance ε_in = 1e-6 m, and may be the kernel's own approximation. Recourse: \
-                 re-export the file more precisely, or, as a stopgap, set the tolerance to ε_in = \
-                 1e-6 m; this refusal may indicate a kernel bug worth reporting"
+                 loosen the tolerance, as a last resort; this refusal may indicate a kernel bug \
+                 worth reporting"
             )
         };
         let persists = "; a miss that persists there means the file is damaged, worth reporting \

@@ -56,11 +56,14 @@
 //!
 //! **A traced profile is that rung's statement too** ([`traced`]): a
 //! tangency row between a face and an extrude's wall over a piece that
-//! leaves the face's trace along its tangent holds where the extrude's
-//! heading, its frame's `z`, is one `Axis` with the face's, and the face
-//! is itself an extrude's wall, which its own construction slides along
-//! that axis. A wall that would keep the tangency but for its heading
-//! names the axis to read off the face ([`Recourse::ReadTheAxis`]).
+//! leaves the face's trace along its tangent holds where the face is
+//! itself an extrude's wall, which its own construction slides along its
+//! axis, and the extrude runs along that axis: its frame's `z` one
+//! `Axis` with the face's, or, read off the replay, the face's axis
+//! along the sketch's `z` as a polynomial identity (a profile on a cap
+//! of the face's own sweep, whose normal and generator are one heading).
+//! A wall that would keep the tangency but for its heading names where
+//! to draw ([`Recourse::ReadTheAxis`]).
 //!
 //! A profile's junction no constructor made is a row of the profile
 //! node itself, its cells the two pieces that meet there
@@ -96,6 +99,8 @@ use crate::node::{Node, RecipeNodeId};
 
 mod replay;
 mod stated;
+
+pub(crate) use stated::meet_by_construction;
 
 pub use replay::with_replay_session;
 
@@ -139,15 +144,17 @@ pub struct NamedCoincidence {
 pub enum RowOrigin {
     /// The node's own operation decided it.
     Node,
-    /// A union's or an intersect's judgement of the members at these
-    /// places in its list, the lesser first: one of the node's rows
+    /// A union's, an intersect's or a subtract's judgement of the
+    /// members at these places in its list (a subtract's kept body
+    /// first, then its tools), the lesser first: one of the node's rows
     /// that are order-free modulo the members' places.
     Judged {
         /// The two members' places.
         pair: [u32; 2],
     },
-    /// The fold step of a union or an intersect of three members or
-    /// more that folds in the member at this place in its list.
+    /// The fold step of a union, an intersect or a subtract of three
+    /// members or more that folds in the member at this place in its
+    /// list. These rows follow the member order (DM4).
     Fold {
         /// The member's place.
         step: u32,
@@ -261,8 +268,10 @@ pub enum Rung {
     /// carriers in the replay at `Sym`, decided them one carrier, every
     /// Zero it stands on proven by the symbolic tier.
     CarrierVerdict,
-    /// The deciding margin, read in the replay at `Sym`, is proven zero
-    /// by the symbolic tier.
+    /// A margin read in the replay at `Sym` is proven zero by the
+    /// symbolic tier: the deciding margin, or a traced sweep's heading
+    /// off the traced face's axis, the one component of the trace
+    /// statement the first rung left ([`traced`]).
     MarginIdentity,
 }
 
@@ -587,12 +596,14 @@ pub enum Recourse {
     /// ([`geom_core::sym::deferred::Undischarged::OverTheBudget`]), so
     /// whether it is zero is not decided there.
     Budget,
-    /// Read the sweep's heading off the face the profile traces: the
-    /// wall leaves that face's trace along its tangent and a slide along
-    /// that face's axis would keep the tangency, but no statement the
-    /// door reads makes the extrude's heading that axis (a frame read off
-    /// a rim may be coaxial with its wall for every value, and the door
-    /// does not read it so) ([`traced`]).
+    /// Draw the profile where its sweep runs along the face it traces:
+    /// the wall leaves that face's trace along its tangent and a slide
+    /// along that face's axis would keep the tangency, but the door
+    /// shows the extrude's heading that axis neither by a statement it
+    /// reads nor, with every variable a symbol, as an identity: a frame
+    /// spun about an axis off its `z` turns the heading by a variable,
+    /// and a turn written in radians (a float `π/2`) by its rounding,
+    /// which a frame read off the face's axis does not carry ([`traced`]).
     ReadTheAxis,
     /// Raise the evaluation's member budget, or lower a count: the
     /// replay ran out of it before the row ([`Unreplayed::Exhausted`]).
@@ -600,57 +611,77 @@ pub enum Recourse {
 }
 
 impl Recourse {
-    /// **The recourse as a sentence's ending**, `sayable` whether an
-    /// assertion could quiet the row (`checks::at_rest::row_quietable`):
-    /// the assertion is offered only where one can say the row, and a
-    /// row no assertion says (a blend turn's two feet, two radii written
-    /// apart, a cell no measure reads) names the construction alone
-    /// (`[intent.checked]`).
+    /// **The recourse as a sentence's ending**, rendered from the
+    /// assertion that would quiet the row
+    /// ([`crate::checks::quieting::Quieting`]), said by `by`: the
+    /// assertion is offered, as the claim it is, only where the finding
+    /// carries one, and a row no assertion says (a blend turn's two
+    /// feet, two radii written apart, a cell no measure reads) names the
+    /// construction alone (`[intent.checked]`).
     #[must_use]
-    pub const fn words(self, sayable: bool) -> &'static str {
-        // Each reason once, behind the assertion where one can say the
-        // row and behind the construction where none can.
-        macro_rules! either {
-            ($why:literal) => {
-                if sayable {
-                    concat!("Recourse: assert the coincidence at its site; ", $why)
-                } else {
-                    concat!(
-                        "Recourse: build the cells as one construction the door reads; ",
-                        $why
-                    )
-                }
-            };
-        }
-        macro_rules! one_construction {
-            ($($or:literal)?) => {
-                concat!(
-                    "Recourse: build the cells as one construction of the same variables, so \
-                     the coincidence holds whatever their values"
-                    $(, $or)?
-                )
-            };
-        }
-        match self {
-            Self::OneConstruction if sayable => one_construction!(", or assert it at its site"),
-            Self::OneConstruction => one_construction!(),
-            Self::Assert => {
-                either!("the door cannot read what decided it as a function of the variables")
-            }
-            Self::Budget => either!(
-                "what decided it, read as a function of the variables, outgrew the door's budget"
+    pub fn words(
+        self,
+        quieting: Option<&crate::checks::quieting::Quieting>,
+        by: crate::spoken::Speaker<'_>,
+    ) -> crate::Sentence {
+        const ONE_CONSTRUCTION: &str = "Recourse: build the cells as one construction of the \
+                                        same variables, so the coincidence holds whatever their \
+                                        values";
+        let claim = quieting.map(|q| q.said(by));
+        // Each reason once, behind the assertion where one says the row
+        // and behind the construction where none does.
+        let either = |why: &str| match &claim {
+            Some(claim) => crate::sentence!("Recourse: assert ", claim, format_args!("; {why}")),
+            None => crate::Sentence::from(
+                format!("Recourse: build the cells as one construction the door reads; {why}")
+                    .as_str(),
             ),
+        };
+        match self {
+            Self::OneConstruction => match &claim {
+                Some(claim) => crate::sentence!(ONE_CONSTRUCTION, ", or assert ", claim),
+                None => crate::Sentence::from(ONE_CONSTRUCTION),
+            },
+            Self::Assert => either(ASSERT_WHY),
+            Self::Budget => either(BUDGET_WHY),
             Self::ReadTheAxis => {
-                "Recourse: read the sweep's axis off the face the profile traces, so the sweep \
-                 keeps the tangency the profile draws whatever the values"
+                "Recourse: draw the profile on the face the traced face's sweep was drawn on or a \
+                 face mated flat onto its cap, or on a frame whose z is read off the traced face's \
+                 axis, which no turn's rounding tilts, so the sweep runs along the face and keeps \
+                 the tangency the profile draws whatever the values"
+                    .into()
             }
             Self::MemberBudget => {
                 "Recourse: raise the evaluation's member budget, or lower a count, so the replay \
                  reaches the row"
+                    .into()
             }
         }
     }
 }
+
+impl Recourse {
+    /// **The recourse beside a control that authors its assertion**
+    /// ([`Self::words`] for a row that carries one): every act but the
+    /// assertion, and why it is the assertion, for a surface that draws
+    /// the claim as the control itself rather than as words.
+    #[must_use]
+    pub fn words_beside_its_claim(self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
+        match self {
+            Self::Assert => crate::Sentence::from(ASSERT_WHY),
+            Self::Budget => crate::Sentence::from(BUDGET_WHY),
+            Self::OneConstruction | Self::ReadTheAxis | Self::MemberBudget => self.words(None, by),
+        }
+    }
+}
+
+/// Why a row the door cannot read is asserted rather than built.
+const ASSERT_WHY: &str = "the door cannot read what decided it as a function of the variables";
+
+/// Why a row the door's budget could not read is asserted rather than
+/// built.
+const BUDGET_WHY: &str =
+    "what decided it, read as a function of the variables, outgrew the door's budget";
 
 /// A relation as the clause between the cells of a two-cell row.
 pub(crate) const fn relation_words(relation: topo::Relation) -> &'static str {
@@ -661,7 +692,8 @@ pub(crate) const fn relation_words(relation: topo::Relation) -> &'static str {
         topo::Relation::CommonFoot => "ends on its turn's third edge at one point with",
         topo::Relation::Tangent { aligned: true } => "continues tangent into",
         topo::Relation::Tangent { aligned: false } => "turns back tangent into",
-        topo::Relation::SurfaceTangent => "is tangent along a locus to",
+        topo::Relation::SurfaceTangent => "is tangent along a locus or at a point to",
+        topo::Relation::RimJunction => "joins smoothly on a rim both end on with",
         topo::Relation::Coaxial => "shares an axis with",
         topo::Relation::SameRadius => "shares a radius with",
         topo::Relation::AxesMeet => "has an axis meeting the axis of",
@@ -680,14 +712,19 @@ pub(crate) const fn relation_words(relation: topo::Relation) -> &'static str {
 /// ([`NamedCoincidence::meet`]).
 pub(crate) fn statement_words(
     row: &NamedCoincidence,
-    cell: impl Fn(&NamedCell) -> String,
-) -> String {
+    cell: impl Fn(&NamedCell) -> crate::Sentence,
+) -> crate::Sentence {
     match row.cells.as_slice() {
-        [a, b] => format!("{} {} {}", cell(a), relation_words(row.relation), cell(b)),
-        [init @ .., last] if !init.is_empty() => format!(
-            "{} and {} share one point",
-            init.iter().map(&cell).collect::<Vec<_>>().join(", "),
-            cell(last)
+        [a, b] => crate::sentence!(
+            cell(a),
+            format_args!(" {} ", relation_words(row.relation)),
+            cell(b)
+        ),
+        [init @ .., last] if !init.is_empty() => crate::sentence!(
+            crate::Sentence::joined(init.iter().map(&cell), ", "),
+            " and ",
+            cell(last),
+            " share one point"
         ),
         _ => unreachable!("a coincidence row holds two cells or more: {row:?}"),
     }
@@ -699,6 +736,9 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
         topo::DecisionSite::PlaneLadder => "a pair of planes its margins read as one",
         topo::DecisionSite::CarrierLadder => "a pair of carriers its margins read as one",
         topo::DecisionSite::TangentWitness => "a tangency verified along its locus",
+        topo::DecisionSite::RimJunction => {
+            "a rim both faces end on, read as one circle with its wedge routed"
+        }
         topo::DecisionSite::CoaxialSphere => "a sphere's centre read on a cylinder's axis",
         topo::DecisionSite::SphereOnTorusAxis => "a sphere's centre read on a torus's axis",
         topo::DecisionSite::CoaxialCylinderTorus => "a cylinder read coaxial with a torus",
@@ -713,7 +753,7 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
             "a blend's two supports read as sharing the axis its band is minted on"
         }
         topo::DecisionSite::VertexFusion => "a vertex its margin read on another operand's cell",
-        topo::DecisionSite::IsoJoin => "two edges read on one iso family of one chart and joined",
+        topo::DecisionSite::CarrierJoin => "two edges read on one carrier and joined",
         topo::DecisionSite::CensusAtRest => "two cells at rest the census read as one",
         topo::DecisionSite::ProfileJunction => "a profile junction no constructor made",
         topo::DecisionSite::SmoothJoin => "two faces a sweep read joined smoothly, one carrier",
@@ -785,10 +825,28 @@ pub fn prove<P: crate::ProfilePayload>(
                 .collect()
         })
         .collect();
+    // The traced sweeps whose heading the replay reads.
+    let headings: Vec<Vec<Option<Heading>>> = traced
+        .iter()
+        .map(|traced| {
+            traced
+                .iter()
+                .map(|t| match *t {
+                    Traced::HeadingUnread(heading) => Some(heading),
+                    Traced::No | Traced::Stated => None,
+                })
+                .collect()
+        })
+        .collect();
     let replayed = match P::evaluable(doc) {
-        Some(doc) if left.iter().flatten().any(|&l| l) => {
-            replay::rungs(doc, nodes, (&left, &axes_one), resolver, tol, stop)?
-        }
+        Some(doc) if left.iter().flatten().any(|&l| l) => replay::rungs(
+            doc,
+            nodes,
+            (&left, &axes_one, &headings),
+            resolver,
+            tol,
+            stop,
+        )?,
         _ => left
             .iter()
             .map(|left| {
@@ -833,7 +891,9 @@ pub fn prove<P: crate::ProfilePayload>(
                             // construction; no construction changes a sense
                             // the row decided.
                             let recourse = match (left, recourse) {
-                                _ if traced == Traced::AxisUnread => Recourse::ReadTheAxis,
+                                _ if matches!(traced, Traced::HeadingUnread(_)) => {
+                                    Recourse::ReadTheAxis
+                                }
                                 (Some(Component::Axis), Recourse::Assert) => {
                                     Recourse::OneConstruction
                                 }
@@ -913,11 +973,23 @@ enum Traced {
     /// The row is no wall leaving a traced face's trace along its
     /// tangent, by a sweep along that face's generators.
     No,
-    /// It is, but the extrude's heading is not one `Axis` with the
-    /// face's by any statement the door reads.
-    AxisUnread,
+    /// It is, but no statement the door reads makes the extrude's
+    /// heading one `Axis` with the face's: the replay reads whether the
+    /// sweep runs along the face's slide ([`Heading`]).
+    HeadingUnread(Heading),
     /// It is, and the heading is that `Axis`: the row holds.
     Stated,
+}
+
+/// **A traced sweep whose heading the replay reads**: the profile the
+/// extrude sweeps, and the place among its traced faces
+/// ([`crate::DrawnOn::faces`]) of the face its piece leaves along.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Heading {
+    /// The profile node.
+    profile: RecipeNodeId,
+    /// The traced face's place.
+    face: usize,
 }
 
 /// **The first rung's statement by a traced profile**
@@ -928,8 +1000,10 @@ enum Traced {
 /// carrier:
 ///
 /// 1. the step's own equality, the piece's heading the trace's tangent;
-/// 2. a pose the door decides: the extrude's heading, its frame's `z`
-///    ([`stated::frame_z`]), one `Axis` with `F`'s ([`stated::Stated`]);
+/// 2. the extrude's heading along `F`'s slide: its frame's `z`
+///    ([`stated::frame_z`]) one `Axis` with `F`'s ([`stated::Stated`]),
+///    or else, read off the replay at `Sym`, `F`'s axis along the
+///    sketch's `z` as a polynomial identity (`replay`'s `swept_along`);
 /// 3. the symmetry `F`'s construction states: `F` is an extrude's wall,
 ///    which its own extrude slides along its generators, and an axis
 ///    read off it runs along them.
@@ -972,7 +1046,10 @@ fn swept_tangent(
     let Some(Node::Extrude { profile, .. }) = doc.node(name.node) else {
         return Traced::No;
     };
-    let Some(Node::Profile(program)) = doc.operation_of(*profile).and_then(|p| doc.node(p)) else {
+    let Some((at, Node::Profile(program))) = doc
+        .operation_of(*profile)
+        .and_then(|p| Some((p, doc.node(p)?)))
+    else {
         return Traced::No;
     };
     let Some(on) = &program.on else {
@@ -981,16 +1058,15 @@ fn swept_tangent(
     run.pieces()
         .iter()
         .map(|piece| {
-            let Some(traced) = leaves_along_a_trace(program, piece)
-                .and_then(|at| on.faces.get(at))
-                .and_then(|&read| {
-                    let select = doc.selection(read).filter(|s| !s.body.is_indexed())?;
-                    let [name] = select.names.as_slice() else {
-                        return None;
-                    };
-                    construction(doc, select.body.read, name, tol).ok()
-                })
-            else {
+            let Some((place, traced)) = leaves_along_a_trace(program, piece).and_then(|place| {
+                let select = doc
+                    .selection(*on.faces.get(place)?)
+                    .filter(|s| !s.body.is_indexed())?;
+                let [name] = select.names.as_slice() else {
+                    return None;
+                };
+                Some((place, construction(doc, select.body.read, name, tol).ok()?))
+            }) else {
                 return Traced::No;
             };
             let read_here = Construction {
@@ -1007,7 +1083,10 @@ fn swept_tangent(
             {
                 Traced::Stated
             } else {
-                Traced::AxisUnread
+                Traced::HeadingUnread(Heading {
+                    profile: at,
+                    face: place,
+                })
             }
         })
         .max()

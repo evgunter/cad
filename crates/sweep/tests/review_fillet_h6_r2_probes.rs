@@ -38,9 +38,7 @@ use geom_core::{Band, Point3, Tol, Vec3};
 fn cap_plane(n: Vec3<f64>) -> Surface<f64> {
     let (u, _) = n.orthonormal_basis();
     Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        normal: n,
-        u_ref: u,
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), n, u),
     }
 }
 
@@ -51,9 +49,7 @@ fn cap_plane(n: Vec3<f64>) -> Surface<f64> {
 fn wall_plane(chord: Vec3<f64>, w: Vec3<f64>) -> Surface<f64> {
     let m = chord.cross(w).normalize();
     Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        normal: m,
-        u_ref: chord.normalize(),
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), m, chord.normalize()),
     }
 }
 
@@ -77,9 +73,15 @@ fn worst_rim_verdict(eps: f64, k: f64, arm: f64) -> Result<DihedralClass, String
     let cap = cap_plane(Vec3::new(0.0, 0.0, 1.0));
     let wall = wall_plane(Vec3::new(0.0, 1.0, 0.0), w);
     let arm = geom_core::test_support::fixture_lever(arm);
-    classify_dihedral(&cap, &wall, Point3::new(0.0, 0.0, 0.0), arm, band)
-        .map(|d| d.class())
-        .map_err(|e| format!("{e:?}"))
+    classify_dihedral(
+        &cap,
+        &wall,
+        Point3::new(0.0, 0.0, 0.0),
+        geom_brep::ReachBounds::exact(arm),
+        band,
+    )
+    .map(|d| d.class())
+    .map_err(|e| format!("{e:?}"))
 }
 
 /// **The loose bound closes only above `K = √2`.**

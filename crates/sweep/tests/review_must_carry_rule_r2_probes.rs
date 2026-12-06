@@ -209,46 +209,32 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let line = Curve3::Line(geom::Line {
         origin: p,
-        dir: axis,
+        dir: geom::stated_direction(axis),
     });
-    let circle = Curve3::circle(p, axis, 1.0, u_ref);
+    let circle = Curve3::circle(p, axis, geom_core::Size::fixture(1.0), u_ref);
     let reps: Vec<Surface<f64>> = vec![
         Surface::Plane {
-            origin: p,
-            normal: axis,
-            u_ref,
+            frame: geom::Frame::new(p, axis, u_ref),
         },
         Surface::Cylinder {
-            origin: p,
-            axis,
-            radius: 1.0,
-            u_ref,
+            frame: geom::Frame::new(p, axis, u_ref),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
         Surface::Cone {
-            apex: p,
-            axis,
-            half_angle: core::f64::consts::FRAC_PI_4,
-            u_ref,
+            frame: geom::Frame::new(p, axis, u_ref),
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         },
         Surface::Sphere {
-            center: p,
-            radius: 1.0,
-            axis,
-            u_ref,
+            frame: geom::Frame::new(p, axis, u_ref),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
         Surface::Torus {
-            center: p,
-            axis,
-            major_radius: 2.0,
-            minor_radius: 0.5,
-            u_ref,
+            frame: geom::Frame::new(p, axis, u_ref),
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         },
         Surface::Spindle {
-            center: p,
-            axis,
-            major_radius: -0.5,
-            minor_radius: 1.0,
-            u_ref,
+            frame: geom::Frame::new(p, axis, u_ref),
+            sheet: geom::SpindleSheet::fixture(-0.5, 1.0, geom_core::Tol::witness()),
         },
     ];
     for a in &reps {
@@ -275,7 +261,7 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
     // carrier axis too.
     let arbitrary = Curve3::Line(geom::Line {
         origin: p,
-        dir: axis,
+        dir: geom::stated_direction(axis),
     });
     assert!(tangent_certificate_lane(&arbitrary, &reps[0], &reps[0]));
 }
@@ -299,7 +285,14 @@ fn a_pair_whose_kappa_rel_varies_along_the_carrier_decides_at_a_later_station() 
         .map(|i| {
             let t = geom_brep::sample_param(t0, t1, i);
             let p = carrier.eval(t);
-            geom_brep::tangent_second_order(&s1, &s2, p, carrier.deriv(t), extent, band())
+            geom_brep::tangent_second_order(
+                &s1,
+                &s2,
+                p,
+                carrier.deriv(t),
+                geom_brep::ReachBounds::exact(extent),
+                band(),
+            )
         })
         .collect();
     let kappas: Vec<f64> = stations.iter().map(|s| s.jet.kappa_rel.abs()).collect();
@@ -317,7 +310,15 @@ fn a_pair_whose_kappa_rel_varies_along_the_carrier_decides_at_a_later_station() 
         deciding > 0,
         "the deciding station must not be the first, or the row proves nothing: {kappas:?}"
     );
-    let answer = must_carry_over_edge(&s1, &s2, &carrier, t0, t1, extent, band());
+    let answer = must_carry_over_edge(
+        &s1,
+        &s2,
+        &carrier,
+        t0,
+        t1,
+        geom_brep::ReachBounds::exact(extent),
+        band(),
+    );
     assert_ne!(
         answer,
         MustCarryVerdict::JetDeterminate,
@@ -358,21 +359,25 @@ fn varying_triple() -> (
     geom_core::Lever<f64>,
 ) {
     let sphere = Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 0.0),
-        radius: 1.0,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cylinder = Surface::Cylinder {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        radius: 1.0,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let carrier = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 1.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let b = band();

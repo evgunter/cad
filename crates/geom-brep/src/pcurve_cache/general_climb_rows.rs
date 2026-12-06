@@ -104,7 +104,10 @@ fn uneven_wall() -> NurbsSurface<f64> {
 /// A diagonal line across [`uneven_wall`], over `t ∈ [0, 1.2]`.
 fn uneven_line() -> Curve3<f64> {
     let r = core::f64::consts::FRAC_1_SQRT_2;
-    Curve3::line(Point3::new(0.05, 0.0, 0.05), Vec3::new(r, 0.0, r))
+    Curve3::line(
+        Point3::new(0.05, 0.0, 0.05),
+        geom::stated_direction(Vec3::new(r, 0.0, r)),
+    )
 }
 
 /// The plane `y = 0` over `[0, 1]²` as a bilinear wall: its chart is
@@ -133,14 +136,14 @@ struct Minted<T: geom_core::Real> {
     certified: Result<(), PcurveCertifyError>,
 }
 
-fn mint<T: Decide>(
+fn mint<T: geom_core::Certifies>(
     lane: FittedLane<T>,
     carrier: &Curve3<f64>,
     span: (f64, f64),
     wall: &NurbsSurface<f64>,
 ) -> Minted<T> {
     let lift = |x: f64| T::from_f64(x);
-    let carrier = carrier.map_scalar(lift);
+    let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
     let wall = wall.map_scalar(lift);
     let (t0, t1) = (lift(span.0), lift(span.1));
     let image = lane
@@ -213,7 +216,7 @@ fn bends_and_climbs<T: Decide>(name: &str, minted: &Minted<T>, rung: usize, cert
     );
 }
 
-fn the_bending_carriers_climb<T: Decide>(lane: FittedLane<T>) {
+fn the_bending_carriers_climb<T: geom_core::Certifies>(lane: FittedLane<T>) {
     // The rung each reaches at the ε rows the suite runs: a finer band
     // asks a finer one.
     let zero = band().zero();
@@ -246,8 +249,11 @@ fn the_bending_carriers_climb_at_interval() {
 
 /// A carrier whose degree-1 image follows it keeps that image, the one
 /// its edge certificate reads, and certifies.
-fn straight_feet_keep_degree_one<T: Decide>(lane: FittedLane<T>) {
-    let line = Curve3::line(Point3::new(0.1, 0.0, 0.2), Vec3::new(0.6, 0.0, 0.8));
+fn straight_feet_keep_degree_one<T: geom_core::Certifies>(lane: FittedLane<T>) {
+    let line = Curve3::line(
+        Point3::new(0.1, 0.0, 0.2),
+        geom::stated_direction(Vec3::new(0.6, 0.0, 0.8)),
+    );
     let spline = Curve3::Nurbs(Arc::new(
         NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -270,10 +276,13 @@ fn straight_feet_keep_degree_one<T: Decide>(lane: FittedLane<T>) {
     // In band of the wall: its certificate is the incidence read's, but
     // its image is the degree-1 one.
     let standoff = 3.0 * band().zero();
-    let off = Curve3::line(Point3::new(0.1, standoff, 0.2), Vec3::new(0.6, 0.0, 0.8));
+    let off = Curve3::line(
+        Point3::new(0.1, standoff, 0.2),
+        geom::stated_direction(Vec3::new(0.6, 0.0, 0.8)),
+    );
     let image = lane
         .general_image(
-            &off.map_scalar(|x: f64| T::from_f64(x)),
+            &off.map_scalar(geom_core::lift::Stated(|x: f64| T::from_f64(x))),
             (T::from_f64(0.0), T::from_f64(1.0)),
             &flat_wall().map_scalar(|x: f64| T::from_f64(x)),
             band(),
@@ -348,7 +357,7 @@ fn uneven_line_at(share: f64) -> f64 {
 /// whose chord miss is 0.6 of that share keeps degree 1, and one at 1.6
 /// of it climbs: halving the share reds the first, doubling it the
 /// second.
-fn the_threshold_is_the_rungs_share<T: Decide>(lane: FittedLane<T>) {
+fn the_threshold_is_the_rungs_share<T: geom_core::Certifies>(lane: FittedLane<T>) {
     // `GENERAL_IMAGE_MISS`, pinned here as a value: a row that read the
     // constant would move with it.
     let share = 1.0 / 16.0;
@@ -357,7 +366,7 @@ fn the_threshold_is_the_rungs_share<T: Decide>(lane: FittedLane<T>) {
         let lift = |x: f64| T::from_f64(x);
         let image = lane
             .general_image(
-                &uneven_line().map_scalar(lift),
+                &uneven_line().map_scalar(geom_core::lift::Stated(lift)),
                 (lift(0.0), lift(l)),
                 &uneven_wall().map_scalar(lift),
                 band(),
@@ -389,17 +398,17 @@ fn the_threshold_is_the_rungs_share_at_interval() {
 /// norms the excess is `√(0.9² + 0.3²) − 0.9 ≈ 0.05` ε, under the share,
 /// and the image would keep degree 1; read as vectors it is the chord's
 /// 0.3 ε, and the image climbs.
-fn a_chord_miss_beside_a_standoff_climbs<T: Decide>(lane: FittedLane<T>) {
+fn a_chord_miss_beside_a_standoff_climbs<T: geom_core::Certifies>(lane: FittedLane<T>) {
     let l = uneven_line_at(0.3);
     let r = core::f64::consts::FRAC_1_SQRT_2;
     let off = Curve3::line(
         Point3::new(0.05, 0.9 * band().zero(), 0.05),
-        Vec3::new(r, 0.0, r),
+        geom::stated_direction(Vec3::new(r, 0.0, r)),
     );
     let lift = |x: f64| T::from_f64(x);
     let image = lane
         .general_image(
-            &off.map_scalar(lift),
+            &off.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(l)),
             &uneven_wall().map_scalar(lift),
             band(),

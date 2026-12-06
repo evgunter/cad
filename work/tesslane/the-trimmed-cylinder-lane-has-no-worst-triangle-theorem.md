@@ -2,10 +2,11 @@
 id: the-trimmed-cylinder-lane-has-no-worst-triangle-theorem
 kind: issue
 title: the trimmed cylinder lane has no worst-triangle theorem, so it sizes at UNPROVED_HEADROOM = ½ of δ
-status: open
+status: closed
 priority: P2
 cost: M
 opened: 2026-10-25
+closed: 2026-11-23
 ---
 
 Filed by PRED's `mesh-sizes-each-lane-by-its-worst-admissible-triangle`
@@ -50,3 +51,9 @@ would be cheap; it is not a substitute for it.
 Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when TESS measured 146 budget points against 30. Moved by `git mv`; the id and body are unchanged.
 
 - 2026-11-14 — moved from TESSSIZE to TESSLANE by `git mv` when TESS and TESSSIZE merged into their successor TESSLANE (`docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`), id and body unchanged.
+
+- 2026-11-23 — **The cylinder arm lays no lattice** (PR 7526, `chart_table::AnalyticRow::lattice_rows`). "Where it is" and "What is known" above describe a lattice that is gone: `UNPROVED_HEADROOM` is now read for the cylinder only by the chord pass (`chords::edge_target`), and the face is triangulated on its boundary points. The question this item asks becomes: what bounds the azimuth span of a constrained Delaunay triangle on a cylinder face's boundary points? Nothing does. Two boundary features a column and a half apart with free wall between them make a triangle across the gap whose certificate refuses (`mesh`'s `rowless_cylinders::two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction`, and on main's rows two cells at `r = 10`, δ 0.1). The lane's correction (a point inside a refused triangle, the face triangulated again) now runs on the cylinder row, so such a face meshes rather than refuses. The lane-wide form, with the headroom deleted, is the neighbouring unit `tesslane/certificate-decides` (`a-refused-certificate-adds-a-point-and-no-face-sizes-below-delta`).
+
+## Closed (2026-11-23, `tesslane/certificate-decides`) — not owed
+
+The bound this row asked for, on the azimuth span of a constrained Delaunay triangle on a cylinder face's boundary points, was owed only so that the chord step alone could hold that triangle; the certificate holds it now, and the cylinder's refused triangles are the ones `rowless_cylinders` counts. The one account of what replaced the bound, with its measurements, is `a-refused-certificate-adds-a-point-and-no-face-sizes-below-delta` (stage 1 and the rulings): every chart-lane face sizes at δ from its chart's cell bound, and a triangle whose certificate reads over δ adds a point and the face is triangulated again, under its own round budget (`correction::MAX_CORRECTION_ROUNDS`). The correction's termination is a budget and not a proof, and `a-cone-face-with-a-split-side-has-no-worst-triangle-theorem`, a walked face sized by the walk's own theorems, is not touched by this closing.

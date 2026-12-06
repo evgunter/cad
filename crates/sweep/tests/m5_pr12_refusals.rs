@@ -84,7 +84,7 @@ fn corner_tag_valence_carries_its_vertex_and_valence() {
     let req = BlendRequest {
         body: &chamfered,
         edges: vec![edge],
-        size: 0.02,
+        size: geom_core::Size::fixture(0.02),
     };
     match run_battery(&req, band()) {
         Err(BlendError::UnbuiltEnd(UnbuiltEnd::Valence { vertex, valence })) => {
@@ -156,7 +156,7 @@ fn a_same_surface_smooth_split_is_a_smooth_seam_left_as_it_is() {
             [e.he_plus, e.he_minus].iter().all(|he| {
                 body.get_half_edge(*he)
                     .and_then(|h| body.get_loop(h.parent_loop))
-                    .and_then(|l| body.face_surface(l.face))
+                    .and_then(|l| body.face_surface(l.face).ok())
                     .is_some_and(|s| matches!(s, geom::Surface::Cylinder { .. }))
             })
         })
@@ -165,7 +165,7 @@ fn a_same_surface_smooth_split_is_a_smooth_seam_left_as_it_is() {
     let req = BlendRequest {
         body: &body,
         edges: vec![wall_edge],
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("a smooth seam is no refusal");
     let [(seam, margin)] = verdict.smooth[..] else {
@@ -212,7 +212,7 @@ fn a_planar_chain_ending_at_a_curved_neighbour_refuses_its_curved_end_face() {
             [e.he_plus, e.he_minus].iter().all(|he| {
                 body.get_half_edge(*he)
                     .and_then(|h| body.get_loop(h.parent_loop))
-                    .and_then(|l| body.face_surface(l.face))
+                    .and_then(|l| body.face_surface(l.face).ok())
                     .is_some_and(|s| matches!(s, geom::Surface::Plane { .. }))
             })
         })
@@ -223,7 +223,7 @@ fn a_planar_chain_ending_at_a_curved_neighbour_refuses_its_curved_end_face() {
         let req = BlendRequest {
             body: &body,
             edges: vec![k],
-            size: 0.05,
+            size: geom_core::Size::fixture(0.05),
         };
         match run_battery(&req, band()) {
             Err(BlendError::UnbuiltEnd(UnbuiltEnd::CurvedEndFace { .. })) => {}
@@ -247,7 +247,7 @@ fn spine_unsupported_names_the_canal_surface_unit() {
                 .filter_map(|he| {
                     let h = body.get_half_edge(*he)?;
                     Some(matches!(
-                        body.face_surface(body.get_loop(h.parent_loop)?.face)?,
+                        body.face_surface(body.get_loop(h.parent_loop)?.face).ok()?,
                         geom::Surface::Torus { .. }
                     ))
                 })
@@ -259,7 +259,7 @@ fn spine_unsupported_names_the_canal_surface_unit() {
     let req = BlendRequest {
         body: &body,
         edges: vec![rim],
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     match run_battery(&req, band()) {
         Err(e @ BlendError::SpineUnsupported { .. }) => {
@@ -293,13 +293,16 @@ fn assert_same_recourse(definite: &BlendError, escalated: &BlendError, fragment:
 #[test]
 fn trio_spine_regularity() {
     let b = band();
-    // Definitely negative: r = 1, spine curvature 2 ⇒ 1 − 2 = −1.
-    let definite = spine_regularity(2.0, 1.0, b).unwrap_err();
-    // Exactly on: r·κ = 1 ⇒ margin exactly 0 — a refusal, not a pass.
-    let exact = spine_regularity(1.0, 1.0, b).unwrap_err();
+    let size = |x: f64| geom_core::Size::new(x).unwrap();
+    let spine = sweep::blend::arms::Spine::Circle;
+    let b = (topo::EdgeKey::default(), b);
+    // Definitely negative: r = 1, spine radius 1/2 ⇒ 1 − 2 = −1.
+    let definite = spine_regularity(spine(0.5), size(1.0), b).unwrap_err();
+    // Exactly on: s = r ⇒ margin exactly 0 — a refusal, not a pass.
+    let exact = spine_regularity(spine(1.0), size(1.0), b).unwrap_err();
     assert!(matches!(exact, BlendError::SpineIrregular { .. }));
-    // In band: margin = 5ε.
-    let escalated = spine_regularity((1.0 - in_band()) / 1.0, 1.0, b).unwrap_err();
+    // In band: margin about 5ε.
+    let escalated = spine_regularity(spine(1.0 / (1.0 - in_band())), size(1.0), b).unwrap_err();
     assert_same_recourse(
         &definite,
         &escalated,
@@ -323,8 +326,8 @@ fn trio_spine_regularity() {
 fn trio_hostless_annulus_ring_containment() {
     let phi = 11.25f64.to_radians();
     let refuse = |d: f64| -> BlendError {
-        let body = sweep::test_support::bored_cylinder(0.16, d, phi, tol());
-        let arcs = sweep::test_support::z_rim(&body, 1.0, 1.0, false);
+        let body = sweep::test_support::keyed::bored_cylinder(0.16, d, phi, tol());
+        let arcs = body.cap_rim(0, sweep::test_support::Cap::Top);
         sweep::blend::build::fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
             &arcs,
@@ -380,10 +383,10 @@ fn trio_hostless_annulus_ring_containment() {
 #[test]
 fn trio_coaxial_ring_containment_is_answered_by_the_screen() {
     let refuse = |a: f64| -> BlendError {
-        let mut body = sweep::test_support::domed_boss(a, tol());
+        let mut body = sweep::test_support::keyed::domed_boss(a, tol());
         body.merge_coplanar_faces(tol())
             .expect("the pole-split caps repair");
-        let arcs = sweep::test_support::rim_arcs_at(&body, 1.0, 1.0);
+        let arcs = body.rim(0, sweep::test_support::boss_rims::TOP_OUTER);
         sweep::blend::build::fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
             &arcs,
@@ -469,9 +472,7 @@ fn plane(normal: Vec3<f64>) -> geom::Surface<f64> {
         Vec3::new(1.0, 0.0, 0.0)
     };
     geom::Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        normal,
-        u_ref,
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), normal, u_ref),
     }
 }
 
@@ -479,19 +480,23 @@ fn plane(normal: Vec3<f64>) -> geom::Surface<f64> {
 /// sides' material on their normals' far side, walked along `+z`.
 fn plane_wedge(na: Vec3<f64>, nb: Vec3<f64>) -> geom_brep::WedgeVerdict {
     let (a, b) = (plane(na), plane(nb));
-    let axis = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    let axis = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_z());
     let side = |surface| geom_brep::SideFace {
         surface,
         sense: true,
     };
     let walk = geom_brep::WedgeWalk::along_edge(side(&a), side(&b), &axis, 0.0, 1.0);
-    geom_brep::edge_wedge_over(&walk, geom_core::test_support::fixture_lever(1.0), band())
+    geom_brep::edge_wedge_over(
+        &walk,
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+        band(),
+    )
 }
 
 /// **Predicate 5's trio**: the fold reads a definite corner by its sign,
 /// coplanar faces by their material, and a wedge too small to call
 /// escalates. A cube's edge resolves a convex link whose margin is the
-/// blend's `fillet3_convexity_sign`; the in-band corner refuses as the unsettled
+/// fold's `dihedral_sign`, read as a choice; the in-band corner refuses as the unsettled
 /// wedge, with the tangential sentence.
 #[test]
 fn trio_convexity_sign() {
@@ -502,33 +507,33 @@ fn trio_convexity_sign() {
     let req = BlendRequest {
         body: &body,
         edges: vec![e],
-        size: 0.1,
+        size: geom_core::Size::fixture(0.1),
     };
     let bracket = geom_core::k_stats::Bracket::open();
     let verdict = run_battery(&req, band()).expect("a cube edge resolves");
     let recorded = bracket.finish();
     let link = verdict.chains[0].first();
     assert_eq!(link.convexity, Convexity::Convex);
-    assert_eq!(link.convexity_margin.predicate, "fillet3_convexity_sign");
+    assert_eq!(link.convexity_margin.predicate, geom_brep::DIHEDRAL_SIGN);
     assert_eq!(link.convexity_margin.sign, Sign::Positive);
-    // The sign decides which body the blend builds, so the fold records
-    // it under the blend's own name, which the flip lane reads, and not
-    // under the shape reading's, which it passes over.
-    let named = |name| {
+    // The sign decides which body the blend builds, so the blend records
+    // it as a choice, which the flip lane reads, and none of it as a
+    // check, which the lane does not.
+    let named = |role| {
         recorded
             .verdicts
             .iter()
-            .filter(|v| v.predicate == name)
+            .filter(|v| v.predicate == geom_brep::DIHEDRAL_SIGN && v.role == role)
             .count()
     };
     assert!(
-        named("fillet3_convexity_sign") > 0,
-        "the blend's sign is on the verdict log under its own name"
+        named(geom_core::k_stats::Role::Choice) > 0,
+        "the blend's sign is on the verdict log as a choice"
     );
     assert_eq!(
-        named(geom_brep::DIHEDRAL_SIGN),
+        named(geom_core::k_stats::Role::Check),
         0,
-        "and not as a shape reading"
+        "and not as a check"
     );
     let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
     let sign = |v| match v {
@@ -665,10 +670,10 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
         .filter_map(|(k, e)| {
             let c = body.get_curve_geom(e.curve)?.certified()?;
             match c.carrier() {
-                geom::Curve3::Circle(geom::Circle {
-                    frame: geom::Frame { origin: center, .. },
-                    radius,
-                }) if center.z > 0.5 => Some((k, *radius)),
+                geom::Curve3::Circle(circle) if circle.frame().origin().z > 0.5 => {
+                    let _ = circle.frame().origin();
+                    Some((k, circle.radius()))
+                }
                 _ => None,
             }
         })
@@ -685,25 +690,30 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
         .find_map(|he| {
             let h = body.get_half_edge(he)?;
             let f = body.get_loop(h.parent_loop)?.face;
-            matches!(body.face_surface(f)?, geom::Surface::Plane { .. }).then_some(f)
+            matches!(body.face_surface(f).ok()?, geom::Surface::Plane { .. }).then_some(f)
         })
         .expect("the cap side of the rim");
     let geom::Surface::Plane {
-        origin,
-        normal,
-        u_ref,
+        frame: carrier_frame,
     } = *body.face_surface(cap).expect("the cap's plane")
     else {
         panic!("the cap side is a plane")
     };
+    let (origin, normal, u_ref) = (
+        carrier_frame.origin(),
+        carrier_frame.axis(),
+        carrier_frame.u_ref(),
+    );
     // A turn about the plane's own `u_ref` keeps the frame orthonormal
     // and right-handed, and parts the normal from the rim's axis by
     // exactly `departure` at the lever arm.
     let theta = (departure / lever).asin();
     let tilted = geom::Surface::Plane {
-        origin,
-        normal: normal * theta.cos() + u_ref.cross(normal) * theta.sin(),
-        u_ref,
+        frame: geom::Frame::new(
+            origin,
+            normal * theta.cos() + u_ref.cross(normal) * theta.sin(),
+            u_ref,
+        ),
     };
     // Lifts RechartStrandsDescriptions: the tilted cap plane is the coaxiality fixture.
     body.set_face_surface_unvouched_for_tests(
@@ -725,7 +735,7 @@ fn tilted_rim_verdict(departure: f64) -> Result<(), BlendError> {
         &BlendRequest {
             body: &body,
             edges: arcs,
-            size: 0.05,
+            size: geom_core::Size::fixture(0.05),
         },
         band(),
     )

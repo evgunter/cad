@@ -54,14 +54,14 @@ fn r2_a_secant_of_a_cylinder_is_refused_as_a_chart_image_of_it() {
     let err = EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(keys[0]),
-            carrier: Curve3::line(q0, (q1 - q0) / len),
+            carrier: Curve3::line(q0, geom::stated_direction((q1 - q0) / len)),
             param_start: 0.0,
             param_end: len,
         },
         q0,
         q1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -83,22 +83,20 @@ fn r2_a_secant_of_a_cylinder_is_refused_as_a_chart_image_of_it() {
 fn r2_the_same_chord_certifies_in_a_plane_that_contains_it() {
     let (q0, q1) = secant_chord(std::f64::consts::FRAC_PI_3);
     let (keys, lookup) = table(vec![Surface::Plane {
-        origin: q0,
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(q0, Vec3::unit_z(), Vec3::unit_x()),
     }]);
     let len = q0.distance(q1);
     let edge = EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(keys[0]),
-            carrier: Curve3::line(q0, (q1 - q0) / len),
+            carrier: Curve3::line(q0, geom::stated_direction((q1 - q0) / len)),
             param_start: 0.0,
             param_end: len,
         },
         q0,
         q1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -129,14 +127,14 @@ fn r2_the_secant_refusal_is_metric_not_categorical() {
     let outcome = EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(keys[0]),
-            carrier: Curve3::line(q0, (q1 - q0) / len),
+            carrier: Curve3::line(q0, geom::stated_direction((q1 - q0) / len)),
             param_start: 0.0,
             param_end: len,
         },
         q0,
         q1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     );
@@ -167,9 +165,7 @@ fn r2_the_secant_refusal_is_metric_not_categorical() {
 fn r2_the_rest_conversion_moves_only_the_description() {
     let (q0, q1) = (p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
     let (keys, lookup) = table(vec![Surface::<f64>::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     }]);
     let scaffold = EdgeCurveSpec::line_between(q0, q1);
     let (carrier_before, t_before) = (
@@ -198,7 +194,7 @@ fn r2_the_rest_conversion_moves_only_the_description() {
                 "the carrier origin is bitwise untouched"
             );
             assert!(
-                d0.equals_exactly(*d1),
+                d0.get().equals_exactly(d1.get()),
                 "the carrier direction is bitwise untouched"
             );
         }
@@ -209,7 +205,7 @@ fn r2_the_rest_conversion_moves_only_the_description() {
         q0,
         q1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -251,7 +247,7 @@ fn r2_the_rest_door_silently_ignores_its_arguments_on_an_at_rest_spec() {
     let (keys, _lookup) = table(vec![unit_cylinder(), unit_cylinder()]);
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart(keys[0]),
-        carrier: Curve3::line(p(1.0, 0.0, 0.0), Vec3::unit_z()),
+        carrier: Curve3::line(p(1.0, 0.0, 0.0), geom_core::UnitVec3::exact_z()),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -282,9 +278,7 @@ fn r2_the_rest_door_silently_ignores_its_arguments_on_an_at_rest_spec() {
 #[test]
 fn r2_restating_a_certified_edge_preserves_is_declared() {
     let (keys, lookup) = table(vec![Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     }]);
     let (q0, q1) = (p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
     let declared = EdgeCurve::certify(
@@ -292,7 +286,7 @@ fn r2_restating_a_certified_edge_preserves_is_declared() {
         q0,
         q1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -303,7 +297,7 @@ fn r2_restating_a_certified_edge_preserves_is_declared() {
         q0,
         q1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -316,14 +310,14 @@ fn r2_restating_a_certified_edge_preserves_is_declared() {
     let derived = EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(keys[0]),
-            carrier: Curve3::line(q0, Vec3::unit_x()),
+            carrier: Curve3::line(q0, geom_core::UnitVec3::exact_x()),
             param_start: 0.0,
             param_end: 1.0,
         },
         q0,
         q1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -335,7 +329,7 @@ fn r2_restating_a_certified_edge_preserves_is_declared() {
             q0,
             q1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified()
         )
@@ -351,9 +345,7 @@ fn r2_restating_a_certified_edge_preserves_is_declared() {
 #[test]
 fn r2_splitting_a_declared_chart_image_keeps_both_children_declared() {
     let (keys, lookup) = table(vec![Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     }]);
     let (q0, q1) = (p(0.0, 0.0, 0.0), p(2.0, 0.0, 0.0));
     let parent = EdgeCurve::certify(
@@ -361,7 +353,7 @@ fn r2_splitting_a_declared_chart_image_keeps_both_children_declared() {
         q0,
         q1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -374,7 +366,7 @@ fn r2_splitting_a_declared_chart_image_keeps_both_children_declared() {
             s,
             e,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified(),
         )
@@ -396,15 +388,13 @@ fn r2_splitting_a_declared_chart_image_keeps_both_children_declared() {
 #[test]
 fn r2_a_param_span_refusal_says_it_is_not_a_sampled_check() {
     let (keys, lookup) = table(vec![Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     }]);
     let q = p(0.0, 0.0, 0.0);
     let err = EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(keys[0]),
-            carrier: Curve3::line(q, Vec3::unit_x()),
+            carrier: Curve3::line(q, geom_core::UnitVec3::exact_x()),
             // A decreasing interval: refused by the ParamSpan gate.
             param_start: 1.0,
             param_end: 0.0,
@@ -412,7 +402,7 @@ fn r2_a_param_span_refusal_says_it_is_not_a_sampled_check() {
         q,
         p(1.0, 0.0, 0.0),
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -442,7 +432,7 @@ fn r2_the_scaffolding_door_certifies_with_no_surface_at_all() {
         q0,
         q1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -485,9 +475,7 @@ fn r2_a_die_scale_strut_chord_on_a_planar_support_certifies_exactly() {
     let (l, r) = (1.0_f64, 0.15_f64);
     let _ = l;
     let (keys, lookup) = table(vec![Surface::<f64>::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     }]);
     // A support boundary vertex of the cube's `z = 0` face and the
     // foot of its station, both in that face.
@@ -497,7 +485,7 @@ fn r2_a_die_scale_strut_chord_on_a_planar_support_certifies_exactly() {
         q0,
         q1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         // The ε the PR names for the escalation.
         // Deliberately not `shared::tol::band()`: the zero threshold is
         // the fixed 1e-6 the PR names for this escalation, not the run's

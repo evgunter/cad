@@ -222,17 +222,20 @@ pub(crate) fn graft_solid<T: crate::props::AtRestPolicy>(
 }
 
 /// The scalar's edge door as a graft's re-certifying bridge runs it,
-/// under the graft's [`crate::policy_lane::Origin`].
+/// under the graft's [`crate::policy_lane::Origin`], reading the source
+/// edge's `locus` where the copy keeps its support.
+#[allow(clippy::too_many_arguments)] // the door's inputs, plus the source's locus
 fn graft_door<T: crate::props::AtRestPolicy>(
     spec: geom_brep::EdgeCurveSpec<T>,
     start: Point3<T>,
     end: Point3<T>,
-    surfaces: &dyn Fn(SurfaceKey) -> Option<geom::Surface<T>>,
-    reach: geom_core::Lever<T>,
+    surfaces: &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: geom_core::Band,
+    locus: &[&geom_brep::LocusCertificate<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError> {
     let origin = crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::Graft);
-    crate::policy_lane::certify(origin, spec, start, end, surfaces, reach, band)
+    crate::policy_lane::certify_stated(origin, spec, start, end, surfaces, reach, band, None, locus)
 }
 
 /// [`Bridge::Recertify`]'s door: the scalar's edge door, monomorphised.
@@ -240,9 +243,10 @@ pub(crate) type GraftDoor<T> = fn(
     geom_brep::EdgeCurveSpec<T>,
     Point3<T>,
     Point3<T>,
-    &dyn Fn(SurfaceKey) -> Option<geom::Surface<T>>,
-    geom_core::Lever<T>,
+    &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
+    geom_brep::ReachBounds<'_, T>,
     geom_core::Band,
+    &[&geom_brep::LocusCertificate<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError>;
 
 #[cfg(any(test, feature = "test-support"))]
@@ -277,8 +281,8 @@ pub(crate) fn take_bridges() -> Vec<BridgeKind> {
 ///   DISJOINT graft wants, where the transplanted geometry is bitwise
 ///   the source's and no surgery happened: an import's placed
 ///   instances, the void door's reversed cavity
-///   ([`super::voids::insert_voids`]), the containment fallback's
-///   assembly and a sphere re-cut's rotated shells. It is also the only form that
+///   ([`super::voids::insert_voids`]) and the containment fallback's
+///   assembly. It is also the only form that
 ///   can carry a description the certification lanes cannot express at
 ///   all (a rational NURBS wall certifies nowhere).
 #[derive(Clone, Copy)]
@@ -329,7 +333,7 @@ pub(crate) enum BridgeKind {
 /// whole-body already; only the shell→solid attachment is per-solid),
 /// so the result is entity-for-entity what N separate single-solid
 /// grafts would have produced, in the same order.
-pub(crate) fn graft_solids_disjoint<T: geom_core::Decide>(
+pub(crate) fn graft_solids_disjoint<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     src: &Body<T>,
@@ -337,11 +341,59 @@ pub(crate) fn graft_solids_disjoint<T: geom_core::Decide>(
     graft_staged(dst, Targets::Existing(dst_solids), src, Bridge::RemapKeys).map(|(map, _)| map)
 }
 
+/// **Why a placed source did not graft** ([`graft_placed`]).
+#[derive(Debug)]
+pub enum PlacedGraftError {
+    /// The source's data did not map through its motion, or its image
+    /// reaches past the session box ([`crate::MoveError`]).
+    Move(crate::MoveError),
+    /// The graft refused ([`crate::graft_disjoint_all_keyed`]).
+    Graft(BooleanError),
+}
+
+/// **The one door that grafts a placed source into an aggregate**:
+/// `src`'s body where its seat is the aggregate's frame, else its data
+/// moved through the seat's motion and the session box asked of the
+/// image by the one move-and-ask (`finish::moved_and_asked`, the ask
+/// logged as a move of what `src` is held as logs it:
+/// [`crate::HeldKind::move_logs_its_ask`]), then grafted beside what
+/// `dst` holds ([`crate::graft_disjoint_all_keyed`]). The image is the
+/// aggregate's data, so its placement is asked here, by the door that
+/// places it. The aggregate's own finish decides the rest. Every gather
+/// of placed copies into one body in `editor-core` (the `⊔`, a
+/// distribute's assembly, a product) grafts through it; step-import's
+/// instance loop does not yet
+/// (`work/onehome/step-import-instances-graft-through-the-placed-door.md`).
+///
+/// # Errors
+///
+/// [`PlacedGraftError::Move`]: the map refused, or the image is past the
+/// session box. [`PlacedGraftError::Graft`]: the graft's own refusal,
+/// `dst` deep-unchanged.
+pub fn graft_placed<T: geom_core::Decide + crate::AtRestPolicy>(
+    dst: &mut Body<T>,
+    src: crate::Seat<'_, T>,
+    held: crate::HeldKind,
+    tol: geom_core::Tol,
+) -> Result<crate::GraftKeys, PlacedGraftError> {
+    let Some(motion) = src.motion() else {
+        return crate::graft_disjoint_all_keyed(dst, src.body()).map_err(PlacedGraftError::Graft);
+    };
+    let image = crate::finish::moved_and_asked(
+        src.body(),
+        &crate::Isometry::Proper(*motion),
+        held.move_logs_its_ask::<T>(),
+        tol,
+    )
+    .map_err(PlacedGraftError::Move)?;
+    crate::graft_disjoint_all_keyed(dst, &image).map_err(PlacedGraftError::Graft)
+}
+
 /// [`graft_solids_disjoint`] onto destination solids minted here, one per
 /// source solid in source order, each carrying its source solid's
 /// record forwarded like every other record (module docs). Returns the
 /// minted keys beside the map.
-pub(crate) fn graft_solids_minted<T: geom_core::Decide>(
+pub(crate) fn graft_solids_minted<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
 ) -> Result<(GraftMap, Vec<SolidKey>), BooleanError> {
@@ -360,7 +412,7 @@ pub(crate) fn graft_solids_minted<T: geom_core::Decide>(
 /// source's, so `dst` ends key for key as a transplant straight into
 /// it would leave it. The cost is a second transplant of the source,
 /// never a copy of `dst`.
-fn graft_staged<T: geom_core::Decide>(
+fn graft_staged<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     targets: Targets<'_>,
     src: &Body<T>,
@@ -405,7 +457,7 @@ fn graft_staged<T: geom_core::Decide>(
 /// A graft unstaged, straight into `dst` (`dst_solids` empty mints):
 /// the reference a row holds the staged graft against.
 #[cfg(test)]
-pub(crate) fn graft_unstaged<T: geom_core::Decide>(
+pub(crate) fn graft_unstaged<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     src: &Body<T>,
@@ -471,7 +523,7 @@ enum Targets<'a> {
     Minted,
 }
 
-fn graft_solids_impl<T: geom_core::Decide>(
+fn graft_solids_impl<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     targets: Targets<'_>,
     src: &Body<T>,
@@ -796,8 +848,7 @@ fn graft_solids_impl<T: geom_core::Decide>(
     // clearing the cache map (the module-docs posture in
     // `topo::pcurves`). The row's key not being in the graft's
     // half-edge walk IS the staleness test (the walk covers every live
-    // half-edge of the grafted solid), and the boolean result's own
-    // final mint pass clears and re-derives every cache anyway. ----
+    // half-edge of the grafted solid). ----
     for (k, cache) in src.pcurves.iter() {
         let Some(&dk) = half_edges.get(k) else {
             continue;
@@ -913,15 +964,25 @@ fn graft_solids_impl<T: geom_core::Decide>(
         let band = geom_core::Band::linear(tol)?;
         // The graft copies the source's geometry verbatim, so the wedge's
         // reach is the source's, read before `dst`'s curves are all in.
-        let reach = crate::wedge_reach(
+        let reach_read = crate::wedge_reach::wedge_reach_unfinished(
             src,
             crate::edge_faces(src, src_edge_key),
             curve.carrier(),
             curve.params(),
+            band,
         );
-        let surfaces = |sk| dst.surfaces.get(sk).cloned();
-        let recert =
-            door(spec, start, end, &surfaces, reach, band).map_err(BooleanError::GraftRecertify)?;
+        let reach = reach_read.bounds();
+        let surfaces = |sk| dst.resolve_surface(sk);
+        let recert = door(
+            spec,
+            start,
+            end,
+            &surfaces,
+            reach,
+            band,
+            curve.locus_certificate().as_slice(),
+        )
+        .map_err(BooleanError::GraftRecertify)?;
         *proven_mut(&mut dst.curves, dk, GeomRef::Curve) = CurveGeom::Certified(recert);
     }
 
@@ -1028,13 +1089,13 @@ mod recertify_door_tests {
             let he = &dst.half_edges[edge.he_plus];
             let point = |v| dst.points[dst.vertices[v].point];
             let (start, end) = (point(he.start), point(dst.half_edges[he.next].start));
-            let surfaces = |k| dst.surfaces.get(k).cloned();
+            let surfaces = |k| dst.resolve_surface(k);
             let at_rest = curve
                 .recertify(
                     start,
                     end,
                     surfaces,
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     geom_brep::NurbsLane::certified(),
                 )
@@ -1066,5 +1127,138 @@ mod recertify_door_tests {
             let got = graft_solid(&mut dst, solid, &src, tol).map(|_| ());
             assert!(got.is_ok(), "{label}: graft_solid: {got:?}");
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod placed_rows {
+    use geom_core::Tol;
+
+    use crate::body::Body;
+    use crate::fixtures::deep_snapshot;
+
+    fn cube(tol: Tol) -> Body<f64> {
+        crate::test_support_fixtures::declined_cube::<f64>(tol).body
+    }
+
+    /// **The source's motion off every axis**, and the source, a brick.
+    fn placed_source(tol: Tol) -> (Body<f64>, geom_core::RigidMotion<f64>) {
+        let band = geom_core::Band::linear(tol).unwrap();
+        let source: Body<f64> =
+            crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 2.0), (0.0, 0.5), tol);
+        let axis = geom_core::UnitVec3::new(
+            geom_core::Vec3::new(1.0, 2.0_f64.sqrt(), 3.0_f64.sqrt()),
+            "a turn off every axis",
+            band,
+        )
+        .unwrap();
+        let motion = geom_core::RigidMotion::translation(geom_core::Vec3::new(0.37, -1.25, 2.5))
+            .unwrap()
+            .compose(geom_core::RigidMotion::rotation(axis, 0.7).unwrap())
+            .unwrap();
+        (source, motion)
+    }
+
+    /// The two bridges, entity by entity over the source.
+    fn same_bridge(src: &Body<f64>, a: &crate::GraftKeys, b: &crate::GraftKeys) {
+        assert_eq!(a.solids(), b.solids(), "the solids' keys");
+        for (f, _) in src.faces() {
+            assert_eq!(a.face(f), b.face(f), "face {f:?}");
+        }
+        for (e, _) in src.edges() {
+            assert_eq!(a.edge(e), b.edge(e), "edge {e:?}");
+        }
+        for (v, _) in src.vertices() {
+            assert_eq!(a.vertex(v), b.vertex(v), "vertex {v:?}");
+        }
+    }
+
+    /// **A placed source grafts what a move then a graft grafted, to the
+    /// bit, its log included** ([`super::graft_placed`]): a finished
+    /// brick moved by a rigid motion off every axis
+    /// ([`crate::FinishedBody::moved`]) and grafted, against the brick
+    /// grafted through its seat at that motion as a finished body. The
+    /// two aggregates are one deep snapshot, the two bridges one, and
+    /// the two verdict logs one.
+    ///
+    /// *Breaks if* the door grafts the source unmoved, maps it through
+    /// any other motion (here its inverse), or logs its ask by any rule
+    /// but the finished move's.
+    #[test]
+    fn a_placed_graft_is_the_move_then_the_graft_to_the_bit() {
+        use crate::FinishedBody as _;
+        let tol = Tol::witness();
+        let (source, motion) = placed_source(tol);
+        let finished = crate::finish(crate::Built::of(source.clone()), tol).unwrap();
+        let mut today = cube(tol);
+        let scope = geom_core::k_stats::Bracket::open();
+        let moved = finished.moved(&motion, tol).unwrap();
+        let today_keys = crate::graft_disjoint_all_keyed(&mut today, &moved).unwrap();
+        let today_log = scope.finish();
+        let mut placed = cube(tol);
+        let scope = geom_core::k_stats::Bracket::open();
+        let placed_keys = super::graft_placed(
+            &mut placed,
+            crate::Seat::at(&source, motion),
+            crate::HeldKind::Finished,
+            tol,
+        )
+        .unwrap();
+        let placed_log = scope.finish();
+        assert_eq!(
+            deep_snapshot(&placed),
+            deep_snapshot(&today),
+            "the placed graft's aggregate is the moved-then-grafted one, to the bit"
+        );
+        same_bridge(&source, &placed_keys, &today_keys);
+        assert!(!today_log.verdicts.is_empty(), "the move logs its box ask");
+        assert_eq!(placed_log, today_log, "and the two logs are one");
+    }
+
+    /// **A placed leaf's ask is held off the log at `f64`**, as the
+    /// image's leaf finish a leaf's move runs there is
+    /// ([`crate::LeafBody::MOVE_LOGS_ITS_ASK`]); a refusal is logged
+    /// whatever it moves. *Breaks if* the door logs a leaf's ask, or
+    /// holds a refusal off the log.
+    #[test]
+    fn a_placed_leafs_ask_is_held_off_the_log_and_its_refusal_is_not() {
+        let tol = Tol::witness();
+        let (source, motion) = placed_source(tol);
+        let mut placed = cube(tol);
+        let scope = geom_core::k_stats::Bracket::open();
+        super::graft_placed(
+            &mut placed,
+            crate::Seat::at(&source, motion),
+            crate::HeldKind::Leaf,
+            tol,
+        )
+        .unwrap();
+        assert_eq!(scope.finish(), geom_core::k_stats::Recorded::default());
+        let far = geom_core::RigidMotion::translation(geom_core::Vec3::new(2e3, 0.0, 0.0)).unwrap();
+        let scope = geom_core::k_stats::Bracket::open();
+        let refused = super::graft_placed(
+            &mut placed,
+            crate::Seat::at(&source, far),
+            crate::HeldKind::Leaf,
+            tol,
+        );
+        assert!(
+            matches!(
+                refused,
+                Err(super::PlacedGraftError::Move(
+                    crate::MoveError::NotFinished(_)
+                ))
+            ),
+            "{refused:?}"
+        );
+        assert!(
+            scope
+                .finish()
+                .verdicts
+                .iter()
+                .any(|v| v.predicate == crate::session_box::SESSION_BOX_REACH),
+            "the refusal is logged"
+        );
     }
 }

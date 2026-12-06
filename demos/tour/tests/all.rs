@@ -16,6 +16,8 @@ mod common;
 mod blend1_r1_wall6_probes;
 #[path = "bracket.rs"]
 mod bracket;
+#[path = "budfillet_embedding.rs"]
+mod budfillet_embedding;
 #[path = "chaintol.rs"]
 mod chaintol;
 #[path = "eps_regression.rs"]
@@ -66,8 +68,9 @@ mod verbs_teapot_r1_probes;
 mod verbs_teapot_r2_probes;
 #[path = "verbs_torus_vessel.rs"]
 mod verbs_torus_vessel;
-
 #[path = "wall_jets.rs"]
 mod wall_jets;
+#[path = "walls.rs"]
+mod walls;
 
 test_utils::every_suite_file_is_aggregated!();

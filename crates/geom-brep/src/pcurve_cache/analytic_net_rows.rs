@@ -28,7 +28,7 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
+use geom_core::{Interval, Point2, Point3, Real, Vec3};
 use test_utils::fuzz;
 
 use super::Pcurve;
@@ -55,24 +55,18 @@ impl Ruled {
     fn surface<T: Real>(self) -> Surface<T> {
         let s = match self {
             Self::Plane => Surface::Plane {
-                origin: Point3::origin(),
-                normal: Vec3::unit_z(),
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             },
             Self::Cylinder => Surface::Cylinder {
-                origin: Point3::origin(),
-                axis: Vec3::unit_z(),
-                radius: 1.0,
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             Self::Cone => Surface::Cone {
-                apex: Point3::origin(),
-                axis: Vec3::unit_z(),
-                half_angle: ALPHA,
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                half_angle: geom::HalfAngle::fixture(ALPHA),
             },
         };
-        s.map_scalar(T::from_f64)
+        s.map_scalar(geom_core::lift::Embed)
     }
 
     /// The ruling `foot + dir·t`, `t ∈ [0, 1]`, its unit normal to the
@@ -221,11 +215,8 @@ fn spec_of<T: Real>(
     let c = T::from_f64;
     let (_, _, _, p0, p1) = chart.ruling();
     let image = match stated {
-        Stated::Iso => Pcurve::IsoLine {
-            p0: Point2::new(c(p0[0]), c(p0[1])),
-            pl: Vec2::new(c(p1[0] - p0[0]), c(p1[1] - p0[1])),
-            ends: None,
-        },
+        // Each chart's ruling is a row or a column of it.
+        Stated::Iso => Pcurve::iso_line_for_tests(p0, [p1[0] - p0[0], p1[1] - p0[1]]).unwrap(),
         Stated::General => {
             let line = NurbsCurve2::new(
                 KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -279,8 +270,10 @@ macro_rules! door_at {
                     spec_of(key, chart, stated, carrier),
                     start,
                     end,
-                    |k| table.get(k).cloned(),
-                    geom_core::test_support::fixture_lever(<$t as Real>::one()),
+                    |k| table.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(
+                        <$t as Real>::one(),
+                    )),
                     band(),
                     NurbsLane::certified(),
                 )
@@ -292,15 +285,15 @@ macro_rules! door_at {
                 super::read_net_bound(
                     &carrier,
                     (c(t0), c(t1)),
-                    &surface.map_scalar(c),
+                    &surface.map_scalar(geom_core::lift::Embed),
                     band(),
-                    super::limb2_offset_sup,
+                    |c, w, s, b| super::limb2_offset_sup(c, w, s, super::Limb2Locus::Face, b),
                 )
             },
             certify_round: |round, miss| {
                 let c = <$t as Real>::from_f64;
                 let (t0, t1) = round.window;
-                let surface = round.surface().map_scalar(c);
+                let surface = round.surface().map_scalar(geom_core::lift::Embed);
                 let on = Curve3::Nurbs(Arc::new(round.net(0.0).map_scalar(c)));
                 let image = crate::chart_pcurve_over(&on, c(t0), c(t1), &surface, band()).ok()?;
                 let carrier = Curve3::Nurbs(Arc::new(round.net(miss).map_scalar(c)));
@@ -317,8 +310,10 @@ macro_rules! door_at {
                     },
                     start,
                     end,
-                    |k| table.get(k).cloned(),
-                    geom_core::test_support::fixture_lever(<$t as Real>::one()),
+                    |k| table.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(
+                        <$t as Real>::one(),
+                    )),
                     band(),
                     NurbsLane::certified(),
                 )
@@ -527,18 +522,13 @@ impl Round {
     fn surface(&self) -> Surface<f64> {
         if self.torus {
             Surface::Torus {
-                center: Point3::origin(),
-                axis: Vec3::unit_z(),
-                major_radius: BIG,
-                minor_radius: SMALL,
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                ring: geom::RingTorus::fixture(BIG, SMALL, geom_core::Tol::witness()),
             }
         } else {
             Surface::Sphere {
-                center: Point3::origin(),
-                axis: Vec3::unit_z(),
-                radius: BIG,
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(BIG, geom_core::Tol::witness()),
             }
         }
     }

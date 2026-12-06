@@ -232,6 +232,7 @@
 //! # run().unwrap();
 //! ```
 
+#[cfg(test)]
 use geom_brep::EdgeCurveSpec;
 use geom_core::{Decide, Point3};
 
@@ -243,11 +244,11 @@ use crate::entity::{
 #[cfg(debug_assertions)]
 use crate::euler::ArenaDelta;
 use crate::euler::FaceSurface;
-use crate::euler::RechartDoor;
 use crate::euler::{
     BadArgument, Clearing, EulerOpError, KillAnchor, KillInto, KillRun, NewCurve, Records,
     RunExtent, require_halves, shared_loop,
 };
+use crate::euler::{EdgeSubject, RechartDoor};
 use crate::geometry::{CurveKey, SurfaceKey};
 use crate::joint::JointElement;
 use crate::live::{Arg, Live, link, linked, lookup, require_key};
@@ -711,7 +712,7 @@ impl<T: Decide> Body<T> {
     pub(crate) fn mekr(
         &mut self,
         site: MekrSite,
-        curve: EdgeCurveSpec<T>,
+        curve: impl Into<NewCurve<T>>,
         tol: Tol,
     ) -> Result<MekrResult, EulerOpError>
     where
@@ -719,7 +720,7 @@ impl<T: Decide> Body<T> {
     {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
-        let created = self.mekr_with(site, NewCurve::Given(curve), tol)?;
+        let created = self.mekr_with(site, curve.into(), tol)?;
         #[cfg(debug_assertions)]
         self.assert_euler_postcondition(before, ArenaDelta::MEKR, "mekr");
         Ok(created)
@@ -1373,9 +1374,7 @@ impl<T: Decide> Body<T> {
     /// and tier 3 reports it (`MissingCache` per rowless half-edge). A
     /// CURVED one that stores none — never minted, its whole boundary
     /// the moved loop or run, or emptied by the site mint — is the
-    /// producer's closing mint's to re-derive; left at rest without it,
-    /// tier 3 re-derives the face and reports it unminted, or the
-    /// refusal its derivation meets. The drop buys a body that no
+    /// finish's to complete. The drop buys a body that no
     /// longer HOLDS the wrong row for `props`, the tessellator or
     /// `loop_windings` to read.
     ///
@@ -1397,16 +1396,22 @@ impl<T: Decide> Body<T> {
     /// two faces on one chart, `surface`**, of senses `from` and `to`. An
     /// element on the chart's singular set is the turn on the face's
     /// side (`crate::joint`), so it stands where the two senses agree,
-    /// or the chart has no singular set to turn at. Where it does not,
+    /// or the chart has no singular point to turn at (a spline net's
+    /// collapsed side is not one: its joint is an ordinary element, the
+    /// same at either sense). Where it does not,
     /// the door treats the loop's rows as it treats rows about another
     /// chart: dropped, and re-minted by its band door
     /// ([`Body::plan_moved_rows`]). Which joints are on the set is a
     /// decision at a band, so no door restates them without one.
     pub(crate) fn sides_agree(&self, surface: SurfaceKey, from: bool, to: bool) -> bool {
         from == to
-            || !self
-                .get_surface(surface)
-                .is_some_and(crate::pcurves::has_singular_set)
+            || !self.get_surface(surface).is_ok_and(|s| {
+                geom_brep::chart_singularity::singular_points(s)
+                    .iter()
+                    .any(|(which, _)| {
+                        !matches!(which, geom_brep::chart_singularity::Singularity::Side(_))
+                    })
+            })
     }
 
     /// Do these two surface keys hold one DESCRIPTION, so a pcurve
@@ -1428,7 +1433,7 @@ impl<T: Decide> Body<T> {
             return true;
         }
         match (self.get_surface(a), self.get_surface(b)) {
-            (Some(x), Some(y)) => one_payload(x, y),
+            (Ok(x), Ok(y)) => one_payload(x, y),
             _ => false,
         }
     }
@@ -1445,7 +1450,8 @@ impl<T: Decide> Body<T> {
             FaceSurface::Shared { key, .. } => self.same_chart(from, *key),
             FaceSurface::New { surface, .. } => self
                 .get_surface(from)
-                .is_some_and(|own| one_payload(own, surface)),
+                .is_ok_and(|own| one_payload(own, surface)),
+            FaceSurface::Pending { .. } => false,
         }
     }
 
@@ -1502,7 +1508,9 @@ impl<T: Decide> Body<T> {
         // he_plus forward order).
         let certified = self.certify_edge_spec(
             crate::policy_lane::Origin::Callers,
+            EdgeSubject::Minted,
             None,
+            curve.kept().as_ref(),
             curve.spec(u == w, p_u, p_w),
             p_u,
             p_w,
@@ -1602,7 +1610,9 @@ impl<T: Decide> Body<T> {
         // he_plus forward order).
         let certified = self.certify_edge_spec(
             crate::policy_lane::Origin::Callers,
+            EdgeSubject::Minted,
             None,
+            curve.kept().as_ref(),
             curve.spec(u == w, p_u, p_w),
             p_u,
             p_w,
@@ -1692,7 +1702,9 @@ impl<T: Decide> Body<T> {
         // he_plus forward order).
         let certified = self.certify_edge_spec(
             crate::policy_lane::Origin::Callers,
+            EdgeSubject::Minted,
             None,
+            curve.kept().as_ref(),
             curve.spec(u == w, p_u, p_w),
             p_u,
             p_w,
@@ -1791,7 +1803,9 @@ impl<T: Decide> Body<T> {
         // he_plus forward order).
         let certified = self.certify_edge_spec(
             crate::policy_lane::Origin::Callers,
+            EdgeSubject::Minted,
             None,
+            curve.kept().as_ref(),
             curve.spec(u == w, p_u, p_w),
             p_u,
             p_w,
@@ -2431,7 +2445,7 @@ mod tests {
             prov(),
         );
         body.get_solid_mut(solid).unwrap().shells.push(shell);
-        let surface = body.add_surface(crate::fixtures::test_surface(p(0.0)));
+        let surface = body.add_pending_surface();
         let lp = body.add_loop(
             Loop {
                 boundary: LoopBoundary::Cycle { first: h1 },
@@ -3096,7 +3110,7 @@ mod tests {
         // Shared surface (every mef face shares mvfs's): kept, and the
         // op reports it kept it.
         assert_eq!(result.killed_surface, None);
-        assert_eq!(body.surfaces().count(), 1);
+        assert_eq!(body.surface_slots().count(), 1);
         // The loop SURVIVES — repointed and demoted, with its birth
         // record intact (kfmrh mints nothing and rewrites no records).
         let ring = body.get_loop(split.r#loop).unwrap();
@@ -3142,7 +3156,7 @@ mod tests {
             },
             prov(),
         );
-        let surface = t.body.add_surface(crate::fixtures::test_surface(p(9.0)));
+        let surface = t.body.add_pending_surface();
         let lp = t.body.add_loop(
             Loop {
                 boundary: LoopBoundary::Empty { vertex: v },
@@ -3177,7 +3191,7 @@ mod tests {
         // Face C's private surface was orphaned by the kill and removed
         // (geometry hygiene).
         assert_eq!(result.killed_surface, Some(surface));
-        assert!(t.body.get_surface(surface).is_none());
+        assert!(t.body.get_surface(surface).err() == Some(crate::SurfaceMiss::Stale));
     }
 
     #[test]

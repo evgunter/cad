@@ -520,10 +520,13 @@ fn overrun_arc(source: &Body<f64>, edges: [EdgeKey; 2], out: &Blended<f64>, what
         .carrier()
         .clone();
     match carrier {
-        Curve3::Circle(geom::Circle { radius, .. }) => assert!(
-            (radius - D).abs() < 1e-15 && (major - minor).abs() < 1e-6 * D,
-            "{what}: a circle where the probe reads ({minor}, {major}), radius {radius}"
-        ),
+        Curve3::Circle(conic_k) => {
+            let radius = conic_k.radius();
+            assert!(
+                (radius - D).abs() < 1e-15 && (major - minor).abs() < 1e-6 * D,
+                "{what}: a circle where the probe reads ({minor}, {major}), radius {radius}"
+            )
+        }
         ref ellipse @ Curve3::Ellipse(..) => {
             let Some(geom::MajorFrame {
                 major: got_major,
@@ -677,7 +680,9 @@ type IntervalCase = (String, Body<f64>, Body<Interval>, [EdgeKey; 2]);
 /// **At the certified scalar**: the leaning prism at `±0.5` and `±1`
 /// (the bracket's corners) and the skewed box at `Interval` build,
 /// tier-3 valid and naming total, the volume enclosure bracketing the
-/// oracle.
+/// oracle, at every ε row: the fillet's frames are minted keeping the
+/// edge's decided direction, so nothing is squared over the bracketed
+/// corner.
 #[test]
 fn the_overrun_carves_at_the_certified_scalar() {
     use crate::common::interval::iv;
@@ -708,8 +713,8 @@ fn the_overrun_carves_at_the_certified_scalar() {
         });
         let want = taken_on(&halves_of(&body), &body, &fedges, D);
         let ibody = sweep::test_support::finished("operand", ibody, tol());
-        let out = fillet_edges(&ibody, &iedges, iv(D), tol())
-            .unwrap_or_else(|e| panic!("{what}: builds at Interval, got {:?}", e.error));
+        let out = fillet_edges(&ibody, &iedges, iv(D), tol());
+        let out = out.unwrap_or_else(|e| panic!("{what}: builds at Interval, got {:?}", e.error));
         validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, {e:?}"));
         assert_naming_totality(&ibody, &out, &iedges, &what);
         let v0 = mass_properties(&ibody, tol(), topo::test_support::pinned_resolution(tol()))
@@ -1192,7 +1197,7 @@ fn a_later_fillet_of_l_refuses_where_it_runs_on_into_the_overrun_arc() {
 }
 
 /// **A short near edge refuses `FOOT_INSIDE_A_FACE` for the fillet as
-/// for the chamfer** (`work/bandmeter/an-overruns-sliver-refuses-a-short-near-edge.md`):
+/// for the chamfer** (`work/band/an-overruns-sliver-refuses-a-short-near-edge.md`):
 /// the step-2 hexahedron `(s 0.4, c 1)`, `θ_S ≈ 136.1°`, its top–wall
 /// edge cut short. At `0.40` down to `0.16` the turn builds at the
 /// oracle; at `0.14` and `0.12` it refuses at the far band's foot on the

@@ -4,7 +4,7 @@
 //! blend's own identity: a ball resting on both faces touches them
 //! along the edge itself, so the blend there has no effect: a silent
 //! no-op. Both verbs read it through the kernel's one edge-wedge door
-//! (`topo::edge_wedge_as`) and leave it out of every chain,
+//! (`topo::edge_wedge`) and leave it out of every chain,
 //! so a request gives exactly what it gives with its smooth edges left
 //! out, and a request whose every edge is smooth returns the body as it
 //! is, key for key. A cusp or slit
@@ -29,7 +29,7 @@ fn struts(body: &Body<f64>) -> Vec<EdgeKey> {
     let on_cylinder = |he| {
         body.get_half_edge(he)
             .and_then(|h| body.get_loop(h.parent_loop))
-            .and_then(|l| body.face_surface(l.face))
+            .and_then(|l| body.face_surface(l.face).ok())
             .is_some_and(|s| matches!(s, geom::Surface::Cylinder { .. }))
     };
     let mut struts: Vec<EdgeKey> = body

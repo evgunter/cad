@@ -38,6 +38,7 @@ test_utils::gated_to![
     "crates/sweep/src/",
     "crates/editor-core/src/",
     "crates/editor-core/tests/corpus/",
+    "crates/editor-core/tests/fixture/",
 ];
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -56,7 +57,9 @@ use crate::corpus;
 /// zero bands at every ε the CI runs: those bands scale with ε, and a
 /// move fixed in meters would sit inside a wide band at a coarse ε (an
 /// exact zero moved by it no longer flips) and outside a narrow one at a
-/// fine ε, so what a row pins would hold at one ε only.
+/// fine ε. So what flips, and where two builds part, is the same at every
+/// ε; how many margins change their bits under the move is not
+/// ([`holds_until_parting`]'s floors).
 fn step() -> f64 {
     1.0e-7 * (Tol::witness().eps() / geom_core::tolerance::DEFAULT_EPS)
 }
@@ -116,10 +119,10 @@ struct Found {
     /// decisions before it: (decisions in common, decisions at `p0`,
     /// the `p0` predicate at the first difference).
     parted: Option<(usize, usize, &'static str)>,
-    /// The side reader's decisions paired and re-valued
-    /// ([`compare_decisions`]): they align apart from the document's,
-    /// and their launderings count in `laundered` with the rest.
-    family: usize,
+    /// The checks paired and re-valued ([`compare_decisions`]): they
+    /// align apart from the choices, and their launderings count in
+    /// `laundered` with the rest.
+    checks: usize,
 }
 
 fn continuous_vars(doc: &ProfileDoc) -> Vec<(VarId, f64)> {
@@ -208,28 +211,27 @@ fn compare_prefix(doc: &ProfileDoc) -> Found {
     if a.compared >= b.compared { a } else { b }
 }
 
-/// `decisions` split into the document's own and the side reader's ray
-/// caster's (`topo::SIDE_READER_FAMILY`, the family `k_stats::in_family`
-/// tags; the reader's volume fallback is the document's): a flip among
-/// the caster's changes whether a side is read, never which
-/// (`[verdicts]`), so where it aims cannot part or flip a document's row.
+/// `decisions` split into the choices and the checks
+/// ([`geom_core::k_stats::Role`]): another sign of a check can only make
+/// the build refuse, and both builds built, so a check cannot part or
+/// flip a document's row.
 fn streams(decisions: &[Decision]) -> (Vec<Decision>, Vec<Decision>) {
     decisions
         .iter()
         .cloned()
-        .partition(|d| d.family != Some(topo::SIDE_READER_FAMILY))
+        .partition(|d| d.role == geom_core::k_stats::Role::Choice)
 }
 
-/// The two builds' decisions compared: the document's own aligned
+/// The two builds' decisions compared: the choices aligned
 /// ([`in_step`]) and read ([`tally`]); `None` where they part, unless
-/// `prefix`. The ray caster's are paired among themselves, up to their
-/// own first difference, and re-valued as the document's are: a
-/// laundering among them counts in `laundered`, while one of their flips,
-/// and what follows it, parts and flips nothing. Past that difference a
-/// build may have aimed a ray the other did not, and nothing on the
-/// record says which ray a decision belongs to, so no later pair is known
-/// to be one decision
-/// (`work/flushtail/revalue-pairs-the-ray-casters-decisions-only-to-their-first-difference.md`).
+/// `prefix`. The checks are paired among themselves, up to their own
+/// first difference, and re-valued as the choices are: a laundering
+/// among them counts in `laundered`, while one of their flips, and what
+/// follows it, parts and flips nothing. Past that difference a build may
+/// have checked something the other did not (a ray aimed elsewhere),
+/// and nothing on the record says which reading a decision belongs to,
+/// so no later pair is known to be one decision
+/// (`work/honejoin/revalue-pairs-the-ray-casters-decisions-only-to-their-first-difference.md`).
 fn compare_decisions(
     p0: &[Decision],
     p1: &[Decision],
@@ -253,8 +255,12 @@ fn compare_decisions(
     tally(&mut found, &d0, &d1, common, env0, env);
     let mut reader = Found::default();
     tally(&mut reader, &f0, &f1, in_step(&f0, &f1), env0, env);
-    found.family = reader.compared;
+    found.checks = reader.compared;
     found.drifted += reader.drifted;
+    // A check the f64 channel escalated is as much a gate failure as a
+    // choice: tier 3's readings are checks, and a row's `escalated == 0`
+    // holds them too.
+    found.escalated += reader.escalated;
     found.laundered.extend(reader.laundered);
     Some(found)
 }
@@ -441,15 +447,58 @@ fn holds(
     );
 }
 
+/// A count pinned per ε row, each field named for the ε it holds at.
+struct PerRow {
+    at_1e6: usize,
+    at_1e9: usize,
+    at_1e12: usize,
+}
+
+impl PerRow {
+    /// The count for this run's ε row; any other ε has none and fails
+    /// loud rather than reading a neighbour's.
+    fn here(&self, name: &str) -> usize {
+        let eps = Tol::witness().eps();
+        let near = |e: f64| (eps / e - 1.0).abs() < 1.0e-3;
+        if near(1.0e-6) {
+            self.at_1e6
+        } else if near(1.0e-9) {
+            self.at_1e9
+        } else if near(1.0e-12) {
+            self.at_1e12
+        } else {
+            panic!("{name}: no count at eps = {eps:e}: measure one and add it")
+        }
+    }
+}
+
 /// **A gating row under [`Move::Apart`] for a document whose apart move
 /// parts**, read over the decisions before the parting: the coverage a
 /// row pinned [`Move::InStep`] lacks (a laundered quantity that depends
 /// only on ratios of the variables, a plane's normal or an angle, does
 /// not move under a dilation), up to where the builds part. The parting
 /// is held exactly: it falls at `parting`, the work item `item` owes it,
-/// and no decision before it flips. Past it the row says nothing, which
+/// and no decision before it flips. The floor counts the choices' margins
+/// that moved: the checks align apart ([`streams`]). Past it the row says nothing, which
 /// the document's in-step row covers.
-fn holds_until_parting(name: &str, floor: usize, owed: &[(&str, &str)], parting: &str, item: &str) {
+///
+/// The builds take the same decisions at every ε row, so `in_step` (the
+/// decisions compared before the parting) and `checks` (the checks
+/// paired) are one pin for every row. How many margins move is not: a
+/// margin keeps its bits under the `100·ε` step at one ε and changes
+/// them at another, both residuals at rounding level (a carrier on its
+/// surface, a map's residual, an incidence read) and others (a chord's
+/// side, an arc's or a line's span, a radial chart read), so `moved` is
+/// floored per row.
+fn holds_until_parting(
+    name: &str,
+    (in_step, checks): (usize, usize),
+    moved: PerRow,
+    owed: &[(&str, &str)],
+    parting: &str,
+    item: &str,
+) {
+    let floor = moved.here(name);
     let cd = corpus::documents()
         .into_iter()
         .find(|cd| cd.name == name)
@@ -468,6 +517,12 @@ fn holds_until_parting(name: &str, floor: usize, owed: &[(&str, &str)], parting:
     assert_eq!(
         found.escalated, 0,
         "{name}: a decision the f64 channel escalated ({found:?})"
+    );
+    assert_eq!(
+        (found.compared, found.checks),
+        (in_step, checks),
+        "{name}: (decisions in step before the parting, checks paired) are not the pinned ones, \
+         which hold at every ε row ({found:?})"
     );
     assert!(
         found.moved >= floor,
@@ -498,12 +553,28 @@ fn holds_until_parting(name: &str, floor: usize, owed: &[(&str, &str)], parting:
 }
 
 /// `plate_param` under the apart move, to the ray-schedule gate's exact
-/// zero it parts at.
+/// zero it parts at. Its parting came later when the least turn lost its
+/// identity shortcut: an identity chart decides its pole verdict and
+/// conditioning, in step at both builds. It came 3 sooner when a chart's
+/// spin was set from its frames at `Sym`, which decides no renormalized
+/// axis. Validation stopped reading an adjacent line pair's
+/// shared vertex (`profile::seg`'s `line_line`): the four corners, on
+/// both builds, lost 16 each of `chord_side`, `line_span` and
+/// `contact_at_shared_vertex`, so 48 fewer decisions are compared
+/// before the parting, at every ε row. The checks paired do not move.
+/// Fewer of the margins moved and re-valued: at the default ε 1994 ->
+/// 1990 (floor 1993 -> 1989), and at 1e-6 the row reads 1952 (floor 1955
+/// -> 1951). The 1e-12 row still clears its floor.
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        2539,
+        (3204, 7228),
+        PerRow {
+            at_1e6: 1951,
+            at_1e9: 1989,
+            at_1e12: 1802,
+        },
         &[],
         "point_in_loop_arm",
         "work/inlane/under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop.md",
@@ -515,12 +586,27 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// mate, not the identity bundle, so it runs its map at `p0` as at `p1`
 /// (FORK-REST), and the two builds visit the separating axes in one
 /// order where `p0`'s exactly axis-aligned faces used to merge them
-/// (the owed item's `bool_pair_gap` swap).
+/// (the owed item's `bool_pair_gap` swap). Its parting came later, as
+/// `plate_param`'s did, when the least turn lost its identity shortcut.
+/// Then validation stopped reading an adjacent line pair's shared vertex
+/// (`profile::seg`'s `line_line`): its four corners, on both
+/// builds, ask 24 fewer decisions before the parting, at
+/// every ε row; the checks paired do not move.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
+    // 1462 until a point's distance from a wall read the rationalized
+    // gap (1450: twelve margins that moved are the zero form now) and
+    // the boss's arc stored its radius as its turn's literal times the
+    // signed radius, read along its recorded radial (1406: forty-four
+    // more).
     holds_until_parting(
         "boss_union",
-        1619,
+        (2372, 3856),
+        PerRow {
+            at_1e6: 1414,
+            at_1e9: 1406,
+            at_1e12: 1402,
+        },
         &[],
         // PCERT E1c (every mint reads incidence first, PR 5889): the apart move now parts
         // at the read every mint makes first, before the radial decision.
@@ -676,12 +762,12 @@ fn revalue_census() {
             mode,
             seen,
             parted,
-            family,
+            checks,
         } = &found;
         eprintln!(
             "{} ({:.1?}) {mode:?}: compared {compared}, moved {moved}, drifted {drifted}, opaque {opaque}, escalated {escalated}, \
              laundered {laundered:?}, after_flip {after_flip:?}, flips {flips:?}, parted {parted:?}, \
-             side reader {family}",
+             checks {checks}",
             cd.name,
             t.elapsed()
         );
@@ -708,9 +794,9 @@ fn a_planted_laundering_is_seen_and_from_computed_is_opaque() {
     let margins = |d: f64| {
         let x = at(d) * at(d);
         [
-            x - Sym::from_f64(x.value),
+            x - Sym::from_f64(x.value()),
             x - at(d) * at(d),
-            x - Sym::from_computed(x.value),
+            x - Sym::from_computed(x.value()),
         ]
     };
     let p1: Vec<Decision> = session(|| {
@@ -743,15 +829,15 @@ fn a_planted_laundering_is_seen_and_from_computed_is_opaque() {
     );
 }
 
-/// **The side reader's decisions align apart, and a laundering among
-/// them is still caught.** Each build decides a document's predicate, then
-/// under the reader's family (`topo::SIDE_READER_FAMILY`) a margin
-/// laundered through `from_f64`, a tie exact at `p0` that `p1` answers
-/// `Positive`, and, at `p1` only, one more; then the document's next.
-/// The document's decisions align and nothing flips or parts, while the
-/// family's laundering, paired before its flip, is reported as any other.
+/// **The checks align apart, and a laundering among them is still
+/// caught.** Each build decides a document's predicate, then in a check
+/// scope (`k_stats::checking`, as the side reader casts its rays) a
+/// margin laundered through `from_f64`, a tie exact at `p0` that `p1`
+/// answers `Positive`, and, at `p1` only, one more; then the document's
+/// next. The choices align and nothing flips or parts, while the
+/// checks' laundering, paired before its flip, is reported as any other.
 #[test]
-fn a_side_reader_laundering_is_caught_and_its_flips_part_nothing() {
+fn a_check_laundering_is_caught_and_its_flips_part_nothing() {
     use geom_core::Real;
     use geom_core::predicate::{Band, Margin};
     let band = Band::new(1.0e-9, 1.0e-8).unwrap();
@@ -762,9 +848,9 @@ fn a_side_reader_laundering_is_caught_and_its_flips_part_nothing() {
         let x = Sym::<f64>::from_f64(2.0) + Sym::param(w, d);
         record(|| {
             let _ = decide("revalue_doc", x);
-            geom_core::k_stats::in_family(topo::SIDE_READER_FAMILY, || {
+            geom_core::k_stats::checking(|| {
                 let xx = x * x;
-                let _ = decide("revalue_reader_laundered", xx - Sym::from_f64(xx.value));
+                let _ = decide("revalue_reader_laundered", xx - Sym::from_f64(xx.value()));
                 let _ = decide("revalue_reader_tie", Sym::param(w, d) - Sym::from_f64(0.25));
                 if d > 0.3 {
                     let _ = decide("revalue_reader_extra", x);
@@ -778,29 +864,28 @@ fn a_side_reader_laundering_is_caught_and_its_flips_part_nothing() {
     let found = session(|| {
         let p0 = build(0.25);
         assert!(
-            p0.iter()
-                .any(|d| d.family == Some(topo::SIDE_READER_FAMILY)),
-            "the recorder tags the family's decisions"
+            p0.iter().any(|d| d.role == geom_core::k_stats::Role::Check),
+            "the recorder tags the checks"
         );
         compare_decisions(&p0, &p1, false, &|s| (s == w).then_some(0.25), &|s| {
             (s == w).then_some(0.5)
         })
     })
-    .expect("the document's decisions align: the family's extra one parts nothing");
+    .expect("the choices align: the checks' extra one parts nothing");
     assert_eq!(found.compared, 2, "the document's two decisions");
     assert!(
         found.flips.is_empty(),
-        "the family's tie flips nothing: {found:?}"
+        "the checks' tie flips nothing: {found:?}"
     );
     assert_eq!(found.parted, None);
     assert_eq!(
-        found.family, 2,
-        "the family's two decisions both builds took; the third is p1's alone"
+        found.checks, 2,
+        "the two checks both builds took; the third is p1's alone"
     );
     assert_eq!(
         found.laundered,
         BTreeSet::from(["revalue_reader_laundered"]),
-        "the family's laundering is caught"
+        "the checks' laundering is caught"
     );
 }
 
@@ -825,7 +910,7 @@ fn a_decision_answered_with_another_sign_keeps_what_follows_apart() {
             let split = decide(
                 "revalue_split",
                 if laundered_split {
-                    x + (x - Sym::from_f64(x.value))
+                    x + (x - Sym::from_f64(x.value()))
                 } else {
                     x
                 },
@@ -988,10 +1073,7 @@ fn the_instrument_and_the_door_replay_in_one_session() {
     );
     assert!(!instrument.is_empty(), "the replay decides");
     assert_eq!(
-        (
-            instrument_counts.symbolic,
-            instrument_counts.checks_expanded
-        ),
+        (instrument_counts.symbolic, instrument_counts.frozen),
         (0, 0),
         "a deferring session discharges nothing eagerly: {instrument_counts:?}"
     );
@@ -1004,8 +1086,8 @@ fn the_instrument_and_the_door_replay_in_one_session() {
 
 /// **The side reader's exact ties at a document's nominal**
 /// (`work/flush/the-side-readers-aims-decide-exact-ties-at-a-documents-nominal.md`):
-/// every decision taken under the reader's family whose margin is
-/// exactly 0 in a build at the nominal, for every corpus document.
+/// every check whose margin is exactly 0 in a build at the nominal, for
+/// every corpus document (the reader's rays are checks, among others).
 /// Evidence, not a gate: run with
 /// `cargo nextest run -p editor-core --run-ignored only -E 'test(reader_ties_at_the_nominal)' --no-capture`.
 #[test]
@@ -1013,12 +1095,12 @@ fn the_instrument_and_the_door_replay_in_one_session() {
 fn reader_ties_at_the_nominal() {
     for cd in corpus::documents() {
         let (decisions, _) = replayed(&BTreeMap::new(), |opts| build(&cd.doc, opts));
-        let family: Vec<(usize, &Decision)> = decisions
+        let checks: Vec<(usize, &Decision)> = decisions
             .iter()
             .enumerate()
-            .filter(|(_, d)| d.family == Some(topo::SIDE_READER_FAMILY))
+            .filter(|(_, d)| d.role == geom_core::k_stats::Role::Check)
             .collect();
-        let ties: Vec<(usize, &'static str)> = family
+        let ties: Vec<(usize, &'static str)> = checks
             .iter()
             .filter(|(_, d)| d.value == Some(0.0))
             .map(|&(k, d)| (k + 1, d.predicate))
@@ -1028,11 +1110,145 @@ fn reader_ties_at_the_nominal() {
             *by_predicate.entry(p).or_default() += 1;
         }
         println!(
-            "TIES {}: {} decisions, {} the reader's, {} exact ties {by_predicate:?} {ties:?}",
+            "TIES {}: {} decisions, {} checks, {} exact ties {by_predicate:?} {ties:?}",
             cd.name,
             decisions.len(),
-            family.len(),
+            checks.len(),
             ties.len()
         );
     }
+}
+
+/// **A chart on a face tilted by a variable at zero moves with it**: a
+/// cylinder placed into a box's space spun about `x` by `a` at `0`, and a
+/// square drawn on its top cap's chart and extruded. At `a = 0` the cap's
+/// normal is the space's `z` in value alone, so a chart that read its
+/// least turn as the identity off that value would be constant in `a`:
+/// its margins, re-valued at a moved `a`, would stay where `p0` put them
+/// while the `p1` build's moved. Under the apart move every variable at
+/// zero moves by the step, so the row sees it: with the identity read off
+/// the value, `p0` takes the identity branch and `p1` the general one, the
+/// builds part, and the row falls back to the in-step move, which its
+/// pinned mode refuses.
+#[test]
+fn revalue_a_chart_on_a_cap_tilted_at_zero() {
+    use crate::fixture::{self, len};
+    use editor_core::{
+        BodyRead, CapEnd, Coord, Dimension, DocEdit, Formula, LoopProgram, Node, OnFace, Operand,
+        ProfileProgram, TargetAxis, VarDecl, VarName,
+    };
+    let doc = ProfileDoc::empty_derived("revalue_zero_tilt", Tol::witness());
+    let name = VarName::new("a").expect("a name");
+    let (doc, _) = fixture::step(
+        doc,
+        DocEdit::DeclareVar {
+            name: name.clone(),
+            def: VarDecl::Free(FreeVar::continuous(Dimension::Angle, 0.0)),
+        },
+    );
+    let a = Formula::named(name, Dimension::Angle);
+    let (doc, outline) = fixture::insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon_expr([
+                [len(-3.0), len(-0.5)],
+                [len(-2.0), len(-0.5)],
+                [len(-2.0), len(0.5)],
+                [len(-3.0), len(0.5)],
+            ])],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, block) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: outline.into(),
+            distance: len(0.5),
+        },
+    );
+    let (doc, disc) = fixture::insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(1.0),
+            }],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, upright) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: disc.into(),
+            distance: len(1.0),
+        },
+    );
+    let space = fixture::space(&doc, block);
+    let placed = editor_core::Placed {
+        mates: Vec::new(),
+        values: vec![
+            (Coord::Spin(Some(TargetAxis::X)), a),
+            (Coord::Spin(Some(TargetAxis::Y)), fixture::ang(0.0)),
+            (Coord::Spin(Some(TargetAxis::Z)), fixture::ang(0.0)),
+            (Coord::slide(TargetAxis::X), len(0.0)),
+            (Coord::slide(TargetAxis::Y), len(0.0)),
+            (Coord::slide(TargetAxis::Z), len(0.0)),
+        ],
+    };
+    let (doc, cylinder) = fixture::insert(
+        doc,
+        Node::place(
+            BodyRead::plain(Operand::from(upright)),
+            Operand::Var(space),
+            placed.bundle(),
+        ),
+    );
+    let ev = editor_core::evaluate::<f64>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    let top = fixture::fname(upright, editor_core::RoleSeg::Cap(CapEnd::End));
+    let cap = editor_core::all_faces(&ev, cylinder)
+        .into_iter()
+        .find(|n| n.path == top.path)
+        .expect("the copy's top cap");
+    let drawn = editor_core::draw_on_face(
+        &doc,
+        BodyRead::plain(Operand::output(cylinder, 0)),
+        cap,
+        vec![LoopProgram::polygon_expr([
+            [len(-0.2), len(-0.2)],
+            [len(0.2), len(-0.2)],
+            [len(0.2), len(0.2)],
+            [len(-0.2), len(0.2)],
+        ])],
+        OnFace {
+            slides: [len(0.0), len(0.0)],
+            traced: Vec::new(),
+            ..OnFace::nearest()
+        },
+        &EvalOptions::default(),
+        &CancelToken::new(),
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("the square is drawn on the cap: {e}"));
+    let (doc, _) = fixture::insert(
+        drawn.doc,
+        Node::Extrude {
+            profile: drawn.profile.into(),
+            distance: len(0.3),
+        },
+    );
+    let found = compare("a chart on a cap tilted at zero", &doc);
+    eprintln!("REVALUE zero tilt: {found:?}");
+    assert_eq!(found.drifted, 0, "{found:?}");
+    assert_eq!(found.mode, Some(Move::Apart), "{found:?}");
+    assert!(found.laundered.is_empty(), "{found:?}");
+    assert!(found.flips.is_empty(), "{found:?}");
+    assert!(found.moved > 0, "{found:?}");
 }

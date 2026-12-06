@@ -18,14 +18,17 @@ fn band() -> Band {
 }
 
 fn line() -> Curve3<f64> {
-    Curve3::line(Point3::new(1.0, 2.0, 3.0), Vec3::new(0.6, 0.0, 0.8))
+    Curve3::line(
+        Point3::new(1.0, 2.0, 3.0),
+        geom::stated_direction(Vec3::new(0.6, 0.0, 0.8)),
+    )
 }
 
 fn circle() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::unit_z(),
-        2.0,
+        geom_core::Size::fixture(2.0),
         Vec3::unit_x(),
     )
 }
@@ -33,8 +36,8 @@ fn circle() -> Curve3<f64> {
 fn ellipse() -> Curve3<f64> {
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        3.0,
-        0.5,
+        geom_core::Size::fixture(3.0),
+        geom_core::Size::fixture(0.5),
     ))
 }
 
@@ -300,6 +303,186 @@ fn a_foot_on_a_hairpin_spline_far_branch_is_no_past() {
     }
 }
 
+/// **A foot held at an end reads past by its chord and the span's walk**
+/// (module docs, "The held end"): on the ellipse's span `(0, 1)`, a point
+/// of the carrier at `t = 2.5`, seeded at the span's middle. Its foot over
+/// the span stops exactly at an end, where no side reads; the chord to
+/// that end is past the band and the walk over the span clears the
+/// point, so it is past the span and off it. Red where the held foot's
+/// side is read: at the end `m` is zero, and the side straddles.
+#[test]
+fn a_foot_held_at_an_end_reads_past_by_its_chord_and_walk() {
+    let c = ellipse();
+    let span = Span::new(&c, (0.0, 1.0));
+    let q = c.eval(2.5);
+    let foot = span.foot(q, 0.5).seed();
+    assert!(
+        foot == 0.0 || foot == 1.0,
+        "the foot is held at an end: {foot}"
+    );
+    assert_eq!(place(span.place(q, 0.5, band())), "past");
+    assert_eq!(read(&span, q, 0.5), "none");
+}
+
+/// **A foot held at an enclosing end is held there** (module docs, "The
+/// held end"): at `Interval`, over an ellipse's span whose ends are
+/// enclosures (`0.1 · 3` and `0.7 · 1.3`, a few ulps wide), the carrier's
+/// point at `2.5` is held at an end, whose order against the foot's
+/// parameter straddles zero, and reads past the span by its chord and
+/// walk. Red where only an order decided zero names the end held: the
+/// side is read at `m` within a few ulps of zero, and straddles
+/// (`curve_pair_span_end_straddle`; `sweep`'s cylinder tee refused its
+/// union on that).
+#[test]
+fn a_foot_held_at_an_enclosing_end_reads_past_by_its_chord_and_walk() {
+    use geom_core::{Interval, Real};
+    let c: Curve3<Interval> = ellipse().map_scalar(geom_core::lift::Embed);
+    let t0 = Interval::from_f64(0.1) * Interval::from_f64(3.0);
+    let t1 = Interval::from_f64(0.7) * Interval::from_f64(1.3);
+    let span = Span::new(&c, (t0, t1));
+    let q = c.eval(Interval::from_f64(2.5));
+    let got = span.place(q, Interval::from_f64(0.6), band());
+    assert_eq!(got, Ok(Place::Past), "held at an enclosing end: {got:?}");
+}
+
+/// **A foot inside the span far from its point reads past by the walk**
+/// (`Span::place`, the composition): on a steep ellipse (semi-axes 10
+/// and 1), over the span about its minor vertex at `π/2`, the carrier's
+/// point at the other minor vertex, 2 m across, has its foot over the
+/// span at a stationary point inside it, 2 m away, past the band. The
+/// walk over the span clears the point and the whole carrier reads it
+/// on, so it is on the carrier past the span, as the whole carrier's
+/// foot on the point read it. A point beside the span and off the
+/// carrier keeps its foot's place (`a_point_reads_on_at_an_end_or_none`,
+/// "inside, off the carrier"). Red where a foot inside
+/// the span reads `Inside` whatever its gap: a window through that
+/// point is not pruned past the span (`sweep`'s steep-ellipse pocket
+/// ring missed its volumes on that).
+#[test]
+fn a_foot_far_inside_the_span_reads_past_by_the_walk() {
+    let c = steep_ellipse();
+    let (t0, t1) = (PI / 2.0 - 0.5, PI / 2.0 + 0.6);
+    let span = Span::new(&c, (t0, t1));
+    let q = c.eval(-PI / 2.0);
+    let foot = span.foot(q, -PI / 2.0);
+    assert!(
+        foot.seed() > t0 && foot.seed() < t1 && foot.gap() > 1.0,
+        "the foot is inside the span, far from the point: {} at {}",
+        foot.seed(),
+        foot.gap()
+    );
+    assert_eq!(place(span.place(q, -PI / 2.0, band())), "past");
+}
+
+fn steep_ellipse() -> Curve3<f64> {
+    Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom_core::Size::fixture(10.0),
+        geom_core::Size::fixture(1.0),
+    ))
+}
+
+/// **A far foot inside the span keeps its place where the walk does not
+/// clear the point** (`Span::far_inside`): on a polyline U whose branches
+/// lie 0.5 m apart, over its whole span, the point at the top branch's
+/// middle, seeded at the bottom branch's middle, has its foot there, a
+/// stationary point inside the span 0.5 m away, both ends farther. The
+/// point is on the span, so the walk over the span does not clear it,
+/// and the foot's place stands: `Inside`. Red where a far foot reads past
+/// on its gap alone.
+#[test]
+fn a_far_foot_keeps_its_place_where_the_walk_does_not_clear_the_point() {
+    let points = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(2.0, 0.0, 0.0),
+        Point3::new(2.0, 0.5, 0.0),
+        Point3::new(0.0, 0.5, 0.0),
+    ];
+    let c = Curve3::Nurbs(std::sync::Arc::new(
+        geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(
+                vec![0.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 1.0],
+                1,
+            )
+            .unwrap(),
+            points,
+            vec![1.0; 4],
+        )
+        .unwrap(),
+    ));
+    let span = Span::new(&c, (0.0, 1.0));
+    let q = Point3::new(1.0, 0.5, 0.0);
+    let foot = span.foot(q, 1.0 / 6.0);
+    assert!(
+        (foot.seed() - 1.0 / 6.0).abs() < 1e-9 && foot.gap() > 0.4,
+        "the foot is on the bottom branch: {} at {}",
+        foot.seed(),
+        foot.gap()
+    );
+    assert_eq!(place(span.place(q, 1.0 / 6.0, band())), "inside");
+}
+
+/// **A far foot inside the span keeps its place where the whole carrier
+/// does not read the point on** (`Span::far_inside`): the carrier's
+/// point at the bottom vertex, moved three zeros off the carrier, into
+/// the band's gap, read over the span about the top vertex. The walk
+/// clears it, 2 m from the span, but the whole carrier's reading
+/// escalates, so the foot's place stands: `Inside`. Red where an
+/// undecided carrier is read as on it.
+#[test]
+fn a_far_foot_keeps_its_place_where_the_carrier_is_undecided() {
+    let c = steep_ellipse();
+    let (t0, t1) = (PI / 2.0 - 0.5, PI / 2.0 + 0.6);
+    let span = Span::new(&c, (t0, t1));
+    let q = c.eval(-PI / 2.0) - Vec3::unit_y() * (3.0 * ZERO);
+    let foot = span.foot(q, -PI / 2.0);
+    assert!(
+        foot.seed() > t0 && foot.seed() < t1 && foot.gap() > 1.0,
+        "the foot is inside the span, far from the point: {} at {}",
+        foot.seed(),
+        foot.gap()
+    );
+    assert!(
+        c.on_carrier(q, -PI / 2.0, band()).is_err(),
+        "the whole carrier escalates"
+    );
+    assert_eq!(place(span.place(q, -PI / 2.0, band())), "inside");
+}
+
+/// **A point the carrier cannot read reads off where the walk over the
+/// span clears it** (module docs, "The composition"; `Span::read`'s
+/// early clearance): on an ellipse bending near the band's own scale
+/// at its major vertex (semi-axes 1 and `7·10⁻⁶`), over the span
+/// `(−10⁻⁵, 10⁻⁵)` about that vertex, the point `15z` out along the major
+/// axis is read by the carrier as neither on nor off (its closed-form
+/// lower bound in the band, its gap at the vertex past it), and its foot
+/// is the vertex, inside the span. The walk over the span clears it, so it is off the span,
+/// `OffBy::Span { carrier: AtFoot::Undecided }`. Red where the early
+/// clearance is not read: the place reads the foot inside, the far-foot
+/// place keeps it there (the whole carrier does not read it on), and the
+/// read refuses on the carrier.
+#[test]
+fn a_point_the_carrier_cannot_read_reads_off_where_the_walk_over_the_span_clears_it() {
+    let z = band().zero();
+    let c = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(7e-6),
+    ));
+    let q = Point3::new(1.0 + 15.0 * z, 0.0, 0.0);
+    assert!(
+        c.on_carrier(q, 0.0, band()).is_err(),
+        "the carrier neither reads the point on nor off"
+    );
+    let span = Span::new(&c, (-1e-5, 1e-5));
+    assert_eq!(
+        span.read(q, 0.0, band()),
+        Ok(super::Reading::Off(super::OffBy::Span {
+            carrier: super::AtFoot::Undecided,
+        }))
+    );
+}
+
 /// **A circle's foot is its nearest point, so its `Past` stands**: a
 /// point on the unit circle read on the span `(0, 1)` with its seed a
 /// half turn away is still read where it lies, never at another point's
@@ -355,7 +538,7 @@ fn a_point_on_a_circles_axis_is_off_with_no_place_read() {
     let c = Curve3::circle(
         Point3::new(p(0.0), p(0.0), p(1.0)),
         Vec3::new(p(0.0), p(0.0), p(1.0)),
-        p(2.0),
+        geom_core::Size::fixture(p(2.0)),
         Vec3::new(p(1.0), p(0.0), p(0.0)),
     );
     let centre = Point3::new(p(0.0), p(0.0), p(1.0));
@@ -719,7 +902,9 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 /// where the tangent is reversed, with nothing logged (the two branches'
 /// gaps tie on the box, and the polish keeps the seed's); seeded at the
 /// span's middle (the census's seed) it reads `On` at the near branch;
-/// at `f64` it reads the near branch from either seed.
+/// at `f64` it reads the near branch from the middle and the far branch
+/// from the far seed, the foot polishing from its seed alone over the
+/// span (`geom::Curve3::foot_within`), whose gap there is in the zero.
 ///
 /// The carrier is not one an edge can hold: its tip speed is `1.5·h`, so
 /// `EdgeCurve::certify` refuses it `SpanMeterCollapsed`. The row pins the
@@ -733,14 +918,14 @@ fn a_span_over_a_hairpin_closer_than_the_band_reads_on_at_the_seeds_branch() {
     use geom_core::{Bounds, Interval, Real};
     let c = cubic_hairpin(1e-10);
     let p = c.eval(0.08);
-    for seed in [0.5, 0.92] {
+    for (seed, at) in [(0.5, 0.08), (0.92, 0.92)] {
         let read = Span::new(&c, (0.0, 1.0)).read(p, seed, band());
         assert!(
-            matches!(read, Ok(Reading::On { t, .. }) if (t - 0.08).abs() < 1e-6),
-            "f64, seed {seed}: on at the near branch: {read:?}"
+            matches!(read, Ok(Reading::On { t, .. }) if (t - at).abs() < 1e-6),
+            "f64, seed {seed}: on at {at}, the seed's branch: {read:?}"
         );
     }
-    let ci: Curve3<Interval> = c.map_scalar(Interval::from_f64);
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
     let span = Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(1.0)));
     let far = span.read(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
@@ -770,7 +955,7 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
     let circle: Curve3<Interval> = Curve3::circle(
         Point3::new(iv(0.0), iv(0.0), iv(0.0)),
         Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
-        iv(1.0),
+        geom_core::Size::fixture(iv(1.0)),
         Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
     );
     let span = Span::new(&circle, (iv(0.0), iv(TAU - 1e-3)));
@@ -816,10 +1001,10 @@ fn a_gap_from_a_spans_end_is_metered_over_the_gap() {
     use geom_core::{Bounds, Interval, Real};
     let thin = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        3.0,
-        0.05,
+        geom_core::Size::fixture(3.0),
+        geom_core::Size::fixture(0.05),
     ));
-    let thin_iv: Curve3<Interval> = thin.map_scalar(Interval::from_f64);
+    let thin_iv: Curve3<Interval> = thin.map_scalar(geom_core::lift::Embed);
     let speed = |t: f64| thin.ders1(t).1.norm();
     let arc = |a: f64, b: f64| {
         let n = 4000;
@@ -886,4 +1071,223 @@ fn a_gap_from_a_spans_end_is_metered_over_the_gap() {
         over > 0 && under > 0,
         "the pointwise meter errs both ways: {over} over, {under} under"
     );
+}
+
+/// **A ball about a point is clear of the span only where its walk
+/// decides it, in metres** (`Span::clear_by`). On the unit circle's arc
+/// `(0, π/2)`, a point `1 + R + δ` from the centre on the arc's middle
+/// ray lies `R + δ` from the arc: the ball of radius `R = 10⁻³` about it
+/// is clear for `δ = 10 e` and not for `δ = 0` (within the band) or `−10 e`,
+/// `e` the band's escalation; and an endless span is never clear.
+#[test]
+fn a_ball_is_clear_of_a_span_only_by_its_walk() {
+    let circle = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let span = Span::new(&circle, (0.0, PI / 2.0));
+    let (radius, e) = (1e-3, band().escalate());
+    let ray = Vec3::new(1.0, 1.0, 0.0).normalize();
+    let at = |delta: f64| Point3::origin() + ray * (1.0 + radius + delta);
+    for (delta, clear) in [(10.0 * e, true), (0.0, false), (-10.0 * e, false)] {
+        assert_eq!(span.clear_by(at(delta), radius, band()), clear, "δ {delta}");
+    }
+    let endless = Span::new(&circle, (0.0, TAU)).endless();
+    assert!(!endless.clear_by(at(1.0), radius, band()));
+}
+
+/// The session band, for the end rule's rows: each reads at every ε row.
+fn witness() -> Band {
+    Band::linear(geom_core::Tol::witness()).unwrap()
+}
+
+/// The end rule's reading of a root, for the table: its place's name.
+fn root(got: Result<super::RootPlace, geom_core::Indeterminate>) -> String {
+    match got {
+        Ok(place) => format!("{place:?}"),
+        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+    }
+}
+
+/// A bare parameter's reading, in the same names.
+fn bare(got: Result<Place, geom_core::Indeterminate>) -> String {
+    match got {
+        Ok(Place::Inside) => "Inside".into(),
+        Ok(Place::Past) => "Past".into(),
+        Ok(Place::End(end)) => format!("End({end:?})"),
+        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+    }
+}
+
+/// **The end rule** (module docs): a root of the `x` axis, the span from
+/// the origin to `1`, against a plane, the reader's object its
+/// certificate reads (`curve_face::carrier_distance::run_on_plane`). The
+/// plane through the root at a slope puts an end a stated number of zero
+/// bands `ε` off it, `K` the band's escalation in zero bands:
+///
+/// - the start `(K + ½)ε` off, the root `(K − ½)ε` along (a root's point
+///   lies within the band of its object, not on it): refuses on the
+///   chord;
+/// - the start `0.5ε` off, the root `K/2·ε` or `5K·ε` along, and the stop
+///   `0.5ε` off with the root `K/2·ε` short of it or past it: the end's,
+///   by the run;
+/// - the root `0.3K·ε` along, the start that far or half that far off:
+///   refuses on the chord;
+/// - the root `0.9ε` along: the start's by its chord, no run read;
+/// - a root `5K·ε` along with no run to either end: inside;
+/// - a root a run joins to both ends (the plane holds the axis): joined
+///   to neither, inside by its chords.
+///
+/// With no object ([`Span::place_param`]) the same roots read by their
+/// chords alone. Red where an end owns its chord's ball whatever the
+/// object reads there (the first row is the start's), and where the chord
+/// alone reads an end (the second rows refuse or read inside).
+#[test]
+fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses() {
+    use crate::curve_face::carrier_distance::run_on_plane;
+    let band = witness();
+    let (z, k) = (band.zero(), band.k());
+    let c = Curve3::line(
+        Point3::origin(),
+        geom_core::UnitVec3::squared(Vec3::unit_x()),
+    );
+    let span = Span::new(&c, (0.0, 1.0));
+    const CHORD: &str = "refused: curve_pair_span_end_chord";
+    // The plane through the `x` axis's point at `at`, its unit normal
+    // tilted `sin` out of the axis's direction.
+    let read = |t: f64, at: f64, sin: f64| {
+        let normal = Vec3::new(sin, 0.0, (1.0 - sin * sin).sqrt());
+        let plane = (Point3::new(at, 0.0, 0.0), normal);
+        let on = |_, run| run_on_plane(plane, &c, run, band);
+        root(span.place_root(t, on, band))
+    };
+    let (near, far) = (0.5 * k * z, 5.0 * k * z);
+    for (label, t, at, sin, want, alone) in [
+        (
+            "the start (K + ½)ε off, the root (K − ½)ε along",
+            (k - 0.5) * z,
+            (k + 0.5) * z,
+            1.0,
+            CHORD,
+            CHORD,
+        ),
+        (
+            "the start 0.5ε off, the root K/2·ε along",
+            near,
+            near,
+            0.5 * z / near,
+            "Joined(Start)",
+            CHORD,
+        ),
+        (
+            "the start 0.5ε off, the root 5K·ε along",
+            far,
+            far,
+            0.5 * z / far,
+            "Joined(Start)",
+            "Inside",
+        ),
+        (
+            "the stop 0.5ε off, the root K/2·ε short of it",
+            1.0 - near,
+            1.0 - near,
+            0.5 * z / near,
+            "Joined(Stop)",
+            CHORD,
+        ),
+        (
+            "the stop 0.5ε off, the root K/2·ε past it",
+            1.0 + near,
+            1.0 + near,
+            0.5 * z / near,
+            "Joined(Stop)",
+            CHORD,
+        ),
+        (
+            "the start 0.3K·ε off, the root 0.3K·ε along",
+            0.3 * k * z,
+            0.3 * k * z,
+            1.0,
+            CHORD,
+            CHORD,
+        ),
+        (
+            "the start 0.15K·ε off, the root 0.3K·ε along",
+            0.3 * k * z,
+            0.3 * k * z,
+            0.5,
+            CHORD,
+            CHORD,
+        ),
+        (
+            "the root 0.9ε along",
+            0.9 * z,
+            0.9 * z,
+            1.0,
+            "End(Start)",
+            "End(Start)",
+        ),
+        (
+            "the start 5K·ε off, the root 5K·ε along",
+            far,
+            far,
+            1.0,
+            "Inside",
+            "Inside",
+        ),
+        (
+            "the plane holds the axis, the root 5K·ε along",
+            far,
+            far,
+            0.0,
+            "Inside",
+            "Inside",
+        ),
+    ] {
+        assert_eq!(read(t, at, sin), want, "{label}");
+        assert_eq!(
+            bare(span.place_param(t, band)),
+            alone,
+            "{label}, with no object"
+        );
+    }
+}
+
+/// **A foot held at an end reads the end rule's chords, as a parameter
+/// does** (module docs, "The held end"): on the ellipse's span `(0, 1)`,
+/// the carrier's point `0.3K·ε` and `0.5ε` past the stop along the arc.
+/// Its foot over the span is held at the stop; the first's chord to it is
+/// in the band's gap and refuses on that chord, the second's decides zero
+/// and is the stop. The parameter itself reads the same of each.
+#[test]
+fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
+    let band = witness();
+    let (z, k) = (band.zero(), band.k());
+    let c = ellipse();
+    let span = Span::new(&c, (0.0, 1.0));
+    let speed = c.deriv(1.0).norm();
+    for (arc, want) in [
+        (0.3 * k, "refused: curve_pair_span_end_chord"),
+        (0.5, "End(Stop)"),
+    ] {
+        let t = 1.0 + arc * z / speed;
+        let q = c.eval(t);
+        assert_eq!(
+            span.foot(q, 0.5).seed(),
+            1.0,
+            "the foot is held at the stop"
+        );
+        let held = match span.place(q, 0.5, band) {
+            Ok(place) => bare(Ok(place)),
+            Err(refusal) => bare(Err(refusal.escalation().unwrap())),
+        };
+        assert_eq!(held, want, "{arc}ε past the stop, by its foot");
+        assert_eq!(
+            bare(span.place_param(t, band)),
+            want,
+            "{arc}ε past the stop, by its parameter"
+        );
+    }
 }

@@ -102,10 +102,20 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
                 refusal: Box::new(ProgramRefusal::Geometry {
                     loop_: 0,
                     step: 2,
-                    kind: profile::PathErrorKind::JunctionTangent,
-                    rendered: profile::PathError::<f64>::JunctionTangent {
-                        margin: 1e-12,
-                        arm: 0.5,
+                    kind: profile::PathErrorKind::JunctionTurnWithinTolerance,
+                    rendered: profile::PathError::<f64>::JunctionTurnWithinTolerance {
+                        turn: profile::LeveredTurn {
+                            sin_turn: geom_core::Told::computed(
+                                &0.9,
+                                geom_core::Dimension::Dimensionless,
+                            ),
+                            align: geom_core::Told::computed(
+                                &0.44,
+                                geom_core::Dimension::Dimensionless,
+                            ),
+                            lever: geom_core::Told::computed(&3e-10, geom_core::Dimension::Length),
+                            lever_of: profile::TurnLever::ShorterLeg,
+                        },
                     }
                     .to_string(),
                 }),
@@ -651,8 +661,8 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             },
         ),
         (
-            "IndicesUnrelated",
-            EditError::IndicesUnrelated {
+            "TwoBinders",
+            EditError::TwoBinders {
                 node: s(5, "Place"),
                 a: Box::new(spoken_var()),
                 b: Box::new(pncad::document::SpokenVar::new(
@@ -782,63 +792,63 @@ fn next_section_id_fault(fault: &SectionIdFault) -> Option<SectionIdFault> {
 /// The path refusals a program edit forwards whole, at their longest:
 /// each one the feature tree's census measures over 60 words.
 fn long_path_refusals() -> Vec<(&'static str, profile::PathError<f64>)> {
+    fn l(x: f64) -> geom_core::Told {
+        geom_core::Told::computed(&x, geom_core::Dimension::Length)
+    }
+    fn gl(x: f64) -> geom_core::Told {
+        geom_core::Told::given(&x, geom_core::Dimension::Length)
+    }
+    fn a(x: f64) -> geom_core::Told {
+        geom_core::Told::computed(&x, geom_core::Dimension::Angle)
+    }
+    fn radius_lever(boundary: f64, exact_fit_edge: f64) -> geom_core::Told {
+        geom_core::Told::at_most_within(&boundary, &exact_fit_edge, geom_core::Dimension::Length)
+    }
     use profile::PathError as P;
     use profile::{
-        CornerReason, CornerRefusal, FilletLeg, FilletLegCarrier, LegFit, LeverValue,
-        NoCornerReason, OverrunLegs,
+        CornerReason, CornerRefusal, FilletLeg, FilletLegCarrier, LegFit, NoCornerReason,
+        OverrunLegs,
     };
     vec![
         (
             "SeamArrivalOffDirection",
             P::SeamArrivalOffDirection {
-                margin: 1e-3,
-                arm: 0.5,
+                margin: l(1e-3),
+                arm: l(0.5),
             },
         ),
         (
             "JunctionCusp",
             P::JunctionCusp {
-                margin: 1e-12,
-                arm: 0.5,
+                margin: l(1e-12),
+                arm: l(0.5),
             },
         ),
         (
             "FilletCarrierBelowSceneResolution",
             P::FilletCarrierBelowSceneResolution {
-                turn: 0.5,
-                radius: 1e-9,
-                scale: 10.0,
-                resolution: 1e-8,
+                turn: a(0.5),
+                radius: gl(1e-9),
+                scale: l(10.0),
+                resolution: l(1e-8),
                 predicate: "fillet_scene_resolution",
-                margin: 1e-12,
+                margin: l(1e-12),
             },
         ),
         (
             "NoCornerOfPair(two)",
             P::NoCornerOfPair {
-                radius: 0.3,
+                radius: gl(0.3),
                 corners: vec![
                     CornerRefusal {
                         at: geom_core::Point2::new(0.25, -0.5),
                         reason: CornerReason::AnchorOutsideTrimmedExtent {
                             legs: [
-                                LegFit {
-                                    carrier: FilletLegCarrier::Line,
-                                    setback: 0.4,
-                                    available: 1.0,
-                                },
-                                LegFit {
-                                    carrier: FilletLegCarrier::Line,
-                                    setback: 0.4,
-                                    available: 0.3,
-                                },
+                                LegFit::new(FilletLegCarrier::Line, 0.4, 1.0, 5e-10),
+                                LegFit::new(FilletLegCarrier::Line, 0.4, 0.3, 5e-10),
                             ],
                             overrun: OverrunLegs::One(FilletLeg::Outgoing),
-                            fit_reach: 5e-10,
-                            radius_at_anchor: Some(LeverValue {
-                                boundary: 0.225,
-                                exact_fit_edge: 0.225 - 3.75e-10,
-                            }),
+                            radius_at_anchor: Some(radius_lever(0.225, 0.225 - 3.75e-10)),
                         },
                     },
                     CornerRefusal {
@@ -848,6 +858,7 @@ fn long_path_refusals() -> Vec<(&'static str, profile::PathError<f64>)> {
                         ),
                     },
                 ],
+                radius_lever_of: Some(0),
             },
         ),
     ]
@@ -992,7 +1003,7 @@ const LABELS: &[(&str, &str)] = &[
 /// through", and none of the shared unlabelled repairs — by exact row
 /// id, grouped under the row that files them with their owner.
 const FILED_NO_RECOURSE: &[&str] = &[
-    // work/profilerest/paths-refusals-short-of-the-shape-guard.md
+    // work/profile/paths-refusals-short-of-the-shape-guard.md
     "Edit/ProfileProgramRefused(Resolve)",
     "Edit/ProfileProgramRefused(Validate)",
 ];
@@ -1001,10 +1012,10 @@ const FILED_NO_RECOURSE: &[&str] = &[
 /// renders today and filed with its owner: a row over its ceiling, or
 /// under it with the ceiling standing, is red.
 const OVER_BUDGET: &[(&str, usize)] = &[
-    // work/round/a-valued-anchor-fit-recourse-puts-two-corner-sentences-over-budget.md
+    // work/profile/a-valued-anchor-fit-recourse-puts-two-corner-sentences-over-budget.md
     (
         "Edit/ProfileProgramRefused(Geometry/NoCornerOfPair(two))",
-        84,
+        83,
     ),
 ];
 
@@ -1015,6 +1026,27 @@ const OVER_BUDGET: &[(&str, usize)] = &[
 /// `Debug` struct, no arena key, one recourse. Every admission must
 /// admit something a row renders, so one its owner's fix made stale goes
 /// red.
+/// **No edit refusal spells a mention into its words** (DESIGN.md
+/// Band 1, "Node labels"): every node an edit refusal names, the
+/// forwarded payloads' included, stays a mention of its sentence, so
+/// the status line can link it.
+/// [`editor_core::test_support::spelled_mention`] finds one flattened
+/// into a words run.
+#[test]
+fn no_edit_refusal_spells_a_mention_into_its_words() {
+    let problems: Vec<String> = edit_refusals()
+        .into_iter()
+        .map(|(arm, e)| (arm.to_owned(), e))
+        .chain(forwarded_edit_refusals())
+        .filter_map(|(arm, e)| {
+            let said = editor_core::Said(&e, editor_core::Speaker::TAG).sentence();
+            editor_core::test_support::spelled_mention(&said)
+                .map(|words| format!("Edit/{arm}: a mention spelled as words: {words:?}"))
+        })
+        .collect();
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
 #[test]
 fn every_edit_refusal_renders_within_the_budget() {
     let mut problems = Vec::new();

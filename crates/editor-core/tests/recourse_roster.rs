@@ -13,8 +13,7 @@
 //! not declare, an indirect site not in [`INDIRECT`] (keyed by the `fn`
 //! it stands in, `<file>: <fn>: <head>`, so each forwarder is an entry
 //! by name and a new one reds until it is declared), a spelling it does
-//! not know, a file it does not walk, and a declared carrier that no
-//! longer matches anything.
+//! not know, and a file it does not walk.
 //!
 //! A funnel that hands on the name its caller gives it is spelled so no
 //! other call shares its token — `*_as`, "decided as" the row it is
@@ -54,7 +53,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("ONE_CYLINDER_AXIS"),
     NameCarrier::Const("ON_MEMBER_EDGE"),
     NameCarrier::Const("SEL_PLANE_DISTANCE"),
-    NameCarrier::Const("TRACED_FRAME_SQUARE"),
+    NameCarrier::Const("SWEPT_ALONG"),
     NameCarrier::Const("TRACE_REACHES"),
     // The funnels that hand on their callers' names.
     NameCarrier::Call("zero_as"),
@@ -138,11 +137,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ("names/emit_topo.rs: span_as: arc.p1", NOT_FIRST),
     ("names/emit_topo.rs: span_as: d1 - dm", NOT_FIRST),
     ("names/emit_topo.rs: stretches_as: arc", NOT_FIRST),
-    ("trace.rs: square: Margin::levered(", NOT_A_NAME),
-    (
-        "trace.rs: square: Margin::of((origin - at).dot(z))",
-        NOT_A_NAME,
-    ),
 ];
 
 /// **The census meets the harness every roster shares**, and reads

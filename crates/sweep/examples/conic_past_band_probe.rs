@@ -173,19 +173,15 @@ const U: f64 = f64::EPSILON / 2.0;
 /// is harmonic in `t`).
 fn arcs(e: &Curve3<f64>, coord: impl Fn(Point3<f64>) -> f64, lo: f64, hi: f64) -> Vec<(f64, f64)> {
     let tau = core::f64::consts::TAU;
-    let Curve3::Ellipse(geom::Ellipse {
-        frame:
-            geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
-        semi_u,
-        semi_v,
-    }) = *e
-    else {
+    let Curve3::Ellipse(conic_k) = *e else {
         unreachable!()
     };
+    let (center, axis, u_ref) = (
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
+    );
+    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let v = axis.cross(u_ref);
     let c = coord(center);
     let zero = coord(Point3::new(0.0, 0.0, 0.0));
@@ -289,20 +285,14 @@ fn read(
     if let (
         Ok(Pcurve::FocalSection(fi)),
         &Surface::Cone {
-            apex, axis, u_ref, ..
+            frame: cone_frame, ..
         },
-        &Curve3::Ellipse(geom::Ellipse {
-            frame:
-                geom::Frame {
-                    u_ref: e_u,
-                    origin: center,
-                    ..
-                },
-            semi_u,
-            ..
-        }),
+        &Curve3::Ellipse(ellipse),
     ) = (&image, quadric, e)
     {
+        let (e_u, center) = (ellipse.frame().u_ref(), ellipse.frame().origin());
+        let (apex, axis, u_ref) = (cone_frame.origin(), cone_frame.axis(), cone_frame.u_ref());
+        let semi_u = ellipse.semi_u();
         let ra = e_u * semi_u - axis * (e_u * semi_u).dot(axis);
         let start = ra * (center - apex).dot(axis).signum();
         let u0 = start.dot(axis.cross(u_ref)).atan2(start.dot(u_ref));
@@ -333,7 +323,7 @@ fn outcome(body: &AtRestBody<f64>, origin: Point3<f64>, n: Vec3<f64>) -> String 
 }
 
 fn finished(body: Body<f64>) -> AtRestBody<f64> {
-    topo::finish(body, tol()).expect("a valid operand")
+    topo::finish(topo::Built::of(body), tol()).expect("a valid operand")
 }
 
 fn fracs() -> Vec<f64> {
@@ -391,10 +381,8 @@ fn cone_family(no_split: bool) {
             let apex = m.transform_point(Point3::new(0.0, h + r1 / alpha.tan(), 0.0));
             let axis = m.transform_vec(Vec3::new(0.0, -1.0, 0.0));
             let cone = Surface::Cone {
-                apex,
-                axis,
-                half_angle: alpha,
-                u_ref: m.transform_vec(Vec3::unit_x()),
+                frame: geom::Frame::new(apex, axis, m.transform_vec(Vec3::unit_x())),
+                half_angle: geom::HalfAngle::fixture(alpha),
             };
             let (o_frame, y_frame) = (
                 m.transform_point(Point3::new(0.0, 0.0, 0.0)),
@@ -409,9 +397,7 @@ fn cone_family(no_split: bool) {
                 let n = m.transform_vec(Vec3::new(phi.sin(), phi.cos(), 0.0));
                 let q = m.transform_point(Point3::new(0.0, 0.5 * h, 0.0));
                 let plane = Surface::Plane {
-                    origin: q,
-                    normal: n,
-                    u_ref: m.transform_vec(Vec3::unit_z()),
+                    frame: geom::Frame::new(q, n, m.transform_vec(Vec3::unit_z())),
                 };
                 let ep = alpha.tan() * phi.tan();
                 let k = (1.0 - ep * ep).max(0.0).sqrt();
@@ -424,9 +410,10 @@ fn cone_family(no_split: bool) {
                 let tag = format!("cone a{alpha:.4} S{scale:e} f{f}");
                 match plane_cone_section(&plane, &cone, &reach, band()) {
                     Ok(PlaneConeSection::TiltedEllipse(e)) => {
-                        let Curve3::Ellipse(geom::Ellipse { semi_u, semi_v, .. }) = e else {
+                        let Curve3::Ellipse(conic_k) = e else {
                             unreachable!()
                         };
+                        let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
                         let arcs = arcs(&e, |p| (p - o_frame).dot(y_frame), 0.0, h);
                         let r = read(&e, &arcs, &cone, |p| {
                             cone_miss(p, apex, axis, alpha).max(plane_miss(p, q, n))
@@ -474,10 +461,8 @@ fn cyl_family(no_split: bool) {
         let axis = m.transform_vec(Vec3::unit_z());
         let o = m.transform_point(Point3::new(0.0, 0.0, 0.0));
         let cyl = Surface::Cylinder {
-            origin: o,
-            axis,
-            radius: scale,
-            u_ref: m.transform_vec(Vec3::unit_x()),
+            frame: geom::Frame::new(o, axis, m.transform_vec(Vec3::unit_x())),
+            radius: geom::Radius::fixture(scale, geom_core::Tol::witness()),
         };
         let across = (4.0 * scale * scale + scale * scale).sqrt();
         let reach = Reach::fixture(
@@ -489,9 +474,7 @@ fn cyl_family(no_split: bool) {
             let n = m.transform_vec(Vec3::new(phi.sin(), 0.0, phi.cos()));
             let q = m.transform_point(Point3::new(0.0, 0.0, 0.5 * scale));
             let plane = Surface::Plane {
-                origin: q,
-                normal: n,
-                u_ref: m.transform_vec(Vec3::unit_y()),
+                frame: geom::Frame::new(q, n, m.transform_vec(Vec3::unit_y())),
             };
             let out = body
                 .as_ref()
@@ -500,9 +483,10 @@ fn cyl_family(no_split: bool) {
             let k = phi.cos();
             match plane_cylinder_section(&plane, &cyl, &reach, band()) {
                 Ok(PlaneCylinderSection::TiltedEllipse(e)) => {
-                    let Curve3::Ellipse(geom::Ellipse { semi_u, semi_v, .. }) = e else {
+                    let Curve3::Ellipse(ellipse) = e else {
                         unreachable!()
                     };
+                    let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
                     let arcs = arcs(&e, |p| (p - o).dot(axis), 0.0, scale);
                     let r = read(&e, &arcs, &cyl, |p| {
                         cyl_miss(p, o, axis, scale).max(plane_miss(p, q, n))

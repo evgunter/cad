@@ -137,7 +137,7 @@ fn reading(
     });
     let t2 = ok(topo::validate_closed(&bb.body).is_ok());
     let cert = ok(topo::validate_geometric_certificate(&bb.body, tol()).is_ok());
-    let t3 = topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol()).map_or_else(
+    let t3 = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()).map_or_else(
         |es| {
             let mut v: Vec<String> = es.iter().map(variant).collect();
             v.dedup();
@@ -317,7 +317,7 @@ fn a_curved_notch_at_a_corner_pinch_builds_bodies_the_census_cannot_read_yet() {
             topo::validate_geometric_certificate(&bb.body, tol()).is_ok(),
             "{label}: the certificate"
         );
-        let findings = topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol())
+        let findings = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol())
             .err()
             .unwrap_or_default();
         assert!(
@@ -383,7 +383,7 @@ fn curved_notch_pinch_one() {
     let bb = res.body().expect("a body");
     let body = &bb.body;
     println!("solids {}", body.solids().count());
-    for row in bb.contacts.rows() {
+    for row in bb.contacts().rows() {
         println!("record {row:?}");
     }
     let face = |e: &topo::EntityId| match e {
@@ -393,7 +393,7 @@ fn curved_notch_pinch_one() {
         }
         e => format!("{e:?}"),
     };
-    if let Err(es) = topo::validate_pseudomanifold(body, &bb.contacts, tol()) {
+    if let Err(es) = topo::validate_pseudomanifold(body, bb.contacts(), tol()) {
         for e in &es {
             if let topo::ValidationError::CensusUndecidable { a, b, what, .. } = e {
                 println!("undecidable {} | {} | {what}", face(a), face(b));
@@ -465,4 +465,32 @@ fn stretches_on_shared_ends(bb: &topo::BooleanBody<f64>) -> usize {
             joining.get(&(u.min(w), u.max(w))).is_some_and(|&n| n > 1)
         })
         .count()
+}
+
+/// The curved notch less the corner pinch at `(3, 1, 0)`: its curved
+/// wall's boundary passes the pinch vertex twice, read off two pcurves
+/// that agree only to rounding, and at δ = 0.02 that face has one
+/// interior lattice column. Pinned: the body meshes closed and manifold,
+/// holding its volume, at δ 0.05, 0.02 and 5e-3.
+#[test]
+fn the_curved_notch_less_a_corner_pinch_meshes() {
+    let x = curved_notch_body(bulge());
+    let (y, _) = corner_pinch(3, 1, 0).expect("the pinch builds");
+    let res = topo::subtract(&x, &y, tol()).expect("the subtraction builds");
+    let body = &res.body().expect("a body").body;
+    let props = mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+        .expect("the body's mass properties");
+    for delta in [0.05, 0.02, 5e-3] {
+        let mesh = mesh::tessellate(body, delta, tol())
+            .unwrap_or_else(|e| panic!("meshes at {delta}: {e:?}"));
+        mesh::validate::check_mesh(&mesh)
+            .unwrap_or_else(|e| panic!("closed and manifold at {delta}: {e:?}"));
+        mesh::validate::check_volume(
+            &mesh,
+            props.enclosure.volume,
+            props.enclosure.surface_area,
+            delta,
+        )
+        .unwrap_or_else(|e| panic!("holds the body's volume at {delta}: {e:?}"));
+    }
 }

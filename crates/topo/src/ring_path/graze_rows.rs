@@ -32,13 +32,15 @@ fn case(
     let mt = m.cross(t_hat);
     let u0 = t_hat * 0.7f64.cos() - mt * 0.7f64.sin();
     let piece = CircleArc {
-        circle: geom::Circle::new(geom::Frame::new(o, w(m), w(u0)), r),
+        circle: geom::Circle::new(
+            geom::Frame::new(o, w(m), w(u0)),
+            geom_core::Size::fixture(r),
+        ),
         span: (0.0, 1.4),
     };
     let path = Path {
         pieces: vec![Piece::Arc(piece)],
         arrival: piece.tangent(1.4),
-        reach: None,
     };
     let c = r * phi.cos() + g;
     let a = (r * r - c * c).sqrt();
@@ -178,7 +180,7 @@ fn a_graze_within_the_gaps_band_escalates_and_the_next_path_decides() {
     let (graze, arcs) = case(q, o, r, phi, beta, -gap, 0.3, (Vec3::unit_x(), 0.0));
     let got = path_parity(&graze, &arcs, None, band);
     assert!(
-        matches!(&got, Err(diag) if diag.predicate == Some("split_ring_path_meets_plane")),
+        matches!(&got, Err(PathRefusal::Band(diag)) if diag.predicate == Some("curve_face_pose_belly_graze")),
         "the graze escalates on the gap: {got:?}"
     );
     let Piece::Arc(piece) = graze.pieces[0] else {
@@ -189,13 +191,14 @@ fn a_graze_within_the_gaps_band_escalates_and_the_next_path_decides() {
     let sphere = Quadric::Sphere {
         centre: o,
         radius: r,
+        size: geom_core::Size::fixture(r),
+        arm: geom_core::test_support::fixture_lever(r),
     };
     let leg = |a, b| sphere.paths((a, b), band).unwrap().remove(0);
     let (out, back) = (leg(start, far), leg(far, end));
     let detour = Path {
         pieces: out.pieces.into_iter().chain(back.pieces).collect(),
         arrival: back.arrival,
-        reach: None,
     };
     assert_eq!(path_parity(&detour, &arcs, None, band), Ok(Some(false)));
 }
@@ -225,7 +228,7 @@ struct Cell {
 
 impl Cell {
     /// One reading of an odd crossing.
-    fn read(&mut self, got: Result<Option<bool>, Indeterminate>, tag: impl FnOnce() -> String) {
+    fn read(&mut self, got: Result<Option<bool>, PathRefusal>, tag: impl FnOnce() -> String) {
         match got {
             Ok(Some(true)) => self.decided += 1,
             Ok(Some(false)) => {
@@ -348,10 +351,8 @@ fn steep_section(
 ) -> Option<geom::Curve3<f64>> {
     let w = |v: Vec3<f64>| q[0] * v.x + q[1] * v.y + q[2] * v.z;
     let cone = geom::Surface::Cone {
-        apex,
-        axis: q[2],
-        half_angle: alpha,
-        u_ref: q[0],
+        frame: geom::Frame::new(apex, q[2], q[0]),
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let n = w(Vec3::new(theta.sin(), 0.0, theta.cos()));
     let o = apex + q[2] * h0;
@@ -378,23 +379,19 @@ fn split_ellipse(
     (dir, jitter): (Vec3<f64>, f64),
     size: f64,
 ) -> [LoopArc<f64>; 2] {
-    let geom::Curve3::Ellipse(geom::Ellipse {
-        frame:
-            geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
-        semi_u,
-        semi_v,
-    }) = *c
-    else {
+    let geom::Curve3::Ellipse(conic_k) = *c else {
         panic!("a tilted section is an ellipse")
     };
+    let (center, axis, u_ref) = (
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
+    );
+    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let pi = core::f64::consts::PI;
     [
         LoopArc::Conic(ConicArc::of_frame(
-            geom::Frame::new(center, axis, u_ref),
+            conic_k.frame(),
             (semi_u, semi_v),
             (v - pi, v),
             None,
@@ -429,9 +426,10 @@ fn segment_section(
         cell.unresolvable += 1;
         return;
     };
-    let geom::Curve3::Ellipse(geom::Ellipse { semi_u, .. }) = c else {
+    let geom::Curve3::Ellipse(ellipse) = c else {
         unreachable!()
     };
+    let (semi_u, _) = (ellipse.semi_u(), ellipse.semi_v());
     if !resolvable(
         band.zero(),
         off + (c.eval(0.0) - apex).norm() + 2.0 * semi_u,
@@ -463,7 +461,6 @@ fn segment_section(
                         lever: geom_core::test_support::fixture_lever(slant * 0.7),
                     }],
                     arrival: e,
-                    reach: None,
                 };
                 cell.read(path_parity(&path, &arcs, None, band), || {
                     format!("vertex {} from the farthest, nudge {nudge:e}", tv - far)
@@ -520,14 +517,14 @@ fn parallel_ruling(
             LoopArc::Line {
                 line: geom::Line {
                     origin: apex,
-                    dir: e,
+                    dir: geom::stated_direction(e),
                 },
                 span: (l - s, l),
             },
             LoopArc::Line {
                 line: geom::Line {
                     origin: apex + dir * jitter,
-                    dir: (e + dir.cross(e) * (jitter / l)).normalize(),
+                    dir: geom_core::UnitVec3::squared(e + dir.cross(e) * (jitter / l)),
                 },
                 span: (l, l + s),
             },
@@ -541,14 +538,13 @@ fn parallel_ruling(
                         z,
                         w(Vec3::new((-0.3f64).cos(), (-0.3f64).sin(), 0.0)),
                     ),
-                    ln * alpha.sin(),
+                    geom_core::Size::fixture(ln * alpha.sin()),
                 ),
                 span: (0.0, 0.6),
             };
             let path = Path {
                 pieces: vec![Piece::Arc(piece)],
                 arrival: piece.tangent(0.6),
-                reach: None,
             };
             cell.read(path_parity(&path, &arcs, None, band), || {
                 format!("nudge {nudge:e}")
@@ -571,14 +567,13 @@ fn a_crossing_decided_out_of_span_is_passed_over_though_another_reading_escalate
     let piece = CircleArc {
         circle: geom::Circle::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            1.0,
+            geom_core::Size::fixture(1.0),
         ),
         span: (0.0, end),
     };
     let path = Path {
         pieces: vec![Piece::Arc(piece)],
         arrival: piece.tangent(end),
-        reach: None,
     };
     // Past the end by the band's geometric middle: zero < δ < escalate.
     let delta = (band.zero() * band.escalate()).sqrt();
@@ -586,7 +581,7 @@ fn a_crossing_decided_out_of_span_is_passed_over_though_another_reading_escalate
     let ruling = |span| LoopArc::Line {
         line: geom::Line {
             origin: at - Vec3::unit_z() * 0.5,
-            dir: Vec3::unit_z(),
+            dir: geom_core::UnitVec3::exact_z(),
         },
         span,
     };
@@ -616,17 +611,19 @@ fn a_pair_that_says_nothing_answers_past_a_pair_in_band() {
     let piece = CircleArc {
         circle: geom::Circle::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            1.0,
+            geom_core::Size::fixture(1.0),
         ),
         span: (0.0, 1.0),
     };
     let path = Path {
         pieces: vec![Piece::Arc(piece)],
         arrival: piece.tangent(1.0),
-        reach: None,
     };
     let ruling = |origin: Point3<f64>, dir: Vec3<f64>| LoopArc::Line {
-        line: geom::Line { origin, dir },
+        line: geom::Line {
+            origin,
+            dir: geom::stated_direction(dir),
+        },
         span: (0.0, 1.0),
     };
     let tilted = ruling(

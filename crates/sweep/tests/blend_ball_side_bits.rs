@@ -17,9 +17,14 @@
 //! `(Outer, Inner)` has no crossing — the two offsets miss — and
 //! answers poison, which pins nothing.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-// The pinned literals are the reduction's own bits; the ruled plane's
-// `u_ref` is its normal `(1, 1, 0).normalize()`, one ulp below `1/√2`,
-// and it is pinned as the bits the arm answered, not as the constant.
+// The pinned literals are the reduction's own bits. The ruled plane's
+// normal is `(1, 1, 0).normalize()`, one ulp below `1/√2`; the band's
+// `u_ref` is that normal squared into the band's frame (`geom::Frame::new`
+// over the ruling and the foot direction), which renormalizes it to the
+// `f64` nearest `1/√2` and writes its zeros `+0`. It is pinned as the bits
+// the arm answered, not as the constant. The fixtures' own frames are
+// admitted as stated (`geom::Frame::admitted`), so only the arm's frame
+// moves a bit.
 #![allow(clippy::approx_constant)]
 
 use crate::common::interval::iv;
@@ -29,6 +34,8 @@ use geom_core::Bounds;
 use geom_core::{Point3, Vec3};
 use sweep::blend::Convexity;
 use sweep::blend::arms::{Branch, Meridian, Ruling, plane_plane_blend};
+use sweep::test_support::Minted;
+use sweep::test_support::minted_arm;
 
 const RADIUS: f64 = 0.25;
 
@@ -45,35 +52,49 @@ fn assert_bits(actual: f64, expected: f64, what: &str) {
 /// line × line, line × circle and circle × circle.
 #[test]
 fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
-    let m = Meridian {
-        axis: geom::Line {
+    let m = Meridian::new(
+        geom::Line {
             origin: Point3::new(0.0, 0.0, 0.0),
-            dir: Vec3::new(0.0, 0.0, 1.0),
+            dir: geom_core::UnitVec3::exact_z(),
         },
-        rim: Point3::new(2.0, 0.0, 1.0),
-    };
+        Point3::new(2.0, 0.0, 1.0),
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+    )
+    .expect("the sheet's frame mints");
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 1.0),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::admitted(
+            Point3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        )
+        .expect("a rigid fixture frame"),
     };
     let cyl = Surface::Cylinder {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        radius: 2.0,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::admitted(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        )
+        .expect("a rigid fixture frame"),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let sph1 = Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 0.0),
-        radius: 5.0f64.sqrt(),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::admitted(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        )
+        .expect("a rigid fixture frame"),
+        radius: geom::Radius::fixture(5.0f64.sqrt(), geom_core::Tol::witness()),
     };
     let sph2 = Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 3.0),
-        radius: 8.0f64.sqrt(),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::admitted(
+            Point3::new(0.0, 0.0, 3.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        )
+        .expect("a rigid fixture frame"),
+        radius: geom::Radius::fixture(8.0f64.sqrt(), geom_core::Tol::witness()),
     };
     // (pairing, side_a, side_b, torus centre, major radius, setbacks)
     #[allow(clippy::type_complexity)]
@@ -185,18 +206,18 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
         let (a, b) = supports(name);
         let (ta, _) = m.trace(a, side_a).expect("a coaxial support traces");
         let (tb, _) = m.trace(b, side_b).expect("a coaxial support traces");
-        let blend = m.blend(ta, tb, RADIUS, Branch::Rim);
-        let Surface::Torus {
-            center: c,
-            major_radius,
-            ..
-        } = blend.surface
-        else {
+        let blend = minted_arm(
+            Ok::<_, ()>(m.blend(ta, tb, geom_core::Size::fixture(RADIUS), Branch::Rim)),
+            geom_core::Tol::witness(),
+        );
+        let Surface::Torus { frame, ring, .. } = blend.surface else {
             panic!(
                 "{name}: the coaxial arm mints a torus, got {:?}",
                 blend.surface
             );
         };
+        let major_radius = ring.major_radius();
+        let c = frame.origin();
         let what = format!("{name} sides ({side_a:?}, {side_b:?})");
         assert_bits(c.x, center[0], &format!("{what} centre.x"));
         assert_bits(c.y, center[1], &format!("{what} centre.y"));
@@ -212,11 +233,15 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
         let both = |side: SurfaceSide| {
             let (ta, _) = m.trace(a, side).expect("traces");
             let (tb, _) = m.trace(b, side).expect("traces");
-            m.blend(ta, tb, RADIUS, Branch::Rim)
+            minted_arm(
+                Ok::<_, ()>(m.blend(ta, tb, geom_core::Size::fixture(RADIUS), Branch::Rim)),
+                geom_core::Tol::witness(),
+            )
         };
         let (convex, concave) = (both(Inner), both(Outer));
         assert!(
-            convex.spine_curvature.to_bits() != concave.spine_curvature.to_bits()
+            convex.record.band.spine().curvature().to_bits()
+                != concave.record.band.spine().curvature().to_bits()
                 || convex.trim_a.1.to_bits() != concave.trim_a.1.to_bits(),
             "{name}: the two ball sides must not reduce to the same blend"
         );
@@ -228,30 +253,42 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
 #[test]
 fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
     let r = Ruling {
-        tau: Vec3::new(0.0, 0.0, 1.0),
+        tau: geom_core::UnitVec3::exact_z(),
         rim: Point3::new(1.0, 0.0, 0.0),
         lever: 1.0,
     };
     let px = Surface::Plane {
-        origin: Point3::new(1.0, 0.0, 0.0),
-        normal: Vec3::new(1.0, 0.0, 0.0),
-        u_ref: Vec3::new(0.0, 1.0, 0.0),
+        frame: geom::Frame::admitted(
+            Point3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        )
+        .expect("a rigid fixture frame"),
     };
     let py = Surface::Plane {
-        origin: Point3::new(1.0, 0.0, 0.0),
-        normal: Vec3::new(0.0, 1.0, 0.0),
-        u_ref: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::admitted(
+            Point3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        )
+        .expect("a rigid fixture frame"),
     };
     let pd = Surface::Plane {
-        origin: Point3::new(1.0, 0.0, 0.0),
-        normal: Vec3::new(1.0, 1.0, 0.0).normalize(),
-        u_ref: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::admitted(
+            Point3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 1.0, 0.0).normalize(),
+            Vec3::new(0.0, 0.0, 1.0),
+        )
+        .expect("a rigid fixture frame"),
     };
     let cz = Surface::Cylinder {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        radius: 1.0,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::admitted(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        )
+        .expect("a rigid fixture frame"),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // (pairing, side_a, side_b, cylinder origin, u_ref, setbacks)
     #[allow(clippy::type_complexity)]
@@ -277,7 +314,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
             Outer,
             Inner,
             [1.25, -0.25, 0.0],
-            [-1.0, -0.0, -0.0],
+            [-1.0, 0.0, 0.0],
             [0.25, 0.25],
         ),
         (
@@ -285,7 +322,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
             Outer,
             Outer,
             [1.25, 0.25, 0.0],
-            [-1.0, -0.0, -0.0],
+            [-1.0, 0.0, 0.0],
             [0.25, 0.25],
         ),
         (
@@ -293,7 +330,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
             Inner,
             Inner,
             [0.7436715123302204, -0.09722490292349413, 0.0],
-            [0.7071067811865475, 0.7071067811865475, 0.0],
+            [0.7071067811865476, 0.7071067811865476, 0.0],
             [0.11250322368518698, 0.12990753295868673],
         ),
         (
@@ -301,7 +338,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
             Inner,
             Outer,
             [1.1458876927113995, -0.49944108330467313, 0.0],
-            [0.7071067811865475, 0.7071067811865475, 0.0],
+            [0.7071067811865476, 0.7071067811865476, 0.0],
             [0.45631635361577966, 0.408141754371886],
         ),
         (
@@ -309,7 +346,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
             Outer,
             Outer,
             [1.2453040074843305, 0.1082493831089434, 0.0],
-            [-0.7071067811865475, -0.7071067811865475, -0.0],
+            [-0.7071067811865476, -0.7071067811865476, 0.0],
             [0.0969122542888112, 0.08668095537701102],
         ),
     ];
@@ -321,10 +358,17 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
         };
         let (ta, _) = r.trace(a, side_a).expect("a ruled support traces");
         let (tb, _) = r.trace(b, side_b).expect("a ruled support traces");
-        let blend = r.blend(ta, tb, RADIUS, Branch::Rim);
+        let blend = r
+            .blend(
+                ta,
+                tb,
+                geom_core::Size::fixture(RADIUS),
+                Branch::Rim,
+                geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+            )
+            .minted(geom_core::Tol::witness());
         let Surface::Cylinder {
-            origin: o,
-            u_ref: u,
+            frame: carrier_frame,
             ..
         } = blend.surface
         else {
@@ -333,6 +377,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
                 blend.surface
             );
         };
+        let (o, u) = (carrier_frame.origin(), carrier_frame.u_ref());
         let what = format!("{name} sides ({side_a:?}, {side_b:?})");
         assert_bits(o.x, origin[0], &format!("{what} origin.x"));
         assert_bits(o.y, origin[1], &format!("{what} origin.y"));
@@ -346,10 +391,13 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
 }
 
 /// **The plane–plane band's seam reference is its first support's foot
-/// direction, `±n_a`, to the bit**: `n_a` on a convex chain, its exact
-/// negation on a concave one, never the foot point less the centre (a
-/// radius-scale offset read off body-scale points). At `Interval` it is
-/// no wider than `n_a` itself.
+/// direction, `±n_a`, to the bit of its own renormalization**: `n_a` on a
+/// convex chain, its exact negation on a concave one, squared into the
+/// band's frame about the edge (`geom::Frame::new`, whose residual here
+/// is the foot direction itself, the edge being square to it), never the
+/// foot point less the centre (a radius-scale offset read off body-scale
+/// points). At `Interval` it is no wider than that renormalization of
+/// `n_a` itself.
 #[test]
 fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
     let n = Vec3::new(0.0, 1.0, -0.6).normalize();
@@ -357,11 +405,25 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
     let p = Point3::new(1.3, 0.7, 1.0);
     let tau = Vec3::new(1.0, 0.0, 0.0);
     for (convexity, sign) in [(Convexity::Convex, 1.0), (Convexity::Concave, -1.0)] {
-        let blend = plane_plane_blend(p, tau, n, up, 0.1, convexity);
-        let Surface::Cylinder { u_ref, .. } = blend.surface else {
+        let blend = plane_plane_blend(
+            p,
+            geom::stated_direction(tau),
+            n,
+            up,
+            geom_core::Size::fixture(0.1),
+            convexity,
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+        )
+        .minted(geom_core::Tol::witness());
+        let Surface::Cylinder {
+            frame: carrier_frame,
+            ..
+        } = blend.surface
+        else {
             panic!("{convexity}: the plane–plane arm mints a cylinder");
         };
-        let want = n * sign;
+        let u_ref = carrier_frame.u_ref();
+        let want = (n * sign).normalize();
         for (got, want, c) in [
             (u_ref.x, want.x, "x"),
             (u_ref.y, want.y, "y"),
@@ -371,18 +433,34 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
         }
         let ivv = |v: Vec3<f64>| v.map(iv);
         let n_i = ivv(n);
-        let blend = plane_plane_blend(p.map(iv), ivv(tau), n_i, ivv(up), iv(0.1), convexity);
-        let Surface::Cylinder { u_ref, .. } = blend.surface else {
+        let unit_i = (n_i * iv(sign)).normalize();
+        let blend = plane_plane_blend(
+            p.map(iv),
+            geom_core::UnitVec3::checked(tau).map_scalar(iv),
+            n_i,
+            ivv(up),
+            geom_core::Size::fixture(iv(0.1)),
+            convexity,
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+        )
+        .expect("the arm records")
+        .mint(
+            None,
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
+        )
+        .expect("a cylinder needs no token");
+        let Surface::Cylinder { frame, .. } = blend.surface else {
             panic!("{convexity}: the plane–plane arm mints a cylinder at Interval");
         };
+        let u_ref = frame.u_ref();
         for (got, of, c) in [
-            (u_ref.x, n_i.x, "x"),
-            (u_ref.y, n_i.y, "y"),
-            (u_ref.z, n_i.z, "z"),
+            (u_ref.x, unit_i.x, "x"),
+            (u_ref.y, unit_i.y, "y"),
+            (u_ref.z, unit_i.z, "z"),
         ] {
             assert!(
                 got.hi() - got.lo() <= of.hi() - of.lo(),
-                "{convexity} u_ref.{c} at Interval: {got:?} is wider than n_a's {of:?}"
+                "{convexity} u_ref.{c} at Interval: {got:?} is wider than n_a's renormalization {of:?}"
             );
         }
     }

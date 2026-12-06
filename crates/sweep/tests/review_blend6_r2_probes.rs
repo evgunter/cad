@@ -130,8 +130,8 @@ fn no_inner_error_opens_with_a_verb_word_on_either_door() {
 /// **PROBE 2 — a chamfer's mixed chain speaks as the chamfer.**
 ///
 /// A chamfer's chain of lines and arcs reaches the junction's
-/// `UnsupportedChain` sites (`junction::shape`, here two consecutive
-/// links on one support pair), whose `Display` appends the assembly
+/// `UnsupportedChain` sites (`junction::admit`, here two consecutive
+/// links on the same two faces), whose `Display` appends the assembly
 /// recourse, and so do its closed rims (a frustum rim sharing its host),
 /// so that recourse's closed clause names no verb ("where the verb's
 /// arms cover it"). This row holds the rendered text to the purity
@@ -145,8 +145,8 @@ fn a_chamfer_junction_refusal_speaks_as_the_chamfer() {
         verb: BlendKind::Chamfer,
         error: BlendError::UnsupportedChain {
             edge,
-            detail: "a chain of links on different supports has two consecutive links on one \
-                     support pair",
+            detail: "two consecutive links of a chain lie on the same two faces, and no carve \
+                     fuses them",
         },
     };
     let text = refusal.render(geom_brep::recourse::Reading::Build);

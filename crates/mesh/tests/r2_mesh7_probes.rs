@@ -95,14 +95,14 @@ fn every_donut_split_meshes_and_measures_as_the_donut() {
                 .unwrap();
             let (t0, t1) = curve.params();
             let radius = match curve.carrier() {
-                geom::Curve3::Circle(geom::Circle { radius, .. }) => *radius,
+                geom::Curve3::Circle(circle) => circle.radius(),
                 _ => f64::NAN,
             };
             for f in *fracs {
                 body.split_edge(ek, t0 + f * (t1 - t0), tol).unwrap();
             }
             let got = mesh::tessellate(&body, 0.1, tol).map(|m| m.positions.len());
-            let mp = match topo::finish(body.clone(), tol) {
+            let mp = match topo::finish(topo::Built::of(body.clone()), tol) {
                 Ok(finished) => topo::mass_properties(
                     &finished,
                     tol,

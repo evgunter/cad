@@ -37,7 +37,8 @@ use topo::{Body, FaceKey};
 fn door_verdict(body: &Body<f64>, fk: FaceKey) -> Result<(), geom_brep::props::PropsError> {
     let face = body.get_face(fk).unwrap();
     let surface = body.face_surface(fk).unwrap();
-    let (outer, _) = topo::props::loop_edges(body, face.outer).unwrap();
+    let (outer, _) =
+        topo::props::loop_edges(body.cycle_loop(face.outer).expect("a cycle loop")).unwrap();
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     geom_brep::props::require_iso_rectangle(surface, &outer, band)
 }
@@ -134,11 +135,16 @@ fn pole_crossing_three_faces() -> (Body<f64>, [FaceKey; 3]) {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let great = |axis: Vec3<f64>| {
-        Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, 1.0, Vec3::new(-r, 0.0, z))
+        Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            axis,
+            geom_core::Size::fixture(1.0),
+            Vec3::new(-r, 0.0, z),
+        )
     };
     let mut g = great(Vec3::new(0.0, 1.0, 0.0));
     if g.eval(core::f64::consts::FRAC_PI_2).z < z {
@@ -151,10 +157,12 @@ fn pole_crossing_three_faces() -> (Body<f64>, [FaceKey; 3]) {
         seed.face,
         FaceSurface::New {
             surface: Surface::Sphere {
-                center: Point3::new(0.0, 0.0, 0.0),
-                radius: 1.0,
-                axis: Vec3::new(0.0, 0.0, 1.0),
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
         },
@@ -253,11 +261,16 @@ fn pole_crossing_three_faces_with_seam() -> (Body<f64>, [FaceKey; 3]) {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let great = |axis: Vec3<f64>, u_ref: Vec3<f64>| {
-        Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, 1.0, u_ref)
+        Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            axis,
+            geom_core::Size::fixture(1.0),
+            u_ref,
+        )
     };
     // b -> a over the north pole.
     let mut g = great(Vec3::new(0.0, 1.0, 0.0), Vec3::new(-r, 0.0, z));
@@ -278,10 +291,12 @@ fn pole_crossing_three_faces_with_seam() -> (Body<f64>, [FaceKey; 3]) {
         seed.face,
         FaceSurface::New {
             surface: Surface::Sphere {
-                center: Point3::new(0.0, 0.0, 0.0),
-                radius: 1.0,
-                axis: Vec3::new(0.0, 0.0, 1.0),
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             sense: true,
         },
@@ -380,7 +395,7 @@ fn a_split_rim_donut_meshes_and_measures() {
         .edges()
         .find(|(_, e)| {
             let c = body.get_curve_geom(e.curve).unwrap().certified().unwrap();
-            matches!(c.carrier(), Curve3::Circle(geom::Circle { radius, .. }) if (*radius - 0.5).abs() > 1e-9)
+            matches!(c.carrier(), Curve3::Circle(k) if (k.radius() - 0.5).abs() > 1e-9)
         })
         .map(|(k, _)| k)
         .expect("a major-circle rim");
@@ -471,10 +486,7 @@ fn report_band_arm_under_the_runs_eps() {
 /// `CertificateExceeded` — a refusal about the chord budget standing
 /// in for a refusal about the premise — is reachable here.
 ///
-/// The π itself is still REPORTED rather than asserted on, by
-/// `topo::examine_chart_coherence` (issue 868), and
-/// `topo/tests/mesh8_coherence.rs` is where this body's half-turn is
-/// pinned as a value. The refusal's own rows are
+/// The refusal's own rows are
 /// `mesh/tests/mesh11_arc_branch.rs`; this one keeps the SEAM the
 /// review found — shape door yes, branch door no, on one face.
 #[test]

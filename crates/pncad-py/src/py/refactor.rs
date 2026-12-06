@@ -33,8 +33,8 @@
 //! * `inline(doc, instance, resolver)` is the one door here that
 //!   crosses the seam, and it crosses it AT THE CALL: the referenced
 //!   document is resolved from the workspace as it stands, under the
-//!   full pin gate, so a stale pin refuses (`part_pin_mismatch`)
-//!   rather than splicing the version on disk.
+//!   full pin gate, so a pin it does not hold refuses
+//!   (`part_not_held`) rather than splicing another version.
 //!
 //! Applying a pin-update edit never re-checks anything against a
 //! store: a pin is recipe data, and whether it resolves is
@@ -211,7 +211,7 @@ fn split_err(py: Python<'_>, err: &d::SplitError) -> PyErr {
             id(cut_node),
             none(),
             id(kept_node),
-            text(&var.to_string()),
+            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(var)).to_string()),
             none(),
             none(),
         ),
@@ -225,7 +225,10 @@ fn split_err(py: Python<'_>, err: &d::SplitError) -> PyErr {
             id(cut_node),
             none(),
             id(kept_node),
-            text(&space.to_string()),
+            text(
+                &pncad::document::sentence!(pncad::document::Speaker::TAG.mention(space))
+                    .to_string(),
+            ),
             none(),
             none(),
         ),
@@ -233,7 +236,7 @@ fn split_err(py: Python<'_>, err: &d::SplitError) -> PyErr {
             none(),
             none(),
             none(),
-            text(&var.to_string()),
+            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(var)).to_string()),
             none(),
             none(),
         ),
@@ -241,7 +244,7 @@ fn split_err(py: Python<'_>, err: &d::SplitError) -> PyErr {
             none(),
             none(),
             none(),
-            text(&var.to_string()),
+            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(var)).to_string()),
             none(),
             none(),
         ),
@@ -249,7 +252,7 @@ fn split_err(py: Python<'_>, err: &d::SplitError) -> PyErr {
             id(n),
             none(),
             none(),
-            text(&var.to_string()),
+            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(var)).to_string()),
             none(),
             none(),
         ),
@@ -273,7 +276,14 @@ fn split_err(py: Python<'_>, err: &d::SplitError) -> PyErr {
     let (moving, staying) = match err {
         E::DefinitionStraddlesCut {
             moving, staying, ..
-        } => (text(&moving.to_string()), text(&staying.to_string())),
+        } => (
+            text(
+                &pncad::document::sentence!(pncad::document::Speaker::TAG.var(moving)).to_string(),
+            ),
+            text(
+                &pncad::document::sentence!(pncad::document::Speaker::TAG.var(staying)).to_string(),
+            ),
+        ),
         _ => (none(), none()),
     };
     typed_err(
@@ -355,6 +365,7 @@ impl SplitOutcome {
         Doc {
             inner: self.remainder.clone(),
             maintenance: self.remainder_maintenance.clone(),
+            action: None,
         }
     }
 
@@ -367,6 +378,7 @@ impl SplitOutcome {
         Doc {
             inner: self.part.clone(),
             maintenance: self.part_maintenance.clone(),
+            action: None,
         }
     }
 
@@ -519,7 +531,7 @@ fn inline_err(py: Python<'_>, err: &d::InlineError) -> PyErr {
             none(),
             none(),
             none(),
-            text(&failure.message),
+            text(&failure.message.to_string()),
             none(),
             none(),
         ),
@@ -534,7 +546,7 @@ fn inline_err(py: Python<'_>, err: &d::InlineError) -> PyErr {
         E::UnreadPose { var } => (
             none(),
             none(),
-            text(&var.to_string()),
+            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(var)).to_string()),
             none(),
             none(),
             none(),
@@ -542,7 +554,7 @@ fn inline_err(py: Python<'_>, err: &d::InlineError) -> PyErr {
         E::UnresolvedVarCrossesCut { var, node: n } => (
             id(n),
             none(),
-            text(&var.to_string()),
+            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(var)).to_string()),
             none(),
             none(),
             none(),
@@ -618,6 +630,7 @@ impl InlineOutcome {
         Doc {
             inner: self.doc.clone(),
             maintenance: self.maintenance.clone(),
+            action: None,
         }
     }
 
@@ -676,9 +689,9 @@ fn pairs_in_order(map: &d::NodeMap, doc: &d::ProfileDoc) -> Vec<(NodeId, NodeId)
 /// that placement away where its bundle is the identity.
 ///
 /// `resolver` crosses the document seam **at this call**, under the
-/// full pin gate: a reference whose pinned version is not what the
-/// store holds refuses (`part_pin_mismatch`), never silently splices
-/// the version on disk. That is the same gate `evaluate(resolver=)`
+/// full pin gate: a reference whose pinned version the store does not
+/// hold refuses (`part_not_held`), never silently splices another
+/// version. That is the same gate `evaluate(resolver=)`
 /// runs, spelled in the same tags.
 ///
 /// Pure: `doc` is untouched and the spliced document comes back as a
@@ -772,6 +785,7 @@ impl FlattenOutcome {
         Doc {
             inner: self.doc.clone(),
             maintenance: self.maintenance.clone(),
+            action: None,
         }
     }
 

@@ -336,8 +336,7 @@ impl Unsized {
 
     /// The ending a residual's refusal carries on `arm` at the import
     /// door (D4 ¶1): a miss within the file's declared coincidence
-    /// distance but beyond ε names setting ε to ε_in as a stopgap, beside
-    /// re-exporting the file more precisely
+    /// distance but beyond ε names re-exporting the file more precisely
     /// ([`FileCoincidence::miss_recourse_in_file`]); any other reading
     /// ends as the door ends it ([`Unsized::recourse`]). A residual passes
     /// only at zero, so its refused margin is a miss, on the sign-certain
@@ -551,9 +550,9 @@ pub enum RefusedSide {
     Lever,
     /// A contradiction between what the edge states and the geometry
     /// it is read against: a stored description and its stored geometry,
-    /// or, at the import door, what adoption derived from the file (a
-    /// chart image, the ladder's candidate description, the parameters
-    /// it samples at). At a build it is the user's geometry, which the lever
+    /// or, at the import door, what the import built from the file (a
+    /// chart image, the description the build chose, the parameters it
+    /// samples at). At a build it is the user's geometry, which the lever
     /// moves: the lever and the note. Past a build it ends in the defect
     /// ending naming the door's culprit ([`ReadAt::culprit`]): over a
     /// body at rest [`geom_core::KERNEL_OR_FILE_DEFECT_ENDING`], and at
@@ -947,8 +946,6 @@ pub(crate) enum Lever {
     /// A fitted-grade image certifies at its own doors, not the
     /// closed-form one.
     FittedGradeDoor,
-    /// The chart is the placeholder.
-    Placeholder,
     /// The run's tolerance forms no band.
     Tolerance,
     /// A band its caller built is refused: its own recourse.
@@ -961,7 +958,6 @@ impl Lever {
             Self::CarrierDomain => CARRIER_DOMAIN_RECOURSE.to_owned(),
             Self::FittedDoor => fitted_door_recourse(at),
             Self::FittedGradeDoor => FITTED_GRADE_DOOR_RECOURSE.to_owned(),
-            Self::Placeholder => PLACEHOLDER_RECOURSE.to_owned(),
             Self::Tolerance => BAND_TOLERANCE_RECOURSE.to_owned(),
             Self::Band(recourse) => recourse.to_owned(),
         }
@@ -995,8 +991,8 @@ pub fn fitted_door_recourse(at: impl Into<ReadAt>) -> String {
 pub const FITTED_GRADE_DOOR_RECOURSE: &str =
     "Recourse: hand a Fitted or General image to certify_fitted or certify_general";
 
-/// The recourse for a chart that is still the placeholder
-/// ([`Surface::is_placeholder_chart`](geom::Surface::is_placeholder_chart)).
+/// The recourse for a face whose surface is still pending
+/// ([`crate::SurfaceMiss::Pending`]).
 pub const PLACEHOLDER_RECOURSE: &str = "Recourse: describe the surface first, then ask again";
 
 /// The one recourse for a carrier whose parameter domain its chart
@@ -1122,14 +1118,14 @@ mod tests {
     /// the tolerance to tighten below, in metres, and ends there; the
     /// margin is on a side the decision passes on (both ends of an
     /// enclosure), so a smaller tolerance does decide it passing; and
-    /// the value is its nearer end's `|m|/K`. A Negative verdict never
+    /// the value is its nearer end's `|m|/K` told as a bound. A Negative verdict never
     /// offers one (no smaller tolerance passes it).
     #[test]
     fn no_tighten_offer_is_unvalued_and_a_negative_verdict_offers_none() {
         let band = band();
-        let k = band.escalate() / band.zero();
+        let k = band.k();
         // The tolerance a smaller one than which decides `margin`
-        // passing, read through the door this test may use.
+        // passing, `|m|/K`, which the sentence tells as a bound.
         let passing_below = |passes: SizedPass, margin: MarginDiag| {
             let on = |v: f64| match passes {
                 SizedPass::Positive | SizedPass::NonNegative => v > 0.0,
@@ -1153,7 +1149,9 @@ mod tests {
                 .and_then(|v| v.strip_suffix(" m"))
                 .and_then(|v| v.parse::<f64>().ok())
                 .is_some_and(|v| {
-                    passing_below(passes, margin).is_some_and(|want| v == want && v > 0.0)
+                    passing_below(passes, margin).is_some_and(|want| {
+                        geom_core::test_support::is_told_offer_of(v, want) && v > 0.0
+                    })
                 }),
         };
         for passes in [

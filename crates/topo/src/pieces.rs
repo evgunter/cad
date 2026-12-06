@@ -58,7 +58,7 @@ use geom_core::{Band, Decide, Tol};
 
 use crate::body::Body;
 use crate::entity::{FaceKey, ShellKey, SolidKey};
-use crate::props::{QuadLane, ShellClassifyError, ShellRole};
+use crate::props::{ShellClassifyError, ShellRole};
 use crate::solid_contain::PointInSolidError;
 use crate::stands::{Insides, ShellRead, witness_insides};
 
@@ -87,9 +87,9 @@ pub enum PieceSortError {
     },
     /// The point-in-solid walk refused at a witness of the shell other
     /// than in band, or no witness decided and one read in band (its
-    /// reading). A cylinder × sphere difference reaches it, the walk
-    /// refusing the result's chorded sphere face (`PartialSphereFace`;
-    /// `sweep/tests/cylinder_sphere_frame.rs`, `Door::Pieces`).
+    /// reading). A difference keeping a torus face a spline chord trims
+    /// reaches it (`PartialTorusFace`;
+    /// `work/inside/point-in-solid-refuses-a-torus-face-bounded-by-a-spline-chord.md`).
     Probe {
         /// The shell.
         shell: ShellKey,
@@ -201,7 +201,7 @@ pub(crate) fn sort_into_pieces<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     band: Band,
     tol: Tol,
-    quad: Option<QuadLane<T>>,
+    quad: Option<T::QuadLane>,
     face_box: Option<FaceBox<'_, T>>,
 ) -> Result<(), PieceSortError> {
     let solids: Vec<SolidKey> = body.solids().map(|(k, _)| k).collect();
@@ -223,7 +223,7 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
     solid: SolidKey,
     band: Band,
     tol: Tol,
-    quad: Option<QuadLane<T>>,
+    quad: Option<T::QuadLane>,
     face_box: Option<FaceBox<'_, T>>,
 ) -> Result<Vec<Vec<ShellKey>>, PieceSortError> {
     let Some(shells) = body.shells_of_solid(solid) else {
@@ -518,8 +518,8 @@ mod tests {
         };
         let mut poisoned = brick((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol);
         for surface in poisoned.surfaces.values_mut() {
-            if let geom::Surface::Plane { origin, .. } = surface {
-                *origin = geom_core::Point3::new(f64::NAN, f64::NAN, f64::NAN);
+            if let crate::SurfaceSlot::Described(geom::Surface::Plane { frame, .. }) = surface {
+                *frame = frame.with_origin(geom_core::Point3::new(f64::NAN, f64::NAN, f64::NAN));
             }
         }
         crate::graft_disjoint_all_keyed(&mut body, &poisoned).unwrap();

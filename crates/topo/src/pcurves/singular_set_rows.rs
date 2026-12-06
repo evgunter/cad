@@ -14,11 +14,8 @@ fn the_sheet_has_a_singular_set_its_tips_are_read_against() {
         Vec3::new(1.0, 0.0, 0.0),
     );
     let sheet = |major_radius: f64| Surface::Spindle {
-        center: o,
-        axis: z,
-        major_radius,
-        minor_radius: 1.0,
-        u_ref: x,
+        frame: geom::Frame::new(o, z, x),
+        sheet: geom::SpindleSheet::fixture(major_radius, 1.0, geom_core::Tol::witness()),
     };
     for (surface, has) in [
         (sheet(-0.4), true),
@@ -26,46 +23,35 @@ fn the_sheet_has_a_singular_set_its_tips_are_read_against() {
         (sheet(1.0), true),
         (
             Surface::Sphere {
-                center: o,
-                radius: 1.0,
-                axis: z,
-                u_ref: x,
+                frame: geom::Frame::new(o, z, x),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             true,
         ),
         (
             Surface::Cone {
-                apex: o,
-                axis: z,
-                half_angle: 0.4,
-                u_ref: x,
+                frame: geom::Frame::new(o, z, x),
+                half_angle: geom::HalfAngle::fixture(0.4),
             },
             true,
         ),
         (
             Surface::Plane {
-                origin: o,
-                normal: z,
-                u_ref: x,
+                frame: geom::Frame::new(o, z, x),
             },
             false,
         ),
         (
             Surface::Cylinder {
-                origin: o,
-                axis: z,
-                radius: 1.0,
-                u_ref: x,
+                frame: geom::Frame::new(o, z, x),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             false,
         ),
         (
             Surface::Torus {
-                center: o,
-                axis: z,
-                major_radius: 2.0,
-                minor_radius: 0.5,
-                u_ref: x,
+                frame: geom::Frame::new(o, z, x),
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
             false,
         ),

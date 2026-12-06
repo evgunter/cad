@@ -49,34 +49,44 @@ fn framed_circle(
     r: f64,
 ) -> Curve3<f64> {
     let (u, v) = (world_dir(surface, u), world_dir(surface, v));
-    Curve3::circle(world(surface, c), u.cross(v).normalize(), r, u.normalize())
+    Curve3::circle(
+        world(surface, c),
+        u.cross(v).normalize(),
+        geom_core::Size::fixture(r),
+        u.normalize(),
+    )
 }
 
 pub(super) fn cone(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
-        apex: Point3::new(0.3, -0.2, 0.5),
-        axis: Vec3::new(0.2, 0.1, 1.0).normalize(),
-        half_angle,
-        u_ref: Vec3::new(1.0, 0.0, -0.2).normalize(),
+        frame: geom::Frame::new(
+            Point3::new(0.3, -0.2, 0.5),
+            Vec3::new(0.2, 0.1, 1.0).normalize(),
+            Vec3::new(1.0, 0.0, -0.2).normalize(),
+        ),
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
 pub(super) fn torus(major: f64, minor: f64) -> Surface<f64> {
     Surface::Torus {
-        center: Point3::new(-0.4, 0.7, 0.2),
-        axis: Vec3::new(0.0, 0.3, 1.0).normalize(),
-        major_radius: major,
-        minor_radius: minor,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(-0.4, 0.7, 0.2),
+            Vec3::new(0.0, 0.3, 1.0).normalize(),
+            Vec3::unit_x(),
+        ),
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     }
 }
 
 pub(super) fn cylinder(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::new(0.1, 0.2, -0.3),
-        axis: Vec3::new(-0.3, 0.0, 1.0).normalize(),
-        radius,
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(
+            Point3::new(0.1, 0.2, -0.3),
+            Vec3::new(-0.3, 0.0, 1.0).normalize(),
+            Vec3::unit_y(),
+        ),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -87,6 +97,16 @@ pub(super) fn cylinder(radius: f64) -> Surface<f64> {
 /// semi-axes. At `tau = 0` the rim at `h`; tilted, it leaves the cone to
 /// second order in `tau`.
 fn cone_section_circle(surface: &Surface<f64>, alpha: f64, h: f64, tau: f64) -> Curve3<f64> {
+    let Some(circle) = section_circle(surface, alpha, h, tau) else {
+        panic!("the plane cuts the cone in an ellipse")
+    };
+    circle
+}
+
+/// [`cone_section_circle`], or `None` where the plane cuts no ellipse
+/// (a wide cone tilted past its opening cuts a hyperbola, whose minor
+/// semi-axis reads NaN).
+fn section_circle(surface: &Surface<f64>, alpha: f64, h: f64, tau: f64) -> Option<Curve3<f64>> {
     let (sa, ca) = alpha.sin_cos();
     let (st, ct) = tau.sin_cos();
     let n = Vec3::new(0.0, -st, ct);
@@ -103,7 +123,8 @@ fn cone_section_circle(surface: &Surface<f64>, alpha: f64, h: f64, tau: f64) -> 
     let semi_minor = ((m.z * sa / ca).powi(2) - m.y.powi(2)).sqrt();
     let u = Vec3::unit_x();
     let v = (p - q).normalize();
-    framed_circle(surface, m, u, v, 0.5 * (semi_major + semi_minor))
+    let r = 0.5 * (semi_major + semi_minor);
+    r.is_finite().then(|| framed_circle(surface, m, u, v, r))
 }
 
 /// The cone's frame distance `|ρ cos α − σ z sin α|` of a world point.
@@ -140,14 +161,11 @@ fn cone_tilt_for(surface: &Surface<f64>, alpha: f64, h: f64, target: f64) -> f64
 /// crest's own parallel at `delta = 0`, otherwise none of the torus's
 /// circles, `δ²/2r` off it at most.
 fn crest_circle(surface: &Surface<f64>, delta: f64, phi: f64) -> Curve3<f64> {
-    let Surface::Torus {
-        major_radius,
-        minor_radius,
-        ..
-    } = *surface
-    else {
+    let Surface::Torus { ring, .. } = *surface else {
         unreachable!("a crest circle is a torus's")
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (s, c) = phi.sin_cos();
     let centre = Vec3::new(c, s, 0.0) * delta + Vec3::new(0.0, 0.0, minor_radius);
     framed_circle(
@@ -173,10 +191,10 @@ pub(super) fn derived(
     (
         chart_pcurve_over(carrier, t0, t1, surface, band()),
         chart_pcurve_over(
-            &carrier.map_scalar(f),
+            &carrier.map_scalar(geom_core::lift::Stated(f)),
             f(t0),
             f(t1),
-            &surface.map_scalar(f),
+            &surface.map_scalar(geom_core::lift::Stated(&f)),
             band(),
         ),
     )
@@ -191,6 +209,20 @@ pub(super) fn certifies_projected(
     span: (f64, f64),
     surface: &Surface<f64>,
 ) -> (f64, f64, f64) {
+    certifies_projected_at(what, carrier, span, surface, None)
+        .unwrap_or_else(|| unreachable!("{what}: no pin, so it certifies"))
+}
+
+/// [`certifies_projected`], or `None` where `pin` names the margin band
+/// its `Interval` certificate is pinned to escalate `pcurve_envelope` in
+/// at ε 1e-12 ([`super::frame_cost`]).
+pub(super) fn certifies_projected_at(
+    what: &str,
+    carrier: &Curve3<f64>,
+    span: (f64, f64),
+    surface: &Surface<f64>,
+    pin: Option<(f64, f64)>,
+) -> Option<(f64, f64, f64)> {
     let (at_f64, at_interval) = derived(carrier, span, surface);
     let image = at_f64.unwrap_or_else(|e| panic!("{what}: derives at f64: {e:?}"));
     let image_i = at_interval.unwrap_or_else(|e| panic!("{what}: derives at Interval: {e:?}"));
@@ -210,11 +242,21 @@ pub(super) fn certifies_projected(
         image_i,
         f(span.0),
         f(span.1),
-        &carrier.map_scalar(f),
-        &surface.map_scalar(f),
+        &carrier.map_scalar(geom_core::lift::Stated(f)),
+        &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
-    )
-    .unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}"));
+    );
+    let cache_i = match (
+        cache_i,
+        pin.filter(|_| super::frame_cost::at_the_least_band()),
+    ) {
+        (Err(e), Some(band)) if super::frame_cost::envelope_escalates(&e, band) => return None,
+        (got, Some(band)) => panic!(
+            "{what}: pinned to escalate pcurve_envelope in {band:?} at Interval at ε 1e-12: {:?}",
+            got.map(|_| ())
+        ),
+        (got, None) => got.unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}")),
+    };
     let (envelope, hi) = (
         cache.certificate().envelope,
         cache_i.certificate().envelope.hi(),
@@ -233,7 +275,7 @@ pub(super) fn certifies_projected(
     if sup > zero() / 2.0 {
         covers(what, &image, span, carrier, surface, envelope, hi);
     }
-    (envelope, hi, sup)
+    Some((envelope, hi, sup))
 }
 
 /// The class reading lands in band: the closed-form derivation escalates
@@ -279,9 +321,10 @@ fn a_cone_circle_that_is_no_rim_certifies_through_the_projected_lane() {
             let Some(form) = carrier_harmonic(&carrier) else {
                 unreachable!("a circle has a harmonic form")
             };
-            let Surface::Cone { axis, .. } = surface else {
+            let Surface::Cone { frame, .. } = surface else {
                 unreachable!("a cone")
             };
+            let axis = frame.axis();
             assert!(
                 harmonic_sup_scalar(form.a.dot(axis), form.b.dot(axis)) > band().escalate(),
                 "{what}: the tilt reads definite"
@@ -400,7 +443,7 @@ fn band_scale_circle_mints(carrier: &Curve3<f64>, span: (f64, f64), surface: &Su
         panic!("{span:?}: the band-scale circle mints at both scalars")
     };
     let f = Interval::from_f64;
-    let lift = |c: &Curve3<f64>| c.map_scalar(f);
+    let lift = |c: &Curve3<f64>| c.map_scalar(geom_core::lift::Stated(f));
     for (scalar, certified) in [
         (
             "f64",
@@ -413,7 +456,7 @@ fn band_scale_circle_mints(carrier: &Curve3<f64>, span: (f64, f64), surface: &Su
                 f(span.0),
                 f(span.1),
                 &lift(carrier),
-                &surface.map_scalar(f),
+                &surface.map_scalar(geom_core::lift::Stated(&f)),
                 band(),
             )
             .err(),
@@ -464,7 +507,7 @@ pub(super) fn lemma_envelopes(
         carrier,
         surface,
         band(),
-        None,
+        None::<geom_core::NoLane>,
         crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
     )?;
     let (terms_i, _) = projected::projected_envelope(
@@ -472,10 +515,10 @@ pub(super) fn lemma_envelopes(
         f(span.0),
         f(span.1),
         &p_i.chart_box(f(span.0), f(span.1)),
-        &carrier.map_scalar(f),
-        &surface.map_scalar(f),
+        &carrier.map_scalar(geom_core::lift::Stated(f)),
+        &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
-        None,
+        None::<geom_core::NoLane>,
         crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
     )?;
     Ok((terms.total(), terms_i.total().hi()))
@@ -535,36 +578,28 @@ fn form_at<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
         (q, rho, h)
     };
     match *surface {
-        Surface::Cylinder {
-            origin,
-            axis,
-            radius,
-            ..
-        } => {
+        Surface::Cylinder { frame, radius, .. } => {
+            let (origin, axis) = (frame.origin(), frame.axis());
             let (_, rho, _) = split(origin, axis);
-            (rho - radius) * (rho + radius)
+            (rho - radius.get()) * (rho + radius.get())
         }
         Surface::Cone {
-            apex,
-            axis,
-            half_angle,
-            ..
+            frame, half_angle, ..
         } => {
+            let (apex, axis) = (frame.origin(), frame.axis());
             let (_, rho, h) = split(apex, axis);
             let (sa, ca) = half_angle.sin_cos();
             (rho * ca - h * sa) * (rho * ca + h * sa)
         }
-        Surface::Sphere { center, radius, .. } => {
+        Surface::Sphere { frame, radius, .. } => {
+            let center = frame.origin();
             let q = (p - center).norm();
-            (q - radius) * (q + radius)
+            (q - radius.get()) * (q + radius.get())
         }
-        Surface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            let (center, axis) = (frame.origin(), frame.axis());
             let (_, rho, h) = split(center, axis);
             let tube = |x: T| x.powi(2) + h.powi(2) - minor_radius.powi(2);
             tube(rho - major_radius) * tube(rho + major_radius)
@@ -610,11 +645,8 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
             (3.0, 0.5),
         ] {
             let surface = Surface::Torus {
-                center: at,
-                axis,
-                major_radius: major,
-                minor_radius: major * ratio,
-                u_ref,
+                frame: geom::Frame::new(at, axis, u_ref),
+                ring: geom::RingTorus::fixture(major, major * ratio, geom_core::Tol::witness()),
             };
             for target in [1e-12, 2e-10, 1e-9] {
                 let delta = (2.0 * major * ratio * target).sqrt();
@@ -628,10 +660,8 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
         }
         for (alpha, h) in [(0.003, 1e-4), (1.567, 1e-4), (0.6, 2.0)] {
             let surface = Surface::Cone {
-                apex: at,
-                axis,
-                half_angle: alpha,
-                u_ref,
+                frame: geom::Frame::new(at, axis, u_ref),
+                half_angle: geom::HalfAngle::fixture(alpha),
             };
             rows.push((
                 format!("cone α {alpha}, h {h:e}, far {far}"),
@@ -640,10 +670,8 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
             ));
         }
         let sphere = Surface::Sphere {
-            center: at,
-            radius: 2.0,
-            axis,
-            u_ref,
+            frame: geom::Frame::new(at, axis, u_ref),
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         let (st, ct) = 0.3_f64.sin_cos();
         rows.push((
@@ -658,10 +686,8 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
             ),
         ));
         let wall = Surface::Cylinder {
-            origin: at,
-            axis,
-            radius: 0.7,
-            u_ref,
+            frame: geom::Frame::new(at, axis, u_ref),
+            radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
         };
         rows.push((
             format!("cylinder, far {far}"),
@@ -684,7 +710,10 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
         };
         let bound =
             super::mutants::form_uncharged(bound.harmonics).unwrap_or_else(|| bound.bound());
-        let (carrier_i, surface_i) = (carrier.map_scalar(f), surface.map_scalar(f));
+        let (carrier_i, surface_i) = (
+            carrier.map_scalar(geom_core::lift::Stated(f)),
+            surface.map_scalar(geom_core::lift::Stated(&f)),
+        );
         let exact = (0..2048)
             .map(|i| {
                 let t = f(f64::from(i) * TAU / 2048.0);
@@ -714,14 +743,14 @@ pub(super) fn cone_coefficient_excess(
 ) -> (bool, f64) {
     use crate::exact_q::Q;
     let Surface::Cone {
-        apex,
-        axis,
+        frame: carrier_frame,
         half_angle,
         ..
     } = *surface
     else {
         unreachable!("a cone row")
     };
+    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let Some(conic) = carrier.conic() else {
         unreachable!("a circle row")
     };
@@ -729,9 +758,9 @@ pub(super) fn cone_coefficient_excess(
         conic,
         geom::Line {
             origin: apex,
-            dir: axis,
+            dir: geom::stated_direction(axis),
         },
-        half_angle,
+        half_angle.get(),
     );
     let frame = conic.frame();
     let (a, b) = conic.semi_axes();
@@ -755,11 +784,11 @@ pub(super) fn cone_coefficient_excess(
     };
     let (o, c) = (
         q(apex - Point3::origin()),
-        q(frame.origin - Point3::origin()),
+        q(frame.origin() - Point3::origin()),
     );
     let d = [c[0].sub(&o[0]), c[1].sub(&o[1]), c[2].sub(&o[2])];
-    let u = q(frame.u_ref);
-    let v = cross(&q(frame.axis), &u);
+    let u = q(frame.u_ref());
+    let v = cross(&q(frame.axis()), &u);
     let (e, up, vp) = (perp(&d), perp(&u), perp(&v));
     let (a, b, two, half) = (Q::of(a), Q::of(b), Q::of(2.0), Q::of(0.5));
     let (aa, bb) = (a.mul(&a).mul(&dot(&up, &up)), b.mul(&b).mul(&dot(&vp, &vp)));
@@ -778,7 +807,7 @@ pub(super) fn cone_coefficient_excess(
         hu.mul(&hu).sub(&hv.mul(&hv)).mul(&half),
         hu.mul(&hv),
     ];
-    let (sin_a, cos_a) = Interval::from_f64(half_angle).sin_cos();
+    let (sin_a, cos_a) = Interval::from_f64(half_angle.get()).sin_cos();
     let (cc, ss) = (cos_a * cos_a, sin_a * sin_a);
     let per = Q::of(h.per);
     let stored = [h.c0, h.c1, h.s1, h.c2, h.s2];
@@ -805,17 +834,20 @@ pub(super) fn cone_coefficient_excess(
 /// and 600 draws of its coefficient search on PR 6485 (needle, wide and
 /// middling cones, the apex at the origin or up to `1e5` off it,
 /// sections at heights `1e-4` to `1e3` of either nappe, level or tilted
-/// up to `1e-2`; a draw tilted past a wide cone's opening is skipped). topo's `reduce::conic_clearance` and `conic_quadric`
-/// read these harmonics and charge, so the row is theirs too. Red under
+/// up to `1e-2`; a draw tilted past a wide cone's opening is skipped).
+/// `curve_face::conic_quadric` reads these harmonics and charges, so the
+/// row is its too. Red under
 /// `cone-terms-unprojected`.
 #[test]
 fn a_cone_sections_coefficients_stay_within_their_charge() {
     let mut rows: Vec<(String, Surface<f64>, Curve3<f64>)> = Vec::new();
     let needle = |far: f64, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64| Surface::Cone {
-        apex: Point3::new(0.3 + far, -0.7 - 0.6 * far, 0.2 + 0.5 * far),
-        axis,
-        half_angle: alpha,
-        u_ref,
+        frame: geom::Frame::new(
+            Point3::new(0.3 + far, -0.7 - 0.6 * far, 0.2 + 0.5 * far),
+            axis,
+            u_ref,
+        ),
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let axis = Vec3::new(0.2, -0.4, 1.0).normalize();
     let surface = needle(1e5, axis, axis.cross(Vec3::unit_x()).normalize(), 0.003);
@@ -846,10 +878,7 @@ fn a_cone_sections_coefficients_stay_within_their_charge() {
         } else {
             s.log_uniform(1e-9, 1e-2)
         };
-        let carrier = cone_section_circle(&surface, alpha, h, tau);
-        // A wide cone tilted past its opening cuts a hyperbola: no
-        // section circle.
-        if carrier.conic().is_some_and(|c| c.semi_axes().0.is_finite()) {
+        if let Some(carrier) = section_circle(&surface, alpha, h, tau) {
             rows.push((
                 format!("draw {i}: α {alpha:e}, far {far:e}, h {h:e}, τ {tau:e}"),
                 surface,
@@ -875,10 +904,12 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
     let far = 1e5;
     let axis = Vec3::new(0.2, -0.4, 1.0).normalize();
     let surface = Surface::Cone {
-        apex: Point3::new(0.3 + far, -0.7 - 0.6 * far, 0.2 + 0.5 * far),
-        axis,
-        half_angle: 0.003,
-        u_ref: axis.cross(Vec3::unit_x()).normalize(),
+        frame: geom::Frame::new(
+            Point3::new(0.3 + far, -0.7 - 0.6 * far, 0.2 + 0.5 * far),
+            axis,
+            axis.cross(Vec3::unit_x()).normalize(),
+        ),
+        half_angle: geom::HalfAngle::fixture(0.003),
     };
     let carrier = cone_section_circle(&surface, 0.003, 1.0, 1e-7);
     let exact = 2.723_422_719_786_418_5e-12;
@@ -893,7 +924,7 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
         &carrier,
         &surface,
         b,
-        None,
+        None::<geom_core::NoLane>,
         crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
     )
     .unwrap_or_else(|e| panic!("the envelope reads: {e:?}"));
@@ -903,7 +934,10 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
         t.total()
     );
     let f = Interval::from_f64;
-    let (ci, si) = (carrier.map_scalar(f), surface.map_scalar(f));
+    let (ci, si) = (
+        carrier.map_scalar(geom_core::lift::Stated(f)),
+        surface.map_scalar(geom_core::lift::Stated(&f)),
+    );
     let pi = projected::project(&ci, Some((f(0.0), f(TAU))), &si, b)
         .unwrap_or_else(|e| panic!("the section projects at Interval: {e:?}"));
     let (ti, _) = projected::projected_envelope(
@@ -914,7 +948,7 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
         &ci,
         &si,
         b,
-        None,
+        None::<geom_core::NoLane>,
         crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
     )
     .unwrap_or_else(|e| panic!("the envelope reads at Interval: {e:?}"));
@@ -977,9 +1011,15 @@ fn a_lane_choices_azimuth_refusal_ends_not_yet() {
         .unwrap_or_else(|e| panic!("the rim projects: {e:?}"));
     image.breaks = one_piece();
     image.azimuth.truncate(1);
-    let Err(refused) =
-        PcurveCache::certify_projected(image.clone(), 0.0, SPAN, &carrier, &surface, b, None)
-    else {
+    let Err(refused) = PcurveCache::certify_projected(
+        image.clone(),
+        0.0,
+        SPAN,
+        &carrier,
+        &surface,
+        b,
+        None::<geom_core::NoLane>,
+    ) else {
         panic!("a piece reaching the axis certified")
     };
     assert!(azimuth(&refused), "f64: {refused:?}");
@@ -1000,14 +1040,23 @@ fn a_lane_choices_azimuth_refusal_ends_not_yet() {
             assert!(!ending.contains(not), "{reading:?}: {ending}");
         }
     }
-    let (ci, si) = (carrier.map_scalar(f), surface.map_scalar(f));
+    let (ci, si) = (
+        carrier.map_scalar(geom_core::lift::Stated(f)),
+        surface.map_scalar(geom_core::lift::Stated(&f)),
+    );
     let mut image_i = projected::project(&ci, Some((f(0.0), f(SPAN))), &si, b)
         .unwrap_or_else(|e| panic!("the rim projects at Interval: {e:?}"));
     image_i.breaks = one_piece();
     image_i.azimuth.truncate(1);
-    let Err(refused_i) =
-        PcurveCache::certify_projected(image_i.clone(), f(0.0), f(SPAN), &ci, &si, b, None)
-    else {
+    let Err(refused_i) = PcurveCache::certify_projected(
+        image_i.clone(),
+        f(0.0),
+        f(SPAN),
+        &ci,
+        &si,
+        b,
+        None::<geom_core::NoLane>,
+    ) else {
         panic!("a piece reaching the axis certified at Interval")
     };
     assert!(azimuth(&refused_i), "Interval: {refused_i:?}");
@@ -1069,10 +1118,8 @@ fn a_circles_projected_envelope_covers_its_residual() {
             0 => {
                 let alpha = s.log_uniform(0.003, 1.567);
                 let surface = Surface::Cone {
-                    apex: place,
-                    axis,
-                    half_angle: alpha,
-                    u_ref,
+                    frame: geom::Frame::new(place, axis, u_ref),
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 };
                 let h = s.log_uniform(1e-4, 2.0) * scale * sign(&mut s);
                 let tau = if s.below(2) == 0 {
@@ -1080,6 +1127,13 @@ fn a_circles_projected_envelope_covers_its_residual() {
                 } else {
                     s.range(b.zero(), b.escalate()) / (h.abs() * alpha.tan())
                 };
+                // The section circle is read off the plane's cut of one
+                // nappe, an ellipse only while the plane's tilt stays
+                // under the generators' `π/2 − α` from it; at a half-angle
+                // near `π/2` the scaled tilt can pass that and cut a
+                // hyperbola, which has no mean semi-axis. Capped at nine
+                // tenths of it, so the cut is always an ellipse.
+                let tau = tau.min(0.9 * (core::f64::consts::FRAC_PI_2 - alpha));
                 (
                     surface.clone(),
                     cone_section_circle(&surface, alpha, h, tau),
@@ -1093,11 +1147,8 @@ fn a_circles_projected_envelope_covers_its_residual() {
                 };
                 let (major, minor) = (scale, scale * ratio);
                 let surface = Surface::Torus {
-                    center: place,
-                    axis,
-                    major_radius: major,
-                    minor_radius: minor,
-                    u_ref,
+                    frame: geom::Frame::new(place, axis, u_ref),
+                    ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
                 };
                 let carrier = if s.below(2) == 0 {
                     let delta = (2.0 * minor * off(&mut s)).sqrt();
@@ -1123,10 +1174,8 @@ fn a_circles_projected_envelope_covers_its_residual() {
             2 => {
                 let radius = scale;
                 let surface = Surface::Cylinder {
-                    origin: place,
-                    axis,
-                    radius,
-                    u_ref,
+                    frame: geom::Frame::new(place, axis, u_ref),
+                    radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
                 };
                 let carrier = if s.below(2) == 0 {
                     let phi = s.range(-3.1, 3.1);
@@ -1156,10 +1205,8 @@ fn a_circles_projected_envelope_covers_its_residual() {
             _ => {
                 let alpha = s.log_uniform(0.003, 1.567);
                 let surface = Surface::Cone {
-                    apex: place,
-                    axis,
-                    half_angle: alpha,
-                    u_ref,
+                    frame: geom::Frame::new(place, axis, u_ref),
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 };
                 let (sa, ca) = alpha.sin_cos();
                 let phi = s.range(-3.1, 3.1);
@@ -1169,22 +1216,25 @@ fn a_circles_projected_envelope_covers_its_residual() {
                 } else {
                     off(&mut s)
                 } * sign(&mut s);
-                let carrier = Curve3::line(world(&surface, g * (h / ca)), world_dir(&surface, g));
+                // `world_dir` is a difference of two placed points, unit
+                // only to their rounding: squared, not stated.
+                let carrier = Curve3::line(
+                    world(&surface, g * (h / ca)),
+                    geom_core::UnitVec3::squared(world_dir(&surface, g)),
+                );
                 (surface, carrier)
             }
         };
         let offset = Vec3::new(s.range(-1.0, 1.0), s.range(-1.0, 1.0), s.range(-1.0, 1.0))
             * (0.3 * b.zero() * f64::from(u8::from(s.below(2) == 0)));
         let (carrier, t0, t1) = match carrier {
-            Curve3::Circle(geom::Circle {
-                frame:
-                    geom::Frame {
-                        origin: center,
-                        axis: n,
-                        u_ref: x,
-                    },
-                radius,
-            }) => {
+            Curve3::Circle(conic_k) => {
+                let (center, n, x) = (
+                    conic_k.frame().origin(),
+                    conic_k.frame().axis(),
+                    conic_k.frame().u_ref(),
+                );
+                let radius = conic_k.radius();
                 let t0 = s.range(-4.0, 4.0);
                 let t1 = t0
                     + if s.below(4) == 0 {
@@ -1192,7 +1242,11 @@ fn a_circles_projected_envelope_covers_its_residual() {
                     } else {
                         s.range(0.2, 6.0)
                     };
-                (Curve3::circle(center + offset, n, radius, x), t0, t1)
+                (
+                    Curve3::circle(center + offset, n, geom_core::Size::fixture(radius), x),
+                    t0,
+                    t1,
+                )
             }
             Curve3::Line(geom::Line { origin, dir }) => {
                 let t0 = s.log_uniform(1e-6, 1.0) * scale;
@@ -1211,9 +1265,9 @@ fn a_circles_projected_envelope_covers_its_residual() {
         let (Ok(image), Ok(image_i)) = (
             projected::project(&carrier, Some((t0, t1)), &surface, b),
             projected::project(
-                &carrier.map_scalar(f),
+                &carrier.map_scalar(geom_core::lift::Stated(f)),
                 Some((f(t0), f(t1))),
-                &surface.map_scalar(f),
+                &surface.map_scalar(geom_core::lift::Stated(&f)),
                 b,
             ),
         ) else {
@@ -1255,7 +1309,10 @@ fn minted_and_certified(
     surface: &Surface<f64>,
 ) -> [Result<f64, PcurveCertifyError>; 2] {
     let f = Interval::from_f64;
-    let (c, s) = (carrier.map_scalar(f), surface.map_scalar(f));
+    let (c, s) = (
+        carrier.map_scalar(geom_core::lift::Stated(f)),
+        surface.map_scalar(geom_core::lift::Stated(&f)),
+    );
     [
         chart_pcurve_over(carrier, t0, t1, surface, band()).and_then(|image| {
             PcurveCache::certify(image.clone(), t0, t1, carrier, surface, band())
@@ -1295,7 +1352,8 @@ fn ends_not_yet(e: &PcurveCertifyError) -> bool {
 ///   radius, the box's spread rather than the pose's, filed as
 ///   `work/pcert/the-cones-fidelity-lever-reads-the-boxs-spread-not-the-poses.md`),
 ///   reaches the band, where it ends "not yet";
-/// - a crest circle on a near-horn torus (`r = R − 1e-5`), whose fidelity
+/// - a crest circle on a near-horn torus (`r = R − 1e-5`, at an ε whose
+///   band reads it a ring), whose fidelity
 ///   reads the tube's core `1e-5` away: at `Interval` its envelope lands
 ///   in band, the lane's escalation (`GeneralLane`);
 /// - a chord of a cylinder dipping `0.6·zero` inside the wall (a line
@@ -1309,14 +1367,16 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
     // (their pose stood a fixed `1.298e-10` off, at 60 digits: past the
     // band at a smaller ε, where its incidence read ends it first).
     let apex = Surface::Cone {
-        apex: Point3::origin(),
-        axis: Vec3::new(
-            0.036582851423955946,
-            -0.3691082383934535,
-            -0.9286661420186344,
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(
+                0.036582851423955946,
+                -0.3691082383934535,
+                -0.9286661420186344,
+            ),
+            Vec3::new(-0.7808453755737287, -0.590498825246728, 0.203940277599489),
         ),
-        half_angle: 0.016142392389299435,
-        u_ref: Vec3::new(-0.7808453755737287, -0.590498825246728, 0.203940277599489),
+        half_angle: geom::HalfAngle::fixture(0.016142392389299435),
     };
     let (sa, ca) = 0.016142392389299435_f64.sin_cos();
     let phi = 1.9_f64;
@@ -1324,7 +1384,7 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
     let normal = Vec3::new(ca * phi.cos(), ca * phi.sin(), -sa);
     let line = Curve3::line(
         world(&apex, g * (in_band() / ca) + normal * (0.13 * zero())),
-        world_dir(&apex, g),
+        geom::stated_direction(world_dir(&apex, g)),
     );
     let span = (0.0009067415940370447, 2.4187216369829954);
     let image = chart_pcurve_over(&line, span.0, span.1, &apex, band())
@@ -1350,31 +1410,37 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
         }
     }
 
-    let horn = torus(1.0, 1.0 - 1e-5);
-    let crest = crest_circle(&horn, (0.8 * (1.0 - 1e-5) * zero()).sqrt(), 0.3);
-    let [_, at_interval] = minted_and_certified(&crest, (0.0, TAU), &horn);
-    assert!(
-        at_interval.as_ref().err().is_some_and(|e| {
-            matches!(
-                e,
-                PcurveCertifyError::Escalated {
-                    check: PcurveCheck::GeneralLane,
-                    ..
-                }
-            ) && ends_not_yet(e)
-        }),
-        "near-horn crest circle, Interval: ends not yet: {at_interval:?}"
-    );
+    // The near-horn torus exists only where the run's band reads its
+    // ring `1e-5` past the band (a torus holds a ring, `geom::RingTorus`).
+    if geom::RingTorus::new(1.0, 1.0 - 1e-5, band()).is_ok() {
+        let horn = torus(1.0, 1.0 - 1e-5);
+        let crest = crest_circle(&horn, (0.8 * (1.0 - 1e-5) * zero()).sqrt(), 0.3);
+        let [_, at_interval] = minted_and_certified(&crest, (0.0, TAU), &horn);
+        assert!(
+            at_interval.as_ref().err().is_some_and(|e| {
+                matches!(
+                    e,
+                    PcurveCertifyError::Escalated {
+                        check: PcurveCheck::GeneralLane,
+                        ..
+                    }
+                ) && ends_not_yet(e)
+            }),
+            "near-horn crest circle, Interval: ends not yet: {at_interval:?}"
+        );
+    }
 
     let wall = cylinder(1.0);
     let a = (1.0 - 0.6 * zero()).acos();
     let (sa, ca) = a.sin_cos();
     let (q0, q1) = (Vec3::new(ca, -sa, 0.1), Vec3::new(ca, sa, 0.4));
-    let chord = Curve3::line(world(&wall, q0), world_dir(&wall, q1 - q0));
+    // The chord from `q0` to `q1`, its span in metres.
+    let (chord, chord_len) = geom::Line::chord(world(&wall, q0), world(&wall, q1));
+    let chord = Curve3::Line(chord);
     for (scalar, got) in
         ["f64", "Interval"]
             .into_iter()
-            .zip(minted_and_certified(&chord, (0.0, 1.0), &wall))
+            .zip(minted_and_certified(&chord, (0.0, chord_len), &wall))
     {
         assert!(
             got.as_ref().err().is_some_and(|e| {
@@ -1408,8 +1474,10 @@ fn a_stored_rows_envelope_refusal_keeps_its_term() {
     let a = (1.0 - 0.6 * zero()).acos();
     let (sa, ca) = a.sin_cos();
     let (q0, q1) = (Vec3::new(ca, -sa, 0.1), Vec3::new(ca, sa, 0.4));
-    let chord = Curve3::line(world(&wall, q0), world_dir(&wall, q1 - q0));
-    let span = (0.0, 1.0);
+    // The chord from `q0` to `q1`, its span in metres.
+    let (chord, chord_len) = geom::Line::chord(world(&wall, q0), world(&wall, q1));
+    let chord = Curve3::Line(chord);
+    let span = (0.0, chord_len);
     for (scalar, got) in ["f64", "Interval"]
         .into_iter()
         .zip(minted_and_certified(&chord, span, &wall))
@@ -1432,18 +1500,18 @@ fn a_stored_rows_envelope_refusal_keeps_its_term() {
             "Interval",
             PcurveCache::certify(
                 chart_pcurve_over(
-                    &chord.map_scalar(f),
+                    &chord.map_scalar(geom_core::lift::Stated(f)),
                     f(span.0),
                     f(span.1),
-                    &wall.map_scalar(f),
+                    &wall.map_scalar(geom_core::lift::Stated(&f)),
                     band(),
                 )
                 .unwrap_or_else(|e| panic!("the chord mints at Interval: {e:?}"))
                 .translate(f(TAU), f(0.0)),
                 f(span.0),
                 f(span.1),
-                &chord.map_scalar(f),
-                &wall.map_scalar(f),
+                &chord.map_scalar(geom_core::lift::Stated(f)),
+                &wall.map_scalar(geom_core::lift::Stated(&f)),
                 band(),
             )
             .err(),
@@ -1473,16 +1541,24 @@ fn turned(carrier: &Curve3<f64>, surface: &Surface<f64>, angle: f64) -> Curve3<f
     let (s, c) = angle.sin_cos();
     let turn = |v: Vec3<f64>| v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c));
     match *carrier {
-        Curve3::Circle(geom::Circle {
-            frame:
-                geom::Frame {
-                    origin: centre,
-                    axis: n,
-                    u_ref: x,
-                },
-            radius,
-        }) => Curve3::circle(o + turn(centre - o), turn(n), radius, turn(x)),
-        Curve3::Line(geom::Line { origin, dir }) => Curve3::line(o + turn(origin - o), turn(dir)),
+        Curve3::Circle(conic_k) => {
+            let (centre, n, x) = (
+                conic_k.frame().origin(),
+                conic_k.frame().axis(),
+                conic_k.frame().u_ref(),
+            );
+            let radius = conic_k.radius();
+            Curve3::circle(
+                o + turn(centre - o),
+                turn(n),
+                geom_core::Size::fixture(radius),
+                turn(x),
+            )
+        }
+        Curve3::Line(geom::Line { origin, dir }) => Curve3::line(
+            o + turn(origin - o),
+            geom::stated_direction(turn(dir.get())),
+        ),
         _ => unreachable!("the rows' carriers are circles and lines"),
     }
 }
@@ -1504,7 +1580,10 @@ fn a_foreign_stored_row_never_ends_not_yet() {
     let cone = cone(1.1);
     let (sa, ca) = 1.1_f64.sin_cos();
     let g = Vec3::new(sa * 0.7_f64.cos(), sa * 0.7_f64.sin(), ca);
-    let ruling = Curve3::line(world(&cone, g * (in_band() / ca)), world_dir(&cone, g));
+    let ruling = Curve3::line(
+        world(&cone, g * (in_band() / ca)),
+        geom::stated_direction(world_dir(&cone, g)),
+    );
     let tau = cone_tilt_for(&cone, 1.1, 2.0, 0.4 * zero());
     let rows = [
         (
@@ -1522,7 +1601,10 @@ fn a_foreign_stored_row_never_ends_not_yet() {
         ),
     ];
     for (what, surface, a, span) in rows {
-        let (a_i, s_i) = (a.map_scalar(f), surface.map_scalar(f));
+        let (a_i, s_i) = (
+            a.map_scalar(geom_core::lift::Stated(f)),
+            surface.map_scalar(geom_core::lift::Stated(&f)),
+        );
         let row = chart_pcurve_over(&a, span.0, span.1, surface, band())
             .and_then(|image| PcurveCache::certify(image, span.0, span.1, &a, surface, band()))
             .unwrap_or_else(|e| panic!("{what}: A's row certifies at f64: {e:?}"));
@@ -1532,11 +1614,21 @@ fn a_foreign_stored_row_never_ends_not_yet() {
         for angle in [1e-6, 1e-4, 1e-2] {
             let b = turned(&a, surface, angle);
             for (scalar, got) in [
-                ("f64", row.recertify(&b, span, surface, band(), None).err()),
+                (
+                    "f64",
+                    row.recertify(&b, span, surface, band(), None::<geom_core::NoLane>)
+                        .err(),
+                ),
                 (
                     "Interval",
                     row_i
-                        .recertify(&b.map_scalar(f), (f(span.0), f(span.1)), &s_i, band(), None)
+                        .recertify(
+                            &b.map_scalar(geom_core::lift::Stated(f)),
+                            (f(span.0), f(span.1)),
+                            &s_i,
+                            band(),
+                            None::<geom_core::NoLane>,
+                        )
                         .err(),
                 ),
             ] {
@@ -1585,11 +1677,11 @@ fn torus_coefficients_excess(
     let (a, b) = conic.semi_axes();
     let (o, c) = (
         q3(at - Point3::origin()),
-        q3(frame.origin - Point3::origin()),
+        q3(frame.origin() - Point3::origin()),
     );
     let d = q_sub(&c, &o);
-    let (uq, ax) = (q3(frame.u_ref), q3(axis));
-    let vq = q_cross(&q3(frame.axis), &uq);
+    let (uq, ax) = (q3(frame.u_ref()), q3(axis));
+    let vq = q_cross(&q3(frame.axis()), &uq);
     let (aq, bq) = (Q::of(a), Q::of(b));
     let z = || Q::of(0.0);
     let aa = aq.mul(&aq).mul(&q_dot(&uq, &uq));
@@ -1627,7 +1719,7 @@ fn torus_coefficients_excess(
         conic,
         geom::Line {
             origin: at,
-            dir: axis,
+            dir: geom::stated_direction(axis),
         },
         big,
         small,
@@ -1653,7 +1745,7 @@ fn a_fat_toruss_coefficients_charge_its_radii_whole() {
     let carrier = Curve3::circle(
         Point3::new(6.645320747587753, -5.888510562998156, 2.2816750242865442),
         Vec3::new(0.5998506490606371, -0.4998430390616577, -0.6247688653599335),
-        0.05530282542288743,
+        geom_core::Size::fixture(0.05530282542288743),
         Vec3::new(0.6935363963776837, -0.0645562489373641, 0.7175233498797051),
     );
     let Some(conic) = carrier.conic() else {
@@ -1684,7 +1776,12 @@ fn a_thin_toruss_coefficients_charge_their_scale() {
     let (at, axis) = (Point3::new(0.3, -0.7, 0.2), Vec3::new(0.48, 0.6, 0.64));
     let radial = Vec3::new(0.8, -0.64, 0.0).normalize();
     let n = Vec3::new(0.0, 0.64, -0.6).normalize();
-    let carrier = Curve3::circle(at + radial * 10.0, n, 10.0, radial.cross(n).normalize());
+    let carrier = Curve3::circle(
+        at + radial * 10.0,
+        n,
+        geom_core::Size::fixture(10.0),
+        radial.cross(n).normalize(),
+    );
     let Some(conic) = carrier.conic() else {
         unreachable!("a circle")
     };
@@ -1775,7 +1872,7 @@ fn the_torus_charge_holds_on_every_family() {
         };
         let radius = scale * s.log_uniform(1e-4, 3.0);
         let carrier = if (i / 9) % 2 == 0 {
-            Curve3::circle(centre, n, radius, u)
+            Curve3::circle(centre, n, geom_core::Size::fixture(radius), u)
         } else {
             ellipses += 1;
             // The mint decides the minor semi-axis against the band in
@@ -1784,10 +1881,9 @@ fn the_torus_charge_holds_on_every_family() {
             let Ok(c) = Curve3::ellipse(
                 centre,
                 n,
-                radius,
-                radius * s.log_uniform(0.05, 1.0),
+                geom_core::Size::fixture(radius),
+                geom_core::Size::fixture(radius * s.log_uniform(0.05, 1.0)),
                 u,
-                band(),
             ) else {
                 refused += 1;
                 continue;
@@ -1904,7 +2000,12 @@ fn the_other_charts_circle_coefficients_stay_within_their_charge() {
         let along = s.range(-3.0, 3.0) * scale * if s.below(2) == 0 { 1.0 } else { 1e3 };
         let off = unit(&mut s) * scale * s.log_uniform(1e-6, 2.0);
         let radius = scale * s.log_uniform(1e-4, 3.0);
-        let carrier = Curve3::circle(at + axis * along + off, n, radius, u);
+        let carrier = Curve3::circle(
+            at + axis * along + off,
+            n,
+            geom_core::Size::fixture(radius),
+            u,
+        );
         let Some(conic) = carrier.conic() else {
             unreachable!("a circle")
         };
@@ -1939,11 +2040,11 @@ pub(super) fn other_charts_within(
     let (a, b) = conic.semi_axes();
     let (o, c) = (
         q3(at - Point3::origin()),
-        q3(frame.origin - Point3::origin()),
+        q3(frame.origin() - Point3::origin()),
     );
     let d = q_sub(&c, &o);
-    let (uq, ax) = (q3(frame.u_ref), q3(axis));
-    let vq = q_cross(&q3(frame.axis), &uq);
+    let (uq, ax) = (q3(frame.u_ref()), q3(axis));
+    let vq = q_cross(&q3(frame.axis()), &uq);
     let (aq, bq, rq) = (Q::of(a), Q::of(b), Q::of(r));
     // The quadrics: `|⊥(C − o)|² − r²`, `⊥` the identity on the sphere.
     for (slot, wall) in [(0, false), (1, true)] {
@@ -1974,7 +2075,7 @@ pub(super) fn other_charts_within(
                 conic,
                 geom::Line {
                     origin: at,
-                    dir: axis,
+                    dir: geom::stated_direction(axis),
                 },
                 r,
             )

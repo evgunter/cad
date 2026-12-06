@@ -55,7 +55,7 @@ fn pot_and_vessel<T: Scalar>() -> (Body<T>, Body<T>) {
 }
 
 /// The pot shelled sealed to the vessel's wall, and its cavity's faces.
-fn sealed_cavity<T: Scalar>(pot: Body<T>) -> (Body<T>, Vec<FaceKey>) {
+fn sealed_cavity<T: Scalar + topo::CertifiedPolicy>(pot: Body<T>) -> (Body<T>, Vec<FaceKey>) {
     let tol = Tol::witness();
     let finished = |what, b| sweep::test_support::finished(what, b, tol);
     let hollow = topo::shell(&finished("the pot", pot), T::from_f64(vessel::WALL), tol)
@@ -82,13 +82,10 @@ fn sealed_cavity<T: Scalar>(pot: Body<T>) -> (Body<T>, Vec<FaceKey>) {
 /// document door's default budget.
 fn injective<T: Scalar>(body: &Body<T>, faces: Vec<FaceKey>) -> BoundReport<()> {
     let tol = Tol::witness();
-    let windows = Side {
-        body,
-        faces,
-        excluded: topo::clearance::FacePairs::none(),
-    }
-    .windows(Which::First)
-    .expect("every face has a window");
+    let geometric = topo::geometric(body, tol)
+        .expect("tier 3's local battery passes the body the question is asked of");
+    let windows =
+        Side::windows_of(&geometric, faces, Which::First).expect("every face has a window");
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band: Band::linear(tol).unwrap(),
@@ -104,7 +101,7 @@ fn injective<T: Scalar>(body: &Body<T>, faces: Vec<FaceKey>) -> BoundReport<()> 
 
 /// Both questions at `T`: the sealed cavity's faces, the opened
 /// vessel's every face.
-fn both<T: Scalar>() -> [BoundReport<()>; 2] {
+fn both<T: Scalar + topo::CertifiedPolicy>() -> [BoundReport<()>; 2] {
     let (pot, vessel) = pot_and_vessel::<T>();
     let (hollow, cavity) = sealed_cavity(pot);
     let all = vessel.faces().map(|(k, _)| k).collect();

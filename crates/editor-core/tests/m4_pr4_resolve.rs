@@ -170,7 +170,7 @@ fn slide_union(tx: f64) -> Slide {
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![a.into(), placement.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), placement.into()]),
         },
     );
     Slide {
@@ -394,10 +394,10 @@ fn never_minted_node_reports_foreign_not_deleted() {
     }
 }
 
-// ---- Vanished: PredicateFlip diagnosis + tombstone + collapse offer ----
+// ---- Vanished: an honest diagnosis + tombstone + collapse offer ----
 
 #[test]
-fn flip_vanished_name_diagnoses_the_predicate_flip_with_tombstone() {
+fn a_vanished_join_diagnoses_honestly_with_tombstone() {
     let s = slide_union(0.5);
     let ev1 = run(&s.doc, None);
     let probe = joined_rim_name(&ev1, s.union);
@@ -426,18 +426,19 @@ fn flip_vanished_name_diagnoses_the_predicate_flip_with_tombstone() {
         panic!("expected Vanished, got {:?}", f.error);
     };
     assert_eq!(*name, probe);
-    // The pillar's promise: a recorded predicate flip on the
-    // derivation path, with real signs.
-    let Diagnosis::PredicateFlip {
-        predicate,
-        from,
-        to,
-    } = diagnosis
-    else {
-        panic!("expected PredicateFlip, got {diagnosis:?}");
-    };
-    assert!(!predicate.is_empty());
-    assert_ne!(from, to);
+    // The union's two runs part where its pruning queries hand on other
+    // candidates (the slid block leaves the other's boxes), before any
+    // choice turns: no flip is on the record, so the diagnosis names
+    // the union's face-pair query where the runs parted, and never a
+    // flip read off decisions about different pairs (N5's first turn).
+    assert!(
+        matches!(
+            diagnosis,
+            Diagnosis::Parted { node, site, step: 0 }
+                if *node == s.union && site.name == "bool_glue_pairs"
+        ),
+        "{diagnosis:?}"
+    );
     // The tombstone: last-good entry at the union, edge kind, owning
     // body = the union's body name.
     let t = last_good.as_ref().expect("prior run resolved the name");
@@ -484,7 +485,7 @@ fn a_vanished_merged_name_is_diagnosed_at_the_edit_not_through_a_retired_constit
         s.doc.clone(),
         DocEdit::SetMembers {
             node: s.union,
-            members: editor_core::Bodies::Spelled(vec![s.a.into()]),
+            members: editor_core::Bodies::spelled(vec![s.a.into()]),
         },
     );
     let ev2 = run(&doc2, Some(&ev1));
@@ -528,7 +529,7 @@ fn a_vanished_merged_name_over_a_merged_operand_is_diagnosed_at_the_edit() {
     let (doc, u2) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![s.union.into(), c.into()]),
+            members: editor_core::Bodies::spelled(vec![s.union.into(), c.into()]),
         },
     );
     let ev1 = run(&doc, None);
@@ -555,7 +556,7 @@ fn a_vanished_merged_name_over_a_merged_operand_is_diagnosed_at_the_edit() {
         doc.clone(),
         DocEdit::SetMembers {
             node: u2,
-            members: editor_core::Bodies::Spelled(vec![s.union.into()]),
+            members: editor_core::Bodies::spelled(vec![s.union.into()]),
         },
     );
     let ev2 = run(&doc2, Some(&ev1));
@@ -687,7 +688,8 @@ fn member_of_vanished_master_name_diagnoses_cascade() {
         },
         "the upstream vanish carries the root cause"
     );
-    // And the through-name's own resolution chains to the flip.
+    // And the through-name's own resolution names where the union's
+    // runs part (`a_vanished_join_diagnoses_honestly_with_tombstone`).
     let res_master = crate::fixture::resolve_with_prior_at_mint(
         RunCtx {
             doc: &doc2,
@@ -702,13 +704,17 @@ fn member_of_vanished_master_name_diagnoses_cascade() {
     let Resolution::Failed(fm) = res_master else {
         panic!("expected Failed, got {res_master:?}");
     };
-    assert!(matches!(
-        fm.error,
-        ResolveError::Vanished {
-            diagnosis: Diagnosis::PredicateFlip { .. },
-            ..
-        }
-    ));
+    assert!(
+        matches!(
+            fm.error,
+            ResolveError::Vanished {
+                diagnosis: Diagnosis::Parted { node, site, .. },
+                ..
+            } if node == s.union && site.name == "bool_glue_pairs"
+        ),
+        "{:?}",
+        fm.error
+    );
 }
 
 // ---- Indeterminate: failed and poisoned targets ----
@@ -722,7 +728,7 @@ fn failed_and_poisoned_targets_resolve_indeterminate_not_vanished() {
     let (doc, u) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![a.into(), b.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
     // Zero the A extrude's distance: A fails, the union poisons.
@@ -900,7 +906,8 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::BandCut(x)
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
-        | RoleSeg::HoleRim { of: x, .. } => under(x),
+        | RoleSeg::HoleRim { of: x, .. }
+        | RoleSeg::ConventionalVertex(x) => under(x),
         // A crossing: its line, its face, and the things its sense
         // names on the line.
         RoleSeg::CrossingVertex { edge, sense } => under(edge) || sensed(sense, &under),
@@ -937,14 +944,14 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         // Segments that embed no name.
         RoleSeg::OutputBody
         | RoleSeg::Cap(_)
+        | RoleSeg::SubArc(_)
+        | RoleSeg::SubArcJoint(_)
         | RoleSeg::Lateral(_)
         | RoleSeg::RimEdge(..)
         | RoleSeg::LateralEdge(_)
         | RoleSeg::CapVertex(..)
         | RoleSeg::Band(_)
         | RoleSeg::BandRim(_)
-        | RoleSeg::BandRimPi(_)
-        | RoleSeg::BandPi(_)
         | RoleSeg::Meridian(..)
         | RoleSeg::MeridianVertex(..)
         | RoleSeg::RevolveCap(_)
@@ -1127,7 +1134,7 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
     let (doc1, bl) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![a.into(), b.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
     let ev1 = run(&doc1, None);
@@ -1163,7 +1170,7 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
         doc1.clone(),
         DocEdit::SetMembers {
             node: bl,
-            members: editor_core::Bodies::Spelled(vec![a.into(), c.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), c.into()]),
         },
     );
     // #95 disposition 2 LANDED (M4 PR 5): the memo-TRANSFERRED run
@@ -1230,7 +1237,7 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
 /// and N keep their ids across the re-point.
 #[test]
 fn grandparent_repoint_rederives_the_grandchild_names() {
-    use editor_core::{NodeResult, ValuePayload};
+    use editor_core::NodeResult;
     let doc = ProfileDoc::empty_derived("m4_pr4_resolve", Tol::witness());
     let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, twin) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
@@ -1242,7 +1249,7 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
     let (doc, x) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![b.into(), d.into()]),
+            members: editor_core::Bodies::spelled(vec![b.into(), d.into()]),
         },
     );
     let (doc1, _, n) = fixture::linear(doc, x, [0.0, 1.0, 0.0], 2.0, 2);
@@ -1251,18 +1258,15 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
         doc1,
         DocEdit::SetMembers {
             node: x,
-            members: editor_core::Bodies::Spelled(vec![c.into(), d.into()]),
+            members: editor_core::Bodies::spelled(vec![c.into(), d.into()]),
         },
     );
     let ev2 = run(&doc2, Some(&ev1));
     // The grandchild's table must speak C's names now (the family
     // wraps the union's rows, whose member edge is the twin).
     let table = match ev2.nodes.get(&n) {
-        Some(NodeResult::Ok(v)) => {
-            assert!(
-                matches!(v.payload, ValuePayload::Instances(_)),
-                "grandchild is its members"
-            );
+        Some(NodeResult::Members(family)) => {
+            assert!(family.of_bodies(), "grandchild is its members");
             ev2.table_at(n).expect("the grandchild's table")
         }
         other => panic!("grandchild must evaluate, got {other:?}"),

@@ -32,44 +32,32 @@ use test_utils::fuzz;
 fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
     let u_ref = axis.cross(Vec3::new(0.3, 0.5, 0.7)).normalize();
     Surface::Cylinder {
-        origin,
-        axis,
-        radius,
-        u_ref,
+        frame: geom::Frame::new(origin, axis, u_ref),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> Surface<f64> {
     let u_ref = axis.cross(Vec3::new(0.3, 0.5, 0.7)).normalize();
     Surface::Torus {
-        center,
-        axis,
-        major_radius: big,
-        minor_radius: small,
-        u_ref,
+        frame: geom::Frame::new(center, axis, u_ref),
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     }
 }
 
 /// The exact distance of `p` from `s`, a cylinder or a torus.
 fn distance(s: &Surface<f64>, p: Point3<f64>) -> f64 {
     match *s {
-        Surface::Cylinder {
-            origin,
-            axis,
-            radius,
-            ..
-        } => {
+        Surface::Cylinder { frame, radius, .. } => {
+            let (origin, axis) = (frame.origin(), frame.axis());
             let a = axis.normalize();
             let w = p - origin;
-            ((w - a * w.dot(a)).norm() - radius).abs()
+            ((w - a * w.dot(a)).norm() - radius.get()).abs()
         }
-        Surface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            let (center, axis) = (frame.origin(), frame.axis());
             let a = axis.normalize();
             let w = p - center;
             let z = w.dot(a);
@@ -190,23 +178,16 @@ fn verdict(got: &Result<SsiOutcome, SsiError>) -> String {
 /// a torus.
 fn signed(s: &Surface<f64>, p: Point3<f64>) -> f64 {
     match *s {
-        Surface::Cylinder {
-            origin,
-            axis,
-            radius,
-            ..
-        } => {
+        Surface::Cylinder { frame, radius, .. } => {
+            let (origin, axis) = (frame.origin(), frame.axis());
             let a = axis.normalize();
             let w = p - origin;
-            (w - a * w.dot(a)).norm() - radius
+            (w - a * w.dot(a)).norm() - radius.get()
         }
-        Surface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            let (center, axis) = (frame.origin(), frame.axis());
             let a = axis.normalize();
             let w = p - center;
             let z = w.dot(a);
@@ -223,16 +204,12 @@ fn signed(s: &Surface<f64>, p: Point3<f64>) -> f64 {
 /// section is one class of crossed edges, at a grid fine enough that no
 /// cell holds a saddle; a cell crossed four times refuses the count.
 fn oracle_loops(t: &Surface<f64>, partner: &Surface<f64>, n: usize) -> usize {
-    let Surface::Torus {
-        center,
-        axis,
-        major_radius: big,
-        minor_radius: small,
-        u_ref,
-    } = *t
-    else {
+    let Surface::Torus { frame, ring } = *t else {
         unreachable!("the torus first")
     };
+    let big = ring.major_radius();
+    let small = ring.minor_radius();
+    let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let a = axis.normalize();
     let u = (u_ref - a * u_ref.dot(a)).normalize();
     let v = a.cross(u);
@@ -317,7 +294,7 @@ fn germ_row(
                 "{what}: the oracle's loop count"
             );
             let Ok(SectionRead::Built(section)) =
-                geom_brep::pair_section(&a, &b, None, None, band())
+                geom_brep::pair_section(&a, &b, None, None::<geom_core::NoLane>, band())
             else {
                 panic!("{what}: the value builds the pair");
             };
@@ -442,7 +419,7 @@ fn the_radial_hole_marches_the_square_walls_loops() {
     for (what, h, e) in [("on the axis", 0.0, 0.0), ("off the axis", 0.1, 0.15)] {
         let rod = cylinder(Point3::new(0.0, h, e), Vec3::unit_x(), 0.2);
         let SectionRead::Built(section) =
-            geom_brep::pair_section(&t, &rod, None, None, band()).unwrap()
+            geom_brep::pair_section(&t, &rod, None, None::<geom_core::NoLane>, band()).unwrap()
         else {
             panic!("{what}: the value builds the pair");
         };
@@ -487,7 +464,7 @@ fn a_rod_through_the_tube_carries_both_loops() {
     let t = torus(Point3::origin(), Vec3::unit_z(), 1.0, 0.25);
     let rod = cylinder(Point3::new(1.0, 0.05, 0.0), Vec3::unit_z(), 0.1);
     let SectionRead::Built(section) =
-        geom_brep::pair_section(&rod, &t, None, None, band()).unwrap()
+        geom_brep::pair_section(&rod, &t, None, None::<geom_core::NoLane>, band()).unwrap()
     else {
         panic!("the value builds the pair");
     };
@@ -536,7 +513,8 @@ fn a_parallel_wall_round_the_hole_winds_the_torus() {
     for (e, round) in [(0.1, true), (0.9, false)] {
         let rc = if round { 1.0 } else { 0.1 };
         let c = cylinder(Point3::new(e, 0.0, 0.0), Vec3::unit_z(), rc);
-        let SectionRead::Built(s) = geom_brep::pair_section(&t, &c, None, None, band()).unwrap()
+        let SectionRead::Built(s) =
+            geom_brep::pair_section(&t, &c, None, None::<geom_core::NoLane>, band()).unwrap()
         else {
             panic!("the value builds the pair");
         };
@@ -590,11 +568,8 @@ fn a_tube_circle_tangency_refuses_at_each_door() {
     // where it decides at every ε; elsewhere it escalates at ε = 1e-12
     // (`work/secttorus/the-torus-gaps-rounding-charge-is-first-order-and-reads-the-world-origin.md`).
     let t = Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::unit_z(),
-        major_radius: 1.0,
-        minor_radius: 0.25,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
     let pipe = cylinder(Point3::new(1.0, 0.0, 0.0), Vec3::unit_y(), 0.25);
     let pose = CylinderTorusPose::decide(&t, &pipe, band())
@@ -639,10 +614,8 @@ fn each_torus_door_refuses_any_other_pair() {
     let t = torus(Point3::origin(), Vec3::unit_z(), 1.0, 0.25);
     let c = cylinder(Point3::origin(), Vec3::unit_x(), 0.1);
     let s = Surface::Sphere {
-        center: Point3::origin(),
-        radius: 1.0,
-        axis: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let domain = SsiDomain {
         center: Point3::origin(),

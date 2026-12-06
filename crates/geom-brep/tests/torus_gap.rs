@@ -35,30 +35,23 @@ fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
 fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Torus {
-        center,
-        axis,
-        major_radius: big,
-        minor_radius: small,
-        u_ref: axis.orthonormal_basis().0,
+        frame: geom::Frame::new(center, axis, axis.orthonormal_basis().0),
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     }
 }
 
 fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cylinder {
-        origin,
-        axis,
-        radius,
-        u_ref: axis.orthonormal_basis().0,
+        frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
-        center,
-        radius,
-        axis: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -230,24 +223,30 @@ fn oracle_gap(values: &[f64], [ra, rb]: [f64; 2]) -> f64 {
 /// The oracle's reading of a pose's spine distance, the torus `t` first.
 fn values_of(t: &Surface<f64>, partner: &Surface<f64>) -> Vec<f64> {
     let &Surface::Torus {
-        center,
-        axis,
-        major_radius,
+        frame: carrier_frame,
+        ring,
         ..
     } = t
     else {
         panic!("the first surface is the torus")
     };
+    let major_radius = ring.major_radius();
+    let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let core = Core::of(center, axis, major_radius);
     match *partner {
-        Surface::Sphere { center, .. } => point_values(core, center),
-        Surface::Cylinder { origin, axis, .. } => line_values(core, origin, axis),
-        Surface::Torus {
-            center,
-            axis,
-            major_radius,
-            ..
-        } => circle_values(core, Core::of(center, axis, major_radius)),
+        Surface::Sphere { frame, .. } => {
+            let center = frame.origin();
+            point_values(core, center)
+        }
+        Surface::Cylinder { frame, .. } => {
+            let (origin, axis) = (frame.origin(), frame.axis());
+            line_values(core, origin, axis)
+        }
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let (center, axis) = (frame.origin(), frame.axis());
+            circle_values(core, Core::of(center, axis, major_radius))
+        }
         _ => panic!("a torus pair"),
     }
 }
@@ -309,7 +308,7 @@ fn the_tube_circle_tangency_decides_zero() {
     }
     // The tangent pipe stands square to the torus axis: the section value
     // lists one tangent component, classification only.
-    match geom_brep::pair_section(&first, &pipe(0.5), None, None, b) {
+    match geom_brep::pair_section(&first, &pipe(0.5), None, None::<geom_core::NoLane>, b) {
         Ok(SectionRead::Built(s)) => {
             assert!(s.tangency().is_some(), "the pipe's tangency is decided");
             assert!(
@@ -334,7 +333,7 @@ fn a_sphere_on_the_core_is_tangent_along_a_circle() {
     let t = torus(p(0.0, 0.0, 0.0), Vec3::unit_z(), 2.0, 0.5);
     let s = sphere(p(2.0, 0.0, 0.0), 0.5);
     for (x, y) in [(&t, &s), (&s, &t)] {
-        match geom_brep::pair_section(x, y, None, None, band()) {
+        match geom_brep::pair_section(x, y, None, None::<geom_core::NoLane>, band()) {
             Ok(SectionRead::Built(sec)) => {
                 assert!(sec.tangency().is_some(), "tangent");
                 assert!(
@@ -362,11 +361,12 @@ fn a_sphere_on_the_core_is_tangent_along_a_circle() {
 #[test]
 fn a_generic_frame_pipe_joint_reads_no_definite_verdict_in_band() {
     let t = |c: [f64; 3], a: [f64; 3], u: [f64; 3], big: f64, r: f64| Surface::Torus {
-        center: p(c[0], c[1], c[2]),
-        axis: Vec3::new(a[0], a[1], a[2]),
-        major_radius: big,
-        minor_radius: r,
-        u_ref: Vec3::new(u[0], u[1], u[2]),
+        frame: geom::Frame::new(
+            p(c[0], c[1], c[2]),
+            Vec3::new(a[0], a[1], a[2]),
+            Vec3::new(u[0], u[1], u[2]),
+        ),
+        ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
     };
     let z = band().zero();
     let r1 = 12.656385726945569;
@@ -681,11 +681,8 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
         let u_ref = square_to(&mut g, axis);
         let center = p(0.0, 0.0, 0.0) + unit_vector(&mut g) * far;
         let t = Surface::Torus {
-            center,
-            axis,
-            major_radius: big,
-            minor_radius: r,
-            u_ref,
+            frame: geom::Frame::new(center, axis, u_ref),
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         };
         // The core point, in the sweep's own frame: on a first cut or
         // anywhere.
@@ -734,17 +731,16 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
                     continue;
                 }
                 Surface::Torus {
-                    center: q + radial * big2,
-                    axis: axis2,
-                    major_radius: big2,
-                    minor_radius: rho,
-                    u_ref: square_to(&mut g, axis2),
+                    frame: geom::Frame::new(q + radial * big2, axis2, square_to(&mut g, axis2)),
+                    ring: geom::RingTorus::fixture(big2, rho, geom_core::Tol::witness()),
                 }
             }
         };
         let rho = match partner {
-            Surface::Sphere { radius, .. } | Surface::Cylinder { radius, .. } => radius,
-            Surface::Torus { minor_radius, .. } => minor_radius,
+            Surface::Sphere { radius, .. } | Surface::Cylinder { radius, .. } => radius.get(),
+            Surface::Torus {
+                ring: torus_ring, ..
+            } => torus_ring.minor_radius(),
             _ => unreachable!(),
         };
         if rho <= 0.0 {
@@ -806,11 +802,12 @@ fn two_tori_read_alike_in_either_order() {
     let b = band();
     let z = b.zero();
     let ring = |c: [f64; 3], a: [f64; 3], u: [f64; 3], big: f64, r: f64| Surface::Torus {
-        center: p(c[0], c[1], c[2]),
-        axis: Vec3::new(a[0], a[1], a[2]),
-        major_radius: big,
-        minor_radius: r,
-        u_ref: Vec3::new(u[0], u[1], u[2]),
+        frame: geom::Frame::new(
+            p(c[0], c[1], c[2]),
+            Vec3::new(a[0], a[1], a[2]),
+            Vec3::new(u[0], u[1], u[2]),
+        ),
+        ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
     };
     let donut = torus(p(0.0, 0.0, 0.0), Vec3::unit_z(), 2.0, 0.5);
     let pairs = [
@@ -903,18 +900,10 @@ fn two_tori_read_alike_in_either_order() {
     for (i, (x, y)) in pairs.iter().enumerate() {
         let read = gap_of(x, y);
         assert_eq!(read, gap_of(y, x), "pose {i}");
-        let (
-            Surface::Torus {
-                minor_radius: r1, ..
-            },
-            Surface::Torus {
-                minor_radius: r2, ..
-            },
-        ) = (x, y)
-        else {
+        let (Surface::Torus { ring: r1, .. }, Surface::Torus { ring: r2, .. }) = (x, y) else {
             unreachable!()
         };
-        let gap = oracle_gap(&values_of(x, y), [*r1, *r2]);
+        let gap = oracle_gap(&values_of(x, y), [r1.minor_radius(), r2.minor_radius()]);
         match read {
             Some(true) => assert!(gap <= z + 1e-11, "pose {i}: tangent at {gap:e}"),
             Some(false) => assert!(

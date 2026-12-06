@@ -125,6 +125,7 @@ fn tangency_gap(c: Point2<f64>, r: f64, side: &Carrier<f64>, incoming: bool) -> 
             (d - (radius + r)).abs().min((d - (radius - r).abs()).abs())
         }
         Carrier::Line { anchor, dir } => {
+            let dir = dir.get();
             let v = c - anchor;
             let along = v.x * dir.x + v.y * dir.y;
             let perp = (v.x * dir.y - v.y * dir.x).abs();
@@ -178,7 +179,7 @@ fn check(steps: &[Step<f64>], tol: Tol, out: &mut Vec<String>) -> (usize, usize,
     }
     let reach = match &replayed {
         Ok(_) => steps.len(),
-        Err(e) => (e.step + 1).min(steps.len()),
+        Err(e) => (e.raised_at() + 1).min(steps.len()),
     };
     for c in &built {
         if c.step >= reach || !is_fillet(&steps[c.step]) {
@@ -190,7 +191,7 @@ fn check(steps: &[Step<f64>], tol: Tol, out: &mut Vec<String>) -> (usize, usize,
     // every fillet step.
     let opened = match &replayed {
         Ok(_) => steps.len(),
-        Err(e) => e.step,
+        Err(e) => e.raised_at(),
     };
     let mut got: Vec<usize> = built
         .iter()
@@ -254,9 +255,10 @@ fn check(steps: &[Step<f64>], tol: Tol, out: &mut Vec<String>) -> (usize, usize,
     // The converse: every anchor-fit entry of the refusal has an
     // overrun record at its corner.
     if let Err(profile::ReplayError {
-        kind: ReplayErrorKind::Path(PathError::NoCornerOfPair { corners, .. }),
+        kind: ReplayErrorKind::Path(source),
         ..
     }) = &replayed
+        && let PathError::NoCornerOfPair { corners, .. } = source.refusal()
     {
         let recorded: Vec<(Point2<f64>, f64)> = built
             .iter()
@@ -294,11 +296,15 @@ fn check_overruns(
     band: f64,
     out: &mut Vec<String>,
 ) {
-    let entries: Vec<Point2<f64>> = match replayed {
+    let refusal = match replayed {
         Err(profile::ReplayError {
-            kind: ReplayErrorKind::Path(PathError::NoCornerOfPair { corners, .. }),
+            kind: ReplayErrorKind::Path(source),
             ..
-        }) => corners
+        }) => Some(source.refusal()),
+        _ => None,
+    };
+    let entries: Vec<Point2<f64>> = match refusal {
+        Some(PathError::NoCornerOfPair { corners, .. }) => corners
             .iter()
             .filter(|e| matches!(e.reason, CornerReason::AnchorOutsideTrimmedExtent { .. }))
             .map(|e| e.at)
@@ -330,6 +336,7 @@ fn check_overruns(
                     ..
                 } => (touch.distance(sc) - sr).abs(),
                 Carrier::Line { anchor, dir } => {
+                    let dir = dir.get();
                     let v = touch - anchor;
                     (v.x * dir.y - v.y * dir.x).abs()
                 }
@@ -506,7 +513,7 @@ fn an_arc_fillet_a_later_step_completes_draws_its_fillet_circle() {
     );
     assert!(
         matches!(c.arrival, Some(Carrier::Line { anchor, dir })
-            if anchor.distance(Point2::new(0.0, 3.0)) < 1e-12 && (dir.x + 1.0).abs() < 1e-12),
+            if anchor.distance(Point2::new(0.0, 3.0)) < 1e-12 && (dir.get().x + 1.0).abs() < 1e-12),
         "the arrival line through the bound point: {c:?}"
     );
     let Some(FilletFit::Fillet(Carrier::Circle { centre, radius, .. })) = c.fit else {
@@ -551,11 +558,11 @@ fn a_bare_fillet_draws_its_lines_and_its_fillet_circle() {
     };
     assert_eq!(c.step, 2, "filed against the fillet step");
     assert!(
-        matches!(c.incoming, Carrier::Line { anchor, dir } if near(anchor, 0.0, 0.0) && dir.x == 1.0),
+        matches!(c.incoming, Carrier::Line { anchor, dir } if near(anchor, 0.0, 0.0) && dir.get().x == 1.0),
         "the incoming ray: {c:?}"
     );
     assert!(
-        matches!(c.arrival, Some(Carrier::Line { anchor, dir }) if near(anchor, 3.0, 2.0) && dir.y == 1.0),
+        matches!(c.arrival, Some(Carrier::Line { anchor, dir }) if near(anchor, 3.0, 2.0) && dir.get().y == 1.0),
         "the arrival line through its anchor: {c:?}"
     );
     let Some(FilletFit::Fillet(Carrier::Circle { centre, radius, .. })) = c.fit else {
@@ -569,13 +576,13 @@ fn a_bare_fillet_draws_its_lines_and_its_fillet_circle() {
 }
 
 /// **An anchor-fit refusal draws the candidate that overran**, filed
-/// against the fillet step while the refusal names the binder that
-/// fixed the arrival: at r = 2.5 the setback (2.5 on a right angle)
+/// against the fillet step, as the refusal is, which the binder that
+/// fixed the arrival raises: at r = 2.5 the setback (2.5 on a right angle)
 /// outruns the arrival's 2 m, the trim's tangent points are (0.5, 0)
 /// and (3, 2.5), and the circle is about (0.5, 2.5).
 ///
 /// Red if a refused line fillet's fit records no answer, or records it
-/// against the refusing step.
+/// or the refusal against the step that raised it.
 #[test]
 fn an_anchor_fit_refusal_draws_its_overrunning_circle() {
     let tol = Tol::witness();
@@ -583,7 +590,14 @@ fn an_anchor_fit_refusal_draws_its_overrunning_circle() {
     let Err(refused) = replayed else {
         panic!("the arrival leg is too short: {replayed:?}")
     };
-    assert_eq!(refused.step, 4, "refused at the arrival's far-end binder");
+    assert_eq!(refused.step(), 2, "refused at the fillet step");
+    assert!(
+        matches!(
+            &refused.kind,
+            ReplayErrorKind::Path(PathError::Deferred { raised_at: 4, .. })
+        ),
+        "raised at the arrival's far-end binder: {refused}"
+    );
     let [c] = built.as_slice() else {
         panic!("one fillet step, one construction: {built:?}")
     };
@@ -625,7 +639,7 @@ fn a_fillet_refused_before_its_arrival_draws_its_incoming_side() {
     let Err(refused) = replayed else {
         panic!("a zero director refuses: {replayed:?}")
     };
-    assert_eq!(refused.step, 3);
+    assert_eq!(refused.step(), 3);
     let [c] = built.as_slice() else {
         panic!("one fillet step, one construction: {built:?}")
     };

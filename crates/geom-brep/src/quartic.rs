@@ -11,8 +11,9 @@ use geom_core::{Band, Decide, Margin, Sign};
 use crate::roots::{RootRefusal, Roots, Unsettled};
 
 /// **The two roots of `a·t² + 2b·t + c`**, `[(−b − √disc)/a,
-/// (−b + √disc)/a]` with `disc = b² − a·c` decided positive by the
-/// caller, each spelled so that no sum in it cancels.
+/// (−b + √disc)/a]` with `disc = b² − a·c` decided positive and `a`
+/// decided nonzero by the caller, each spelled so that no sum in it
+/// cancels.
 ///
 /// Of the two numerators `−b ∓ √disc`, one adds magnitudes and the
 /// other cancels when `a·c` is small beside `b²`; divided by a lead `a`
@@ -22,14 +23,37 @@ use crate::roots::{RootRefusal, Roots, Unsettled};
 /// also `c` over the other numerator, which adds magnitudes, and that is
 /// the spelling taken for it. Which numerator adds magnitudes is the
 /// sign of `b`, read by [`geom_core::Real::select_le_zero`] as a value
-/// selection, not a decision: both spellings name the same root, so
-/// where an enclosure of `b` straddles zero the hull of the two is as
-/// narrow as either, and neither denominator nears zero there (it is
-/// `√disc` plus a sliver).
+/// selection, not a decision, and each arm reads `b` clamped to its own
+/// side of zero (`min(b, 0)` where `b ≤ 0` is read, `max(b, 0)` where
+/// `b > 0` is), so each divisor is at least `√disc` in magnitude
+/// wherever its arm is read.
+///
+/// - `f64`: the arm `b`'s sign picks, and `b` is its own clamp there, so
+///   each root is the plain spelling's bits.
+/// - `Interval`: where `b` is decided, that arm over the whole box;
+///   where it straddles zero, the hull of the two arms, each over its
+///   own half of `b`. With `disc`'s enclosure positive, each divisor is
+///   bounded away from zero by `√disc`'s lower end, so both roots are
+///   finite wherever the inputs are, and each is an enclosure of its root
+///   over the box. Where `disc`'s enclosure reaches zero, the divisor of
+///   the arm `c` is read over can contain zero and that root is the
+///   whole line. The reading is no wider than the plain spelling's where
+///   that is bounded; against the members' own spread it is as wide as
+///   `disc`, an independent input, makes it (up to 58 times where `b`
+///   touches zero).
+/// - `Dual<T>`: the value channel is the scalar's; the tangent follows
+///   `b`'s at a tie (`min` and `max` keep `self`).
+/// - `Sym<T>`: the value channel is `T`'s, the same arms recorded. A
+///   caller whose `disc` the symbolic tier decides positive over a value
+///   channel that straddles zero gets `Interval`'s reading of that
+///   straddling `disc`: possibly a whole-line root. The wall's and the
+///   sphere's discriminant rung never answered so over the tour's first
+///   drive (every straddling reading there ended undecided).
 pub fn quadratic_roots<T: Decide>(a: T, b: T, c: T, disc: T) -> [T; 2] {
     let root = disc.max(T::zero()).sqrt();
-    // `−b − √disc` adds magnitudes for `b > 0`, `√disc − b` for `b ≤ 0`.
-    let (minus, plus) = (T::zero() - b - root, root - b);
+    let (b_le, b_gt) = (b.min(T::zero()), b.max(T::zero()));
+    // `√disc − b` adds magnitudes for `b ≤ 0`, `−b − √disc` for `b > 0`.
+    let (plus, minus) = (root - b_le, T::zero() - b_gt - root);
     [
         b.select_le_zero(c / plus, minus / a),
         b.select_le_zero(plus / a, c / minus),
@@ -74,7 +98,8 @@ pub type QuarticRoots<T> = Roots<T, 4>;
 /// the coarsest shipped row and six at the finest.
 ///
 /// **And the certified COUNT never touches this function.** The count is
-/// read off `Δ`, `p` and `D` — exact sign algebra on the coefficients —
+/// read off `Δ`, `p` and `D` — sign algebra on the coefficients, read
+/// exactly —
 /// before any root is constructed, so the truncation can perturb a root
 /// VALUE and can never move the count the arm answers on. What a
 /// perturbed root value can do is shift a hit by that relative gap,
@@ -197,7 +222,7 @@ fn cbrt<T: geom_core::Real>(x: T) -> T {
 /// cubic then has a TRIPLE root, i.e. a zero discriminant, which this
 /// branch's caller has decided definitely negative. And if a rounding
 /// ever did produce it, the NaN is loud where it lands: the caller's
-/// `bool_ray_torus_split_lead` reads a NaN margin as `Invalid` and
+/// `line_quadric_torus_split_lead` reads a NaN margin as `Invalid` and
 /// escalates, rather than returning a plausible root.
 fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: bool) -> T {
     let three = T::from_f64(3.0);
@@ -229,7 +254,7 @@ fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: 
 }
 
 /// **The certified real roots of the depressed monic quartic**
-/// `y⁴ + p y² + q̂ y + s`: the count read off exact sign algebra (`Δ`,
+/// `y⁴ + p y² + q̂ y + s`: the count read off sign algebra (`Δ`,
 /// then `p` and `D = 64s − 16p²` on the positive branch), the
 /// biquadratic arm when `q̂` is in band, Ferrari's factorization
 /// otherwise, and the constructed count checked against the certified
@@ -244,7 +269,7 @@ fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: 
 ///
 /// # The certified count, and what it costs
 ///
-/// The count is read off exact sign algebra, never off the roots: with
+/// The count is read off sign algebra, never off the roots: with
 /// `Δ` the quartic's discriminant,
 ///
 /// * `Δ` Negative ⇒ exactly **2** real roots;
@@ -259,6 +284,17 @@ fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: 
 /// `δ²/lever`. **So the ladder refuses over a BAND around a repeated
 /// root, not at one**, and the band is as wide as `√(K·ε·lever)` in root
 /// separation.
+///
+/// **`Δ` and `D` are read to their own digits**
+/// ([`geom_core::Real::quartic_sign_algebra`]): near a repeated root
+/// `Δ`'s terms are orders larger than it, and on a kilometre-scale lever
+/// the plain formula's rounding alone is past the band, so a sign read
+/// off it would be the rounding's. Read exactly, the count a definite
+/// sign certifies is the coefficients' own; where their digits do not
+/// fit an exact expansion `Δ` is poison and rung 1 escalates. What the
+/// coefficients'
+/// formation lost is the caller's
+/// (`work/inside/line-torus-coefficients-lose-a-shallow-crossing-to-their-formation.md`).
 ///
 /// # The ladder, rung by rung
 ///
@@ -293,17 +329,12 @@ fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: 
 ///    discriminant, i.e. a double root, which contradicts the definite
 ///    discriminant of rung 1. [`Unsettled::Tangency`].
 /// 5. **[`Unsettled::CountDisagrees`]**: the roots CONSTRUCTED
-///    disagree in number with the count CERTIFIED by rung 1. Where
-///    measured exactly, the construction is right and rung 1 is wrong:
-///    `Δ`'s `f64` evaluation carries rounding far past the band that no
-///    decision charges, so a definite-looking sign can be the noise's
-///    (`work/inside/ray-torus-count-certifies-on-an-uncharged-discriminant.md`;
-///    measured by `topo`'s
-///    `torus_predicate_rows::the_ladder_disagrees_with_itself_on_a_lanes_coefficients`
-///    and `a_far_ray_reaches_the_count_disagreement`). This rung catches
-///    the defect only where the two counts differ; where the noise flips
-///    the count to [`Roots::Miss`], the answer is wrong and
-///    nothing here sees it.
+///    disagree in number with the count CERTIFIED by rung 1. The count
+///    is the coefficients' own wherever their digits fit an exact
+///    expansion (elsewhere `Δ` is poison and rung 1 escalates); the
+///    construction rounds again (the resolvent's root, the factors'
+///    coefficients and discriminants), so this is the one place the two
+///    are made to agree.
 ///
 /// # Errors
 ///
@@ -321,26 +352,18 @@ pub fn depressed_quartic_roots<T: Decide>(
 ) -> Result<QuarticRoots<T>, RootRefusal> {
     let two = T::from_f64(2.0);
     let four = T::from_f64(4.0);
-    let disc = T::from_f64(256.0) * s.powi(3) - T::from_f64(128.0) * p.powi(2) * s.powi(2)
-        + T::from_f64(144.0) * p * q_hat.powi(2) * s
-        - T::from_f64(27.0) * q_hat.powi(4)
-        + T::from_f64(16.0) * p.powi(4) * s
-        - four * p.powi(3) * q_hat.powi(2);
+    let [disc, depth] = T::quartic_sign_algebra(p, q_hat, s);
+    // `p² − 4s` is `−D/16` and cancels as `D` does, so it is read from
+    // `D`: the biquadratic arm's split and the resolvent's linear term.
+    let p2_less_4s = T::zero() - depth / T::from_f64(16.0);
     let disc_sign = decide(rows.disc(), Margin::over_lever(disc, lever.powi(11)), band)?;
     let count = match disc_sign {
         Sign::Negative => 2usize,
         Sign::Zero => return Err(Unsettled::Tangency.into()),
         Sign::Positive => {
             let shape = decide(rows.shape(), Margin::over_lever(p, lever), band)?;
-            let depth = decide(
-                rows.depth(),
-                Margin::over_lever(
-                    T::from_f64(64.0) * s - T::from_f64(16.0) * p.powi(2),
-                    lever.powi(3),
-                ),
-                band,
-            )?;
-            match (shape, depth) {
+            let depth_sign = decide(rows.depth(), Margin::over_lever(depth, lever.powi(3)), band)?;
+            match (shape, depth_sign) {
                 (Sign::Negative, Sign::Negative) => 4,
                 (Sign::Positive, _) | (_, Sign::Positive) => 0,
                 // One of the two is on its own zero while the other does
@@ -363,8 +386,9 @@ pub fn depressed_quartic_roots<T: Decide>(
             // `X² − pX + s`. Those are the NEGATIVES of the roots of the
             // quadratic in `y²`, which is the sign this arm is easy to get
             // backwards and which no in-band case would have caught.
-            let inner = p.powi(2) - four * s;
-            match decide(rows.split(), Margin::over_lever(inner, lever.powi(3)), band)? {
+            let inner = p2_less_4s;
+            let split = Margin::over_lever(inner, lever.powi(3));
+            match decide(rows.split(), split, band)? {
                 Sign::Positive => {}
                 // A repeated `y²`, or none at all with a count that says
                 // otherwise: neither is a certified pair of factors.
@@ -386,7 +410,7 @@ pub fn depressed_quartic_roots<T: Decide>(
             // already decided above rather than a second decision.
             let z = cubic_largest_real_root(
                 two * p,
-                p.powi(2) - four * s,
+                p2_less_4s,
                 T::zero() - q_hat.powi(2),
                 disc_sign == Sign::Positive,
             );
@@ -432,6 +456,28 @@ pub fn depressed_quartic_roots<T: Decide>(
     }
     Ok(Roots::of(&ts[..found])
         .unwrap_or_else(|| unreachable!("two factors make at most four roots")))
+}
+
+/// **The exact real-root count of `y⁴ + p y² + q̂ y + s`** on its `f64`
+/// coefficients, by the rule [`depressed_quartic_roots`] certifies on
+/// (its docs) read on the exact `Δ` and `D`
+/// ([`geom_core::exact::quartic_sign_algebra`]): `None` where `Δ` is
+/// exactly zero, `p` or `D` is on the positive branch, or the
+/// coefficients do not fit an exact expansion.
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn exact_root_count(p: f64, q_hat: f64, s: f64) -> Option<usize> {
+    let [disc, depth] = geom_core::exact::quartic_sign_algebra(p, q_hat, s)?;
+    let (disc, depth) = (disc.estimate(), depth.estimate());
+    if disc < 0.0 {
+        Some(2)
+    } else if disc == 0.0 || p == 0.0 || depth == 0.0 {
+        None
+    } else if p < 0.0 && depth < 0.0 {
+        Some(4)
+    } else {
+        Some(0)
+    }
 }
 
 #[cfg(test)]
@@ -484,5 +530,77 @@ mod cbrt_rows {
                 ((exact - truth) / truth).abs()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod quadratic_rows {
+    //! [`super::quadratic_roots`] over an enclosure whose `b` straddles
+    //! zero by more than `√disc`: a lead decided nonzero and a
+    //! discriminant decided positive bound both roots, at every scalar.
+
+    use super::quadratic_roots;
+    use geom_core::{Bounds, Interval, Real};
+
+    /// **A wall's crossing over a box whose `b` straddles zero wider than
+    /// `√disc` is bounded, and holds every point's roots.** The traced
+    /// case of a ray on a hole's cylinder wall over a parameter box
+    /// (`a = 0.0301537`, `b = [-9.48e-5, 1.10e-4]`,
+    /// `c = [-1.638e-6, -1.47e-7]`): `√disc − b` and `−b − √disc` both
+    /// contain zero there, so `c` over either is the whole line.
+    #[test]
+    fn a_straddling_b_wider_than_the_root_reads_bounded_roots() {
+        let a = Interval::from_f64(0.030_153_7);
+        let b = Interval::from_bounds(-9.48e-5, 1.10e-4);
+        let c = Interval::from_bounds(-1.638e-6, -1.47e-7);
+        let [r0, r1] = quadratic_roots(a, b, c, b.powi(2) - a * c);
+        let mut off = Vec::new();
+        for (i, r) in [r0, r1].into_iter().enumerate() {
+            if !(r.lo().is_finite() && r.hi().is_finite()) {
+                off.push(format!("root {i} is unbounded: [{}, {}]", r.lo(), r.hi()));
+            }
+        }
+        // Every point of the box has its two roots inside the reading,
+        // and the reading is no wider than a few times their spread.
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for i in 0..=16 {
+            for j in 0..=16 {
+                let bp = b.lo() + (b.hi() - b.lo()) * f64::from(i) / 16.0;
+                let cp = c.lo() + (c.hi() - c.lo()) * f64::from(j) / 16.0;
+                let ap = a.lo();
+                let root = (bp * bp - ap * cp).sqrt();
+                let want = [(-bp - root) / ap, (-bp + root) / ap];
+                for k in 0..2 {
+                    lo[k] = lo[k].min(want[k]);
+                    hi[k] = hi[k].max(want[k]);
+                }
+                let got = quadratic_roots(ap, bp, cp, bp * bp - ap * cp);
+                for (k, (r, w)) in [r0, r1].iter().zip(want).enumerate() {
+                    if !(r.lo() <= w && w <= r.hi()) {
+                        off.push(format!("root {k} misses {w:e} at b = {bp:e}, c = {cp:e}"));
+                    }
+                    if (got[k] - w).abs() > 1e-12 * w.abs().max(1e-3) {
+                        off.push(format!(
+                            "f64 root {k} at b = {bp:e}: {} against {w:e}",
+                            got[k]
+                        ));
+                    }
+                }
+            }
+        }
+        for (k, r) in [r0, r1].iter().enumerate() {
+            let (width, spread) = (r.hi() - r.lo(), hi[k] - lo[k]);
+            println!(
+                "root {k}: [{:e}, {:e}], the points' spread {spread:e}",
+                r.lo(),
+                r.hi()
+            );
+            if width.is_nan() || width > 4.0 * spread {
+                off.push(format!(
+                    "root {k} reads {width:e} wide over a spread of {spread:e}"
+                ));
+            }
+        }
+        assert!(off.is_empty(), "the straddling quadratic's roots: {off:#?}");
     }
 }

@@ -1,6 +1,8 @@
-//! **Combining bodies**: the modal layer-3 tools that turn body picks
-//! into exactly one committed combining edit, and the lowering their
-//! ops go through (GAUTH-4, Phase B).
+//! **The seated creation tools**: the modal layer-3 tools that turn
+//! node picks into exactly one committed edit — the combining ones
+//! (boolean, part), the ones that cut, copy or repeat one body (split,
+//! mirror, pattern) and the loft, which skins picked profiles into a
+//! body — and the lowering their ops go through (GAUTH-4, Phase B).
 //!
 //! # Shape
 //!
@@ -22,64 +24,125 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::AuthoredNode;
+use pncad::document::say;
 use pncad::document::{
     Doc, Evaluation, Formula, HeldNodes, Node, NodeStanding, Operand, ProfileProgram, RecipeNodeId,
     Said, Say, Speaker, SpokenNode, held_by,
 };
 use pncad::geom_core::{Tol, Vec3};
-use pncad::prelude::StableName;
 use pncad::select::SplitHalf;
 use pncad::topo::BooleanOp;
 
 use crate::seats::{
-    FaceRole, Port, Seat, SeatError, SeatEvent, Seats, pick_said, picks_line, seat_line,
+    FaceRole, PlaneRole, Port, Seat, SeatError, SeatEvent, Seats, pick_said, picks_line,
 };
 use crate::session::{
-    BooleanSpec, ClearedSeat, FaceSelection, PartSelectSpec, PatternDirection, PatternRuleSpec,
-    SessionOp, SplitPlane,
+    AssertedClaim, AssertedSeat, BooleanSpec, FaceSelection, PartSelectSpec, PatternDirection,
+    PatternRuleSpec, Selection, SessionOp, ToolPlane,
 };
 use crate::tree::HeldPick;
 use crate::vocab::vocabulary;
+use pncad::document::pose::{PoseRole, RoleRead};
+use pncad::document::{SpokenVar, VarId, VarKind};
 
 /// **The boolean tool**: one operation choice and the body picks it
-/// takes — any number for union and intersect, two seats for subtract —
-/// committing one [`SessionOp::AddBoolean`].
+/// takes — any number for union and intersect, the body kept and any
+/// number of tools for subtract — committing one
+/// [`SessionOp::AddBoolean`].
 ///
 /// **The operation is the tool's own state, not a form draft**, because
 /// it decides what a pick DOES: a union or an intersect appends every
 /// pick to its member list (a node picked twice is listed twice, which
-/// glues), while a subtraction fills two role-typed seats on the
-/// [`crate::seats`] rule — the body KEPT, then the body REMOVED, a
-/// further pick replacing the removed one. The operand order is DATA
-/// for subtract only, so only subtract names its picks by role.
+/// glues), while a subtraction fills its role-typed seats — the body
+/// KEPT, then each body REMOVED, every further pick appending a tool
+/// (DM4: the cut is the fold over its tools). The operand order is DATA
+/// for subtract's kept body only, so only subtract names its picks by
+/// role.
+///
+/// **A family picked whole at a member or a tool seat (a `Bodies`) is
+/// every member**, and the panel says so ([`crate::seats::pick_said`]).
+/// A viewport pick on a drawn copy reads that member (`xs[i]`).
 ///
 /// **Changing the operation re-seats what is held**, in pick order: a
-/// member list becomes the subtraction's two seats from its first two
-/// members (any further members are let go, and the panel line shows
-/// the result), and two seats become a member list of what they hold.
-/// Nothing is re-read from the document, so a pick keeps the label it
-/// was spoken with until the next respeak.
+/// member list becomes the subtraction's body kept and its tools, and
+/// the subtraction's picks become a member list. Nothing is re-read
+/// from the document, so a pick keeps the label it was spoken with
+/// until the next respeak.
 ///
-/// **A member drop closes up the list** (a member's place in a union is
-/// its fold order, and the members after it keep theirs relative to
-/// each other), where a seat drop empties its seat without promoting
-/// the survivor ([`crate::seats`]).
+/// **A member or a tool drop closes up its list** (a member's place in
+/// a union is its fold order, and the members after it keep theirs
+/// relative to each other), where a drop of the body kept empties its
+/// seat without promoting a tool ([`crate::seats`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BooleanTool {
     op: BooleanOp,
     held: BooleanPicks,
 }
 
+/// One pick of the boolean tool: its node as the document last spoke
+/// it, and the port it reads.
+type Pick = (SpokenNode, Port);
+
 /// What the boolean tool holds, by the shape its operation takes. The
-/// tool keeps the two in step: [`BooleanPicks::Pair`] exactly when its
+/// tool keeps the two in step: [`BooleanPicks::Cut`] exactly when its
 /// operation is [`BooleanOp::Subtract`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum BooleanPicks {
-    /// A union's or an intersect's members, in pick order, each with
-    /// the port it reads.
-    Members(Vec<(SpokenNode, Port)>),
-    /// A subtraction's two seats.
-    Pair(Seats),
+    /// A union's or an intersect's members, in pick order.
+    Members(Vec<Pick>),
+    /// A subtraction's body kept, and its tools in pick order. Pick `0`
+    /// is the body kept and pick `k + 1` tool `k`.
+    Cut {
+        /// The body kept.
+        from: Option<Pick>,
+        /// The bodies removed.
+        tools: Vec<Pick>,
+    },
+}
+
+impl BooleanPicks {
+    /// Every pick, by its place: a member, or for a subtraction the body
+    /// kept (open or held) and then each tool.
+    fn at(&self, i: usize) -> Option<&Pick> {
+        match self {
+            Self::Members(members) => members.get(i),
+            Self::Cut { from, tools } => match i {
+                0 => from.as_ref(),
+                k => tools.get(k - 1),
+            },
+        }
+    }
+
+    /// [`Self::at`], writable.
+    fn at_mut(&mut self, i: usize) -> Option<&mut Pick> {
+        match self {
+            Self::Members(members) => members.get_mut(i),
+            Self::Cut { from, tools } => match i {
+                0 => from.as_mut(),
+                k => tools.get_mut(k - 1),
+            },
+        }
+    }
+
+    /// Every held pick with its place, in operand order.
+    fn each(&self) -> Vec<(usize, &Pick)> {
+        match self {
+            Self::Members(members) => members.iter().enumerate().collect(),
+            Self::Cut { from, tools } => from
+                .iter()
+                .map(|pick| (0, pick))
+                .chain(tools.iter().enumerate().map(|(k, pick)| (k + 1, pick)))
+                .collect(),
+        }
+    }
+
+    /// Every pick's node, mutable, for a respeak.
+    fn each_mut(&mut self) -> Vec<&mut Pick> {
+        match self {
+            Self::Members(members) => members.iter_mut().collect(),
+            Self::Cut { from, tools } => from.iter_mut().chain(tools.iter_mut()).collect(),
+        }
+    }
 }
 
 impl Default for BooleanTool {
@@ -107,55 +170,77 @@ impl BooleanTool {
         let held = core::mem::replace(&mut self.held, BooleanPicks::Members(Vec::new()));
         self.held = match (held, op) {
             (BooleanPicks::Members(members), BooleanOp::Subtract) => {
-                let mut first = members.into_iter();
-                // A seat holds what a member held, port and all.
-                BooleanPicks::Pair(Seats::holding(
-                    // The subtraction's seats, kept then removed.
-                    [Seat::SubtractFrom, Seat::SubtractTool],
-                    [first.next(), first.next()],
-                ))
+                let mut members = members.into_iter();
+                BooleanPicks::Cut {
+                    from: members.next(),
+                    tools: members.collect(),
+                }
             }
-            (BooleanPicks::Pair(seats), BooleanOp::Union | BooleanOp::Intersect) => {
-                BooleanPicks::Members(seats.spoken())
+            (BooleanPicks::Cut { from, tools }, BooleanOp::Union | BooleanOp::Intersect) => {
+                BooleanPicks::Members(from.into_iter().chain(tools).collect())
             }
             (held, _) => held,
         };
         self.op = op;
     }
 
-    /// The held picks' nodes, in the node's operand order: the members,
-    /// or the subtraction's filled seats (kept, then removed).
-    pub fn picks(&self) -> Vec<RecipeNodeId> {
-        match &self.held {
-            BooleanPicks::Members(members) => members.iter().map(|(node, _)| node.id()).collect(),
-            BooleanPicks::Pair(seats) => (0..2).filter_map(|i| seats.held(i)).collect(),
+    /// **The seat pick `i` sits in**: a member, or for a subtraction the
+    /// body kept (`0`) or a tool.
+    fn seat(&self, i: usize) -> Seat {
+        match (&self.held, i) {
+            (BooleanPicks::Members(_), _) => Seat::Member,
+            (BooleanPicks::Cut { .. }, 0) => Seat::SubtractFrom,
+            (BooleanPicks::Cut { .. }, _) => Seat::SubtractTool,
         }
+    }
+
+    /// **Pick `i` as the panel line calls it**: a member by its place in
+    /// the list, the body kept by its role, and a tool by its role, and
+    /// by its place among several.
+    pub fn pick_called(&self, i: usize) -> String {
+        match &self.held {
+            BooleanPicks::Members(_) => format!("{} {}", Seat::Member.name(), i + 1),
+            BooleanPicks::Cut { .. } if i == 0 => Seat::SubtractFrom.name().to_owned(),
+            BooleanPicks::Cut { tools, .. } if tools.len() <= 1 => {
+                Seat::SubtractTool.name().to_owned()
+            }
+            BooleanPicks::Cut { .. } => format!("{} {i}", Seat::SubtractTool.name()),
+        }
+    }
+
+    /// The held picks' nodes, in the node's operand order: the members,
+    /// or the subtraction's body kept and then its tools.
+    pub fn picks(&self) -> Vec<RecipeNodeId> {
+        self.held
+            .each()
+            .into_iter()
+            .map(|(_, (node, _))| node.id())
+            .collect()
     }
 
     /// Whether anything is held.
     pub fn is_empty(&self) -> bool {
-        match &self.held {
-            BooleanPicks::Members(members) => members.is_empty(),
-            BooleanPicks::Pair(seats) => seats.is_empty(),
-        }
+        self.held.each().is_empty()
     }
 
-    /// **The panel's held-picks line**: a subtraction's two seats by
-    /// role ([`crate::seats::seat_line`]), a member list as `member 1`,
-    /// `member 2`, … in pick order — the same composition
+    /// **The panel's held-picks line**: a member list as `member 1`,
+    /// `member 2`, … in pick order, a subtraction's picks by role, its
+    /// two seats said open while empty — the same composition
     /// ([`crate::seats::picks_line`]), each pick said by `by` as a seat
     /// says one ([`crate::seats::pick_said`]).
     pub fn line(&self, by: Speaker<'_>) -> String {
+        let said = |i: usize| {
+            self.held
+                .at(i)
+                .map(|(node, port)| pick_said(by, node, port, self.seat(i)))
+        };
         match &self.held {
             BooleanPicks::Members(members) => {
-                picks_line(members.iter().enumerate().map(|(i, (node, port))| {
-                    (
-                        format!("{} {}", Seat::Member.name(), i + 1),
-                        Some(pick_said(by, node, port)),
-                    )
-                }))
+                picks_line((0..members.len()).map(|i| (self.pick_called(i), said(i))))
             }
-            BooleanPicks::Pair(seats) => seat_line(seats, by),
+            BooleanPicks::Cut { tools, .. } => {
+                picks_line((0..=tools.len().max(1)).map(|i| (self.pick_called(i), said(i))))
+            }
         }
     }
 
@@ -169,45 +254,43 @@ impl BooleanTool {
     /// split's half is read by its port and a family's member by its
     /// index values. A split picked in the tree waits for its half
     /// ([`Self::choose_half`]); a family picked there is read whole
-    /// until one member is chosen ([`Self::choose_member`]).
+    /// until one member is chosen ([`Self::choose_member`]). A
+    /// subtraction's pick fills the body kept while it is open, and
+    /// appends a tool after.
     pub fn pick_at(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: Option<u32>) {
+        // A pick is read as the drawn body it lands on
+        // ([`crate::world::seat_read`]).
+        let read = crate::world::seat_read(doc, node, body);
+        let pick = |seat| {
+            (
+                doc.spoken(read.0),
+                Port::at_seat(doc, node, read, body, seat),
+            )
+        };
         match &mut self.held {
-            // A pick is read as the drawn body it lands on
-            // ([`crate::world::seat_read`]), as in the two seats.
-            BooleanPicks::Members(members) => {
-                let read = crate::world::seat_read(doc, node, body);
-                let port = Port::at_seat(doc, node, read, body, Seat::Member);
-                members.push((doc.spoken(read.0), port));
-            }
-            BooleanPicks::Pair(seats) => seats.pick_at(doc, node, body),
+            BooleanPicks::Members(members) => members.push(pick(Seat::Member)),
+            BooleanPicks::Cut { from, tools } => match from {
+                None => *from = Some(pick(Seat::SubtractFrom)),
+                Some(_) => tools.push(pick(Seat::SubtractTool)),
+            },
         }
     }
 
     /// **The half pick `i` reads**, when it holds a split picked alone:
-    /// member `i` of a union or an intersect, seat `i` of a subtraction.
+    /// member `i` of a union or an intersect, pick `i` of a subtraction.
     pub fn choose_half(&mut self, i: usize, half: SplitHalf) {
-        match &mut self.held {
-            BooleanPicks::Members(members) => {
-                if let Some((_, port)) = members.get_mut(i) {
-                    *port = core::mem::replace(port, Port::ALONE).chosen(half);
-                }
-            }
-            BooleanPicks::Pair(seats) => seats.choose_half(i, half),
+        if let Some((_, port)) = self.held.at_mut(i) {
+            *port = core::mem::replace(port, Port::ALONE).chosen(half);
         }
     }
 
     /// **The member pick `i` reads**, by its index values
     /// ([`crate::world::members_of`]), where it reads a family nothing
     /// copies, whole or one member: member `i` of a union or an
-    /// intersect, seat `i` of a subtraction. A no-op on any other pick.
+    /// intersect, pick `i` of a subtraction. A no-op on any other pick.
     pub fn choose_member(&mut self, i: usize, at: Vec<i64>) {
-        match &mut self.held {
-            BooleanPicks::Members(members) => {
-                if let Some((_, port)) = members.get_mut(i) {
-                    *port = core::mem::replace(port, Port::ALONE).chosen_member(at);
-                }
-            }
-            BooleanPicks::Pair(seats) => seats.choose_member(i, at),
+        if let Some((_, port)) = self.held.at_mut(i) {
+            *port = core::mem::replace(port, Port::ALONE).chosen_member(at);
         }
     }
 
@@ -215,71 +298,73 @@ impl BooleanTool {
     /// order: each pick's index and the family — the picks whose
     /// member a panel may choose.
     pub fn family_picks(&self) -> Vec<(usize, RecipeNodeId)> {
-        match &self.held {
-            BooleanPicks::Members(members) => members
-                .iter()
-                .enumerate()
-                .filter(|(_, (_, port))| port.reads_family())
-                .map(|(i, (node, _))| (i, node.id()))
-                .collect(),
-            BooleanPicks::Pair(seats) => (0..2)
-                .filter(|&i| seats.reads_family(i))
-                .filter_map(|i| Some((i, seats.held(i)?)))
-                .collect(),
-        }
+        self.held
+            .each()
+            .into_iter()
+            .filter(|(_, (_, port))| port.reads_family())
+            .map(|(i, (node, _))| (i, node.id()))
+            .collect()
     }
 
     /// The indices of the picks still waiting for a half, in pick
     /// order.
     pub fn awaiting_half(&self) -> Vec<usize> {
-        match &self.held {
-            BooleanPicks::Members(members) => members
-                .iter()
-                .enumerate()
-                .filter(|(_, (_, port))| port.awaits_half())
-                .map(|(i, _)| i)
-                .collect(),
-            BooleanPicks::Pair(seats) => (0..2).filter(|&i| seats.awaits_half(i)).collect(),
-        }
+        self.held
+            .each()
+            .into_iter()
+            .filter(|(_, (_, port))| port.awaits_half())
+            .map(|(i, _)| i)
+            .collect()
     }
 
     /// Drop every pick, keeping the operation.
     pub fn clear(&mut self) {
         match &mut self.held {
             BooleanPicks::Members(members) => members.clear(),
-            BooleanPicks::Pair(seats) => seats.clear(),
+            BooleanPicks::Cut { from, tools } => {
+                *from = None;
+                tools.clear();
+            }
         }
     }
 
-    /// The survival step ([`crate::seats`]): a member whose node left
-    /// the document leaves the list, a seat's pick empties its seat.
+    /// The survival step ([`crate::seats`]): a member or a tool whose
+    /// node left the document leaves its list, and the body kept empties
+    /// its seat.
     pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) -> Vec<SeatEvent> {
+        let lost = |list: &mut Vec<Pick>, seat: Seat| {
+            let (kept, gone): (Vec<_>, Vec<_>) = core::mem::take(list)
+                .into_iter()
+                .partition(|(node, _)| doc.node(node.id()).is_some());
+            *list = kept;
+            gone.into_iter()
+                .map(|(node, _)| SeatEvent::PickLost { seat, node })
+                .collect::<Vec<_>>()
+        };
         match &mut self.held {
-            BooleanPicks::Members(members) => {
-                let (kept, lost): (Vec<_>, Vec<_>) = core::mem::take(members)
-                    .into_iter()
-                    .partition(|(node, _)| doc.node(node.id()).is_some());
-                *members = kept;
-                lost.into_iter()
-                    .map(|(node, _)| SeatEvent::PickLost {
-                        seat: Seat::Member,
+            BooleanPicks::Members(members) => lost(members, Seat::Member),
+            BooleanPicks::Cut { from, tools } => {
+                let mut events = Vec::new();
+                if from
+                    .as_ref()
+                    .is_some_and(|(node, _)| doc.node(node.id()).is_none())
+                    && let Some((node, _)) = from.take()
+                {
+                    events.push(SeatEvent::PickLost {
+                        seat: Seat::SubtractFrom,
                         node,
-                    })
-                    .collect()
+                    });
+                }
+                events.extend(lost(tools, Seat::SubtractTool));
+                events
             }
-            BooleanPicks::Pair(seats) => seats.reconcile(doc),
         }
     }
 
     /// The held picks spoken again from `doc` ([`Seats::respeak`]).
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
-        match &mut self.held {
-            BooleanPicks::Members(members) => {
-                for (node, _) in members.iter_mut() {
-                    *node = node.respoken(doc);
-                }
-            }
-            BooleanPicks::Pair(seats) => seats.respeak(doc),
+        for (node, _) in self.held.each_mut() {
+            *node = node.respoken(doc);
         }
     }
 
@@ -289,33 +374,38 @@ impl BooleanTool {
     /// # Errors
     ///
     /// [`SeatError::Empty`] naming [`Seat::Member`] while a union or an
-    /// intersect holds no member, and naming the first empty seat while
-    /// a subtraction lacks one; [`SeatError::HalfUnchosen`] while a
-    /// pick holds a split whose half is not chosen. Node kinds refuse at
-    /// the session door.
+    /// intersect holds no member, and naming the body kept, then the
+    /// body removed, while a subtraction lacks one;
+    /// [`SeatError::HalfUnchosen`] while a pick holds a split whose half
+    /// is not chosen. Node kinds refuse at the session door.
     pub fn spec(&self) -> Result<BooleanSpec, SeatError> {
+        let read = |i: usize| -> Result<_, SeatError> {
+            let seat = self.seat(i);
+            let (node, port) = self.held.at(i).ok_or(SeatError::Empty { seat })?;
+            if port.awaits_half() {
+                return Err(SeatError::HalfUnchosen { seat });
+            }
+            Ok(port.body_read(node.id()))
+        };
         match &self.held {
             BooleanPicks::Members(members) if members.is_empty() => {
                 Err(SeatError::Empty { seat: Seat::Member })
             }
             BooleanPicks::Members(members) => {
-                if members.iter().any(|(_, port)| port.awaits_half()) {
-                    return Err(SeatError::HalfUnchosen { seat: Seat::Member });
-                }
-                let members = members
-                    .iter()
-                    .map(|(node, port)| port.body_read(node.id()))
-                    .collect();
+                let members = (0..members.len()).map(read).collect::<Result<_, _>>()?;
                 Ok(if self.op == BooleanOp::Intersect {
                     BooleanSpec::Intersect(members)
                 } else {
                     BooleanSpec::Union(members)
                 })
             }
-            BooleanPicks::Pair(seats) => Ok(BooleanSpec::Subtract {
-                from: seats.require_body_read(0)?,
-                tool: seats.require_body_read(1)?,
-            }),
+            BooleanPicks::Cut { tools, .. } => {
+                let from = read(0)?;
+                let tool = (1..=tools.len().max(1))
+                    .map(read)
+                    .collect::<Result<_, _>>()?;
+                Ok(BooleanSpec::Subtract { from, tool })
+            }
         }
     }
 
@@ -333,7 +423,7 @@ impl BooleanTool {
 /// **A body seat and the plane read beside it** — what the split and
 /// the mirror tools hold, one value for both.
 ///
-/// The plane is a FACE pick, held as the mate tool holds its picks and
+/// The plane is a FACE pick, held as the placement editor holds its picks and
 /// marked as they are (`crate::marks::Held`): a face is a name, so it
 /// survives by resolving against the landed evaluation
 /// ([`Self::reconcile_plane`]) and is re-seated by a rename, where the
@@ -341,15 +431,17 @@ impl BooleanTool {
 /// variable the document defines survives while the document holds it.
 ///
 /// **The first face pick fills both**: the body it is on and its own
-/// plane. A later face pick re-picks the plane alone; a tree pick
-/// re-picks the body.
+/// plane. A face pick fills only what is empty while no body is held,
+/// so a face picked after a variable seats the body and keeps the
+/// variable; once a body is held, a face pick re-picks the plane
+/// alone. A tree pick re-picks the body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaneSeats {
     seats: Seats,
     /// The body seat's role, which names it in the line.
     seat: Seat,
     /// The plane's role, which names it in the line and in a drop.
-    role: FaceRole,
+    role: PlaneRole,
     /// The plane, said as it was picked ([`HeldPick::new`]), its nodes
     /// as the document last spoke them ([`Self::respeak`]), so a drop
     /// says what the line said.
@@ -365,15 +457,15 @@ pub enum HeldPlane {
     /// frame's, read through its `xy`.
     Defined {
         /// The variable, by the name the document last gave it.
-        var: pncad::document::SpokenVar,
+        var: SpokenVar,
         /// The role it is read through: `xy` for a frame.
-        through: Option<pncad::document::pose::PoseRole>,
+        through: Option<PoseRole>,
     },
 }
 
 impl PlaneSeats {
     /// A body seat `seat` and no plane, the plane named `role`.
-    const fn new(seat: Seat, role: FaceRole) -> Self {
+    const fn new(seat: Seat, role: PlaneRole) -> Self {
         Self {
             seats: Seats::one(seat),
             seat,
@@ -390,29 +482,81 @@ impl PlaneSeats {
         }
     }
 
-    /// **Feed one face pick**: the plane, and the body it is on while
-    /// no body is held.
+    /// **Feed one face pick** ([`PlaneSeats`]' first-pick rule): the
+    /// body it is on while none is held, and the plane unless that same
+    /// pick seated the body beside a plane already held.
     fn pick_plane(&mut self, doc: &Doc<ProfileProgram>, face: FaceSelection) {
-        if self.seats.is_empty() {
+        let seated = self.seats.is_empty();
+        if seated {
             self.seats.pick_at(doc, face.node, Some(face.body));
         }
-        self.plane = Some(HeldPlane::Face(HeldPick::new(doc, face)));
+        if !(seated && self.plane.is_some()) {
+            self.plane = Some(HeldPlane::Face(HeldPick::new(doc, face)));
+        }
     }
 
     /// **Feed one variable pick**: the plane, where `var` is one — a
     /// `Plane` variable read as it is, a `Frame` read through its
-    /// `xy`. A variable of any other kind is no plane, and the pick is
-    /// not taken.
-    fn pick_defined(&mut self, doc: &Doc<ProfileProgram>, var: pncad::document::VarId) {
+    /// `xy`. A variable of any other kind is no plane: the pick is not
+    /// taken, and the declining is said ([`PlaneEvent::NotAPlane`]).
+    fn pick_defined(&mut self, doc: &Doc<ProfileProgram>, var: VarId) -> Option<PlaneEvent> {
         let through = match doc.var(var).map(pncad::document::Var::kind) {
-            Some(pncad::document::VarKind::Plane) => None,
-            Some(pncad::document::VarKind::Frame) => Some(pncad::document::pose::PoseRole::Xy),
-            _ => return,
+            Some(VarKind::Plane) => None,
+            Some(VarKind::Frame) => Some(PoseRole::Xy),
+            _ => {
+                return Some(PlaneEvent::NotAPlane {
+                    role: self.role,
+                    var: doc.spoken_var(var),
+                });
+            }
         };
         self.plane = Some(HeldPlane::Defined {
             var: doc.spoken_var(var),
             through,
         });
+        None
+    }
+
+    /// **Feed one selection**: a face is the plane ([`Self::pick_plane`]),
+    /// a variable the plane where it is one ([`Self::pick_defined`]), a
+    /// datum picked whole its frame through its xy plane, and any other
+    /// pick of a node ([`Selection::seat_node`]) the body.
+    fn feed(&mut self, doc: &Doc<ProfileProgram>, selection: &Selection) -> Option<PlaneEvent> {
+        match selection {
+            Selection::Face(face) => self.pick_plane(doc, face.clone()),
+            Selection::Variable(var) => return self.pick_defined(doc, *var),
+            // A datum picked whole is its frame, read through its xy plane.
+            Selection::Node(node) if let Some(frame) = crate::tools::datum_frame(doc, *node) => {
+                return self.pick_defined(doc, frame);
+            }
+            _ => {
+                if let Some(node) = selection.seat_node() {
+                    self.seats.pick(doc, node);
+                }
+            }
+        }
+        None
+    }
+
+    /// **The plane the commit reads**: a held face as itself, a held
+    /// variable as its read (a frame's through its role).
+    ///
+    /// # Errors
+    ///
+    /// [`SeatError::NoPlane`], naming the plane's role, until one is
+    /// held.
+    fn tool_plane(&self) -> Result<ToolPlane, SeatError> {
+        match &self.plane {
+            Some(HeldPlane::Face(held)) => Ok(ToolPlane::Face(held.face().clone())),
+            Some(HeldPlane::Defined { var, through }) => {
+                let read = Operand::Var(var.id());
+                Ok(ToolPlane::Read(match through {
+                    Some(role) => RoleRead::through(read, *role),
+                    None => RoleRead::plain(read),
+                }))
+            }
+            None => Err(SeatError::NoPlane { role: self.role }),
+        }
     }
 
     /// Empty the seat and the plane.
@@ -422,7 +566,7 @@ impl PlaneSeats {
     }
 
     /// **The plane's survival step**: a held face re-read against the
-    /// landed pair, as the mate tool re-reads its picks, and a held
+    /// landed pair, as the placement editor re-reads its picks, and a held
     /// variable looked up in the landed document; each dropped when it
     /// no longer resolves.
     fn reconcile_plane(
@@ -487,34 +631,83 @@ impl PlaneSeats {
     fn line(&self, by: Speaker<'_>) -> String {
         let body = self.seats.said(by, 0);
         let plane = self.plane.as_ref().map(|plane| match plane {
-            HeldPlane::Face(held) => Said(held, by).to_string(),
-            HeldPlane::Defined { var, .. } => var.to_string(),
+            HeldPlane::Face(held) => Said(held, by).sentence().to_string(),
+            HeldPlane::Defined { var, .. } => crate::tree::spelled_var(var),
         });
         picks_line([(self.seat.name(), body), (self.role.name(), plane)])
     }
 }
 
-/// **The split tool**: a target seat and the plane it is cut along
-/// ([`PlaneSeats`]), committing one [`SessionOp::AddSplit`]. A plane
-/// the document already defines, a `Plane` variable or a `Frame` read
-/// through its `xy`, is taken when the selection names the variable
-/// (`Selection::Variable`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SplitTool {
-    held: PlaneSeats,
+/// **What a plane tool commits**: the split's and the mirror's own
+/// facts — the body seat, the plane's role, and the one edit — beside
+/// the seats both hold ([`PlaneTool`]).
+pub trait PlaneEdit {
+    /// The body seat.
+    const SEAT: Seat;
+    /// The plane's role.
+    const ROLE: PlaneRole;
+    /// The one committed edit over the held body and plane.
+    fn op(body: Operand, plane: ToolPlane) -> SessionOp;
 }
 
-impl Default for SplitTool {
+/// The split's edit: the body cut along the plane
+/// ([`SessionOp::AddSplit`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cut;
+
+impl PlaneEdit for Cut {
+    const SEAT: Seat = Seat::SplitTarget;
+    const ROLE: PlaneRole = PlaneRole::Split;
+    fn op(target: Operand, plane: ToolPlane) -> SessionOp {
+        SessionOp::AddSplit { target, plane }
+    }
+}
+
+/// The mirror's edit: the body reflected across the plane
+/// ([`SessionOp::AddMirror`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reflect;
+
+impl PlaneEdit for Reflect {
+    const SEAT: Seat = Seat::MirrorBody;
+    const ROLE: PlaneRole = PlaneRole::Mirror;
+    fn op(body: Operand, plane: ToolPlane) -> SessionOp {
+        SessionOp::AddMirror { body, plane }
+    }
+}
+
+/// **A plane tool**: a body seat and the plane read beside it
+/// ([`PlaneSeats`]), committing `E`'s one edit. A plane the document
+/// already defines, a `Plane` variable or a `Frame` read through its
+/// `xy`, is taken when the selection names the variable
+/// (`Selection::Variable`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaneTool<E> {
+    held: PlaneSeats,
+    edit: core::marker::PhantomData<E>,
+}
+
+/// **The split tool**: a target and the plane it is cut along.
+pub type SplitTool = PlaneTool<Cut>;
+
+/// **The mirror tool**: a body and the plane it is reflected across.
+/// The first face pick fills both: a body mirrored across one of its
+/// own faces is the symmetric part's case, and a body is mirrored
+/// across another body's face by picking that face second.
+pub type MirrorTool = PlaneTool<Reflect>;
+
+impl<E: PlaneEdit> Default for PlaneTool<E> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl SplitTool {
+impl<E: PlaneEdit> PlaneTool<E> {
     /// A tool holding nothing.
     pub const fn new() -> Self {
         Self {
-            held: PlaneSeats::new(Seat::SplitTarget, FaceRole::SplitPlane),
+            held: PlaneSeats::new(E::SEAT, E::ROLE),
+            edit: core::marker::PhantomData,
         }
     }
 
@@ -524,8 +717,8 @@ impl SplitTool {
         &self.held.seats
     }
 
-    /// The held target body.
-    pub fn target(&self) -> Option<RecipeNodeId> {
+    /// The held body.
+    pub fn body(&self) -> Option<RecipeNodeId> {
         self.held.seats.held(0)
     }
 
@@ -539,7 +732,7 @@ impl SplitTool {
         self.held.face()
     }
 
-    /// Feed one node pick: it REPLACES the target. A pick on a copy
+    /// Feed one node pick: it REPLACES the body. A pick on a copy
     /// seats the copy.
     pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
         self.held.seats.pick(doc, node);
@@ -550,127 +743,17 @@ impl SplitTool {
         self.held.pick_plane(doc, face);
     }
 
-    /// **Feed one variable pick** ([`PlaneSeats`]).
-    pub fn pick_defined(&mut self, doc: &Doc<ProfileProgram>, var: pncad::document::VarId) {
-        self.held.pick_defined(doc, var);
+    /// **Feed one variable pick** ([`PlaneSeats`]): a variable that is
+    /// no plane is declined, said.
+    pub fn pick_defined(&mut self, doc: &Doc<ProfileProgram>, var: VarId) -> Option<PlaneEvent> {
+        self.held.pick_defined(doc, var)
     }
 
-    /// The half seat `i` reads, when it holds a split picked alone
-    /// ([`Seats::choose_half`]).
-    pub fn choose_half(&mut self, i: usize, half: SplitHalf) {
-        self.held.seats.choose_half(i, half);
-    }
-
-    /// Empty the seat and the plane.
-    pub fn clear(&mut self) {
-        self.held.clear();
-    }
-
-    /// The target seat's survival step ([`crate::seats`]).
-    pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) -> Vec<SeatEvent> {
-        self.held.seats.reconcile(doc)
-    }
-
-    /// The plane's survival step ([`PlaneSeats`]).
-    pub fn reconcile_plane(
-        &mut self,
-        doc: &Doc<ProfileProgram>,
-        eval: &Evaluation<f64>,
-    ) -> Option<PlaneEvent> {
-        self.held.reconcile_plane(doc, eval)
-    }
-
-    /// The held picks spoken again from `doc` ([`Seats::respeak`]).
-    pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
-        self.held.respeak(doc);
-    }
-
-    /// **The face the tool holds** ([`crate::session::Holds`]).
-    pub(crate) fn held(&mut self) -> Vec<crate::session::select::Held<'_>> {
-        self.held.held()
-    }
-
-    /// **The panel's held-picks line** ([`PlaneSeats`]).
-    pub fn line(&self, by: Speaker<'_>) -> String {
-        self.held.line(by)
-    }
-
-    /// **The one committed edit**: the target split along the held
-    /// plane.
-    ///
-    /// # Errors
-    ///
-    /// [`SeatError::Empty`] until a target is picked, and naming the
-    /// plane until one is.
-    pub fn op(&self) -> Result<SessionOp, SeatError> {
-        let target = self.held.seats.require_read(0)?;
-        let plane = match &self.held.plane {
-            Some(HeldPlane::Face(held)) => SplitPlane::Face(held.face().clone()),
-            Some(HeldPlane::Defined { var, through }) => {
-                let read = Operand::Var(var.id());
-                SplitPlane::Read(match through {
-                    Some(role) => pncad::document::pose::RoleRead::through(read, *role),
-                    None => pncad::document::pose::RoleRead::plain(read),
-                })
-            }
-            None => {
-                return Err(SeatError::NoFace {
-                    role: FaceRole::SplitPlane,
-                });
-            }
-        };
-        Ok(SessionOp::AddSplit { target, plane })
-    }
-}
-
-/// **The mirror tool**: a body seat and the face whose plane the body
-/// is reflected across ([`PlaneSeats`]), committing one
-/// [`SessionOp::AddMirror`]. The first face pick fills both: a body
-/// mirrored across one of its own faces is the symmetric part's case,
-/// and a body is mirrored across another body's face by picking that
-/// face second.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MirrorTool {
-    held: PlaneSeats,
-}
-
-impl Default for MirrorTool {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl MirrorTool {
-    /// A tool holding nothing.
-    pub const fn new() -> Self {
-        Self {
-            held: PlaneSeats::new(Seat::MirrorBody, FaceRole::MirrorPlane),
-        }
-    }
-
-    /// The body seat.
-    pub fn seats(&self) -> &Seats {
-        &self.held.seats
-    }
-
-    /// The held body.
-    pub fn input(&self) -> Option<RecipeNodeId> {
-        self.held.seats.held(0)
-    }
-
-    /// The held plane face.
-    pub fn plane(&self) -> Option<&FaceSelection> {
-        self.held.face()
-    }
-
-    /// Feed one node pick: it REPLACES the body.
-    pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
-        self.held.seats.pick(doc, node);
-    }
-
-    /// **Feed one face pick** ([`PlaneSeats`]).
-    pub fn pick_plane(&mut self, doc: &Doc<ProfileProgram>, face: FaceSelection) {
-        self.held.pick_plane(doc, face);
+    /// **Feed one selection** ([`PlaneSeats`]): a face or a variable
+    /// the plane, a node the body; a variable that is no plane is
+    /// declined, said.
+    pub fn feed(&mut self, doc: &Doc<ProfileProgram>, selection: &Selection) -> Option<PlaneEvent> {
+        self.held.feed(doc, selection)
     }
 
     /// The half the body seat reads, when it holds a split picked
@@ -703,7 +786,7 @@ impl MirrorTool {
         self.held.respeak(doc);
     }
 
-    /// **The plane the tool holds** ([`crate::session::Holds`]).
+    /// **The face the tool holds** ([`crate::session::Holds`]).
     pub(crate) fn held(&mut self) -> Vec<crate::session::select::Held<'_>> {
         self.held.held()
     }
@@ -713,19 +796,17 @@ impl MirrorTool {
         self.held.line(by)
     }
 
-    /// **The one committed edit**: the body mirrored across the held
-    /// face's plane.
+    /// **The one committed edit**: `E`'s, over the held body and
+    /// plane.
     ///
     /// # Errors
     ///
-    /// [`SeatError::Empty`] until a body is picked, and naming the
-    /// plane until a face is.
+    /// [`SeatError::Empty`] until a body is picked, and
+    /// [`SeatError::NoPlane`] until a plane is.
     pub fn op(&self) -> Result<SessionOp, SeatError> {
         let body = self.held.seats.require_read(0)?;
-        let plane = self.plane().cloned().ok_or(SeatError::NoFace {
-            role: FaceRole::MirrorPlane,
-        })?;
-        Ok(SessionOp::AddMirror { body, plane })
+        let plane = self.held.tool_plane()?;
+        Ok(E::op(body, plane))
     }
 }
 
@@ -737,7 +818,7 @@ pub enum PlaneEvent {
     /// evaluation; the tool dropped it.
     PlaneLost {
         /// The plane's role.
-        role: FaceRole,
+        role: PlaneRole,
         /// The plane that was held, said as the panel line said it.
         plane: HeldPick,
         /// The resolution machinery's own verdict.
@@ -747,23 +828,35 @@ pub enum PlaneEvent {
     /// dropped it.
     DefinedLost {
         /// The plane's role.
-        role: FaceRole,
+        role: PlaneRole,
         /// The variable, by the last name the document gave it.
-        var: pncad::document::SpokenVar,
+        var: SpokenVar,
+    },
+    /// A variable pick that is no plane — neither a `Plane` nor a
+    /// `Frame` — was declined; the held plane is unchanged.
+    NotAPlane {
+        /// The plane's role.
+        role: PlaneRole,
+        /// The variable picked.
+        var: SpokenVar,
     },
 }
 
 /// A node `by` does not hold is said as the tool kept it.
 impl Say for PlaneEvent {
-    fn say(&self, f: &mut core::fmt::Formatter<'_>, by: Speaker<'_>) -> core::fmt::Result {
+    fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::PlaneLost { role, plane, .. } => {
-                crate::matetool::pick_lost(f, role.name(), plane, by)
+                crate::placement::pick_lost(f, role.name(), plane, by)
             }
-            Self::DefinedLost { role, var } => write!(
+            Self::DefinedLost { role, var } => crate::seats::pick_gone(f, role.name(), by.var(var)),
+            Self::NotAPlane { role, var } => say!(
                 f,
-                "the {} pick ({var}) is no longer in the document; the tool dropped it",
-                role.name()
+                by.var(var),
+                format_args!(
+                    " is neither a plane nor a frame, so it is not taken as the {}",
+                    role.name()
+                )
             ),
         }
     }
@@ -774,27 +867,31 @@ impl Say for PlaneEvent {
 impl core::fmt::Display for PlaneEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::PlaneLost { plane, .. } => self.say(f, Speaker::held(plane.said())),
-            Self::DefinedLost { .. } => self.say(f, Speaker::TAG),
+            Self::PlaneLost { plane, .. } => {
+                pncad::document::display_said(self, Speaker::held(plane.said()), f)
+            }
+            Self::DefinedLost { .. } | Self::NotAPlane { .. } => {
+                pncad::document::display_said(self, Speaker::TAG, f)
+            }
         }
     }
 }
 
 vocabulary! {
-    /// **Which side a clearance requirement bounds** — the clearance
-    /// form's choice, and which of [`ClearanceBounds`]' shapes its
-    /// commit writes: from below, from above, both at one value, or a
-    /// band.
+    /// **How an assertion bounds its measure** — the assertion form's
+    /// one bound choice, for every measure: from below, from above, at
+    /// one value, or a band, which only a clearance's
+    /// [`ClearanceBounds`] has a shape for.
     ///
     /// [`ClearanceBounds`]: pncad::document::ClearanceBounds
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-    pub enum ClearanceBoundChoice {
-        /// `clearance(a, b) ≥ c`.
+    pub enum BoundChoice {
+        /// `m ≥ c`.
         #[default]
         AtLeast = "at least",
-        /// `clearance(a, b) ≤ c`.
+        /// `m ≤ c`.
         AtMost = "at most",
-        /// `clearance(a, b) = c`.
+        /// `m = c`.
         Equal = "exactly",
         /// `lo ≤ clearance(a, b) ≤ hi`.
         Between = "between",
@@ -804,10 +901,10 @@ vocabulary! {
     pub const ALL;
 }
 
-impl ClearanceBoundChoice {
-    /// **The bounds this choice writes**: its shape, with every end at
-    /// `at`. The insert writes contact (`0`); each end is then a slot
-    /// row of the requirement (`SlotId::ClearanceBound`).
+impl BoundChoice {
+    /// **The clearance bounds this choice writes**: its shape, with
+    /// every end at `at`. The insert writes contact (`0`); each end is
+    /// then a slot row of the requirement (`SlotId::ClearanceBound`).
     pub fn bounds<S: Clone>(self, at: S) -> pncad::document::ClearanceBounds<S> {
         use pncad::document::ClearanceBounds as B;
         match self {
@@ -820,9 +917,112 @@ impl ClearanceBoundChoice {
             },
         }
     }
+
+    /// **The relation this choice holds a value to**, `None` for a
+    /// band, which bounds no value.
+    pub fn relation(self) -> Option<pncad::document::AssertionRelation> {
+        use pncad::document::AssertionRelation as R;
+        match self {
+            Self::AtLeast => Some(R::AtLeast),
+            Self::AtMost => Some(R::AtMost),
+            Self::Equal => Some(R::Equal),
+            Self::Between => None,
+        }
+    }
 }
 
-/// **One seat of a clearance requirement, as the tool holds it**: a
+vocabulary! {
+    /// **What an assertion measures** — the assertion form's choice of
+    /// claim, in the form's order: a clearance, or the value of one of
+    /// the kernel's measures ([`Self::verb`]).
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub enum AssertionMeasure {
+        /// `clearance(a, b)`.
+        #[default]
+        Clearance,
+        /// The signed `Gap(a, b)`.
+        Gap,
+        /// The `Distance(a, b)`.
+        Distance,
+        /// `solids(a)`, the count of a body's solids: `≥ 1` states that
+        /// the body exists.
+        Solids,
+    }
+
+    /// Every choice — the form's radio row.
+    pub const ALL;
+}
+
+impl AssertionMeasure {
+    /// **The kernel's measure this choice names**, `None` for a
+    /// clearance, which is a claim of its own and no measure's value.
+    pub fn verb(self) -> Option<pncad::document::MeasureVerb> {
+        use pncad::document::MeasureVerb as V;
+        match self {
+            Self::Clearance => None,
+            Self::Gap => Some(V::Gap),
+            Self::Distance => Some(V::Distance),
+            Self::Solids => Some(V::Solids),
+        }
+    }
+
+    /// **How many seats this choice reads**: one body for a count of
+    /// solids, two for every other.
+    pub fn seats(self) -> usize {
+        match self {
+            Self::Solids => 1,
+            Self::Clearance | Self::Gap | Self::Distance => 2,
+        }
+    }
+
+    /// **The bound the form inserts**: contact (`0`, a length) for a
+    /// clearance or a measure between two seats, and existence (`1`, a
+    /// count) for a count of solids. Each is then a slot row of the
+    /// assertion.
+    pub fn at(self, contact: Formula) -> Formula {
+        match self {
+            Self::Solids => Formula::count(1),
+            Self::Clearance | Self::Gap | Self::Distance => contact,
+        }
+    }
+
+    /// The choice's word: the kernel's name for its measure.
+    pub fn label(self) -> &'static str {
+        self.verb()
+            .map_or("clearance", pncad::document::MeasureVerb::verb)
+    }
+
+    /// **The claim this choice writes**, every bound at `at`: a
+    /// clearance in the shape `bound` chooses, a measure between the
+    /// two seats related to `at` as `bound` relates, or a count of the
+    /// first seat's solids so related; `None` for a band over a
+    /// measure's value. The insert writes contact (`0`), or existence
+    /// for a count ([`Self::at`]); each bound is then a slot row of the
+    /// assertion.
+    pub fn claim(self, bound: BoundChoice, at: Formula) -> Option<Asserting> {
+        use pncad::document::PairMeasure as P;
+        let between = |measure| {
+            Some(AssertedClaim::Value {
+                measure,
+                relation: bound.relation()?,
+                bound: at.clone(),
+            })
+        };
+        Some(match self {
+            Self::Clearance => {
+                Asserting::Between(AssertedClaim::Clearance(bound.bounds(at.clone())))
+            }
+            Self::Gap => Asserting::Between(between(P::Gap)?),
+            Self::Distance => Asserting::Between(between(P::Distance)?),
+            Self::Solids => Asserting::Solids {
+                relation: bound.relation()?,
+                bound: at,
+            },
+        })
+    }
+}
+
+/// **One seat of an assertion, as the tool holds it**: a
 /// body (all of its faces), picked in the tree, or a face, picked in
 /// the picture.
 ///
@@ -830,51 +1030,68 @@ impl ClearanceBoundChoice {
 /// between two parts is about the parts as they stand, so a seat is
 /// read where it is drawn, as every seated tool reads a pick
 /// ([`Seats::pick`]); the commit door also reads a tree pick of a
-/// construction on its world copy (`DocSession`'s `AddClearance` arm).
+/// construction on its world copy (`DocSession`'s `AddAssertion` arm).
 ///
 /// That redirect is why the seat is not a [`Seats`]: for a construction
 /// the world copies ONCE, a `Seats`-held body would land on the same
 /// copy, but a construction copied several times names no one copy —
 /// which part the author means is not in the pick — so the tool refuses
-/// such a pick itself ([`ClearanceEvent::SeveralCopies`]) and asks for
+/// such a pick itself ([`AssertionEvent::SeveralCopies`]) and asks for
 /// the copy in the picture, where `Seats` would seat the construction
 /// and leave the insert door to refuse two seats in different spaces.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum ClearancePick {
+enum AssertedPick {
     /// A body: the node picked, as the document last spoke it.
     Body(SpokenNode),
     /// A face, held as the mirror tool holds its plane.
     Face(HeldPick),
+    /// A reference a check's finding carries, seated by the offer that
+    /// leads to the tool ([`AssertionTool::led`]).
+    Minted(pncad::document::QuietingRef),
 }
 
-/// **The clearance tool**: a requirement's two seats, a body or a face
-/// each, committing one [`SessionOp::AddClearance`] with the bounds the
-/// form holds.
+/// **The assertion tool**: a claim's two seats, a body or a face each,
+/// committing one [`SessionOp::AddAssertion`] with the claim the form
+/// holds — a clearance, a `Gap` or a `Distance`.
 ///
 /// A pick fills the first open seat; with both full it replaces the
 /// second, the seats' pick rule ([`Seats::pick`]). A face picked in the
 /// picture seats that face, on the body the picture draws it on; a node
 /// picked in the tree seats its body.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct ClearanceTool {
-    picks: [Option<ClearancePick>; 2],
+pub struct AssertionTool {
+    picks: [Option<AssertedPick>; 2],
 }
 
 /// **Seat `i`'s role**, as a body and as a face: the first seat, then
 /// the second.
-fn cleared(i: usize) -> (Seat, FaceRole) {
+fn asserted(i: usize) -> (Seat, FaceRole) {
     if i == 0 {
-        (Seat::ClearedFirst, FaceRole::ClearedFirst)
+        (Seat::AssertedFirst, FaceRole::AssertedFirst)
     } else {
-        (Seat::ClearedSecond, FaceRole::ClearedSecond)
+        (Seat::AssertedSecond, FaceRole::AssertedSecond)
     }
 }
 
-impl ClearanceTool {
+impl AssertionTool {
     /// A tool holding nothing.
     pub const fn new() -> Self {
         Self {
             picks: [None, None],
+        }
+    }
+
+    /// **The tool a finding's opposed pair leads to**
+    /// ([`crate::recourse::Lead::AssertGap`]): its two references
+    /// seated, outer then inner, as the kernel minted them for the
+    /// `Gap` that would quiet the overlap. The bound is the person's.
+    pub fn led(pair: &pncad::document::OpposedPair) -> Self {
+        let [outer, inner] = pair.references.clone();
+        Self {
+            picks: [
+                Some(AssertedPick::Minted(outer)),
+                Some(AssertedPick::Minted(inner)),
+            ],
         }
     }
 
@@ -885,44 +1102,44 @@ impl ClearanceTool {
 
     /// **Feed one node pick**: its body, in the next seat — or, for a
     /// body the world draws more than once, the refusal that names no
-    /// one copy ([`ClearanceEvent::SeveralCopies`]), the seat untouched.
+    /// one copy ([`AssertionEvent::SeveralCopies`]), the seat untouched.
     #[must_use = "a declined pick is only reported if its notice is shown"]
     pub fn seat_body(
         &mut self,
         doc: &Doc<ProfileProgram>,
         node: RecipeNodeId,
-    ) -> Option<ClearanceEvent> {
+    ) -> Option<AssertionEvent> {
         let copies = crate::world::world_copies_of_read(doc, &Operand::Node(node)).len();
         if copies > 1 {
-            return Some(ClearanceEvent::SeveralCopies {
+            return Some(AssertionEvent::SeveralCopies {
                 node: doc.spoken(node),
                 copies,
             });
         }
         let i = self.next();
-        self.picks[i] = Some(ClearancePick::Body(doc.spoken(node)));
+        self.picks[i] = Some(AssertedPick::Body(doc.spoken(node)));
         None
     }
 
     /// **Feed one face pick**: the face, in the next seat.
     pub fn seat_face(&mut self, doc: &Doc<ProfileProgram>, face: FaceSelection) {
         let i = self.next();
-        self.picks[i] = Some(ClearancePick::Face(HeldPick::new(doc, face)));
+        self.picks[i] = Some(AssertedPick::Face(HeldPick::new(doc, face)));
     }
 
     /// The face seat `i` holds, if it holds one.
     pub fn face(&self, i: usize) -> Option<&FaceSelection> {
         match self.picks.get(i)? {
-            Some(ClearancePick::Face(held)) => Some(held.face()),
-            Some(ClearancePick::Body(_)) | None => None,
+            Some(AssertedPick::Face(held)) => Some(held.face()),
+            Some(AssertedPick::Body(_) | AssertedPick::Minted(_)) | None => None,
         }
     }
 
     /// The node seat `i` holds as a body, if it holds one.
     pub fn body(&self, i: usize) -> Option<RecipeNodeId> {
         match self.picks.get(i)? {
-            Some(ClearancePick::Body(node)) => Some(node.id()),
-            Some(ClearancePick::Face(_)) | None => None,
+            Some(AssertedPick::Body(node)) => Some(node.id()),
+            Some(AssertedPick::Face(_) | AssertedPick::Minted(_)) | None => None,
         }
     }
 
@@ -933,14 +1150,23 @@ impl ClearanceTool {
 
     /// **The body seats' survival step** ([`crate::seats`]): a seat
     /// whose node the document no longer holds is dropped, said by the
-    /// last label it had.
+    /// last label it had. A minted seat whose read the document no
+    /// longer holds is dropped with it: the finding it came from is
+    /// gone.
     pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) -> Vec<SeatEvent> {
         let mut events = Vec::new();
+        for pick in &mut self.picks {
+            if let Some(AssertedPick::Minted(reference)) = pick
+                && doc.var(reference.read()).is_none()
+            {
+                *pick = None;
+            }
+        }
         for (i, pick) in self.picks.iter_mut().enumerate() {
-            let (seat, _) = cleared(i);
-            if let Some(ClearancePick::Body(node)) = pick
+            let (seat, _) = asserted(i);
+            if let Some(AssertedPick::Body(node)) = pick
                 && doc.node(node.id()).is_none()
-                && let Some(ClearancePick::Body(node)) = pick.take()
+                && let Some(AssertedPick::Body(node)) = pick.take()
             {
                 events.push(SeatEvent::PickLost { seat, node });
             }
@@ -955,11 +1181,11 @@ impl ClearanceTool {
         &mut self,
         doc: &Doc<ProfileProgram>,
         eval: &Evaluation<f64>,
-    ) -> Vec<ClearanceEvent> {
+    ) -> Vec<AssertionEvent> {
         let mut events = Vec::new();
         for (i, pick) in self.picks.iter_mut().enumerate() {
-            let (_, role) = cleared(i);
-            let Some(ClearancePick::Face(held)) = pick else {
+            let (_, role) = asserted(i);
+            let Some(AssertedPick::Face(held)) = pick else {
                 continue;
             };
             let face = held.face();
@@ -967,10 +1193,10 @@ impl ClearanceTool {
             if crate::session::select::resolves(&verdict) {
                 continue;
             }
-            let Some(ClearancePick::Face(face)) = pick.take() else {
+            let Some(AssertedPick::Face(face)) = pick.take() else {
                 unreachable!("the seat was just read as a face")
             };
-            events.push(ClearanceEvent::FaceLost {
+            events.push(AssertionEvent::FaceLost {
                 role,
                 face,
                 resolution: Box::new(verdict),
@@ -983,8 +1209,9 @@ impl ClearanceTool {
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
         for pick in self.picks.iter_mut().flatten() {
             match pick {
-                ClearancePick::Body(node) => *node = node.respoken(doc),
-                ClearancePick::Face(held) => *held = held.respoken(doc),
+                AssertedPick::Body(node) => *node = node.respoken(doc),
+                AssertedPick::Face(held) => *held = held.respoken(doc),
+                AssertedPick::Minted(_) => {}
             }
         }
     }
@@ -994,8 +1221,8 @@ impl ClearanceTool {
         self.picks
             .iter_mut()
             .filter_map(|pick| match pick {
-                Some(ClearancePick::Face(held)) => Some(crate::session::select::Held::One(held)),
-                Some(ClearancePick::Body(_)) | None => None,
+                Some(AssertedPick::Face(held)) => Some(crate::session::select::Held::One(held)),
+                Some(AssertedPick::Body(_) | AssertedPick::Minted(_)) | None => None,
             })
             .collect()
     }
@@ -1004,43 +1231,90 @@ impl ClearanceTool {
     /// as a seat says its node, a face as the chrome says a held pick.
     pub fn line(&self, by: Speaker<'_>) -> String {
         let said = |i: usize| match &self.picks[i] {
-            Some(ClearancePick::Body(node)) => Some(pick_said(by, node, &Port::ALONE)),
-            Some(ClearancePick::Face(held)) => Some(Said(held, by).to_string()),
+            Some(AssertedPick::Body(node)) => {
+                Some(pick_said(by, node, &Port::ALONE, asserted(i).0))
+            }
+            Some(AssertedPick::Face(held)) => Some(Said(held, by).sentence().to_string()),
+            Some(AssertedPick::Minted(reference)) => Some(minted_said(reference, by)),
             None => None,
         };
         picks_line([
-            (cleared(0).1.name(), said(0)),
-            (cleared(1).1.name(), said(1)),
+            (asserted(0).1.name(), said(0)),
+            (asserted(1).1.name(), said(1)),
         ])
     }
 
-    /// **The one committed edit**: the requirement between the two
-    /// seats, within `bounds`.
+    /// **The one committed edit**: `claim` between the two seats, or a
+    /// count of solids over the first ([`SessionOp::AssertSolids`]).
+    /// A count reads the first seat alone: a second seat still held,
+    /// picked before the form chose a count, is not read, and stays
+    /// held for a measure between two seats chosen again.
     ///
     /// # Errors
     ///
-    /// [`SeatError::Empty`] naming the first seat still open.
-    pub fn op(
-        &self,
-        bounds: pncad::document::ClearanceBounds<Formula>,
-    ) -> Result<SessionOp, SeatError> {
+    /// [`SeatError::Empty`] naming the first seat still open that the
+    /// claim reads.
+    pub fn op(&self, claim: impl Into<Asserting>) -> Result<SessionOp, SeatError> {
         let seat = |i: usize| match &self.picks[i] {
-            Some(ClearancePick::Body(node)) => Ok(ClearedSeat::Body(Operand::Node(node.id()))),
-            Some(ClearancePick::Face(held)) => Ok(ClearedSeat::Face(held.face().clone())),
-            None => Err(SeatError::Empty { seat: cleared(i).0 }),
+            Some(AssertedPick::Body(node)) => Ok(AssertedSeat::Body(Operand::Node(node.id()))),
+            Some(AssertedPick::Face(held)) => Ok(AssertedSeat::Face(held.face().clone())),
+            Some(AssertedPick::Minted(reference)) => Ok(AssertedSeat::Minted(reference.clone())),
+            None => Err(SeatError::Empty {
+                seat: asserted(i).0,
+            }),
         };
-        Ok(SessionOp::AddClearance {
-            a: seat(0)?,
-            b: seat(1)?,
-            bounds,
+        Ok(match claim.into() {
+            Asserting::Solids { relation, bound } => SessionOp::AssertSolids {
+                of: seat(0)?,
+                relation,
+                bound,
+            },
+            Asserting::Between(claim) => SessionOp::AddAssertion {
+                a: seat(0)?,
+                b: seat(1)?,
+                claim,
+            },
         })
     }
 }
 
-/// A typed clearance-tool event the chrome renders: a face seat's drop.
+/// **What the assertion form commits** ([`AssertionMeasure::claim`]):
+/// a claim between its two seats, or a count of its first seat's
+/// solids, each the session op that reads that many seats.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Asserting {
+    /// A clearance or a measure between the two seats
+    /// ([`SessionOp::AddAssertion`]).
+    Between(AssertedClaim),
+    /// `solids(first seat)` related to the bound
+    /// ([`SessionOp::AssertSolids`]).
+    Solids {
+        /// How the count must relate to the bound.
+        relation: pncad::document::AssertionRelation,
+        /// The bound, a count.
+        bound: Formula,
+    },
+}
+
+impl From<AssertedClaim> for Asserting {
+    fn from(claim: AssertedClaim) -> Self {
+        Self::Between(claim)
+    }
+}
+
+/// A minted seat as the panel says it: its cell by its name, or the
+/// variable as `by` reads it.
+fn minted_said(reference: &pncad::document::QuietingRef, by: Speaker<'_>) -> String {
+    match reference.name() {
+        Some(name) => pncad::document::sentence!(by.name(name)).to_string(),
+        None => by.read(reference.read()).to_string(),
+    }
+}
+
+/// A typed assertion-tool event the chrome renders: a face seat's drop.
 /// A body seat's drop is a [`SeatEvent`].
 #[derive(Debug)]
-pub enum ClearanceEvent {
+pub enum AssertionEvent {
     /// A held face no longer resolves against the landed evaluation;
     /// the tool dropped it and the seat is open.
     FaceLost {
@@ -1062,19 +1336,21 @@ pub enum ClearanceEvent {
 }
 
 /// A node `by` does not hold is said as the tool kept it.
-impl Say for ClearanceEvent {
-    fn say(&self, f: &mut core::fmt::Formatter<'_>, by: Speaker<'_>) -> core::fmt::Result {
+impl Say for AssertionEvent {
+    fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::FaceLost { role, face, .. } => {
-                crate::matetool::pick_lost(f, role.name(), face, by)
+                crate::placement::pick_lost(f, role.name(), face, by)
             }
             Self::SeveralCopies { node, copies } => {
-                let held: HeldNodes = [node.clone()].into_iter().collect();
-                write!(
+                let held = HeldNodes::of_nodes(by.document(), [node.clone()]);
+                say!(
                     f,
-                    "{} stands in the world {copies} times, so it names no one part — pick a \
-                     face of the copy you mean in the picture",
-                    by.or_held(&held).node(node.id())
+                    by.or_held(&held).node(node.id()),
+                    format_args!(
+                        " stands in the world {copies} times, so it names no one part — pick a \
+                     face of the copy you mean in the picture"
+                    )
                 )
             }
         }
@@ -1083,72 +1359,16 @@ impl Say for ClearanceEvent {
 
 /// The sentence where no document is at hand: each node as the tool
 /// kept it.
-impl core::fmt::Display for ClearanceEvent {
+impl core::fmt::Display for AssertionEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::FaceLost { face, .. } => self.say(f, Speaker::held(face.said())),
-            Self::SeveralCopies { node, .. } => {
-                let held: HeldNodes = [node.clone()].into_iter().collect();
-                self.say(f, Speaker::held(&held))
+            Self::FaceLost { face, .. } => {
+                pncad::document::display_said(self, Speaker::held(face.said()), f)
             }
-        }
-    }
-}
-
-/// **A mirror node**: `body` reflected across the plane of the face
-/// `face` of the body `on` reads, the face read as a plane mate's is
-/// ([`crate::matetool::plane_of`]).
-///
-/// Total: whether `face` names a face of `on`, and whether that face is
-/// planar, are the door's and the evaluation's to refuse.
-pub fn mirror_node(
-    body: Operand,
-    on: pncad::document::BodyRead<Formula>,
-    face: StableName,
-) -> AuthoredNode {
-    Node::mirror(
-        body,
-        crate::matetool::plane_of(Operand::select(on, vec![face])),
-    )
-}
-
-/// **The Transform tool before its door opens**: a pick opens the
-/// placement editor in its place ([`crate::matetool::MateTool::moving`]),
-/// and a split picked whole waits here for the half that is the body.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TransformTool {
-    split: Option<SpokenNode>,
-}
-
-impl TransformTool {
-    /// A tool waiting for its pick.
-    pub const fn new() -> Self {
-        Self { split: None }
-    }
-
-    /// The split picked whole, waiting for its half.
-    pub fn awaiting_half(&self) -> Option<&SpokenNode> {
-        self.split.as_ref()
-    }
-
-    /// Wait on `split` for its half.
-    pub(crate) fn await_half(&mut self, split: SpokenNode) {
-        self.split = Some(split);
-    }
-
-    /// The split, spoken again from `doc` ([`SpokenNode::respoken`]).
-    pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
-        self.split = self.split.take().map(|split| split.respoken(doc));
-    }
-
-    /// The survival step: a split `doc` no longer holds stops waiting.
-    pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) {
-        if self
-            .split
-            .as_ref()
-            .is_some_and(|split| doc.node(split.id()).is_none())
-        {
-            self.split = None;
+            Self::SeveralCopies { node, .. } => {
+                let held = HeldNodes::of_nodes(None, [node.clone()]);
+                pncad::document::display_said(self, Speaker::held(&held), f)
+            }
         }
     }
 }
@@ -1554,6 +1774,12 @@ pub enum StepClearFault {
         /// The node picked, as the landed document held it.
         input: SpokenNode,
     },
+    /// The input is ∅, the empty value: a body of no solids, with no
+    /// material to step a copy clear of.
+    Empty {
+        /// The node picked, as the landed document held it.
+        input: SpokenNode,
+    },
     /// The input reads a split's half that holds no material: the
     /// split's plane misses the body on that side.
     EmptyHalf {
@@ -1594,25 +1820,37 @@ impl StepClearFault {
             Self::NoValue { standing, held } => write!(
                 f,
                 "there is no body to copy: {}",
-                Said(standing, Speaker::held(held))
+                Said(standing, Speaker::held(held)).sentence()
             ),
             Self::NotOneBody { input } => write!(
                 f,
                 "{input}'s value is several bodies; a step clears ONE — project the one you \
-                 mean first"
+                 mean first",
+                input = crate::tree::spelled(input)
+            ),
+            Self::Empty { input } => write!(
+                f,
+                "{input} is the empty value, which holds no material to step a copy clear of",
+                input = crate::tree::spelled(input)
             ),
             Self::EmptyHalf { input, half } => write!(
                 f,
                 "{input}'s {} half holds no material: its plane misses the body on that side",
-                half.name()
+                half.name(),
+                input = crate::tree::spelled(input)
             ),
             Self::Unmeasured { input, error } => write!(
                 f,
                 "{input}'s body could not be measured for the copy's step: {}",
-                pncad::geom_brep::recourse::read_at(error, at)
+                pncad::geom_brep::recourse::read_at(error, at),
+                input = crate::tree::spelled(input)
             ),
             Self::NoExtent { input } => {
-                write!(f, "{input}'s body has no width to step a copy by")
+                write!(
+                    f,
+                    "{input}'s body has no width to step a copy by",
+                    input = crate::tree::spelled(input)
+                )
             }
         }
     }
@@ -1659,6 +1897,7 @@ impl core::error::Error for StepClearFault {}
 /// # Errors
 ///
 /// [`StepClearFault::NoValue`], [`StepClearFault::NotOneBody`],
+/// [`StepClearFault::Empty`], [`StepClearFault::EmptyHalf`],
 /// [`StepClearFault::Unmeasured`], [`StepClearFault::NoExtent`].
 pub fn step_clear_of(
     doc: &Doc<ProfileProgram>,
@@ -1670,12 +1909,16 @@ pub fn step_clear_of(
     // no output.
     let (node, port) = crate::world::read_output(doc, input)
         .unwrap_or_else(|| unreachable!("a body read the session admitted names an output"));
-    let value = eval.usable(node).map_err(|standing| {
+    eval.built(node).map_err(|standing| {
         let standing = crate::tree::standing_as_drawn(standing, eval);
         let held = held_by(&standing, doc);
         StepClearFault::NoValue { standing, held }
     })?;
     let spoken = || doc.spoken(node);
+    // A family built, and is no one body to step clear of.
+    let Ok(value) = eval.usable(node) else {
+        return Err(StepClearFault::NotOneBody { input: spoken() });
+    };
     let body = match port {
         Some(port) => match value.payload.output_body(u32::from(port)) {
             Ok(body) => Some(body),
@@ -1690,6 +1933,9 @@ pub fn step_clear_of(
                 _ => None,
             },
         },
+        None if value.payload.is_empty() => {
+            return Err(StepClearFault::Empty { input: spoken() });
+        }
         None => value.payload.one_body().flatten(),
     }
     .ok_or_else(|| StepClearFault::NotOneBody { input: spoken() })?;
@@ -1771,6 +2017,9 @@ impl StepClearFault {
             Self::NotOneBody { input } => Self::NotOneBody {
                 input: again(input),
             },
+            Self::Empty { input } => Self::Empty {
+                input: again(input),
+            },
             Self::EmptyHalf { input, half } => Self::EmptyHalf {
                 input: again(input),
                 half,
@@ -1832,37 +2081,134 @@ pub fn member_read(read: impl Into<Operand>, at: &[i64]) -> pncad::document::Bod
     pncad::document::BodyRead::indexed(read, at.iter().map(|&i| Formula::count(i)).collect())
 }
 
-/// **Whether a node, named alone, reads as a single body** — the
-/// question every body seat asks, answered by the edit door's own
-/// rule: the read [`Doc::read_of_node`] takes is one a body seat admits
-/// (`SlotKind::admits`, the door's kind check).
+/// **The loft tool**: the profiles a loft skins, in skin order,
+/// committing one [`SessionOp::AddLoft`].
 ///
-/// A node named alone reads its one output (spec Q5): a split's two
-/// sides, or a revolve's body beside its axis, are several, so the read
-/// refuses and the seat names a port; a family's members are a list of
-/// bodies. A
-/// seat filled with one refuses at the door rather than after the edit
-/// lands. The recipe's way of saying which of several is meant is
-/// a read of one of its outputs (`crates/editor-core/REFERENCES.md`
-/// DM3: a split's half by its port), or a read of one member of a
-/// family; either is ONE `Body`.
+/// A pick appends a section, so the pick order IS the skin order (a
+/// node picked twice is a section twice, which the loft's evaluation
+/// judges). The tool routes picks and does not judge them: a pick that
+/// is no profile, or loops that do not correspond, are the commit
+/// door's and the evaluation's refusals, as the boolean tool leaves a
+/// member's kind to its door.
 ///
-/// A node this admits may still refuse downstream — an empty boolean
-/// result is a typed success that is not a body, and `wire_sweep`
-/// refuses every recipe-expressible sweep today (the curved-solid
-/// frontier) — and that refusal is the node's own, arriving by poison
-/// propagation. `combine_ops::the_body_seat_is_the_operand_doors_body_slot`
-/// offers each kind to the real door and asserts the two agree.
+/// **Each later section stands one step further along the first's own
+/// `z`** ([`LOFT_SECTION_STEP`] times its place), its station a single
+/// slide the Properties slot rows then edit, and the v degree is 1,
+/// which every count of sections admits. A station's SHAPE (which
+/// moves, along which axes) is not edited here: only
+/// `DocEdit::SetLoftSections` re-writes it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LoftTool {
+    sections: Vec<SpokenNode>,
+}
+
+/// How far each later loft section stands from the one before it, along
+/// the first section's own `z`, as the loft tool commits it, metres.
+pub const LOFT_SECTION_STEP: f64 = 0.01;
+
+impl LoftTool {
+    /// Feed one node pick: the next section, in skin order.
+    pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
+        self.sections.push(doc.spoken(node));
+    }
+
+    /// The held sections' nodes, in skin order.
+    pub fn picks(&self) -> Vec<RecipeNodeId> {
+        self.sections.iter().map(SpokenNode::id).collect()
+    }
+
+    /// Drop every section.
+    pub fn clear(&mut self) {
+        self.sections.clear();
+    }
+
+    /// **The panel's held-picks line**: `section 1`, `section 2`, … in
+    /// skin order, one more said open while fewer than two are held,
+    /// each said by `by` as a seat says its pick.
+    pub fn line(&self, by: Speaker<'_>) -> String {
+        let shown = self.sections.len().max(2);
+        picks_line((0..shown).map(|i| {
+            (
+                format!("section {}", i + 1),
+                self.sections
+                    .get(i)
+                    .map(|node| pick_said(by, node, &Port::ALONE, Seat::LoftSection)),
+            )
+        }))
+    }
+
+    /// The survival step ([`crate::seats`]): a section whose node left
+    /// the document leaves the list, and the sections after it close up.
+    pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) -> Vec<SeatEvent> {
+        let (kept, gone): (Vec<_>, Vec<_>) = core::mem::take(&mut self.sections)
+            .into_iter()
+            .partition(|node| doc.node(node.id()).is_some());
+        self.sections = kept;
+        gone.into_iter()
+            .map(|node| SeatEvent::PickLost {
+                seat: Seat::LoftSection,
+                node,
+            })
+            .collect()
+    }
+
+    /// The held sections spoken again from `doc` ([`Seats::respeak`]).
+    pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
+        for node in &mut self.sections {
+            *node = node.respoken(doc);
+        }
+    }
+
+    /// **The sections the commit skins**: the first, and the later ones
+    /// in skin order.
+    ///
+    /// # Errors
+    ///
+    /// [`SeatError::Empty`] naming [`Seat::LoftSection`] while none is
+    /// held, and [`SeatError::OnlyOne`] while one is. Node kinds refuse
+    /// at the session door.
+    pub fn sections(&self) -> Result<(RecipeNodeId, Vec<RecipeNodeId>), SeatError> {
+        let seat = Seat::LoftSection;
+        match &self.sections[..] {
+            [] => Err(SeatError::Empty { seat }),
+            [_] => Err(SeatError::OnlyOne { seat }),
+            [first, then @ ..] => Ok((first.id(), then.iter().map(SpokenNode::id).collect())),
+        }
+    }
+}
+
+/// **The loft the loft tool commits** ([`SessionOp::AddLoft`]): through
+/// `first` and then `then` in skin order, each later section slid
+/// [`LOFT_SECTION_STEP`] further along the first's own `z` than the one
+/// before, written in `notation`'s length unit, at v degree 1.
 ///
-/// **Not `product`'s "body-denoting"**, which is a WIDER set: the
-/// product gather counts a family's members and a split's sides
-/// among the bodies it collects, because collecting several is what it
-/// does. This answers the narrower question a single-body operand seat
-/// asks.
-pub fn denotes_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
-    doc.read_of_node(node)
-        .and_then(|read| doc.var(read))
-        .is_some_and(|var| {
-            pncad::document::SlotKind::Is(pncad::document::VarKind::Body).admits(var)
+/// # Errors
+///
+/// The notation's [`pncad::document::DimensionError`] where it cannot
+/// write a station.
+pub fn loft_op(
+    first: RecipeNodeId,
+    then: &[RecipeNodeId],
+    notation: crate::props::Notation,
+) -> Result<SessionOp, pncad::document::DimensionError> {
+    use crate::props::WorkingNotation as _;
+    let then = then
+        .iter()
+        .zip(1_u32..)
+        .map(|(&node, place)| {
+            let by = notation.length_literal(LOFT_SECTION_STEP * f64::from(place))?;
+            Ok((
+                node,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by,
+                }],
+            ))
         })
+        .collect::<Result<_, pncad::document::DimensionError>>()?;
+    Ok(SessionOp::AddLoft {
+        first,
+        then,
+        v_degree: Formula::count(1),
+    })
 }

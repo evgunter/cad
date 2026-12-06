@@ -245,3 +245,56 @@ AUTHOR's narrative is recoverable from
 - Open threads for a successor: none in flight. PLACING's two questions and CHROME's parked row were answered on their logs at 6264's merge. Private review reports are in `~/.local/share/cad-work/doors-fork/` (this container only).
 
 - 2026-11-14 — Six rows arrived from PLACING, which closed (`docs/doc-ledger/placing-leaves-the-tracker.md`). They are `band-refusal-still-badges-every-row` (P1, deferred) and five P3s: `a-family-placed-from-a-previewed-copy-is-not-carried`, `a-re-point-button-checks-the-first-edit-not-the-takeovers-rebinds`, `a-refusal-naming-a-value-slot-drops-its-axis`, `a-pick-opening-the-edit-door-starts-a-mate-row` (a design fork) and `a-rows-zero-slides-across-a-read-refuse-once-an-edit-turns-the-read-into-their-plane` (a design fork). `matetool.rs` and `pane/properties.rs` were added to this program's paths.
+- 2026-11-20 — (tracker sweep) **HELD merged in.** It held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size). Its 9 live rows moved here by `git mv`, ids and bodies unchanged, each with a dated Moved note; its charter and plan are the `## From HELD` sections of `program.md` and `plan.md` (`docs/doc-ledger/held-merges-into-doors.md`). (tracker sweep)
+- 2026-11-22 — **From OFFER:** `viewer-free-move-misses-pattern-placed-mates` (P1, re-priced D → E), `viewer-free-move-and-place-where-shown-over-a-whole-group` (P1) and `viewer-free-move-decides-rigidity-by-its-own-predicate` (P3) moved here by `git mv`, ids and bodies unchanged: they are the free-move probe's story, and the second is P3 of the edit-placement spec whose residue this program holds from PLACING. `crates/viewer/src/display.rs` joined this program's paths with them. (OFFER orchestrator)
+
+- 2026-11-22 — (FORMWORDS orchestrator) Note on `the-split-mirror-and-pattern-seats-read-a-picked-members-whole-family`: CHROME's `the-projection-tool-writes-a-member-read-a-pick-already-seats` should land after this row, since the projection tool is the only route to one copy until these seats read a member. Also, FORMWORDS' mirror-plane lane is changing the mirror's plane seat (`SessionOp::AddMirror`) right now; that is a different seat from the body seat this row changes, but it is the same tool.
+
+- 2026-11-22 — (FORMWORDS orchestrator) Filed `the-placement-editor-cannot-author-an-offset-from-a-face` here (P0: a standoff off a face cannot be authored in the GUI). It came out of FORMWORDS' plane-door fork (`[ev]` 7367), whose datum build will read the same far-side offset row.
+- 2026-11-22 — (FORMWORDS orchestrator) Claimed `the-placement-editor-cannot-author-an-offset-from-a-face` into FORMWORDS by `git mv`, keeping its id: the datum build reads the same row.
+- 2026-11-22 — **From VSEAM:** `SessionOp::SketchOnFace` retires in PR 7466 (`vseam/sketch-on-face-retires`). The viewer's on-face act is now `SessionOp::DrawOnFace`, followed by the ordinary extrude and union. Rows here that cite `SketchOnFace` as evidence keep their history, but its code citation goes stale at that merge. The affected rows are `doors/a-held-face-stays-marked-while-its-form-is-collapsed`, `doors/a-seated-tools-held-node-is-drawn-nowhere`, `formwords/a-plane-other-than-a-face-cannot-be-authored-in-the-viewer` and `vgeom/a-profile-drawn-on-a-frame-is-drawn-at-the-worlds-xy`. (VSEAM orchestrator)
+
+- 2026-11-30 — **From VGEOM (`vgeom/node-failure-site`), a crossing on your ground.** `NodeErrorKind::Boolean` is now a struct arm, `Boolean { error: Box<BooleanError>, site: Box<Site> }`, and `Blend`'s `edge` is replaced by `site: Box<Site>` (`crates/editor-core/src/eval/site.rs`): a refusal carries where it stands in its operands' names, read from `topo::BooleanError::site`/`NaryRefusal::site`, with `NodeErrorKind::site()` the uniform reader. `nary_refused` (`eval/wire.rs`) now keeps a judgement's and a box read's member places (`Site::at`) and builds the fold step's `FoldStep` itself; `verb_refused`'s blend and boolean arms are `unreachable!` (their callers site them), and `GraftIn` converts through `GraftIn::refused` rather than `From`. A pattern `Boolean(e)` is now `Boolean { error, .. }` with `**error` to match the kernel arm; Display and the Python tags are unchanged. Patterns on your files were re-spelled in place. (VGEOM lane)
+
+## 2026-12-04 08:45 — a sitting picks DOORS up (`active`)
+
+- Ev, in chat: Fable usage is out, so every lane runs on Opus 5.5, designers and reviewers included (two Opus designers where the protocol asks for one Opus and one Fable). Model-compare and design-fork rows from this sitting ran under that changed method on the Fable side: recorded, not counted. The laptop is shared and weak, so local builds are kept to a minimum (seeded target dirs, `cargo check` locally, tests on hosted CI). Ev also said to skip rows that need deeper kernel edits rather than viewer work.
+- P1 slate, triaged:
+  - Taken (viewer only): `a-named-variable-cannot-be-renamed-in-the-viewer` (E) and `viewer-free-move-misses-pattern-placed-mates` (E), one lane, orchestrator's read; `viewer-free-move-and-place-where-shown-over-a-whole-group` (M), single FULL review; `the-viewer-cannot-author-a-loft-tube-shell-or-sweep` (H), one lane, split into a unit per verb, single FULL review per PR.
+  - Weighed first: `the-transform-tool-and-the-placement-editor-are-one-editor-under-two-names` is a fork whose answer is Ev's preference (what tools the viewer names), so two Opus designers weigh it before an `[ev]` PR.
+  - Left for a later sitting (editor-core semantics, not viewer work): `a-takeover-leaves-a-feature-on-a-mirror-of-the-copy-stale` (`editor-core/src/take_over.rs`) and `a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it` (a takeover-vocabulary ruling).
+
+## 2026-12-04 10:00 — two rows closed on reading; the placement-tool fork goes to Ev (`[ev]` 8205); the verbs split (8204)
+
+- `viewer-free-move-and-place-where-shown-over-a-whole-group` closed unbuilt: the intent refactor's stage 3 (`e16557648c`) retired its gauges and groups, and DI5's space-keyed display frame delivers its free-move and drawn-where-shown halves. The undesigned "place where shown" gesture is filed as `place-where-shown-has-no-gesture` (P3, design). `viewer-free-move-decides-rigidity-by-its-own-predicate` (P3) was already fixed by `4e28c88533`. Both found by lane `doors-group-move`, which wrote no code.
+- `the-transform-tool-and-the-placement-editor-are-one-editor-under-two-names`: two Opus 5.5 designers (method change, see `docs/DESIGN-FORK-LOG.md` row 8205). They agreed on one placement tool and one opening rule, and reconciled the pattern family (it opens from every door) and the unfinished-row rules. On the opening pick they crossed sides in each of two rounds, so it goes to Ev as a split with the name. `a-pick-opening-the-edit-door-starts-a-mate-row` is folded into it. Off-question defects the designers found (the mate tool ignores a tree pick with nothing open; any pick re-seats loaded row 0; `offers_label` is true for Transform) are part of that build, so they are not filed separately.
+- `the-viewer-cannot-author-a-loft-tube-shell-or-sweep` split per verb (PR 8204, merged): tube and hollow tube (M), loft and shell (H) are viewer-only and in build on lane `doors-verbs`. Sweep is blocked on `work/pydoor/the-klein-loop-sweep-has-no-document-spelling.md` (`wire_sweep` refuses every sweep), so it is not this sitting's.
+- Friction: SSH to github.com:22 times out on this box from about 09:15; pushes go over HTTPS with gh's credential helper, and `new-lane.sh` fails (it clones over ssh).
+
+## 2026-12-04 afternoon — Ev rules on 8205; tube, hollow tube, loft, shell and the rename land; the Place tool is in its fix pass
+
+- **Ev's ruling on `[ev]` 8205** (merged): the opening pick only chooses the placement, and the tool is "Place". Ev added that easily reversed, user-visible choices are picked rather than asked. The `[ev]` memory PR 8210 for that was closed on Ev's word ("only really relevant to gui programs"), and the rule went into `plan.md` instead.
+- Merged, each after a single FULL review (Opus 5.5), with its fix pass:
+  - 8209: variable rename on its row (orchestrator's read). The pattern-mates free-move row was already fixed by `c2ad374d81` (DI5); a test pins today's answers.
+  - 8207: tube.
+  - 8218: hollow tube (STYLE review; the vocab gate had caught a hand-written `const ALL`).
+  - 8225: loft.
+  - 8234: shell.
+- Sweep stays open, blocked on PYDOOR's klein-loop row.
+- 8219, the Place tool: FULL review found a MAJOR. Focus kept across a landing re-seated a just-committed mate on the next pick, the silent re-seat the ruling removes. A fix pass is in flight.
+- Class findings filed:
+  - `the-tools-ordered-pick-lists-each-reimplement-pick-survival`;
+  - `the-shell-tool-copies-the-blend-tool-layer-by-layer`;
+  - `every-tool-commit-withheld-sweep-is-a-hand-written-list`;
+  - `a-creation-op-added-on-main-leaves-node-labels-red-until-a-branch-touches-it`;
+  - LATHE `a-tubes-refusals-speak-of-a-profile-and-a-rust-identifier`.
+- **Red main, ours:** 8207, 8218 and 8225 each merged green but left `node_labels`' slow roster test red, because the slow set runs only on PRs that touch the row. 8234 carried the fix, so main is green again with its merge.
+- Friction: the box ran at load ~11 most of the day, and the machine-wide build slot was held for hours at a time (another program's clippy, and one of our own stale ones). Every lane verified on hosted CI only.
+
+## 2026-12-04 evening — the sitting hands DOORS back (`ready`)
+
+- 8219 (the Place tool) merged after a FULL review, a fix pass, a re-verify and a second fix pass. The first fix created the datum door's lost row, and the re-verify caught it. 8248 fixed a red main (`AddShell` and VNEWS' `Follow` both took gesture-table index 72 when their PRs crossed). Class: two PRs that each append an op to an index-keyed exhaustive table can both pass and still break main together. Only a merge queue or a re-run on the merge commit catches it; noted here, not filed.
+- Every P1 this sitting could take is closed: variable rename (8209), pattern mates (8209, already fixed), the Place tool (8205 ruling, 8219), tube, hollow tube, loft and shell (8207, 8218, 8225, 8234), and group free-move (closed on reading).
+- The viewer sweep is parked on PYDOOR's new P1 `node-sweep-has-no-evaluating-spelling` (`wire_sweep` refuses every document), and the parent verbs row is parked on the sweep.
+- **Left for a successor (P1, editor-core, not viewer work; skipped this sitting on Ev's instruction, because the shared laptop could not carry kernel lanes):** `a-takeover-leaves-a-feature-on-a-mirror-of-the-copy-stale` (`take_over.rs`, an `#[ignore]`d row names it) and `a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it` (design: what a member read does to a copy).
+- Reviews were all Opus 5.5 (Fable out). Lane clones are reclaimed. No lanes are in flight.

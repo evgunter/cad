@@ -111,7 +111,7 @@ fn the_order2_sector_arm_gate_records_its_escalation() {
         Vec3::new(0.0f64, 0.0, 1.0),
         1.0f64,
         ReferenceNormal::of_split_plane(Vec3::new(0.0f64, 0.0, 1.0)),
-        0.0f64,
+        geom_core::test_support::fixture_lever(0.0f64),
         band,
     );
     let recorded = bracket.finish();
@@ -135,9 +135,7 @@ fn the_order2_sector_arm_gate_records_its_escalation() {
 
 fn plane(normal: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::origin(),
-        normal,
-        u_ref,
+        frame: geom::Frame::new(Point3::origin(), normal, u_ref),
     }
 }
 
@@ -148,7 +146,13 @@ fn the_dihedral_arm_gate_records_its_escalation() {
     let s1 = plane(Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
     let s2 = plane(Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
     let bracket = Bracket::open();
-    let out = classify_dihedral(&s1, &s2, Point3::origin(), fixture_lever(0.0f64), band);
+    let out = classify_dihedral(
+        &s1,
+        &s2,
+        Point3::origin(),
+        geom_brep::ReachBounds::exact(fixture_lever(0.0f64)),
+        band,
+    );
     let recorded = bracket.finish();
     assert_eq!(
         out.expect_err("a collapsed arm escalates").diag().predicate,
@@ -176,21 +180,27 @@ fn the_dihedral_sign_gate_records_its_escalation() {
     let s_minus = plane(Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
     assert!(
         matches!(
-            classify_dihedral(&s_plus, &s_minus, Point3::origin(), metre, band),
+            classify_dihedral(
+                &s_plus,
+                &s_minus,
+                Point3::origin(),
+                geom_brep::ReachBounds::exact(metre),
+                band
+            ),
             Ok(geom_brep::Dihedral::Corner(_))
         ),
         "perpendicular planes read a corner"
     );
     // The fold reads the corner's sign at a station on a walk ACROSS the
     // planes' crossing: every station a corner, every sign zero.
-    let across = geom::Curve3::line(Point3::origin(), Vec3::new(0.0, 1.0, 0.0));
+    let across = geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_y());
     let side = |surface| geom_brep::SideFace {
         surface,
         sense: true,
     };
     let walk = geom_brep::WedgeWalk::along_edge(side(&s_plus), side(&s_minus), &across, 0.0, 1.0);
     let bracket = Bracket::open();
-    let out = geom_brep::edge_wedge_over(&walk, metre, band);
+    let out = geom_brep::edge_wedge_over(&walk, geom_brep::ReachBounds::exact(metre), band);
     let recorded = bracket.finish();
     let geom_brep::WedgeVerdict::InBand(escalation) = out else {
         panic!("a zero sign escalates, got {out:?}");

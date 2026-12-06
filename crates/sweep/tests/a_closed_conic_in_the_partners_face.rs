@@ -29,8 +29,18 @@
 //! - a plug in the bore of an annulus standing on a plate;
 //! - rods tangent inside one another along a ruling, a rim lying flush
 //!   in the partner's top or floor, at rest and turned;
+//! - a triangle revolved straddling a cylinder's or a cone's wall, each
+//!   two half-turn faces, its vertex on the azimuth-0 seam (the loop has
+//!   two sites);
+//! - the same triangle straddling a torus's tube at five parallels, and
+//!   a revolved tube, an extruded cylinder and a frustum clear of the
+//!   axis, each wall one face wrapping the axis: the vertex on the wall's
+//!   wrap edge, and turned off it; a puck resting on a torus's parallel,
+//!   alike; and a boss whose rim touches a bead's wrap edge without
+//!   winding round it, which escalates before the join;
 //! - two equal coaxial cylinders stacked end to end;
-//! - a tube whose rim lies inside one face of a ball;
+//! - a tube whose rim lies inside one face of a ball, and a tube through
+//!   a ball across its wrap edge;
 //! - a puck and the quarter-disc ring revolved round it.
 //!
 //! Every row runs ∪, ∩ and both differences in both operand orders, and
@@ -57,7 +67,7 @@ use topo::{
 };
 
 use crate::common::differential::{
-    VOLUME_PAD_BUDGET, every_op_both_orders, judged_within, outcome,
+    VOLUME_CLAIM, VOLUME_PAD_BUDGET, Verdict, every_op_both_orders, judged, judged_within, outcome,
 };
 use crate::common::oracles::{ball_volume, cap_volume};
 use crate::common::poses::torax_pose;
@@ -96,7 +106,7 @@ fn extruded<T: Decide + AtRestPolicy<Finished = topo::AtRestBody<T>>>(
     };
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let up = Affine3::translation(Vec3::new(f(0.0), f(0.0), f(z0)));
-    topo::transform_rigid(&body, &geom_core::test_support::rigid(&up, tol())).unwrap()
+    moved(&body, &up)
 }
 
 fn fin<T: AtRestPolicy<Finished = topo::AtRestBody<T>>>(
@@ -347,7 +357,7 @@ fn a_boss_beside_a_ring_and_over_a_hole() {
 /// the corner's lever is each bound's extent from above
 /// (`geom_brep::edge_extent_sup`), the closed ring's diameter, where its
 /// collapsed chord read every side Zero and the vertex in no corner
-/// (`work/flush/a-fallback-cut-refuses-beside-a-ring-a-seam-or-a-pinch.md`,
+/// (`work/honejoin/a-fallback-cut-refuses-beside-a-ring-a-seam-or-a-pinch.md`,
 /// its ring pose). With a lid standing on the boss as well, the lid's
 /// bottom is cut along the boss's top rim and held there too: each face
 /// is cut on its own. The body is the boss throughout. Red before the
@@ -505,7 +515,7 @@ fn reads_as(row: &str, r: Result<BooleanResult<f64>, BooleanError>, want: f64, r
             let r = r.unwrap_or_else(|e| panic!("{row}: {e:?}"));
             let b = r.body().unwrap_or_else(|| panic!("{row}: empty"));
             assert_eq!(census(&b.body)[0], 2, "{row}: shells");
-            let t3p = topo::validate_pseudomanifold(&b.body, &b.contacts, tol());
+            let t3p = topo::validate_pseudomanifold(&b.body, b.contacts(), tol());
             let rim = |e: &ValidationError| {
                 matches!(
                     e,
@@ -687,10 +697,7 @@ fn poses() -> [Pose; 16] {
 fn by_pose((pose, hx, hr, hole_az, boss_az, cells): Pose, turn: Option<&Affine3<f64>>) {
     let placed = |what: &str, body: Body<f64>| match turn {
         None => fin(what, body),
-        Some(turn) => fin(
-            what,
-            topo::transform_rigid(&body, &geom_core::test_support::rigid(turn, tol())).unwrap(),
-        ),
+        Some(turn) => fin(what, moved(&body, turn)),
     };
     let vb = 0.09 * PI;
     for form in [true, false] {
@@ -981,7 +988,7 @@ fn a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair() {
                                 .map(|(k, _)| k)
                                 .collect();
                             let pinch = res
-                                .contacts
+                                .contacts()
                                 .kinds()
                                 .filter(|k| {
                                     matches!(k, ContactKind::VertexVertex(a, b)
@@ -1019,11 +1026,7 @@ fn a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch() {
         for one in [true, false] {
             let place = |what: &str, body: Body<f64>| match &placed {
                 None => fin(what, body),
-                Some(m) => fin(
-                    what,
-                    topo::transform_rigid(&body, &geom_core::test_support::rigid(m, tol()))
-                        .unwrap(),
-                ),
+                Some(m) => fin(what, moved(&body, m)),
             };
             let boss = place(
                 "the boss",
@@ -1061,12 +1064,17 @@ fn a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch() {
 ///   facing one way and keeps `A`'s, the join does not take a rim lying
 ///   flush in a face at its one vertex (`boolean::join`'s `stands_on`),
 ///   and `A ∪ B` and `B ∩ A` refuse `SingleSiteSectionLoop`
-///   (`work/tangrim/a-flush-closed-rim-at-its-vertex-is-joined-reversed.md`).
+///   (`work/tang/a-flush-closed-rim-at-its-vertex-is-joined-reversed.md`).
 /// - Where a seam ruling lies on the tangent line, `A`'s with its
 ///   vertex at the touch (any other op) or `B`'s with its vertex there
 ///   (`B ∖ A`), the op may refuse `EdgeInFaceGap::CurvedFace` rather
 ///   than carry the ruling as one edge lying in the partner's wall where
 ///   the crescent's two cusps owe two ([`one_shell_or_gap_at`]).
+/// - With both vertices at the touch, `B ∖ A` joins `B`'s seam whole
+///   through `A`'s floor rim vertex, which rests inside it, and tier 3′
+///   reads that self-touch undecided
+///   (`work/atrest/a-vertex-inside-an-edge-its-face-is-tangent-along-reads-unreadable.md`,
+///   [`sound_or_unread_self_touch`]).
 ///
 /// With `A`'s vertex elsewhere the sweep splits its rim at `B`'s
 /// vertex, and the cut along it in `B`'s dropped top ends at that
@@ -1080,11 +1088,7 @@ fn a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit
         for (a_az, b_az) in [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (PI, 0.0)] {
             let place = |what: &str, body: Body<f64>| match &placed {
                 None => fin(what, body),
-                Some(m) => fin(
-                    what,
-                    topo::transform_rigid(&body, &geom_core::test_support::rigid(m, tol()))
-                        .unwrap(),
-                ),
+                Some(m) => fin(what, moved(&body, m)),
             };
             let a = place(
                 "the inner rod",
@@ -1103,6 +1107,8 @@ fn a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit
                         "{row}: {:?}",
                         r.map(|_| ())
                     );
+                } else if a_az == 0.0 && b_az == 0.0 && op == "B ∖ A" {
+                    sound_or_unread_self_touch(&row, r, want);
                 } else {
                     let seam = a_az == 0.0 || (b_az == 0.0 && op == "B ∖ A");
                     one_shell_or_gap_at(&row, r, want, seam);
@@ -1110,6 +1116,58 @@ fn a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit
             }
         }
     }
+}
+
+/// `r` holds its closed form `want` in one shell, sound
+/// ([`judged`]), or meets the self-touch limit: tier 3′'s one finding is
+/// the self-touch at a vertex resting inside an edge read `Unreadable`
+/// (`work/atrest/a-vertex-inside-an-edge-its-face-is-tangent-along-reads-unreadable.md`),
+/// and every other check passes: tier 2, the geometric certificate, the
+/// body as an operand, and a certified volume enclosure that holds the
+/// closed form within the sound line's claim and budget.
+fn sound_or_unread_self_touch(row: &str, r: Result<BooleanResult<f64>, BooleanError>, want: f64) {
+    let Ok(BooleanResult::Body(b)) = &r else {
+        panic!("{row}: a body, got {:?}", r.as_ref().map(|_| ()));
+    };
+    assert_eq!(b.body.shells().count(), 1, "{row}: shells");
+    let findings = topo::validate_pseudomanifold(&b.body, b.contacts(), tol()).err();
+    let t2 = topo::validate_closed(&b.body);
+    let cert = topo::validate_geometric_certificate(&b.body, tol()).map(|_| ());
+    let far = fin(
+        "the far brick",
+        brick((50.0, 51.0), (50.0, 51.0), (50.0, 51.0), tol()),
+    );
+    let operand = topo::union(&b.body, &far, tol()).map(|_| ());
+    let judgement = judged(r, Some(want), tol());
+    if findings.is_none() {
+        assert_eq!(
+            judgement.verdict,
+            Verdict::Sound,
+            "{row}: {}",
+            judgement.line
+        );
+        return;
+    }
+    assert!(
+        matches!(
+            findings.as_deref(),
+            Some([ValidationError::BoundaryCrossesItselfUndecided {
+                why: topo::TouchUnread::Curved(topo::CurvedUnread::Unreadable),
+                ..
+            }])
+        ),
+        "{row}: the self-touch alone, got {findings:?}"
+    );
+    assert!(t2.is_ok(), "{row}: tier 2: {t2:?}");
+    assert!(cert.is_ok(), "{row}: the certificate: {cert:?}");
+    assert!(operand.is_ok(), "{row}: an operand: {operand:?}");
+    let (Some(v), Some(pad)) = (judgement.volume, judgement.pad) else {
+        panic!("{row}: the volume measures: {}", judgement.line);
+    };
+    assert!(
+        pad <= VOLUME_PAD_BUDGET && (v - want).abs() <= VOLUME_CLAIM,
+        "{row}: the certified enclosure {v} ± {pad} holds the closed form {want}"
+    );
 }
 
 /// `r` holds its closed form `want` (`differential::outcome`) in one
@@ -1167,10 +1225,7 @@ fn a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends() {
     for (turn, placed) in [("at rest", None), ("turned", Some(torax_pose()))] {
         let place = |what: &str, body: Body<f64>| match &placed {
             None => fin(what, body),
-            Some(m) => fin(
-                what,
-                topo::transform_rigid(&body, &geom_core::test_support::rigid(m, tol())).unwrap(),
-            ),
+            Some(m) => fin(what, moved(&body, m)),
         };
         let poses = [
             (
@@ -1288,9 +1343,7 @@ fn ellipse_rims_tangent_inside_build_every_op() {
 /// `at_touch` vertices at the touch, where given.
 fn ellipse_rims(hole_cx: f64, poses: &[(&str, bool, f64, f64)], at_touch: Option<usize>) {
     let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), 0.3);
-    let tilted = |body: Body<f64>| {
-        topo::transform_rigid(&body, &geom_core::test_support::rigid(&tilt, tol())).unwrap()
-    };
+    let tilted = |body: Body<f64>| moved(&body, &tilt);
     let slab = fin(
         "the slab",
         brick((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol()),
@@ -1357,10 +1410,7 @@ fn ellipse_rims(hole_cx: f64, poses: &[(&str, bool, f64, f64)], at_touch: Option
         for (turn, pose_m) in [("at rest", None), ("turned", Some(torax_pose()))] {
             let place = |what: &str, b: &AtRestBody<f64>| match &pose_m {
                 None => b.clone(),
-                Some(m) => fin(
-                    what,
-                    topo::transform_rigid(b, &geom_core::test_support::rigid(m, tol())).unwrap(),
-                ),
+                Some(m) => fin(what, moved(b, m)),
             };
             let moved = |p: Point3<f64>| pose_m.as_ref().map_or(p, |m| m.transform_point(p));
             let (a, b) = (place("the boss", &boss), place("the plate", &holed));
@@ -1530,7 +1580,7 @@ fn a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent() {
                 let r = r.unwrap_or_else(|e| panic!("{row}: {e:?}"));
                 let b = r.body().unwrap_or_else(|| panic!("{row}: empty"));
                 assert_eq!(census(&b.body)[0], 1, "{row}: shells");
-                let t3p = topo::validate_pseudomanifold(&b.body, &b.contacts, tol());
+                let t3p = topo::validate_pseudomanifold(&b.body, b.contacts(), tol());
                 assert!(
                     t3p.as_ref().is_err_and(|es| !es.is_empty()
                         && es.iter().all(|e| matches!(
@@ -1575,7 +1625,7 @@ fn a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent() {
 
 /// A rim of radius `r` about `(cx, 0)` with vertices at the azimuths
 /// `az`, ascending within one turn, its arcs running between them.
-fn arcs_at(cx: f64, r: f64, az: &[f64]) -> ProfileLoop<f64> {
+fn arc_loop(cx: f64, r: f64, az: &[f64]) -> ProfileLoop<f64> {
     rim_about((cx, 0.0), r, az)
 }
 
@@ -1783,8 +1833,8 @@ fn short_arcs_at_a_crescents_tip() {
         let [want_ab, want_ba] = by_eps[row_at];
         let cut = |az: [f64; 4]| az.into_iter().filter(|a| !a.is_nan()).collect::<Vec<_>>();
         let (boss_rim, hole_rim) = (
-            arcs_at(0.0, 0.3, &cut(boss_az)),
-            arcs_at(0.2, 0.1, &cut(hole_az)),
+            arc_loop(0.0, 0.3, &cut(boss_az)),
+            arc_loop(0.2, 0.1, &cut(hole_az)),
         );
         let profiles = [vec![boss_rim.clone()], vec![square(), hole_rim.clone()]];
         if profiles.into_iter().any(|loops| {
@@ -1838,7 +1888,10 @@ fn short_arcs_at_a_crescents_tip() {
 
 /// **A closed edge lying in a cylinder or a cone face**: a triangle
 /// revolved about the axis straddling the wall, its vertex on the wall
-/// sweeping a circle in the wall's face. The carrier ladder decides the
+/// sweeping a circle in the wall's face. Both walls are revolved from a
+/// profile touching the axis, so each is two half-turn faces: the
+/// straddle's circle has its vertex on the azimuth-0 seam and crosses
+/// the π seam inside its span, two sites. The carrier ladder decides the
 /// straddle's cones distinct from the wall, so the crossing layer reads
 /// the circle as an edge lying on the wall's carrier, and every op holds
 /// its closed form. The straddle is `π/2`; the cylinder (`r = 1` over
@@ -1847,27 +1900,24 @@ fn short_arcs_at_a_crescents_tip() {
 /// `3π/32`.
 #[test]
 fn a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
-    let revolved = |what: &str, verts: &[(f64, f64)]| {
-        fin(
-            what,
-            revolved_about_y(
-                verts
-                    .iter()
-                    .map(|&(x, y)| (Point2::new(x, y), 0.0))
-                    .collect(),
-                Revolution::Full,
-                tol(),
-            ),
-        )
-    };
-    let straddle = revolved("the straddle", &[(1.0, 0.0), (1.5, 0.5), (0.5, 0.5)]);
+    let straddle = revolved("the straddle", &STRADDLE);
     let cylinder = revolved(
         "the cylinder",
-        &[(0.0, -1.0), (1.0, -1.0), (1.0, 1.0), (0.0, 1.0)],
+        &[
+            (0.0, -1.0, 0.0),
+            (1.0, -1.0, 0.0),
+            (1.0, 1.0, 0.0),
+            (0.0, 1.0, 0.0),
+        ],
     );
     let cone = revolved(
         "the cone",
-        &[(0.0, -1.0), (1.5, -1.0), (0.5, 1.0), (0.0, 1.0)],
+        &[
+            (0.0, -1.0, 0.0),
+            (1.5, -1.0, 0.0),
+            (0.5, 1.0, 0.0),
+            (0.0, 1.0, 0.0),
+        ],
     );
     for (what, wall, v_wall, v_in) in [
         ("cylinder", &cylinder, 2.0 * PI, 5.0 * PI / 24.0),
@@ -1875,6 +1925,284 @@ fn a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
     ] {
         every_op(what, wall, &straddle, (v_wall, PI / 2.0, v_in));
     }
+}
+
+/// The straddle of the cylinder and cone rows: the triangle
+/// `(1, 0), (1.5, 0.5), (0.5, 0.5)`, its vertex at `(1, 0)`.
+const STRADDLE: [(f64, f64, f64); 3] = [(1.0, 0.0, 0.0), (1.5, 0.5, 0.0), (0.5, 0.5, 0.0)];
+
+/// **A closed edge on a torus's parallel**: the torus `R = 2, r = 1`
+/// revolved about `y` from two semicircles, so its two faces each wrap
+/// the axis once and meet along the outer and the inner equator, and a
+/// triangle revolved about the same axis straddling the tube, its vertex
+/// `p` sweeping a parallel: one edge runs into the tube to `q_in`, one
+/// out to `q_out`, and the third, a plane at `y1 = cos 15°` (or the
+/// equators' `0.5`), leaves the tube at `x`. At the equators the
+/// straddle's circle is the torus's own edge; at the other parallels it
+/// lies in a face, its vertex on that face's wrap edge (checked,
+/// [`on_a_wrap_edge`]), or turned 1 rad off it. Every op holds its closed
+/// form by Pappus: the torus `4π²`, the straddle its triangle's, the
+/// overlap the triangle `p, q_in, x` and the circular segment between
+/// `x`, `p` and the tube.
+#[test]
+fn a_closed_edge_on_a_torus_parallel_holds_every_op() {
+    use sweep::test_support::pappus::{pappus_volume, segment, triangle};
+    let torus = revolved("the torus", &[(1.0, 0.0, 1.0), (3.0, 0.0, 1.0)]);
+    let h = |y: f64| (1.0 - y * y).sqrt();
+    let s3 = 3f64.sqrt() / 2.0;
+    let y1 = (PI / 12.0).cos();
+    let poses = [
+        (
+            "outer equator",
+            (3.0, 0.0),
+            (2.5, 0.5),
+            (3.5, 0.5),
+            (2.0 + h(0.5), 0.5),
+        ),
+        (
+            "inner equator",
+            (1.0, 0.0),
+            (1.5, 0.5),
+            (0.5, 0.5),
+            (2.0 - h(0.5), 0.5),
+        ),
+        ("π/3", (2.5, s3), (2.2, y1), (2.8, y1), (2.0 + h(y1), y1)),
+        ("2π/3", (1.5, s3), (1.8, y1), (1.2, y1), (2.0 - h(y1), y1)),
+        (
+            "−π/3",
+            (2.5, -s3),
+            (2.2, -y1),
+            (2.8, -y1),
+            (2.0 + h(y1), -y1),
+        ),
+    ];
+    for turn in [0.0, 1.0] {
+        for (what, p, q_in, q_out, x) in poses {
+            let v_straddle = pappus_volume(&[(1.0, triangle(p, q_in, q_out))]);
+            let v_in = pappus_volume(&[
+                (1.0, triangle(p, q_in, x)),
+                (1.0, segment((2.0, 0.0), 1.0, x, p)),
+            ]);
+            let profile = [p, q_in, q_out].map(|(x, y)| (x, y, 0.0));
+            let straddle = turned_about_y(&revolved("the straddle", &profile), turn);
+            if !what.contains("equator") {
+                let vertex = turned_point(p, turn);
+                assert_eq!(
+                    on_a_wrap_edge(&torus, vertex),
+                    turn == 0.0,
+                    "{what}, turned {turn}: the vertex on the torus face's wrap edge"
+                );
+            }
+            every_op(
+                &format!("{what}, turned {turn}"),
+                &torus,
+                &straddle,
+                (4.0 * PI * PI, v_straddle, v_in),
+            );
+        }
+    }
+}
+
+/// **A closed edge on a one-face wall's wrap edge**, the straddle of the
+/// cylinder row ([`STRADDLE`]) against three walls, each one face
+/// wrapping the axis once: the tube `ρ ∈ [0.25, 1]` revolved off the
+/// axis (`15π/8`); the cylinder `r = 1` extruded from a one-segment
+/// circle, the kernel's commonest cylinder (`2π`); and the frustum
+/// `ρ ∈ [0.25, 1.5 → 0.5]` revolved off the axis (`49π/24`). Each wall
+/// spans `y ∈ [−1, 1]`; the straddle (`π/2`) has its vertex on the wall's
+/// wrap edge (checked, [`on_a_wrap_edge`]), or turned off it. Every wall
+/// holds the straddle's part inside `ρ = 1` (`5π/24`), or inside the
+/// frustum's wall (`3π/32`).
+#[test]
+fn a_closed_edge_on_a_walls_wrap_edge_holds_every_op() {
+    let straddle = revolved("the straddle", &STRADDLE);
+    let up_y = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), -FRAC_PI_2);
+    let extruded_cylinder = fin(
+        "the extruded cylinder",
+        moved(
+            &extruded(vec![circle(0.0, 0.0, 1.0, 0.0)], -1.0, 2.0),
+            &up_y,
+        ),
+    );
+    let walls = [
+        (
+            "the tube",
+            revolved(
+                "the tube",
+                &[
+                    (0.25, -1.0, 0.0),
+                    (1.0, -1.0, 0.0),
+                    (1.0, 1.0, 0.0),
+                    (0.25, 1.0, 0.0),
+                ],
+            ),
+            15.0 * PI / 8.0,
+            5.0 * PI / 24.0,
+            &[0.0, 1.0][..],
+        ),
+        (
+            "the extruded cylinder",
+            extruded_cylinder,
+            2.0 * PI,
+            5.0 * PI / 24.0,
+            &[0.0, 1.0, PI][..],
+        ),
+        (
+            "the frustum",
+            revolved(
+                "the frustum",
+                &[
+                    (0.25, -1.0, 0.0),
+                    (1.5, -1.0, 0.0),
+                    (0.5, 1.0, 0.0),
+                    (0.25, 1.0, 0.0),
+                ],
+            ),
+            49.0 * PI / 24.0,
+            3.0 * PI / 32.0,
+            &[0.0, 1.0][..],
+        ),
+    ];
+    for (what, wall, v_wall, v_in, turns) in &walls {
+        for &turn in *turns {
+            assert_eq!(
+                on_a_wrap_edge(wall, turned_point((1.0, 0.0), turn)),
+                turn == 0.0,
+                "{what}, turned {turn}: the vertex on the wall's wrap edge"
+            );
+            every_op(
+                &format!("{what}, turned {turn}"),
+                wall,
+                &turned_about_y(&straddle, turn),
+                (*v_wall, PI / 2.0, *v_in),
+            );
+        }
+    }
+}
+
+/// **A puck resting on a torus's parallel**: the torus of
+/// [`a_closed_edge_on_a_torus_parallel_holds_every_op`] and the cylinder
+/// `r = 2.5` extruded from a one-segment circle over
+/// `y ∈ [√3/2, √3/2 + 1]`, whose bottom rim is the torus's parallel at
+/// tube angle `π/3`, its vertex on the torus face's wrap edge, or turned
+/// 1 rad off it. The puck `6.25π` holds the tube's segment above the rim's
+/// plane, `2π(π/3 − √3/2)`.
+#[test]
+fn a_puck_on_a_torus_parallel_holds_every_op() {
+    use sweep::test_support::pappus::{pappus_volume, segment};
+    let torus = revolved("the torus", &[(1.0, 0.0, 1.0), (3.0, 0.0, 1.0)]);
+    let s3 = 3f64.sqrt() / 2.0;
+    let up_y = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), -FRAC_PI_2);
+    let puck = moved(&extruded(vec![circle(0.0, 0.0, 2.5, 0.0)], s3, 1.0), &up_y);
+    let v_in = pappus_volume(&[(1.0, segment((2.0, 0.0), 1.0, (1.5, s3), (2.5, s3)))]);
+    for turn in [0.0, 1.0] {
+        assert_eq!(
+            on_a_wrap_edge(&torus, turned_point((2.5, s3), turn)),
+            turn == 0.0,
+            "turned {turn}: the rim's vertex on the torus face's wrap edge"
+        );
+        let puck = turned_about_y(&fin("the puck", puck.clone()), turn);
+        every_op(
+            &format!("the puck, turned {turn}"),
+            &torus,
+            &puck,
+            (4.0 * PI * PI, 6.25 * PI, v_in),
+        );
+    }
+}
+
+/// **A boss whose rim touches a bead's wrap edge refuses before the
+/// join**: the bead, the unit ball less the bore `ρ < 0.3`, its outer wall
+/// one sphere-zone face wrapping the axis once, and a boss whose rim is
+/// the small circle of angular radius `0.4` tangent to that wall's wrap
+/// edge (its meridian at azimuth 0) at `(1, 0, 0)`, the rim's vertex
+/// there. The rim does not wind round the sphere, so it must not reach
+/// the join's one-site table as a loop on the wrap edge: the crossing
+/// layer escalates the tangent touch first, in every op.
+#[test]
+fn a_boss_rim_tangent_to_a_beads_wrap_edge_escalates_before_the_join() {
+    let alpha = 0.4f64;
+    let rim = (1.0f64 - 0.09).sqrt();
+    let sweep_angle = 2.0 * 0.3f64.acos();
+    let bead = revolved(
+        "the bead",
+        &[(0.3, rim, 0.0), (0.3, -rim, (sweep_angle / 4.0).tan())],
+    );
+    let toward = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2 - alpha);
+    let boss = fin(
+        "the boss",
+        moved(
+            &extruded(vec![circle(0.0, 0.0, alpha.sin(), 0.0)], alpha.cos(), 1.0),
+            &toward,
+        ),
+    );
+    for (op, got) in [
+        ("A ∪ B", topo::union(&bead, &boss, tol())),
+        ("B ∪ A", topo::union(&boss, &bead, tol())),
+        ("A ∩ B", topo::intersect(&bead, &boss, tol())),
+        ("B ∩ A", topo::intersect(&boss, &bead, tol())),
+        ("A ∖ B", topo::subtract(&bead, &boss, tol())),
+        ("B ∖ A", topo::subtract(&boss, &bead, tol())),
+    ] {
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::CurvedPierceEscalated {
+                    decision: topo::BooleanDecision::ArcCylinderRoots,
+                    ..
+                })
+            ),
+            "{op}: {:?}",
+            got.map(|_| "a body")
+        );
+    }
+}
+
+/// The profile `(x, y, bulge)` revolved a full turn about `y`.
+fn revolved(what: &str, verts: &[(f64, f64, f64)]) -> AtRestBody<f64> {
+    fin(
+        what,
+        revolved_about_y(
+            verts
+                .iter()
+                .map(|&(x, y, bulge)| (Point2::new(x, y), bulge))
+                .collect(),
+            Revolution::Full,
+            tol(),
+        ),
+    )
+}
+
+/// `body` moved rigidly by `m`.
+fn moved<T: Decide + AtRestPolicy>(body: &Body<T>, m: &Affine3<T>) -> Body<T> {
+    topo::transform_rigid(body, &geom_core::test_support::rigid(m, tol())).unwrap()
+}
+
+/// `body` turned `angle` about `y`.
+fn turned_about_y(body: &AtRestBody<f64>, angle: f64) -> AtRestBody<f64> {
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), angle);
+    fin("turned", moved(body, &turn))
+}
+
+/// The meridian half-plane's point `p` turned `angle` about `y`.
+fn turned_point(p: (f64, f64), angle: f64) -> Point3<f64> {
+    Point3::new(p.0 * angle.cos(), p.1, -p.0 * angle.sin())
+}
+
+/// Whether `p` lies on a wrap edge of `wall` (an edge both of whose
+/// halves bound one face), within `1e-3` of a dense sampling of its
+/// carrier.
+fn on_a_wrap_edge(wall: &Body<f64>, p: Point3<f64>) -> bool {
+    wall.edges().any(|(k, e)| {
+        wall.face_of_half_edge(e.he_plus) == wall.face_of_half_edge(e.he_minus)
+            && wall.stored_curve(k).is_ok_and(|c| {
+                let (t0, t1) = c.params();
+                (0..=4096).any(|i| {
+                    let t = t0 + (t1 - t0) * f64::from(i) / 4096.0;
+                    (c.carrier().eval(t) - p).norm() < 1e-3
+                })
+            })
+    })
 }
 
 /// **Equal coaxial cylinders stacked end to end**: `r = 1` over
@@ -1907,22 +2235,22 @@ fn coaxial_equal_cylinders_build_every_op() {
 /// two from where its rim lies on the ball `√2` about the origin, tilted
 /// 1.2 rad about `x` so its rim crosses neither of the ball's seam
 /// meridians, and turned besides. The ball keeps of the tube the cap
-/// above the rim's plane. Read without a mesh: a sphere face bounded by
-/// a circle off its chart's latitudes has no tessellation lane
+/// above the rim's plane. The rim's vertex at azimuth 0, and at `±π/2`,
+/// where the great circle from the ball face's pole to the rim's
+/// midpoint runs through the vertex: the path from that reference reads
+/// in band, and the side is read from another. Read without a mesh: a
+/// sphere face bounded by a circle off its chart's latitudes has no
+/// tessellation lane
 /// (`work/tesslane/sphere-face-bounded-by-a-tilted-circle-has-no-tessellation-lane.md`).
 #[test]
 fn a_rim_inside_a_ball_face() {
     let z0 = 1.0f64;
     let ball = fin("the ball", ball_poled_z(SQRT_2, Vec3::zero(), tol()));
     let o = Point3::origin();
-    for turn in [0.0, 0.4] {
+    for (turn, az) in [(0.0, 0.0), (0.4, 0.0), (0.0, FRAC_PI_2), (0.0, -FRAC_PI_2)] {
         let place = Affine3::rotation_about_axis(o, Vec3::unit_z(), turn)
             * Affine3::rotation_about_axis(o, Vec3::unit_x(), 1.2);
-        let tube = topo::transform_rigid(
-            &extruded(vec![circle(0.0, 0.0, 1.0, 0.0)], z0, 2.0),
-            &geom_core::test_support::rigid(&place, tol()),
-        )
-        .unwrap();
+        let tube = moved(&extruded(vec![circle(0.0, 0.0, 1.0, az)], z0, 2.0), &place);
         let tube = fin("the tube", tube);
         let v = (
             2.0 * PI,
@@ -1931,9 +2259,135 @@ fn a_rim_inside_a_ball_face() {
         );
         for (op, r, want) in every_op_both_orders(&tube, &ball, v, tol()) {
             let line = outcome(r, want, tol());
-            assert!(line.starts_with("OK SOUND"), "turned {turn}, {op}: {line}");
+            assert!(
+                line.starts_with("OK SOUND"),
+                "turned {turn}, vertex at {az}, {op}: {line}"
+            );
         }
     }
+}
+
+/// **A tube through a ball's centre across its wrap edge**: the tube
+/// `r = 1` over `z ∈ [−3, 3]`, tilted 1.2 rad about `x`, its vertex at
+/// azimuth 2, through the ball `√2` about the origin poled along `z`. Its
+/// two sections are circles, read on the pair's frame, each inside one
+/// ball face clear of its seams and crossing the tube's wrap edge once:
+/// a wrap edge piercing a sphere face. The tube `6π`, holding the ball's
+/// middle `2π` and the two caps beyond `|z| = 1`.
+#[test]
+fn a_tube_through_a_balls_centre_closes_both_sections_at_its_wrap_edge() {
+    let ball = fin("the ball", ball_poled_z(SQRT_2, Vec3::zero(), tol()));
+    let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), 1.2);
+    let tube = fin(
+        "the tube",
+        moved(
+            &extruded(vec![circle(0.0, 0.0, 1.0, 2.0)], -3.0, 6.0),
+            &tilt,
+        ),
+    );
+    let v = (
+        6.0 * PI,
+        ball_volume(SQRT_2),
+        2.0 * PI + 2.0 * cap_volume(SQRT_2, SQRT_2 - 1.0),
+    );
+    for (op, r, want) in every_op_both_orders(&tube, &ball, v, tol()) {
+        let line = outcome(r, want, tol());
+        assert!(line.starts_with("OK SOUND"), "{op}: {line}");
+    }
+}
+
+/// **A tube through a ball, its one wrap edge across both sections**: the
+/// tube `r = 0.5` extruded from a one-segment circle, its axis along `y`
+/// through `(0.3, ·, 0.2)`, through the ball `R = 1.5` about the origin
+/// poled along `z`. Each of the two section loops is no plane section,
+/// lies inside one face of the ball clear of its seam meridians and
+/// poles, and crosses the tube's wrap edge once: a one-site loop on the
+/// pair's carried section, read on its component and sided in the ball's
+/// face by the island paths. The tube's vertex at azimuth 1.
+///
+/// Every op in both orders builds a body at its volume
+/// (`cylinder_sphere_frame::at_its_volume`): tiers 2 and 3′, the
+/// certificate, the volume against [`disc_through_ball`], and a legal
+/// operand, its union with a far brick built. `tube ∖ ball` cuts the tube
+/// in two and passes tier 3′ too: the census tells the two parts' curved
+/// faces apart, the face door reading their spline chords.
+#[test]
+fn a_tube_through_a_ball_across_its_wrap_edge_builds_every_op() {
+    use crate::cylinder_sphere_frame::{Ends, at_its_volume, pad_ceiling};
+    let (big, (cx, cz), r, len) = (1.5, (0.3, 0.2), 0.5, 6.0);
+    let ball = fin("the ball", ball_poled_z(big, Vec3::zero(), tol()));
+    let along_y = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), -FRAC_PI_2);
+    let (va, vb) = (PI * r * r * len, 4.0 / 3.0 * PI * big.powi(3));
+    let vi = disc_through_ball((cx, cz), r, big);
+    let ceiling = pad_ceiling(TAU * r * len + TAU * r * r + 4.0 * PI * big * big);
+    let mut off = Vec::new();
+    for az in [1.0] {
+        let tube = topo::transform_rigid(
+            &extruded(vec![circle(cx, -cz, r, az)], -len / 2.0, len),
+            &geom_core::test_support::rigid(&along_y, tol()),
+        )
+        .unwrap();
+        let tube = fin("the tube", tube);
+        for (op, got, want) in every_op_both_orders(&tube, &ball, (va, vb, vi), tol()) {
+            off.extend(at_its_volume(
+                &format!("azimuth {az}: {op}"),
+                got,
+                want,
+                Ends::Sound,
+                ceiling,
+                &[],
+            ));
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
+
+/// The volume of the ball `R = big` about the origin inside the cylinder
+/// of radius `r` about the line through `(c.0, ·, c.1)` along `y`, which
+/// the ball holds across: `∫ 2√(R² − x² − z²)` over the disc, by
+/// Gauss–Legendre in the radius and the trapezoid rule round the disc,
+/// both exponentially convergent on this analytic integrand.
+fn disc_through_ball(c: (f64, f64), r: f64, big: f64) -> f64 {
+    let (nodes, weights) = gauss_legendre(48);
+    let turns = 512;
+    let mut sum = 0.0;
+    for (x, w) in nodes.into_iter().zip(weights) {
+        let rho = 0.5 * r * (x + 1.0);
+        let ring: f64 = (0..turns)
+            .map(|j| {
+                let t = TAU * f64::from(j) / f64::from(turns);
+                let (px, pz) = (c.0 + rho * t.cos(), c.1 + rho * t.sin());
+                2.0 * (big * big - px * px - pz * pz).sqrt()
+            })
+            .sum();
+        sum += 0.5 * r * w * rho * ring * TAU / f64::from(turns);
+    }
+    sum
+}
+
+/// The `n`-point Gauss–Legendre nodes and weights on `[−1, 1]`, each node
+/// polished by Newton's method on `Pₙ`.
+fn gauss_legendre(n: usize) -> (Vec<f64>, Vec<f64>) {
+    (1..=n)
+        .map(|i| {
+            let mut x = (PI * (i as f64 - 0.25) / (n as f64 + 0.5)).cos();
+            let mut dp = 0.0;
+            for _ in 0..100 {
+                let (mut p0, mut p1) = (1.0, x);
+                for k in 2..=n {
+                    let k = k as f64;
+                    (p0, p1) = (p1, ((2.0 * k - 1.0) * x * p1 - (k - 1.0) * p0) / k);
+                }
+                dp = n as f64 * (x * p1 - p0) / (x * x - 1.0);
+                let step = p1 / dp;
+                x -= step;
+                if step.abs() < 1e-16 {
+                    break;
+                }
+            }
+            (x, 2.0 / ((1.0 - x * x) * dp * dp))
+        })
+        .unzip()
 }
 
 /// **A puck and its rounding ring unite**: the puck `r = 1`, `z ∈ [0,
@@ -1956,8 +2410,7 @@ fn a_puck_and_its_rounding_ring_unite() {
         tol(),
     );
     let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), FRAC_PI_2);
-    let mut ring =
-        topo::transform_rigid(&ring, &geom_core::test_support::rigid(&turn, tol())).unwrap();
+    let mut ring = moved(&ring, &turn);
     ring.merge_coplanar_faces(tol()).unwrap();
     let ring = fin("the ring", ring);
     let puck = fin("the puck", extruded(vec![circle(0.0, 0.0, a, 0.0)], 0.0, r));
@@ -2142,8 +2595,8 @@ fn review3_a_meeting_off_the_carrier_says_so() {
     if tol().eps() != 1e-9 {
         return;
     }
-    let boss_rim = arcs_at(0.0, 0.3, &[-1e-5, 0.0, 1e-5, PI]);
-    let hole_rim = arcs_at(0.2, 0.1, &[0.0, PI]);
+    let boss_rim = arc_loop(0.0, 0.3, &[-1e-5, 0.0, 1e-5, PI]);
+    let hole_rim = arc_loop(0.2, 0.1, &[0.0, PI]);
     let boss = fin("the boss", extruded(vec![boss_rim], 0.0, 1.0));
     let holed = fin(
         "the holed plate",

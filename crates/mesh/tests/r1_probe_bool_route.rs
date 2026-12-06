@@ -33,7 +33,8 @@ fn axis_y() -> sweep::RevolveAxis<f64> {
     }
 }
 
-/// Ball of radius r about the origin (two half-bands on one sphere).
+/// Ball of radius r about the origin (one sphere face, its meridian a
+/// wrap edge).
 fn ball(r: f64) -> Result<topo::Body<f64>, String> {
     let bulge = 1.0; // semicircle
     let lp = bulge_loop(vec![
@@ -108,7 +109,10 @@ fn attempt(r: f64, gap: f64) {
             None
         }
     };
-    let (Some(a), Some(b)) = (finish("ball", a), finish("slab", b)) else {
+    let (Some(a), Some(b)) = (
+        finish("ball", topo::Built::of(a)),
+        finish("slab", topo::Built::of(b)),
+    ) else {
         return;
     };
     match topo::boolean::subtract(&b, &a, Tol::witness()) {

@@ -34,7 +34,10 @@
 //! * Across a boundary edge the classification necessarily *differs*,
 //!   so every boundary segment is an edge of exactly one kept triangle
 //!   on this face — watertightness by construction rather than by
-//!   numerical luck.
+//!   numerical luck. That holds for a side traversed an odd number of
+//!   times; an even one (a slit) separates nothing, and loops with no
+//!   odd side bound no region and refuse
+//!   ([`TessellateError::BoundaryBoundsNoRegion`]).
 //! * A degenerate needle may still be kept (a zero-area sliver inside
 //!   the region) or dropped (outside it), but never emitted on the
 //!   outside — which is the defect that leaks meshes.
@@ -201,10 +204,11 @@ use std::collections::HashMap;
 use geom_core::{Point3, Vec3};
 use spade::{
     ConstrainedDelaunayTriangulation, Point2 as SpadePoint, Triangulation,
-    handles::{DirectedEdgeHandle, FixedFaceHandle, FixedVertexHandle, InnerTag},
+    handles::{DirectedEdgeHandle, FixedVertexHandle, InnerTag},
 };
 use topo::{Body, EdgeKey, FaceKey, LoopKey};
 
+use crate::region::{Crossings, classify_faces, edge_key};
 use crate::tessellate::{Patch, PatchVertex};
 use crate::types::TessellateError;
 use crate::walk::loop_edges;
@@ -242,10 +246,85 @@ pub(crate) fn tessellate_planar(
         .map(|ids| ids.iter().map(project).collect())
         .collect();
 
+    let mut triangles = triangulate_chart(fk, &loops, &polygons)?;
+    flip_boundary_slivers(&mut triangles, shared);
     Ok(Patch {
         interior: Vec::new(),
-        triangles: triangulate_chart(fk, &loops, &polygons)?,
+        triangles,
+        splits: crate::join::Splits::default(),
     })
+}
+
+/// **A sliver of three boundary points on one line, flipped out**
+/// (`crates/mesh/README.md` `[mesh.winding]`). Points a split leaves on
+/// one straight side, a hair apart, project to the chart within its
+/// rounding of one line, so the CDT may keep the triangle of three
+/// consecutive ones inside the region: a triangle whose winding no f64
+/// position resolves, which the join refuses. Which ones it keeps turns
+/// on the chart's frame, not on the face, so a face meshed whole and the
+/// same face in two pieces part on it. The sliver's longest side is the
+/// one the CDT drew between the outer two points; across it lies the
+/// kept triangle the region continues into. The two make a quadrilateral
+/// whose fourth corner sees the middle point, so the other diagonal
+/// splits it into two triangles of the points' spacing in height. Each
+/// sliver is flipped where both of those resolve; one that does not, or
+/// whose longest side has no kept neighbour, is left for the join to
+/// refuse, as before. A patch with no sliver is returned untouched, so
+/// nothing a resolved patch meshed moves (D9).
+fn flip_boundary_slivers(triangles: &mut [[PatchVertex; 3]], shared: &[Point3<f64>]) {
+    let at = |v: PatchVertex| match v {
+        PatchVertex::Shared(id) => Some(shared[id as usize]),
+        PatchVertex::Local(_) => None,
+    };
+    let corners = |t: [PatchVertex; 3]| -> Option<[Point3<f64>; 3]> {
+        Some([at(t[0])?, at(t[1])?, at(t[2])?])
+    };
+    let resolved = |t: [PatchVertex; 3]| {
+        corners(t).is_some_and(|c| crate::validate::resolved_normal(c).is_ok())
+    };
+    // Each pass flips the slivers it can, in patch order; a flip can
+    // leave the next sliver of a run beside a new neighbour, so passes
+    // repeat while one flips, at most once per triangle.
+    for _ in 0..triangles.len() {
+        let mut flipped = false;
+        for i in 0..triangles.len() {
+            if resolved(triangles[i]) {
+                continue;
+            }
+            let Some(c) = corners(triangles[i]) else {
+                continue;
+            };
+            // Rotate the sliver to [p, q, r], its longest side r → p.
+            let side = |k: usize| (c[(k + 1) % 3] - c[k]).norm();
+            let longest = (0..3)
+                .max_by(|&a, &b| side(a).total_cmp(&side(b)))
+                .unwrap_or(0);
+            let t = triangles[i];
+            let (r, p) = (t[longest], t[(longest + 1) % 3]);
+            let q = t[(longest + 2) % 3];
+            // The kept neighbour across it runs p → r.
+            let Some((j, x)) = triangles.iter().enumerate().find_map(|(j, u)| {
+                (j != i)
+                    .then(|| {
+                        (0..3).find_map(|k| {
+                            (u[k] == p && u[(k + 1) % 3] == r).then_some((j, u[(k + 2) % 3]))
+                        })
+                    })
+                    .flatten()
+            }) else {
+                continue;
+            };
+            let (a, b) = ([p, q, x], [q, r, x]);
+            if resolved(a) && resolved(b) {
+                triangles[i] = a;
+                triangles[j] = b;
+                flipped = true;
+            }
+        }
+        if !flipped {
+            break;
+        }
+    }
 }
 
 /// The boundary-derived chart of a planar face: anchor, in-plane axes,
@@ -411,6 +490,7 @@ fn triangulate_chart(
         }
         base += hs.len();
     }
+    crate::region::require_a_region(fk, &crossings)?;
 
     // Outer-loop orientation in the chart frame decides the flip.
     //
@@ -571,8 +651,13 @@ struct Pass {
 /// A face whose loops pass several vertices at one point is a right
 /// body (one vertex per cone of the solid at a pinch), and spade dedups
 /// the equal positions to one handle, so the handle's one `meta` id
-/// would stand for all of them. This lane's CDT and `trimmed`'s dedup
-/// the same way. Each pass of the walk through the point bounds a
+/// would stand for all of them. The handle is what this lane has to
+/// override, so it reads what spade merged, positions and not keys. On a
+/// body the census certifies that is the body's own pinch
+/// ([`topo::loop_points`], a point key at two distinct vertices), lifted
+/// over all of the face's loops: two vertices at one position on two
+/// point keys are their producer's defect. This lane's CDT and
+/// `trimmed`'s dedup the same way. Each pass of the walk through the point bounds a
 /// corner of the face between its leaving side and its arriving side,
 /// counter-clockwise where the outer loop runs counter-clockwise in the
 /// chart, and a triangle at the handle takes the id of the one pass
@@ -709,75 +794,6 @@ impl Pinches {
             _ => Err(refuse),
         }
     }
-}
-
-/// A CDT edge's identity as an unordered pair of vertex indices.
-pub(crate) fn edge_key(
-    e: DirectedEdgeHandle<'_, SpadePoint<f64>, (), spade::CdtEdge<()>, ()>,
-) -> (usize, usize) {
-    let (p, q) = (e.from().fix().index(), e.to().fix().index());
-    (p.min(q), p.max(q))
-}
-
-/// Each realised boundary edge's crossing count, keyed by
-/// [`edge_key`]: the even-odd input to [`classify_faces`] (#116).
-pub(crate) type Crossings = HashMap<(usize, usize), u32>;
-
-/// Even-odd interior flag per CDT face, indexed by face index (0 is
-/// spade's outer face, which is outside every loop).
-///
-/// A breadth-first walk of the face-adjacency graph from the outer face,
-/// toggling the flag exactly when it steps across a boundary segment
-/// traversed an odd number of times. Purely combinatorial: the result
-/// depends on the triangulation's connectivity and on integer crossing
-/// counts, never on a coordinate comparison.
-pub(crate) fn classify_faces(
-    cdt: &ConstrainedDelaunayTriangulation<SpadePoint<f64>>,
-    crossings: &Crossings,
-) -> Vec<bool> {
-    let toggles = |e| crossings.get(&edge_key(e)).is_some_and(|n| n % 2 == 1);
-    let mut inside = vec![false; cdt.num_all_faces()];
-    let mut seen = vec![false; cdt.num_all_faces()];
-    let mut queue: Vec<FixedFaceHandle<InnerTag>> = Vec::new();
-
-    // Seed: step inwards across every convex-hull edge. The hull bounds
-    // the outer face, which is outside every loop; a hull edge that is
-    // itself a boundary segment toggles on the way in.
-    for hull in cdt.convex_hull() {
-        let e = if hull.face().is_outer() {
-            hull.rev()
-        } else {
-            hull
-        };
-        let Some(f) = e.face().as_inner() else {
-            continue; // both sides outer: a degenerate, edge-only CDT
-        };
-        let i = f.fix().index();
-        if !seen[i] {
-            seen[i] = true;
-            inside[i] = toggles(e);
-            queue.push(f.fix());
-        }
-    }
-
-    let mut head = 0;
-    while head < queue.len() {
-        let f = queue[head];
-        head += 1;
-        let here = inside[f.index()];
-        for e in cdt.face(f).adjacent_edges() {
-            let Some(g) = e.rev().face().as_inner() else {
-                continue; // the outer face, already the walk's origin
-            };
-            let j = g.fix().index();
-            if !seen[j] {
-                seen[j] = true;
-                inside[j] = here ^ toggles(e);
-                queue.push(g.fix());
-            }
-        }
-    }
-    inside
 }
 
 /// The loop's chord ids in walk order (each traversal contributes its

@@ -50,34 +50,23 @@ fn review_fuzz_roundtrip() {
         let r = 0.2 + s.unit() * 3.0;
         let kinds: [Surface<f64>; 5] = [
             Surface::Plane {
-                origin,
-                normal: axis,
-                u_ref,
+                frame: geom::Frame::new(origin, axis, u_ref),
             },
             Surface::Cylinder {
-                origin,
-                axis,
-                radius: r,
-                u_ref,
+                frame: geom::Frame::new(origin, axis, u_ref),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             Surface::Cone {
-                apex: origin,
-                axis,
-                half_angle: 0.05 + s.unit() * 1.4,
-                u_ref,
+                frame: geom::Frame::new(origin, axis, u_ref),
+                half_angle: geom::HalfAngle::fixture(0.05 + s.unit() * 1.4),
             },
             Surface::Sphere {
-                center: origin,
-                radius: r,
-                axis,
-                u_ref,
+                frame: geom::Frame::new(origin, axis, u_ref),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
             Surface::Torus {
-                center: origin,
-                axis,
-                major_radius: r + 1.0,
-                minor_radius: r * 0.3,
-                u_ref,
+                frame: geom::Frame::new(origin, axis, u_ref),
+                ring: geom::RingTorus::fixture(r + 1.0, r * 0.3, geom_core::Tol::witness()),
             },
         ];
         for (k, surf) in kinds.iter().enumerate() {
@@ -124,10 +113,8 @@ fn review_fuzz_roundtrip() {
     // Cone mirror nappe: eval at v<0 must round-trip too.
     let (axis, u_ref) = frame(&mut s);
     let cone = Surface::Cone {
-        apex: Point3::new(0.3, -0.2, 0.9),
-        axis,
-        half_angle: 0.6,
-        u_ref,
+        frame: geom::Frame::new(Point3::new(0.3, -0.2, 0.9), axis, u_ref),
+        half_angle: geom::HalfAngle::fixture(0.6),
     };
     let nappe = fuzz::scaled(25);
     for i in 0..nappe {

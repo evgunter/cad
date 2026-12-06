@@ -78,10 +78,11 @@
 //! prose calls it the profile vocabulary. This crate has no type of
 //! that name, so a bare `Verb` anywhere is the sketch program's.
 
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 pub mod flow;
 mod run;
 mod verb;
 
 pub use flow::{EdgeScalar, FieldRole, FlowSource, ParamFlow, RoleFamily, ScalarParam};
-pub use run::{DoorScalar, PairOut, SplitOut, VerbError, VerbOut, VerbRecord};
+pub use run::{DoorScalar, PairOut, PlacedPairOut, SplitOut, VerbError, VerbOut, VerbRecord};
 pub use verb::{Blend, Boolean, Members, Shell, Split, Sweep, VerbKind};

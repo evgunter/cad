@@ -4,7 +4,7 @@ kind: issue
 title: the two-hole plate's document never cuts its holes, so the gallery's plate opens as a blank slab
 status: parked
 blocked_on: [a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound]
-priority: P3
+priority: P1
 cost: M
 opened: 2026-10-02
 ---
@@ -39,13 +39,23 @@ the tolerance and MC cells move.
 |---|---|---|---|---|
 | uncut (shipped): web read off the hole extrudes | 193 of 512 leaves | answers | answers | the blank slab |
 | **cut**: blank ∖ hole_a ∖ hole_b, flush caps declared (`plate::cut_plate`) | no box certifies, not even 1e-9 of the study whole (the subtract's volume-bound tie, `work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`) | `NothingCertified` | answers, the study's web bit for bit | `NoBodyRoots` (`work/recipe/a-measured-part-is-not-a-product-root.md`) |
-| **sketched**: one extrude, two inner-loop circles | whole boxes to 1e-2 of the study; 0 of 512 over the real study (`work/profiletail/inner-loop-circles-bound-the-plate-study-at-arc-span.md`) | refuses with it | answers | `NoBodyRoots` (inferred: the measure reads the extrude) |
+| **sketched**: one extrude, two inner-loop circles | whole boxes to 1e-2 of the study; 0 of 512 over the real study (`work/profile/inner-loop-circles-bound-the-plate-study-at-arc-span.md`) | refuses with it | answers | `NoBodyRoots` (inferred: the measure reads the extrude) |
 
 The cut is pinned live as two walls: `tolerance::cut_wall` (wall 1, in
 `demo-tour certified`) and `gallery::tests::the_cut_plate_has_no_product`
 (wall 2). An overshooting tool is not this part's spelling; measured as
 evidence, it refuses the 1e-9 box on a second frontier
 (`work/charttail/an-overshooting-subtract-flips-chart-bound-outer-span-over-a-tiny-box.md`).
-The trigger is both blockers closing: the cut then certifies and has a
-product, and the plate is re-authored as the cut.
+The cut's product half is done: the gallery's cut plate places its cut
+part and has it as its product (`demos/README.md`, The document
+gallery). The trigger is the certified half,
+`tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound`
+closing: the cut then certifies, and the plate is re-authored as the
+cut.
 
+## Re-banded P1 (2026-11-25)
+
+Raised from P3 at Ev's direction (in chat): the gallery's plate should
+denote the part its study is about. Its blocker
+`tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound`
+is raised to P1 with it.

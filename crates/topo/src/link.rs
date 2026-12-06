@@ -78,6 +78,7 @@
 //! other reading takes such a link ([`rest::judge`] and
 //! [`rest::by_round`] refuse it).
 
+use geom_core::UnitVec3;
 use geom_core::ladder::{
     Aborts, Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb,
 };
@@ -172,7 +173,7 @@ const LINK_NORMAL: &str = "link_normal";
 /// normal scaled by a length would be a lever spelled as a plane; the
 /// source row states that blind spot.
 pub(crate) mod metric {
-    use super::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+    use super::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, UnitVec3, Vec3};
     use geom_core::Decided;
 
     /// A point's signed distance from a plane, in metres.
@@ -243,15 +244,17 @@ pub(crate) mod metric {
         /// the leading Taylor term of its point's distance from the face
         /// at arc length `arm`, not that distance itself, `bend` its bend
         /// past the face's normal section along it
-        /// ([`geom_brep::parting`]). Both together (`Jet`), for a bound a
-        /// slack tied: the point's distance to second order.
+        /// ([`geom_brep::parting`]). Both together (`Jet`), for a bound
+        /// tied with a first order the band decided, a slack hiding it or
+        /// the curvature charge refusing it
+        /// ([`crate::bound_side::TiedBy`]): the point's distance to second
+        /// order.
         pub(crate) fn departure(d: Departure<T>, n: Vec3<T>, arm: geom_core::Lever<T>) -> Self {
             Self(match d {
                 Departure::Rise(dir) => geom_brep::rise(dir, n, arm).value(),
-                Departure::Parted(bend) => geom_brep::parting(bend, n, arm.length()).value(),
+                Departure::Parted(bend) => geom_brep::parting(bend, n, arm).value(),
                 Departure::Jet(dir, bend) => {
-                    geom_brep::rise(dir, n, arm).value()
-                        + geom_brep::parting(bend, n, arm.length()).value()
+                    geom_brep::rise(dir, n, arm).value() + geom_brep::parting(bend, n, arm).value()
                 }
                 Departure::Charge { slope, lever } => {
                     crate::bound_side::sagitta_charge(slope, lever, arm.length())
@@ -285,7 +288,8 @@ pub(crate) mod metric {
         /// Its bend past the face's normal section along it, one order down.
         Parted(Vec3<T>),
         /// Its direction and its bend: the rise and the parting together,
-        /// for a bound whose first order a slack hid.
+        /// for a bound whose first order the band decided and a slack hid
+        /// or the curvature charge refused.
         Jet(Vec3<T>, Vec3<T>),
         /// Its tangent ray's least separation from a curved face within
         /// the reach `arm`, the ray leaving at `slope` (a sine) past a
@@ -415,11 +419,11 @@ pub(crate) mod metric {
         name: &'static str,
         q: Point3<T>,
         from: Point3<T>,
-        dir: Vec3<T>,
+        dir: UnitVec3<T>,
         band: Band,
     ) -> Option<Sign> {
         geom::Ray::new(from, dir)
-            .ahead(dir.dot(q - from), name, band)
+            .ahead(dir.get().dot(q - from), name, band)
             .ok()
     }
 
@@ -667,11 +671,10 @@ pub enum TouchUnread {
     /// A face's outward normal at the touch point refuses the whole
     /// reading, carrying the abort's row
     /// ([`crate::face_normal::NormalAtError::standing`]): the point read
-    /// off the face's surface, the kernel's fault, or a torus outside the
-    /// ring convention, an invalid input. An abort.
+    /// off the face's surface, or the kernel's fault. An abort.
     ///
     /// Not iterated (it carries no default row): the samples list its
-    /// rows ([`crate::face_normal::NORMAL_INVALID_INPUTS`]).
+    /// one row, `NormalAbort::KernelFault`.
     #[cfg_attr(any(test, feature = "test-support"), strum(disabled))]
     NormalFault(crate::face_normal::NormalAbort),
     /// The topology around the touch did not read. The census runs only
@@ -685,6 +688,10 @@ pub enum TouchUnread {
     /// Its standing is the crate's one lone-loop standing
     /// (`live::LONE_LOOP_REFUSAL`).
     LoneLoop,
+    /// A face around the touch has no surface yet
+    /// ([`SurfaceMiss::Pending`](crate::SurfaceMiss::Pending)): a body
+    /// mid-construction, which tier 3 refuses at rest. An abort.
+    PendingFace,
 }
 
 /// **Which cause left a curved face or edge unread**
@@ -738,9 +745,11 @@ impl TouchUnread {
             Self::Unanalysed | Self::Degenerate | Self::ChordScale => Ok(Refusal::Limit),
             Self::LoneLoop => Ok(crate::live::LONE_LOOP_REFUSAL),
             Self::EdgeTangent(why) => Ok(why.refusal()),
-            Self::Curved(_) | Self::OffInterior | Self::NormalFault(_) | Self::Corrupt => {
-                Err(Aborts)
-            }
+            Self::Curved(_)
+            | Self::OffInterior
+            | Self::NormalFault(_)
+            | Self::Corrupt
+            | Self::PendingFace => Err(Aborts),
         }
     }
 
@@ -1655,11 +1664,8 @@ fn within<T: Real>(p: Point3<T>, q: Point3<T>, r: T) -> Point3<T> {
 
 /// `p`'s distance from the segment `a`–`b` ([`geom::Line::distance_within`]).
 pub(crate) fn to_segment<T: Real>(p: Point3<T>, seg: Segment<T>) -> T {
-    geom::Line {
-        origin: seg.0,
-        dir: seg.1 - seg.0,
-    }
-    .distance_within(p, (T::zero(), T::one()))
+    let (line, length) = geom::Line::chord(seg.0, seg.1);
+    line.distance_within(p, (T::zero(), length))
 }
 
 /// **Where a parity arc's reference is read** ([`Cone::reads_given`],
@@ -1777,9 +1783,11 @@ impl<T: Real> FaceSector<T> {
     #[cfg(test)]
     pub(crate) fn planar(sector: Sector<T>) -> Self {
         let surface = geom::Surface::Plane {
-            origin: sector.apex,
-            normal: sector.outward,
-            u_ref: (sector.wedges[0].0 - sector.apex).normalize(),
+            frame: geom::Frame::new(
+                sector.apex,
+                sector.outward,
+                (sector.wedges[0].0 - sector.apex).normalize(),
+            ),
         };
         Self {
             sector,
@@ -2371,7 +2379,7 @@ impl<T: Decide> Cone<T> {
         // Every reference reads one material where the cone closes, so any
         // reference that reads would answer alike. That is a premise about
         // the input, not a theorem of the rule
-        // (`work/oneread/a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie.md`
+        // (`work/honeone/a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie.md`
         // shows it failing), so the ladder climbs under
         // [`Answering::First`]: a reference refused ahead of the answer
         // stays live on the record, pending 6592's `Alike`
@@ -2478,7 +2486,7 @@ impl<T: Decide> Cone<T> {
             Some(Sign::Negative) => -oq.abs(),
             _ => oq,
         };
-        let zero = reach.unwrap_or(T::from_computed(rd.band.zero()) + rd.slack());
+        let zero = reach.unwrap_or(rd.band.zero_width().at::<T>() + rd.slack());
         let at = |t: T| q + (w - q) * t;
         let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
         match (sq, at_w) {
@@ -2572,10 +2580,15 @@ impl<T: Decide> Link<T> {
                 geom_brep::ExtentBall::point(p).lever(),
                 geom_core::Lever::max,
             );
-        let ball = wedges()
+        // No wedge fills no ball; a cleared sector's poison stays poison.
+        let near = wedges()
             .map(|&(a, b)| to_segment(p, (a, b)))
-            .chain(sectors.iter().filter_map(|s| s.face.clear))
-            .fold(reach.length(), |r, l| r.min(l));
+            .reduce(T::min)
+            .unwrap_or_else(T::zero);
+        let ball = sectors
+            .iter()
+            .filter_map(|s| s.face.clear)
+            .fold(near, T::min);
         let (sectors, faces) = sectors.into_iter().map(|s| (s.sector, s.face)).unzip();
         Ok(Self {
             cone: Cone::of(p, sectors)?,
@@ -2609,7 +2622,7 @@ impl<T: Decide> Link<T> {
         let tied = horns
             .iter()
             .map(|h| h.apex)
-            .chain(lobes.iter().flat_map(|a| [a.vertex, a.cone.apex]))
+            .chain(lobes.iter().flat_map(|a| [a.vertex, a.cone.apex()]))
             .map(|q| (q - p).norm())
             .fold(T::zero(), |r, l| r.max(l));
         if sectors.is_empty() && !(horns.is_empty() && lobes.is_empty()) {
@@ -2756,9 +2769,15 @@ impl<T: Decide> FaceSector<T> {
         p: Point3<T>,
         holds: &[Hold],
         band: Band,
-    ) -> Result<Vec<Self>, TouchUnread> {
+    ) -> Result<Vec<Self>, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
-        let surface = face.surface().clone();
+        let surface = face
+            .surface()
+            .map_err(|crate::Pending| TouchUnread::PendingFace)?
+            .clone();
         if !matches!(surface, geom::Surface::Plane { .. }) {
             return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
         }
@@ -2830,12 +2849,19 @@ impl<T: Decide> FaceSector<T> {
         p: Point3<T>,
         holds: &[Hold],
         band: Band,
-    ) -> Result<Vec<Self>, TouchUnread> {
+    ) -> Result<Vec<Self>, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let face = body.face(f).ok_or(TouchUnread::Corrupt)?;
-        let surface = face.surface().clone();
-        let geom::Surface::Plane { u_ref, .. } = surface else {
+        let surface = face
+            .surface()
+            .map_err(|crate::Pending| TouchUnread::PendingFace)?
+            .clone();
+        let geom::Surface::Plane { frame, .. } = surface else {
             return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
         };
+        let u_ref = frame.u_ref();
         if holds.iter().any(|h| matches!(h, Hold::Corner(_))) {
             return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
         }
@@ -2883,9 +2909,9 @@ impl<T: Decide> FaceSector<T> {
             }
         }
         let radius = radius.ok_or(TouchUnread::Corrupt)?;
-        let far = crate::cover::face_reach_from(body, f, p, band)
+        let far = crate::cover::face_ball_about(body, f, p, band)
             .map_err(|_| TouchUnread::Corrupt)?
-            .length();
+            .radius();
         for length in [radius, far] {
             if !geom_core::is_finite_length(length) || geom_core::is_zero_length(length, length) {
                 return Err(TouchUnread::ChordScale);
@@ -3216,7 +3242,10 @@ impl<T: Decide> FaceSector<T> {
         use Sign::{Negative, Positive, Zero};
         let apex = match face.surface {
             geom::Surface::Cylinder { .. } => None,
-            geom::Surface::Cone { apex, .. } => Some(apex),
+            geom::Surface::Cone { frame, .. } => {
+                let apex = frame.origin();
+                Some(apex)
+            }
             _ => return Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
         };
         let line = face
@@ -3238,7 +3267,7 @@ impl<T: Decide> FaceSector<T> {
         let h = unit(off(m0.cross(along), along));
         // The parallel circle's tangent at `p`, turned as `h`: square to
         // the axis and the radius, so to the carrier's ruling through `p`.
-        let around = unit(off(off(h, axis), unit(radial)));
+        let around = unit(off(off(h, axis.get()), unit(radial)));
         for end in face.ends {
             let on_plane = metric::sign_as(LINK_PLANE, Distance::of(end, p, m0), band);
             let on_ruling = metric::sign_as(LINK_WEDGE, Distance::of(end, p, around), band);
@@ -3253,9 +3282,9 @@ impl<T: Decide> FaceSector<T> {
         // or past one of its ends.
         if let Some(apex) = apex {
             let [a, b] = face.ends;
-            let d = unit(b - a);
+            let d = UnitVec3::squared(b - a);
             // `Ray::ahead`'s decision, read through the touch door ([`ahead`]).
-            let past = |from: Point3<T>, dir: Vec3<T>| {
+            let past = |from: Point3<T>, dir: UnitVec3<T>| {
                 metric::ray_ahead(LINK_AHEAD, apex, from, dir, band)
             };
             match (past(b, d), past(a, -d)) {
@@ -3283,7 +3312,7 @@ impl<T: Decide> FaceSector<T> {
         let inward = [unit(off(off(bend, along), h)), unit(off(h, u))];
         let next = match apex {
             Some(apex) => unit(q - apex),
-            None => axis,
+            None => axis.get(),
         };
         let ball = off(q - p, next).norm();
         Ok(RuledChord {
@@ -3414,10 +3443,8 @@ pub(crate) fn clearance<T: Decide>(
 ) -> Result<T, TouchUnread> {
     let half = body.half_edges.get(he).ok_or(TouchUnread::Corrupt)?;
     let curve = body
-        .edges
-        .get(half.edge)
-        .and_then(|d| body.curves.get(d.curve))
-        .and_then(crate::null::CurveGeom::certified)
+        .linked_edge(half.edge, crate::entity::EntityId::HalfEdge(he), "edge")
+        .certified()
         .ok_or(TouchUnread::Curved(CurvedUnread::Unreadable))?;
     if !curve.carrier().is_curved() {
         let end = body.half_edge_end(he).ok_or(TouchUnread::Corrupt)?;
@@ -3440,7 +3467,10 @@ impl<T: Decide> Link<T> {
     ///
     /// The [`TouchUnread`] a sector's build refused with: a curved face
     /// or edge at the vertex is [`crate::CurvedUnread::Unreadable`].
-    pub fn at_point(body: &Body<T>, v: VertexKey, band: Band) -> Result<Self, TouchUnread> {
+    pub fn at_point(body: &Body<T>, v: VertexKey, band: Band) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let p = position(body, v)?;
         let mut sectors = Vec::new();
         for f in body.faces_of_vertex(v).ok_or(TouchUnread::Corrupt)? {
@@ -3468,7 +3498,10 @@ impl<T: Decide> Link<T> {
         e: EdgeKey,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if !crate::census::edge_is_line(body, e) {
             return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
         }
@@ -3507,7 +3540,10 @@ impl<T: Decide> Link<T> {
         f: FaceKey,
         p: Point3<T>,
         band: Band,
-    ) -> Result<Self, TouchUnread> {
+    ) -> Result<Self, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         Self::of(
             p,
             FaceSector::of_body_face(body, f, p, &[Hold::Inside], band)?,
@@ -3729,8 +3765,8 @@ impl<T: Decide> Link<T> {
                         })
                         .map(|(j, _)| j)
                         .collect();
-                    let u = (r - s.apex).normalize();
-                    let (wp, ep) = (w - u * u.dot(w), e - u * u.dot(e));
+                    let u = UnitVec3::squared(r - s.apex);
+                    let (wp, ep) = (w - u.get() * u.get().dot(w), e - u.get() * u.get().dot(e));
                     let f = [ep.norm_squared(), two * wp.dot(ep), wp.norm_squared()];
                     let ruling = geom::Line {
                         origin: s.apex,
@@ -3877,7 +3913,7 @@ impl<T: Decide> Link<T> {
         let ray = |r: Point3<T>| {
             let ray = geom::Line {
                 origin: c,
-                dir: r - c,
+                dir: UnitVec3::squared(r - c),
             };
             (q - ray.foot_from(q, T::zero())).norm()
         };
@@ -3953,7 +3989,7 @@ fn on_foot<T: Decide>(x: Point3<T>, f: Point3<T>, point: bool, band: Band) -> bo
 fn off_ray<T: Decide>(q: Point3<T>, apex: Point3<T>, r: Point3<T>, band: Band) -> Option<Sign> {
     let ray = geom::Line {
         origin: apex,
-        dir: r - apex,
+        dir: UnitVec3::squared(r - apex),
     };
     metric::sign_as(
         LINK_TIE,
@@ -4052,19 +4088,18 @@ impl<T: Decide> Round<T> {
     /// `None` off a sphere or a cylinder.
     pub fn of(surface: &geom::Surface<T>, sense: bool) -> Option<Self> {
         match *surface {
-            geom::Surface::Sphere { center, radius, .. } => {
-                Some(Self::sphere(center, radius, sense))
+            geom::Surface::Sphere { frame, radius, .. } => {
+                let center = frame.origin();
+                Some(Self::sphere(center, radius.get(), sense))
             }
-            geom::Surface::Cylinder {
-                origin,
-                axis,
-                radius,
-                ..
-            } => Some(Self::cylinder(
-                geom::Line { origin, dir: axis },
-                radius,
-                sense,
-            )),
+            geom::Surface::Cylinder { frame, radius, .. } => {
+                let (origin, axis) = (frame.origin(), frame.axis_unit());
+                Some(Self::cylinder(
+                    geom::Line { origin, dir: axis },
+                    radius.get(),
+                    sense,
+                ))
+            }
             _ => None,
         }
     }
@@ -4082,7 +4117,7 @@ impl<T: Decide> Round<T> {
     /// normalised here, `convex` a pin's.
     pub fn cylinder(axis: geom::Line<T>, radius: T, convex: bool) -> Self {
         Self {
-            at: Axis::Line(axis.unit()),
+            at: Axis::Line(axis),
             radius,
             convex,
         }
@@ -4104,7 +4139,7 @@ impl<T: Decide> Round<T> {
     fn across(&self, v: Vec3<T>) -> Vec3<T> {
         match self.at {
             Axis::Centre(_) => v,
-            Axis::Line(geom::Line { dir: axis, .. }) => v - axis * axis.dot(v),
+            Axis::Line(geom::Line { dir: axis, .. }) => v - axis.get() * axis.get().dot(v),
         }
     }
 
@@ -4632,9 +4667,10 @@ pub(crate) mod rest {
         r: Point3<T>,
         rd: Reading<T>,
     ) -> bool {
-        let geom::Surface::Cylinder { axis, .. } = face.surface else {
+        let geom::Surface::Cylinder { frame, .. } = face.surface else {
             return false;
         };
+        let axis = frame.axis();
         let along = p + axis * (r - p).norm();
         wedge_side(p, m, along, r, rd) == Some(Sign::Zero)
             && Round::of(&face.surface, face.sense)
@@ -5080,7 +5116,7 @@ pub(crate) mod rest {
                 .map(|(d, _)| {
                     metric::sign_as(
                         LINK_PLANE,
-                        Distance::of(p + d.normalize() * l, p, axis),
+                        Distance::of(p + d.normalize() * l, p, axis.get()),
                         rd.band,
                     )
                 })
@@ -5093,7 +5129,7 @@ pub(crate) mod rest {
             }
             nappes.push(WholeNappe {
                 cone: a.cone,
-                axis,
+                axis: axis.get(),
                 ruling,
             });
         }
@@ -6002,6 +6038,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **The link's ball reaches its nearest wedge's far side, and no
+    /// farther**: one face up `z` whose wedges run `(3, 0, 0)–(0, 4, 0)`,
+    /// 2.4 from the origin, and `(0, 4, 0)–(−5, 0, 0)`, `20/√41` from it,
+    /// fills the ball of radius 2.4 and no larger. Red against a ball
+    /// read from the wedges' farthest end (5), or any radius past the
+    /// nearer segment.
+    #[test]
+    fn the_links_ball_reaches_its_nearest_wedge() {
+        let link = of_fans(
+            O,
+            &[(
+                v(0.0, 0.0, 1.0),
+                vec![p(3.0, 0.0, 0.0), p(0.0, 4.0, 0.0), p(-5.0, 0.0, 0.0)],
+            )],
+        );
+        close(link.ball, 2.4, "the ball's radius");
     }
 
     /// `link` with its faces in reverse order.
@@ -7119,7 +7173,7 @@ mod tests {
         assert!(
             door[departure.start - metric.start..departure.end - metric.start].contains(
                 "Departure::Rise(dir) => geom_brep::rise(dir, n, arm).value(),\n                \
-                 Departure::Parted(bend) => geom_brep::parting(bend, n, arm.length()).value(),"
+                 Departure::Parted(bend) => geom_brep::parting(bend, n, arm).value(),"
             ),
             "`Distance::departure` is a first-order rise or a second-order parting, and \
              nothing else"
@@ -7127,15 +7181,14 @@ mod tests {
         assert!(
             door[departure.start - metric.start..departure.end - metric.start].contains(
                 "Departure::Jet(dir, bend) => {\n                    \
-                 geom_brep::rise(dir, n, arm).value()\n                        \
-                 + geom_brep::parting(bend, n, arm.length()).value()"
+                 geom_brep::rise(dir, n, arm).value() + geom_brep::parting(bend, n, arm).value()"
             ),
             "`Distance::departure`'s jet is the rise and the parting together, and nothing else"
         );
         // A bound's side of a face is decided at the metric's door at both
         // orders: no gate of its own in the first order or the descent.
         let bound_side = include_str!("bound_side.rs");
-        for anchor in ["\nfn first_order_as<", "\n    pub(crate) fn descend("] {
+        for anchor in ["\nfn first_order_as<", "\n    fn read_down("] {
             let reading = item(bound_side, anchor);
             for needle in [
                 "decide(",

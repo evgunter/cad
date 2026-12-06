@@ -143,7 +143,7 @@ fn slot(a: f64, rr: f64) -> Outline {
     ])
 }
 
-fn regular(n: usize, circ: f64, rr: f64) -> Outline {
+pub(crate) fn regular(n: usize, circ: f64, rr: f64) -> Outline {
     let poly: Vec<P> = (0..n)
         .map(|i| {
             let a = 2.0 * PI * (i as f64) / (n as f64) - PI / 2.0;
@@ -301,7 +301,7 @@ pub(crate) fn rim_where<T: Decide + Bounds>(
         .collect()
 }
 
-pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     body: &Body<T>,
 ) -> (f64, f64) {
     let p = topo::mass_properties(
@@ -405,7 +405,7 @@ fn membership(
 }
 
 /// The outline turned by `a` about the origin.
-fn rotated(o: &Outline, a: f64) -> Outline {
+pub(crate) fn rotated(o: &Outline, a: f64) -> Outline {
     let (s, c) = a.sin_cos();
     outline_from(
         o.chain
@@ -439,7 +439,11 @@ pub(crate) fn tightest_interval<T>() -> bool {
 }
 
 /// The refusal [`tightest_interval`] pins: the description pass's
-/// certificate escalating the section's `shared_row_touch`.
+/// certificate escalating the section's `shared_row_touch`. Every rim
+/// these rows read reaches it, the pentagon, the hexagon and the
+/// rectangle and the slot at 30° included, whose sections' frames are
+/// minted keeping their stored axes rather than squared over their
+/// brackets.
 pub(crate) fn assert_touch_escalation(what: &str, e: &BlendError) {
     let text = format!("{e:?}");
     assert!(
@@ -453,7 +457,7 @@ pub(crate) fn assert_touch_escalation(what: &str, e: &BlendError) {
 /// A plate of outline `o`, `z ∈ [0, h]`, every edge filleted at `r`, at
 /// any scalar: tier 3, one band face per link of each rim, Euler, and
 /// the volume removed at Pappus's closed form within a tight enclosure.
-fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     o: &Outline,
     h: f64,
@@ -576,20 +580,26 @@ fn arcs_flanking_a_short_flat_fillet_whole() {
     plate_both("octagon", &regular(8, 1.0, 0.2), 0.5, 0.09);
 }
 
-/// **Torus into torus**: a four-arc barrel, no lines, every junction
-/// between two arcs on different cylinders.
-#[test]
-fn a_four_arc_barrel_fillets_whole() {
+/// A four-arc barrel: arcs of radius `0.3` about `(±0.6, 0)` and of the
+/// radius that makes each tangent to the next about `(0, ±0.4)`, no
+/// line.
+pub(crate) fn barrel() -> Outline {
     let (a, c, r1) = (0.6_f64, 0.4_f64, 0.3_f64);
     let r2 = a.hypot(c) + r1;
     let t0 = c.atan2(a);
-    let o = arcs(&[
+    arcs(&[
         ((a, 0.0), r1, -t0, 2.0 * t0),
         ((0.0, -c), r2, t0, PI - 2.0 * t0),
         ((-a, 0.0), r1, PI - t0, 2.0 * t0),
         ((0.0, c), r2, PI + t0, PI - 2.0 * t0),
-    ]);
-    plate_both("barrel", &o, 0.5, 0.05);
+    ])
+}
+
+/// **Torus into torus**: a four-arc barrel, no lines, every junction
+/// between two arcs on different cylinders.
+#[test]
+fn a_four_arc_barrel_fillets_whole() {
+    plate_both("barrel", &barrel(), 0.5, 0.05);
 }
 
 /// A plate with a hole of radius `hole_r` at `hole_at` in its top, at
@@ -733,7 +743,12 @@ fn lattice_rect(x0: f64, y0: f64) -> profile::ConstructedLoop<f64> {
 /// The lattice outline about `(x0, y0)` on the plane `z = z0`, validated
 /// at `f64` as a user's sketch is and lifted onto the scalar, extruded
 /// up `h`.
-fn lattice_slab<T: Decide + topo::AtRestPolicy>(x0: f64, y0: f64, z0: f64, h: f64) -> Body<T> {
+fn lattice_slab<T: Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget>(
+    x0: f64,
+    y0: f64,
+    z0: f64,
+    h: f64,
+) -> Body<T> {
     let pf = profile::ConstructedProfile::new(
         SketchPlane::xy_at(Point3::new(0.0, 0.0, z0)),
         vec![lattice_rect(x0, y0)],
@@ -763,7 +778,12 @@ fn lattice_slab<T: Decide + topo::AtRestPolicy>(x0: f64, y0: f64, z0: f64, h: f6
 /// and near `R/2`, at both scalars, removing Pappus's volume.
 #[test]
 fn a_lattice_drawn_rounded_plate_fillets_whole() {
-    fn row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(what: &str, r: f64) {
+    fn row<
+        T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy + geom_core::PlaneUnitTarget,
+    >(
+        what: &str,
+        r: f64,
+    ) {
         let body = lattice_slab::<T>(0.0, 0.0, 0.0, 0.5);
         let out = match fillet_edges(
             &at_rest(&body, tol()),
@@ -809,7 +829,12 @@ fn a_lattice_drawn_rounded_plate_fillets_whole() {
 /// its mouth removes `A·(P + 2πd)`.
 #[test]
 fn a_lattice_drawn_pockets_mouth_off_the_origin_fillets_whole() {
-    fn row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(what: &str, r: f64) {
+    fn row<
+        T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy + geom_core::PlaneUnitTarget,
+    >(
+        what: &str,
+        r: f64,
+    ) {
         use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
         let block = sweep::test_support::block::<T>(3.0, 2.0, 1.0, tol());
         let cut = lattice_slab::<T>(1.5, 1.0, 0.5, 1.0);
@@ -1131,7 +1156,7 @@ fn chamfer_reading(d: f64, t: f64, s: f64) -> Option<bool> {
 /// `s`, at any scalar: [`chamfer_row`]'s checks over both rims, the
 /// volume removed at Pappus's closed form, and Euler; at `Interval` at
 /// ε = 1e-12, the refusal there instead.
-fn chamfer_plate_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+fn chamfer_plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     o: &Outline,
     (z0, h): (f64, f64),
@@ -1426,7 +1451,7 @@ fn for_both_scalars(what: &str, o: &Outline, zh: (f64, f64), s: f64) {
 }
 
 /// A loop of the outline `o` at any scalar; `hole` runs it clockwise.
-fn outline_loop<T: geom_core::Real>(o: &Outline, hole: bool) -> profile::ProfileLoop<T> {
+fn outline_loop<T: geom_core::Decide>(o: &Outline, hole: bool) -> profile::ProfileLoop<T> {
     let n = o.chain.len();
     let chain: Vec<(P, f64)> = if hole {
         (0..n)
@@ -1454,7 +1479,7 @@ fn outline_loop<T: geom_core::Real>(o: &Outline, hole: bool) -> profile::Profile
 /// hole's on the far side of its arcs' axes, two rims each.
 #[test]
 fn a_rounded_plate_with_a_rounded_through_hole_chamfers_every_edge() {
-    fn row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(what: &str) {
+    fn row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(what: &str) {
         let (outer, inner) = (rect(1.5, 1.0, [0.3; 4]), rect(0.6, 0.3, [0.15; 4]));
         let body = extruded(
             SketchPlane::xy(),

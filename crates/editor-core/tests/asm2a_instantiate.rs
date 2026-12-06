@@ -55,7 +55,7 @@ impl PartResolver for StubStore {
     fn resolve(&self, doc_ref: &DocRef, _tol: Tol) -> Result<ProfileDoc, ResolveFailure> {
         let fail = |fault, message: &str| ResolveFailure {
             fault,
-            message: message.to_string(),
+            message: message.into(),
         };
         if self.eps_seam.contains_key(&doc_ref.id) {
             return Err(fail(
@@ -69,7 +69,7 @@ impl PartResolver for StubStore {
             .ok_or_else(|| fail(ResolveFault::Unresolved, "no such document"))?;
         let found = content_pin(doc, Tol::witness()).expect("the pin computes");
         if found != doc_ref.pin {
-            return Err(fail(ResolveFault::PinMismatch, "the pin does not hold"));
+            return Err(fail(ResolveFault::NotHeld, "the version is not held"));
         }
         Ok(doc.clone())
     }
@@ -146,7 +146,7 @@ fn boolean_part(label: &str) -> ProfileDoc {
     let (doc, fused) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![plate.into(), boss.into()]),
+            members: editor_core::Bodies::spelled(vec![plate.into(), boss.into()]),
         },
     );
     crate::fixture::place(doc, fused).0
@@ -390,7 +390,7 @@ impl PartResolver for PinBlind {
             .cloned()
             .ok_or_else(|| ResolveFailure {
                 fault: ResolveFault::Unresolved,
-                message: "no such document".to_string(),
+                message: "no such document".into(),
             })
     }
 }
@@ -732,9 +732,10 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // The counts are literals on purpose: a row that only compares the
     // two instances passes when both gain the same decisions. A copy
     // shares the part's product body under its own frame, so the
-    // placing op builds nothing and decides nothing: its pin is values
+    // placing op builds nothing and decides one thing: its pin is values
     // on the world's axes composed as a motion, reading no pose and
-    // deciding no margin. 826 is the part's, on its own nodes — its
+    // deciding no margin, and the placing door asks where the copy
+    // stands in its space (`session_box_reach`). 826 is the part's, on its own nodes — its
     // profile's pre-pass on the Profile node's log, then what the second
     // pass the `f64` lane skips decides, logged in its place
     // (`editor_core::ProfileLane`). Its placement's stand is the
@@ -750,15 +751,18 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // 12 × 19 more, 834 → 1062. Its caps are the sketch frame and its
     // walls the frame turning their segments, so it fits no plane: the
     // two caps' `cap_plane_orientation` and the six planes' four corners
-    // of `newell_plane_residual` go, 1062 → 1036. The copy is validated
+    // of `newell_plane_residual` go, 1062 → 1036. Each of the two
+    // validations no longer reads the box's four corners' shared vertex,
+    // six decisions a corner (two sides, two spans, two coincidences):
+    // 1036 → 988. The copy is validated
     // by no one, so main's matching +24 on the placing op does not
     // arise.
     assert_eq!(
         first.len(),
-        0,
-        "the instantiate op decides nothing; the part's {direct_total} decisions are its own"
+        1,
+        "the instantiate op decides its placement's box ask; the part's {direct_total} decisions are its own"
     );
-    assert_eq!(direct_total, 1036, "the part's decisions on its own nodes");
+    assert_eq!(direct_total, 988, "the part's decisions on its own nodes");
 }
 
 // ---- Row 3: instance-qualified naming ----
@@ -922,8 +926,8 @@ fn row4_the_world_pin_moves_undoes_and_refuses() {
         )],
     ));
     let pin = editor_core::Mate {
-        on: cap.clone(),
-        to: cap,
+        on: cap.clone().into(),
+        to: cap.into(),
         orient: editor_core::Orientation::IDENTITY,
     };
     match editor_core::apply(
@@ -956,7 +960,8 @@ fn row5a_no_resolver_refuses_typed() {
 }
 
 /// Row 5b — A4's pin gate, observed END TO END: the part is edited
-/// after the reference was pinned, so the stale pin refuses at
+/// after the reference was pinned, in a store that keeps one version
+/// per id, so the pinned version is not held and refuses at
 /// evaluation. References are never retargeted silently.
 #[test]
 fn row5b_stale_pin_refuses_at_evaluate() {
@@ -978,7 +983,7 @@ fn row5b_stale_pin_refuses_at_evaluate() {
         matches!(
             part_fault(&ev, ids[0]),
             PartFault::Unresolved {
-                fault: ResolveFault::PinMismatch,
+                fault: ResolveFault::NotHeld,
                 ..
             }
         ),
@@ -1253,7 +1258,7 @@ fn the_named_gather_agrees_with_the_plain_one() {
 fn root_cause(kind: &NodeErrorKind) -> Option<(&NodeErrorKind, String)> {
     kind.carried_chain()
         .last()
-        .map(|level| (level.refusal.kind(), level.line()))
+        .map(|level| (level.refusal.kind(), level.line().to_string()))
 }
 
 /// The failure `node` raised.
@@ -1462,7 +1467,13 @@ fn a_depth_three_chain_keeps_every_level_and_its_document() {
     let ev = run(&asm, &with_resolver(store));
     let levels: Vec<_> = failure(&ev, instance)
         .carried_chain()
-        .map(|level| (level.document.doc_ref(), level.node, level.line()))
+        .map(|level| {
+            (
+                level.document.doc_ref(),
+                level.node,
+                level.line().to_string(),
+            )
+        })
         .collect();
     assert_eq!(
         levels
@@ -1523,7 +1534,13 @@ fn a_poisoned_piece_carries_the_failure_that_poisoned_it() {
     );
     let levels: Vec<_> = failure(&ev, ids[0])
         .carried_chain()
-        .map(|level| (level.document.doc_ref(), level.node, level.line()))
+        .map(|level| {
+            (
+                level.document.doc_ref(),
+                level.node,
+                level.line().to_string(),
+            )
+        })
         .collect();
     assert_eq!(
         levels,
@@ -1568,7 +1585,7 @@ fn poisoned_part(label: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 fn own_line(doc: &ProfileDoc, node: RecipeNodeId, opts: &EvalOptions) -> String {
     let ev = run(doc, opts);
     match ev.result(node) {
-        Some(NodeResult::Failed(e)) => e.spoken(doc, &ev),
+        Some(NodeResult::Failed(e)) => e.spoken(doc, &ev).to_string(),
         other => panic!(
             "node {} refuses on its own: {other:?}",
             test_utils::refusal::tag(node.0.digest())
@@ -1617,7 +1634,13 @@ fn a_poisoned_piece_two_documents_down_chains_to_the_failing_node() {
     let bracket_line = own_line(&bracket, inner, &opts);
     let levels: Vec<_> = failure(&ev, ids[0])
         .carried_chain()
-        .map(|level| (level.document.doc_ref(), level.node, level.line()))
+        .map(|level| {
+            (
+                level.document.doc_ref(),
+                level.node,
+                level.line().to_string(),
+            )
+        })
         .collect();
     assert_eq!(
         levels,
@@ -1798,7 +1821,7 @@ fn two_cubes_glued_on_a_wall() -> (
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![
+            members: editor_core::Bodies::spelled(vec![
                 copy_in(&part_doc, ids[0]),
                 copy_in(&part_doc, ids[1]),
             ]),
@@ -1955,5 +1978,34 @@ fn a_run_canceled_in_the_census_places_nothing() {
         canceled.nodes.is_empty(),
         "no node ran: {:?}",
         canceled.nodes.keys()
+    );
+}
+
+/// **A part's fault keeps the part's mention** (review probe, OFFER fix
+/// pass): the instance's failure names the part's extrude as a mention
+/// stamped with the part's document, not spelled into the words.
+#[test]
+fn review_probe_a_part_fault_keeps_the_parts_mention() {
+    let tol = Tol::witness();
+    let mut store = StubStore::default();
+    let (part, extrude, _piece) = poisoned_part("review-probe-part");
+    let part_id = part.id();
+    let part_ref = store.insert(part, tol);
+    let (doc, ids) = assembly("review-probe-asm", &[part_ref]);
+    let opts = with_resolver(store);
+    let ev = run(&doc, &opts);
+    let Some(NodeResult::Failed(e)) = ev.result(ids[0]) else {
+        panic!("the instance fails");
+    };
+    let said = e.spoken(&doc, &ev);
+    let mentions: Vec<_> = said
+        .mentions()
+        .map(|m| (m.node().map(editor_core::SpokenNode::id), m.document()))
+        .collect();
+    assert!(
+        mentions
+            .iter()
+            .any(|(n, d)| *n == Some(extrude) && *d == Some(part_id)),
+        "the part's extrude is a mention in the part's document: {said} / {mentions:?}"
     );
 }

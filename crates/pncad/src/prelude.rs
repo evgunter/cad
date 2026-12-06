@@ -240,10 +240,9 @@ pub use ::profile::{
 //   whose subject and ending the refusal states, and `EscalatedAt` the
 //   path door's site for one. `ArcRead` is which read of a constructed
 //   arc missed, in `PathError`'s two read-back arms.
-// - `SegmentRef` is the rung under that one, and under eight arms
-//   besides: `DegenerateSegment`, `NearFullArc`, `InconsistentArc`,
-//   `ArcBelowSceneResolution`, `InconsistentDirection` and
-//   `DirectionBelowSceneResolution` carry one, `NonSimple` and
+// - `SegmentRef` is the rung under that one, and under six arms
+//   besides: `DegenerateSegment`, `NearFullArc`, `InconsistentArc` and
+//   `ArcBelowSceneResolution` carry one, `NonSimple` and
 //   `TangentialContact` two apiece. It is where in
 //   the INPUT profile a refusal points — a loop index and a segment
 //   index, in the input's own ordering — so a caller that cannot name
@@ -254,10 +253,6 @@ pub use ::profile::{
 //   off its end, or its sweep out of range — or which one read a
 //   difference the scene could not resolve. Three conditions, and those
 //   arms are the only place the profile says which.
-// - `RecordedDirection` is `InconsistentDirection`'s and
-//   `DirectionBelowSceneResolution`'s: which of a segment's recorded
-//   directions disagreed with its vertices, or that they were the
-//   other kind's.
 // - `FilletLeg` is which side of a corner a fillet did not fit,
 //   incoming or outgoing: `CornerReason` names it in two arms and
 //   `PathError` in a third, and it is the one thing a caller
@@ -273,9 +268,11 @@ pub use ::profile::{
 //   along; this is the fillet constructor's, one door over, with the
 //   same shape and different conditions. Carrying one of the two and
 //   not the other is the inconsistency, not the reach.
-// - `TurnLever` is `PathNoCornerReason::TurnWithinTolerance`'s: which
-//   length the corner's turn was levered by — the shorter leg's arm or
-//   the anchors' separation — and so which length the caller moves.
+// - `LeveredTurn` is the payload of `PathNoCornerReason::TurnWithinTolerance`
+//   and of `PathError`'s junction and seam turn refusals: a turn's sine
+//   and cosine and the length it was levered by. `TurnLever` is its
+//   lever kind — the shorter leg's arm or the anchors' separation — and
+//   so which length the caller moves.
 //
 // **`Step` is NOT here, and that is measured — the `MappedCurve`
 // argument in group 4 read on a value rather than on a refusal.** It
@@ -303,7 +300,7 @@ pub use ::profile::{
 // re-derives.
 pub use ::profile::{
     ArcCheck, ArcRead, ContactKind, EscalatedAt, EscalationSite, FilletLeg, FilletLegCarrier, Gate,
-    NoCornerReason, RecordedDirection, SegmentRef, TurnLever,
+    LeveredTurn, NoCornerReason, SegmentRef, TurnLever,
 };
 
 // --- 3. The four body operations ------------------------------
@@ -382,10 +379,9 @@ pub use sweep::blend::{BlendDecision, BlendSite, Breach, OddEdge, UnbuiltEnd, Un
 // ratified case split (the revolve module docs), which is not a label
 // on one shape but two disjoint sets of handles. A `Partial`
 // revolution has wedge CAPS (`start_cap`, `end_cap`) and both
-// meridian chains; a `Full` one has no caps at all, one seam chain,
-// and — in the wire case, where the profile touches the axis — a
-// second π-band whose walls, meridians and rims are four more fields
-// that exist on no other arm. So "which faces did my revolve make,
+// meridian chains; a `Full` one has no caps at all and one seam
+// chain, its `wire` flag saying whether the profile touches the axis.
+// So "which faces did my revolve make,
 // and which can I fillet" is answered by branching on this
 // discriminant and by nothing else: the fields are not `Option`s on
 // one struct that a caller could probe, they are arms.
@@ -592,7 +588,9 @@ pub use topo::{
 
 // --- 6. Mass properties ---------------------------------------
 // `Settle` is what a measurement is asked (`[tolerance.measure]`), with
-// the vocabulary its variants carry, and `Stop` why it stopped.
+// the vocabulary its variants carry, `Budget` what it may spend, a
+// `Question` the two stated together (`Settle::within`), and `Stop` why
+// it stopped.
 // `VolumeEnclosure` is a certificate's bracket. `MassMeasurement` is
 // what a measurement answers (a finished body's `AtRestBody::measure`
 // continues its finish's certificate to one), and
@@ -603,8 +601,8 @@ pub use topo::{
 // `Unmet` what `MassMeasurement::met` answers where the number went
 // unmet.
 pub use topo::{
-    MassMeasurement, MassProperties, MassPropsError, RoleNames, Settle, SettleVerdict, ShellRole,
-    SignNames, Stop, Unmet, VolumeEnclosure, mass_properties,
+    Budget, MassMeasurement, MassProperties, MassPropsError, Question, RoleNames, Settle,
+    SettleVerdict, ShellRole, SignNames, Stop, Unmet, VolumeEnclosure, mass_properties,
 };
 
 // --- 7. Tessellation and export -------------------------------
@@ -655,12 +653,17 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // `CurvePromotion` the analytic carrier a NURBS one certified as (its
 // `PromotedCurveKind`), read off that ledger, and `PlacedInstance` the
 // A7 assembly record.
+// `SnapRelation` is `NormalizationKind::Snapped`'s discriminant: which
+// catalogue construction moved a surface.
 // `PromotedKind` was already here as the refusal's discriminant and
 // is `NormalizationKind::SurfacePromotion`'s too — one type, two
 // carriers, and the entry above says what it means on the refusal.
-// The `Wireframe` arm's payload needs nothing new: its carriers are
-// `Curve3`, on this list at group 2's `topo` re-export, and its
-// ledger is the same `StructureNormalization`.
+// The `Wireframe` arm's payload is `step_import::WireframeCurve`, a
+// `Curve3` (on this list at group 2's `topo` re-export) and the span of
+// it the file states; no Python door reads the arm (it is the import
+// door's typed refusal there), so it is reached at `pncad::step_import`
+// rather than named here. Its ledger is the same
+// `StructureNormalization`.
 //
 // The Python half follows the carrier rule again, and lands on the
 // opposite side from `ImportOptions`. `StepImport::Solid` crosses as
@@ -675,49 +678,11 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // twice — and on an admitted body whose volume is not measurable at
 // this ε, reading it raises the measurement refusal with the
 // bracket the measurement held (`ImportReport.enclosure`).
-//
-// **`StepImport::Solid::coherence` is the one field whose type is not
-// step-import's**, and the curated-type rule reaches through it
-// anyway: it is `topo`'s `CoherenceReport`, handed across whole
-// rather than restated, so a caller able to hold the answer must be
-// able to spell the answer's vocabulary. `CoherenceFinding` is the
-// measurement and `CoherenceCondition` says which of the three
-// conditions it is about; `Unexamined` is a loop out of the door's
-// reach and `Unexaminable` is why. Both discriminants are closed
-// enums the kernel put there to be MATCHED, and a prelude carrying
-// the report without them would hand a caller a value it could only
-// print.
-//
-// **`StructureRead` is NOT here**, one level further in: it is
-// `Unexaminable::Corrupt`'s payload, saying which arena read failed
-// on a loop whose structure did not resolve. Its own recourse routes
-// out of this vocabulary entirely — a corrupt loop is a tier-1
-// defect and `validate` is the door that names it — so a consumer
-// that wants the read is already holding a validation refusal, and
-// one matching `Corrupt { at }` here binds `at` without naming the
-// type. Reachable at `pncad::topo::StructureRead`, one module hop,
-// which is this prelude's rule for a name the corpus reaches for
-// less than corpus-wide.
-//
-// **The falsifier**: a curated consumer that BRANCHES on which read
-// failed rather than handing the loop to `validate`. The moment one
-// does, the eight arms are eight different facts a prelude caller
-// acts on differently and the rung is a discriminant like the two
-// above it, not a detail of a defer. Today the only consumer in tree
-// renders it — `editor_core`'s resident reaches a user with `{at:?}`
-// — which is the second-vocabulary hazard `topo`'s own module names
-// and not a branch. Stated so the next curation pass re-measures
-// rather than re-deriving.
-//
-// The report has no Python half: the binding's import door asks for
-// no examination, and `pncad-py`'s surface census carries that as a
-// `NotBound` row with its reason.
 pub use step_import::{
     CurvePromotion, FaceCensus, ImportOptions, NormalizationKind, PlacedInstance,
-    PromotedCurveKind, PromotedKind, SingularityFound, StepImport, StepImportError,
+    PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation, StepImport, StepImportError,
     StructureNormalization, import_step,
 };
-pub use topo::{CoherenceCondition, CoherenceFinding, CoherenceReport, Unexaminable, Unexamined};
 // `StlError` is the writers' own refusal type — what `write_ascii` and
 // `write_binary` return. The option errors beside it
 // (`BinaryHeaderError`, `SolidNameError`) refuse at option
@@ -771,14 +736,14 @@ pub use editor_core::{NameTextError, StableName};
 // These are that door, curated as one group in `crate::select` (whose
 // module docs carry the worked examples).
 pub use crate::select::{
-    CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactRefusal, CurveKind,
-    CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError, MeridianEnd,
-    NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole, PieceRun, Pose, ProfileEdgeRef,
-    ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg, RunLine, SEL_PLANE_DISTANCE,
-    SectionCircle, SegPat, SegTag, SelectRefusal, Selector, Sense, Side, SplitHalf, StepId,
-    SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices, attribute, denotation,
-    edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame, face_name, select,
-    select_where, vertex_position,
+    CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactReach, ContactRefusal,
+    CurveKind, CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError,
+    MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole, PieceRun, Pose,
+    ProfileEdgeRef, ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg, RunLine,
+    SEL_PLANE_DISTANCE, SectionCircle, SegPat, SegTag, SelectRefusal, Selector, Sense, Side,
+    SplitHalf, StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices,
+    attribute, denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame,
+    face_name, select, select_where, vertex_position,
 };
 // The KERNEL query seat (`topo::query`): the same selection
 // vocabulary as a pure function of a `Body`, for the caller who holds

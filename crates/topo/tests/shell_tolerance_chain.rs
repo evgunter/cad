@@ -87,10 +87,11 @@ const CHAIN: [Stretch; 6] = [
         source: include_str!("../src/replace_face.rs"),
         sentinels: None,
         eps_reads: 1,
-        eps_reads_are: "one DECIDE margin, `offset_vertex_agreement` in \
-                        `gap_within_eps_margin`, which every coincidence the door decides \
-                        reads, through `gap_within_eps` for one gap and `gaps_apart` for every \
-                        gap of a set (the corners' pairwise agreement, a carrier end standing \
+        eps_reads_are: "one DECIDE margin, `offset_vertex_agreement`, read in `eps_of` for \
+                        `gap_within_eps_margin` and `bound_within_eps`, which every coincidence \
+                        the door decides reads, through `gap_within_eps` for one gap, \
+                        `bound_within_eps` for a section's `f64` near gap, and `gaps_apart` for \
+                        every gap of a set (the corners' pairwise agreement, a carrier end standing \
                         in for a root, an edge read at its corners, an untouched edge read at \
                         a moved corner) — a coincidence threshold in metres, which is ε by \
                         its own right and not the fit target",
@@ -268,7 +269,9 @@ fn the_chain_reads_epsilon_at_one_site() {
     for stretch in &CHAIN {
         let (region, _) = stretch.region();
         let code = test_utils::source::code_only(region);
-        let found = code.matches(".eps()").count();
+        // `BandWidth::of_eps(tol)` is the same read, as the width a
+        // scalar enters it by.
+        let found = code.matches(".eps()").count() + code.matches("of_eps(").count();
         assert_eq!(
             found, stretch.eps_reads,
             "{} holds {found} `.eps()` read(s) on the chain, not the {} it declares. What the \

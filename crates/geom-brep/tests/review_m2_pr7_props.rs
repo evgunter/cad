@@ -63,20 +63,30 @@ fn chart(s: &Surface<f64>, u: f64, v: f64) -> (Point3<f64>, Vec3<f64>, f64) {
     };
     match *s {
         Surface::Cylinder {
-            origin,
-            axis,
+            frame: carrier_frame,
             radius,
-            u_ref,
         } => {
+            let (origin, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
             let (radial, _) = frame(axis, u_ref, u);
-            (origin + radial * radius + axis * v, radial, radius)
+            (
+                origin + radial * radius.get() + axis * v,
+                radial,
+                radius.get(),
+            )
         }
         Surface::Cone {
-            apex,
-            axis,
+            frame: carrier_frame,
             half_angle,
-            u_ref,
         } => {
+            let (apex, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
             let (sa, ca) = half_angle.sin_cos();
             let (radial, _) = frame(axis, u_ref, u);
             let p = apex + axis * (v * ca) + radial * (v * sa);
@@ -86,23 +96,34 @@ fn chart(s: &Surface<f64>, u: f64, v: f64) -> (Point3<f64>, Vec3<f64>, f64) {
             (p, n, v.abs() * sa)
         }
         Surface::Sphere {
-            center,
+            frame: carrier_frame,
             radius,
-            axis,
-            u_ref,
         } => {
+            let (center, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
             let (sv, cv) = v.sin_cos();
             let (radial, _) = frame(axis, u_ref, u);
             let n = radial * cv + axis * sv;
-            (center + n * radius, n, radius * radius * cv)
+            (
+                center + n * radius.get(),
+                n,
+                radius.get() * radius.get() * cv,
+            )
         }
         Surface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-            u_ref,
+            frame: carrier_frame,
+            ring,
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            let (center, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
             let (sv, cv) = v.sin_cos();
             let (radial, _) = frame(axis, u_ref, u);
             let n = radial * cv + axis * sv;
@@ -183,49 +204,49 @@ fn rim_edge(
     flip: bool,
 ) -> LoopEdge<f64> {
     let (center, axis, radius, u_ref) = match *s {
-        Surface::Cylinder {
-            origin,
-            axis,
-            radius,
-            u_ref,
-        } => (origin + axis * v, axis, radius, u_ref),
+        Surface::Cylinder { frame, radius } => {
+            let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            (origin + axis * v, axis, radius.get(), u_ref)
+        }
         Surface::Cone {
-            apex,
-            axis,
+            frame: carrier_frame,
             half_angle,
-            u_ref,
-        } => (
-            apex + axis * (v * half_angle.cos()),
-            axis,
-            (v * half_angle.sin()).abs(),
-            // Lower nappe: the chart point at azimuth u lies along
-            // −radial(u) from the axis (v·sinα < 0), so the carrier's
-            // seam frame is negated to keep carrier param t ≡ chart u.
-            if v < 0.0 { -u_ref } else { u_ref },
-        ),
-        Surface::Sphere {
-            center,
-            radius,
-            axis,
-            u_ref,
-        } => (
-            center + axis * (radius * v.sin()),
-            axis,
-            radius * v.cos(),
-            u_ref,
-        ),
-        Surface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-            u_ref,
-        } => (
-            center + axis * (minor_radius * v.sin()),
-            axis,
-            major_radius + minor_radius * v.cos(),
-            u_ref,
-        ),
+        } => {
+            let (apex, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            (
+                apex + axis * (v * half_angle.cos()),
+                axis,
+                (v * half_angle.sin()).abs(),
+                // Lower nappe: the chart point at azimuth u lies along
+                // −radial(u) from the axis (v·sinα < 0), so the carrier's
+                // seam frame is negated to keep carrier param t ≡ chart u.
+                if v < 0.0 { -u_ref } else { u_ref },
+            )
+        }
+        Surface::Sphere { frame, radius } => {
+            let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            (
+                center + axis * (radius.get() * v.sin()),
+                axis,
+                radius.get() * v.cos(),
+                u_ref,
+            )
+        }
+        Surface::Torus { frame, ring } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            (
+                center + axis * (minor_radius * v.sin()),
+                axis,
+                major_radius + minor_radius * v.cos(),
+                u_ref,
+            )
+        }
         _ => panic!("rim_edge: unsupported"),
     };
     if flip {
@@ -233,7 +254,7 @@ fn rim_edge(
         // carrier interval [−u1, −u0] covers the same arc; traversal
         // +u is the DECREASING-t direction (forward = !up).
         LoopEdge::hand_built(
-            Curve3::circle(center, -axis, radius, u_ref),
+            Curve3::circle(center, -axis, geom_core::Size::fixture(radius), u_ref),
             -u1,
             -u0,
             !up,
@@ -242,14 +263,10 @@ fn rim_edge(
         )
     } else {
         LoopEdge::hand_built(
-            Curve3::Circle(geom::Circle {
-                frame: geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
-                radius,
-            }),
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(center, axis, u_ref),
+                geom_core::Size::fixture(radius),
+            )),
             u0,
             u1,
             up,
@@ -275,31 +292,51 @@ fn meridian_edge(
     };
     let (carrier, t0, t1) = match *s {
         Surface::Cylinder {
-            origin,
-            axis,
+            frame: carrier_frame,
             radius,
-            u_ref,
         } => {
+            let (origin, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
             let (radial, _) = frame(axis, u_ref);
-            (Curve3::line(origin + radial * radius, axis), v0, v1)
+            (
+                Curve3::line(origin + radial * radius.get(), geom::stated_direction(axis)),
+                v0,
+                v1,
+            )
         }
         Surface::Cone {
-            apex,
-            axis,
+            frame: carrier_frame,
             half_angle,
-            u_ref,
         } => {
+            let (apex, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
             let (sa, ca) = half_angle.sin_cos();
             let (radial, _) = frame(axis, u_ref);
             let dir = axis * ca + radial * sa; // unit generator; p(v) = apex + dir·v
-            (Curve3::Line(geom::Line { origin: apex, dir }), v0, v1)
+            (
+                Curve3::Line(geom::Line {
+                    origin: apex,
+                    dir: geom::stated_direction(dir),
+                }),
+                v0,
+                v1,
+            )
         }
         Surface::Sphere {
-            center,
+            frame: carrier_frame,
             radius,
-            axis,
-            u_ref,
         } => {
+            let (center, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
             // Great circle through the poles in the plane of (radial,
             // axis): eval(t) = center + (radial·cos t + axis·sin t)·R —
             // carrier u_ref = radial, carrier axis = radial × axis ...
@@ -313,19 +350,32 @@ fn meridian_edge(
             // radial×axis = −tangential). (−tangential)×radial = −axis?
             // tangential×radial = −axis ⇒ n×radial = +axis. Good.
             let _ = tangential;
-            (Curve3::circle(center, n, radius, radial), v0, v1)
+            (
+                Curve3::circle(center, n, geom_core::Size::fixture(radius.get()), radial),
+                v0,
+                v1,
+            )
         }
         Surface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-            u_ref,
+            frame: carrier_frame,
+            ring,
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            let (center, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
             let (radial, _) = frame(axis, u_ref);
             let n = radial.cross(axis).normalize(); // n×radial = axis: minor angle = t
             (
-                Curve3::circle(center + radial * major_radius, n, minor_radius, radial),
+                Curve3::circle(
+                    center + radial * major_radius,
+                    n,
+                    geom_core::Size::fixture(minor_radius),
+                    radial,
+                ),
                 v0,
                 v1,
             )
@@ -367,41 +417,32 @@ fn tilted_frame() -> (Vec3<f64>, Vec3<f64>) {
 fn cyl() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Cylinder {
-        origin: Point3::new(0.3, -0.7, 1.1),
-        axis,
-        radius: 0.8,
-        u_ref,
+        frame: geom::Frame::new(Point3::new(0.3, -0.7, 1.1), axis, u_ref),
+        radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
     }
 }
 
 fn cone_s() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Cone {
-        apex: Point3::new(-0.4, 0.9, 0.2),
-        axis,
-        half_angle: FRAC_PI_3 * 0.7,
-        u_ref,
+        frame: geom::Frame::new(Point3::new(-0.4, 0.9, 0.2), axis, u_ref),
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_3 * 0.7),
     }
 }
 
 fn sph() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Sphere {
-        center: Point3::new(1.2, 0.4, -0.6),
-        radius: 1.3,
-        axis,
-        u_ref,
+        frame: geom::Frame::new(Point3::new(1.2, 0.4, -0.6), axis, u_ref),
+        radius: geom::Radius::fixture(1.3, geom_core::Tol::witness()),
     }
 }
 
 fn tor() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Torus {
-        center: Point3::new(0.5, -1.1, 0.7),
-        axis,
-        major_radius: 2.0,
-        minor_radius: 0.6,
-        u_ref,
+        frame: geom::Frame::new(Point3::new(0.5, -1.1, 0.7), axis, u_ref),
+        ring: geom::RingTorus::fixture(2.0, 0.6, geom_core::Tol::witness()),
     }
 }
 
@@ -510,7 +551,14 @@ fn torus_patch_matches_oracle_arbitrary_minor_intervals() {
 fn line_edge(a: Point3<f64>, b: Point3<f64>) -> LoopEdge<f64> {
     let d = b - a;
     let len = d.norm();
-    LoopEdge::hand_built(Curve3::line(a, d * (1.0 / len)), 0.0, len, true, 0, 0)
+    LoopEdge::hand_built(
+        Curve3::line(a, geom::stated_direction(d * (1.0 / len))),
+        0.0,
+        len,
+        true,
+        0,
+        0,
+    )
 }
 
 /// Full circle in the z = h plane as a single self-loop edge, CCW
@@ -520,7 +568,7 @@ fn circle_loop(cx: f64, cy: f64, h: f64, r: f64, ccw: bool) -> Vec<LoopEdge<f64>
         Curve3::circle(
             Point3::new(cx, cy, h),
             Vec3::new(0.0, 0.0, 1.0),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(1.0, 0.0, 0.0),
         ),
         0.0,
@@ -559,7 +607,12 @@ fn reflex_major_arc_vector_area_matches_dense_polyline() {
     let (t0, t1) = (0.25, 0.25 + 1.5 * PI);
     let c = Point3::new(0.4, -0.2, 0.0);
     let arc = LoopEdge::hand_built(
-        Curve3::circle(c, Vec3::new(0.0, 0.0, 1.0), r, Vec3::new(1.0, 0.0, 0.0)),
+        Curve3::circle(
+            c,
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(r),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
         t0,
         t1,
         true,
@@ -601,15 +654,20 @@ fn reflex_major_arc_vector_area_matches_dense_polyline() {
 #[test]
 fn out_of_inventory_boundaries_refuse_typed() {
     let s = cyl();
-    let Surface::Cylinder { origin, u_ref, .. } = s else {
+    let Surface::Cylinder {
+        frame: carrier_frame,
+        ..
+    } = s
+    else {
         panic!("cylinder expected")
     };
+    let (origin, u_ref) = (carrier_frame.origin(), carrier_frame.u_ref());
     let b = band();
     let _ = origin;
     // (b) wrong-radius rim.
     let mut lp = patch_loop(&s, [0.0, 1.0, 0.0, 1.0], 1.0, false);
-    if let Curve3::Circle(geom::Circle { radius, .. }) = &mut lp.edges[0].carrier {
-        *radius += 0.05;
+    if let Curve3::Circle(c) = &mut lp.edges[0].carrier {
+        *c = geom::Circle::new(c.frame(), geom_core::Size::fixture(c.radius() + 0.05));
     }
     assert!(
         matches!(
@@ -621,7 +679,7 @@ fn out_of_inventory_boundaries_refuse_typed() {
     // (c) non-axial line on a cylinder.
     let mut lp = patch_loop(&s, [0.0, 1.0, 0.0, 1.0], 1.0, false);
     if let Curve3::Line(geom::Line { dir, .. }) = &mut lp.edges[1].carrier {
-        *dir = (*dir + u_ref * 0.2).normalize();
+        *dir = geom_core::UnitVec3::squared(dir.get() + u_ref * 0.2);
     }
     assert!(
         matches!(
@@ -665,7 +723,9 @@ fn out_of_inventory_boundaries_refuse_typed() {
         "zero-extent face must refuse"
     );
     // (g) Nurbs carrier.
-    let e = LoopEdge::hand_built(Curve3::nurbs_placeholder(), 0.0, 1.0, true, 0, 1);
+    let segment =
+        geom::test_support::nurbs_segment(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+    let e = LoopEdge::hand_built(segment, 0.0, 1.0, true, 0, 1);
     assert!(matches!(
         curved_face(&s, &[e], true, b),
         Err(PropsError::Unimplemented)
@@ -689,16 +749,19 @@ fn off_surface_boundaries_must_refuse_typed() {
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let s = Surface::Cylinder {
-        origin: Point3::origin(),
-        axis,
-        radius: 1.0,
-        u_ref,
+        frame: geom::Frame::new(Point3::origin(), axis, u_ref),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // Full-period rims at v = 0 and v = 1, the top rim's center
     // off-axis by 0.4 — that circle is nowhere on the cylinder.
     let rim = |z: f64, off: f64, fwd: bool, tag: u32| {
         LoopEdge::hand_built(
-            Curve3::circle(Point3::new(off, 0.0, z), axis, 1.0, u_ref),
+            Curve3::circle(
+                Point3::new(off, 0.0, z),
+                axis,
+                geom_core::Size::fixture(1.0),
+                u_ref,
+            ),
             0.0,
             TAU,
             fwd,

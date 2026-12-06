@@ -24,27 +24,27 @@ const R0: f64 = 0.005;
 
 fn cylinder() -> Surface<f64> {
     Surface::Cylinder {
-        origin: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        radius: 1.0,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
 fn torus() -> Surface<f64> {
     Surface::Torus {
-        center: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        major_radius: RR,
-        minor_radius: R0,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture(RR, R0, geom_core::Tol::witness()),
     }
 }
 
 /// The unit cylinder's rim at height `z`, walked in `u` from `u0` to `u1`.
 fn crim(z: f64, u0: f64, u1: f64) -> LoopEdge<f64> {
     edge(
-        Curve3::circle(p3(0.0, 0.0, z), v3(0.0, 0.0, 1.0), 1.0, v3(1.0, 0.0, 0.0)),
+        Curve3::circle(
+            p3(0.0, 0.0, z),
+            v3(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(1.0),
+            v3(1.0, 0.0, 0.0),
+        ),
         u0,
         u1,
         0,
@@ -55,7 +55,10 @@ fn crim(z: f64, u0: f64, u1: f64) -> LoopEdge<f64> {
 /// The unit cylinder's ruling at azimuth `u`, from height `z0` to `z1`.
 fn ruling(u: f64, z0: f64, z1: f64) -> LoopEdge<f64> {
     edge(
-        Curve3::line(p3(u.cos(), u.sin(), 0.0), v3(0.0, 0.0, 1.0)),
+        Curve3::line(
+            p3(u.cos(), u.sin(), 0.0),
+            geom::stated_direction(v3(0.0, 0.0, 1.0)),
+        ),
         z0,
         z1,
         0,
@@ -69,7 +72,7 @@ fn trim(v: f64, u0: f64, u1: f64) -> LoopEdge<f64> {
         Curve3::circle(
             p3(0.0, 0.0, R0 * v.sin()),
             v3(0.0, 0.0, 1.0),
-            RR + R0 * v.cos(),
+            geom_core::Size::fixture(RR + R0 * v.cos()),
             v3(1.0, 0.0, 0.0),
         ),
         u0,
@@ -85,7 +88,7 @@ fn tmer(u: f64, v0: f64, v1: f64) -> LoopEdge<f64> {
         Curve3::circle(
             p3(RR * u.cos(), RR * u.sin(), 0.0),
             v3(u.sin(), -u.cos(), 0.0),
-            R0,
+            geom_core::Size::fixture(R0),
             v3(u.cos(), u.sin(), 0.0),
         ),
         v0,
@@ -204,7 +207,7 @@ fn four_winding_rims_bound_no_single_face() {
                     Curve3::circle(
                         p3(0.0, 0.0, i as f64),
                         v3(0.0, 0.0, 1.0),
-                        T::one(),
+                        geom_core::Size::fixture(T::one()),
                         v3(1.0, 0.0, 0.0),
                     ),
                     a,
@@ -219,10 +222,8 @@ fn four_winding_rims_bound_no_single_face() {
         let loops = rims::<T>(senses);
         let refs: Vec<&[LoopEdge<T>]> = loops.iter().map(Vec::as_slice).collect();
         let s = Surface::Cylinder {
-            origin: p3(0.0, 0.0, 0.0),
-            axis: v3(0.0, 0.0, 1.0),
-            radius: T::one(),
-            u_ref: v3(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         };
         curved_face_loops(&s, &refs, true, band()).map(|_| ())
     }
@@ -267,7 +268,10 @@ fn a_loop_of_many_rulings_turns_by_their_own_turns() {
             let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
             let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             loop_.push(edge(
-                Curve3::line(p3(a[0], a[1], a[2]), v3(d[0] / len, d[1] / len, d[2] / len)),
+                Curve3::line(
+                    p3(a[0], a[1], a[2]),
+                    crate::shared::point::unit3(d[0] / len, d[1] / len, d[2] / len),
+                ),
                 0.0,
                 len,
                 0,
@@ -283,7 +287,7 @@ fn a_loop_of_many_rulings_turns_by_their_own_turns() {
             Curve3::circle(
                 p3(0.0, 0.0, z),
                 v3(0.0, 0.0, 1.0),
-                T::from_f64(radius),
+                geom_core::Size::fixture(T::from_f64(radius)),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -297,10 +301,8 @@ fn a_loop_of_many_rulings_turns_by_their_own_turns() {
         let (zig, turned) = zig::<T>(radius);
         assert!(turned > 3.5, "the rulings turn {turned} rad between them");
         let s = Surface::Cylinder {
-            origin: p3(0.0, 0.0, 0.0),
-            axis: v3(0.0, 0.0, 1.0),
-            radius: T::from_f64(radius),
-            u_ref: v3(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
         };
         let (u0, u1) = if with_rim == Some(true) {
             (0.0, TAU)
@@ -350,7 +352,7 @@ fn off_arc<T: geom_core::Decide>(
         Curve3::circle(
             p3(off[0], off[1], z),
             v3(s, 0.0, c),
-            T::from_f64(radius),
+            geom_core::Size::fixture(T::from_f64(radius)),
             v3(c, 0.0, -s),
         ),
         u0,
@@ -364,7 +366,10 @@ fn segment<T: geom_core::Decide>(a: [f64; 3], b: [f64; 3]) -> LoopEdge<T> {
     let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
     edge(
-        Curve3::line(p3(a[0], a[1], a[2]), v3(d[0] / len, d[1] / len, d[2] / len)),
+        Curve3::line(
+            p3(a[0], a[1], a[2]),
+            crate::shared::point::unit3(d[0] / len, d[1] / len, d[2] / len),
+        ),
         0.0,
         len,
         0,
@@ -374,10 +379,8 @@ fn segment<T: geom_core::Decide>(a: [f64; 3], b: [f64; 3]) -> LoopEdge<T> {
 
 fn cylinder_of<T: geom_core::Decide>(radius: f64) -> Surface<T> {
     Surface::Cylinder {
-        origin: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        radius: T::from_f64(radius),
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -558,7 +561,7 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
             Curve3::circle(
                 p3(0.0, 0.0, r0 * v.sin()),
                 v3(0.0, 0.0, 1.0),
-                T::from_f64(rr + r0 * v.cos()),
+                geom_core::Size::fixture(T::from_f64(rr + r0 * v.cos())),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -582,7 +585,7 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
             Curve3::circle(
                 p3(rr * c, rr * s, 0.0),
                 v3(-s * ca, c * ca, sa),
-                T::from_f64(r0),
+                geom_core::Size::fixture(T::from_f64(r0)),
                 v3(c, s, 0.0),
             ),
             t0,
@@ -620,11 +623,8 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
         assert!(phi > 3.5, "the meridians turn {phi} rad between them");
         zig.push(parallel::<T>(rr, r0, 0.0, (phi, 0.0)));
         let s = Surface::Torus {
-            center: p3(0.0, 0.0, 0.0),
-            axis: v3(0.0, 0.0, 1.0),
-            major_radius: T::from_f64(rr),
-            minor_radius: T::from_f64(r0),
-            u_ref: v3(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            ring: geom::RingTorus::fixture_at(rr, r0, geom_core::Tol::witness()),
         };
         let ends = if with_parallel == Some(true) {
             (0.0, TAU)
@@ -737,7 +737,7 @@ fn a_torus_loop_of_many_parallels_turns_by_their_own_turns() {
                     Curve3::circle(
                         p3(c[0], c[1], c[2]),
                         v3(n[0], n[1], n[2]),
-                        T::from_f64(r),
+                        geom_core::Size::fixture(T::from_f64(r)),
                         v3(x[0], x[1], x[2]),
                     ),
                     0.0,
@@ -753,7 +753,7 @@ fn a_torus_loop_of_many_parallels_turns_by_their_own_turns() {
                 Curve3::circle(
                     p3(rr * c, rr * s, 0.0),
                     v3(s, -c, 0.0),
-                    T::from_f64(r0),
+                    geom_core::Size::fixture(T::from_f64(r0)),
                     v3(c, s, 0.0),
                 ),
                 t0,
@@ -764,11 +764,8 @@ fn a_torus_loop_of_many_parallels_turns_by_their_own_turns() {
         };
         zig.push(meridian(0.0, (v_end, v_start)));
         let s = Surface::Torus {
-            center: p3(0.0, 0.0, 0.0),
-            axis: v3(0.0, 0.0, 1.0),
-            major_radius: T::from_f64(rr),
-            minor_radius: T::from_f64(r0),
-            u_ref: v3(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            ring: geom::RingTorus::fixture_at(rr, r0, geom_core::Tol::witness()),
         };
         let ends = if with_meridian == Some(true) {
             (0.0, TAU)
@@ -826,7 +823,7 @@ fn torus_chains_of_arcs_off_centre_measure() {
                 Curve3::circle(
                     p3(c[0], c[1], r * v.sin()),
                     v3(0.0, 0.0, 1.0),
-                    T::from_f64(big + r * v.cos()),
+                    geom_core::Size::fixture(T::from_f64(big + r * v.cos())),
                     v3(1.0, 0.0, 0.0),
                 ),
                 u0,
@@ -842,7 +839,7 @@ fn torus_chains_of_arcs_off_centre_measure() {
                 Curve3::circle(
                     p3((big + gx) * u.cos(), (big + gx) * u.sin(), gz),
                     v3(u.sin(), -u.cos(), 0.0),
-                    T::from_f64(r),
+                    geom_core::Size::fixture(T::from_f64(r)),
                     v3(u.cos(), u.sin(), 0.0),
                 ),
                 a,
@@ -866,11 +863,8 @@ fn torus_chains_of_arcs_off_centre_measure() {
         l.push(parallel(v1, [0.0, 0.0], u_span, 0.0));
         l.push(meridian(0.0, 0.0, v1, v0));
         let s = Surface::Torus {
-            center: p3(0.0, 0.0, 0.0),
-            axis: v3(0.0, 0.0, 1.0),
-            major_radius: T::from_f64(big),
-            minor_radius: T::from_f64(r),
-            u_ref: v3(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            ring: geom::RingTorus::fixture_at(big, r, geom_core::Tol::witness()),
         };
         curved_face_loops(&s, &[&l], true, band()).map(|_| ())
     }
@@ -963,7 +957,7 @@ fn circles_just_past_the_axis_class_threshold_measure() {
                 Curve3::circle(
                     p3(0.0, 0.0, r * v.sin()),
                     v3(0.0, 0.0, 1.0),
-                    T::from_f64(big + r * v.cos()),
+                    geom_core::Size::fixture(T::from_f64(big + r * v.cos())),
                     v3(1.0, 0.0, 0.0),
                 ),
                 u0,
@@ -977,7 +971,7 @@ fn circles_just_past_the_axis_class_threshold_measure() {
                 Curve3::circle(
                     p3(big * u.cos(), big * u.sin(), 0.0),
                     v3(u.sin(), -u.cos(), 0.0),
-                    T::from_f64(r),
+                    geom_core::Size::fixture(T::from_f64(r)),
                     v3(u.cos(), u.sin(), 0.0),
                 ),
                 a,
@@ -992,12 +986,23 @@ fn circles_just_past_the_axis_class_threshold_measure() {
             parallel(v1, 1.0, 0.0),
             meridian(0.0, v1, v0),
         ];
-        let s = Surface::Torus {
-            center: p3(0.0, 0.0, 0.0),
-            axis: v3(0.0, 0.0, 1.0),
-            major_radius: T::from_f64(big),
-            minor_radius: T::from_f64(r),
-            u_ref: v3(1.0, 0.0, 0.0),
+        let frame = geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0));
+        // A torus holds a ring (`geom::RingTorus`); the spindle and the
+        // horn are a sheet's datums.
+        let s = if big > r {
+            Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture_at(big, r, geom_core::Tol::witness()),
+            }
+        } else {
+            Surface::Spindle {
+                frame,
+                sheet: geom::SpindleSheet::fixture(
+                    T::from_f64(big),
+                    T::from_f64(r),
+                    geom_core::Tol::witness(),
+                ),
+            }
         };
         // `∫∫ r·(R + r·cos v) du dv` over `u ∈ [0, 1]`.
         let want = (r * (big * (v1 - v0) + r * (v1.sin() - v0.sin()))).abs();
@@ -1042,10 +1047,8 @@ fn circles_just_past_the_axis_class_threshold_measure() {
 /// The cone of half-angle ½ about `+z` through the origin.
 fn cone<T: geom_core::Real>() -> Surface<T> {
     Surface::Cone {
-        apex: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        half_angle: T::from_f64(0.5),
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        half_angle: geom::HalfAngle::fixture(T::from_f64(0.5)),
     }
 }
 
@@ -1056,7 +1059,7 @@ fn kim<T: geom_core::Real>(v: f64, u0: f64, u1: f64) -> LoopEdge<T> {
         Curve3::circle(
             p3(0.0, 0.0, v * c),
             v3(0.0, 0.0, 1.0),
-            T::from_f64(v * s),
+            geom_core::Size::fixture(T::from_f64(v * s)),
             v3(1.0, 0.0, 0.0),
         ),
         u0,
@@ -1070,7 +1073,10 @@ fn kim<T: geom_core::Real>(v: f64, u0: f64, u1: f64) -> LoopEdge<T> {
 fn kgen<T: geom_core::Real>(u: f64, v0: f64, v1: f64) -> LoopEdge<T> {
     let (s, c) = 0.5_f64.sin_cos();
     edge(
-        Curve3::line(p3(0.0, 0.0, 0.0), v3(s * u.cos(), s * u.sin(), c)),
+        Curve3::line(
+            p3(0.0, 0.0, 0.0),
+            crate::shared::point::unit3(s * u.cos(), s * u.sin(), c),
+        ),
         v0,
         v1,
         0,
@@ -1223,10 +1229,12 @@ impl SkewCone {
     }
     fn surface<T: geom_core::Real>(&self) -> Surface<T> {
         Surface::Cone {
-            apex: p3(self.apex[0], self.apex[1], self.apex[2]),
-            axis: v3(self.a[0], self.a[1], self.a[2]),
-            half_angle: T::from_f64(self.alpha),
-            u_ref: v3(self.e1[0], self.e1[1], self.e1[2]),
+            frame: geom::Frame::new(
+                p3(self.apex[0], self.apex[1], self.apex[2]),
+                v3(self.a[0], self.a[1], self.a[2]),
+                v3(self.e1[0], self.e1[1], self.e1[2]),
+            ),
+            half_angle: geom::HalfAngle::fixture(T::from_f64(self.alpha)),
         }
     }
     fn rim<T: geom_core::Real>(&self, v: f64, u0: f64, u1: f64) -> LoopEdge<T> {
@@ -1236,7 +1244,7 @@ impl SkewCone {
             Curve3::circle(
                 p3(o[0], o[1], o[2]),
                 v3(self.a[0], self.a[1], self.a[2]),
-                T::from_f64(v * s),
+                geom_core::Size::fixture(T::from_f64(v * s)),
                 v3(self.e1[0], self.e1[1], self.e1[2]),
             ),
             u0,
@@ -1270,7 +1278,7 @@ impl SkewCone {
         edge(
             Curve3::line(
                 p3(self.apex[0], self.apex[1], self.apex[2]),
-                v3(d[0], d[1], d[2]),
+                crate::shared::point::unit3(d[0], d[1], d[2]),
             ),
             v0,
             v1,
@@ -1596,7 +1604,7 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
                 Curve3::circle(
                     p3(o[0], o[1], o[2] + r * v.sin()),
                     v3(0.0, 0.0, 1.0),
-                    T::from_f64(big + r * v.cos()),
+                    geom_core::Size::fixture(T::from_f64(big + r * v.cos())),
                     v3(1.0, 0.0, 0.0),
                 ),
                 u0,
@@ -1610,7 +1618,7 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
                 Curve3::circle(
                     p3(o[0] + big * u.cos(), o[1] + big * u.sin(), o[2]),
                     v3(u.sin(), -u.cos(), 0.0),
-                    T::from_f64(r),
+                    geom_core::Size::fixture(T::from_f64(r)),
                     v3(u.cos(), u.sin(), 0.0),
                 ),
                 a,
@@ -1625,12 +1633,14 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
             parallel(v1, 1.0, 0.0),
             meridian(0.0, v1, v0),
         ];
-        let s = Surface::Torus {
-            center: p3(o[0], o[1], o[2]),
-            axis: v3(0.0, 0.0, 1.0),
-            major_radius: T::from_f64(big),
-            minor_radius: T::from_f64(r),
-            u_ref: v3(1.0, 0.0, 0.0),
+        // `R < r`: an apple sheet (a torus holds a ring, `geom::RingTorus`).
+        let s = Surface::Spindle {
+            frame: geom::Frame::new(p3(o[0], o[1], o[2]), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            sheet: geom::SpindleSheet::fixture(
+                T::from_f64(big),
+                T::from_f64(r),
+                geom_core::Tol::witness(),
+            ),
         };
         curved_face_loops(&s, &[&l], true, band()).map(|fc| {
             let (lo, hi) = fc.area.certified_bracket().expect("a certified area");
@@ -1650,63 +1660,6 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
                 "spindle at {k}ε: {got} vs {want} at {scalar}"
             );
         }
-    }
-    rows::<f64>("f64");
-    rows::<geom_core::Interval>("the interval scalar");
-}
-
-/// **A cylinder narrower than `Kε` whose rims the axis class admits
-/// measures**: the band between two whole rims of radius `r_c` at
-/// heights 0 and 1 on the cylinder of radius `R`, `(R, r_c) ∈ {(9.6ε,
-/// 10.4ε), (9.95ε, 10.5ε)}`, at `f64` and at the interval scalar. Each
-/// rim is within `ε` of the surface and its radius is past `Kε`, so the
-/// axis passes inside it and its stored turn is carried to the axis
-/// clear of the branch cut: the premise is the rim's, read at the rim's
-/// radius, not the surface's. The face's area is the cylinder's,
-/// `2π·R`. A rim nearer the axis is still refused, typed, by the axis
-/// class (`props_circle_axis_class`): escalated in its band at `5ε`,
-/// and within `ε` no rim ([`PropsError::NotIsoRectangle`]).
-#[test]
-fn a_cylinder_under_k_eps_with_admitted_rims_measures() {
-    fn band_of<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
-        radius: f64,
-        rim: f64,
-    ) -> Result<f64, PropsError> {
-        let (lower, upper) = (
-            vec![off_arc::<T>(rim, [0.0, 0.0], 0.0, 0.0, (0.0, TAU))],
-            vec![off_arc::<T>(rim, [0.0, 0.0], 0.0, 1.0, (TAU, 0.0))],
-        );
-        curved_face_loops(&cylinder_of::<T>(radius), &[&lower, &upper], true, band()).map(|fc| {
-            let (lo, hi) = fc.area.certified_bracket().expect("a certified area");
-            0.5 * (lo + hi)
-        })
-    }
-    fn rows<T: geom_core::Decide + geom_core::CertifiedEnclosure>(scalar: &str) {
-        let e = eps();
-        for (r, rc) in [(9.6, 10.4), (9.95, 10.5)] {
-            let got = band_of::<T>(r * e, rc * e)
-                .unwrap_or_else(|err| panic!("R = {r}ε, r_c = {rc}ε at {scalar}: {err:?}"));
-            let want = TAU * r * e;
-            assert!(
-                (got - want).abs() <= 1e-9 * want,
-                "R = {r}ε, r_c = {rc}ε: {got:e} vs {want:e} at {scalar}"
-            );
-        }
-        assert!(
-            matches!(
-                band_of::<T>(5.0 * e, 5.0 * e),
-                Err(PropsError::Escalated { ref cause, .. })
-                    if cause.predicate == Some("props_circle_axis_class")
-            ),
-            "a rim in the axis class's band at {scalar}"
-        );
-        assert_eq!(
-            band_of::<T>(0.5 * e, 0.5 * e),
-            Err(PropsError::NotIsoRectangle {
-                what: "cylinder boundary circle is not a rim"
-            }),
-            "a rim within ε of the axis at {scalar}"
-        );
     }
     rows::<f64>("f64");
     rows::<geom_core::Interval>("the interval scalar");

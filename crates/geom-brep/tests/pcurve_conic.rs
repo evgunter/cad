@@ -20,18 +20,18 @@ use geom_core::{Point3, Vec3};
 /// with world ones by accident.
 fn cyl() -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::new(1.0, 2.0, 3.0),
-        axis: Vec3::unit_z(),
-        radius: 2.0,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     }
 }
 
 fn plane(phi: f64) -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 7.0),
-        normal: Vec3::new(phi.sin(), 0.0, phi.cos()),
-        u_ref: Vec3::new(phi.cos(), 0.0, -phi.sin()),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 7.0),
+            Vec3::new(phi.sin(), 0.0, phi.cos()),
+            Vec3::new(phi.cos(), 0.0, -phi.sin()),
+        ),
     }
 }
 
@@ -39,7 +39,7 @@ fn section_ellipse(phi: f64) -> Curve3<f64> {
     match plane_cylinder_section(
         &plane(phi),
         &cyl(),
-        &Reach::of_frame(Point3::new(1.0, 2.0, 3.0), (1.0, 1.0)),
+        &Reach::fixture(Point3::new(1.0, 2.0, 3.0), 1.0),
         band(),
     )
     .unwrap()
@@ -51,16 +51,12 @@ fn section_ellipse(phi: f64) -> Curve3<f64> {
 
 /// Maps a plane-chart point to 3-D.
 fn chart_to_3d(p: &Surface<f64>, u: f64, v: f64) -> Point3<f64> {
-    let Surface::Plane {
-        origin,
-        normal,
-        u_ref,
-    } = p
-    else {
+    let Surface::Plane { frame } = p else {
         panic!("plane chart");
     };
-    let pv = normal.cross(*u_ref);
-    *origin + *u_ref * u + pv * v
+    let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+    let pv = normal.cross(u_ref);
+    origin + u_ref * u + pv * v
 }
 
 // ---------------------------------------------------------------------
@@ -180,7 +176,12 @@ fn pcurve_cylinder_fit_requests_and_refusals_end_at_the_door() {
 #[test]
 fn pcurve_wrong_lanes_and_degenerate_spans_are_typed() {
     let e = section_ellipse(0.5);
-    let circle = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let circle = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     assert!(ellipse_pcurve_on_plane(&circle, &plane(0.5), 0.0, 1.0).is_err());
     assert!(ellipse_pcurve_on_plane(&e, &cyl(), 0.0, 1.0).is_err());
     assert!(ellipse_pcurve_on_plane(&e, &plane(0.5), 1.0, 1.0).is_err());
@@ -216,21 +217,16 @@ fn cylinder_chart_pcurve_fits_and_replays_deterministically() {
     // Mapped through the chart, the fitted pcurve stays near the true
     // locus: on the cylinder exactly (the chart lives on it), within
     // the fit + sampling budget of the plane.
-    let Surface::Cylinder {
-        origin,
-        axis,
-        radius,
-        u_ref,
-    } = c
-    else {
+    let Surface::Cylinder { frame, radius } = c else {
         panic!("ellipse filter guarantees the variant");
     };
+    let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let v_ref = axis.cross(u_ref);
     for i in 0..=64u32 {
         let s = f64::from(i) / 64.0;
         let q2 = fit.curve.eval(s);
         let (su, cu) = q2.x.sin_cos();
-        let q3 = origin + (u_ref * cu + v_ref * su) * radius + axis * q2.y;
+        let q3 = origin + (u_ref * cu + v_ref * su) * radius.get() + axis * q2.y;
         assert!(implicit_residual(&c, q3).abs() < 1e-12, "on-chart");
         // Budget: the fit bound certifies deviation from the CHORD
         // INTERPOLANT (1e-6 here); the interpolant itself deviates from
@@ -295,19 +291,15 @@ fn cylinder_chart_pcurve_reads_the_carriers_chart_coordinates() {
 /// Builds the exact rational-quadratic NURBS 3-D form of an ellipse
 /// arc (Book §7.3, ≤ 90° segments) — the TEST oracle only.
 fn rational_quadratic_arc(e: &Curve3<f64>, t0: f64, t1: f64) -> NurbsCurve3<f64> {
-    let Curve3::Ellipse(geom::Ellipse {
-        frame:
-            geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
-        semi_u,
-        semi_v,
-    }) = *e
-    else {
+    let Curve3::Ellipse(conic_k) = *e else {
         panic!("oracle needs an ellipse");
     };
+    let (center, axis, u_ref) = (
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
+    );
+    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let v_ref = axis.cross(u_ref);
     let at = |theta: f64| -> Point3<f64> {
         let (s, c) = theta.sin_cos();
@@ -364,12 +356,17 @@ fn ellipse_evaluator_differential_vs_rational_quadratic() {
     ];
     let axes = [(2.0, 0.5), (1.5, 1.49), (10.0, 0.1)];
     let spans = [(0.0, 1.0), (0.7, 3.4), (-2.0, 4.0)];
-    let b = geom_core::Band::new(1e-9, 1e-8).unwrap();
     for &(axis, u_ref) in &frames {
         for &(major, minor) in &axes {
             for &(t0, t1) in &spans {
-                let e = Curve3::ellipse(Point3::new(-0.5, 4.0, 1.25), axis, major, minor, u_ref, b)
-                    .unwrap();
+                let e = Curve3::ellipse(
+                    Point3::new(-0.5, 4.0, 1.25),
+                    axis,
+                    geom_core::Size::fixture(major),
+                    geom_core::Size::fixture(minor),
+                    u_ref,
+                )
+                .unwrap();
                 let oracle = rational_quadratic_arc(&e, t0, t1);
                 let v_ref = axis.cross(u_ref);
                 let center = Point3::new(-0.5, 4.0, 1.25);
@@ -428,10 +425,9 @@ fn ellipse_differential_interval_lane() {
     let e = Curve3::ellipse(
         Point3::new(-0.5, 4.0, 1.25),
         Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0),
-        2.5,
-        1.0,
+        geom_core::Size::fixture(2.5),
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0),
-        geom_core::Band::new(1e-9, 1e-8).unwrap(),
     )
     .unwrap();
     let oracle = rational_quadratic_arc(&e, 0.3, 2.9);

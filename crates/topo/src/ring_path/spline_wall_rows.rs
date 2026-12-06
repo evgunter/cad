@@ -8,8 +8,18 @@ use geom_core::spline::KnotVector;
 use geom_core::{Point3, Sign};
 
 use super::cone_islands::band;
-use super::spline_wall::SplineWall;
-use super::{LoopArc, SplineArc, path_parity};
+use super::spline_wall::{SplineWall, WallPath};
+use super::{Carrier, CarrierPath, LoopArc, PathRefusal, SplineArc};
+
+/// A wall path's parity across `arcs`, as a carrier's path reads it.
+fn path_parity(
+    path: &WallPath<f64>,
+    arcs: &[LoopArc<f64>],
+    arrives_on: Option<usize>,
+    band: geom_core::Band,
+) -> Result<Option<bool>, PathRefusal> {
+    CarrierPath::Wall(path.clone()).parity(arcs, arrives_on, band)
+}
 
 /// A bent wall: one biquadratic span over the unit chart, bulged off
 /// the plane `y = 0` in its middle and sheared along `x`, so neither
@@ -47,12 +57,24 @@ fn inside((u, v): (f64, f64)) -> bool {
 /// The island's four sides, each an iso curve of `chart` over its span:
 /// the two `u` sides, then the two `v` sides.
 fn island(chart: &geom::NurbsSurface<f64>) -> Vec<LoopArc<f64>> {
+    island_in(chart, |x| x)
+}
+
+/// [`island`] with every number of its sides entered through `lift`.
+fn island_in<T: geom_core::Decide>(
+    chart: &geom::NurbsSurface<f64>,
+    lift: impl Fn(f64) -> T + Copy,
+) -> Vec<LoopArc<T>> {
     let ((u0, u1), (v0, v1)) = ISLAND;
     let swapped = chart.transposed();
     let side = |net: &geom::NurbsSurface<f64>, at: f64, span: (f64, f64)| {
-        let iso = geom_brep::interior_iso_u(net, at).unwrap();
+        let iso = geom_brep::interior_iso_u(net, at).unwrap().map_scalar(lift);
         LoopArc::Spline(
-            SplineArc::on_by_construction(&geom::Curve3::Nurbs(Arc::new(iso)), span).unwrap(),
+            SplineArc::on_by_construction(
+                &geom::Curve3::Nurbs(Arc::new(iso)),
+                (lift(span.0), lift(span.1)),
+            )
+            .unwrap(),
         )
     };
     vec![
@@ -417,7 +439,7 @@ fn a_wall_paths_lean_is_levered_within_its_arriving_pieces_chord_and_turn() {
             (&paths[0], (a.0, b.1), true),
             (&paths[1], (b.0, a.1), false),
         ] {
-            let reach = path.reach.unwrap().length();
+            let reach = path.reach.length();
             let chord = (ends.1 - chart.eval(corner.0, corner.1)).norm();
             let jet = chart.ders(b.0, b.1);
             let (d1, d2) = if along_u {
@@ -453,5 +475,253 @@ fn a_wall_paths_lean_is_levered_within_its_arriving_pieces_chord_and_turn() {
     assert!(
         SplineWall::of(&geom::Surface::Nurbs(Arc::new(product))).is_none(),
         "a product net with both factors varying"
+    );
+}
+
+/// **An iso piece's arm is its extent from below, not its chord.** The
+/// unit circle as a rational quadratic, over `[0.02, 0.98]` of its
+/// domain: the piece runs nearly the whole turn, so its ends stand about
+/// a quarter apart while its points stand 2 apart. The arm reads the
+/// diameter, and no more than it. Over the whole domain its ends meet,
+/// and the arm still reads the diameter: the piece has a length, so a
+/// path arriving along it is asked (`split_ring_path_wall_arrival`).
+#[test]
+fn an_iso_pieces_arm_reaches_across_the_turn_its_chord_does_not() {
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    let ring = [
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (0.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, 0.0),
+        (-1.0, -1.0),
+        (0.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 0.0),
+    ];
+    let circle = geom::NurbsCurve3::new(
+        kv(
+            vec![
+                0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+            ],
+            2,
+        ),
+        ring.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+        (0..ring.len())
+            .map(|i| if i % 2 == 0 { 1.0 } else { s })
+            .collect(),
+    )
+    .unwrap();
+    for (span, forward) in [
+        ((0.02, 0.98), true),
+        ((0.02, 0.98), false),
+        ((0.0, 1.0), true),
+    ] {
+        let piece = super::spline_wall::IsoPiece {
+            curve: Arc::new(circle.clone()),
+            span,
+            forward,
+        };
+        let (start, stop) = piece.ends();
+        let arm = piece.travel().0.length();
+        assert!(
+            start.distance(stop) < 0.5,
+            "the piece's ends stand {} apart",
+            start.distance(stop)
+        );
+        assert!(
+            (1.9..=2.0 + 1e-12).contains(&arm),
+            "{span:?}, forward {forward}: the arm reads the turn's diameter from below, got {arm}"
+        );
+    }
+}
+
+/// **An iso piece's lean is levered at its reach from where it stops**,
+/// not at its extent or its chord. Three quarters of the unit circle as
+/// a rational quadratic, from `(0, −1)` through `(1, 0)` and `(0, 1)` to
+/// `(−1, 0)`, then straight on to `(0.3, 0, 0)`, where it stops: every
+/// point of the turn stands at most `1.3` from the stop, while the turn's
+/// diameter is 2, its reach from its start 2, and its chord `√1.09`. The
+/// stop is on the straight run, whose bend leaves the reach the arm.
+///
+/// This pins the arm, on a piece built by hand, not the lean it levers.
+/// No row reaches `CarrierPath::lean`'s `split_ring_path_lean` with this arm
+/// deciding: the lean is the cosine of the arriving piece against the
+/// closing chord's left normal, and a door body reads it between its
+/// arm's thresholds only where an island's boundary arrives at the wall
+/// path within about `ε / arm` of tangent, which no suite builds; the
+/// slow set's six spline-wall booleans read it definite. No suite builds
+/// a spline-wall ring at `Interval`, so that lane is unreached.
+#[test]
+fn an_iso_pieces_lean_is_levered_at_its_reach_from_its_stop() {
+    let s = std::f64::consts::FRAC_1_SQRT_2;
+    let net = [
+        (0.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (0.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, 0.0),
+        (-0.35, 0.0),
+        (0.3, 0.0),
+    ];
+    let hook = geom::NurbsCurve3::new(
+        kv(
+            vec![0.0, 0.0, 0.0, 0.2, 0.2, 0.4, 0.4, 0.6, 0.6, 1.0, 1.0, 1.0],
+            2,
+        ),
+        net.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+        vec![1.0, s, 1.0, s, 1.0, s, 1.0, 1.0, 1.0],
+    )
+    .unwrap();
+    let piece = super::spline_wall::IsoPiece {
+        curve: Arc::new(hook),
+        span: (0.0, 1.0),
+        forward: true,
+    };
+    let (start, stop) = piece.ends();
+    assert!(
+        stop.distance(Point3::new(0.3, 0.0, 0.0)) < 1e-15 && start.distance(stop) < 1.05,
+        "the piece runs {start:?} → {stop:?}"
+    );
+    let arm = piece.reach().length();
+    assert!(
+        (1.25..=1.3 + 1e-12).contains(&arm),
+        "the lean's arm is the reach from the stop, at most 1.3 and sampled near it: got {arm}"
+    );
+}
+
+/// **The wall's step to a place is this file's own**: `at_place` is
+/// declared once in `spline_wall.rs`, with no visibility and under the
+/// bound no dual meets, it is called there five times (a foot's two
+/// parameters for the normal; a piece's held parameter and its span's two
+/// ends), and no other file of the crate names it. Red on a `pub` of any
+/// kind, on a looser bound, on a sixth call, and on a caller elsewhere.
+#[test]
+fn the_walls_step_to_a_place_is_this_files_own() {
+    let own = test_utils::source::code_only(include_str!("spline_wall.rs"));
+    let declared: Vec<&str> = own.lines().filter(|l| l.contains("fn at_place")).collect();
+    assert_eq!(
+        declared,
+        ["fn at_place<V: Real<Value = V>>(x: f64) -> V {"],
+        "at_place is declared once, at column zero, with no visibility"
+    );
+    assert_eq!(
+        own.matches("at_place(").count(),
+        5,
+        "the wall steps a place at its normal and its pieces alone"
+    );
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let sources = test_utils::source::rust_sources(&src);
+    assert!(
+        sources.iter().any(|path| path.ends_with("spline_wall.rs")),
+        "the crate's sources are read"
+    );
+    let elsewhere: Vec<std::path::PathBuf> = sources
+        .into_iter()
+        .filter(|path| {
+            !path.ends_with("spline_wall.rs")
+                && test_utils::source::code_only(&std::fs::read_to_string(path).unwrap())
+                    .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                    .any(|word| word == "at_place")
+        })
+        .collect();
+    assert!(
+        elsewhere.is_empty(),
+        "at_place named outside spline_wall.rs: {elsewhere:?}"
+    );
+}
+
+/// **At a dual a wall's paths say what the `f64` build's say**: a wall,
+/// ends, a chord's travel and an island whose every number carries a
+/// tangent are offered the paths the same ones are offered at `f64`,
+/// arriving the same way bit for bit, leaning to the same side of the
+/// chord for a face of either sense and crossing the island with the
+/// same parity, or refusing the same refusal. The ends are moved off the
+/// wall from on it, through the band, to well clear.
+///
+/// The tangents are `1e3·(0.37 − x)` on a number `x`: hundreds of times
+/// the wall's size and of both signs. Red where any reading of the wall
+/// takes a number with its tangent folded in, or orders two numbers by
+/// their tangents: a foot, an arrival, a lean or a crossing then moves
+/// by far more than a band. That a dual build's path carries no tangent
+/// to be wrong is held by type (`CarrierPath<Dual64>::Wall` holds a
+/// `WallPath<f64>`, which the arrival below is bound as).
+#[test]
+fn at_a_dual_a_walls_paths_lean_and_cross_as_the_f64_builds_do() {
+    use geom_core::Dual64;
+    let seed = |x: f64| Dual64::new(x, 1.0e3 * (0.37 - x));
+    let chart = wall();
+    let surface = geom::Surface::Nurbs(Arc::new(chart.clone()));
+    let lifted = geom::Surface::Nurbs(Arc::new(chart.map_scalar(seed)));
+    let plain = Carrier::of(&surface).unwrap();
+    let dual = Carrier::of(&lifted).unwrap();
+    let (arcs, arcs_dual) = (island(&chart), island_in(&chart, seed));
+    let travel = geom_core::Vec3::new(0.3, 0.1, 1.0);
+    let band = band();
+    let (mut offered, mut none) = (0, 0);
+    let (mut leans, mut parities) = (std::collections::BTreeSet::new(), 0);
+    for lift in [
+        0.0,
+        0.3 * band.zero(),
+        0.5 * (band.zero() + band.escalate()),
+        3.0 * band.escalate(),
+        1e-3,
+    ] {
+        for ((ua, va), (ub, vb)) in [((0.1, 0.12), (0.9, 0.85)), ((0.45, 0.55), (0.6, 0.4))] {
+            let off = geom_core::Vec3::new(0.0, lift, 0.0);
+            let (a, b) = (chart.eval(ua, va) + off, chart.eval(ub, vb) + off);
+            let at_f64 = plain.paths((a, b), band);
+            let at_dual = dual.paths((a.map(seed), b.map(seed)), band);
+            let (f, d) = match (at_f64, at_dual) {
+                (Ok(f), Ok(d)) => (f, d),
+                (f, d) => {
+                    assert_eq!(
+                        format!("{:?}", f.err()),
+                        format!("{:?}", d.err()),
+                        "lift {lift}: both read, or both refuse the same refusal"
+                    );
+                    continue;
+                }
+            };
+            assert_eq!(f.len(), d.len(), "lift {lift}: the paths offered");
+            if f.is_empty() {
+                none += 1;
+            } else {
+                offered += 1;
+            }
+            for (f, d) in f.iter().zip(&d) {
+                let (CarrierPath::Wall(wf), CarrierPath::Wall(wd)) = (f, d) else {
+                    panic!("lift {lift}: a wall's path is a wall path");
+                };
+                let (af, ad): (geom_core::Vec3<f64>, geom_core::Vec3<f64>) =
+                    (wf.arrival, wd.arrival);
+                for (x, y) in [(af.x, ad.x), (af.y, ad.y), (af.z, ad.z)] {
+                    assert_eq!(x.to_bits(), y.to_bits(), "lift {lift}: arrival");
+                }
+                for sense in [true, false] {
+                    let lean = f.lean(&surface, (sense, travel), band);
+                    assert_eq!(
+                        format!("{lean:?}"),
+                        format!("{:?}", d.lean(&lifted, (sense, travel.map(seed)), band)),
+                        "lift {lift}, sense {sense}: the lean"
+                    );
+                    leans.extend(lean.ok());
+                }
+                let parity = f.parity(&arcs, None, band);
+                assert_eq!(
+                    format!("{parity:?}"),
+                    format!("{:?}", d.parity(&arcs_dual, None, band)),
+                    "lift {lift}: the parity"
+                );
+                parities += usize::from(matches!(parity, Ok(Some(_))));
+            }
+        }
+    }
+    assert!(offered > 0 && none > 0, "offered {offered}, none {none}");
+    assert!(
+        leans.len() >= 2 && parities > 0,
+        "the leans read {leans:?} and {parities} parities are decided"
     );
 }

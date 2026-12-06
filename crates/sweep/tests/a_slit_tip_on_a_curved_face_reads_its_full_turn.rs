@@ -215,6 +215,47 @@ fn the_block_carries_the_keel_as_a_slit_of_the_bore() {
     assert_eq!(bores[0], bores[1], "both keel edges bound one bore face");
 }
 
+/// **The keel's two coincident edges at the tip are no tie, and the
+/// embedding question reads on past them.** Tier 3 passes two straight
+/// sides along one ray as coincident, the census's to read, and keeps no
+/// tie at the tip; so no solid refuses `SecondOrder` naming it. Red if
+/// two coincident lines are kept as a tie, or the question reads a tie
+/// from anything but a kept one.
+#[test]
+fn the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there() {
+    let body = slit_block();
+    let tip: Vec<_> = body
+        .vertices()
+        .filter(|(_, v)| body.get_point(v.point).unwrap().distance(TIP) < 1e-12)
+        .map(|(k, _)| k)
+        .collect();
+    assert_eq!(tip.len(), 1, "one vertex at the tip");
+    let of = body.geometric();
+    assert!(of.facts().ties(tip[0]).is_empty(), "no tie kept at the tip");
+    for (solid, _) in body.solids() {
+        let got = topo::clearance::embedded(
+            &of,
+            body.faces_of_solid(solid).unwrap(),
+            geom_core::Band::linear(tol()).unwrap(),
+            topo::clearance::Budgets {
+                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+            },
+        )
+        .verdict;
+        assert!(
+            !matches!(
+                got,
+                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
+                    arm: topo::clearance::CertificateArm::SecondOrder,
+                    ..
+                })
+            ),
+            "{solid:?}: {got:?}"
+        );
+    }
+}
+
 /// **Split through the tip**, under either normal: each side holds its
 /// closed form.
 #[test]
@@ -432,4 +473,90 @@ fn a_slab_tilted_about_x_through_the_tip_cuts_both_blocks() {
             }
         }
     }
+}
+
+/// **The slit block meshes**: the bore's face passes the slit's top at
+/// two vertices on one point, which routes it to the chart lane, and the
+/// mesh closes and holds the body's volume.
+#[test]
+fn the_slit_block_meshes() {
+    let body = slit_block();
+    let delta = 5e-3;
+    let m = mesh::tessellate(&body, delta, tol()).expect("the slit block meshes");
+    mesh::validate::check_mesh(&m).expect("the mesh closes");
+    let props = topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
+        .expect("the slit block's props");
+    mesh::validate::check_volume(&m, whole(), props.enclosure.surface_area, delta)
+        .expect("the mesh holds the body's volume");
+}
+
+/// **A slit run the full height of a full bore meshes.** The block
+/// `[−2, 4] × [−2, 2] × [0, 4]` with a full bore of radius 1 about z, as
+/// the union of its two sides of a slit along the bore's ruling through
+/// `(1, 0)`: the bore is one full-turn wall whose seam is the slit's two
+/// edges, its loop passing each end of the slit at two vertices on one
+/// point record. It has no tip, and its domain is an iso rectangle; the
+/// pinch alone routes it to the chart lane.
+#[test]
+fn a_full_height_slit_in_a_full_bore_meshes() {
+    let block = finished(
+        "the bored block",
+        extruded(
+            SketchPlane::xy(),
+            vec![
+                polygon(&[(-2.0, -2.0), (4.0, -2.0), (4.0, 2.0), (-2.0, 2.0)]),
+                bulge_loop(vec![
+                    (Point2::new(-1.0, 0.0), 1.0),
+                    (Point2::new(1.0, 0.0), 1.0),
+                ]),
+            ],
+            4.0,
+            tol(),
+        ),
+        tol(),
+    );
+    let upper = prism(
+        &[
+            (1.0, 0.0),
+            (3.0, 1.0),
+            (3.0, -5.0),
+            (5.0, -5.0),
+            (5.0, 5.0),
+            (-5.0, 5.0),
+            (-5.0, 0.0),
+        ],
+        -1.0,
+        6.0,
+    );
+    let lower = prism(
+        &[
+            (1.0, 0.0),
+            (-5.0, 0.0),
+            (-5.0, -5.0),
+            (3.0, -5.0),
+            (3.0, -1.0),
+        ],
+        -1.0,
+        6.0,
+    );
+    let body = body_of(
+        union(
+            &body_of(intersect(&block, &upper, tol()), "the upper side"),
+            &body_of(intersect(&block, &lower, tol()), "the lower side"),
+            tol(),
+        ),
+        "the two sides",
+    );
+    let delta = 5e-3;
+    let m = mesh::tessellate(&body, delta, tol()).expect("the full-height slit meshes");
+    mesh::validate::check_mesh(&m).expect("the mesh closes");
+    let props = topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
+        .expect("the bored block's props");
+    mesh::validate::check_volume(
+        &m,
+        96.0 - 4.0 * PI - 8.0,
+        props.enclosure.surface_area,
+        delta,
+    )
+    .expect("the mesh holds the body's volume");
 }

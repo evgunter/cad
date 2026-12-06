@@ -50,17 +50,32 @@
 //! in this crate (G4's ratified micro-decision in GUI-DESIGN, and
 //! `mesh`'s own δ-is-not-ε contract).
 
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 /// **A refusal as the viewer shows it**: ended at rest
 /// (`pncad::geom_brep::recourse::Ended`). The viewer draws and measures
 /// a body it holds, so the one reading a nested ending takes here is
 /// the at-rest one; this is that door's one spelling.
 #[must_use]
 pub fn shown(refusal: &impl pncad::geom_brep::recourse::Ended) -> String {
-    refusal.ended(pncad::geom_brep::recourse::Reading::AtRest.into())
+    refusal.ended(shown_at())
+}
+
+/// [`shown`], as the sentence a session refusal says, each node it
+/// names a mention said by `by` (`frame::refusal_message`).
+#[must_use]
+pub fn shown_said(
+    refusal: &session::Refusal,
+    by: pncad::document::Speaker<'_>,
+) -> pncad::document::Sentence {
+    refusal.said(by, Some(shown_at()))
+}
+
+/// The reading [`shown`] and [`shown_said`] end a refusal at.
+fn shown_at() -> pncad::geom_brep::recourse::ReadAt {
+    pncad::geom_brep::recourse::Reading::AtRest.into()
 }
 
 pub mod blend;
-pub mod bounds;
 pub mod camera;
 pub mod combine;
 pub mod display;
@@ -69,25 +84,31 @@ pub mod evalseam;
 pub mod frame;
 pub mod g1;
 pub mod generation;
+pub mod graph;
+pub mod graph_layout;
 pub mod history;
 pub mod idpass;
 pub mod input;
 pub mod layout;
 pub mod marks;
-pub mod matetool;
 pub mod narrowing;
 pub mod offer;
 pub mod parts;
 pub mod pickcache;
 pub mod pickindex;
+pub mod placement;
 pub mod platform;
 pub mod prefs;
 pub mod props;
 pub mod readout;
+pub mod recourse;
+pub mod relations;
 pub mod scene;
 pub mod screen;
+pub mod seatclass;
 pub mod seats;
 pub mod session;
+pub mod shelltool;
 pub mod sketch;
 pub mod theme;
 pub mod tools;
@@ -159,19 +180,18 @@ pub use evalseam::{
 // The two seam lanes are meant to be interchangeable, so they are named
 // the same way. `ThreadEvaluator` carries the `cfg` its module does.
 pub use display::{
-    AdmissionFault, DisplayFault, DisplayState, DisplayView, PruneReport, Withdrawn,
-    free_move_check, space_check,
+    AdmissionFault, DisplayFault, DisplayState, DisplayView, FrameKey, PruneReport, Withdrawn,
+    frame_check, free_move_check,
 };
 #[cfg(not(target_family = "wasm"))]
 pub use evalseam::{SpawnError, ThreadEvaluator, ThreadIndexer, ThreadProver, Worker};
 pub use generation::Generation;
 pub use history::{History, HistoryId};
-pub use input::{InputMap, PickAction, PointerButton, ViewportEvent, ViewportSize};
-pub use marks::{EdgeOverlay, Highlight, edge_id_segments, edge_overlay, edge_segments, highlight};
-pub use matetool::{
-    MATE_KINDS, MateChoice, MatePick, MateProposal, MateRow, MateSeat, MateTool, MateToolError,
-    MateToolEvent, PlaceDoor, ProposedMate, ValueFrom, ValueRow,
+pub use input::{
+    Action, Binding, Held, InputMap, Navigation, PickAction, PointerButton, ViewportEvent,
+    ViewportSize,
 };
+pub use marks::{EdgeOverlay, Highlight, edge_id_segments, edge_overlay, edge_segments, highlight};
 pub use narrowing::Narrow;
 pub use parts::{PartChooser, PartEntry};
 pub use pickcache::{NotIndexed, unindexed};
@@ -180,14 +200,18 @@ pub use pickindex::{
     IdMapError, PatchId, PatchNameFault, PickError, PickIndex, PickIndexError, PickKinds,
     UndrawnBody, VERTEX_PICK_RADIUS_PX, VertexNameFault,
 };
+pub use placement::{
+    MATE_KINDS, MatePick, MateRow, MateSeat, PlaceDoor, PlacementChoice, PlacementEditor,
+    PlacementError, PlacementEvent, PlacementProposal, ProposedMate, ValueFrom, ValueRow,
+};
 pub use prefs::{Notice, Prefs, PrefsError, PrefsStore, StoreError, Unusable};
 pub use props::{MemberFault, MemberValues, Reading, SlotDriver, SlotFault, SlotRow, SlotValue};
 pub use scene::{DisplayTolerance, SceneDocError, SceneError, SceneMesh, ScenePart, SceneStats};
-pub use seats::{Seat, SeatError, SeatEvent, Seats, seat_line};
+pub use seats::{EdgeRole, Seat, SeatError, SeatEvent, Seats, seat_line};
 pub use session::{
-    BoundsReading, DocSession, EdgeSelection, FaceSelection, GestureFrameFault, Hovered, Landing,
-    NodeKindWanted, OpOutcome, PatternDirection, PatternRuleSpec, Refusal, Selection, SessionOp,
-    Standing, VertexSelection,
+    DocSession, EdgeSelection, FaceSelection, GestureFrameFault, Hovered, Landing, NodeKindWanted,
+    OpOutcome, PatternDirection, PatternRuleSpec, Refusal, Selection, SessionOp, Standing,
+    VertexSelection,
 };
 pub use theme::{Mark, MixFraction, Polarity, Safety, Theme};
 pub use tools::{ToolKind, ToolNotice, Tools};

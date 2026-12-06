@@ -51,7 +51,7 @@ use topo::Body;
 /// A tube's mass properties at f64, through the typed door.
 fn measured(body: &topo::Body<f64>) -> topo::MassProperties<f64> {
     let tol = Tol::witness();
-    let finished = topo::finish(topo::Body::clone(body), tol)
+    let finished = topo::finish(topo::Built::of(topo::Body::clone(body)), tol)
         .unwrap_or_else(|errors| panic!("tier 3 refuses the tube: {errors:?}"));
     topo::test_support::pinned_volume("props", &finished, tol)
 }
@@ -101,13 +101,8 @@ fn rel_close(got: f64, want: f64, rel: f64, what: &str) {
 fn tori(body: &Body<f64>) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     for (fk, _) in body.faces() {
-        if let Some(Surface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        }) = body.face_surface(fk)
-        {
-            out.push((*major_radius, *minor_radius));
+        if let Ok(Surface::Torus { ring, .. }) = body.face_surface(fk) {
+            out.push((ring.major_radius(), ring.minor_radius()));
         }
     }
     out
@@ -229,8 +224,9 @@ fn u_ref_caveat_is_honest_in_both_directions() {
         .expect("builds");
         let mut out = Vec::new();
         for (fk, _) in t.body.faces() {
-            if let Some(Surface::Torus { u_ref, .. }) = t.body.face_surface(fk) {
-                out.push(*u_ref);
+            if let Ok(Surface::Torus { frame, .. }) = t.body.face_surface(fk) {
+                let u_ref = frame.u_ref();
+                out.push(u_ref);
             }
         }
         out
@@ -323,7 +319,8 @@ fn the_cavity_is_a_two_wall_torus_at_the_inner_bits() {
         let inner = outer - wall;
         for f in &cavity.faces {
             match t.body.face_surface(*f) {
-                Some(Surface::Torus { minor_radius, .. }) => {
+                Ok(Surface::Torus { ring, .. }) => {
+                    let minor_radius = ring.minor_radius();
                     assert_eq!(
                         minor_radius.to_bits(),
                         inner.to_bits(),
@@ -348,6 +345,9 @@ mod certified {
 
     use crate::common::interval::{iv, p3, v3};
 
+    /// Every case builds at every ε row: the window's turned frames are
+    /// the placement spun onto its radial, never squared over their
+    /// brackets.
     #[test]
     fn enclosures_contain_and_stay_tight() {
         for (major, outer, wall, window) in CASES {
@@ -374,12 +374,13 @@ mod certified {
             let t = built.unwrap_or_else(|e| panic!("refusal at Interval for R={major}: {e}"));
             // The revolve's leaf at Interval is tier 2 alone
             // (`topo::AtRestPolicy::leaf`); the measurement finishes it.
-            let finished =
-                topo::finish(topo::Body::clone(&t.body), Tol::witness()).unwrap_or_else(|errors| {
-                    panic!(
-                        "R={major} win={window:?}: tier 3 refuses the tube at Interval: {errors:?}"
-                    )
-                });
+            let finished = topo::finish(
+                topo::Built::of(topo::Body::clone(&t.body)),
+                Tol::witness(),
+            )
+            .unwrap_or_else(|errors| {
+                panic!("R={major} win={window:?}: tier 3 refuses the tube at Interval: {errors:?}")
+            });
             let m = topo::mass_properties(
                 &finished,
                 Tol::witness(),

@@ -43,11 +43,8 @@ fn band() -> Band {
 /// the plane whose normal is `+x` standing `D` off the centre.
 fn carrier() -> Curve3<f64> {
     Curve3::Spiric {
-        center: Point3::origin(),
-        axis: Vec3::unit_y(),
-        u_ref: Vec3::unit_x(),
-        major_radius: R,
-        minor_radius: RR,
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(R, RR, geom_core::Tol::witness()),
         offset: D,
     }
 }
@@ -55,11 +52,8 @@ fn carrier() -> Curve3<f64> {
 /// The carrier's own torus, as a chart.
 fn torus() -> Surface<f64> {
     Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::unit_y(),
-        major_radius: R,
-        minor_radius: RR,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(R, RR, geom_core::Tol::witness()),
     }
 }
 
@@ -68,9 +62,11 @@ fn torus() -> Surface<f64> {
 /// along.
 fn cap_plane() -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(D, 0.0, 0.0),
-        normal: Vec3::unit_x(),
-        u_ref: Vec3::unit_y().cross(Vec3::unit_x()),
+        frame: geom::Frame::new(
+            Point3::new(D, 0.0, 0.0),
+            Vec3::unit_x(),
+            Vec3::unit_y().cross(Vec3::unit_x()),
+        ),
     }
 }
 
@@ -100,11 +96,12 @@ fn wall_image(u0: f64, sense: f64, torus: WallTorus, v0: f64) -> Pcurve<f64> {
 /// `2D` along `n = +x`, the same axis and radii.
 fn mirror_torus() -> Surface<f64> {
     Surface::Torus {
-        center: Point3::new(2.0 * D, 0.0, 0.0),
-        axis: Vec3::unit_y(),
-        major_radius: R,
-        minor_radius: RR,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(2.0 * D, 0.0, 0.0),
+            Vec3::unit_y(),
+            Vec3::unit_x(),
+        ),
+        ring: geom::RingTorus::fixture(R, RR, geom_core::Tol::witness()),
     }
 }
 
@@ -280,8 +277,12 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
             "major",
             inside,
             drifted(&move |s| {
-                if let Surface::Torus { major_radius, .. } = s {
-                    *major_radius += inside;
+                if let Surface::Torus { ring, .. } = s {
+                    *ring = geom::RingTorus::fixture(
+                        ring.major_radius() + inside,
+                        ring.minor_radius(),
+                        geom_core::Tol::witness(),
+                    );
                 }
             }),
         ),
@@ -289,8 +290,12 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
             "minor",
             inside,
             drifted(&move |s| {
-                if let Surface::Torus { minor_radius, .. } = s {
-                    *minor_radius += inside;
+                if let Surface::Torus { ring, .. } = s {
+                    *ring = geom::RingTorus::fixture(
+                        ring.major_radius(),
+                        ring.minor_radius() + inside,
+                        geom_core::Tol::witness(),
+                    );
                 }
             }),
         ),
@@ -298,8 +303,9 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
             "center",
             inside,
             drifted(&move |s| {
-                if let Surface::Torus { center, .. } = s {
-                    *center = Point3::new(center.x, center.y + inside, center.z);
+                if let Surface::Torus { frame, .. } = s {
+                    let center = frame.origin();
+                    *frame = frame.with_origin(Point3::new(center.x, center.y + inside, center.z));
                 }
             }),
         ),
@@ -307,8 +313,12 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
             "tilt",
             0.0,
             drifted(&move |s| {
-                if let Surface::Torus { axis, .. } = s {
-                    *axis = Vec3::new(0.25 * eps / ARM, 1.0, 0.0).normalize();
+                if let Surface::Torus { frame, .. } = s {
+                    *frame = geom::Frame::new(
+                        frame.origin(),
+                        Vec3::new(0.25 * eps / ARM, 1.0, 0.0).normalize(),
+                        frame.u_ref(),
+                    );
                 }
             }),
         ),
@@ -340,16 +350,22 @@ fn a_drifted_chart_is_priced_or_refused_but_never_certified_as_zero() {
         (
             "major",
             drifted(&move |s| {
-                if let Surface::Torus { major_radius, .. } = s {
-                    *major_radius += definite;
+                if let Surface::Torus { ring, .. } = s {
+                    *ring = geom::RingTorus::fixture(
+                        ring.major_radius() + definite,
+                        ring.minor_radius(),
+                        geom_core::Tol::witness(),
+                    );
                 }
             }),
         ),
         (
             "center",
             drifted(&move |s| {
-                if let Surface::Torus { center, .. } = s {
-                    *center = Point3::new(center.x, center.y + definite, center.z);
+                if let Surface::Torus { frame, .. } = s {
+                    let center = frame.origin();
+                    *frame =
+                        frame.with_origin(Point3::new(center.x, center.y + definite, center.z));
                 }
             }),
         ),
@@ -492,28 +508,22 @@ fn the_mint_refuses_every_chart_a_spiric_does_not_lie_on() {
         (
             "cylinder",
             Surface::Cylinder {
-                origin: Point3::origin(),
-                axis: Vec3::unit_y(),
-                radius: R,
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
             },
         ),
         (
             "cone",
             Surface::Cone {
-                apex: Point3::origin(),
-                axis: Vec3::unit_y(),
-                half_angle: 0.5,
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+                half_angle: geom::HalfAngle::fixture(0.5),
             },
         ),
         (
             "sphere",
             Surface::Sphere {
-                center: Point3::origin(),
-                radius: R,
-                axis: Vec3::unit_y(),
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
             },
         ),
     ] {
@@ -530,11 +540,8 @@ fn the_mint_refuses_every_chart_a_spiric_does_not_lie_on() {
     // the torus this spiric sections: the sign the wall rides has no
     // answer there, so the mint refuses rather than picking one.
     let perpendicular = Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::unit_z(),
-        major_radius: R,
-        minor_radius: RR,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(R, RR, geom_core::Tol::witness()),
     };
     let e = geom_brep::chart_pcurve(&c, &perpendicular, band())
         .unwrap_err_or_else_msg("perpendicular torus");
@@ -558,16 +565,19 @@ fn a_plane_or_torus_off_the_oval_is_read_off_at_the_mint() {
     use geom_brep::IncidenceRead;
     use geom_core::{Interval, Real};
     let moved = Surface::Plane {
-        origin: Point3::new(D + 1e-3, 0.0, 0.0),
-        normal: Vec3::unit_x(),
-        u_ref: Vec3::unit_y().cross(Vec3::unit_x()),
+        frame: geom::Frame::new(
+            Point3::new(D + 1e-3, 0.0, 0.0),
+            Vec3::unit_x(),
+            Vec3::unit_y().cross(Vec3::unit_x()),
+        ),
     };
     let neither = Surface::Torus {
-        center: Point3::new(4.0 * D, 0.0, 0.0),
-        axis: Vec3::unit_y(),
-        major_radius: R,
-        minor_radius: RR,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(4.0 * D, 0.0, 0.0),
+            Vec3::unit_y(),
+            Vec3::unit_x(),
+        ),
+        ring: geom::RingTorus::fixture(R, RR, geom_core::Tol::witness()),
     };
     let lift = Interval::from_f64;
     for (what, surface, why) in [
@@ -582,8 +592,8 @@ fn a_plane_or_torus_off_the_oval_is_read_off_at_the_mint() {
             (
                 "Interval",
                 geom_brep::chart_pcurve(
-                    &carrier().map_scalar(lift),
-                    &surface.map_scalar(lift),
+                    &carrier().map_scalar(geom_core::lift::Stated(lift)),
+                    &surface.map_scalar(geom_core::lift::Stated(&lift)),
                     band(),
                 )
                 .map(|_| ()),
@@ -685,11 +695,12 @@ fn a_wall_image_names_one_torus_and_is_refused_on_the_other() {
         );
     }
     let neither = Surface::Torus {
-        center: Point3::new(4.0 * D, 0.0, 0.0),
-        axis: Vec3::unit_y(),
-        major_radius: R,
-        minor_radius: RR,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(4.0 * D, 0.0, 0.0),
+            Vec3::unit_y(),
+            Vec3::unit_x(),
+        ),
+        ring: geom::RingTorus::fixture(R, RR, geom_core::Tol::witness()),
     };
     for (what, image) in [("own", own), ("mirror", mirrored)] {
         let e = certify(image, &neither, band()).unwrap_err_or_else_msg(what);
@@ -731,11 +742,8 @@ fn a_chart_with_a_datum_apart_is_read_off_before_its_ladder() {
     let (eps, k) = (tol().eps(), tol().k());
     let (inside, past) = (2.0 * eps, 3.0 * k * eps);
     let chart = |center: Point3<f64>, axis: Vec3<f64>, major: f64, minor: f64| Surface::Torus {
-        center,
-        axis,
-        major_radius: major,
-        minor_radius: minor,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(center, axis, Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let mirror = Point3::new(2.0 * D, 0.0, 0.0);
     let tilted = (Vec3::unit_y() + Vec3::unit_z() * (past / ARM)).normalize();

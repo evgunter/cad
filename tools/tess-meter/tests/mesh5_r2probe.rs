@@ -116,14 +116,12 @@ fn cone_patch_report(body: &Body<f64>, mesh: &mesh::Mesh) -> (usize, f64) {
     let mut max_dev = 0.0_f64;
     for patch in &mesh.patches {
         let Surface::Cone {
-            apex,
-            axis,
-            half_angle,
-            ..
+            frame, half_angle, ..
         } = *body.face_surface(patch.face).unwrap()
         else {
             continue;
         };
+        let (apex, axis) = (frame.origin(), frame.axis());
         tris += patch.triangles.len();
         for t in &patch.triangles {
             let [a, b, c] = [
@@ -144,7 +142,7 @@ fn cone_patch_report(body: &Body<f64>, mesh: &mesh::Mesh) -> (usize, f64) {
                         + (a - Point3::origin()) * li
                         + (b - Point3::origin()) * lj
                         + (c - Point3::origin()) * lk;
-                    max_dev = max_dev.max(dist_to_cone(apex, axis, half_angle, p));
+                    max_dev = max_dev.max(dist_to_cone(apex, axis, half_angle.get(), p));
                 }
             }
         }
@@ -206,7 +204,10 @@ fn r2_overflow_edge_needle_cone() {
             _ => None,
         })
         .expect("the revolve minted a cone face");
-    println!("R2 NEEDLE CONE: public-door half_angle = {half_angle:.3e} rad");
+    println!(
+        "R2 NEEDLE CONE: public-door half_angle = {:.3e} rad",
+        half_angle.get()
+    );
     match mesh::tessellate(&needle, 0.1, Tol::witness()) {
         Ok(m) => {
             let wt = check_mesh(&m).is_ok();

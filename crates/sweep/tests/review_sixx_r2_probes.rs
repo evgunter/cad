@@ -155,7 +155,7 @@ impl Shape {
             tol(),
         );
         fixtures::describe_as_intersections(&mut b, tol());
-        topo::finish(b, tol()).unwrap_or_else(|e| panic!("{}: {e:?}", self.name))
+        topo::finish(topo::Built::of(b), tol()).unwrap_or_else(|e| panic!("{}: {e:?}", self.name))
     }
     /// Convex pieces: triangles fanned from the corner (each profile here
     /// is star-shaped from it), posed.
@@ -335,7 +335,7 @@ fn cube_parts(v: V3, f: [V3; 3], edge: bool) -> (AtRestBody<f64>, Vec<Half>) {
         planes.push((dir.map(|c| -c), -(base + lo[axis])));
         planes.push((dir, base + lo[axis] + SIDE));
     }
-    (topo::finish(body, tol()).unwrap(), planes)
+    (topo::finish(topo::Built::of(body), tol()).unwrap(), planes)
 }
 
 const IDENT: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -397,7 +397,7 @@ fn pose_lines(a: &Shape, other: &Other, f: [V3; 3], what: &str) -> Vec<String> {
                 Ok(r) => {
                     let why = match &r {
                         Ok(res) => res.body().and_then(|bb| {
-                            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol())
+                            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol())
                                 .err()
                                 .map(|e| format!(" T3WHY {e:?}"))
                         }),
@@ -574,8 +574,14 @@ fn review_sixx_counter_reads_the_pr_pose() {
     assert_eq!(count(&a, &Other::Cube { edge: true }, frame(m, 1.0)).0, 6);
 }
 
-fn rest_rows(records: &topo::ContactRecords) -> Vec<topo::CarriedRecord<topo::VvContact>> {
-    records.carried().vv
+fn rest_rows(records: &topo::ContactRecords) -> topo::OperandRecords {
+    records
+        .carried()
+        .rows()
+        .iter()
+        .filter(|c| matches!(c.contact.kind(), topo::ContactKind::VertexVertex(..)))
+        .copied()
+        .collect()
 }
 
 /// **The nested plan at a shared vertex.** A pinch: a reflex wedge and a
@@ -611,9 +617,9 @@ fn review_sixx_pinch() {
     };
     eprintln!(
         "pinch contacts vv {}",
-        pinch.contacts.vertex_vertex().count()
+        pinch.contacts().vertex_vertex().count()
     );
-    let carried = rest_rows(&pinch.contacts);
+    let carried = rest_rows(pinch.contacts());
     let pp: Vec<Vec<Half>> = ws.iter().flat_map(|w| w.pieces(IDENT, v)).collect();
     let va: f64 = pp.iter().map(|p| convex_volume(p)).sum();
     let mut found = Vec::new();
@@ -646,10 +652,7 @@ fn review_sixx_pinch() {
                 convex_volume(&all)
             })
             .sum();
-        let rows = topo::OperandRecords {
-            vv: carried.clone(),
-            ..Default::default()
-        };
+        let rows = carried.clone();
         let ab = topo::BooleanInputs {
             records_a: rows.clone(),
             ..Default::default()
@@ -690,7 +693,7 @@ fn review_sixx_pinch() {
                 Ok(r) => {
                     let why = match &r {
                         Ok(res) => res.body().and_then(|bb| {
-                            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol())
+                            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol())
                                 .err()
                                 .map(|e| format!(" T3WHY {e:?}"))
                         }),

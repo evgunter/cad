@@ -124,6 +124,12 @@ share their parent's group.
 - `parked` — **waits on a named trigger.** `blocked_on` must be
   non-empty, and every id in it must resolve. A trigger is an item or
   a PR: something that can fire, and that lint can see has fired.
+  A row that waits on a trigger is `parked` and nothing else, so lint
+  refuses an `open` or `spec` row whose `blocked_on` names a live
+  blocker: the board would count it as work to pick up. A number
+  counts as live, as on a parked row, since lint cannot see it fire.
+  A row in flight (`dispatched`, `review`) may name one: its lane has
+  already taken it up, and the board does not offer it.
 - `deferred` — **ratified as not-now**, with the ratification cited in
   the body. A deferred row is not waiting for anything; it has been
   decided against for now, so lint refuses a `blocked_on` on it (a row
@@ -205,7 +211,11 @@ the board. The bands (Ev, in chat, 2026-09-20):
   wrong answer; something the GUI cannot author at all; a GUI defect
   Ev reported as making the tool hard or impossible to use. The
   standing goal this serves is **authoring arbitrary geometry through
-  the UI**, and most of what remains for it is kernel-side.
+  the UI**, and most of what remains for it is kernel-side. Also PR CI
+  slower than its alarm: the nightly's `PR CI latency (alarm)` job
+  (`ci-latency` in `.github/workflows/nightly.yml`) fails when the
+  median PR run over the last day, queue included, exceeds its
+  `MAX_MEDIAN_MIN`, and the work that brings it back under is P0.
 - **P1 — high.** Architecture that entrenches as things are built on
   it: two implementations of one underlying logic, a special case that
   should be handled uniformly, and the rest of that class. Also verb
@@ -391,6 +401,10 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
   - **a closed blocker beside a live one — a lint WARNING.** The row
     is still blocked, so only the closed entry is stale; prune it.
 
+  An `open` or `spec` row whose `blocked_on` names only closed items
+  draws the same WARNING: its status is true, and the entries are
+  stale. Prune them, or move them to `refs` if they are worth keeping.
+
   The error can red `main` from a PR on another program: the program
   closing a trigger cannot un-park another program's rows in the same
   PR (one file, one item). That cost was accepted deliberately (Ev,
@@ -469,7 +483,7 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
 - **No plan or log outside `work/`.** `docs/*-PLAN.md` and
   `docs/*-LOG.md` are lint errors. The exemptions are the experiment
   logs `docs/DUAL-REVIEW-LOG.md`, `docs/DESIGN-FORK-LOG.md` and
-  `docs/MODEL-COMPARE-LOG.md`
+  `docs/SECOND-REVIEWER-LOG.md`
   (`memories/experiments.md`); each leaves
   `docs/` when its experiment concludes.
 - **A spec lives only as long as its unit.** `docs/<ID>-SPEC.md` binds

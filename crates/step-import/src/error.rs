@@ -9,8 +9,9 @@ use core::fmt;
 use geom_brep::recourse::{LeverOnly, RefusedArm, SizedDecision};
 use geom_core::{FileCoincidence, Indeterminate};
 
-/// One rung of the D7 edge-adoption ladder, as data: which intensional
-/// interpretation was attempted, and the kernel gate's typed refusal.
+/// One certification of an edge's built description, as data: which
+/// intensional interpretation was stated, and the kernel gate's typed
+/// refusal.
 #[derive(Debug)]
 pub struct AdoptionAttempt {
     /// The interpretation attempted.
@@ -20,7 +21,7 @@ pub struct AdoptionAttempt {
     pub refusal: topo::EulerOpError,
 }
 
-/// The intensional interpretations the edge-adoption ladder can try
+/// The intensional interpretations an edge's built description can state
 /// (D7 stage 2's vocabulary — `geom_brep::EdgeDescription`'s variants,
 /// named as data for future remedy flows).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +53,23 @@ impl fmt::Display for AdoptionCandidate {
         })
     }
 }
+
+/// What [`StepImportError::BuildEscalated`] asks.
+pub(crate) const BUILD_SUBJECT: &str =
+    "where an edge's surfaces meet, read while building its carrier or its ends";
+
+/// **Where an edge's surfaces meet, read at the run's band**, the build's
+/// sized decision of it: a reading of the run's ε that the band does not
+/// call (two surfaces nearly tangent, an end nearly at a third surface)
+/// refuses, and moving the geometry clear of it, or a smaller tolerance
+/// that decides it, passes ([tolerance.recourse]).
+pub(crate) const BUILD_READING: SizedDecision = SizedDecision {
+    lever: "move the edge's surfaces so they clearly cross, clearly part, or touch",
+    size: "distance",
+    passes: geom_brep::recourse::SizedPass::AnySign,
+    side: geom_brep::recourse::RefusedSide::Lever,
+    no_size: None,
+};
 
 /// What [`StepImportError::SingularityUndecided`] asks.
 pub(crate) const SINGULARITY_SUBJECT: &str = "whether a sphere pole or cone apex, or where a meridian minted from one meets a face's \
@@ -103,6 +121,38 @@ pub enum SingularityBand {
     Run,
     /// The file's band, `(ε_in, K·ε_in)`: a finer ε_in decides it.
     File,
+}
+
+/// **Which kind of entity a build refusal names** (`[import]`, D7 step
+/// 2): an edge whose carrier, or a vertex whose point, the build does not
+/// construct.
+///
+/// **Not carried by the `pncad` façade, argued.** It picks the word the
+/// rendered message names the entity by ("edge #id", "vertex #id"), and
+/// the message is the whole of what it changes for a caller: the id is
+/// carried, and the recourse (the lane, or the run's tolerance) does not
+/// depend on the kind. The façade carries the variants (and Python their
+/// words, `not_yet_supported`, `build_escalated`), which is what a caller
+/// routes on. The falsifier: a caller that must act on WHICH kind of
+/// entity refused without reading the message (a GUI highlighting the
+/// vertex rather than the edge) — then the carry is `pncad::prelude`'s
+/// export, the façade's matchability row, and a Python attribute beside
+/// `variant`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuiltEntity {
+    /// An `EDGE_CURVE`.
+    Edge,
+    /// A `VERTEX_POINT`.
+    Vertex,
+}
+
+impl core::fmt::Display for BuiltEntity {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Edge => "edge",
+            Self::Vertex => "vertex",
+        })
+    }
 }
 
 /// Typed import failure. `#id` fields are Part 21 entity instance
@@ -234,36 +284,19 @@ pub enum StepImportError {
         /// refusal's ending (D4 ¶1).
         file: FileCoincidence,
     },
-    /// The D7 adoption ladder could not certify any intensional
-    /// description for an edge: every candidate tried and its typed
-    /// refusal, in ladder order — **structured data, not prose**, so a
-    /// future remedy flow (GUI-offered healing, M7-2+) can act on what
+    /// The edge's built description does not certify: the description
+    /// stated and its typed refusal — **structured data, not prose**, so
+    /// a future remedy flow (GUI-offered healing, M7-2+) can act on what
     /// failed without re-parsing messages.
     Adoption {
         /// The `EDGE_CURVE` entity instance.
         id: u64,
-        /// The candidates tried and their refusals, in ladder order.
+        /// The description stated and its refusal (one attempt: the build
+        /// chooses one description per edge).
         attempts: Vec<AdoptionAttempt>,
         /// The file's ε_in, which picks the words of each refusal's
         /// ending (D4 ¶1).
         file: FileCoincidence,
-    },
-    /// An ARC cap rim adjacent to a NURBS wall failed the import-side
-    /// residual gate (M7-3 fix pass, review F1): sampled against the
-    /// wall's own boundary column, the rim's circle does not carry it
-    /// at the ambient tolerance. On a RATIONAL wall this gate IS the
-    /// certification -- nothing else checks the rim there (no pcurve
-    /// mint, dihedral kind-exempt, the conventional description
-    /// certifies only against itself) -- so a rim that fails it is
-    /// refused rather than laundered into a t1/t2-valid body
-    /// indistinguishable from a correct one.
-    RimOffWallBoundary {
-        /// The `EDGE_CURVE` entity instance.
-        id: u64,
-        /// The worst sampled deviation (meters): boundary-sample
-        /// distance to the rim's circle locus, or arc-length excess
-        /// outside the rim's parameter range, whichever is larger.
-        residual: f64,
     },
     /// A described NURBS wall's own boundary column would not re-wrap
     /// as a curve while an edge was being adopted against it: a weight
@@ -312,13 +345,6 @@ pub enum StepImportError {
         /// inside ε_in.
         margin: f64,
     },
-    /// Pcurve re-minting refused on the adopted body.
-    Pcurves {
-        /// The minting pass's error, displayed.
-        source: topo::PcurveMintError,
-        /// The file's ε_in: the import door the refusal is read at.
-        file: FileCoincidence,
-    },
     /// The join every finisher ends with (`docs/DESIGN.md`, maximal
     /// edges; Ev's PR 4251 ruling) refused on the adopted solid: where
     /// the file states two edges of one carrier meeting at a vertex, the
@@ -333,9 +359,23 @@ pub enum StepImportError {
         /// The file's ε_in: the import door the refusal is read at.
         file: FileCoincidence,
     },
+    /// The merge a door that can leave two faces on one surface ends
+    /// with (`docs/DESIGN.md`, maximal faces; Ev's PR 7891 ruling)
+    /// refused on the adopted solid: most often because whether two
+    /// neighbouring faces are one plane reads in the band, a size finer
+    /// than the run's tolerance. A refusal of the join the merge ends
+    /// with is [`StepImportError::Join`].
+    Merge {
+        /// The `MANIFOLD_SOLID_BREP` whose merge refused.
+        solid: u64,
+        /// Why the merge refused.
+        refusal: Box<topo::MergeCoplanarError>,
+        /// The file's ε_in: the import door the refusal is read at.
+        file: FileCoincidence,
+    },
     /// Whether a sphere pole or cone apex lies on a face's boundary (at
     /// one of its vertices, or inside one of its edges), or whether a
-    /// pole-form meridian minted from one lands at a boundary vertex or
+    /// wrap edge minted to one lands at a boundary vertex or
     /// beside it, reads in the band
     /// the import decides it at, the coarser of the file's and the run's:
     /// so whether it is a vertex of the face, lies inside an edge, or lies
@@ -374,7 +414,7 @@ pub enum StepImportError {
         /// The file's ε_in: the import door the refusal is read at.
         file: FileCoincidence,
     },
-    /// Where a pole-form meridian minted from a sphere pole or cone apex
+    /// Where a wrap edge's meridian minted from a sphere pole or cone apex
     /// meets a face's boundary did not run to an answer: the kernel's
     /// meeting reading ([`geom_brep::curve_pair::meet`]) of the meridian
     /// and a boundary edge stopped at a limit with no margin to rank it
@@ -445,6 +485,36 @@ pub enum StepImportError {
         /// What the split lacks (static description).
         what: &'static str,
     },
+    /// **An edge or vertex whose description the kernel cannot yet
+    /// construct** (`[import]`, D7 step 3): the description the file's
+    /// statements are evidence of has no construction in this kernel, so
+    /// no cache can be built from it, and no value the file printed stands
+    /// in.
+    NotYetSupported {
+        /// Which kind of entity `id` is.
+        entity: BuiltEntity,
+        /// The `EDGE_CURVE` entity instance, or the `VERTEX_POINT` the
+        /// build does not construct.
+        id: u64,
+        /// What has no construction: the pair or kind and why.
+        what: String,
+        /// The lane that would construct it.
+        lane: &'static str,
+        /// The file's ε_in, the import door the refusal is read at.
+        file: FileCoincidence,
+    },
+    /// A reading the build takes at the run's band escalated: the run's
+    /// tolerance does not decide the construction of edge or vertex `id`.
+    BuildEscalated {
+        /// Which kind of entity `id` is.
+        entity: BuiltEntity,
+        /// The `EDGE_CURVE` or `VERTEX_POINT` entity instance.
+        id: u64,
+        /// The escalated reading.
+        source: Indeterminate,
+        /// The file's ε_in, the import door the refusal is read at.
+        file: FileCoincidence,
+    },
     /// The adopted body failed the kernel's shared at-rest validation
     /// gate (M7-7, the #260 ruling (a)): `topo::validate_geometric` —
     /// tiers 1–3, the SAME function on the SAME body that a native
@@ -476,6 +546,12 @@ pub enum StepImportError {
         /// own, tiers 1–3′ (the contact-record census) for the
         /// assembled body.
         errors: Vec<topo::ValidationError>,
+        /// The file's ε_in: the import door a pcurve finding is read at.
+        /// A pcurve row is derived from the file's own curves and
+        /// surfaces, so at the import door its refusal is the file's
+        /// and names the file (D4 ¶1 (iv)); every other verdict reads as
+        /// at rest.
+        file: FileCoincidence,
     },
 }
 
@@ -600,15 +676,6 @@ impl StepImportError {
                 }
                 Ok(())
             }
-            Self::RimOffWallBoundary { id, residual } => write!(
-                f,
-                "step import: edge #{id}: an ARC cap rim does not lie on its adjacent \
-                 NURBS wall's boundary — the wall's own boundary column, sampled at the \
-                 certification schedule, deviates from the rim's circle by up to \
-                 {residual:e} m (ambient tolerance exceeded). On a rational wall this \
-                 residual gate is the rim's only certification, so the file is refused \
-                 rather than adopted wrong"
-            ),
             Self::WallColumnStructure { id, source } => write!(
                 f,
                 "step import: edge #{id}: an adjacent NURBS wall's control net, or the \
@@ -631,11 +698,6 @@ impl StepImportError {
                  interpretation budget, so the refusal is typed rather than guessed \
                  (D7's ambiguity contract)"
             ),
-            Self::Pcurves { source, file } => write!(
-                f,
-                "step import: pcurve re-mint on the adopted body: {}",
-                read_at(source, door(file))
-            ),
             Self::C0KnotUnsplit { face, knot, what } => write!(
                 f,
                 "step import: face #{face}: its B-spline chart has a C⁰ knot at {knot:e} whose \
@@ -644,7 +706,37 @@ impl StepImportError {
                  carries a crease, and the split cannot be placed: {what} \
                  (work/importgate/the-c0-knot-split-refuses-what-it-cannot-place.md)"
             ),
-            Self::TierInvalid { solid, errors } => {
+            Self::NotYetSupported {
+                entity,
+                id,
+                what,
+                lane,
+                ..
+            } => write!(
+                f,
+                "step import: {entity} #{id}: {what}, which the kernel does not yet construct \
+                 (no value the file printed stands in for a construction); the lane that \
+                 would: {lane}"
+            ),
+            Self::BuildEscalated {
+                entity,
+                id,
+                source,
+                file,
+            } => {
+                let ending =
+                    door(file).map(|at| BUILD_READING.recourse(RefusedArm::Undecided(source), at));
+                write!(
+                    f,
+                    "step import: {entity} #{id}: {}",
+                    geom_brep::recourse::undecided_at(source, BUILD_SUBJECT, ending)
+                )
+            }
+            Self::TierInvalid {
+                solid,
+                errors,
+                file,
+            } => {
                 // Both forms of each verdict: the Debug shape names
                 // the failing CHECK and its entity keys structurally
                 // (greppable, and what a caller matching on
@@ -652,10 +744,17 @@ impl StepImportError {
                 // check means and carries the margins the measured
                 // checks report.
                 // The at-rest gate's findings, ended there.
+                // A pcurve finding is the file's, read at its door.
                 let at_rest = ended.then_some(ReadAt::Run(Reading::AtRest));
                 let verdicts: Vec<String> = errors
                     .iter()
-                    .map(|e| format!("{e:?} — {}", read_at(e, at_rest)))
+                    .map(|e| {
+                        let at = match e {
+                            topo::ValidationError::Pcurve { .. } => door(file),
+                            _ => at_rest,
+                        };
+                        format!("{e:?} — {}", read_at(e, at))
+                    })
                     .collect();
                 let subject = match solid {
                     Some(id) => format!("solid #{id}, asked about on its own,"),
@@ -681,6 +780,15 @@ impl StepImportError {
                 f,
                 "step import: joining the edges of the solid at #{solid}: {}",
                 read_at(refusal, door(file))
+            ),
+            Self::Merge {
+                solid,
+                refusal,
+                file,
+            } => write!(
+                f,
+                "step import: merging the faces of the solid at #{solid}: {}",
+                read_at(&**refusal, door(file))
             ),
             Self::SingularityUndecided {
                 id,
@@ -871,13 +979,13 @@ mod join_text {
 #[cfg(test)]
 mod nested_at_the_door {
     //! **A nested refusal the import door renders reads that door**: the
-    //! placement's map meeting a corrupt body, and the pcurve re-mint's
-    //! escalation past the file's ε_in, end in the damaged file's ending. Red if
+    //! placement's map meeting a corrupt body ends in the damaged file's
+    //! ending. Red if
     //! the door renders the nested refusal's `Display` (a build) or reads
     //! it at rest.
     #![allow(clippy::unwrap_used)]
 
-    use geom_core::{Band, DAMAGED_FILE_ENDING, FileCoincidence, Indeterminate, MarginDiag};
+    use geom_core::{DAMAGED_FILE_ENDING, FileCoincidence};
 
     use super::StepImportError;
 
@@ -898,67 +1006,77 @@ mod nested_at_the_door {
         );
     }
 
-    /// The re-mint's undecided escalation opens on the file's door and
-    /// reads as rest does: undecided, so the last resort (ONEHOME fork
-    /// 259), not the damaged file.
+    /// **A pcurve finding at the at-rest gate is the file's** (D4 ¶1
+    /// (iv)): a row is derived from the file's own curves and surfaces,
+    /// so at the import door its refusal names the file. A definite
+    /// incidence miss — with no margin, or with the pose height it may
+    /// quote (`OffMargin::Past`, within ε_in here) — ends in the damaged
+    /// file, whoever declared the curve, with no ε_in offer: its margin
+    /// is no reading of the miss. An undecided reading ends on the file's
+    /// door as rest reads it (the last resort, not the damaged file).
+    /// Each ending stands at the end of its verdict, just before
+    /// `TierInvalid`'s own fixed tail. Every other verdict reads as at
+    /// rest.
     #[test]
-    fn a_pcurve_remints_escalation_names_the_file() {
-        let error = StepImportError::Pcurves {
-            source: topo::PcurveMintError::Certify {
-                half_edge: topo::HalfEdgeKey::default(),
-                error: geom_brep::PcurveCertifyError::Escalated {
-                    check: geom_brep::PcurveCheck::ChartWinding,
-                    sample: 0,
-                    cause: Indeterminate {
-                        margin: MarginDiag::value(5e-9),
-                        band: Band::new(1e-9, 1e-8).unwrap(),
-                        predicate: None,
-                        terminal_sliver: false,
-                    },
-                },
-            },
-            file: FileCoincidence::new(1e-6),
+    fn a_pcurve_finding_at_the_gate_names_the_file() {
+        // `TierInvalid`'s sentence after its verdicts.
+        const TAIL: &str = " — every imported solid is held to the same tiers";
+        let tier = |finding| {
+            StepImportError::TierInvalid {
+                solid: None,
+                errors: vec![topo::ValidationError::Pcurve { finding }],
+                file: FileCoincidence::new(1e-6),
+            }
+            .render()
         };
-        let text = error.render();
-        assert!(
-            text.starts_with("step import: pcurve re-mint on the adopted body:")
-                && text.ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
-            "{text}"
-        );
-    }
-
-    /// **An adopted curve off its face names the damaged file, with no
-    /// ε_in offer** (D3, D4 ¶1 (iv)): a definite incidence miss read at
-    /// the import door, with no margin or with the pose height it may
-    /// quote (`OffMargin::Past`, within ε_in here), is the file's, whoever
-    /// declared the curve; its margin is no reading of the miss, so the
-    /// door's "set ε to ε_in" stopgap is not offered.
-    #[test]
-    fn an_adopted_curve_off_its_face_names_the_damaged_file() {
+        // The one verdict's text, the fixed tail cut off.
+        let verdict = |text: &str| -> String {
+            let at = text.rfind(TAIL);
+            assert!(at.is_some(), "TierInvalid's tail: {text}");
+            text[..at.unwrap_or(text.len())].to_owned()
+        };
         for margin in [
             None,
-            Some(geom_brep::OffMargin::Past(MarginDiag::value(5e-7))),
+            Some(geom_brep::OffMargin::Past(geom_core::MarginDiag::value(
+                5e-7,
+            ))),
         ] {
-            let error = StepImportError::Pcurves {
-                source: topo::PcurveMintError::Certify {
-                    half_edge: topo::HalfEdgeKey::default(),
-                    error: geom_brep::PcurveCertifyError::Incidence(
-                        geom_brep::IncidenceRefusal::off_chart(
-                            geom::SurfaceKind::Cone,
-                            geom::CurveKind::Circle,
-                            "the circle dips below the apex",
-                            margin,
-                        ),
+            let off = tier(topo::PcurveMintError::Certify {
+                half_edge: topo::HalfEdgeKey::default(),
+                error: geom_brep::PcurveCertifyError::Incidence(
+                    geom_brep::IncidenceRefusal::off_chart(
+                        geom::SurfaceKind::Cone,
+                        geom::CurveKind::Circle,
+                        "the circle dips below the apex",
+                        margin,
                     ),
-                },
-                file: FileCoincidence::new(1e-6),
-            };
-            let text = error.render();
-            assert!(text.ends_with(DAMAGED_FILE_ENDING), "{margin:?}: {text}");
+                ),
+            });
+            assert!(
+                verdict(&off).ends_with(DAMAGED_FILE_ENDING),
+                "{margin:?}: {off}"
+            );
             for word in ["ε_in", "declared", "kernel defect"] {
-                assert!(!text.contains(word), "{margin:?}: {word}: {text}");
+                assert!(!off.contains(word), "{margin:?}: {word}: {off}");
             }
         }
+        let undecided = tier(topo::PcurveMintError::Certify {
+            half_edge: topo::HalfEdgeKey::default(),
+            error: geom_brep::PcurveCertifyError::Escalated {
+                check: geom_brep::PcurveCheck::ChartWinding,
+                sample: 0,
+                cause: geom_core::Indeterminate {
+                    margin: geom_core::MarginDiag::value(5e-9),
+                    band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
+                    predicate: None,
+                    terminal_sliver: false,
+                },
+            },
+        });
+        assert!(
+            verdict(&undecided).ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
+            "{undecided}"
+        );
     }
 }
 

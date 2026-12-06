@@ -484,11 +484,11 @@ impl<T: Real> Coset<T> {
 ///
 /// Every levered predicate in this module multiplies the arm by a pure
 /// number of magnitude at most 1 — a sine or a cosine of two unit
-/// witnesses — and [`parallel`] hands that product to the direction
-/// door, which squares it. An arm whose
-/// sixteenfold square is finite keeps every one of those finite, so
-/// such a margin is never infinite for want of range, which `Decide`
-/// would read as maximally definite.
+/// witnesses — and [`parallel`]'s direction door
+/// ([`UnitVec3::new_scaled`]) refuses an arm whose square overflows. An
+/// arm whose sixteenfold square is finite keeps every one of those
+/// finite, so such a margin is never infinite for want of range, which
+/// `Decide` would read as maximally definite.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Arm(f64);
 
@@ -516,12 +516,38 @@ impl Arm {
         self.0
     }
 
-    /// **The arm in `T`**: a bound read off the resolved origins, so it
-    /// enters as a computed value ([`Real::from_computed`]), at `Sym`
-    /// an unknown of its own. Each predicate mints it once and its levered
-    /// product multiplies by that one value.
-    pub fn lever<T: Real>(self) -> T {
-        T::from_computed(self.0)
+    /// **The arm as a lever**: a bound read off the resolved origins, so
+    /// it stays `f64` and a margin levered at it carries it as its
+    /// allowance ([`geom_core::Margin::levered_at`]); it never becomes a
+    /// `T`. Unsourced: an `f64` sum no extent read spells.
+    pub fn lever(self) -> geom_core::Lever<f64> {
+        // Unsourced lever: the copy's reach plus the poses' distances from their
+        // origins, an `f64` sum no extent read spells.
+        geom_core::Lever::unsourced(self.0)
+    }
+
+    /// **The session box's diameter, `times` over** (the geom-core
+    /// README, "Float rounding": the session box, where no geometry is in
+    /// hand): the farthest two of its points stand apart, `2√3·E`, read
+    /// from above as the box's reach about its own far corner
+    /// ([`geom_core::tolerance::session_box_reach_from`]). It is what a
+    /// verdict about a pose, which consumes no extent, is decided over,
+    /// wherever the pose stands: any point a reader reads of it is within
+    /// the diameter of any in-box line or point. A spin is levered twice,
+    /// since a half-turn doubles a tilt.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::of`].
+    ///
+    /// # Panics
+    ///
+    /// In a debug build, where `times` is below 1: a lever read from
+    /// above is never shortened.
+    pub fn over_the_session_box(times: f64) -> Result<Self, LeverRefusal> {
+        debug_assert!(times >= 1.0, "a lever from above, {times} times over");
+        let reach = geom_core::tolerance::session_box_reach_from;
+        Self::of(times * reach(reach(0.0)), 0.0)
     }
 
     /// The longer of two arms, which is one of them.
@@ -534,8 +560,11 @@ impl Arm {
     /// times the arm, so at an arm no longer than the band's zero
     /// threshold every one of them reads zero: every pair of
     /// directions is parallel and perpendicular at once, and a verdict
-    /// would be the band's, not the geometry's. Every site that decides
-    /// an angle over an arm asks this first.
+    /// would be the band's, not the geometry's. A chart asks this
+    /// before its pole verdict and refuses such an arm
+    /// (`mate::value::Chart::read_as`); a reader of a datum's chart asks
+    /// it and decides nothing over such an arm, where the turn moves no
+    /// point it reads past the band (`mate::value::DatumChart::decided`).
     ///
     /// # Errors
     ///
@@ -563,7 +592,7 @@ impl Arm {
 /// not — `line` the unit direction of `u × v`, the line two planes with
 /// these normals meet in. It does not carry the arm, so a map built
 /// along it is a function of its poses alone at every scalar, and the
-/// arm stays opaque to the decision it levers.
+/// arm stays the decision's `f64` allowance.
 ///
 /// The direction door's arms in this predicate's vocabulary: a
 /// decided-zero length is the parallel verdict, and so is a levered
@@ -573,20 +602,20 @@ impl Arm {
 /// witnesses at any arm the reach bounds). A length that is no number
 /// has no input to come from: the arm is an [`Arm`].
 ///
-/// `lever` is that arm in `T` ([`Arm::lever`]), the decision's alone.
+/// `lever` is that arm ([`Arm::lever`]), the decision's alone.
 fn parallel<T: SolveScalar>(
     u: UnitVec3<T>,
     v: UnitVec3<T>,
     band: Band,
-    lever: T,
+    lever: geom_core::Lever<f64>,
 ) -> Result<Option<UnitVec3<T>>, Indeterminate> {
     match UnitVec3::new_scaled(u.get().cross(v.get()), lever, "mate_axes_parallel", band) {
         Ok(line) => Ok(Some(line)),
         Err(UnitVec3Error::Degenerate | UnitVec3Error::UnderflowedLength) => Ok(None),
         Err(UnitVec3Error::Escalated(diag)) => Err(diag),
         Err(UnitVec3Error::NonFiniteLength) => unreachable!(
-            "a sine of two unit witnesses levered by an `Arm` has a finite squared length: \
-             `Arm::of` admits no arm whose sixteenfold square overflows"
+            "the cross product of two unit witnesses is finite, and `Arm::of` admits no arm \
+             whose sixteenfold square overflows"
         ),
     }
 }
@@ -600,39 +629,19 @@ fn perpendicular<T: SolveScalar>(
     u: UnitVec3<T>,
     n: UnitVec3<T>,
     band: Band,
-    lever: T,
+    lever: geom_core::Lever<f64>,
 ) -> Result<Option<T>, Indeterminate> {
     let cosine = u.get().dot(n.get());
     Ok(
         match decide(
             "mate_axis_normal_perpendicular",
-            // Unsourced lever: the mate bundle's [`Arm`], the copy's reach plus the poses'
-            // distances from their origins, an `f64` sum no extent read spells.
-            Margin::levered(cosine, geom_core::Lever::unsourced(lever)),
+            Margin::levered_at(cosine, lever),
             band,
         )? {
             Sign::Zero => None,
             Sign::Positive | Sign::Negative => Some(cosine),
         },
     )
-}
-
-/// Predicate: a point lies on a line. The margin is its perpendicular
-/// offset — already a length, because the projector `d − u(d·u)` is
-/// the orthogonal one exactly when `u` is unit, which the witness
-/// carries.
-fn point_on_line<T: SolveScalar>(
-    p: Point3<T>,
-    origin: Point3<T>,
-    direction: UnitVec3<T>,
-    band: Band,
-) -> Result<bool, Indeterminate> {
-    let off = geom::Line {
-        origin,
-        dir: direction.get(),
-    }
-    .offset(p);
-    Ok(decide("mate_axis_point_offset", Margin::norm3(off), band)? == Sign::Zero)
 }
 
 // ---- The intersection proper ----
@@ -797,17 +806,26 @@ pub(crate) fn directions_parallel<T: SolveScalar>(
     Ok(parallel(u, v, band, arm.lever())?.is_none())
 }
 
-/// **Whether `p` lies on the line through `origin` along `direction`**
-/// ([`point_on_line`]).
+/// **Whether a half-turn about the line through `origin` along
+/// `direction` leaves `p` where it stands**: a point `δ` off the line
+/// moves by up to `2δ` under a spin about it, so twice its offset is
+/// decided. The offset is a length as it stands: the projector
+/// `d − u(d·u)` is the orthogonal one exactly when `u` is unit, which
+/// the witness carries. Doubling it is exact.
 ///
 /// # Errors
 ///
 /// [`Indeterminate`] when the verdict lands in the band.
-pub(crate) fn on_the_line<T: SolveScalar>(
+pub(crate) fn spun_in_place<T: SolveScalar>(
     p: Point3<T>,
     origin: Point3<T>,
     direction: UnitVec3<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    point_on_line(p, origin, direction, band)
+    let off = geom::Line {
+        origin,
+        dir: direction,
+    }
+    .offset(p);
+    Ok(decide("mate_axis_point_offset", Margin::norm3(off + off), band)? == Sign::Zero)
 }

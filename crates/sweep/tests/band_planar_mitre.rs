@@ -181,7 +181,8 @@ fn an_extruded_pentagon_cap_rim_turns_at_every_vertex() {
                         .and_then(|g| g.certified())
                         .expect("a certified mitre");
                     match *c.carrier() {
-                        geom::Curve3::Ellipse(geom::Ellipse { semi_u, semi_v, .. }) => {
+                        geom::Curve3::Ellipse(ellipse) => {
+                            let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
                             assert!((semi_v - D).abs() < 1e-12, "the minor semi-axis is r");
                             semi_u
                         }
@@ -348,7 +349,7 @@ fn an_isosceles_turn_is_recorded_as_a_value_decided_coincidence() {
         let request = sweep::blend::BlendRequest {
             body: &body,
             edges: rim.to_vec(),
-            size: D,
+            size: geom_core::Size::fixture(D),
         };
         let band = Band::linear(tol()).expect("the run's band");
         let verdict = run_battery_for(&request, band, kind).expect("the battery admits");
@@ -368,7 +369,7 @@ fn an_isosceles_turn_is_recorded_as_a_value_decided_coincidence() {
             };
             assert_eq!(
                 row.cells,
-                turn.requested.map(cell),
+                turn.meet.trihedron.edges.map(cell),
                 "{kind:?}: the row names the turn's two requested edges"
             );
             assert_eq!(row.relation, topo::Relation::CommonFoot, "{kind:?}");
@@ -1115,7 +1116,7 @@ fn the_turn_foot_lies_on_both_trimlines_within_the_band() {
             let request = sweep::blend::BlendRequest {
                 body: &body,
                 edges: edges.clone(),
-                size: D,
+                size: geom_core::Size::fixture(D),
             };
             let verdict = run_battery_for(&request, band, kind).unwrap_or_else(|e| {
                 panic!(
@@ -1125,7 +1126,13 @@ fn the_turn_foot_lies_on_both_trimlines_within_the_band() {
             });
             assert!(!verdict.turns.is_empty(), "{what} ({kind:?}): a turn");
             for turn in &verdict.turns {
-                for (edge, face) in turn.requested.iter().zip(turn.others) {
+                for (edge, face) in turn
+                    .meet
+                    .trihedron
+                    .edges
+                    .iter()
+                    .zip(turn.meet.trihedron.others)
+                {
                     let link = verdict
                         .chains
                         .iter()
@@ -1140,7 +1147,7 @@ fn the_turn_foot_lies_on_both_trimlines_within_the_band() {
                     let geom::Curve3::Line(geom::Line { origin, dir }) = line else {
                         panic!("{what} ({kind:?}): a plane band's trimline is a line");
                     };
-                    let miss = (turn.foot - *origin).cross(*dir).norm() / dir.norm();
+                    let miss = (turn.foot - *origin).cross(dir.get()).norm() / dir.get().norm();
                     assert!(
                         miss <= band.zero() / 2.0,
                         "{what} ({kind:?}): the foot misses a trimline by {miss:e}, \

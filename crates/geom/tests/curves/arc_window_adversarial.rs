@@ -171,12 +171,12 @@ fn carrier(rng: &mut fuzz::Rng) -> Curve3<f64> {
     let u_ref = b0 * phi.cos() + b1 * phi.sin();
     let semi_u = rng.log_uniform(1e-3, 1e3);
     if rng.below(2) == 0 {
-        Curve3::circle(center, axis, semi_u, u_ref)
+        Curve3::circle(center, axis, geom_core::Size::fixture(semi_u), u_ref)
     } else {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(center, axis, u_ref),
-            semi_u,
-            semi_u * rng.log_uniform(1e-4, 1.0),
+            geom_core::Size::fixture(semi_u),
+            geom_core::Size::fixture(semi_u * rng.log_uniform(1e-4, 1.0)),
         ))
     }
 }
@@ -186,25 +186,24 @@ fn carrier(rng: &mut fuzz::Rng) -> Curve3<f64> {
 /// itself can cancel far below it.
 fn harmonic_of(carrier: &Curve3<f64>, n: Vec3<f64>) -> (f64, f64, f64, f64) {
     let (center, axis, u, a, b) = match *carrier {
-        Curve3::Circle(geom::Circle {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
-            radius,
-        }) => (center, axis, u_ref, radius, radius),
-        Curve3::Ellipse(geom::Ellipse {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
-            semi_u,
-            semi_v,
-        }) => (center, axis, u_ref, semi_u, semi_v),
+        Curve3::Circle(circle) => {
+            let (center, axis, u_ref) = (
+                circle.frame().origin(),
+                circle.frame().axis(),
+                circle.frame().u_ref(),
+            );
+            let radius = circle.radius();
+            (center, axis, u_ref, radius, radius)
+        }
+        Curve3::Ellipse(ellipse) => {
+            let (center, axis, u_ref) = (
+                ellipse.frame().origin(),
+                ellipse.frame().axis(),
+                ellipse.frame().u_ref(),
+            );
+            let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
+            (center, axis, u_ref, semi_u, semi_v)
+        }
         _ => unreachable!("the sweep draws circles and ellipses"),
     };
     let v = axis.cross(u);
@@ -221,7 +220,8 @@ fn harmonic_of(carrier: &Curve3<f64>, n: Vec3<f64>) -> (f64, f64, f64, f64) {
 /// trough stands antipodal to the middle, where `cos h` and the
 /// crest's cosine against the middle tie: both doors must read
 /// `c ± A`, the f64 door to rounding and the certified door as an
-/// enclosure no wider than rounding.
+/// enclosure no wider than rounding (twice the f64 door's bar: its
+/// harmonic takes twice the roundings).
 #[test]
 fn past_a_full_turn_both_doors_read_both_crests() {
     let mut rng = fuzz::start("arc_window::past_a_turn");
@@ -257,8 +257,13 @@ fn past_a_full_turn_both_doors_read_both_crests() {
         );
         let (blo, bhi) =
             conic_arc_extent_along_bracketed(&arc, t0, t1, Point3::origin(), n).unwrap();
+        // The harmonic is read through `Conic::along`'s cancellation-free
+        // form, about twice the roundings of a plain dot, each widening
+        // the enclosure: its width is held to twice the f64 door's bar,
+        // its containment to the bar itself.
+        let wide = 2.0 * tol;
         assert!(
-            blo <= c - a + tol && bhi >= c + a - tol && blo >= c - a - tol && bhi <= c + a + tol,
+            blo <= c - a + tol && bhi >= c + a - tol && blo >= c - a - wide && bhi <= c + a + wide,
             "{arc:?} along {n:?} over [{t0}, {t1}]: certified door [{blo}, {bhi}] vs \
              [{}, {}] — {}",
             c - a,
@@ -281,11 +286,13 @@ fn the_box_and_directional_doors_contain_hard_arcs() {
     let flat = |semi_v: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(-1.0, 0.5, 2.0), axis, u),
-            5.0,
-            semi_v,
+            geom_core::Size::fixture(5.0),
+            geom_core::Size::fixture(semi_v),
         ))
     };
-    let circle = |center: Point3<f64>, radius: f64| Curve3::circle(center, axis, radius, u);
+    let circle = |center: Point3<f64>, radius: f64| {
+        Curve3::circle(center, axis, geom_core::Size::fixture(radius), u)
+    };
     let cases = [
         ("flat 5000", flat(1e-3), 0.3, 5.9),
         ("flat 1e8", flat(5e-8), 0.3, 5.9),
@@ -400,7 +407,12 @@ fn an_undecided_tie_at_a_full_turn_takes_both_crests() {
 /// returning an end about 65 short of `A ≈ 1055`.
 #[test]
 fn past_a_turn_the_f64_door_holds_the_crest_antipodal_to_the_middle() {
-    let circle = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let circle = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let n = Vec3::new(730.3003055298171, 761.676099383592, 0.0);
     let (t0, t1) = (0.4539818544898191, 7.442052950951721);
     let a = n.norm();

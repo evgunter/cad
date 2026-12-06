@@ -143,7 +143,7 @@ pub(super) type InResult<'a> = &'a dyn Fn(VertexKey) -> Option<VertexKey>;
 /// the result keeps (`kept`, read on each of its null-edge copies), or
 /// where it keeps none, the one vertex of the other operand it meets
 /// there (a vertex–vertex contact, read through `theirs`).
-pub(super) fn own_in_result<T: geom_core::Real>(
+pub(super) fn own_in_result<T: crate::props::AtRestPolicy>(
     red: &super::BooleanReduction<T>,
     operand: Operand,
     (kept, theirs): (InResult<'_>, InResult<'_>),
@@ -165,8 +165,7 @@ pub(super) fn own_in_result<T: geom_core::Real>(
     let other = super::NullCopies::of_operand(&red.null_edges, operand.other());
     one(red
         .contacts
-        .vv
-        .iter()
+        .vv()
         .filter_map(|c| {
             let (mine, o) = match operand {
                 Operand::A => (c.a, c.b),

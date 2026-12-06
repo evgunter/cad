@@ -69,6 +69,7 @@ use topo::{Body, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use topo::construction::{MefSite, MekrSite, MevSite};
 
 use crate::adopt;
+use crate::build::Shell;
 use crate::entities::{SolidRecord, SolidSpec};
 use crate::error::StepImportError;
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
@@ -153,11 +154,11 @@ pub(crate) struct Target {
 impl Target {
     /// Flattens a `SolidSpec` (module docs). The manifold two-use
     /// precondition was checked at resolution.
-    fn build(solid: &SolidSpec) -> Result<Self, StepImportError> {
+    fn build(solid: &Shell<'_>) -> Result<Self, StepImportError> {
         let mut uses = Vec::new();
         let mut loops = Vec::new();
         let mut face_loops = Vec::new();
-        for face in &solid.faces {
+        for face in solid.faces {
             let mut ring_ids = Vec::new();
             let mut outer_id = 0;
             for lp in &face.loops {
@@ -265,7 +266,7 @@ pub(crate) struct Assembled {
 struct Builder<'a> {
     body: &'a mut Body<f64>,
     target: Target,
-    solid: &'a SolidSpec,
+    solid: &'a Shell<'a>,
     /// The file's ε_in, for the refusals assembly reports.
     file: FileCoincidence,
     /// `Some(he)` once a use is realized.
@@ -801,7 +802,7 @@ impl<'a> Builder<'a> {
 /// adoption phases (rings, surfaces, senses, edge descriptions).
 fn assemble_solid(
     body: &mut Body<f64>,
-    solid: &SolidSpec,
+    solid: &Shell<'_>,
     tol: Tol,
     band: geom_core::Band,
     file: FileCoincidence,
@@ -900,6 +901,14 @@ fn assemble_solid(
         .collect())
 }
 
+/// A built body, its ledger, and the curves whose promotion it does not
+/// carry (`build::CurveHolders`).
+pub(crate) type Built = (
+    Body<f64>,
+    Vec<StructureNormalization>,
+    crate::build::CurveHolders,
+);
+
 /// The assembly proper: one solid record into a body of its OWN. Its
 /// outer shell and each void shell are assembled alike (phase A +
 /// verification + adoption, then one pcurve mint), each into a body of
@@ -917,14 +926,15 @@ pub(crate) fn build_one_solid(
     record: &SolidRecord,
     tol: Tol,
     file: FileCoincidence,
-) -> Result<(Body<f64>, Vec<StructureNormalization>), StepImportError> {
-    let (mut body, mut joins) = build_one_shell(&record.outer, tol, file)?;
+) -> Result<Built, StepImportError> {
+    let (mut body, mut joins, mut held) = build_one_shell(&record.outer, tol, file)?;
     let Some((keeper, _)) = body.solids().next() else {
         unreachable!("an assembled shell stands under the solid its mvfs minted")
     };
     for void in &record.voids {
-        let (cavity, void_joins) = build_one_shell(void, tol, file)?;
+        let (cavity, void_joins, void_held) = build_one_shell(void, tol, file)?;
         joins.extend(void_joins);
+        held.extend(void_held);
         let donor = topo::graft_disjoint(&mut body, &cavity).unwrap_or_else(|e| {
             unreachable!(
                 "a one-solid source grafts: the disjoint graft refuses only a source \
@@ -935,15 +945,16 @@ pub(crate) fn build_one_solid(
             unreachable!("both solids were just minted in this body and resolve ({e:?})")
         });
     }
-    Ok((body, joins))
+    Ok((body, joins, held))
 }
 
-/// One shell into a body of its own.
+/// One shell into a body of its own, its ledger, and the curves whose
+/// promotion it does not carry (`build::CurveHolders`).
 fn build_one_shell(
     solid: &SolidSpec,
     tol: Tol,
     file: FileCoincidence,
-) -> Result<(Body<f64>, Vec<StructureNormalization>), StepImportError> {
+) -> Result<Built, StepImportError> {
     // A tolerance that makes no band (an ε within K of `f64::MAX`) reads
     // neither a smooth join nor whether a vertex is joinable, so the
     // solid refuses here, once, rather than at each edge.
@@ -952,6 +963,12 @@ fn build_one_shell(
         refusal: topo::JoinRefusal::of(&topo::BooleanError::Band(e)),
         file,
     })?;
+    // The build (D7 step 2): every edge's description chosen at the
+    // file's band and its caches built, before any topology exists, so
+    // the body is assembled on built vertex points.
+    let file_band = crate::interpret::FileBand::of_import(file.eps_in(), false, tol)?;
+    let mut moves = Vec::new();
+    let shell = crate::build::build(solid, tol, file_band, &mut moves)?;
     let mut body = Body::new();
     // The import IS a door: it runs the operator sequence a foreign
     // file describes, and D1's whole-body tier-1 postcondition is paid
@@ -960,70 +977,122 @@ fn build_one_shell(
     // it used to cost one per mint. The guard owns the borrow, so a
     // refusal part-way closes the scope by dropping it.
     let mut door = body.begin_surgery();
-    let faces = assemble_solid(&mut door, solid, tol, band, file)?;
-    topo::mint_pcurves(&mut door, tol)
-        .map_err(|source| StepImportError::Pcurves { source, file })?;
+    let faces = assemble_solid(&mut door, &shell, tol, band, file)?;
     door.sweep_and_close();
-    let joins = join(&mut body, solid.id, &faces, tol, band, file)?;
-    Ok((body, joins))
+    moves.extend(merge(&mut body, solid.id, &faces, tol, file)?);
+    Ok((body, moves, shell.holders))
 }
 
-/// **The import ends with the join** every finisher ends with
-/// (`docs/DESIGN.md`, maximal edges; Ev's PR 4251 ruling): where the
-/// file stops an edge at a vertex the next edge runs on through along
-/// the same carrier, the kernel joins the two. Each join is reported,
-/// never silent, as a [`NormalizationKind::JoinedEdges`] record keyed
-/// by the least `ADVANCED_FACE` the joined edge bounds.
+/// **The import ends with the merge** every door that can leave two
+/// faces the merge would glue ends with (`docs/DESIGN.md`, maximal faces; Ev's
+/// PR 7891 ruling), and the merge ends with the join every finisher ends
+/// with (maximal edges; Ev's PR 4251 ruling). A file can state one
+/// face as several on one plane — `crate::one_record` leaves faces the
+/// file states on one plane on one record — and the kernel merges them
+/// ([`topo::Body::merge_coplanar_faces`]: a curved run the merge
+/// records as skipped, a period cut among them, stays as the file
+/// states it); where the file stops an
+/// edge at a vertex the next edge runs on through along the same
+/// carrier, the kernel joins the two.
+/// Each act is reported, never silent: one
+/// [`NormalizationKind::MergedFaces`] record per merged run, keyed by
+/// the least `ADVANCED_FACE` in it, then one
+/// [`NormalizationKind::JoinedEdges`] record per join, keyed by the least
+/// `ADVANCED_FACE` the joined edge bounds, a merged region read by its
+/// own key, so one region carries one key in both kinds. The keys are
+/// the file's entity ids, which name what the file states whatever the
+/// merge did to the faces that carried them.
 ///
-/// A file finer than the run can state such a vertex inside the band,
-/// and the join refuses that typed, with the tighten-ε recourse, rather
-/// than guessing. (A vertex in the band of a chart pole or apex is
-/// refused before the join, by the normalization that makes the pole a
-/// vertex: `NormalizationKind::ChartSingularityVertex`.)
-fn join(
+/// A file finer than the run can state such a pair or vertex inside the
+/// band, and the merge or the join refuses that typed, with the
+/// tighten-ε recourse, rather than guessing. (A vertex in the band of a
+/// chart pole or apex is refused before the join, by the normalization
+/// that makes the pole a vertex: `NormalizationKind::ChartSingularityVertex`.)
+fn merge(
     body: &mut Body<f64>,
     solid: u64,
     faces: &BTreeMap<FaceKey, u64>,
     tol: Tol,
-    band: geom_core::Band,
     file: FileCoincidence,
 ) -> Result<Vec<StructureNormalization>, StepImportError> {
-    let refused = |refusal: &topo::BooleanError| StepImportError::Join {
-        solid,
-        refusal: topo::JoinRefusal::of(refusal),
-        file,
+    let outcome = body
+        .merge_coplanar_faces(tol)
+        .map_err(|refusal| match refusal {
+            topo::MergeCoplanarError::Join { refusal } => StepImportError::Join {
+                solid,
+                refusal,
+                file,
+            },
+            refusal => StepImportError::Merge {
+                solid,
+                refusal: Box::new(refusal),
+                file,
+            },
+        })?;
+    // A merged region is named by the least `ADVANCED_FACE` the file
+    // states in it, whichever record names it: its kept face stands for
+    // all of them.
+    let mut region: BTreeMap<FaceKey, u64> = BTreeMap::new();
+    let least = |keys: &mut dyn Iterator<Item = FaceKey>, region: &BTreeMap<FaceKey, u64>| {
+        keys.filter_map(|f| region.get(&f).or_else(|| faces.get(&f)).copied())
+            .min()
+            .ok_or(StepImportError::Topology {
+                id: solid,
+                what: "internal: a merged run or a joined edge holds no assembled face",
+            })
     };
-    let joins = body.join_edges(band, tol).map_err(|e| refused(&e))?;
-    joins
-        .iter()
-        .map(|j| {
-            let face = body
-                .get_edge(j.kept)
+    let mut moves = Vec::new();
+    for group in &outcome.groups {
+        let face = least(
+            &mut core::iter::once(group.kept).chain(group.absorbed.iter().copied()),
+            &region,
+        )?;
+        region.insert(group.kept, face);
+        moves.push(StructureNormalization {
+            face,
+            kind: NormalizationKind::MergedFaces,
+            file_census: FaceCensus {
+                faces: 1 + group.absorbed.len(),
+                edges: group.killed_edges.len(),
+                vertices: group.killed_vertices.len(),
+            },
+            kernel_census: FaceCensus {
+                faces: 1,
+                edges: 0,
+                vertices: 0,
+            },
+        });
+    }
+    let joins = &outcome.joins;
+    for (i, j) in joins.iter().enumerate() {
+        // A later join may kill this one's kept edge (a chain of joins
+        // along one carrier): the record is keyed by the edge that
+        // survives them all.
+        let survivor = topo::joined_edge(&joins[i + 1..], j.kept);
+        let face = least(
+            &mut body
+                .get_edge(survivor)
                 .into_iter()
                 .flat_map(|e| [e.he_plus, e.he_minus])
-                .filter_map(|h| body.face_of_half_edge(h))
-                .filter_map(|f| faces.get(&f).copied())
-                .min()
-                .ok_or(StepImportError::Topology {
-                    id: solid,
-                    what: "internal: a joined edge bounds no assembled face",
-                })?;
-            Ok(StructureNormalization {
-                face,
-                kind: NormalizationKind::JoinedEdges,
-                file_census: FaceCensus {
-                    faces: 0,
-                    edges: 2,
-                    vertices: 1,
-                },
-                kernel_census: FaceCensus {
-                    faces: 0,
-                    edges: 1,
-                    vertices: 0,
-                },
-            })
-        })
-        .collect()
+                .filter_map(|h| body.face_of_half_edge(h)),
+            &region,
+        )?;
+        moves.push(StructureNormalization {
+            face,
+            kind: NormalizationKind::JoinedEdges,
+            file_census: FaceCensus {
+                faces: 0,
+                edges: 2,
+                vertices: 1,
+            },
+            kernel_census: FaceCensus {
+                faces: 0,
+                edges: 1,
+                vertices: 0,
+            },
+        });
+    }
+    Ok(moves)
 }
 
 #[cfg(test)]
@@ -1119,9 +1188,8 @@ mod tests {
     /// everything reds here.
     #[test]
     fn the_tied_selfloop_door_refuses_a_strut_it_cannot_mint() {
-        use crate::entities::EdgeSpec;
         use geom::Curve3;
-        use geom_core::{Point3, Tol, Vec3};
+        use geom_core::{Point3, Tol};
 
         const SELF_LOOP: u64 = 10;
         const NEIGHBOUR: u64 = 20;
@@ -1132,22 +1200,24 @@ mod tests {
         const SWALLOWED: f64 = 9_007_199_254_740_992.0;
 
         let tol = Tol::witness();
-        let solid_at = |x: f64| SolidSpec {
+        let no_records = BTreeMap::new();
+        let solid_at = |x: f64| Shell {
             id: 1,
-            faces: Vec::new(),
+            faces: &[],
+            surfaces: &no_records,
             edges: BTreeMap::from([(
                 SELF_LOOP,
-                EdgeSpec {
+                crate::build::Edge {
                     start: VERTEX,
                     end: VERTEX,
-                    carrier: Curve3::line(Point3::new(x, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
+                    description: crate::build::Description::Wrap,
+                    carrier: Curve3::line(Point3::new(x, 0.0, 0.0), geom_core::UnitVec3::exact_x()),
                     t0: 0.0,
                     t1: 1.0,
-                    reversed: false,
                 },
             )]),
             vertices: BTreeMap::from([(VERTEX, Point3::new(x, 0.0, 0.0))]),
-            band_seams: std::collections::BTreeSet::new(),
+            holders: crate::build::CurveHolders::default(),
         };
         // Use 0 is the self-loop's forward use, 1 its reversed use, 2
         // the built neighbour. `sigma(0) = next[mate[0]] = next[1] =

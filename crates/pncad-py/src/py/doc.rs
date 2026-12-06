@@ -1,7 +1,9 @@
-//! The document surface: `Doc`, `DocEdit`, `Node`, `evaluate`.
+//! The document surface: the document, its edits and nodes, and its
+//! load door. What the module registers is `register`'s list at the foot
+//! of the file; evaluation is `crate::py::value`'s.
 //!
-//! Python speaks Doc/DocEdit/evaluate/persist and **never an arena
-//! key**. The only identifier that crosses is [`NodeId`], a
+//! Python speaks the document, its edits, evaluation and persistence and
+//! **never an arena key**. The only identifier that crosses is [`NodeId`], a
 //! wrapper over `RecipeNodeId` — a recipe-level id, which is precisely
 //! the document layer's own public vocabulary, not a slotmap key.
 
@@ -317,8 +319,8 @@ pub(crate) fn persist_err(py: Python<'_>, err: &d::PersistError) -> PyErr {
             none(),
             none(),
         ),
-        E::ProfileProgram { node: n, fault } => (
-            word(crate::tags::program_fault_tag(fault)),
+        E::ProfileProgram { node: n, refusal } => (
+            word(crate::tags::program_refusal_tag(refusal)),
             none(),
             node(n.id()),
             none(),
@@ -337,7 +339,7 @@ pub(crate) fn persist_err(py: Python<'_>, err: &d::PersistError) -> PyErr {
             word(crate::tags::distribution_fault_tag(fault)),
             none(),
             none(),
-            text(&p.to_string()),
+            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(p)).to_string()),
             none(),
             none(),
             none(),
@@ -357,7 +359,7 @@ pub(crate) fn persist_err(py: Python<'_>, err: &d::PersistError) -> PyErr {
             none(),
             none(),
             none(),
-            text(&p.to_string()),
+            text(&pncad::document::sentence!(pncad::document::Speaker::TAG.var(p)).to_string()),
             dim(*measures),
             dim(*was),
             none(),
@@ -435,6 +437,23 @@ pub(crate) fn persist_err(py: Python<'_>, err: &d::PersistError) -> PyErr {
             none(),
             none(),
             text(message),
+            none(),
+            none(),
+            none(),
+            int(*l),
+            int(*c),
+            none(),
+            none(),
+        ),
+        // An index written before binders: where it stands, and no more.
+        E::IndexBeforeBinders { line: l, column: c } => (
+            none(),
+            none(),
+            none(),
+            none(),
+            none(),
+            none(),
+            none(),
             none(),
             none(),
             none(),
@@ -649,7 +668,7 @@ fn profile_of<'d>(doc: &'d d::ProfileDoc, node: &NodeId) -> PyResult<&'d d::Prof
         Some(d::Node::Profile(program)) => Ok(program),
         _ => Err(pyo3::exceptions::PyValueError::new_err(format!(
             "{} is not a profile",
-            doc.spoken(node.0)
+            pncad::document::sentence!(pncad::document::Speaker::TAG.mention(&doc.spoken(node.0)))
         ))),
     }
 }
@@ -706,7 +725,7 @@ pub(crate) fn name_from_text(text: &str) -> PyResult<pncad::prelude::StableName>
 /// the rest of each address holds
 /// an integer the word does not carry, so each refuses in its own
 /// sentence rather than as a misspelling.
-fn slot_from_text(word: &str) -> PyResult<d::SlotId> {
+pub(crate) fn slot_from_text(word: &str) -> PyResult<d::SlotId> {
     if let Some(slot) = crate::slot_word::slot_from_word(word) {
         return Ok(slot);
     }
@@ -992,27 +1011,48 @@ impl BodyArg {
     }
 }
 
-/// **A union's or an intersect's members as Python writes them**: ONE
-/// operand, a family read whole (a pattern's output), or a sequence of
-/// reads, each on its own (an operand, or a member `op[i]`) — the
-/// kernel's `Bodies`. Whether a read in a sequence is itself a family
-/// is the kernel's question at the door (`slot_var_kind`), not this
-/// one's.
+/// **A union's, an intersect's or an assemble's members, or a
+/// subtract's tools, as Python writes them**: ONE operand, or a sequence
+/// of reads, each on its own (an operand, or a member `op[i]`) — the
+/// kernel's `Bodies`. One operand of a union, an intersect or an
+/// assemble is a family read whole, spliced as its every member
+/// (`…xs`, [`Self::bodies`]); a subtract's one tool is one body
+/// ([`Self::tools`]). Whether a read is itself a family is the
+/// kernel's question at the door, not this one's.
 #[derive(FromPyObject)]
 pub(crate) enum MembersArg {
-    /// One read: the family it reads, whole.
-    Family(BodyArg),
+    /// One read, spelled alone.
+    One(BodyArg),
     /// A sequence of reads, in the order written.
     Spelled(Vec<BodyArg>),
 }
 
 impl MembersArg {
-    /// The authored argument.
+    /// The authored members: one operand is a family read whole,
+    /// spliced (`…xs`, D10 `[repetition]`), and a member `xs[i]` alone
+    /// is that one body.
     pub(crate) fn bodies(self) -> d::Bodies<d::BodyRead<d::Formula>> {
         match self {
-            Self::Family(read) => d::Bodies::Family(read.read()),
+            Self::One(read) => {
+                let read = read.read();
+                if read.is_indexed() {
+                    d::Bodies::one(read)
+                } else {
+                    d::Bodies::Spelled(vec![d::Spell::All(read)])
+                }
+            }
             Self::Spelled(reads) => {
-                d::Bodies::Spelled(reads.into_iter().map(BodyArg::read).collect())
+                d::Bodies::spelled(reads.into_iter().map(BodyArg::read).collect())
+            }
+        }
+    }
+
+    /// A subtract's authored tools: one operand is one body, cut once.
+    pub(crate) fn tools(self) -> d::Bodies<d::BodyRead<d::Formula>> {
+        match self {
+            Self::One(read) => d::Bodies::one(read.read()),
+            Self::Spelled(reads) => {
+                d::Bodies::spelled(reads.into_iter().map(BodyArg::read).collect())
             }
         }
     }
@@ -1057,8 +1097,15 @@ pub(crate) struct Doc {
     /// Python wrapper owns the document and swaps it, so the record
     /// is held here for the same span the document it describes is —
     /// an invariant [`Doc::take_up`] holds by being the only place
-    /// either of the two is written.
+    /// either of the two is written (a binder door's rollback,
+    /// `each::Snapshot::restore`, puts both back through it too).
     pub(crate) maintenance: Vec<d::Maintenance>,
+    /// **The maintenance of the action a binder door has open**
+    /// (`Doc.each`, its block and the preset writers): every edit the
+    /// action takes up adds its record here, and the door makes the
+    /// whole of it `last_maintenance` when the action lands. `None`
+    /// outside such an action.
+    pub(crate) action: Option<Vec<d::Maintenance>>,
 }
 
 /// The wrapper's own plumbing: the ONE place an accepted document is
@@ -1086,7 +1133,9 @@ impl Doc {
                 {
                     return Err(pyo3::exceptions::PyTypeError::new_err(format!(
                         "{} is an operation's output of kind {}, which no expression reads",
-                        self.inner.spoken_var(var),
+                        pncad::document::sentence!(
+                            pncad::document::Speaker::TAG.var(&self.inner.spoken_var(var))
+                        ),
                         held.kind()
                     )));
                 }
@@ -1140,7 +1189,7 @@ impl Doc {
     /// single edit, they project a kernel outcome whose document and
     /// maintenance were already paired below this wrapper, and they
     /// carry that pairing across whole.
-    fn accept(&mut self, applied: d::Applied<d::ProfileProgram>) -> d::EditRecord {
+    pub(crate) fn accept(&mut self, applied: d::Applied<d::ProfileProgram>) -> d::EditRecord {
         self.take_up(applied.doc, applied.maintenance);
         applied.record
     }
@@ -1148,7 +1197,10 @@ impl Doc {
     /// [`Doc::accept`]'s swap, for a kernel door that applied a whole
     /// action and answers its document and maintenance already paired
     /// (a [`d::Recorded`]) rather than one edit's [`d::Applied`].
-    fn take_up(&mut self, doc: d::ProfileDoc, maintenance: Vec<d::Maintenance>) {
+    pub(crate) fn take_up(&mut self, doc: d::ProfileDoc, maintenance: Vec<d::Maintenance>) {
+        if let Some(action) = &mut self.action {
+            action.extend(maintenance.iter().cloned());
+        }
         self.inner = doc;
         self.maintenance = maintenance;
     }
@@ -1162,7 +1214,7 @@ impl Doc {
     /// carries no label, then `SetLabel` on the id it minted — recorded
     /// as one action ([`d::Recording`]): both land or neither does, and
     /// the maintenance is the action's.
-    fn insert_node(
+    pub(crate) fn insert_node(
         &mut self,
         node: d::AuthoredNode,
         label: Option<d::Label>,
@@ -1253,6 +1305,7 @@ impl Doc {
         Ok(Self {
             inner,
             maintenance: Vec::new(),
+            action: None,
         })
     }
 
@@ -1347,7 +1400,9 @@ impl Doc {
                 .collect()),
             None => Err(pyo3::exceptions::PyValueError::new_err(format!(
                 "{} is not a loft",
-                self.inner.spoken(loft.0)
+                pncad::document::sentence!(
+                    pncad::document::Speaker::TAG.mention(&self.inner.spoken(loft.0))
+                )
             ))),
         }
     }
@@ -1420,7 +1475,9 @@ impl Doc {
             .map_err(|refusal| {
                 pyo3::exceptions::PyValueError::new_err(format!(
                     "{} has no pieces under the current values: {refusal}",
-                    self.inner.spoken(profile.0)
+                    pncad::document::sentence!(
+                        pncad::document::Speaker::TAG.mention(&self.inner.spoken(profile.0))
+                    )
                 ))
             })?;
         pieces
@@ -1430,14 +1487,14 @@ impl Doc {
             .collect()
     }
 
-    /// **The placements**, in document order: every `Place` and
-    /// `InstantiatePart` node — the nodes whose copies a bundle of
-    /// constraints places, into the world or another space
-    /// (`Doc.space`). Which body is the product is the product slot's
-    /// (`Doc.set_product`), never derived from these.
+    /// **The placements**, in document order: every node that holds a
+    /// bundle of constraints — each `Place` and `InstantiatePart`, whose
+    /// copies it places, and each datum, whose frame it places — into the
+    /// world or another space (`Doc.space`). Which body is the product is
+    /// the product slot's (`Doc.set_product`), never derived from these.
     ///
-    /// Written through `place` and `Node.instantiate_part`, and through
-    /// nothing else: no edit places as a side effect.
+    /// Written through `place`, `Node.instantiate_part` and `Node.datum`,
+    /// and through nothing else: no edit places as a side effect.
     fn placements(&self) -> Vec<NodeId> {
         self.inner.placements().into_iter().map(NodeId).collect()
     }
@@ -1470,24 +1527,22 @@ impl Doc {
                 },
             ));
         };
-        match node.authored(&self.inner) {
-            d::Node::Place { constraints, .. } | d::Node::InstantiatePart { constraints, .. } => {
-                constraints
-                    .into_iter()
-                    .map(|c| {
-                        let at = super::mate::MateRef(d::MateRef::new(placement.0, c.id));
-                        let held = match c.kind {
-                            d::ConstraintKind::Mate(mate) => {
-                                Py::new(py, super::mate::Mate(mate))?.into_any()
-                            }
-                            d::ConstraintKind::Value(value) => {
-                                Py::new(py, super::mate::MateValue(value))?.into_any()
-                            }
-                        };
-                        Ok((at, held))
-                    })
-                    .collect()
-            }
+        match node.authored(&self.inner).bundle().map(<[_]>::to_vec) {
+            Some(constraints) => constraints
+                .into_iter()
+                .map(|c| {
+                    let at = super::mate::MateRef(d::MateRef::new(placement.0, c.id));
+                    let held = match c.kind {
+                        d::ConstraintKind::Mate(mate) => {
+                            Py::new(py, super::mate::Mate(mate))?.into_any()
+                        }
+                        d::ConstraintKind::Value(value) => {
+                            Py::new(py, super::mate::MateValue(value))?.into_any()
+                        }
+                    };
+                    Ok((at, held))
+                })
+                .collect(),
             _ => Err(edit_err(
                 py,
                 &d::EditError::ConstraintOnNonPlacement {
@@ -1656,10 +1711,178 @@ impl Doc {
                 };
                 let message = format!(
                     "{}. Recourse: ask for the kind of a node this document holds",
-                    err.problem()
+                    pncad::document::Said(&err.problem(), pncad::document::Speaker::TAG).sentence()
                 );
                 edit_err_saying(py, &err, message)
             })
+    }
+
+    /// **A binder** `{k in domain: …}` (D10 `[repetition]`), written as
+    /// one action: the index, the steps and the yields, landing together
+    /// or not at all (`DocEdit.set_yields` and `VarDecl.index` write the
+    /// same binder edit by edit). `domain` is a count (an `int`, a count
+    /// `Formula` or a variable), a sequence of counts for a binder of
+    /// several indices (outermost first, a grid), or a family — a
+    /// pattern's node or a yield's `Var` — whose own binder is
+    /// re-entered, so its members are read in lockstep (`k in holes`).
+    ///
+    /// With `body`, the door declares the binder's indices (named
+    /// `name`, default `k`, made fresh where taken), calls `body` with
+    /// the index (a `Var`, or a tuple of them), and writes what `body`
+    /// returns — a node, a variable, or a sequence of them — as the
+    /// binder's yields: a family to every reader outside. It answers
+    /// `body`'s return. Without `body` it answers a block,
+    /// `with doc.each(n) as k:`, whose yields are the block's ends: each
+    /// node the block inserted inside the binder whose outputs nothing
+    /// else in the block reads.
+    ///
+    /// One action: if `body` or the block raises, or the kernel refuses
+    /// the binder or its yields (`EditError` `index`, `yields`,
+    /// `slot_var_kind`), the document is as it was and the error
+    /// propagates. A binder that yields nothing is refused there too
+    /// (`yields`); an assertion in a block is no yield. A family's
+    /// binder is re-entered with its own indices, so `name=` with a
+    /// family raises `ValueError`; so does an empty sequence of counts,
+    /// and a node that is no family a binder yields. A body's return
+    /// that is not a node, a variable or a sequence of them raises
+    /// `TypeError`, as does a `domain` of any other type.
+    /// `last_maintenance` afterwards reports the whole action: every
+    /// edit the door and the body applied.
+    #[pyo3(signature = (domain, body=None, *, name=None))]
+    fn each<'py>(
+        slf: &Bound<'py, Self>,
+        domain: &Bound<'py, PyAny>,
+        body: Option<&Bound<'py, PyAny>>,
+        name: Option<&VarName>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let domain = super::each::Domain::of(domain)?;
+        let name = name.map(|n| n.0.as_str().to_owned());
+        match body {
+            Some(body) => super::each::each_call(slf, &domain, body, name.as_deref()),
+            None => Ok(Bound::new(
+                slf.py(),
+                super::each::Each::new(slf.clone().unbind(), domain, name),
+            )?
+            .into_any()),
+        }
+    }
+
+    /// **A row, as a binder** `{k in 0..count: place(source, …)}`
+    /// (D10 `[repetition]`): `Node.linear_pattern`'s placement, written
+    /// inside a binder of `count` members (`Doc.each`) that yields it.
+    /// Answers the placement, a family: `Node.union(row)` fuses it,
+    /// `row[i]` reads one member, `doc.each(row, …)` maps over it.
+    /// `name` names the binder's index (default `k`, fresh where taken).
+    #[pyo3(signature = (count, source, target, steps, across=None, *, name=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn linear_pattern(
+        slf: &Bound<'_, Self>,
+        count: super::expr::SlotArg,
+        source: BodyArg,
+        target: SpaceArg,
+        steps: Vec<(DirectionArg, super::expr::SlotArg)>,
+        across: Option<Vec<String>>,
+        name: Option<&VarName>,
+    ) -> PyResult<NodeId> {
+        let py = slf.py();
+        super::each::preset(
+            slf,
+            &super::each::Domain::One(count),
+            name.map(|n| n.0.as_str()),
+            |k| Node::linear_pattern(py, VarArg::Id(k.extract()?), source, target, steps, across),
+        )
+    }
+
+    /// **A grid, as a binder** `{i in 0..m, j in 0..n: place(…)}`:
+    /// `Node.grid`'s placement inside one binder of two indices, each
+    /// `(count, direction, pitch)`, outermost first. Answers the
+    /// placement, the family indexed `[i, j]`.
+    #[pyo3(signature = (outer, inner, source, target, across=None, *, name=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn grid(
+        slf: &Bound<'_, Self>,
+        outer: (super::expr::SlotArg, DirectionArg, super::expr::SlotArg),
+        inner: (super::expr::SlotArg, DirectionArg, super::expr::SlotArg),
+        source: BodyArg,
+        target: SpaceArg,
+        across: Option<Vec<String>>,
+        name: Option<&VarName>,
+    ) -> PyResult<NodeId> {
+        let py = slf.py();
+        let (outer_n, outer_along, outer_pitch) = outer;
+        let (inner_n, inner_along, inner_pitch) = inner;
+        super::each::preset(
+            slf,
+            &super::each::Domain::Counts(vec![outer_n, inner_n]),
+            name.map(|n| n.0.as_str()),
+            |k| {
+                let (i, j): (Var, Var) = k.extract()?;
+                Node::grid(
+                    py,
+                    (VarArg::Id(i), outer_along, outer_pitch),
+                    (VarArg::Id(j), inner_along, inner_pitch),
+                    source,
+                    target,
+                    across,
+                )
+            },
+        )
+    }
+
+    /// **A ring, as a binder** `{k in 0..count: place(…)}`:
+    /// `Node.circular_pattern`'s placement inside a binder of `count`
+    /// members. Without `step` the ring is full (`turn / count`); with
+    /// it, the members turn `step` apart. Answers the placement.
+    #[pyo3(signature = (count, source, target, axis, *, step=None, slide=None, name=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn circular_pattern(
+        slf: &Bound<'_, Self>,
+        count: super::expr::SlotArg,
+        source: BodyArg,
+        target: SpaceArg,
+        axis: RingAxisArg,
+        step: Option<super::expr::SlotArg>,
+        slide: Option<super::expr::SlotArg>,
+        name: Option<&VarName>,
+    ) -> PyResult<NodeId> {
+        let py = slf.py();
+        let count = super::expr::Formula(count.formula(py, d::Dimension::Count)?);
+        let ring = match step {
+            Some(_) => None,
+            None => Some(super::expr::SlotArg::Formula(count.clone())),
+        };
+        super::each::preset(
+            slf,
+            &super::each::Domain::One(super::expr::SlotArg::Formula(count)),
+            name.map(|n| n.0.as_str()),
+            |k| {
+                Node::circular_pattern(
+                    py,
+                    &slf.borrow(),
+                    VarArg::Id(k.extract()?),
+                    source,
+                    target,
+                    axis,
+                    ring,
+                    step,
+                    slide,
+                )
+            },
+        )
+    }
+
+    /// **A bolt circle, as a binder**: a full ring of `count` copies of
+    /// `source` about `axis` (`Doc.circular_pattern` without `step`).
+    #[pyo3(signature = (count, source, target, axis, *, name=None))]
+    fn bolt_circle(
+        slf: &Bound<'_, Self>,
+        count: super::expr::SlotArg,
+        source: BodyArg,
+        target: SpaceArg,
+        axis: RingAxisArg,
+        name: Option<&VarName>,
+    ) -> PyResult<NodeId> {
+        Self::circular_pattern(slf, count, source, target, axis, None, None, name)
     }
 
     /// Insert a node and return its minted id — the common case,
@@ -1711,75 +1934,135 @@ impl Doc {
         })
     }
 
-    /// **"Sketch on this face"**: `outline` (one loop or a list, as
-    /// `Node.profile` takes it) drawn on its own plane and extruded
-    /// `distance` up its own `z`, the extrude's copy placed against
-    /// `face` of `body` — its start cap resting on the face's plane,
-    /// looking out along the face's outward normal, its origin over the
-    /// face body's own and turned `spin` about the normal — and the
-    /// face's body and the copy fused. `face` is one of the opaque
-    /// texts `Evaluation.all_faces` / `select` answered with. `orient=`
-    /// is the mate's `Orientation`: where the profile's axes lie among
-    /// the face body's space's. Unwritten, it is the one nearest where
-    /// the copy stands, the profile's `z` along the face's outward
-    /// normal, read off the face; one putting `z` opposite the normal is
-    /// the orientation written backwards (`mate_backwards`).
+    /// **Author the assertion a check carries** (`CheckEvidence.quieting`),
+    /// as one action: a split's unnamed tool named first (a variable two
+    /// readers share is named), the measure, whose insert mints each
+    /// reference's selection and pose, then the assertion, `= 0` over its
+    /// output; all land or none does. Answers the assertion's id, the
+    /// node the quieted finding names.
     ///
-    /// One action: the four nodes, the mate and its values all land or
-    /// none does, and the first door that refuses raises its
-    /// `EditError`. Answers the four ids as a `SketchedOnFace`;
-    /// `label=` labels the union, the body the gesture leaves.
-    #[pyo3(signature = (body, face, outline, distance, spin=None, *, orient=None, label=None))]
+    /// `quieting` must be one the checks of this document found; one of
+    /// another document raises `EditError` with variant
+    /// `evaluation_of_another_document` before anything is applied, and a
+    /// refusal of the insert door raises its own `EditError`. A later
+    /// version of this document is fine: the claim is spelled for this
+    /// one as it stands, and a name it no longer resolves refuses.
+    fn assert_quieting(
+        &mut self,
+        py: Python<'_>,
+        quieting: &super::checks::Quieting,
+    ) -> PyResult<NodeId> {
+        let (claim, found) = quieting.minted();
+        if found.id() != self.inner.id() {
+            let foreign = d::EditError::EvaluationOfAnotherDocument {
+                expected: self.inner.id(),
+                found: found.id(),
+            };
+            return Err(edit_err(py, &foreign));
+        }
+        let done = claim
+            .edits(&self.inner, Tol::witness())
+            .map_err(|err| edit_err(py, &err))?;
+        let assertion = done
+            .minted
+            .last()
+            .copied()
+            .flatten()
+            .unwrap_or_else(|| unreachable!("the last edit inserts the assertion"));
+        self.take_up(done.doc, done.maintenance);
+        Ok(NodeId(assertion))
+    }
+
+    /// **A profile drawn on a face** (DM1): `outline` drawn on the chart
+    /// of `face` of `body`, the frame a plane placement onto the face
+    /// gives, as one profile node in `body`'s space. Nothing is placed.
+    /// `outline` is a closed loop (as `Node.profile` takes one) or a
+    /// traced chain (as `Node.drawn_profile` takes one), or a list of
+    /// them, outer first; `traced` is the faces of that space a chain
+    /// reads the trace of, each `(body, name)`, by its place in the
+    /// list. `face` is one of the opaque texts `Evaluation.all_faces` /
+    /// `select` answered with.
+    ///
+    /// The chart's `z` is the face's outward normal; its `x` and origin
+    /// are the space's under `orient`, carried onto the face by the
+    /// least turn, then turned `spin` about the normal and moved by the
+    /// two `slides`. The slides run along the space's own axes: the two
+    /// other than the one `orient` puts the chart's `z` most along, in
+    /// `x`, `y`, `z` order. `orient=None` writes the orientation nearest
+    /// the face, read off the face as it evaluates under `resolver=`.
+    ///
+    /// One action, answering the profile's id; `label=` labels it. A
+    /// boss is `Node.extrude(profile, d)` and a union with `body`, a
+    /// pocket the same profile extruded `-d` and subtracted from it.
+    #[pyo3(signature = (body, face, outline, *, orient=None, spin=None, slides=None, traced=None, label=None, resolver=None))]
     #[allow(clippy::too_many_arguments)] // the gesture's own arguments, each a seat
-    fn sketch_on_face(
+    fn draw_on_face(
         &mut self,
         py: Python<'_>,
         body: BodyArg,
         face: &str,
         outline: &Bound<'_, PyAny>,
-        distance: super::expr::SlotArg,
-        spin: Option<super::expr::SlotArg>,
         orient: Option<super::mate::Orientation>,
+        spin: Option<super::expr::SlotArg>,
+        slides: Option<(super::expr::SlotArg, super::expr::SlotArg)>,
+        traced: Option<Vec<(BodyArg, String)>>,
         label: Option<&str>,
-    ) -> PyResult<SketchedOnFace> {
+        resolver: Option<&super::store::Workspace>,
+    ) -> PyResult<NodeId> {
         let label = label.map(|text| label_from_text(py, text)).transpose()?;
         let face = name_from_text(face)?;
-        let profile = d::ProfileProgram {
-            loops: loops_from_outline(py, outline)?,
-            ids: Vec::new(),
-            on: None,
-        };
-        let distance = slot_expr(py, d::SlotId::Distance, &distance)?;
+        let loops = loops_on_face(py, outline)?;
         let spin = match spin {
             Some(spin) => super::pose::scalar_at(py, d::Dimension::Angle, &spin, "spin")?,
             None => d::Formula::zero(d::Dimension::Angle),
         };
-        let tol = Tol::witness();
-        let mut action = d::Recording::start(&self.inner, tol);
+        let slide = |s: &super::expr::SlotArg, at: usize| {
+            super::pose::scalar_at(
+                py,
+                d::Dimension::Length,
+                s,
+                &format!("slide at slides[{at}]"),
+            )
+        };
+        let slides = match slides {
+            Some((a, b)) => [slide(&a, 0)?, slide(&b, 1)?],
+            None => [
+                d::Formula::zero(d::Dimension::Length),
+                d::Formula::zero(d::Dimension::Length),
+            ],
+        };
+        let on = d::OnFace {
+            orient: orient.map(|o| o.0),
+            spin,
+            slides,
+            traced: super::trace::traced_faces(traced.unwrap_or_default())?,
+        };
+        let opts = d::EvalOptions {
+            resolver: seam(resolver),
+            ..d::EvalOptions::default()
+        };
+        let mut action = d::Recording::start(&self.inner, Tol::witness());
         let edit_failed = |err: d::EditError| edit_err(py, &err);
-        let sketched = action
-            .sketch_on_face(
+        let profile = action
+            .draw_on_face(
                 body.read(),
                 face,
-                profile,
-                distance,
-                spin,
-                orient.map(|o| o.0),
-                &d::EvalOptions::default(),
-                &d::CancelToken::new(),
+                loops,
+                on,
+                (&opts, &d::CancelToken::new()),
             )
             .map_err(edit_failed)?;
         if let Some(label) = label {
             action
                 .apply(d::DocEdit::SetLabel {
-                    node: sketched.union,
+                    node: profile,
                     label: Some(label),
                 })
                 .map_err(edit_failed)?;
         }
         let done = action.finish().map_err(edit_failed)?;
         self.take_up(done.doc, done.maintenance);
-        Ok(SketchedOnFace(sketched))
+        Ok(NodeId(profile))
     }
 
     /// **A takeover**: the source each of `copies` (placements) reads its
@@ -1847,7 +2130,7 @@ impl Doc {
             };
             if let Some(other) = self
                 .inner
-                .placements()
+                .copies()
                 .into_iter()
                 .find(|&placement| reads(placement) && !named.contains(&placement))
             {
@@ -2098,7 +2381,7 @@ impl Doc {
             };
             let message = format!(
                 "{}. Recourse: ask for the label of a node this document holds",
-                err.problem()
+                pncad::document::Said(&err.problem(), pncad::document::Speaker::TAG).sentence()
             );
             return Err(edit_err_saying(py, &err, message));
         }
@@ -2221,7 +2504,9 @@ impl Doc {
             Some(var) => Ok(Some(Var::of(&self.inner, var))),
             None => Err(pyo3::exceptions::PyValueError::new_err(format!(
                 "{} defines {} port(s), so it has no port {port}",
-                self.inner.spoken(node.0),
+                pncad::document::sentence!(
+                    pncad::document::Speaker::TAG.mention(&self.inner.spoken(node.0))
+                ),
                 signature.len()
             ))),
         }
@@ -2254,7 +2539,7 @@ impl Doc {
     /// as written and decides nothing.
     fn recognise(&self, placement: &NodeId) -> Option<Recognised> {
         pncad::pattern::recognise(&self.inner, placement.0).map(|r| {
-            let (index, within) = match &r {
+            let (index, inner) = match &r {
                 pncad::pattern::Recognised::Linear { index, .. }
                 | pncad::pattern::Recognised::Circular { index, .. } => (*index, None),
                 pncad::pattern::Recognised::Grid { outer, inner } => (outer.0, Some(inner.0)),
@@ -2270,7 +2555,7 @@ impl Doc {
             };
             Recognised {
                 index: Var::of(&self.inner, index),
-                inner_index: within.map(|var| Var::of(&self.inner, var)),
+                inner_index: inner.map(|var| Var::of(&self.inner, var)),
                 inner: r,
                 steps,
                 inner_steps,
@@ -2743,6 +3028,64 @@ fn loops_from_outline(
                 .collect::<PyResult<Vec<_>>>()
         }
     }
+}
+
+/// **The loops a profile drawn on a face draws**, outer first: each a
+/// closed loop of the paths vocabulary or a traced chain, one or a
+/// list. A chain's arguments are checked at their slots as
+/// `Node.drawn_profile` checks them, a refusal naming the loop by its
+/// place in the list.
+fn loops_on_face(
+    py: Python<'_>,
+    outline: &Bound<'_, PyAny>,
+) -> PyResult<Vec<d::LoopProgram<d::Formula>>> {
+    let one = |at: u32, item: &Bound<'_, PyAny>| -> PyResult<d::LoopProgram<d::Formula>> {
+        if let Ok(closed) = item.cast::<super::path::ClosedLoop>() {
+            return super::path::loop_program(py, &closed.borrow());
+        }
+        let Ok(chain) = item.extract::<super::trace::Chain>() else {
+            return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+                "outline[{at}] is a {}, neither a ClosedLoop nor a Chain",
+                item.get_type().name()?
+            )));
+        };
+        let mut loops = pncad::trace::chain_loops(vec![chain.0]).map_err(|err| {
+            let err = match err {
+                d::EditError::SlotDimensionMismatch {
+                    slot: d::SlotId::Profile { step, arg, .. },
+                    expected,
+                    found,
+                } => d::EditError::SlotDimensionMismatch {
+                    slot: d::SlotId::Profile {
+                        loop_: at,
+                        step,
+                        arg,
+                    },
+                    expected,
+                    found,
+                },
+                other => other,
+            };
+            edit_err(py, &err)
+        })?;
+        Ok(loops.remove(0))
+    };
+    let is_one = outline.cast::<super::path::ClosedLoop>().is_ok()
+        || outline.cast::<super::trace::Chain>().is_ok();
+    if is_one {
+        return Ok(vec![one(0, outline)?]);
+    }
+    let Ok(items) = outline.extract::<Vec<Bound<'_, PyAny>>>() else {
+        return Err(pyo3::exceptions::PyTypeError::new_err(format!(
+            "the outline is a {}, neither a ClosedLoop, a Chain nor a list of them",
+            outline.get_type().name()?
+        )));
+    };
+    items
+        .iter()
+        .zip(0..)
+        .map(|(item, at)| one(at, item))
+        .collect()
 }
 
 /// A recipe node, before it is inserted into a document.
@@ -3291,6 +3634,30 @@ impl Node {
         )
     }
 
+    /// **A datum** (D10 `[placement.datums]`): a placement whose source
+    /// is nothing, placing a bare frame into `target` (`Doc.place`'s
+    /// space) by `constraints`, written whole as `Node.place`'s are.
+    /// `None` stands the frame at the space's origin, by the identity
+    /// bundle. Its one output is the frame (`Doc.output(node)`): read a
+    /// plane or an axis off it through a role (`RoleRead(frame, "xy")`).
+    /// A mate of its bundle reads the datum's own frame on its `on`
+    /// side, plainly or through its `"xy"` plane, `"z"` axis or
+    /// `"origin"`, so it is written once the datum is
+    /// (`DocEdit.set_constraints`); any other `on` refuses
+    /// `mate_not_the_datums_own`.
+    #[staticmethod]
+    #[pyo3(signature = (target, constraints=None))]
+    fn datum(
+        py: Python<'_>,
+        target: SpaceArg,
+        constraints: Option<super::mate::BundleArg>,
+    ) -> PyResult<Self> {
+        let constraints = constraints.map_or_else(|| d::stand().bundle(), super::mate::bundle);
+        let inner = d::Node::datum(target.read(), constraints);
+        Self::check_slots(py, &inner)?;
+        Ok(Self { inner })
+    }
+
     /// **A space of its own**, reading nothing: a target a placement
     /// places copies into beside the world's. Inserting it is
     /// `Doc.new_space`.
@@ -3322,7 +3689,7 @@ impl Node {
     /// Members whose faces a margin decides on one surface glue there,
     /// and the coincidence is recorded for the `unproven_coincidence`
     /// check. A refusal only a fold step raises is
-    /// `kind == "union_fold_step"`, naming the member it folds in.
+    /// `kind == "fold_step"`, naming the member it folds in.
     #[staticmethod]
     fn union(members: MembersArg) -> PyResult<Self> {
         Ok(Self {
@@ -3362,20 +3729,23 @@ impl Node {
         })
     }
 
-    /// **The subtract**: `from_` with the material of `tool` cut away.
+    /// **The subtract**: `from_` with the material of every tool cut
+    /// away.
     ///
     /// The one pair node: difference neither commutes nor associates,
     /// so its two operands are named slots (`from`, spelled `from_`
-    /// here because `from` is a Python keyword, and `tool`). Several
-    /// tools are one subtract of their union,
-    /// `Node.subtract(body, Node.union([t1, t2]))`. A body cut by
-    /// itself, `Node.subtract(a, a)`, is the typed empty body.
+    /// here because `from` is a Python keyword, and `tool`). `tool` is
+    /// read as `Node.union`'s members are: one operand — a body, or a
+    /// family read whole, which is every member — or a list of them, and
+    /// the cut is the fold `from − t₁ − … − tₙ`, which fuses no tool
+    /// with another. A body cut by itself, `Node.subtract(a, a)`, is the
+    /// typed empty body.
     #[staticmethod]
-    fn subtract(from_: BodyArg, tool: BodyArg) -> PyResult<Self> {
+    fn subtract(from_: BodyArg, tool: MembersArg) -> PyResult<Self> {
         Ok(Self {
             inner: d::Node::Subtract {
                 from: from_.read(),
-                tool: tool.read(),
+                tool: tool.tools(),
             },
         })
     }
@@ -3393,17 +3763,20 @@ impl Node {
     /// along a read direction, the two it does not run most along), or
     /// `x`, `y` and `z` in order.
     ///
-    /// `index` names an index the document declares
-    /// (`DocEdit.declare_var(k, VarDecl.index(n))`), so the placement
-    /// is a family of `n` members: `Node.union(row)` fuses them, and
-    /// `row[i]` reads one. Each pitch is a length (`ValueError`
+    /// `index` is the index the placement repeats over: a `Var` (the
+    /// handle `Doc.each` hands its body) or the name of one the document
+    /// declares. This is the step a binder holds; `Doc.linear_pattern`
+    /// writes it inside one that yields it, and a binder written edit by
+    /// edit (`VarDecl.index`, then `DocEdit.set_yields`) holds it the
+    /// same way. Yielded, the placement is a family of `n` members:
+    /// `Node.union(row)` fuses them, and `row[i]` reads one. Each pitch is a length (`ValueError`
     /// otherwise, as `MateValue`'s); the insert refuses a name the
     /// document does not hold (`unlowered_name`) as any formula's.
     #[staticmethod]
     #[pyo3(signature = (index, source, target, steps, across=None))]
     fn linear_pattern(
         py: Python<'_>,
-        index: &VarName,
+        index: VarArg,
         source: BodyArg,
         target: SpaceArg,
         steps: Vec<(DirectionArg, super::expr::SlotArg)>,
@@ -3414,7 +3787,7 @@ impl Node {
             .map(|(along, pitch)| pattern_step(py, along, &pitch))
             .collect::<PyResult<Vec<_>>>()?;
         pattern_node(pncad::pattern::linear_pattern(
-            &index.0,
+            &index,
             source.read(),
             target.read(),
             &steps,
@@ -3423,16 +3796,17 @@ impl Node {
     }
 
     /// **A grid**: `Node.linear_pattern` over two indices, each
-    /// `(index, direction, pitch)`, `inner`'s index declared within
-    /// `outer`'s (`VarDecl.index(n, within=outer)`), member `(i, j)`
+    /// `(index, direction, pitch)`, `inner`'s index the binder's second
+    /// after `outer`'s (`Doc.grid`, or `VarDecl.index(n, after=outer)`
+    /// edit by edit), member `(i, j)`
     /// slid along both — the family indexed `[outer, inner]`. Along two
     /// read directions, a parallelogram lattice.
     #[staticmethod]
     #[pyo3(signature = (outer, inner, source, target, across=None))]
     fn grid(
         py: Python<'_>,
-        outer: (VarName, DirectionArg, super::expr::SlotArg),
-        inner: (VarName, DirectionArg, super::expr::SlotArg),
+        outer: (VarArg, DirectionArg, super::expr::SlotArg),
+        inner: (VarArg, DirectionArg, super::expr::SlotArg),
         source: BodyArg,
         target: SpaceArg,
         across: Option<Vec<String>>,
@@ -3440,8 +3814,8 @@ impl Node {
         let (outer_k, outer_along, outer_pitch) = outer;
         let (inner_k, inner_along, inner_pitch) = inner;
         pattern_node(pncad::pattern::grid(
-            (&outer_k.0, pattern_step(py, outer_along, &outer_pitch)?),
-            (&inner_k.0, pattern_step(py, inner_along, &inner_pitch)?),
+            (&outer_k, pattern_step(py, outer_along, &outer_pitch)?),
+            (&inner_k, pattern_step(py, inner_along, &inner_pitch)?),
             source.read(),
             target.read(),
             slides_across(across)?,
@@ -3467,7 +3841,7 @@ impl Node {
     fn circular_pattern(
         py: Python<'_>,
         doc: &Doc,
-        index: &VarName,
+        index: VarArg,
         source: BodyArg,
         target: SpaceArg,
         axis: RingAxisArg,
@@ -3496,7 +3870,7 @@ impl Node {
         };
         pattern_node(pncad::pattern::circular_pattern(
             &doc.inner,
-            &index.0,
+            &index,
             source.read(),
             target.read(),
             ring_axis(py, axis, slide)?,
@@ -3510,7 +3884,7 @@ impl Node {
     fn bolt_circle(
         py: Python<'_>,
         doc: &Doc,
-        index: &VarName,
+        index: VarArg,
         count: super::expr::SlotArg,
         source: BodyArg,
         target: SpaceArg,
@@ -3519,7 +3893,7 @@ impl Node {
         let count = super::pose::scalar_at(py, d::Dimension::Count, &count, "ring's count")?;
         pattern_node(pncad::pattern::bolt_circle(
             &doc.inner,
-            &index.0,
+            &index,
             count,
             source.read(),
             target.read(),
@@ -3834,50 +4208,6 @@ impl Measured {
     }
 }
 
-/// **What `Doc.sketch_on_face` inserted**: the profile, its extrude,
-/// the extrude's copy placed on the face, and the union of the face's
-/// body with the copy.
-#[pyclass(frozen, module = "pncad", from_py_object)]
-#[derive(Clone, Copy)]
-pub(crate) struct SketchedOnFace(d::SketchedOnFace);
-
-#[pymethods]
-impl SketchedOnFace {
-    /// The profile, drawn on its own plane.
-    #[getter]
-    fn profile(&self) -> NodeId {
-        NodeId(self.0.profile)
-    }
-
-    /// The profile extruded up its own `z`.
-    #[getter]
-    fn extrude(&self) -> NodeId {
-        NodeId(self.0.extrude)
-    }
-
-    /// The extrude's copy, placed on the face.
-    #[getter]
-    fn placement(&self) -> NodeId {
-        NodeId(self.0.placement)
-    }
-
-    /// The face's body and the copy, fused.
-    #[getter]
-    fn union(&self) -> NodeId {
-        NodeId(self.0.union)
-    }
-
-    fn __repr__(&self) -> String {
-        format!(
-            "SketchedOnFace(profile={}, extrude={}, placement={}, union={})",
-            self.0.profile.full(),
-            self.0.extrude.full(),
-            self.0.placement.full(),
-            self.0.union.full()
-        )
-    }
-}
-
 /// **What `Doc.eval` and `Doc.eval_count` evaluate**: a formula, or a
 /// variable by its identity.
 #[derive(FromPyObject)]
@@ -3904,6 +4234,16 @@ impl VarArg {
         match self {
             Self::Id(var) => d::VarRef::Id(var.0),
             Self::Name(name) => d::VarRef::Name(name.0.clone()),
+        }
+    }
+}
+
+/// A pattern writer's index, by identity or by name.
+impl pncad::pattern::IndexRead for VarArg {
+    fn count_read(&self) -> d::Formula {
+        match self {
+            Self::Id(var) => pncad::pattern::IndexRead::count_read(&var.0),
+            Self::Name(name) => pncad::pattern::IndexRead::count_read(&name.0),
         }
     }
 }
@@ -3938,28 +4278,26 @@ impl VarDecl {
     /// family of `count` members. `count` is a count (an `int`, a count
     /// `Formula`, or a variable read as one).
     ///
-    /// `within` names another index this one is declared within, by
-    /// its `Var` or its `VarName`: a reader of both is a family indexed
-    /// by both, the outer first (a grid). Two indices neither of which
-    /// is within the other meet in no reader, which refuses
-    /// `indices_unrelated` where one node reads both.
+    /// `after` names the index this one comes after in one binder
+    /// `{a in 0..M, b in 0..N: …}`, by its `Var` or its `VarName`: a
+    /// reader of both is a family indexed by both, the first first (a
+    /// grid). An index after none opens a binder of its own; one node
+    /// reading the indices of two binders refuses `two_binders`.
+    /// `Doc.each((m, n), …)` writes such a binder as one action; this is
+    /// its edit-by-edit spelling.
     ///
-    /// `declare_var` refuses a count of another dimension and a
-    /// `within` that is no index of the document (`index`, with
-    /// `inner_variant` `count_not_count` or `within_no_index`).
+    /// `declare_var` refuses a count of another dimension, an `after`
+    /// that is no index of the document, and one another index already
+    /// comes after (`index`, with `inner_variant` `count_not_count`,
+    /// `after_no_index` or `after_taken`).
     #[staticmethod]
-    #[pyo3(signature = (count, within=None))]
-    fn index(
-        py: Python<'_>,
-        count: super::expr::SlotArg,
-        within: Option<VarArg>,
-    ) -> PyResult<Self> {
-        Ok(Self(d::VarDecl::Index {
-            count: count.formula(py, d::Dimension::Count)?,
-            within: within.map(|w| match w {
-                VarArg::Id(var) => d::Formula::var(var.0, d::Dimension::Count),
-                VarArg::Name(name) => d::Formula::named(name.0, d::Dimension::Count),
-            }),
+    #[pyo3(signature = (count, after=None))]
+    fn index(py: Python<'_>, count: super::expr::SlotArg, after: Option<VarArg>) -> PyResult<Self> {
+        let count = count.formula(py, d::Dimension::Count)?;
+        Ok(Self(match after {
+            None => pncad::pattern::index_def::<d::VarId>(count, None),
+            Some(VarArg::Id(var)) => pncad::pattern::index_def(count, Some(&var.0)),
+            Some(VarArg::Name(name)) => pncad::pattern::index_def(count, Some(&name.0)),
         }))
     }
 
@@ -4002,12 +4340,13 @@ impl VarDecl {
         }
     }
 
-    /// The index an index is declared within, as the count read of it,
-    /// or `None` for an index within none and any other declaration.
+    /// The index an index comes after in its binder, as the count read
+    /// of it, or `None` for a binder's first index and any other
+    /// declaration.
     #[getter]
-    fn within(&self) -> Option<super::expr::Formula> {
+    fn after(&self) -> Option<super::expr::Formula> {
         match &self.0 {
-            d::VarDecl::Index { within, .. } => within.clone().map(super::expr::Formula),
+            d::VarDecl::Index { after, .. } => after.clone().map(super::expr::Formula),
             d::VarDecl::Free(_) | d::VarDecl::Defined(_) | d::VarDecl::Source(_) => None,
         }
     }
@@ -4020,14 +4359,13 @@ impl VarDecl {
             d::VarDecl::Defined(expr) => {
                 format!("VarDecl.defined({})", d::unparse(expr, &|_| None))
             }
-            d::VarDecl::Index { count, within } => {
+            d::VarDecl::Index { count, after } => {
                 let count = d::unparse(count, &|_| None);
-                match within {
+                match after {
                     None => format!("VarDecl.index({count})"),
-                    Some(w) => format!(
-                        "VarDecl.index({count}, within={})",
-                        d::unparse(w, &|_| None)
-                    ),
+                    Some(w) => {
+                        format!("VarDecl.index({count}, after={})", d::unparse(w, &|_| None))
+                    }
                 }
             }
             d::VarDecl::Source(body) => match body.at.len() {
@@ -4492,7 +4830,8 @@ impl DocEdit {
     }
 
     /// **Replace a node's whole LIST input** — a `Node.union`'s or a
-    /// `Node.intersect`'s members, a `Node.loft`'s sections — with the
+    /// `Node.intersect`'s members, a `Node.subtract`'s tools, a
+    /// `Node.loft`'s sections — with the
     /// list stated in full. `members` takes `Node.union`'s shape: a
     /// sequence of operands, or one operand reading a family whole.
     ///
@@ -4846,6 +5185,30 @@ impl DocEdit {
         }
     }
 
+    /// **Write what a binder yields** (D10 `[repetition]`), whole and in
+    /// order: `binder` is the binder's first index, and each of `yields`
+    /// a variable inside it — a pattern's copy, `Doc.output(row, 0)` —
+    /// that every reader outside reads as a family, one member per value
+    /// of the binder's indices. A binder that yields nothing is refused
+    /// at the edit door (`EditError` `yields`).
+    ///
+    /// Refuses typed (`yields`) an index that opens no binder
+    /// (`not_a_binder`), a yield that is an index (`yield_is_index`), is
+    /// listed twice (`yield_twice`), is another binder's
+    /// (`yield_elsewhere`) or reads none of the binder's indices
+    /// (`yield_outside`), and empty yields (`no_yields`); and, as every
+    /// edit does, one that leaves a
+    /// reader reading a family at a seat for one body (`slot_var_kind`).
+    #[staticmethod]
+    fn set_yields(binder: VarArg, yields: Vec<VarArg>) -> Self {
+        Self {
+            inner: d::DocEdit::SetYields {
+                binder: binder.var_ref(),
+                yields: yields.into_iter().map(|y| y.var_ref()).collect(),
+            },
+        }
+    }
+
     /// Bind `node`'s STRUCTURAL v-degree slot to the document
     /// parameter `name` — the edit that makes a loft's v-direction
     /// interpolation degree a named, editable number.
@@ -4949,7 +5312,7 @@ impl DocEdit {
     /// not reach across the document seam — it has no resolver and no
     /// store — so a pin naming content that does not exist is accepted
     /// HERE and refused at EVALUATION, through the seam vocabulary
-    /// that names both pins (`part_pin_mismatch`, `part_unresolved`).
+    /// that names both pins (`part_not_held`, `part_unresolved`).
     /// Checking at the edit door would make the edit's meaning depend
     /// on which store was mounted when it was recorded, which is
     /// exactly what a recorded, replayable log must not carry.
@@ -5102,6 +5465,7 @@ pub(crate) fn load(py: Python<'_>, text: &str) -> PyResult<Doc> {
     Ok(Doc {
         inner,
         maintenance: Vec::new(),
+        action: None,
     })
 }
 
@@ -5179,7 +5543,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<VarName>()?;
     m.add_class::<Var>()?;
     m.add_class::<Measured>()?;
-    m.add_class::<SketchedOnFace>()?;
     m.add_class::<FreeVar>()?;
     m.add_class::<VarDecl>()?;
     // The expansion bound `definition_too_large`'s `count` is measured

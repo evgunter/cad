@@ -2,11 +2,14 @@
 # bounds-allowlist.sh — the compound `…Bounds`/`…Enclosure` bound gate.
 # ONE home for the FILE LIST; ci.yml's `lint` job runs every gate in this directory.
 #
-# THE REASONS ARE NOT HERE, AND ARE NOT RESTATED HERE. The scope rule,
-# the "brackets never decide" clause that is weighed BEFORE any necessity
-# argument, and the necessity standard — name the WEAKEST bound that
-# works and show the next tighter one FAILING, an argument that a bound
-# SUFFICES not being the argument the rule asks for — are stated at
+# THE REASONS ARE NOT HERE, AND ARE NOT RESTATED HERE. The scope rule
+# (a bound states which scalars the code means something at; excluding
+# a scalar is free; what needs an entry is a bracket read in code that
+# also decides), the "brackets never decide" clause that is weighed
+# BEFORE any necessity argument, and the necessity standard — show that
+# the bracket READ is necessary and that it decides nothing, an
+# argument that a bound compiles or that a tighter one breaks a caller
+# not being the argument the rule asks for — are stated at
 # geom-core/src/real.rs's `Bounds` scope rule. The ratified seams are one
 # entry per ratification in its `bounds_allowlist` module, and every
 # entry in the FILE LIST below cites the ratification that earned it by
@@ -16,6 +19,16 @@
 # a move that a line number would not. A new file writing a compound
 # bound fails here until it is ratified into that rule AND cited into the
 # list below.
+#
+# THE GATE FIRES ON A SPELLING, NOT ON A READ. The rule asks an entry of
+# "a bracket read in code that also decides". What this instrument can
+# see is a bracket DOOR beside another bound term on one parameter: it
+# does not read bodies, so it fires on a function that names the pair
+# only to call one that does, and a pin moves when such a function
+# gains the name. Several comments below say of a counted bound that it
+# "reads no bracket": that is the argument for the pin, made by a
+# reader of the file, and no check here stands behind it. The rule's
+# text is not to be read as claiming the gate checks reads.
 #
 # NOTHING CHECKS THAT CITATION, and the ledger says the same of itself
 # (`real.rs`: "New entries are appended here, and nothing checks that").
@@ -142,6 +155,20 @@
 # or in a `where` clause, planted as a negative case both ways: a
 # matcher that fired on it would red every certification file in
 # geom-brep and geom.
+#
+# `Certifies` IS NOT A BRACKET DOOR, AND WRITING IT IS NEVER A HIT ON
+# ITS OWN. `geom_core::Certifies` says a scalar certifies and grants no
+# bracket read (`real.rs`), and its name ends in neither suffix, so
+# `T: Certifies` and `T: Certifies + AtRestPolicy` are read as any
+# bound without a bracket door is: not at all. Excluding a scalar costs
+# no entry here. BESIDE a bracket door it is a second bound term like
+# any other, and a deciding one (`Decide` is its supertrait):
+# `T: Certifies + Bounds` and `T: Certifies + CertifiedBounds` fire, and
+# a ratified file's pin counts them. A sole bracket door stays sole by
+# not naming it: `T: CertifiedBounds` already keeps a dual out. Planted
+# in both directions (`plant_certifies_without_a_bracket_door`,
+# `plant_certifies_beside_bounds`,
+# `plant_certifies_beside_certified_bounds`).
 #
 # A LIFETIME AND A RELAXED `?Trait` BOUND ARE NOT BOUND TERMS, and the
 # two are read the same way for one reason: neither GRANTS a capability,
@@ -458,17 +485,33 @@ BOUNDS_ALLOWLIST=(
   # boxes.rs's two are the box builders (`face_box`, `edge_box`), each
   # its cover's bracketed box; its point read needs no `Bounds`.
   'crates/topo/src/boxes.rs 2 2026-07-29 (M5 PR 8), the driver amendment'
-  # carrier_touch.rs's four are the crossing layer's touch reading:
-  # `clusters`, the subdivision driver (a piece's half-length bracket
-  # stops the bisection); `edge_clear_of_ball`, which prunes a boundary
+  # carrier_touch.rs's three and face_reading.rs's seven are the crossing
+  # layer's touch reading (SPLICE 8039: the off-face reading's one walk
+  # is carrier_touch's, `Walk`, and its `off_face` is the face reading's
+  # window reader; the edge prune stays in carrier_touch, which names the
+  # splitting engine's distance floor at its base pin,
+  # `engine-leaves.counts`): `off_face` and `Walk`, the subdivision
+  # driver (a piece's half-length bracket stops the bisection at the
+  # tangency floor), and `edge_clear_of_ball`, which prunes a boundary
   # edge by its certified box against the touch's ball before deciding a
   # distance bound (a box miss is a terminal clear, the disjointness
-  # direction #571 allows); and `off_face` and `ball_off_face`, which
-  # carry the bound to call those two and read no bracket themselves.
-  # Why not `Decide + CertifiedBounds`: the public boolean is
-  # instantiated at `Dual64` (`crates/topo/tests/inside_out_operand.rs`),
-  # which has no certified enclosure (`real.rs`'s entry).
-  'crates/topo/src/boolean/carrier_touch.rs 4 2026-07-29 (M5 PR 8), the driver amendment'
+  # direction #571 allows); and `ball_off_face` and its boundary half
+  # `ball_clear_of_boundary`, which call it, `cluster_off_face`,
+  # `window_off_face`, `joined_on_face` and its walk `walk_joined` (which
+  # call `Walk::read_run`) and `face_crossings`, which carry the bound to
+  # call them and order a
+  # `Through` apex among the found meetings by their parameters'
+  # brackets' upper ends (an order of points `cross` already placed
+  # apart, read for position only). The bound is not a certifying one: the public
+  # boolean builds at a dual (`crates/topo/tests/inside_out_operand.rs`),
+  # where these reads prune and stop a bisection on the base scalar's
+  # brackets (`real.rs`'s entry).
+  'crates/topo/src/boolean/carrier_touch.rs 3 2026-07-29 (M5 PR 8), the driver amendment'
+  # The joined end's `run_clear_of_boundary` and its generic ball
+  # `ball_clear_at` read no bracket: the run is on the value channel, and
+  # its ball reads each edge's box by `Margin::less` and then its arc's
+  # distance floor.
+  'crates/topo/src/boolean/face_reading.rs 7 2026-07-29 (M5 PR 8), the driver amendment'
   # mod.rs's four are the reduction's doors: `boolean_reduce`, the
   # strategy driver it and the ops call (`boolean_reduce_declared_strategy`),
   # and the two trace doors (`sweep_traces`, `sweep_traces_with_pad`).
@@ -487,61 +530,62 @@ BOUNDS_ALLOWLIST=(
   'crates/topo/src/boolean/glue.rs 3 2026-07-29 (M5 PR 8), the driver amendment'
   # ops.rs's no-crossings extent checks and its crossings-path guard
   # are one driver seam: each reads the certified face boxes the sweep
-  # built and decides on them, the amendment's funnel shape. The
-  # section certificate (the section-certificate unit) carries it in
-  # four: `section_pairs`, the scan over box-overlapping pairs; its two
-  # callers, `interior_loop_verdict` (crossings) and
-  # `section_extent_pass` (no crossings), which replaced the torus and
-  # cylinder extent gates; and `section_report`, the test door over the
-  # same scan (since left, below). With the eight pre-existing seams (the six public and
-  # pipeline doors, `sphere_extent_scan` and `apply_recuts`; the three
-  # declaring doors `union_with`, `intersect_with` and `subtract_with`
-  # went with the declaration channel, INTENT stage 4 F) the count is
-  # 12. Four more ride the same seam: `face_rows`, which builds each
-  # face's certified box once; `walk_pairs`, the one walker over
-  # box-overlapping row pairs that `section_pairs` and the extent
-  # scan's face-scoped reading both take; `pair_verdict`, the per-pair
-  # rule's driver, which builds the pair's reach from the two boxes;
-  # and `sphere_faces_apart`, that face-scoped reading of a crossing
-  # or touching sphere pair. 12 + 4 = 16. One more reads the edge boxes
-  # of one face against a region and decides on them:
-  # `face_boundary_meets`, the walk the plane arm's whole-circle
-  # membership takes. 16 + 1 = 17. `section_cert.rs` itself, the
+  # built and decides on them, the amendment's funnel shape. Its
+  # members, by what they do (the pin below counts them; this list
+  # names them and keeps no sum):
+  # - the public and pipeline doors: `union`, `intersect`, `subtract`
+  #   and `boolean_op_with`, `boolean_door` (the front door's
+  #   body, split from `boolean_op_with` so the door can time and meter
+  #   the call around it), `boolean_op_given` (that body with a fold
+  #   step's given pairs, which the n-ary door calls), `boolean_placed`
+  #   (the pair door over placed operands, fork 288 stage 1, which
+  #   `boolean_op_with` is with no motion), `boolean_pipeline` and
+  #   `through_the_join`;
+  # - the section certificate (the section-certificate unit):
+  #   `section_pairs`, the scan over box-overlapping pairs, and its
+  #   callers split so each path and its test door read one walk:
+  #   `interior_loop_verdict` and `crossings_section_pairs` (crossings),
+  #   `section_extent_pass`, `fallback_section_pairs` and
+  #   `no_crossings_pass` (no crossings: the extent scan, then the
+  #   section pass);
+  # - the extent scan, `sphere_extent_scan`, and what rides its seam:
+  #   `face_rows` (each face's certified box, built once), `walk_pairs`
+  #   (the one walker over box-overlapping row pairs), `pair_verdict`
+  #   (the per-pair rule's driver, which builds the pair's reach from
+  #   the two boxes), `sphere_faces_apart` (the face-scoped reading of a
+  #   crossing or touching sphere pair) and `face_boundary_meets` (the
+  #   edge boxes of one face against a region, the plane arm's
+  #   whole-circle membership);
+  # - the result gate's box read (the finished-body door, PR 3987):
+  #   `gate`, which sorts the result into pieces through each face's
+  #   certified box before tier 3 finishes it, and `fallback` and
+  #   `finish_fallback`, the fallback sites that hand it a result;
+  # - ∖'s reading of its operand's coincident edges through
+  #   `census::collinear_overlaps`: `coincident_wedges_disjoint` (the
+  #   seamed result's lines) and `no_unjoined_coincidence` (the fallbacks').
+  # Most of these forward and read no bracket of their own; without
+  # `Bounds` their calls do not compile. `section_cert.rs` itself, the
   # classifier and the per-pair rule, reads no box and carries no
-  # compound bound. Four more carry the result gate's box read (the
-  # finished-body door, PR 3987): `gate`, which sorts the result into
-  # pieces through each face's certified box (`boxes::face_box`) before
-  # tier 3 finishes it; `fallback` and `finish_fallback`, the two
-  # fallback sites that build a result and hand it to `gate`; and
-  # `boolean_door`, the front door's body, split from `boolean_op_with`
-  # so the door can time and meter the call around it. 17 + 4 = 21.
-  # Two more carry ∖'s reading of its operand's coincident edges to
-  # `census::collinear_overlaps`, the edge-edge pass's tree over the
-  # line edges' boxes: `reverted_lines_disjoint` (the seamed result's
-  # lines) and `no_unjoined_line` (the fallbacks'). Neither reads a
-  # bracket of its own. 21 + 2 = 23. One more is `boolean_op_given`,
-  # `boolean_op_with`'s body with a fold step's given pairs, which the
-  # n-ary door (`nary.rs`) calls; it forwards to `boolean_door` and
-  # reads no bracket of its own. 23 + 1 = 24. `section_report` left
-  # the seam: it runs at `f64` only, a concrete scalar. 24 − 1 = 23.
-  # Three more are the section certificate's callers split out so
-  # each path and its test door read one walk: `crossings_section_pairs`
-  # (the guard's and `section_report`'s), `fallback_section_pairs` (the
-  # no-crossings pass's and its report's), and `no_crossings_pass`, the
-  # extent scan then the section pass, as the path and its test door
-  # run them. None reads a bracket of its own. 23 + 3 = 26.
-  'crates/topo/src/boolean/ops.rs 26 2026-07-29 (M5 PR 8), the driver amendment'
+  # compound bound, and `section_report` runs at `f64` only.
+  # `section_extent_pass` left the seam: it reads the verdicts
+  # `no_crossings_pass` hands it, no body and no box, so it carries no
+  # bound. 26 − 1 = 25.
+  'crates/topo/src/boolean/ops.rs 25 2026-07-29 (M5 PR 8), the driver amendment'
   # reduce.rs's four are the sweep's own doors (`first_unsupported_pair`,
   # `gate_operand_pairs`, `face_tree`, `sweep_direction`); the fifth,
   # `sweep_and_settle`, is the one driver every boolean sweeps through,
   # and rides the same seam: it forwards to `sweep_direction` twice and
   # reads no bracket of its own (`Decide` alone does not compile there).
-  # Six more ride to `carrier_touch::off_face` the same way:
-  # `curved_face_arm`, `wall_crossing`, `settle_deferred`, and the spline
-  # span's `composite_count` and its two lanes, `spline_plane_crossings`
-  # and `spline_wall_event`, none of which reads a bracket of its own
-  # (without `Bounds` the call to `off_face` does not compile). 5 + 6 = 11.
-  'crates/topo/src/boolean/reduce.rs 11 2026-07-29 (M5 PR 8), the driver amendment'
+  # Six more ride to the touch reading the same way: `curved_face_arm`,
+  # `wall_crossing`, `span_verdict` (the one event reading both lanes
+  # take), `settle_deferred`, and the spline span's `spline_verdict` and
+  # its curved lane `spline_wall_event`, to
+  # `face_reading::face_crossings`; none reads a bracket of its own
+  # (without `Bounds` those calls do not compile). 5 + 6 = 11, and one
+  # test row's generic reader (`end_rule_rows::…_reads_at_a_dual_as_its_base_build`),
+  # which builds the same fixture at `f64` and `Dual64` and calls
+  # `spline_verdict`: 12.
+  'crates/topo/src/boolean/reduce.rs 12 2026-07-29 (M5 PR 8), the driver amendment'
   # nary.rs's two are `nary_boolean`, the n-ary union and intersect,
   # and `run_members`, its body: it reads each member's box through
   # `Separation::of` and runs every judgement and fold step through the
@@ -556,20 +600,34 @@ BOUNDS_ALLOWLIST=(
   # rest on each other (`crates/topo/README.md`, `[topo.cut-material]`):
   # it runs the tool's fold through `run_members` and the cut through the
   # boolean door (`boolean_op_given`), and reads no bracket of its own
-  # (without `Bounds` neither call compiles). 3 + 1 = 4.
-  'crates/topo/src/boolean/nary.rs 4 2026-07-29 (M5 PR 8), the driver amendment'
-  # `separation.rs` is FIVE. The ledger entry enumerates three seams
+  # (without `Bounds` neither call compiles). 3 + 1 = 4. The fifth is
+  # `nary_placed`, the n-ary door over placed members (fork 288 stage 1),
+  # which `nary_boolean_apart` now is with no motion: it takes each
+  # member into the computing frame (`Placed::taken`) and runs
+  # `run_members` over them, and reads no bracket of its own. 4 + 1 = 5.
+  # The sixth is `tool_material`, `cut_by_material`'s first half split
+  # out so a cut's refusal and the tests read the same material: it runs
+  # the tool's fold through `run_members` and reads no bracket of its
+  # own; `cut_by_material` keeps the cut through `boolean_op_given`.
+  # 5 + 1 = 6.
+  'crates/topo/src/boolean/nary.rs 6 2026-07-29 (M5 PR 8), the driver amendment'
+  # `separation.rs` is THREE. The ledger entry enumerates three seams
   # (`Separation::of`, the pair certificate, `image`), and the pair
-  # certificate is `Separation::apart`, every pair of placed copies the
-  # boxes separate, with `may_meet`, its per-pair step: both read the
-  # prototype's face boxes through `image` and the tree `of` built, and
-  # neither reads a bracket of its own. The fifth,
-  # `SolidSeparation::of`, is argued in that struct's own doc as
-  # INHERITANCE from the sibling door — a dual-admission argument, not
-  # the necessity standard the ledger asks for — so its ledger row is
-  # owed and the entry says so rather than letting the count read as
-  # ratified by a ruling that does not mention it.
-  "crates/topo/src/separation.rs 5 2026-07-29 (M5 PR 8) for three of them; the fourth (SolidSeparation::of) rests on SolidSeparation's own doc and OWES a ledger row"
+  # certificate is `Separation::apart`, every pair of placed copies no
+  # face reading parts, with `may_meet`, its per-pair step. `Separation`
+  # borrows its prototype, so `of`, `apart` and `may_meet` take their
+  # bound from the one `impl<'b, T: Decide + Bounds> Separation<'b, T>`
+  # line: they read the prototype's face boxes through `image` and the
+  # tree `of` built, and neither reads a bracket of its own (the face
+  # reading behind a box overlap, `census::faces_apart`, is
+  # `T: Decide`). `image` is the second line. The third,
+  # `SolidSeparation`'s impl (`of`, `certify`), is argued in that
+  # struct's own doc as INHERITANCE from the sibling door — a
+  # dual-admission argument, not the necessity standard the ledger asks
+  # for — so its ledger row is owed and the entry says so rather than
+  # letting the count read as ratified by a ruling that does not mention
+  # it.
+  "crates/topo/src/separation.rs 3 2026-07-29 (M5 PR 8) for three of them; the third line (SolidSeparation's impl) rests on SolidSeparation's own doc and OWES a ledger row"
   'crates/editor-core/src/eval/mod.rs 7 2026-07-29 (M5 PR 8), the driver amendment'
   # 15 -> 16: `wire_shell` joined its nine sibling lowerings on the
   # same header. The shell's seat door stopped being a trait method
@@ -681,7 +739,27 @@ BOUNDS_ALLOWLIST=(
   # body (`F: FinishedBody`), so their `Decide + CertifiedBounds` is now
   # `F::Scalar: CertifiedBounds` in a `where` clause: the same certified
   # seam, named on the finished body's scalar.
-  'crates/topo/src/props.rs 11 M5 PR 11, the certified-quadrature plumbing'
+  # props.rs 11 -> 14 (the lanes over `Certifies`): the three
+  # finished-body doors above name `CertifiedPolicy` beside their
+  # `F::Scalar: CertifiedBounds`, so a sole bracket door became the
+  # compound of the door each calls (`measure_body`, `classify_body`,
+  # `classify_body_of`). `CertifiedPolicy` is what says the lane a
+  # certified door names (`QuadLane::certified`) is the lane the walk's
+  # certificate holds (`AtRestPolicy::QuadLane`). None reads a bracket.
+  # The lane constructors and the doors that were `Decide +
+  # CertifiedBounds` now write `Certifies` or `CertifiedPolicy` in
+  # `Decide`'s place, at the same count.
+  # props.rs 16 -> 17 -> 16: PR 7772's `certified_spline_face_crossings`
+  # retires with the policy's spline reader: the curve × face table reads
+  # a spline span against an analytic face at every deciding scalar, so
+  # no door hands a reader in (INSIDE, the face door's spline arm).
+  # props.rs 16 -> 20: the whole-surface resolution (`[tolerance.measure]`,
+  # `[ev]` PR 6102): `whole_width_len`, `resolution_stop`,
+  # `resolution_walk` and `measure_to` read the fold's area enclosure at
+  # the scalar's bounds, where the per-face meter read each lane's
+  # interval; every caller is a certified door's walk or test vocabulary,
+  # the same plumbing.
+  'crates/topo/src/props.rs 20 M5 PR 11, the certified-quadrature plumbing'
   # quad_lane.rs 14 -> 15: `closed_form` re-derives a closed-form
   # face's flux at the interval scalar, lifting the face's geometry
   # through `Interval::from_certified` (`Decide + CertifiedBounds`), and
@@ -719,7 +797,24 @@ BOUNDS_ALLOWLIST=(
   # `Interval::from_certified`. They are reached only from `nurbs_face`,
   # under `QuadLane::certified`'s first field, so they are the same
   # plumbing at the same door and are never formed at a dual.
-  'crates/topo/src/props/quad_lane.rs 18 M5 PR 11, the certified-quadrature plumbing'
+  # 18 -> 20 (LATHE, the flipped sphere face): `rotational_face`
+  # (`Decide + CertifiedBounds`) is `cut_face_lane`'s rotational arm
+  # moved out whole, the one place the face is assembled from its loops
+  # (assembled once per reader: check 6's side and check 7's volume
+  # each call it, the cost filed at
+  # work/lathe/tier3-lane-side-reading-costs-a-second-per-transversal-body.md);
+  # `material_sign` (`Decide + CertifiedBounds`) hands
+  # that face to `geom_brep::props::quad::rotational_material_sign`, the
+  # side check 6 reads where no closed form reads a face's trims. Both
+  # lift the face's loops through `Interval::from_certified` and are
+  # reached only under `QuadLane::certified`'s fields (`cut_face_rounds`
+  # and `material_sign`), so they are the same plumbing at the same
+  # door and are never formed at a dual.
+  # quad_lane.rs 20 -> 26: the rectangle lane's per-cell door
+  # (`cut_face_cells`, `nurbs_face_cells`) and the setup it shares with
+  # `nurbs_face` (`rectangle_patch`) carry `nurbs_face`'s own bounds,
+  # reached only under `QuadLane::certified`'s `cut_face_cells` field.
+  'crates/topo/src/props/quad_lane.rs 26 M5 PR 11, the certified-quadrature plumbing'
   # The clearance engine's door, under the same seam and for the same
   # reason as `QuadLane::certified` (its own ledger paragraph in
   # `real.rs`, after the M5 PR 11 entry): it reads a `Body<T>` at any
@@ -992,7 +1087,12 @@ BOUNDS_ALLOWLIST=(
   # C2 as ratified on PR 5652 (limbs 1 and 2 owed by every carrier)
   # adds `limb2_offset_sup`, limb 2's one reader for every carrier
   # (a closed form through its enclosing net), at that limb's bound.
-  'crates/geom-brep/src/pcurve_cache.rs 10 M6-2, the SSI rung-3 certificate; C2 2026-10-24 (PR 5652), limb 2 for every carrier kind at the same bound'
+  # 14 -> 15: `RowAtRest`, the stored row's certification at rest as a
+  # certify half. Its `run` restates the clause the trait declares
+  # (`geom_core::CertifyHalf`, the 2026-12-03 entry) and reads no
+  # bracket: it hands its arguments to `PcurveCache::recertify` with the
+  # fitted door.
+  'crates/geom-brep/src/pcurve_cache.rs 15 M6-2, the SSI rung-3 certificate; C2 2026-10-24 (PR 5652), limb 2 for every carrier kind at the same bound; the limb 2 per-operand net (Limb2Net) and the tangent touch read on the two operands shared partition (touch_enclosure) at that bound, 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2), retroactive Ev review; 2026-12-03 (PR 8100), a certify half at the clause its trait declares (RowAtRest)'
   # The fitted lane's door value, beside the bodies it holds:
   # `FittedLane::certified`'s block (`Decide + CertifiedBounds`) is the
   # certification RIGHT the value stands for, so the type cannot be
@@ -1009,7 +1109,7 @@ BOUNDS_ALLOWLIST=(
   # at its domain middle and read no bracket, and its callers in
   # `ssi.rs` now take `Curve3::mid_point`, the witness pin's own point.
   # The seam is unmoved: the branch certificate keeps its bounds.
-  'crates/geom-brep/src/ssi/certify.rs 18 M6-2, the SSI rung-3 certificate; its two-chart tube (probe_tube_pair, pair_tube_chain) at the same bound; its limbs 1-2 alone (incidence_limbs), which certify_branch now calls, at the same bound'
+  'crates/geom-brep/src/ssi/certify.rs 20 M6-2, the SSI rung-3 certificate; its two-chart tube (probe_tube_pair, pair_tube_chain) at the same bound; its limbs 1-2 alone (incidence_limbs), which certify_branch now calls, at the same bound; limb 2s hold of the image to its chart knot rectangle (chart_domain_limb), read by limb 2 and by the fitted pcurve door, at the same bound'
   # M7-8, the declare-and-check edge lane.
   # 6 -> 8: the edge lane's door value (`NurbsLane`) gained a second
   # body, `analytic_rung3` (`Decide + Bounds + CertifiedEnclosure`, two
@@ -1023,7 +1123,14 @@ BOUNDS_ALLOWLIST=(
   # it is public so the at-rest rows can run the limb directly.
   # C2 as ratified on PR 5652 adds `analytic_edge_limbs`, the analytic
   # pair's limbs for a carrier of every kind, at `analytic_rung3`'s bound.
-  'crates/geom-brep/src/edge_nurbs.rs 20 M7-8, the declare-and-check edge lane; the rung-3 tube body at M6-2; its NURBS x NURBS twin (nurbs_pair_limbs) at the same bound; its incidence alone for OnPair (plane_nurbs_incidence) at the same bound; C2 2026-10-24 (PR 5652), the analytic limbs for every carrier kind at the same bound; the pcurve mint'"'"'s image of every carrier on a spline chart (general_chart_image) at chart_image'"'"'s bound, PR 6532 under the M7-8 / C2 precedent, retroactive Ev review; the lane'"'"'s curved-partner twin (curved_nurbs_limbs) and the body the two share (residual_nurbs_limbs) at plane_nurbs_limbs'"'"'s bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review; necessity in geom-core real.rs'
+  # The within-band reader (`[ev]` PR 7898, 2026-11-30): C2 limb 2's
+  # reader under its own name, its measured miss, and its rows' limb 2
+  # alone, at the analytic limbs' bound. 6 -> 8: `stages`, the reader's
+  # body run detached so that only its answer is logged, is `read`'s own
+  # bound split off it (one seam, no new reader).
+  'crates/geom-brep/src/within_band.rs 8 PR 7898 (2026-11-30), the within-band reader at limb 2s bound, bounded on certifying scalars with both bracket doors; necessity in geom-core real.rs'
+  'crates/geom-brep/src/within_band/rows.rs 2 PR 7898 (2026-11-30), the within-band rows reading limb 2 alone at the readers bound'
+  'crates/geom-brep/src/edge_nurbs.rs 24 M7-8, the declare-and-check edge lane; the rung-3 tube body at M6-2; its NURBS x NURBS twin (nurbs_pair_limbs) at the same bound; its incidence alone for OnPair (plane_nurbs_incidence) at the same bound; C2 2026-10-24 (PR 5652), the analytic limbs for every carrier kind at the same bound; the pcurve mint'"'"'s image of every carrier on a spline chart (general_chart_image) at chart_image'"'"'s bound, PR 6532 under the M7-8 / C2 precedent, retroactive Ev review; the lane'"'"'s curved-partner twin (curved_nurbs_limbs) and the body the two share (residual_nurbs_limbs) at plane_nurbs_limbs'"'"'s bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review; the tangent witness limb 2 and touch (tangent_witness_limb, tangent_touch_limb) at the analytic limbs bound, 2026-11-29 under the C2 precedent (C7), retroactive Ev review; necessity in geom-core real.rs'
   # M7-8's 2026-09-02 amendment, the lane's split as a BOUND: the one
   # DOOR that names the certified body `plane_nurbs_limbs`, the lane's
   # door value `NurbsLane::certified`'s block (`Decide +
@@ -1038,7 +1145,26 @@ BOUNDS_ALLOWLIST=(
   # geom-brep README's C2): the certification doors' impl block and the
   # engine they share (`run_checks`), at the lane's bound, so a scalar
   # that may not certify cannot name them.
-  'crates/geom-brep/src/certify.rs 4 M7-8 2026-09-02, the lane split as a BOUND; the lane door value `NurbsLane::certified` and its wiring row at the same bound; 2026-10-25, the edge door split as a BOUND, the certifying doors and their engine (which reads limb 2 for a net stated on an analytic chart, PR 6826)'
+  # certify.rs 4 -> 6 (the lanes over `Certifies`): `SplineFoot`'s
+  # constructor block, and `wiring_rows::holds_the_certified_spline_foot`,
+  # which forms that constructor and so restates its bound. The type is
+  # declared over `Certifies`, so the two that were a sole
+  # `CertifiedBounds` name it; the block's one read is the seed's bracket
+  # midpoint, as before, and neither decides anything.
+  # certify.rs 6 -> 7: the storing door's admitting side at a `Sym`
+  # (`StoresCrossing for Sym<T>`), which names the lane's bound to call
+  # `NurbsLane::admit_stored`; that function reads the candidate's bracket
+  # midpoint inside the lane's own block and adds no bound.
+  'crates/geom-brep/src/certify.rs 7 M7-8 2026-09-02, the lane split as a BOUND; the lane door value `NurbsLane::certified` and its wiring row at the same bound; 2026-10-25, the edge door split as a BOUND, the certifying doors and their engine (which reads limb 2 for a net stated on an analytic chart, PR 6826); 2026-12-02, the storing door (GERM U4d, `[ev]` PR 8020) admits at a `Sym` through `NurbsLane::admit_stored`, at the same bound'
+  # 2026-12-03 (Ev's ruling on `[ev]` PR 8100; `geom-core` README DL5.3):
+  # a certify half's `run` is declared `where T: Certifies +
+  # CertifiedBounds`, once on the trait and once on the symbolic tier's
+  # forwarding of a half to the scalar under it. Neither reads a bracket;
+  # the clause is what makes the half no function at a dual. An impl
+  # that calls a certifying routine restates it to make the call, in its
+  # own file at its own pin; the trait's clause, not the impl's, is what
+  # stops the call at a dual.
+  'crates/geom-core/src/certify_half.rs 2 2026-12-03 (PR 8100), the certify half: the clause on CertifyHalf::run and the symbolic tiers forwarding of a half at the same clause'
   # 2026-10-25, the edge door split as a BOUND (PR 5689): the certifying
   # scalars' edge door bodies their policies run, at the certifying
   # doors' own bound, and nothing else in the file.
@@ -1076,7 +1202,7 @@ BOUNDS_ALLOWLIST=(
   # is why the census took the C10 tree as its pre-filter — the driver
   # amendment's seam, argued in the ledger under 2026-07-29 beside
   # `separation`.
-  'crates/topo/src/validate.rs 22 2026-09-02, the certified at-rest validator; the three census doors and ring_pairs under 2026-07-29 (M5 PR 8), the driver amendment'
+  'crates/topo/src/validate.rs 23 2026-09-02, the certified at-rest validator; the three census doors and ring_pairs under 2026-07-29 (M5 PR 8), the driver amendment; geometric, the structural door (validate_geometric_structural, same bound, same battery) handing back the per-entity facts it decided, 2026-11-23 (PR 6893: a caller holding an unfinished body runs the local battery to get the value)'
   # The census's BVH pre-filter: `Trees::build`, `Candidates::build`,
   # the three census entries above them (`census_and_certify`,
   # `census_traces`, `census_with`) and the backstop's own tree over its
@@ -1097,7 +1223,11 @@ BOUNDS_ALLOWLIST=(
   # moved clone and maps its answer to the shell's refusals. It reads no
   # bracket; the bound is the door's own, at the door that already
   # carries it (`shell_open_at`).
-  'crates/topo/src/shell.rs 2 2026-09-02, the certified at-rest validator'
+  # shell.rs 2 -> 4 (the lanes over `Certifies`): `shell` and
+  # `shell_open` name `CertifiedPolicy` beside their `F::Scalar:
+  # CertifiedBounds`, the bound of the door both call (`shell_open_at`),
+  # for `props.rs`'s reason. Neither reads a bracket.
+  'crates/topo/src/shell.rs 4 2026-09-02, the certified at-rest validator'
   # SEAT-4, in the `Bounds` trait's own doc rather than the
   # `bounds_allowlist` ledger: the verb dispatch site, which decides
   # nothing and reads no bracket. 2 -> 1: SEAT-9 was the shell
@@ -1850,6 +1980,30 @@ plant_unknown_enclosure_alias() {
   printf 'pub fn f<T: Decide + RingEnclosure>(_t: T) {}\n' > "$1/crates/planted/src/lib.rs"
 }
 
+# `Certifies` names no bracket door, so it does not fire sole, beside a
+# decision bound, in a `where` clause, or on a lane type's declaration.
+plant_certifies_without_a_bracket_door() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf 'pub fn f<T: geom_core::Certifies>(_t: T) {}\n'
+    printf 'pub fn g<T: Certifies + AtRestPolicy>(_t: T) {}\n'
+    printf 'pub fn h<T>(_t: T) where T: Decide, T: Certifies {}\n'
+    printf 'pub struct Lane<T: geom_core::Certifies> { run: fn(T) }\n'
+    printf 'pub trait Policy: Certifies + AtRestPolicy {}\n'
+  } > "$1/crates/planted/src/lib.rs"
+}
+
+# Beside a bracket door it is a second bound term, and a deciding one.
+plant_certifies_beside_bounds() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn f<T: Certifies + Bounds>(_t: T) {}\n' > "$1/crates/planted/src/lib.rs"
+}
+
+plant_certifies_beside_certified_bounds() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn f<T>(_t: T) where T: geom_core::CertifiedBounds, T: geom_core::Certifies {}\n' > "$1/crates/planted/src/lib.rs"
+}
+
 # The NEAR MISS, and the case that keeps the widening honest. A SOLE
 # bracket bound is outside this gate's class by construction; a matcher
 # that fired on it would red geom-brep/src/ssi/enclose.rs, geom/src/net.rs
@@ -2243,6 +2397,8 @@ gate_selftest() {
   gate_selftest_case "$want" plant_certified_decide_first
   gate_selftest_case "$want" plant_certified_bounds_first
   gate_selftest_case "$want" plant_certified_path_prefixed
+  gate_selftest_case "$want" plant_certifies_beside_bounds
+  gate_selftest_case "$want" plant_certifies_beside_certified_bounds
   gate_selftest_case "$want" plant_unknown_alias
   gate_selftest_case "$want" plant_enclosure_decide_first
   gate_selftest_case "$want" plant_enclosure_bounds_side_first
@@ -2275,6 +2431,8 @@ gate_selftest() {
   gate_selftest_case "the file is not in this tree" plant_ratified_file_gone
   gate_selftest_passes "a sole bracket bound in its fn, path-qualified, struct and trait-generic forms" \
     plant_sole_bracket_bounds
+  gate_selftest_passes "Certifies with no bracket door beside it: sole, beside a decision bound, in a where clause, on a struct and as a supertrait" \
+    plant_certifies_without_a_bracket_door
   gate_selftest_passes "a sole bracket bound in a where clause, two parameters bounded one each, and a wrapper type bounded beside its own parameter" \
     plant_where_clause_near_misses
   gate_selftest_passes "a bracket bound beside a lifetime, which is not a bound term" \
@@ -2293,7 +2451,7 @@ gate_selftest() {
     plant_ratified_file_swaps_a_bound
   gate_selftest_passes "a SOLE bracket bound in a file whose path carries a colon and ends in a bracket door's name, where a text half cut at the first colon hands the path itself to the walk" \
     plant_colon_path_sole_bound
-  printf '%s selftest OK: passes a clean fixture and a sole bracket bound as a fn, a path-qualified fn, a struct, and a trait generic over one -- bare, nested two deep, and beside an `Fn(..) -> ..` parameter in both orders; fires on both operand orders of Decide+Bounds, of Decide+CertifiedBounds and of Decide+CertifiedEnclosure, on the same obligation spelled with no plus at all -- repeated on one parameter in a where clause, split between the generic list and the where clause, and broken across lines -- on a wrapper type that decides and reads brackets in its own where clause, on that same obligation written beside a lifetime and beside a relaxed ?Sized bound, neither of which is a bound term, on a path-qualified alias after the plus, on Bounds- and Enclosure-shaped alias names not in the tree today, on all three one-line spellings of a non-Bounds-named alias DECLARATION (pair, sole supertrait, where-clause) and on the multi-line `where` block rustfmt converges on from the third, which no line-based reader sees, on a compound bound in real.rs beside the skipped definition lines, on real.rs redefining the alias to carry Decide (through gate_exact_skip_subject), and on the equivalent spelling of dual.rs Bounds impl (GAP 2), on a compound bound in a file whose PATH carries a colon beside a ratified entry (boxes.rs:x.rs), which is a different file from the entry whose path it begins with, and on one in a colon-carrying path that ends in a bracket door name (a:Bounds.rs), named whole in both diagnoses; fires, through the ALIAS ROSTER, on a rostered declaration going quiet where it stands (its name pasted by a macro, which is what GAP 4 keeps), on the same declaration renamed (both halves of one diagnosis), and on a new alias -- compound OR bracket-only -- minted inside a file the list already ratifies, where the scan is silent, and on a roster entry whose file is no longer in the tree, which is the retirement the roster claims to make loud; fires, through the PINNED OCCURRENCE COUNT each allowlist entry carries, on a ratified file that has gained a compound bound, which is the silent inheritance S159 names, on one that has gained a SECOND bound inside a signature that already held one, which is that inheritance arriving where a record count cannot see it, on one that has LOST an occurrence, and on one that is gone entirely with its entry still standing; refuses, before any scan runs, an allowlist entry with no fields after its path, one with no ruling after its count, one whose count is not a positive decimal integer -- spelled out, zero-padded, or shifted off the end by a path carrying a space -- and a second entry for a path that already has one; passes the spelling written into a trailing comment, a block comment and a string literal, which the leading-`//` strip this gate carried fired on, a bracket bound beside a lifetime and one beside a ?Sized, which are SOLE bounds because neither is a bound term, a trait generic over a sole bracket bound inside a ratified file, a sole bracket bound in a where clause, two parameters bounded one each, a wrapper type bounded beside its own parameter (the near miss the grouping owes, and a shape the tree writes), a rostered declaration reformatted into the rustfmt where block, which the census still reads, one ratified compound bound swapped for another at the SAME occurrence count, which is what a per-file count cannot see (KNOWN GAP 6), a SOLE bracket bound in a colon-carrying path that ends in a bracket door name, where the file column ending at the first `:LINE:` is what keeps the path out of the text the walk reads, and KNOWN GAP 3 itself -- the alias declaration in its ratified home beside its uses in a file that is not, which this gate cannot see and does not claim to; and it stays RED, with a diagnosis, when `grep` itself cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture, `Certifies` wherever no bracket door stands beside it (and fires where one does), and a sole bracket bound as a fn, a path-qualified fn, a struct, and a trait generic over one -- bare, nested two deep, and beside an `Fn(..) -> ..` parameter in both orders; fires on both operand orders of Decide+Bounds, of Decide+CertifiedBounds and of Decide+CertifiedEnclosure, on the same obligation spelled with no plus at all -- repeated on one parameter in a where clause, split between the generic list and the where clause, and broken across lines -- on a wrapper type that decides and reads brackets in its own where clause, on that same obligation written beside a lifetime and beside a relaxed ?Sized bound, neither of which is a bound term, on a path-qualified alias after the plus, on Bounds- and Enclosure-shaped alias names not in the tree today, on all three one-line spellings of a non-Bounds-named alias DECLARATION (pair, sole supertrait, where-clause) and on the multi-line `where` block rustfmt converges on from the third, which no line-based reader sees, on a compound bound in real.rs beside the skipped definition lines, on real.rs redefining the alias to carry Decide (through gate_exact_skip_subject), and on the equivalent spelling of dual.rs Bounds impl (GAP 2), on a compound bound in a file whose PATH carries a colon beside a ratified entry (boxes.rs:x.rs), which is a different file from the entry whose path it begins with, and on one in a colon-carrying path that ends in a bracket door name (a:Bounds.rs), named whole in both diagnoses; fires, through the ALIAS ROSTER, on a rostered declaration going quiet where it stands (its name pasted by a macro, which is what GAP 4 keeps), on the same declaration renamed (both halves of one diagnosis), and on a new alias -- compound OR bracket-only -- minted inside a file the list already ratifies, where the scan is silent, and on a roster entry whose file is no longer in the tree, which is the retirement the roster claims to make loud; fires, through the PINNED OCCURRENCE COUNT each allowlist entry carries, on a ratified file that has gained a compound bound, which is the silent inheritance S159 names, on one that has gained a SECOND bound inside a signature that already held one, which is that inheritance arriving where a record count cannot see it, on one that has LOST an occurrence, and on one that is gone entirely with its entry still standing; refuses, before any scan runs, an allowlist entry with no fields after its path, one with no ruling after its count, one whose count is not a positive decimal integer -- spelled out, zero-padded, or shifted off the end by a path carrying a space -- and a second entry for a path that already has one; passes the spelling written into a trailing comment, a block comment and a string literal, which the leading-`//` strip this gate carried fired on, a bracket bound beside a lifetime and one beside a ?Sized, which are SOLE bounds because neither is a bound term, a trait generic over a sole bracket bound inside a ratified file, a sole bracket bound in a where clause, two parameters bounded one each, a wrapper type bounded beside its own parameter (the near miss the grouping owes, and a shape the tree writes), a rostered declaration reformatted into the rustfmt where block, which the census still reads, one ratified compound bound swapped for another at the SAME occurrence count, which is what a per-file count cannot see (KNOWN GAP 6), a SOLE bracket bound in a colon-carrying path that ends in a bracket door name, where the file column ending at the first `:LINE:` is what keeps the path out of the text the walk reads, and KNOWN GAP 3 itself -- the alias declaration in its ratified home beside its uses in a file that is not, which this gate cannot see and does not claim to; and it stays RED, with a diagnosis, when `grep` itself cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

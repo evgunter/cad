@@ -56,23 +56,23 @@ fn outcome(r: Result<topo::SplitResult<f64>, SplitError>) -> String {
             format!("END {reading:?} {:?}", diag.margin)
         }
         Err(SplitError::Join(JoinError::SectionUnresolved { miss, .. })) => unresolved(miss),
-        Err(SplitError::Join(JoinError::Euler(EulerOpError::Certification { error }))) => {
-            match error {
-                geom_brep::CertifyError::Escalated { check, cause, .. } => {
-                    format!("EULER {check:?} escalated {:?}", cause.margin)
-                }
-                geom_brep::CertifyError::ResidualExceeded { check, margin, .. } => {
-                    format!("EULER {check:?} exceeded {margin:?}")
-                }
-                other => format!("EULER other {other:?}"),
+        Err(SplitError::Join(JoinError::Euler(EulerOpError::DescriptionUncertified {
+            error,
+            ..
+        }))) => match error {
+            geom_brep::CertifyError::Escalated { check, cause, .. } => {
+                format!("EULER {check:?} escalated {:?}", cause.margin)
             }
-        }
+            geom_brep::CertifyError::ResidualExceeded { check, margin, .. } => {
+                format!("EULER {check:?} exceeded {margin:?}")
+            }
+            other => format!("EULER other {other:?}"),
+        },
         Err(e) => {
             let stage = match &e {
                 SplitError::Reduce(_) => "reduce",
                 SplitError::Join(_) => "join",
                 SplitError::Finish(_) => "finish",
-                SplitError::Pcurves(_) => "pcurves",
                 SplitError::Pieces(_) => "pieces",
             };
             let variant = format!("{e:?}");
@@ -152,7 +152,7 @@ fn rotated(body: &AtRestBody<f64>, about: [f64; 3], angle: f64) -> AtRestBody<f6
 }
 
 fn finished(body: Body<f64>) -> AtRestBody<f64> {
-    topo::finish(body, tol()).expect("a valid operand")
+    topo::finish(topo::Built::of(body), tol()).expect("a valid operand")
 }
 
 fn offsets(e: f64) -> Vec<f64> {

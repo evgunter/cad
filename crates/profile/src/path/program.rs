@@ -13,12 +13,15 @@
 //! projected into the match and its [`SpecForms`]).
 //!
 //! 1. `transition_table!` — the one declaration. One row per
-//!    (state, verb, kernel fn, next state), expanded into all nine
-//!    projections the macro's own docs list: per row, the typed
+//!    (state, verb, kernel fn, next state), expanded into
+//!    the projections the macro's own docs list: per row, the typed
 //!    method, the driver arm, the row-set entry and the arc-spec forms;
 //!    per verb, the [`Step`] variant, the [`Verb`] tag, its `ALL`
-//!    membership, its [`Step::verb`] read-back arm, and the word the
-//!    verb is called by, so its `Display` is the row's too.
+//!    membership, its [`Step::verb`] read-back arm, the word the
+//!    verb is called by, so its `Display` is the row's too, the
+//!    sentence that says what it does ([`Verb::meaning`], which also
+//!    heads the variant's rustdoc), and whether it is a complete-loop
+//!    form ([`Verb::is_loop_form`]).
 //! 2. [`Step`] — the step vocabulary: one variant per authoring verb,
 //!    storing **authored data only**. `ArcVia`/`ArcCenter` keep the
 //!    points the author wrote; their arcs are DERIVED at replay, by the
@@ -46,8 +49,7 @@
 //! and absent (or different) in the other. A row IS the transition;
 //! delete it and its typed method, driver arm, row-set entry and
 //! arc-spec forms vanish together — and with the verb's declaration,
-//! its `Step` variant, `Verb` tag, `ALL` membership, read-back arm and
-//! `Display` word — so every consumer of any of the nine breaks at
+//! every projection it makes — so every consumer of any of them breaks at
 //! COMPILE. There is no second place to write a
 //! transition, so an inconsistent pair cannot be spelled.
 //!
@@ -97,7 +99,7 @@
 //! wire-shaped step type is `editor-core`'s; this one is the resolved,
 //! scalar-valued form the driver consumes.
 
-use geom_core::{Decide, Point2, Real, Vec2};
+use geom_core::{Decide, Point2, Real};
 
 use super::{
     ArcCarrierScalar, Bulge, Center, Flavor, HasAng, HasPos, NoAng, NoPos, Open, PartialPath,
@@ -156,7 +158,7 @@ use geom_core::Tol;
 /// `PathError`, `verbs`'s `VerbKind` beside `Verb` — onto a single
 /// declaration. For the error/kind pairs that was declined (Ev,
 /// 2026-09-12), and what survives the decline is carried by
-/// `work/census/a-new-kind-pair-arrives-unguarded-by-default.md`.
+/// `work/bind/a-new-kind-pair-arrives-unguarded-by-default.md`.
 /// This macro serves the macros that already declare a vocabulary
 /// from one list.
 ///
@@ -191,6 +193,15 @@ macro_rules! tag_projections {
             $(#[doc = $adoc])*
             #[doc(hidden)]
             pub const ALL: &'static [$tag] = &[$( $tag::$name ),*];
+
+            /// The tag's name as the declaration spells it: what a
+            /// sentence in the table's own identifiers writes.
+            #[must_use]
+            pub const fn identifier(self) -> &'static str {
+                match self {
+                    $( $tag::$name => stringify!($name) ),*
+                }
+            }
         }
 
         impl<T: Real> $payload<T> {
@@ -458,7 +469,7 @@ impl<T: Real> ArcData<T> {
     }
 }
 
-/// **The transition table — ONE declaration, NINE projections**
+/// **The transition table — ONE declaration, every projection**
 /// (PATHS-DESIGN §2c rounds 13–15, lean (a)).
 ///
 /// A verb is declared exactly once, with one `on` row per lattice
@@ -467,14 +478,16 @@ impl<T: Real> ArcData<T> {
 /// the **driver arm** in [`apply`], the state's entry in the verb's
 /// row set ([`Verb::states`]) and, for an arc-spec verb, the forms its
 /// spec takes there ([`arc_specs_at`]); and each VERB into the
-/// [`Step`] variant, its `Display` word, and — through
+/// [`Step`] variant and its rustdoc, its `Display` word, its
+/// [`Verb::meaning`], whether it is a loop form ([`Verb::is_loop_form`]),
+/// and — through
 /// `tag_projections!` — the [`Verb`] tag, its membership in
 /// [`Verb::ALL`], and its arm in the [`Step::verb`] read-back. So none
 /// of those is written twice and no two of them can drift: a missing
 /// row is missing from every projection it feeds, consistently and
 /// loudly, and an
 /// inconsistent pair is unwritable because there is no second place
-/// to write it. Those nine are the whole of what the macro expands.
+/// to write it. That list is the whole of what the macro expands.
 ///
 /// **The round-9 exhaustiveness pressure does NOT ride this table.**
 /// That pressure is over the ARC-MODE vocabulary — [`ArcData`] — and
@@ -520,8 +533,11 @@ impl<T: Real> ArcData<T> {
 /// # Row grammar
 ///
 /// ```text
-/// verb Name { field: Ty } = "name" // the Step payload (+ its rustdoc),
+/// verb Name { field: Ty } = "name" // the Step payload (+ rustdoc past
+///                                  // its meaning),
 ///                                  // then the word the verb is CALLED
+/// means "One sentence."            // what the verb does, for a reader;
+///                                  // the head of the variant's rustdoc
 /// bind { field }                   // how an arm destructures the step
 /// rows {
 ///     row {
@@ -566,6 +582,7 @@ macro_rules! transition_table {
                 $({ $($(#[doc = $fdoc:literal])* $f:ident : $ft:ty),* $(,)? })?
                 $(( $($tt:ty),* ))?
                 = $said:literal
+            means $means:literal
             bind $bind:tt
             rows {
                 $(
@@ -600,7 +617,7 @@ macro_rules! transition_table {
         /// binders the typed surface calls).
         #[derive(Clone, Copy, Debug)]
         pub enum Step<T: Real> {
-            $( $(#[doc = $doc])* $name $({ $($(#[doc = $fdoc])* $f : $ft),* })? $(( $($tt),* ))? ),*
+            $( #[doc = $means] #[doc = ""] $(#[doc = $doc])* $name $({ $($(#[doc = $fdoc])* $f : $ft),* })? $(( $($tt),* ))? ),*
         }
 
         tag_projections! {
@@ -691,6 +708,17 @@ macro_rules! transition_table {
         }
 
         impl Verb {
+            /// **What the verb does, in one sentence** — the reader's
+            /// gloss on the [`Display`](core::fmt::Display) word, declared on
+            /// the verb's row beside that word so every place that names
+            /// the verb to a person explains it the same way.
+            #[must_use]
+            pub fn meaning(self) -> &'static str {
+                match self {
+                    $( Verb::$name => $means ),*
+                }
+            }
+
             /// **The lattice states this verb has a row at**, in
             /// declaration order — read off the same arms `apply`
             /// is expanded from, so a state is listed here exactly
@@ -753,8 +781,10 @@ macro_rules! transition_table {
 transition_table! {
     witness tol;
     guide guide;
-    #[doc = " `.at(p)` — bind the position bit."]
-    verb At(Point2<T>) = "at" bind (p) rows {
+    #[doc = " Spelled `.at(p)`."]
+    verb At(Point2<T>) = "at"
+        means "Binds the tip's position to a point: the chain's first point at the entry, or a fillet arrival side's anchor."
+        bind (p) rows {
         row {
             /// Binds the entry position: `Open → Point` (plain flavor — the
             /// entry has no incoming carrier; its junction check happens at
@@ -816,14 +846,16 @@ transition_table! {
         }
     }
 
-    #[doc = " `.angle(θ)` — bind the outgoing direction as an angle (radians)."]
-    verb Angle(T) = "angle" bind (theta) rows {
+    #[doc = " Spelled `.angle(θ)`, in radians."]
+    verb Angle(T) = "angle"
+        means "Binds the direction the path runs along at the tip, as an angle: the one the next leg departs along, or the one a fillet side or an arc arrives along, closing the loop where that arrival is at the start."
+        bind (theta) rows {
         row {
             /// Binds the entry direction first: `Open → Angle` (radians, in
             /// the sketch plane; position pending).
             on [] Open;
             fn angle [<T: Real>(self, theta: T) -> PartialPath<T, NoPos, HasAng>] {
-                self.director(Step::Angle(theta), super::Dir::from_angle(theta))
+                self.director(Step::Angle(theta), super::UnitVec2::of_angle(theta))
             }
             arms {
                 Entry => {
@@ -840,9 +872,10 @@ transition_table! {
             ///
             /// On a directed point this classifies `theta` against the
             /// incoming tangent and its reverse (PATHS-DESIGN §4 item 1):
-            /// definitely-sharp proceeds; within ε_input of tangent refuses
-            /// [`PathError::JunctionTangent`] (one refusal, one recourse:
-            /// `.tangent()` makes intended tangency exact by construction);
+            /// definitely-sharp proceeds; a turn zero at tolerance refuses
+            /// [`PathError::JunctionTurnWithinTolerance`] (one refusal, one recourse:
+            /// lengthen the shorter leg if the angle is real; `.tangent()`
+            /// makes intended tangency exact by construction);
             /// within ε_input of the reverse refuses
             /// [`PathError::JunctionCusp`] (no declaration door — #131). On a
             /// plain point there is nothing to check (an arrival side meets
@@ -853,7 +886,7 @@ transition_table! {
             fn angle [(mut self, theta: T, tol: Tol)
                 -> Result<PartialPath<T, P, HasAng>, PathError<T>>] {
                 self.core.record(Step::Angle(theta));
-                self.director(super::Dir::from_angle(theta), tol)
+                self.director(super::UnitVec2::of_angle(theta), tol)
             }
             arms {
                 Open(p0) => Ok(Applied::Tip(DynTip::Angle(p0.angle(theta, tol)?))),
@@ -912,7 +945,7 @@ transition_table! {
             on [T: Decide] super::ArcOnto<T>;
             fn angle [(self, theta: T, tol: Tol)
                 -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>] {
-                self.director_kernel(Step::Angle(theta), Ok(super::Dir::from_angle(theta)), tol)
+                self.director_kernel(Step::Angle(theta), Ok(super::UnitVec2::of_angle(theta)), tol)
             }
             arms {
                 ArcOnto(p0) => Ok(Applied::Tip(DynTip::DirectedPoint(p0.angle(theta, tol)?))),
@@ -923,7 +956,7 @@ transition_table! {
             /// classified.
             on [T: Decide] super::ArcOntoStart<T>;
             fn angle [(self, theta: T, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>>] {
-                self.director_kernel(Step::Angle(theta), Ok(super::Dir::from_angle(theta)), tol)
+                self.director_kernel(Step::Angle(theta), Ok(super::UnitVec2::of_angle(theta)), tol)
             }
             arms {
                 ArcOntoStart(p0) => Ok(Applied::Closed(p0.angle(theta, tol)?)),
@@ -931,13 +964,15 @@ transition_table! {
         }
     }
 
-    #[doc = " `.toward(dx, dy)` — bind it as exact components (ratio-only)."]
+    #[doc = " Spelled `.toward(dx, dy)`; only the components' ratio is read."]
     verb Toward {
         #[doc = " x component."]
         dx: T,
         #[doc = " y component."]
         dy: T,
-    } = "toward" bind { dx, dy } rows {
+    } = "toward"
+        means "Binds the direction the path runs along at the tip, as exact x and y components: the one the next leg departs along, or the one a fillet side or an arc arrives along, closing the loop where that arrival is at the start."
+        bind { dx, dy } rows {
         row {
             /// Binds the entry direction first as exact COMPONENTS
             /// (`Open → Angle`): the direction-valued alternative to
@@ -1065,8 +1100,10 @@ transition_table! {
         }
     }
 
-    #[doc = " `.tangent()` — inherit the incoming end tangent and DECLARE the joint."]
-    verb Tangent = "tangent" bind {} rows {
+    #[doc = " Spelled `.tangent()`."]
+    verb Tangent = "tangent"
+        means "Departs along the arriving leg's end tangent, declaring the joint smooth."
+        bind {} rows {
         row {
             /// Consumes a **directed point only**: re-uses the incoming end
             /// tangent as the departure — exact by construction, nothing for
@@ -1086,8 +1123,10 @@ transition_table! {
         }
     }
 
-    #[doc = " `.cusp()` — reverse onto the incoming end tangent and DECLARE the joint."]
-    verb Cusp = "cusp" bind {} rows {
+    #[doc = " Spelled `.cusp()`."]
+    verb Cusp = "cusp"
+        means "Departs straight back along the arriving leg's end tangent, declaring the joint a cusp."
+        bind {} rows {
         row {
             /// Consumes a **directed point only**, exactly as
             /// [`tangent`](Self::tangent) does, and departs along the
@@ -1115,8 +1154,10 @@ transition_table! {
         }
     }
 
-    #[doc = " `.turn(δ)` — depart at the incoming tangent rotated by δ."]
-    verb Turn(T) = "turn" bind (delta) rows {
+    #[doc = " Spelled `.turn(δ)`, `δ` in radians."]
+    verb Turn(T) = "turn"
+        means "Departs at the arriving leg's end tangent turned by an angle."
+        bind (delta) rows {
         row {
             /// `.angle(incoming + δ)` sugar on a directed point: turns by `δ`
             /// radians from the incoming tangent. `turn(0)` lands in the
@@ -1138,8 +1179,10 @@ transition_table! {
         }
     }
 
-    #[doc = " `line(len)` — a straight leg along the bound direction."]
-    verb Line(T) = "line" bind (len) rows {
+    #[doc = " Spelled `line(len)`."]
+    verb Line(T) = "line"
+        means "Draws a straight leg of a given length along the tip's heading."
+        bind (len) rows {
         row {
             /// A straight leg of length `len` along the bound departure,
             /// terminating at a directed point. After a fillet it is emitted
@@ -1212,8 +1255,10 @@ transition_table! {
         }
     }
 
-    #[doc = " `line_to(target)` — a straight leg to the target."]
-    verb LineTo(Target<T>) = "line_to" bind (target) rows {
+    #[doc = " Spelled `line_to(target)`."]
+    verb LineTo(Target<T>) = "line_to"
+        means "Draws a straight leg to a point, or to the start to close the loop."
+        bind (target) rows {
         row {
             /// `.angle(toward target).line(distance)` in one call
             /// (`Point → Point`, also from arrivals): on a directed point the
@@ -1233,9 +1278,11 @@ transition_table! {
             }
         }
     }
-    #[doc = " `continue_to(target)` — the DECLARED straight continuation"]
-    #[doc = " landing on a named point; `Start` is the structural closer."]
-    verb ContinueTo(Target<T>) = "continue_to" bind (target) rows {
+    #[doc = " Spelled `continue_to(target)`: the continuation is DECLARED,"]
+    #[doc = " not read off where the target lies; `Start` is the structural closer."]
+    verb ContinueTo(Target<T>) = "continue_to"
+        means "Carries the arriving leg straight on to a point on its line, or to the start to close the loop."
+        bind (target) rows {
         row {
             /// **The declared point-target continuation** (`directed point →
             /// directed point`, and `→ closed loop` for [`Start`]): the same
@@ -1274,11 +1321,11 @@ transition_table! {
             /// Closing runs the SEAM check unchanged: the junction between
             /// this leg and the entry's own departure is the loop's, and PQ4
             /// still wants a corner there
-            /// ([`PathError::SeamTangent`] when it is not one — a refusal
+            /// ([`PathError::SeamTurnWithinTolerance`] when it is not one — a refusal
             /// only a seam can produce). What the closer removes is the
             /// DEPARTURE half of the old wall, which is the half a rotation
             /// could never fix; that half is now an ordinary
-            /// [`PathError::JunctionTangent`], the same refusal any other
+            /// [`PathError::JunctionTurnWithinTolerance`], the same refusal any other
             /// departure gets.
             ///
             /// Carrier-blind, as the §2c axiom requires — off an ARC-carrier
@@ -1297,10 +1344,12 @@ transition_table! {
             }
         }
     }
-    #[doc = " `arc_to(spec)` — the sharp arc leg, every mode in the one"]
-    #[doc = " unified [`ArcData`] record; the mode the author wrote is"]
-    #[doc = " what is kept, because the VQ contracts rely on it."]
-    verb ArcTo(ArcData<T>) = "arc_to" bind (spec) rows {
+    #[doc = " Spelled `arc_to(spec)`, every mode in the one unified [`ArcData`]"]
+    #[doc = " record; the mode the author wrote is what is kept, because the VQ"]
+    #[doc = " contracts rely on it."]
+    verb ArcTo(ArcData<T>) = "arc_to"
+        means "Draws an arc leg whose shape its arc spec gives: by bulge, through-point or centre from a point, or by end point, sweep or arc length along a bound heading."
+        bind (spec) rows {
         row {
             /// **§2c**: the SHARP arc leg from a point tip — one verb over the
             /// endpoint-full `ArcData` modes (`Bulge{p, b}` chord-relative,
@@ -1353,8 +1402,10 @@ transition_table! {
         }
     }
 
-    #[doc = " `tangent_arc_to(target)` — the unique tangent arc to the target."]
-    verb TangentArcTo(Target<T>) = "tangent_arc_to" bind (target) rows {
+    #[doc = " Spelled `tangent_arc_to(target)`: the unique tangent arc to the target."]
+    verb TangentArcTo(Target<T>) = "tangent_arc_to"
+        means "Draws the arc that leaves along the bound heading and ends at a point."
+        bind (target) rows {
         row {
             /// The unique arc tangent to the bound departure through the
             /// target: `tangent_arc_to(p)` continues to a directed point;
@@ -1373,9 +1424,10 @@ transition_table! {
         }
     }
 
-    #[doc = " `arc_onto(target)` — the arc to the target whose END tangent is"]
-    #[doc = " the one director that follows (`tangent_arc_to`'s mirror)."]
-    verb ArcOnto(Target<T>) = "arc_onto" bind (target) rows {
+    #[doc = " Spelled `arc_onto(target)`: `tangent_arc_to`'s mirror."]
+    verb ArcOnto(Target<T>) = "arc_onto"
+        means "Draws the arc to a point whose arrival direction is the director written next."
+        bind (target) rows {
         row {
             /// **The arc known by how it ARRIVES** (PATHS-DESIGN §2a item 6):
             /// `arc_onto(p)` and `arc_onto(Start)` hold the target and await
@@ -1387,7 +1439,7 @@ transition_table! {
             /// The departure is DERIVED — the arrival reflected across the
             /// chord — and on a leg end it is junction-checked like any arc
             /// leg's start tangent: a tangent departure refuses
-            /// [`PathError::JunctionTangent`], whose spelling is
+            /// [`PathError::JunctionTurnWithinTolerance`], whose spelling is
             /// `.tangent().tangent_arc_to(p)`. The degeneracies are
             /// `tangent_arc_to`'s: an arrival along the chord ahead is a
             /// straight segment, behind it or at the tip
@@ -1404,11 +1456,13 @@ transition_table! {
         }
     }
 
-    #[doc = " `.fillet(r)` — line incoming (the tangent ray), line arrival."]
+    #[doc = " Spelled `.fillet(r)`: line incoming (the tangent ray), line arrival."]
     verb Fillet {
         #[doc = " The fillet radius."]
         radius: T,
-    } = "fillet" bind { radius } rows {
+    } = "fillet"
+        means "Rounds the corner between the tip's ray and the next straight side with an arc of a given radius."
+        bind { radius } rows {
         row {
             /// Opens a corner fillet of radius `radius`: consumes the incoming
             /// Directed (the departure ray) and opens the arrival side Open,
@@ -1459,13 +1513,15 @@ transition_table! {
         }
     }
 
-    #[doc = " `fillet_arc(r, spec)` — line incoming, ARC arrival per the spec."]
+    #[doc = " Spelled `fillet_arc(r, spec)`: line incoming, ARC arrival per the spec."]
     verb FilletArc {
         #[doc = " The fillet radius."]
         radius: T,
         #[doc = " The arc-arrival spec."]
         spec: ArcData<T>,
-    } = "fillet_arc" bind { radius, spec } rows {
+    } = "fillet_arc"
+        means "Rounds the corner between the tip's ray and a following arc side with an arc of a given radius."
+        bind { radius, spec } rows {
         row {
             /// **§2c**: line incoming, ARC arrival — consumes the directed tip
             /// (the incoming side is its ray) and opens/resolves the arc
@@ -1527,13 +1583,15 @@ transition_table! {
         }
     }
 
-    #[doc = " `arc_fillet(spec, r)` — fused ARC incoming, line arrival."]
+    #[doc = " Spelled `arc_fillet(spec, r)`: fused ARC incoming, line arrival."]
     verb ArcFillet {
         #[doc = " The fused incoming-arc spec."]
         spec: ArcData<T>,
         #[doc = " The fillet radius."]
         radius: T,
-    } = "arc_fillet" bind { spec, radius } rows {
+    } = "arc_fillet"
+        means "Draws an arc and rounds the corner where it meets the next straight side with an arc of a given radius."
+        bind { spec, radius } rows {
         row {
             /// **§2c, the entry fused verb**: authors the ENTRY side ON an arc
             /// carrier — the spec's `p` is the entry anchor, the direction is
@@ -1660,7 +1718,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `arc_fillet_arc(spec, r, spec₂)` — fused arc incoming, arc arrival."]
+    #[doc = " Spelled `arc_fillet_arc(spec, r, spec₂)`: fused arc incoming, arc arrival."]
     verb ArcFilletArc {
         #[doc = " The fused incoming-arc spec."]
         spec: ArcData<T>,
@@ -1668,7 +1726,9 @@ transition_table! {
         radius: T,
         #[doc = " The arc-arrival spec."]
         spec2: ArcData<T>,
-    } = "arc_fillet_arc" bind { spec, radius, spec2 } rows {
+    } = "arc_fillet_arc"
+        means "Draws an arc and rounds the corner where it meets a following arc side with an arc of a given radius."
+        bind { spec, radius, spec2 } rows {
         row {
             /// The entry fused verb with an ARC arrival: `arc_fillet` whose
             /// arrival is the spec₂ mode's own completion (a `Center` interior
@@ -1819,8 +1879,10 @@ transition_table! {
         }
     }
 
-    #[doc = " `.to(anchor)` — the far-end anchor: end the arrival side there."]
-    verb FarEndTo(Point2<T>) = "to (far end)" bind (anchor) rows {
+    #[doc = " Spelled `.to(anchor)` on a bound direction: the far-end anchor."]
+    verb FarEndTo(Point2<T>) = "to (far end)"
+        means "Ends a fillet's straight arrival side at an anchor point on it, and refuses at the entry, where no fillet is open."
+        bind (anchor) rows {
         row {
             /// **The far-end anchor** (G1 constructor 4, the W5 wall): binds an
             /// arrival side's position bit to `anchor` AND ends the side there —
@@ -1882,8 +1944,10 @@ transition_table! {
         }
     }
 
-    #[doc = " `.to(Start)` — the seam-fillet close (entry vertex retrimmed)."]
-    verb CloseTo = "to Start (close)" bind {} rows {
+    #[doc = " Spelled `.to(Start)`: the seam-fillet close (entry vertex retrimmed)."]
+    verb CloseTo = "to Start (close)"
+        means "Closes the loop with the open fillet, which rounds the corner onto the chain's first side."
+        bind {} rows {
         row {
             /// The combined binder consuming a directed-point VALUE
             /// (`Open → Directed` in one step). [`Start`] is its canonical
@@ -1902,13 +1966,15 @@ transition_table! {
             }
         }
     }
-    #[doc = " `circle(centre, r)` — the one-step complete-loop program form."]
+    #[doc = " Spelled `circle(centre, r)`: the one-step complete-loop program form."]
     verb Circle {
         #[doc = " The circle's centre."]
         centre: Point2<T>,
         #[doc = " The circle's radius (definitely positive)."]
         radius: T,
-    } = "circle" bind { centre, radius } rows {
+    } = "circle"
+        means "Draws a whole loop: a circle about a centre."
+        bind { centre, radius } rows {
         free {
             /// The circle primitive (G1 constructor 1): a **one-step complete-loop
             /// program form**, not a chain — `circle(centre, r)` IS the whole loop,
@@ -1953,7 +2019,8 @@ transition_table! {
         }
     }
 
-    #[doc = " `circle_split(centre, r, n, phase)` — the declared-subdivision closed carrier."]
+    #[doc = " Spelled `circle_split(centre, r, n, phase)`: the declared-subdivision"]
+    #[doc = " closed carrier."]
     verb CircleSplit {
         #[doc = " The carrier's centre."]
         centre: Point2<T>,
@@ -1963,7 +2030,9 @@ transition_table! {
         n: usize,
         #[doc = " The first vertex's angle from +x (continuous)."]
         phase: T,
-    } = "circle_split" bind { centre, radius, n, phase } rows {
+    } = "circle_split"
+        means "Draws a whole loop: a circle about a centre, split into equal arcs from a phase angle."
+        bind { centre, radius, n, phase } rows {
         free {
             /// The declared-subdivision closed carrier (LIB-SWITCH §0 corpus
             /// ruling): one circle, authored WITH its seam structure — `n` arcs of
@@ -2020,7 +2089,7 @@ transition_table! {
         }
     }
 
-    #[doc = " `rectangle(centre, width, height)` — the axis-aligned rectangle as written."]
+    #[doc = " Spelled `rectangle(centre, width, height)`."]
     verb Rectangle {
         #[doc = " The rectangle's centre."]
         centre: Point2<T>,
@@ -2028,7 +2097,9 @@ transition_table! {
         width: T,
         #[doc = " The rectangle's extent along y (definitely positive)."]
         height: T,
-    } = "rectangle" bind { centre, width, height } rows {
+    } = "rectangle"
+        means "Draws a whole loop: an axis-aligned rectangle about a centre."
+        bind { centre, width, height } rows {
         free {
             /// The axis-aligned rectangle (PATHS-DESIGN §1a): a **one-step
             /// complete-loop program form**, as [`circle`] is — the step
@@ -2288,6 +2359,69 @@ pub enum TipState {
 }
 
 impl TipState {
+    /// The state's name as the transition table spells it.
+    #[must_use]
+    pub const fn identifier(self) -> &'static str {
+        match self {
+            Self::Entry => "Entry",
+            Self::Open => "Open",
+            Self::Angle => "Angle",
+            Self::PlainPoint => "PlainPoint",
+            Self::DirectedPoint => "DirectedPoint",
+            Self::DirectedPlain => "DirectedPlain",
+            Self::DirectedIncoming => "DirectedIncoming",
+            Self::RadiusArrival => "RadiusArrival",
+            Self::RadiusArrivalAt => "RadiusArrivalAt",
+            Self::RadiusArrivalDir => "RadiusArrivalDir",
+            Self::ViaArrival => "ViaArrival",
+            Self::ViaArrivalStart => "ViaArrivalStart",
+            Self::ArcOnto => "ArcOnto",
+            Self::ArcOntoStart => "ArcOntoStart",
+            Self::Closed => "Closed",
+        }
+    }
+}
+
+/// **What a tip offers a step found from the pen** ([`TipState::pen`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PenAt {
+    /// No position: the tip holds no pen.
+    NoPen,
+    /// A position with no heading: no direction bound, no incoming
+    /// tangent.
+    Unheaded,
+    /// A position and a heading: a bound direction (`directed`), or the
+    /// incoming tangent.
+    Heading {
+        /// Whether a director bound the heading.
+        directed: bool,
+    },
+}
+
+impl TipState {
+    /// **What a tip in this state offers the pen**: the position
+    /// states hold one, headed where a direction is bound or a leg
+    /// arrived. [`pen`] reads its tip's fields, which this state fixes.
+    #[must_use]
+    pub const fn pen(self) -> PenAt {
+        match self {
+            Self::PlainPoint => PenAt::Unheaded,
+            Self::DirectedPoint => PenAt::Heading { directed: false },
+            Self::DirectedPlain | Self::DirectedIncoming => PenAt::Heading { directed: true },
+            Self::Entry
+            | Self::Open
+            | Self::Angle
+            | Self::RadiusArrival
+            | Self::RadiusArrivalAt
+            | Self::RadiusArrivalDir
+            | Self::ViaArrival
+            | Self::ViaArrivalStart
+            | Self::ArcOnto
+            | Self::ArcOntoStart
+            | Self::Closed => PenAt::NoPen,
+        }
+    }
+
     /// **The verbs this state takes**, in declaration order: every
     /// verb with a row at this state — [`Verb::states`] read the other
     /// way, so the set is the one the replay driver has arms for.
@@ -2329,9 +2463,9 @@ pub enum Vocabulary {
 /// of fault it is.
 ///
 /// The pair is a COORDINATE in the transition table — the row a reader
-/// looks up next — so both halves render through `Debug`: the variant
-/// spelling is the lookup key, and a prose paraphrase would not find
-/// it. Each is introduced by the noun it is ("verb", "tip state") so
+/// looks up next — so both halves render as the identifier the table
+/// declares (`identifier()`): the variant spelling is the lookup key,
+/// and a prose paraphrase would not find it. Each is introduced by the noun it is ("verb", "tip state") so
 /// the identifier reads as a value in the sentence and not as a dump
 /// that leaked into one.
 #[derive(Clone, Copy, Debug)]
@@ -2351,15 +2485,16 @@ impl Refused {
 
 impl core::fmt::Display for Refused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let state = self.state;
+        let state = self.state.identifier();
         match self.verb {
             Some(verb) => write!(
                 f,
-                "the {verb:?} verb is not a legal continuation of tip state {state:?}"
+                "the {} verb is not a legal continuation of tip state {state}",
+                verb.identifier()
             ),
             None => write!(
                 f,
-                "the program ends at tip state {state:?} without closing the loop"
+                "the program ends at tip state {state} without closing the loop"
             ),
         }
     }
@@ -2400,7 +2535,7 @@ impl core::fmt::Display for Takes {
         } = self.0;
         let specs = verb.map_or(&[][..], |verb| arc_specs_at(verb, state));
         if let (Some(verb), false) = (verb, specs.is_empty()) {
-            write!(f, "write the {verb:?} step's arc spec as ")?;
+            write!(f, "write the {} step's arc spec as ", verb.identifier())?;
             for (slot, forms) in specs.iter().enumerate() {
                 if slot > 0 {
                     f.write_str(", then ")?;
@@ -2414,14 +2549,12 @@ impl core::fmt::Display for Takes {
                 list(
                     f,
                     modes.into_iter().map(|mode| {
-                        let targets: Vec<String> = forms
-                            .targets(mode)
-                            .map(|target| format!("{target:?}"))
-                            .collect();
+                        let targets: Vec<&str> =
+                            forms.targets(mode).map(TargetKind::identifier).collect();
                         if targets.is_empty() {
-                            format!("{mode:?}")
+                            mode.identifier().to_owned()
                         } else {
-                            format!("{mode:?}({})", targets.join("/"))
+                            format!("{}({})", mode.identifier(), targets.join("/"))
                         }
                     }),
                 )?;
@@ -2436,19 +2569,25 @@ impl core::fmt::Display for Takes {
             return f.write_str("end the program at the step that closed the loop");
         }
         f.write_str("continue with ")?;
-        list(f, takes.map(|verb| format!("{verb:?}")))
+        list(f, takes.map(|verb| verb.identifier().to_owned()))
     }
 }
 
 /// Why a replay refused, and at which step.
 ///
-/// The `step` index is into the program slice; for a program that ENDS
-/// without closing it is the length (one past the last step), and the
-/// kind's `verb` is then `None`.
+/// Step indices are into the program slice; for a program that ENDS
+/// without closing the step is the length (one past the last step),
+/// and the kind's `verb` is then `None`. The error holds the step the
+/// replay was applying ([`Self::raised_at`]); the step it is about
+/// ([`Self::step`]) is read off the kind, so the two cannot disagree: a
+/// refusal a later step raises about an earlier one
+/// ([`PathError::Deferred`]: a fillet resolved where its arrival is
+/// fixed, a stored form re-read where the loop closes) is about the
+/// earlier step.
 #[derive(Clone, Debug)]
 pub struct ReplayError<T: Real> {
-    /// The index of the offending step.
-    pub step: usize,
+    /// The step being applied when the replay refused.
+    applying: usize,
     /// The refusal class.
     pub kind: ReplayErrorKind<T>,
 }
@@ -2481,14 +2620,39 @@ pub enum ReplayErrorKind<T: Real> {
 }
 
 impl<T: Real> ReplayError<T> {
+    /// What the step at `applying` refused.
+    #[must_use]
+    pub fn new(applying: usize, kind: ReplayErrorKind<T>) -> Self {
+        Self { applying, kind }
+    }
+
+    /// The step the refusal is about: the one whose arguments its
+    /// recourse edits — [`Self::raised_at`], or the earlier step a
+    /// deferred refusal names ([`PathError::step`]).
+    #[must_use]
+    pub fn step(&self) -> usize {
+        match &self.kind {
+            ReplayErrorKind::Path(source) => source.step().unwrap_or(self.applying),
+            ReplayErrorKind::Transition { .. } => self.applying,
+        }
+    }
+
+    /// The step the replay was applying when it refused. The replay
+    /// got through every step before it, so this, not [`Self::step`],
+    /// is how far a replay reached.
+    #[must_use]
+    pub fn raised_at(&self) -> usize {
+        self.applying
+    }
+
     fn transition(step: usize, state: TipState, verb: Verb) -> Self {
-        Self {
+        Self::new(
             step,
-            kind: ReplayErrorKind::Transition {
+            ReplayErrorKind::Transition {
                 state,
                 verb: Some(verb),
             },
-        }
+        )
     }
 }
 
@@ -2502,6 +2666,16 @@ impl<T: Real> ReplayError<T> {
 // declares). The sketch preview's refusal is that case.
 impl<T: Real> core::fmt::Display for ReplayError<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        geom_core::Tell::tell(self, geom_core::Notation::CANONICAL, f)
+    }
+}
+
+impl<T: Real> geom_core::Tell for ReplayError<T> {
+    fn tell(
+        &self,
+        notation: geom_core::Notation,
+        f: &mut core::fmt::Formatter<'_>,
+    ) -> core::fmt::Result {
         match &self.kind {
             ReplayErrorKind::Transition { state, verb } => {
                 let refused = state.refused(*verb, Vocabulary::Program);
@@ -2512,12 +2686,16 @@ impl<T: Real> core::fmt::Display for ReplayError<T> {
                 write!(
                     f,
                     "step {}: {refused} (lattice violation — {class}). {}",
-                    self.step,
+                    self.applying,
                     geom_core::Recourse(refused.recourse())
                 )
             }
+            // A deferred refusal's sentence opens on the step it names.
+            ReplayErrorKind::Path(source) if source.step().is_some() => {
+                write!(f, "{}", source.told_in(notation))
+            }
             ReplayErrorKind::Path(source) => {
-                write!(f, "step {}: {source}", self.step)
+                write!(f, "step {}: {}", self.applying, source.told_in(notation))
             }
         }
     }
@@ -3105,9 +3283,8 @@ pub fn replay_guided<T: ArcCarrierScalar>(
     // per-decision disagreement — no single predicate moved — so it is
     // reported at the record's own shape.
     let got = closed.structure.fillets.len();
-    let refuse = |r: StructureRefusal| ReplayError {
-        step: steps.len(),
-        kind: ReplayErrorKind::Path(PathError::Structure(r)),
+    let refuse = |r: StructureRefusal| {
+        ReplayError::new(steps.len(), ReplayErrorKind::Path(PathError::Structure(r)))
     };
     if got != want {
         return Err(refuse(StructureRefusal::shape(want, got)));
@@ -3194,17 +3371,17 @@ pub fn replay_guided<T: ArcCarrierScalar>(
 /// the heading a leg from it would run along.
 ///
 /// The heading is the bound director where one is bound, else the
-/// incoming leg's end tangent ([`Self::directed`] says which); a plain
-/// point with no director has none.
+/// incoming leg's end tangent (the state's [`TipState::pen`] says
+/// which); a plain point with no director has none.
 #[derive(Clone, Copy, Debug)]
 pub struct Pen<T: Real> {
     /// The tip's position.
     pub at: Point2<T>,
     /// The unit ray a leg from the tip departs along, if any.
-    pub heading: Option<Vec2<T>>,
-    /// Whether [`Self::heading`] is a bound director rather than the
-    /// incoming tangent.
-    pub directed: bool,
+    pub heading: Option<geom_core::UnitVec2<T>>,
+    /// The tip's lattice state, which fixes whether `heading` is
+    /// present and whether it is a bound director ([`TipState::pen`]).
+    pub state: TipState,
 }
 
 /// **The pen after `steps`**, a prefix of a chain program: replayed
@@ -3227,21 +3404,21 @@ pub fn pen<T: ArcCarrierScalar>(
         Walked::Open(tip) => tip,
         Walked::Closed { .. } => return Ok(None),
     };
-    fn of<T: Real, P, A>(p: &PartialPath<T, P, A>) -> Option<Pen<T>> {
+    fn of<T: Real, P, A>(p: &PartialPath<T, P, A>, state: TipState) -> Option<Pen<T>> {
         let pos = p.tip.pos.as_ref()?;
-        let bound = p.tip.ang.as_ref().map(|b| b.dir.unit);
-        let incoming = pos.incoming.as_ref().map(|i| i.ang.unit);
+        let bound = p.tip.ang.as_ref().map(|b| b.dir);
+        let incoming = pos.incoming.as_ref().map(|i| i.ang);
         Some(Pen {
             at: pos.at,
             heading: bound.or(incoming),
-            directed: bound.is_some(),
+            state,
         })
     }
     Ok(match &tip {
-        DynTip::PlainPoint(p) => of(p),
-        DynTip::DirectedPoint(p) => of(p),
-        DynTip::DirectedPlain(p) => of(p),
-        DynTip::DirectedIncoming(p) => of(p),
+        DynTip::PlainPoint(p) => of(p, TipState::PlainPoint),
+        DynTip::DirectedPoint(p) => of(p, TipState::DirectedPoint),
+        DynTip::DirectedPlain(p) => of(p, TipState::DirectedPlain),
+        DynTip::DirectedIncoming(p) => of(p, TipState::DirectedIncoming),
         DynTip::Entry
         | DynTip::Open(_)
         | DynTip::Angle(_)
@@ -3279,7 +3456,7 @@ pub enum Carrier<T: Real> {
         /// The side's anchoring on-path point.
         anchor: Point2<T>,
         /// The unit direction of travel.
-        dir: Vec2<T>,
+        dir: geom_core::UnitVec2<T>,
     },
 }
 
@@ -3301,9 +3478,9 @@ impl<T: Real> Carrier<T> {
 /// **What one fillet step constructs** — every fillet verb's, the bare
 /// `fillet(r)` included: the sides its fit was handed, each recorded
 /// when it is bound, and the fit's answer once it has one. The record
-/// is filed against the fillet step, which may differ from the step a
-/// refusal names: an arrival a later binder fixes is recorded, and
-/// refused, at that binder.
+/// is filed against the fillet step, and so is a refusal of its fit
+/// whose levers include the fillet's, though a later binder fixes the
+/// arrival and raises it ([`PathError::Deferred`]).
 #[derive(Clone, Debug)]
 pub struct FilletConstruction<T: Real> {
     /// The fillet step, in program order.
@@ -3461,11 +3638,10 @@ impl<T: Real> Drawing<T> {
 /// `circle` and `circle_split` forms — which the builder and every
 /// replay ([`replay`], [`replay_recording`], [`replay_guided`]) go
 /// through; the fields are private to the `path` module. It crosses
-/// scalars only by two doors that keep the points its facts were
-/// verified at: [`ConstructedLoop::value_channel`] (its `f64` value
-/// channel) and [`ConstructedLoop::lift_computed`] (an `f64` loop
-/// entered at another scalar as the computed values it is). It is the loop
-/// [`crate::ConstructedProfile`] is built from, so a table cannot reach
+/// scalars by one door, which keeps the points its facts were verified
+/// at: [`ConstructedLoop::value_channel`] (its `f64` value channel). It
+/// is the loop [`crate::ConstructedProfile`] is built from, so a table
+/// cannot reach
 /// the validation that consumes those facts. It reads as its loop
 /// ([`Deref`](core::ops::Deref)), and gives the provenance up only by
 /// [`ConstructedLoop::into_loop`].
@@ -3501,9 +3677,11 @@ impl<T: Real> ConstructedLoop<T> {
         &self.joints
     }
 
-    /// The loop, giving up the provenance.
+    /// The loop, giving up the provenance: the joints its constructors
+    /// made and the directions they recorded. A table carries none, and
+    /// validation decides them from its points.
     pub fn into_loop(self) -> ProfileLoop<T> {
-        self.loop_
+        self.loop_.without_directions()
     }
 }
 
@@ -3517,23 +3695,7 @@ impl<T: geom_core::spline::SpanLocate> ConstructedLoop<T> {
     #[must_use]
     pub fn value_channel(&self) -> ConstructedLoop<f64> {
         ConstructedLoop {
-            loop_: self
-                .loop_
-                .map_scalar(geom_core::spline::SpanLocate::value_channel),
-            joints: self.joints.clone(),
-        }
-    }
-}
-
-impl ConstructedLoop<f64> {
-    /// This loop at the scalar `U`, every value entered as the computed
-    /// value it is ([`Real::from_computed`]:
-    /// the same point, an unknown at `Sym`), the constructed joints
-    /// kept, which hold of the points they were verified at.
-    #[must_use]
-    pub fn lift_computed<U: Real>(&self) -> ConstructedLoop<U> {
-        ConstructedLoop {
-            loop_: self.loop_.map_scalar(U::from_computed),
+            loop_: self.loop_.value_channel(),
             joints: self.joints.clone(),
         }
     }
@@ -3582,13 +3744,13 @@ fn drive<T: ArcCarrierScalar>(
             )),
             None => Ok(closed),
         },
-        Walked::Open(tip) => Err(ReplayError {
-            step: steps.len(),
-            kind: ReplayErrorKind::Transition {
+        Walked::Open(tip) => Err(ReplayError::new(
+            steps.len(),
+            ReplayErrorKind::Transition {
                 state: tip.state(),
                 verb: None,
             },
-        }),
+        )),
     }
 }
 
@@ -3628,14 +3790,14 @@ fn walk<T: ArcCarrierScalar>(
     let mut tip = DynTip::Entry;
     for (i, step) in steps.iter().enumerate() {
         let applied =
-            apply(tip, *step, tol, &mut guide).map_err(|kind| ReplayError { step: i, kind })?;
+            apply(tip, *step, tol, &mut guide).map_err(|kind| ReplayError::new(i, kind))?;
         if i == 0 && guide.is_guided() && matches!(applied, Applied::Tip(_)) {
-            return Err(ReplayError {
-                step: 0,
-                kind: ReplayErrorKind::Path(PathError::Structure(
-                    StructureRefusal::guide_not_installed(),
-                )),
-            });
+            return Err(ReplayError::new(
+                0,
+                ReplayErrorKind::Path(
+                    PathError::Structure(StructureRefusal::guide_not_installed()),
+                ),
+            ));
         }
         match applied {
             Applied::Tip(next) => tip = next,

@@ -17,50 +17,25 @@ against it rather than around it.
 
 ## The slate
 
-The budget counts only the dispatchable P0, P1 and unbanded rows
-(`work/README.md`, Track size); with UNREAD's half merged in (below)
-that is **15 points** against 30: five unbanded rows, three of them this
-half's (`a-declared-module-name-marks-unrelated-tests-new`,
-`a-work-edit-can-red-pncad-py-unseen`, `demote-unearned-tests`). The
-first sitting prices and bands them. The table is the workflow half's
-banded slate as last written; the row files are the live state.
+The row files are the slate, and `python3 scripts/work.py status`
+reads it; no table here copies it. The sitting of 2026-11-22 sorted
+the whole slate by one test, its effect on PR latency (`log.md`,
+2026-11-22):
 
-| pri | item | cost | title |
-|---|---|---|---|
-| P2 | `the-viewer-app-feature-rows-gate-one-eps-of-three` | E | the viewer's app-feature rows run at the default eps only, per-PR and nightly |
-| P3 | `oracle-filter-blind-to-the-kernels-edge-onto-the-certified-crate` | E | should the oracle filter fire when the kernel's edge onto the certified crate changes |
-| P3 | `red-run-whose-jobs-never-started-reads-as-a-broken-tree` | E | a run whose jobs were never acquired reads as a broken tree |
-| P3 | `gating-nextest-jobs-discard-every-passing-tests-stdout` | E | the gating nextest runs discard passing tests' stdout, so announce-only idioms reach no reader |
-| P3 | `doc-gate-cannot-see-a-broken-link-inside-a-cfg-test-module` | E | doc-gate.sh cannot see a broken intra-doc link inside a `#[cfg(test)]` module |
-| P3 | `kernel-wasm-row-denies-no-warnings` | E | the nightly kernel/editor-core wasm32 check denies no warnings |
-| P3 | `no-ci-row-runs-the-suite-at-a-non-default-k` | E | no CI row runs the suite at a non-default K |
-| P3 | `tool-versions-outside-the-env-block-have-no-source-of-truth` | E | FreeCAD, the 3.12 interpreter and the render venv are pinned as literals nothing reconciles |
-| P3 | `green-row-floor-has-no-watcher` | E | DESIGN.md's green-row floor counts a matrix that is gone (design; Ev's) |
-| P4 | `dirty-pr-gets-no-actions-run` | E | a PR with no computable merge ref gets no Actions run: an absence, not a red |
-| P4 | `inherited-red-is-not-attributed-to-its-merge` | E | a red inherited from main is not attributed to the merge that caused it |
-| P4 | `a-source-attribute-can-silence-a-ci-deny-unread` | E | a source-level allow can return a denying CI row to what it was, and nothing reads for it |
-| P4 | `ci-prose-and-pins-outlive-the-latency-cut` | E | doc-gate.sh, render.yml and test-fast.sh still argue in billed minutes and archive jobs; an unused sccache pin |
-| P4 | `gate-reads-roster-has-two-copies-in-ciw-files` | E | the sweep script's statement of what the budget gate reads is stale |
-| P4 | `no-local-script-builds-all-four-cargo-workspaces` | E | no local script builds every cargo root |
-| P4 | `step-import-freecad-job-is-named-for-the-wrong-door` | E | the `step import (freecad)` job gates on the export fixtures |
-| P4 | `third-party-fetches-on-the-critical-path-are-unretried` | E | two downloads carry no retry, and three pipe a retried curl into tar |
-| P4 | `python-lint-row-is-locally-unverifiable-on-this-image` | E | the container's ruff is behind the pin, so the python-lint row skips locally |
-| P4 | `rustdoc-gate-private-intra-doc-links` | E | should the rustdoc gate reinstate `private_intra_doc_links` |
-| P4 | `rustfmt-does-not-reach-a-macro-wrapped-declaration-block` | E | rustfmt does not format a macro-wrapped declaration block |
-| P4 | `shellcheck-is-not-run` | E | no shell linter runs; the `# shellcheck` markers are unverifiable |
-| P4 | `wasm-only-doc-comments-are-checked-by-nothing` | E | no browser rustdoc pass runs, so a wasm-only doc comment gets neither a doc build nor a lint |
-
-## Order
-
-The viewer eps row first: it is the one row here about a red CI cannot
-see. Then the P3 rows, which are instruments that pass while blind (Ev's
-medium band: tooling that prevents a SILENT bug), and
-`dirty-pr-gets-no-actions-run`,
-`red-run-whose-jobs-never-started-reads-as-a-broken-tree` and
-`inherited-red-is-not-attributed-to-its-merge`, the family where the CI
-surface tells a reader something false about the tree. The rest are
-Ev's low band by name; take them as drive-bys where you are already in
-the file (`work/README.md`, "The tracker is not comprehensive").
+- **P1** goes to a row whose fix cuts fix cycles that, on the evidence,
+  recur, with at least one in the last month: the gates step (the P0),
+  a conflicting PR that silently gets no run, the nightly attribution of
+  a newly red slow row to its merge, and the slow pins a `src` change
+  moves without naming them.
+- **A new check earns its place.** A row that adds a test, gate, step or
+  job names the incidents it would have caught, shows that no cheaper
+  check catches them, and shows that its cost per PR, times how often it
+  runs, is well under the fix cycles it saves. Incidents more than a
+  month old count for little: the feature that produced them is
+  probably done. A row that cannot show this is closed or rewritten
+  narrower, and that is how the slate lost its gate-per-finding tail.
+- Anything that adds to the lint job's gates step, or to every code
+  PR's shards, carries the heaviest burden of proof.
 
 ## The guards that do not exist yet (UNREAD's half)
 
@@ -80,57 +55,7 @@ is an arm of `scripts/work.py lint` is built on META's ground by
 announced seam, announced on META's log. A new CI step is this
 program's own workflow ground.
 
-| item | pri | cost | what it is |
-| --- | --- | --- | --- |
-| `feature-gated-lib-unit-tests-are-compiled-and-never-run` | — | — | six `probe`-gated `#[test]`s in library `src/` that no hosted job executes |
-| `ledger-notes-have-no-guard-that-their-recovery-command-resolves` | — | — | nothing runs a doc-ledger note's `git show <sha>:<path>` |
-| `measurements-have-no-mechanical-guard` | P3 | E | the class row: measured numbers in comments with nothing red if they go false; `Cargo.toml`'s opt-level block first |
-| `viewer-disabled-control-population-has-no-gate` | P3 | E | the 30 `add_enabled` sites' dispositions, an allowlist keyed by site |
-| `raw-door-compile-proof-needs-a-gate` | P3 | D | BOOL-9's witness-crate compile-fail proof needs a gate with a toolchain |
-| `comment-symbol-names-outside-rustdocs-reach-have-no-gate` | P3 | E | 26 `<mod>::<name>` spans in plain `//` comments under viewer, checked by nothing |
-| `door-table-reason-strings-are-unguarded-prose` | P3 | E | `review_m1_pr5_internal`'s `ALLOWED` reasons are never read against their doors |
-| `vocabulary-macro-bodies-are-outside-rustfmt` | P3 | E | `vocabulary!` bodies are formatted by hand; accept and say so, or gate |
-| `doc-citations-no-gate-checks-rot-silently` | P3 | D | `file.rs:NNN` citations across `work/` and test names in doc comments, neither checked |
-| `no-instrument-guards-a-public-method` | P3 | D | the façade censuses guard exported names and members, never a public method |
-| `authored-content-folded-into-a-merge-commit` | P3 | D | authored lines inside merge commits, invisible to `git log -p` |
-| `inserting-an-item-above-another-steals-its-docs` | P4 | E | a doc block silently rebinds to an item inserted above its own |
-| `S115` | P4 | E | the prelude's import census was taken once and nothing re-takes it |
-| `tracker-paths-in-crate-doc-comments-rot-on-a-program-re-cut` | P4 | E | a `work/<program>/<id>` path in a crate comment rots when the row moves |
-| `perf-plan-citations-name-a-path-that-moved` | P4 | E | five citations still name `docs/PERF-PLAN.md` |
-
-**Two pairs are one finding filed from each half**, and the first lane
-to touch either member of a pair reconciles the two (one closes as a
-duplicate of the other, or each is narrowed to what it alone covers):
-
-- `feature-gated-lib-unit-tests-are-compiled-and-never-run` (UNREAD's)
-  and `probe-gated-lib-unit-tests-never-run-in-ci` (the workflow half's);
-- `vocabulary-macro-bodies-are-outside-rustfmt` (UNREAD's) and
-  `rustfmt-does-not-reach-a-macro-wrapped-declaration-block` (the
-  workflow half's).
-
-Order within this half: the two unbanded rows first, since they are what
-the budget counts. `feature-gated-lib-unit-tests-…` goes together with
-its pair above (six pins go unrun today, one of them a completeness
-pin), and the ledger guard's body already names the shallow-clone case
-it must not red on. Then the cheap E rows whose guard is already
-sketched in their bodies:
-`viewer-disabled-control-population-has-no-gate` (precedent:
-`viewer-vocab-declared-once.sh`),
-`door-table-reason-strings-are-unguarded-prose` (the cheap arm is
-written), `comment-symbol-names-…`. Then the citation family, whose
-three rows are one instrument seen from three sites:
-`doc-citations-no-gate-checks-rot-silently` (two arms) and
-`tracker-paths-in-crate-doc-comments-rot-on-a-program-re-cut` (its
-third arm, and the one every program re-cut feeds), with
-`perf-plan-citations-name-a-path-that-moved` as the instance a working
-checker should find and the fix that lands with it.
-`comment-symbol-names-…` is a sibling of the same instrument and should
-be read beside it. `measurements-have-no-mechanical-guard` is a sweep,
-and its own sub-list orders it. The two surface guards each open on a
-decision their bodies state: how large an alphabet the public-method
-census pays for, and how strict "resolution content" is for a merge
-commit. `raw-door-compile-proof-needs-a-gate` needs a CI job with a
-toolchain, which is this program's workflow ground. The P4s last.
+Its rows are on the slate like any other, under the rule above: a guard has to earn its cost, so for most of them the written reason is the answer.
 
 ## Review posture
 
@@ -146,3 +71,128 @@ rows: one style review per unit against
 correctness reviewer for a new gate or lint arm that can refuse code on
 main. A check that is wrong the day it lands is either silent or red
 for the wrong reason, and a false positive there blocks every program.
+
+## From BLIND (merged 2026-11-20)
+
+Opened 2026-10-26 by GUARD's split (`docs/doc-ledger/blind-guard-tint-and-vacuity-merge-into-ciw.md`, that date).
+Live state is `docs/doc-ledger/blind-guard-tint-and-vacuity-merge-into-ciw.md`'s tail and the item files beside this
+plan, never this file.
+
+Branch prefix: **`blind/`** — unit branches `blind/<unit>-<slug>`.
+Away-channel tag `(BLIND orchestrator)`. A/B ordinal band
+**BLIND = 15600–15699**, claimed on this program for bookkeeping.
+
+### Charter
+
+A discipline gate is a regex or awk matcher standing in for a rule the
+type system does not hold: no compound bracket bound outside the
+allowlist, no interval squared by multiplying two copies, no production
+bit-identity consumer, no decision on a reporting margin, no
+`register_equal` outside its constructor sites, no ambient environment
+read in kernel source. **Each row is a spelling of the policed thing
+that the gate's matcher cannot see**, or one it refuses that is not the
+policed thing. The fix is almost always the same shape: widen the
+matcher or its census register, plant the escaped spelling as a
+selftest case, give every new hit a disposition, and state in the gate's
+KNOWN GAPS what the widened matcher still cannot match.
+
+The shared reader and the selftest harness these gates run on
+(`scripts/gates/lib.sh`) are GUARD's, not this program's. A row here that
+finds the harness is the obstacle files on GUARD.
+
+### Review posture
+
+Infra-only, as GUARD: one style review per unit against
+`docs/prompts/reviewer-style-lane.md`, no A/B row. A unit that changes
+what a gate ACCEPTS takes a second correctness reviewer, because a
+widened gate that is wrong is silent — and most units here change what
+a gate accepts.
+
+## From GUARD (merged 2026-11-20)
+
+Opened 2026-09-11 in the tracker cut of that date
+(`docs/WORK-TRACKS-2026-09.md` addendum 3) on `scripts/gates/*` whole;
+re-chartered on 2026-10-26, when GUARD measured 43 points against 30 and
+split three ways (`docs/doc-ledger/blind-guard-tint-and-vacuity-merge-into-ciw.md`, that date). Live state is
+`docs/doc-ledger/blind-guard-tint-and-vacuity-merge-into-ciw.md`'s tail and the item files beside this plan, never
+this file.
+
+Branch prefix (the #396 convention): **`guard/`** — unit branches
+`guard/<unit>-<slug>`. The retired prefix `gates/` names the closed
+GATES program's branches and is not reused. Away-channel tag
+`(GUARD orchestrator)`. A/B ordinal band **GUARD = 3600–3699**, claimed
+in `docs/MODEL-AB-LOG.md` in the opening commit.
+
+### Charter
+
+Every gate under `scripts/gates/` runs on `lib.sh`: one Rust reader,
+one test-only skip, one selftest harness. **A defect there is a defect
+in every gate at once, and it fails in the quiet direction** — a reader
+that cuts a record wrongly or reads nothing, and a gate that prints OK
+over it. The rows here are that harness: the reader that splits an
+array type at its `;`, the `--skip-cfg-test` cut that drops a
+production item sharing a test item's line, the selftest that can
+assert a gate fired but not on which identity, the selftests no CI job
+runs, the pipeline stages with no guard, and the readers gates copy
+instead of share (the embedded Python TOML readers, the three
+bound-list walkers).
+
+The neighbours since the split:
+
+- **BLIND** (`work/blind/`) holds the rows where one discipline gate's
+  matcher misses a spelling. Its gate scripts are shared ground; what a
+  matcher sees is BLIND's, the reader it runs on is GUARD's.
+- **CIW** (`work/ciw/`) holds the rows with no gate at all (UNREAD's,
+  merged into CIW on 2026-11-02). Its new gates land in this directory
+  on this harness, announced here.
+
+### Territory and the seams
+
+Territory: **`scripts/gates/*` whole**. Stated seams, each in
+`program.md`'s `keep_out`:
+
+- **The Rust side of the bound-list reader** — `crates/geom-core/tests/bounds_census.rs`
+  and `crates/test-utils/src/source.rs` are S-TINT's and S-TCOST's. The
+  row lands its shell half here and announces the Rust half.
+- **CI wiring is CIW's.** `gate-selftests-run-in-no-ci-job` adds a step
+  to `.github/workflows/*` by announced seam; the embedded-Python row's
+  lint half reaches `scripts/check-python-lint.py`, also CIW's.
+
+### Review posture
+
+Infra-only, the CIW/S-TCOST posture: one style review per unit against
+`docs/prompts/reviewer-style-lane.md`, no A/B row, the band claimed for
+bookkeeping. A unit that changes what a gate ACCEPTS (as against what it
+reports) takes a second correctness reviewer, because a widened gate that
+is wrong is silent — and a change to `lib.sh`'s reader changes what every
+gate accepts, so every reader unit takes one.
+
+## From TINT (merged 2026-11-20)
+
+test-suite integrity
+
+Re-scoped 2026-09-20 by TINT's priority-seam cut
+(`work/README.md`, Track size). Nothing dispatched: the two P1 slow-set reds closed with PR 6818 (2026-11-11).
+
+### Review posture
+
+OPEN, for this program's first dispatch. TINT inherits protocol v7
+(`docs/MODEL-AB-LOG.md`, Ev 2026-09-19): the dual on triaged-in units
+only, opus/opus outside it. Nobody has re-asked the triage question for
+this slate, so the first orchestrator answers it here rather than
+inheriting an answer.
+
+## From VACUITY (merged 2026-11-20)
+
+rows that cannot fail: assertions on their own codomain, probes that print, floors that count what they discard
+
+Opened 2026-09-20 by TINT's priority-seam cut
+(`work/README.md`, Track size). Nothing dispatched.
+
+### Review posture
+
+OPEN, for this program's first dispatch. TINT inherits protocol v7
+(`docs/MODEL-AB-LOG.md`, Ev 2026-09-19): the dual on triaged-in units
+only, opus/opus outside it. Nobody has re-asked the triage question for
+this slate, so the first orchestrator answers it here rather than
+inheriting an answer.

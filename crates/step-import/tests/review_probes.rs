@@ -120,7 +120,8 @@ fn a1_deleted_face_refuses() {
 
 /// C3(a): a CIRCLE whose axis is rotated so the curve leaves both
 /// adjacent surfaces (cut_cylinder's top rim, tilted with a
-/// still-orthogonal frame) must produce a structured Adoption refusal.
+/// still-orthogonal frame) must refuse at interpretation: the build's
+/// section misses the printed circle past the file's band.
 /// (First attempt used ball's seam meridian — a tilted GREAT circle
 /// stays on the sphere and the ladder honestly certified the
 /// legally-different body; recorded in the review report.)
@@ -137,23 +138,24 @@ fn c3a_rotated_circle_axis_refuses_adoption() {
         );
     let err = import_text(&text).expect_err("a tilted rim circle must not adopt");
     match err {
-        StepImportError::Adoption { id, attempts, file } => {
+        StepImportError::Interpretation {
+            id,
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            ..
+        } => {
             assert_eq!(id, 15, "the refusal names the EDGE_CURVE");
-            assert!(!attempts.is_empty(), "attempts carried as data");
-            println!(
-                "c3a refusals: {}",
-                StepImportError::Adoption { id, attempts, file }.render()
-            );
+            println!("c3a refusal: {reading} misses by {miss:e}");
         }
         other => panic!(
-            "expected Adoption, got: {other_at}",
+            "expected an evidence miss at interpretation, got: {other_at}",
             other_at = other.render()
         ),
     }
 }
 
 /// C3(b): a CYLINDRICAL_SURFACE radius perturbed by 1e-3 against its
-/// (unchanged) circular edges must refuse via the adoption ladder.
+/// (unchanged) circular edges must refuse: the sections the build makes
+/// miss the printed edges past the file's band.
 #[test]
 fn c3b_cylinder_radius_mismatch_refuses_adoption() {
     let text = fixture("cut_cylinder", "step").replace(
@@ -162,14 +164,13 @@ fn c3b_cylinder_radius_mismatch_refuses_adoption() {
     );
     let err = import_text(&text).expect_err("radius mismatch must not adopt");
     match err {
-        StepImportError::Adoption { id, attempts, file } => {
-            println!(
-                "c3b refusals: {}",
-                StepImportError::Adoption { id, attempts, file }.render()
-            );
-        }
+        StepImportError::Interpretation {
+            id,
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            ..
+        } => println!("c3b refusal: #{id} {reading} misses by {miss:e}"),
         other => panic!(
-            "expected Adoption, got: {other_at}",
+            "expected an evidence miss at interpretation, got: {other_at}",
             other_at = other.render()
         ),
     }
@@ -185,14 +186,13 @@ fn c3c_wrong_surface_pair_refuses_adoption() {
     );
     let err = import_text(&text).expect_err("wrong surface pair must not adopt");
     match err {
-        StepImportError::Adoption { id, attempts, file } => {
-            println!(
-                "c3c refusals: {}",
-                StepImportError::Adoption { id, attempts, file }.render()
-            );
-        }
+        StepImportError::Interpretation {
+            id,
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            ..
+        } => println!("c3c refusal: #{id} {reading} misses by {miss:e}"),
         other => panic!(
-            "expected Adoption, got: {other_at}",
+            "expected an evidence miss at interpretation, got: {other_at}",
             other_at = other.render()
         ),
     }
@@ -208,14 +208,13 @@ fn c3d_curve_off_intersection_refuses_adoption() {
     );
     let err = import_text(&text).expect_err("off-locus carrier must not adopt");
     match err {
-        StepImportError::Adoption { id, attempts, file } => {
-            println!(
-                "c3d refusals: {}",
-                StepImportError::Adoption { id, attempts, file }.render()
-            );
-        }
+        StepImportError::Interpretation {
+            id,
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            ..
+        } => println!("c3d refusal: #{id} {reading} misses by {miss:e}"),
         other => panic!(
-            "expected Adoption, got: {other_at}",
+            "expected an evidence miss at interpretation, got: {other_at}",
             other_at = other.render()
         ),
     }
@@ -467,6 +466,76 @@ fn g7_nonapex_cone_derives_but_cannot_launder_a_wrong_apex() {
     );
 }
 
+/// **A `CONICAL_SURFACE` whose semi-angle is outside `(0, π/2)` is
+/// refused at its record**, by the half-angle's one mint
+/// (`geom::HalfAngle::given`): zero, the `f64` nearest a quarter turn,
+/// an angle past it and a negative one are each the mint's own refusal,
+/// naming record 5, which end the number fails, and the file's own
+/// number exactly as it states it (told as given). One ulp inside the
+/// upper end is a half-angle, so whatever the kernel then says of that
+/// needle of a cone, it is not this refusal.
+///
+/// Mutants: the arm minting through a clamp into the range imports, or
+/// fails later at a geometry gate, on each of the four; `given` telling
+/// its number as computed tells none back (`as_given` is `None`).
+#[test]
+fn a_cone_whose_semi_angle_is_outside_its_range_refuses_at_its_record() {
+    use geom::HalfAngleRefusal as R;
+    use step_import::InterpretationRefusal;
+    let stated = "#5 = CONICAL_SURFACE('', #4, 0.0, 0.7853981633974483);";
+    let with = |semi: &str| {
+        let text = fixture("cone", "step");
+        assert!(text.contains(stated), "the fixture states its cone");
+        import_text(&text.replace(
+            stated,
+            &format!("#5 = CONICAL_SURFACE('', #4, 0.0, {semi});"),
+        ))
+    };
+    for (semi, value, end) in [
+        ("0.0", 0.0, "zero"),
+        ("1.5707963267948966", core::f64::consts::FRAC_PI_2, "right"),
+        ("2.0", 2.0, "past right"),
+        ("-0.5", -0.5, "negative"),
+    ] {
+        match with(semi) {
+            Err(StepImportError::Interpretation {
+                id: 5,
+                refusal: InterpretationRefusal::HalfAngle { refusal },
+                ..
+            }) => {
+                let (read, angle) = match refusal {
+                    R::Zero { angle } => ("zero", angle),
+                    R::Right { angle } => ("right", angle),
+                    R::PastRight { angle } => ("past right", angle),
+                    R::Negative { angle } => ("negative", angle),
+                    other => panic!("{semi} is a finite number: {other:?}"),
+                };
+                assert_eq!(read, end, "{semi}");
+                assert_eq!(
+                    angle.as_given().map(f64::to_bits),
+                    Some(value.to_bits()),
+                    "{semi} is told as the file states it"
+                );
+            }
+            other => panic!(
+                "a semi-angle of {semi} is no half-angle: {:?}",
+                other.map(|_| "imported")
+            ),
+        }
+    }
+    let inside = with("1.5707963267948963");
+    assert!(
+        !matches!(
+            inside,
+            Err(StepImportError::Interpretation {
+                refusal: InterpretationRefusal::HalfAngle { .. },
+                ..
+            })
+        ),
+        "one ulp under a quarter turn is a half-angle"
+    );
+}
+
 /// G7, **flipped by M7-2 Leg B**: a reversed `FACE_OUTER_BOUND` (.F.)
 /// is no longer outside the subset — it is honored as a loop reversal,
 /// because FreeCAD writes 25 of them and 4 measured planar caps prove
@@ -620,44 +689,44 @@ fn e5_closed_forms() {
     );
 }
 
-/// H8: ε_in governs interpretation, never certification — an extreme
-/// override in either direction changes nothing about what is built.
+/// H8: ε_in governs interpretation, never certification. A vanishing
+/// override reads the file at the run's own band, and builds the same
+/// body to the bit; an override as large as the cube reads its faces at
+/// a band that does not tell two of them apart, and refuses at
+/// interpretation rather than building anything from that reading.
 #[test]
 fn h8_eps_in_not_consumed() {
     let text = fixture("cube", "step");
-    for eps in [1e-30, 1.0] {
-        let import = import_step(
-            &text,
-            &ImportOptions {
-                eps_in: Some(eps),
-                ..ImportOptions::default()
-            },
-            Tol::witness(),
-        )
+    let coarse = import_step(&text, &ImportOptions { eps_in: Some(1.0) }, Tol::witness());
+    assert!(
+        matches!(coarse, Err(StepImportError::Interpretation { .. })),
+        "a 1 m ε_in refuses the unit cube at interpretation: {coarse:?}"
+    );
+    let eps = 1e-30;
+    let import = import_step(&text, &ImportOptions { eps_in: Some(eps) }, Tol::witness())
         .unwrap_or_else(|e| {
             panic!(
                 "eps_in {eps} must not affect certification: {e_at}",
                 e_at = e.render()
             )
         });
-        let StepImport::Solid { body, eps_in, .. } = import else {
-            panic!("wireframe?")
-        };
-        assert_eq!(eps_in, eps);
-        let v = topo::test_support::pinned_volume(
+    let StepImport::Solid { body, eps_in, .. } = import else {
+        panic!("wireframe?")
+    };
+    assert_eq!(eps_in, eps);
+    let v = topo::test_support::pinned_volume(
+        "the measured body",
+        &topo::test_support::finished(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                body.clone().into_body(),
-                Tol::witness(),
-            ),
+            body.clone().into_body(),
             Tol::witness(),
-        )
-        .volume;
-        assert_eq!(
-            v.to_bits(),
-            1.0f64.to_bits(),
-            "identical body under eps_in {eps}"
-        );
-    }
+        ),
+        Tol::witness(),
+    )
+    .volume;
+    assert_eq!(
+        v.to_bits(),
+        1.0f64.to_bits(),
+        "identical body under eps_in {eps}"
+    );
 }

@@ -3,18 +3,17 @@
 //! normal to it, under every boolean.
 //!
 //! Each ball is the canonical full revolve of a semicircle about `y`
-//! (two half-bands on one sphere key), moved off the origin. The pair's
-//! section is the radical-plane circle, handed to both sides' wall
-//! lanes; offset along `x` (or anywhere in
-//! the seam plane `z = c_z`) that circle is tilted against both charts'
-//! polar axis, so its azimuth doubles back; the join takes each chord's
-//! arc from the germs it pairs, which reads no chart. The faces it leaves are
-//! bounded by circles that are neither rims nor meridians, and the
-//! sphere flux arm measures them by Gauss–Bonnet
-//! (`props::curved::sphere_face`). Every body is held to all
-//! three validation tiers and to its volume against the lens the two
-//! spheres share, computed here from the radii and the centre distance
-//! alone.
+//! (one band, its seam the wrap edge from pole to pole), moved off the
+//! origin. The pair's section is the radical-plane circle, handed to
+//! both sides' wall lanes; offset along `x` (or anywhere in the seam
+//! plane `z = c_z`) that circle is tilted against both charts' polar
+//! axis; the join takes each chord's arc from the germs it pairs, which
+//! reads no chart. The faces it leaves are bounded by circles that are
+//! neither rims nor meridians, and the sphere flux arm measures them by
+//! Gauss–Bonnet (`props::curved::sphere_face`). Every body is held to
+//! all three validation tiers and to its volume against the lens the
+//! two spheres share, computed here from the radii and the centre
+//! distance alone.
 //!
 //! A pierce ring off the seam plane and a plane tilted against the ball's
 //! chart build too; the rows a tilted section does not yet reach are
@@ -142,7 +141,7 @@ const BASE: Vec3<f64> = Vec3::new(2.0, 2.0, 0.5);
 /// **Sphere pairs offset in the seam plane** build under every op: the
 /// radical plane is tilted against both charts, from a pair of equal
 /// balls whose section is a great-circle-sized cut to a small ball
-/// whose section lies wholly inside one half-band. Each pose is the
+/// mostly inside the unit one. Each pose is the
 /// `y`-poled unit ball at [`BASE`] against a ball of radius `r` at
 /// `BASE + offset`.
 #[test]
@@ -235,8 +234,8 @@ fn a_tilted_sphere_pair_builds_at_the_interval_scalar() {
 }
 
 /// **A pierce ring builds.** An offset with a component off the seam
-/// plane drives B's boundary through the interior of one of A's
-/// half-bands, where the section lands as a ring of that face, joined
+/// plane drives B's boundary through the interior of A's sphere face,
+/// clear of its seam, where the section lands as a ring of that face, joined
 /// to its outer loop by `mekr`. Its chord co-bounds no run, and takes
 /// the arc the pierce germs' directions name: an equal ball off the seam
 /// plane, and a smaller one off every axis.
@@ -298,7 +297,7 @@ fn a_plane_tilted_against_the_balls_chart_builds_under_every_boolean() {
 /// circle in the plane `z = 1`, so every section segment runs along a
 /// seam edge of the ball, and both section loops' regions are the ball's
 /// two hemispheres, every witness of which lies on the cube's top face
-/// (`work/honesplit/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+/// (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
 /// The join reads their sides at the seam instead, each hemisphere
 /// leaving the top face to its own side at first order
 /// (`boolean::join`'s `seam_germ_side`), so every op builds: `∪` the cube
@@ -374,8 +373,8 @@ fn a_flipped_tilted_face_is_refused_by_name() {
         for (k, _) in body.faces() {
             let on_b = matches!(
                 body.face_surface(k),
-                Some(geom::Surface::Sphere { center, .. })
-                    if (*center - geom_core::Point3::new(b_centre.x, b_centre.y, b_centre.z)).norm() < 1e-12
+                Ok(geom::Surface::Sphere { frame, .. })
+                    if (frame.origin() - geom_core::Point3::new(b_centre.x, b_centre.y, b_centre.z)).norm() < 1e-12
             );
             if on_b_only && !on_b {
                 continue;
@@ -417,6 +416,95 @@ fn a_flipped_tilted_face_is_refused_by_name() {
     }
 }
 
+/// `a ∪ b` and `b ∪ a`, `a ∩ b` and `b ∩ a`, `a ∖ b` and `b ∖ a`, each a
+/// valid solid of its closed form ([`assert_solid`]), unmeshed: these
+/// are the join's rows, and a remnant sphere face that keeps its seam is
+/// the trimmed sphere lane's question
+/// (`work/lathe/a-sphere-remnant-that-keeps-its-seam-refuses-to-mesh-as-seam-twice.md`).
+fn assert_every_op_joins(
+    pose: &str,
+    (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
+    (va, vb): (f64, f64),
+    shared: f64,
+) {
+    for (label, op, x, y, expected) in [
+        ("A ∪ B", BooleanOp::Union, a, b, va + vb - shared),
+        ("B ∪ A", BooleanOp::Union, b, a, va + vb - shared),
+        ("A ∩ B", BooleanOp::Intersect, a, b, shared),
+        ("B ∩ A", BooleanOp::Intersect, b, a, shared),
+        ("A ∖ B", BooleanOp::Subtract, a, b, va - shared),
+        ("B ∖ A", BooleanOp::Subtract, b, a, vb - shared),
+    ] {
+        let label = format!("{pose}, {label}");
+        let out = run(op, x, y).unwrap_or_else(|e| panic!("{label} refused: {e:?}"));
+        let body = &out
+            .body()
+            .unwrap_or_else(|| panic!("{label} came back empty"))
+            .body;
+        assert_solid(&label, body, expected);
+    }
+}
+
+/// **The pair the flipped-remnant row reads joins under every op**: B
+/// offset `(0.6, 1.2)` from A swallows A's north pole, and their section
+/// circle meets the two balls' seams, which lie in one half-plane, at
+/// one site.
+#[test]
+fn the_pair_swallowing_a_pole_joins_under_every_op() {
+    let offset = Vec3::new(0.6, 1.2, 0.0);
+    assert_every_op_joins(
+        "B swallowing A's north pole",
+        (&ball(1.0, BASE), &ball(1.0, BASE + offset)),
+        (ball_volume(1.0), ball_volume(1.0)),
+        lens_volume(1.0, 1.0, offset.norm()),
+    );
+}
+
+/// **A one-site section through a pole**: B's sphere passes through A's
+/// north pole, its centre `1.2·(cos 120°, sin 120°, 0)` from A's, so the
+/// section circle runs through the pole, the tip of A's wrap edge, whose
+/// site cell is that edge's. The mirror, B's centre below the equator,
+/// runs it through the south pole.
+#[test]
+fn a_section_through_a_pole_joins_under_every_op() {
+    let (cos, sin) = (-0.5, 0.75f64.sqrt());
+    for (pose, c, pole) in [
+        (
+            "through the north pole",
+            Vec3::new(1.2 * cos, 1.2 * sin, 0.0),
+            1.0,
+        ),
+        (
+            "through the south pole",
+            Vec3::new(1.2 * cos, -1.2 * sin, 0.0),
+            -1.0,
+        ),
+    ] {
+        let r = (c - Vec3::new(0.0, pole, 0.0)).norm();
+        assert_every_op_joins(
+            pose,
+            (&ball(1.0, BASE), &ball(r, BASE + c)),
+            (ball_volume(1.0), ball_volume(r)),
+            lens_volume(1.0, r, c.norm()),
+        );
+    }
+}
+
+/// **One ball's tip on the other's seam**: B, radius 0.8 at
+/// `(−0.5, 1 − √0.39, 0)` from A, passes through A's north pole, which
+/// lies on B's seam inside its span, so the section meets A at the tip
+/// of its wrap edge and B inside its own.
+#[test]
+fn a_tip_on_the_partners_seam_joins_under_every_op() {
+    let c = Vec3::new(-0.5, 1.0 - 0.39f64.sqrt(), 0.0);
+    assert_every_op_joins(
+        "A's pole on B's seam",
+        (&ball(1.0, BASE), &ball(0.8, BASE + c)),
+        (ball_volume(1.0), ball_volume(0.8)),
+        lens_volume(1.0, 0.8, c.norm()),
+    );
+}
+
 /// **A remnant face that keeps one pole and loses the other encodes its
 /// side.** With B offset `(0.6, 1.2)` from A, B swallows A's north pole,
 /// so A's remnant faces in `A ∪ B` keep the south pole on their loop
@@ -447,7 +535,8 @@ fn a_flipped_remnant_with_a_pole_off_its_loop_is_refused_by_name() {
         if !matches!(surface, geom::Surface::Sphere { .. }) {
             continue;
         }
-        let (outer, _) = topo::props::loop_edges(&body, f.outer).expect("the loop");
+        let (outer, _) = topo::props::loop_edges(body.cycle_loop(f.outer).expect("a cycle loop"))
+            .expect("the loop");
         if geom_brep::props::boundary_material_sign(surface, &outer, band)
             == Ok(geom_brep::props::MaterialSign::Unencoded)
         {
@@ -519,17 +608,15 @@ fn a_tilted_split_of_a_sphere_body_refuses_at_the_reduce() {
     }
 }
 
-/// **A section passing near a chart pole images at every band.** Two
+/// **A section passing near a chart pole, or through it, builds.** Two
 /// unit balls whose centre line leans `s = 0.7 + δ` toward `y`, so the
 /// radical circle passes within about `δ` of the first ball's north
 /// pole. Its rows are projected images whose pieces refine toward the
 /// pole until each piece's azimuth sector holds, so δ down to 1e-5
-/// builds and certifies whole. Through the pole (δ = 0) azimuth names
-/// no point, and the row refuses "not yet" on the azimuth sector (the
-/// projected lane's own gap where the lane choice sent the circle,
-/// `NoGeneralLane { gap: LaneGap::Pose }`); splitting
-/// such an arc at the pole is the join's
-/// (`work/germ/tilted-section-through-a-chart-pole-is-not-split-at-the-pole.md`).
+/// builds and certifies whole. Through the pole (δ = 0) the pole is a
+/// vertex of the section, so the arc there ends on it, and its image reads
+/// the azimuth at that end off the reduced radial (`geom_brep::PoleEnd`);
+/// that body meshes too, at each δ [`assert_body`] reads.
 ///
 /// **What the mesher answers** (measured in release, PR 5920's second
 /// fix pass; `work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`):
@@ -539,74 +626,51 @@ fn a_tilted_split_of_a_sphere_body_refuses_at_the_reduce() {
 /// triangle beside the pole (`FoldedTriangle`, 0.2 s in release), which
 /// is not meshed here.
 #[test]
-fn a_section_passing_near_a_pole_builds_and_one_through_it_refuses_typed() {
-    // Pinned red at 1e-6: the arc through the pole escalates the general
-    // lane's sector reading in band, where the row wants the lane's own
-    // azimuth gap
-    // (`work/gauge/the-in-arc-pairing-turns-the-pole-arcs-lane-gap-into-an-indeterminate-at-eps-1e-6.md`).
+fn a_section_passing_near_a_pole_or_through_it_builds() {
+    // Pinned red at ε 1e-12: at δ 1e-4 the radical circle encloses the
+    // pole, and on the one band it is one closed edge whose image sweeps
+    // exactly one turn, read `1.25e-12` short, in band at ε 1e-12 only
+    // (`work/lathe/a-section-circle-enclosing-a-one-band-spheres-pole-reads-its-one-turn-sweep-in-band.md`).
+    // δ 1e-4 runs last, so every other δ still runs at that ε.
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-6],
-        "the section through the pole",
-        &[
-            "δ 0: the arc through the pole refuses not yet on its azimuth sector",
-            "error: Escalated { check: GeneralLane, sample: 0, cause: Indeterminate { margin: MarginDiag(Value(-2.1396",
-            "band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: Some(\"pcurve_projected_sector\")",
-        ],
-        a_section_passing_near_a_pole_builds_and_one_through_it_refuses_typed_row,
-    );
-}
-
-/// The row [`a_section_passing_near_a_pole_builds_and_one_through_it_refuses_typed`] runs, under its pin.
-fn a_section_passing_near_a_pole_builds_and_one_through_it_refuses_typed_row() {
-    let c = Vec3::new(2.0, 2.0, 0.5);
-    let pair = |d: f64| {
-        let s = 0.7 + d;
-        let lean = Vec3::new(1.4 * (1.0 - s * s).sqrt(), 1.4 * s, 0.0);
-        (ball(1.0, c), ball(1.0, c + lean))
-    };
-    let expected = 2.0 * ball_volume(1.0) - lens_volume(1.0, 1.0, 1.4);
-    for d in [1e-5, 1e-4, 3e-4] {
-        let (a, b) = pair(d);
-        let out = run(BooleanOp::Union, &a, &b)
-            .unwrap_or_else(|e| panic!("δ {d}: the near-pole section refused: {e:?}"));
-        let body = &out.body().unwrap_or_else(|| panic!("δ {d}: empty")).body;
-        assert_solid(&format!("δ {d}"), body, expected);
-        if d < 2e-4 {
-            let drawn = mesh::tessellate(body, 1e-2, Tol::witness());
-            assert!(
-                matches!(
-                    &drawn,
-                    Err(mesh::TessellateError::SphereTrimShape {
-                        cause: mesh::types::SphereTrimCause::ChordBudget,
-                        ..
-                    })
-                ),
-                "δ {d}: the near-pole schedule is past the arm's chord budget, got {:?}",
-                drawn.map(|m| m.positions.len())
-            );
-        }
-    }
-    let (a, b) = pair(0.0);
-    let out = run(BooleanOp::Union, &a, &b);
-    assert!(
-        matches!(
-            &out,
-            Err(topo::BooleanError::Pcurves {
-                source: topo::PcurveMintError::Certify {
-                    error: geom_brep::PcurveCertifyError::NoGeneralLane {
-                        gap: geom_brep::LaneGap::Pose {
-                            channel: geom_brep::SectorChannel::Azimuth,
-                            ..
-                        },
-                        ..
-                    },
-                    ..
-                },
-            })
-        ),
-        "δ 0: the arc through the pole refuses not yet on its azimuth sector (the general \
-         lane's own gap, PCERT E1's P3), got {out:?}"
+        &[1e-12],
+        "the section enclosing the pole at δ 1e-4",
+        &["δ 0.0001: the section refused", "AzimuthPeriod"],
+        || {
+            let c = Vec3::new(2.0, 2.0, 0.5);
+            let pair = |d: f64| {
+                let s = 0.7 + d;
+                let lean = Vec3::new(1.4 * (1.0 - s * s).sqrt(), 1.4 * s, 0.0);
+                (ball(1.0, c), ball(1.0, c + lean))
+            };
+            let expected = 2.0 * ball_volume(1.0) - lens_volume(1.0, 1.0, 1.4);
+            for d in [0.0, 1e-5, 3e-4, 1e-4] {
+                let (a, b) = pair(d);
+                let out = run(BooleanOp::Union, &a, &b)
+                    .unwrap_or_else(|e| panic!("δ {d}: the section refused: {e:?}"));
+                let body = &out.body().unwrap_or_else(|| panic!("δ {d}: empty")).body;
+                if d == 0.0 {
+                    assert_body(&format!("δ {d}"), body, expected);
+                } else {
+                    assert_solid(&format!("δ {d}"), body, expected);
+                }
+                if d > 0.0 && d < 2e-4 {
+                    let drawn = mesh::tessellate(body, 1e-2, Tol::witness());
+                    assert!(
+                        matches!(
+                            &drawn,
+                            Err(mesh::TessellateError::SphereTrimShape {
+                                cause: mesh::types::SphereTrimCause::ChordBudget,
+                                ..
+                            })
+                        ),
+                        "δ {d}: the near-pole schedule is past the arm's chord budget, got {:?}",
+                        drawn.map(|m| m.positions.len())
+                    );
+                }
+            }
+        },
     );
 }
 
@@ -662,30 +726,34 @@ fn a_section_near_a_pole_meshes_at_every_delta() {
     }
 }
 
-/// **A circle 1e-3 from the pole meshes at δ 1e-2 and folds at 4e-2.**
+/// **A circle 1e-3 from the pole meshes at δ 1e-2 and 4e-2.**
 /// The near-pole pair of
-/// [`a_section_passing_near_a_pole_builds_and_one_through_it_refuses_typed`]
-/// at `d = 1e-3`: at δ 1e-2 the sphere arm meshes it, enclosing the body
-/// and wound outward; at 4e-2 a triangle beside the pole folds over the
-/// chord with no grid corner to drop (its three corners are boundary
-/// points), and it refuses `FoldedTriangle`
-/// (`work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`).
+/// [`a_section_passing_near_a_pole_or_through_it_builds`]
+/// at `d = 1e-3`: the sphere arm meshes it at both δ, enclosing the body
+/// and wound outward. At 4e-2 a triangle beside the pole stands on three
+/// boundary points, one of its sides joining two points of the circle
+/// that are not neighbours on it, and it folds over the chord beside it;
+/// the trimmed lane's winding census inserts a point inside it and meshes
+/// the face again (`mesh::trimmed`, its fold rounds), which takes it off
+/// that chord.
 #[test]
-fn a_circle_near_the_pole_folds_at_a_coarse_delta() {
+fn a_circle_near_the_pole_meshes_at_a_coarse_delta() {
     let c = Vec3::new(2.0, 2.0, 0.5);
     let s = 0.7f64 + 1e-3;
     let lean = Vec3::new(1.4 * (1.0 - s * s).sqrt(), 1.4 * s, 0.0);
     let out = run(BooleanOp::Union, &ball(1.0, c), &ball(1.0, c + lean)).expect("the pair unions");
     let body = &out.body().expect("a body").body;
     let expected = 2.0 * ball_volume(1.0) - lens_volume(1.0, 1.0, 1.4);
-    let m = mesh::tessellate(body, 1e-2, Tol::witness()).expect("δ 1e-2 meshes");
-    mesh::validate::check_mesh(&m).expect("and checks");
-    crate::common::differential::assert_meshed_geometry("d 1e-3, δ 1e-2", body, &m, 1e-2);
     assert!((expected - crate::common::differential::body_volume(body)).abs() < 1e-9 * expected);
-    let coarse = mesh::tessellate(body, 4e-2, Tol::witness());
-    assert!(
-        matches!(&coarse, Err(mesh::TessellateError::FoldedTriangle { .. })),
-        "δ 4e-2: the boundary-only fold refuses typed, got {:?}",
-        coarse.map(|m| m.positions.len())
-    );
+    for delta in [1e-2, 4e-2] {
+        let m = mesh::tessellate(body, delta, Tol::witness())
+            .unwrap_or_else(|e| panic!("δ {delta:e}: meshes, got {e:?}"));
+        mesh::validate::check_mesh(&m).unwrap_or_else(|e| panic!("δ {delta:e}: {e:?}"));
+        crate::common::differential::assert_meshed_geometry(
+            &format!("d 1e-3, δ {delta:e}"),
+            body,
+            &m,
+            delta,
+        );
+    }
 }

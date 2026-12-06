@@ -2,10 +2,11 @@
 id: an-edit-inside-a-slow-test-that-does-not-respell-its-name-runs-it-nowhere-on-the-pr
 kind: issue
 title: an edit inside a slow test, or to its helpers, that does not re-spell its name runs it nowhere on the PR
-status: open
+status: closed
 opened: 2026-10-28
 priority: P3
 cost: E
+closed: 2026-11-22
 ---
 
 
@@ -132,3 +133,27 @@ and two exist only for the selector:
 The step runs them at the default ε only. Three of the six were red at
 1e-12 only or at every row, so the 1e-6 and 1e-12 readings in that PR
 are local runs.
+
+## Witness: PR 7114 (DOCTAIL first turn, 2026-11-18)
+
+A change to the behaviour the slow rows read, with none of their names on an added line. PR 7114 changes what the resolver names (the verdict log's roles, the first-turn reading). At head `25567153c8`, the kernel job's "the slow-set tests this diff adds or edits" step ran 0 tests, and `gate ok` was green. A review then found `edit_strip_mouth_cups::a_strip_cup_a_size_edit_puts_inside_a_bands_region_vanishes_on_the_blends_verdict` red at that head. The row's file was untouched by the PR, so no file-level rule would have caught it either.
+
+The `revalue_corpus` floors and two recourse-roster rows the PR moved were caught only by a local run of a hand-picked filter. A rule that reads names or files cannot see a slow row that reads behaviour through a crate it depends on. What would catch it is running the slow set of every crate whose `src/` the diff changes, or at least of the rows that read the changed module's names.
+
+Signed (DOCTAIL first-turn lane).
+
+**2026-11-21 (ONEROUND orchestrator), another instance.** PR 7225 (`oneround/box-region`) edits the bodies of `tcost_k3_certificate`'s two slow rows and their helper and spells neither name on an added line. Run 44859392555, job `test (kernel)`, step "test (the slow-set tests this diff adds or edits)": "Starting 0 tests across 0 binaries (12 binaries skipped)". The step is green, and a reviewer found it only by reading the step's log; the same step in `test (app)` took one second with a re-baselined ledger in the diff.
+
+## Closed
+
+2026-11-22, CIW triage (stale). - Fixed by PR 7359 (`425990a7be`, 11-22). `is_edited` selects every slow
+row of an edited file (`slow_set.py:145-159`). Its witnesses (PRs 5911,
+6128, 6343, 6818, 6931, 6934, 6956, 6985 and 7225) all edit the row's
+own file. `work/ciw/log.md` has the 11-21 crossing entry.
+- Residue:
+- a helper in another file or a data file named by a built string goes
+to GREEN's two open P3 rows;
+- behaviour through `src` (PR 7114) goes to the P1 reform;
+- ε goes to `a-slow-rows-eps-pins-…`.
+- GREEN noted that the hosted step has not yet run on a PR that edits a
+slow file. Check the first such run's log.

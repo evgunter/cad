@@ -24,10 +24,8 @@ const APEX_Z: f64 = -1.0;
 
 fn cone() -> Surface<f64> {
     Surface::Cone {
-        apex: p3(0.0, 0.0, APEX_Z),
-        axis: v3(0.0, 0.0, 1.0),
-        half_angle: core::f64::consts::FRAC_PI_4,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, APEX_Z), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     }
 }
 
@@ -37,7 +35,7 @@ fn rim(v: f64, u0: f64, u1: f64, a: u32, b: u32) -> LoopEdge<f64> {
         Curve3::circle(
             p3(0.0, 0.0, APEX_Z + v * SIN_A),
             v3(0.0, 0.0, 1.0),
-            v * SIN_A,
+            geom_core::Size::fixture(v * SIN_A),
             v3(1.0, 0.0, 0.0),
         ),
         u0,
@@ -52,7 +50,7 @@ fn generator(u: f64, t0: f64, t1: f64, a: u32, b: u32) -> LoopEdge<f64> {
     topo::edge(
         Curve3::line(
             p3(0.0, 0.0, APEX_Z),
-            v3(u.cos() * SIN_A, u.sin() * SIN_A, SIN_A),
+            geom::stated_direction(v3(u.cos() * SIN_A, u.sin() * SIN_A, SIN_A)),
         ),
         t0,
         t1,

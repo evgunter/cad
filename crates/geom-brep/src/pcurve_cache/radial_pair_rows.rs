@@ -32,8 +32,8 @@ fn ellipse(
 ) -> Curve3<f64> {
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, axis, u_ref),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ))
 }
 
@@ -58,38 +58,29 @@ fn quarter_arc(h: f64, r: f64) -> Curve3<f64> {
 
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
-        center: Point3::origin(),
-        radius: 1.0,
-        axis: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
 fn ring_torus() -> Surface<f64> {
     Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::unit_z(),
-        major_radius: 2.0,
-        minor_radius: 0.5,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     }
 }
 
 fn cylinder(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: Vec3::unit_z(),
-        radius,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn cone() -> Surface<f64> {
     Surface::Cone {
-        apex: Point3::origin(),
-        axis: Vec3::unit_z(),
-        half_angle: FRAC_PI_4,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     }
 }
 
@@ -266,7 +257,7 @@ fn a_pole_start_reads_its_residual_as_one_pair() {
     let mut terms_i = EnvelopeTerms::new();
     incidence(
         form_i,
-        &unit_sphere().map_scalar(f),
+        &unit_sphere().map_scalar(geom_core::lift::Stated(&f)),
         derivation,
         f(1.0),
         &mut terms_i,
@@ -331,12 +322,12 @@ fn a_still_parallel_reads_its_pair_whole() {
     .unwrap()
     .total();
     let f = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(f);
+    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
     let at_interval = periodic_envelope(
         channels_of(&lift_pcurve(&image)),
         &carrier_i,
         carrier_harmonic(&carrier_i).unwrap(),
-        &sphere.map_scalar(f),
+        &sphere.map_scalar(geom_core::lift::Stated(&f)),
         (f(span.0), f(span.1)),
         f(TAU),
         band(),
@@ -353,46 +344,6 @@ fn a_still_parallel_reads_its_pair_whole() {
         at_f64,
         at_interval,
     );
-}
-
-/// `frame`: a unit sphere whose stored axis is `1 + e` long (`u_ref`
-/// unit and normal to it) has its axial and radial frame defects both
-/// `D = 0.6·zero`; they ride `sin v` and `cos v`, so the frame term is
-/// `√2·D = 0.85·zero` and a parallel on that chart certifies at `f64`
-/// and at `Interval` inside the band, where their sum would read
-/// `1.2·zero` from the frame alone.
-#[test]
-fn a_sphere_frame_off_in_both_directions_reads_its_defects_at_their_norm() {
-    let d = 0.6 * zero();
-    // `|axis|² − 1 = 2e + e² = D`.
-    let e = (1.0 + d).sqrt() - 1.0;
-    let sphere = Surface::Sphere {
-        center: Point3::origin(),
-        radius: 1.0,
-        axis: Vec3::unit_z() * (1.0 + e),
-        u_ref: Vec3::unit_x(),
-    };
-    let h = 0.3f64;
-    let carrier = circle(
-        Point3::new(0.0, 0.0, h),
-        Vec3::unit_z(),
-        (1.0 - h * h).sqrt(),
-        Vec3::unit_x(),
-    );
-    let image = chart_pcurve(&carrier, &sphere, band()).unwrap();
-    let envelope = PcurveCache::certify(image, 0.0, TAU, &carrier, &sphere, band())
-        .unwrap_or_else(|e| panic!("certifies at f64: {e:?}"))
-        .certificate()
-        .envelope;
-    assert!(
-        envelope > zero() / 2.0 && envelope < zero(),
-        "the f64 envelope {envelope:e} reads the frame's defects once, in the band"
-    );
-    let f = Interval::from_f64;
-    let (carrier_i, sphere_i) = (carrier.map_scalar(f), sphere.map_scalar(f));
-    let image_i = chart_pcurve(&carrier_i, &sphere_i, band()).unwrap();
-    PcurveCache::certify(image_i, f(0.0), f(TAU), &carrier_i, &sphere_i, band())
-        .unwrap_or_else(|e| panic!("certifies at Interval: {e:?}"));
 }
 
 /// `fidelity`: a cylinder rim's stored image moved `0.6·zero` along
@@ -462,12 +413,12 @@ fn the_cones_fidelity_channels_add() {
     .unwrap()
     .total();
     let f = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(f);
+    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
     let at_interval = periodic_envelope(
         channels_of(&lift_pcurve(&stored)),
         &carrier_i,
         carrier_harmonic(&carrier_i).unwrap(),
-        &surface.map_scalar(f),
+        &surface.map_scalar(geom_core::lift::Stated(&f)),
         (f(t0), f(t1)),
         f(t1),
         band(),
@@ -558,7 +509,10 @@ fn a_projected_cone_reads_its_half_angle_drift_at_its_norm() {
         "the f64 envelope {envelope:e} reads the drift once, in the band"
     );
     let f = Interval::from_f64;
-    let (carrier_i, surface_i) = (carrier.map_scalar(f), surface.map_scalar(f));
+    let (carrier_i, surface_i) = (
+        carrier.map_scalar(geom_core::lift::Stated(f)),
+        surface.map_scalar(geom_core::lift::Stated(&f)),
+    );
     let mut image_i =
         projected::project(&carrier_i, Some((f(t0), f(t1))), &surface_i, band()).unwrap();
     let projected::ProjectedChart::Cone { nappe, .. } = image_i.chart else {
@@ -572,112 +526,4 @@ fn a_projected_cone_reads_its_half_angle_drift_at_its_norm() {
     let lane = Some(crate::FittedLane::<Interval>::certified());
     PcurveCache::certify_projected(image_i, f(t0), f(t1), &carrier_i, &surface_i, band(), lane)
         .unwrap_or_else(|e| panic!("certifies at Interval: {e:?}"));
-}
-
-/// A rim of a cylinder of radius `0.7·zero`, centred on the axis: its
-/// radial circle reads Zero, so it takes the meridian, whose radial part
-/// is exactly zero and names no direction. The meridian reads its
-/// azimuth off the chart's `u_ref` (exactly `0`), at `f64` and at
-/// `Interval` alike, where it read `atan2(0, 0)` and refused only at
-/// `Interval` (PR 5225's delta review, G1). Its placement's lever is the
-/// rim's reach from the axis, `0.7·zero`: not zero, so the copy is
-/// named, and both scalars name the same one, a whole number of turns
-/// from `0`.
-#[test]
-fn a_meridian_centred_on_the_axis_reads_azimuth_zero() {
-    let r = 0.7 * zero();
-    let surface = cylinder(r);
-    let carrier = circle(
-        Point3::new(0.0, 0.0, 0.25),
-        Vec3::unit_z(),
-        r,
-        Vec3::unit_x(),
-    );
-    let derived = derive_harmonic(
-        &carrier,
-        &surface,
-        super::Placement::own(&carrier, &surface),
-        band(),
-    );
-    let Ok((image, Derivation::CylinderMeridian)) = &derived else {
-        panic!("f64: the sub-zero rim takes the meridian: {derived:?}")
-    };
-    let Some((at_f64, ..)) = image.harmonic_form() else {
-        panic!("f64: the meridian's image is harmonic: {image:?}")
-    };
-    assert_eq!(
-        at_f64.x - TAU * (at_f64.x / TAU).round(),
-        0.0,
-        "f64: the meridian's azimuth is 0 modulo a turn: {at_f64:?}"
-    );
-    let f = Interval::from_f64;
-    let (carrier, surface) = (carrier.map_scalar(f), surface.map_scalar(f));
-    let derived = derive_harmonic(
-        &carrier,
-        &surface,
-        super::Placement::own(&carrier, &surface),
-        band(),
-    );
-    assert!(
-        matches!(
-            &derived,
-            Ok((image, Derivation::CylinderMeridian))
-                if image.harmonic_form().is_some_and(|(p0, ..)| {
-                    p0.x.lo() <= at_f64.x && at_f64.x <= p0.x.hi()
-                })
-        ),
-        "Interval: the sub-zero rim takes the meridian on f64's copy {at_f64:?}: {derived:?}"
-    );
-}
-
-/// `radial-amplitude`: a rim of a cylinder of radius `0.7·escalate`
-/// reads its radial circle at `0.7·escalate`, in the band: D3's lane
-/// choice takes the general lane, which a circle on a cylinder does not
-/// have yet, so the class reading ends "not yet" (`ChartClass`), at
-/// `f64` and at `Interval`. The coefficient sum reads `1.4·escalate` and
-/// decides it moving.
-#[test]
-fn a_sub_band_rim_reads_its_radial_circle_at_its_sup() {
-    let r = 0.7 * band().escalate();
-    let surface = cylinder(r);
-    let carrier = circle(
-        Point3::new(0.0, 0.0, 0.25),
-        Vec3::unit_z(),
-        r,
-        Vec3::unit_x(),
-    );
-    let in_band = |derived: &Result<_, PcurveCertifyError>| {
-        matches!(
-            derived,
-            Err(PcurveCertifyError::Escalated {
-                check: PcurveCheck::ChartClass,
-                cause,
-                ..
-            }) if cause.predicate == Some("pcurve_chart_radial_moving")
-        )
-    };
-    let derived = derive_harmonic(
-        &carrier,
-        &surface,
-        super::Placement::own(&carrier, &surface),
-        band(),
-    )
-    .map(|(_, d)| d);
-    assert!(
-        in_band(&derived),
-        "f64: the sub-band rim's class reads in band: {derived:?}"
-    );
-    let f = Interval::from_f64;
-    let (carrier, surface) = (carrier.map_scalar(f), surface.map_scalar(f));
-    let derived = derive_harmonic(
-        &carrier,
-        &surface,
-        super::Placement::own(&carrier, &surface),
-        band(),
-    )
-    .map(|(_, d)| d);
-    assert!(
-        in_band(&derived),
-        "Interval: the sub-band rim's class reads in band: {derived:?}"
-    );
 }

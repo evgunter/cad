@@ -21,14 +21,30 @@ use geom_core::Real;
 
 use crate::shared::point::{p3, v3};
 
+/// **The verdict the radius witness's mint refuses `radius` on**, a
+/// radius no cylinder or sphere can hold, decided on the run's band
+/// under the convention's row.
+///
+/// # Panics
+///
+/// Where the mint takes `radius`, or refuses it another way.
+#[allow(clippy::panic)]
+pub(crate) fn unminted(radius: f64) -> Result<geom_core::Sign, geom_core::Indeterminate> {
+    match geom::Radius::given(radius, crate::shared::tol::band()) {
+        Err(geom::NotARadius::NotPositive(geom::RadiusNotPositive { site, verdict })) => {
+            assert_eq!(site, "surface_radius_positive", "radius {radius:e}");
+            verdict.map(|d| d.sign)
+        }
+        got => panic!("radius {radius:e} is refused as not positive: {got:?}"),
+    }
+}
+
 /// The sphere of radius `radius` centred at the origin, polar axis
 /// `+z`, `u_ref = +x`.
 pub(crate) fn sphere<T: Real>(radius: f64) -> Surface<T> {
     Surface::Sphere {
-        center: p3(0.0, 0.0, 0.0),
-        radius: T::from_f64(radius),
-        axis: v3(0.0, 0.0, 1.0),
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -36,10 +52,8 @@ pub(crate) fn sphere<T: Real>(radius: f64) -> Surface<T> {
 /// `u_ref = +x`.
 pub(crate) fn cylinder<T: Real>(radius: f64) -> Surface<T> {
     Surface::Cylinder {
-        origin: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        radius: T::from_f64(radius),
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -47,11 +61,8 @@ pub(crate) fn cylinder<T: Real>(radius: f64) -> Surface<T> {
 /// origin about `+z`, `u_ref = +x`.
 pub(crate) fn torus<T: Real>(major: f64, minor: f64) -> Surface<T> {
     Surface::Torus {
-        center: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        major_radius: T::from_f64(major),
-        minor_radius: T::from_f64(minor),
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture_at(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -59,21 +70,16 @@ pub(crate) fn torus<T: Real>(major: f64, minor: f64) -> Surface<T> {
 /// `u_ref = +x`.
 pub(crate) fn sphere_at<T: Real>(c: [f64; 3], radius: f64) -> Surface<T> {
     Surface::Sphere {
-        center: p3(c[0], c[1], c[2]),
-        radius: T::from_f64(radius),
-        axis: v3(0.0, 0.0, 1.0),
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(c[0], c[1], c[2]), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
     }
 }
 
 /// [`torus`] centred at `c`.
 pub(crate) fn torus_at<T: Real>(c: [f64; 3], major: f64, minor: f64) -> Surface<T> {
     Surface::Torus {
-        center: p3(c[0], c[1], c[2]),
-        axis: v3(0.0, 0.0, 1.0),
-        major_radius: T::from_f64(major),
-        minor_radius: T::from_f64(minor),
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(c[0], c[1], c[2]), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture_at(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -82,10 +88,15 @@ pub(crate) fn torus_at<T: Real>(c: [f64; 3], major: f64, minor: f64) -> Surface<
 /// take (keys never resolve inside `geom-brep`).
 pub(crate) fn table<T: Real>(
     surfs: Vec<Surface<T>>,
-) -> (Vec<SurfaceKey>, impl Fn(SurfaceKey) -> Option<Surface<T>>) {
+) -> (
+    Vec<SurfaceKey>,
+    impl Fn(SurfaceKey) -> Result<Surface<T>, geom_brep::SurfaceMiss>,
+) {
     let mut map: slotmap::SlotMap<SurfaceKey, Surface<T>> = slotmap::SlotMap::with_key();
     let keys: Vec<SurfaceKey> = surfs.into_iter().map(|s| map.insert(s)).collect();
-    (keys, move |k| map.get(k).cloned())
+    (keys, move |k| {
+        map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale)
+    })
 }
 
 /// A two-surface arena: the two keys and the map ITSELF, for the doors
@@ -111,9 +122,14 @@ pub(crate) fn arena2<T: Real>(
 /// either way along its axis from its apex, levered at `lever`. Its
 /// window holds the apex, so the arm bounds an apex outcome there.
 pub(crate) fn at_apex<T: Real>(cone: &Surface<T>, lever: T) -> geom_brep::Reach<T> {
-    let Surface::Cone { apex, .. } = *cone else {
+    let Surface::Cone {
+        frame: carrier_frame,
+        ..
+    } = *cone
+    else {
         unreachable!("the plane×cone arm's reach is read at a cone's apex")
     };
+    let apex = carrier_frame.origin();
     geom_brep::Reach::fixture(apex, lever)
 }
 
@@ -123,14 +139,12 @@ pub(crate) fn at_apex<T: Real>(cone: &Surface<T>, lever: T) -> geom_brep::Reach<
 /// apex.
 pub(crate) fn off_cone(carrier: &geom::Curve3<f64>, cone: &Surface<f64>) -> f64 {
     let &Surface::Cone {
-        apex,
-        axis,
-        half_angle,
-        ..
+        frame, half_angle, ..
     } = cone
     else {
         unreachable!("off_cone measures against a cone chart")
     };
+    let (apex, axis) = (frame.origin(), frame.axis());
     (0..4096)
         .map(|i| {
             let w = carrier.eval(core::f64::consts::TAU * f64::from(i) / 4096.0) - apex;

@@ -17,8 +17,9 @@
 use geom_core::{Band, Margin, Point3, Sign, Tol, Vec3};
 
 use super::{CurvedPlacement, curved_face_placement};
-use crate::solid_contain::{line_torus_roots, torus_elevation};
+use crate::solid_contain::torus_elevation;
 use crate::validate::decide;
+use geom_brep::curve_face::line_quadric::line_torus_roots;
 use geom_brep::quartic::QuarticRoots;
 
 fn band() -> Band {
@@ -128,11 +129,8 @@ fn every_certified_root_lands_on_the_tube_or_the_consumer_refuses() {
         );
         let face = prism.sides[0].face;
         let surface = geom::Surface::Torus {
-            center,
-            axis,
-            major_radius: big_r,
-            minor_radius: r,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(center, axis, Vec3::new(1.0, 0.0, 0.0)),
+            ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         };
         body.set_face_surface(
             face,
@@ -173,10 +171,13 @@ fn every_certified_root_lands_on_the_tube_or_the_consumer_refuses() {
             }
             let d = d.normalize();
             let got = line_torus_roots(
-                geom::Line { origin: o, dir: d },
+                geom::Line {
+                    origin: o,
+                    dir: geom::stated_direction(d),
+                },
                 geom::Line {
                     origin: center,
-                    dir: axis,
+                    dir: geom::stated_direction(axis),
                 },
                 big_r,
                 r,
@@ -197,7 +198,7 @@ fn every_certified_root_lands_on_the_tube_or_the_consumer_refuses() {
                     Margin::of(torus_elevation(
                         geom::Line {
                             origin: center,
-                            dir: axis,
+                            dir: geom::stated_direction(axis),
                         },
                         big_r,
                         r,

@@ -35,7 +35,7 @@
 //! declaration with a named field and no attribute takes the stray key
 //! and drops it — and this format does not carry the attribute
 //! everywhere its own rule needs one
-//! (`work/census/census-sees-an-inert-attribute-but-not-a-missing-one.md`
+//! (`work/bind/census-sees-an-inert-attribute-but-not-a-missing-one.md`
 //! is the class, and holds the question of what would detect the next
 //! one — a tracker path deleted at its program's close is recoverable
 //! in git history),
@@ -95,8 +95,9 @@
 //! A save file holds the document's STATE (GQ3,
 //! `crates/viewer/GUI-DESIGN.md`): the document id, nodes, parameters,
 //! expressions, witness bytes (hex, bit-exact), the appearance store
-//! (records incl. D7 metadata), node labels and recorded ε. Undo is
-//! session state, and no edit history is written.
+//! (records incl. D7 metadata), node labels and recorded ε. No edit
+//! history is in it: the folder's store keeps the document's history
+//! apart from its file (`crates/editor-core/ASSEMBLY.md` AQ1).
 //! Deliberately NOT persisted: evaluations, name tables,
 //! memo/content/naming keys, arena anything — and the profile
 //! programs' REPLAYED SEGMENTS (vertices/bulges/joints are replay
@@ -110,7 +111,7 @@
 //! Every direction-independent document check lives in ONE shared
 //! validator ([`check`]'s `validate_document`: non-finite floats
 //! ([`NonFiniteSite`]), profile-program structure faults
-//! ([`ProgramFault`]), the structural document invariants
+//! ([`PersistError::ProfileProgram`]), the structural document invariants
 //! ([`SnapshotError`])), invoked by BOTH doors — a document that
 //! would refuse to load cannot be saved, by construction rather than
 //! by mirrored sweeps.
@@ -152,6 +153,8 @@ pub(crate) mod refusal;
 pub(crate) mod strict;
 pub(crate) mod wire;
 
+use crate::Said;
+use crate::say;
 use std::collections::BTreeMap;
 
 use geom_core::tolerance::{Tolerance, ToleranceError};
@@ -165,7 +168,7 @@ use geom_core::Tol;
 
 pub use canon::{canonical_bytes, content_pin};
 pub use check::{
-    NonFiniteSite, OutputFault, ProgramFault, SectionIdBreak, SelectionBodyFault, SnapshotError,
+    IndexSeatFault, NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError,
 };
 
 /// The serialized body under the header (D1).
@@ -258,18 +261,28 @@ pub enum PersistError {
         site: NonFiniteSite,
     },
     /// A profile PROGRAM structure fault (LIB-SWITCH §4h; the retired
-    /// stored-joint refusal's successor): a wrong-dimension argument
-    /// role, or a lattice-violating step order caught by the replay
-    /// probe. The payload is `pub`, so an in-crate bug can build one
-    /// without passing an edit door, and a parsed file can carry the
-    /// same corruption. Shared-validator check: save refuses before a
-    /// byte is written, load refuses with the SAME diagnostics.
+    /// stored-joint refusal's successor): a step order wrong at every
+    /// value, which the edit door refuses too. The payload is `pub`, so
+    /// an in-crate bug can build one without passing an edit door, and
+    /// a parsed file can carry the same corruption. Shared-validator
+    /// check: save refuses before a byte is written, load refuses with
+    /// the SAME diagnostics.
+    ///
+    /// Geometry refusals, resolve failures and validate refusals (a
+    /// bowtie loop, even one drawn in literals) deliberately PASS this
+    /// door: they are V1 class 2, legal at rest, surfaced as typed node
+    /// errors at evaluation (the validate class as
+    /// [`crate::NodeErrorKind::Profile`]).
     ProfileProgram {
         /// The profile node carrying the fault, spoken from the
         /// document the validator judges.
         node: crate::SpokenNode,
-        /// The typed fault.
-        fault: check::ProgramFault,
+        /// The edit door's own refusal of it
+        /// ([`crate::ProfileProgram::lattice`]): a
+        /// [`crate::ProgramRefusal::Transition`],
+        /// [`crate::ProgramRefusal::Order`] or
+        /// [`crate::ProgramRefusal::Trace`].
+        refusal: Box<crate::ProgramRefusal>,
     },
     /// A document parameter's distribution breaks an E2 invariant
     /// (ERROR-DESIGN E2; finiteness is [`Self::NonFinite`]'s half).
@@ -409,6 +422,17 @@ pub enum PersistError {
         /// The document layer's own refusal.
         error: crate::expr::DimensionError,
     },
+    /// The body holds an index written before binders: `index(N)` with
+    /// no seat in a binder (D10 `[repetition]`). A free index outside a
+    /// binder retired with them, so the file is no document this build
+    /// reads, and regenerating it cannot help: its pattern is rewritten
+    /// as a binder that yields what reads the index.
+    IndexBeforeBinders {
+        /// Line within the body (serde_json's 1-based position).
+        line: usize,
+        /// Column within the line.
+        column: usize,
+    },
     /// The snapshot violates a document invariant — a parsed one on
     /// load, or an in-memory one at save (which would have written an
     /// unloadable file; shared-validator check).
@@ -449,23 +473,47 @@ impl core::fmt::Display for PersistError {
 impl Staged for PersistError {
     const STAGE: &'static str = "persist";
 
-    fn fmt_labelled(&self, f: &mut core::fmt::Formatter<'_>, _: Labels) -> core::fmt::Result {
+    fn say_labelled(
+        &self,
+        f: &mut crate::Sentence,
+        _: Labels,
+        by: crate::Speaker<'_>,
+    ) -> core::fmt::Result {
+        self.fmt_said(f, by)
+    }
+}
+
+/// The refusal under its stage word, each node it captured mentioned in
+/// the speaker's document.
+impl crate::Say for PersistError {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
+        crate::sentence::Labelled::<Self>::open(f, Labels::Kept)?;
+        self.fmt_said(f, by)
+    }
+}
+
+impl PersistError {
+    /// The sentence after the stage word, each node mentioned by `by`.
+    fn fmt_said(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::NonFinite { site } => write!(f, "non-finite float at {site}"),
-            Self::ProfileProgram { node, fault } => {
-                write!(f, "{node}'s program: {fault}")
+            Self::NonFinite { site } => say!(f, "non-finite float at ", Said(&site, by)),
+            Self::ProfileProgram { node, refusal } => {
+                say!(f, by.mention(node), format_args!("'s program: {refusal}"))
             }
             Self::Distribution { var, fault } => {
-                write!(f, "{var}: {fault}")
+                say!(f, by.var(var), format_args!(": {fault}"))
             }
             Self::DisplayUnit {
                 var,
                 unit,
                 declared,
-            } => write!(
+            } => say!(
                 f,
-                "{var} is declared {declared} but its display \
+                by.var(var),
+                format_args!(
+                    " is declared {declared} but its display \
                  unit measures {unit}"
+                )
             ),
             Self::Serialize { message } => write!(f, "serializer failed: {message}"),
             Self::HeaderId { found } => {
@@ -503,7 +551,15 @@ impl Staged for PersistError {
                 "body line {line} column {column}: refused by the document \
                  layer's dimension checker: {error}"
             ),
-            Self::Snapshot(e) => write!(f, "invalid snapshot: {e}"),
+            Self::IndexBeforeBinders { line, column } => write!(
+                f,
+                "body line {line} column {column}: an index written before binders \
+                 (`index(N)` with no seat): a free index outside a binder is retired. {}",
+                crate::sentence::Recourse(
+                    "rewrite its pattern as a binder `{k in 0..N: …}` that yields what reads `k`"
+                )
+            ),
+            Self::Snapshot(e) => say!(f, "invalid snapshot: ", Said(&e, by)),
             Self::ToleranceConflict { process, document } => write!(
                 f,
                 "document ε {document:e} conflicts with the process ε {process:e} \
@@ -533,8 +589,8 @@ impl core::error::Error for PersistError {}
 /// invariants are broken (an unloadable file, refused before it
 /// exists). Plus [`PersistError::Serialize`] if the JSON writer itself
 /// fails.
-pub fn save(doc: &ProfileDoc, tol: Tol) -> Result<String, PersistError> {
-    check::validate_document(doc, tol)?;
+pub fn save(doc: &ProfileDoc, _tol: Tol) -> Result<String, PersistError> {
+    check::validate_document(doc)?;
     let body = SerBody { snapshot: doc };
     // Written compact inside the writing door, so a stable name of any
     // depth writes one level at a time (`names::nest`), then laid out
@@ -568,7 +624,7 @@ struct SerBody<'a> {
 /// Every arm of [`PersistError`] except `Serialize` (`NonFinite` is
 /// guarded by the shared validator but unreachable post-parse — JSON
 /// carries no non-finite tokens, so those bytes refuse as `Parse`).
-pub fn load(text: &str, tol: Tol) -> Result<ProfileDoc, PersistError> {
+pub fn load(text: &str, _tol: Tol) -> Result<ProfileDoc, PersistError> {
     // The header carries the document's id (ASM-1 D-6); it is parsed
     // before the body so a malformed header refuses in header terms,
     // then verified against the snapshot below.
@@ -585,9 +641,32 @@ pub fn load(text: &str, tol: Tol) -> Result<ProfileDoc, PersistError> {
     // The ONE shared validator — the same call the save door makes
     // (convention 2): a parsed document passes exactly the checks an
     // in-memory document must pass to be saved.
-    check::validate_document(&doc, tol)?;
+    check::validate_document(&doc)?;
     reconcile_epsilon(doc.epsilon())?;
     Ok(doc)
+}
+
+/// Loads a version from its canonical bytes ([`canonical_bytes`]) as
+/// document `id`: the bytes leave the id out, so whoever holds them
+/// says whose version they are. The same door sequence as [`load`],
+/// over the save text those bytes and that id spell.
+///
+/// The bytes are not checked against any pin here: a store that names
+/// a version by its pin checks that itself.
+///
+/// # Errors
+///
+/// [`load`]'s; bytes that are not a JSON object refuse as the body
+/// they spell does.
+pub fn load_canonical(bytes: &[u8], id: DocumentId, tol: Tol) -> Result<ProfileDoc, PersistError> {
+    let text = String::from_utf8_lossy(bytes);
+    // Canonical bytes are a compact object with its keys sorted and the
+    // `id` key removed; key order is no part of what a reader takes.
+    let fields = text.strip_prefix('{').unwrap_or(&text);
+    load(
+        &format!("id: {id}\n{{\"snapshot\":{{\"id\":\"{id}\",{fields}}}\n"),
+        tol,
+    )
 }
 
 /// The snapshot `text` spells, parsed and NOT validated — the test
@@ -733,7 +812,7 @@ fn parse_err(
     line: usize,
     column: usize,
     words: String,
-    refused: Option<crate::expr::DimensionError>,
+    refused: Option<refusal::Recorded>,
 ) -> PersistError {
     use serde_json::error::Category;
     // The reporter's words are rendered per arm rather than up front:
@@ -741,11 +820,14 @@ fn parse_err(
     // sentence, which is the whole point of it.
     match category {
         Category::Data => match refused {
-            Some(error) => PersistError::Dimension {
+            Some(refusal::Recorded::Dimension(error)) => PersistError::Dimension {
                 line,
                 column,
                 error,
             },
+            Some(refusal::Recorded::IndexBeforeBinders) => {
+                PersistError::IndexBeforeBinders { line, column }
+            }
             None => PersistError::Unreadable {
                 line,
                 column,

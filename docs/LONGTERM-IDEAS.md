@@ -189,11 +189,11 @@ builds on a ratified contract (the witness mechanism W1–W9 in
   every `DocEdit` a recorded value, so the tree is parent pointers
   over states already materialized; the structural node-granular
   diff shows what a branch changed. v1 ships the tree-shaped state
-  under linear chrome (`viewer::history`); the branch picker and a
-  separable history store are the banked GUI-6 unit: a store of
-  retrievable earlier states kept apart from the document, whose save
-  file holds its current state only (GQ3), so the document is never
-  weighed down by its past and never depends on the store.
+  under linear chrome (`viewer::history`); the branch picker is the
+  banked GUI-6 unit. The history itself is kept by the folder's store
+  (`crates/editor-core/ASSEMBLY.md` AQ1), apart from the document,
+  whose save file holds its current state only (GQ3), so the document
+  is never weighed down by its past and never depends on its history.
 
 ## Process note
 

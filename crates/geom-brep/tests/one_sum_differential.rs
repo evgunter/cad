@@ -89,15 +89,13 @@ fn head_of(s: String) -> String {
 
 fn circle_pts(c: &Curve3<f64>, n: usize) -> Vec<Point3<f64>> {
     match *c {
-        Curve3::Circle(geom::Circle {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
-            radius,
-        }) => {
+        Curve3::Circle(circle) => {
+            let (center, axis, u_ref) = (
+                circle.frame().origin(),
+                circle.frame().axis(),
+                circle.frame().u_ref(),
+            );
+            let radius = circle.radius();
             let u = (u_ref - axis * u_ref.dot(axis)).normalize();
             let v = axis.cross(u);
             (0..n)
@@ -114,7 +112,7 @@ fn circle_pts(c: &Curve3<f64>, n: usize) -> Vec<Point3<f64>> {
 fn line_pts(c: &Curve3<f64>, from: Point3<f64>, len: f64, n: usize) -> Vec<Point3<f64>> {
     match *c {
         Curve3::Line(geom::Line { origin, dir }) => {
-            let d = dir.normalize();
+            let d = dir.get().normalize();
             let t0 = (from - origin).dot(d);
             (0..=n)
                 .map(|i| origin + d * (t0 - len + 2.0 * len * i as f64 / n as f64))
@@ -176,23 +174,19 @@ fn one_sum_differential() {
             let q = c + a * (sign * (r + lift));
             let extent = (big + r) * rng.r(1.0, 2.0);
             let torus = Surface::Torus {
-                center: c,
-                axis: a,
-                major_radius: big,
-                minor_radius: r,
-                u_ref: x,
+                frame: geom::Frame::new(c, a, x),
+                ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             };
             let plane = Surface::Plane {
-                origin: q,
-                normal: nrm,
-                u_ref: perp(nrm, &mut rng),
+                frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),
             };
             let got = plane_torus_section(&plane, &torus, fixture_lever(extent), b);
             let (label, truth) = match &got {
                 // A tangency's truth: the plane's stand-off from the
                 // tube's crest circle on its side, what flips it.
                 Ok(PlaneTorusSection::TangentCircle(_)) => {
-                    let crest = Curve3::circle(c + a * (sign * r), a, big, x);
+                    let crest =
+                        Curve3::circle(c + a * (sign * r), a, geom_core::Size::fixture(big), x);
                     let t = circle_pts(&crest, 720)
                         .into_iter()
                         .map(|p| d_plane(p, q, nrm))
@@ -222,16 +216,11 @@ fn one_sum_differential() {
             };
             let q = c + x * d + perp(x, &mut rng) * (s * rng.r(-1.0, 1.0));
             let torus = Surface::Torus {
-                center: c,
-                axis: a,
-                major_radius: big,
-                minor_radius: r,
-                u_ref: x,
+                frame: geom::Frame::new(c, a, x),
+                ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
             };
             let plane = Surface::Plane {
-                origin: q,
-                normal: nrm,
-                u_ref: perp(nrm, &mut rng),
+                frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),
             };
             let got = plane_torus_section(&plane, &torus, fixture_lever(extent), b);
             let (label, truth) = match &got {
@@ -267,15 +256,11 @@ fn one_sum_differential() {
             let g = rng.r(-1.5, 1.5) * z;
             let q = apex + nrm * g;
             let cone = Surface::Cone {
-                apex,
-                axis: a,
-                half_angle: al,
-                u_ref: x,
+                frame: geom::Frame::new(apex, a, x),
+                half_angle: geom::HalfAngle::fixture(al),
             };
             let plane = Surface::Plane {
-                origin: q,
-                normal: nrm,
-                u_ref: perp(nrm, &mut rng),
+                frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),
             };
             let got = plane_cone_section(&plane, &cone, &at_apex(&cone, extent), b);
             let (label, truth) = match &got {
@@ -323,16 +308,15 @@ fn one_sum_differential() {
             };
             let o2 = o1 + y * d + a2 * (s * rng.r(-1e3, 1e3) / s.max(1.0));
             let c1 = Surface::Cylinder {
-                origin: o1,
-                axis: a1,
-                radius: r1,
-                u_ref: y,
+                frame: geom::Frame::new(o1, a1, y),
+                radius: geom::Radius::fixture(r1, geom_core::Tol::witness()),
             };
             let c2 = Surface::Cylinder {
-                origin: o2,
-                axis: a2,
-                radius: if coax { r1 } else { r2 },
-                u_ref: perp(a2, &mut rng),
+                frame: geom::Frame::new(o2, a2, perp(a2, &mut rng)),
+                radius: geom::Radius::fixture(
+                    if coax { r1 } else { r2 },
+                    geom_core::Tol::witness(),
+                ),
             };
             let ball = ExtentBall::fixture(
                 o1 + y * (r1 * rng.r(0.5, 1.0)) + a1 * (s * rng.r(-1.0, 1.0)),
@@ -427,15 +411,11 @@ fn one_sum_differential() {
             let gap = r + rng.term(z, k);
             let q = o - nrm * gap;
             let wall = Surface::Cylinder {
-                origin: o + a * (s * rng.r(-1e3, 1e3) / s.max(1.0)),
-                axis: a,
-                radius: r,
-                u_ref: nx,
+                frame: geom::Frame::new(o + a * (s * rng.r(-1e3, 1e3) / s.max(1.0)), a, nx),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let plane = Surface::Plane {
-                origin: q,
-                normal: nrm,
-                u_ref: perp(nrm, &mut rng),
+                frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),
             };
             let ball = ExtentBall::fixture(
                 o - nrm * (r * rng.r(0.5, 1.0)) + a * (s * rng.r(-1.0, 1.0)),
@@ -490,16 +470,12 @@ fn one_sum_differential() {
             let off = rng.r(0.0, 2.5) * z;
             let y = perp(b2, &mut rng);
             let cone = Surface::Cone {
-                apex,
-                axis: a,
-                half_angle: al,
-                u_ref: x,
+                frame: geom::Frame::new(apex, a, x),
+                half_angle: geom::HalfAngle::fixture(al),
             };
             let wall = Surface::Cylinder {
-                origin: apex + y * off + b2 * (s * rng.r(-3.0, 3.0)),
-                axis: b2,
-                radius: rr,
-                u_ref: y,
+                frame: geom::Frame::new(apex + y * off + b2 * (s * rng.r(-3.0, 3.0)), b2, y),
+                radius: geom::Radius::fixture(rr, geom_core::Tol::witness()),
             };
             let got = cone_cylinder_section(&cone, &wall, fixture_lever(extent), b);
             let (label, truth) = match &got {

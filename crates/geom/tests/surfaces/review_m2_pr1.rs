@@ -68,46 +68,35 @@ fn all_surfaces() -> Vec<(&'static str, Surface<f64>)> {
         (
             "plane",
             Surface::Plane {
-                origin: c,
-                normal: tilted_axis(),
-                u_ref: tilted_uref(),
+                frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
             },
         ),
         (
             "cylinder",
             Surface::Cylinder {
-                origin: c,
-                axis: tilted_axis(),
-                radius: 2.5,
-                u_ref: tilted_uref(),
+                frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
             "cone",
             Surface::Cone {
-                apex: c,
-                axis: tilted_axis(),
-                half_angle: FRAC_PI_6,
-                u_ref: tilted_uref(),
+                frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
+                half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
             },
         ),
         (
             "sphere",
             Surface::Sphere {
-                center: c,
-                radius: 2.5,
-                axis: tilted_axis(),
-                u_ref: tilted_uref(),
+                frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
             "torus",
             Surface::Torus {
-                center: c,
-                axis: tilted_axis(),
-                major_radius: 3.0,
-                minor_radius: 1.25,
-                u_ref: tilted_uref(),
+                frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
+                ring: geom::RingTorus::fixture(3.0, 1.25, geom_core::Tol::witness()),
             },
         ),
     ]
@@ -175,11 +164,8 @@ fn all_partials_match_finite_differences() {
 #[test]
 fn torus_duv_hand_computed() {
     let t = Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::unit_z(),
-        major_radius: 3.0,
-        minor_radius: 1.0,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
     };
     let duv = t.deriv_uv(PI / 3.0, FRAC_PI_4);
     let expect = Vec3::new(
@@ -197,10 +183,8 @@ fn tilted_sphere_matches_rodrigues_oracle() {
     let center = Point3::new(-0.5, 4.0, 1.25);
     let (axis, uref, r) = (tilted_axis(), tilted_uref(), 2.5);
     let s = Surface::Sphere {
-        center,
-        radius: r,
-        axis,
-        u_ref: uref,
+        frame: geom::Frame::new(center, axis, uref),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     for (u, v) in [(0.9, 0.3), (-2.0, -0.8), (5.0, 1.2)] {
         // Meridian point at azimuth 0: center + (uref·cos v + axis·sin v)·r,
@@ -223,10 +207,8 @@ fn tilted_sphere_matches_rodrigues_oracle() {
 #[test]
 fn cone_apex_poison_and_near_apex_honesty() {
     let c = Surface::Cone {
-        apex: Point3::origin(),
-        axis: Vec3::unit_z(),
-        half_angle: FRAC_PI_6,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
     };
     for u in [0.0, 0.9, -3.0, 100.0] {
         let n = c.normal(u, 0.0);
@@ -283,21 +265,16 @@ fn seam_at_uref_everywhere() {
 #[test]
 fn latitude_conventions() {
     let s = Surface::Sphere {
-        center: Point3::origin(),
-        radius: 2.0,
-        axis: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     let eq = s.eval(0.0, 0.0);
     assert_eq!((eq.x, eq.y, eq.z), (2.0, 0.0, 0.0));
     let np = s.eval(0.3, FRAC_PI_2);
     assert!((np.z - 2.0).abs() <= 1e-15);
     let t = Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::unit_z(),
-        major_radius: 3.0,
-        minor_radius: 1.0,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
     };
     let outer = t.eval(0.0, 0.0);
     assert_eq!(outer.x, 4.0); // R + r: outer equator, farthest from axis
@@ -305,28 +282,32 @@ fn latitude_conventions() {
     assert!((top.z - 1.0).abs() <= 1e-15 && (top.x - 3.0).abs() <= 1e-15);
 }
 
-/// Non-unit axis: documented garbage-out — well-defined values, no
-/// poison, no panic; the "circle" becomes non-circular but total.
+/// A stated axis that is not unit is squared where the frame is stated
+/// (`Frame::new`): the circle stays a circle of its radius, and a
+/// cylinder on a long axis stays on its unit axis. A frame is a rigid
+/// motion, so no reading sees a sheared basis.
 #[test]
-fn non_unit_axis_is_garbage_out_not_poison() {
+fn a_stated_non_unit_axis_is_squared_into_the_frame() {
     let c = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, 0.0, 2.0),
-        1.0,
-        Vec3::unit_x(),
+        geom_core::Size::fixture(1.0),
+        Vec3::new(1.0, 0.0, 0.5),
     );
-    // v_ref = axis × u_ref has norm 2 ⇒ ellipse with semi-axes 1 and 2.
     let p = c.eval(FRAC_PI_2);
-    assert!((p.y - 2.0).abs() <= 1e-15, "sheared locus is well-defined");
-    assert!(!p.x.is_nan() && !p.y.is_nan() && !p.z.is_nan());
+    assert!(
+        (p.y - 1.0).abs() <= 1e-15 && p.x.abs() <= 1e-15 && p.z.abs() <= 1e-15,
+        "the circle keeps its radius on its squared frame: {p:?}"
+    );
     let s = Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: Vec3::new(0.0, 0.0, 3.0),
-        radius: 1.0,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 3.0), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
-    let q = s.eval(1.0, 1.0);
-    assert!(!q.x.is_nan() && !q.y.is_nan() && !q.z.is_nan());
+    let q = s.eval(0.0, 1.0);
+    assert!(
+        (q.x - 1.0).abs() <= 1e-15 && (q.z - 1.0).abs() <= 1e-15,
+        "v is a length along the unit axis: {q:?}"
+    );
 }
 
 // ---------------------------------------------------------------------
@@ -382,14 +363,10 @@ fn bulge_arc_carrier_composes() {
         let center = to3d(center2);
         let axis = if bulge >= 0.0 { ez } else { ez * -1.0 };
         let u_ref = (to3d(p0) - center) * (1.0 / radius);
-        let carrier = Curve3::Circle(geom::Circle {
-            frame: geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
-            radius,
-        });
+        let carrier = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(center, axis, u_ref),
+            geom_core::Size::fixture(radius),
+        ));
 
         // Start vertex parameter: 0 by construction (u_ref at start).
         let t0 = 0.0;
@@ -454,7 +431,7 @@ fn tier3_style_cache_certification() {
     let good = Curve3::circle(
         Point3::new(1.0, 1.0, 3.0),
         Vec3::unit_z(),
-        2.0,
+        geom_core::Size::fixture(2.0),
         Vec3::unit_x(),
     );
     let cyl_residual = |p: Point3<f64>| {
@@ -478,7 +455,7 @@ fn tier3_style_cache_certification() {
     let bad = Curve3::circle(
         Point3::new(1.0 + 1e-6, 1.0, 3.0),
         Vec3::unit_z(),
-        2.0,
+        geom_core::Size::fixture(2.0),
         Vec3::unit_x(),
     );
     let max_bad = samples
@@ -768,7 +745,7 @@ fn revolve_composition_dry_run() {
     let radial = d.reject_from(axis_dir);
     let radius = radial.norm();
     let u_ref = radial * (1.0 / radius);
-    let carrier = Curve3::circle(center, axis_dir, radius, u_ref);
+    let carrier = Curve3::circle(center, axis_dir, geom_core::Size::fixture(radius), u_ref);
     // Rotating the profile point by θ about the axis lands ON the
     // carrier at parameter θ, for many θ.
     for theta in [0.0, 0.3, FRAC_PI_2, 2.0, PI, 4.5, -1.2] {

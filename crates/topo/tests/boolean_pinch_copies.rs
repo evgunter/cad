@@ -161,19 +161,21 @@ fn pinches_along_an_operand_edge_refuse_their_overlapping_wedges_interval() {
 /// along the L's notch rim. Red if the reduction writes the edge-edge
 /// row only where both wedges read Out.
 fn assert_pinches_pass<
-    T: Decide + geom_core::CertifiedBounds + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    T: topo::CertifiedPolicy
+        + geom_core::CertifiedBounds
+        + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
 >() {
     for (name, r) in pinches::<T>() {
         let lines = 2;
         assert_eq!(
-            r.contacts.edge_edge().count(),
+            r.contacts().edge_edge().count(),
             lines,
             "{name}: edge-edge rows: {:?}",
-            r.contacts
+            r.contacts()
         );
         assert_eq!(validate_closed(&r.body), Ok(()), "{name}: tier 2");
         assert_eq!(
-            validate_pseudomanifold(&r.body, &r.contacts, Tol::witness()),
+            validate_pseudomanifold(&r.body, r.contacts(), Tol::witness()),
             Ok(()),
             "{name}: tier 3′ with the result's own records"
         );
@@ -196,7 +198,7 @@ fn pinch_copies_do_not_reach_rest() {
     };
     for (name, r) in pinches::<f64>() {
         let recorded: slotmap::SecondaryMap<topo::VertexKey, ()> = r
-            .contacts
+            .contacts()
             .vertex_vertex()
             .flat_map(|(a, b)| [(a, ()), (b, ())])
             .collect();

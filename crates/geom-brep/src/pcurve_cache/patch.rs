@@ -77,9 +77,9 @@ impl PatchClass {
         image: &'a Pcurve<T>,
     ) -> Option<(Self, PatchImage<'a, T>)> {
         match image {
-            Pcurve::IsoLine { p0, pl, .. } => {
-                Self::along(surface, || geom_core::is_exact_zero(pl.x))
-                    .map(|class| (class, PatchImage::Iso(*p0, *pl)))
+            Pcurve::IsoLine { line, at0, rate } => {
+                Self::along(surface, || line.axis == crate::ssi::ChartAxis::U)
+                    .map(|class| (class, PatchImage::Iso(line.point(*at0), line.vector(*rate))))
             }
             Pcurve::General(net) | Pcurve::Fitted(net) => Self::along(surface, || {
                 net.control().split_first().is_none_or(|(first, rest)| {
@@ -232,7 +232,10 @@ impl Angle {
         // its remainder read from its own half-width below, so this
         // division cannot under-read a bound, only cost a piece.
         let half_at = |p: usize| {
-            (target * factorial(p + 1) / arm.max(f64::MIN_POSITIVE)).powf(1.0 / (p + 1) as f64)
+            libm::pow(
+                target * factorial(p + 1) / arm.max(f64::MIN_POSITIVE),
+                1.0 / (p + 1) as f64,
+            )
         };
         let pieces_at = |p: usize| ((hi - lo) / (2.0 * half_at(p))).ceil();
         let p = (1..DEGREE)
@@ -394,26 +397,34 @@ fn enclosed(
     };
     let (ku, kv, controls) = match *chart {
         Surface::Cylinder {
-            origin,
-            axis,
+            frame: carrier_frame,
             radius,
-            u_ref,
         } => {
-            let (ka, a) = Angle::over(u, mag(radius), target)?;
+            let (origin, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            let (ka, a) = Angle::over(u, mag(radius.get()), target)?;
             let (kv, vs) = linear(v)?;
             let rad = radial(&a, frame(axis, u_ref));
             let controls: Vec<Point3<Interval>> = rad
                 .iter()
-                .flat_map(|&r| vs.map(|w| origin + r * radius + axis * Interval::from_bounds(w, w)))
+                .flat_map(|&r| {
+                    vs.map(|w| origin + r * radius.get() + axis * Interval::from_bounds(w, w))
+                })
                 .collect();
             (ka, kv, controls)
         }
         Surface::Cone {
-            apex,
-            axis,
+            frame: carrier_frame,
             half_angle,
-            u_ref,
         } => {
+            let (apex, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
             let (kv, vs) = linear(v)?;
             let (sa, ca) = half_angle.sin_cos();
             let reach = vs[0].abs().max(vs[1].abs());
@@ -431,12 +442,15 @@ fn enclosed(
             (ka, kv, controls)
         }
         Surface::Sphere {
-            center,
+            frame: carrier_frame,
             radius,
-            axis,
-            u_ref,
         } => {
-            let r = mag(radius);
+            let (center, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            let r = mag(radius.get());
             let ((ka, a), (kb, b)) = (
                 Angle::over(u, r, target)?,
                 Angle::over(angular(v)?, r, target)?,
@@ -448,26 +462,26 @@ fn enclosed(
                     b.cos
                         .iter()
                         .zip(&b.sin)
-                        .map(move |(&c, &s)| center + (r * c + axis * s) * radius)
+                        .map(move |(&c, &s)| center + (r * c + axis * s) * radius.get())
                         .collect::<Vec<_>>()
                 })
                 .collect();
             (ka, kb, controls)
         }
         Surface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-            u_ref,
+            frame: carrier_frame,
+            ..
         }
         | Surface::Spindle {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-            u_ref,
+            frame: carrier_frame,
+            ..
         } => {
+            let (major_radius, minor_radius) = chart.revolved_radii();
+            let (center, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
             let (big, small) = (mag(major_radius), mag(minor_radius));
             let ((ka, a), (kb, b)) = (
                 Angle::over(u, big + small, target)?,

@@ -52,7 +52,11 @@ fn ratio_f64(s1: &Surface<f64>, s2: &Surface<f64>, c: &Curve3<f64>, t1: f64) -> 
 /// over the lower end of the stated drift.
 fn ratio_interval(s1: &Surface<f64>, s2: &Surface<f64>, c: &Curve3<f64>, t1: f64) -> f64 {
     let lift = Interval::from_f64;
-    let (s1, s2, c) = (s1.map_scalar(lift), s2.map_scalar(lift), c.map_scalar(lift));
+    let (s1, s2, c) = (
+        s1.map_scalar(geom_core::lift::Stated(&lift)),
+        s2.map_scalar(geom_core::lift::Stated(&lift)),
+        c.map_scalar(geom_core::lift::Stated(lift)),
+    );
     let drift = geom_brep::tangent_span_bounds(&s1, &s2, &c, lift(0.0), lift(t1))
         .unwrap()
         .kappa_drift;
@@ -109,19 +113,14 @@ fn off_coaxial_drift_stays_within_the_stated_bound() {
     let mut poses: Vec<Pose> = Vec::new();
     for (big, r) in [(1.0, 0.2), (0.3, 0.2), (0.21, 0.2), (5.0, 0.1)] {
         let torus = Surface::Torus {
-            center: o,
-            axis: z,
-            major_radius: big,
-            minor_radius: r,
-            u_ref: x,
+            frame: geom::Frame::new(o, z, x),
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         };
         let top = Point3::new(0.0, 0.0, r);
         poses.push((
             format!("torus R {big} r {r} / top plane"),
             Surface::Plane {
-                origin: top,
-                normal: z,
-                u_ref: x,
+                frame: geom::Frame::new(top, z, x),
             },
             torus.clone(),
             top,
@@ -131,10 +130,8 @@ fn off_coaxial_drift_stays_within_the_stated_bound() {
             poses.push((
                 format!("torus R {big} r {r} / {side} cylinder"),
                 Surface::Cylinder {
-                    origin: o,
-                    axis: z,
-                    radius: rho,
-                    u_ref: x,
+                    frame: geom::Frame::new(o, z, x),
+                    radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),
                 },
                 torus.clone(),
                 o,
@@ -148,16 +145,12 @@ fn off_coaxial_drift_stays_within_the_stated_bound() {
         poses.push((
             format!("cone {degrees}° / inscribed sphere"),
             Surface::Sphere {
-                center: Point3::new(0.0, 0.0, 1.0),
-                radius: sin,
-                axis: z,
-                u_ref: x,
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), z, x),
+                radius: geom::Radius::fixture(sin, geom_core::Tol::witness()),
             },
             Surface::Cone {
-                apex: o,
-                axis: z,
-                half_angle: alpha,
-                u_ref: x,
+                frame: geom::Frame::new(o, z, x),
+                half_angle: geom::HalfAngle::fixture(alpha),
             },
             Point3::new(0.0, 0.0, cos * cos),
             sin * cos,
@@ -167,7 +160,12 @@ fn off_coaxial_drift_stays_within_the_stated_bound() {
     let mut rows = 0;
     for (label, other, round, centre, radius) in &poses {
         for (miss, shift, axis) in misses() {
-            let carrier = Curve3::circle(*centre + shift, axis, *radius, perp(x, axis).normalize());
+            let carrier = Curve3::circle(
+                *centre + shift,
+                axis,
+                geom_core::Size::fixture(*radius),
+                perp(x, axis).normalize(),
+            );
             for span in [tau, tau / 16.0] {
                 for (first, second, order) in [(other, round, "→"), (round, other, "←")] {
                     for (ratio, scalar) in [

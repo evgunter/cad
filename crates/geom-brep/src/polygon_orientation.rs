@@ -128,35 +128,26 @@ mod tests {
             NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap()
         };
         let cone = || Surface::Cone {
-            apex: O,
-            axis: Z,
-            half_angle: 0.4,
-            u_ref: X,
+            frame: geom::Frame::new(O, Z, X),
+            half_angle: geom::HalfAngle::fixture(0.4),
         };
         let torus = || Surface::Torus {
-            center: O,
-            axis: Z,
-            major_radius: 2.0,
-            minor_radius: 0.5,
-            u_ref: X,
+            frame: geom::Frame::new(O, Z, X),
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         vec![
             (
                 "plane",
                 Surface::Plane {
-                    origin: O,
-                    normal: Z,
-                    u_ref: X,
+                    frame: geom::Frame::new(O, Z, X),
                 },
                 (0.3, -0.4),
             ),
             (
                 "cylinder",
                 Surface::Cylinder {
-                    origin: O,
-                    axis: Z,
-                    radius: 0.7,
-                    u_ref: X,
+                    frame: geom::Frame::new(O, Z, X),
+                    radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
                 },
                 (1.1, 0.4),
             ),
@@ -165,10 +156,8 @@ mod tests {
             (
                 "sphere",
                 Surface::Sphere {
-                    center: O,
-                    radius: 0.9,
-                    axis: Z,
-                    u_ref: X,
+                    frame: geom::Frame::new(O, Z, X),
+                    radius: geom::Radius::fixture(0.9, geom_core::Tol::witness()),
                 },
                 (4.0, -0.6),
             ),
@@ -177,11 +166,8 @@ mod tests {
             (
                 "spindle",
                 Surface::Spindle {
-                    center: O,
-                    axis: Z,
-                    major_radius: -0.4,
-                    minor_radius: 1.0,
-                    u_ref: X,
+                    frame: geom::Frame::new(O, Z, X),
+                    sheet: geom::SpindleSheet::fixture(-0.4, 1.0, geom_core::Tol::witness()),
                 },
                 (5.0, 0.2),
             ),

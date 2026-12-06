@@ -88,7 +88,7 @@ impl Stated {
                 continue;
             }
             for mate in bundle.iter().filter_map(crate::mate::Constraint::mate) {
-                let Some(kind) = doc.var(mate.on).map(crate::Var::kind) else {
+                let Some(kind) = crate::mate::side_kind(doc, mate.on) else {
                     continue;
                 };
                 let (on, to, flipped) = crate::mate::poses_equated(doc, mate);
@@ -270,10 +270,8 @@ pub(crate) fn axis_of<P: crate::ProfilePayload>(
     }
 }
 
-/// **The carrier a swept face is on, named once**: a revolve's band's
-/// two halves ([`RoleSeg::BandPi`] beside [`RoleSeg::Band`]) are one
-/// carrier, and so are the faces an extrude or a revolve of `doc`
-/// sweeps over the pieces of one circle-form loop (`circle`,
+/// **The carrier a swept face is on, named once**: the faces an extrude
+/// or a revolve of `doc` sweeps over the pieces of one circle-form loop (`circle`,
 /// `circle_split`: every piece an arc of one carrier), named by the
 /// loop's first piece. A `rectangle`'s pieces are four lines, so each
 /// is its own, and so is a piece whose loop this document cannot read
@@ -311,7 +309,7 @@ pub(crate) fn carrier<P: crate::ProfilePayload>(
         .unwrap_or_else(|| run.clone())
     };
     let path = match name.path.as_slice() {
-        [RoleSeg::Band(run) | RoleSeg::BandPi(run)] => vec![RoleSeg::Band(first(run))],
+        [RoleSeg::Band(run)] => vec![RoleSeg::Band(first(run))],
         [RoleSeg::Lateral(run)] => vec![RoleSeg::Lateral(first(run))],
         _ => return cell.clone(),
     };
@@ -438,9 +436,12 @@ fn side<P: crate::ProfilePayload>(
             .collect(),
     };
     let Some(body) = body else {
+        // A datum's own side is its frame where the frame stands: a datum
+        // copies nothing, so no copy carries it.
+        let own = crate::mate::solve::datum_frame(doc, placement).is_some();
         return vec![match side {
-            MateSide::On => copied(placement),
-            MateSide::To => at,
+            MateSide::On if !own => copied(placement),
+            MateSide::On | MateSide::To => at,
         }];
     };
     let copies = crate::mate::copies_of(doc, body);
@@ -501,4 +502,37 @@ pub(crate) fn frame_z<P: crate::ProfilePayload>(
         }
         _ => None,
     }
+}
+
+/// **The line two planes meet in, by construction** (fork 288's claim
+/// rule): where one side is a spin of the other's plane about a line
+/// that is itself a meet of that plane, the spun plane holds the line
+/// (a spin keeps its axis), and so does the plane (a meet lies in each
+/// of its planes), so the two meet in it whatever the angle. The read
+/// of that line, or `None` where the sides are not of this shape. One
+/// plane is one construction ([`pose_at`], [`Key::plane`]), not one
+/// variable, so two reads of one face are one plane.
+pub(crate) fn meet_by_construction<P: crate::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    a: crate::pose::RoleRead<crate::VarId>,
+    b: crate::pose::RoleRead<crate::VarId>,
+    tol: geom_core::Tol,
+) -> Option<crate::pose::RoleRead<crate::VarId>> {
+    use crate::pose::{PoseDef, RoleRead};
+    let def = |read: RoleRead<crate::VarId>| match doc.var(read.read).map(crate::Var::def) {
+        Some(crate::var::VarDef::Pose(def)) if read.role.is_none() => Some(def),
+        _ => None,
+    };
+    let plane = |read| pose_at(doc, read, tol).map(|(at, _)| Key::plane(&at));
+    [(a, b), (b, a)].into_iter().find_map(|(held, spun)| {
+        let PoseDef::Spin { pose, about, .. } = def(spun)? else {
+            return None;
+        };
+        let held = plane(held)?;
+        (plane(*pose)? == held).then_some(())?;
+        let PoseDef::Meet { a: x, b: y } = def(*about)? else {
+            return None;
+        };
+        (plane(*x).as_ref() == Some(&held) || plane(*y).as_ref() == Some(&held)).then_some(*about)
+    })
 }

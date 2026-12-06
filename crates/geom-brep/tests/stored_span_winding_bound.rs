@@ -79,29 +79,20 @@ const KINDS: [Kind; 4] = [Kind::Cylinder, Kind::Cone, Kind::Sphere, Kind::Torus]
 fn surface<T: Real>(kind: Kind) -> Surface<T> {
     match kind {
         Kind::Cylinder => Surface::Cylinder {
-            origin: p(0.0, 0.0, 0.0),
-            axis: v(0.0, 0.0, 1.0),
-            radius: f(R),
-            u_ref: v(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture_at(R, geom_core::Tol::witness()),
         },
         Kind::Cone => Surface::Cone {
-            apex: p(0.0, 0.0, 0.0),
-            axis: v(0.0, 0.0, 1.0),
-            half_angle: f(HALF),
-            u_ref: v(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            half_angle: geom::HalfAngle::fixture(f(HALF)),
         },
         Kind::Sphere => Surface::Sphere {
-            center: p(0.0, 0.0, 0.0),
-            radius: f(R),
-            axis: v(0.0, 0.0, 1.0),
-            u_ref: v(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture_at(R, geom_core::Tol::witness()),
         },
         Kind::Torus => Surface::Torus {
-            center: p(0.0, 0.0, 0.0),
-            axis: v(0.0, 0.0, 1.0),
-            major_radius: f(R),
-            minor_radius: f(MINOR),
-            u_ref: v(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            ring: geom::RingTorus::fixture_at(R, MINOR, geom_core::Tol::witness()),
         },
     }
 }
@@ -115,22 +106,38 @@ fn rim_carrier<T: Real>(kind: Kind, lv: f64) -> Curve3<T> {
         Kind::Sphere => (R * lv.sin(), R * lv.cos()),
         Kind::Torus => (MINOR * lv.sin(), R + MINOR * lv.cos()),
     };
-    Curve3::circle(p(0.0, 0.0, z), v(0.0, 0.0, 1.0), f(r), v(1.0, 0.0, 0.0))
+    Curve3::circle(
+        p(0.0, 0.0, z),
+        v(0.0, 0.0, 1.0),
+        geom_core::Size::fixture(f(r)),
+        v(1.0, 0.0, 0.0),
+    )
 }
 
 /// The meridian at azimuth `u`, whose parameter is the level.
 fn meridian_carrier<T: Real>(kind: Kind, u: f64) -> Curve3<T> {
     let (c, s) = (u.cos(), u.sin());
     match kind {
-        Kind::Cylinder => Curve3::line(p(R * c, R * s, 0.0), v(0.0, 0.0, 1.0)),
+        Kind::Cylinder => Curve3::line(p(R * c, R * s, 0.0), geom_core::UnitVec3::exact_z()),
         Kind::Cone => Curve3::line(
             p(0.0, 0.0, 0.0),
-            v(HALF.sin() * c, HALF.sin() * s, HALF.cos()),
+            geom_core::UnitVec3::checked(Vec3::new(HALF.sin() * c, HALF.sin() * s, HALF.cos()))
+                .map_scalar(T::from_f64),
         ),
         // `axis × u_ref = ẑ`, so the parameter is the latitude (sphere)
         // or the minor angle (torus).
-        Kind::Sphere => Curve3::circle(p(0.0, 0.0, 0.0), v(s, -c, 0.0), f(R), v(c, s, 0.0)),
-        Kind::Torus => Curve3::circle(p(R * c, R * s, 0.0), v(s, -c, 0.0), f(MINOR), v(c, s, 0.0)),
+        Kind::Sphere => Curve3::circle(
+            p(0.0, 0.0, 0.0),
+            v(s, -c, 0.0),
+            geom_core::Size::fixture(f(R)),
+            v(c, s, 0.0),
+        ),
+        Kind::Torus => Curve3::circle(
+            p(R * c, R * s, 0.0),
+            v(s, -c, 0.0),
+            geom_core::Size::fixture(f(MINOR)),
+            v(c, s, 0.0),
+        ),
     }
 }
 
@@ -273,7 +280,7 @@ fn a_full_period_rim_is_admitted_at_every_consumer_of_every_kind() {
         // band at each rim's own lever.
         let lever = [lo, hi]
             .map(|lv| match rim_carrier::<f64>(kind, lv) {
-                Curve3::Circle(geom::Circle { radius, .. }) => radius,
+                Curve3::Circle(circle) => circle.radius(),
                 _ => unreachable!("a rim is a circle"),
             })
             .into_iter()
@@ -411,8 +418,8 @@ fn section_arc<T: Real>() -> LoopEdge<T> {
             v(n[0], n[1], n[2]),
             v(half[0] / major, 0.0, half[2] / major),
         ),
-        f(major),
-        f(((across - center[0]) * (across + center[0])).sqrt()),
+        geom_core::Size::fixture(f(major)),
+        geom_core::Size::fixture(f(((across - center[0]) * (across + center[0])).sqrt())),
     ));
     LoopEdge::hand_built(carrier, f(0.0), f(0.2), true, 0, 0)
 }

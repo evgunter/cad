@@ -36,26 +36,54 @@
 //!    cone placed at its base circle is moved to its apex; a NURBS
 //!    surface or carrier whose residual reads Zero is promoted; two
 //!    surface records of one locus become one
-//!    ([`NormalizationKind::OneRecord`]); a value no construction takes
-//!    refuses ([`InterpretationRefusal`]).
+//!    ([`NormalizationKind::OneRecord`]); a relation between two
+//!    surfaces the file's band reads `Zero` is made exact by the snap
+//!    catalogue ([`SnapRelation`], which states it), each move reported
+//!    ([`NormalizationKind::Snapped`]); a value no
+//!    construction takes refuses ([`InterpretationRefusal`]).
 //! 3. **Topology assembly** ([`assemble`]): the shell's half-edge
 //!    structure is realized through `topo`'s public Euler operators
 //!    (`mvfs`/`mev`/`mef`, the ring vocabulary, scaffold struts killed
 //!    by their inverse ops) — the sanctioned construction path, D1.
-//! 4. **Adoption** ([`adopt`]): surfaces attach (bitwise-identical
-//!    records share one kernel surface key, restoring the writer-side
-//!    key sharing), `same_sense` lands as [`topo::Face::sense`]
-//!    honored, not healed, and every edge's intensional description is
-//!    **rebuilt and certified** by the kernel's own gates: intersection
-//!    / tangent-intersection for edges between distinct surfaces, and
-//!    the pair the must-carry rule answers where they under-determine
-//!    a smooth join; seam / conventional mapped-curve for edges inside
-//!    one surface; the
-//!    boundary iso-curve rung for NURBS wall seams (M7-3). Pcurve
+//! 4. **The build and adoption** ([`build`], [`adopt`]): every edge's
+//!    description is chosen off its faces' surfaces at the file band,
+//!    and every cache is built from it by the kernel's own
+//!    constructions — the carrier (section, tangent locus, a wall's iso
+//!    or a cap's rational rim row, a surface's own generator through the
+//!    edge's built ends, the segment between them), each vertex where
+//!    the description fixes it (built carriers crossing a surface, a
+//!    pole or an apex), else, where the description leaves it free along
+//!    one built carrier, at the foot of its printed point on that
+//!    carrier, each interval by the carrier's own inverse; each printed
+//!    carrier is read on its built one over its trim, certified by locus
+//!    where [`on_built`] has an arm for the pair and at its ends and
+//!    middle where it has none. No curve or point the file printed is a cache. Surfaces attach (one
+//!    kernel surface key per surface record: the faces citing one entity
+//!    share it), `same_sense` lands as [`topo::Face::sense`] honored, not
+//!    healed, and the one built description is **certified** by the
+//!    kernel's own gates at ε; a smooth join the must-carry rule answers
+//!    with the pair alone refuses not-yet-supported. Pcurve
 //!    caches re-mint through [`topo::mint_pcurves`] (every curved
 //!    chart that mints natively mints here — cylinder, cone, sphere,
 //!    torus, described non-rational NURBS; plane faces stay
 //!    derive-on-demand, exactly what a natively built body carries).
+//!
+//!    **A vertex the description fixes, and one it leaves free.** Where
+//!    the description fixes a vertex — an end of a wall's whole iso, a
+//!    built carrier crossing a surface around it, a sphere's pole, a
+//!    cone's apex — the build constructs it; an escalation there refuses,
+//!    and so does a vertex whose every fixing root the kernel does not
+//!    solve (not-yet-supported, never the foot). Where it
+//!    leaves the vertex free along one locus (a seam's end on a rim, an
+//!    edge split along one carrier, a whole torus's one vertex), every
+//!    point of that locus is an equally valid model of the file's
+//!    statements; the foot of the printed point on the kernel-built
+//!    carrier (or the one surface) is the printed value choosing among
+//!    them, read within the file's band, not a cache, and certification
+//!    reads it at ε on every incident carrier. Both are reported on the
+//!    ledger where they move ([`NormalizationKind::VertexBuilt`]), and a
+//!    carrier the kernel built that is not the printed one likewise
+//!    ([`NormalizationKind::CarrierBuilt`]).
 //! 5. **The shared at-rest gate** (M7-7, #260 ruling (a);
 //!    [`import_step`]): the body is handed to
 //!    the kernel's own at-rest gate — the scalar's finish
@@ -111,39 +139,12 @@
 //! ([`StepImport::normalizations`]), never in the body. Certification
 //! of everything built runs at the run's ε like native geometry.
 //!
-//! # Chart coherence: a measurement, not a gate
-//!
-//! [`ImportOptions::examine_chart_coherence`] asks
-//! [`topo::examine_chart_coherence`] about the body that ships and
-//! carries its report at [`StepImport::Solid::coherence`]. The
-//! examination measures how far two of the FILE's own statements
-//! about one chart coordinate disagree — a carrier's midpoint azimuth
-//! against its own endpoint vertex's, two edges of one rim row, two
-//! edges of one meridian column — each as a gap times a lever arm, in
-//! metres, against the band. This is the door where defective source
-//! coordinates actually arrive. Its recorded witness was a
-//! pole-crossing meridian arc (`tests/fixtures/halfcap/`), whose carrier
-//! midpoint sat a half-turn from its own endpoint; import now makes the
-//! pole a vertex ([`NormalizationKind::ChartSingularityVertex`]), so no
-//! committed file ships a finding.
-//!
-//! **Three things this channel is not.** It is not a gate: the at-rest
-//! validator above has already run and passed by the time the
-//! examination is asked, and a body with findings ships exactly as one
-//! without them does — nothing in the import acceptance decision reads
-//! it. It is not the ε_in lane: the band is the run's ambient ε, the
-//! same tolerance everything else built here certifies at, and each
-//! finding carries the band it was judged against. And it is not on by
-//! default, because the examination has no shape door and would report
-//! a lane boundary (a trimmed curved face's loops) to callers who
-//! asked no question.
-//!
 //! # Fail loud (D4 ¶5)
 //!
 //! Every refusal is a typed [`StepImportError`] naming the offending
 //! entity id / line: malformed syntax, dangling references,
 //! unsupported entity types, units outside the subset, and geometry
-//! the adoption ladder cannot explain. No panics; no silent guesses;
+//! the build cannot interpret at the file band or that does not certify. No panics; no silent guesses;
 //! no lenient re-interpretation.
 //!
 //! # NURBS faces (M7-3)
@@ -175,8 +176,8 @@
 //! profiles (non-rational, full tier 3). Arc-bearing profiles export
 //! and read, and their rational walls now have a volume quadrature
 //! that converges through interior knots — but it is a composite under
-//! a per-face work wall, so a large or strongly curved rational wall can
-//! still stop short of a fine resolution. The at-rest gate below
+//! a budget its caller states, so a large or strongly curved rational
+//! wall can still stop short of a fine resolution. The at-rest gate below
 //! decides each solid's volume SIGN and admits such a body, and the
 //! import hands back the certificate the gate decided on: a caller
 //! measures through it under its own predicate, and an unmet resolution
@@ -221,16 +222,18 @@
 //! the point of refusal: a curved face carrying a genuine interior
 //! ring, which this reader adopts on no curved chart yet — `topo`
 //! measures one on a cone wall and on a cylinder or torus wall bounded
-//! by rims and rulings, and no other — and edges the D7 ladder cannot
-//! certify, the same refusal it has always been. Open CASCADE's
+//! by rims and rulings, and no other — and edges whose built description does
+//! not certify. Open CASCADE's
 //! seamless periodic band NORMALIZES since
 //! M7-5: cylinder and torus bands take the seam re-mint
 //! ([`NormalizationKind::SeamlessPeriodicBand`]); band shapes on
 //! other charts keep a typed refusal naming that re-mint as the
 //! recourse.
 
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 mod adopt;
 mod assemble;
+mod build;
 mod chart;
 // `chart`'s randomized sweep, in a module of its own so the per-file test
 // gate can skip it without skipping `chart`'s deterministic rows.
@@ -244,14 +247,19 @@ mod geometry;
 mod interpret;
 mod knot_split;
 mod normalize;
+mod on_built;
 mod one_record;
 mod parse;
+mod reach;
 mod recognize;
 mod recognize_curve;
 mod signed_zero;
+mod snap;
 mod units;
 
-pub use error::{AdoptionAttempt, AdoptionCandidate, SingularityBand, StepImportError};
+pub use error::{
+    AdoptionAttempt, AdoptionCandidate, BuiltEntity, SingularityBand, StepImportError,
+};
 pub use interpret::Refusal as InterpretationRefusal;
 
 use geom_core::Tol;
@@ -330,14 +338,19 @@ pub struct PlacedInstance {
 }
 
 /// The analytic kinds D7 stage-1 surface recognition can promote a
-/// NURBS patch to. Cone, sphere, and torus recognition are banked
-/// (unimplemented; such patches stay NURBS).
+/// NURBS patch to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PromotedKind {
     /// A plane.
     Plane,
     /// A cylinder.
     Cylinder,
+    /// A cone.
+    Cone,
+    /// A sphere.
+    Sphere,
+    /// A ring torus.
+    Torus,
 }
 
 impl core::fmt::Display for PromotedKind {
@@ -346,6 +359,9 @@ impl core::fmt::Display for PromotedKind {
             match self {
                 Self::Plane => geom::SurfaceKind::Plane,
                 Self::Cylinder => geom::SurfaceKind::Cylinder,
+                Self::Cone => geom::SurfaceKind::Cone,
+                Self::Sphere => geom::SurfaceKind::Sphere,
+                Self::Torus => geom::SurfaceKind::Torus,
             }
             .name(),
         )
@@ -360,32 +376,39 @@ pub enum NormalizationKind {
     /// `ADVANCED_FACE` bounded by a `VERTEX_LOOP` (Open CASCADE drops
     /// the seam and both degenerate pole edges on export). The kernel's
     /// half-edge structure cannot represent an edge-free closed face,
-    /// so the locus is adopted whole and the kernel mints its own
-    /// canonical splitting of it — the same 2 faces / 2 edges / 2
-    /// vertices a natively revolved ball carries.
+    /// so the locus is adopted whole and the kernel mints the boundary
+    /// graph a natively revolved ball carries, 1 face / 1 edge / 2
+    /// vertices: a vertex at each pole and one wrap edge between them,
+    /// the surface's `u_ref` meridian, walked down and back up.
     EdgeFreeSphere,
     /// **A chart singularity in a face is a vertex of it.** A sphere's
     /// pole or a cone's apex that lies in a face's closure is a vertex
-    /// of the face, in the pole form (`geom::pole_form`): the end of two
-    /// meridians half a turn apart, the face reaching it between them.
-    /// A file that states the point some other way is re-minted into
-    /// that form, by where the point lies ([`SingularityFound`]), read
-    /// by the kernel's one reading of it
+    /// of the face (DESIGN `[topology]`'s seam clause). Where no edge the
+    /// file states reaches it, it is the tip of one wrap edge, which the
+    /// face's loop walks out and back. A file that states the point some
+    /// other way is re-minted into that form, by where the point lies
+    /// ([`SingularityFound`]), read by the kernel's one reading of it
     /// (`geom_brep::chart_singularity::locate`, whose boundary placement,
     /// `place_on_boundary`, tier 3 shares; tier 3 reads the side through
     /// the face's point-in-face door, and the import's own side reading
     /// is filed to follow it,
     /// `work/importgate/import-reads-a-chart-singularitys-side-by-the-chart-walk-tier-3-is-to-leave.md`):
     /// the face's boundary and the region its sense bit names say which.
-    /// The minted meridians are the surface's own (at its `u_ref`
-    /// azimuth and the half turn, or the half-turn twin of a seam the
-    /// file states), each ending at the first boundary edge it meets,
-    /// which is split there for every face sharing it. What the file
-    /// leaves undecidable refuses typed rather than guessing: a point
-    /// within the band of the boundary but neither on nor off it, a
-    /// boundary carrier the crossing reads nothing of (not a line or a
-    /// circle), a winding the chart inverse cannot read, and a seam
-    /// ending at the point on an orientation-inverted face.
+    /// The minted wrap edge is the surface's own meridian
+    /// (`geom::pole_form`) at the azimuth of the face's boundary point
+    /// nearest the singular point (ties going to the least turn from the
+    /// surface's `u_ref`), so it meets the boundary there first; that
+    /// edge is split there for every face sharing it. A wrap tip the
+    /// file states (Open CASCADE's full cone and sphere cap) is adopted
+    /// as stated, with no record. What the file leaves undecidable, or
+    /// states in a way no wrap tip can be minted from, refuses typed
+    /// rather than guessing: a point within the band of the boundary but
+    /// neither on nor off it, a boundary carrier the crossing reads
+    /// nothing of (not a line or a circle), a winding the chart inverse
+    /// cannot read, a seam ending at the point on an
+    /// orientation-inverted face, and a nearest boundary point that is a
+    /// vertex the face's loop passes more than once, where the wrap edge
+    /// would be walked out and back has no one reading.
     ChartSingularityVertex {
         /// Where the file put the point.
         found: SingularityFound,
@@ -410,6 +433,16 @@ pub enum NormalizationKind {
     /// and a torus band's winding × sense pair selects which of the
     /// two v-intervals between its rims the face covers.
     SeamlessPeriodicBand,
+    /// **A net side the file states one point, made exactly that
+    /// point** (`[import]` healing, `[extensibility]`): every control
+    /// point of a side of a NURBS face's knot rectangle reads as one at
+    /// the file's band, so the side is made its first control point in
+    /// file order, and the kernel reads it as the chart singularity it
+    /// is. One record per side; its census pair is the face's, unchanged.
+    CollapsedSideMadeOne {
+        /// The farthest a control point of the side moved (metres).
+        moved_by: f64,
+    },
     /// A **NURBS surface promoted to an analytic kind** (D7 stage 1,
     /// ruling #256): the patch's residual against the fitted analytic
     /// surface CERTIFIED at ε_in, so the face is adopted on the
@@ -424,10 +457,10 @@ pub enum NormalizationKind {
     SurfacePromotion {
         /// The kind that certified.
         to: PromotedKind,
-        /// The certified residual sup (meters): the patch's worst
-        /// deviation from the promoted surface over the certification
-        /// domain (control-net bound or fixed sampled grid — the
-        /// recognizer's dual track).
+        /// The certified residual sup (meters): an upper bound on the
+        /// patch's worst deviation from the promoted surface over its whole
+        /// domain (`geom_brep::patch_distance_sup`, every kind's one
+        /// certificate).
         residual: f64,
     },
     /// **Two edges the file states on one carrier, joined** (Ev's PR
@@ -440,6 +473,16 @@ pub enum NormalizationKind {
     /// region — two edges and the vertex between them, become one edge
     /// — so the records' deltas still sum to the body's totals.
     JoinedEdges,
+    /// **Faces the file states on one surface, merged** (Ev's PR 7891
+    /// ruling; `docs/DESIGN.md`, maximal faces): neighbouring faces the
+    /// file states on one record facing one way, or on two records its
+    /// band reads one plane, are one face of the solid, and the import
+    /// ends with the merge, before its join. One record per merged run,
+    /// keyed by the least `ADVANCED_FACE` in it; its census pair is the
+    /// run's own region — its faces with the edges and vertices between
+    /// them, become one face — so the records' deltas still sum to the
+    /// body's totals.
+    MergedFaces,
     /// **An edge carrier split at its interior C⁰ knots** (Ev's PR 5913
     /// ruling; `docs/DESIGN.md` `[topology]`): a B-spline carrier with an
     /// interior knot run of multiplicity at least its degree has no
@@ -498,10 +541,58 @@ pub enum NormalizationKind {
         /// record lies from the other's surface.
         moved_by: f64,
     },
+    /// **A surface the snap catalogue moved** (`[import]`, D7 step 3): a
+    /// relation the file's band reads `Zero` between it and another
+    /// surface, made exact by the catalogue's construction for
+    /// `relation`, its class solved jointly (`step_import`'s `snap`).
+    /// Keyed by the surface record; its census pair is empty, since no
+    /// face, edge or vertex changes.
+    Snapped {
+        /// The surface record moved (the earliest of its faces' records).
+        surface: u64,
+        /// The relation whose construction moved it.
+        relation: SnapRelation,
+        /// The move (metres): the farthest a point of its faces moves,
+        /// read `Zero` at the file's band.
+        moved_by: f64,
+    },
+    /// **A vertex the build put off its printed point** (`[import]`, D7
+    /// step 2): where its description fixes it (a root of a surface around
+    /// it along a carrier through it, a pole, an apex), or, where the
+    /// description leaves it free along one built carrier, the foot of its
+    /// printed point there; any move, read within the file's band. Keyed by
+    /// the `VERTEX_POINT`; its census pair is empty, since no face, edge or
+    /// vertex is added or lost.
+    VertexBuilt {
+        /// The move (metres): the built point's distance from the printed
+        /// one.
+        moved_by: f64,
+    },
+    /// **An edge whose built carrier is not the printed one** (`[import]`,
+    /// D7 step 2): the carrier the kernel constructed from the edge's
+    /// description differs from the printed carrier as a value (a datum's
+    /// bits, a re-anchored line among them); a built carrier equal to the
+    /// printed one is not reported. Keyed by the `EDGE_CURVE`; its census
+    /// pair is empty.
+    CarrierBuilt {
+        /// The move (metres): the farthest of the printed carrier's ends,
+        /// quarters and middle from the built carrier, measured as read
+        /// (zero for the same locus under another datum).
+        moved_by: f64,
+    },
     /// **A NURBS carrier promoted to an analytic kind** (D7 stage 1,
-    /// #327): the carrier's residual against the analytic curve read
-    /// Zero at the file's band, so every edge on it adopts the analytic
-    /// carrier ([`CurvePromotion`] is this record read off the ledger).
+    /// #327): the carrier's locus residual against the analytic curve
+    /// read Zero at the file's band, and it covers that curve's arc,
+    /// segment or full turn between its ends in the curve's sense
+    /// ([`CurvePromotion`] is this record read off the ledger). On a
+    /// solid it is evidence: each edge on it is built from its own
+    /// description and the promoted curve certified on that carrier, as
+    /// any printed carrier is. The promotion is the CURVE's:
+    /// it is recorded unless every edge that reads the curve is carried on
+    /// a spline the body holds instead (a wall's own column), each such
+    /// edge reporting that through its own `CarrierBuilt`. An edge built
+    /// with any analytic carrier keeps the record, and so does a curve no
+    /// edge reads (a wireframe's, which hands back the promoted curve).
     /// Keyed by the curve entity, not a face; its census pair is empty,
     /// since nothing is re-tessellated.
     CurvePromoted {
@@ -511,6 +602,42 @@ pub enum NormalizationKind {
         /// deviation from the promoted curve over its whole domain.
         residual: f64,
     },
+}
+
+/// **The snap catalogue's relations** (`[import]`, D7 step 3), each one
+/// construction that makes a relation the file's band reads `Zero` exact:
+/// with the `snap` module's docs, the one statement of the catalogue,
+/// what each construction moves and what it refuses. Two records of one
+/// surface, the catalogue's fourth relation, are
+/// [`NormalizationKind::OneRecord`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnapRelation {
+    /// Two round surfaces on one axis: the later record moved onto the
+    /// earlier one's axis.
+    Coaxial,
+    /// A plane and a cylinder tangent along their edge: the planes kept,
+    /// the cylinder's axis translated square to itself to stand its
+    /// radius from each (one plane, or two crossing); between two parallel
+    /// planes, its axis between them, its radius half their spacing and
+    /// its axis on the mid-plane; two planes whose parallelism the file's
+    /// band does not read, the file's ambiguity.
+    Tangent,
+    /// A plane and a round surface whose axis runs along its normal: the
+    /// later record turned about where the axis meets the plane.
+    AxisNormal,
+}
+
+impl SnapRelation {
+    /// The relation's name, as a refusal states it and as the Python
+    /// binding's `relation` word spells it.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Coaxial => "coaxial",
+            Self::Tangent => "tangent",
+            Self::AxisNormal => "axis_normal",
+        }
+    }
 }
 
 /// The K row a placement frame's two directions are decided under where
@@ -526,23 +653,18 @@ pub const STEP_PLACEMENT_IDENTITY: &str = "step_placement_identity";
 /// read for unit length within its rounding.
 pub const STEP_LINE_DIRECTION_UNIT: &str = "step_line_direction_unit";
 
-/// Where a file put a chart singularity that is not yet a vertex in
-/// the pole form ([`NormalizationKind::ChartSingularityVertex`]).
+/// Where a file put a chart singularity that is not a vertex of the
+/// face holding it ([`NormalizationKind::ChartSingularityVertex`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SingularityFound {
     /// Inside the face, off its boundary: the point is minted as a
-    /// vertex with the pole form's two meridians, and the face is cut
-    /// in two along them (the rim-only sphere cap, a tilted cap, a
-    /// cone cap bounded by its rim alone).
+    /// vertex with one wrap edge to it, which the face's loop walks out
+    /// and back (the rim-only sphere cap, a tilted cap, a cone cap
+    /// bounded by its rim alone).
     Interior,
     /// Inside a boundary edge: the edge is split at the point, for
     /// every face sharing it (a meridian arc stated across the pole).
     InsideEdge,
-    /// At a vertex with one edge, a seam the face uses both ways (Open
-    /// CASCADE's full cone and sphere cap): the pole form is completed
-    /// with the seam's half-turn twin, and the face is cut in two along
-    /// the pair.
-    ValenceOneVertex,
 }
 
 /// A **reported normalization**, one row of the move ledger
@@ -586,12 +708,12 @@ pub struct StructureNormalization {
 }
 
 /// The analytic kinds D7 CURVE recognition can promote a NURBS
-/// carrier to (#327 stage 1; the line #388). Ellipse, helix, and open
-/// (partial) circular arcs are named exclusions with filed follow-ups;
-/// such carriers stay NURBS.
+/// carrier to (#327 stage 1; the line #388). Ellipse and helix are
+/// named exclusions with a filed follow-up; such carriers stay NURBS.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PromotedCurveKind {
-    /// A full, closed circle.
+    /// A circle: a closed carrier's full period, or an open carrier's
+    /// arc, which its edge trims at its vertices.
     Circle,
     /// A chord segment (a certified degree-agnostic polyline leg —
     /// the carrier lies on the chord between its end control points
@@ -637,12 +759,28 @@ pub struct CurvePromotion {
     pub curve: u64,
     /// The kind that certified.
     pub kind: PromotedCurveKind,
-    /// The certified residual sup (METERS): the carrier's worst
-    /// deviation from the promoted curve over its whole domain. Read
-    /// off ring-coefficient hulls — exact, whole-domain, no sampling
-    /// (`recognize_curve`'s module docs carry the derivation and the
-    /// meters² → meters conversions).
+    /// The certified residual sup (METERS): a LOCUS distance — the
+    /// farthest any point of the carrier lies from the piece of the
+    /// promoted curve it covers (the whole circle, an arc, a segment).
+    /// Read off coefficient hulls and the controls — whole-domain, no
+    /// sampling (`recognize_curve`'s module docs carry the derivation).
     pub residual: f64,
+}
+
+/// **One curve of a wireframe** ([`StepImport::Wireframe`]): a carrier
+/// and the piece of it the file states.
+#[derive(Clone, Debug)]
+pub struct WireframeCurve {
+    /// The carrier: as stated, or the analytic curve a stated spline
+    /// promoted to.
+    pub carrier: geom::Curve3<f64>,
+    /// The parameter range of `carrier` the file's curve covers, where
+    /// it is not the whole carrier: a spline promoted to a circle it
+    /// covers part of (an open arc, from its seam), or to the line its
+    /// chord lies on. `None` is the whole carrier — a spline's own
+    /// domain, a closed circle's period, a stated `LINE` or `CIRCLE` as
+    /// the file states it.
+    pub span: Option<(f64, f64)>,
 }
 
 /// Per-call import options (D7's ε_in override door).
@@ -653,27 +791,6 @@ pub struct ImportOptions {
     /// the file's declaration. Must be finite and strictly positive
     /// when given ([`StepImportError::InvalidEpsOverride`]).
     pub eps_in: Option<f64>,
-    /// **Ask for the chart-coherence examination** of the shipped body
-    /// ([`topo::examine_chart_coherence`]), reported at
-    /// [`StepImport::Solid::coherence`]. Default `false`.
-    ///
-    /// **Off by default, which is the examination's own posture rather
-    /// than timidity about its cost.** It has no shape door in front
-    /// of it: a curved face whose outer loop carries a conic or spline
-    /// trim carrier states none of the three conditions, so its loops
-    /// land in [`topo::CoherenceReport::unexamined`] as a LANE
-    /// BOUNDARY rather than a defect. A channel that is on for every
-    /// caller reports that lane boundary to callers who asked no
-    /// question, and a report that fires everywhere is not a report.
-    /// The registry resident on this same kernel door
-    /// (`editor_core`'s `CheckId::ChartCoherence`) ships `Off` for the
-    /// same reason.
-    ///
-    /// **It decides nothing.** A finding is a MEASUREMENT of how far
-    /// two of the file's own statements about one chart coordinate
-    /// disagree; no file imports or refuses differently for this flag,
-    /// and the at-rest gate never reads it.
-    pub examine_chart_coherence: bool,
 }
 
 /// A successful import: what the file's shape representation supports.
@@ -741,60 +858,11 @@ pub enum StepImport {
         /// here and expensive to retrofit, so it is kept whether or
         /// not the file states an assembly at all.
         instances: Vec<PlacedInstance>,
-        /// **The chart-coherence examination of `body`**, when
-        /// [`ImportOptions::examine_chart_coherence`] asked for one:
-        /// [`topo::examine_chart_coherence`]'s report, whole and
-        /// unfiltered, run on the body that ships at the import's
-        /// `tol`.
-        ///
-        /// This is the door where defective source COORDINATES
-        /// arrive. Every condition it states is a gap between two of
-        /// the FILE's own statements about one chart coordinate,
-        /// measured in metres against the band — a meridian arc whose
-        /// carrier midpoint sat a half-turn from its own endpoint was
-        /// the recorded witness, before import made the pole it crossed
-        /// a vertex.
-        ///
-        /// **`None` is CONFIGURATION and `unexamined` is DATA, and
-        /// they are two different facts.** `None` says the caller did
-        /// not ask, which nothing about the file changes and which
-        /// setting the option reverses; `Some(report)` whose
-        /// `unexamined` is non-empty says the examination RAN and the
-        /// body put a loop out of its reach, which no option changes.
-        /// Spelling the unasked state as an empty report would fold
-        /// the two — a caller who never asked would read identically
-        /// to a body with nothing to report, which is the one thing
-        /// this channel may not say. The kernel door draws the same
-        /// line about its own two lists at
-        /// [`topo::CoherenceReport::unexamined`], and the `Option` is
-        /// how it survives the crossing.
-        ///
-        /// **There is deliberately no `StepImport::coherence()`
-        /// accessor** beside [`StepImport::normalizations`] and its
-        /// neighbours. Those fold a wireframe into an empty slice
-        /// honestly — a wireframe really did apply no normalizations —
-        /// but this crate can be in THREE states about chart
-        /// coherence: not asked, examined, and no body to examine at
-        /// all. An accessor returning `Option<&CoherenceReport>` would
-        /// spell the first and the third the same way. The variant is
-        /// where the third one lives, so a caller matches the variant.
-        ///
-        /// **Nothing gates on it.** The at-rest gate above has already
-        /// run and passed by the time this is measured; a body with
-        /// findings ships exactly as a body without them does. A
-        /// finding is a measurement, and reading it as a verdict is
-        /// reading intent into a number.
-        coherence: Option<topo::CoherenceReport>,
-        /// **The contacts between the body's solids**: one record per
-        /// touch the at-rest census found between two of `body`'s
-        /// solids, each citing its row in `coincidences` and confirmed
-        /// by the census like any other record ([`topo::record_at_rest`]).
-        /// An imported assembly whose parts touch certifies (D7 step 4),
-        /// and these are what a later gate over `body` confirms rather
-        /// than finds again.
-        contacts: topo::ContactRecords,
-        /// **The census's decisions `contacts` cite**, in the order it
-        /// made them ([`topo::DecisionSite::CensusAtRest`]), each a Zero
+        /// **The census's decisions `body`'s contact records cite**
+        /// ([`topo::AtRestBody::records`]: one record per touch the at-rest
+        /// census found between two of `body`'s solids, minted inside
+        /// its finish and confirmed there like any other), in the order
+        /// it made them ([`topo::DecisionSite::CensusAtRest`]), each a Zero
         /// of the file's values: no imported cell is a construction of a
         /// document's variables, so each is an `unproven-coincidence`
         /// finding where a document reads it (D7, D10).
@@ -806,17 +874,19 @@ pub enum StepImport {
     /// adopt, so there is nothing a `Body` could honestly represent; a
     /// disposition, not a skip.
     Wireframe {
-        /// The curve-set's carriers in file order. Exact (control
-        /// points / knots / weights bitwise) for every carrier that
-        /// stays as stated — and D7 stage-1 CURVE recognition runs on
-        /// this lane too, so a carrier that CERTIFIES is handed back
-        /// as its analytic kind, with the promotion recorded in
-        /// `normalizations` below
-        /// ([`NormalizationKind::CurvePromoted`]). Recognition is a property of the
-        /// carrier, not of what a body later does with it; a wireframe
-        /// whose promotions were silent would be the one place in this
-        /// crate where a description changed without being reported.
-        curves: Vec<geom::Curve3<f64>>,
+        /// The curve-set's curves in file order. A carrier that stays as
+        /// stated is exact (control points / knots / weights bitwise).
+        /// D7 stage-1 CURVE recognition runs on this lane too, so a
+        /// carrier that CERTIFIES is handed back as its analytic kind,
+        /// with the parameter range of it the file's carrier covers
+        /// ([`WireframeCurve::span`]: an open arc, a chord) and the
+        /// promotion recorded in `normalizations` below
+        /// ([`NormalizationKind::CurvePromoted`]). Recognition is a
+        /// property of the carrier, not of what a body later does with
+        /// it; a wireframe whose promotions were silent would be the one
+        /// place in this crate where a description changed without being
+        /// reported.
+        curves: Vec<WireframeCurve>,
         /// As [`StepImport::Solid::eps_in`].
         eps_in: f64,
         /// The move ledger: the curve promotions applied to `curves`
@@ -911,9 +981,10 @@ pub fn import_step(
             // one component representation are N entries over the same
             // solid index, and each is a body of its OWN — fresh
             // topology, fresh arena keys, no structure shared between
-            // copies. Sharing was never on the table: a `SolidSpec`'s
-            // maps are keyed by the file's entity ids, so two copies
-            // assembled into one arena would collide id for id.
+            // copies. Nothing is shared between them because nothing is
+            // shared between any two shells: each solid and each void is
+            // built alone, in a body of its own, and grafted under fresh
+            // keys.
             //
             // Each placement is the motion its placement pair minted
             // (`build_axes`, then `B ∘ A⁻¹` composed as motions), so it is
@@ -932,6 +1003,9 @@ pub fn import_step(
             // The joins each solid's build ended with, reported once per
             // solid: each is built once.
             let mut normalizations = ledger(&model);
+            // What the edges on each printed curve hold, which decides
+            // its promotion record (below).
+            let mut holders = build::CurveHolders::default();
             // Each distinct solid is built once. Where the per-solid
             // subject is owed, it is finished once, on its first placed
             // instance (so it is asked in the box where it stands), and
@@ -982,14 +1056,16 @@ pub fn import_step(
                                     |findings| StepImportError::TierInvalid {
                                         solid: Some(spec.id),
                                         errors: findings.into_findings(),
+                                        file,
                                     },
                                 )?,
                             }
                             .into_body()
                         }
                         None => {
-                            let (built, joins) = assemble::build_one_solid(spec, tol, file)?;
+                            let (built, joins, held) = assemble::build_one_solid(spec, tol, file)?;
                             normalizations.extend(joins);
+                            holders.extend(held);
                             let one =
                                 match &motion {
                                     Some((m, transform)) => topo::transform_rigid(&built, m)
@@ -1001,7 +1077,7 @@ pub fn import_step(
                                     None => built,
                                 };
                             if topo::per_part_gate_owed(model.instances.len()) {
-                                let one = gate(one, Some(spec.id), tol)?;
+                                let one = gate(one, Some(spec.id), tol, file)?;
                                 finished.insert(
                                     instance.solid,
                                     (one.clone(), motion.as_ref().map(|(m, _)| *m)),
@@ -1078,26 +1154,13 @@ pub fn import_step(
             // two solids that overlap refuse. The per-solid gates above stay
             // tier 3: contact is an aggregate-body fact, and the
             // aggregate census sweeps every entity of every instance.
-            let (body, contacts, coincidences) = gate3(body, tol)?;
-            // **The chart-coherence channel** — after the gate, on the
-            // body that ships, and consuming nothing. The door is a
-            // pure function of (body, ε) that refuses nothing and
-            // returns a measurement; running it here rather than on
-            // some intermediate is what makes the report a statement
-            // about the value the caller receives. It is called
-            // directly, with no lane trait in front of it: every door
-            // in this crate is monomorphic at `f64`, so there is no
-            // scalar for which the examination could be absent.
-            let coherence = options
-                .examine_chart_coherence
-                .then(|| topo::examine_chart_coherence(&body, tol));
+            let (body, coincidences) = gate3(body, tol, geom_core::FileCoincidence::new(eps_in))?;
+            normalizations.retain(|n| promotion_carried(n, &holders));
             Ok(StepImport::Solid {
                 body,
                 eps_in,
                 normalizations,
                 instances: record,
-                coherence,
-                contacts,
                 coincidences,
             })
         }
@@ -1107,6 +1170,25 @@ pub fn import_step(
             normalizations: ledger(&model),
         }),
     }
+}
+
+/// **Whether a ledger record stands, given what the edges hold**: every
+/// record but a [`NormalizationKind::CurvePromoted`] whose curve some
+/// edge holds as a spline and NO edge holds analytic — every edge on it
+/// holds a spline the body built instead (a wall's column), the
+/// promotion reached nothing, and each of those edges reports what it
+/// holds through its own `CarrierBuilt`. "Analytic" counts any analytic
+/// carrier an edge on the curve is built with (the promoted one, or one
+/// the build constructed in its place, which its own `CarrierBuilt`
+/// reports). A curve shared by an edge holding the spline and one
+/// holding an analytic carrier keeps its record, and the first edge's
+/// `CarrierBuilt` says what it holds instead. A curve no edge reads (a
+/// wireframe's) keeps its record: the wireframe hands back the promoted
+/// curve. Per edge, the ledger is never silent and never false.
+fn promotion_carried(record: &StructureNormalization, holders: &build::CurveHolders) -> bool {
+    !(matches!(record.kind, NormalizationKind::CurvePromoted { .. })
+        && holders.spline.contains(&record.face)
+        && !holders.analytic.contains(&record.face))
 }
 
 /// The move ledger as the model's resolution left it: each curve
@@ -1142,72 +1224,70 @@ fn gate(
     body: topo::Body<f64>,
     solid: Option<u64>,
     tol: Tol,
+    file: geom_core::FileCoincidence,
 ) -> Result<topo::AtRestBody<f64>, StepImportError> {
-    topo::finish(body, tol).map_err(|findings| StepImportError::TierInvalid {
+    topo::finish(topo::Built::of(body), tol).map_err(|findings| StepImportError::TierInvalid {
         solid,
         errors: findings.into_findings(),
+        file,
     })
 }
 
-/// The aggregate subject's gate: the tier-3′ form, recording the
-/// contacts it finds between the body's solids
-/// ([`topo::record_at_rest`], each solid its own group) — the same
-/// function a caller runs over a native body's contact records, with the
+/// The aggregate subject's gate: the `⊔`'s finish
+/// ([`topo::finish_assembled`], each solid its own arrival), whose
+/// census records the contacts it finds between the body's solids on
+/// the finished body — the same gate a native `⊔` goes through, with the
 /// same no-opinion contract as [`gate`] — followed by the measurement
 /// the reader ships.
 ///
-/// The body is finished first ([`gate`], the scalar's one finish), so
-/// what ships is the finished body, holding the certificate its check 7
-/// decided on: each solid's SIGN, certified per solid and assembled over
-/// the whole face arena, one read of each face, for its reader to
-/// measure through ([`topo::AtRestBody::measure`]). The census then runs
-/// over the finished body alone ([`topo::AtRestPolicy::census_at_rest`]),
-/// as the product's does over its aggregate. The verdicts are the
-/// gate's, verbatim.
+/// What ships is the finished body, holding its records and the
+/// certificate its check 7 decided on: each solid's SIGN, certified per
+/// solid and assembled over the whole face arena, one read of each
+/// face, for its reader to measure through
+/// ([`topo::AtRestBody::measure`]). The verdicts are the gate's,
+/// verbatim.
 ///
 /// **What the import as a whole pays is more than this gate.** Where
 /// [`topo::per_part_gate_owed`] asks for it, each placed solid is gated
-/// on its own first ([`gate`], tier 3), so every face of an assembly is
+/// on its own first ([`gate`]), so every face of an assembly is
 /// read once there and once again here: a two-instance assembly of
 /// certifying solids records twice one measurement's quadrature
 /// verdicts through `import_step`. Where it does not, the import pays
 /// this gate only, once; the census runs twice where its solids touch:
 /// the second pass confirms the records the first one's touches minted.
-#[allow(clippy::type_complexity)] // the gate's three products, read once at its one caller
 fn gate3(
     body: topo::Body<f64>,
     tol: Tol,
-) -> Result<
-    (
-        topo::AtRestBody<f64>,
-        topo::ContactRecords,
-        Vec<topo::Coincidence>,
-    ),
-    StepImportError,
-> {
-    let finished = gate(body, None, tol)?;
+    file: geom_core::FileCoincidence,
+) -> Result<(topo::AtRestBody<f64>, Vec<topo::Coincidence>), StepImportError> {
     let instance: std::collections::BTreeMap<topo::SolidKey, u32> =
-        finished.solids().map(|(solid, _)| solid).zip(0..).collect();
-    let recorded = topo::record_at_rest(
-        &finished,
-        &topo::ContactRecords::default(),
-        |records| <f64 as topo::AtRestPolicy>::census_at_rest(&finished, records, tol),
-        &|solid| instance.get(&solid).copied(),
-        0,
-    );
-    let (records, rows) = gate3_findings(&finished, tol, &instance, recorded)?;
-    Ok((finished, records, rows))
+        body.solids().map(|(solid, _)| solid).zip(0..).collect();
+    let topo::Censused {
+        body: finished,
+        rows,
+        findings,
+    } = topo::finish_assembled(topo::Assembled::of_solids(body), tol).map_err(|findings| {
+        StepImportError::TierInvalid {
+            solid: None,
+            errors: findings.into_findings(),
+            file,
+        }
+    })?;
+    let rows = gate3_findings(&finished, tol, &instance, rows, findings, file)?;
+    Ok((finished, rows))
 }
 
-/// The aggregate gate's findings over `recorded`, the flush pairs between
-/// instances included: its records and rows where there are none, else
-/// the gate's refusal.
+/// The aggregate gate's findings over what its census decided, the
+/// flush pairs between instances included: its rows where there are no
+/// findings, else the gate's refusal.
 fn gate3_findings(
     body: &topo::Body<f64>,
     tol: Tol,
     instance: &std::collections::BTreeMap<topo::SolidKey, u32>,
-    recorded: topo::RecordedAtRest,
-) -> Result<(topo::ContactRecords, Vec<topo::Coincidence>), StepImportError> {
+    mut rows: Vec<topo::Coincidence>,
+    mut findings: Vec<topo::ValidationError>,
+    file: geom_core::FileCoincidence,
+) -> Result<Vec<topo::Coincidence>, StepImportError> {
     // The flush pairs between instances are rows of their own, which no
     // record cites.
     let flush = match geom_core::Band::linear(tol) {
@@ -1221,16 +1301,69 @@ fn gate3_findings(
             ..topo::FlushAtRest::default()
         },
     };
-    let mut findings = recorded.findings;
     findings.extend(flush.findings);
     if findings.is_empty() {
-        let mut rows = recorded.rows;
         rows.extend(flush.rows);
-        Ok((recorded.records, rows))
+        Ok(rows)
     } else {
         Err(StepImportError::TierInvalid {
             solid: None,
             errors: findings,
+            file,
         })
+    }
+}
+
+#[cfg(test)]
+mod promotion_ledger_rows {
+    use super::*;
+
+    /// **The promotion record per what each edge holds**: a curve whose
+    /// every edge holds a wall's spline loses its `CurvePromoted` record;
+    /// one shared by an edge holding the spline and an edge holding the
+    /// analytic curve keeps it (the second edge's carrier IS the
+    /// promotion, and nothing else would report it); one only analytic
+    /// edges hold keeps it; and every other record stands.
+    #[test]
+    fn a_promotion_stands_where_an_edge_carries_it() {
+        let record = |face, kind| StructureNormalization {
+            face,
+            kind,
+            file_census: FaceCensus::EMPTY,
+            kernel_census: FaceCensus::EMPTY,
+        };
+        let promoted = |face| {
+            record(
+                face,
+                NormalizationKind::CurvePromoted {
+                    kind: PromotedCurveKind::Circle,
+                    residual: 0.0,
+                },
+            )
+        };
+        let holders = build::CurveHolders {
+            spline: [1, 2].into_iter().collect(),
+            analytic: [2, 3].into_iter().collect(),
+        };
+        assert!(
+            !promotion_carried(&promoted(1), &holders),
+            "spline only: dropped"
+        );
+        assert!(promotion_carried(&promoted(2), &holders), "shared: kept");
+        assert!(
+            promotion_carried(&promoted(3), &holders),
+            "analytic only: kept"
+        );
+        assert!(
+            promotion_carried(&promoted(4), &holders),
+            "no edge read: kept"
+        );
+        assert!(
+            promotion_carried(
+                &record(1, NormalizationKind::CarrierBuilt { moved_by: 0.0 }),
+                &holders
+            ),
+            "an edge's own record stands"
+        );
     }
 }

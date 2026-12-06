@@ -2,10 +2,13 @@
 id: cylinder-cylinder-cylinder-arm-has-a-body-after-all
 kind: issue
 title: The CylinderCylinderCylinder arm's 'no body yet' is falsified by the extrude door: the arm is reachable and has no row
-status: open
+status: closed
 opened: 2026-09-09
 priority: P1
 cost: D
+closed: 2026-11-29
+branch: strut/ccc-arm-row
+pr: 7868
 ---
 
 
@@ -60,3 +63,13 @@ So the boolean sentence stands; the "no body yet" sentence does not.
    side, which no ruled row does today.
 
 Refs FILLET-H7 (#1736), `crates/sweep/tests/fillet_h7_transverse_cap.rs`.
+
+## Closed
+
+`crates/sweep/tests/a_rod_pair_fillets_its_cylinder_cylinder_creases.rs`
+carries the arm on two bodies, the extruded waist and the union of two
+extruded rods (the same body): the battery reads
+`CylinderCylinderCylinder`, concave, on both creases, `fillet_edges`
+builds tier-3 valid, and `ΔV = +2·A·L` holds at `1e-12` against the
+closed form `A = ½·D·(k − h) − R²·ψ − r²·β`. The README clause states
+that the consumer comes through either door.

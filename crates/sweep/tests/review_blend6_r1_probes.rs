@@ -13,7 +13,7 @@
 //! Probe 1 supplies it.
 //!
 //! Probe 2 pins what a fillet caller reads at a nonpositive size: the
-//! typed `NonpositiveSize` refusal both doors mint before anything is
+//! typed `Size` refusal both doors mint before anything is
 //! metered, and the absence of predicate 1's headroom sentence, which
 //! is false in both halves at a zero radius and advises reducing it.
 
@@ -91,7 +91,7 @@ fn seeds() -> Vec<BlendError> {
         },
         BlendError::ConvexitySignFlip {
             edge: EdgeKey::default(),
-            margin: decided("fillet3_convexity_sign", -1e-3, Sign::Negative),
+            margin: decided("dihedral_sign", -1e-3, Sign::Negative),
             chain: Convexity::Convex,
         },
         BlendError::UnbuiltEnd(UnbuiltEnd::Valence {
@@ -188,7 +188,9 @@ fn seeds() -> Vec<BlendError> {
         BlendError::RepeatedEdge {
             edge: EdgeKey::default(),
         },
-        BlendError::NonpositiveSize { size: 0.0 },
+        BlendError::Size {
+            refusal: geom_core::SizeRefusal::NaN,
+        },
         BlendError::UnsupportedChain {
             edge: EdgeKey::default(),
             detail: "a chain shape that is not built",
@@ -218,15 +220,11 @@ fn seeds() -> Vec<BlendError> {
             margin: decided("fillet3_ring_clearance", -1e-3, Sign::Negative),
             bounded: false,
         },
-        BlendError::Certify {
-            site: "blend face pcurves",
-            source: topo::PcurveMintError::LoopNotClosed {
-                face: FaceKey::default(),
-            },
-        },
         BlendError::Op {
             site: "strut mev",
-            source: Box::new(topo::EulerOpError::DescriptionNotAdjacent { edge: None }),
+            source: Box::new(topo::EulerOpError::DescriptionNotAdjacent {
+                edge: topo::EdgeSubject::Minted,
+            }),
         },
     ]
 }
@@ -322,7 +320,7 @@ fn verb_words_appear_only_where_a_disposition_covers_them() {
 }
 
 /// **Probe 2 — what a fillet caller actually reads at a nonpositive
-/// radius**, executed. The fillet door refuses `NonpositiveSize`
+/// radius**, executed. The fillet door refuses `Size`
 /// before anything is metered, the way the chamfer door does: whether
 /// the caller handed in a positive number is a fact about the REQUEST,
 /// so a zero, a negative or a poisoned radius is named as invalid
@@ -340,7 +338,7 @@ fn a_nonpositive_radius_fillet_refuses_as_invalid_input() {
         let err = fillet_edges(&body, &edges, radius, t)
             .expect_err("a nonpositive radius must not mint a body");
         assert!(
-            matches!(err.error, BlendError::NonpositiveSize { .. }),
+            matches!(err.error, BlendError::Size { .. }),
             "a nonpositive radius names the request, not the geometry, at r = {radius}: {err:?}"
         );
         let text = err.render(geom_brep::recourse::Reading::Build);

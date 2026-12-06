@@ -1,8 +1,7 @@
 //! **The doors' limbs**: an Euler operator's site mint, a split's
 //! carried rows and a kill's turn.
 
-use geom::Surface;
-use geom_brep::{ChartImage, Pcurve, PcurveCache, PcurveCertifyError, chart_pcurve_over};
+use geom_brep::{ChartImage, Pcurve, PcurveCache, PcurveCertifyError, chart_pcurve_over_ends};
 use geom_core::k_stats::decide;
 use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, Margin, Real, Sign};
@@ -14,6 +13,7 @@ use super::{
     half_edge_record, half_edge_surface, held_open, is_plus, loop_rows, misses_a_row, row_interval,
     stored_edge, stored_reach, stored_rows, walk_cycle,
 };
+use crate::SurfaceSlot;
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey};
 use crate::joint::{JointElement, Winding};
@@ -129,8 +129,8 @@ pub(crate) enum SplitRefusal {
 /// # `None`
 ///
 /// `half_edge` carries no row (an all-planar body, a face of an
-/// uncovered class, or one a door has left rowless for its producer's
-/// closing mint). The caller writes nothing, so the map is left exactly
+/// uncovered class, or one a door has left rowless for the finish to
+/// complete). The caller writes nothing, so the map is left exactly
 /// as found. A key that does not resolve is NOT one of them: it
 /// panics (below).
 ///
@@ -190,7 +190,12 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         let (carrier, t0, t1) = half_edge_carrier(body, half_edge).unwrap_or_else(|e| {
             unreachable!("split_edge resolved the curve of {half_edge:?}'s edge Certified: {e}")
         });
-        let surface = half_edge_surface(body, half_edge);
+        let surface = half_edge_surface(body, half_edge).unwrap_or_else(|_| {
+            unreachable!(
+                "{half_edge:?} stores a row, and rows are minted only on a described chart \
+                 (`DescribedChart::minting`)"
+            )
+        });
         let image = cache.pcurve().clone();
         let refused = |error| SplitRowError {
             half_edge,
@@ -207,17 +212,12 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
             )
             .map_err(refused)
         };
-        let Some(chart) = DescribedChart::of(&surface) else {
-            unreachable!(
-                "{half_edge:?} stores a row, and rows are minted only on a described chart \
-                 (`DescribedChart::minting`)"
-            )
-        };
+        let chart = DescribedChart::of(&surface);
         let periods = ChartPeriods::of(&surface, band);
         let sense = half_edge_face(body, half_edge).sense();
         // The joint of `image`'s entry onto `onto`, the exit of the image
         // before it, each on its half: `arrived` and `leaving`.
-        let wedges = crate::wedge_reach::WedgeReach::new(body);
+        let wedges = crate::wedge_reach::WedgeReach::unlifted(body, band);
         let pin = |image: &Pcurve<T>,
                    onto: geom_core::Point2<T>,
                    arrived: JointHalf<'_, T>,
@@ -246,12 +246,24 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         // ([`edge_reach`]): two distinct edges once the split lands.
         let plus = is_plus(body, half_edge);
         let faces = crate::wedge_reach::edge_faces(body, half_edge_record(body, half_edge).edge);
-        let first_reach = || Some(wedges.reach(faces, &carrier, (t0, t)));
-        let second_reach = || Some(wedges.reach(faces, &carrier, (t, t1)));
+        let first_reach = || {
+            Some(super::decision::TurnReach::of(&wedges.reach(
+                faces,
+                &carrier,
+                (t0, t),
+            )))
+        };
+        let second_reach = || {
+            Some(super::decision::TurnReach::of(&wedges.reach(
+                faces,
+                &carrier,
+                (t, t1),
+            )))
+        };
         let child_half = |second: bool| -> JointHalf<'_, T> {
             let (a, b) = if second { (t, t1) } else { (t0, t) };
             let (entry, exit) = entry_exit(plus, a, b);
-            let reach: &dyn Fn() -> Option<geom_core::Lever<T>> =
+            let reach: &dyn Fn() -> Option<super::decision::TurnReach<T>> =
                 if second { &second_reach } else { &first_reach };
             JointHalf {
                 carrier: &carrier,
@@ -271,17 +283,31 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         // sub-interval: a closed-form or projected image is derived
         // there, exactly as the mint derives it. A fitted, general or iso
         // image has no angular placement, and its children restrict the
-        // parent's (`Pcurve::is_placed`, `Pcurve::split_at`).
+        // parent's, verbatim (`Pcurve::is_placed`).
         // A derivation that refuses over a child's span refuses the split
         // (fail-loud): the parent's image is not the child's row there.
         let placed_again = image.is_placed();
         let (first, second) = if placed_again {
-            let child = |a: T, b: T| {
-                geom_brep::chart_pcurve_over(&carrier, a, b, &surface, band).map_err(refused)
+            // A child keeps the parent's ends, and its end at the split's
+            // new vertex is read at the carrier's point there, where the
+            // split puts that vertex.
+            let parent = super::decision::singular_ends(body, half_edge, &carrier, &surface, band);
+            let at_split = super::decision::on_a_pole(&carrier, &surface, carrier.eval(t), band);
+            let child = |a: T, b: T, ends| {
+                geom_brep::chart_pcurve_over_ends(&carrier, a, b, ends, &surface, band)
+                    .map_err(refused)
             };
-            (child(t0, t)?, child(t, t1)?)
+            let first_ends = geom_brep::SingularEnds {
+                start: parent.start,
+                end: at_split,
+            };
+            let second_ends = geom_brep::SingularEnds {
+                start: at_split,
+                end: parent.end,
+            };
+            (child(t0, t, first_ends)?, child(t, t1, second_ends)?)
         } else {
-            image.split_at(t)
+            (image.clone(), image.clone())
         };
         // The loop runs from the child the parent's entry fed into the
         // other: first into second on a plus half, the other way on a
@@ -561,8 +587,8 @@ pub(crate) struct SiteFace<T: Real> {
     /// `mfkrh`'s) — the face it is carved or promoted from. Named by
     /// the refusal.
     pub(crate) rows_from: FaceKey,
-    /// The chart the face is on after the surgery.
-    pub(crate) surface: Surface<T>,
+    /// The chart the face is on after the surgery, or pending.
+    pub(crate) surface: SurfaceSlot<T>,
     /// The face's sense after the surgery: the side of its loops the
     /// joints on its chart's singular set are decided on.
     pub(crate) sense: bool,
@@ -632,9 +658,9 @@ pub(crate) struct SiteFrom {
 pub(crate) fn site_rows_from<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    surface: &Surface<T>,
+    surface: &SurfaceSlot<T>,
 ) -> Option<SiteFrom> {
-    DescribedChart::minting(surface)?;
+    DescribedChart::minting(surface.described().ok()?)?;
     let rows = stored_rows(body, face);
     let open = rows.open_loops(body);
     rows.remints(&open, !open.is_empty())
@@ -723,7 +749,12 @@ pub(crate) fn site_rows_owed<T: Decide>(
     face: &SiteFace<T>,
     from: &SiteFrom,
 ) -> Result<bool, SiteRowRefusal> {
-    let Some(chart) = DescribedChart::minting(&face.surface) else {
+    let Some(chart) = face
+        .surface
+        .described()
+        .ok()
+        .and_then(DescribedChart::minting)
+    else {
         return Ok(false);
     };
     Ok(!site_walks(body, chart, face, from)?.is_empty())
@@ -796,7 +827,7 @@ pub(crate) fn releases_a_gap<T: Decide>(
 ///   the same walk from each loop's `first` ([`walk_cycle`]) and the
 ///   same certification ([`certify_walked`]), over the image of every
 ///   half the surgery adds, describes or finds rowless, derived by the
-///   closed form ([`chart_pcurve_over`]), and the element of every joint it
+///   closed form ([`chart_pcurve_over`](geom_brep::chart_pcurve_over)), and the element of every joint it
 ///   makes or finds missing, decided between the two images
 ///   ([`decide_joint`]); the loop must still close ([`Winding`]).
 ///   Every other image and element stands, and the walk reads it as
@@ -823,7 +854,7 @@ pub(crate) fn releases_a_gap<T: Decide>(
 ///   holds open anywhere, or one a door moves a loop or run onto, as
 ///   found (the arm below says why per face).
 ///   The mint of an ANALYTIC chart
-///   needs nothing the fitted lane holds — [`chart_pcurve_over`],
+///   needs nothing the fitted lane holds — [`chart_pcurve_over`](geom_brep::chart_pcurve_over),
 ///   [`walk_cycle`] and [`PcurveCache::certify`] are all `Decide` — and
 ///   the fitted lane is the spline chart's derivation
 ///   (`nurbs_iso_derive`) and U2's `General` certificate.
@@ -834,10 +865,8 @@ pub(crate) fn releases_a_gap<T: Decide>(
 ///   face is unminted, never half-minted. Where the minting pass would
 ///   RAISE on that face, the operator does not: it runs mid-surgery, on
 ///   states a later door finishes describing (C4: a door may drop rows
-///   mid-surgery), and a producer's final pass is where such a face is
-///   minted or refused. A body left at rest without that pass reads
-///   loud at tier 3, which re-derives the rowless face and reports the
-///   refusal the mint would raise ([`validate_pcurves`]).
+///   mid-surgery), and the finish is where such a face is completed or
+///   refused.
 ///
 /// **Cost.** One derivation and certification per image the surgery
 /// creates and one joint decision per joint it makes, whatever the
@@ -868,7 +897,12 @@ pub(crate) fn site_rows<T: Decide>(
     curves: SiteCarriers<'_, T>,
     band: Band,
 ) -> Result<SiteRows<T>, SiteRowRefusal> {
-    let Some(chart) = DescribedChart::minting(&face.surface) else {
+    let Some(chart) = face
+        .surface
+        .described()
+        .ok()
+        .and_then(DescribedChart::minting)
+    else {
         return Ok(SiteRows::Leave);
     };
     let walks = site_walks(body, chart, face, from)?;
@@ -1007,7 +1041,30 @@ pub(crate) fn site_rows<T: Decide>(
                 }
                 (_, at) => {
                     let (carrier, t0, t1, plus, vertex) = traversal(at);
-                    let pcurve = chart_pcurve_over(&carrier, t0, t1, &face.surface, band)?;
+                    let surface = chart.surface();
+                    let ends = match at {
+                        SiteHalf::Existing(he) | SiteHalf::Described(he) => {
+                            super::decision::singular_ends(body, he, &carrier, surface, band)
+                        }
+                        // The new edge is not in the body yet: its ends are
+                        // read at the carrier's, the points this walk decides
+                        // its joints at (`traversal`'s `vertex`).
+                        SiteHalf::NewPlus | SiteHalf::NewMinus => geom_brep::SingularEnds {
+                            start: super::decision::on_a_pole(
+                                &carrier,
+                                surface,
+                                carrier.eval(t0),
+                                band,
+                            ),
+                            end: super::decision::on_a_pole(
+                                &carrier,
+                                surface,
+                                carrier.eval(t1),
+                                band,
+                            ),
+                        },
+                    };
+                    let pcurve = chart_pcurve_over_ends(&carrier, t0, t1, ends, surface, band)?;
                     Ok(WalkItem {
                         image: SiteImage::Derived((carrier, ChartImage::Image { pcurve, t0, t1 })),
                         t0,
@@ -1029,11 +1086,20 @@ pub(crate) fn site_rows<T: Decide>(
         // Each half's reach is read over the face the door mints, as the
         // door leaves it and alone ([`edge_reach`]).
         let reach = |i: usize| {
+            let boundary: Vec<_> = every_half()
+                .into_iter()
+                .map(|at| {
+                    let (carrier, t0, t1, ..) = traversal(at);
+                    (carrier, t0, t1)
+                })
+                .collect();
             let (carrier, t0, t1, ..) = traversal(halves[i]);
             Some(edge_reach(
                 &carrier,
                 (t0, t1),
+                (chart.surface(), &boundary),
                 every_half().into_iter().map(|at| traversal(at).4),
+                band,
             ))
         };
         let Ok(pinned) = walk_cycle(chart, face.sense, n, item, |i| keep[i], &reach, band, true)
@@ -1052,7 +1118,7 @@ pub(crate) fn site_rows<T: Decide>(
             }
         }
     }
-    match certify_walked(derived, &face.surface, band, None) {
+    match certify_walked(derived, chart.surface(), band, None) {
         Ok(rows) => Ok(SiteRows::Mint {
             images: rows.into_iter().map(|(at, cache, _)| (at, cache)).collect(),
             joints,
@@ -1122,7 +1188,7 @@ pub(crate) fn apply_site_rows<T: Decide>(
 ///
 /// Where `half_edge`'s face, surface, edge or vertices do not resolve.
 #[track_caller]
-pub(crate) fn turn_element<T: Decide>(
+pub(crate) fn turn_element<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     half_edge: HalfEdgeKey,
     band: Band,
@@ -1130,10 +1196,10 @@ pub(crate) fn turn_element<T: Decide>(
     let Some(row) = body.pcurve(half_edge) else {
         return Ok(None);
     };
-    let surface = half_edge_surface(body, half_edge);
-    let Some(chart) = DescribedChart::of(&surface) else {
+    let Ok(surface) = half_edge_surface(body, half_edge) else {
         return Ok(None);
     };
+    let chart = DescribedChart::of(&surface);
     let (start, end) = edge_vertex_points(body, half_edge);
     match decide("pcurve_turn_closes", Margin::of(start.distance(end)), band) {
         Ok(Sign::Zero) => {}
@@ -1145,7 +1211,7 @@ pub(crate) fn turn_element<T: Decide>(
     let image = row.pcurve();
     let (carrier, ..) = half_edge_carrier(body, half_edge)
         .unwrap_or_else(|e| unreachable!("{half_edge:?} stores a row, so its edge a carrier: {e}"));
-    let wedges = crate::wedge_reach::WedgeReach::new(body);
+    let wedges = crate::wedge_reach::WedgeReach::unlifted(body, band);
     let reach = || stored_reach(&wedges, body, half_edge);
     // The half against its direction: the joint carries its exit onto
     // its entry, so the edge arrives at the point by its entry end and

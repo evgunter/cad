@@ -62,14 +62,15 @@ fn solid_angle(p: P, a: P, b: P, c: P) -> f64 {
 /// Each face as its loops' corners, each loop run so that the face's
 /// region carries its outward normal (its plane's normal by its sense),
 /// with that normal. The solid-angle winding has two more copies
-/// (`m5_pr12_fix_pass.rs`, `strut_cover_on_cylinder_pairs.rs`) and no
+/// (`m5_pr12_fix_pass.rs`, `tangent_cover_on_cylinder_pairs.rs`) and no
 /// shared home yet.
 fn faces(body: &Body<f64>) -> Vec<(Vec<Vec<P>>, P)> {
     body.faces()
         .map(|(fk, f)| {
-            let geom::Surface::Plane { normal, .. } = body.face_surface(fk).unwrap() else {
+            let geom::Surface::Plane { frame, .. } = body.face_surface(fk).unwrap() else {
                 panic!("the crown's faces are planar");
             };
+            let normal = frame.axis();
             let s = if f.sense { 1.0 } else { -1.0 };
             let n = [s * normal.x, s * normal.y, s * normal.z];
             let loops = body

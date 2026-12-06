@@ -240,13 +240,13 @@ fn probe_nurbs_ders1_is_the_pair_on_adversarial_curves_interval() {
 /// Totality and poison for the jet door in one place — the same census
 /// `curves.rs`'s `poison_parameter_poisons_the_point`,
 /// `extreme_parameters_do_not_panic` and
-/// `nurbs_placeholder_evaluates_to_poison` rows keep beside the doors
+/// `a_poisoned_nurbs_net_evaluates_to_poison` rows keep beside the doors
 /// they enumerate — with both halves read at every poison input.
 #[test]
 fn probe_ders1_is_total_and_poisons_like_its_evaluators() {
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
-    let circle = Curve3::circle(Point3::origin(), axis, 2.0, u_ref);
+    let circle = Curve3::circle(Point3::origin(), axis, geom_core::Size::fixture(2.0), u_ref);
     let (p, d) = circle.ders1(f64::NAN);
     assert!(p.x.is_nan() && p.y.is_nan() && p.z.is_nan(), "point {p:?}");
     assert!(
@@ -263,11 +263,11 @@ fn probe_ders1_is_total_and_poisons_like_its_evaluators() {
         "tangent {d:?}"
     );
 
-    let line = Curve3::line(Point3::origin(), Vec3::new(1.0, 0.0, 0.0));
+    let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
     // The line's tangent is data: a poison parameter does not reach it.
     assert!((line.ders1(f64::NAN).1.x - 1.0).abs() < f64::EPSILON);
 
-    let n: Curve3<f64> = Curve3::nurbs_placeholder();
+    let n: Curve3<f64> = geom::test_support::poisoned_nurbs_segment();
     let (p, d) = n.ders1(0.5);
     assert!(p.x.is_nan() && p.y.is_nan() && p.z.is_nan(), "point {p:?}");
     assert!(
@@ -288,23 +288,35 @@ fn probe_analytic_arms_at_extreme_parameters() {
     };
     let center = Point3::new(-1.7, 0.4, 2.2);
     let curves = [
-        ("line", Curve3::line(center, Vec3::new(0.3, -0.4, 1.2))),
-        ("circle", Curve3::circle(center, axis, 3.25, u_ref)),
-        ("circle_tiny", Curve3::circle(center, axis, 1e-300, u_ref)),
+        (
+            "line",
+            Curve3::line(
+                center,
+                geom::stated_direction(Vec3::new(3.0 / 13.0, -4.0 / 13.0, 12.0 / 13.0)),
+            ),
+        ),
+        (
+            "circle",
+            Curve3::circle(center, axis, geom_core::Size::fixture(3.25), u_ref),
+        ),
+        (
+            "circle_tiny",
+            Curve3::circle(center, axis, geom_core::Size::fixture(1e-300), u_ref),
+        ),
         (
             "ellipse",
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(center, axis, u_ref),
-                4.5,
-                0.125,
+                geom_core::Size::fixture(4.5),
+                geom_core::Size::fixture(0.125),
             )),
         ),
         (
             "ellipse_degenerate",
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(center, axis, u_ref),
-                1e12,
-                1e-12,
+                geom_core::Size::fixture(1e12),
+                geom_core::Size::fixture(1e-12),
             )),
         ),
     ];
