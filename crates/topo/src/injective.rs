@@ -2086,6 +2086,19 @@ fn tied_read(
 /// projected square to the tie's ray and made unit, against the parting
 /// made unit — the cosine of the angle between them in that plane
 /// ([`TiedSide::lean`]).
+///
+/// **The projection is what the argument reads.** Along a line of the
+/// face, place over depth is `(f·â)/(f·n̂)`, `h`'s cotangent, and the lean
+/// orders it ([`tied_parted`]). The raw cosine `(f·â)/|f|` is `h`'s lean
+/// times `|h|/|f| = √(1 − η²)`, less by at most `η²/2`, with `η` the
+/// face's `|f·r̂|/|f|`. Read raw, a crossing would certify only where that
+/// gap carries a projected excess of at most the fold past the band's
+/// threshold at the arm, `K·zero/arm`. Under the guard `η ≤ zero/reach`,
+/// so that needs `zero·arm ≥ 2K·reach²`: a cell shorter than
+/// `√(zero·arm/2K)`, a few micrometres at a metre's arm. Elsewhere the raw
+/// cosine moves only band-edge reads
+/// (`a_lean_at_the_bands_threshold_is_read_square_to_the_ray`,
+/// `a_skewed_faces_lean_at_the_threshold_is_read_square_to_the_ray`).
 fn lean(f: Vec3<Interval>, tie: &Tie) -> Interval {
     let h = square_to(tie.ray, f);
     h.dot(tie.parting_dir) / (h.norm() * tie.parting_dir.norm())
@@ -46556,6 +46569,67 @@ mod crease_rows {
             !at_threshold(k, -0.5 * shift),
             "skewed: under on the projection, refused"
         );
+    }
+
+    /// The raw-cosine pair the other way round (review A's second round):
+    /// the first face an unskewed corner on the ray; the second the unit
+    /// circle over `±0.01`, leaning `0.5`, on a chart skewed `1e-6` along
+    /// the ray, whose lines run over a reach half the band's zero over
+    /// that, so the guard reads half the band's zero. The first face leans
+    /// past the read threshold (the band at the arm `5e-4`, plus the
+    /// fold read off both faces' enclosures) by `d_over`.
+    fn raw_pair(d_over: f64) -> bool {
+        let k = 1e-6;
+        let off = k / (1.0 + k * k).sqrt();
+        let arm = 5e-4;
+        let t = tie(arm, 1.0);
+        let ly = 0.5f64;
+        let sy = plane(dir(ly, -(1.0 - ly * ly).sqrt()));
+        let mut y = skew(curve(&sy, 1.0, 1.0, 0.0), k);
+        y.y = (0.0, 0.5 * band().zero() / off);
+        let psi = Psi::Linear {
+            n: t.ray.cross(t.parting_dir),
+            q: origin(),
+        };
+        let threshold = |lx: f64| {
+            let sx = plane(dir(lx, -(1.0 - lx * lx).sqrt()));
+            let x = corner(&sx);
+            let (tx, ty) = (
+                tied_side(&psi, &x, key(1), origin(), &t, band()).expect("x"),
+                tied_side(&psi, &y, key(1), origin(), &t, band()).expect("y"),
+            );
+            let shift = |s: &TiedSide| s.off.abs() / s.sine;
+            (tx.steep.max(ty.steep) * (shift(&tx) + shift(&ty))).hi() + band().escalate() / arm
+        };
+        let lx = ly - (threshold(0.4) + d_over);
+        let sx = plane(dir(lx, -(1.0 - lx * lx).sqrt()));
+        tied_parted(
+            &corner(&sx),
+            &y,
+            key(1),
+            origin(),
+            &t,
+            Sign::Positive,
+            band(),
+        )
+    }
+
+    /// **The lean is read square to the ray on the skewed face too**
+    /// (review A's second round): the second face skewed `1e-6` along the
+    /// ray inside the guard. Its raw cosine is its projected lean less
+    /// `2.5e-13`. An excess `1.25e-13` past the threshold reads; read raw,
+    /// it would fall under and refuse. Under it, and well either side, the
+    /// pair reads by its true side. Red if the lean is read off the raw
+    /// leaving direction. A band-edge row, not a crossing ([`lean`]).
+    #[test]
+    fn a_skewed_faces_lean_at_the_threshold_is_read_square_to_the_ray() {
+        if band().zero() > 1e-8 {
+            return;
+        }
+        assert!(raw_pair(1.25e-13), "1.25e-13 past: reads");
+        assert!(!raw_pair(-1.25e-13), "1.25e-13 under: refused");
+        assert!(raw_pair(1e-9), "well past: reads");
+        assert!(!raw_pair(-1e-9), "well under: refused");
     }
 
     /// **Opposite sides still read**, the curve side's control: the wall
