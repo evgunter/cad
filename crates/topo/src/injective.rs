@@ -626,8 +626,16 @@ impl Facts {
         face: FaceKey,
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
+        named: &BTreeMap<VertexKey, BTreeSet<VertexKey>>,
     ) -> Self {
         let rim = Boundary::rim(edges);
+        // The face's own vertices a class name stands for: tier 3 keeps
+        // its facts by them.
+        let own = |v: VertexKey| -> Vec<VertexKey> {
+            named
+                .get(&v)
+                .map_or_else(|| vec![v], |o| o.iter().copied().collect())
+        };
         let rim = rim.as_deref().map(crate::wedge_reach::RimPieces::of);
         let lever = |run: Lever<T>| -> Option<Lever<Interval>> {
             let run = run.certified();
@@ -646,18 +654,33 @@ impl Facts {
                     Some((e.key, Self::raised(run, rim.as_ref(), carrier)))
                 })
                 .collect(),
+            // A run is the face's from the vertex's point
+            // (`Tier3Facts::keep_fan_runs`), so the vertices of one class
+            // on one face hold one run.
             vertex_runs: vertices
                 .keys()
-                .filter_map(|&v| Some((v, lever(kept.vertex_run(face, v)?)?)))
+                .filter_map(|&v| {
+                    let run = own(v).into_iter().find_map(|o| kept.vertex_run(face, o))?;
+                    Some((v, lever(run)?))
+                })
                 .collect(),
-            singular: kept.singular(face).iter().copied().collect(),
+            singular: kept
+                .singular(face)
+                .iter()
+                .map(|&v| {
+                    named
+                        .iter()
+                        .find(|(_, o)| o.contains(&v))
+                        .map_or(v, |(&class, _)| class)
+                })
+                .collect(),
             ties: vertices
                 .keys()
-                .filter(|&&v| !kept.ties(v).is_empty())
+                .filter(|&&v| own(v).iter().any(|&o| !kept.ties(o).is_empty()))
                 .map(|&v| {
-                    let ties = kept
-                        .ties(v)
-                        .iter()
+                    let ties = own(v)
+                        .into_iter()
+                        .flat_map(|o| kept.ties(o))
                         .filter_map(|t| {
                             Some(Tie {
                                 edges: t.edges(),
@@ -889,7 +912,9 @@ impl Boundary {
 
 /// **What two faces share**: the features a point of M common to both
 /// lies on. For one face against itself, the features its chart
-/// identifies.
+/// identifies. A boundary names each vertex by its point-key class
+/// (`clearance::PointTies`), so two vertices on one point key are one
+/// shared vertex here, of two faces or of one.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Shared {
     /// `(index in the first face's boundary, index in the second's)`.
