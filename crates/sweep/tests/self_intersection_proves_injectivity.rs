@@ -7306,6 +7306,7 @@ fn a_barrels_cap_against_its_patch_reads_apart_under_the_arcs_direction_turned_a
     let mut wrong = Vec::new();
     ask::<f64>(&mut wrong, "the barrel at f64");
     ask::<Interval>(&mut wrong, "the barrel at Interval");
+    eprintln!("GRAPH_PROBE {:?}", topo::GRAPH_PROBE.iter().map(|a| a.load(std::sync::atomic::Ordering::Relaxed)).collect::<Vec<_>>());
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 

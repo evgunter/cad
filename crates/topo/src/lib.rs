@@ -182,6 +182,9 @@ pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
+/// PROBE (review A): [two graphs built, first parted, only second parted, neither].
+#[doc(hidden)]
+pub static GRAPH_PROBE: [std::sync::atomic::AtomicUsize; 4] = [const { std::sync::atomic::AtomicUsize::new(0) }; 4];
 pub(crate) mod region;
 mod rim_wedge;
 pub(crate) mod ruled_region;

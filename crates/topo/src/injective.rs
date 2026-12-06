@@ -14079,9 +14079,18 @@ fn first_order(
         planes_through(x, y, near, qx, qy)
             .into_iter()
             .any(|sep| apart(qx, qy, sep))
-            || graphs_of(x, y, near, qx, qy)
-                .into_iter()
-                .any(|sep| apart(qx, qy, sep))
+            || {
+                let gs = graphs_of(x, y, near, qx, qy);
+                if gs.len() == 2 {
+                    use std::sync::atomic::Ordering::Relaxed;
+                    let p = &crate::GRAPH_PROBE;
+                    p[0].fetch_add(1, Relaxed);
+                    let first = apart(qx, qy, gs[0].clone());
+                    let second = apart(qx, qy, gs[1].clone());
+                    p[if first { 1 } else if second { 2 } else { 3 }].fetch_add(1, Relaxed);
+                }
+                gs.into_iter().any(|sep| apart(qx, qy, sep))
+            }
             || tied_apart(x, y, near, qx, qy, band)
     };
     if every_piece_pair(&qxs, &qys, parted) {
