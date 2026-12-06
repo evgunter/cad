@@ -2421,12 +2421,16 @@ impl<T: SpanLocate> RunPiece<T> {
         key_lo((self.chord.b - self.chord.a).norm())
     }
 
-    /// Whether this piece's span has a middle strictly inside it.
+    /// Whether this piece can be cut: its span has a middle strictly
+    /// inside it, and its chord is certainly longer than nothing. A piece
+    /// shorter than its ends' rounding is at the floor no cut removes:
+    /// its halves would have no direction and read nothing.
     fn cuttable(&self) -> bool {
-        self.span.is_some_and(|(t0, t1)| {
-            let mid = key_lo(geom::mid_param(t0, t1));
-            key_hi(t0) < mid && mid < key_lo(t1)
-        })
+        self.length() > 0.0
+            && self.span.is_some_and(|(t0, t1)| {
+                let mid = key_lo(geom::mid_param(t0, t1));
+                key_hi(t0) < mid && mid < key_lo(t1)
+            })
     }
 }
 
@@ -2526,8 +2530,8 @@ impl<T: SpanLocate> NearRun<T> {
 
     /// **One cut**: the live pair holding the least low, through its
     /// longer piece. `false` where that pair cannot be cut (two points,
-    /// an unread stranger, or pieces too short to halve), and nothing is
-    /// cut or counted.
+    /// an unread stranger, or pieces at their rounding's floor), and
+    /// nothing is cut or counted.
     pub fn step(&mut self) -> bool {
         let Some(at) = self.least() else {
             return false;
@@ -2645,11 +2649,20 @@ impl<T: SpanLocate> NearRun<T> {
         to: RunPiece<T>,
         floor: Option<T>,
     ) -> RunPair<T> {
+        // A reading that is no enclosure (poison, or empty) bounds nothing
+        // from below, and the pair reads no distance: it under-reads, it
+        // is never skipped.
         let low = self.read(&from, of, &to, floor);
+        let low = if low.structure_bracket().is_some() {
+            low
+        } else {
+            T::zero()
+        };
         let high = from
             .on
             .iter()
             .flat_map(|p| to.on.iter().map(move |q| (*p - *q).norm()))
+            .filter(|h| h.structure_bracket().is_some())
             .reduce(|x, y| if key_hi(y) < key_hi(x) { y } else { x });
         if let Some(h) = high {
             if self.high.is_none_or(|(best, _)| key_hi(h) < key_hi(best)) {

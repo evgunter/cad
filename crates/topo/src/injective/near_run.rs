@@ -464,7 +464,8 @@ pub(crate) fn settle(run: Option<&PairRun>, margins: &[RunMargin], band: Band) -
     };
     loop {
         let (low, k) = run.low();
-        if margins.iter().all(|m| m.passes(low, band)) {
+        // A low end that does not certify decides nothing.
+        if low.length().is_certified() && margins.iter().all(|m| m.passes(low, band)) {
             return true;
         }
         if run
@@ -492,6 +493,22 @@ pub(crate) fn settle(run: Option<&PairRun>, margins: &[RunMargin], band: Band) -
 
 #[cfg(test)]
 impl PairRun {
+    /// Each side's low end's bracket, its far run, its high end and its
+    /// cuts: a row's reading.
+    pub(crate) fn ends(&self) -> Vec<((f64, f64), f64, Option<f64>, u32)> {
+        self.sides
+            .iter()
+            .map(|side| {
+                let low = side.low().length();
+                let (high, cuts) = side.near.as_ref().map_or((None, 0), |held| {
+                    let held = held.borrow();
+                    (held.run.high().map(|(h, _)| h.hi()), held.run.cuts())
+                });
+                ((low.lo(), low.hi()), side.far.length().lo(), high, cuts)
+            })
+            .collect()
+    }
+
     /// **The run read to its end**: refined until its low end is within
     /// a billionth of its high end, or its low end cannot be refined;
     /// the low end. A row's reading of how far the pair runs.

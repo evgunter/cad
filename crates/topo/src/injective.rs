@@ -13134,8 +13134,9 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// (their margins refine the run): a part of one face within the band
 /// of a cell of the other, whatever a separator reads of this cell
 /// pair. **A run cut to its constant** ([`near_run::RUN_CUTS`]) refuses
-/// by that budget where the pair would split: where another arm
-/// certified it, the margin that ran out was not the one it stood on.
+/// by that budget where the pair would split or wait on a smaller cell
+/// (a cusp): where another arm certified it, the margin that ran out was
+/// not the one it stood on.
 fn departure(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -13160,10 +13161,9 @@ fn departure(
     if let Some(refused) = in_band() {
         return refused;
     }
-    if !matches!(got, Outcome::Split { .. }) {
-        return got;
-    }
-    if PairRun::of(x, y, near).is_some_and(|run| run.capped()) {
+    if matches!(got, Outcome::Split { .. } | Outcome::Cusp { .. })
+        && PairRun::of(x, y, near).is_some_and(|run| run.capped())
+    {
         return Outcome::Refuse(EngineRefusal::Budget {
             stop: CellBudget::RunCuts {
                 max_run_cuts: near_run::RUN_CUTS,
@@ -13171,6 +13171,9 @@ fn departure(
             a: x.face,
             b: y.face,
         });
+    }
+    if !matches!(got, Outcome::Split { .. }) {
+        return got;
     }
     let tied = |v: &VertexKey| {
         [x, y].iter().any(|p| {
@@ -41469,6 +41472,299 @@ mod margin_reach_rows {
             None,
             "an arm that does not certify"
         );
+    }
+
+    /// The strip's far edge, curved, in the plane of [`folded`] at `phi`:
+    /// an ellipse arc of semi-axes `0.5` along `x` and `h` across, or the
+    /// quadratic Bézier through `(0, w + h)`, `(1, w + h)` with its middle
+    /// at `w`, each nearest the shared edge `w` across at `x = 1/2`. As
+    /// edge `7` between vertices `5` (at its start) and `6`.
+    fn far_curve(spline: bool, w: f64, h: f64, phi: f64) -> (Rim, [(u64, [f64; 3]); 2]) {
+        let at = |x: f64, v: f64| [x, v * phi.cos(), v * phi.sin()];
+        let p = |q: [f64; 3]| Point3::new(q[0], q[1], q[2]);
+        let (carrier, span): (Curve3<f64>, (f64, f64)) = if spline {
+            let ctrl = [at(0.0, w + h), at(0.5, w - h), at(1.0, w + h)];
+            let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+            let net = geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(knots, 2).expect("knots"),
+                ctrl.iter().map(|&q| p(q)).collect(),
+                vec![1.0; 3],
+            )
+            .expect("the curve");
+            (Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0))
+        } else {
+            let ellipse = Curve3::ellipse(
+                p(at(0.5, w + h)),
+                Vec3::new(0.0, -phi.sin(), phi.cos()),
+                geom_core::Size::fixture(0.5),
+                geom_core::Size::fixture(h),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+            .expect("an ellipse");
+            let pi = core::f64::consts::PI;
+            // The half whose middle is nearer the shared edge.
+            let lower = ellipse.eval(1.5 * pi).y < ellipse.eval(0.5 * pi).y;
+            (ellipse, if lower { (pi, 2.0 * pi) } else { (0.0, pi) })
+        };
+        let ends = [carrier.eval(span.0), carrier.eval(span.1)].map(|q| [q.x, q.y, q.z]);
+        let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+        let rim = Rim {
+            key: key(7),
+            arc: Some((lifted, (iv0(span.0), iv0(span.1)))),
+            stated: None,
+            ends: [key(5), key(6)],
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        (rim, [(5, ends[0]), (6, ends[1])])
+    }
+
+    /// The plate on [`floor`] and a strip on [`folded`] at a right angle
+    /// sharing the edge along `x`, the strip's far edge `far_curve(spline,
+    /// w, h)`; the pair's departure at a cell beside the edge, in both
+    /// orders.
+    fn strip_reads(spline: bool, w: f64, h: f64) -> [Outcome; 2] {
+        strip_reads_at(spline, w, h, core::f64::consts::FRAC_PI_2)
+    }
+
+    /// [`strip_reads`] with the strip at `phi` to the plate.
+    fn strip_reads_at(spline: bool, w: f64, h: f64, phi: f64) -> [Outcome; 2] {
+        let o = [0.0; 3];
+        let shared = || line(1, [1, 2], o, [1.0, 0.0, 0.0]);
+        let x = boundary(
+            vec![shared()],
+            &[
+                (1, o),
+                (2, [1.0, 0.0, 0.0]),
+                (3, [1.0, 1.0, 0.0]),
+                (4, [0.0, 1.0, 0.0]),
+            ],
+        );
+        let (far, ends) = far_curve(spline, w, h, phi);
+        let y = boundary(
+            vec![shared(), far],
+            &[(1, o), (2, [1.0, 0.0, 0.0]), ends[0], ends[1]],
+        );
+        let (sx, sy) = (floor(), folded(phi));
+        let here = Local {
+            edges: vec![0],
+            vertices: Vec::new(),
+        };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        let (cx, cy) = (((0.4, 0.6), (0.0, 0.1)), ((0.4, 0.6), (0.0, w)));
+        let (px, py) = (piece(1, &sx, &x, &here, cx), piece(2, &sy, &y, &here, cy));
+        [
+            certify_pair(&px, &py, &near, band()),
+            certify_pair(&py, &px, &near, band()),
+        ]
+    }
+
+    /// A strip at `phi` to the plate whose one stranger is a rational
+    /// quarter circle of radius `r` about the shared edge's line, in the
+    /// plane through its first end (where coordinates of `r` resolve far
+    /// below `r`): every point of it stands `r` from the edge, it is
+    /// a spline and no circle, so no closed form reads it, and every
+    /// piece of it holds the same low. `read` is handed the pair beside
+    /// the edge.
+    fn about_the_edge<R>(
+        r: f64,
+        phi: f64,
+        read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near) -> R,
+    ) -> R {
+        let o = [0.0; 3];
+        let shared = || line(1, [1, 2], o, [1.0, 0.0, 0.0]);
+        let x = boundary(
+            vec![shared()],
+            &[
+                (1, o),
+                (2, [1.0, 0.0, 0.0]),
+                (3, [1.0, 1.0, 0.0]),
+                (4, [0.0, 1.0, 0.0]),
+            ],
+        );
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                .expect("knots"),
+            vec![
+                Point3::new(0.0, r, 0.0),
+                Point3::new(0.0, r, r),
+                Point3::new(0.0, 0.0, r),
+            ],
+            vec![1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0],
+        )
+        .expect("the arc");
+        let arc = Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed);
+        let far = Rim {
+            key: key(7),
+            arc: Some((arc, (iv0(0.0), iv0(1.0)))),
+            stated: None,
+            ends: [key(5), key(6)],
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        let y = boundary(
+            vec![shared(), far],
+            &[
+                (1, o),
+                (2, [1.0, 0.0, 0.0]),
+                (5, [0.0, r, 0.0]),
+                (6, [0.0, 0.0, r]),
+            ],
+        );
+        let (sx, sy) = (floor(), folded(phi));
+        let here = Local {
+            edges: vec![0],
+            vertices: Vec::new(),
+        };
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        read(
+            &piece(1, &sx, &x, &here, ((0.4, 0.6), (0.0, 0.1))),
+            &piece(2, &sy, &y, &here, ((0.4, 0.6), (0.0, r))),
+            &near,
+        )
+    }
+
+    /// **A run cut to its constant refuses by that budget**: beside a
+    /// stranger standing a hair past the least run a unit rate passes
+    /// at, all along it ([`about_the_edge`]), every piece has to be cut
+    /// far finer than its first state's bulge before the low end passes,
+    /// and the bracket reaches [`near_run::RUN_CUTS`] first: settling it
+    /// at that rate answers no pass, and the pair's departure, at a fold
+    /// no other arm reads, refuses `Budget { RunCuts }` at that cell pair
+    /// rather than splitting on. Ten times as far off, the same rate
+    /// passes at once.
+    #[test]
+    fn a_run_cut_to_its_constant_refuses_by_that_budget() {
+        // The least run a unit rate passes at, to a few roundings.
+        let unit = [RunMargin::Levered(iv0(1.0))];
+        let passes = |t: f64| unit[0].passes(fixture_lever(iv0(t)), band());
+        let (mut lo, mut hi) = (0.0, 10.0 * band().escalate());
+        for _ in 0..80 {
+            let mid = 0.5 * (lo + hi);
+            if passes(mid) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        let got = about_the_edge(
+            hi * (1.0 + 1e-12),
+            core::f64::consts::FRAC_PI_6,
+            |x, y, near| {
+                let run = PairRun::of(x, y, near).expect("a run");
+                let ok = settle(Some(&run), &unit, band());
+                assert!(
+                    !ok && run.capped(),
+                    "a hair past: no pass, and the bracket at its constant"
+                );
+                certify_pair(x, y, near, band())
+            },
+        );
+        assert!(
+            matches!(
+                got,
+                Outcome::Refuse(EngineRefusal::Budget {
+                    stop: crate::clearance::CellBudget::RunCuts {
+                        max_run_cuts: near_run::RUN_CUTS
+                    },
+                    ..
+                })
+            ),
+            "a hair past the band: {got:?}"
+        );
+        let clear = about_the_edge(hi * 10.0, core::f64::consts::FRAC_PI_6, |x, y, near| {
+            let run = PairRun::of(x, y, near).expect("a run");
+            settle(Some(&run), &unit, band()) && !run.capped()
+        });
+        assert!(clear, "ten times as far off: a pass");
+    }
+
+    /// **A strip swept toward the band on a curved edge passes wherever
+    /// its run past the band is stated, and refuses at once inside it**:
+    /// a strip at a right angle to its plate (the sine is one), its far
+    /// edge an ellipse arc or a spline whose nearest point stands `w`
+    /// from the shared edge and whose ends stand `w + 0.3` off. At `w`
+    /// of 1.5, 2, 4 and 16 bands the pair is certified, in either order
+    /// of the two faces: the run is cut until its low end passes, though
+    /// the far edge's pieces bulge far wider than the strip at the first
+    /// state. At a sine of one half the run times the sine decides: 3
+    /// bands of width (1.5 bands of product) is certified, 1.5 (0.75) is
+    /// not. At 0.9 and 0.5 of the band it refuses at once as a part
+    /// within the band, naming the far edge, its length between the
+    /// strip's width and ten of its roundings. Its crossing control, the
+    /// far edge dipping `w` past the shared edge at 16 bands, refuses
+    /// in the band at once too.
+    ///
+    /// Red where the margins are read at the high end (the in-band
+    /// strip certifies), where the pair holding the low end is not cut
+    /// (1.5 bands is never reached), or where the early refusal is off
+    /// (the in-band strip splits).
+    #[test]
+    fn a_strip_swept_toward_the_band_on_a_curved_edge_passes_beyond_it_and_refuses_inside() {
+        let band = band().escalate();
+        for spline in [false, true] {
+            let what = if spline { "a spline" } else { "an ellipse" };
+            for k in [1.5, 2.0, 4.0, 16.0] {
+                for (order, got) in strip_reads(spline, k * band, 0.3).iter().enumerate() {
+                    assert!(
+                        matches!(got, Outcome::Certified { .. }),
+                        "{what} {k} bands off, order {order}: {got:?}"
+                    );
+                }
+            }
+            for k in [0.9, 0.5] {
+                for (order, got) in strip_reads(spline, k * band, 0.3).iter().enumerate() {
+                    let Outcome::Refuse(EngineRefusal::Sliver {
+                        near: Some(part), ..
+                    }) = got
+                    else {
+                        panic!("{what} {k} of the band off, order {order}: {got:?}")
+                    };
+                    assert!(
+                        part.stranger == crate::clearance::StrangerPart::Edge(key(7))
+                            && part.length.1 >= k * band
+                            && part.length.0 <= k * band * (1.0 + 1e-6),
+                        "{what} {k} of the band off, order {order}: {part:?}"
+                    );
+                }
+            }
+            let half = core::f64::consts::FRAC_PI_6;
+            for (k, holds) in [(3.0, true), (1.5, false)] {
+                for (order, got) in strip_reads_at(spline, k * band, 0.3, half)
+                    .iter()
+                    .enumerate()
+                {
+                    assert_eq!(
+                        matches!(got, Outcome::Certified { .. }),
+                        holds,
+                        "{what} {k} bands off at a sine of one half, order {order}: {got:?}"
+                    );
+                }
+            }
+            for (order, got) in strip_reads(spline, -16.0 * band, 0.3).iter().enumerate() {
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Refuse(EngineRefusal::Sliver { near: Some(_), .. })
+                    ),
+                    "{what} crossing the shared edge, order {order}: {got:?}"
+                );
+            }
+        }
     }
 }
 
