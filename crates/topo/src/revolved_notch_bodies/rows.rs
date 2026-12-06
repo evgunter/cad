@@ -19,7 +19,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::Body;
-use crate::clearance::{Budgets, CellBudget, Embedding, EngineRefusal};
+use crate::clearance::{Budgets, CellBudget, CertificateArm, Embedding, EngineRefusal};
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::test_support_fixtures::line;
 use crate::{EdgeKey, FaceKey, FinishedBody as _, HalfEdgeKey, VertexKey};
@@ -464,7 +464,9 @@ type Asked = (
 );
 
 /// The pairs read alone in every pose: `back` against `S`, which hold
-/// the arc `B2–B1`, and the two pairs a pose may refuse on its budget.
+/// the arc `B2–B1`, `P` against `T`, which a pose may refuse on its
+/// budget, and `S` against `P`, which leave their shared arc at a sine of
+/// `5e-5`.
 const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 
 /// **The revolved notch is embedded across the arc `B2–B1` in every
@@ -477,20 +479,25 @@ const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 /// (`Uncertified { Departure }` across `B2–B1`, a hundred units out at
 /// `f64`, the one pose and scalar that reaches it).
 ///
-/// Pinned refusing, each pair read alone, at an ε under `1e-6`, on the
-/// walk's budget between faces that share no edge or leave theirs at a
-/// sine of `5e-5`:
-/// - `P` against `T`, which stands five bands over it at `S`'s narrow
-///   rim, at the depth floor, turned and mirrored
-///   (`work/embed/a-clear-plane-tongue-whose-faces-leave-a-shared-edge-at-a-sine-of-5e-5-is-refused-at-depth.md`);
-/// - `S` against `P`, which leave their shared arc at a sine of `5e-5`,
-///   on the pair count, mirrored
-///   (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
+/// Pinned refusing, each pair read alone, at an ε under `1e-6`: `P`
+/// against `T`, which share no edge and stand five bands apart at `S`'s
+/// narrow rim, at the depth floor, turned and mirrored
+/// (`work/embed/a-clear-plane-tongue-whose-faces-leave-a-shared-edge-at-a-sine-of-5e-5-is-refused-at-depth.md`).
+///
+/// `S` against `P` is embedded in every pose, the mirror too, though
+/// they leave their shared arc at a sine of `5e-5`: `S` stands 1150 to
+/// 5000 bands over `P` where distance does not clear their cells, and
+/// between faces that share an edge distance only clears, so those cells
+/// are read by the certificate, which puts them apart
+/// (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
 ///
 /// Each pair reads the same with the walk's cut at the midpoint; the
 /// whole body does not. At `1e-12` a midpoint cut refuses every pose but
 /// the mirror earlier, at the departure between `S` and a step wall
 /// across their shared ruling: there the cut is what certifies the body.
+/// In the mirror at `Interval` and `1e-12` that departure is refused with
+/// either cut, `S` against `stepR` and against `stepL` alone, so the whole
+/// body may be refused there before its walk reaches `P` against `T`.
 #[test]
 fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() {
     let tight = tol().eps() < 1e-7;
@@ -523,7 +530,7 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
         format!("the revolved notch mirrored across a generic plane, at {SCALAR}"),
         mirrored,
         faces,
-        pinned(vec![(true, ["P", "T"]), (false, ["S", "P"])]),
+        pinned(vec![(true, ["P", "T"])]),
     ));
     let refuses = |verdict: &Embedding, faces: &BTreeMap<&str, FaceKey>, (depth, [a, b]): Pin| {
         matches!(
@@ -534,7 +541,21 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
                     && [*x, *y].contains(&faces[b])
         )
     };
-    for (what, body, faces, pins) in &bodies {
+    let mirror = bodies.len() - 1;
+    let steps_depart = |verdict: &Embedding, faces: &BTreeMap<&str, FaceKey>| {
+        matches!(
+            verdict,
+            Embedding::Refused(EngineRefusal::Uncertified {
+                a,
+                b,
+                arm: CertificateArm::Departure,
+                ..
+            }) if [*a, *b].contains(&faces["S"])
+                && ([*a, *b].contains(&faces["stepR"]) || [*a, *b].contains(&faces["stepL"]))
+        )
+    };
+    let departs_in = |at: usize| at == mirror && SCALAR == "Interval" && tol().eps() < 1e-10;
+    for (at, (what, body, faces, pins)) in bodies.iter().enumerate() {
         for pair in PAIRS {
             let verdict = ask(body, faces, &pair);
             match pins.iter().find(|(_, p)| *p == pair) {
@@ -554,8 +575,70 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
                 matches!(whole, Embedding::Embedded)
             } else {
                 pins.iter().any(|&pin| refuses(&whole, faces, pin))
+                    || (departs_in(at) && steps_depart(&whole, faces))
             },
             "{what}, every pair: {whole:?}"
         );
+    }
+}
+
+/// Reviewer delta probe: the notch's pairs and whole body in every pose
+/// and the mirror, what each is told and in how many splits.
+#[test]
+fn delta_probe_the_notch_pairs() {
+    let mut bodies: Vec<(String, crate::AtRestBody<T>, BTreeMap<&'static str, FaceKey>)> = POSES
+        .iter()
+        .map(|pose| {
+            let built = the_revolved_notch(clear(), *pose);
+            let body = crate::test_support::finished(pose.name, built.body, tol());
+            (pose.name.to_string(), body, built.faces)
+        })
+        .collect();
+    let reflection = crate::Reflection::across(
+        pt([0.1, -0.2, 0.3]),
+        geom_core::Vec3::new(T::from_f64(1.0), T::from_f64(2.0), T::from_f64(3.0)),
+        tol(),
+    )
+    .expect("a mirror");
+    let mirrored = bodies[0].1.mirrored(&reflection, tol()).expect("a mirror");
+    let faces = bodies[0].2.clone();
+    bodies.push(("mirrored".to_string(), mirrored, faces));
+    let band = Band::linear(tol()).unwrap();
+    for (what, body, faces) in &bodies {
+        let names: BTreeMap<FaceKey, &str> = faces.iter().map(|(n, k)| (*k, *n)).collect();
+        for of in [
+            &["S", "P"][..],
+            &["S", "stepR"],
+            &["S", "stepL"],
+            &["P", "T"],
+            &["back", "S"],
+            &[],
+        ] {
+            let scope: Vec<FaceKey> = if of.is_empty() {
+                body.faces().map(|(k, _)| k).collect()
+            } else {
+                of.iter().map(|n| faces[n]).collect()
+            };
+            let started = std::time::Instant::now();
+            let r = crate::clearance::embedded(&body.geometric(), scope, band, budgets());
+            let word = match &r.verdict {
+                Embedding::Embedded => "Embedded".to_string(),
+                Embedding::Crosses(_) => "CROSSES".to_string(),
+                Embedding::Refused(EngineRefusal::Uncertified { a, b, shared, arm }) => format!(
+                    "Uncertified {{ {}, {}, {shared:?}, {arm:?} }}",
+                    names[a], names[b]
+                ),
+                Embedding::Refused(EngineRefusal::Budget { stop, a, b }) => {
+                    format!("Budget {{ {stop:?}, {}, {} }}", names[a], names[b])
+                }
+                Embedding::Refused(other) => format!("{other:?}"),
+            };
+            println!(
+                "[delta notch] {SCALAR} eps={:e} {what} {of:?}: {word} [{} splits, {:.2}s]",
+                tol().eps(),
+                r.receipt.splits,
+                started.elapsed().as_secs_f64()
+            );
+        }
     }
 }
