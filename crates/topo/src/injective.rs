@@ -41757,9 +41757,9 @@ mod crease_rows {
         );
     }
 
-    /// **The curve lies on `ψ`**: the same circle tilted `10⁻³` out of
-    /// `z = 0` about the ray. Red if the curve's membership of `ψ` is not
-    /// read.
+    /// **The curve lies on `ψ`**: the same circle tilted half a radian
+    /// out of `z = 0` about the ray, its height past the band at every ε
+    /// row. Red if the curve's membership of `ψ` is not read.
     #[test]
     fn a_curve_off_the_plane_is_not_read_apart() {
         let s = plane(dir(WALL.0, WALL.1));
@@ -41773,7 +41773,7 @@ mod crease_rows {
             unreachable!()
         };
         let lift =
-            |w: Vec3<Interval>| Vec3::new(w.x, w.y * at(1e-3f64.cos()), w.y * at(1e-3f64.sin()));
+            |w: Vec3<Interval>| Vec3::new(w.x, w.y * at(0.5f64.cos()), w.y * at(0.5f64.sin()));
         image.a = lift(image.a);
         image.c = origin() + lift(image.c - origin());
         assert!(
