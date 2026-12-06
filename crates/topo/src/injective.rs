@@ -10740,7 +10740,7 @@ fn quadrant<'a>(
     // it alone: a cell a turn wide meets two copies of the face's extent
     // and [`sheets`] refuses it first, and `R`'s footprint along a
     // coordinate line's held axis is the hull of the cell and `V`.
-    if wraps(periodic, [footprint.0, footprint.1]) {
+    if std::env::var_os("MUT_WRAPS_OFF").is_none() && wraps(periodic, [footprint.0, footprint.1]) {
         if probe { eprintln!("QPROBE refuse: wraps {footprint:?}"); }
         return Err(Unpresented::Local);
     }
