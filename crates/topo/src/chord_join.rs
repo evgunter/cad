@@ -1380,6 +1380,7 @@ impl ChordJoiner {
         &mut self,
         body: &mut Body<T>,
         (h1, h2): (HalfEdgeKey, HalfEdgeKey),
+        tol: Tol,
     ) -> Result<(), JoinError> {
         let ((l1, f1), (l2, f2)) = (he_loop(body, h1)?, he_loop(body, h2)?);
         let (p1, p2) = (self.pending.contains_key(l1), self.pending.contains_key(l2));
@@ -1399,7 +1400,7 @@ impl ChordJoiner {
             (true, false) | (false, true) => {
                 let (ring, to) = if p1 { (l1, f2) } else { (l2, f1) };
                 if f1 != f2 {
-                    body.ring_move(ring, to)?;
+                    body.ring_move_minting(ring, to, tol)?;
                 }
                 self.pending.remove(ring);
             }
@@ -5690,7 +5691,7 @@ impl ChordJoiner {
                 .get_half_edge(outside)
                 .ok_or_else(|| corrupt_he(outside))?
                 .parent_loop;
-            self.rehome_rings(body, oldf, newf, remainder)?;
+            self.rehome_rings(body, oldf, newf, remainder, tol)?;
         }
         Ok(minted)
     }
@@ -5734,7 +5735,7 @@ impl ChordJoiner {
             .ok_or_else(|| corrupt_he(plus))?
             .parent_loop;
         if !loop_holds_outer(body, oldf, outer, lone, self.band)? {
-            return self.rehome_rings(body, oldf, lone, held);
+            return self.rehome_rings(body, oldf, lone, held, tol);
         }
         if held == outer {
             return Err(invariant(
@@ -5742,8 +5743,8 @@ impl ChordJoiner {
             ));
         }
         let cut = self.cut_hole(body, oldf, lone, tol)?;
-        let enclosed = self.promote_ring(body, oldf, held)?;
-        self.rehome_rings(body, oldf, enclosed, cut)
+        let enclosed = self.promote_ring(body, oldf, held, tol)?;
+        self.rehome_rings(body, oldf, enclosed, cut, tol)
     }
 
     /// **`ring` of `oldf` promoted to a face of its own** (`mfkrh`), a
@@ -5757,9 +5758,10 @@ impl ChordJoiner {
         body: &mut Body<T>,
         oldf: FaceKey,
         ring: LoopKey,
+        tol: Tol,
     ) -> Result<FaceKey, JoinError> {
         body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?;
-        let promoted = body.mfkrh_piece(ring)?.face;
+        let promoted = body.mfkrh_piece_minting(ring, tol)?.face;
         self.slivers.insert(promoted, ());
         self.fragments
             .push((promoted, oldf))
@@ -5829,7 +5831,7 @@ impl ChordJoiner {
         // disagree with the sense set on it, and the seam zip reads each
         // wall-off face's conic against its partner's
         // (`boolean::zip::one_vertex_sense`).
-        self.promote_ring(body, oldf, ring)?;
+        self.promote_ring(body, oldf, ring, tol)?;
         let replan = JoinPlan::of(body, plan.halves, SegmentEdge::Locus(plan.locus), self.band)?;
         let walled_from = self.fragments.rows().len();
         // The halves' loop is now the promoted face's outer, which
@@ -5865,7 +5867,7 @@ impl ChordJoiner {
         };
         let cut = self.cut_hole(body, oldf, hole, tol)?;
         if let Some(disc) = disc {
-            self.rehome_rings(body, oldf, disc, cut)?;
+            self.rehome_rings(body, oldf, disc, cut, tol)?;
         }
         Ok(minted)
     }
@@ -5905,6 +5907,7 @@ impl ChordJoiner {
         oldf: FaceKey,
         newf: FaceKey,
         remainder: LoopKey,
+        tol: Tol,
     ) -> Result<(), JoinError> {
         let rings = body
             .get_face(oldf)
@@ -5958,14 +5961,14 @@ impl ChordJoiner {
                                holding it",
                     });
                 }
-                RingSide::In => body.ring_move(ring, newf)?,
+                RingSide::In => body.ring_move_minting(ring, newf, tol)?,
                 RingSide::Out => {}
                 RingSide::OnRun if is_pierce_ring(body, ring)? => {
                     self.pending.insert(ring, ());
                 }
                 RingSide::Undecided if is_pierce_ring(body, ring)? => {
                     match strut_in_run(body, ring, newf, self.band)? {
-                        Some(true) => body.ring_move(ring, newf)?,
+                        Some(true) => body.ring_move_minting(ring, newf, tol)?,
                         Some(false) => {}
                         None => return Err(JoinError::RingHomingAmbiguous { ring }),
                     }
@@ -7619,7 +7622,7 @@ mod pending_ring_tests {
         let (he1, he2) = (outer_from(body, face, a), outer_from(body, face, b));
         let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol()).unwrap();
         let remainder = body.get_half_edge(he2).unwrap().parent_loop;
-        j.rehome_rings(body, face, made.face, remainder)?;
+        j.rehome_rings(body, face, made.face, remainder, tol())?;
         Ok(made.face)
     }
 
@@ -7637,7 +7640,7 @@ mod pending_ring_tests {
         h1: HalfEdgeKey,
         h2: HalfEdgeKey,
     ) -> Result<Vec<EdgeKey>, JoinError> {
-        j.place_pending(body, (h1, h2))?;
+        j.place_pending(body, (h1, h2), tol())?;
         let plan = j.plan(body, (h1, h2), SegmentEdge::Locus(None))?;
         let (p1, p2) = (
             body.half_edge_start_point(h1).unwrap(),

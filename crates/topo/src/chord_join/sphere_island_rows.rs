@@ -517,7 +517,7 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
             let remainder = body.get_half_edge(after).unwrap().parent_loop;
             let mut joiner = ChordJoiner::new(band());
             asked += 1;
-            match joiner.rehome_rings(&mut body, face, made.face, remainder) {
+            match joiner.rehome_rings(&mut body, face, made.face, remainder, tol()) {
                 Err(e) => failures.push(format!("r {r:e} corner {c}: {e:?}")),
                 Ok(_) => {
                     let face_of = |ring| body.get_loop(ring).unwrap().face;
@@ -693,7 +693,7 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
             .unwrap();
         let remainder = body.get_half_edge(after).unwrap().parent_loop;
         let Err(JoinError::Escalated { diag: got, .. }) =
-            ChordJoiner::new(band()).rehome_rings(&mut body, face, made.face, remainder)
+            ChordJoiner::new(band()).rehome_rings(&mut body, face, made.face, remainder, tol())
         else {
             continue;
         };

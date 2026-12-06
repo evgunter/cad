@@ -1249,7 +1249,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     (old, remainder): (FaceKey, LoopKey),
     new: FaceKey,
-    band: Band,
+    (band, tol): (Band, Tol),
 ) -> Result<(), CutError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let rings = body
@@ -1315,7 +1315,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
         }
     }
     for ring in moved {
-        body.ring_move(ring, new)?;
+        body.ring_move_minting(ring, new, tol)?;
     }
     Ok(())
 }
@@ -1445,7 +1445,7 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
         )?;
         divisions.push((made.face, face))?;
         let remainder = loop_of(body, made.he_plus)?;
-        rehome(body, (face, remainder), made.face, band)?;
+        rehome(body, (face, remainder), made.face, (band, tol))?;
         // The half run in the kept edge's own sense along `forward`.
         return Ok(if along == forward {
             made.he_plus
@@ -1499,7 +1499,7 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
             )?;
             divisions.push((made.face, face))?;
             let remainder = loop_of(body, made.he_plus)?;
-            rehome(body, (face, remainder), made.face, band)?;
+            rehome(body, (face, remainder), made.face, (band, tol))?;
             [made.he_plus, made.he_minus]
         }
         (Place::Corner(h0), Place::Corner(h1)) => {
