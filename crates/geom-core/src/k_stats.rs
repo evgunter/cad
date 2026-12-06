@@ -150,8 +150,8 @@
 //! they decide reaches neither channel of the caller's frame (their own
 //! docs say why), so "every escalation this funnel produces" would be
 //! one door too wide. Inside an attempt of the reader door
-//! ([`read_in_turn`]) their escalations reach the attempt's frame, which
-//! reaches a node only where the attempt answered past them.
+//! ([`read_in_turn`]) a check's escalation reaches the attempt's frame,
+//! which reaches a node only where the attempt answered past it.
 //!
 //! **The reader door** ([`read_in_turn`]) is the one place code may
 //! catch an undecided reading and try another: a reader that tries
@@ -281,9 +281,9 @@ thread_local! {
     /// [`Role::Choice`] unless a caller that only checks has said so.
     static ROLE: Cell<Role> = const { Cell::new(Role::Choice) };
     /// How many attempts of [`read_in_turn`] are open on this thread:
-    /// inside one, an [`unlogged`] scope hands its escalations to the
-    /// frame around it, so the attempt's frame holds every undecided
-    /// reading taken inside it.
+    /// inside one, [`check_unlogged`] hands its escalation to the frame
+    /// around it, so the attempt's frame holds every undecided reading
+    /// taken inside it.
     static ATTEMPTS: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -1034,22 +1034,11 @@ pub fn straddle(name: &'static str, lower: Decided, upper: Decided, band: Band) 
 /// row in `docs/predicate-dimension-audit.md` that argues why the
 /// readings are taken outside the log.
 ///
-/// Inside an attempt of [`read_in_turn`] the escalations are handed to
-/// the frame around the scope, and nothing else is: the door reads that
-/// frame to tell an answer built past an undecided reading, and records
-/// those escalations beside it.
 pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
     let _ = ledger_row;
     let scope = Bracket::open();
     let out = work();
-    let recorded = scope.finish();
-    if ATTEMPTS.with(Cell::get) > 0 {
-        FRAMES.with(|f| {
-            if let Some(top) = f.borrow_mut().last_mut() {
-                top.recorded.escalations.extend(recorded.escalations);
-            }
-        });
-    }
+    drop(scope.finish());
     out
 }
 
@@ -1060,13 +1049,30 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
 /// closed form at the driver's point witness and not at the box leaf
 /// (C4; ledger row F20), and limb 2's image-miss tell, which names a
 /// refusal the certificate has already made (ledger row F21).
+///
+/// A check's outcome is a reading: inside an attempt of [`read_in_turn`]
+/// its escalation is handed to the frame around it (and nothing else of
+/// it is), so the door sees an answer built past it. A choice's scope
+/// ([`choose`], an [`unlogged`] reader of choices) hands on nothing: no
+/// outcome of it is a reading.
 pub fn check_unlogged<T: Decide>(
     name: &'static str,
     margin: T,
     band: Band,
     ledger_row: &'static str,
 ) -> Result<Sign, Indeterminate> {
-    unlogged(ledger_row, || classify(name, Margin::of(margin), band)).map(|d| d.sign)
+    let _ = ledger_row;
+    let scope = Bracket::open();
+    let read = classify(name, Margin::of(margin), band).map(|d| d.sign);
+    let recorded = scope.finish();
+    if ATTEMPTS.with(Cell::get) > 0 {
+        FRAMES.with(|f| {
+            if let Some(top) = f.borrow_mut().last_mut() {
+                top.recorded.escalations.extend(recorded.escalations);
+            }
+        });
+    }
+    read
 }
 
 /// **Why an attempt of [`read_in_turn`] did not answer**.
@@ -1151,8 +1157,8 @@ impl<R> Unanswered<R> {
 ///
 /// **No leaf certifies on an answer read from a sign not definite over
 /// it.** Every undecided reading the funnel classifies inside an attempt
-/// is in its frame (`classify` and the gate doors mint into it; an
-/// [`unlogged`] scope hands its escalations on while an attempt is open).
+/// is in its frame (`classify` and the gate doors mint into it;
+/// [`check_unlogged`] hands its escalation on while an attempt is open).
 /// An attempt that answers over a frame holding escalations caught an
 /// undecided reading and answered past it: its answer is the reader's,
 /// and those escalations are recorded beside it, so the node holds them
@@ -1163,6 +1169,9 @@ impl<R> Unanswered<R> {
 /// whose escalation a definite reading superseded inside the attempt
 /// ([`splice_superseded`], a ladder answering past a kept rung) is not
 /// in the frame, and the answer does not rest on it.
+///
+/// **What is recorded**: the answer, once; of the answering attempt, its
+/// escalations and nothing else; of an abandoned attempt, nothing.
 ///
 /// **The recorded answer is all the reader hands its caller.** The
 /// answer is a [`Sign`]: the door records it as one verdict under

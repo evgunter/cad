@@ -6,7 +6,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::{
-    AttemptEnd, Bracket, Ended, Recorded, Unanswered, check_unlogged, decide, read_in_turn,
+    AttemptEnd, Bracket, Ended, Pick, Recorded, Unanswered, check_unlogged, choose, decide,
+    read_in_turn,
 };
 use geom_core::{Band, Interval, Margin, Sign, Tol};
 
@@ -159,7 +160,7 @@ fn the_questions_escalation_is_terminal_only_where_every_ending_is() {
 /// record**, through the unlogged door too: an attempt that catches an
 /// undecided outcome and answers anyway answers the question, and the
 /// escalation it caught stands on the frame beside the answer (so no leaf
-/// certifies on it), while nothing else of it does. Red where `unlogged`
+/// certifies on it), while nothing else of it does. Red where `check_unlogged`
 /// drops its escalations inside an attempt (the M19 shape: an answer
 /// built past a reading the record never sees), or where an attempt's
 /// escalations leave with its frame.
@@ -256,4 +257,34 @@ fn a_caught_logged_undecided_reading_stays_on_the_frame() {
     let log = scope.finish();
     assert!(!positive, "a straddling box is not definitely positive");
     assert_eq!(escalated(&log), ["door_row_logged"], "{log:?}");
+}
+
+/// **A choice inside an attempt hands nothing on**: a heuristic's pick
+/// between sound candidates (`choose`) is no reading, so its tie over a
+/// margin the band does not decide puts no escalation beside the answer
+/// built after it, as it puts none on the frame anywhere. Red where every
+/// unlogged scope hands its escalations on inside an attempt (the driver
+/// would bisect on a cue no box answers).
+#[test]
+fn a_choice_inside_an_attempt_puts_nothing_beside_its_answer() {
+    let scope = Bracket::open();
+    let read = read_in_turn("door_row_question", [()], |()| {
+        let pick = choose(
+            "door_row_choice",
+            Margin::of(Interval::from_bounds(-1.0, 1.0)),
+            "F32",
+        );
+        claims(Ok(if pick == Pick::Tie {
+            Sign::Positive
+        } else {
+            Sign::Negative
+        }))
+    });
+    let log = scope.finish();
+    assert_eq!(read, Ok(Ok(Sign::Positive)), "the tie was read: {read:?}");
+    assert_eq!(names(&log), ["door_row_question"]);
+    assert!(
+        log.escalations.is_empty(),
+        "a choice is no reading: {log:?}"
+    );
 }
