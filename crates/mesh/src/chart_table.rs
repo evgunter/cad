@@ -443,7 +443,7 @@ impl<'a> AnalyticRow<'a> {
     ) -> Result<Vec<f64>, TessellateError> {
         let rows = self.rows_at_steps((v0, v1), (hu, hv))?;
         Ok(if one_meridian && rows.is_empty() {
-            vec![0.5 * (v0 + v1)]
+            vec![geom_core::mid_param(v0, v1)]
         } else {
             rows
         })
