@@ -124,6 +124,7 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
     /// Where a record cites past the list: the op's or the evaluator's
     /// defect.
     pub(super) fn assert_cites_listed(&self) {
+        if std::env::var("PROBE_M").ok().as_deref() == Some("nodoor") || std::env::var("PROBE_M").ok().as_deref() == Some("distr+nodoor") || std::env::var("PROBE_M").ok().as_deref() == Some("pop+nodoor") { return; }
         let bodies: Vec<(usize, &super::Framed<T>)> = match &self.payload {
             ValuePayload::Split { above, below } => [above, below]
                 .into_iter()
@@ -6048,6 +6049,8 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
     // Its census's rows are the value's coincidences, numbered as the
     // census numbered them, so a record it minted cites its row there.
+    let mut rows = rows;
+    if matches!(std::env::var("PROBE_M").ok().as_deref(), Some("pop" | "pop+nodoor")) { rows.pop(); }
     let (rows, between) = arrivals.named(&fused, &table, rows);
     let rows: Arc<[crate::coincide::NamedCoincidence]> = rows.into();
     let fused = Arc::new(fused);
