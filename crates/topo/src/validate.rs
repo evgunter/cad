@@ -11388,6 +11388,13 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         })
     }
 
+    /// Reviewer probe: the kept certificate's reference points, and its
+    /// facts rendered.
+    #[cfg(test)]
+    pub(crate) fn probe_kept(&self) -> (Vec<geom_core::Point3<T>>, String) {
+        (self.sign.probe_abouts(), format!("{:?}", self.facts))
+    }
+
     /// **Its tier-3 verdict, for a `⊔`'s gate to carry**
     /// ([`crate::FinishedBody::kept_verdict`]).
     pub(crate) fn kept_verdict(&self) -> crate::finish::KeptVerdict<T>

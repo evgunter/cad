@@ -2738,6 +2738,12 @@ impl<T: AtRestPolicy> KeptSign<T> {
         (self.band, self.tol, self.quad)
     }
 
+    /// Reviewer probe: each run's reference point.
+    #[cfg(test)]
+    pub(crate) fn probe_abouts(&self) -> Vec<Point3<T>> {
+        self.runs.iter().map(|run| run.about.point()).collect()
+    }
+
     /// **This certificate over `body`**, the one body it was derived
     /// over, its rounds as the gate left them.
     pub(crate) fn of<'b>(&self, body: &'b Body<T>) -> SignCertificate<'b, T> {

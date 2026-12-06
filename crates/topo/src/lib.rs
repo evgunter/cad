@@ -187,6 +187,8 @@ mod rim_wedge;
 pub(crate) mod ruled_region;
 pub mod solid_contain;
 #[cfg(test)]
+mod review_gather_r2_probe;
+#[cfg(test)]
 pub(crate) mod source_walk;
 pub(crate) mod tied_vertex;
 pub use tied_vertex::TieRefused;
