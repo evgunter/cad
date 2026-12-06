@@ -732,6 +732,7 @@ fn a_tool_of_three_stacked_solids_is_one_material() {
             "the premise, {}: two seats: {records:?}",
             seat.pose.label
         );
+        let stack = holding(&stack, &records);
         let pin = seat.block((-0.1, 0.1), (-0.1, 0.1), (-0.5, 0.5));
         let side = seat.block((0.5, 2.0), (-0.5, 0.5), (-0.5, 0.4));
         for (name, x, faces, want, [held, not]) in [
@@ -1243,7 +1244,7 @@ fn a_forged_record_of_the_seat_refuses_loudly() {
             one_solid,
             Err(BooleanError::TouchesItself {
                 operand: Operand::B,
-                record: 9,
+                record: 1, // the forged record, the tool's second after its seat
                 ..
             })
         ),
