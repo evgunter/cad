@@ -39778,11 +39778,24 @@ mod rate_rows {
                     q: op,
                 },
             ),
+            (
+                "torus",
+                Psi::Carrier(Implicit::Torus {
+                    c: op,
+                    axis,
+                    major: iv0(1.25),
+                    minor: iv0(0.5),
+                }),
+            ),
         ]
     }
-    fn off_axis(q: Vec3<f64>) -> f64 {
+    /// Off the axis by `away`, and off [`carriers`]' torus's spine
+    /// circle by a tenth: where every carrier is smooth.
+    fn off_axis_and_spine(q: Vec3<f64>, away: f64) -> bool {
         let w = q - o();
-        (w - d() * w.dot(d())).norm()
+        let h = w.dot(d());
+        let rho = (w - d() * h).norm();
+        rho >= away && (rho - 1.25).hypot(h) >= 0.1
     }
 
     /// **At a point, each carrier's rate is the derivative of its own
@@ -39794,7 +39807,7 @@ mod rate_rows {
         let mut seen = 0;
         while seen < 200 {
             let q = o() + g.vec(2.0);
-            if off_axis(q) < 0.2 {
+            if !off_axis_and_spine(q, 0.2) {
                 continue;
             }
             seen += 1;
@@ -39823,7 +39836,7 @@ mod rate_rows {
         let mut seen = 0;
         while seen < 60 {
             let q = o() + g.vec(2.0);
-            if off_axis(q) < 0.3 {
+            if !off_axis_and_spine(q, 0.3) {
                 continue;
             }
             seen += 1;
@@ -40078,7 +40091,7 @@ mod rate_rows {
         let mut seen = 0;
         while seen < 50 {
             let q = o() + g.vec(2.0);
-            if off_axis(q) < 0.2 {
+            if !off_axis_and_spine(q, 0.2) {
                 continue;
             }
             seen += 1;
@@ -46644,6 +46657,359 @@ mod tied_rows {
                     }
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod torus_carrier_rows {
+    //! The torus's carrier as a separator: `ψ` the distance to the spine
+    //! circle less the tube's radius.
+    use super::*;
+    use geom_core::test_support::fixture_lever;
+
+    const BIG: f64 = 2.0;
+    const SMALL: f64 = 0.5;
+
+    fn iv0(x: f64) -> Interval {
+        Interval::from_bounds(x, x)
+    }
+    fn band() -> Band {
+        Band::linear(geom_core::Tol::witness()).unwrap()
+    }
+    fn pt(q: Vec3<f64>) -> Point3<Interval> {
+        Point3::new(iv0(q.x), iv0(q.y), iv0(q.z))
+    }
+    fn boxed(q: Vec3<f64>, h: f64) -> Point3<Interval> {
+        let s = |x: f64| Interval::from_bounds(x - h, x + h);
+        Point3::new(s(q.x), s(q.y), s(q.z))
+    }
+    fn vbox(v: Vec3<f64>, h: f64) -> Vec3<Interval> {
+        let s = |x: f64| Interval::from_bounds(x - h, x + h);
+        Vec3::new(s(v.x), s(v.y), s(v.z))
+    }
+    /// The torus's centre, and an orthonormal frame: `e1`, `e2` square
+    /// to the axis `ax`.
+    fn centre() -> Vec3<f64> {
+        Vec3::new(0.3, -0.2, 0.1)
+    }
+    fn ax() -> Vec3<f64> {
+        Vec3::new(0.36, -0.48, 0.8)
+    }
+    fn e1() -> Vec3<f64> {
+        Vec3::new(0.8, 0.6, 0.0)
+    }
+    fn zero() -> Vec3<f64> {
+        Vec3::new(0.0, 0.0, 0.0)
+    }
+    fn e2() -> Vec3<f64> {
+        ax().cross(e1())
+    }
+    fn torus() -> Psi {
+        Psi::Carrier(Implicit::Torus {
+            c: pt(centre()),
+            axis: geom_core::UnitVec3::chord(ax().map(iv0)).0,
+            major: iv0(BIG),
+            minor: iv0(SMALL),
+        })
+    }
+    /// The radial unit at azimuth `phi`, and the tangential one.
+    fn radial(phi: f64) -> Vec3<f64> {
+        e1() * phi.cos() + e2() * phi.sin()
+    }
+    fn tangential(phi: f64) -> Vec3<f64> {
+        e2() * phi.cos() - e1() * phi.sin()
+    }
+    /// The point at azimuth `phi`, distance `rho` from the axis, height `h`.
+    fn at_cyl(phi: f64, rho: f64, h: f64) -> Vec3<f64> {
+        centre() + radial(phi) * rho + ax() * h
+    }
+    /// `ψ` at `f64`, directly.
+    fn psi_at(q: Vec3<f64>) -> f64 {
+        let w = q - centre();
+        let h = w.dot(ax());
+        let rho = (w - ax() * h).norm();
+        (rho - BIG).hypot(h) - SMALL
+    }
+
+    /// **Item: what the arm's `second` must equal, on five curves whose
+    /// `(ψ∘γ)″` is written down**: a parallel circle about the axis and a
+    /// circle about the spine in a meridian half-plane (`ψ` constant, so
+    /// zero, with `γ″ ≠ 0`, so `rate(a)` must cancel the two Hessian
+    /// terms), and three lines through `(ρ, h)`: along the axis,
+    /// `(ρ − R)²/d³`; radially, `h²/d³`; tangentially, where `ρ″ = 1/ρ`,
+    /// `(ρ − R)/(ρ·d)`. The arm at a point holds the closed form to 1e-9
+    /// and is a point to 1e-9; over a box of half-width `η` on the point,
+    /// the velocity and the acceleration it holds the closed form and is
+    /// no wider than `WIDE·η` (the widest of the 25, measured, is 175). Red if a term is dropped or its weight is
+    /// (a point off by `ρ″`'s or the half-plane's term), or the
+    /// enclosure degrades past the factor.
+    #[test]
+    fn the_torus_arms_second_is_the_closed_form_on_curves_it_can_be_written_on() {
+        const WIDE: f64 = 256.0;
+        let psi = torus();
+        for (phi, rho, h) in [
+            (0.3, 2.7, 0.2),
+            (2.1, 1.2, -0.4),
+            (4.0, 2.0, 0.9),
+            (5.5, 3.1, -0.05),
+            (1.0, 0.6, 0.3),
+        ] {
+            let d = (rho - BIG).hypot(h);
+            let q = at_cyl(phi, rho, h);
+            let (rh, ah, th) = (radial(phi), ax(), tangential(phi));
+            // The meridian circle of radius `d` about the spine's point.
+            let theta = h.atan2(rho - BIG);
+            let (st, ct) = theta.sin_cos();
+            let curves: [(&str, Vec3<f64>, Vec3<f64>, f64); 5] = [
+                ("parallel", th * rho, rh * -rho, 0.0),
+                (
+                    "meridian circle",
+                    (ah * ct - rh * st) * d,
+                    (rh * ct + ah * st) * -d,
+                    0.0,
+                ),
+                (
+                    "along the axis",
+                    ah,
+                    zero(),
+                    (rho - BIG).powi(2) / d.powi(3),
+                ),
+                ("radial", rh, zero(), h * h / d.powi(3)),
+                ("tangential", th, zero(), (rho - BIG) / (rho * d)),
+            ];
+            for (what, v, a, want) in curves {
+                let at_point = psi.second(pt(q), v.map(iv0), a.map(iv0)).expect("a torus");
+                assert!(
+                    at_point.hi() - at_point.lo() < 1e-9
+                        && at_point.lo() - 1e-9 <= want
+                        && want <= at_point.hi() + 1e-9,
+                    "{what} at {q:?}: second {at_point:?}, closed form {want}"
+                );
+                let eta = 1e-4;
+                let over = psi
+                    .second(boxed(q, eta), vbox(v, eta), vbox(a, eta))
+                    .expect("a torus");
+                let width = over.hi() - over.lo();
+                assert!(
+                    over.lo() <= want && want <= over.hi() && width <= WIDE * eta,
+                    "{what} at {q:?} over a box of {eta}: {over:?}, closed form {want}, \
+                     {} widths of the box",
+                    width / eta
+                );
+            }
+        }
+    }
+
+    /// **Item: over a box reaching the axis or the spine circle, the
+    /// rate reads no departure and `second` no curving**, the readers'
+    /// own checks ([`departing`], [`curves_off`]), while `value` there
+    /// still holds `ψ` at every sampled point: `ψ` is continuous, and
+    /// its enclosure is sound; it is its derivatives that are not
+    /// defined on the axis (`ρ`'s ridge) or the spine (`d`'s cone).
+    /// Red if either arm's refusal is lost: an unbounded radial unit or
+    /// `1/d` read as a number.
+    #[test]
+    fn a_box_reaching_the_axis_or_the_spine_reads_no_rate_or_second() {
+        let psi = torus();
+        let unit = Some(fixture_lever(iv0(1.0)));
+        let directions = [ax(), radial(0.4), tangential(0.4), Vec3::new(0.6, 0.0, 0.8)];
+        for (what, q, eta) in [
+            ("across the axis", centre() + ax() * 0.7, 1e-3),
+            ("on the axis", centre() + ax() * 0.7, 0.0),
+            ("touching the axis", at_cyl(0.4, 1e-3, 0.7), 1e-3),
+            ("across the spine", at_cyl(0.4, BIG, 0.0), 1e-3),
+            ("on the spine", at_cyl(0.4, BIG, 0.0), 0.0),
+        ] {
+            let b = boxed(q, eta);
+            for v in directions {
+                let rate = psi.rate(b, v.map(iv0));
+                assert!(
+                    departing(rate).is_none(),
+                    "{what} along {v:?}: a departure read off {rate:?}"
+                );
+                for a in [zero(), radial(1.0)] {
+                    let second = psi.second(b, v.map(iv0), a.map(iv0)).expect("a torus");
+                    assert!(
+                        !curves_off(second, unit, band()),
+                        "{what} along {v:?}: a curving read off {second:?}"
+                    );
+                }
+            }
+            let value = psi.value(b).expect("a closed form");
+            for k in 0..27_u32 {
+                let corner = |i: u32| f64::from(i % 3) - 1.0;
+                let s = Vec3::new(corner(k), corner(k / 3), corner(k / 9)) * eta;
+                let want = psi_at(q + s);
+                assert!(
+                    value.lo() - 1e-12 <= want && want <= value.hi() + 1e-12,
+                    "{what}: value {value:?} misses {want}"
+                );
+            }
+        }
+    }
+
+    fn piece_on<R>(surface: &Surface<Interval>, f: impl FnOnce(&Piece<'_>) -> R) -> R {
+        let (b, local) = (Boundary::default(), Local::default());
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface,
+            whole: false,
+            boundary: &b,
+            u: (0.0, 1.0),
+            v: (0.0, 1.0),
+            local: &local,
+            ball: Ball::holding(pt(centre()), pt(centre())),
+        };
+        f(&piece)
+    }
+
+    fn frame() -> geom::Frame<Interval> {
+        geom::Frame::new(pt(centre()), ax().map(iv0), e1().map(iv0))
+    }
+
+    /// **Item: a ring torus's carrier is a separator, read off its own
+    /// radii; a spindle or horn sheet's is not**: the distance to the
+    /// spine less `r` vanishes on the meridian circle's whole, so on the
+    /// sheet the face is not on too. The ring's `ψ` reads zero on the
+    /// tube, `−r` on the spine and `√(R² + h²) − r` on the axis: red if
+    /// the radii are swapped or a sheet is read as a ring.
+    #[test]
+    fn a_ring_torus_is_a_separator_and_a_spindle_sheet_is_not() {
+        let ring = Surface::Torus {
+            frame: frame(),
+            ring: geom::RingTorus::fixture(iv0(BIG), iv0(SMALL), geom_core::Tol::witness()),
+        };
+        let psi = piece_on(&ring, |p| implicit_of(p, band())).map(Psi::Carrier);
+        let psi = psi.expect("a ring torus is a separator");
+        for (what, q, want) in [
+            ("the tube", at_cyl(0.7, BIG + SMALL * 0.6, SMALL * 0.8), 0.0),
+            ("the spine", at_cyl(2.0, BIG, 0.0), -SMALL),
+            ("the axis", centre() + ax() * 1.5, BIG.hypot(1.5) - SMALL),
+        ] {
+            let value = psi.value(pt(q)).expect("a closed form");
+            assert!(
+                value.lo() - 1e-12 <= want && want <= value.hi() + 1e-12,
+                "on {what}: {value:?}, want {want}"
+            );
+        }
+        for major in [-0.25, 0.25, 1.0] {
+            let sheet = Surface::Spindle {
+                frame: frame(),
+                sheet: geom::SpindleSheet::fixture(iv0(major), iv0(1.0), geom_core::Tol::witness()),
+            };
+            assert!(
+                piece_on(&sheet, |p| implicit_of(p, band())).is_none(),
+                "a sheet of R = {major}, r = 1 read as a separator"
+            );
+        }
+    }
+
+    /// The exact factor `|Q|/|ψ|` over the bound's divisor:
+    /// `(d + r)(d̄² − r²) / (r(R² − r²))`.
+    fn slack(q: Vec3<f64>) -> f64 {
+        let w = q - centre();
+        let h = w.dot(ax());
+        let rho = (w - ax() * h).norm();
+        let (d, far) = ((rho - BIG).hypot(h), (rho + BIG).powi(2) + h * h);
+        (d + SMALL) * (far - SMALL * SMALL) / (SMALL * (BIG * BIG - SMALL * SMALL))
+    }
+
+    /// **Item: `ψ` along a conic image ([`Trig::psi`]) is an upper
+    /// bound of `|ψ|` at its every point, and on the torus rounding**:
+    /// a meridian circle, the top parallel and a Villarceau circle lie
+    /// on the torus and read within 1e-12 over any span; each moved off
+    /// it by `δ` (scaled about its centre), and an ellipse through the
+    /// tube, read at a point of `t` holds `|ψ|` there and is no more than
+    /// the exact factor ([`slack`]) times it, to 1e-9 relative and the
+    /// quartic's rounding (1e-12); over a
+    /// span of `t` it holds `|ψ|` at every sampled point. Red if the
+    /// divisor's `r(R² − r²)` is dropped or `d̄²` is read low (the bound
+    /// then falls under `|ψ|` or over the factor), or if a curve on the
+    /// torus does not read zero.
+    #[test]
+    fn a_conic_images_psi_bounds_psi_and_reads_zero_on_the_torus() {
+        let psi = torus();
+        let sin_a = SMALL / BIG;
+        let cos_a = (1.0 - sin_a * sin_a).sqrt();
+        // The Villarceau circle: radius R about the centre moved `r`
+        // along `e2`, in the plane through `e2` tilted by `asin(r/R)`.
+        let villarceau = (
+            centre() + e2() * SMALL,
+            (e1() * cos_a + ax() * sin_a) * BIG,
+            e2() * BIG,
+        );
+        let meridian = (
+            centre() + radial(1.1) * BIG,
+            radial(1.1) * SMALL,
+            ax() * SMALL,
+        );
+        let top = (centre() + ax() * SMALL, e1() * BIG, e2() * BIG);
+        let image = |(c, a, b): (Vec3<f64>, Vec3<f64>, Vec3<f64>)| Trig {
+            c: pt(c),
+            a: a.map(iv0),
+            b: b.map(iv0),
+        };
+        let point =
+            |(c, a, b): (Vec3<f64>, Vec3<f64>, Vec3<f64>), t: f64| c + a * t.cos() + b * t.sin();
+        let spans = [(0.0, 0.1), (1.0, 2.5), (-3.0, 3.0), (2.0, 2.0)];
+        for (what, curve) in [
+            ("meridian", meridian),
+            ("top", top),
+            ("Villarceau", villarceau),
+        ] {
+            for t in [0.0, 1.0, 2.0, 4.0] {
+                assert!(
+                    psi_at(point(curve, t)).abs() < 1e-12,
+                    "{what} is on the torus"
+                );
+            }
+            for (t0, t1) in spans {
+                let read = image(curve).psi(&psi, Interval::from_bounds(t0, t1));
+                let read = read.expect("a torus reads");
+                assert!(read.hi() < 1e-12, "{what} over ({t0}, {t1}): {read:?}");
+            }
+            for delta in [1e-3, 0.05, 0.3] {
+                let (c, a, b) = curve;
+                let off = (c, a * (1.0 + delta), b * (1.0 + delta));
+                for t in [0.2, 1.7, 3.0, 5.1] {
+                    let truth = psi_at(point(off, t)).abs();
+                    let read = image(off).psi(&psi, iv0(t)).expect("a torus reads");
+                    let factor = slack(point(off, t));
+                    assert!(
+                        truth <= read.hi() * (1.0 + 1e-9)
+                            && read.hi() <= truth * factor * (1.0 + 1e-9) + 1e-12,
+                        "{what} moved by {delta} at t = {t}: |ψ| {truth}, read {read:?}, \
+                         factor {factor}"
+                    );
+                }
+                for (t0, t1) in spans {
+                    let read = image(off).psi(&psi, Interval::from_bounds(t0, t1));
+                    let read = read.expect("a torus reads");
+                    for k in 0..=16 {
+                        let t = t0 + (t1 - t0) * f64::from(k) / 16.0;
+                        let truth = psi_at(point(off, t)).abs();
+                        assert!(
+                            truth <= read.hi() * (1.0 + 1e-9),
+                            "{what} moved by {delta} over ({t0}, {t1}) at {t}: |ψ| {truth}, \
+                             read {read:?}"
+                        );
+                    }
+                }
+            }
+        }
+        // An ellipse through the tube and the hole.
+        let ellipse = (centre() + ax() * 0.1, e1() * 2.4, e2() * 0.7 + ax() * 0.3);
+        for t in [0.0, 0.9, 2.2, 3.5, 4.4, 6.0] {
+            let truth = psi_at(point(ellipse, t)).abs();
+            let read = image(ellipse).psi(&psi, iv0(t)).expect("a torus reads");
+            let factor = slack(point(ellipse, t));
+            assert!(
+                truth <= read.hi() * (1.0 + 1e-9)
+                    && read.hi() <= truth * factor * (1.0 + 1e-9) + 1e-12,
+                "the ellipse at t = {t}: |ψ| {truth}, read {read:?}, factor {factor}"
+            );
         }
     }
 }
