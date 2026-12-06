@@ -2681,10 +2681,13 @@ fn exact_zero<T: Bounds>(x: T) -> bool {
 /// `Ok(point)` only when the image is a straight chart segment whose
 /// endpoint this is; `Err(what)` names the violated inventory clause.
 ///
-/// An iso image states no ends: its entry is the joint the loop's lift
-/// reads there (`joint`, [`crate::pcurves::Lift::joint_point`]: a
-/// corner's meet where a row meets a column), or, for an image read
-/// outside a lift, its own value where it enters.
+/// An image that holds a line and runs one way along it
+/// ([`geom_brep::Pcurve::held_line`] with a rate: an iso image, or a
+/// harmonic one with a constant channel) is the straight segment between
+/// its joints, and its entry is the joint the loop's lift reads there
+/// (`joint`, [`crate::pcurves::Lift::joint_point`]: a corner's meet where
+/// a row meets a column), or, for an image read outside a lift, its own
+/// value where it enters.
 fn pcurve_entry<T: Decide + Bounds>(
     pcurve: &geom_brep::Pcurve<T>,
     (t0, t1): (T, T),
@@ -2692,10 +2695,13 @@ fn pcurve_entry<T: Decide + Bounds>(
     joint: Option<Point2<T>>,
 ) -> Result<Point2<T>, &'static str> {
     use geom_brep::Pcurve;
+    if pcurve.held_line().is_some_and(|held| held.rate.is_some()) {
+        return Ok(joint.unwrap_or_else(|| pcurve.eval(if forward { t0 } else { t1 })));
+    }
     match pcurve {
-        // Straight by variant: a row or a column of its chart.
+        // Every iso image holds its line with a rate: read above.
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
-            Ok(joint.unwrap_or_else(|| pcurve.eval(if forward { t0 } else { t1 })))
+            unreachable!("pcurve_entry: an iso image holds its line, read above")
         }
         // Straight iff each channel is (C6). An angle channel is, by
         // its kind: a phase and a winding's rate, with no trig terms.
