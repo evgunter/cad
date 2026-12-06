@@ -472,3 +472,50 @@ fn refused_as_two_outer_shells(what: &str, body: &topo::Body<f64>) {
         "{what}: {errors:?}"
     );
 }
+
+/// PROBE M23b (boxfinish/probe-3): three bricks the f64 finish refuses,
+/// finished at f64 and at Dual64.
+fn probe_m23b_bodies<T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Vec<(&'static str, Body<T>)> {
+    use geom_core::{Bounds as _, Real as _};
+    use topo::construction::Construct;
+    let mut split = brick::<T>((0.0, 2.0), (0.0, 2.0), (0.0, 2.0), tol());
+    // the top-front rim: both ends at y = 0, z = 2
+    let rim = split
+        .edges()
+        .map(|(k, _)| k)
+        .find(|&e| {
+            let edge = split.get_edge(e).unwrap();
+            let he = split.get_half_edge(edge.he_plus).unwrap();
+            let mate = split.get_half_edge(edge.he_minus).unwrap();
+            [he.start, mate.start].iter().all(|&v| {
+                let p = split.get_point(split.get_vertex(v).unwrap().point).unwrap();
+                p.y.lo() == 0.0 && p.z.lo() == 2.0
+            })
+        })
+        .expect("the top-front rim");
+    let (t0, t1) = split
+        .get_curve_geom(split.get_edge(rim).unwrap().curve)
+        .and_then(topo::CurveGeom::certified)
+        .unwrap()
+        .params();
+    split
+        .split_edge(rim, (t0 + t1) * T::from_f64(0.5), tol())
+        .expect("the rim splits");
+    let inside_out = brick::<T>((0.0, 2.0), (0.0, 2.0), (0.0, 2.0), tol())
+        .revert()
+        .expect("a brick reverts");
+    let far = brick::<T>((0.0, 2.0), (0.0, 2.0), (1e30, 1e30 + 2e14), tol());
+    vec![("split rim", split), ("inside out", inside_out), ("z = 1e30", far)]
+}
+
+#[test]
+fn probe_m23b_three_bricks() {
+    for (what, b) in probe_m23b_bodies::<f64>() {
+        let r = topo::finish(topo::Built::of(b), tol()).map(|_| ());
+        println!("PROBE_M23B_BRICK f64 {what}: {r:?}");
+    }
+    for (what, b) in probe_m23b_bodies::<geom_core::Dual64>() {
+        let r = topo::finish(topo::Built::of(b), tol()).map(|_| ());
+        println!("PROBE_M23B_BRICK Dual64 {what}: {r:?}");
+    }
+}
