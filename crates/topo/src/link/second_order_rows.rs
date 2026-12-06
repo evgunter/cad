@@ -1015,9 +1015,10 @@ fn a_thorn_is_read_over_the_tie_of_its_horns_interval() {
 /// the short arm 2 (`4e-10`, inside the band's zero) and decided at the
 /// long arm 1e3 (`1e-4`). Every reader below reads it at 2, whichever of
 /// its operands is long. Red under the mutants that lever `cusp` at its
-/// first departure's arm, `one_circle` at its first arc's, `thorns` at its
-/// first horn's, and `parts` at the ray's own arm with the bounds' not
-/// folded in.
+/// first departure's arm, `one_circle` at its first arc's, and `thorns` at
+/// its first horn's. The wedge pairs pin the verdict of sheets along one
+/// ray: `parts` is called once for each bound on the ray
+/// (`rest::first_order`), so the short bound's own call reads at its arm.
 mod one_order_down_at_the_least_arm {
     use super::*;
 
