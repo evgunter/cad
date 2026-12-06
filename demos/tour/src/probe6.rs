@@ -170,10 +170,12 @@ fn sym_part(built: &crate::chain::Chain, joints: &[(VarId, String, f64, f64, f64
                         .or_default() += 1;
                 }
                 println!("P6 PIN {k} move {secs:.2} s decisions {counts:?}");
-                let mut shown_dag = 0;
+                let mut shown_preds: Vec<&str> = Vec::new();
                 for (pred, d) in &dags {
-                    if *pred == "dihedral_sign" && shown_dag < 1 {
-                        shown_dag += 1;
+                    if (*pred == "dihedral_sign" || *pred == "dihedral_wedge")
+                        && !shown_preds.contains(pred)
+                    {
+                        shown_preds.push(pred);
                         println!("P6 PIN {k} BLOCKED {pred} DAG {d}");
                     } else {
                         println!("P6 PIN {k} BLOCKED {pred} (census {} bytes)", d.len());
