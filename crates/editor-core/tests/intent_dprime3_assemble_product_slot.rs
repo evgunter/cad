@@ -1864,3 +1864,60 @@ fn a_census_row_is_cited_only_at_its_own_seat() {
         );
     }
 }
+
+/// Review probe (B), claim 4: the `unproven-coincidence` findings over
+/// world `⊔`s of several resting pairs, printed for a base/head diff.
+#[test]
+fn probe_b_unproven_counts() {
+    let report = |label: &str, doc: &ProfileDoc| {
+        let ev = run(doc, &EvalOptions::default());
+        let checks = editor_core::run_checks(
+            doc,
+            &ev,
+            &editor_core::ChecksConfig::default(),
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .expect("the checks run");
+        let mut lines: Vec<String> = checks
+            .findings
+            .iter()
+            .filter(|f| f.check == editor_core::CheckId::UnprovenCoincidence)
+            .map(|f| format!("{:?} {:?}", f.subject, f.evidence))
+            .collect();
+        lines.sort();
+        println!("PROBE4 {label}: {} unproven", lines.len());
+        for l in lines {
+            println!("PROBE4 {label}:   {l}");
+        }
+    };
+    for product in [true, false] {
+        let (flat, [p, b, n]) = seat_and_nut("probe-b-flat");
+        let (flat, top) = beside(flat, p, [0.6, 0.0, 0.5], 0.1, 0.2);
+        let (flat, top) = in_world(flat, top);
+        let (flat, four) = assembled(flat, &[p, b, n, top]);
+        let flat = set_product(&flat, product.then_some(Operand::Node(four)));
+        report(&format!("flat4 product={product}"), &flat);
+
+        let (nested, [p, b, n]) = seat_and_nut("probe-b-nested");
+        let (nested, inner) = assembled(nested, &[p, b]);
+        let (nested, outer) = assembled(nested, &[inner, n]);
+        let nested = set_product(&nested, product.then_some(Operand::Node(outer)));
+        report(&format!("nested product={product}"), &nested);
+
+        let (cut, [p, b, n]) = seat_and_nut("probe-b-cut");
+        let (cut, inner) = assembled(cut, &[p, b]);
+        let (cut, outer) = assembled(cut, &[inner, n]);
+        let (cut, t) = beside(cut, p, [0.9, 0.9, 0.0], 0.2, 0.2);
+        let (cut, t) = in_world(cut, t);
+        let (cut, minus) = put(
+            cut,
+            Node::Subtract {
+                from: outer.into(),
+                tool: t.into(),
+            },
+        );
+        let cut = set_product(&cut, product.then_some(Operand::Node(minus)));
+        report(&format!("cut product={product}"), &cut);
+    }
+}
