@@ -10427,13 +10427,15 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
         let wall = |f| matches!(surface(&body, f), Surface::Cone { .. });
         // A cell the base and the wall share: their rim, or one of its ends.
         let shared_by = |cell: SharedCell| {
-            body.edges().any(|(k, e)| {
+            body.edges().any(|(k, _)| {
                 let [f, g] = topo::edge_faces(&body, k);
-                let ends = [e.he_plus, e.he_minus].map(|he| body.get_half_edge(he).unwrap().start);
+                let ends = body
+                    .edge_vertices(k)
+                    .map_or([None; 2], |(a, b)| [Some(a), Some(b)]);
                 ((f == base && wall(g)) || (g == base && wall(f)))
                     && match cell {
                         SharedCell::Edge(at) => at == k,
-                        SharedCell::Vertex(v) => ends.contains(&v),
+                        SharedCell::Vertex(v) => ends.contains(&Some(v)),
                         SharedCell::Face(_) => false,
                     }
             })
