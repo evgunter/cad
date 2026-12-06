@@ -33,8 +33,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    Doc, Evaluation, Node, Operand, OperandSlot, PortKind, ProfileProgram, RecipeNodeId, VarDef,
-    VarId, VarKind, eval_var_count,
+    Doc, Evaluation, Node, Operand, PortKind, ProfileProgram, RecipeNodeId, VarDef, VarId, VarKind,
+    eval_var_count,
 };
 
 use crate::seatclass::{self, SeatClass};
