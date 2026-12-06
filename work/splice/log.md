@@ -2060,3 +2060,12 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - The tilted sphere is traced as a possible sampling defect.
     - The mitred-rim row's pinned absence is re-expressed as what it protects.
   - Nothing goes to Ev: no remaining entry is a body the jet guessed right.
+- 2026-12-06 09:45Z — **Unit B reported: PR 8520** (head `38314b59`, CI 47630646236, `gate ok` green; kernel at default, 1e-6 and 1e-12 green; lint, demos and mesh green).
+  - **The re-pose.** The torus form is posed about a per-span core point k, choosing per span between core and centre by smaller terms.
+  - **Limb 2 at 1e-12.** The enclosure bounds on the gate rows fall by 1 to 5 orders. The within-band torus closed forms retire.
+  - **The ring walk's reach** falls from up to 1.2M bands to about the band over the sine, and the sign change from 12 bands to under 0.01.
+  - **Lily wall 8 at 1e-12** passes limb 2 and stops at SECTARMS's P0 `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`, re-pinned. The PR closes four SPLICE rows.
+  - **Flagged for review:** the anchor reads `Real::chosen_point`, whose standing is BOXFINISH's open `[ev]` PR 7835.
+- 2026-12-06 09:45Z — **PR 8520's dual review dispatched**, concurrently on frozen `38314b59` with identical FULL briefs (8 claims plus the style lane).
+  - R1 is `session_01BJC3B34Y9MhuxZftHsqH3s` and R2 is `session_01BJC3B3gUs7kG2ANvtEQnAJ`, both Opus 5.5.
+  - Outage rule 12 applies: no draw and no row.
