@@ -219,9 +219,6 @@ fn band() -> f64 {
     Band::linear(tol()).unwrap().escalate()
 }
 
-/// The sine at which `S` leaves `P`: `5e-5`, and more at an ε past
-/// `1e-9`, by the root of the ratio, so that the control's narrow arm
-
 fn budgets() -> Budgets {
     Budgets {
         max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
