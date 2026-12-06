@@ -2140,14 +2140,16 @@ mod tests {
         }
     }
 
-    /// **A ball in a short arc's annulus, far from the arc, is cleared of
-    /// it piece by piece; a ball the arc enters is not**
+    /// **A ball in a short arc's annulus that the cover cannot clear is
+    /// cleared of it piece by piece; a ball the arc enters is not**
     /// ([`arc_distance_floor`]). The arc `t ∈ [0, 1]` of the ellipse of
     /// semi-axes 2 along x and 0.2 along y sweeps polar angles to 0.155.
-    /// Its cover is the ellipse's annulus, polar radii 0.2 to 2, over that
-    /// sector. The ball of radius 1e-2 about `(0.5, 0.025, 0)`, at polar
-    /// angle 0.05 and polar radius 0.5, lies in it, so the cover does not
-    /// clear it; it is 0.6 from the arc, and the arc's pieces do. About the
+    /// Its cover reads the ellipse's annulus, polar radii 0.2 to 2, over
+    /// that sector, and the ellipse's gauge. The ball of radius 1e-2 about
+    /// `(1.947, 0.0128, 0)`, 0.03 inside the arc beside its point at
+    /// `t = 0.2`, lies in the annulus, and the gauge reads it at 0.0049
+    /// (a tenth of the distance, the minor semi-axis over the major), so
+    /// the cover does not clear it; the arc's pieces do. About the
     /// ellipse's point at `t = 1.005`, past the arc's end by 0.0085, the
     /// ball holds the arc's end: not cleared, nor is the ball about the
     /// arc's middle.
@@ -2167,7 +2169,7 @@ mod tests {
             arc_distance_floor(&e, (0.0, 1.0), q).expect("an ellipse's arc has a cover")
         };
         let clears = |q: Point3<f64>| floor(q).clears(|gap| gap - 1e-2 > band.zero());
-        let inside = Point3::new(0.5, 0.025, 0.0);
+        let inside = Point3::new(1.947, 0.0128, 0.0);
         let near = floor(inside).near;
         assert!(
             near < 1e-2,
@@ -2175,7 +2177,7 @@ mod tests {
         );
         assert!(
             clears(inside),
-            "the ball in the annulus, 0.6 from the arc, is not cleared of it"
+            "the ball in the annulus, 0.03 from the arc, is not cleared of it"
         );
         assert!(
             !clears(e.eval(1.005)),
