@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-24
 priority: P1
 cost: M
-blocked_on: [the-gathers-finish-re-derives-certificates-its-moved-members-carry]
+blocked_on: [the-gathers-finish-re-derives-certificates-its-moved-members-carry, a-document-can-still-be-built-over-a-parameter-box-at-plain-interval]
 ---
 
 
@@ -67,3 +67,10 @@ this row is parked on it and closes when the tour's chain certifies at
 plain `Interval` with the box arm off. Not put to Ev: no ratified text
 changes (DESIGN `[one-way.places]` already states the carry) and the
 designers agree.
+
+## The box arm off is a lane that goes (2026-12-06)
+
+PR 7852 (Ev): no document is built over a parameter box at plain
+`Interval`. This row's subject is that lane, so it closes with
+`a-document-can-still-be-built-over-a-parameter-box-at-plain-interval`
+unless the gather unit closes it first.
