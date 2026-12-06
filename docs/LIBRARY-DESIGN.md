@@ -302,9 +302,9 @@ bindings crate).
   (b) **Where does chain→curve composition live?** RATIFIED: a
   `geom-curves` door (exact C¹ join of line/arc/nurbs legs into
   one curve — the §10.4 consumer's own vocabulary), which is
-  one way to evaluate a path. The sweep itself reads a path
-  through its point and tangent at a share of its length
-  (DESIGN [variables.kinds]), so joining is not its door. This un-banking is
+  a library door. A document's sweep builds its planar path exactly,
+  leg by leg (DESIGN [variables.kinds]), so joining is not its
+  door. This un-banking is
   kernel-side work and needs the kernel program's concurrence
   (coordinate with the M8/ASM side; it is not a LIB unit to
   self-authorize).

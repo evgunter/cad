@@ -1440,14 +1440,19 @@ suits the slot.
   the profile's own axes (an extrude's signed depth, above or below the
   profile's plane, and its slant) or a point and a heading (a revolve's axis line),
   or a path and a heading (a path sweep). A `Path` is a planar open
-  chain, tangent at every joint, whose numbers are read only against
-  each other. It is written in the PATHS steps with no closing step,
-  and a joint that is not tangent cannot be authored. A path sweep
+  chain of line and arc legs whose numbers are read only against each
+  other, written in the PATHS steps with no closing step. A path sweep
   places the path's own start frame on the profile: its start at the
   profile's origin, its start tangent along the profile's +z, and the
   side it bends toward along the direction `heading` names in the
-  profile's plane. Section `i` of `n` stands `i/(n−1)` of the way
-  along the path's length. A
+  profile's plane. The body is the exact swept solid: the section
+  carried rigidly along the path without turning about it, so a line
+  leg is an extrude along the section's normal and an arc leg a
+  revolve about the axis through its centre along the path's plane
+  normal, the slabs one body across their shared joint faces. A
+  corner is an arc of radius zero, the limit of its fillet: the section
+  pivots about the axis through the corner, and a section that reaches
+  across that axis does not build. A
   profile drawn on a `Frame` may read traces in its plane
   ("Constructing a coincidence"). A profile drawn on a face's chart
   may also hold that face's boundary loops as loops of its own: the
