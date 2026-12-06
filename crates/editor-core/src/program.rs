@@ -4063,7 +4063,7 @@ mod partition_tests {
         let Some(ProfileEdgeRef::Piece { step, role, member }) =
             partition.pieces().iter().next().cloned()
         else {
-            panic!("a rectangle draws authored pieces")
+            unreachable!("a rectangle draws authored pieces")
         };
         assert!(member.is_empty(), "outside any block, no member");
         let drawn = ProfileEdgeRef::Piece { step, role, member };
