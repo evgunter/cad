@@ -1173,12 +1173,12 @@ fn a_driver_certified_leaf_carries_the_certificate() {
 
 /// **A leaf is replayed on the lane the drive certified it on.** The
 /// two-hole plate at `1e4·ε` of its real study certifies in one leaf
-/// only with the symbolic tier on (`m10_10_the_plate_needs_no_door`;
-/// the plain `Interval` lane builds it to `1.47e3·ε`), so its `Interval`
-/// replay is not the build the leaf's verdict is about. The fold over that leaf answers the holes' clearance, and so
-/// does the per-leaf door asked at the drive's tier; the same leaf on
-/// the numeric replay (the replay both used before they read a lane)
-/// does not hold.
+/// only with the symbolic rules on (`m10_10_the_plate_needs_no_door`),
+/// so its replay at the pair with every rule off
+/// ([`crate::m10_8_harness::rules_off`]) is not the build the leaf's
+/// verdict is about. The fold over that leaf answers the holes'
+/// clearance, and so does the per-leaf door asked at the drive's tier;
+/// the same leaf replayed with the rules off does not hold.
 #[test]
 fn the_fold_replays_a_leaf_on_the_drives_own_lane() {
     let tol = Tol::witness();
@@ -1215,7 +1215,7 @@ fn the_fold_replays_a_leaf_on_the_drives_own_lane() {
         ClearanceVerdict::Holds,
         "the holes clear 0.3 mm over the leaf, read on its own lane"
     );
-    let numeric = clearance_at_dials(
+    let rules_off = clearance_at_dials(
         &plate.doc,
         &leaf.box_,
         &a,
@@ -1225,7 +1225,7 @@ fn the_fold_replays_a_leaf_on_the_drives_own_lane() {
             crate::fixture::no_stop(),
             tol,
         )
-        .certified_at(editor_core::drive::SymbolicDials::off()),
+        .certified_at(crate::m10_8_harness::rules_off()),
     );
     assert_eq!(
         *clearance_at_dials(
@@ -1240,9 +1240,9 @@ fn the_fold_replays_a_leaf_on_the_drives_own_lane() {
         "the per-leaf door at the drive's tier answers as the fold does"
     );
     assert_ne!(
-        *numeric.verdict(),
+        *rules_off.verdict(),
         ClearanceVerdict::Holds,
-        "the numeric replay of a symbolic-tier leaf is not the build it certified"
+        "a symbolic-tier leaf replayed with the rules off is not the build it certified"
     );
     // The same fold under a canceled stop refuses as canceled, and
     // prices no leaf: the cancel stopped it before its one leaf's answer.
@@ -1525,15 +1525,12 @@ fn a_lofts_walls_have_windows_and_its_boundary_is_injective() {
     });
     let doc = r.doc;
     let sel = Selection::body_of(loft);
-    // On the numeric lane by name: at the symbolic tier this loft does
-    // not build (work/pcert/loft-builds-at-interval-and-refuses-a-rational-column-at-sym.md).
     let report = clearance_at_dials(
         &doc,
         &box_of(&doc, "place"),
         &sel,
         &sel,
-        &ClearanceQuery::strictly_positive(crate::fixture::no_stop(), Tol::witness())
-            .certified_at(editor_core::drive::SymbolicDials::off()),
+        &ClearanceQuery::strictly_positive(crate::fixture::no_stop(), Tol::witness()),
     );
     assert_eq!(
         report.verdict(),

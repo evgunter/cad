@@ -135,19 +135,17 @@ fn boxed(box_: &Arc<ParamBox>) -> EvalOptions {
     }
 }
 
-/// **The rows that need a widened lane**, whose whole point is that
-/// the interval bits agree while the nominals do not.
+/// **The rows at the `Interval` lane**, whose whole point is that the
+/// value's bits agree while the nominals do not.
 mod over_a_param_box {
     use super::{box_of, boxed, doc_at, extrude, p, profile};
 
-    /// **The scale of every value and box below**: the largest power
+    /// **The scale of every value and offset below**: the largest power
     /// of two at most half the process ε, so each `nominal + offset` is
-    /// exact and the two boxes of the first row bind one interval by
-    /// bits. `p` slides the triangle's apex, so the edge from the apex
-    /// back to the start reads, against its neighbour's chord, a
-    /// `chord_side` enclosure about zero about as wide as the box: a box
-    /// this small stays inside the zero band at every ε row, so the
-    /// profile certifies, and what these rows hold is the key.
+    /// exact and the two boxes of the first row bind one value by bits.
+    /// Every box is of no width (`Interval` at a point, the one box the
+    /// scalar carries), so the nominal and the value the box binds can
+    /// part while the bits stay equal.
     fn s() -> f64 {
         let half_eps = Tol::witness().eps() / 2.0;
         2f64.powi(half_eps.log2().floor() as i32)
@@ -224,9 +222,8 @@ mod over_a_param_box {
 
     /// **The hole, closed.**
     ///
-    /// `p = 0` over `[-0.25, 0.25]·s`, then `p = 0.5·s` over
-    /// `[-0.75, -0.25]·s` ([`s`]):
-    /// the two boxes bind the SAME interval for `p`, so every bit the lane
+    /// `p = 0` at offset `0.25·s`, then `p = 0.5·s` at offset `-0.25·s`
+    /// ([`s`]): the two boxes bind the SAME value for `p`, so every bit the lane
     /// feed writes is equal, while the nominal — the value the pre-pass
     /// resolves at — moved from `0` to `0.5·s`. The prior must not be
     /// served: the profile's key moves, the extrude's moves with it, the
@@ -235,21 +232,21 @@ mod over_a_param_box {
     #[test]
     fn a_nominal_edit_under_a_compensating_box_does_not_hit() {
         let first = doc_at(0.0);
-        let prior = run(&first, None, &box_of(&first, -0.25 * s(), 0.25 * s()));
+        let prior = run(&first, None, &box_of(&first, 0.25 * s(), 0.25 * s()));
 
         let edited = set_p(&first, 0.5 * s());
-        let narrow = box_of(&first, -0.75 * s(), -0.25 * s());
+        let narrow = box_of(&first, -0.25 * s(), -0.25 * s());
         let hit = run(&edited, Some(&prior), &narrow);
         let cold = run(&edited, None, &narrow);
 
-        // Each run resolves the profile at its LANE, over the box, and
-        // the two boxes bind the same interval for `p`: the two runs
+        // Each run resolves the profile at its LANE, at the box, and
+        // the two boxes bind the same value for `p`: the two runs
         // report one profile. What the nominal moves is the first pass's
         // structure, which the key must carry.
         assert_eq!(
             vertex_bits(&first, &prior),
             vertex_bits(&first, &cold),
-            "both boxes bind one interval for p, so one profile"
+            "both boxes bind one value for p, so one profile"
         );
         // And the mechanism: the nominal is in the key, so nothing of the
         // edited document is served from the prior at all.
@@ -271,17 +268,17 @@ mod over_a_param_box {
     #[test]
     fn the_box_still_decides_a_hit_at_one_nominal() {
         let doc = doc_at(0.25 * s());
-        let narrow = box_of(&doc, -0.1 * s(), 0.1 * s());
+        let narrow = box_of(&doc, 0.1 * s(), 0.1 * s());
         let prior = run(&doc, None, &narrow);
         let edited = set_p(&doc, 0.25 * s());
 
-        let widened = run(&edited, Some(&prior), &box_of(&doc, -0.2 * s(), 0.2 * s()));
+        let moved = run(&edited, Some(&prior), &box_of(&doc, 0.2 * s(), 0.2 * s()));
         assert_ne!(
             keys(&doc, &prior),
-            keys(&doc, &widened),
-            "a widened box is a different evaluation of the same nominal"
+            keys(&doc, &moved),
+            "another box is a different evaluation of the same nominal"
         );
-        assert_eq!(widened.reused, 0, "nothing may be served across a box edit");
+        assert_eq!(moved.reused, 0, "nothing may be served across a box edit");
 
         let again = run(&edited, Some(&prior), &narrow);
         assert_eq!(keys(&doc, &prior), keys(&doc, &again));

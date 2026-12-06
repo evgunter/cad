@@ -24,10 +24,7 @@
 //! Three rows here are PINS (`m10_*`): the transform-lifted row, which
 //! DOCM filed red and which is green; that the two frame kinds agree on
 //! the symbolic lane; and that the refusal left at `5e-2` is not a
-//! freeze. The plain `Interval` lane is not compared: there the
-//! derived document's widened-height box refuses its own attachment
-//! gate in one leaf exactly as the box alone does, which is the plain
-//! tier's, not the frame's.
+//! freeze.
 //! The `sym5_phase1_*` rows are evidence-only and assert nothing.
 //!
 //! The preamble this file shares with its siblings — `param_doc`,
@@ -76,18 +73,7 @@ fn budget() -> geom_core::SymBudget {
 }
 
 /// Node failures of an evaluation over the WHOLE declared box in one
-/// leaf, on the plain `Interval` lane.
-fn interval_failures(doc: &editor_core::ProfileDoc) -> Vec<String> {
-    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
-    let opts = EvalOptions {
-        param_box: Some(Arc::new(ParamBox::of(&analyzed))),
-        ..EvalOptions::default()
-    };
-    let ev: Evaluation<Interval> = evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness());
-    failures(&ev)
-}
-
-/// The same, on the `Sym<Interval>` lane the E6 driver certifies on,
+/// leaf, on the `Sym<Interval>` lane the E6 driver certifies on,
 /// under the shipped rule set.
 fn sym_failures(doc: &editor_core::ProfileDoc) -> Vec<String> {
     sym_failures_under(doc, SymRules::shipped()).0
@@ -292,10 +278,9 @@ pub(crate) fn transform_lifted_boss(half: f64) -> ProfileDoc {
 fn m10_the_transform_lifted_shape_with_an_extrude_above_it() {
     let e = eps();
     let doc = transform_lifted_boss(e / 8.0);
-    let plain = interval_failures(&doc);
     let sym = sym_failures(&doc);
     println!(
-        "C7 transform-lifted eps={e:e} half={:e}: plain {plain:?}; sym {sym:?}",
+        "C7 transform-lifted eps={e:e} half={:e}: sym {sym:?}",
         e / 8.0
     );
     assert!(
@@ -638,20 +623,12 @@ fn sym5_phase1_the_height_document_under_a_raised_budget_and_rule_a_alone() {
 }
 
 /// **The height document's refusals at 5e-2, printed whole** (adopted
-/// from `sym/5-review`): every failure string on the plain lane and the
-/// counts and failures under the shipped set, so the diagnostic the
-/// pins match on is readable beside them.
+/// from `sym/5-review`): the counts and failures under the shipped
+/// set, so the diagnostic the pins match on is readable beside them.
 #[test]
-#[ignore = "evidence-only: the height document's refusals at 5e-2 on both lanes, in full"]
+#[ignore = "evidence-only: the height document's refusals at 5e-2, in full"]
 fn sym5_phase1_the_newell_refusal_at_5e_2() {
     let (derived, _, _) = boss_on_widened_box(5.0e-2);
-    eprintln!("--- plain Interval lane");
-    let p = interval_failures(&derived);
-    println!("derived 5e-2 plain: fails {}", p.len());
-    for f in &p {
-        println!("  {}", head(f, 400));
-    }
-    eprintln!("--- Sym<Interval> lane");
     let (fails, counts) = sym_failures_in(&derived, SymRules::shipped(), budget());
     println!("derived 5e-2 shipped: {counts:?} fails {}", fails.len());
     for f in &fails {

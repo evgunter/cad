@@ -142,3 +142,104 @@ fn a_pen_drawn_and_a_cornered_rectangle_certify_over_a_boxed_width() {
         }
     }
 }
+
+/// Each line segment's minted director over `box_` at `Sym<Interval>`,
+/// under `dials`, with the quotient `(end − start) / |end − start|`
+/// computed from its stored end points in `Interval` arithmetic beside
+/// it.
+fn directors_under(
+    doc: &ProfileDoc,
+    profile: RecipeNodeId,
+    dials: editor_core::drive::SymbolicDials,
+) -> Vec<([geom_core::Interval; 2], [geom_core::Interval; 2])> {
+    use editor_core::ValuePayload;
+    use geom_core::{Interval, Real, Sym};
+    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
+    let opts = editor_core::EvalOptions {
+        param_box: Some(std::sync::Arc::new(ParamBox::of(&analyzed))),
+        ..editor_core::EvalOptions::default()
+    };
+    let budget = geom_core::SymBudget {
+        max_terms: dials.max_terms,
+        max_degree: dials.max_degree,
+    };
+    geom_core::sym::with_session_retry(budget, dials.rules, dials.retry, || {
+        let ev: editor_core::Evaluation<Sym<Interval>> = editor_core::evaluate(
+            doc,
+            None,
+            &editor_core::CancelToken::new(),
+            &opts,
+            Tol::witness(),
+        );
+        let ValuePayload::Profile(pv) = &ev.value(profile).expect("the profile builds").payload
+        else {
+            panic!("a profile value");
+        };
+        pv.validated
+            .loops()
+            .iter()
+            .flat_map(|l| l.segments())
+            .filter_map(|seg| match seg.kind {
+                profile::SegmentKind::Line { director } => {
+                    let (dx, dy) = (
+                        seg.end.x.value() - seg.start.x.value(),
+                        seg.end.y.value() - seg.start.y.value(),
+                    );
+                    let len = (dx * dx + dy * dy).sqrt();
+                    Some((
+                        [director.get().x.value(), director.get().y.value()],
+                        [dx / len, dy / len],
+                    ))
+                }
+                _ => None,
+            })
+            .collect()
+    })
+    .0
+}
+
+/// **The structural question's answer does not move with the dials**
+/// (ERROR-DESIGN E12, "The structural question"): a line's director is
+/// minted by `profile::seg`'s `axis_or`, which asks whether a
+/// component's expression is zero, under kernel constants and not the
+/// session's. So the rectangle's sides over its box carry the closed
+/// spelling (`[0, 0]`, `[±1, ±1]` exactly) at the pair with every
+/// symbolic rule off as with the shipped rules, where the quotient of
+/// the stored end points, computed in `Interval` arithmetic, has width:
+/// the one place the pair with its rules off is not plain `Interval`'s
+/// value channel. Red when the question answers nothing under a
+/// session at a zero budget (the off sides then take the quotient).
+#[test]
+fn the_closed_spelling_of_a_side_does_not_move_with_the_dials() {
+    use geom_core::Bounds;
+    let (doc, profile) = slab(1e-6, Form::Corners);
+    let off = directors_under(&doc, profile, crate::m10_8_harness::rules_off());
+    let shipped = directors_under(&doc, profile, editor_core::drive::SymbolicDials::default());
+    assert_eq!(off.len(), 4, "four sides");
+    let bits = |i: geom_core::Interval| (i.lo().to_bits(), i.hi().to_bits());
+    let mut closed = 0;
+    for ((at_off, quotient), (at_shipped, _)) in off.iter().zip(&shipped) {
+        assert_eq!(
+            at_off.map(bits),
+            at_shipped.map(bits),
+            "a side's director is one under both dials: {at_off:?} / {at_shipped:?}"
+        );
+        for (d, q) in at_off.iter().zip(quotient) {
+            assert!(
+                d.lo() == d.hi(),
+                "each component is a closed spelling: {d:?}"
+            );
+            if q.hi() > q.lo() {
+                closed += 1;
+                assert!(
+                    q.lo() <= d.lo() && d.hi() <= q.hi(),
+                    "the closed spelling lies in the quotient: {d:?} in {q:?}"
+                );
+            }
+        }
+    }
+    assert!(
+        closed > 0,
+        "a side whose quotient has width carries the closed spelling: {off:?}"
+    );
+}

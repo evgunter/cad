@@ -21,8 +21,7 @@ use editor_core::{
 use fixture::{Recorder, len, scl};
 use geom_core::Tol;
 
-use crate::m10_3_driver_interval::{slab, sliver_axis};
-use crate::m10_7_plate::plate;
+use crate::m10_3_driver_interval::slab;
 
 fn param(n: &'static str) -> Formula {
     Formula::named(VarName::from_static(n), Dimension::Length)
@@ -51,34 +50,21 @@ fn failures(
             })
             .collect::<Vec<_>>()
     };
-    if dials.enabled {
-        let (out, counts) = geom_core::sym::with_session(
-            geom_core::SymBudget {
-                max_terms: dials.max_terms,
-                max_degree: dials.max_degree,
-            },
-            || {
-                let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
-                    evaluate(doc, None, &editor_core::CancelToken::new(), &opts, tol);
-                read(&ev)
-            },
-        );
-        let mut out = out;
-        out.push(format!("counts {counts:?}"));
-        out
-    } else {
-        let ev: editor_core::Evaluation<geom_core::Interval> =
-            evaluate(doc, None, &editor_core::CancelToken::new(), &opts, tol);
-        ev.order
-            .iter()
-            .filter_map(|id| match ev.result(*id) {
-                Some(NodeResult::Failed(e)) => {
-                    Some(format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
-                }
-                _ => None,
-            })
-            .collect()
-    }
+    let (out, counts) = geom_core::sym::with_session_rules(
+        geom_core::SymBudget {
+            max_terms: dials.max_terms,
+            max_degree: dials.max_degree,
+        },
+        dials.rules,
+        || {
+            let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
+                evaluate(doc, None, &editor_core::CancelToken::new(), &opts, tol);
+            read(&ev)
+        },
+    );
+    let mut out = out;
+    out.push(format!("counts {counts:?}"));
+    out
 }
 
 // ------------------------------------------------ claim 6: the slab ceiling
@@ -154,82 +140,6 @@ fn r1_slab_ceiling_and_first_refusal() {
             println!("     {f}");
         }
     }
-}
-
-// ------------------------------------------------ claim 1: the differential
-
-/// Dumps the serialized verdicts of the M10 fixtures with the tier OFF
-/// to `CAD_R1_OUT`; the same dump is produced at the merge base by the
-/// twin probe there, and the two files are diffed in the shell.
-#[test]
-#[ignore = "evidence-only: writes the tier-off dump for the merge-base differential"]
-fn r1_tier_off_dump() {
-    let tol = Tol::witness();
-    let e = tol.eps();
-    let off = || DriveConfig {
-        symbolic: SymbolicDials::off(),
-        ..DriveConfig::default()
-    };
-    let mut s = String::new();
-    let docs: Vec<(&str, ProfileDoc, DriveConfig)> = vec![
-        (
-            "planted_flip",
-            slab(20.0 * e, 40.0 * e),
-            DriveConfig {
-                max_leaves: 4096,
-                ..off()
-            },
-        ),
-        (
-            "terminal_sliver",
-            sliver_axis(),
-            DriveConfig {
-                max_leaves: 4096,
-                ..off()
-            },
-        ),
-        (
-            "macroscopic_slab",
-            slab(1.0, 0.05),
-            DriveConfig {
-                max_leaves: 32,
-                ..off()
-            },
-        ),
-        (
-            "narrow_slab",
-            slab(1.0, e / 4.0),
-            DriveConfig {
-                max_leaves: 64,
-                ..off()
-            },
-        ),
-        (
-            "plate_1e-7",
-            plate(5.0e-5 * 1e-7, 1.0e-5 * 1e-7, tol).0,
-            DriveConfig {
-                max_leaves: 64,
-                ..off()
-            },
-        ),
-        (
-            "plate_1e-3",
-            plate(5.0e-5 * 1e-3, 1.0e-5 * 1e-3, tol).0,
-            DriveConfig {
-                max_leaves: 64,
-                ..off()
-            },
-        ),
-    ];
-    for (name, doc, cfg) in docs {
-        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let v = drive(&doc, &analyzed, &cfg, &editor_core::Stop::default(), tol).unwrap();
-        s.push_str(&format!("== {name}\n{}", v.serialize()));
-        s.push_str(&format!("key {:?}\n", v.content_key()));
-        s.push_str(&MassBudget::of(v.accounting(), &analyzed).serialize());
-    }
-    let path = std::env::var("CAD_R1_OUT").expect("CAD_R1_OUT");
-    std::fs::write(path, s).unwrap();
 }
 
 // ------------------------------------------------- D10's third row: budget 0
@@ -417,7 +327,10 @@ fn r1_e2e_bracket_study() {
         let half = 0.5e-3 * scale;
         let (doc, measure, assertion) = bracket_with(half, literal, tol);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        for dials in [SymbolicDials::default(), SymbolicDials::off()] {
+        for (lane, dials) in [
+            ("on", SymbolicDials::default()),
+            ("rules off", crate::m10_8_harness::rules_off()),
+        ] {
             let t0 = std::time::Instant::now();
             let v = drive(
                 &doc,
@@ -432,8 +345,7 @@ fn r1_e2e_bracket_study() {
             )
             .unwrap();
             println!(
-                "== bracket(literal_plate={literal}) ±{half:e} tier={} ({:?}) certified={} refused={} splits={} decisions={:?}",
-                dials.enabled,
+                "== bracket(literal_plate={literal}) ±{half:e} tier={lane} ({:?}) certified={} refused={} splits={} decisions={:?}",
                 t0.elapsed(),
                 v.receipt().certified,
                 v.receipt().refused,
@@ -451,11 +363,9 @@ fn r1_e2e_bracket_study() {
             }
             println!("   refusals: {classes:?}");
             println!("{}", MassBudget::of(v.accounting(), &analyzed).render(&doc));
-            if dials.enabled {
-                let fails = failures(&doc, ParamBox::of(&analyzed), dials, tol);
-                for f in fails.iter().take(3) {
-                    println!("   whole-box replay: {f}");
-                }
+            let fails = failures(&doc, ParamBox::of(&analyzed), dials, tol);
+            for f in fails.iter().take(3) {
+                println!("   whole-box replay: {f}");
             }
             match stackup(
                 &doc,

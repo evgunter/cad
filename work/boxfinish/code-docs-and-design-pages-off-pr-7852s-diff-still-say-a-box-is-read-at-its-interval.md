@@ -52,3 +52,13 @@ contradicted the new Soundness bullet. Not changed there:
   goldens.
 A sentence whose re-wording changes what a clause decides goes to Ev;
 the rest land with the unit that makes each false.
+
+- 2026-12-06 — `boxfinish/plain-box-lane` re-worded, with the lane it
+  retired: `editor-core`'s `drive.rs` (the module's "what the wrapper
+  adds" paragraph, `SymbolicDials`' defaults and its tier-off sentences,
+  the leaf protocol's "which scalar" paragraph, `decisions()`, the
+  serialization's receipt comment), `analysis.rs`' `AxisScalar` and its
+  impls, `eval/mod.rs`' leaf replay, `stackup.rs`' tie comment, and the
+  test docs that named the off mode. `real.rs` and the design pages
+  listed above are not touched there.
+

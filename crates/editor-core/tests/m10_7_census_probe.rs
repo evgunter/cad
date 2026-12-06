@@ -121,7 +121,7 @@ fn census_which_predicates_decide_symbolically() {
 
 /// **The re-measured ceiling, on the tour's own two-hole plate.**
 ///
-/// EVIDENCE-ONLY (it prints the number, the tier-off comparison, and
+/// EVIDENCE-ONLY (it prints the number, the rules-off comparison, and
 /// the over-band SET at ceiling + δ). The measurement is the WIDEST BOX THAT
 /// CERTIFIES WHOLE — `max_depth = 0`, so exactly one leaf and no
 /// subdivision — which is the same shape `m10_3_driver_interval`'s own
@@ -160,9 +160,9 @@ fn measure_the_ceiling_on_the_two_hole_plate() {
         }
         (lo, hi)
     };
-    let (off, _) = ceiling(SymbolicDials::off());
+    let (off, _) = ceiling(crate::m10_8_harness::rules_off());
     let (on, on_hi) = ceiling(SymbolicDials::default());
-    println!("   TIER OFF: the widest whole-certifying box is x{off:e} of the real study");
+    println!("   RULES OFF: the widest whole-certifying box is x{off:e} of the real study");
     println!("   TIER ON : the widest whole-certifying box is x{on:e} of the real study");
     println!("   the ceiling moved by a factor of {:e}", on / off);
 

@@ -780,3 +780,11 @@ The rows that carry the decision are on BOXFINISH
 lists them). Disposition is this program's.
 
 Signed: (BOXFINISH orchestrator)
+
+- 2026-12-06 — `boxfinish/plain-box-lane`: the baseline this row was
+  measured against (`enabled: false`, plain `Interval` leaves) no
+  longer exists. The comparison lane is the pair with every symbolic
+  rule off (a zero budget, `SymRules::none()`, `SymRetry::none()`,
+  `editor-core`'s `tests/m10_8_harness.rs` `rules_off`), which decides
+  every decision numerically; a re-measurement of this row's table is
+  taken there.

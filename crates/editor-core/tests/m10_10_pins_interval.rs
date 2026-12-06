@@ -297,8 +297,7 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
 /// and under the shipped set with the door shut. With the algebra off
 /// it certifies at `1.0e3 · ε` and refuses at `1.0e4 · ε`: M10-9's tier
 /// does not reach where the algebra does (its ceiling bisects to
-/// `2.42e3 · ε` at `ε = 1e-9` and the plain `Interval` lane's to
-/// `1.47e3 · ε`).
+/// `2.42e3 · ε` at `ε = 1e-9`).
 #[test]
 fn m10_10_the_plate_needs_no_door() {
     let tol = Tol::witness();

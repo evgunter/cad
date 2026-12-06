@@ -416,36 +416,48 @@ pub fn analyzed_box<P>(doc: &Doc<P>, policy: &AnalysisPolicy) -> AnalyzedBox {
 /// **A scalar that can carry a parameter-box axis** — the door INTO the
 /// lane, as [`geom_core::Bounds`] is the door out.
 ///
-/// [`Self::axis`] answers the tightest value of `Self` enclosing the
-/// OFFSET span `[lo, hi]`, or `None` when this scalar has no such value.
+/// [`Self::axis`] answers the value of `Self` an axis over the OFFSET
+/// span `[lo, hi]` binds, or `None` when this scalar has no such value.
 /// Offsets rather than absolute values, because the caller adds the
-/// nominal in the scalar's own arithmetic: at the interval scalar
+/// nominal in the scalar's own arithmetic: at an enclosing scalar
 /// `nominal + [lo, hi]` rounds OUTWARD and therefore encloses the true
 /// span, where a pre-rounded `[nominal + lo, nominal + hi]` computed in
 /// `f64` may not.
 ///
-/// A point scalar answers `None` for a widened axis, and that is the
-/// whole content of the trait: an `f64` build over a box with any width
-/// in it is not a narrower answer, it is a different question, and the
-/// evaluation service refuses it rather than silently evaluating at the
-/// nominals.
+/// What each scalar answers is that scalar's claim (DESIGN
+/// `[unrepresentable]`):
+///
+/// - `f64` and `Probe`: one real, so a span of no width alone;
+/// - `Interval`: one real at a point, so a span of no width alone. Over
+///   a span of width a value is its expression (ERROR-DESIGN E1, E12),
+///   and an interval carries none;
+/// - `Sym<T>`: a span of width through the NAMED doors
+///   ([`Self::axis_of`]), as a parameter symbol whose value channel is
+///   `T`'s enclosure of the span ([`AxisValue`]); the unnamed door
+///   ([`Self::axis`]) has no variable to name the symbol by, so it binds
+///   what `T` binds;
+/// - `Dual<T>`: what `T` binds, with a zero tangent; so `Dual<Interval>`
+///   binds a span of no width alone, since its build of record is an
+///   `Interval` evaluation over the same box.
+///
+/// A scalar that answers `None` refuses the whole evaluation through
+/// [`ParamBoxError::AxisUnrepresentable`] rather than silently
+/// evaluating at the nominals.
 pub trait AxisScalar: geom_core::Real {
-    /// The tightest enclosure of the offset span `[lo, hi]`, or `None`
-    /// when this scalar cannot represent it.
+    /// The value an axis over the offset span `[lo, hi]` binds, or
+    /// `None` when this scalar cannot represent it.
     fn axis(lo: f64, hi: f64) -> Option<Self>;
 
     /// The same axis, with the VARIABLE'S IDENTITY in hand — the door
     /// [`var_env_over`] calls (E12).
     ///
     /// The default DELEGATES to [`AxisScalar::axis`] and discards the
-    /// id, so every existing scalar is unaffected by this seam: `f64`,
-    /// `Probe`, `Interval` and `Dual<T>` bind exactly the value they
-    /// bound before, bit for bit. The one implementor that overrides it
-    /// is `geom_core::Sym<T>`, whose whole business is that a parameter
-    /// occurrence is an IDENTIFIED symbol rather than an anonymous
-    /// enclosure — two occurrences of one variable have to be one
-    /// indeterminate, and only the identity can say that they are
-    /// (VR8: a name is not an identity, so a rename moves no symbol).
+    /// id. The one implementor that overrides it is `geom_core::Sym<T>`,
+    /// whose whole business is that a parameter occurrence is an
+    /// IDENTIFIED symbol rather than an anonymous enclosure — two
+    /// occurrences of one variable have to be one indeterminate, and
+    /// only the identity can say that they are (VR8: a name is not an
+    /// identity, so a rename moves no symbol).
     fn axis_of(var: VarId, lo: f64, hi: f64) -> Option<Self> {
         let _ = var;
         Self::axis(lo, hi)
@@ -464,66 +476,120 @@ pub trait AxisScalar: geom_core::Real {
         let _ = scope;
         Self::axis_of(var, lo, hi)
     }
+
+    /// The scalar's name as a refusal states it
+    /// ([`ParamBoxError::AxisUnrepresentable`]).
+    fn scalar_name() -> String;
 }
 
-/// A point scalar carries only a degenerate axis, and the comparison is
-/// by BITS — which is STRICTER than `==` and deliberately so. `-0.0`
-/// and `0.0` are the same offset arithmetically, so `[-0.0, 0.0]` is a
-/// degenerate axis that this door nonetheless refuses. That is the
-/// conservative direction: an axis whose two ends were written
-/// differently is refused rather than quietly accepted, the door is
-/// asked once per parameter per evaluation so the strictness costs
-/// nothing, and a caller who means "fixed" has [`BoxAxis::Fixed`] to
-/// say it with.
+/// **The value channel an axis's carrier is built in**: the tightest
+/// value of `Self` enclosing the offset span `[lo, hi]`, or `None` when
+/// this scalar has none.
+///
+/// It is not a door into the lane: no evaluation binds a parameter
+/// through it. The pair's named doors ([`AxisScalar::axis_of`] at
+/// `Sym<T>`) build the parameter symbol's value half here, so that what
+/// `T` encloses and what `T` may bind as a parameter on its own
+/// ([`AxisScalar`]) are two claims:
+///
+/// - `f64` and `Probe`: one real, so a span of no width alone;
+/// - `Interval`: every span, rounded outward: the arithmetic a
+///   carrier's value channel is computed in.
+pub trait AxisValue: geom_core::Real {
+    /// The tightest enclosure of the offset span `[lo, hi]`, or `None`.
+    fn span(lo: f64, hi: f64) -> Option<Self>;
+}
+
+/// The comparison is by BITS — which is STRICTER than `==` and
+/// deliberately so. `-0.0` and `0.0` are the same offset arithmetically,
+/// so `[-0.0, 0.0]` is a degenerate span that this door nonetheless
+/// refuses. That is the conservative direction: a span whose two ends
+/// were written differently is refused rather than quietly accepted,
+/// the door is asked once per parameter per evaluation so the
+/// strictness costs nothing, and a caller who means "fixed" has
+/// [`BoxAxis::Fixed`] to say it with.
+impl AxisValue for f64 {
+    fn span(lo: f64, hi: f64) -> Option<Self> {
+        (lo.to_bits() == hi.to_bits()).then_some(lo)
+    }
+}
+
 impl AxisScalar for f64 {
     fn axis(lo: f64, hi: f64) -> Option<Self> {
-        (lo.to_bits() == hi.to_bits()).then_some(lo)
+        Self::span(lo, hi)
+    }
+
+    fn scalar_name() -> String {
+        "f64".to_owned()
     }
 }
 
 /// The recording scalar is `f64` with a sink attached (`Decide`
 /// delegates and records), so it carries exactly what `f64` carries.
 #[cfg(feature = "probe")]
-impl AxisScalar for geom_core::Probe {
-    fn axis(lo: f64, hi: f64) -> Option<Self> {
-        f64::axis(lo, hi).map(geom_core::Probe)
+impl AxisValue for geom_core::Probe {
+    fn span(lo: f64, hi: f64) -> Option<Self> {
+        f64::span(lo, hi).map(geom_core::Probe)
     }
 }
 
-/// The interval scalar carries every axis: this is the door
-/// [`geom_core::Interval::from_bounds`] exists for.
+#[cfg(feature = "probe")]
+impl AxisScalar for geom_core::Probe {
+    fn axis(lo: f64, hi: f64) -> Option<Self> {
+        Self::span(lo, hi)
+    }
+
+    fn scalar_name() -> String {
+        "Probe".to_owned()
+    }
+}
+
+/// [`geom_core::Interval::from_bounds`], the door it exists for.
+impl AxisValue for geom_core::Interval {
+    fn span(lo: f64, hi: f64) -> Option<Self> {
+        Some(geom_core::Interval::from_bounds(lo, hi))
+    }
+}
+
+/// One real at a point: a span of no width, by `f64`'s rule.
 impl AxisScalar for geom_core::Interval {
     fn axis(lo: f64, hi: f64) -> Option<Self> {
-        Some(geom_core::Interval::from_bounds(lo, hi))
+        f64::span(lo, hi).and_then(|_| Self::span(lo, hi))
+    }
+
+    fn scalar_name() -> String {
+        "Interval".to_owned()
     }
 }
 
 /// **The symbolic tier binds the axis as a SYMBOL** — the one door that
 /// introduces an indeterminate ([`AxisScalar::axis_of`]).
 ///
-/// The value channel is the base scalar's own offset enclosure, so the
-/// numbers are the ones an un-wrapped run would carry; what is added is
-/// that `nominal + offset` is an affine expression in a named symbol
-/// rather than an opaque interval, which is the whole of what makes an
-/// identity cancel downstream.
+/// The value channel is the base scalar's own offset enclosure
+/// ([`AxisValue`]), so the numbers are the ones the base scalar's
+/// arithmetic carries; what is added is that `nominal + offset` is an
+/// affine expression in a named symbol rather than an opaque interval,
+/// which is the whole of what makes an identity cancel downstream.
 ///
 /// [`AxisScalar::axis`] — the unnamed door — mints no PARAMETER symbol,
 /// because without a name there is nothing to key one by: two calls
 /// could not be recognised as the same parameter, and calling them one
-/// symbol would claim an identity nobody stated. It answers the base
-/// scalar's axis through [`geom_core::Sym::opaque`], which gives each
-/// call its OWN indeterminate — so everything built from it decides
-/// numerically, and two axes minted this way never cancel against each
-/// other.
+/// symbol would claim an identity nobody stated. It binds what the base
+/// scalar binds ([`AxisScalar`] at `T`) through
+/// [`geom_core::Sym::opaque`], which gives each call its OWN
+/// indeterminate — so everything built from it decides numerically, and
+/// two axes minted this way never cancel against each other. A span of
+/// width has no value there: with no symbol it would be an interval
+/// with no expression.
 ///
-/// That last clause is load-bearing and it was got wrong once: while
+/// That `opaque` clause is load-bearing and it was got wrong once: while
 /// `opaque` handed every untracked value one shared id, two `axis`
 /// calls were one unknown, and their difference was the zero polynomial
 /// — a symbolic `Zero` on two enclosures that are not equal. Distinct
 /// unknowns are the only sound answer here; an unnamed axis is
 /// something the tier knows NOTHING about, and "nothing" is not
 /// "the same as its neighbour".
-impl<T: AxisScalar> AxisScalar for geom_core::Sym<T>
+impl<T: AxisScalar + AxisValue> AxisScalar for geom_core::Sym<T>
 where
     geom_core::Sym<T>: geom_core::Real,
 {
@@ -534,29 +600,44 @@ where
     fn axis_of(var: VarId, lo: f64, hi: f64) -> Option<Self> {
         // The bracket goes with the value: it is the one value the
         // symbolic tier reads (the decision read, `geom_core::sym`).
-        T::axis(lo, hi).map(|v| {
+        T::span(lo, hi).map(|v| {
             geom_core::Sym::param_over(geom_core::ParamSymbol::new(var.0.digest()), v, lo, hi)
         })
     }
 
     fn axis_of_in(scope: u64, var: VarId, lo: f64, hi: f64) -> Option<Self> {
         let key = var.0.digest() ^ scope;
-        T::axis(lo, hi)
+        T::span(lo, hi)
             .map(|v| geom_core::Sym::param_over(geom_core::ParamSymbol::new(key), v, lo, hi))
+    }
+
+    fn scalar_name() -> String {
+        format!("Sym<{}>", T::scalar_name())
     }
 }
 
-/// A dual carries whatever its value channel carries, with a ZERO
-/// tangent: a box axis is an enclosure, not a seed. Seeding a parameter
-/// is a separate act on the same environment and stays that way — a box
-/// that silently seeded would make "the derivative with respect to what"
-/// a property of the analysis box.
+/// **A dual carries what `T` carries** ([`AxisScalar`] at `T`), with a
+/// ZERO tangent: a box axis is an enclosure, not a seed. Seeding a
+/// parameter is a separate act on the same environment and stays that
+/// way — a box that silently seeded would make "the derivative with
+/// respect to what" a property of the analysis box.
+///
+/// So `Dual<Interval>` binds a span of no width alone: over a span of
+/// width its build of record would be a plain-`Interval` evaluation
+/// over that box (DUAL-DESIGN DL3, [`crate::eval::BoundToRecord`]),
+/// which `Interval` cannot represent. What a derivative over a box is
+/// read at is open
+/// (`work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
 impl<T: AxisScalar> AxisScalar for geom_core::Dual<T>
 where
     geom_core::Dual<T>: geom_core::Real,
 {
     fn axis(lo: f64, hi: f64) -> Option<Self> {
         T::axis(lo, hi).map(geom_core::Dual::constant)
+    }
+
+    fn scalar_name() -> String {
+        format!("Dual<{}>", T::scalar_name())
     }
 }
 
@@ -885,13 +966,16 @@ pub enum ParamBoxError {
         /// The unmatched variable.
         param: SpokenVar,
     },
-    /// The evaluation scalar cannot represent this axis — an `f64` (or
-    /// `Probe`) build asked to run over a box with width in it. Refused
-    /// rather than narrowed: evaluating at the nominals would answer a
-    /// different question in the same shape.
+    /// The evaluation scalar cannot represent this axis
+    /// ([`AxisScalar`]): a point scalar, `Interval` among them, asked to
+    /// run over a box with width in it. Refused rather than narrowed:
+    /// evaluating at the nominals would answer a different question in
+    /// the same shape.
     AxisUnrepresentable {
         /// The axis that does not fit the scalar.
         param: SpokenVar,
+        /// The scalar, by name ([`AxisScalar::scalar_name`]).
+        scalar: String,
         /// The lower offset asked for.
         lo: f64,
         /// The upper offset asked for.
@@ -912,13 +996,18 @@ impl crate::Say for ParamBoxError {
                 ", which is not a free continuous variable of \
                  this document"
             ),
-            Self::AxisUnrepresentable { param, lo, hi } => say!(
+            Self::AxisUnrepresentable {
+                param,
+                scalar,
+                lo,
+                hi,
+            } => say!(
                 f,
                 "parameter ",
                 by.var(param),
                 format_args!(
-                    " spans offsets [{lo}, {hi}] and this evaluation scalar carries \
-                 no such value — a widened box needs an enclosing scalar"
+                    " spans offsets [{lo}, {hi}], which the scalar {scalar} cannot represent: \
+                     over a span of width a value is its expression, carried at Sym<Interval>"
                 )
             ),
             Self::SymbolsOverABox => write!(
@@ -1217,6 +1306,7 @@ pub fn var_env_over<T: AxisScalar + geom_core::predicate::Decide, P>(
                 let offset =
                     T::axis_of(id, lo, hi).ok_or_else(|| ParamBoxError::AxisUnrepresentable {
                         param: doc.spoken_var(id),
+                        scalar: T::scalar_name(),
                         lo,
                         hi,
                     })?;
@@ -1290,6 +1380,7 @@ pub fn var_env_symbolic_pinned<T: AxisScalar + geom_core::predicate::Decide, P>(
                 let offset = T::axis_of_in(scope, id, 0.0, 0.0).ok_or_else(|| {
                     ParamBoxError::AxisUnrepresentable {
                         param: doc.spoken_var(id),
+                        scalar: T::scalar_name(),
                         lo: 0.0,
                         hi: 0.0,
                     }

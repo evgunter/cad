@@ -2,11 +2,12 @@
 id: a-document-can-still-be-built-over-a-parameter-box-at-plain-interval
 kind: issue
 title: A document can still be built over a parameter box at plain Interval: the driver's expression-off mode, an axis door that admits width there, and the tests, pins and benches that run on it
-status: dispatched
+status: review
 opened: 2026-12-06
 priority: P1
 cost: H
 branch: boxfinish/plain-box-lane
+pr: 8496
 ---
 
 
@@ -91,3 +92,16 @@ than reading it).
   (would name the off mode), `work/tier/symbolic-tier-costs-95-percent-…`
   (the off mode as its baseline), `no-interval-fixture-exercises-a-leaf-…`,
   `work/pcert/loft-builds-at-interval-and-refuses-a-rational-column-at-sym`.
+
+**In review (2026-12-06)**: PR 8496. The differential holds bit for bit
+but for E12's structural question (the orchestrator's ruling: its
+closed spellings are the stated exception, not a failure), so the final
+state is "holds": `AxisScalar` for `Interval` binds a span of no width
+alone, the pair keeps the width through `AxisValue`, and the
+expression-off mode is gone. `Dual<Interval>` binds a span of no width
+alone too (its build of record would be plain `Interval` over the box);
+what a derivative over a box is read at is
+`a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters`'s
+open question. The PR body carries the tables, every test's disposition
+and the sweep.
+

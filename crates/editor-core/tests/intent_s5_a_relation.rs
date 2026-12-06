@@ -194,8 +194,9 @@ fn over_the_box(
 
 /// **(A, test 3) `=` over a box is decided pointwise.** `w − w = 0`
 /// (one variable read twice) holds over the box on the symbolic lane,
-/// which proves the margin identically zero, and is undecided on the
-/// numeric lane, where interval dependency widens it; the driver
+/// which proves the margin identically zero, and is undecided with the
+/// symbolic rules off ([`crate::m10_8_harness::rules_off`]), where the
+/// numeric channel's dependency widens it; the driver
 /// certifies the whole box. Two toleranced variables of one nominal,
 /// `a − b = 0`, never hold: their difference is a genuine interval, so
 /// the leaf is undecided and the driver bisects it to its budget, where
@@ -219,10 +220,10 @@ fn equal_over_a_box_holds_only_on_a_structural_zero() {
         matches!(symbolic, AssertionVerdict::Holds { .. }),
         "`w − w = 0` is a theorem on the symbolic lane: {symbolic:?}"
     );
-    let numeric = over_the_box(&structural, same, SymbolicDials::off());
+    let rules_off = over_the_box(&structural, same, crate::m10_8_harness::rules_off());
     assert!(
-        matches!(numeric, AssertionVerdict::Unevaluated { .. }),
-        "the numeric lane cannot see the identity: {numeric:?}"
+        matches!(rules_off, AssertionVerdict::Unevaluated { .. }),
+        "with the rules off the numeric channel cannot see the identity: {rules_off:?}"
     );
 
     let twins_at = |relation, bound| {

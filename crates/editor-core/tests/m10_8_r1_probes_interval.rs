@@ -351,7 +351,8 @@ fn r1_annulus_end_to_end() {
     for scale in [1.0_f64, 1.0e-3, 1.0e-6] {
         let (doc, measure, assertion) = annulus(scale, tol);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let mut sets: Vec<(&str, SymbolicDials)> = vec![("TIER OFF", SymbolicDials::off())];
+        let mut sets: Vec<(&str, SymbolicDials)> =
+            vec![("RULES OFF", crate::m10_8_harness::rules_off())];
         for (l, r) in variants() {
             sets.push((l, dials(r)));
         }
@@ -377,7 +378,7 @@ fn r1_annulus_end_to_end() {
                         v.receipt(),
                         v.decisions()
                     );
-                    if scale == 1.0 || name == "TIER OFF" {
+                    if scale == 1.0 || name == "RULES OFF" {
                         println!("{}", v.render(&doc, &analyzed));
                     }
                     let stack = editor_core::stackup::stackup(

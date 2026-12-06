@@ -199,25 +199,6 @@ fn r_mut(r: &mut Recorder) -> &mut Recorder {
     r
 }
 
-fn drive_at(doc: &editor_core::ProfileDoc, dials: SymbolicDials, tol: Tol) -> Option<String> {
-    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
-    drive(
-        doc,
-        &analyzed,
-        &DriveConfig {
-            symbolic: dials,
-            max_leaves: 512,
-            ..DriveConfig::default()
-        },
-        &editor_core::Stop::default(),
-        tol,
-    )
-    .ok()
-    // `serialize()` is the goldening form — the text M10-6's own
-    // differential is taken over — not the human `render()`.
-    .map(|v| v.serialize())
-}
-
 /// **THE E2E EXERCISE**: R2's own document, driven both ways, with the
 /// receipts, the stackup and the assertion verdicts printed.
 ///
@@ -231,7 +212,7 @@ fn r2_end_to_end_bracket_study() {
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         for (name, dials) in [
             ("TIER ON ", SymbolicDials::default()),
-            ("TIER OFF", SymbolicDials::off()),
+            ("RULES OFF", crate::m10_8_harness::rules_off()),
         ] {
             let v = drive(
                 &doc,
@@ -282,7 +263,7 @@ fn r2_end_to_end_bracket_study() {
 }
 
 /// **The ceiling on R2's own arc-bearing document**, tier on against
-/// tier off — deviation D4's claim, re-derived on geometry the unit
+/// the rules off ([`crate::m10_8_harness::rules_off`]) — deviation D4's claim, re-derived on geometry the unit
 /// never built.
 ///
 /// EVIDENCE-ONLY.
@@ -311,9 +292,9 @@ fn r2_the_ceiling_on_an_arc_bearing_bracket() {
         }
         lo
     };
-    let off = ceiling(SymbolicDials::off());
+    let off = ceiling(crate::m10_8_harness::rules_off());
     let on = ceiling(SymbolicDials::default());
-    println!("   R2 bracket, TIER OFF: widest whole-certifying box x{off:e} of the study");
+    println!("   R2 bracket, RULES OFF: widest whole-certifying box x{off:e} of the study");
     println!("   R2 bracket, TIER ON : widest whole-certifying box x{on:e} of the study");
     println!("   factor {:e}", on / off);
 }
@@ -335,7 +316,7 @@ fn r2_re_derives_the_slab_ceiling() {
     };
     for (name, dials) in [
         ("TIER ON ", SymbolicDials::default()),
-        ("TIER OFF", SymbolicDials::off()),
+        ("RULES OFF", crate::m10_8_harness::rules_off()),
     ] {
         let (mut lo, mut hi) = (1.0e-18, 1.0);
         assert!(whole(lo, dials), "{name}: the floor must certify");
@@ -371,47 +352,6 @@ fn r2_re_derives_the_slab_ceiling() {
     }
 }
 
-/// **A zero-term budget reproduces the tier-off verdict, from inside the
-/// scalar.** (The tier-off serialization carrying no symbolic line at
-/// all is `m10_3_driver_interval`'s
-/// `the_tier_off_reproduces_the_pre_e12_refusal`.)
-///
-/// This row ASSERTS.
-#[test]
-fn r2_a_zero_term_budget_reproduces_the_tier_off_verdict() {
-    let tol = Tol::witness();
-    let (doc, _, _) = bracket(1.0e-3, tol);
-    let off = drive_at(&doc, SymbolicDials::off(), tol).expect("tier off drives");
-    let zero_budget = drive_at(
-        &doc,
-        SymbolicDials {
-            enabled: true,
-            max_terms: 0,
-            max_degree: 0,
-            ..SymbolicDials::default()
-        },
-        tol,
-    )
-    .expect("a zero budget drives");
-    // The verdicts must agree everywhere the E12 receipt is not the
-    // subject; the receipt line itself is the one legitimate difference,
-    // since a zero-budget run still COUNTS its (numeric) decisions.
-    // The E12 receipt line is the ONE legitimate difference: a
-    // zero-budget run still counts its (numeric) decisions, where a
-    // tier-off run installs no session and counts nothing.
-    let strip = |s: &str| {
-        s.lines()
-            .filter(|l| !l.starts_with("decisions symbolic="))
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-    assert_eq!(
-        strip(&off),
-        strip(&zero_budget),
-        "a zero-term budget did not reproduce the tier-off verdict"
-    );
-}
-
 /// **The measure's own answer, both ways** — what a real tolerance study
 /// gets today on R2's document.
 ///
@@ -424,7 +364,7 @@ fn r2_what_a_real_study_gets_today() {
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     for (name, dials) in [
         ("TIER ON ", SymbolicDials::default()),
-        ("TIER OFF", SymbolicDials::off()),
+        ("RULES OFF", crate::m10_8_harness::rules_off()),
     ] {
         match drive(
             &doc,

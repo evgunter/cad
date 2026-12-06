@@ -37,6 +37,25 @@ pub(crate) fn dials(rules: SymRules) -> SymbolicDials {
     }
 }
 
+/// **The pair with every symbolic rule off**: `Sym<Interval>` at a
+/// zero budget, no atom-algebra rule and no retry ladder, so every
+/// decision falls to the numeric channel — the baseline every "what
+/// does the expression buy" row is taken against.
+///
+/// The structural question (`geom_core::Expression::proves_zero`) is
+/// not a decision and no dial reaches it: its rules and budget are
+/// kernel constants (ERROR-DESIGN E12, "The structural question"), so
+/// a closed spelling chosen on its answer is the same under these
+/// dials as under the shipped ones.
+pub(crate) fn rules_off() -> SymbolicDials {
+    SymbolicDials {
+        max_terms: 0,
+        max_degree: 0,
+        rules: SymRules::none(),
+        retry: geom_core::SymRetry::none(),
+    }
+}
+
 /// Whether `doc` certifies its WHOLE analyzed box in one leaf under
 /// `dials` — `max_depth = 0`, one leaf, the receipt's `certified == 1`.
 pub(crate) fn certifies_whole_with(doc: &ProfileDoc, dials: SymbolicDials, tol: Tol) -> bool {
