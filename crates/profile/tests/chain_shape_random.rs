@@ -47,8 +47,9 @@ use test_utils::fuzz::Rng;
 
 /// The `PathError` classes the replay's order refusals raise
 /// (`profile::path::order`).
-const ORDER: [PathErrorKind; 5] = [
+const ORDER: [PathErrorKind; 6] = [
     PathErrorKind::ArcLegOnOpenFillet,
+    PathErrorKind::ArcLegOnBoundArrival,
     PathErrorKind::FarEndAnchorWithoutFillet,
     PathErrorKind::SeamRetrimsArcFirstSide,
     PathErrorKind::CircleSplitCount,

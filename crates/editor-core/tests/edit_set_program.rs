@@ -1933,8 +1933,10 @@ fn an_actions_piece_strand_survives_until_a_later_reshaping_draws_it_again() {
 /// right wall, now from the fillet's tangent point, so nothing strands
 /// and no name is rewritten. Dropping the fillet again reports nothing
 /// either, and the shell evaluates on the sharp square it came back to.
-/// (Opening the trimmed wall itself meets the shell door's tangent
-/// axial corner at the fillet, `work/shell/`'s class, not a name.)
+/// Opening the trimmed wall itself refuses at the shell door's axial
+/// azimuth gate, where the wall meets the fillet's cylinder tangentially
+/// (`work/shell/opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth.md`),
+/// which is not a naming matter.
 #[test]
 fn a_fillet_inserted_before_a_kept_leg_renames_nothing() {
     let (doc, profile, ext) = extruded("shadow-by-insert", vec![corner(false)]);
@@ -1975,6 +1977,73 @@ fn a_fillet_inserted_before_a_kept_leg_renames_nothing() {
     );
     let ev = fixture::run(&back.doc, &EvalOptions::default());
     assert!(ev.value(shell).is_some(), "{:?}", corpus::failures(&ev));
+}
+
+/// **A kept step whose piece a reshaping stops drawing strands the
+/// names on it, said where the program the edit made holds it.** A
+/// square carries a `circle_split` hole of four arcs as loop 1, and a
+/// shell and a paint name its `Piece(3)`. The reshaping inserts a
+/// second hole as loop 1, keeps the split as loop 2 and cuts its count
+/// to three, so the kept step no longer draws the piece (N1, "Undrawn
+/// pieces vanish rather than alias"). Both carriers are reported
+/// (DM7), the shell's then the paint's, each saying the kept step at
+/// loop 2, never at loop 1, which is now the new hole's.
+#[test]
+fn a_kept_step_whose_piece_a_reshaping_undraws_is_said_at_its_new_row() {
+    let split = |c: f64, r: f64, n: u32| LoopProgram::CircleSplit {
+        centre: [len(c), len(c)],
+        radius: len(r),
+        n,
+        phase: Formula::zero(Dimension::Angle),
+    };
+    let square = || LoopProgram::Chain(square_steps());
+    let (doc, profile, ext) = extruded("strand-new-row", vec![square(), split(1.0, 0.5, 4)]);
+    let hole = ids_of(&doc, profile)[1][0];
+    let piece = wall_by(ext, hole, PieceRole::Piece(3));
+    let (doc, shell) = shell_on(doc, ext, piece.clone());
+    let doc = paint(&doc, &piece);
+    let mut keep = keep_all(&doc, profile);
+    keep.insert(1, vec![None]);
+    let applied = accepted(
+        &doc,
+        profile,
+        vec![square(), split(0.25, 0.1, 2), split(1.0, 0.5, 3)],
+        keep,
+    );
+    let said = doc.spoken_name(&piece).steps_respoken(&applied.doc);
+    assert_eq!(
+        crate::fixture::without_anonymous(&applied.maintenance),
+        vec![
+            fixture::selection_strand(&doc, shell, said.clone(), editor_core::Took::Piece),
+            Maintenance::StrandedAppearance {
+                body: doc.spoken_var(crate::fixture::painted_in(&doc, said.name())),
+                name: said,
+                took: editor_core::Took::Piece
+            },
+        ],
+        "the piece's names strand: the shell's, then the paint's"
+    );
+    let new = ids_of(&applied.doc, profile);
+    assert_eq!(new[2][0], hole, "the split is kept, as loop 2");
+    assert_ne!(
+        new[1][0], hole,
+        "the split's old loop is the new hole's now"
+    );
+    for row in &crate::fixture::without_anonymous(&applied.maintenance) {
+        let row = row.to_string();
+        assert!(
+            row.contains("loop 2 step 0 ") && !row.contains("loop 1 step 0 "),
+            "a kept step is said where the new program holds it, loop 2, never its old loop 1: \
+             {row}"
+        );
+        assert!(
+            row.contains(&editor_core::test_support::said_text(
+                &applied.doc.spoken_name(&piece)
+            )),
+            "the name reads as the new program says it: {row}"
+        );
+    }
+    shell_refuses_vanished(&applied.doc, shell, &piece);
 }
 
 /// **A reshaping from a parked program strands a piece a kept step

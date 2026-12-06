@@ -483,6 +483,73 @@ fn a_fillet_inserted_before_a_framed_leg_reports_nothing() {
     );
 }
 
+/// **A reshaping that stops drawing a framed piece is counted before it
+/// lands and reported after.** A square carries a `circle_split` hole
+/// of four arcs, and a shell opens the hole's `Piece(3)`. The path
+/// editor keeps the hole's step and cuts its count to three, so the
+/// kept step no longer draws the piece the frame names. The door's own
+/// report before the commit — the verdict the editor asks for before a
+/// change lands — names the frame's strand, and the landed edit reports
+/// the same row to the line, the kept step said at its row in the
+/// program the edit made.
+#[test]
+fn a_count_cut_under_a_framed_piece_is_counted_and_reported() {
+    let split = |n: u32| LoopProgram::CircleSplit {
+        centre: [common::len(1.0), common::len(1.0)],
+        radius: common::len(0.5),
+        n,
+        phase: Formula::zero(Dimension::Angle),
+    };
+    let square = || common::rectangle_loop([0.0, 0.0], 2.0, 2.0);
+    let doc: Doc<ProfileProgram> = Doc::empty_derived("maint-profile-count", Tol::witness());
+    let (doc, profile, extrude) = extruded(&doc, vec![square(), split(4)]);
+    let Some(Node::Profile(base)) = doc.node(profile) else {
+        panic!("the fixture's profile")
+    };
+    let base = viewer::sketch::written_program(&doc, base);
+    let ids = base.kept_in_place();
+    let hole = ids[1][0].expect("the hole's step is minted");
+    let piece = StableName {
+        kind: EntityKind::Face,
+        node: extrude,
+        path: vec![RoleSeg::Lateral(
+            editor_core::ProfileEdgeRef::Piece {
+                step: hole,
+                role: editor_core::PieceRole::Piece(3),
+                member: Vec::new(),
+            }
+            .into(),
+        )],
+    };
+    let (doc, carrier) = shell_on(&doc, extrude, piece.clone());
+    let before = doc.clone();
+    let mut session = DocSession::inline(doc, Tol::witness());
+    let counted = session
+        .edit_profile_report(profile, &base, vec![square(), split(3)], ids.clone())
+        .expect("the reshaping is legal");
+    let op = SessionOp::EditProfile {
+        node: profile,
+        base,
+        loops: vec![square(), split(3)],
+        ids,
+    };
+    let outcome = session.perform(op.clone());
+    let expected = vec![Maintenance::StrandedSelection {
+        var: before.spoken_var(face_of(&before, carrier)),
+        readers: vec![before.spoken(carrier)],
+        name: before
+            .spoken_name(&piece)
+            .steps_respoken(session.committed_doc()),
+        took: pncad::document::Took::Piece,
+    }];
+    assert_eq!(counted, expected, "the report before the change lands");
+    assert_eq!(
+        crate::fixture::without_anonymous(&outcome.maintenance),
+        expected
+    );
+    assert_line_words(&line_after(&outcome, op), &expected);
+}
+
 /// **A variable edit through a state that draws nothing reports
 /// nothing.** A driven circular hole at radius zero encloses nothing,
 /// so the profile does not validate and nothing is named — the frame

@@ -1828,8 +1828,10 @@ fn the_leg_after_a_bound_arrival_is_its_own_step_s() {
 /// the straight run from there to `p` would be no piece of any step. So
 /// `arc_to`, `tangent_arc_to` and a fused incoming arc refuse there,
 /// at the replay and in the shape alike, as
-/// [`PathError::ArcLegOnOpenFillet`], at every value, the point on the
-/// tangent point included.
+/// [`PathError::ArcLegOnBoundArrival`], at every value, the point on the
+/// tangent point included. The recourse the refusal names, the far-end
+/// anchor `.angle(θ).to(p)` before the arc, builds the same chain with
+/// that run drawn.
 #[test]
 fn an_arc_leg_cannot_leave_a_bound_arrival() {
     use profile::{ArcData, ArcSide, Target};
@@ -1865,7 +1867,7 @@ fn an_arc_leg_cannot_leave_a_bound_arrival() {
                 refused.raised_at() == 5
                     && matches!(
                         refused.kind,
-                        ReplayErrorKind::Path(PathError::ArcLegOnOpenFillet { .. })
+                        ReplayErrorKind::Path(PathError::ArcLegOnBoundArrival)
                     ),
                 "y = {y}, {arc:?}: {refused:?}"
             );
@@ -1876,6 +1878,23 @@ fn an_arc_leg_cannot_leave_a_bound_arrival() {
                 "y = {y}, {arc:?}: {shape:?}"
             );
         }
+    }
+    for arc in &arcs[..2] {
+        let steps = vec![
+            Step::At(Point2::new(0.0, 0.0)),
+            Step::Toward { dx: 1.0, dy: 0.0 },
+            Step::Fillet { radius: 1.0 },
+            Step::Angle(core::f64::consts::FRAC_PI_2),
+            Step::FarEndTo(Point2::new(2.0, 1.5)),
+            *arc,
+            Step::LineTo(Target::Start),
+        ];
+        let lp = replay(&steps, Tol::witness()).expect("the far-end anchor recourse builds");
+        let v = lp.vertices();
+        assert!(
+            near(v[2], Point2::new(2.0, 1.0)) && near(v[3], Point2::new(2.0, 1.5)),
+            "{arc:?}: the run to the point is drawn: {v:?}"
+        );
     }
 }
 

@@ -1597,6 +1597,20 @@ pub enum PathError<T: Real> {
         /// What was reached, and what binds it instead.
         site: &'static str,
     },
+    /// An arc leg (`arc_to`, `tangent_arc_to`, or a fused verb's
+    /// incoming arc) was reached from a point that a binder pair
+    /// (`.at(p).angle(θ)`, `.at(p).toward(..)`) put on a fillet's
+    /// straight arrival. The fillet's resolution ends at its tangent
+    /// point, short of `p`, and no step draws the straight run between
+    /// them: the arc would start at `p` while the chain ends at the
+    /// tangent point. The far-end anchor (`.angle(θ).to(p)`) authors
+    /// the same chain with that run drawn as its leg.
+    ///
+    /// Interim: the refusal stands until Ev rules on `[ev]` PR 8631
+    /// (`work/repeat/a-plain-fillet-might-give-way-to-fused-fillet-verbs.md`).
+    /// If the open corner becomes a lattice state, this order becomes
+    /// an absent table row and the refusal goes.
+    ArcLegOnBoundArrival,
     /// A `.to(Start)` seam fillet reached a chain whose FIRST side is
     /// an arc: the seam retrims the entry vertex, and retrimming the
     /// start of an arc would slide it off its own carrier (LB5: a
@@ -2000,6 +2014,8 @@ pub enum PathErrorKind {
     FilletCarrierBelowSceneResolution,
     /// [`PathError::ArcLegOnOpenFillet`].
     ArcLegOnOpenFillet,
+    /// [`PathError::ArcLegOnBoundArrival`].
+    ArcLegOnBoundArrival,
     /// [`PathError::SeamRetrimsArcFirstSide`].
     SeamRetrimsArcFirstSide,
     /// [`PathError::NonpositiveLeg`].
@@ -2118,6 +2134,7 @@ impl<T: Real> PathError<T> {
                 PathErrorKind::FilletCarrierBelowSceneResolution
             }
             Self::ArcLegOnOpenFillet { .. } => PathErrorKind::ArcLegOnOpenFillet,
+            Self::ArcLegOnBoundArrival => PathErrorKind::ArcLegOnBoundArrival,
             Self::SeamRetrimsArcFirstSide => PathErrorKind::SeamRetrimsArcFirstSide,
             Self::NonpositiveLeg { .. } => PathErrorKind::NonpositiveLeg,
             Self::NonpositiveFilletRadius { .. } => PathErrorKind::NonpositiveFilletRadius,
@@ -2480,6 +2497,14 @@ impl<T: Real> Tell for PathError<T> {
                 margin = margin.told_in(notation)
             ),
             Self::ArcLegOnOpenFillet { site } => write!(f, "{site}"),
+            Self::ArcLegOnBoundArrival => write!(
+                f,
+                "this arc leaves a point placed on a fillet's straight arrival, and nothing \
+                 draws the run from the fillet's tangent point to that point. Recourse: end \
+                 the arrival at the point with the far-end anchor, .angle(θ).to(p) in place \
+                 of .at(p).angle(θ), then the arc; fillet_arc(r, spec) is a different shape, \
+                 the arc arriving at the fillet itself"
+            ),
             Self::DegenerateArcSpec { value } => write!(
                 f,
                 "this arc spec's authored datum ({value}) names no arc: a zero bulge \
@@ -3078,20 +3103,6 @@ struct PosData<T: Real> {
     incoming: Option<Incoming<T>>,
 }
 
-/// **What follows a fillet arc on its arrival side.**
-///
-/// A straight arrival's run out is drawn by the later step that
-/// continues along the arrival ray, as that step's own segment. A fused
-/// verb's authored arrival arc IS its run out, and the site that emits
-/// it claims it so ([`Core::claim`]), whichever step lowers it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ArrivalCarrier {
-    /// A straight arrival along the arrival ray.
-    Ray,
-    /// A fused verb's authored arrival arc, claimed at its emission.
-    AuthoredArc,
-}
-
 /// One fillet arc in the chain, for the close's re-read of its stored
 /// form ([`Core::fillets_carry_their_tangency`]).
 #[derive(Clone, Copy, Debug)]
@@ -3225,16 +3236,20 @@ pub struct Core<T: Real> {
     /// run in, its arc, or a fused verb's authored arrival arc as its
     /// run out. `None` is the default, the current step's leg.
     claim: Option<crate::structure::Piece>,
-    /// **A fillet's straight arrival that a binder resolved, with
-    /// nothing drawn since**: the fit of its run out, from the fillet
-    /// arc's end (the chain's head) to the bound point. Cleared by every
-    /// emission ([`Core::set_leaving`]). A `Positive` fit means the head
-    /// trails the bound point, so the next segment leaves from the head
-    /// and draws that run: a straight leg runs on through the point, and
-    /// a next fillet's run in is drawn even where its own fit is `Zero`.
-    /// An arc leg cannot leave from here
-    /// ([`order::arc_leg_leaves_no_bound_arrival`]).
-    bound_arrival: Option<Sign>,
+    /// **The run out of a fillet whose straight arrival continues past
+    /// its resolution, with nothing drawn since**: its fit, from the
+    /// fillet arc's end (the chain's head) to the point that resolved
+    /// it. Set by every [`ArrivalKind::Continues`] resolution — a binder
+    /// pair (`.at(p).angle(θ)`, `.at(p).toward(..)`), `line_to(p)`,
+    /// `continue_to(p)`, `line_to(Start)` — and cleared by every
+    /// emission ([`Core::set_leaving`]), so after the `line_to` family,
+    /// which draws its own leg at once, it never outlives the step. A
+    /// `Positive` fit means the head trails the point, so the next
+    /// segment leaves from the head and draws that run: a straight leg
+    /// runs on through the point, and a next fillet's run in is drawn
+    /// even where its own fit is `Zero`. An arc leg cannot leave from
+    /// here ([`order::arc_leg_leaves_no_bound_arrival`]).
+    bound_run_out: Option<Sign>,
     /// A junction whose departure is bound and whose departing leg is
     /// not stored yet: its turn is read when that leg is, at the
     /// shorter of the two legs' arms ([`junction_check`]).
@@ -3267,7 +3282,7 @@ impl<T: Real> Core<T> {
             step_starts: Vec::new(),
             pieces: Vec::new(),
             claim: None,
-            bound_arrival: None,
+            bound_run_out: None,
             junction: None,
             junctions: Vec::new(),
             guide: crate::structure::Guide::recording(),
@@ -3480,7 +3495,7 @@ impl<T: Decide> Core<T> {
         if self.verts.len() == 1 && self.first_seg == FirstSeg::NotYet {
             self.first_seg = kind;
         }
-        self.bound_arrival = None;
+        self.bound_run_out = None;
         match self.verts.last_mut() {
             Some(v) => {
                 v.arc = arc;
@@ -4528,8 +4543,10 @@ fn fillet_arc<T: Real>(carrier: ArcData<T>, bulge: T, facts: crate::Facts) -> Bu
 /// the reals at every value of the corner's data the door's decisions
 /// hold for, and `b` is tan(θ/4) of the turn from `t1` to `t2` about
 /// that centre. A centre on a decided tangency of the offset carriers,
-/// or an exact fit that springs the arc off the chain head instead of
-/// `t1`, holds them only to that decision ([`crate::Facts::Decided`]).
+/// or an exact fit that springs the arc off the incoming side's anchor
+/// instead of `t1` — the chain head, or the end of a run in drawn to it
+/// ([`Core::run_in_end`]) — holds them only to that decision
+/// ([`crate::Facts::Decided`]).
 /// An arc that ends on a vertex other than `t2` is its caller's to
 /// downgrade ([`BuiltArc::decided`]).
 fn fillet_facts(centre: crate::Facts, fit_in: Sign) -> crate::Facts {
@@ -4915,8 +4932,7 @@ impl<T: Decide> Core<T> {
             tol,
         )?;
         let run = verbs::Pending::Arc(arc).run();
-        self.emit_fillet_in(&trims, &meta, run)?;
-        let ray = ArrivalCarrier::Ray;
+        self.emit_fillet_in(&trims, &meta, run, arc.anchor)?;
         match kind {
             ArrivalKind::Seam => {
                 // The fillet arc IS the closing segment; the entry
@@ -4936,11 +4952,11 @@ impl<T: Decide> Core<T> {
                 self.tangent.push(0);
             }
             ArrivalKind::Continues => {
-                self.emit_fillet_arc(&trims, Some(ray), meta.bound_at)?;
-                self.bound_arrival = Some(trims.fit_out);
+                self.emit_fillet_arc(&trims, true, meta.bound_at)?;
+                self.bound_run_out = Some(trims.fit_out);
             }
             ArrivalKind::EndsAtAnchor => {
-                let follows = (trims.fit_out == Sign::Positive).then_some(ray);
+                let follows = trims.fit_out == Sign::Positive;
                 self.emit_fillet_arc(&trims, follows, meta.bound_at)?;
             }
         }
@@ -5131,10 +5147,10 @@ impl<T: Decide> Core<T> {
         register_incoming_tangency(&built, trims.t1, pending.dir, sgn * pending.radius, tol);
         // (5) incoming side emission: Positive fit emits the straight
         // piece + constructed joint (exactly the raw fillet's rule),
-        // whatever leg the ray departs, and so does a head trailing the
-        // ray's origin; otherwise the arc springs off the last vertex.
-        if self.draws_run_in(trims.fit_in) {
-            self.push_straight_run_in(meta.bound_at, trims.t1)?;
+        // whatever leg the ray departs; a head trailing the ray's origin
+        // draws a run in to that origin; otherwise the arc springs off the last vertex.
+        if let Some(end) = self.run_in_end(trims.fit_in, trims.t1, pending.origin) {
+            self.push_straight_run_in(meta.bound_at, end)?;
         }
         // (6) the arc. Interior: emitted, its outgoing joint declared
         // (Positive fit: as the raw fillet; Zero fit: the
@@ -5170,7 +5186,7 @@ impl<T: Decide> Core<T> {
                 self.construct_last();
             }
             if kind == ArrivalKind::Continues {
-                self.bound_arrival = Some(trims.fit_out);
+                self.bound_run_out = Some(trims.fit_out);
             }
         }
         Ok((arc, trims.fit_out))
@@ -5194,17 +5210,18 @@ impl<T: Decide> Core<T> {
         t: &arc_fillet::ArcFilletTrims<T>,
         meta: &PendingMeta,
         run: Option<verbs::SideRun<T>>,
+        origin: Point2<T>,
     ) -> Result<(), PathError<T>> {
-        if !self.draws_run_in(t.fit_in) {
+        let Some(end) = self.run_in_end(t.fit_in, t.t1, origin) else {
             return Ok(());
-        }
+        };
         match t.in_arc {
-            None => self.push_straight_run_in(meta.bound_at, t.t1),
+            None => self.push_straight_run_in(meta.bound_at, end),
             Some((centre, sweep)) => {
                 let run = run.ok_or(PathError::UnderdeterminedLeg {
                     site: "an arc side's run without its opened arc side",
                 })?;
-                self.push_arc_run_in(meta, t.t1, centre, sweep, run)
+                self.push_arc_run_in(meta, end, centre, sweep, run)
             }
         }
     }
@@ -5235,12 +5252,20 @@ impl<T: Decide> Core<T> {
         Ok(())
     }
 
-    /// Whether a fillet whose run in fits `fit_in` draws it: where the
-    /// fit is `Positive`, or where the chain's head trails the run's
-    /// origin on a bound arrival ([`Core::bound_arrival`]), so the run
-    /// from the head to `t1` has length whatever its own fit.
-    fn draws_run_in(&self, fit_in: Sign) -> bool {
-        fit_in == Sign::Positive || self.bound_arrival == Some(Sign::Positive)
+    /// **Where a fillet's run in ends, if it is drawn**: at its tangent
+    /// point `t1` where its fit is `Positive`. On a `Zero` fit the arc
+    /// springs off the incoming side's anchor `origin` (`t1` within the
+    /// band of it, and dead as a value), so a run in is drawn only where
+    /// the chain's head trails that anchor — the previous fillet's run
+    /// out, `Positive` ([`Core::bound_run_out`]) — and it ends AT the
+    /// anchor: its length is that run out's, which `fillet_leg_fit`
+    /// decided past the band, so it is never a sub-band segment.
+    fn run_in_end(&self, fit_in: Sign, t1: Point2<T>, origin: Point2<T>) -> Option<Point2<T>> {
+        match fit_in {
+            Sign::Positive => Some(t1),
+            _ if self.bound_run_out == Some(Sign::Positive) => Some(origin),
+            _ => None,
+        }
     }
 
     /// **An arc leg from the tip, asked before its spec reads a value**:
@@ -5248,7 +5273,7 @@ impl<T: Decide> Core<T> {
     /// ([`order::arc_leg_leaves_no_bound_arrival`]).
     fn arc_leaves_no_bound_arrival(&self) -> Result<(), PathError<T>> {
         Ok(order::arc_leg_leaves_no_bound_arrival(
-            self.bound_arrival.is_some(),
+            self.bound_run_out.is_some(),
         )?)
     }
 
@@ -5263,19 +5288,22 @@ impl<T: Decide> Core<T> {
     }
 
     /// **G2**: emits the fillet arc itself as a chain segment, declaring
-    /// its outgoing joint when something tangent actually follows it
-    /// (see [`ArrivalKind`]): `follows` is that something. An authored
-    /// arrival arc is claimed by the site that emits it.
+    /// its outgoing joint when something tangent actually `follows` it
+    /// on the arrival carrier (see [`ArrivalKind`]). A straight
+    /// arrival's run out is drawn by the later step that continues along
+    /// the ray, as that step's own segment; a fused verb's authored
+    /// arrival arc is its run out, claimed by the site that emits it
+    /// ([`Core::claim`]).
     fn emit_fillet_arc(
         &mut self,
         t: &arc_fillet::ArcFilletTrims<T>,
-        follows: Option<ArrivalCarrier>,
+        follows: bool,
         bound_at: usize,
     ) -> Result<(), PathError<T>> {
         let leaving = self.record_fillet_arc(t.arc.radius, bound_at)?;
         self.push_arc(t.t2, t.fillet())?;
         debug_assert_eq!(leaving, self.verts.len() - 2, "{PAIRED}");
-        if follows.is_some() {
+        if follows {
             self.construct_last();
         }
         Ok(())
