@@ -649,9 +649,7 @@ fn the_foot_path_stays_on_the_sheet_its_carrier_lies_on() {
     // The carrier is a cubic through 1025 points of the upper sheet, so it
     // stands off that sheet between them: its distance from the sheet,
     // each foot followed from the chart point the carrier was drawn
-    // through. The image holds it to that standoff and the band: its
-    // miss along the wall may be a quarter of the standoff, which adds
-    // at most a thirty-second of it to the distance across.
+    // through. The image holds it to that standoff and the band.
     let standoff = (0..=64)
         .map(|i| {
             let t = f64::from(i) / 64.0;
@@ -1104,14 +1102,22 @@ fn an_arc_starting_within_the_band_short_of_a_seam_is_imaged() {
         if short > within {
             // A start farther short of the seam than the band holds is
             // an arc across it: refused as that, or, read in the band,
-            // imaged from `u = 0` as the nearer starts are. Never an
-            // image off the arc.
+            // imaged from `u = 0` as the nearer starts are, or refused
+            // on the corner where its foot path lands on the side
+            // (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`).
+            // Never an image off the arc.
             match got {
-                Err(PcurveCertifyError::FittedCertificate {
-                    limb: None,
-                    what: crate::carrier_image::CLOSED_SIDE,
-                    ..
-                }) => {}
+                Err(
+                    PcurveCertifyError::FittedCertificate {
+                        limb: None,
+                        what: crate::carrier_image::CLOSED_SIDE,
+                        ..
+                    }
+                    | PcurveCertifyError::FittedCertificate {
+                        limb: Some(crate::ssi::SsiLimb::ImageMiss),
+                        ..
+                    },
+                ) => {}
                 Ok(image) => {
                     let gap = image_gap(&circle, span, &wall, &image);
                     assert!(
@@ -1173,4 +1179,105 @@ fn the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut() {
              to {lowest}"
         );
     }
+}
+
+/// **A carrier with no point of the wall within the band is refused as
+/// off the wall, with where and how far** (C2). On [`flat_wall`]:
+///
+/// - a line a millimetre above the wall has no foot within the band at
+///   the path's entry, the middle of its span, and is refused there
+///   with that millimetre;
+/// - a line in the wall that runs out across its side `x = 1` (an open
+///   side: the wall does not close across it) is entered inside and
+///   refused where its path leaves the band, just past the side, as
+///   off the wall and not as crossing a closed side. The
+///   refusal lists the chain's feet past the side and the farthest of
+///   them, the line's end, 0.3 m out.
+///
+/// Red against: an entry that takes the wall's nearest point whatever
+/// its distance (the first line is imaged, a millimetre off), and a
+/// path whose feet are not held to the band (the second is imaged along
+/// the side it stalls against).
+#[test]
+fn a_carrier_off_the_wall_is_refused_with_where_and_how_far() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let wall = flat_wall();
+    let along_x =
+        |from: Point3<f64>| Curve3::line(from, geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)));
+    let above = carrier_image(
+        &along_x(Point3::new(0.2, 1e-3, 0.5)),
+        (0.0, 0.6),
+        &wall,
+        band(),
+    );
+    let Err(ImageRefusal::OffWall { t, distance, .. }) = above else {
+        panic!("a line a millimetre above the wall is off it: {above:?}")
+    };
+    assert!(
+        t == 0.3 && (distance - 1e-3).abs() <= 1e-12,
+        "refused at the entry, the span's middle, with its distance: t = {t}, {distance:e} m"
+    );
+    let out = carrier_image(
+        &along_x(Point3::new(0.2, 0.0, 0.5)),
+        (0.0, 1.1),
+        &wall,
+        band(),
+    );
+    let Err(ImageRefusal::OffWall {
+        t, distance, all, ..
+    }) = out
+    else {
+        panic!("a line out across an open side is off the wall: {out:?}")
+    };
+    // The step that leaves the band is halved 16 deep, so the parameter
+    // is past the side by no more than that share of the span.
+    let past = t - 0.8;
+    assert!(
+        past > 0.0 && past <= 1.1 / 65536.0,
+        "refused where the path leaves the band past the side: {past:e} m past it"
+    );
+    assert!(
+        all.len() >= 2 && all.iter().all(|t| *t > 0.8) && (distance - 0.3).abs() <= 1e-12,
+        "every foot listed is past the side, the farthest the line's end: {all:?}, \
+         {distance:e} m"
+    );
+}
+
+/// **Two sheets of a wall within the band of the carrier are an
+/// ambiguous branch** (C2). [`folded_wall`] folded to a gap of the
+/// band's far edge, and a carrier on its upper sheet: at the path's
+/// entry the lower sheet stands within the band too, farther from the
+/// upper than the band's zero (the row's own check, by the inversion),
+/// so no one path is the carrier's and the image is refused as that.
+///
+/// Red against: an entry that takes the nearest of the feet it is
+/// answered, or the first (the carrier is imaged on the upper sheet).
+#[test]
+fn two_sheets_within_the_band_are_an_ambiguous_branch() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let wall = folded_wall(band().escalate());
+    let at = |t: f64| wall.eval(0.8 - 0.25 * t, 0.3 + 0.5 * t);
+    let points: Vec<Point3<f64>> = (0..=1024).map(|i| at(f64::from(i) / 1024.0)).collect();
+    let carrier = Curve3::Nurbs(Arc::new(NurbsCurve3::interpolate(&points, 3).unwrap()));
+    let feet = wall
+        .invert_within(carrier.eval(0.5), band().escalate())
+        .expect("the inversion answers")
+        .feet;
+    let sheets = feet
+        .iter()
+        .flat_map(|a| feet.iter().map(move |b| a.foot.distance(b.foot)))
+        .fold(0.0, f64::max);
+    assert!(
+        feet.len() == 2 && sheets > band().zero(),
+        "the fixture folds within the band: {} feet at the entry, {sheets:e} m apart",
+        feet.len()
+    );
+    let got = carrier_image(&carrier, (0.0, 1.0), &wall, band());
+    let Err(ImageRefusal::AmbiguousBranch { t, apart }) = got else {
+        panic!("two sheets within the band are no one path: {got:?}")
+    };
+    assert!(
+        t == 0.5 && (apart - sheets).abs() <= 1e-3 * sheets,
+        "refused at the entry with the sheets' distance: t = {t}, {apart:e} m"
+    );
 }
