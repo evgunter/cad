@@ -65,3 +65,24 @@ the review fix pass). The row comes back with the fix here: once the
 cut mints the two cusp edges, or ships the crescent unrecorded, the
 united body exists again.
 
+
+## 2026-12-06 — the gate withholds the record and refuses the missing cusp edges (`heldrecords/crescent`)
+
+The record was written by the boolean's result gate
+(`boolean::ops::gate`), which handed the finish every face–face
+record the carry landed: the glue's tangency
+(`verify_distinct`, the `Tangency` claim, nothing of the crescent),
+pushed as a row by `boolean_reduce_declared_strategy` and landed by
+lineage, unread. The gate now reads each face–face record of one
+solid on two carriers along its tangent locus under the result's
+sides (`census::material_crescents`, the lane the census confirms on)
+and withholds one whose crescent is material from the finish; the cut
+refuses `ResultInvalid` with `CuspEdgesMissing` on the pair beside the
+finish's own findings. D1 tier 3 and C7 decide the form (two cusp
+edges, no record) and that a form no arm builds refuses typed where it
+is met; building the edges is
+`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`.
+`a_bore_tangent_from_inside_refuses_on_its_missing_cusp_edges` and
+`the_void_and_material_pinches_read_alike_at_every_pose` pin the
+refusal at its three poses. The cusp row is back on a hand-built
+plate (`a_solid_missing_its_cusp_edges_leaves_its_other_solid_pairs_read`).

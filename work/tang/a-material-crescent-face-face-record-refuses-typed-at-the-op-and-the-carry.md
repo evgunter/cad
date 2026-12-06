@@ -100,3 +100,17 @@ Still owed:
 - the refusal's name: the defect is the missing cusp edges, not a
   contradicted contact (this row's *What*);
 - the carry's own refusal where it lands such a record.
+
+## 2026-12-06 — the op's refusal names the missing cusp edges (`heldrecords/crescent`)
+
+The boolean's result gate now withholds a face–face record whose
+crescent the result makes material, read on the census's own lane
+(`census::material_crescents`), and refuses `ResultInvalid` with
+`CuspEdgesMissing` on the pair, beside the finish's other findings.
+That covers a glued tangency and a record an operand carried in alike
+(`face_face_touch::a_cut_reads_the_records_its_tools_solids_hold`:
+`big ∖ tool`, the bridged rod's void crescent turned material, the
+mould's shape through the n-ary cut). The census's confirm of such a
+record handed to a finish by any other door still answers
+`ContactContradicted`; a crescent across a divided wall still refuses
+`CarryRefused` first.
