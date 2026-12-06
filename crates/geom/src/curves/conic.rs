@@ -1235,32 +1235,19 @@ impl<T: Real> Ellipse<T> {
     }
 
     /// **A bound from below on the distance to the ellipse**
-    /// ([`EllipseGauge`]), its centre and semi-axis vectors read off its
-    /// own points at `0`, `π/2` and `π` (the centre the midpoint of the
-    /// first and last, never a stored centre), read from that centre.
-    #[must_use]
-    pub fn gauge(&self) -> EllipseGauge<T> {
-        let (centre, a, b) = self.gauge_axes();
-        EllipseGauge::new(centre, a, b)
-    }
-
-    /// [`Self::gauge`] read from the ellipse's point at `theta`: a site
-    /// beside that point is read at its own scale, wherever the centre
-    /// lies.
-    #[must_use]
-    pub fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
-        let (_, a, b) = self.gauge_axes();
-        let (sin, cos) = theta.sin_cos();
-        EllipseGauge::through(self.point_at(theta), (cos, sin), a, b)
-    }
-
-    /// The centre and the semi-axis vectors to the points at `0` and
-    /// `π/2`, off the points at `0`, `π/2` and `π`.
-    fn gauge_axes(&self) -> (Point3<T>, Vec3<T>, Vec3<T>) {
-        let (x0, x1) = (self.point_at(T::zero()), self.point_at(T::pi()));
-        let centre = x0.mid(x1);
-        let quarter = self.point_at(T::pi() * T::from_f64(0.5));
-        (centre, x0 - centre, quarter - centre)
+    /// ([`EllipseGauge`]), read from its point at `theta`: a site beside
+    /// that point is read at the scale of its offset from it, wherever
+    /// the centre lies. The semi-axis vectors are the stored
+    /// `u_ref·semi_u` and `v_ref·semi_v`, `v_ref = axis × u_ref`, which
+    /// [`Conic::point_at`] reads every point from: perpendicular by
+    /// construction, and no centre is derived.
+    pub(crate) fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
+        EllipseGauge::through(
+            self.point_at(theta),
+            theta,
+            self.at.u_ref() * self.semi_u.get(),
+            self.at.v_ref() * self.semi_v.get(),
+        )
     }
 
     /// The ellipse placed by `frame`, at its centre, with `semi_u` along

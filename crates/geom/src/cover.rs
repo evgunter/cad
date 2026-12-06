@@ -42,7 +42,7 @@ use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
 
 mod gauge;
 mod readings;
-pub use gauge::{EllipseGauge, semi_axes};
+pub(crate) use gauge::{EllipseGauge, semi_axes};
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
 #[cfg(test)]
 mod tests;
@@ -564,9 +564,7 @@ fn finite_frame<T: Real>(f: &Frame<T>) -> bool {
 /// `(A + B)/2 + √(((A − B)/2)² + C²)` under the root, which is `1` for an
 /// orthonormal pair. `A` and `B` are squared norms, which an enclosure
 /// keeps non-negative where a self-dot product would not (`x·x` of an
-/// enclosure about zero reaches below it). Two vectors are read through
-/// [`semi_axes`]; this form takes the entries for a matrix whose `C` is
-/// a bound and not a dot product ([`Tube::reaches`]).
+/// enclosure about zero reaches below it).
 fn gram_top<T: Real>(xx: T, yy: T, xy: T) -> T {
     let half = T::from_f64(0.5);
     ((xx + yy) * half + (((xx - yy) * half).powi(2) + xy.powi(2)).sqrt()).sqrt()
