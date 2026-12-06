@@ -236,6 +236,11 @@ pub const ADD_TO_THE_PRODUCT: &str = "Add to the product";
 /// the failure and the control name one act.
 pub const ACCEPT_UPDATED_VERSION: &str = "Accept updated version";
 
+/// **The label of the control that writes a creation once per member**
+/// of the family its seat for one body was handed
+/// ([`SessionOp::EachMember`]), which the refusal's own words name.
+pub const EACH_MEMBER: &str = "Each member";
+
 /// The label of the control that re-evaluates after a cancel.
 pub const REEVALUATE: &str = "Re-evaluate";
 
@@ -573,7 +578,9 @@ fn accept(part: DocumentId, files: &PartFiles) -> Offer {
 }
 
 /// **A refused batch's offers**: the two saves a save that would give
-/// the document a second file in one folder offers, drawn; the variable
+/// the document a second file in one folder offers, and the creation
+/// once per member a seat for one body handed a family offers, drawn;
+/// the variable
 /// an expression named and no document declares, and the placement
 /// editor a door's held target change opens, heard.
 fn refusal_offers(refusal: &Refusal) -> Offers {
@@ -587,6 +594,12 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
             let choice = AnywayChoice::new(*act, path.clone());
             Offers::drawn(vec![Offer::commit(choice.label(), choice.save_anyway())])
         }
+        Refusal::WrongNodeKind {
+            each: Some(each), ..
+        } => Offers::drawn(vec![Offer::commit(
+            EACH_MEMBER,
+            SessionOp::EachMember((**each).clone()),
+        )]),
         Refusal::TargetHeld {
             placement, target, ..
         } => Offers {
@@ -603,7 +616,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::OfferIsNamed(_)
         | Refusal::ConstantRefused { .. }
         | Refusal::EmptyName
-        | Refusal::WrongNodeKind { .. }
+        | Refusal::WrongNodeKind { each: None, .. }
         | Refusal::NotABodyRead { .. }
         | Refusal::PickedMember { .. }
         | Refusal::StepClear(_)
