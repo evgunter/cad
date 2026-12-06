@@ -965,6 +965,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
     match class {
         C::Expr => "expr",
         C::Profile => "profile",
+        C::RepeatedProfile => "repeated_profile",
         C::ProfileReplay => "profile_replay",
         C::ProfileLaneReplay => "profile_lane_replay",
         C::Trace => "trace",
@@ -1140,6 +1141,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
     match kind {
         NodeErrorKind::Expr { source, .. } => Some(eval_error_tag(source)),
         NodeErrorKind::Profile(inner) => Some(profile_error_tag(inner)),
+        NodeErrorKind::RepeatedProfile { error, .. } => Some(profile_error_tag(error)),
         NodeErrorKind::ProfileReplay { error, .. } => Some(replay_error_tag(&error.kind)),
         // The lane's own geometry refusing carries no record, and
         // `None` says so rather than naming a decision nothing
@@ -2074,6 +2076,10 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::Unminted => "unminted",
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
+        ProgramRefusal::Unlisted { .. } => "unlisted",
+        ProgramRefusal::NestedBlock { .. } => "nested_block",
+        ProgramRefusal::NotAnIndex { .. } => "not_an_index",
+        ProgramRefusal::StrayIndexRead { .. } => "stray_index_read",
         ProgramRefusal::NotAPath(_) => "not_a_path",
     }
 }
@@ -3688,7 +3694,7 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::Unminted => "unminted",
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
-        StepHandleRefusal::MemberNotOne { .. } => "member_not_one",
+        StepHandleRefusal::Repeated { .. } => "repeated_loop",
     }
 }
 

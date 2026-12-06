@@ -102,19 +102,11 @@ pub struct Blended<T: topo::AtRestPolicy> {
     /// Empty when no requested chain closes.
     pub band_faces: Vec<FaceKey>,
     /// **Per-entity birth records**: what the blend minted and which
-    /// source entity each mint was made for.
-    ///
-    /// The surgery writes the rows as it mutates, and it is the only
-    /// producer, so `None` is never constructed. It is a **permanent
-    /// `Option` over a value that is always `Some`**, and deliberately
-    /// so: `Filleted` is public, and the alternative — a bare
-    /// `BlendNaming` with `Default` — would let a caller or a future
-    /// assembly ship an EMPTY table indistinguishable from a full one.
-    /// `None` is the state that says "this body has no birth records",
-    /// which `editor-core` panics on as a kernel bug rather than
-    /// falling back to unnamed geometry; an empty struct would be
-    /// caught by nothing.
-    pub naming: Option<super::naming::BlendNaming>,
+    /// source entity each mint was made for. The surgery writes the rows
+    /// as it mutates. A record that leaves the body uncovered is refused
+    /// where it is read: the editor's blend naming (`name_blend`) checks
+    /// coverage and answers `NamingError::Unnamed`.
+    pub naming: super::naming::BlendNaming,
     /// The coincidences the battery decided from values, in its order
     /// ([`super::BatteryVerdict::coincidences`]) and the source body's
     /// keys ([`topo::coincidence`]).
@@ -123,15 +115,10 @@ pub struct Blended<T: topo::AtRestPolicy> {
 
 impl<T: topo::AtRestPolicy> Blended<T> {
     /// **What the blend made of each source cell** (D1):
-    /// [`super::naming::BlendNaming::lineage`]. A body with no birth
-    /// records names no carve and carries no source, so every record is
-    /// read, and one on a cell the result lost refuses.
+    /// [`super::naming::BlendNaming::lineage`].
     #[must_use]
     pub fn lineage(&self) -> topo::Lineage {
-        self.naming.as_ref().map_or_else(
-            || topo::Lineage::new().from_source(topo::SourceGeometry::default()),
-            super::naming::BlendNaming::lineage,
-        )
+        self.naming.lineage()
     }
 }
 

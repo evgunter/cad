@@ -314,7 +314,11 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
                 | ProgramRefusal::Validate(_)
                 | ProgramRefusal::Unminted
                 | ProgramRefusal::StepIds(_)
-                | ProgramRefusal::Trace(_) => None,
+                | ProgramRefusal::Trace(_)
+                | ProgramRefusal::Unlisted { .. }
+                | ProgramRefusal::NestedBlock { .. }
+                | ProgramRefusal::NotAnIndex { .. }
+                | ProgramRefusal::StrayIndexRead { .. } => None,
             },
             ..none
         },
