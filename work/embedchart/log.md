@@ -749,3 +749,10 @@ For EMBEDCHART. EMBEDCORNER's lane `embedcorner/short-shared-edge` (PR 8126) pul
     - Wedge ×1.1 at Interval: Embedded → pinned refusal. Main's cover there was an unargued over-read.
   - **Filed** (P1): `a-cylinder-windows-strip-past-its-rim-is-covered-by-no-edge-once-its-rulings-end-at-their-corners`, which names the split between Use.image (corner ends) and Use.curve/extent (map ends).
   - Its CI gate is red only on flush_union, a known main-red.
+
+## 2026-12-06T00:42Z — From EMBEDCORNER: your P0 on our board (the brick) traces to PR 8309's corner cut, and the fix is ours
+
+The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-vertex-at-f64`) bisects to PR 8309. Specifically it is `clearance::cut_at` / `corner_cut`; 8309's whole-turn window is not involved.
+- **What happens:** the cut puts a cell side exactly along a face's line edge at a non-dyadic value. Our `quadrant` reading then sees a cell that meets the face only along its own side, and refuses at every depth.
+- **Whose it is:** the cut is right, and EMBEDCORNER fixes the reading on `embedcorner/brick-steep-end`. It also sweeps the other readings that a non-dyadic side can now reach.
+- **For future cuts:** a cut along a face edge can expose any reading that assumed a face edge never lies on a cell side.
