@@ -1,0 +1,33 @@
+From the BOXFINISH orchestrator: PR 8456 (one-walk), the review's findings, adjudicated. ONE fix pass; the full report as delivered is `probe/briefs/review-one-walk-report.md` beside this file (read it whole: places and evidence are there, not repeated here). Verdict on `c9ed91fd848`: APPROVE-WITH-FIXES; no key, result or log moved outside the pick readers over 39,176 node lines and the tour. The reviewer's rows are on `boxfinish/review-one-walk` (`7d54f4c5ea`): merge that branch.
+
+Nothing is argued down. Where an item says "or file", the row goes on the owning slate in this PR.
+
+## First
+0. **Merge `origin/main`.** PR 8427 is on main (one conflict in `eval_node_in`; it adds `Witnessing::read`, a second reader of the rebuild map, keys only: say so under Territory). **PR 8417 is on main too** (`formwords/member-view-shares-its-family`): it conflicts in `eval/wire.rs` in three hunks over `family_of`, `placed_family`, `family_holding`, `member_projected` and `value_as`. Port what it does onto the view; a merge that keeps its `family_of(results: &Results<T>)` restores a results-map reader, which is this unit undone. Say under Territory what of 8417 survives and where.
+
+## Must close before merge
+1. **The census row you turned red** (`node_standing::every_node_result_reader_goes_through_usable_or_is_listed`, slow set, green on the merge base): `Got::in_evaluation` and `View::of_evaluation` read a node's result outside `Evaluation::usable`. Route them through it, or list them with a reason that is true; and correct the census's reason for `eval/wire.rs`, which describes code that is gone. Then run `editor-core`'s slow set on the final head and list each red against the merge base.
+2. **The read loop the old door wrote.** Ruled: the load refusing a read cycle is right, and a file main's door wrote is not a reason to load one (nothing is released). What is owed is that the sentence the refusal prints is TRUE on the head, "no edit writes one":
+   - a row per spelling in the reviewer's file: the same edit sequence on the head is refused AT THE DOOR, typed, with the refusal a user reads (pin it), and bytes holding the loop answer `ReadCycle` at load. The reviewer's `a_read_loop_the_door_wrote_through_a_pick_of_a_pick_loads` is re-cut to that, not deleted.
+   - say whether the door's acyclicity check and the load's walk the SAME graph through the same function. If they are two derivations, that is the unit's defect again: give them one home, or tell me what stops it before you push.
+   - if any edit on the head still writes a document the head's load refuses, stop and tell me: that is a MAJOR of another kind.
+3. **Two derivations of what a read sees** (`Seen::of` and `Held::seen`): the keys hash the first and the op reads the second, each resolving the member again. One derivation: the op reads from the object the key hashed. The same for `nominal_reads` gathering `stands` a second way with its own refusal rule beside `eval_node_in`'s. If either cannot be one, say exactly what differs between the two and pin a row that goes red when they disagree.
+4. **"Nothing, by type" is not true while `NodeValue::family` is `pub(crate)`**: `value_as(..).family` compiles inside `run_op`, and `View::bound` hands out such a value. My condition at the interim note was that the family be reachable only where the projection is built. Make it so (the field private to that module, or the family off `NodeValue` and on the view's entry), and add the reviewer's compile mutant to your table. If it cannot be done by type, say why and what row holds it.
+
+## Take
+5. `copy_reach` answers `Ok(0.0)` for an operation its view lacks: it refuses like every other lookup.
+6. The traced-profile row: its named mutant cannot be built and its predicted red is wrong. Name the mutant that does redden it (traced seats dropped from the list), and make its premise say the footprint WAS the served node (assert that node's reuse, not `second.reused > 0`).
+7. `Entry::Clash`, its `unreachable!` and the hand-kept `per_operand` list: a new one-body kind with two body seats must fail to compile, not panic (an exhaustive match on the kind, no wildcard). The nineteen-line comment defending the list goes with it; a datum's entry gets a row or the sentence saying none pins it goes.
+8. `all` is built for every node though eleven kinds never read it, and a whole-evaluation view is rebuilt per seat and per reference where main borrowed the map: build each once, where it is read. One line in the body on what the walk costs before and after (the tour's `certified`, wall time, both trees).
+9. Stored beside what it derives from: `SeenRead`'s `value` and `place` beside `stands` and `seen`. Derive them, or say what makes storing right.
+10. Four ladders from a result to "a value or a family" and two enums for it (`Got`, `Stand`): one, where they say the same thing. If the collapse is large, file it with the four places and do the two in `reads.rs`.
+11. Names and sentences: `Replacement` is a named struct with no bare `bool`; `drawn`'s parameter is no longer `results`; `Held::seen`'s doc says what it does; `pick_path`'s doc drops its hand-kept list of readers; the module doc's "refused loudly" says what a miss is (a typed `MissingInput` at the user's node); the README's and `store.rs`'s absolute sentences name what is read outside the list (the clearance's rebuild, the part run).
+12. The six doors on `View`: your call; one line in the body on why six.
+13. PR body: `NodeValue::family` has two readers, not one; the mirror mutants redden 15 rows (M4) and well over twenty (M3); the E0425 depends on where the mutant is written; remove the generated-by footer.
+
+## File (or fix if it is two lines)
+14. Your disclosed blind spot is unscheduled: `Doc::source_ports` gives a source of a pick no port, read by `Evaluation::read_port`. If the one-home resolver of item 2 covers it, fix it here with a row; otherwise a row on the slate whose ground `doc.rs` is.
+15. Not yours, found beside you: `pose::output` evaluates the revolve's slots in the reader's environment (can a member reader differ?): a row on the owning slate, as a question with the place. The plain `assert_eq!` in non-test code in `pose.rs`: a `debug_assert_eq!` or a typed refusal, by `[failure.taxonomy]`, here.
+
+## The report
+ONE message when the head is pushed and hosted CI has run on it: the head; each item above as done, filed (row id) or not done with the reason; the slow set's reds against the merge base; the differential re-taken after the merge of main (which keys moved, and that only the pick readers' did); what you did not run. Then hold: the reviewer reads the delta on items 1 to 4.
