@@ -30,16 +30,15 @@ inside the cell.
 **P1, `p1_an_oblique_crease_that_crosses_is_certified`: `tied_parted` returns `true`.**
 - **X:** the cylinder `x² + (y−1)² = 1` below `z = 0`. Its tied side is the unit circle, read through
   the vertex. It leaves along `−z`, lean 0.
-- **Y:** the circular cylinder of radius 0.25 about the axis `d = (1, 0.001, −1)/|·|`, cut by `z = 0` in
-  an ellipse tangent to `+x` at the origin with curvature 2 toward `+y`. It leaves along `d`: lean
-  0.001, further toward `+y`, and its bend is past X's.
+- **Y:** the cylinder of radius 0.25 about `d = (1, 0.001, −1)/|·|`, cut by `z = 0` in an ellipse
+  tangent to `+x` at 0, curvature 2 toward `+y`. It leaves along `d`: lean 0.001, bend past X's.
 - **Every premise holds:** same side of `ψ`, slopes level, sines decided, every enclosure exact.
 - **The faces cross transversally** at `(0.00248, 3.08e-6, −0.00106)`: X's angle 0.00248, Y's ruling
   0.0015, inside both cells (`review/probe-geo.py`: X's implicit changes sign along Y's ruling).
 - The faces are presentation fixtures, like `crease_rows`, but each input is the true face's own:
   rulings are constant, and the image is the exact cut.
-- **Not built at body level.** I did not establish whether tier 3 would refuse such a body before the
-  arm. The arm's own argument is false regardless.
+- **Not built at body level**; whether tier 3 refuses such a body first is unestablished. The
+  arm's own argument is false regardless.
 
 The PR's rows cannot see this: every crease fixture leaves square to the ray (`dir(y, z)`, so
 `f·r ≡ 0`). That is likely also true of the census walls. No mutant covers it, because there is no
@@ -55,28 +54,22 @@ for example a cone's generators. A nearly equal lean suffices.
    the sagitta, and both `SELF_INTERSECTION_*` checks are strict. On opposite sides `ψ` separates
    globally, so that half holds (likely).
 2. **The curve as a tied side: HOLDS** on its own premises (likely).
-   - `tied_curve` (1843) checks `c.psi` over `c.t`, the sine over the rectangle, and `Trig::place`
-     at `q` to the band (6196).
-   - The jets are the `Trig`'s own. Bend and slope are invariant under reversal and any regular
-     reparametrisation, and nothing is read from a chart.
-   - The per-arm split is held as in 8190. A place at an end of `c.t` reads one whole arm, which is
-     sound.
-   - The leaving direction (1857) is the chart's across-side derivative, which is MAJOR-1's input.
+   `tied_curve` (1843) checks `c.psi` over `c.t`, the sine over the rectangle, and `Trig::place` at
+   `q` to the band (6196). The jets are the `Trig`'s own; bend and slope are invariant under
+   reversal and regular reparametrisation. The arms split as in 8190; a place at an end of `c.t`
+   reads one whole arm, soundly. The leaving direction (1857) is MAJOR-1's input.
 3. **The tie on the curve's conic: HOLDS** (likely).
-   - `one_conic` (8775) compares exact point values. A tangent circle of equal curvature is the same
-     circle; an osculating ellipse of other semi-axes, or a radius one band off, is refused.
-   - A same-conic arc not adjacent to the tie passes `q` only if it overlaps the tie's edge, and
-     `Trig::place` refuses one whose ends miss `q`.
-   - The exactness is right for soundness. It refuses the other arc on interval bodies, which costs
-     completeness only.
-   - `one_curve_overlap` is owed only in the PR body (S-6).
+   `one_conic` (8775) compares exact point values: a tangent circle of equal curvature is the same
+   circle; an osculating ellipse, or a radius one band off, is refused. A same-conic arc not
+   adjacent to the tie passes `q` only if it overlaps the tie's edge (`Trig::place` refuses one
+   whose ends miss `q`). Exactness is right for soundness; on interval bodies it costs completeness.
+   `one_curve_overlap`: S-6.
 4. **The same-side lean: HOLDS as far as it goes**, with MAJOR-1 beyond it (sure).
    - **P2, `p2_the_projected_lean_refuses_where_the_raw_cosine_would_certify`.** X is skewed to leave
      along `10x̂ + h_x`: projected lean 0.0995, raw 0.0099. Y leans 0.0499. The projected form
      refuses; the raw form would certify a crossing at `t ≈ 10s²`.
-   - A bend toward the other side is refused: the PR's row passes and `mside` reds it.
-   - A projection in band means `f ∥ r`. `departing` fails first there; otherwise the lean is
-     unbounded and refuses (likely).
+   - A bend toward the other side is refused (PR row; `mside` reds it). A projection in band means
+     `f ∥ r`: `departing` fails first, else the lean is unbounded and refuses (likely).
 5. **The join: HOLDS** (likely).
    - A body-level non-G1 join cannot reach `tied_curve`. `through_of`'s join branch (6766) needs
      `whole_turn` and `!stops`, and `tied_curve` needs `Form::Harmonic`, which is periodic and so
@@ -85,53 +78,41 @@ for example a cone's generators. A nearly equal lean suffices.
      at body level, and `join_smooth` at the unit level. That the tolerance is under `join_smooth`'s
      band is unsure.
 6. **Near misses: FALSIFIED** (sure): P1 is a certified crossing near miss. The PR's listed near
-   misses pass, and their mutants red them. I did not build new mirrored copies.
+   misses pass and their mutants red them; no new mirrored copies were built.
 7. **Mutants: HOLDS** (sure).
-   - Each of the 12 is applied at its use site.
-   - Singly, each reds the rows its table names. `mhull` is green, and `mjoin` also reds the G1 unit
-     row.
-   - All 45 pairs of the 10 lib mutants red at least one row (re-run). Body-level mutants were not
-     re-run.
+   Each of the 12 is applied at its use site. Singly, each reds the rows its table names (`mhull`
+   green; `mjoin` also reds the G1 unit row). All 45 pairs of the 10 lib mutants red a row
+   (re-run). Body-level mutants were not re-run.
    - **`mhull` cannot be redded by the brief's input.** A run that changes sign at the vertex gives
      `c1·r ∋ 0`, so the slope is unbounded and `level` refuses. More generally, the hull's
      enclosure contains each arm's, so it can only refuse more. It is completeness-only for that
      reason, not the disclosed one (41646; S-5).
 8. **Downstream: HOLDS** (likely, by inspection).
-   - The join skips `sharing` (6955, `Kind::Alone`), but `join_of` admits only `ends == [v, v]`.
-   - `stuck` now refuses a join curve at once instead of splitting it `Local`, which is safe.
-   - `sign_on` reads a past curve only through `past_read`.
-   - `graph_of` over a closed edge (`edge_piece(…, closed)`) was not traced to the end (unsure).
+   The join skips `sharing` (6955, `Kind::Alone`), but `join_of` admits only `ends == [v, v]`.
+   `stuck` now refuses a join curve at once instead of splitting it (safe). `sign_on` reads a past
+   curve only via `past_read`. `graph_of` over a closed edge was not traced to the end (unsure).
 9. **Through sides: HOLDS** (likely, not built). A curved edge presented as `Zero::Through` is a
    chart side, read on the surface's own jets by 8190's arm, or refused. The P3 row is enough for a
    cold lane.
 10. **Nothing certifies that should not: HOLDS on the files** (sure; the census was not re-run).
-    - My re-tally:
-
-      | | Embedded | Crosses | Budget | Vertex | Edge |
-      |---|---|---|---|---|---|
-      | before | 2940 | 97 | 24 | 35 | 72 |
-      | after | 2981 | 97 | 2 | 19 | 72 |
-
-    - `Crosses` is identical line for line.
-    - The 38 moves are all refused → `Embedded`, on the four bore-rim and tied-solid tests.
-    - Nothing moves `Embedded` → refused.
-    - The build equals `8195-arm-e2.txt` ask for ask, plus the re-pinned solid row's 3 new asks.
+    My re-tally (Embedded/Crosses/Budget/Vertex/Edge): before 2940/97/24/35/72, after
+    2981/97/2/19/72. `Crosses` is identical line for line; the 38 moves are all refused →
+    `Embedded` on the four bore-rim and tied-solid tests; nothing moves `Embedded` → refused. The
+    build equals `8195-arm-e2.txt` ask for ask, plus the re-pinned solid row's 3 new asks.
 11. **The texts: FALSIFIED in part** (sure).
     - The same-side paragraph (1625-1638) states the false premise. The audit row describes the code
       accurately, so it inherits MAJOR-1.
     - The revert is whole: `git diff 448d85eac 7845dffa9` over `injective.rs`, the audit and the
       lever count is empty, and no `tied_corner`, `tied_for` or `relative_curvature` remains.
-12. **CI: HOLDS** (sure). Kernel passes 8150 of 8151, and the one red is the cone-legs row. The slow
-    set is skipped (N-1).
+12. **CI: HOLDS** (sure): kernel 8150/8151, the red the cone-legs row; slow set skipped (N-1).
 
 ## MINOR / NOTE
 - **N-1** (likely): the new body row (`…_is_embedded_at_its_touch_in_every_half`) is in the slow set.
   The kernel job at this head does not run it, and the body reds of `mjoin`, `msameoff` and
   `mnocurve` rest on it.
-- **N-2** (likely): the census "before" is the head under three mutants, not the base. Only the tour
-  walk compares unmutated code.
-- **N-3** (sure): the base has moved past the merge base (`194a2967f` merges main; `0dc0e9e`,
-  `85de772`). The frozen head's CI is not of the tree that would merge.
+- **N-2** (likely): the census "before" is the head under three mutants, not the base.
+- **N-3** (sure): the base moved past the merge base (`194a2967f`, `0dc0e9e`, `85de772`); CI is
+  not of the merging tree.
 
 ## Style
 
@@ -152,8 +133,8 @@ end to end, not the whole 41k-line file. Q7 was not exercised separately.
   keeps one sign") for inclusion monotonicity. The PR body repeats it as a cover claim.
 - **S-6** (sure): the `one_conic` ↔ `one_curve_overlap` spelling is owed in the PR body only;
   `rg one_curve_overlap work/` is empty. It is unscheduled (Q6).
-- **S-7** (unsure): `opening` decides the excess at `Band::enclosure_sign`, then `parts` bands it
-  again. That is two strictness vocabularies for one quantity.
+- **S-7** (unsure): `opening` decides the excess at `Band::enclosure_sign`, then `parts` bands it:
+  two strictness vocabularies for one quantity.
 - **S-8** (unsure): `tied_side`'s doc (1776-1778) states a census fact in prose ("only the boss over
   a hole reaches a side through a tied vertex") with no guard. It may be stale now that curves past
   the vertex are read.
