@@ -50,3 +50,19 @@ Both in by 2026-12-06T08:19Z; verbatim beside this file (`…-A-first.md`, `…-
 **What is left is wording only, and they crossed:** each took the other's first-report text. A now leaves the item 1 bound sentence as ratified and edits two sentences; B rewrites three. "past where it first clears the band" (A) against "until it is first decided clear of the band" (B). So a short round 3 for one text.
 
 Tokens as the harness reports them at each agent's stop (cumulative context of the resumed agent): A 343,611 after round 2 (3 tool uses, 113 s); B 341,943 after round 2 (1 tool use, 77 s).
+
+## Round 3 (2026-12-06, out 08:23Z; both back by 08:26Z) — wording
+
+(Correction to the round 2 heading: both round-2 reports were back by 08:23Z.)
+
+**Dispatched:** A and B, each told to read the other's round-2 report whole, with my statement of the one final state (both confirmed it, each adding a precision: B, the neighbour-edge rule applies from each place an edge meets what is shared; A, placement's margin moves in both of its steps) and four wording questions: the item 1 bound sentence (rewrite or leave), the neighbour-edge sentence (two frames; "first clears" against "first decided clear"), where placement's margin is written, and A's fact about the station door (put to B, who confirmed it by reading). Reports verbatim beside this file (`…-A-r3.md`, `…-B-r3.md`).
+
+**What moved: the texts crossed again.**
+- **Bound sentence.** A now takes the rewrite ("the lesser of its distance to that face's boundary, read edge against edge, and its distance to the face's inside…": it is an identity of the number, and the old sentence describes the reading being replaced). B now takes no clause change (the number is defined by "least distance to the other face as trimmed"; both readings are ways of bounding it; the two-reading form goes on the crate page).
+- **Neighbour-edge sentence.** A takes B's round-2 frame ("each edge of either face … over all of it but the stretches … until it first clears the band"); B takes A's round-2 frame (the parts sentence kept, "and each edge that does, past where it first clears the band from each place it meets what they share"). Both now say "first clears" (B dropped "decided": the rule should be geometric) and both cover an edge that meets what is shared at both ends. Same meaning, two frames.
+- **Placement's margin.** Both: the `cell_region` row of `crates/topo/README.md`, landing with the code. A adds an optional sentence for `[tolerance.measure]` ("A reading that only builds such a bound keeps or drops what it reads on certified error, and asks no band of its own"); B says no DESIGN sentence is owed (`[tolerance.measure]` and `[tolerance.residuals]` already cover it).
+- **Wholeness.** One content, two sentences.
+
+**The final state is unchanged and agreed.** What differs is which sentences of `[topology.tiers]` are edited and whether `[tolerance.measure]` gains one.
+
+Tokens at stop: A 359,xxx to be read from the harness notice when it arrives; B 354,541 after round 3 (1 tool use, 53 s).
