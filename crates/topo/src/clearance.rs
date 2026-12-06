@@ -2464,7 +2464,7 @@ where
                         (pair.a.u.0.min(pair.b.u.0), pair.a.u.1.max(pair.b.u.1)),
                         (pair.a.v.0.min(pair.b.v.0), pair.a.v.1.max(pair.b.v.1)),
                     );
-                    if injective::monotone(&x.surface, hull.0, hull.1, band) {
+                    if injective::monotone(&x.surface, hull.0, hull.1) {
                         Outcome::Certified { corner: false }
                     } else {
                         Outcome::Split {
