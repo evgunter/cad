@@ -5457,7 +5457,7 @@ fn beside_line<'a>(
     let &[e, f] = walls else {
         return None;
     };
-    let curved = |i: usize| b.edges.get(i).is_some_and(|r| is_curved(piece.surface, r));
+    let curved = |i: usize| curved_wall(piece.surface, b, i);
     let (w, s) = match (curved(e), curved(f)) {
         (true, false) => (e, f),
         (false, true) => (f, e),
@@ -6992,7 +6992,7 @@ fn beside_curve(
     let curved: Vec<usize> = walls
         .iter()
         .copied()
-        .filter(|&i| b.edges.get(i).is_some_and(|e| is_curved(piece.surface, e)))
+        .filter(|&i| curved_wall(piece.surface, b, i))
         .collect();
     let on_shared = |v: &VertexKey| {
         near_vertices.contains(v) || near_edges.iter().any(|&i| ends(i).contains(v))
@@ -14138,16 +14138,14 @@ fn stuck(
 /// run holding both is signed by no carrier ([`sign_on`]): the locus is
 /// true at every depth, and [`stuck_together`] refuses what exhaustion
 /// would. A conic read on through the vertex is signed, so it is not
-/// stuck. A corner of an arc and a wall straight in the chart is: the
-/// run through it holds the arc.
-///
-/// A corner of two walls straight in the chart is not typed: no curve
-/// reads it ([`curved_walls`]), the chart's clips do. Two collinear
-/// lines are one side of the clips, on the shared cell, which the
-/// carrier signs. Two lines at an angle are the clips' corner
-/// ([`Zero::Corner`]); whether a carrier signs it is not decided here,
-/// and the locus only refuses sooner than the walk would, so leaving it
-/// untyped costs splits and certifies nothing.
+/// stuck. Nor is a straight angle of two walls straight in the chart
+/// ([`straight_through`]): the chart's clips read the two as one line,
+/// a side of the cell on the shared cell, which the carrier signs. Two
+/// such walls at a decided angle are the clips' corner ([`Zero::Corner`]),
+/// which [`sign_on`] does not read, and a corner holding an arc is read,
+/// where at all, as a run through it: both are stuck. A pair left to the
+/// walk here is not asked of the pencil; where it is parted, it is by the
+/// carrier arm, under that arm's own turn check ([`held_to_turns`]).
 fn unsigned_against(
     piece: &Piece<'_>,
     near_edges: &[usize],
@@ -14167,8 +14165,7 @@ fn unsigned_against(
             let (near_at_v, shared_v) = near_at(b, near_edges, near_vertices, v);
             corner_of(b, &walls, &near_at_v, shared_v, core::slice::from_ref(v)).is_some_and(|c| {
                 c.on == OnShared::Both
-                    && (curved_wall(piece.surface, b, c.read)
-                        || curved_wall(piece.surface, b, c.other))
+                    && !straight_through(piece.surface, b, c, band)
                     && !matches!(
                         reading_in(piece.surface, b, piece.whole, c, band),
                         Some(Reading::Conic)
@@ -14177,6 +14174,36 @@ fn unsigned_against(
         })
         .collect();
     (!unsigned.is_empty()).then_some(Stuck::Vertices(unsigned))
+}
+
+/// **Whether the corner `c` is two walls straight in the chart of `s`
+/// on one line through its vertex**, as the chart's clips read it: two
+/// coordinate lines holding one axis, or on a plane two line carriers
+/// whose directions' cross product is not decided off zero at
+/// [`SELF_INTERSECTION_CORNER`]. A straight wall with no line or
+/// coordinate-line reading is taken as on the line, so such a corner is
+/// left to the walk.
+fn straight_through(s: &Surface<Interval>, b: &Boundary, c: Corner, band: Band) -> bool {
+    if curved_wall(s, b, c.read) || curved_wall(s, b, c.other) {
+        return false;
+    }
+    let (e, o) = (&b.edges[c.read], &b.edges[c.other]);
+    match s {
+        Surface::Plane { .. } => match (&e.arc, &o.arc) {
+            (Some((Curve3::Line(l), _)), Some((Curve3::Line(m), _))) => {
+                let turn = l.dir.get().cross(m.dir.get()).norm();
+                interval_sign_as(turn, SELF_INTERSECTION_CORNER, band).is_none()
+            }
+            _ => true,
+        },
+        _ => match (e.uses.as_slice(), o.uses.as_slice()) {
+            ([u], [w]) => match (u.iso, w.iso) {
+                (Some(a), Some(b)) => a.held == b.held,
+                _ => true,
+            },
+            _ => true,
+        },
+    }
 }
 
 /// **The vertex of a lens the pair holds**, if any: a vertex `V` of
@@ -25567,27 +25594,40 @@ mod presentation_rows {
         );
     }
 
-    /// **Two shared lines through a vertex are not stuck against an
-    /// unpresented partner** ([`unsigned_against`]): about `(1, 0)` a
-    /// plane face along the line `x = 1`, two edges meeting at the vertex
-    /// at a straight angle, both shared, is read by the chart's clips as
-    /// one side, which the partner's carrier signs, so no locus is typed
-    /// there; two shared circles making a corner of 135° at the same
-    /// vertex, read by no carrier, still are, and so is the line run on
-    /// tangent into the upper half of the unit circle, both shared, read
-    /// from either wall. Red if a corner of two lines is typed stuck, or
-    /// if the guard stops typing a corner holding an arc.
+    /// **Two shared lines through a vertex at a straight angle are not
+    /// stuck against an unpresented partner; every other both-shared
+    /// corner with no one-conic reading is** ([`unsigned_against`],
+    /// [`straight_through`]). About `(1, 0)` on a plane: two collinear
+    /// lines along `x = 1` are read by the clips as one side, which a
+    /// carrier signs, so no locus is typed; two lines at a right angle are
+    /// the clips' corner, two circles at 135° and an arc with a line
+    /// (tangent to it, or at 135°, the line read or the other) are read by
+    /// no carrier, so each is typed. On a cylinder, two collinear rulings
+    /// are not typed, and two harmonic arcs at a straight angle, straight
+    /// in space but not in the chart, are. Red if a straight angle of two
+    /// lines is typed, if any other corner is not, or if straightness is
+    /// read off the carrier in space rather than the chart.
     #[test]
     fn two_shared_lines_through_a_vertex_are_not_stuck_against_an_unpresented_partner() {
         let s = floor();
         let local = both_arcs();
-        let line = |key: u64, ends: [u64; 2], from: f64| Rim {
+        let stuck = Some(Stuck::Vertices(vec![vertex(1)]));
+        let stuck_at = |b: &Boundary| {
+            unsigned_against(
+                &piece_on(&s, b, &local, 1),
+                &[0, 1],
+                &[],
+                &[vertex(1)],
+                band(),
+            )
+        };
+        let line = |key: u64, ends: [u64; 2], from: (f64, f64), dir: (f64, f64)| Rim {
             stated: None,
             key: edge(key),
             arc: Some((
                 Curve3::line(
-                    Point3::new(iv0(1.0), iv0(from), iv0(0.0)),
-                    geom_core::UnitVec3::checked(Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0))),
+                    Point3::new(iv0(from.0), iv0(from.1), iv0(0.0)),
+                    geom_core::UnitVec3::checked(Vec3::new(iv0(dir.0), iv0(dir.1), iv0(0.0))),
                 ),
                 (iv0(0.0), iv0(1.0)),
             )),
@@ -25599,36 +25639,37 @@ mod presentation_rows {
                 curve: None,
             }],
         };
-        let p = |y: f64| Point3::new(iv0(1.0), iv0(y), iv0(0.0));
-        let straight = Boundary {
-            unmet: None,
-            corners: Vec::new(),
-            sense: true,
-            edges: vec![line(10, [3, 1], -1.0), line(11, [1, 4], 0.0)],
-            vertices: BTreeMap::from([
-                (vertex(1), p(0.0)),
-                (vertex(3), p(-1.0)),
-                (vertex(4), p(1.0)),
-            ]),
-            extent: None,
-            loops: [None; 2],
-            outer: None,
-            facts: None,
-        }
-        .with_runs();
-        let stuck_at = |b: &Boundary| {
-            unsigned_against(
-                &piece_on(&s, b, &local, 1),
-                &[0, 1],
-                &[],
-                &[vertex(1)],
-                band(),
-            )
+        let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        let two_lines = |far: (f64, f64)| {
+            Boundary {
+                unmet: None,
+                corners: Vec::new(),
+                sense: true,
+                edges: vec![
+                    line(10, [3, 1], (1.0, -1.0), (0.0, 1.0)),
+                    line(11, [1, 4], (1.0, 0.0), far),
+                ],
+                vertices: BTreeMap::from([
+                    (vertex(1), p(1.0, 0.0)),
+                    (vertex(3), p(1.0, -1.0)),
+                    (vertex(4), p(1.0 + far.0, far.1)),
+                ]),
+                extent: None,
+                loops: [None; 2],
+                outer: None,
+                facts: None,
+            }
+            .with_runs()
         };
         assert_eq!(
-            stuck_at(&straight),
+            stuck_at(&two_lines((0.0, 1.0))),
             None,
             "two shared lines at a straight angle"
+        );
+        assert_eq!(
+            stuck_at(&two_lines((1.0, 0.0))),
+            stuck,
+            "two shared lines at a right angle"
         );
         let r = core::f64::consts::SQRT_2;
         let lens = Curve3::circle(
@@ -25638,54 +25679,101 @@ mod presentation_rows {
             Vec3::new(iv0(1.0 / r), iv0(-1.0 / r), iv0(0.0)),
         );
         let tip = halves(true, 11, Some((lens, core::f64::consts::FRAC_PI_2)));
-        assert_eq!(
-            stuck_at(&tip),
-            Some(Stuck::Vertices(vec![vertex(1)])),
-            "two shared circles at 135°"
-        );
-        let arc = Rim {
+        assert_eq!(stuck_at(&tip), stuck, "two shared circles at 135°");
+        // The upper half of the unit circle and a line from `(1, 0)`.
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        for (angle, dir) in [("tangent", (0.0, -1.0)), ("at 135°", (-h, -h))] {
+            let ray = Curve3::line(
+                p(1.0, 0.0),
+                geom_core::UnitVec3::checked(Vec3::new(iv0(dir.0), iv0(dir.1), iv0(0.0))),
+            );
+            for (key, read) in [(5, "the line read"), (11, "the arc read")] {
+                let b = halves(true, key, Some((ray.clone(), 1.0)));
+                assert_eq!(stuck_at(&b), stuck, "an arc and a line, {angle}, {read}");
+            }
+        }
+        let cyl = cylinder();
+        let on_cylinder = |b: &Boundary| {
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &cyl,
+                whole: false,
+                boundary: b,
+                u: (0.98, 1.02),
+                v: (0.48, 0.52),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            unsigned_against(&piece, &[0, 1], &[], &[vertex(1)], band())
+        };
+        let ruling = |key: u64, ends: [u64; 2], v: (f64, f64)| Rim {
             stated: None,
-            key: edge(10),
+            key: edge(key),
             arc: Some((
-                Curve3::circle(
-                    origin(),
-                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                    geom_core::Size::fixture(iv0(1.0)),
-                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-                ),
-                (iv0(0.0), iv0(core::f64::consts::PI)),
+                Curve3::line(on_cyl(1.0, v.0), geom_core::UnitVec3::exact_z()),
+                (iv0(0.0), iv0(v.1 - v.0)),
             )),
-            ends: [vertex(1), vertex(2)],
+            ends: ends.map(vertex),
             uses: vec![Use {
                 plus: true,
-                image: None,
-                iso: None,
+                image: Some([p2((1.0, v.0)), p2((1.0, v.1))]),
+                iso: Some(Iso {
+                    held: Axis::U,
+                    at: iv0(1.0),
+                    full: false,
+                }),
                 curve: None,
             }],
         };
-        for (key, read) in [(9, "the line"), (12, "the arc")] {
-            let tangent = Boundary {
+        let on_chart = |edges: Vec<Rim>, far: [(f64, f64); 2]| {
+            Boundary {
                 unmet: None,
+                loops: [None; 2],
                 corners: Vec::new(),
                 sense: true,
-                edges: vec![line(key, [3, 1], -1.0), arc.clone()],
+                edges,
                 vertices: BTreeMap::from([
-                    (vertex(1), p(0.0)),
-                    (vertex(2), Point3::new(iv0(-1.0), iv0(0.0), iv0(0.0))),
-                    (vertex(3), p(-1.0)),
+                    (vertex(1), on_cyl(1.0, 0.5)),
+                    (vertex(3), on_cyl(far[0].0, far[0].1)),
+                    (vertex(4), on_cyl(far[1].0, far[1].1)),
                 ]),
-                extent: None,
-                loops: [None; 2],
+                extent: Some([(0.7, 1.3), (0.0, 1.0)]),
                 outer: None,
                 facts: None,
             }
-            .with_runs();
-            assert_eq!(
-                stuck_at(&tangent),
-                Some(Stuck::Vertices(vec![vertex(1)])),
-                "a line run on tangent into an arc, both shared, {read} read"
-            );
-        }
+            .with_runs()
+        };
+        let rulings = on_chart(
+            vec![
+                ruling(10, [3, 1], (0.0, 0.5)),
+                ruling(11, [1, 4], (0.5, 1.0)),
+            ],
+            [(1.0, 0.0), (1.0, 1.0)],
+        );
+        assert_eq!(on_cylinder(&rulings), None, "two collinear rulings");
+        let at = |t: f64, v: f64, a: f64| (1.0 + t, v + a * t.cos());
+        let inflection = on_chart(
+            vec![
+                harmonic_rim(
+                    10,
+                    [3, 1],
+                    harmonic([1.0, 1.0], 1.0, (-0.5, 0.0, 0.0)),
+                    (-0.2, 0.0),
+                ),
+                harmonic_rim(
+                    11,
+                    [1, 4],
+                    harmonic([1.0, 0.0], 1.0, (0.5, 0.0, 0.0)),
+                    (0.0, 0.2),
+                ),
+            ],
+            [at(-0.2, 1.0, -0.5), at(0.2, 0.0, 0.5)],
+        );
+        assert_eq!(
+            on_cylinder(&inflection),
+            stuck,
+            "two harmonic arcs at a straight angle, lines in space"
+        );
     }
 
     /// **The graph over two runs onto one edge holds both faces' reach of
