@@ -1152,6 +1152,10 @@ mod rows {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rim_fuzz;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod wedge_reach_rows {
     use geom::cover::Cover;
     use geom_core::{Band, Point3, Tol, Vec3};
