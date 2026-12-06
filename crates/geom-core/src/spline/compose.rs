@@ -1196,23 +1196,94 @@ pub fn canonical_composite(
             ),
             den: squared(),
         },
-        CanonicalSurface::Torus { major, minor } => {
-            let w2 = squared();
-            let shifted = ch_add(
-                &sum_of_squares(&g),
-                &ch_scale_left(major.sqr() - minor.sqr(), &w2),
-            );
-            let four_r2 = Interval::point(4.0) * major.sqr();
-            CompositeForm {
-                num: ch_sub(
-                    &ch_mul(&shifted, &shifted),
-                    &ch_scale_left(four_r2, &ch_mul(&radial(), &w2)),
-                ),
-                den: ch_mul(&w2, &w2),
-            }
-        }
+        CanonicalSurface::Torus { major, minor } => torus_about_the_core(&g, &w, major, minor),
     };
     Ok(form)
+}
+
+/// The canonical torus's form along a net written in its frame, posed
+/// about a point `k` of the tube's core per span: with `q = k + p`,
+/// `f = (|q|² − R² − r²)² + 4R²·(q_z² − r²)` is the same polynomial as
+/// `(|q|² + R² − r²)² − 4R²·(q_x² + q_y²)`, and with `k_z = 0` it reads
+/// `(C + 2k·p + |p|²)² + 4R²·(p_z² − r²)`, `C = |k|² − R² − r²`. Where
+/// `k` is near the span, `p` is of the tube's size, so no term of the
+/// numerator is larger than `R²·r²`: the `R⁴` the form about the
+/// torus's centre carries and cancels never enters. `k` is a point:
+/// the span's middle control ratio pushed out to radius `R` in its
+/// meridian plane (`(R, 0, 0)` on the axis), read in `f64`, so any
+/// point serves and only `C` carries its distance from the core.
+fn torus_about_the_core(
+    g: &[BernsteinSpans; 3],
+    w: &BernsteinSpans,
+    major: Interval,
+    minor: Interval,
+) -> CompositeForm {
+    let degree = w.degree;
+    let four_r2 = Interval::point(4.0) * major.sqr();
+    let r2 = minor.sqr();
+    let lin = bern_weights(degree, degree);
+    let quad = bern_weights(2 * degree, 2 * degree);
+    let (mut num, mut den) = (Vec::new(), Vec::new());
+    for (j, wj) in w.spans.iter().enumerate() {
+        let (gx, gy, gz) = (&g[0].spans[j], &g[1].spans[j], &g[2].spans[j]);
+        let k = core_anchor([gx[degree / 2], gy[degree / 2]], wj[degree / 2], mid(major));
+        let c = Interval::point(k[0]).sqr() + Interval::point(k[1]).sqr() - major.sqr() - r2;
+        let shift = |gd: &[Interval], kd: f64| -> Vec<Interval> {
+            let kd = Interval::point(kd);
+            gd.iter().zip(wj).map(|(g, w)| *g - kd * *w).collect()
+        };
+        let (px, py) = (shift(gx, k[0]), shift(gy, k[1]));
+        let sq = |a: &[Interval]| bern_mul_row_with(a, a, &lin);
+        let w2 = sq(wj);
+        let dot: Vec<Interval> = px
+            .iter()
+            .zip(&py)
+            .map(|(x, y)| Interval::point(2.0 * k[0]) * *x + Interval::point(2.0 * k[1]) * *y)
+            .collect();
+        let dot_w = bern_mul_row_with(&dot, wj, &lin);
+        let (sx, sy, sz) = (sq(&px), sq(&py), sq(gz));
+        let a: Vec<Interval> = (0..w2.len())
+            .map(|i| c * w2[i] + dot_w[i] + (sx[i] + sy[i] + sz[i]))
+            .collect();
+        let axial: Vec<Interval> = sz.iter().zip(&w2).map(|(z, w)| *z - r2 * *w).collect();
+        let a2 = bern_mul_row_with(&a, &a, &quad);
+        let tube = bern_mul_row_with(&axial, &w2, &quad);
+        num.push(
+            a2.iter()
+                .zip(&tube)
+                .map(|(a, t)| *a + four_r2 * *t)
+                .collect(),
+        );
+        den.push(bern_mul_row_with(&w2, &w2, &quad));
+    }
+    let shaped = |spans| BernsteinSpans {
+        degree: 4 * degree,
+        breaks: w.breaks.clone(),
+        spans,
+    };
+    CompositeForm {
+        num: shaped(num),
+        den: shaped(den),
+    }
+}
+
+/// A bracket's middle, a schedule's reading: no value is decided on it.
+fn mid(x: Interval) -> f64 {
+    use crate::real::Bounds;
+    crate::mid_param(x.lo(), x.hi())
+}
+
+/// A point of the core circle `ρ = R, z = 0` in the meridian plane of
+/// the homogeneous point `(x, y)/w`, read at its midpoints; `(R, 0)` where
+/// that plane is not defined.
+fn core_anchor(xy: [Interval; 2], w: Interval, major: f64) -> [f64; 2] {
+    let (x, y) = (mid(xy[0]) / mid(w), mid(xy[1]) / mid(w));
+    let rho = (x.powi(2) + y.powi(2)).sqrt();
+    if rho.is_finite() && rho > 0.0 {
+        [major * x / rho, major * y / rho]
+    } else {
+        [major, 0.0]
+    }
 }
 
 /// The exact-rational oracle the containment rows below compare against,
