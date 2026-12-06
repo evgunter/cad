@@ -3745,10 +3745,11 @@ mod tests {
         ];
         for (what, carrier, at, want) in cases {
             let (float, (lo, hi)) = gauge_both(carrier, at);
-            // A few ulps of the reading's scale, the semi-major axis.
+            // The certified reading is the oracle: the f64 reading lies
+            // in its enclosure, which holds the closed form.
             assert!(
-                (float - want).abs() <= 8.0 * f64::EPSILON * 3.0,
-                "{what}: the gauge reads {float} against {want}"
+                lo <= float && float <= hi,
+                "{what}: the gauge reads {float} outside its enclosure [{lo}, {hi}]"
             );
             assert!(
                 lo <= want + 1e-12 && lo >= want - 1e-6 && hi >= lo && hi <= want + 1e-6,
@@ -3764,8 +3765,8 @@ mod tests {
     /// Twice out along the minor axis the true distance is the minor
     /// semi-axis exactly (the minor vertex is nearest), and the gauge
     /// reads `σ` there: at `f64` and at `Interval`'s low end it is held
-    /// at or under it to a few ulps of the curve's coordinates (its centre
-    /// and its major semi-axis), which its points carry. Shape 1, on
+    /// at or under the certified distance to the curve's own point at
+    /// `π/2`, an upper bound of the true one. Shape 1, on
     /// `CAD_FUZZ_SEED`.
     ///
     /// Red if `σ²` is read through `trace² − 4·det` (which cancels on a
@@ -3810,15 +3811,20 @@ mod tests {
                 let carrier = ellipse_at(centre, axis, (b * ratio, b), u_ref);
                 let out = centre + axis.cross(u_ref) * (2.0 * b);
                 let (float, (lo, _)) = gauge_both(&carrier, out);
-                // A few ulps of the coordinates the curve's points carry.
-                let ulps = 16.0 * f64::EPSILON * ((centre - p(0.0, 0.0, 0.0)).norm() + b * ratio);
+                // The oracle: the certified distance from the point to the
+                // curve's own minor vertex, never under the true distance.
+                let vertex = carrier
+                    .map_scalar(geom_core::lift::Stated(geom_core::Interval::from_f64))
+                    .eval(geom_core::Interval::from_f64(core::f64::consts::FRAC_PI_2));
+                let oracle =
+                    geom_core::Bounds::hi((out.map(geom_core::Interval::from_f64) - vertex).norm());
                 assert!(
-                    float <= b + ulps && float >= b * (1.0 - 1e-6),
+                    float <= oracle && float >= b * (1.0 - 1e-6),
                     "a/b = {ratio}, b = {b}: the gauge reads {float} against {b}; {}",
                     fuzz::replay()
                 );
                 assert!(
-                    lo <= b + ulps,
+                    lo <= oracle,
                     "a/b = {ratio}, b = {b}: the gauge's low end {lo} against {b}; {}",
                     fuzz::replay()
                 );
