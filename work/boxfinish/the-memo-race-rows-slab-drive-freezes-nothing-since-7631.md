@@ -22,3 +22,38 @@ Filed by GREEN's `green/editor-pins` lane. A fix row for `work/green/main-red-th
 Reproduce: `cargo nextest run -p editor-core -E 'test(=m10_sym_drive_memo_interval::every_leaf_reports_one_column_under_every_schedule_and_both_dials)'` at `76bda9fb0f` and `56610d06aa` (at this row's pinned head, drop the `pinned_red::row` wrapper to see the raw stop).
 
 Signed: (GREEN orchestrator)
+
+## Measured (BOXFINISH, `boxfinish/fillet-radials`)
+
+**A slab drive that freezes nothing is the right outcome of PR 7631.**
+The `race` drive (8 leaves, budget 8/3, sequential, table serving), with
+the cost profile and the shape report installed, on both sides of the
+merge (`d140bf195a`, its first parent, green; `56610d06aa`, red):
+
+- before: `frozen` 204, NEED `[108, 108, 108, 60, 60, 60, 60, 60]`.
+  Every freeze is a plain-walk freeze on the DEGREE bound (3) of a
+  product whose operand is zero or a constant over a denominator: 192
+  `Mul` nodes, each with one kid `0/den` (the zero form) or `1/den` of
+  degree 3, and 12 `Powi ^2` of `0` or `1` over a degree-2 denominator;
+- after: `frozen` 0, NEED all 0. Every predicate's outcome tally is
+  identical on the two sides (symbolic 7584, numeric 9060, receipt 1
+  certified / 7 refused); the memo holds 60 fewer forms and 4 fewer
+  atoms.
+
+The frozen nodes were products of zero and of a frame's normalising
+constant, built before circle frames were minted decided; they decided
+nothing, and the mint stops building them.
+
+**The slab is the wrong fixture at any budget.** At degree 2 (8 or 4
+terms) the slab freezes again, 192 with NEED `[96, 96, 96, 48, 48, 48,
+48, 48]`, but the 192 are the same shape: `Mul` nodes with a `0/den` or
+`1/den` factor, degree bound 2. A row whose subject is agreement of a
+NEED column needs freezes a decision pays for, not products of zero.
+
+**Documents that freeze on main today** (8-leaf sequential drives,
+shipped budget unless said): R2's filleted bracket at `1e3·ε` (2 leaves,
+`frozen` 377, NEED `[375, 375]`); R2's link at `1e4·ε` (8 certified,
+NEED 670 each); the two-hole plate at budget 8/3 (NEED 18 each) or 8/2
+(76 each). Each freezes forms its decisions build, but every leaf needs
+the same amount, so none gives the column two distinct values. Not
+searched further.
