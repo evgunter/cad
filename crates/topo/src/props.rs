@@ -7145,13 +7145,7 @@ fn shell_role_reading<T: geom_brep::ScalarLanes>(
         ShellRole::Outer => Ok(SolidContainment::Out),
         ShellRole::Void => Ok(SolidContainment::In),
     };
-    match side_at_infinity(
-        body,
-        &SolidFaces::of_shell(body, shell),
-        band,
-        volume,
-        |source| ShellClassifyError::Escalated { shell, source },
-    ) {
+    match side_at_infinity(body, &SolidFaces::of_shell(body, shell), band, volume) {
         Ok(Ok(SolidContainment::In)) => Ok(ShellRole::Void),
         Ok(Ok(_)) => Ok(ShellRole::Outer),
         Ok(Err(SideUnread::InBand(pair))) => Err(ShellClassifyError::RayInBand {

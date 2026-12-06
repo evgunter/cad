@@ -7353,9 +7353,8 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
         Some(PlusVVerdict::Undecided(reading)) => Err(Some(Ok(*reading))),
         Some(PlusVVerdict::Uncomputable(_)) | None => Err(None),
     };
-    let read = SolidFaces::select(body, faces).and_then(|sel| {
-        side_at_infinity(body, &sel, band, volume, |source| Some(Ok(Some(source))))
-    });
+    let read =
+        SolidFaces::select(body, faces).and_then(|sel| side_at_infinity(body, &sel, band, volume));
     match read {
         Ok(Ok(SolidContainment::In)) => errors.push(ValidationError::NegativeVolume { solid }),
         // Uncomputable: reported above, the certificate's.

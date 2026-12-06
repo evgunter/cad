@@ -151,7 +151,7 @@
 //! docs say why), so "every escalation this funnel produces" would be
 //! one door too wide. Inside an attempt of the reader door
 //! ([`read_in_turn`]) their escalations reach the attempt's frame, which
-//! never reaches a node.
+//! reaches a node only where the attempt answered past them.
 //!
 //! **The reader door** ([`read_in_turn`]) is the one place code may
 //! catch an undecided reading and try another: a reader that tries
@@ -1035,9 +1035,9 @@ pub fn straddle(name: &'static str, lower: Decided, upper: Decided, band: Band) 
 /// readings are taken outside the log.
 ///
 /// Inside an attempt of [`read_in_turn`] the escalations are handed to
-/// the frame around the scope, and nothing else is: an attempt's frame
-/// never reaches a node, and it is what the door reads to refuse an
-/// answer built on an undecided reading.
+/// the frame around the scope, and nothing else is: the door reads that
+/// frame to tell an answer built past an undecided reading, and records
+/// those escalations beside it.
 pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
     let _ = ledger_row;
     let scope = Bracket::open();
@@ -1094,13 +1094,13 @@ impl From<Indeterminate> for AttemptEnd {
     }
 }
 
-/// **What one attempt of [`read_in_turn`] read**: its answer or why it
-/// ended, and what the reader keeps of it for a refusal's payload
-/// ([`Unanswered`]). The report of an answering attempt is dropped.
+/// **An attempt of [`read_in_turn`] that ended without answering**: why,
+/// and what the reader keeps of it for a refusal's payload
+/// ([`Unanswered`]).
 #[derive(Debug, Clone, PartialEq)]
-pub struct Attempted<R> {
-    /// The answer, or why there was none.
-    pub read: Result<Sign, AttemptEnd>,
+pub struct Ended<R> {
+    /// Why it did not answer.
+    pub ending: AttemptEnd,
     /// What the reader keeps of it, should no attempt answer.
     pub report: R,
 }
@@ -1144,19 +1144,23 @@ impl<R> Unanswered<R> {
 /// another.
 ///
 /// Each item of `attempts` is read by `attempt` under a frame of its own
-/// that is dropped whatever it ends in, so no verdict, escalation or
-/// mark of any attempt, abandoned or answering, reaches the frame open
-/// around the door; its K samples reach the sink, which is no record.
+/// that is dropped whatever it ends in, so no verdict or mark of any
+/// attempt, abandoned or answering, reaches the frame open around the
+/// door, and no escalation of an abandoned one; its K samples reach the
+/// sink, which is no record.
 ///
-/// **An attempt answers only from readings definite over the run.**
-/// Every undecided reading the funnel classifies inside an attempt is in
-/// its frame (`classify` and the gate doors mint into it; an [`unlogged`]
-/// scope hands its escalations on while an attempt is open), and an
-/// attempt whose frame holds one has ended undecided on the first,
-/// whatever it returned: an answer built past a caught undecided reading
-/// is not an answer, and a claim of [`AttemptEnd::Unread`] or
-/// [`AttemptEnd::Unsettled`] does not hide the reading. A reading whose
-/// escalation a definite reading superseded inside the attempt
+/// **No leaf certifies on an answer read from a sign not definite over
+/// it.** Every undecided reading the funnel classifies inside an attempt
+/// is in its frame (`classify` and the gate doors mint into it; an
+/// [`unlogged`] scope hands its escalations on while an attempt is open).
+/// An attempt that answers over a frame holding escalations caught an
+/// undecided reading and answered past it: its answer is the reader's,
+/// and those escalations are recorded beside it, so the node holds them
+/// and the leaf does not certify (the driver reads a node's first
+/// escalation as its reason). An attempt that ends over a frame holding
+/// one ended undecided on the first: a claim of [`AttemptEnd::Unread`]
+/// or [`AttemptEnd::Unsettled`] does not hide the reading. A reading
+/// whose escalation a definite reading superseded inside the attempt
 /// ([`splice_superseded`], a ladder answering past a kept rung) is not
 /// in the frame, and the answer does not rest on it.
 ///
@@ -1187,7 +1191,7 @@ impl<R> Unanswered<R> {
 pub fn read_in_turn<I, R, F>(
     name: &'static str,
     attempts: impl IntoIterator<Item = I>,
-    mut attempt: impl FnMut(I) -> Result<Attempted<R>, F>,
+    mut attempt: impl FnMut(I) -> Result<Result<Sign, Ended<R>>, F>,
 ) -> Result<Result<Sign, Unanswered<R>>, F> {
     let mut ended = Vec::new();
     for item in attempts {
@@ -1204,8 +1208,8 @@ pub fn read_in_turn<I, R, F>(
                 sink.extend(samples);
             }
         });
-        let Attempted { read, report } = match read {
-            Ok(attempted) => attempted,
+        let read = match read {
+            Ok(read) => read,
             Err(fault) => {
                 for escalation in recorded.escalations {
                     record_escalation(escalation.source);
@@ -1215,7 +1219,13 @@ pub fn read_in_turn<I, R, F>(
         };
         let undecided = recorded.escalations.first().map(|e| e.source);
         let ending = match (read, undecided) {
-            (Ok(sign), None) => {
+            (Ok(sign), _) => {
+                // An answer over a reading the funnel did not decide rests
+                // on it: its escalations stand on the frame beside the
+                // answer, so no leaf certifies on it.
+                for escalation in recorded.escalations {
+                    record_escalation(escalation.source);
+                }
                 record_verdict(Verdict {
                     predicate: name,
                     sign,
@@ -1225,11 +1235,14 @@ pub fn read_in_turn<I, R, F>(
                 door_watch::note(name, ended.len());
                 return Ok(Ok(sign));
             }
-            (Err(AttemptEnd::Undecided(source)), _) => AttemptEnd::Undecided(source),
-            (_, Some(source)) => AttemptEnd::Undecided(source),
-            (Err(other), None) => other,
+            (Err(Ended { ending, report }), undecided) => match (ending, undecided) {
+                (AttemptEnd::Undecided(source), _) | (_, Some(source)) => {
+                    (AttemptEnd::Undecided(source), report)
+                }
+                (other, None) => (other, report),
+            },
         };
-        ended.push((ending, report));
+        ended.push(ending);
     }
     let terminal = ended.iter().all(|(ending, _)| match ending {
         AttemptEnd::Undecided(source) => source.terminal_sliver,

@@ -343,13 +343,9 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
             let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
                 .expect("the solid's faces select");
             let scope = geom_core::k_stats::Bracket::open();
-            let read = side_at_infinity(
-                body,
-                &sel,
-                band,
-                || Err::<SolidContainment, _>("the volume"),
-                |_| "the volume overruled",
-            );
+            let read = side_at_infinity(body, &sel, band, || {
+                Err::<SolidContainment, _>("the volume")
+            });
             (format!("{read:?}"), scope.finish())
         })
     };

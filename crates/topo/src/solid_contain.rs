@@ -4852,29 +4852,19 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
         return Ok(side);
     }
     let read = read.get_or_init(|| {
-        side_at_infinity(
-            body,
-            sel,
-            band,
-            || {
-                let volume = |measure| {
-                    sel.volume.get(measure, (band, tol), || {
-                        at_infinity_side(body, sel.faces(), band, tol, measure)
-                    })
-                };
-                match volume(Measure::ClosedForm) {
-                    Err(PointInSolidError::VolumeUncertified) if T::quad_lane().is_some() => {
-                        volume(Measure::Quadrature)
-                    }
-                    closed => closed,
+        side_at_infinity(body, sel, band, || {
+            let volume = |measure| {
+                sel.volume.get(measure, (band, tol), || {
+                    at_infinity_side(body, sel.faces(), band, tol, measure)
+                })
+            };
+            match volume(Measure::ClosedForm) {
+                Err(PointInSolidError::VolumeUncertified) if T::quad_lane().is_some() => {
+                    volume(Measure::Quadrature)
                 }
-            },
-            // The volume's sign rested on a reading it did not decide.
-            |diag| match sel.faces().first() {
-                Some(&face) => PointInSolidError::Escalated { face, diag },
-                None => PointInSolidError::VolumeUncertified,
-            },
-        )
+                closed => closed,
+            }
+        })
     });
     let side = match read {
         Err(fatal) => return Err(RayFault::Fatal(fatal.clone())),

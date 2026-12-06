@@ -120,16 +120,27 @@ by the reader door's unit, not seen by the census's shapes). A ray
 that passes in band of an edge or a vertex records the escalation
 (`side_at_infinity_edge`, `_edge_span`, `_vertex`, `_order` under the
 aimed rows; the point-in-solid rows likewise) and is then read as
-meeting the edge, half a crossing per face (`[verdicts]`). Inside the
-side reader's door such a ray's answer is overruled, since its frame
-holds an escalation: on `shell_role_reader::a_needles_orientation_through_the_structural_doors`
-the end aims of the inside-out needles 10.5ε, 12ε and 15ε (and the
-turned 12ε and 15ε) no longer read `In`, the rays through every needle
-21ε across no longer read at all, and those needles refuse as
-`VolumeSignUnresolved` (30ε still reads). Outside the door (the point-in-solid rays) the
-escalation stays on the node. Whether the walk should splice those
-readings superseded, since by `[verdicts]` the answer cannot depend on
-them, is the walk's to argue here.
+meeting the edge, half a crossing per face (`[verdicts]`); a ray across
+a curved face does the same with its foot's polish
+(`curve_foot_polish`) and its period's mark (`period_near_mark`).
+Inside the side reader's door such a ray answers, and the escalations
+it caught are recorded beside the answer (130 such answers over
+editor-core's suite: `curve_foot_polish` 78, `period_near_mark` 32,
+`side_at_infinity_edge` 10, `spline_face_line_winding` 5,
+`curve_carrier_clear` 4, `spline_face_past_the_band` 1), so a leaf
+holding one bisects as it did before the door. A first cut that took
+none of those answers (the reader went on to the next ray) moved `f64`
+results: a needle 21ε across no longer read its side, a revolved pocket
+with a kink no longer finished, and a cavity with its spline walls
+unreversed passed the at-rest gate, the volume reading its role where
+the rays had read the walls' sense. On the tilted cut this is
+the whole difference: with the answering ray's escalations dropped (the
+M20 prototype) the cut certifies at ±0.025 and ±0.05 in 2 and 4 leaves;
+kept, as the door keeps them, in 4 and 8, as before the door. A reading
+in band of an edge wholly over the box is a definite "meets" by
+`[verdicts]`, and only one that straddles the band's edge is undecided:
+read that way at the walk, those leaves certify soundly. That repair is
+the walk's, argued here.
 
 **What the census cannot see, and this row holds**: the Boolean's pair
 walk. Its route is taken on DECIDED comparisons of boxes (a pruning

@@ -124,17 +124,16 @@ fn routes(run: impl FnOnce()) -> Vec<usize> {
     at
 }
 
-/// **The tilted cut certifies whole at ±0.025 and ±0.05, on the side
-/// reader's answer**: no leaf refused (a parted leaf is refused at once),
-/// in 2 leaves (1 split) and 4 leaves (3 splits). A leaf whose first aim
-/// is undecided over its box and whose second answers certifies on the
-/// side read. Where an attempt's steps or escalations reach the node's
-/// record, that leaf bisects on the cast's escalation (4 leaves, 3
-/// splits and 8 leaves, 7 splits, before the reader door) or, with the
-/// escalation superseded, parts from its witness.
+/// **The tilted cut certifies whole at ±0.025 and ±0.05**, no leaf
+/// refused (a parted leaf is refused at once), in 4 leaves (3 splits) and
+/// 8 leaves (7 splits). A leaf whose first aim is undecided over its box
+/// and whose second answers holds the side read and nothing of either
+/// ray, so it never parts from its witness on the side reader's route;
+/// it bisects where the answering ray read past an edge or a vertex in
+/// band (the crossing walk's own escalation, recorded beside the answer).
 #[test]
 fn a_tilted_cut_certifies_whole_over_its_box() {
-    for (half, splits) in [(0.025, 1), (0.05, 3)] {
+    for (half, splits) in [(0.025, 3), (0.05, 7)] {
         let v = driven(half);
         let r = v.receipt();
         assert!(
@@ -148,7 +147,7 @@ fn a_tilted_cut_certifies_whole_over_its_box() {
         assert_eq!(
             (r.certified, r.splits),
             (splits + 1, splits),
-            "±{half}: a leaf certifies on the side read, not on the ray that read it"
+            "±{half}: the leaves the side read leaves"
         );
     }
 }

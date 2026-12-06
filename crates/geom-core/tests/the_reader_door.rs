@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::{
-    AttemptEnd, Attempted, Bracket, Recorded, Unanswered, check_unlogged, decide, read_in_turn,
+    AttemptEnd, Bracket, Ended, Recorded, Unanswered, check_unlogged, decide, read_in_turn,
 };
 use geom_core::{Band, Interval, Margin, Sign, Tol};
 
@@ -27,21 +27,21 @@ fn escalated(r: &Recorded) -> Vec<&'static str> {
     r.escalations.iter().map(|e| e.predicate()).collect()
 }
 
+/// What one attempt read: its answer, or why it ended.
+type Read = Result<Result<Sign, Ended<()>>, ()>;
+
 /// One attempt: decide `steps` definite readings, then `last` (answer
 /// with its sign where it decides, end on it where it does not).
-fn attempt(b: Band, steps: &[&'static str], last: f64) -> Result<Attempted<()>, ()> {
+fn attempt(b: Band, steps: &[&'static str], last: f64) -> Read {
     for &step in steps {
         decide(step, Margin::of(1.0f64), b).unwrap();
     }
-    Ok(Attempted {
-        read: decide("door_row_last", Margin::of(last), b).map_err(AttemptEnd::from),
-        report: (),
-    })
+    claims(decide("door_row_last", Margin::of(last), b).map_err(AttemptEnd::from))
 }
 
 /// An attempt that claims `read` and decides nothing.
-fn claims(read: Result<Sign, AttemptEnd>) -> Result<Attempted<()>, ()> {
-    Ok(Attempted { read, report: () })
+fn claims(read: Result<Sign, AttemptEnd>) -> Read {
+    Ok(read.map_err(|ending| Ended { ending, report: () }))
 }
 
 /// **An attempt leaves nothing on the record, abandoned or answering**:
@@ -155,19 +155,22 @@ fn the_questions_escalation_is_terminal_only_where_every_ending_is() {
     );
 }
 
-/// **No answer from an undecided reading, through the unlogged door
-/// too**: an attempt that catches `check_unlogged`'s undecided outcome
-/// and answers anyway has read a sign not definite over the run, so it
-/// has ended undecided on that reading, and the next attempt is read.
-/// Red where `unlogged` drops its escalations inside an attempt (the
-/// M19 shape: nothing on the log, an answer built past it).
+/// **An answer past an undecided reading keeps that reading on the
+/// record**, through the unlogged door too: an attempt that catches an
+/// undecided outcome and answers anyway answers the question, and the
+/// escalation it caught stands on the frame beside the answer (so no leaf
+/// certifies on it), while nothing else of it does. Red where `unlogged`
+/// drops its escalations inside an attempt (the M19 shape: an answer
+/// built past a reading the record never sees), or where an attempt's
+/// escalations leave with its frame.
 #[test]
-fn an_attempt_that_answers_past_an_undecided_reading_has_not_answered() {
+fn an_answer_past_an_undecided_reading_keeps_that_reading_on_the_record() {
     let b = band();
-    for logged in [false, true] {
+    for (logged, caught_as) in [(false, "door_row_unlogged"), (true, "door_row_logged")] {
         let scope = Bracket::open();
         let read = read_in_turn("door_row_question", [0, 1], |i| {
             if i == 0 {
+                decide("door_row_step", Margin::of(1.0f64), b).unwrap();
                 let caught = if logged {
                     decide("door_row_logged", Margin::of(in_band(b)), b).is_err()
                 } else {
@@ -181,11 +184,15 @@ fn an_attempt_that_answers_past_an_undecided_reading_has_not_answered() {
         let log = scope.finish();
         assert_eq!(
             read,
-            Ok(Ok(Sign::Negative)),
-            "the second attempt answers (logged {logged})"
+            Ok(Ok(Sign::Positive)),
+            "the first attempt answers (logged {logged})"
         );
-        assert_eq!(names(&log), ["door_row_question"]);
-        assert!(log.escalations.is_empty(), "{log:?}");
+        assert_eq!(names(&log), ["door_row_question"], "no step of it: {log:?}");
+        assert_eq!(
+            escalated(&log),
+            [caught_as],
+            "the reading it caught: {log:?}"
+        );
     }
 }
 
