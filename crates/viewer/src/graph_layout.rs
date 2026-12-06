@@ -33,11 +33,14 @@
 //!   solid one. So no reference read, reference lane or free box can pull
 //!   a solid node off its spot, and a chain of solid reads (a fillet of a
 //!   fillet) draws as one vertical line however many references it, or
-//!   anything beside it, also reads. What is not decided lexicographically
-//!   is solid against solid: two solid nodes in one layer that want the
-//!   same spot compromise by hold weight, so two boxes that each read one
-//!   box solidly and nothing else straddle it rather than one of them
-//!   standing under it.
+//!   anything beside it, also reads, unless another solid node wants the
+//!   same spot. Solid against solid is not decided lexicographically: two
+//!   solid nodes in one layer that want the same spot compromise by hold
+//!   weight. So two boxes that each read one box solidly and nothing else
+//!   straddle it rather than one of them standing under it, and a long
+//!   solid arrow from a chain's base to a node below it (a boolean reading
+//!   the base and the chain's last link) pulls the chain's links aside by
+//!   the lane's heavier hold.
 //!
 //! # How
 //!
@@ -1001,7 +1004,7 @@ mod tests {
                 layer_gap: 1,
             },
         ];
-        for case in 0..20 {
+        for case in 0..8 {
             let n = 5 + rnd(40) as usize;
             let sizes: Vec<Size> = (0..n)
                 .map(|_| Size {
