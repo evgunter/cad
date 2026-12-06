@@ -2,10 +2,11 @@
 id: a-merge-flattens-interior-vertices-it-never-re-reads
 kind: issue
 title: A face merge deletes the interior vertices of the faces it merges without re-reading them against the kept description, so an interior drift past ε may be flattened silently
-status: open
+status: dispatched
 opened: 2026-11-02
 priority: P1
 cost: M
+branch: topo/merge-flatten-probe
 ---
 
 Filed by the REFS orchestrator (2026-11-02). It comes from a research lane answering Ev's question on PR 6342: can a chain of near-coincidences be snapped by more than ε?

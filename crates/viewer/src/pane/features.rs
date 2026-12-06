@@ -46,7 +46,7 @@ pub(crate) fn row_label(ui: &mut egui::Ui, row: &TreeRow, selected: bool) -> egu
 /// **The placed badge for a body `copies` placements copy**: the world
 /// glyph, with the count beside it once there is more than one; nothing
 /// for a body nothing places.
-fn placed_badge(copies: usize) -> Option<String> {
+pub(crate) fn placed_badge(copies: usize) -> Option<String> {
     match copies {
         0 => None,
         1 => Some(format!(" {GLYPH_WORLD}")),

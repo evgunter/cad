@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::common;
+use topo::test_support as common;
 
 use common::{brick, finished};
 use geom_core::Tol;
