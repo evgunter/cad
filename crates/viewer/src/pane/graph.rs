@@ -1123,17 +1123,14 @@ mod tests {
         }
     }
 
-    /// **The plate with a second branch and a diamond**: the profile,
-    /// the plate's extrude and its placement, a second extrude of the
-    /// profile whose depth reads a variable, placed in turn, a copy of
-    /// the plate's placement, and the union of that placement and its
-    /// copy, whose read of the placement skips the copy. The graph, the
-    /// document, the variable and the seven boxes in that order.
-    fn branched() -> (
-        RecipeGraph,
+    /// The document of the plate with a second branch: the profile,
+    /// the plate's extrude and its placement, and a second extrude of
+    /// the profile whose depth reads a variable, placed in turn. The
+    /// document, the variable and the five nodes in that order.
+    fn two_branches() -> (
         pncad::document::Doc<pncad::document::ProfileProgram>,
         VarId,
-        [RecipeNodeId; 7],
+        [RecipeNodeId; 5],
     ) {
         let tol = pncad::tolerance::witness();
         let (doc, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
@@ -1172,6 +1169,21 @@ mod tests {
             ),
             tol,
         );
+        (doc, depth, [profile, extrude, placed, tip, tip_placed])
+    }
+
+    /// **[`two_branches`] with a diamond**: a copy of the plate's
+    /// placement, and the union of that placement and its copy, whose
+    /// read of the placement skips the copy. The graph, the document,
+    /// the variable and the seven boxes in that order.
+    fn branched() -> (
+        RecipeGraph,
+        pncad::document::Doc<pncad::document::ProfileProgram>,
+        VarId,
+        [RecipeNodeId; 7],
+    ) {
+        let tol = pncad::tolerance::witness();
+        let (doc, depth, [profile, extrude, placed, tip, tip_placed]) = two_branches();
         let read = |node| BodyRead::plain(Operand::from(node));
         let (doc, again) = crate::test_support::inserted(
             &doc,
@@ -1749,7 +1761,7 @@ mod tests {
     /// none, or the committed document's rather than the drawn one's.
     #[test]
     fn the_pane_marks_the_readers_in_the_document_it_draws() {
-        let (_, doc, depth, [_, _, _, tip, tip_placed, _, _]) = branched();
+        let (doc, depth, [_, _, _, tip, tip_placed]) = two_branches();
         let mut session = DocSession::inline(doc, pncad::tolerance::witness());
         let landed = session.pump();
         assert!(!landed.is_empty(), "the premise: the run lands");
