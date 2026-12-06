@@ -2,10 +2,11 @@
 id: a-closed-edge-through-a-vertex-shared-alone-is-presented-by-no-reading
 kind: issue
 title: A closed edge whose one vertex is the shared cell alone is presented by no reading: sharing refuses it beside the shared vertex
-status: open
+status: closed
 opened: 2026-12-04
 priority: P2
 cost: M
+closed: 2026-12-06
 ---
 
 
@@ -41,3 +42,11 @@ The join reading above, its G1 pinned by a near miss (a closed span a
 band past a whole turn), and the reading that parts the presented pair.
 Witness to build: the cap's edge bending into the bore more tightly
 than the rim.
+
+## Closed (PR 8191)
+
+Built as `join_of` / `join_smooth` and `through_of`'s join branch, read
+by the tie reading's curve side (`tied_curve`). The join's G1 is pinned
+(`crease_rows::a_closed_edge_whose_join_is_not_smooth_is_not_read_through_it`),
+and the join is load-bearing on the every-half body row at the bore's
+seam (mutant `mjoin`).

@@ -2,11 +2,12 @@
 id: a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner
 kind: issue
 title: A closed edge whose one vertex another face touches alone (a plane touching a bore's rim at its seam) is read by no corner: the vertex-alone pair refuses Departure
-status: dispatched
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: M
 branch: embedcorner/closed-curve-vertex-alone
+closed: 2026-12-06
 ---
 
 
@@ -113,3 +114,12 @@ both tied edges lie in the cut plane. At `P`:
 - the near misses refuse by the true sign: the wall's edge bent toward the cap, the cap's edge bent into the bore against a rising wall, and curvatures one band apart both ways.
 
 The join presentation is a separate row.
+
+## Closed (PR 8191)
+
+Read by the tie reading (Ev, 2026-12-06): the closed curve's join is
+presented as a corner of the edge with itself (`join_of`), and the
+crease at the touch point, the cap and the wall on one side of the tie's
+plane, is read by `tied_parted`'s same-side case with the wall's curve
+as its tied side (`tied_curve`). Every vertex ask on both witnesses is
+`Embedded`; the census, the tour and the mutant table are in the PR.

@@ -2,10 +2,11 @@
 id: a-curve-read-through-a-vertex-shared-alone-is-not-read-at-its-tie
 kind: issue
 title: At a tied vertex two faces share alone, a face presented by a curve read through the vertex (Zero::Curve past it) is not read by tied_side, and the pair walks to the depth budget
-status: open
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: M
+closed: 2026-12-06
 ---
 
 
@@ -64,3 +65,10 @@ corner read against the wall's cylinder, levered at the tie's arm, with
 `Zero::Curve` past `P` does not matter to it. This row closes with that
 reading. PR 8195 (two-shared-arcs), which brought these asks to this pair,
 merges after it lands.
+
+## Closed (PR 8191)
+
+`tied_side` reads a curve read through the tied vertex (`tied_curve`),
+its edge on its tie's edge's conic (`on_its_tie`): the tie at the touch
+point is on the conic's next arc. With the same-side case the pairs
+named here are `Embedded`, the depth walks gone (measured in the PR).

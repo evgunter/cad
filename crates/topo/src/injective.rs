@@ -151,7 +151,7 @@
 //! vertex: the stored vertex's own tolerance, not a new one.
 //!
 //! The second-order arm concedes the first-order terms of its Taylor
-//! reading ([`curving`], [`tied_parted`], [`lens_parts`]): the zero lies on the
+//! reading ([`curving`], [`tied_parted`] with [`tied_curve`], [`lens_parts`]): the zero lies on the
 //! separator, or the two tied curves meet, only to the band, and the two
 //! leave it, or each other, at a sine zero only to the band.
 //!
@@ -1594,13 +1594,16 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 ///
 /// 1. Each piece's zero at the vertex is one side on `ψ` at the band
 ///    ([`tied_side`]): one side of its corner there ([`Zero::Point`]),
-///    or its side running through the vertex ([`Zero::Through`]). The
-///    piece leaves `ψ` across it at a sine decided one strict sign over
-///    the rectangle ([`departing`]), the two to opposite sides. So a
-///    point of both lies on both tied sides.
-/// 2. The two sines, summed, levered at the tie's arm, part past the
-///    band ([`parts`]), as every first-order separator in [`departure`]
-///    holds the pair's opening.
+///    its side running through the vertex ([`Zero::Through`]), or its
+///    curve read on through the vertex ([`Zero::Curve`] past it,
+///    [`tied_curve`]), whose edge is on its tie's edge's conic
+///    ([`on_its_tie`]). The piece leaves `ψ` across it at a sine decided
+///    one strict sign over the rectangle ([`departing`]).
+/// 2. The two open apart ([`opening`]), levered at the tie's arm, past
+///    the band ([`parts`]): on opposite sides of `ψ`, their two sines
+///    summed, and then a point of both lies on both tied sides; on one
+///    side, the second's lean along the parting toward `toward` past the
+///    first's, both read square to the ray over their rectangles.
 /// 3. Each tied side is read as its arms out of the vertex: a corner's
 ///    side is one, a side through the vertex two, its pieces either side
 ///    of the vertex's place on it. An arm is a graph over the ray from
@@ -1619,18 +1622,34 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 ///    the conceded first-order terms, which steps 3 and 4 together hold
 ///    within `ε/(4K)` of each other.
 ///
+/// **On one side of `ψ`** (a crease, two faces hinged on the ray) a
+/// common point need not lie on `ψ`, and step 1's conclusion is replaced
+/// by the slice square to the ray at each distance `s` along it. To second
+/// order each face there is a ray from its tied side's point, leaving it
+/// along its direction square to the ray; the second's point stands
+/// `bend·s²/2` past the first's along the parting toward `toward` (step
+/// 4). Two such rays are disjoint exactly where that parting lies outside
+/// the cone spanned by the first's direction and the second's reversed,
+/// which on one side of `ψ` is exactly where the second leans further
+/// along the parting than the first: step 2, decided for every direction
+/// either rectangle encloses. A ray on `ψ` with the opposite lean order
+/// is a crossing, refused. Here the bend's sign is load-bearing: it is the
+/// side of the first the second stands on, decided toward `toward` in
+/// step 4, which the lean order is read against.
+///
 /// Asking every pair is asking the hull of each side's arms' bend
 /// enclosures, and each arm's holds the bend at the vertex's place: so no
 /// pair is decided against `toward` while another is decided toward it.
 /// What the arms keep apart is their parameters, not their bends.
 ///
-/// The side found on `ψ` is not checked to be the tie's edge, and need
-/// not be: the heights read are the side's own jets, and step 1 holds
-/// for any side on `ψ`. The tie's edges only choose the tie, and so the
-/// plane and `toward`. `toward` is tier 3's, but the reading's soundness
-/// does not rest on it: either strict sign of the bend parts the sides.
-/// Reading tier 3's sign only refuses a pair whose sides part the other
-/// way than the fact says, which a valid body does not present.
+/// A corner's or a through side found on `ψ` is not checked to be the
+/// tie's edge, and need not be: the heights read are the side's own jets,
+/// and step 1 holds for any side on `ψ`. The tie's edges choose the tie,
+/// and so the plane and `toward`. On opposite sides of `ψ` either strict
+/// sign of the bend parts the sides, and reading tier 3's sign only
+/// refuses a pair whose sides part the other way than the fact says. On
+/// one side the lean order is read against `toward`, the sign step 4
+/// decides the bend to have.
 fn tied_parted(
     qx: &Presented<'_>,
     qy: &Presented<'_>,

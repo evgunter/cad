@@ -2,10 +2,11 @@
 id: the-tied-vertex-arm-is-retired-for-the-carrier-outcome
 kind: issue
 title: tied_parted, tied_side and tied_apart are retired for the carrier arm's second-order outcome (Ev, PR 8191)
-status: open
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: M
+closed: 2026-12-06
 ---
 
 
@@ -58,3 +59,9 @@ outcome fails) it is kept for every pair it reads today, and nothing is
 retired. Whether to retire it is back with the ruling. Reading a side
 through the vertex (`Zero::Through`) against a carrier would not change
 this: the corners fail at `Zero::Point` already.
+
+## Closed (PR 8191): superseded
+
+Ev re-ruled on 2026-12-06: one vertex reading, the tie reading
+(`tied_parted`) extended to a curve through the vertex and the same-side
+case; the carrier outcome does not land. Nothing is retired.
