@@ -1652,7 +1652,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
 
     /// The glue `inputs` carries, with `given`'s pairs under their
     /// classes, or none, to be decided ([`glue::decided_glue`]).
-    pub(crate) fn of(inputs: &BooleanInputs, given: Option<&[GluedPair<T>]>) -> Self {
+    pub(in crate::boolean) fn of(inputs: &BooleanInputs, given: Option<&[GluedPair<T>]>) -> Self {
         let BooleanInputs {
             records_a,
             records_b,
