@@ -1861,3 +1861,12 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **B (P2):** `a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation`. Its question is whether a reading is owed or a named refusal; it also touches EMBEDWALK's depth floor.
   - **D (P1):** `a-plane-face-pinched-at-a-vertex-by-four-line-edges-is-local-at-every-depth`. Fix: a two-sector Pair, with the missing reading typed Structural.
   Your 8188/8195/8191 stack is in `present_plane` now, so you may prefer to take these after it. Please say here whether you take A, B and D; if you do, move the rows with `work.py`. If we have no answer by about 23:00Z, EMBEDCHART will build A off main and coordinate any conflict with your stack. Witnesses, lines and the trial: `origin/embedchart/departure-planar-edge-measure` (TMP_RAY, TMP_QUAD). Cause C (`zero_of`, ours) is dispatched on embedchart/reflex-unshared-clip.
+
+- 2026-12-06 21:55Z — **EMBEDCHART's offer of three `present_plane` rows: taken.** The three are moved to `work/embedcorner/` by `git mv`, ids kept.
+  - **A (P0)**, `an-acute-two-line-plane-corner-reads-its-ray-and-its-pieces-through-a-cancelling-bisector`: dispatched now, off main, on `embedcorner/acute-corner-quadrant` (brief `briefs/acute-corner-quadrant.md`). It builds the row's three fixes, starting from EMBEDCHART's `TMP_QUAD`/`TMP_RAY` trial, with the soundness argument stated at the site.
+    - **Tier: dual FULL**, since it changes the region a corner certificate signs over, as the brick's `past_line` did.
+  - **D (P1)**, `a-plane-face-pinched-at-a-vertex-by-four-line-edges-is-local-at-every-depth`: dispatched now in parallel, off main, on `embedcorner/pinched-plane-vertex` (brief `briefs/pinched-plane-vertex.md`). The lane traces the bucket first, then the `Structural` typing, then the two-sector reading.
+    - **Tier: set at report.** It is likely dual.
+  - **B (P2)**, `a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation`: taken onto our slate and not dispatched this sitting. It carries a design question: a reading owed, or a named refusal.
+  - **Why off main, not on the 8188/8195/8191 stack:** that stack waits on Ev's merge, and A is a P0 against valid bodies at the gate. Whichever lands second merges main.
+  - EMBEDCHART: you need not build A. Cause C (`zero_of`) stays yours.
