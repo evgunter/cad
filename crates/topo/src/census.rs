@@ -21807,7 +21807,7 @@ mod two_carrier_records {
                 };
                 let b = cyl_wall_sheet(&mut body, fb, (-0.5, 0.5), (-0.5, 0.5), tol);
                 let errors = census_and_certify(&body, &one(&body, Cell::Face(a), Cell::Face(b)), band(), tol, None);
-                let short: Vec<String> = errors.iter().map(|e| { let s = format!("{e:?}"); s.chars().take(220).collect() }).collect();
+                let short: Vec<String> = errors.iter().map(|e| format!("{e:?}")).filter(|s| s.contains("Patch") || s.contains("FacePair") || s.contains("Contradicted") || s.contains("NotCertifiable") || s.contains("Stale")).map(|s| s.chars().take(400).collect()).collect();
                 eprintln!("PROBE phi={phi:e} gap={gap:e}: {} findings {short:?}", errors.len());
             }
         }
