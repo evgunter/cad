@@ -2526,6 +2526,14 @@ where
                     }
                     Outcome::Refuse(r) => {
                         walk.receipt.refused += 1;
+                        if injective::tmp_trace_on() {
+                            eprintln!(
+                                "TRACE refuse(direct) depth={} {:?}/{:?} a.u={:?} a.v={:?} b.u={:?} b.v={:?} near={:?} -> {r:?}\n  note: {}",
+                                pair.depth, x.face, y.face, pair.a.u, pair.a.v, pair.b.u, pair.b.v,
+                                near.as_ref().map(|n| &n.0),
+                                injective::TMP_NOTE.with(|n| n.borrow().clone())
+                            );
+                        }
                         return self.refuse_below(r);
                     }
                     Outcome::Cusp { .. } => {
@@ -2555,6 +2563,14 @@ where
                             })
                         };
                         if let Err(stop) = split {
+                            if injective::tmp_trace_on() {
+                                eprintln!(
+                                    "TRACE refuse(split {stop:?}) arm={arm:?} shared={shared:?} depth={} {:?}/{:?} a.u={:?} a.v={:?} b.u={:?} b.v={:?} near={:?}\n  note: {}",
+                                    pair.depth, x.face, y.face, pair.a.u, pair.a.v, pair.b.u, pair.b.v,
+                                    near.as_ref().map(|n| &n.0),
+                                    injective::TMP_NOTE.with(|n| n.borrow().clone())
+                                );
+                            }
                             return self.refuse_below(match stop {
                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
                                     a: x.face,

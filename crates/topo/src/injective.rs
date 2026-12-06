@@ -13805,6 +13805,36 @@ fn departure(
     }
 }
 
+// MEASUREMENT ONLY: TMP_TRACE notes the departure's last exit.
+thread_local! {
+    pub(crate) static TMP_NOTE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+pub(crate) fn tmp_trace_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("TMP_TRACE").is_some())
+}
+fn tmp_note(s: String) {
+    if tmp_trace_on() {
+        TMP_NOTE.with(|n| *n.borrow_mut() = s);
+    }
+}
+fn tmp_kind(s: &Surface<Interval>) -> String {
+    format!("{s:?}").split([' ', '{', '(']).next().unwrap_or("?").to_string()
+}
+fn tmp_pres(q: &Presented<'_>) -> String {
+    format!(
+        "[{} map={:?} x={:?} y={:?} zero={:?} corner={}]",
+        tmp_kind(q.surface), q.map, q.x, q.y, q.zero, q.corner
+    )
+}
+fn tmp_presn(p: &Result<Presentation<'_>, Unpresented>) -> String {
+    match p {
+        Err(e) => format!("Err({e:?})"),
+        Ok(Presentation::Vacuous) => "Vacuous".into(),
+        Ok(pr) => pr.pieces().iter().map(|q| tmp_pres(q)).collect::<Vec<_>>().join(" + "),
+    }
+}
+
 /// [`departure`]'s separators, before a tied vertex is read.
 fn first_order(
     x: &Piece<'_>,
@@ -13814,6 +13844,7 @@ fn first_order(
     two: bool,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
+    tmp_note("(first_order: exit not noted)".into());
     let shared = near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     // The departure reads tier 3's facts on both faces; a boundary lifted
     // with none (a bare side's window) has no reading here at any depth.
@@ -14050,6 +14081,13 @@ fn first_order(
         _ => None,
     };
     let (Ok(px), Ok(py)) = (&px, &py) else {
+        if tmp_trace_on() {
+            tmp_note(format!(
+                "EXIT unpresented refine={refine:?} classes={classes:?}\n   px={}\n   py={}",
+                tmp_presn(&px),
+                tmp_presn(&py)
+            ));
+        }
         return Outcome::Split {
             arm: CertificateArm::Departure,
             shared,
@@ -14086,6 +14124,46 @@ fn first_order(
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
+    }
+    if tmp_trace_on() {
+        let mut t = format!(
+            "EXIT no-separator refine={refine:?} two={two} creased={creased} classes={classes:?} near={near:?} extent={extent:?}\n   px={}\n   py={}",
+            qxs.iter().map(|q| tmp_pres(q)).collect::<Vec<_>>().join(" + "),
+            qys.iter().map(|q| tmp_pres(q)).collect::<Vec<_>>().join(" + ")
+        );
+        for qx in &qxs {
+            for qy in &qys {
+                for (psi, on) in planes_through(x, y, near, qx, qy) {
+                    t += &format!(
+                        "\n   plane psi={psi:?} on={on:?}\n     x-side={:?}\n     y-side={:?}",
+                        sign_on(&psi, Some(&on), qx, Some(qy), band),
+                        sign_on(&psi, Some(&on), qy, Some(qx), band)
+                    );
+                }
+                match graph_of(x, y, near, qx, qy) {
+                    Some((psi, on)) => {
+                        t += &format!(
+                            "\n   graph psi={psi:?}\n     x-side={:?}\n     y-side={:?}",
+                            sign_on(&psi, Some(&on), qx, Some(qy), band),
+                            sign_on(&psi, Some(&on), qy, Some(qx), band)
+                        );
+                    }
+                    None => t += "\n   graph none",
+                }
+                t += &format!("\n   tied_apart={}", tied_apart(x, y, near, qx, qy, band));
+            }
+        }
+        if two {
+            for (sep, other) in [(x, &qys), (y, &qxs)] {
+                if let Some(imp) = implicit_of(sep, band) {
+                    let psi = Psi::Carrier(imp);
+                    for p in other.iter() {
+                        t += &format!("\n   carrier-of-{:?} on other: {:?}", sep.face, sign_on(&psi, None, p, None, band));
+                    }
+                }
+            }
+        }
+        tmp_note(t);
     }
     // The pair's one shared vertex `v`, with shared edges near: the plane
     // through `v` alone, each face presented against `v` alone. Its own
