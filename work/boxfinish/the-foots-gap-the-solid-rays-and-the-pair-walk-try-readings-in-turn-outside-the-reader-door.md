@@ -127,5 +127,5 @@ decided the route after):
 - Also 20 at about 90° in `topo`: near-square pairs a metre or more
   apart, which the head newly leaves in band and the gap then reads
   Apart (PR 8458's body).
-- In all, 724 of the 944 were decided by a later read of the same
+- In all, 685 of the 944 were decided by a later read of the same
   router.
