@@ -30,3 +30,4 @@
   4. `node-sweep-evaluates-along-its-path` (M, single FULL; parked on 2 and 3).
   5. `python-authors-a-path-and-a-sweep` (M, single STYLE; parked on 4).
   1 and 2 are dispatched in parallel (2 tests on hand-built legs). Every crossing onto PROFILE, LATHE/STRUT, DOCTAIL, BIND and viewer ground is announced in its PR; this track runs the chain because DOORS' P1 waits on it and none of those tracks has an orchestrator (said to Ev on 8438).
+- 2026-12-05 — **The rest gesture is a seat step.** Two Opus designers (two rounds) agreed: one `mate::seat` door in editor-core, moved from the viewer's snap; one nearest rule (`toward`); `constrain` and the preview read values back; `place_mated` and `draw_on_face` write zeros under the seat's orientation; no rest sugar. Dispatched on `pydoor/seat` (single FULL Opus). The one split, a sense field on `Mate`, crossed twice between the designers; it goes to Ev as its own `[ev]` PR and does not block the seat.

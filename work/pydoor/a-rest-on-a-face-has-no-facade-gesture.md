@@ -1,12 +1,12 @@
 ---
 id: a-rest-on-a-face-has-no-facade-gesture
-kind: issue
+kind: unit
 title: Resting a part on a face has no façade gesture: Python, the viewer's mate row, the face chart and the snap each spell the flip, orientation and values their own way
-status: open
+status: dispatched
+branch: pydoor/seat
 opened: 2026-12-05
 priority: P1
 cost: M
-design: true
 ---
 
 
@@ -23,3 +23,36 @@ They disagree on which side holds the flip, on where the orientation comes from,
 **Done when** one façade gesture owns "rest this shape on that face", and Python and the viewer call it. The design is weighed by two Opus designers first; an `[ev]` PR follows only if the answer changes ratified placement text or Ev's preference matters.
 
 Signed: (PYDOOR orchestrator)
+
+## Decided (2026-12-05): a seat step, not a rest gesture
+
+Two Opus designers, over two rounds, agreed on the following (one point split; see below).
+
+**Premise corrections.**
+- Python holds no rest code: `Doc.constrain`, `Placed.of` and `Doc.draw_on_face` are marshalling.
+- Since 5742(b), which side holds the flip moves nothing.
+- All four sites already spell a rest as opposed.
+- Sites 2 and 4 are one pipeline: `proposal` overwrites the row's orientation with the snap's.
+- The real split is between the viewer's snap and `Recording::constrain`. `constrain` writes the identity orientation and zero values, against `[placement.values]` ("the gesture writes the one nearest where the copy stands").
+
+**The unit.**
+1. `editor_core::mate::seat(doc, ev, placement, mates) -> Seat`, moved from `viewer/src/session/snap.rs` `draft_snap`, which is already built from editor-core pieces. It gives:
+   - the snapped motion;
+   - the orientation for the direction-fixing mate;
+   - the slide axes left;
+   - `read(orient, coords)`, each freedom's number there.
+2. **One nearest rule:** `Orientation::nearest(r0).toward(copy_dir, d)`, where `r0` is where the copy stands. It is the rule the pole refusal names, and it clears the pole by construction. At `r0` = identity it is `nearest_to_face`, which becomes the seat at the identity instead of a second function. Pin, with a row, that the refusal's suggested orientation and the gesture's agree.
+3. **`Recording::constrain`:**
+   - For a mate whose orientation is unwritten, it writes the seat's orientation. The input says "unwritten" as `OnFace.orient: Option` does; Python's `Mate(on, to)` without `orient=` is unwritten at this gesture. Raw edits (`AddConstraint`, `Placed.of`) still write the identity.
+   - For constants on a freedom that is new or whose chart changed, it writes the read-back number. Named variables and expressions are kept.
+   - Reconcile with `rebundle_by_geometry`, so the keep-or-re-measure rule exists once.
+4. `Recording::place_mated(source, target, mates)` places a fresh copy with the seat's orientation and zero values (the zero-fill rule), as `draw_on_face` does. Python gets `Doc.place_mated`.
+5. **The viewer:** `proposal` calls the seat and keeps only draft state. `snap.rs` goes. `senses` stays as display words.
+6. **The `Mate` docstring** stops teaching a rest idiom: a plane mate with one side flipped, either side, is the same contact.
+7. `[placement.values]`'s "a flip written on either side of a rest" may be re-worded to "whatever the contact's sense" if the code change makes it stale; this is a re-wording, not a decision.
+
+Python baselines move where a rest was written unflipped-orientation onto a non-+z face, or a copy stands off the chart's zero. Re-baseline, and say what moved.
+
+**Split, to Ev separately (does not block this unit):** whether a mate holds its sense as a field (`Same | Opposed`) instead of a `Flip` on a side. It changes `[placement.mates]` and the file format.
+
+**Tier.** Single FULL review on Opus 5.5 (it moves gesture logic between crates, changes behaviour for Python callers, and carries a geometry rule).
