@@ -62,3 +62,17 @@ All three: the six points agreed; (T1) signed; **[REFUSE] R1** (A moved off its 
 ## Last round (dispatched 2026-12-06T09:23Z)
 
 Dispatched to: A, B, C, concurrently, one identical message. Shown: `-last-round.md` beside this file (the three amendments, each with its author's argument; for the third, what `Departs::Clear`'s doc says on main and three choices P1/P2/P3) and the three finals. Asked: accept, reject or indifferent on each; replaced `For Ev` sentences if any.
+
+### Last-round reports (all in by 09:26Z; recorded 2026-12-06T09:28Z)
+
+Verbatim beside this file (`-A-last.md`, `-B-last.md`, `-C-last.md`). Tokens in total, as the harness reports them after the last round: A 245,359; B 244,137; C 312,995.
+
+- (i) A's phrase ("the angle the first order leaves there"): A holds, B and C accept, each withdrawing "indifferent".
+- (ii) C's parenthesis in the refusal sentence: A rejects (a method named in the clause; the words already cover it; build it and record it on the crate page), B indifferent leaning accept, C holds lightly and is content for the clause to go without it if the unit's row requires the point test for both readings. Resolved by the orchestrator on C's own condition: not in the clause, required on the unit's row, said in one line in the PR body.
+- (iii) `Departs::Clear`: all three P1 (C's widened sentence), each having read where it is built and read: it is the walk's clearance on a piece that touches nothing shared, and reading it by sign would certify in-band near-misses away from what is shared according to how the cells were cut.
+
+Reconciliation ended in agreement on every decision and every sentence.
+
+## To Ev (2026-12-06T09:28Z)
+
+`[ev]` PR 8533, branch `embed/ev-lengths`, stacked on PR 8521's branch (base `embed/ev-part-reading-edges`): the DESIGN edit (`d2c7659047`) and the fork-log row's recommendation half (`6e68320ea9`). The body carries each designer's final `For Ev` verbatim under its letter (`-<L>-ForEv-final.md` beside this file: the closing-round `For Ev` with that designer's own last-round replacements applied, old → new, exactly as it gave them). Mapping for the row's second commit: **A = Opus 5.5, B = Opus 5.5, C = Fable 5.2** (bytes 35, 128).
