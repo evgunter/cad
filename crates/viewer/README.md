@@ -1668,9 +1668,15 @@ over the landed pair, each box wearing its node's row
 (`DocSession::tree_rows`, `DocSession::node_row` and the graph read
 one pair and share one dressing), so a box and its node's status say
 the same. It stands above the Properties pane in the starting layout
-(`app::initial_layout`), half the stack, and like the viewport it is
-drawn outside the chrome's scroll container: it pans and zooms its own
-canvas. A document opened or created starts the pane afresh, fitted.
+(`app::initial_layout`), and like the viewport it is drawn outside the
+chrome's scroll container: it pans and zooms its own canvas. Its tile
+is sized to the height the whole layout draws in at zoom 1, capped at
+half the stack (`ViewerApp::fit_graph_share`), since the two panes are
+read together and a small graph over a short Properties pane is room
+given to nothing; past the cap the graph pans in its half. A divider
+the user drags is theirs, and the sizing stops. While nothing has moved
+the camera, a canvas the sizing resizes is fitted again. A document
+opened or created starts the pane afresh, fitted.
 
 **Where the boxes go is a function of structure.**
 `RecipeGraph::layout_input` hands `graph_layout::layout` one size for

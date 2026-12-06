@@ -56,6 +56,10 @@ pub(crate) struct GraphView {
     /// for that frame, so the next frame tells a selection made
     /// elsewhere from its own.
     saw: Option<(Selection, Option<Selection>)>,
+    /// The canvas size the camera was fitted to, while nothing has
+    /// moved it since: a canvas the stack resized is fitted again, and
+    /// a camera a drag, a zoom or a centring moved is kept.
+    fitted_for: Option<egui::Vec2>,
 }
 
 /// **Where the pane looks**: the screen offset of the layout's origin
@@ -238,6 +242,10 @@ fn readout(row: &TreeRow, theme: &Theme, notation: Notation) -> Option<egui::Ric
 /// What a click in the graph asked for, and where the pointer is.
 #[derive(Debug, Default)]
 pub(crate) struct GraphClicks {
+    /// The height, in points, the pane draws the whole graph in at
+    /// zoom 1: its header, the layout and the fit's margins. The app
+    /// sizes the graph's tile from it.
+    pub(crate) wanted: f32,
     /// A box clicked: a pick of its node, which an open tool takes.
     pub(crate) select: Option<RecipeNodeId>,
     /// A status indicator clicked: a link followed to its node, which
@@ -266,6 +274,7 @@ pub(crate) fn draw_graph(
     notation: Notation,
     zoom_rate_per_notch: f64,
 ) -> GraphClicks {
+    let top = ui.cursor().top();
     let refit = ui
         .horizontal(|ui| {
             ui.label(match graph.boxes().len() {
@@ -275,7 +284,12 @@ pub(crate) fn draw_graph(
             ui.button(FIT).clicked()
         })
         .inner;
-    let GraphView { camera, laid, saw } = view;
+    let GraphView {
+        camera,
+        laid,
+        saw,
+        fitted_for,
+    } = view;
     let input = graph.layout_input();
     if laid.as_ref().is_some_and(|(held, _)| *held != input) {
         *laid = None;
@@ -286,10 +300,15 @@ pub(crate) fn draw_graph(
     });
     let (canvas, response) =
         ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+    let resized = fitted_for.is_some_and(|size| size != canvas.size());
     let mut cam = match *camera {
-        Some(cam) if !refit => cam,
-        _ => Camera::fit(layout, canvas.size()),
+        Some(cam) if !refit && !resized => cam,
+        _ => {
+            *fitted_for = Some(canvas.size());
+            Camera::fit(layout, canvas.size())
+        }
     };
+    let fitted = cam;
     let selected = selection.node();
     let position = |id: RecipeNodeId| graph.boxes().iter().position(|held| held.id() == id);
     let outside = saw
@@ -320,6 +339,9 @@ pub(crate) fn draw_graph(
             cam = cam.zoomed(factor, pointer - canvas.min);
         }
     }
+    if cam != fitted {
+        *fitted_for = None;
+    }
     *camera = Some(cam);
 
     let painter = ui.painter_at(canvas);
@@ -331,7 +353,11 @@ pub(crate) fn draw_graph(
         painter.extend(arrow_shapes(&points, arrow.class(), stroke, cam.zoom));
     }
 
-    let mut clicks = GraphClicks::default();
+    let drawn_at_one = extent(layout).map_or(0.0, |(min, max)| max.y - min.y);
+    let mut clicks = GraphClicks {
+        wanted: canvas.min.y - top + drawn_at_one + 2.0 * FIT_MARGIN,
+        ..GraphClicks::default()
+    };
     for (held, at) in graph.boxes().iter().zip(&layout.boxes) {
         let rect = cam.rect(canvas.min, *at);
         if !canvas.intersects(rect) {
@@ -490,7 +516,8 @@ impl ViewerBehavior<'_> {
     /// ([`crate::session::DocSession::recipe_graph`]), each box
     /// wearing its node's row ([`draw_graph`]),
     /// and the ops its clicks name.
-    pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) {
+    /// Answers the height the graph wants ([`GraphClicks::wanted`]).
+    pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) -> f32 {
         let graph = self.session.recipe_graph();
         let clicks = draw_graph(
             ui,
@@ -510,6 +537,7 @@ impl ViewerBehavior<'_> {
         if let Some(to) = clicks.followed {
             self.ops.push(SessionOp::Follow(Selection::Node(to)));
         }
+        clicks.wanted
     }
 }
 

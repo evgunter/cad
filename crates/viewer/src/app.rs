@@ -52,7 +52,7 @@ use std::sync::Arc;
 
 use editor_core::appearance::Rgba8;
 use eframe::egui;
-use egui_tiles::{ContainerKind, Tile, TileId, Tiles, Tree, UiResponse};
+use egui_tiles::{ContainerKind, EditAction, Tile, TileId, Tiles, Tree, UiResponse};
 use pncad::geom_core::Tol;
 
 use crate::camera::{Camera, CameraError};
@@ -165,6 +165,11 @@ fn container_kind_title(kind: ContainerKind) -> &'static str {
         ContainerKind::Grid => "Grid",
     }
 }
+
+/// The most of the graph/Properties stack the recipe graph is
+/// auto-given: past this, the graph pans and zooms in its own half
+/// rather than crowding the properties out.
+const GRAPH_SHARE_CAP: f32 = 0.5;
 
 /// What the toolbar says while a canceled run leaves an older picture
 /// on screen (`frame::Progress::Canceled`).
@@ -514,6 +519,9 @@ pub struct ViewerApp {
     /// to discover next session.
     theme: Theme,
     tree: Tree<Pane>,
+    /// Whether the user has resized a tile themselves. From the first
+    /// drag the layout is theirs and nothing here sizes it again.
+    split_dragged: bool,
     drafts: Drafts,
     /// Whether each profile panel was DRAWN last frame — the latch
     /// that decides whether its preview is computed and drawn at all.
@@ -1131,6 +1139,7 @@ impl ViewerApp {
             input,
             theme,
             tree: initial_layout(),
+            split_dragged: false,
             drafts: Drafts::default(),
             pending_fit: true,
             // Whatever the preferences file had to say, in the one
@@ -1463,6 +1472,50 @@ impl ViewerApp {
         self.derived.budget_delta = None;
         self.derived.fit_delta = false;
         self.sync_scene();
+    }
+
+    /// Give the recipe graph's tile the height its whole layout wants
+    /// at zoom 1, capped at [`GRAPH_SHARE_CAP`] of the stack it shares
+    /// with Properties. Run only on a frame that drew the graph.
+    ///
+    /// The two panes are read TOGETHER — a click on a box is what fills
+    /// the properties — so a three-node graph that pushes the
+    /// Properties heading half a page down is half a pane of nothing.
+    /// A large graph reaches the cap and the stack is split in half,
+    /// the graph panning and zooming inside its own half.
+    ///
+    /// `wanted` is in points. The stack's own height comes from the two
+    /// tiles' last layout, so this is a no-op on the very first frame,
+    /// before there are rectangles to read; the frame after has both.
+    /// The caller owns the check that the user has not taken the
+    /// divider over.
+    fn fit_graph_share(&mut self, wanted: f32) {
+        let tiles = &mut self.tree.tiles;
+        let (Some(graph), Some(properties), Some(stacked)) = (
+            tiles.find_pane(&Pane::Graph),
+            tiles.find_pane(&Pane::Properties),
+            model_stack(tiles),
+        ) else {
+            return;
+        };
+        let (Some(above), Some(below)) = (tiles.rect(graph), tiles.rect(properties)) else {
+            return;
+        };
+        let stack = above.height() + below.height();
+        if stack <= 0.0 {
+            return;
+        }
+        let Some(fraction) = graph_fraction(wanted, stack) else {
+            return;
+        };
+        if let Some(Tile::Container(egui_tiles::Container::Linear(linear))) = tiles.get_mut(stacked)
+        {
+            // Shares are relative, so a pair summing to 2 states the
+            // fraction directly — the spelling `Linear::new_binary`
+            // itself uses.
+            linear.shares.set_share(graph, 2.0 * fraction);
+            linear.shares.set_share(properties, 2.0 * (1.0 - fraction));
+        }
     }
 
     /// **Every held node, spoken again from the shown document** after
@@ -2697,6 +2750,8 @@ impl eframe::App for ViewerApp {
         // the last drawn frame found.
         self.viewport_reads = ViewportReads::default();
         let mut delta_request: Option<DisplayTolerance> = None;
+        let mut graph_wanted: Option<f32> = None;
+        let mut split_dragged = self.split_dragged;
         // The working notation the panes read and the forms' pickers
         // write, taken from the session and given back after the
         // layout like the palette: a pick is a person's preference,
@@ -2759,6 +2814,8 @@ impl eframe::App for ViewerApp {
                     ops: &mut ops,
                     offered: &mut self.offered,
                     delta_request: &mut delta_request,
+                    graph_wanted: &mut graph_wanted,
+                    split_dragged: &mut split_dragged,
                 };
                 self.tree.ui(&mut behavior, ui);
             });
@@ -2791,6 +2848,15 @@ impl eframe::App for ViewerApp {
             };
         if moved || self.placement_preview() != self.scene_placing {
             ui.ctx().request_repaint();
+        }
+        // Read AFTER the frame drew, and before anything writes a
+        // share back: a divider dragged this frame has already set the
+        // flag, so the auto-size below stands down on the same frame
+        // the user's mouse moved rather than one frame later, having
+        // overwritten it once.
+        self.split_dragged = split_dragged;
+        if let Some(height) = graph_wanted.filter(|_| !self.split_dragged) {
+            self.fit_graph_share(height);
         }
         if let Some(delta) = delta_request {
             self.set_delta(delta);
@@ -2980,6 +3046,11 @@ pub(crate) struct ViewerBehavior<'a> {
     /// a borrow of the app, not the app, so it hands the δ back for
     /// [`ViewerApp::set_delta`] to apply.
     pub(crate) delta_request: &'a mut Option<DisplayTolerance>,
+    /// The height the recipe graph wants this frame, once it has drawn
+    /// (`pane::graph`'s `GraphClicks::wanted`).
+    pub(crate) graph_wanted: &'a mut Option<f32>,
+    /// Set when the user resized a tile themselves.
+    pub(crate) split_dragged: &'a mut bool,
 }
 
 impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
@@ -3011,6 +3082,19 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         }
     }
 
+    /// A layout edit the USER made.
+    ///
+    /// The one that matters here is a resize: from the first time
+    /// someone drags the graph/Properties divider, the split is theirs
+    /// and [`ViewerApp::fit_graph_share`] stops touching it.
+    /// Auto-sizing is a default, and a default that argues with a
+    /// mouse is a bug.
+    fn on_edit(&mut self, edit_action: EditAction) {
+        if edit_action == EditAction::TileResized {
+            *self.split_dragged = true;
+        }
+    }
+
     fn pane_ui(&mut self, ui: &mut egui::Ui, tile_id: TileId, pane: &mut Pane) -> UiResponse {
         // The viewport IS its rectangle: it allocates exactly the
         // available size and paints into it, so a scroll container
@@ -3021,7 +3105,7 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         }
         // So is the graph: it pans and zooms its own canvas.
         if *pane == Pane::Graph {
-            self.graph_ui(ui);
+            *self.graph_wanted = Some(self.graph_ui(ui));
             return UiResponse::None;
         }
         // Every CHROME pane scrolls its own overflow — the class of
@@ -3094,6 +3178,37 @@ enum FileDialog {
     /// Save As…: choose where the document goes, offered its current
     /// file name when it has one.
     SaveAs,
+}
+
+/// **The graph tile's share of the stack it sits in**, capped at
+/// [`GRAPH_SHARE_CAP`], and `None` when the two measurements are not
+/// numbers to divide.
+///
+/// **The caller's `stack <= 0.0` arm is about an EMPTY stack and this
+/// one is about an unmeasurable one**, and they are written apart
+/// because they are different facts: the first is the very first
+/// frame, before either tile has a rectangle, which is a legitimate
+/// state the caller is documented to do nothing in. The second is a
+/// toolkit measurement that is not a length, and there is nothing
+/// legitimate about it.
+///
+/// **A `clamp` is not a bound against the value it cannot order.**
+/// `f32::clamp` returns `self` when `self` is a `NaN`, so a share that
+/// could not be computed would leave here looking exactly like one
+/// that had been — and `egui_tiles` keeps shares as STATE rather than
+/// recomputing them per frame, so a single poisoned frame would leave
+/// the pair of panes with a split no later frame and no divider drag
+/// could recover. Refusing keeps the last share the arithmetic
+/// actually produced.
+///
+/// `stack > 0.0` is stated here as well as at the caller rather than
+/// relied on from it: this door's answer has to be true of its own
+/// arguments.
+fn graph_fraction(wanted: f32, stack: f32) -> Option<f32> {
+    if !wanted.is_finite() || !(stack.is_finite() && stack > 0.0) {
+        return None;
+    }
+    Some((wanted / stack).clamp(0.0, GRAPH_SHARE_CAP))
 }
 
 /// The container holding the recipe graph and the properties — the
@@ -3333,9 +3448,91 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
 
-    use super::{CANCELED_LINE, Polarity, Theme, ViewerApp};
+    use super::{CANCELED_LINE, GRAPH_SHARE_CAP, Polarity, Theme, ViewerApp, graph_fraction};
     use crate::session::SessionOp;
     use eframe::egui;
+
+    /// **A share that could not be computed is not a share.**
+    ///
+    /// `f32::clamp` returns `self` when `self` is a `NaN`, so both of
+    /// this door's measurements used to arrive at `set_share` in a
+    /// field shaped like a number the layout had produced.
+    ///
+    /// The shape this pins is DISTINGUISHABILITY, and for an `f32`
+    /// answer that takes two rows rather than one. Asserting only that
+    /// the poisoned answer differs from every legitimate one passes
+    /// over a `Some(NaN)` for free — a `NaN` is unequal to everything,
+    /// including itself — which is the broken door's own answer wearing
+    /// the test's approval. So: the poisoned inputs answer `None`, and
+    /// the row below holds that every legitimate input answers a share.
+    /// Neither row alone says anything.
+    ///
+    /// Both arguments are poisoned in turn, because a `NaN` in either
+    /// one reaches the division and a row that poisoned only the
+    /// denominator would have chosen its answer.
+    #[test]
+    fn a_share_that_could_not_be_measured_is_no_share() {
+        for (what, wanted, stack) in [
+            ("a content height", f32::NAN, 500.0),
+            ("a stack height", 100.0, f32::NAN),
+            ("an unbounded stack", 100.0, f32::INFINITY),
+            ("an unbounded content height", f32::INFINITY, 500.0),
+        ] {
+            assert_eq!(
+                graph_fraction(wanted, stack),
+                None,
+                "{what} that is not a number",
+            );
+        }
+    }
+
+    /// **Every answer this door does give is a share**: a number, at
+    /// or above nothing, at or below the cap. The row above is a claim
+    /// about `None` and this one is what makes it mean anything — a
+    /// door that answered `None` for everything would satisfy the
+    /// first and fail this.
+    #[test]
+    fn every_share_it_gives_is_a_share() {
+        for (what, wanted, stack) in [
+            ("a graph that wants nothing", 0.0, 500.0),
+            ("a graph taller than the stack", 5_000.0, 500.0),
+            ("an ordinary graph", 100.0, 500.0),
+        ] {
+            let answer = graph_fraction(wanted, stack);
+            assert!(
+                matches!(answer, Some(share)
+                    if (0.0..=GRAPH_SHARE_CAP).contains(&share)),
+                "{what} answered {answer:?}",
+            );
+        }
+    }
+
+    /// The door's answers are not one answer, which is what makes the
+    /// two rows above a test of anything: a function returning the cap
+    /// for every input satisfies both.
+    #[test]
+    fn the_legitimate_shares_are_distinct() {
+        let floor = graph_fraction(0.0, 500.0);
+        let cap = graph_fraction(5_000.0, 500.0);
+        let ordinary = graph_fraction(100.0, 500.0);
+        assert_ne!(floor, ordinary, "the floor and an ordinary share");
+        assert_ne!(ordinary, cap, "an ordinary share and the cap");
+        // All three pairs. A set of three has three of them, and
+        // checking the two adjacent ones leaves this one unread.
+        assert_ne!(floor, cap, "the floor and the cap");
+        assert_eq!(cap, Some(GRAPH_SHARE_CAP), "the cap is the cap");
+    }
+
+    /// The very first frame, before either tile has a rectangle, is
+    /// the caller's own arm and not this door's — so a zero stack is
+    /// not something this function is asked about. What it IS asked
+    /// about is a denominator it was handed anyway, and it refuses
+    /// rather than dividing by it.
+    #[test]
+    fn an_empty_stack_is_refused_here_too() {
+        assert_eq!(graph_fraction(100.0, 0.0), None, "an empty stack");
+        assert_eq!(graph_fraction(100.0, -1.0), None, "a negative stack");
+    }
 
     /// The narrowest window this chrome is held to, in points.
     ///
