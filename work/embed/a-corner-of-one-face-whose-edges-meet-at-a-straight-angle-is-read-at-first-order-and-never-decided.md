@@ -7,7 +7,7 @@ opened: 2026-12-06
 priority: P1
 cost: M
 design: true
-refs: [a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell, five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep]
+refs: [a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell, five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep, a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation, a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving, a-cylinder-or-cone-reflex-line-corner-is-read-by-no-run]
 ---
 
 
@@ -57,6 +57,27 @@ own corner.
 vertex is graphed over that axis in no cell, at any size. Both are a
 first-order reading at a corner asked where the first order vanishes
 at the vertex.
+
+## Earlier sightings of the same class (added 2026-12-06, from the designers' reading)
+
+This is the third sighting of a line running tangent into a curve at
+a face's corner:
+
+- `work/embed/a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation`
+  (closed, PR 7320): on a plane's chart, answered by reading the two
+  edges as one run through the vertex. Its section "Why not the
+  second-order reading" records the two reasons that reading was set
+  aside then: it exists only where the next edge bends to the face's
+  side, and it needs a decision that the edge does not dip back
+  across the continued line. PR 8533's decision 2 now supplies the
+  second in kind (a depth, within ε).
+- `work/embedcorner/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving`
+  (PR 8036): the plane case's second half; its "What a fix needs"
+  says of the cylinder "likely the same reading; not measured".
+- `work/embedchart/a-cylinder-or-cone-reflex-line-corner-is-read-by-no-run`
+  (open, P2): the run reading is not wired on a cylinder, a cone or a
+  sphere (`reading_in`'s `Reflex::Unread`). The witness here sits in
+  that hole.
 
 ## Design
 
