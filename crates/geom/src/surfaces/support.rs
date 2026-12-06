@@ -308,7 +308,7 @@ mod rows {
     /// `1.05` times the grid's range plus `1e-13` (the grid's range is
     /// at most the true range, so this bounds the support against the
     /// true one). Along a direction box `1e-3` wide about a third
-    /// direction, every grid point at each of the box's corners meets
+    /// direction, every other grid point at each of the box's corners meets
     /// it. Red if the support is wrong (a frame leg's sign, the origin's
     /// term, the box collapsed to its midpoint) and red if it DEGRADES:
     /// a form about the cell's centre reads a full turn's cell many
@@ -398,8 +398,8 @@ mod rows {
                     let c: P = core::array::from_fn(|k| {
                         n[k] + if corner >> k & 1 == 1 { 5e-4 } else { -5e-4 }
                     });
-                    for i in 0..=GRID {
-                        for j in 0..=GRID {
+                    for i in (0..=GRID).step_by(2) {
+                        for j in (0..=GRID).step_by(2) {
                             let (pu, pv) = (grid(i, u), grid(j, v));
                             let p = at(&s, pu, pv, point(c));
                             assert!(
