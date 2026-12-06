@@ -34,7 +34,7 @@ use topo::{BooleanInputs, ClearanceLaneOf, POSE_UNIT_NORM};
 
 use super::anchor::{self, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
-use super::{BooleanValue, NodeErrorKind, NodeResult, PoseValue, SplitSide, ValuePayload};
+use super::{BooleanValue, NodeErrorKind, NodeResult, PoseValue, SplitSide, Stand, ValuePayload};
 use crate::decision::Decision;
 use crate::mate::solve::distance_from;
 use crate::names::{self, NameTable, SplitHalf};
@@ -379,51 +379,6 @@ where
         OpInput::Clearance { node, payload } => (*node, Some(payload)),
         OpInput::Other(node) => (*node, None),
     };
-    // A boolean's, a union's and a measure's reads are projected one by
-    // one: two ports of one split are two bodies, which one map keyed by
-    // the split cannot hold. A node whose pose is evaluated off the
-    // results as they stand (a mirror's plane, a split's tool, a datum's
-    // or an instance's mates) projects its body seat alone, or nothing:
-    // its pose may read another member of its body's own family
-    // (`mirror(xs[k], plane(xs[k + 1].f))`), and two members of one
-    // family are two bodies too. Every other node reads at most one body.
-    // A mirror's and a split's entries are pinned by rows
-    // (`member_read_shapes::a_mirror_across_another_member_of_its_own_family`,
-    // `::a_split_by_another_member_of_its_own_family`, `binder_split_halves`'
-    // two rows on one member's two halves). A datum's is not: no document
-    // reaches the difference, because the door admits no datum with two
-    // mates reading members directly (its `on` is its `xy`, `z` or origin,
-    // and any two such mates fix one equation twice), and a constructed
-    // pose's own reads are projected into no map. An instance's two mates
-    // can each read a member of one family directly (a ball and a
-    // direction), and its entry is pinned by
-    // `binder_split_halves::an_instance_mated_to_two_members_of_one_family_of_splits_evaluates`.
-    let per_operand = matches!(
-        node,
-        Node::Subtract { .. }
-            | Node::Union { .. }
-            | Node::Intersect { .. }
-            | Node::Assemble { .. }
-            | Node::Measure { .. }
-            | Node::Assertion(_)
-            | Node::Place { .. }
-            | Node::Mirror { .. }
-            | Node::Split { .. }
-            | Node::Datum { .. }
-            | Node::InstantiatePart { .. }
-    );
-    let all = reads.view_all();
-    let projected = if per_operand {
-        None
-    } else {
-        reads_projected(
-            node,
-            &body_rows(node, doc),
-            doc,
-            (&all, vals, env.lane.params),
-        )?
-    };
-    let results = projected.as_ref().unwrap_or(&all);
     // Each read at its seat's view, and whether a projection read it.
     let project_each = |rows: &[(O, crate::VarId)]| {
         rows.iter()
@@ -437,6 +392,21 @@ where
                 )
             })
             .collect::<Result<Vec<_>, NodeErrorKind>>()
+    };
+    // The one read at `seat`, at its view, projected where it reads a
+    // member, a half or a piece. Each seat is its own view: two reads of
+    // one operation are two bodies, which one view keyed by the
+    // operation cannot hold, and a pose read beside a body seat may read
+    // another member of the body's own family
+    // (`mirror(xs[k], plane(xs[k + 1].f))`).
+    let seat_view = |seat: O| -> Result<View<'_, T>, NodeErrorKind> {
+        let rows: Vec<_> = body_rows(node, doc)
+            .into_iter()
+            .filter(|&(at, _)| at == seat)
+            .collect();
+        Ok(project_each(&rows)?
+            .pop()
+            .map_or_else(|| reads.view(seat), |(view, _)| view))
     };
     // An operand reads an output; the op reads the operation's value.
     // Every read resolves here: an unresolved one refused the node
@@ -478,10 +448,12 @@ where
             )
         }
         Node::Extrude { profile, .. } => {
+            let results = &seat_view(O::Profile)?;
             wire_extrude(id, at(O::Profile, *profile)?, results, vals, tol)
                 .and_then(|out| twisted(out, id, env, tol))
         }
         Node::Revolve { profile, .. } => {
+            let results = &seat_view(O::Profile)?;
             wire_revolve(id, at(O::Profile, *profile)?, results, vals, tol)
                 .and_then(|out| twisted(out, id, env, tol))
         }
@@ -504,12 +476,17 @@ where
                      door mints one per section and the load door refuses a section without"
                 )
             };
-            wire_loft(id, &sections, &ids, &stations, results, vals, tol)
+            let views = (0..sections.len())
+                .map(|i| seat_view(O::Section(i)))
+                .collect::<Result<Vec<_>, _>>()?;
+            wire_loft(id, &sections, &ids, &stations, &views, vals, tol)
                 .and_then(|out| twisted(out, id, env, tol))
         }
         Node::Sweep { profile, path, .. } => {
             let (profile, path) = (at(O::Profile, *profile)?, at(O::Path, *path)?);
-            wire_sweep(profile, path, results, vals).and_then(|out| twisted(out, id, env, tol))
+            let (profile_view, path_view) = (seat_view(O::Profile)?, seat_view(O::Path)?);
+            wire_sweep((profile, &profile_view), (path, &path_view), vals)
+                .and_then(|out| twisted(out, id, env, tol))
         }
         Node::Tube { window, .. } => {
             wire_tube(id, window, vals, tol).and_then(|out| twisted(out, id, env, tol))
@@ -517,30 +494,39 @@ where
         Node::HollowTube { window, .. } => {
             wire_hollow_tube(id, window, vals, tol).and_then(|out| twisted(out, id, env, tol))
         }
-        Node::Fillet { selection, .. } => wire_blend(
-            &crate::verbs::blend::fillet(),
-            id,
-            &select(doc, results, O::Selection, *selection, env.lane.params)?,
-            (doc, results),
-            vals,
-            tol,
-        ),
-        Node::Chamfer { selection, .. } => wire_blend(
-            &crate::verbs::blend::chamfer(),
-            id,
-            &select(doc, results, O::Selection, *selection, env.lane.params)?,
-            (doc, results),
-            vals,
-            tol,
-        ),
-        Node::Shell { open, .. } => wire_shell(
-            &crate::verbs::shell::shell(),
-            id,
-            &select(doc, results, O::Open, *open, env.lane.params)?,
-            (doc, results),
-            vals,
-            tol,
-        ),
+        Node::Fillet { selection, .. } => {
+            let results = &seat_view(O::Selection)?;
+            wire_blend(
+                &crate::verbs::blend::fillet(),
+                id,
+                &select(doc, results, O::Selection, *selection, env.lane.params)?,
+                (doc, results),
+                vals,
+                tol,
+            )
+        }
+        Node::Chamfer { selection, .. } => {
+            let results = &seat_view(O::Selection)?;
+            wire_blend(
+                &crate::verbs::blend::chamfer(),
+                id,
+                &select(doc, results, O::Selection, *selection, env.lane.params)?,
+                (doc, results),
+                vals,
+                tol,
+            )
+        }
+        Node::Shell { open, .. } => {
+            let results = &seat_view(O::Open)?;
+            wire_shell(
+                &crate::verbs::shell::shell(),
+                id,
+                &select(doc, results, O::Open, *open, env.lane.params)?,
+                (doc, results),
+                vals,
+                tol,
+            )
+        }
         Node::Split { target, tool } => {
             let each = project_each(&[(O::Target, target.read)])?;
             let results = &each[0].0;
@@ -551,9 +537,9 @@ where
             // at the target's points: the turn once over.
             let b = band(tol)?;
             let tool_pose = posed.clone().in_its_space(b)?;
-            let reach = |about| {
-                copy_reach(results, of, about, b).map(|r| r + distance_from(&tool_pose, about))
-            };
+            let cut = read_stand(results, of)?;
+            let reach =
+                |about| copy_reach(cut, of, about, b).map(|r| r + distance_from(&tool_pose, about));
             carries_datums(doc, &tool_view, *tool, reach, false, tol)?;
             wire_split(
                 &crate::verbs::split::split(),
@@ -574,8 +560,9 @@ where
             // times the offset: the turn twice over.
             let b = band(tol)?;
             let plane_pose = posed.clone().in_its_space(b)?;
+            let source = read_stand(results, of)?;
             let reach = |about| {
-                copy_reach(results, of, about, b).map(|r| r + distance_from(&plane_pose, about))
+                copy_reach(source, of, about, b).map(|r| r + distance_from(&plane_pose, about))
             };
             carries_datums(doc, &plane_view, *plane, reach, true, tol)?;
             wire_mirror(body.read, of, posed, results, tol)
@@ -625,7 +612,12 @@ where
             let each = project_each(&[(O::Source, source.read)])?;
             let values = &each[0].0;
             let of = at(O::Source, source.read)?;
-            let reach = copy_reach(values, of, geom_core::linalg::Point3::origin(), band(tol)?);
+            let reach = copy_reach(
+                read_stand(values, of)?,
+                of,
+                geom_core::linalg::Point3::origin(),
+                band(tol)?,
+            );
             let placed = fold_with(
                 doc,
                 None,
@@ -825,22 +817,37 @@ fn twisted<T: Decide + topo::AtRestPolicy>(
 /// body read in its own coordinates about where its frame puts `about`
 /// ([`body_reach`]) — for the arm of a fold or of a datum's reader.
 fn copy_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
-    results: &View<'_, T>,
+    stands: Stand<'_, T>,
     at: RecipeNodeId,
     about: geom_core::linalg::Point3<T>,
     band: Band,
 ) -> Result<f64, crate::mate::LeverRefusal> {
-    match results.get(at) {
-        Some(Got::Value(value)) => payload_reach(&value.payload, at, about, band),
+    match stands {
+        Stand::Value(value) => payload_reach(&value.payload, at, about, band),
         // A family reaches as far as its farthest member.
-        Some(Got::Family(family)) => family
+        Stand::Family(family) => family
             .members
             .members
             .iter()
             .map(|(_, member)| payload_reach(&member.payload, at, about, band))
             .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r))),
-        _ => Ok(0.0),
     }
+}
+
+/// **The operation `at` as `results` holds it**, for a reader that
+/// reads it as a value or a family alike.
+///
+/// # Errors
+///
+/// [`NodeErrorKind::MissingInput`] for one the view does not hold, as
+/// every lookup refuses it ([`value_as`]).
+fn read_stand<'v, T: topo::AtRestPolicy + Decide>(
+    results: &'v View<'_, T>,
+    at: RecipeNodeId,
+) -> Result<Stand<'v, T>, NodeErrorKind> {
+    results
+        .get(at)
+        .ok_or(NodeErrorKind::MissingInput { input: at })
 }
 
 /// [`copy_reach`] of a value's payload: its body's, or the farthest of
@@ -1352,8 +1359,8 @@ fn value_as<'v, T: topo::AtRestPolicy + Decide>(
     // first), so what a read finds is a value or a family that is no
     // one value; a finished evaluation's may hold no value.
     match results.get(input) {
-        Some(Got::Value(value)) => Ok(value),
-        Some(Got::Family(family)) => Err(operand_refusal(input, expected, family.kind_name())),
+        Some(Stand::Value(value)) => Ok(value),
+        Some(Stand::Family(family)) => Err(operand_refusal(input, expected, family.kind_name())),
         None => Err(NodeErrorKind::MissingInput { input }),
     }
 }
@@ -2637,7 +2644,7 @@ pub(crate) fn resolve_name<P: crate::ProfilePayload, T: Decide + topo::AtRestPol
     let at = super::read_at(doc, slot, read)?;
     // A family read whole names its bodies in the one table its read
     // gathers (`FamilyResult::bodies`), member `i` at body `i`.
-    if let Some(Got::Family(family)) = results.get(at) {
+    if let Some(Stand::Family(family)) = results.get(at) {
         let bodies = family.bodies(port_of(doc, read, at))?;
         return Ok((at, resolve_in(name, doc, read, bodies.table(), refuse)?));
     }
@@ -2710,13 +2717,13 @@ pub(crate) fn reference_body_in<'e, P: crate::ProfilePayload, T: topo::AtRestPol
     var: crate::VarId,
     (at, ent): (RecipeNodeId, names::EntityRef),
 ) -> Result<&'e super::Framed<T>, NodeErrorKind> {
-    body_landed(doc, Got::in_evaluation(ev, at), slot, var, (at, ent))
+    body_landed(doc, ev.stand(at).ok(), slot, var, (at, ent))
 }
 
 /// [`reference_body`] of what a read of `at` found.
 fn body_landed<'a, P: crate::ProfilePayload, T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<P>,
-    found: Option<Got<'a, T>>,
+    found: Option<super::Stand<'a, T>>,
     slot: crate::OperandSlot,
     var: crate::VarId,
     (at, ent): (RecipeNodeId, names::EntityRef),
@@ -2724,7 +2731,7 @@ fn body_landed<'a, P: crate::ProfilePayload, T: topo::AtRestPolicy + Decide>(
     let value = match found {
         // A family read whole holds its member `i`'s body at body `i` of
         // the bodies its read gathers (`FamilyResult::bodies`).
-        Some(Got::Family(family)) => {
+        Some(Stand::Family(family)) => {
             let bodies = family.bodies(port_of(doc, var, at))?;
             let empty = usize::try_from(ent.body)
                 .ok()
@@ -2741,7 +2748,7 @@ fn body_landed<'a, P: crate::ProfilePayload, T: topo::AtRestPolicy + Decide>(
                     error: crate::InterrogateError::NoSuchBody { index: ent.body },
                 });
         }
-        Some(Got::Value(value)) => value,
+        Some(Stand::Value(value)) => value,
         None => return Err(NodeErrorKind::MissingInput { input: at }),
     };
     if value.payload.is_empty() {
@@ -2919,6 +2926,10 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
         .iter()
         .map(|(_, _, posed)| posed.clone().in_its_space(b))
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
+    let cell_stands = cells
+        .iter()
+        .map(|&(index, at, ..)| Ok((read_stand(results_at(index), at)?, at)))
+        .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     let reach = |about| {
         let (points, extents): (Vec<_>, Vec<_>) = at_rest
             .iter()
@@ -2929,9 +2940,9 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
                 .map(|pose| distance_from(pose, about))
                 .fold(0.0_f64, f64::max)
         };
-        let point = cells
+        let point = cell_stands
             .iter()
-            .map(|&(index, at, ..)| copy_reach(results_at(index), at, about, b))
+            .map(|&(stands, at)| copy_reach(stands, at, about, b))
             .try_fold(farthest(points), |held, r| r.map(|r| held.max(r)))?;
         Ok(point + farthest(extents))
     };
@@ -3701,13 +3712,9 @@ fn member_read<T: Decide>(
 /// value replaced, or `None` when no read in `rows` is either. A member
 /// is the one the read's list entry picks ([`View::projected_member`]).
 ///
-/// Every body seat resolves through here. A node in `run_op`'s
-/// `per_operand` (a boolean, a union, an assemble, a measure, an
-/// assertion, a placement, a mirror, a split, a datum, an instance) is
-/// projected read by read, each in its seat's view, or its body seat
-/// alone: two reads of one operation are two bodies, which one view
-/// keyed by the operation cannot hold. Every other one-body node is
-/// projected over all its reads at once, in one view of them all.
+/// Every body seat resolves through here, one read at a time, each in
+/// its own seat's view (`run_op`): two reads of one operation are two
+/// bodies, which one view keyed by the operation cannot hold.
 fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
     node: &Node<ProfileProgram>,
     rows: &[(crate::OperandSlot, crate::VarId)],
@@ -3728,9 +3735,12 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
             let indexed = node
                 .body_read(seat)
                 .is_some_and(crate::BodyRead::is_indexed);
-            let (at, index, piece) =
-                pick_of((var, &path), placement, indexed, seat, (results, vals))?;
-            replaced.push((at, index, piece, false));
+            let (at, _, value) = pick_of((var, &path), placement, indexed, seat, (results, vals))?;
+            replaced.push(reads::Replacement {
+                at,
+                value,
+                projected: reads::Projected::Part,
+            });
             continue;
         }
         if let Some((family, at)) = member_read(node, doc, (seat, row), vals, params)? {
@@ -3739,7 +3749,7 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
             // `[repetition]`); a read of one value takes no member.
             let port = port_of(doc, var, family);
             let held = results.bound(family);
-            let (family, index, mut value) = results.projected_member(family, port, &at)?;
+            let mut member = results.projected_member(family, port, &at)?;
             // A member read at its binder's own indices, inside the
             // binder, is the member the reader stands at (D10
             // `[repetition]`): it answers that member's own table, as
@@ -3757,16 +3767,16 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
             let own = held.is_some()
                 && doc
                     .operation_of(written.read)
-                    .is_some_and(|at| at == family)
+                    .is_some_and(|at| at == member.at)
                 && doc
-                    .outputs(family)
+                    .outputs(member.at)
                     .iter()
                     .find_map(|&out| doc.yielding(out))
                     .is_some_and(|binder| doc.binder_indices(binder) == written.at);
             if let Some(names) = held.filter(|_| own).and_then(|held| held.output(port)) {
-                value.outputs = Arc::from([names.clone()]);
+                member.value.outputs = Arc::from([names.clone()]);
             }
-            replaced.push((family, index, value, true));
+            replaced.push(member);
             continue;
         }
         replaced.extend(split_port(var, doc, results)?);
@@ -3875,9 +3885,8 @@ pub(super) fn project_selection<'r, T: topo::AtRestPolicy + Decide>(
         .map_or(var, |select| doc.selected_body(select).read);
     match reads::selection_read(doc, slot, var, params)? {
         Some((family, at)) => {
-            let (of, index, value) =
-                results.projected_member(family, port_of(doc, read, family), &at)?;
-            Ok(results.with_replaced(vec![(of, index, value, true)]))
+            let member = results.projected_member(family, port_of(doc, read, family), &at)?;
+            Ok(results.with_replaced(vec![member]))
         }
         None => project_ports(&[read], doc, results),
     }
@@ -3920,7 +3929,7 @@ fn split_port<T: topo::AtRestPolicy + Decide>(
     // the one door ([`super::FamilyResult::bodies`]), at a seat that
     // takes a family; inside it, the split read is the reader's own
     // member, read here.
-    if let Some(Got::Family(_)) = results.get(split) {
+    if let Some(Stand::Family(_)) = results.get(split) {
         return Ok(None);
     }
     let value = value_as(results, split, super::family::SPLIT)?;
@@ -3934,12 +3943,11 @@ fn split_port<T: topo::AtRestPolicy + Decide>(
     };
     let at = half.output_body() as usize;
     let SplitSide::Body(body) = side else {
-        return Ok(Some((
-            split,
-            half.output_body(),
-            OpOut::empty_in(value, value.carry.member(at).clone()),
-            false,
-        )));
+        return Ok(Some(reads::Replacement {
+            at: split,
+            value: OpOut::empty_in(value, value.carry.member(at).clone()),
+            projected: reads::Projected::Part,
+        }));
     };
     let body = body.clone();
     // The half's names are its own output's (N1, the scope).
@@ -3949,15 +3957,14 @@ fn split_port<T: topo::AtRestPolicy + Decide>(
              though the split's lowering names each half's output"
         )
     });
-    let (of, index, projected) = projected(split, value, body, names, half.output_body())?;
+    let (of, _, projected) = projected(split, value, body, names, half.output_body())?;
     // A half carries its own side's records, keyed in its arena.
     let carry = value.carry.member(at).clone();
-    Ok(Some((
-        of,
-        index,
-        super::NodeValue { carry, ..projected },
-        false,
-    )))
+    Ok(Some(reads::Replacement {
+        at: of,
+        value: super::NodeValue { carry, ..projected },
+        projected: reads::Projected::Part,
+    }))
 }
 
 /// `value`'s output `index` as the body alone, at output 0, with that
@@ -5676,7 +5683,7 @@ pub(crate) mod pose;
 mod reads;
 pub(crate) mod trace;
 
-pub(crate) use reads::{Got, Reads, SeenRead, View, seen_reads};
+pub(crate) use reads::{FamilyOf, Reads, Seats, SeenRead, View, seen_reads};
 
 /// **The full-turn decision**: the sign of `|angle| − whole`, `whole`
 /// a whole number of turns, read by the revolve's full-or-partial
@@ -5758,13 +5765,14 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     profiles: &[RecipeNodeId],
     ids: &[crate::SectionId],
     stations: &[&[crate::node::StationMove]],
-    results: &View<'_, T>,
+    views: &[View<'_, T>],
     vals: &SlotValues<T>,
     tol: Tol,
 ) -> OpResult<T> {
     let values = profiles
         .iter()
-        .map(|pid| section_value(results, *pid))
+        .zip(views)
+        .map(|(pid, view)| section_value(view, *pid))
         .collect::<Result<Vec<_>, _>>()?;
     // The v degree admits `1 ..= sections − 1` (`Node::Loft`).
     if profiles.len() < 2 {
@@ -5850,9 +5858,8 @@ fn station_plane<T: Decide>(
 /// pose, or with a bad Count, is a recipe error and must read as one.
 /// The geometry is out of reach: see [`SWEEP_FRONTIER`].
 fn wire_sweep<T: topo::AtRestPolicy + Decide>(
-    profile: RecipeNodeId,
-    path: RecipeNodeId,
-    results: &View<'_, T>,
+    (profile, profile_view): (RecipeNodeId, &View<'_, T>),
+    (path, path_view): (RecipeNodeId, &View<'_, T>),
     vals: &SlotValues<T>,
 ) -> OpResult<T> {
     // Each door runs for its refusal alone; what it answers has no
@@ -5860,8 +5867,8 @@ fn wire_sweep<T: topo::AtRestPolicy + Decide>(
     // `Node::Sweep`: stations ≥ 2, and 1 ≤ v degree ≤ stations − 1.
     let stations = need_count(vals, SlotId::Stations, 2, usize::MAX)?;
     need_count(vals, SlotId::VDegree, 1, stations - 1)?;
-    section_value(results, profile)?;
-    section_value(results, path)?;
+    section_value(profile_view, profile)?;
+    section_value(path_view, path)?;
     Err(NodeErrorKind::CurvedSolidFrontier {
         what: SWEEP_FRONTIER,
     })

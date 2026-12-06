@@ -7966,52 +7966,13 @@ fn stranded_by_repoint<P: crate::ProfilePayload>(
     rows
 }
 
-/// Reject cycles in the recipe DAG (spec D3/D6). Defensive: insertion
-/// referencing only existing nodes cannot cycle, but the invariant is
-/// checked. Iterative DFS, three-color, deterministic order.
+/// Reject cycles in the recipe DAG (spec D3/D6): a read loop
+/// ([`Doc::read_cycle`], the one walk the load door asks too).
 fn check_acyclic<P: crate::ProfilePayload>(doc: &Doc<P>) -> Result<(), EditError> {
-    use std::collections::BTreeMap;
-    #[derive(Clone, Copy, PartialEq)]
-    enum Color {
-        White,
-        Grey,
-        Black,
+    match doc.read_cycle() {
+        Some(at) => Err(EditError::WouldCycle { at: doc.spoken(at) }),
+        None => Ok(()),
     }
-    let mut color: BTreeMap<RecipeNodeId, Color> =
-        doc.ids().iter().map(|&id| (id, Color::White)).collect();
-    for root in doc.ids() {
-        if color.get(&root) != Some(&Color::White) {
-            continue;
-        }
-        // Stack of (node, next-input-index) frames.
-        let mut stack = vec![(root, 0usize)];
-        color.insert(root, Color::Grey);
-        while let Some(&mut (id, ref mut next)) = stack.last_mut() {
-            let inputs = doc.upstream(id);
-            if *next >= inputs.len() {
-                color.insert(id, Color::Black);
-                stack.pop();
-                continue;
-            }
-            let input = inputs[*next];
-            *next += 1;
-            match color.get(&input) {
-                Some(Color::Grey) => {
-                    return Err(EditError::WouldCycle {
-                        at: doc.spoken(input),
-                    });
-                }
-                Some(Color::White) => {
-                    color.insert(input, Color::Grey);
-                    stack.push((input, 0));
-                }
-                // Black (done) or a ref outside the map (dangling —
-                // reported by ref checks, not the cycle walk).
-                _ => {}
-            }
-        }
-    }
-    Ok(())
 }
 
 /// **What [`Recording::measure`] inserted**: the measures, one per

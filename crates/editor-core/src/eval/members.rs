@@ -261,7 +261,7 @@ fn overlay<T: topo::AtRestPolicy + Decide>(
             let member = match result {
                 NodeResult::Members(family) => {
                     family.members.bound_at(bound).map(|member| NodeValue {
-                        family: Some(Arc::clone(family)),
+                        family: Some(super::wire::FamilyOf::new(Arc::clone(family))),
                         ..member.clone()
                     })
                 }
@@ -666,7 +666,7 @@ mod tests {
                 .as_ref()
                 .expect("a member's view keeps its family");
             assert!(
-                Arc::ptr_eq(back, &held),
+                back.shares(&held),
                 "member {at}'s view points at the family the results hold"
             );
         }

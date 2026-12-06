@@ -2548,6 +2548,58 @@ impl<P> Doc<P> {
         }
     }
 
+    /// **A node on a loop of reads**, `None` where the reads are
+    /// acyclic: an iterative three-colour walk of [`Self::upstream`] in
+    /// id order, the first node met again while its own walk is open.
+    /// The edit door refuses an edit that makes one
+    /// (`EditError::WouldCycle`) and the load door a file that holds one
+    /// (`SnapshotError::ReadCycle`), both by this walk.
+    pub(crate) fn read_cycle(&self) -> Option<RecipeNodeId>
+    where
+        P: crate::ProfilePayload,
+    {
+        use std::collections::BTreeMap;
+        #[derive(Clone, Copy, PartialEq)]
+        enum Color {
+            White,
+            Grey,
+            Black,
+        }
+        let mut color: BTreeMap<RecipeNodeId, Color> =
+            self.ids().iter().map(|&id| (id, Color::White)).collect();
+        for root in self.ids() {
+            if color.get(&root) != Some(&Color::White) {
+                continue;
+            }
+            // Stack of (node, next-input-index) frames.
+            let mut stack = vec![(root, 0usize)];
+            color.insert(root, Color::Grey);
+            while let Some(&mut (id, ref mut next)) = stack.last_mut() {
+                let inputs = self.upstream(id);
+                if *next >= inputs.len() {
+                    color.insert(id, Color::Black);
+                    stack.pop();
+                    continue;
+                }
+                let input = inputs[*next];
+                *next += 1;
+                match color.get(&input) {
+                    Some(Color::Grey) => {
+                        return Some(input);
+                    }
+                    Some(Color::White) => {
+                        color.insert(input, Color::Grey);
+                        stack.push((input, 0));
+                    }
+                    // Black (done) or a ref outside the map (dangling —
+                    // reported by ref checks, not the cycle walk).
+                    _ => {}
+                }
+            }
+        }
+        None
+    }
+
     /// **The operations `node` depends on** (D10: reading is the only
     /// dependency): the operations defining the variables its operands
     /// read ([`Node::operand_rows`]), then those defining the measured

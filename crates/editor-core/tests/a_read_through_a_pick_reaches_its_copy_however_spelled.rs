@@ -8,10 +8,11 @@
 //! red on the tree before the fix (`b06c55b07`), where the reader
 //! reached no operation.
 //!
-//! The last row is a document that tree's edit door wrote: its copy's
-//! source made to read a reader of a pick of a pick of the copy, which
-//! the door admitted because it saw no edge from the reader to the
-//! copy.
+//! The last two rows are the loop that tree's edit door wrote: the
+//! copy's source made to read a reader of a pick of a pick of the copy,
+//! which it admitted because it saw no edge from the reader to the
+//! copy. Here the door refuses it in every body spelling, and a file
+//! holding it is refused at load by the same walk.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::a_pick_of_a_pick_reaches_the_copy_it_reads::{block, evaluate, nested, set_h};
@@ -157,24 +158,106 @@ fn a_unions_member_that_is_a_pick_of_a_pick() {
     held(doc, reader, copy);
 }
 
-/// **A document the edit door wrote loads.** The snapshot is the
-/// fixture with a placement of `copy[pair][bolt]` in the bolt's space
-/// and the copied assembly's members set to read that placement, saved
-/// by the tree before the fix: its door asked acyclicity of an upstream
-/// that held no edge from the placement to the copy, so it admitted the
-/// loop, and its evaluation refuses the placement as a missing input
-/// and poisons the assembly and the copy.
-///
-/// Red on the fix's head (`c9ed91fd8`), where the load door answers
-/// `SnapshotError::ReadCycle`, "no edit writes one … a kernel defect or
-/// a damaged file"; green on the tree before it.
-#[test]
-fn a_read_loop_the_door_wrote_through_a_pick_of_a_pick_loads() {
-    let text = include_str!("golden/a_read_loop_through_a_pick_of_a_pick.cad");
-    let loaded = editor_core::persist::load(text, Tol::witness());
+/// **No edit writes a read loop through a pick**: the copied pair made
+/// to read `reader`, which reads the copy through `read`, closes a loop
+/// (the pair is the copy's source), and the edit door refuses it typed.
+/// Returns the refusal as a user reads it.
+fn loop_refused(
+    label: &str,
+    pick: impl Fn(RecipeNodeId, VarId, VarId) -> Operand,
+    reader: impl Fn(Operand) -> editor_core::AuthoredNode,
+) -> String {
+    let (doc, bolt, copy, pair_out, bolt_out) = nested(label);
+    let read = pick(copy, pair_out, bolt_out);
+    let (pair, _) = doc
+        .defined_by(pair_out)
+        .expect("the pair is an operation's output");
+    let (doc, reader) = crate::fixture::insert(doc, reader(read));
+    let err = doc
+        .apply(
+            &editor_core::DocEdit::SetMembers {
+                node: pair,
+                members: Bodies::spelled(vec![bolt.into(), reader.into()]),
+            },
+            Tol::witness(),
+        )
+        .expect_err("the pair reading a reader of its own copy closes a loop");
     assert!(
-        loaded.is_ok(),
-        "a document the edit door wrote loads: {}",
-        loaded.err().map(|e| e.to_string()).unwrap_or_default()
+        matches!(&err, editor_core::EditError::WouldCycle { at } if at.id() == pair),
+        "{label}: refused as a loop through the pair: {err:?}"
+    );
+    err.to_string()
+}
+
+fn placed(read: Operand) -> editor_core::AuthoredNode {
+    stood(BodyRead::plain(read))
+}
+
+fn placed_source(read: Operand) -> editor_core::AuthoredNode {
+    stood(BodyRead::plain(Operand::source(BodyRead::plain(read))))
+}
+
+fn united(read: Operand) -> editor_core::AuthoredNode {
+    Node::Union {
+        members: Bodies::spelled(vec![BodyRead::plain(read)]),
+    }
+}
+
+/// **The edit door refuses a read loop through every body spelling of
+/// a pick**, with the sentence a user reads. A selection's spellings
+/// read through the same walk (`Doc::read_ports`' selection arm reads
+/// its body read) and reach no body a member could read, so they close
+/// no loop of this shape.
+///
+/// Red on the tree before the fix (`b06c55b07`) for every spelling but
+/// the first two: its door saw no edge from a reader through a pick of
+/// a pick, or a pick of a source, to the copy, and admitted the edit.
+#[test]
+fn the_edit_door_refuses_a_read_loop_through_every_spelling_of_a_pick() {
+    let spellings: [(
+        &str,
+        fn(RecipeNodeId, VarId, VarId) -> Operand,
+        fn(Operand) -> editor_core::AuthoredNode,
+    ); 6] = [
+        ("loop-one-pick", one_pick, placed),
+        ("loop-source-of-one-pick", one_pick, placed_source),
+        ("loop-pick-of-a-pick", a_pick_of_a_pick, placed),
+        (
+            "loop-source-of-a-pick-of-a-pick",
+            a_pick_of_a_pick,
+            placed_source,
+        ),
+        ("loop-pick-of-a-source", a_pick_of_a_source, placed),
+        ("loop-union-member", a_pick_of_a_pick, united),
+    ];
+    for (label, pick, reader) in spellings {
+        let said = loop_refused(label, pick, reader);
+        let (head, tail) = (
+            "the recipe graph would cycle (through Assemble ",
+            "). Recourse: take the members from nodes that are not built from the node being \
+             edited",
+        );
+        assert!(
+            said.starts_with(head) && said.ends_with(tail),
+            "{label}: the refusal a user reads: {said}"
+        );
+    }
+}
+
+/// **A file holding a read loop through a pick of a pick is refused at
+/// load**: the snapshot the tree before the fix wrote (its door admitted
+/// the loop the row above refuses) answers `ReadCycle`, and the sentence
+/// it prints is true: no edit on this tree writes one.
+#[test]
+fn a_read_loop_through_a_pick_of_a_pick_is_refused_at_load() {
+    let text = include_str!("golden/a_read_loop_through_a_pick_of_a_pick.cad");
+    let refused = editor_core::persist::load(text, Tol::witness())
+        .expect_err("a file holding a read loop does not load");
+    assert_eq!(
+        refused.to_string(),
+        "persist: invalid snapshot: the nodes' reads close a loop through Assemble a90ed5e4535a \
+         — no edit writes one. There is no way through: this is a kernel defect or a damaged \
+         file; report it",
+        "the refusal a user reads"
     );
 }

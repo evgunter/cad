@@ -1,15 +1,19 @@
 //! **A node's reads: what its keys hash and all its op reads** (D10).
 //!
 //! [`seen_reads`] lists a node's reads once, one [`SeenRead`] per read
-//! of an operation's port, each as its reader sees it; the node's keys
-//! hash that list. Its op is handed the same list ([`super::run_op`])
-//! and no evaluation's results: every operand it reads it reads through
-//! a [`View`] of the list, and a view holds what the list names and
+//! of an operation's port, each with what the read sees of it, resolved
+//! once ([`Sight`]): the node's keys hash that list, and its op is
+//! handed the same list ([`super::run_op`]) and no evaluation's results.
+//! Every operand the op reads it reads through a [`View`] of the list,
+//! built from the same sights, and a view holds what the list names and
 //! nothing past it. A member read sees one member of its family, and its
 //! view of the family holds that member alone; a read of a family whole
-//! holds the family. So the op reads past the value that stands only
-//! where the list does, and a value its keys do not hash is no value it
-//! can name. A lookup past a view is a kernel bug, refused loudly.
+//! holds the family. A lookup past a view is refused at the reading node
+//! as a missing input ([`NodeErrorKind::MissingInput`]), as a read of an
+//! absent result is.
+//!
+//! Outside the list, by design: the clearance's `f64` rebuild
+//! (`super::Witnessing`) and an instance's part run (`OpEnv::parts`).
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -25,7 +29,40 @@ use crate::eval::slots::SlotValues;
 use crate::eval::{FamilyResult, NodeErrorKind, NodeValue, Stand};
 use crate::node::{Node, RecipeNodeId};
 use crate::program::ProfileProgram;
-/// **What a read sees of an operation it reaches** ([`SeenRead`]).
+
+/// **The family a member's view stands for** ([`NodeValue::family`]),
+/// opened here alone: a read of the family whole is a read the node's
+/// list names ([`Sight::Whole`]), and no reader holding the member's
+/// value can name its family past it.
+pub(crate) struct FamilyOf<T: topo::AtRestPolicy + Decide>(Arc<FamilyResult<T>>);
+
+impl<T: topo::AtRestPolicy + Decide> FamilyOf<T> {
+    /// The member's view of `family` (`members::overlay`).
+    pub(crate) fn new(family: Arc<FamilyResult<T>>) -> Self {
+        Self(family)
+    }
+
+    /// Whether this is `family`, by pointer: no copy was made.
+    #[cfg(test)]
+    pub(crate) fn shares(&self, family: &Arc<FamilyResult<T>>) -> bool {
+        Arc::ptr_eq(&self.0, family)
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> Clone for FamilyOf<T> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> core::fmt::Debug for FamilyOf<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("FamilyOf").field(&self.0.node).finish()
+    }
+}
+
+/// **What a read sees of an operation it reaches**, as the walk notes
+/// it ([`seen_reads`]), before it is resolved against what stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Seen {
     /// The value standing in the results: the operation's own, or in a
@@ -37,37 +74,91 @@ enum Seen {
     Member(Vec<i64>),
 }
 
+/// **What a read sees of an operation, resolved against the entry that
+/// stands**: the one derivation the node's keys hash ([`SeenRead::value`],
+/// [`SeenRead::place`]) and its op reads ([`View`]).
+#[derive(Clone)]
+enum Sight<'v, T: topo::AtRestPolicy + Decide> {
+    /// The entry that stands.
+    Stands(Stand<'v, T>),
+    /// The entry that stands, read whole: the family a member's view
+    /// stands for, the family that stands, or the one value where there
+    /// is no family. A member read that picks no member (another rank,
+    /// a value no member stands at, an operation that is no family) is
+    /// the op's to refuse, and sees it so.
+    Whole(Stand<'v, T>),
+    /// One member of a family.
+    Member {
+        /// The entry that stands.
+        stands: Stand<'v, T>,
+        /// The family it is a member of.
+        family: &'v FamilyResult<T>,
+        /// Its index values.
+        values: Vec<i64>,
+        /// Its place among the family's bodies.
+        place: u32,
+        /// Its value.
+        member: &'v NodeValue<T>,
+    },
+}
+
 impl Seen {
-    /// **The value this read is of `stands`**, the results' entry for
-    /// the operation, and the member's place among its family's bodies
-    /// where it is a member.
-    ///
-    /// A member read that picks no member (another rank, a value no
-    /// member stands at, an operation that is no family) is the op's to
-    /// refuse; it sees the family, which holds whatever any read of it
-    /// reaches.
-    fn of<'v, T: topo::AtRestPolicy + Decide>(
+    /// **This read resolved against `stands`**, the results' entry for
+    /// `at`: its member found once, here.
+    fn sight<'v, T: topo::AtRestPolicy + Decide>(
         &self,
         at: RecipeNodeId,
         stands: Stand<'v, T>,
-    ) -> (Stand<'v, T>, Option<u32>) {
+    ) -> Sight<'v, T> {
         match self {
-            Self::Stands => (stands, None),
-            Self::Whole => (whole(stands), None),
-            Self::Member(values) => {
-                let whole = whole(stands);
-                match family(whole).map(|family| member_at(at, &family.members, values)) {
-                    Some(Ok((place, member))) => (Stand::Value(member), Some(place)),
-                    Some(Err(_)) | None => (whole, None),
-                }
-            }
+            Self::Stands => Sight::Stands(stands),
+            Self::Whole => Sight::Whole(stands),
+            Self::Member(values) => match whole(stands) {
+                Stand::Family(family) => match member_at(at, &family.members, values) {
+                    Ok((place, member)) => Sight::Member {
+                        stands,
+                        family,
+                        values: values.clone(),
+                        place,
+                        member,
+                    },
+                    Err(_) => Sight::Whole(stands),
+                },
+                Stand::Value(_) => Sight::Whole(stands),
+            },
+        }
+    }
+}
+
+impl<'v, T: topo::AtRestPolicy + Decide> Sight<'v, T> {
+    /// The value the read is of the operation: what the keys hash.
+    fn value(&self) -> Stand<'v, T> {
+        match self {
+            Self::Stands(stands) => *stands,
+            Self::Whole(stands) => whole(*stands),
+            Self::Member { member, .. } => Stand::Value(member),
+        }
+    }
+
+    /// The picked member's place, for a member read.
+    fn place(&self) -> Option<u32> {
+        match self {
+            Self::Member { place, .. } => Some(*place),
+            Self::Stands(_) | Self::Whole(_) => None,
+        }
+    }
+
+    /// The entry that stands.
+    fn stands(&self) -> Stand<'v, T> {
+        match self {
+            Self::Stands(stands) | Self::Whole(stands) | Self::Member { stands, .. } => *stands,
         }
     }
 }
 
 /// **One read of an operation's output, as its reader sees it**: the
 /// variable the read comes through, the operation and port it reaches,
-/// and the value the read is of that operation, which is not always the
+/// and what the read sees of that operation, which is not always the
 /// results' entry. In a member's evaluation that entry is the member
 /// bound at the reader's own indices, and a read that takes the family
 /// whole, or picks another member, reads past it.
@@ -86,18 +177,25 @@ pub(crate) struct SeenRead<'v, T: topo::AtRestPolicy + Decide> {
     pub at: RecipeNodeId,
     /// Its output.
     pub port: u8,
-    /// The value the read sees: the entry that stands, the family
+    /// What the read sees of it.
+    sight: Sight<'v, T>,
+}
+
+impl<'v, T: topo::AtRestPolicy + Decide> SeenRead<'v, T> {
+    /// **The value the read sees**: the entry that stands, the family
     /// whole (a family that is no one value among them), or the member
     /// its index picks.
-    pub value: Stand<'v, T>,
-    /// The picked member's place among its family's bodies; `None` for
-    /// any other read. A reader that reports a seat by its place reads
-    /// it (`member_place`), and it moves with the members before it.
-    pub place: Option<u32>,
-    /// The entry that stands in the results for the operation.
-    stands: Stand<'v, T>,
-    /// How the read sees it.
-    seen: Seen,
+    pub(crate) fn value(&self) -> Stand<'v, T> {
+        self.sight.value()
+    }
+
+    /// **The picked member's place among its family's bodies**; `None`
+    /// for any other read. A reader that reports a seat by its place
+    /// reads it (`member_place`), and it moves with the members before
+    /// it.
+    pub(crate) fn place(&self) -> Option<u32> {
+        self.sight.place()
+    }
 }
 
 /// **`node`'s reads of the operations upstream of it**, one per read in
@@ -167,16 +265,13 @@ pub(crate) fn seen_reads<'v, T: topo::AtRestPolicy + Decide>(
                 unreachable!("every operation a node reads is in its upstream")
             };
             // An operation the walk named no view of is seen whole.
-            let (value, place) = seen.get(&at).unwrap_or(&Seen::Whole).of(at, standing);
+            let sight = seen.get(&at).unwrap_or(&Seen::Whole).sight(at, standing);
             reads.push(SeenRead {
                 seat,
                 read: var,
                 at,
                 port,
-                value,
-                place,
-                stands: standing,
-                seen: seen.get(&at).cloned().unwrap_or(Seen::Whole),
+                sight,
             });
         }
     }
@@ -269,16 +364,11 @@ pub(super) fn selection_read<T: Decide>(
 /// stands for ([`NodeValue::family`]); the entry itself otherwise.
 fn whole<T: topo::AtRestPolicy + Decide>(stands: Stand<'_, T>) -> Stand<'_, T> {
     match stands {
-        Stand::Value(v) => v.family.as_deref().map_or(stands, Stand::Family),
+        Stand::Value(v) => v
+            .family
+            .as_ref()
+            .map_or(stands, |family| Stand::Family(&family.0)),
         Stand::Family(_) => stands,
-    }
-}
-
-/// The family `stands` is, if it is one.
-fn family<T: topo::AtRestPolicy + Decide>(stands: Stand<'_, T>) -> Option<&FamilyResult<T>> {
-    match stands {
-        Stand::Value(_) => None,
-        Stand::Family(family) => Some(family),
     }
 }
 
@@ -299,27 +389,68 @@ impl<'v, T: topo::AtRestPolicy + Decide> Reads<'v, T> {
         &self.list
     }
 
-    /// **What the read at `seat` sees**, of every operation it reaches.
+    /// **What the read at `seat` sees**, of every operation it reaches:
+    /// each by the one sight the list holds of it.
     pub(crate) fn view(&self, seat: crate::OperandSlot) -> View<'_, T> {
-        View::of(
-            self.list.iter().filter(|read| read.seat == seat),
-            self.beneath.iter().filter(|(at, ..)| *at == seat),
-        )
-    }
-
-    /// **What every read sees**, for a node that reads each operation
-    /// through one view: two reads that see one operation apart clash,
-    /// and a reader of a clash is a kernel bug (`run_op` projects such a
-    /// node read by read).
-    pub(crate) fn view_all(&self) -> View<'_, T> {
-        View::of(self.list.iter(), self.beneath.iter())
+        let mut entries: BTreeMap<RecipeNodeId, Held<'_, T>> = BTreeMap::new();
+        // One seat is one read, which sees each operation once (two
+        // ports of one operation are seen alike).
+        for read in self.list.iter().filter(|read| read.seat == seat) {
+            entries
+                .entry(read.at)
+                .or_insert_with(|| Held::of(&read.sight));
+        }
+        for (_, at, stands) in self.beneath.iter().filter(|(at, ..)| *at == seat) {
+            entries
+                .entry(*at)
+                .or_insert_with(|| Held::of(&Sight::Stands(*stands)));
+        }
+        View { entries }
     }
 }
 
-/// **A value a projection reads in place of its operation's**: the
-/// operation, the output it projects, the value, and whether the value
-/// is a member read out of its family ([`View::with_replaced`]).
-pub(crate) type Replacement<T> = (RecipeNodeId, u32, NodeValue<T>, bool);
+/// **Where a reader of several seats finds each one's view**: a node's
+/// reads, a view per seat; or a finished evaluation's results, one view
+/// for every seat, built once by its reader and borrowed.
+pub(crate) enum Seats<'a, T: topo::AtRestPolicy + Decide> {
+    /// A node's reads.
+    Reads(&'a Reads<'a, T>),
+    /// A finished evaluation, whole ([`View::of_evaluation`]).
+    Whole(&'a View<'a, T>),
+}
+
+impl<'a, T: topo::AtRestPolicy + Decide> Seats<'a, T> {
+    /// **The view the read at `seat` reads through.**
+    pub(crate) fn view(&self, seat: crate::OperandSlot) -> Cow<'a, View<'a, T>> {
+        match self {
+            Self::Reads(reads) => Cow::Owned(reads.view(seat)),
+            Self::Whole(view) => Cow::Borrowed(view),
+        }
+    }
+}
+
+/// **How a value read in place of its operation's stands**
+/// ([`Replacement`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Projected {
+    /// A member read out of its family: that member, never the family
+    /// read whole.
+    Member,
+    /// A split's half or a copy's piece, standing where its operation
+    /// stood.
+    Part,
+}
+
+/// **A value a projection reads in place of its operation's**
+/// ([`View::with_replaced`]).
+pub(crate) struct Replacement<T: topo::AtRestPolicy + Decide> {
+    /// The operation.
+    pub(crate) at: RecipeNodeId,
+    /// The value read in its place.
+    pub(crate) value: NodeValue<T>,
+    /// What the value is of it.
+    pub(crate) projected: Projected,
+}
 
 /// **An operation as a view holds it**: one value, or the family read
 /// whole, or one member of it.
@@ -341,33 +472,43 @@ struct Held<'r, T: topo::AtRestPolicy + Decide> {
     bound: Option<&'r NodeValue<T>>,
 }
 
-#[derive(Clone)]
-enum Entry<'r, T: topo::AtRestPolicy + Decide> {
-    Held(Held<'r, T>),
-    /// Two reads that see the operation apart, in one view.
-    Clash,
-}
-
-/// **An operation as a read sees it, by kind**: one value, or a family
-/// that is no one value.
-pub(crate) enum Got<'a, T: topo::AtRestPolicy + Decide> {
-    /// One value.
-    Value(&'a NodeValue<T>),
-    /// A family that is no one value.
-    Family(&'a FamilyResult<T>),
-}
-
-impl<'a, T: topo::AtRestPolicy + Decide> Got<'a, T> {
-    /// **`at` in a finished evaluation, read whole**: `None` where it
-    /// holds no value.
-    pub(crate) fn in_evaluation(
-        ev: &'a crate::eval::Evaluation<T>,
-        at: RecipeNodeId,
-    ) -> Option<Self> {
-        match ev.nodes.get(&at)? {
-            crate::eval::NodeResult::Ok(value) => Some(Self::Value(value)),
-            crate::eval::NodeResult::Members(family) => Some(Self::Family(family)),
-            crate::eval::NodeResult::Failed(_) | crate::eval::NodeResult::Poisoned { .. } => None,
+impl<'r, T: topo::AtRestPolicy + Decide> Held<'r, T> {
+    /// **What a view holds of an operation the read sees as `sight`**:
+    /// no member is found again; the sight's is held.
+    fn of(sight: &Sight<'r, T>) -> Self {
+        let bound = match sight.stands() {
+            Stand::Value(v) if v.family.is_some() => Some(v),
+            Stand::Value(_) | Stand::Family(_) => None,
+        };
+        let (value, whole, members) = match sight {
+            Sight::Stands(Stand::Value(v)) => (Some(Cow::Borrowed(*v)), None, None),
+            Sight::Stands(Stand::Family(family)) | Sight::Whole(Stand::Family(family)) => {
+                (None, Some((*family, true)), Some((*family, None)))
+            }
+            Sight::Whole(Stand::Value(v)) => match whole(Stand::Value(v)) {
+                Stand::Family(family) => (
+                    Some(Cow::Borrowed(*v)),
+                    Some((family, false)),
+                    Some((family, None)),
+                ),
+                Stand::Value(_) => (Some(Cow::Borrowed(*v)), None, None),
+            },
+            Sight::Member {
+                family,
+                values,
+                member,
+                ..
+            } => (
+                Some(Cow::Borrowed(*member)),
+                None,
+                Some((*family, Some(values.clone()))),
+            ),
+        };
+        Self {
+            value,
+            whole,
+            members,
+            bound,
         }
     }
 }
@@ -377,8 +518,16 @@ impl<'a, T: topo::AtRestPolicy + Decide> Got<'a, T> {
 /// no other door to an operation's value, so it reads none its keys do
 /// not hash. A probe of a finished evaluation reads it whole
 /// ([`View::of_evaluation`]).
+///
+/// Its doors: an operation as one value or a family ([`Self::get`]); a
+/// read of it whole ([`Self::family`]), which a splice and a yield take;
+/// whether it stands as a family ([`Self::stands_as_family`]), which a
+/// carried pose asks; the member a member's evaluation stands at
+/// ([`Self::bound`]), whose own names its own read answers; and a
+/// member read's member, as it stands ([`Self::member`]) or projected
+/// ([`Self::projected_member`]).
 pub(crate) struct View<'r, T: topo::AtRestPolicy + Decide> {
-    entries: BTreeMap<RecipeNodeId, Entry<'r, T>>,
+    entries: BTreeMap<RecipeNodeId, Held<'r, T>>,
 }
 
 impl<T: topo::AtRestPolicy + Decide> Clone for View<'_, T> {
@@ -390,35 +539,6 @@ impl<T: topo::AtRestPolicy + Decide> Clone for View<'_, T> {
 }
 
 impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
-    fn of<'a: 'r, 'v: 'a>(
-        reads: impl Iterator<Item = &'a SeenRead<'v, T>>,
-        beneath: impl Iterator<Item = &'a (crate::OperandSlot, RecipeNodeId, Stand<'v, T>)>,
-    ) -> Self {
-        let mut entries: BTreeMap<RecipeNodeId, (Entry<'r, T>, Option<&'a Seen>)> = BTreeMap::new();
-        for read in reads {
-            let held = Entry::Held(Held::of(read.stands, &read.seen, read.at));
-            entries
-                .entry(read.at)
-                .and_modify(|(entry, seen)| {
-                    if *seen != Some(&read.seen) {
-                        *entry = Entry::Clash;
-                    }
-                })
-                .or_insert((held, Some(&read.seen)));
-        }
-        for &(_, at, stands) in beneath {
-            entries
-                .entry(at)
-                .or_insert((Entry::Held(Held::of(stands, &Seen::Stands, at)), None));
-        }
-        Self {
-            entries: entries
-                .into_iter()
-                .map(|(at, (entry, _))| (at, entry))
-                .collect(),
-        }
-    }
-
     /// **The op's own value, alone**: what a placement's own side reads
     /// (its copy before placement, a datum's frame before placement),
     /// which is no upstream read.
@@ -426,65 +546,45 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
         Self {
             entries: BTreeMap::from([(
                 id,
-                Entry::Held(Held {
+                Held {
                     value: Some(Cow::Owned(value)),
                     whole: None,
                     members: None,
                     bound: None,
-                }),
+                },
             )]),
         }
     }
 
     /// **A finished evaluation's results, whole**: what a probe or a
     /// report reads after the run, which keys nothing. An operation
-    /// that failed, or that the evaluation does not hold, has no value.
+    /// that failed, or that the evaluation does not hold, has no value
+    /// ([`crate::eval::Evaluation::stand`]).
     pub(crate) fn of_evaluation(ev: &'r crate::eval::Evaluation<T>) -> Self {
         let entries = ev
             .nodes
-            .iter()
-            .filter_map(|(&at, result)| {
-                let held = match result {
-                    crate::eval::NodeResult::Ok(v) => Held {
-                        value: Some(Cow::Borrowed(v)),
-                        whole: None,
-                        members: None,
-                        bound: None,
-                    },
-                    crate::eval::NodeResult::Members(family) => Held {
-                        value: None,
-                        whole: Some((family, true)),
-                        members: Some((family, None)),
-                        bound: None,
-                    },
-                    crate::eval::NodeResult::Failed(_)
-                    | crate::eval::NodeResult::Poisoned { .. } => return None,
-                };
-                Some((at, Entry::Held(held)))
+            .keys()
+            .filter_map(|&at| {
+                let stands = ev.stand(at).ok()?;
+                Some((at, Held::of(&Sight::Stands(stands))))
             })
             .collect();
         Self { entries }
     }
 
+    /// The operation `at` as the view holds it; `None` for one no read
+    /// reaches, which every reader refuses as a missing input.
     fn held(&self, at: RecipeNodeId) -> Option<&Held<'r, T>> {
-        match self.entries.get(&at) {
-            Some(Entry::Held(held)) => Some(held),
-            Some(Entry::Clash) => unreachable!(
-                "two reads in one view see {at:?} apart: the op reads them read by read"
-            ),
-            // An operation no read reaches holds no value the op can
-            // read: refused as a read of a result that is not there.
-            None => None,
-        }
+        self.entries.get(&at)
     }
 
     /// **The operation `at`, as the read sees it**: `None` for one the
     /// view does not hold, which a reader refuses as a missing input.
-    pub(crate) fn get(&self, at: RecipeNodeId) -> Option<Got<'_, T>> {
+    pub(crate) fn get(&self, at: RecipeNodeId) -> Option<Stand<'_, T>> {
         let held = self.held(at)?;
         Some(match (&held.value, held.whole) {
-            (Some(value), _) => Got::Value(value),
-            (None, Some((family, _))) => Got::Family(family),
+            (Some(value), _) => Stand::Value(value),
+            (None, Some((family, _))) => Stand::Family(family),
             (None, None) => unreachable!("a held operation is a value or a family"),
         })
     }
@@ -516,13 +616,13 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
     ///
     /// # Errors
     ///
-    /// The refusal of a read of no family as one.
+    /// The refusal of a read of no family as one; another member than
+    /// the one the read picks is no value the view holds, a missing
+    /// input.
     fn holder(&self, at: RecipeNodeId, values: &[i64]) -> Result<&FamilyResult<T>, NodeErrorKind> {
         match self.held(at).and_then(|held| held.members.as_ref()) {
             Some((family, None)) => Ok(family),
             Some((family, Some(picked))) if picked == values => Ok(family),
-            // Another member than the one its read picks is no value the
-            // view holds.
             Some((_, Some(_))) => Err(NodeErrorKind::MissingInput { input: at }),
             None => Err(match value_as(self, at, crate::eval::family::FAMILY) {
                 Ok(value) => wrong_operand(value, at, crate::eval::family::FAMILY),
@@ -557,115 +657,48 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
         at: RecipeNodeId,
         port: u8,
         values: &[i64],
-    ) -> Result<(RecipeNodeId, u32, NodeValue<T>), NodeErrorKind> {
-        member_projected(self.holder(at, values)?, port, values)
+    ) -> Result<Replacement<T>, NodeErrorKind> {
+        let (at, _, value) = member_projected(self.holder(at, values)?, port, values)?;
+        Ok(Replacement {
+            at,
+            value,
+            projected: Projected::Member,
+        })
     }
 
-    /// **This view, each of `replaced` (an operation, the output it
-    /// projects, the value, and whether the value is a member read out
-    /// of its family) read in place of its operation's value**, or
-    /// `None` when `replaced` is empty. A projected member is that
-    /// member, never its family read whole; a half or a piece stands
-    /// where its operation stood.
+    /// **This view, each of `replaced` read in place of its operation's
+    /// value**, or `None` when `replaced` is empty. A projected member
+    /// is that member, never its family read whole; a half or a piece
+    /// stands where its operation stood.
     pub(crate) fn with_replaced(&self, replaced: Vec<Replacement<T>>) -> Option<Self> {
         if replaced.is_empty() {
             return None;
         }
-        // One view holds one body per operation: a node reading two
-        // bodies of one operation is projected read by read
-        // (`run_op`'s `per_operand`).
-        for (i, (at, index, ..)) in replaced.iter().enumerate() {
-            if replaced[..i].iter().any(|(a, b, ..)| a == at && b != index) {
-                unreachable!(
-                    "a node read two bodies of {at:?} into one view: project it read by read"
-                );
-            }
-        }
         let mut view = self.clone();
-        for (at, _, value, member) in replaced {
+        for Replacement {
+            at,
+            value,
+            projected,
+        } in replaced
+        {
             let Some(held) = self.held(at) else {
                 unreachable!("a projection replaces an operation its view holds")
             };
             let held = Held {
                 value: Some(Cow::Owned(value)),
-                whole: if member { None } else { held.whole },
+                whole: match projected {
+                    Projected::Member => None,
+                    Projected::Part => held.whole,
+                },
                 members: held.members.clone(),
                 bound: held.bound,
             };
-            view.entries.insert(at, Entry::Held(held));
+            view.entries.insert(at, held);
         }
         Some(view)
     }
 }
 
-impl<'r, T: topo::AtRestPolicy + Decide> Held<'r, T> {
-    /// **`stands` as the read sees it** (`seen`).
-    fn of(stands: Stand<'r, T>, seen: &Seen, at: RecipeNodeId) -> Self {
-        let bound = match stands {
-            Stand::Value(v) if v.family.is_some() => Some(v),
-            Stand::Value(_) | Stand::Family(_) => None,
-        };
-        Self {
-            bound,
-            ..Self::seen(stands, seen, at)
-        }
-    }
-
-    /// [`Self::of`] but for the member the entry stands for.
-    fn seen(stands: Stand<'r, T>, seen: &Seen, at: RecipeNodeId) -> Self {
-        let read_whole = |stands: Stand<'r, T>| match (stands, whole(stands)) {
-            (Stand::Value(v), Stand::Family(family)) => Self {
-                value: Some(Cow::Borrowed(v)),
-                whole: Some((family, false)),
-                members: Some((family, None)),
-                bound: None,
-            },
-            (Stand::Family(family), _) => Self {
-                value: None,
-                whole: Some((family, true)),
-                members: Some((family, None)),
-                bound: None,
-            },
-            (Stand::Value(v), Stand::Value(_)) => Self {
-                value: Some(Cow::Borrowed(v)),
-                whole: None,
-                members: None,
-                bound: None,
-            },
-        };
-        match seen {
-            Seen::Stands => match stands {
-                Stand::Value(v) => Self {
-                    value: Some(Cow::Borrowed(v)),
-                    whole: None,
-                    members: None,
-                    bound: None,
-                },
-                Stand::Family(family) => Self {
-                    value: None,
-                    whole: Some((family, true)),
-                    members: Some((family, None)),
-                    bound: None,
-                },
-            },
-            Seen::Whole => read_whole(stands),
-            Seen::Member(values) => match family(whole(stands)) {
-                Some(family) => match member_at(at, &family.members, values) {
-                    Ok((_, member)) => Self {
-                        value: Some(Cow::Borrowed(member)),
-                        whole: None,
-                        members: Some((family, Some(values.clone()))),
-                        bound: None,
-                    },
-                    // A member read that picks no member is the op's
-                    // to refuse, and sees the family whole.
-                    Err(_) => read_whole(stands),
-                },
-                None => read_whole(stands),
-            },
-        }
-    }
-}
 /// **The member of `family` at the index values `at`, as a read of its
 /// port `port` holds it** (`xs[i]`, D10 `[repetition]`): the member's own
 /// body at that port, alone at output 0, named as the family names it at

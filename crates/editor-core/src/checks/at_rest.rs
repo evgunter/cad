@@ -476,24 +476,20 @@ impl Saying {
         evaluation: &'e Evaluation<T>,
     ) -> Option<ReadCells<'e, T>> {
         let mut framed = Vec::with_capacity(2);
+        let whole = crate::eval::View::of_evaluation(evaluation);
         for (i, cell) in self.cells.iter().enumerate() {
             let RowCell::Entity(read, name) = cell else {
                 continue;
             };
             let slot = crate::OperandSlot::Measured(self.verbs[0].kind(), u8::try_from(i).ok()?);
-            let at = crate::eval::resolve_name(
-                doc,
-                &crate::eval::View::of_evaluation(evaluation),
-                slot,
-                *read,
-                name,
-                |error| crate::eval::NodeErrorKind::SelectResolve {
+            let at = crate::eval::resolve_name(doc, &whole, slot, *read, name, |error| {
+                crate::eval::NodeErrorKind::SelectResolve {
                     slot,
                     var: *read,
                     reference: 0,
                     error,
-                },
-            )
+                }
+            })
             .ok()?;
             let body = crate::eval::reference_body_in(doc, evaluation, slot, *read, at).ok()?;
             framed.push((body, at.1));

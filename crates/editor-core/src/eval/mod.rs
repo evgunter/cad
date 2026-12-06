@@ -469,6 +469,26 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         }
     }
 
+    /// **What stands for the node**: its value, or the family it is
+    /// where it is no one value ([`stand_in`], the ladder the evaluator
+    /// reads its own results through).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::usable`], but never [`NodeStanding::Members`].
+    pub(crate) fn stand(&self, id: RecipeNodeId) -> Result<Stand<'_, T>, NodeStanding> {
+        stand_in(&self.nodes, id, || self.absent(id))
+    }
+
+    /// Why `id`, which this run holds no result for, holds none.
+    fn absent(&self, id: RecipeNodeId) -> NodeStanding {
+        if self.order.contains(&id) {
+            NodeStanding::NotEvaluated { node: id }
+        } else {
+            NodeStanding::NotInDocument { node: id }
+        }
+    }
+
     /// **The node's value, or its standing** — the one read every door
     /// that needs a node's value makes, so the three ways to have none
     /// are spelled once, here, and a door's refusal carries the
@@ -479,13 +499,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// The node's [`NodeStanding`]: no result in this evaluation,
     /// failed, or poisoned through its nearest failed ancestor.
     pub fn usable(&self, id: RecipeNodeId) -> Result<&NodeValue<T>, NodeStanding> {
-        usable_in(&self.nodes, id, || {
-            if self.order.contains(&id) {
-                NodeStanding::NotEvaluated { node: id }
-            } else {
-                NodeStanding::NotInDocument { node: id }
-            }
-        })
+        usable_in(&self.nodes, id, || self.absent(id))
     }
 
     /// **Whether two nodes' bodies are in different spaces** (D10
@@ -1339,10 +1353,11 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// pose reads it ([`crate::pose::PoseDef::Carried`]).
     pub motion: Option<geom_core::RigidMotion<T>>,
     /// **The family a member stands for**, in one member's view of its
-    /// family ([`members`]): what a read of the family whole sees, which
-    /// the node's list reads (`wire::seen_reads`) and nothing else.
+    /// family ([`members`]): what a read of the family whole sees. Its
+    /// family opens in `wire::reads` alone, where the node's list of
+    /// reads is resolved.
     /// `None` on every value an evaluation keeps.
-    pub(crate) family: Option<Arc<FamilyResult<T>>>,
+    pub(crate) family: Option<wire::FamilyOf<T>>,
     /// The node's verdict log (M4 PR 4, N5): every definite predicate
     /// decision made evaluating the node — those made before its
     /// content key (a profile's f64 precompute: the plane read, the
@@ -4371,7 +4386,7 @@ fn traced_faces_in<T: EvalScalar + crate::mate::SolveScalar>(
     let env = probe_env(doc, ev);
     Ok(wire::trace::drawn_in(
         doc,
-        &|_| wire::View::of_evaluation(ev),
+        &wire::Seats::Whole(&wire::View::of_evaluation(ev)),
         program,
         decided,
         &env,
@@ -6220,7 +6235,7 @@ fn read_records<T: topo::AtRestPolicy + Decide>(
     }
     let read: std::collections::BTreeSet<RecipeNodeId> = reads.iter().map(|r| r.at).collect();
     geom_core::sym::reads(
-        reads.iter().map(|r| r.value.sym()).chain(
+        reads.iter().map(|r| r.value().sym()).chain(
             stands
                 .iter()
                 .filter(|(at, _)| !read.contains(at))
@@ -6317,17 +6332,54 @@ fn recorded<T: topo::AtRestPolicy + Decide>(
     step
 }
 
-/// **What stands in `results` for `at`**, where it is usable: one
-/// value, or a family that is no one value.
-fn stand_in<T: topo::AtRestPolicy + Decide>(
+/// **What stands in `results` for `at`**: one value, or a family that
+/// is no one value ([`NodeResult::Members`]); any other standing, as
+/// [`usable_in`] answers it. The one ladder from a result to what a read
+/// can see of it: a node's upstream ([`upstream_stands`]) and a finished
+/// evaluation ([`Evaluation::stand`]) are read through it.
+pub(crate) fn stand_in<T: topo::AtRestPolicy + Decide>(
     results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
     at: RecipeNodeId,
-) -> Option<Stand<'_, T>> {
-    match results.get(&at)? {
-        NodeResult::Ok(v) => Some(Stand::Value(v)),
-        NodeResult::Members(family) => Some(Stand::Family(family)),
-        NodeResult::Failed(_) | NodeResult::Poisoned { .. } => None,
+    absent: impl FnOnce() -> NodeStanding,
+) -> Result<Stand<'_, T>, NodeStanding> {
+    match usable_in(results, at, absent) {
+        Ok(v) => Ok(Stand::Value(v)),
+        // A family that is no one value is read through a yield of its
+        // binder (a split's half, `split_halves`), and keys by its
+        // members' keys, which its own are over.
+        Err(NodeStanding::Members { .. }) => Ok(Stand::Family(
+            results
+                .get(&at)
+                .and_then(NodeResult::family)
+                .unwrap_or_else(|| unreachable!("`usable_in` reads the family it names")),
+        )),
+        Err(standing) => Err(standing),
     }
+}
+
+/// **What stands in `results` for each operation `node` reads**
+/// ([`Doc::upstream_of`]), by [`stand_in`]: what its reads are resolved
+/// against, at its lane and, for a profile's first pass, at the
+/// nominal. Every input the document has precedes the node in the order
+/// and so has its result: an absent one is not in it.
+///
+/// # Errors
+///
+/// The standing of the first input that holds no value or family.
+fn upstream_stands<'r, T: topo::AtRestPolicy + Decide>(
+    doc: &Doc<ProfileProgram>,
+    (id, node): (RecipeNodeId, &crate::node::Node<ProfileProgram>),
+    results: &'r BTreeMap<RecipeNodeId, NodeResult<T>>,
+) -> Result<BTreeMap<RecipeNodeId, Stand<'r, T>>, NodeStanding> {
+    doc.upstream_of(id, node)
+        .into_iter()
+        .map(|input| {
+            stand_in(results, input, || NodeStanding::NotInDocument {
+                node: input,
+            })
+            .map(|stand| (input, stand))
+        })
+        .collect()
 }
 
 /// **A profile's reads of the nominal document's results**
@@ -6346,14 +6398,15 @@ fn nominal_reads<'v, T: topo::AtRestPolicy + Decide>(
     vals: &slots::SlotValues<f64>,
     op_env: &wire::OpEnv<'_, T>,
 ) -> Result<wire::Reads<'v, f64>, NodeErrorKind> {
-    let mut stands = BTreeMap::new();
-    for (_, var) in node.operand_rows() {
-        for (input, _) in doc.read_ports(var) {
-            let stand = stand_in(nominal, input).ok_or(NodeErrorKind::MissingInput { input })?;
-            stands.insert(input, stand);
+    // The lane's gather, at the nominal: an input with no value there
+    // refuses the profile as a missing input, as the lane's absent one
+    // does (a failed one has no poison to carry at the nominal).
+    let stands = upstream_stands(doc, (id, node), nominal).map_err(|standing| {
+        NodeErrorKind::MissingInput {
+            input: standing.node(),
         }
-    }
-    let beneath = |at| stand_in(nominal, at);
+    })?;
+    let beneath = |at| stand_in(nominal, at, || NodeStanding::NotInDocument { node: at }).ok();
     Ok(wire::seen_reads(
         id,
         node,
@@ -6430,39 +6483,24 @@ where
     {
         return fail(bracket, NodeErrorKind::UnresolvedRead { slot, var });
     }
-    let mut stands: BTreeMap<RecipeNodeId, Stand<'_, T>> = BTreeMap::new();
-    for input in doc.upstream_of(id, node) {
-        // Every input the document has precedes this node in the
-        // order and so has its result: an absent one is not in it.
-        match usable_in(results, input, || NodeStanding::NotInDocument {
-            node: input,
-        }) {
-            Ok(v) => {
-                stands.insert(input, Stand::Value(v));
-            }
-            // A family that is no one value is read through a yield of
-            // its binder (a split's half, `split_halves`), and keys by
-            // its members' keys, which its own are over.
-            Err(NodeStanding::Members { .. }) => {
-                let family = results
-                    .get(&input)
-                    .and_then(NodeResult::family)
-                    .unwrap_or_else(|| unreachable!("`usable_in` reads the family it names"));
-                stands.insert(input, Stand::Family(family));
-            }
-            Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
-                return fail(bracket, NodeErrorKind::MissingInput { input });
-            }
-            Err(
-                NodeStanding::Failed { node: through } | NodeStanding::Poisoned { through, .. },
-            ) => {
-                return NodeStep {
-                    result: NodeResult::Poisoned { through },
-                    reused: false,
-                };
-            }
+    let stands = match upstream_stands(doc, (id, node), results) {
+        Ok(stands) => stands,
+        Err(
+            NodeStanding::NotEvaluated { node: input }
+            | NodeStanding::NotInDocument { node: input },
+        ) => {
+            return fail(bracket, NodeErrorKind::MissingInput { input });
         }
-    }
+        Err(NodeStanding::Failed { node: through } | NodeStanding::Poisoned { through, .. }) => {
+            return NodeStep {
+                result: NodeResult::Poisoned { through },
+                reused: false,
+            };
+        }
+        Err(NodeStanding::Members { .. }) => {
+            unreachable!("`stand_in` reads a family as what stands")
+        }
+    };
     // Slot evaluation — the (node, slot) context door (PR 1's banked
     // NonFiniteResult obligation lands here). TWICE, through the one
     // door: at the evaluation scalar, which is what the op runs on,
@@ -6500,7 +6538,7 @@ where
     // operation here has its result (above).
     // The op reads through the same list and no results
     // ([`wire::View`]), so it reads nothing its keys do not hash.
-    let beneath = |at| stand_in(results, at);
+    let beneath = |at| stand_in(results, at, || NodeStanding::NotInDocument { node: at }).ok();
     let reads = wire::seen_reads(id, node, doc, &stands, &beneath, &slot_values, env);
 
     // What the op reads beyond its inputs and slots, by the node's
@@ -6526,10 +6564,11 @@ where
             // the faces off the nominal document's evaluation. A step
             // lowering against the pen (`crate::trace`) reads the run's
             // tolerance and band whether the profile is drawn or not.
-            let drawn = match wire::trace::drawn(doc, &|seat| reads.view(seat), program, env, tol) {
-                Ok(drawn) => drawn,
-                Err(kind) => return fail(bracket, kind),
-            };
+            let drawn =
+                match wire::trace::drawn(doc, &wire::Seats::Reads(&reads), program, env, tol) {
+                    Ok(drawn) => drawn,
+                    Err(kind) => return fail(bracket, kind),
+                };
             let band = match wire::band(tol) {
                 Ok(band) => band,
                 Err(kind) => return fail(bracket, kind),
@@ -6546,8 +6585,8 @@ where
                             Ok(reads) => reads,
                             Err(kind) => return fail(bracket, kind),
                         };
-                    let at = |seat| reads.view(seat);
-                    match wire::trace::drawn(doc, &at, program, op_env.lane.nominal, tol) {
+                    let seats = wire::Seats::Reads(&reads);
+                    match wire::trace::drawn(doc, &seats, program, op_env.lane.nominal, tol) {
                         Ok(drawn) => drawn,
                         Err(kind) => return fail(bracket, kind),
                     }
@@ -8014,10 +8053,10 @@ where
     );
     h.write_u64(reads.len() as u64);
     for read in reads {
-        h.write_key(read.value.content_key());
+        h.write_key(read.value().content_key());
         feed_port(&mut h, read.port);
         if places {
-            match read.place {
+            match read.place() {
                 None => h.write_tag(tag::presence::ABSENT),
                 Some(place) => {
                     h.write_tag(tag::presence::PRESENT);
@@ -8060,7 +8099,7 @@ fn naming_key<T: topo::AtRestPolicy + Decide>(
         h.write_id(read.read.0);
         h.write_id(read.at.0);
         feed_port(&mut h, read.port);
-        let key = read.value.naming_key().0;
+        let key = read.value().naming_key().0;
         h.write_u64(key as u64);
         h.write_u64((key >> 64) as u64);
     }
