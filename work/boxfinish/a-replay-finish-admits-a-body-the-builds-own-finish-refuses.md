@@ -5,8 +5,7 @@ title: a Dual (Replay) finish runs tier 2 only, so it admits a body the f64 fini
 status: open
 opened: 2026-11-30
 priority: P1
-cost: M
-design: true
+cost: H
 ---
 
 
@@ -350,3 +349,61 @@ Every brief and reply is under `probe/briefs/fork-replay-finish/` on
   verdict is tied to a separate `f64` evaluation and must re-bind;
   `sensitivities` loses `of_record`; the cost measured against both of
   today's cases, with the undertaking above.
+
+## Decided (Ev, PR 8350, 2026-12-06): one checked build carries every derivative
+
+Ev on the signed text: "looks good!". The design is DUAL-DESIGN DL1 to
+DL3, ERROR-DESIGN E4 and geom-core's DL5.2 and DL5.3 as this PR leaves
+them. This row is now the work: no body at a dual is finished; each
+finish in a dual build copies the base values out as a body at the
+base scalar and gates that; a sensitivity request is one such build
+with a derivative slot per parameter, up to a compiled count. Re-priced
+hard; it will be cut into units before dispatch, each landing with
+main green.
+
+What the build must hold, beyond the design pages (evidence under
+`probe/briefs/` on `boxfinish/briefs`: `probe3-bound-both-cases.md`,
+`probe3-dual-side-census.md`, `probe3-dual-side-census-appendix.md`;
+the probe's own table is `probe/m27/dual-side-census.md` on
+`boxfinish/probe-3`):
+
+- **The door-time finding.** The storing door (`Place::stored`, one
+  entry, three callers: a split's section vertex, a placed crossing
+  in the boolean's reduce, a traced profile step) admits at a dual by
+  the base scalar's side on the value channel. The carrier, the
+  surface and the upper speed bound have a value view; the proposal,
+  its reach and the span are plain fields of the scalar and need one.
+  A finish re-derives "on the carrier" and "on the surface" for a
+  crossing that became a vertex with an edge on the crossed surface;
+  it does not re-derive the admission's reach, so the reach a dual
+  keeps is the one the base side states when it admits
+  (`Bounded::Lifted` loses its maker).
+- **A lane that answers `None` at a dual where its caller proceeds.**
+  The piece sort reads shell roles through the quadrature lane; at a
+  dual an undecided shell moves nothing, and the copied-out base is
+  then refused by its gate where a plain build completes. The sort's
+  reading runs on the value channel. The census's other such arms
+  refuse typed at a dual (nine lanes) or are repeated by the finish;
+  interference localization at a dual is a report detail and gates
+  nothing.
+- **The request.** `stackup.rs`'s chamber verdict is tied to a
+  separate `f64` evaluation today and re-binds to the build's own
+  base; `sensitivities` loses `of_record`; the at-rest report a
+  product shows is today the `f64` evaluation's.
+- **Cost, with an undertaking to Ev.** Measured ahead by the probe: at
+  most 0.78 of today's request with no plain build in hand, about 2.2
+  times today's with one (1.2 plain builds). The unit measures both
+  cases on the corpus and the tour; worse than 1.1 to 1.5 plain builds
+  goes back to Ev before it merges.
+- **Claims for its review that the probe read and did not trace**: a
+  refused section verdict's consumer past the section-pair certifier;
+  that every traced profile step is admitted in the profile's `f64`
+  first pass; that the on-surface sampling of an edge's
+  re-certification reaches the exact end parameter at every arm.
+- **Rides with it**:
+  `a-move-at-a-dual-asks-the-session-box-where-the-dual-finish-asks-none-of-tier-3`
+  (a move at a dual asks nothing once the base's own finish asks the
+  session box). ONECOPY's parked ruling
+  `should-topos-dual-doors-take-tier-3-evidence-by-type` asks a
+  question this state removes (there is no record-bound gate to hold
+  the contract); a note is on ONECOPY's log.

@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-05
 priority: P2
 cost: E
+rides_with: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
 ---
 
 
@@ -16,3 +17,5 @@ By that row's definition a finished body at a dual is one whose value channel it
 **First step: read why the ask is there** (`Replay::moved_by`'s "Two logs" doc; `MOVE_LOGS_ITS_ASK`). If it exists so the two lanes' decision logs line up, either the code says it is a logged repeat of the record's decision and not a gate, or the parity moves to the record. If it has no such reason, a move at a dual asks nothing.
 
 Waits on Ev's answer to that row's `[ev]` PR only for its final state's wording; the reading can be done before.
+
+**After Ev's decision on PR 8350 (2026-12-06).** The definition the second paragraph leans on is gone: no body at a dual is finished, and each finish in a dual build gates the base it copies out, the session box included. A move at a dual then asks nothing of its own. This row rides with `a-replay-finish-admits-a-body-the-builds-own-finish-refuses`, whose build removes the ask or leaves it as a logged repeat; the first step above still applies.
