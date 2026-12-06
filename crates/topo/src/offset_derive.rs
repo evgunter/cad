@@ -109,7 +109,7 @@ impl SectionVerdict {
                  carries only in closed form",
             ),
             Self::Value(ValueAnswer::Unminted(why)) => write!(f, "{why}"),
-            Self::Value(ValueAnswer::Apart) => {
+            Self::Value(ValueAnswer::NoComponent) => {
                 f.write_str("the surfaces' section lists no component: they do not meet")
             }
             Self::Value(ValueAnswer::Refused(e)) => write!(
@@ -143,7 +143,7 @@ pub enum ValueAnswer {
     /// a tangency among them.
     Unminted(geom_brep::NoCarrier),
     /// No component: the surfaces do not meet.
-    Apart,
+    NoComponent,
     /// The value refused the pair, verbatim.
     Refused(geom_brep::SectionError),
 }
@@ -1019,7 +1019,7 @@ fn listed<T: Decide>(
         }
     }
     if carriers.is_empty() {
-        return Err(answer(ValueAnswer::Apart));
+        return Err(answer(ValueAnswer::NoComponent));
     }
     Ok(carriers)
 }
