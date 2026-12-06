@@ -3,6 +3,8 @@
 //! is a default chosen in the binding; the kernel's constructor or
 //! `Default` owns it, and the door forwards `None` to it.
 
+#![allow(clippy::expect_used, clippy::panic)]
+
 use std::collections::BTreeSet;
 
 /// The defaults this rule admits, each with the reason it stands.
