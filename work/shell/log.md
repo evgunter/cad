@@ -1570,3 +1570,8 @@ Ev said go.
   - SECTARMS is active on `pair_section.rs`; that seam is announced in the brief.
   - The cone×cylinder split (SECTCONE P2 `route-pose-reads-oblique-cone-cylinder-on-its-closed-form`) comes back to me as a fork before it is built.
 - Main brought EMBEDCHART's second witness to the P2 `a-turned-lunes-shell-refuses-at-interval-on-its-offsets-axial-pole`: a shallow dome refuses `offset_axial_pole` at Interval as built. This is out of this sitting's P0/P1 scope.
+- 18:48Z: Ruled on the elsewhere lane's cone×cylinder fork: option **C**, as a separate unit. The value decides the coaxial pose and lists its two circles as `ClassCarrier::Closed`, as cylinder×sphere does.
+  - B as the value stands escalates `ruling_cut` on 90 import calls, and the offset lane refuses its General carriers.
+  - A leaves the boolean join with no coaxial germ frame (SECTCONE's scope).
+  - C keeps C5's decision unchanged.
+  - This PR keeps the two cone×cylinder bypasses, commented and pointing to the new P1 item that the lane files.
