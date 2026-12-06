@@ -1559,7 +1559,32 @@ fn tied_apart(
     let Some(&q) = x.boundary.vertices.get(&v) else {
         return false;
     };
-    tied_parted(qx, qy, v, q, tie, toward, band)
+    on_its_tie(x, qx, tie) && on_its_tie(y, qy, tie) && tied_parted(qx, qy, v, q, tie, toward, band)
+}
+
+/// **A tied side that is a curve read past the vertex lies on its tie's
+/// edge's conic**: the curve's edge is the face's edge of the tie, or an
+/// arc of that edge's own conic ([`one_conic`]) — the arc a conic
+/// reading reads through the vertex where the tie is on the next arc
+/// ([`Reading::Conic`]). Any other zero answers `true`: its side is the
+/// tie's by the corner it is presented at. A curve on another conic,
+/// even one tangent to the tie's edge at the vertex, is not read.
+fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
+    let Zero::Curve(_, c) = &p.zero else {
+        return true;
+    };
+    let b = piece.boundary;
+    let rim = |k: EdgeKey| b.edges.iter().find(|r| r.key == k);
+    let &[key] = c.along.edges.as_slice() else {
+        return false;
+    };
+    let Some(e) = rim(key) else {
+        return false;
+    };
+    tie.edges
+        .iter()
+        .filter_map(|&k| rim(k))
+        .any(|t| t.key == key || one_conic(e, t))
 }
 
 /// **Two faces' pieces at a tied vertex, read apart under the plane of
@@ -1627,8 +1652,7 @@ fn tied_parted(
     };
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
     let level = is_zero((y.slope - x.slope) * tie.arm.length(), band);
-    x.side == flip(y.side)
-        && parts([x.sine, y.sine], &psi, Some(tie.arm), band)
+    opening(&x, &y, toward).is_some_and(|o| parts([o], &psi, Some(tie.arm), band))
         && level
         && x.bends.iter().all(|bx| {
             y.bends.iter().all(|by| {
@@ -1639,6 +1663,32 @@ fn tied_parted(
                 ) == Some(Sign::Positive)
             })
         })
+}
+
+/// **How the two faces open apart along the tie's ray, at first order**
+/// ([`tied_parted`]'s step 2): in the plane square to the ray each face
+/// leaves its tied side along a direction, and the parting lies outside
+/// the cone spanned by the first's and the second's reversed. Two forms:
+/// - **opposite sides of `ψ`**: any parting is outside; the opening is
+///   the two sines off `ψ`, summed;
+/// - **one side**: the parting, toward `toward`, is outside exactly where
+///   the second face leans further along it than the first
+///   ([`TiedSide::lean`]); the opening is that lean's excess, decided one
+///   strict sign toward `toward`.
+///
+/// `None` where neither holds.
+fn opening(x: &TiedSide, y: &TiedSide, toward: Interval) -> Option<Interval> {
+    if x.side == flip(y.side) {
+        return Some(x.sine + y.sine);
+    }
+    let excess = (y.lean - x.lean) * toward;
+    (x.side == y.side
+        && definite_as(
+            SELF_INTERSECTION_DEPARTURE_SIDE,
+            Margin::sign_of(excess),
+            Band::enclosure_sign(),
+        ) == Some(Sign::Positive))
+    .then_some(excess)
 }
 
 /// **A tied side's arms out of the vertex**: a corner's side is one, a
@@ -1679,6 +1729,10 @@ struct TiedSide {
     /// That height's second derivative over each of the side's arms out
     /// of the vertex.
     bends: Arms<Interval>,
+    /// The cosine, in the plane square to the tie's ray, of the face's
+    /// leaving direction against the tie's parting: its lean along the
+    /// parting, over the rectangle ([`opening`]).
+    lean: Interval,
 }
 
 /// **A face's tied side under [`tied_parted`]'s plane**: its side on
@@ -1729,6 +1783,9 @@ fn tied_side(
             let (lo, hi) = p.span(s);
             (s, place, Arms::Through((lo, place), (place, hi)))
         }
+        Zero::Curve(s, ref c) if c.past == Some(v) => {
+            return tied_curve(psi, p, (s, c), q, tie, band);
+        }
         _ => return None,
     };
     let f = p.leaving(side);
@@ -1749,7 +1806,73 @@ fn tied_side(
         sine,
         slope: c1.dot(a) / c1.dot(r),
         bends,
+        lean: lean(f, tie),
     })
+}
+
+/// **A face's tied side that is its zero curve, read past the vertex**
+/// ([`tied_side`]): a curve a conic reading reads on through `v` at a
+/// vertex the pair shares alone ([`Reading::Conic`], [`join_of`]), its
+/// image in space `c + a·cos t + b·sin t` ([`Trig`]). It lies on `ψ` at
+/// the band ([`Curved::psi`]), the face leaves `ψ` across it at a sine
+/// decided one strict sign over the rectangle, and it is read as two
+/// arms, before and after the parameter at which it passes `q` at the
+/// band ([`Trig::place`]), each enclosed over its own parameters, as a
+/// side through the vertex is. Its jets are the image's own, exact on
+/// the form. `None` for a curve run on along a next edge, or of another
+/// form.
+fn tied_curve(
+    psi: &Psi,
+    p: &Presented<'_>,
+    (s, c): (Side, &Curved),
+    q: Point3<Interval>,
+    tie: &Tie,
+    band: Band,
+) -> Option<TiedSide> {
+    let Form::Harmonic { image, .. } = &c.form else {
+        return None;
+    };
+    if c.run.is_some() || !c.psi(psi).is_some_and(|x| is_zero(x, band)) {
+        return None;
+    }
+    let f = p.leaving(s);
+    let Some(Departs::At(sign, sine)) =
+        departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
+    else {
+        return None;
+    };
+    let place = image.place(c.t, q, tie.ray, band)?;
+    let (lo, hi) = c.t;
+    let arms = if lo < place && place < hi {
+        Arms::Through((lo, place), (place, hi))
+    } else {
+        Arms::Corner(c.t)
+    };
+    let (r, a) = (tie.ray, tie.parting_dir);
+    let jets = |t: (f64, f64)| image.jets(Interval::from_bounds(t.0, t.1));
+    let (c1, _) = jets((place, place));
+    let bends = arms.map(|arm| {
+        let (g1, g2) = jets(arm);
+        let run = g1.dot(r);
+        (g2.dot(a) * run - g1.dot(a) * g2.dot(r)) / run.powi(3)
+    });
+    Some(TiedSide {
+        side: sign,
+        sine,
+        slope: c1.dot(a) / c1.dot(r),
+        bends,
+        lean: lean(f, tie),
+    })
+}
+
+/// **A face's lean along the tie's parting**: its leaving direction `f`,
+/// projected square to the tie's ray and made unit, against the parting
+/// made unit — the cosine of the angle between them in that plane
+/// ([`TiedSide::lean`]).
+fn lean(f: Vec3<Interval>, tie: &Tie) -> Interval {
+    let r = tie.ray / tie.ray.norm();
+    let h = f - r * f.dot(r);
+    h.dot(tie.parting_dir) / (h.norm() * tie.parting_dir.norm())
 }
 
 /// **Whether side `s` of `p`'s rectangle lies on `ψ` at the band**: `ψ`
@@ -6001,6 +6124,60 @@ struct Trig {
     b: Vec3<Interval>,
 }
 
+impl Trig {
+    /// The point over `t`.
+    fn point(&self, t: Interval) -> Point3<Interval> {
+        let (s, c) = t.sin_cos();
+        self.c + self.a * c + self.b * s
+    }
+
+    /// Velocity and acceleration over `t`.
+    fn jets(&self, t: Interval) -> (Vec3<Interval>, Vec3<Interval>) {
+        let (s, c) = t.sin_cos();
+        (
+            self.b * c - self.a * s,
+            Vec3::new(at(0.0), at(0.0), at(0.0)) - self.a * c - self.b * s,
+        )
+    }
+
+    /// **Where over `(lo, hi)` the curve passes `q`**: the parameter at
+    /// which it crosses the plane through `q` square to `ray`, found by
+    /// bisection as [`Presented::place`] finds a side's, and kept only
+    /// where its point there is `q` at the band ([`is_zero`]).
+    fn place(
+        &self,
+        (lo, hi): (f64, f64),
+        q: Point3<Interval>,
+        ray: Vec3<Interval>,
+        band: Band,
+    ) -> Option<f64> {
+        let along = |t: f64| mid((self.point(at(t)) - q).dot(ray));
+        let (mut lo, mut hi) = (lo, hi);
+        let (a, z) = (along(lo), along(hi));
+        if !(a.is_finite() && z.is_finite()) {
+            return None;
+        }
+        let t = if a * z > 0.0 {
+            if a.abs() <= z.abs() { lo } else { hi }
+        } else {
+            let rising = a < z;
+            for _ in 0..64 {
+                let m = geom::mid_param(lo, hi);
+                if !(lo < m && m < hi) {
+                    break;
+                }
+                if (along(m) < 0.0) == rising {
+                    lo = m;
+                } else {
+                    hi = m;
+                }
+            }
+            geom::mid_param(lo, hi)
+        };
+        is_zero((self.point(at(t)) - q).norm(), band).then_some(t)
+    }
+}
+
 /// `k0 + k1·cos t + k2·sin t + k3·cos 2t + k4·sin 2t` over `t`.
 fn trig(k: [Interval; 5], t: Interval) -> Interval {
     let (s, c) = t.sin_cos();
@@ -6306,7 +6483,14 @@ fn curved_walls<'a>(
     Some(match walls {
         [e] => match b.edges.get(*e).and_then(|r| wall_image(piece.surface, r)) {
             Some(w) => present_wall(piece, *e, w, None, near_edges, near_vertices, band),
-            None => present_curved(piece, *e, None, near_edges, near_vertices, band),
+            None => present_curved(
+                piece,
+                *e,
+                join_of(piece.surface, b, *e, near_edges, near_vertices, band),
+                near_edges,
+                near_vertices,
+                band,
+            ),
         },
         _ => corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices)
             .and_then(|c| {
@@ -6558,7 +6742,20 @@ fn through_of(
         return Ok(None);
     };
     if e.ends[0] == e.ends[1] {
-        return Err(Unpresented::Local);
+        // A closed edge has no end to read through but its own join
+        // ([`join_of`]): read over the whole curve as a conic corner is.
+        if !(c.kind == Kind::Alone && c.read == c.other && !stops && whole_turn(t0, t1)) {
+            return Err(Unpresented::Local);
+        }
+        let half = TURN * (0.5 + 1.0 / 64.0);
+        return Ok(Some(Through {
+            corner: c,
+            end: End::Start,
+            t: t0,
+            span: (t0 - half, t0 + half),
+            conic: true,
+            stops: false,
+        }));
     }
     let end = End::of(e, c.vertex).ok_or(Unpresented::Local)?;
     let t = end.pick((t0, t1));
@@ -7978,6 +8175,67 @@ fn one_shared_vertex(vertices: &[VertexKey]) -> Option<VertexKey> {
 /// shared vertex ([`corner_of`]'s `alone`, [`graph_of`]).
 fn vertex_alone<E>(near_edges: &[E], near_vertices: &[VertexKey]) -> Option<VertexKey> {
     one_shared_vertex(near_vertices).filter(|_| near_edges.is_empty())
+}
+
+/// **A closed edge's join, at a vertex the pair shares alone**: the
+/// cell's one wall `ei` a closed edge off the shared cell, whose one
+/// vertex is the shared cell alone ([`vertex_alone`]), its join G1 to
+/// the band ([`join_smooth`]). It is a corner of the edge with itself:
+/// the edge's own closed form continues it through the vertex, as an
+/// arc's next arc of one conic does ([`Reading::Conic`]), so it is read
+/// over the whole curve ([`through_of`]), only the vertex on the shared
+/// cell, the zero the curve `past` it. A seam ending there is no wall
+/// ([`seam`]). `None` for anything else.
+fn join_of(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    ei: usize,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Option<Corner> {
+    let e = b.edges.get(ei)?;
+    let v = vertex_alone(near_edges, near_vertices)?;
+    (e.ends == [v, v] && join_smooth(surface, e, band)).then_some(Corner {
+        vertex: v,
+        read: ei,
+        other: ei,
+        kind: Kind::Alone,
+    })
+}
+
+/// **A closed edge's join is G1 to the band**: its one use's chart
+/// curve leaves its start and arrives at its end along one direction in
+/// the surface's metric, the sine between the two, times the chord from
+/// the start to the curve's point half its span on, decided `Zero`
+/// ([`SELF_INTERSECTION_CORNER`]), and the two not opposed. It is one
+/// value of the edge, the same at every depth. The curve's closed form
+/// continued past its end is then its start, to within the band over the
+/// edge's own size, which [`join_of`]'s reading reads it as.
+fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
+    let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref()) else {
+        return false;
+    };
+    let Some(chart) = chart_curve(surface, e, u, band) else {
+        return false;
+    };
+    let jet = |t: Interval| {
+        let [cu, cv] = chart.at(t);
+        let j = surface.jet(cu, cv);
+        (
+            j.point,
+            j.du * chart.rate(Axis::U, t) + j.dv * chart.rate(Axis::V, t),
+        )
+    };
+    let ((p0, d0), (_, d1)) = (jet(*t0), jet(*t1));
+    let (half, _) = jet(at(geom::mid_param(t0.lo(), t1.hi())));
+    let chord = (half - p0).norm();
+    let sine = d0.cross(d1).norm() / (d0.norm() * d1.norm());
+    d0.dot(d1).lo() > 0.0
+        && matches!(
+            decide(SELF_INTERSECTION_CORNER, Margin::of(sine * chord), band),
+            Ok(Sign::Zero)
+        )
 }
 
 /// **The corner a cell's two walls make**: two open edges with one end
