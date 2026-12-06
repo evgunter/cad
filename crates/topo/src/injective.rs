@@ -20318,6 +20318,404 @@ mod presentation_rows {
         }
     }
 
+    // ------------------------------------------- an acute two-line corner
+
+    /// The rims' length in the acute corners below: the needle's width at
+    /// its far end is `ACUTE_REACH · sin θ`.
+    const ACUTE_REACH: f64 = 10.0;
+
+    /// A corner's lean against the run's band: `Some(true)` where the
+    /// needle's width at its far end, `ACUTE_REACH · sin θ`, clears four
+    /// times `K·ε` (decided, and the pair's lever past the band at a
+    /// sine of a half or more); `Some(false)` where it is within `ε`
+    /// (in band); `None` between, where the row asserts nothing and says
+    /// so.
+    fn acute_lean_clears(theta: f64) -> Option<bool> {
+        let tol = Tol::witness();
+        let width = ACUTE_REACH * theta.sin();
+        if width >= 4.0 * tol.k() * tol.eps() {
+            Some(true)
+        } else if width <= tol.eps() {
+            Some(false)
+        } else {
+            println!("SKIPPED: θ = {theta:e}, width {width:e} is between ε and 4·K·ε");
+            None
+        }
+    }
+
+    /// `(s, b)` with its loop reversed: every use turned and the sense
+    /// flipped, the same face read from the chart's other orientation.
+    fn reversed((s, mut b): (Surface<Interval>, Boundary)) -> (Surface<Interval>, Boundary) {
+        b.sense = !b.sense;
+        for r in &mut b.edges {
+            for u in &mut r.uses {
+                u.plus = !u.plus;
+            }
+        }
+        (s, b)
+    }
+
+    /// A sector of [`sector_of_reach`], `ACUTE_REACH` long, mirrored
+    /// through `y = 0` where asked: a mirror turns the sector's sense, so
+    /// it is the mirrored rims round the negated mirrored normal.
+    fn acute_sector(
+        normal: [f64; 3],
+        d1: [f64; 3],
+        d2: [f64; 3],
+        keys: (u64, u64),
+        mirrored: bool,
+    ) -> (Surface<Interval>, Boundary) {
+        let m = |[x, y, z]: [f64; 3]| if mirrored { [x, -y, z] } else { [x, y, z] };
+        let n = if mirrored {
+            let [x, y, z] = m(normal);
+            [-x, -y, -z]
+        } else {
+            normal
+        };
+        sector_of_reach(n, m(d1), m(d2), keys, ACUTE_REACH)
+    }
+
+    /// **An acute corner and a face folded off one of its rims**: the
+    /// floor's sector from `+x` round to `theta` radians about vertex 1
+    /// (rim 1 along `+x`, rim 0 at `theta`), and a face through the
+    /// `shared` rim's line folded up from the floor by `phi`, its own
+    /// sector `theta` wide from that rim (its rim 1). Mirrored through
+    /// `y = 0`, and each loop reversed where `sense` is false, as asked.
+    fn acute_fold(
+        theta: f64,
+        phi: f64,
+        shared: usize,
+        mirrored: bool,
+        sense: bool,
+    ) -> [(Surface<Interval>, Boundary); 2] {
+        let key = [2, 1][shared];
+        let d = [heading(theta.to_degrees()), PX][shared];
+        // In the folded plane, square to the rim: `cos φ (ẑ × d) + sin φ ẑ`.
+        let w = [-d[1] * phi.cos(), d[0] * phi.cos(), phi.sin()];
+        let n = [d[1] * phi.sin(), -d[0] * phi.sin(), phi.cos()];
+        let far = std::array::from_fn(|i| theta.cos() * d[i] + theta.sin() * w[i]);
+        let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), mirrored);
+        let g = acute_sector(n, d, far, (key, 9), mirrored);
+        let turned = |s| if sense { s } else { reversed(s) };
+        [turned(f), turned(g)]
+    }
+
+    /// The departure on two faces' cells about vertex 1, both rims in
+    /// each, near `edges` and vertex 1, asked either way.
+    fn acute_departure(
+        [f, g]: &[(Surface<Interval>, Boundary); 2],
+        edges: &[(usize, usize)],
+    ) -> [Outcome; 2] {
+        let local = both_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        let (x, y) = (
+            cell_keyed(1, f, &local, about, about),
+            cell_keyed(2, g, &local, about, about),
+        );
+        let near = |edges: Vec<(usize, usize)>| Near {
+            edges,
+            vertices: vec![vertex(1)],
+        };
+        let none = FacePoses::default();
+        [
+            departure(&x, &y, &near(edges.to_vec()), band(), true, (&none, &none)),
+            departure(
+                &y,
+                &x,
+                &near(edges.iter().map(|&(i, j)| (j, i)).collect()),
+                band(),
+                true,
+                (&none, &none),
+            ),
+        ]
+    }
+
+    const ACUTE_ANGLES: [f64; 5] = [1e-2, 1e-4, 1e-6, 1e-7, 1e-8];
+
+    /// **An acute corner sharing one rim reads apart from a face folded
+    /// off it, down to the band**: at interior angles from `1e-2` to
+    /// `1e-8` rad, both chart orientations, mirrored, the shared rim
+    /// either one, the two faces' cells about the vertex are certified
+    /// either way where the needle's width clears the band, and not
+    /// where it is within it ([`acute_lean_clears`]); there the cell
+    /// holding the vertex refuses `Structural` at it. Red if the corner
+    /// is read through the normals' sum, its piece leaves its edge along
+    /// the bisector, or its spike test is the bisector's.
+    #[test]
+    fn an_acute_corner_on_a_shared_rim_reads_apart_down_to_the_band() {
+        let mut asserted = 0;
+        for theta in ACUTE_ANGLES {
+            let Some(clears) = acute_lean_clears(theta) else {
+                continue;
+            };
+            for shared in [0, 1] {
+                for mirrored in [false, true] {
+                    for sense in [true, false] {
+                        let what = format!(
+                            "θ {theta:e}, shared rim {shared}, mirrored {mirrored}, sense {sense}"
+                        );
+                        let faces = acute_fold(
+                            theta,
+                            core::f64::consts::FRAC_PI_2,
+                            shared,
+                            mirrored,
+                            sense,
+                        );
+                        for got in acute_departure(&faces, &[(shared, 1)]) {
+                            assert_eq!(
+                                matches!(got, Outcome::Certified { .. }),
+                                clears,
+                                "{what}: {got:?}"
+                            );
+                        }
+                        if !clears {
+                            let local = both_rims_and_vertex_1();
+                            let cell = cell_of(&faces[0], &local, (-0.5, 0.5), (-0.5, 0.5));
+                            assert_eq!(
+                                read(present_plane(&cell, &[shared], &[vertex(1)], band())),
+                                Read::Structural,
+                                "{what}: a corner in band refuses at its vertex"
+                            );
+                        }
+                        asserted += 1;
+                    }
+                }
+            }
+        }
+        assert!(asserted > 0, "some angle is decided at this ε");
+    }
+
+    /// **The quadrant holds the sector on its shared edge, and only at a
+    /// corner decided acute.** At corners from `1e-8` rad through acute,
+    /// obtuse and reflex, the shared rim either one, in a cell about the
+    /// vertex and in one off-centre: an acute corner is one piece whose
+    /// `y` axis is the shared edge's normal, as long as the edge, and
+    /// every sampled point of the sector in the cell lies in some piece's
+    /// rectangle. Red if the quadrant is read at a corner not decided
+    /// acute, which leaves an obtuse or reflex sector's far part out.
+    #[test]
+    fn the_quadrant_holds_the_sector_on_its_shared_edge_and_only_where_acute() {
+        let local = both_rims_and_vertex_1();
+        let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
+        let tol = Tol::witness();
+        for theta in [1e-8_f64, 1e-4, 0.3, 1.5, 1.7, 2.5, 3.5, 5.0] {
+            let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), false);
+            let acute = ACUTE_REACH * theta.sin() >= 4.0 * tol.k() * tol.eps()
+                && theta < core::f64::consts::FRAC_PI_2;
+            for shared in [0, 1] {
+                for (cu, cv) in [
+                    ((-0.05, 0.05), (-0.05, 0.05)),
+                    ((0.01, 0.06), (-0.03, 0.04)),
+                ] {
+                    let what = format!("θ {theta}, shared rim {shared}, {cu:?} × {cv:?}");
+                    let Ok(presented) = present_plane(
+                        &cell_of(&f, &local, cu, cv),
+                        &[shared],
+                        &[vertex(1)],
+                        band(),
+                    ) else {
+                        // A sector the band cannot read at all is the
+                        // first row's.
+                        assert!(!acute, "{what}: presented");
+                        continue;
+                    };
+                    let pieces = presented.pieces();
+                    if acute {
+                        let [q] = pieces.as_slice() else {
+                            panic!("{what}: one piece, not {}", pieces.len());
+                        };
+                        let Map::Affine { a, b, .. } = q.map else {
+                            panic!("{what}: a plane's piece is affine");
+                        };
+                        let (a, b) = (a.map(mid), b.map(mid));
+                        assert!(
+                            (a[0] * b[0] + a[1] * b[1]).abs() <= 1e-12 * ACUTE_REACH.powi(2)
+                                && (a[0].hypot(a[1]) - b[0].hypot(b[1])).abs()
+                                    <= 1e-12 * ACUTE_REACH,
+                            "{what}: the shared edge and its normal, {a:?}, {b:?}"
+                        );
+                    }
+                    let frames: Vec<_> = pieces
+                        .iter()
+                        .map(|q| {
+                            let Map::Affine { o, a, b } = q.map else {
+                                panic!("{what}: a plane's piece is affine");
+                            };
+                            (o.map(mid), a.map(mid), b.map(mid), q.x, q.y)
+                        })
+                        .collect();
+                    // The sector's points by bearing and radius, clear of
+                    // its edges by a hundredth of its angle.
+                    for i in 0..16 {
+                        for j in 1..=16 {
+                            let at = theta * (0.01 + 0.98 * f64::from(i) / 15.0);
+                            let r = 0.1 * f64::from(j) / 16.0;
+                            let p = [r * at.cos(), r * at.sin()];
+                            if !(cu.0 <= p[0] && p[0] <= cu.1 && cv.0 <= p[1] && p[1] <= cv.1) {
+                                continue;
+                            }
+                            let held = frames.iter().any(|&(o, a, b, x, y)| {
+                                let d = [p[0] - o[0], p[1] - o[1]];
+                                let det = a[0] * b[1] - a[1] * b[0];
+                                let (s, t) = (
+                                    (d[0] * b[1] - d[1] * b[0]) / det,
+                                    (a[0] * d[1] - a[1] * d[0]) / det,
+                                );
+                                x.0 - 1e-9 <= s
+                                    && s <= x.1 + 1e-9
+                                    && y.0 - 1e-9 <= t
+                                    && t <= y.1 + 1e-9
+                            });
+                            assert!(held, "{what}: {p:?} at {at} is in no piece");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **The sector's ray, off a shared vertex.** An acute corner whose
+    /// vertex alone is shared, in a cell about it: its two pieces are
+    /// presented where the corner's lean clears the band, and `Structural`
+    /// at the vertex where it is within it. The ray as the sum of the
+    /// edges' unit normals, opposed to within the angle, keeps only their
+    /// roundings against a true zero at `1e-8` rad, and its spike test
+    /// refuses there whatever the band. Red under that ray, and under
+    /// the quadrant at a vertex shared alone.
+    #[test]
+    fn an_acute_corners_ray_off_a_shared_vertex_is_read_off_its_edges() {
+        let local = both_rims_and_vertex_1();
+        for theta in ACUTE_ANGLES {
+            let Some(clears) = acute_lean_clears(theta) else {
+                continue;
+            };
+            for mirrored in [false, true] {
+                for sense in [true, false] {
+                    let what = format!("θ {theta:e}, mirrored {mirrored}, sense {sense}");
+                    let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), mirrored);
+                    let f = if sense { f } else { reversed(f) };
+                    let cell = cell_of(&f, &local, (-0.5, 0.5), (-0.5, 0.5));
+                    let got = read(present_plane(&cell, &[], &[vertex(1)], band()));
+                    if clears {
+                        assert!(matches!(got, Read::Pair(_)), "{what}: {got:?}");
+                    } else {
+                        assert_eq!(got, Read::Structural, "{what}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **The sector's pieces, bounded by the cell's projections.** An
+    /// acute corner sharing nothing, in a cell about its vertex half a
+    /// metre each way: each piece's reach along its edge and along the
+    /// ray is no more than the cell's farthest point's projection on
+    /// it, `√2/2` metres, over the edge's length. The solve in the
+    /// oblique frame of an edge and the ray divides by `sin(θ/2)`, and
+    /// reads a cell wider than the needle as reaching past the edge's
+    /// far end. Red under that solve.
+    #[test]
+    fn an_acute_sectors_pieces_are_bounded_by_the_cells_projections() {
+        let local = both_rims_and_vertex_1();
+        let reach = 0.5 * core::f64::consts::SQRT_2 / ACUTE_REACH;
+        for theta in ACUTE_ANGLES {
+            let Some(clears) = acute_lean_clears(theta) else {
+                continue;
+            };
+            let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), false);
+            let got = read(present_plane(
+                &cell_of(&f, &local, (-0.5, 0.5), (-0.5, 0.5)),
+                &[],
+                &[],
+                band(),
+            ));
+            if !clears {
+                assert_eq!(got, Read::Structural, "θ {theta:e}");
+                continue;
+            }
+            let Read::Pair(rects) = got else {
+                panic!("θ {theta:e}: two pieces, not {got:?}");
+            };
+            for (x, y) in rects {
+                assert!(
+                    x == (0.0, x.1)
+                        && y == (0.0, y.1)
+                        && x.1 <= reach * (1.0 + 1e-12)
+                        && y.1 <= reach * (1.0 + 1e-12),
+                    "θ {theta:e}: {x:?} × {y:?} within {reach}"
+                );
+            }
+        }
+    }
+
+    /// **The quadrant leaves its shared edge at the face's sine.** At
+    /// `1e-4` rad (decided at every ε the suite runs), against the carrier of a face folded off the shared
+    /// rim by half a radian, the corner's one piece departs at `sin ½`:
+    /// its `y` axis is the edge's normal. Along the bisector, half the
+    /// corner's angle off the edge, the rate is that times `sin(θ/2)`,
+    /// and no lever lifts it past the band. Red if the piece's `y` axis
+    /// is the ray.
+    #[test]
+    fn an_acute_corners_quadrant_leaves_its_edge_at_the_faces_sine() {
+        let (theta, phi) = (1e-4, 0.5_f64);
+        let local = both_rims_and_vertex_1();
+        for shared in [0, 1] {
+            let [f, g] = acute_fold(theta, phi, shared, false, true);
+            let about = (-0.5, 0.5);
+            let (x, y) = (
+                cell_keyed(1, &f, &local, about, about),
+                cell_keyed(2, &g, &local, about, about),
+            );
+            let Ok(Presentation::Of(q)) = present_plane(&x, &[shared], &[vertex(1)], band()) else {
+                panic!("shared rim {shared}: one piece");
+            };
+            let psi = Psi::Carrier(implicit_of(&y, band()).expect("a plane's carrier"));
+            let Some(Departs::At(_, sine)) = sign_on(&psi, None, &q, None, band()) else {
+                panic!("shared rim {shared}: departs across its side");
+            };
+            assert!(
+                (sine.lo() - phi.sin()).abs() <= 1e-9 && (sine.hi() - phi.sin()).abs() <= 1e-9,
+                "shared rim {shared}: the face's sine {}, not {sine:?}",
+                phi.sin()
+            );
+        }
+    }
+
+    /// **An acute corner overlapped or pierced is never parted.** At each
+    /// angle: the floor's needle against a coplanar one twice as wide
+    /// from the same shared rim (the quadrant against the quadrant, every
+    /// point of the narrower in both), and against a quarter plane
+    /// sharing the vertex alone that stands on the needle's bisector
+    /// (the sector against a face through its middle). Neither pair is
+    /// certified, either way. Red if a quadrant past the other edge, or
+    /// the sector's pieces, are signed off a face that holds the
+    /// needle's points.
+    #[test]
+    fn an_acute_corner_overlapped_or_pierced_is_never_parted() {
+        for theta in ACUTE_ANGLES {
+            for mirrored in [false, true] {
+                let what = format!("θ {theta:e}, mirrored {mirrored}");
+                let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), mirrored);
+                let wide =
+                    acute_sector(PZ, PX, heading(2.0 * theta.to_degrees()), (1, 9), mirrored);
+                for got in acute_departure(&[f.clone(), wide], &[(1, 1)]) {
+                    assert!(
+                        !matches!(got, Outcome::Certified { .. }),
+                        "{what}, overlapped: {got:?}"
+                    );
+                }
+                let mid = heading(0.5 * theta.to_degrees());
+                let through = acute_sector([mid[1], -mid[0], 0.0], mid, PZ, (5, 6), mirrored);
+                for got in acute_departure(&[f, through], &[]) {
+                    assert!(
+                        !matches!(got, Outcome::Certified { .. }),
+                        "{what}, pierced: {got:?}"
+                    );
+                }
+            }
+        }
+    }
+
     /// **Vacuity comes after the far ends.** A cell that lists both rims
     /// and no vertex (a superset `Local` may), placed by hand where a
     /// real cell's ball would have to disagree with itself by rounding.
