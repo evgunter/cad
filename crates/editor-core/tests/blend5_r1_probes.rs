@@ -103,8 +103,8 @@ fn the_recorded_band_trim_counts_are_executable() {
     );
     assert_eq!(
         got.len() - nonzero.len(),
-        32,
-        "thirty-two registered documents carry no band trimline at all: {got:?}"
+        33,
+        "thirty-three registered documents carry no band trimline at all: {got:?}"
     );
 }
 
