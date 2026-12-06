@@ -358,7 +358,12 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
              cylinder wall's axis"
         }
         slit::RIDER_ON_CURVED => Coincide::EdgeOnCurvedFace.subject(),
+        // Where an edge leaving a shared vertex goes past it against a face
+        // of the other solid (`curve_face::carrier_distance::departure`), and
+        // which way the face's carrier faces there.
+        "curve_face_departure" | "bool_departure_sense" => Coincide::SectorSide.subject(),
         "bool_sector_within"
+        | "bool_sector_wall"
         | "bool_fan_side"
         | "bool_fan_nappe"
         | "bool_fans_coaxial"
@@ -475,7 +480,10 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // The end rule's run, read on the face's carrier
         // (`geom_brep::curve_face::carrier_distance::run_within`): whether
         // a crossing is its edge's end's.
-        "curve_face_end_run" | "curve_face_end_run_at" | "curve_face_end_run_off_axis" => {
+        "curve_face_end_run"
+        | "curve_face_end_run_at"
+        | "curve_face_end_run_off_axis"
+        | "curve_face_end_run_plane" => {
             CrossingDecision::OnEdge.subject()
         }
         "curve_carrier_gap"
