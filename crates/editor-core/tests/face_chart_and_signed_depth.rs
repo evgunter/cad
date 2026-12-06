@@ -452,9 +452,9 @@ fn placed_on(
 /// **The placed twin of a sweep drawn on a face's chart**: `outline`
 /// drawn free and extruded `depth`, placed onto `face` of `copy` by the
 /// plane mate a face's chart is, under `orient` and its values. The cap
-/// on its own `xy` (the start cap flipped to look up its own `z` for a
-/// `+` depth, as DM1 places a body on a face; the end cap, which faces
-/// up its `z`, for a `−` one) is mated to the face, so it stands where
+/// on its own `xy` (the start cap, opposed, for a `+` depth, as DM1
+/// places a body on a face; the end cap, which faces up its `z`, the
+/// same way, for a `−` one) is mated to the face, so it stands where
 /// the same sweep drawn on the chart stands. Its motion, or its fault.
 fn placed_twin(
     doc: ProfileDoc,
@@ -474,19 +474,19 @@ fn placed_twin(
     let (doc, placement) =
         fixture::insert(doc, fixture::stood(BodyRead::plain(Operand::from(source))));
     let own = |end| fixture::plane(Operand::select(source, vec![cap(source, end)]));
+    let (on, sense) = if depth > 0.0 {
+        (own(CapEnd::Start), editor_core::MateSense::Opposed)
+    } else {
+        (own(CapEnd::End), editor_core::MateSense::Same)
+    };
     let mate = Mate {
-        on: if depth > 0.0 {
-            fixture::flip(own(CapEnd::Start))
-        } else {
-            own(CapEnd::End)
-        }
-        .into(),
+        on: on.into(),
         to: fixture::plane(Operand::select(
             BodyRead::plain(Operand::from(copy)),
             vec![face],
         ))
         .into(),
-        orient,
+        sensed: Some(editor_core::Sensed { sense, orient }),
     };
     let [a, b] = face_chart_slides(orient);
     let placed = Placed {

@@ -175,9 +175,13 @@ coset of the kind's `Subgroup` (A11 (1)).
 - `to` is a pose read off geometry of the space the copy joins. No
   space has roles a mate can read: there is no world frame and no part
   frame to read.
-- A mate holds no number. Its sense is a `Flip` on one side: a plain
-  `Plane`–`Plane` mate equates outward normals, and two faces stacked
-  against each other carry a `Flip` on the target.
+- A mate holds no number. A `Plane`, `Axis` or `Direction` mate holds
+  its sense, `Same` or `Opposed` (`MateSense`), beside its orientation:
+  two faces stacked against each other are a `Plane`–`Plane` mate
+  `Opposed`. A side of a sensed mate that reads its own sense reversed,
+  by an odd count of flips along its definition, refuses
+  (`MateFault::Reversed`). A `Point` or `Frame` mate holds no sense,
+  and a frame turned over is a `Flip` on its side.
 - A mate declares no contact. It places a copy; whether two copies
   touch is the at-rest census's to find (A5).
 

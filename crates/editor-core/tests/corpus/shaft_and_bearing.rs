@@ -110,7 +110,7 @@ fn on_the_axis(
     (by, spin): (Formula, Formula),
 ) -> RecipeNodeId {
     let placed = editor_core::Placed {
-        mates: vec![crate::fixture::mate(body.axis(), housing.axis())],
+        mates: vec![crate::fixture::same(body.axis(), housing.axis())],
         values: vec![(Coord::slide(TargetAxis::Y), by), (Coord::SPIN, spin)],
     };
     placed_in(r, &housing.body(), body.body(), placed)

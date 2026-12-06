@@ -57,7 +57,7 @@ pub fn document() -> CorpusDoc {
         ],
     );
     let placed = editor_core::Placed {
-        mates: vec![crate::fixture::mate(bushing.axis(), bushing.axis())],
+        mates: vec![crate::fixture::same(bushing.axis(), bushing.axis())],
         values: vec![
             (Coord::slide(TargetAxis::Y), len(SLIDE)),
             (Coord::SPIN, ang(SPIN)),

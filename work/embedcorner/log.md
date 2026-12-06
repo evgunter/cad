@@ -1828,3 +1828,11 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - B's note that the log lacks entries from 09:48Z is wrong: they are on main (PRs 8542, 8557, 8573).
   - **Fix-pass tier: the orchestrator's read of the delta**, since it changes only rows and text. If a code line in the certificate changes, the tier is reset.
   - **Class:** an ε-gated row can silently assert nothing at CI's ε. Both reviewers demonstrated it: the arm-end control was gated at half its excess, so at ε = 1e-9 it reads and is never asserted. A found a second (a row returning early at 1e-6). Whenever a row is gated on ε, the gate must be derived from the quantity the row pins, and its body must state what each ε asserts. The lane is auditing every gate in `crease_rows`.
+
+- 2026-12-06 16:10Z — **8191's round-3 fix pass, read by the orchestrator: passes.** Head `05673ce95c`. The delta from `ecb3abda32` changes only doc comments and `crease_rows`, so the census stands on `fe1584b839`'s reading.
+  - The ε gates are listed in the body. The arm-end control is now gated at its excess, and the skewed row's gate is gone: it moved to a unit arm.
+  - A's micrometre cell and B's bridge witness are now rows.
+  - `lean`'s doc derives the gap exactly. The concession now says the case is narrowed, not premised. The P3 row carries what dropping the guard takes with it.
+  - The seed is recorded on charttail's P2.
+  - CI on run 47668711555: kernel red only on the plate row (checked in the job log); app, corrupt input, lint and mesh budget green.
+  - **8191 is review-complete.** It merges after 8188 (Ev's) and 8195. After 8195 lands, the lane merges main and re-runs the rows first.

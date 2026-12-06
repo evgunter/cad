@@ -3648,7 +3648,7 @@ fn an_instanced_shaft_mated_onto_a_revolves_axis_is_coaxial_by_construction() {
     ));
     r.constrain(
         instance,
-        crate::fixture::mate(
+        crate::fixture::same(
             crate::fixture::axis(Operand::select(Operand::output(instance, 0), vec![wall])),
             housing.axis(),
         ),
@@ -3853,7 +3853,7 @@ fn the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order() {
         let quarter = || Formula::turn_over(4).expect("a quarter turn");
         let shaft_placed = if shaft_mated {
             editor_core::Placed {
-                mates: vec![crate::fixture::mate(shaft.axis(), housing.axis())],
+                mates: vec![crate::fixture::same(shaft.axis(), housing.axis())],
                 values: vec![
                     (
                         Coord::slide(TargetAxis::Y),
@@ -3871,7 +3871,7 @@ fn the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order() {
             by_values(-1.0, none())
         } else {
             editor_core::Placed {
-                mates: vec![crate::fixture::mate(collar.axis(), housing.axis())],
+                mates: vec![crate::fixture::same(collar.axis(), housing.axis())],
                 values: vec![
                     (Coord::slide(TargetAxis::Y), len(-1.0)),
                     (Coord::SPIN, none()),
@@ -4062,7 +4062,7 @@ fn a_refused_bundle_states_nothing() {
             &housing.body(),
             ghost.body(),
             editor_core::Placed {
-                mates: vec![crate::fixture::mate(
+                mates: vec![crate::fixture::same(
                     crate::fixture::axis(Operand::select(ghost.body(), vec![wall])),
                     to,
                 )],
@@ -4382,7 +4382,7 @@ fn a_stated_axis_proves_a_wall_pair_the_fold_does_not() {
         &housing.body(),
         shaft.body(),
         editor_core::Placed {
-            mates: vec![crate::fixture::mate(
+            mates: vec![crate::fixture::same(
                 shaft.axis(),
                 crate::fixture::axis(Operand::select(
                     Operand::output(housing_copy, 0),
