@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P1
 cost: H
-blocked_on: [a-recorded-direction-claims-a-unit-and-is-held-as-two-numbers]
+blocked_on: [a-constructed-loop-keeps-its-directions-beside-its-segments]
 ---
 
 
@@ -219,3 +219,21 @@ changes what a director IS (a `UnitVec2`), this one adds the signed
 length beside it and moves every reader onto the pair. They are
 coupled, so they go in order: this unit is cut from that unit's branch
 once its implementation is up, and does not wait for its merge.
+
+**One line from PR 8364's review (2026-12-05):** a line's recorded
+director has no reader outside `profile` (the sweep reads a line's
+chord, `swept::sketch_chord`, never its director), so the profile
+README's "the mint is the one place that divides the difference of two
+vertices by its length" is not true of lines: the sweep divides the
+chord again.
+
+## Re-parked on the constructed-loop unit (2026-12-06)
+
+The unit-witness unit landed (PR 8364). This row's record half adds a
+signed length beside a line's director at the sites where the verbs
+record one, and `a-constructed-loop-keeps-its-directions-beside-its-segments`
+(dispatched 2026-12-06 on PR 8364's branch) is moving those same
+records into the arm of a constructed segment's kind and re-cutting the
+path layer's `Vertex`. Coupled, so in order, as before: this unit is
+cut from that unit's branch once its implementation is up, and does not
+wait for its merge.

@@ -258,7 +258,9 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         SessionOp::AddBoolean { .. } => Some(ToolKind::Boolean),
         SessionOp::AddSplit { .. } => Some(ToolKind::Split),
         SessionOp::AddMirror { .. } => Some(ToolKind::Mirror),
-        SessionOp::AddAssertion { .. } => Some(ToolKind::Assertion),
+        SessionOp::AddAssertion { .. } | SessionOp::AssertSolids { .. } => {
+            Some(ToolKind::Assertion)
+        }
         SessionOp::AddLoft { .. } => Some(ToolKind::Loft),
         SessionOp::AddShell { .. } => Some(ToolKind::Shell),
         // Two ops, one tool: the output choice picks the door, and

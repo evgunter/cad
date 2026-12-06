@@ -1028,6 +1028,12 @@ BOUND_AS = {
     # Which primitive a measure is, without its references: Python reads
     # it as the primitive's verb word.
     "MeasureVerb": "MeasurePrimitive.verb",
+    # A measure between two references, the verbs but the count of
+    # solids: Python reads it as the primitive's verb word too.
+    "PairMeasure": "MeasurePrimitive.verb",
+    # What a primitive reads, two references or one body: Python reads
+    # it as the primitive's references, as they were passed.
+    "MeasureReads": "MeasurePrimitive.refs",
     # `SelectionFault` is what `EditError::SelectionShape` carries, and
     # its arms cross at the carrier's second word.
     "SelectionFault": "EditError.inner_variant",
@@ -2896,11 +2902,8 @@ NOT_BOUND = {
     # `inconsistent_arc` with its check left behind. `Gate`,
     # `EscalatedAt` and `ArcRead` are the same footing: the escalation
     # arms' gate and site, and the read-back arms' read, crossing as
-    # the arm's word with the field left behind. `RecordedDirection`
-    # is `InconsistentDirection`'s and `DirectionBelowSceneResolution`'s,
-    # on `ArcCheck`'s footing.
+    # the arm's word with the field left behind.
     "ArcCheck": INTERIOR,
-    "RecordedDirection": INTERIOR,
     "ArcRead": INTERIOR,
     "ContactKind": INTERIOR,
     "EscalatedAt": INTERIOR,
@@ -3638,6 +3641,8 @@ NOT_BOUND = {
     "MassBasis": SHAPE,
     "MassBudget": SHAPE,
     "MeasureAccounting": SHAPE,
+    "MemoDial": SHAPE,
+    "NodeStoreSize": SHAPE,
     "ParamBox": SHAPE,
     "ParamBoxVerdict": SHAPE,
     "PerParam": SHAPE,

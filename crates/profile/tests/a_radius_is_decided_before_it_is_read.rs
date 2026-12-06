@@ -101,7 +101,8 @@ fn first_leg_bulge(b: Interval) -> Result<ProfileLoop<Interval>, PathError<Inter
         .line_to(p(0.0, 0.0), w)?
         .line_to(Start, w)?
         .loop_
-        .into_loop())
+        .as_loop()
+        .clone())
 }
 
 /// **A bulge whose sign does not read stores no arc.** Through the
@@ -192,7 +193,7 @@ fn a_far_arc_is_stored_by_the_path_door_at_the_default_tolerance() {
         ("via", 3.999_999_896_912_03),
         ("via cw", 3.999_999_987_985_185_5),
     ] {
-        let lp = arc_verb_loop::<f64>(verb, q, tol());
+        let lp = arc_verb_loop::<f64>(verb, q, tol()).into_loop();
         let radius = lp
             .segments()
             .iter()
@@ -208,16 +209,21 @@ fn a_far_arc_is_stored_by_the_path_door_at_the_default_tolerance() {
     }
 }
 
-/// **At a far pose a recorded radial misses its vertex by the pose's
-/// rounding, and validation escalates on it**: today's truth, pinned
+/// **At a far pose a table validates, its radials minted from its
+/// points**: a table carries no direction, so validation walks no
+/// recorded radial the stored radius and reads no rounding of the pose
 /// (`work/boxfinish/a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses.md`).
 /// A clockwise bulge arc of radius about `3e6` drawn `5e6` from the
-/// origin: the centre plus the stored radius along the recorded radial
-/// is the vertex to one rounding of a coordinate there, `1.86e-9`,
-/// between the band's zero and its escalation at the default tolerance.
+/// origin, read back as a table: the verb's recorded radial misses its
+/// vertex there by `1.86e-9`, between the band's zero and its escalation
+/// at the default tolerance, and the table holds none of it.
 #[test]
-fn a_far_poses_recorded_radial_escalates_in_validation() {
+fn a_far_poses_table_validates_with_its_radials_minted() {
     if tol().eps().to_bits() != 1.0e-9_f64.to_bits() {
+        test_utils::vacuity::stood_down(
+            "a_far_poses_table_validates_with_its_radials_minted",
+            "the far table's validation, measured at the default tolerance only",
+        );
         return;
     }
     let w = tol();
@@ -240,13 +246,11 @@ fn a_far_poses_recorded_radial_escalates_in_validation() {
         .unwrap()
         .loop_
         .into_loop();
-    let refusal = Profile::new(SketchPlane::xy(), vec![lp])
-        .validate(w)
-        .map(|_| ())
-        .map_err(|e| debug(&e))
-        .expect_err("the far arc's recorded radial is undecided");
     assert!(
-        refusal.starts_with("Escalated") && refusal.contains("SegmentDirection"),
-        "{refusal}"
+        lp.directions().iter().all(Option::is_none),
+        "a table carries no directions"
     );
+    if let Err(e) = Profile::new(SketchPlane::xy(), vec![lp]).validate(w) {
+        panic!("the far table validates: {e:?}");
+    }
 }
