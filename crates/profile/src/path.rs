@@ -415,7 +415,7 @@ pub use family::{
 /// are `Entry → Closed` transitions), so they are defined in
 /// [`program`]; this module is their public home.
 pub use onto::{ArcOnto, ArcOntoStart, OntoTarget};
-pub use open::{Joint, JointKind, Leg, LegShape, OpenPath, PlanarChain};
+pub use open::{Joint, JointKind, Leg, OpenPath, PlanarChain};
 pub use order::OrderFault;
 #[doc(inline)]
 pub use program::{circle, circle_split, rectangle};
@@ -3296,6 +3296,10 @@ pub struct Core<T: Real> {
     /// not stored yet: its turn is read when that leg is, at the
     /// shorter of the two legs' arms ([`junction_check`]).
     junction: Option<PendingJunction<T>>,
+    /// Every junction the chain read when its departing leg was stored,
+    /// as (vertex, arriving tangent, departing tangent): what a corner
+    /// turns by ([`JointKind::Corner`]).
+    junctions: Vec<(usize, UnitVec2<T>, UnitVec2<T>)>,
     /// How this lowering treats the discrete decisions inside it:
     /// selecting freely and recording what it selected, or consuming a
     /// prior elaboration's selections and re-verifying each at this
@@ -3322,6 +3326,7 @@ impl<T: Real> Core<T> {
             claim: None,
             run_out: None,
             junction: None,
+            junctions: Vec::new(),
             guide: crate::structure::Guide::recording(),
         }
     }
@@ -3517,6 +3522,8 @@ impl<T: Decide> Core<T> {
             let from = self.head()?;
             let leaving_arm = leg_arm(carrier_of(arc), (to - from).norm_squared().sqrt());
             junction_check(&pending.inc, pending.dep, leaving_arm, false, pending.tol)?;
+            self.junctions
+                .push((self.verts.len() - 1, pending.inc.ang, pending.dep));
         }
         if self.verts.len() == 1 && self.first_seg == FirstSeg::NotYet {
             self.first_seg = kind;
@@ -3806,7 +3813,7 @@ impl<T: Real> Core<T> {
         })?;
         let end = self.head()?;
         let (links, joints, structure) = self.lower(Ends::Open, tol);
-        let chain = PlanarChain::of(heading, links, end, &joints, &self.cusps)?;
+        let chain = PlanarChain::of(heading, links, end, &joints, &self.cusps, &self.junctions)?;
         Ok(OpenPath {
             chain,
             program: self.program,
@@ -4751,15 +4758,16 @@ impl<T: Decide> Core<T> {
             // not its consistency.
             seg::build_constructed_seg(start, self.verts[(i + 1) % n].at, segment, band)
         };
-        // A recorded index always names a vertex of the chain it was
+        // A recorded index always names a segment of the chain it was
         // recorded on: `record_fillet_arc` reads `verts.len() - 1`
-        // with the chain's last vertex the arc's own start, and
-        // nothing removes a vertex afterwards. A chain that has
-        // neither is not a loop, and saying so is cheaper than a
-        // silent skip.
+        // with the chain's last vertex the arc's own start, a segment
+        // always follows it, and nothing removes a vertex afterwards.
+        // So an index past the finished chain's segments is a broken
+        // record, refused rather than skipped; within them, `stored`
+        // reads only segments the chain has.
         let arc_seg = leaving
             .checked_add(1)
-            .filter(|_| n >= 2 && leaving < n)
+            .filter(|_| n >= 2 && leaving < ends.segments(n))
             .ok_or(PathError::UnderdeterminedLeg {
                 site: "a recorded fillet arc outside the chain it was recorded on",
             })?;
@@ -4848,7 +4856,22 @@ impl<T: Decide> Core<T> {
     }
 
     /// Finishes the chain open once [`Core::checked`] passes it.
+    ///
+    /// The one tip that ends a path is a leg end with nothing bound
+    /// after it, which holds no open fillet and no junction awaiting
+    /// its departing leg; a core that holds either is a broken door,
+    /// refused here rather than lowered without it.
     fn build_open(self, tol: Tol) -> Result<OpenPath<T>, PathError<T>> {
+        if self.pending.is_some() {
+            return Err(PathError::UnderdeterminedLeg {
+                site: "a chain ended open with a fillet still open",
+            });
+        }
+        if self.junction.is_some() {
+            return Err(PathError::UnderdeterminedLeg {
+                site: "a chain ended open with a junction awaiting its departing leg",
+            });
+        }
         self.checked(Ends::Open, tol)?;
         self.finish_open(tol)
     }

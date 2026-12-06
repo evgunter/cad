@@ -91,7 +91,7 @@ pub use ::profile::path::{ArcOnto, ArcOntoStart};
 // the chain it lowers to and what that chain reads as, and its replay
 // doors, plain, recording and guided as a loop's are.
 pub use ::profile::{
-    Joint, JointKind, Leg, LegShape, OpenPath, PlanarChain, replay_open, replay_open_guided,
+    Joint, JointKind, Leg, OpenPath, PlanarChain, replay_open, replay_open_guided,
     replay_open_recording,
 };
 

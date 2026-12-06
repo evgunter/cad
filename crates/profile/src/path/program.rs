@@ -2575,7 +2575,9 @@ impl core::fmt::Display for Takes {
         }
         let mut takes = state
             .verbs()
-            .filter(|verb| !(vocabulary != Vocabulary::Program && verb.is_loop_form()))
+            .filter(|verb| {
+                !(matches!(vocabulary, Vocabulary::Chain | Vocabulary::Path) && verb.is_loop_form())
+            })
             .peekable();
         if takes.peek().is_none() {
             return f.write_str(match vocabulary {

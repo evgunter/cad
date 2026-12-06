@@ -199,14 +199,15 @@ pub use ::profile::{
 // leave the chain in.
 // `ClosedLoop` and `circle_split` belong to this group because a
 // closing verb RETURNS a `ClosedLoop`, so a prelude user could hold
-// the value and not name its type; and `circle_split` is the
+// the value and not name its type (and `OpenPath` for the same reason:
+// `.end(tol)` returns one); and `circle_split` is the
 // declared-subdivision carrier the boss corpus authors with (the
 // `bossplate` scene's three-arc rim IS one), so `circle` alone left
 // half of the closed-carrier vocabulary a crate away; `rectangle` is
 // the third complete-loop form, beside them.
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
-    CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, PartialPath, PathError,
+    CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
     PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split,
     rectangle,
 };

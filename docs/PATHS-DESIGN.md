@@ -466,8 +466,9 @@ the shape. A path is its **entry pose** (the entry vertex and the
 direction its first leg leaves along, as the program bound it), its
 **legs** in order (a line, or an arc's centre, radius and signed
 sweep) and the **joint** between each two: declared tangent, a
-declared cusp, or a corner, which the sweep reads as an arc of
-radius zero. A path's two ends join nothing, so it has one joint
+declared cusp, or a corner, which carries the turn its junction
+check read (how a sweep reads a corner is DESIGN
+`[variables.kinds]`'s). A path's two ends join nothing, so it has one joint
 fewer than legs, and no seam. It replays as a loop does, plain,
 recording, or guided by an `f64` pass's record at a lane scalar.
 

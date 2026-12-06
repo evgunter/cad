@@ -11,9 +11,10 @@
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Bounds, Interval, Point2, Real, Tol};
+use profile::test_support::{every_state, prefix};
 use profile::{
-    Bulge, JointKind, LegShape, Open, OpenPath, PathError, PlanarChain, ReplayErrorKind, Segment,
-    Start, Step, TipState, Vocabulary, replay_open, replay_open_guided, replay_open_recording,
+    Bulge, JointKind, Open, OpenPath, PathError, PlanarChain, ReplayErrorKind, Segment, Start,
+    Step, TipState, Vocabulary, replay_open, replay_open_guided, replay_open_recording,
 };
 
 fn tol() -> Tol {
@@ -23,9 +24,9 @@ fn tol() -> Tol {
 /// The chain's legs as the words a reader would say, in order.
 fn shapes(c: &PlanarChain<f64>) -> Vec<String> {
     c.legs()
-        .map(|leg| match leg.shape() {
-            LegShape::Line { length } => format!("line {length}"),
-            LegShape::Arc(arc) => format!(
+        .map(|leg| match leg.segment {
+            Segment::Line => format!("line {}", leg.length()),
+            Segment::Arc(arc) => format!(
                 "arc about ({}, {}) r {} sweep {}",
                 arc.centre.x, arc.centre.y, arc.radius, arc.sweep
             ),
@@ -33,24 +34,34 @@ fn shapes(c: &PlanarChain<f64>) -> Vec<String> {
         .collect()
 }
 
-fn kinds(c: &PlanarChain<f64>) -> Vec<JointKind> {
-    c.joints().map(|j| j.kind).collect()
+fn kinds(c: &PlanarChain<f64>) -> Vec<&'static str> {
+    c.joints()
+        .map(|j| match j.kind {
+            JointKind::Tangent => "tangent",
+            JointKind::Cusp => "cusp",
+            JointKind::Corner { .. } => "corner",
+        })
+        .collect()
 }
 
 fn ends(c: &PlanarChain<f64>) -> Vec<(f64, f64)> {
     c.legs().map(|leg| (leg.to.x, leg.to.y)).collect()
 }
 
-/// The chain's every number, as bits, for a bitwise comparison.
+/// The chain's every number, for a bitwise comparison: `f64`'s `Debug`
+/// is its shortest round-trip spelling, so two values print alike
+/// exactly when their bits agree (NaN aside). The chain types derive no
+/// `PartialEq`, as no geometry value in the kernel does: a comparison
+/// of numbers is a decision, made where it is asked.
 fn bits(c: &PlanarChain<f64>) -> String {
     format!(
         "{:?} {:?} {:?} {:?}",
         c.start(),
         c.heading().get(),
         c.legs()
-            .map(|leg| (leg.from, leg.to, leg.segment))
+            .map(|leg| (leg.from, leg.to, leg.segment, leg.directions))
             .collect::<Vec<_>>(),
-        kinds(c)
+        c.joints().map(|j| j.kind).collect::<Vec<_>>()
     )
 }
 
@@ -160,7 +171,7 @@ fn a_tangent_chain_of_lines_and_arcs_declares_each_joint() {
         }
         other => panic!("leg 1 is the quarter arc, not {other:?}"),
     }
-    assert_eq!(kinds(&c), [JointKind::Tangent, JointKind::Tangent]);
+    assert_eq!(kinds(&c), ["tangent", "tangent"]);
     let ats: Vec<_> = c.joints().map(|j| (j.at.x, j.at.y)).collect();
     assert_eq!(ats, [(2.0, 0.0), (4.0, 2.0)], "joint k is where leg k ends");
 }
@@ -177,7 +188,39 @@ fn an_authored_turn_is_a_corner() {
             .and_then(|tip| tip.end(t)),
     );
     assert_eq!(shapes(&c), ["line 2", "line 1"]);
-    assert_eq!(kinds(&c), [JointKind::Corner]);
+    assert_eq!(kinds(&c), ["corner"]);
+    let turn = c.joints().next().and_then(|j| j.kind.turn());
+    assert!(
+        turn.is_some_and(|t| (t - FRAC_PI_2).abs() < 1e-15),
+        "the corner turns left a quarter, as the junction check read it: {turn:?}"
+    );
+}
+
+/// A fillet whose incoming fit is exactly zero: its arc springs off the
+/// leg end itself, and the joint there is the ray extension's
+/// constructed tangency, not a corner.
+#[test]
+fn a_zero_fit_fillet_leaves_the_leg_end_tangent() {
+    let t = tol();
+    let c = pinned(
+        Open.at(Point2::new(0.0, 0.0))
+            .angle(0.0, t)
+            .and_then(|tip| tip.line(2.0, t))
+            .and_then(|tip| tip.fillet(1.0, t))
+            .and_then(|tip| tip.toward(0.0, 1.0, t))
+            .and_then(|tip| tip.to(Point2::new(3.0, 2.0), t))
+            .and_then(|tip| tip.end(t)),
+    );
+    assert_eq!(
+        ends(&c),
+        [(2.0, 0.0), (3.0, 1.0), (3.0, 2.0)],
+        "the leg, the arc from its end, the run out"
+    );
+    assert_eq!(kinds(&c), ["tangent", "tangent"]);
+    assert!(
+        c.joints().all(|j| j.kind.turn() == Some(0.0)),
+        "a tangent joint turns by nothing"
+    );
 }
 
 #[test]
@@ -195,7 +238,7 @@ fn a_cusp_is_its_own_joint_kind() {
     );
     assert_eq!(
         kinds(&c),
-        [JointKind::Corner, JointKind::Cusp],
+        ["corner", "cusp"],
         "a reversal is not read as a smooth continuation"
     );
 }
@@ -219,10 +262,7 @@ fn a_filleted_corner_lowers_to_its_runs_and_arc() {
         [(2.0, 0.0), (2.5, 0.0), (3.0, 0.5), (3.0, 2.0)],
         "the leg, the run in, the arc, the run out"
     );
-    assert_eq!(
-        kinds(&c),
-        [JointKind::Tangent, JointKind::Tangent, JointKind::Tangent]
-    );
+    assert_eq!(kinds(&c), ["tangent", "tangent", "tangent"]);
     assert_eq!((c.end().x, c.end().y), (3.0, 2.0));
 }
 
@@ -279,6 +319,62 @@ fn a_path_ends_only_at_a_leg_end() {
     assert!(replay_open(&program, tol()).is_ok(), "after the arrival");
 }
 
+/// **Every tip state but a leg end refuses to end a path**: the
+/// lattice's own fixture prefix for each state, replayed as a path.
+#[test]
+fn every_state_but_a_leg_end_refuses_to_end_a_path() {
+    for state in every_state() {
+        let steps = prefix(state);
+        let ended = replay_open(&steps, tol());
+        match (state, ended) {
+            (TipState::DirectedPoint, Ok(_)) => {}
+            (TipState::DirectedPoint, Err(e)) => panic!("a leg end ends a path: {e}"),
+            (_, Ok(_)) => panic!("{state:?} ended a path"),
+            (_, Err(e)) => {
+                assert!(
+                    matches!(
+                        e.kind,
+                        ReplayErrorKind::Transition { state: at, verb: None } if at == state
+                    ) && e.raised_at() == steps.len()
+                        && e.vocabulary() == Vocabulary::Path,
+                    "{state:?} refuses as the end of a path's program: {e:?}"
+                );
+            }
+        }
+    }
+    let reached: Vec<TipState> = every_state();
+    for state in [
+        TipState::Entry,
+        TipState::PlainPoint,
+        TipState::RadiusArrival,
+        TipState::RadiusArrivalAt,
+        TipState::RadiusArrivalDir,
+        TipState::ViaArrival,
+        TipState::ViaArrivalStart,
+        TipState::ArcOnto,
+        TipState::ArcOntoStart,
+    ] {
+        assert!(reached.contains(&state), "the census reaches {state:?}");
+    }
+}
+
+/// **A guided path pass consumes its record**: a record that does not
+/// describe the program refuses as a structure disagreement, read as a
+/// path's.
+#[test]
+fn a_record_that_is_not_the_programs_refuses_the_guided_path() {
+    let path = fillet_prefix();
+    let (_, mut record) = replay_open_recording(&path, tol()).expect("the path replays");
+    record.pieces.pop().expect("the path names its pieces");
+    let err = replay_open_guided(&path, &record, tol())
+        .expect_err("a record one piece short does not guide this program");
+    assert!(
+        matches!(err.kind, ReplayErrorKind::Path(PathError::Structure(_))),
+        "{err:?}"
+    );
+    assert_eq!(err.vocabulary(), Vocabulary::Path);
+}
+
 #[test]
 fn a_closed_program_is_not_a_path_and_an_open_one_is_not_a_loop() {
     let t = tol();
@@ -326,9 +422,11 @@ fn a_closed_program_is_not_a_path_and_an_open_one_is_not_a_loop() {
     );
 }
 
-/// Whether the enclosure `x` holds the `f64` value `v`.
+/// Whether the enclosure `x` holds the `f64` value `v`, and is tight
+/// about it: no wider than a lane's rounding on numbers of this chain's
+/// size, so a lane that widened to everything would not pass.
 fn holds(x: Interval, v: f64) -> bool {
-    x.lo() <= v && v <= x.hi()
+    x.lo() <= v && v <= x.hi() && x.hi() - x.lo() <= 1e-12
 }
 
 /// **A lane replays the path the `f64` pass drew**: every number of the
@@ -387,10 +485,23 @@ fn an_interval_lane_replays_the_f64_path_under_its_record() {
             (a, b) => panic!("leg {k}: the lane drew {a:?} where f64 drew {b:?}"),
         }
     }
-    let lane_kinds: Vec<_> = lane.joints().map(|j| j.kind).collect();
+    let lane_kinds: Vec<&str> = lane
+        .joints()
+        .map(|j| match j.kind {
+            JointKind::Tangent => "tangent",
+            JointKind::Cusp => "cusp",
+            JointKind::Corner { .. } => "corner",
+        })
+        .collect();
     assert_eq!(lane_kinds, kinds(&f64_chain), "the joints");
     assert!(
-        lane_kinds.contains(&JointKind::Corner) && lane_kinds.contains(&JointKind::Tangent),
+        lane_kinds.contains(&"corner") && lane_kinds.contains(&"tangent"),
         "the row holds both joint kinds: {lane_kinds:?}"
     );
+    for (k, (a, b)) in lane.joints().zip(f64_chain.joints()).enumerate() {
+        match (a.kind.turn(), b.kind.turn()) {
+            (Some(x), Some(v)) => assert!(holds(x, v), "joint {k}'s turn: {x:?} holds {v}"),
+            (x, v) => assert!(x.is_none() && v.is_none(), "joint {k}'s turn"),
+        }
+    }
 }

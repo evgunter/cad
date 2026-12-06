@@ -8,7 +8,7 @@
 //! legs in order, a joint between each two, so a chain with no leg, or
 //! with a joint count that disagrees with its legs, cannot be written.
 
-use geom_core::{Arc2, Decide, Point2, Real, Tol, UnitVec2};
+use geom_core::{Decide, Point2, Real, Tol, UnitVec2};
 
 use super::{Ends, HasPos, NoAng, PartialPath, PathError, WithIncoming};
 use crate::path::program::Step;
@@ -54,35 +54,22 @@ pub struct Leg<T: Real> {
     pub directions: Option<SegmentDirections<T>>,
 }
 
-/// What a leg is, in the terms a sweep reads it by.
-#[derive(Clone, Copy, Debug)]
-pub enum LegShape<T: Real> {
-    /// A straight leg of this length.
-    Line {
-        /// The chord's length.
-        length: T,
-    },
-    /// An arc leg: its centre, radius and signed sweep, positive
-    /// counterclockwise.
-    Arc(Arc2<T>),
-}
-
 impl<T: Real> Leg<T> {
-    /// The leg's shape: a line's length, or an arc's carrier and sweep.
+    /// The leg's length, measured from its stored form: a line's chord
+    /// between its two stored endpoints, an arc's radius times the
+    /// magnitude of its sweep.
     #[must_use]
-    pub fn shape(&self) -> LegShape<T> {
+    pub fn length(&self) -> T {
         match self.segment {
-            Segment::Line => LegShape::Line {
-                length: (self.to - self.from).norm_squared().sqrt(),
-            },
-            Segment::Arc(arc) => LegShape::Arc(arc),
+            Segment::Line => (self.to - self.from).norm_squared().sqrt(),
+            Segment::Arc(arc) => arc.radius * arc.sweep.abs(),
         }
     }
 }
 
 /// **How two legs of a path meet.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JointKind {
+#[derive(Clone, Copy, Debug)]
+pub enum JointKind<T: Real> {
     /// A declared tangent joint: the leaving leg departs along the
     /// arriving leg's end tangent (a fillet, a tangent continuation).
     Tangent,
@@ -91,8 +78,31 @@ pub enum JointKind {
     Cusp,
     /// A corner: the leaving leg's direction was authored, and turns
     /// off the arriving leg's end tangent by a turn the junction check
-    /// read as definitely nonzero.
-    Corner,
+    /// read as definitely nonzero. The two unit tangents are the ones
+    /// that check read.
+    Corner {
+        /// The arriving leg's end tangent.
+        arriving: UnitVec2<T>,
+        /// The leaving leg's start tangent.
+        leaving: UnitVec2<T>,
+    },
+}
+
+impl<T: Real> JointKind<T> {
+    /// The signed turn from the arriving tangent to the leaving one, in
+    /// (−π, π], positive counterclockwise: zero at a tangent joint, and
+    /// `None` at a cusp, whose half turn has no sign.
+    #[must_use]
+    pub fn turn(&self) -> Option<T> {
+        match self {
+            Self::Tangent => Some(T::from_f64(0.0)),
+            Self::Cusp => None,
+            Self::Corner { arriving, leaving } => {
+                let (a, l) = (arriving.get(), leaving.get());
+                Some(a.perp_dot(l).atan2(a.dot(l)))
+            }
+        }
+    }
 }
 
 /// **The joint between two legs of a [`PlanarChain`]**: where they
@@ -102,24 +112,27 @@ pub struct Joint<T: Real> {
     /// The vertex the two legs share.
     pub at: Point2<T>,
     /// How they meet there.
-    pub kind: JointKind,
+    pub kind: JointKind<T>,
 }
 
 impl<T: Real> PlanarChain<T> {
     /// The chain from the core's lowering: its entry `heading`, its
     /// stored `links` (each the vertex a leg leaves, with the leg), the
-    /// vertex the last leg ends at, and the constructed `joints` and
-    /// `cusps` as vertex indices. Every other joint is a corner.
+    /// vertex the last leg ends at, the constructed `joints` and
+    /// `cusps` as vertex indices, and the `junctions` the chain read.
+    /// Every other joint is a corner, turning by its junction's reading.
     ///
     /// A path's two ends join nothing, so a construction recorded at
-    /// either is a door that claimed a joint it did not make; that, and
-    /// a chain with no leg, refuse as the lowering's own defects.
+    /// either is a door that claimed a joint it did not make; that, a
+    /// corner no junction check read, and a chain with no leg refuse as
+    /// the lowering's own defects.
     pub(in crate::path) fn of(
         heading: UnitVec2<T>,
         links: Vec<DirectedLink<T>>,
         end: Point2<T>,
         joints: &[usize],
         cusps: &[usize],
+        junctions: &[(usize, UnitVec2<T>, UnitVec2<T>)],
     ) -> Result<Self, PathError<T>> {
         let verts = links.len() + 1;
         if joints
@@ -157,11 +170,20 @@ impl<T: Real> PlanarChain<T> {
                 } else if joints.contains(&j) {
                     JointKind::Tangent
                 } else {
-                    JointKind::Corner
+                    let (_, arriving, leaving) = junctions
+                        .iter()
+                        .rev()
+                        .find(|(at, ..)| *at == j)
+                        .copied()
+                        .ok_or(PathError::UnderdeterminedLeg {
+                            site: "a joint of an open chain that is neither constructed nor read \
+                                   by a junction check",
+                        })?;
+                    JointKind::Corner { arriving, leaving }
                 };
-                (kind, leg)
+                Ok((kind, leg))
             })
-            .collect();
+            .collect::<Result<_, PathError<T>>>()?;
         Ok(Self {
             start,
             heading,
