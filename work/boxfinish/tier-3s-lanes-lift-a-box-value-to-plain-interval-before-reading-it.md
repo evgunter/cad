@@ -2,12 +2,12 @@
 id: tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it
 kind: issue
 title: Tier 3's certified lanes lift a box value to plain Interval through its value channel, so every read in them is the operation-by-operation interval, out of the read door's reach
-status: open
+status: parked
 opened: 2026-12-06
-priority: P1
-cost: X
-points: 24
+priority: P2
+cost: H
 design: true
+blocked_on: [bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand]
 ---
 
 
@@ -49,5 +49,21 @@ changes what E12 says.
 
 **Price.** X, 24 points: twelve lanes, the largest (`injective`) alone
 a hard row, and a design question first.
+
+## M29 and the re-cut (2026-12-06)
+
+M29's interim (`probe/briefs/M29-interim.md` on `boxfinish/briefs`) answers "not known" above for three populations (the tour, the `editor-core` corpus, the tilted cut; 36,792 leaves):
+
+- **Crossed at width:** the incidence certificates (four sites, two of them not among the twelve lanes here), the quadrature lane (4,960 crossings in 159 corpus leaves; every leaf of the tilted cut) and the clearance engine (70 in 22 corpus leaves).
+- **Never crossed at width:** `injective`, the loop winding, `section_bounds`, `ssi`'s enclose and certify, `spline_face`, `cell_region`, the volume walk's and the quadrature's re-entries (`from_computed`), and the clearance bounds `wire.rs` hands on.
+- **What a lift decides:** a bisection whose deciding escalation is a read at plain `Interval` inside a `Sym` leaf is 0 of 813 (tour), 11 of 33,059 (corpus; the clearance margin) and 4 of 161 (tilted cut; `positive_volume_exact` in the quadrature lane, clear of the band at every member).
+
+**The designers** (`probe/briefs/fork-wide-support/A-M29.md`, `B-M29.md`, `C-M29.md`), all three: the state (PR 8421's clause 3: over a parameter box a lane computes at the pair) does not change; the order and size of the work do. The row's price was set by lanes no population crosses.
+
+**Re-cut:**
+- The incidence certificates are their own row, first: `an-incidence-certificate-lifts-an-edges-residual-to-plain-interval-over-a-box`.
+- **This row keeps the quadrature lane and the clearance engine**, and only if their deciding reads survive the bracket unit: the tilted cut's four are clear of the band at every member, the kind a value's true range cures. It is parked on the bracket row and the count is taken again when that lands.
+- **The lanes never crossed stay here as their final state, unbuilt**, each until a driven population crosses it at width; building them now would be building for a case not yet met.
+- **Re-priced** from P1 X (24 points) to P2 H: two lanes, conditional on a re-count. One designer would have kept the price with the triggers; the row's band says what is left in it once the incidence certificates are out.
 
 Signed: (BOXFINISH orchestrator)
