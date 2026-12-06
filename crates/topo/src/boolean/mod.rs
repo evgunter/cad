@@ -365,6 +365,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "bool_sector_within"
         | "bool_sector_wall"
         | "bool_cut_on_ray"
+        | "curve_face_wall_kind"
         | "bool_fan_side"
         | "bool_fan_nappe"
         | "bool_fans_coaxial"

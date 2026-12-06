@@ -795,6 +795,8 @@ mod pose_rows;
 #[cfg(test)]
 mod review_rows;
 #[cfg(test)]
+mod wall_rows;
+#[cfg(test)]
 mod rows;
 pub mod spiric_plane;
 pub mod spline_face;

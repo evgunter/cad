@@ -1494,32 +1494,28 @@ pub(super) fn order_fault(fault: crate::star::OrderFault) -> BooleanError {
     }
 }
 
-/// [`within_reaching`]'s two readings of `dir` against `s`'s bounds:
-/// which side of `start`, then of `end`, it lies on, `Positive` toward
-/// the other.
 /// **[`within_reaching`] for a direction with a curve behind it** (an
 /// edge, or a divider's section of its face): against each bound of `s`
-/// with a curve behind it, the curve's side of the bound is read where it
-/// goes past the vertex against the bound's wall ([`wall_side`]); against
-/// any other bound, its direction's ([`within_signs`]).
+/// with a curve behind it, the curve's side of the bound is
+/// [`curve_side`]'s; against any other bound, its direction's
+/// ([`within_signs`]). `reach` is the direction's own.
 pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
-    (dir, own, curve): (Vec3<T>, Option<Lever<T>>, Option<&BoundCurve<T>>),
-    strict: bool,
-    read: DeclarationRead,
+    (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>),
     band: Band,
 ) -> Result<bool, BooleanError> {
-    let (mut t1, mut t2) = within_signs(s, (dir, own), read, band)?;
+    let (mut t1, mut t2) = within_signs(s, (dir, Some(reach.lever())), DeclarationRead::Moot, band)?;
     if let (Some(curve), Some(carried), StarFace::Tangent(n)) =
         (curve, s.carried.as_deref(), s.at_vertex)
     {
+        let at = carried.at;
         if let Some(bound) = &carried.start
-            && let Some(left) = wall_side(curve, bound, n.vec(), carried.at, read, band)?
+            && let Some(left) = curve_side(curve, (dir, reach), bound, s.start_reach, n.vec(), at, band)?
         {
             t1 = left;
         }
         if let Some(bound) = &carried.end
-            && let Some(left) = wall_side(curve, bound, n.vec(), carried.at, read, band)?
+            && let Some(left) = curve_side(curve, (dir, reach), bound, s.end_reach, n.vec(), at, band)?
         {
             t2 = match left {
                 Sign::Positive => Sign::Negative,
@@ -1528,48 +1524,93 @@ pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
             };
         }
     }
-    Ok(if strict {
-        t1 == Sign::Positive && t2 == Sign::Positive
-    } else {
-        t1 != Sign::Negative && t2 != Sign::Negative
-    })
+    Ok(t1 != Sign::Negative && t2 != Sign::Negative)
+}
+
+/// **Which side of `bound` a curve leaving the vertex `at` in the plane
+/// with normal `n` goes**, `Positive` to the bound's left about `n` as it
+/// leaves the vertex, `Zero` along it: against the bound's wall where it
+/// reads ([`wall_side`]), else by the curve's direction `dir` at its reach
+/// against the bound's, charged for the two carriers' bend
+/// ([`charged_side`]). `None` where both are lines: their directions read
+/// it exactly ([`within_signs`]).
+fn curve_side<T: geom_brep::ScalarLanes>(
+    curve: &BoundCurve<T>,
+    (dir, reach): (Vec3<T>, BoundSupport<T>),
+    bound: &BoundCurve<T>,
+    along: BoundSupport<T>,
+    n: Vec3<T>,
+    at: Point3<T>,
+    band: Band,
+) -> Result<Option<Sign>, BooleanError> {
+    if curve.carrier.as_line().is_some() && bound.carrier.as_line().is_some() {
+        return Ok(None);
+    }
+    if let Some(side) = wall_side(curve, bound, n, at, along.lever(), band)? {
+        return Ok(Some(side));
+    }
+    charged_side(curve, (dir, reach), bound, n, band).map(Some)
+}
+
+/// The direction a bound leaves the vertex along: its carrier's
+/// derivative at its vertex end, reversed where that is the span's stop.
+fn leaving<T: Decide>(bound: &BoundCurve<T>) -> (T, Vec3<T>) {
+    use geom_brep::curve_pair::SpanEnd;
+    match bound.from {
+        SpanEnd::Start => (bound.params.0, bound.carrier.deriv(bound.params.0)),
+        SpanEnd::Stop => (bound.params.1, -bound.carrier.deriv(bound.params.1)),
+    }
 }
 
 /// **Which side of `bound` a curve leaving the vertex `at` in the plane
 /// with normal `n` goes, read against the bound's wall**
-/// ([`geom_brep::curve_face::carrier_distance::departure_from_curve`]): the
-/// surface through the bound square to the plane, a line's plane or a
-/// circle's cylinder. `Positive` to the bound's left about `n` as it
-/// leaves the vertex, `Zero` along it. `None` where both are lines (their
-/// directions read it exactly), the bound has no wall, or the departure
-/// reads none.
+/// ([`geom_brep::curve_face::carrier_distance::departure_from_curve`],
+/// [`geom_brep::curve_face::carrier_distance::wall`]): the surface through
+/// the bound that a curve in the face crosses where it crosses the bound.
+/// The wall's positive side is the bound's left or right as its normal
+/// at the vertex reads against the bound's left about `n`, a cosine
+/// levered at the bound's `arm`. `None` where the bound has no wall, its
+/// sense is decided zero, or the departure reads none.
 fn wall_side<T: geom_brep::ScalarLanes>(
     curve: &BoundCurve<T>,
     bound: &BoundCurve<T>,
     n: Vec3<T>,
     at: Point3<T>,
-    read: DeclarationRead,
+    arm: Lever<T>,
     band: Band,
 ) -> Result<Option<Sign>, BooleanError> {
-    use geom_brep::curve_face::carrier_distance::{DepartureRefusal, Leaves, departure_from_curve};
-    use geom_brep::curve_pair::{Span, SpanEnd};
-    if curve.carrier.as_line().is_some() && bound.carrier.as_line().is_some() {
+    use geom_brep::curve_face::carrier_distance::{
+        DepartureRefusal, Leaves, departure_from_curve, wall,
+    };
+    use geom_brep::curve_pair::Span;
+    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
+    let Some((dist, _)) = wall(&bound.carrier, n, band).map_err(escalate)? else {
         return Ok(None);
-    }
-    let t_at = match bound.from {
-        SpanEnd::Start => bound.params.0,
-        SpanEnd::Stop => bound.params.1,
     };
-    let leaving = match bound.from {
-        SpanEnd::Start => bound.carrier.deriv(t_at),
-        SpanEnd::Stop => -bound.carrier.deriv(t_at),
+    let Some((_, normal)) = dist(at) else {
+        return Ok(None);
     };
-    let left = n.cross(leaving);
-    let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, read, diag);
-    // The wall's positive side as the bound's left or right: a line's
-    // positive side is the left of its carrier's direction; a circle's is
-    // its outside, the left where the circle bends right.
-    let (window, above_is_left) = if let Some(l) = bound.carrier.as_line() {
+    let (t_at, leaves_along) = leaving(bound);
+    let left = n.normalize().cross(leaves_along.normalize());
+    let above_is_left = match decide(
+        "bool_sector_wall",
+        Margin::levered(normal.dot(left), arm),
+        band,
+    )
+    .map_err(escalate)?
+    {
+        Sign::Positive => true,
+        Sign::Negative => false,
+        Sign::Zero => return Ok(None),
+    };
+    // The stretch of the bound the span's meetings are read against: a
+    // circle whole; a line out to twice the farthest of the span's ends
+    // and middle from the vertex, which for a line or circle span is past
+    // every point of it (an arc's distance from its end rises to the
+    // antipode, which its middle reads within `√2` of past a half turn),
+    // and twice that again, so no meeting falls at the window's ends,
+    // where the pair reader reads an end of the bound.
+    let window = if bound.carrier.as_line().is_some() {
         let far = [
             curve.params.0,
             geom::mid_param(curve.params.0, curve.params.1),
@@ -1579,16 +1620,10 @@ fn wall_side<T: geom_brep::ScalarLanes>(
         .map(|t| (curve.carrier.eval(t) - at).norm())
         .fold(T::zero(), |x, y| x.max(y));
         let reach = far * T::from_f64(4.0);
-        let along = l.dir.get().dot(leaving);
-        let sense = decide("bool_sector_wall", Margin::of(along), band).map_err(escalate)?;
-        ((t_at - reach, t_at + reach), sense == Sign::Positive)
-    } else if bound.carrier.as_circle().is_some() {
-        let half = T::from_f64(core::f64::consts::PI);
-        let bend = bound.carrier.deriv2(t_at).dot(left);
-        let sense = decide("bool_sector_wall", Margin::of(bend), band).map_err(escalate)?;
-        ((t_at - half, t_at + half), sense == Sign::Negative)
+        (t_at - reach, t_at + reach)
     } else {
-        return Ok(None);
+        let half = T::from_f64(core::f64::consts::PI);
+        (t_at - half, t_at + half)
     };
     let span = Span::new(&curve.carrier, curve.params);
     let leaves = match departure_from_curve(&span, curve.from, (&bound.carrier, window), n, band) {
@@ -1603,6 +1638,50 @@ fn wall_side<T: geom_brep::ScalarLanes>(
     }))
 }
 
+/// **A curve's side of a bound where no wall reads it** ([`curve_side`]):
+/// its direction `dir` at its reach against the bound's left about `n`,
+/// charged for the larger curvature either carrier has over its span
+/// ([`geom::carrier_speed::curvature_hi_over`]), as [`charged_read`] charges a face's.
+/// A verdict the charge clears stands and a first-order tie descends; a
+/// verdict the charge does not clear refuses
+/// ([`BooleanError::CurvedSectorSideUnsupported`]). A carrier whose
+/// curvature has no finite bound (a crease) clears no charge.
+fn charged_side<T: Decide>(
+    curve: &BoundCurve<T>,
+    (dir, reach): (Vec3<T>, BoundSupport<T>),
+    bound: &BoundCurve<T>,
+    n: Vec3<T>,
+    band: Band,
+) -> Result<Sign, BooleanError> {
+    let kappa = geom::carrier_speed::curvature_hi_over(&curve.carrier, curve.params)
+        .max(geom::carrier_speed::curvature_hi_over(&bound.carrier, bound.params));
+    let lever = if geom_core::is_finite_length(kappa) {
+        T::one() / kappa
+    } else {
+        T::from_f64(f64::MIN_POSITIVE)
+    };
+    let datum = FaceDatum {
+        reference: geom_brep::ReferenceNormal::of_germ(n, leaving(bound).1),
+        bend: FaceBend::Plane,
+        lever: Some(lever),
+    };
+    let read = bound_read(dir, reach, datum, Reading::plain(band))?;
+    if let Some(tie) = read.tie
+        && !tie.on.by.at_first_order()
+        && let Some(verdict) = geom_brep::recourse::Refused::of(tie.on.decided, band)
+    {
+        return Err(BooleanError::CurvedSectorSideUnsupported { verdict });
+    }
+    Ok(match read.code {
+        SideCode::Out => Sign::Positive,
+        SideCode::In => Sign::Negative,
+        SideCode::On => Sign::Zero,
+    })
+}
+
+/// [`within_reaching`]'s two readings of `dir` against `s`'s bounds:
+/// which side of `start`, then of `end`, it lies on, `Positive` toward
+/// the other.
 fn within_signs<T: Decide>(
     s: &BoolSector<T>,
     (dir, own): (Vec3<T>, Option<Lever<T>>),
@@ -2377,8 +2456,7 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
     (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>),
     band: Band,
 ) -> Result<bool, BooleanError> {
-    let moot = DeclarationRead::Moot;
-    if !within_curve(s, (dir, Some(reach.lever()), curve), false, moot, band)? {
+    if !within_curve(s, (dir, reach, curve), band)? {
         return Ok(false);
     }
     for (bound, along, is_edge) in [
@@ -5971,5 +6049,121 @@ mod spline_refusal_rows {
             ),
             "{got:?}"
         );
+    }
+}
+
+/// **[`wall_side`]'s reading, one row per wall kind**: a curve leaving
+/// the vertex to each side of a bound reads opposite signs, `Positive` on
+/// the bound's left about the face's normal as it leaves the vertex. The
+/// wall's side is carried to the bound's left by its normal at the
+/// vertex, so a wall whose positive side is the bound's right (a circle's
+/// outside where it bends left) reads the curve outside it `Negative`.
+#[cfg(test)]
+mod wall_side_rows {
+    #![allow(clippy::unwrap_used)]
+
+    use geom::Curve3;
+    use geom_brep::curve_pair::SpanEnd;
+    use geom_core::{Band, Point3, Sign, Vec3};
+
+    use super::{BoundCurve, wall_side};
+
+    fn band() -> Band {
+        Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    fn line(origin: [f64; 3], dir: [f64; 3]) -> Curve3<f64> {
+        Curve3::line(
+            Point3::new(origin[0], origin[1], origin[2]),
+            geom_core::UnitVec3::squared(Vec3::new(dir[0], dir[1], dir[2])),
+        )
+    }
+
+    /// A curve leaving its start over `(0, 0.5)`.
+    fn leaving(carrier: Curve3<f64>) -> BoundCurve<f64> {
+        BoundCurve {
+            carrier,
+            params: (0.0, 0.5),
+            from: SpanEnd::Start,
+        }
+    }
+
+    /// The unit circle about `z` through `(1, 0, 0)` at `0`, leaving it
+    /// along `+y`.
+    fn rim() -> BoundCurve<f64> {
+        BoundCurve {
+            carrier: Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
+            params: (0.0, 1.0),
+            from: SpanEnd::Start,
+        }
+    }
+
+    fn read(curve: Curve3<f64>, bound: &BoundCurve<f64>, n: Vec3<f64>) -> Option<Sign> {
+        let at = bound.carrier.eval(bound.params.0);
+        let arm = geom_core::test_support::fixture_lever(1.0);
+        wall_side(&leaving(curve), bound, n, at, arm, band()).unwrap()
+    }
+
+    #[test]
+    fn a_line_bound_in_a_plane_face_reads_its_left_and_right() {
+        let bound = leaving(line([0.0; 3], [1.0, 0.0, 0.0]));
+        let n = Vec3::unit_z();
+        let arc = |centre: [f64; 3], axis: f64, u: [f64; 3]| {
+            Curve3::circle(
+                Point3::new(centre[0], centre[1], centre[2]),
+                Vec3::new(0.0, 0.0, axis),
+                geom_core::Size::fixture(1.0),
+                Vec3::new(u[0], u[1], u[2]),
+            )
+        };
+        let up = arc([-0.6, 0.8, 0.0], 1.0, [0.6, -0.8, 0.0]);
+        let down = arc([-0.6, -0.8, 0.0], -1.0, [0.6, 0.8, 0.0]);
+        assert_eq!(read(up, &bound, n), Some(Sign::Positive));
+        assert_eq!(read(down, &bound, n), Some(Sign::Negative));
+    }
+
+    #[test]
+    fn a_circle_bound_in_a_plane_face_reads_its_outside_on_its_right() {
+        let n = Vec3::unit_z();
+        let out = line([1.0, 0.0, 0.0], [1.0, 0.3, 0.0]);
+        let inward = line([1.0, 0.0, 0.0], [-1.0, 0.3, 0.0]);
+        assert_eq!(read(out, &rim(), n), Some(Sign::Negative));
+        assert_eq!(read(inward, &rim(), n), Some(Sign::Positive));
+    }
+
+    /// The rim of a cylinder face, and the equator of a sphere: a ruling
+    /// or a meridian leaving up and down reads opposite signs, where the
+    /// cylinder over the circle (the face, or tangent to it) reads none.
+    #[test]
+    fn a_rim_or_an_equator_reads_a_curve_up_and_down() {
+        let n = Vec3::unit_x();
+        let up = line([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        let down = line([1.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
+        assert_eq!(read(up, &rim(), n), Some(Sign::Positive));
+        assert_eq!(read(down, &rim(), n), Some(Sign::Negative));
+        let meridian = |axis: f64| {
+            Curve3::circle(
+                Point3::origin(),
+                Vec3::new(0.0, axis, 0.0),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            )
+        };
+        assert_eq!(read(meridian(-1.0), &rim(), n), Some(Sign::Positive));
+        assert_eq!(read(meridian(1.0), &rim(), n), Some(Sign::Negative));
+    }
+
+    #[test]
+    fn a_rim_on_a_cone_reads_a_ruling_toward_and_away_from_the_apex() {
+        let n = Vec3::new(1.0, 0.0, 1.0).normalize();
+        let toward = line([1.0, 0.0, 0.0], [-1.0, 0.0, 1.0]);
+        let away = line([1.0, 0.0, 0.0], [1.0, 0.0, -1.0]);
+        assert_eq!(read(toward, &rim(), n), Some(Sign::Positive));
+        assert_eq!(read(away, &rim(), n), Some(Sign::Negative));
     }
 }
