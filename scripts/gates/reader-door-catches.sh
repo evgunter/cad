@@ -25,6 +25,13 @@
 #   logged <file> <count>
 # counts the catches of a LOGGED door's outcome per file: red when a
 # count rises, and when it falls until the line is lowered.
+#   nested <file> <fn> <count> row <id>
+# names, by site, the logged catches measured inside the reader door's
+# attempts, where an attempt answers past a reading it caught (its
+# escalations recorded beside the answer): red when the site's count
+# moves either way. Which logged catches run inside an attempt is a
+# measurement, not a shape: a new one is seen only as a rise in its
+# file's `logged` count.
 #
 # WHAT IS READ (`reader_door_catches.py`, which states each shape):
 # production sources (`crates/*/src`, less test-only mounts and
@@ -47,7 +54,8 @@
 #     its members (a pruning query handing on other candidates, the
 #     Boolean's pair walk): no undecided outcome is caught there;
 #   * a catch a macro generates;
-#   * an arm whose `Err` is propagated by a statement after its first.
+#   * an arm whose `Err` is propagated by a statement after its first;
+#   * an outcome handed straight to a helper (`Reach::of(decide_…(…))`).
 set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -75,15 +83,16 @@ gate() {
   report=$(GATE_HITS="$hits" python3 -I - "$REGISTER" <<'PY'
 import collections, glob, os, sys
 register = sys.argv[1]
-live, live_logged = collections.Counter(), collections.Counter()
+live, live_logged, live_site = collections.Counter(), collections.Counter(), collections.Counter()
 for line in os.environ["GATE_HITS"].split("\n"):
     p = line.split()
     if p and p[0] == "HIT":
         live[tuple(p[1:4])] += 1
     elif p and p[0] == "LOGGED":
         live_logged[p[1]] += 1
+        live_site[("nested",) + tuple(p[1:3])] += 1
 rows = {os.path.basename(p)[:-3] for p in glob.glob("work/**/*.md", recursive=True)}
-want, want_logged, problems = collections.Counter(), collections.Counter(), []
+want, want_logged, nested, problems = collections.Counter(), collections.Counter(), collections.Counter(), []
 with open(register) as fh:
     for n, raw in enumerate(fh, 1):
         f = raw.split("#", 1)[0].split()
@@ -93,6 +102,11 @@ with open(register) as fh:
             want_logged[f[1]] += int(f[2])
             continue
         ok = len(f) in (5, 6) and f[3].isdigit() and f[0] != "logged"
+        if ok and f[0] == "nested":
+            ok = len(f) == 6 and f[4] == "row" and f[5] in rows
+            if ok:
+                nested[tuple(f[:3])] += int(f[3])
+                continue
         if ok and len(f) == 5:
             ok = f[4] in ("door", "refusal", "assertion")
         elif ok:
@@ -106,6 +120,9 @@ with open(register) as fh:
 for key in sorted(set(live) | set(want)):
     if live[key] != want[key]:
         problems.append(f"{' '.join(key)}: {live[key]} in the tree, {want[key]} registered")
+for key in sorted(nested):
+    if live_site[key] != nested[key]:
+        problems.append(f"{' '.join(key)}: {live_site[key]} in the tree, {nested[key]} registered")
 for key in sorted(set(live_logged) | set(want_logged)):
     if live_logged[key] != want_logged[key]:
         problems.append(f"logged {key}: {live_logged[key]} in the tree, {want_logged[key]} registered")
@@ -177,6 +194,21 @@ plant_logged_counted() {
   printf 'logged crates/planted/src/lib.rs 1\n' >> "$1/$REGISTER"
 }
 
+plant_nested_moved() {
+  plant_logged_catch "$1"
+  printf 'logged crates/planted/src/lib.rs 1\nnested crates/planted/src/lib.rs reader 2 row carrier\n' >> "$1/$REGISTER"
+}
+
+plant_nested_pinned() {
+  plant_logged_catch "$1"
+  printf 'logged crates/planted/src/lib.rs 1\nnested crates/planted/src/lib.rs reader 1 row carrier\n' >> "$1/$REGISTER"
+}
+
+plant_compared_catch() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn reader(b: Band) -> bool {\n    decide("n", m, b) == Ok(Sign::Positive)\n}\n' > "$1/crates/planted/src/lib.rs"
+}
+
 plant_row_gone() {
   plant_unlogged_catch "$1"
   printf 'unlogged crates/planted/src/lib.rs reader 1 row no-such-row\n' >> "$1/$REGISTER"
@@ -201,13 +233,16 @@ gate_selftest() {
   gate_selftest_case "$want" plant_ladder
   gate_selftest_case "$want" plant_detached_dropped
   gate_selftest_case "$want" plant_logged_catch
+  gate_selftest_case "$want" plant_compared_catch
+  gate_selftest_case "$want" plant_nested_moved
   gate_selftest_case "$want" plant_row_gone
   gate_selftest_case "$want" plant_stale_entry
   gate_selftest_passes "a registered unlogged catch" plant_unlogged_registered
   gate_selftest_passes "a propagated unlogged outcome" plant_unlogged_propagated
   gate_selftest_passes "a counted logged catch" plant_logged_counted
+  gate_selftest_passes "a pinned nested site" plant_nested_pinned
   gate_selftest_passes "a catch inside a #[cfg(test)] module" plant_in_a_test_module
-  printf '%s selftest OK: passes a clean tree, a registered and a propagated unlogged outcome, a counted logged catch and one in a test module; fires on an unregistered unlogged, cast, unanswered, ladder, detached and logged catch, on a row that names no work item and on a stale entry, and stays RED when python3 cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean tree, a registered and a propagated unlogged outcome, a counted logged catch, a pinned nested site and one in a test module; fires on an unregistered unlogged, cast, unanswered, ladder, detached, logged and compared catch, on a nested site whose count moved, on a row that names no work item and on a stale entry, and stays RED when python3 cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

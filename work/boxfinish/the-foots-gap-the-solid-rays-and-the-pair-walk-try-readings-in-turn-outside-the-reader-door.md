@@ -7,6 +7,7 @@ opened: 2026-12-05
 priority: P1
 cost: M
 blocked_on: [an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log]
+design: true
 ---
 
 
@@ -116,31 +117,21 @@ against this row, by file and function, in
   is measured to part a leaf; each is the door's shape.
 
 **The crossing walk answers over its own in-band readings** (measured
-by the reader door's unit, not seen by the census's shapes). A ray
-that passes in band of an edge or a vertex records the escalation
-(`side_at_infinity_edge`, `_edge_span`, `_vertex`, `_order` under the
-aimed rows; the point-in-solid rows likewise) and is then read as
-meeting the edge, half a crossing per face (`[verdicts]`); a ray across
-a curved face does the same with its foot's polish
-(`curve_foot_polish`) and its period's mark (`period_near_mark`).
-Inside the side reader's door such a ray answers, and the escalations
-it caught are recorded beside the answer (130 such answers over
-editor-core's suite: `curve_foot_polish` 78, `period_near_mark` 32,
-`side_at_infinity_edge` 10, `spline_face_line_winding` 5,
-`curve_carrier_clear` 4, `spline_face_past_the_band` 1), so a leaf
-holding one bisects as it did before the door. A first cut that took
-none of those answers (the reader went on to the next ray) moved `f64`
-results: a needle 21ε across no longer read its side, a revolved pocket
-with a kink no longer finished, and a cavity with its spline walls
-unreversed passed the at-rest gate, the volume reading its role where
-the rays had read the walls' sense. On the tilted cut this is
-the whole difference: with the answering ray's escalations dropped (the
-M20 prototype) the cut certifies at ±0.025 and ±0.05 in 2 and 4 leaves;
-kept, as the door keeps them, in 4 and 8, as before the door. A reading
-in band of an edge wholly over the box is a definite "meets" by
-`[verdicts]`, and only one that straddles the band's edge is undecided:
-read that way at the walk, those leaves certify soundly. That repair is
-the walk's, argued here.
+by the reader door's unit; its sites are pinned by the census's
+`nested` lines). A ray that passes in band of an edge or a vertex
+records the escalation (`side_at_infinity_edge`, `_edge_span`,
+`_vertex` under the aimed rows; the point-in-solid rows likewise) and
+is then read as meeting the edge, half a crossing per face
+(`[verdicts]`). Inside the side reader's door such a ray answers, and
+the escalations it caught are recorded beside the answer, so a leaf
+holding one bisects as it did before the door (see "Measured" below).
+On the tilted cut this is the whole difference: with the answering
+ray's escalations dropped (the M20 prototype) the cut certifies at
+±0.025 and ±0.05 in 2 and 4 leaves; kept, as the door keeps them, in 4
+and 8, as before the door. A reading in band of an edge wholly over the
+box is a definite "meets" by `[verdicts]`, and only one that straddles
+the band's edge is undecided: read that way at the walk, those leaves
+certify soundly.
 
 **What the census cannot see, and this row holds**: the Boolean's pair
 walk. Its route is taken on DECIDED comparisons of boxes (a pruning
@@ -149,4 +140,46 @@ outcome is caught there, and M20-pruning measured that the route
 differs between `f64` members too. The census's shapes name catches of
 undecided outcomes; a route chosen by decided readings that differ with
 the parameter is out of their reach and is this row's to argue.
+(BOXFINISH reader-door lane)
+
+## Measured (the reader door's unit, 2026-12-06): an attempt that answers past a reading its own walk caught
+
+The door records, of an answering attempt, its escalations and nothing
+else: the leaf bisects, as before the door. A first cut took the ruling
+"an attempt whose frame holds an escalation has ended undecided,
+always": it dropped such an answer and read the next attempt. Measured
+`f64` behaviours of that rule, on plain bodies, no box:
+
+- `sweep` `spline_subtract_intersect_census::a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate`,
+  at ε 1e-6, the witness ε and 1e-12: the rays across the flipped
+  spline walls were dropped, the volume read the shell's role instead,
+  and the at-rest gate ACCEPTED the wrong-sense cavity (main refuses it,
+  `SolidOuterShells`).
+- `sweep` `revolve_axis_gaps::a_kink_in_a_pocket_has_the_outer_loops_reading`:
+  the revolved body no longer finished (a shell's role unread, its
+  volume's sign in `[0, 1.9e-9]` m³).
+- `topo` `shell_role_reader::a_needles_orientation_through_the_structural_doors`:
+  every needle 21ε across, and the end aims of the inside-out needles
+  10.5ε to 15ε, stopped reading their side.
+
+Answers read past a caught reading, over editor-core's suite (counted
+under the first cut, by the first escalation in the attempt's frame):
+`curve_foot_polish` 78 and `period_near_mark` 32 (choices, F32 and
+F31: no outcome is a reading, and the door now hands neither on),
+`side_at_infinity_edge` 10, `spline_face_line_winding` 5,
+`curve_carrier_clear` 4, `spline_face_past_the_band` 1; in topo the
+needle's `side_at_infinity_vertex` and `_edge`. The sites that catch
+the readings that remain are pinned in
+`scripts/gates/reader-door-catches.counts` (`nested`): `solid_contain`
+`edge_meets` (2) and `vertex` (1), `solid_contain::curved_edges`
+`passes` and `fold`, `geom::curves::on_carrier` `walk_kept` (2),
+`curve_face::line_patch` `within`, `curve_face::spline_face`
+`isolate`. (`line_patch::row_parity`'s winding reaches its catch
+through a closure, which the census does not read.)
+
+**The design question this row now holds**: whether such an attempt
+has not answered (the walk's in-band readings read as decided where
+they are wholly in band, first), or (B) stands and E6's sentence is
+re-worded, or something else. On the tilted cut it is the whole of the
+leaf-count difference (2 and 4 leaves against 4 and 8).
 (BOXFINISH reader-door lane)

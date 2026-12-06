@@ -4,7 +4,7 @@ one `path:line:text` record per line) on stdin.
 
 Arguments: the ladder's entry points (`gate_ladder_entry_points`).
 
-Prints one `HIT <shape> <file> <fn>` per site, `LOGGED <file>` per
+Prints one `HIT <shape> <file> <fn>` per site, `LOGGED <file> <fn>` per
 catch of a logged door's outcome, and `DONE <n>` last. `<fn>` is the
 nearest `fn` above the site (a closure's site is its enclosing fn's).
 
@@ -13,7 +13,8 @@ read, and what none of them can see):
 
 - `unlogged`: an outcome of `check_unlogged` or `unlogged` matched on
   its `Err` without propagating it, read by `matches!`, `if let Ok`,
-  `let Ok … else`, or a combinator that maps the `Err` to a value.
+  `let Ok … else`, a comparison with `Ok(…)` or `Err(…)`, or a
+  combinator that maps the `Err` to a value.
 - `logged`: the same catch of a logged door's outcome (the funnel's
   doors and the crate wrappers of them in `LOGGED_DOORS`).
 - `cast`: a pattern naming `RayFault::InBand` whose arm does not
@@ -48,6 +49,9 @@ COMBINATOR = re.compile(
     r"\s*\.\s*(ok|is_ok|is_err|is_ok_and|is_err_and|unwrap_or|unwrap_or_else|"
     r"unwrap_or_default|map_or|map_or_else|err|or|or_else)\b"
 )
+# An outcome compared with a value (`== Ok(Sign::Positive)`), which reads
+# its `Err` as "not that".
+COMPARED = re.compile(r"\s*(==|!=)\s*(Ok|Err)\b")
 # An arm that hands the refusal on: an `Err` returned or yielded, or a
 # panic (loud, never carrying on).
 PROPAGATES = re.compile(
@@ -111,7 +115,7 @@ def door_catches(text, names):
                   text.rfind("}", 0, m.start()))
         before = text[cut + 1 : m.start()]
         caught = False
-        if COMBINATOR.match(after):
+        if COMBINATOR.match(after) or COMPARED.match(after):
             caught = True
         elif re.search(r"\b(if|while)\s+let\s+Ok\b[^;]*=\s*$", before) or re.search(
             r"\blet\s+Ok\b[^;]*=\s*$", before
@@ -229,8 +233,8 @@ def main(argv):
         for shape, offset in hits:
             print(f"HIT {shape} {path} {fn_at(fns, offset)}")
             sites += 1
-        for _ in door_catches(text, LOGGED_DOORS):
-            print(f"LOGGED {path}")
+        for o in door_catches(text, LOGGED_DOORS):
+            print(f"LOGGED {path} {fn_at(fns, o)}")
             sites += 1
     print(f"DONE {sites}")
 

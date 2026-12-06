@@ -22,7 +22,7 @@ A logged door (`decide` and its family, the gate doors, the crate
 wrappers of them) records its escalation on the open frame where it is
 minted, before its caller sees the `Err`. A caller that catches it and
 carries on (a non-propagating `Err` arm, `matches!(…, Ok(…))`,
-`if let Ok`, `.ok()`, `.is_ok()`, `.unwrap_or(…)`) leaves that
+`if let Ok`, `== Ok(…)`, `.ok()`, `.is_ok()`, `.unwrap_or(…)`) leaves that
 escalation on the node though the question may then be answered by
 another reading. The driver reads the node's first escalation as the
 leaf's reason (ERROR-DESIGN E6), so the leaf bisects where it could
@@ -40,8 +40,11 @@ is which is read site by site, not here.
 
 ## How many (at the reader door's merge base)
 
-294 catches: topo 134, geom-brep 124, profile 14, editor-core 6,
-step-import 5, sweep 4, geom 4, geom-core 3.
+333 catches: topo 146, geom-brep 144, profile 18, editor-core 8,
+step-import 5, geom 5, sweep 4, geom-core 3. Seven sites among them run
+inside the side reader's attempts and are pinned by site against
+`the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`
+(the register's `nested` lines).
 
 ## What a unit owes
 

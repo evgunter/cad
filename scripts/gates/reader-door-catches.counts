@@ -145,8 +145,24 @@ detached crates/topo/src/props.rs decide_faces 1 row a-ladder-that-answers-past-
 detached crates/topo/src/splitting/containment.rs hit 1 row the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
 detached crates/topo/src/splitting/containment.rs read 1 row the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
 #
+# nested: the logged catches inside the side reader's attempts where a
+# ray answers past a reading it caught (measured: the crossing walk's
+# edge, edge-span and vertex readings, `side_at_infinity_edge`,
+# `_edge_span`, `_vertex`; a spline face's `spline_face_past_the_band`;
+# a curved edge's `curve_carrier_clear`). Each such answer is recorded
+# with its escalations beside it, so the leaf bisects: the one class of
+# which ERROR-DESIGN E6's "an attempt, answering, leaves no escalation"
+# is not yet true. Pinned by site against the next row.
+nested crates/topo/src/solid_contain.rs edge_meets 2 row the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
+nested crates/topo/src/solid_contain.rs vertex 1 row the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
+nested crates/geom-brep/src/curve_face/line_patch.rs within 1 row the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
+nested crates/geom-brep/src/curve_face/spline_face.rs isolate 1 row the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
+nested crates/topo/src/solid_contain/curved_edges.rs passes 1 row the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
+nested crates/topo/src/solid_contain/curved_edges.rs fold 1 row the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
+nested crates/geom/src/curves/on_carrier.rs walk_kept 2 row the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
+#
 # logged
-logged crates/editor-core/src/checks/at_rest.rs 1
+logged crates/editor-core/src/checks/at_rest.rs 3
 logged crates/editor-core/src/coincide/replay.rs 2
 logged crates/editor-core/src/mate/value.rs 2
 logged crates/editor-core/src/measure.rs 1
@@ -158,16 +174,18 @@ logged crates/geom-brep/src/curve_face/circle_roots.rs 1
 logged crates/geom-brep/src/curve_face/composite/walk.rs 13
 logged crates/geom-brep/src/curve_face/conic_quadric.rs 1
 logged crates/geom-brep/src/curve_face/cross.rs 1
-logged crates/geom-brep/src/curve_face/end_root.rs 2
-logged crates/geom-brep/src/curve_face/line_patch.rs 2
+logged crates/geom-brep/src/curve_face/end_root.rs 6
+logged crates/geom-brep/src/curve_face/line_patch.rs 3
 logged crates/geom-brep/src/curve_face/line_quadric.rs 1
 logged crates/geom-brep/src/curve_face/pose.rs 9
 logged crates/geom-brep/src/curve_face/spline_face.rs 4
 logged crates/geom-brep/src/curve_face/stretch.rs 1
-logged crates/geom-brep/src/curve_pair.rs 1
-logged crates/geom-brep/src/curve_pair/pose.rs 2
-logged crates/geom-brep/src/curve_pair/span.rs 2
-logged crates/geom-brep/src/curve_pair/walk.rs 1
+logged crates/geom-brep/src/curve_pair.rs 2
+logged crates/geom-brep/src/curve_pair/polish.rs 2
+logged crates/geom-brep/src/curve_pair/pose.rs 11
+logged crates/geom-brep/src/curve_pair/pose/window.rs 1
+logged crates/geom-brep/src/curve_pair/span.rs 3
+logged crates/geom-brep/src/curve_pair/walk.rs 2
 logged crates/geom-brep/src/dihedral.rs 3
 logged crates/geom-brep/src/dihedral_side.rs 1
 logged crates/geom-brep/src/edge_nurbs.rs 1
@@ -202,11 +220,11 @@ logged crates/geom-core/src/running.rs 1
 logged crates/geom/src/azimuth.rs 1
 logged crates/geom/src/chart_point.rs 1
 logged crates/geom/src/curves/compose.rs 1
-logged crates/geom/src/curves/on_carrier.rs 1
+logged crates/geom/src/curves/on_carrier.rs 2
 logged crates/profile/src/path.rs 2
 logged crates/profile/src/path/family.rs 1
 logged crates/profile/src/path/verbs.rs 1
-logged crates/profile/src/seg.rs 10
+logged crates/profile/src/seg.rs 14
 logged crates/step-import/src/build.rs 2
 logged crates/step-import/src/interpret.rs 1
 logged crates/step-import/src/one_record.rs 1
@@ -224,7 +242,7 @@ logged crates/topo/src/boolean/mod.rs 2
 logged crates/topo/src/boolean/node.rs 1
 logged crates/topo/src/boolean/ops.rs 1
 logged crates/topo/src/boolean/point_touch.rs 3
-logged crates/topo/src/boolean/reduce.rs 3
+logged crates/topo/src/boolean/reduce.rs 8
 logged crates/topo/src/boolean/section_cert.rs 2
 logged crates/topo/src/boolean/sectors.rs 2
 logged crates/topo/src/boolean/slit.rs 2
@@ -252,13 +270,15 @@ logged crates/topo/src/replace_face.rs 2
 logged crates/topo/src/rim_wedge.rs 1
 logged crates/topo/src/separating.rs 1
 logged crates/topo/src/shell.rs 10
-logged crates/topo/src/solid_contain.rs 8
+logged crates/topo/src/solid_contain.rs 11
+logged crates/topo/src/solid_contain/curved_edges.rs 2
 logged crates/topo/src/spline_region.rs 1
 logged crates/topo/src/splitting/classify.rs 1
 logged crates/topo/src/splitting/join.rs 1
 logged crates/topo/src/splitting/order.rs 1
 logged crates/topo/src/splitting/pieced_arc.rs 4
+logged crates/topo/src/splitting/spline_arc.rs 1
 logged crates/topo/src/tied_vertex.rs 2
-logged crates/topo/src/validate.rs 9
+logged crates/topo/src/validate.rs 10
 logged crates/topo/src/vertex_section.rs 1
 logged crates/topo/src/wedge_reach.rs 1
