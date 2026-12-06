@@ -1157,9 +1157,10 @@ fn held_near<T: Real>((cover, near): &Held<T>, site: &Site<T>) -> T {
 
 /// **A cover as its nearest from a point reads it**
 /// ([`Node::distance_range`]'s near end): a net is read at its world
-/// box and an arc held through its points at its four chords and their
-/// bulges' lengths, and its ellipse's gauge, which no point moves; a meet and a hull fold their
-/// operands in order; any other node reads its range.
+/// box and an arc held through its points at its four chords, their
+/// bulges' lengths and its ellipse's gauge, which no point moves; a meet
+/// and a hull fold their operands in order; any other node reads its
+/// range.
 #[derive(Clone, Debug)]
 enum Near<T: Real> {
     Net((Point3<T>, Point3<T>)),
@@ -2197,8 +2198,8 @@ fn points_support<T: Real>(points: &[Point3<T>], e: Vec3<T>) -> T {
 }
 
 /// The least and greatest distance of the points from the site; the
-/// greatest is also a net's hull's: a distance from a point or a line is convex, so its greatest over a
-/// hull is at a point of it.
+/// greatest is also a net's hull's: a distance from a point or a line is
+/// convex, so its greatest over a hull is at a point of it.
 fn points_range<T: Real>(points: &[Point3<T>], site: &Site<T>) -> (T, T) {
     let d0 = site.distance(points[0]);
     points[1..].iter().fold((d0, d0), |(near, far), &p| {
@@ -2207,14 +2208,14 @@ fn points_range<T: Real>(points: &[Point3<T>], site: &Site<T>) -> (T, T) {
     })
 }
 
-/// The segment's range: its farther end, and its nearest point, the
-/// clamped foot of the site on it as the site reads it.
 /// The nearest a piece within `bulge` of its chord from `x0` to `x1`
 /// stands from `site` ([`HeldArc::range`]).
 fn chord_near<T: Real>(x0: Point3<T>, x1: Point3<T>, bulge: T, site: &Site<T>) -> T {
     (segment_range(x0, x1, site).0 - bulge).max(T::zero())
 }
 
+/// The segment's range: its farther end, and its nearest point, the
+/// clamped foot of the site on it as the site reads it.
 fn segment_range<T: Real>(a: Point3<T>, b: Point3<T>, site: &Site<T>) -> (T, T) {
     let (a_rel, b_rel) = (site.relative(vec_of(a)), site.relative(vec_of(b)));
     let d = b_rel - a_rel;

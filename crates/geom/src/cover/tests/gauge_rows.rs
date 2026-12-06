@@ -759,10 +759,10 @@ fn a_site_beside_the_curve_reads_its_distance_to_its_rounding() {
 /// `10⁻³`, so `A × B` is not decided nonzero. The gauge's low end is 0,
 /// and it certifies; the cover's near reading is its annulus's,
 /// `√(16 + (√9.25 − 2)²)` from `(0.5, 3, 4)` with the minor semi-axis 0 (to
-/// `h`), and certifies. Red if the stand-in determinant goes: the
-/// division by an enclosure of zero decorates the reading `Trv`. The
-/// reading's high end is unbounded here; a near reading is read from
-/// below, and no reader takes its high end.
+/// `h`), and certifies. Both high ends are finite: the gauge's at most
+/// its cap, `|p − c| + |A| + |B|`, the cover's no worse than that. Red if
+/// the stand-in determinant goes (the division by an enclosure of zero
+/// decorates the reading `Trv`), or the cap (the high end is infinite).
 #[test]
 fn an_undecided_determinant_reads_zero_from_below_and_keeps_its_decoration() {
     let c = ipt(Point3::new(0.0, 0.0, 0.0));
@@ -772,7 +772,7 @@ fn an_undecided_determinant_reads_zero_from_below_and_keeps_its_decoration() {
         let b = Vec3::new(iv(0.0), Interval::from_bounds(0.0, h), iv(0.0));
         let read = EllipseGauge::new(c, ivec(Vec3::new(2.0, 0.0, 0.0)), b).distance_below(site);
         assert!(
-            read.is_certified() && read.lo() == 0.0,
+            read.is_certified() && read.lo() == 0.0 && read.hi() <= 6.0 * (1.0 + 1e-12) + 2.0 + h,
             "b.y in [0, {h:e}]: the gauge reads {read:?}"
         );
         let frame = Frame::new(
@@ -788,7 +788,10 @@ fn an_undecided_determinant_reads_zero_from_below_and_keeps_its_decoration() {
         .expect("a cover");
         let near = cover.distance_range(&Site::Point(site)).0;
         assert!(
-            near.is_certified() && near.lo() <= annulus && near.lo() >= annulus - 2.0 * h - 1e-12,
+            near.is_certified()
+                && near.lo() <= annulus
+                && near.lo() >= annulus - 2.0 * h - 1e-12
+                && near.hi() <= 8.0 + h,
             "b.y in [0, {h:e}]: the cover's near reads {near:?} against its annulus {annulus}"
         );
     }

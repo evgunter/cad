@@ -60,7 +60,10 @@ pub(crate) fn semi_axes<T: Real>(x: Vec3<T>, y: Vec3<T>) -> (T, T) {
 /// decided independent (a degenerate ellipse, a segment or a point) it
 /// reads zero, which bounds every distance; at a box scalar whose
 /// determinant is undecided that zero is hulled with the reading, so its
-/// low end is zero and its high end bounds nothing. Where `|A|·|B|`
+/// low end is zero. The reading is capped by a distance from above (to
+/// `x` from a point of the ellipse, `|p − c| + |A| + |B|` from the
+/// centre): a lesser bound from below, which keeps an undecided
+/// reading's high end finite where the division would not. Where `|A|·|B|`
 /// overflows (past `~10¹⁵⁴`) the determinant is infinite and the reading
 /// not a number, as the cover's other Gram readings of such data are.
 #[derive(Clone, Copy, Debug)]
@@ -70,6 +73,9 @@ pub(crate) struct EllipseGauge<T: Real> {
     /// and `k = s₀² + t₀² − 1`, held exactly.
     phase: (T, T),
     k: T,
+    /// How far past `|p − at|` the ellipse can lie: `|A| + |B|` from the
+    /// centre, zero from a point of it.
+    reach: T,
     a: Vec3<T>,
     b: Vec3<T>,
     /// `A × B`, and its squared length, the Gram determinant.
@@ -82,7 +88,10 @@ pub(crate) struct EllipseGauge<T: Real> {
 impl<T: Real> EllipseGauge<T> {
     /// The gauge of `c + A·cos t + B·sin t`, read from its centre.
     pub(crate) fn new(centre: Point3<T>, a: Vec3<T>, b: Vec3<T>) -> Self {
-        Self::read_from(centre, (T::zero(), T::zero()), -T::one(), a, b)
+        Self {
+            reach: a.norm() + b.norm(),
+            ..Self::read_from(centre, (T::zero(), T::zero()), -T::one(), a, b)
+        }
     }
 
     /// The gauge of the ellipse `x + A·(cos t − cos θ) + B·(sin t − sin θ)`,
@@ -98,6 +107,7 @@ impl<T: Real> EllipseGauge<T> {
             at,
             phase,
             k,
+            reach: T::zero(),
             a,
             b,
             normal,
@@ -139,5 +149,6 @@ impl<T: Real> EllipseGauge<T> {
         let lift = self.k + (s0 * ds + t0 * dt) * T::from_f64(2.0) + ds.powi(2) + dt.powi(2);
         let across = self.sigma * lift.abs() / (g + T::one());
         det.select_le_zero(T::zero(), (h.powi(2) + across.powi(2)).sqrt())
+            .min(w.norm() + self.reach)
     }
 }
