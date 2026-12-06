@@ -95,23 +95,22 @@ its neighbours on a spline chart are iso images too. The new reader is
 points. `extent_of`'s overlap meet stays its own: its mover is in
 general no coordinate line.
 
-## 2026-12-06: the line without a rate, a certified zero, and the region reader (`embed/joint-lift`)
+## 2026-12-06: a certified zero, and the region reader (`embed/joint-lift`)
 
-On the EMBED orchestrator's ruling for the joint-lift unit: lying on the
-coordinate line and running one way along it are two facts.
-`Pcurve::coordinate_line` states the line from the constant channel
-alone, so `iso_of`'s admitted set is again what it was before
-`clip-end-k` (a constant channel beside a sinusoidal one is a line), and
-`HeldLine::rate` is `None` where the moving channel has a `cos` or `sin`
-term; a run breaks there (`JointKind::Reverses`). A structural zero is
-also certified (`Real::is_uncertified`): an `Interval` `[0, 0]` whose
-decoration is below `Def` holds no line. Rows:
-`geom-brep` `an_iso_image_holds_its_line::a_harmonic_image_with_a_constant_channel_holds_its_line`,
-`topo` `pcurves::joint_kind_rows::a_harmonic_row_meets_a_harmonic_column_at_the_meet`,
-`sweep` `the_lift_reads_one_held_line::a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines`.
+`Pcurve::coordinate_line` keeps EMBEDCHART's definition. The joint-lift
+unit adds one condition to its structural zero: at `Interval` the zero
+is certified (`Real::is_uncertified`), since `plain_constant` reads the
+bounds alone and an uncertified `[0, 0]` encloses another expression.
+Row: `geom-brep` `an_iso_image_holds_its_line::a_coordinate_lines_structural_zero_is_certified`.
+Measured where a definition that also admitted a constant channel beside
+a non-linear one would differ: 82 stored images over the topo, sweep,
+mesh and editor-core fast sets and the sweep injectivity suite, every
+one a cylinder ruling at the symbolic scalar whose axial `cos` and `sin`
+terms are one symbolic zero that is no literal; one test reads any of
+them, through `Lift::read`'s stored line, and no answer depends on it.
 
 `chart_region`'s polygon now reads the joint for a harmonic image that
-lies on a line one way, as it does for an iso image: its vertices move
+lies on a coordinate line, as it does for an iso image: its vertices move
 by at most 8.9e-16, and the face of
 `pcurves::pole_slit_tests::a_body_stated_periods_off_reads_downstream_as_its_principal_twin`
 6 periods below, which refused `TouchingBoundary` where its stated end

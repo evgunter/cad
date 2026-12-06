@@ -1,7 +1,7 @@
 ---
 id: a-shared-rows-held-channel-is-decided-at-the-band-where-the-lifts-held-line-is-structure
 kind: issue
-title: description::harmonic_row reads a held channel by deciding a, b and l against the band, a third reading of a coordinate line beside Pcurve::held_line's structural one
+title: description::harmonic_row reads a held channel by deciding a, b and l against the band, a third reading of a coordinate line beside Pcurve::coordinate_line's structural one
 status: open
 opened: 2026-12-05
 priority: P3
@@ -16,13 +16,13 @@ line found this one outside the lift. Read, not measured.
 
 ## Finding
 
-Since that unit there is one structural reading of a coordinate line:
-`geom_brep::Pcurve::held_line` (`crates/geom-brep/src/pcurve_cache.rs`)
-holds a harmonic image's channel where it is an angle of no windings
-or a free channel whose `a`, `b` and `l` are each a certified exact
-zero (`geom_core::is_certified_exact_zero`). The lift's corners and runs
-(`topo::pcurves::Lift`) and the embedding certificate's lines
-(`topo::clearance::iso_of`) read it.
+There is one structural reading of a coordinate line:
+`geom_brep::Pcurve::coordinate_line` (`crates/geom-brep/src/pcurve_cache.rs`)
+holds a harmonic image's channel where it is an angle of no windings or
+a free channel whose `a`, `b` and `l` are each zero by structure (the
+plain constant zero, certified at `Interval`), beside a channel that
+moves linearly. The lift's corners and runs (`topo::pcurves::Lift`) and
+the embedding certificate's lines (`topo::clearance::iso_of`) read it.
 
 `geom_brep::description::harmonic_row` (`crates/geom-brep/src/description.rs`)
 reads the same question a third way: it decides each free coefficient
@@ -41,9 +41,17 @@ at `Interval`. It is the contact reading's premise (`row_contact`).
   `cylinder_rim_axial`, which zeroes a rim's axial terms once decided
   zero at the band), so the coefficients are exact zeros and the band
   reading decides them zero too.
+- **On a curved chart at the symbolic scalar, yes (measured).** A
+  cylinder ruling's axial `cos` and `sin` terms (`form.a·axis`,
+  `form.b·axis`) are one symbolic expression whose value is `0` but which
+  is no literal, so `coordinate_line` reads no line there while the band
+  reading decides them zero. The joint-lift unit counted 82 such stored
+  images over the topo, sweep, mesh and editor-core fast sets, all at
+  `Sym<f64>` or `Sym<Interval>`; at `f64` and `Interval` the same rulings'
+  terms are literal zeros and both readings agree.
 - **On a plane chart, yes.** `Pcurve::free_harmonic` keeps computed
   coefficients, so a line along a frame axis in a generic pose is
-  `Held` to `harmonic_row` and no line to `held_line`. Plane faces store
+  `Held` to `harmonic_row` and no line to `coordinate_line`. Plane faces store
   no pcurve rows (`topo::pcurves` module docs, "Planar faces store
   nothing"), so no lift reads one today; a shared row's description on a
   plane is where the two meet.
@@ -53,6 +61,6 @@ at `Interval`. It is the contact reading's premise (`row_contact`).
 Say which reading a description's row is, and whether the band
 reading is a second definition of the same fact or a different fact
 (a row held to within the band, which a certificate then verifies).
-If the latter, name it so (it is not `held_line`'s question); if the
-former, read it through `held_line` with the plane's images minted
-with structural zeros.
+If the latter, name it so (it is not `coordinate_line`'s question); if
+the former, read it through `coordinate_line` with the plane's images
+minted with structural zeros.

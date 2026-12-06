@@ -42,9 +42,8 @@ line), with a row at `Interval` that a map-read vertex turns red.
 ## 2026-12-06: `chart_region`'s half done (`embed/joint-lift`)
 
 EMBED's joint-lift unit takes the first reader: `pcurve_entry` reads the
-joint it is passed for every image that lies on a coordinate line one
-way (`Pcurve::coordinate_line` with a rate), a harmonic one as an iso
-one. Its vertices move by at most 8.9e-16 over the topo, sweep, mesh and
+joint it is passed for every image that lies on a coordinate line
+(`Pcurve::coordinate_line`), a harmonic one as an iso one. Its vertices move by at most 8.9e-16 over the topo, sweep, mesh and
 editor-core fast sets at three ε, and one verdict turns:
 `pcurves::pole_slit_tests::a_body_stated_periods_off_reads_downstream_as_its_principal_twin`,
 whose face 6 periods below refused `TouchingBoundary` on a seat corner a
