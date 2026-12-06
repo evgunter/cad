@@ -1029,7 +1029,10 @@ fn rod_at(z0: f64, z1: f64, phi: f64) -> Body<f64> {
 ///   pierce reads the partner wall through the plane the sweep found it
 ///   on. A cap builds at its closed form (at ε 1e-12 its short ruling
 ///   refuses at its pcurve,
-///   `work/pcert/a-short-ruling-on-a-cylinder-chart-mints-its-pcurve-at-the-seams-u.md`).
+///   `work/pcert/a-short-ruling-on-a-cylinder-chart-mints-its-pcurve-at-the-seams-u.md`),
+///   but in a cell that keeps the lune between its rim and the partner
+///   wall, `δ²/2` wide, which tier 3 refuses as narrower than the zero
+///   ([`keeps_the_lune`]).
 ///   A seam's arcs from each pierce to the node, `2δ` long at a dihedral
 ///   of `δ`, are described by the two walls, whose crossing angle there
 ///   reads `Zero` (margin `2.5e-14` for A's seam, `1.8e-13` for B's, at
@@ -1119,6 +1122,14 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
                                 ),
                                 "{cut}: the crossings' distance in band, got {r:?}"
                             ),
+                            // A cell that keeps the cap's lune, `δ²/2` wide,
+                            // refuses it at tier 3, its width in the zero.
+                            Want::PastThePierce if capped && keeps_the_lune(what, order, op) => {
+                                assert!(
+                                    narrow(&r, true),
+                                    "{cut}: the cap's lune, narrower than the zero, got {r:?}"
+                                );
+                            }
                             // At ε 1e-12 the ruling where the cap meets the
                             // partner wall between the two pierces mints its
                             // pcurve at the wall's seam
@@ -1191,6 +1202,34 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
             }
         }
     }
+}
+
+/// Whether a cell keeps a single cap's lune, the piece of the cap
+/// between its rim and the partner wall: `∪` in either order, and the
+/// capped rod less the other (`what` "A's cap" or "B's cap", `order`
+/// "A, B" or "B, A").
+fn keeps_the_lune(what: &str, order: &str, op: &str) -> bool {
+    op == "∪" || (op == "∖" && (what == "A's cap") == (order == "A, B"))
+}
+
+/// Whether `r` refuses at the result's gate with every finding a tie
+/// read narrow (`TieRefused::Narrow`), in the zero where `zero`, else
+/// in band.
+fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> bool {
+    let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
+        return false;
+    };
+    !findings.as_slice().is_empty()
+        && findings.as_slice().iter().all(|f| match f {
+            topo::ValidationError::TiedVertexUnread { cause, .. } => {
+                if zero {
+                    *cause == topo::TieRefused::Narrow(topo::TieGap::Zero)
+                } else {
+                    matches!(cause, topo::TieRefused::Narrow(topo::TieGap::InBand(_)))
+                }
+            }
+            _ => false,
+        })
 }
 
 /// Whether `r` is the join's refusal, at its mint, of a piece of the
@@ -1445,7 +1484,7 @@ fn the_near_node_poses_at_the_witness_band_row() {
 
 /// **A single cap just past the band builds as the parting leaves it**:
 /// A's or B's cap `δ = √(2·c·K·ε)` off the other rod's axis, `c` 1.1,
-/// 1.2 and 1.3, and `δ = 1e-4`. The cap's rim arcs from each pierce to
+/// 1.2 and 1.3. The cap's rim arcs from each pierce to
 /// the node lie within about `δ²/2 = c·K·ε` of the other rod's wall,
 /// in band of it, and the arc's two faces leave it on opposite sides of
 /// the wall: the parting's gate reads that as the arc not lying in the
@@ -1454,7 +1493,9 @@ fn the_near_node_poses_at_the_witness_band_row() {
 /// every ε: no cell refuses at the parting (`EdgeInFace`), and each
 /// that builds is at its closed form. At ε 1e-9 and 1e-6 every cell
 /// builds; at 1e-12 the merge refuses some, as it does without the
-/// parting.
+/// parting. At `δ = 1e-4`, short of `√(2·K·ε)`, a cell that keeps the
+/// lune between the rim and the wall ([`keeps_the_lune`]) refuses it at
+/// tier 3, `5e-9` wide: in band at the witness ε, in the zero at 1e-6.
 #[test]
 fn a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it() {
     let tol = Tol::witness();
@@ -1502,6 +1543,11 @@ fn a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it() {
                         ("∖", topo::subtract(x, y, tol), vx - cap),
                     ] {
                         let cut = format!("{what} δ = {d:e}, {pose} ({order}), {op}");
+                        if d == 1e-4 && at_witness && keeps_the_lune(what, order, op) {
+                            let zero = d * d / 2.0 <= band.zero();
+                            assert!(narrow(&r, zero), "{cut}: the cap's lune, got {r:?}");
+                            continue;
+                        }
                         let out = match r {
                             Ok(BooleanResult::Body(out)) => out,
                             Err(e) if !at_witness => {
@@ -1703,9 +1749,12 @@ fn rod_y(h: f64) -> Body<f64> {
 }
 
 /// A built body's volume against `want`: within its certified bracket,
-/// and within half a percent of its mesh's enclosed volume (the chordal
-/// deficit at `2e-3` is a fraction of that), an oracle independent of
-/// the quadrature.
+/// and within its mesh's chordal deficit of the mesh's enclosed volume,
+/// `δ ·` the body's surface area at `δ = 2e-3`
+/// (`mesh::validate::check_volume`, whose doc carries the argument), an
+/// oracle independent of the quadrature. Every row that reads it holds
+/// within that bound; a fitted fraction of the volume is not read, since
+/// a prism inscribed at δ passes one by itself.
 fn assert_volume(body: &topo::AtRestBody<f64>, want: f64, what: &str) {
     let tol = Tol::witness();
     let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
@@ -1725,11 +1774,8 @@ fn assert_volume(body: &topo::AtRestBody<f64>, want: f64, what: &str) {
     {
         panic!("{what}: a watertight mesh, got {e:?}");
     }
-    let meshed = mesh::validate::signed_volume(&mesh);
-    assert!(
-        (meshed - want).abs() <= 5e-3 * want,
-        "{what}: the mesh encloses {meshed}, want {want}"
-    );
+    mesh::validate::check_volume(&mesh, want, m.enclosure.surface_area, 2e-3)
+        .unwrap_or_else(|e| panic!("{what}: the mesh's volume against the body's, {e:?}"));
 }
 
 /// **Two crossing bores build every operation**: each brick's wall
@@ -1969,16 +2015,16 @@ fn a_rod_against_a_bore_builds_every_operation() {
     }
 }
 
-/// A built body's volume within half a percent of its mesh's enclosed
-/// volume: volume only, since the results pinch at the nodes.
+/// A built body's measured volume against its mesh's enclosed volume,
+/// within the mesh's chordal deficit, `δ ·` the body's surface area at
+/// `δ = 2e-3` (`mesh::validate::check_volume`), as [`assert_volume`]
+/// reads it: volume only, since the results pinch at the nodes.
 fn mesh_agrees(body: &topo::AtRestBody<f64>, tol: Tol, what: &str) {
     let mesh = mesh::tessellate(body, 2e-3, tol).expect("the result tessellates");
-    let meshed = mesh::validate::signed_volume(&mesh);
-    let v = topo::test_support::pinned_volume("the measured body", body, tol).volume;
-    assert!(
-        (meshed - v).abs() <= 5e-3 * v,
-        "{what}: the mesh encloses {meshed}, the body {v}"
-    );
+    let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{what}: the body's mass properties, {e:?}"));
+    mesh::validate::check_volume(&mesh, m.enclosure.volume, m.enclosure.surface_area, 2e-3)
+        .unwrap_or_else(|e| panic!("{what}: the mesh's volume against the body's, {e:?}"));
 }
 
 /// **Two crossing bores at a slant, one of them turned inside its brick**:
@@ -2082,14 +2128,7 @@ fn slanted_bores_build_every_operation_one_difference_pinched_to_itself_row() {
             close(vu.0 + vi.0, vx.0 + vy.0, vu.1 + vi.1 + vx.1 + vy.1, "∪ + ∩");
             close(vd.0, vx.0 - vi.0, vd.1 + vx.1 + vi.1, "∖");
             for (got, op) in [(&i, "∩"), (&u, "∪"), (&d, "∖")] {
-                let mesh = mesh::tessellate(&got.body, 2e-3, tol).expect("the result tessellates");
-                let meshed = mesh::validate::signed_volume(&mesh);
-                let v = measure(&got.body).0;
-                assert!(
-                    (meshed - v).abs() <= 5e-3 * v,
-                    "{}: the mesh encloses {meshed}, the body {v}",
-                    cut(op)
-                );
+                mesh_agrees(&got.body, tol, &cut(op));
             }
             for (got, op) in [(&i, "∩"), (&u, "∪")] {
                 assert_eq!(got.solids, 1, "{}: one solid", cut(op));

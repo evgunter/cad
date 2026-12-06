@@ -497,7 +497,7 @@ pub(crate) const AIM_INCIDENCE: (f64, f64) = (0.984_807_753_012_208, 0.173_648_1
 /// parallel to every face of a box across it, where a turn the model has
 /// no reason to share lays it parallel to none.
 fn aim_turn() -> (f64, f64) {
-    geom_core::GOLDEN_ANGLE.sin_cos()
+    geom_core::Real::sin_cos(geom_core::GOLDEN_ANGLE)
 }
 
 /// **The side at infinity of `sel`'s faces** — the one reader of a

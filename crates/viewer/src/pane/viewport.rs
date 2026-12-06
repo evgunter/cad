@@ -471,8 +471,8 @@ fn push_circle(
     let at = |k: u32| {
         let turn = std::f64::consts::TAU * f64::from(k) / f64::from(CONSTRUCTION_LEGS_PER_TURN);
         [
-            centre.x + radius * turn.cos(),
-            centre.y + radius * turn.sin(),
+            centre.x + radius * pncad::geom_core::Real::cos(turn),
+            centre.y + radius * pncad::geom_core::Real::sin(turn),
         ]
     };
     for k in 0..CONSTRUCTION_LEGS_PER_TURN {
@@ -650,8 +650,10 @@ mod composed {
         // One tool is open at a time, so the placement editor's active
         // row's two held faces, the mirror's or the split's plane and
         // the assertion tool's face seats share these two slots.
-        // The mate tool's edge and vertex picks are drawn as geometry.
-        let mate = tools.mate().map(crate::matetool::MateTool::active_picks);
+        // The placement editor's edge and vertex picks are drawn as geometry.
+        let mate = tools
+            .placement()
+            .map(crate::placement::PlacementEditor::active_picks);
         let plane = tools
             .mirror()
             .and_then(crate::combine::MirrorTool::face)
@@ -664,11 +666,11 @@ mod composed {
         };
         let entities = mate.map_or([None, None], |picks| {
             picks.map(|pick| match pick.map(crate::tree::HeldPick::pick) {
-                Some(crate::matetool::MatePick::Edge(edge)) => Some(marks::HeldEntity::Edge(edge)),
-                Some(crate::matetool::MatePick::Vertex(vertex)) => {
+                Some(crate::placement::MatePick::Edge(edge)) => Some(marks::HeldEntity::Edge(edge)),
+                Some(crate::placement::MatePick::Vertex(vertex)) => {
                     Some(marks::HeldEntity::Vertex(vertex))
                 }
-                Some(crate::matetool::MatePick::Face(_)) | None => None,
+                Some(crate::placement::MatePick::Face(_)) | None => None,
             })
         });
         let held = marks::Held {

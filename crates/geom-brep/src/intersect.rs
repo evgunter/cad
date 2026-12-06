@@ -35,8 +35,8 @@
 //!   (`geom::HalfAngle`, strictly inside `(0, π/2)`), so a cone the
 //!   kernel holds can be refused here, and the trilean can read `sin α`
 //!   or `cos α` Zero or undecided, never Negative. Whether the
-//!   convention is a band question or a datum-sign question is open
-//!   (`work/germ/the-tube-and-radius-guards-decide-on-the-band-where-check-1-reads-lo.md`),
+//!   convention's band belongs where the cone is minted is open
+//!   (`work/germ/a-cones-half-angle-band-has-no-lever-where-the-surface-is-minted.md`),
 //!   and these trileans follow the band side until that is ruled.
 //! - **The M2 pairs enter unchanged**: plane×plane stays the existing
 //!   splitting/boolean seam (rung 1, implemented — the table names it,

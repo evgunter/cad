@@ -349,7 +349,7 @@ fn an_isosceles_turn_is_recorded_as_a_value_decided_coincidence() {
         let request = sweep::blend::BlendRequest {
             body: &body,
             edges: rim.to_vec(),
-            size: D,
+            size: geom_core::Size::fixture(D),
         };
         let band = Band::linear(tol()).expect("the run's band");
         let verdict = run_battery_for(&request, band, kind).expect("the battery admits");
@@ -1116,7 +1116,7 @@ fn the_turn_foot_lies_on_both_trimlines_within_the_band() {
             let request = sweep::blend::BlendRequest {
                 body: &body,
                 edges: edges.clone(),
-                size: D,
+                size: geom_core::Size::fixture(D),
             };
             let verdict = run_battery_for(&request, band, kind).unwrap_or_else(|e| {
                 panic!(

@@ -37,7 +37,7 @@ fn verdict(body: &Body<f64>, edges: &[EdgeKey]) -> BatteryVerdict<f64> {
         &BlendRequest {
             body,
             edges: edges.to_vec(),
-            size: RHO,
+            size: geom_core::Size::fixture(RHO),
         },
         Band::linear(tol()).unwrap(),
     )

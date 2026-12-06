@@ -136,7 +136,7 @@ pub(crate) fn certify_stated<T: AtRestPolicy>(
     start: Point3<T>,
     end: Point3<T>,
     surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
     stated: Option<&StatedImage<T>>,
     locus: &[&LocusCertificate<T>],
@@ -153,7 +153,7 @@ pub(crate) fn recertify<T: AtRestPolicy>(
     start: Point3<T>,
     end: Point3<T>,
     surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<T::Carries<Certificate<T>>, CertifyError> {
     recertify_stated(origin, curve, start, end, surfaces, reach, band, None)
@@ -168,7 +168,7 @@ pub(crate) fn recertify_stated<T: AtRestPolicy>(
     start: Point3<T>,
     end: Point3<T>,
     surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
     stated: Option<&StatedImage<T>>,
 ) -> Result<T::Carries<Certificate<T>>, CertifyError> {
@@ -185,7 +185,7 @@ pub(crate) fn certifying_attach<T: geom_core::Certifies + geom_core::CertifiedBo
     start: Point3<T>,
     end: Point3<T>,
     surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
     stated: Option<&StatedImage<T>>,
     locus: &[&LocusCertificate<T>],
@@ -203,7 +203,7 @@ pub(crate) fn certifying_reattach<T: geom_core::Certifies + geom_core::Certified
     start: Point3<T>,
     end: Point3<T>,
     surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
     stated: Option<&StatedImage<T>>,
 ) -> Result<T::Carries<Certificate<T>>, CertifyError> {

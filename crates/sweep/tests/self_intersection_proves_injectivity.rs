@@ -3282,10 +3282,12 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
     }
     // The sheet and its flap are construction state tier 3 refuses, so
     // the pair is asked on fixture facts: the runs tier 3 would keep,
-    // and no class.
+    // and no class. Its seed face is still pending, and tier 3's first
+    // word on a body with a pending face is the session box's: the face
+    // has no surface described yet (`NotDescribed`).
     let (body, wall, flap) = pierced::<f64>();
     let report = injective_on(
-        &sheet(&body, "UncertifiableSurface"),
+        &sheet(&body, "NotDescribed"),
         Some(vec![wall, flap]),
         BUDGET,
     );
@@ -3293,11 +3295,7 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
     same_class(
         "the seam-crossing wall and its flap",
         &report,
-        &injective_on(
-            &sheet(&twin, "UncertifiableSurface"),
-            Some(vec![tw, tf]),
-            BUDGET,
-        ),
+        &injective_on(&sheet(&twin, "NotDescribed"), Some(vec![tw, tf]), BUDGET),
     );
     println!(
         "[selfx] the seam-crossing wall and its flap: {:?} {:?}",
@@ -5046,19 +5044,18 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
 /// there, parted by a plane through it; two of different walls meet
 /// along one arc, each read by that arc through the node with the other
 /// decided onto its side, and parted by the arc's ellipse's plane. `∖`
-/// is [`a_nodes_lens_refuses_at_second_order`]'s, so no leg here masks
+/// is [`a_nodes_lens_is_parted_by_its_pencil`]'s, so no leg here masks
 /// it.
 ///
-/// `∪` at `Interval` holds on the grid mirrored across a generic plane.
-/// On the grid each rod's seam line meets the other's on a section
-/// ellipse, and two faces of different walls meet at that point alone;
-/// a cell of one past that corner, where the carriers cross, is placed
-/// off its face by `cell_region` once the ellipse arc beside it is read
-/// clear piece by piece (`splitting::containment::arc_distance_floor`).
-/// Every other pose is pinned refusing away from the nodes, its walk run
-/// to the depth floor or uncertified across a cap's rim or a seam line
-/// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
-/// red when that is read, and then the pin goes.
+/// `∪` at `Interval` holds too. On the grid each rod's seam line meets
+/// the other's on a section ellipse, and two faces of different walls
+/// meet at that point alone; a cell of one past that corner, where the
+/// carriers cross, is placed off its face by `cell_region` once the
+/// ellipse arc beside it is read clear piece by piece
+/// (`splitting::containment::arc_distance_floor`). Red there if a wall's
+/// extent reaches past its seam line by its rows' looser end enclosures
+/// (`clearance::extent_of`), or off the grid mirrored, if a rim arc's
+/// end at a seam line is read through its map, a rounding past the line.
 ///
 /// Red if either corner is read by no presentation.
 #[test]
@@ -5090,49 +5087,28 @@ fn a_nodes_corners_hold() {
                 mirrored_generically(&twin.clone().into_body()),
             ));
             for (what, float, twin) in poses {
-                match op {
-                    "∪" => {
-                        assert_holds(&what, &injective(&float, None, BUDGET), &float);
-                        let at_interval = injective(&twin, None, BUDGET);
-                        if grid == "on the grid"
-                            && what.ends_with("mirrored across a generic plane")
-                        {
-                            assert_holds(&format!("{what} at Interval"), &at_interval, &twin);
-                            continue;
-                        }
-                        assert!(
-                            matches!(
-                                at_interval.verdict,
-                                BoundVerdict::Refused(
-                                    EngineRefusal::Budget { .. }
-                                        | EngineRefusal::Uncertified {
-                                            arm: CertificateArm::Departure,
-                                            ..
-                                        }
-                                )
-                            ),
-                            "{what} at Interval: refuses off the nodes: {:?}",
-                            at_interval.verdict
-                        );
-                    }
-                    _ => {
-                        holds_at_both(&what, float, twin);
-                    }
-                }
+                holds_at_both(&what, float, twin);
             }
         }
     }
 }
 
-/// **A node's lens refuses at second order**, at both scalars, in every
-/// build and pose of [`a_nodes_corners_hold`]: `∖`'s lens, a face of each
-/// wall between the same two arcs, is tangent at the node, and what would
-/// part it is a second-order reading at a vertex, not built
-/// (`work/embedchart/a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order.md`).
-/// Its own row, so no other leg masks it. Red if the lens is certified,
-/// or refuses under another name.
+/// **A node's lens is parted by its pencil**, at both scalars, in every
+/// build and pose of [`a_nodes_corners_hold`]. `∖` is two solids touching
+/// at the nodes, each asked alone, as the question is asked of a solid.
+/// Its lens at each node, a face of each wall between the same two arcs,
+/// is tangent there and parted by the pencil: on one wall's face the
+/// other wall's quadric is the product of the two arcs' planes, each
+/// signed at first order. Each solid holds at `f64` in every pose. At
+/// `Interval` a solid holds, or refuses `Uncertified { Departure }`
+/// across a cap's rim, a cap against its own rod's wall
+/// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
+/// red when that is read, and then the pin goes. Some solid holds at
+/// `Interval`, so the lens is parted there too. Red if a lens refuses at
+/// second order, or a solid refuses under another name.
 #[test]
-fn a_nodes_lens_refuses_at_second_order() {
+fn a_nodes_lens_is_parted_by_its_pencil() {
+    let mut lens_at_interval = 0;
     for (grid, r, theta) in [
         ("on the grid", 1.0, core::f64::consts::FRAC_PI_2),
         ("off the grid", 0.7, 1.1),
@@ -5162,17 +5138,53 @@ fn a_nodes_lens_refuses_at_second_order() {
             mirrored_generically(&twin.clone().into_body()),
         ));
         for (what, float, twin) in poses {
-            let report = injective(&float, None, BUDGET);
-            let at_interval = injective(&twin, None, BUDGET);
-            same_class(&what, &report, &at_interval);
-            assert_eq!(
-                class(&report.verdict),
-                "Uncertified SecondOrder at a vertex",
-                "{what}: the lens refuses at second order: {:?}",
-                report.verdict
-            );
+            for (solid, _) in float.solids() {
+                let what = format!("{what}, solid {solid:?}");
+                let faces = float.faces_of_solid(solid).unwrap();
+                let report = injective(&float, Some(faces.clone()), BUDGET);
+                assert!(
+                    matches!(report.verdict, BoundVerdict::Holds),
+                    "{what} is embedded: {:?}",
+                    report.verdict
+                );
+                // Every pair of the solid's faces sharing a vertex, the two
+                // lens pairs at each node among them, is certified across.
+                let dropped: Vec<(FaceKey, FaceKey)> = touching_pairs(&float)
+                    .into_iter()
+                    .filter(|(a, b)| faces.contains(a) && faces.contains(b))
+                    .filter(|p| report.across.get(p).is_none_or(|&n| n == 0))
+                    .collect();
+                assert!(
+                    dropped.is_empty(),
+                    "{what}: these touching pairs are not certified across: {dropped:?}"
+                );
+                let faces = twin.faces_of_solid(solid).unwrap();
+                let at_interval = injective(&twin, Some(faces), BUDGET);
+                match at_interval.verdict {
+                    BoundVerdict::Holds => lens_at_interval += 1,
+                    BoundVerdict::Refused(EngineRefusal::Uncertified {
+                        a,
+                        b,
+                        shared: SharedCell::Edge(_),
+                        arm: CertificateArm::Departure,
+                    }) => assert!(
+                        [a, b]
+                            .iter()
+                            .any(|&f| matches!(surface(&twin, f), Surface::Plane { .. })),
+                        "{what} at Interval: refuses across a cap's rim: {:?}",
+                        at_interval.verdict
+                    ),
+                    other => {
+                        panic!("{what} at Interval: holds or refuses across a cap's rim: {other:?}")
+                    }
+                }
+            }
         }
     }
+    assert!(
+        lens_at_interval > 0,
+        "some solid of the lens holds at Interval"
+    );
 }
 
 /// **The kernel-built oblique cut**: the extruded unit disc over
@@ -5254,7 +5266,7 @@ fn a_rod_less_a_tilted_slab_holds_across_its_curved_corners() {
     // `Interval` no cell is read so.
     assert_eq!(
         (float.cornered, interval.cornered),
-        (13, 16),
+        (13, 18),
         "the corners are read through"
     );
 }
@@ -5613,6 +5625,95 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
         "the mitre against B's cap is certified across their line: {:?}",
         report.across
     );
+}
+
+/// **The crossing rods' booleans are embedded in every pose where a
+/// corner of two curves meets a face at a vertex alone.** `A` the rod
+/// about `z` mitred by the plane `z = x`, `B` the rod along `x` from
+/// `x0`, as the tee above, and their union, intersection and both
+/// differences, in each of [`FOUR_POSES`] and built off the grid (both
+/// rods' seams turned `0.4` about their axes and `B` from `x0 = 0.3`),
+/// at both scalars. Where `B`'s cap circle meets the mitre plane, at
+/// `(x0, ±√(1 − x0²), x0)`, the pair `A`'s wall and `B`'s cap share
+/// that vertex alone: the cap's corner is its arc and its chord on the
+/// mitre, a half-disc's corner, read as its quadrant
+/// (`injective::vertex_corner`), and the wall's is two arcs of the
+/// mitre's ellipse at a straight angle, read as one run through the
+/// vertex where the two are not one conic as one value, which an
+/// `Interval` body's and an edge copy's never are
+/// (`injective::alone_run`). Every body builds and is embedded. Red if
+/// either corner is read by nothing, as both were (sixteen of the forty
+/// refused at the vertex), or if the narrow quadrant's lean is dropped,
+/// which no separator through the ellipse's tangent parts from the wall.
+#[test]
+fn the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone() {
+    use core::f64::consts::{FRAC_PI_2, PI};
+    use geom_core::{Affine3, Vec3};
+    fn operands<T: Scalar>(x0: f64, spin: f64) -> (topo::AtRestBody<T>, topo::AtRestBody<T>) {
+        let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), -PI / 4.0);
+        let spun = |b: topo::AtRestBody<T>| {
+            if spin == 0.0 {
+                b
+            } else {
+                moved(
+                    &b,
+                    &Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), spin),
+                )
+            }
+        };
+        let a = built(topo::subtract(
+            &spun(rod((-3.0, 3.0))),
+            &moved(&slab(0.0), &tilt),
+            tol(),
+        ));
+        let onto_x = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
+        let b = moved(&spun(rod((x0, 3.0))), &onto_x);
+        (a, b)
+    }
+    fn ops<T: Scalar>(x0: f64, spin: f64) -> Vec<(&'static str, Option<topo::AtRestBody<T>>)> {
+        let (a, b) = operands::<T>(x0, spin);
+        let body = |r: Result<topo::BooleanResult<T>, topo::BooleanError>| match r {
+            Ok(topo::BooleanResult::Body(b)) => Some(b.body),
+            _ => None,
+        };
+        vec![
+            ("A ∪ B", body(topo::union(&a, &b, tol()))),
+            ("A ∩ B", body(topo::intersect(&a, &b, tol()))),
+            ("A ∖ B", body(topo::subtract(&a, &b, tol()))),
+            ("B ∖ A", body(topo::subtract(&b, &a, tol()))),
+        ]
+    }
+    fn verdicts<T: Scalar + geom_core::Certifies>(
+        scalar: &'static str,
+    ) -> Vec<(
+        &'static str,
+        &'static str,
+        &'static str,
+        topo::clearance::EmbeddingReport,
+    )> {
+        let mut out = Vec::new();
+        for (op, body) in ops::<T>(0.2, 0.0) {
+            let body = body.unwrap_or_else(|| panic!("{op} builds at {scalar}"));
+            for pose in FOUR_POSES {
+                let report = embedding_of_finished(&in_named_pose(body.clone(), pose));
+                out.push((op, pose, scalar, report));
+            }
+        }
+        for (op, body) in ops::<T>(0.3, 0.4) {
+            let body = body.unwrap_or_else(|| panic!("{op} off the grid builds at {scalar}"));
+            out.push((op, "off the grid", scalar, embedding_of_finished(&body)));
+        }
+        out
+    }
+    let mut rows = verdicts::<f64>("f64");
+    rows.extend(verdicts::<Interval>("Interval"));
+    assert_eq!(rows.len(), 40, "four ops in five poses at both scalars");
+    let bad: Vec<String> = rows
+        .iter()
+        .filter(|(.., report)| !matches!(report.verdict, topo::clearance::Embedding::Embedded))
+        .map(|(op, pose, scalar, report)| format!("{op} {pose} at {scalar}: {:?}", report.verdict))
+        .collect();
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// **A folded oblique cut reads `Violated` off its corners.** Two
@@ -8192,15 +8293,17 @@ fn wedge_through_a_collar<T: Scalar>(s: f64) -> topo::AtRestBody<T> {
     built(topo::union(&collar, &wedge, tol()))
 }
 
-/// **The refusal the wedge through the collar is pinned to**: the
-/// departure arm across the ruling the bore's wall (the cylinder of
-/// radius `0.5`) shares with the wedge's end cap at the wall's seam (a
-/// plane holding the cylinder's axis), the ruling half a unit long, on
-/// the seam (`u = 0`). Red if the pose refuses anywhere else.
-fn assert_refuses_at_the_wall_beside_the_seam(
+/// **The refusal the wedge through the collar is pinned to, every length
+/// times `s`**: the departure arm across a ruling the bore's wall (the
+/// cylinder of radius `0.5·s`) shares with an end cap of the wedge (a
+/// plane holding the cylinder's axis), the ruling `0.5·s` long, at one of
+/// the two ends of the wedge's hole in the wall (`u = 0` or `u = π/2`).
+/// Red if the pose refuses anywhere else.
+fn assert_refuses_at_the_wall_beside_a_cap(
     body: &Body<Interval>,
     verdict: &topo::clearance::Embedding,
     what: &str,
+    s: f64,
 ) {
     use topo::clearance::Embedding;
     let Embedding::Refused(EngineRefusal::Uncertified {
@@ -8227,8 +8330,8 @@ fn assert_refuses_at_the_wall_beside_the_seam(
     let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
     let (axis, u_ref) = (v(frame.axis()), v(frame.u_ref()));
     assert!(
-        (mid(radius.get()) - 0.5).abs() < 1e-9,
-        "{what}: the cylinder is the bore's wall, radius 0.5"
+        (mid(radius.get()) - 0.5 * s).abs() < 1e-9,
+        "{what}: the cylinder is the bore's wall, radius 0.5·s"
     );
     assert!(
         dot(v(plane.axis()), axis).abs() < 1e-9,
@@ -8253,16 +8356,17 @@ fn assert_refuses_at_the_wall_beside_the_seam(
     });
     let d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
     assert!(
-        (dot(d, axis).abs() - 0.5).abs() < 1e-9 && (dot(d, d) - 0.25).abs() < 1e-9,
-        "{what}: the edge is a ruling half a unit long"
+        (dot(d, axis).abs() - 0.5 * s).abs() < 1e-9 && (dot(d, d) - 0.25 * s * s).abs() < 1e-9,
+        "{what}: the edge is a ruling 0.5·s long"
     );
     let off = |p: [f64; 3]| {
         let h = dot(p, axis);
         [p[0] - h * axis[0], p[1] - h * axis[1], p[2] - h * axis[2]]
     };
+    let along_ref = dot(off(p), u_ref);
     assert!(
-        (dot(off(p), u_ref) - 0.5).abs() < 1e-9,
-        "{what}: the ruling lies on the wall's seam, u = 0"
+        (along_ref - 0.5 * s).abs() < 1e-9 || along_ref.abs() < 1e-9,
+        "{what}: the ruling bounds the wedge's hole in the wall, at u = 0 or u = π/2"
     );
 }
 
@@ -8274,11 +8378,16 @@ fn assert_refuses_at_the_wall_beside_the_seam(
 /// that end, so it bounds none of them. Red if a line is read as
 /// bounding the cell past its edge (each pose at `f64` then refuses
 /// `Uncertified { Departure }` at the wall's cell, `Local` at every
-/// depth). Pinned refusing: the turned pose at `Interval`, at the
-/// wall's cell beside the seam, across the ruling it shares with the
-/// wedge's end cap ([`assert_refuses_at_the_wall_beside_the_seam`]),
-/// where the arc's end, a rounding wide, reads as reaching into the
-/// cell past it (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
+/// depth). Every pose holds at `f64`, and all but one at `Interval`: the
+/// wall's whole-turn window starts in the widest gap between its lines,
+/// so its seam at `u = 0`, where the wall's arcs end beside the end cap's
+/// ruling, is a line inside the window and not its end. Pinned refusing: every length
+/// times 1.1 at `Interval`, beside the wedge's hole in the wall, where
+/// the window's `v` (the boundary's cover along the axis) reaches a
+/// rounding below the wall's rim and no edge covers that strip once the
+/// rulings end at their corners exactly
+/// ([`assert_refuses_at_the_wall_beside_a_cap`],
+/// `work/embedchart/a-cylinder-windows-strip-past-its-rim-is-covered-by-no-edge-once-its-rulings-end-at-their-corners.md`).
 #[test]
 fn a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose() {
     use topo::clearance::Embedding;
@@ -8316,8 +8425,8 @@ fn a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose() {
         );
         let body = interval;
         let interval = embedding(&body);
-        if what == "turned about a generic axis" {
-            assert_refuses_at_the_wall_beside_the_seam(&body, &interval.verdict, what);
+        if what == "every length times 1.1" {
+            assert_refuses_at_the_wall_beside_a_cap(&body, &interval.verdict, what, s);
         } else {
             assert_eq!(
                 interval.verdict,
@@ -10470,7 +10579,14 @@ fn tier_3s_kept_runs_are_the_runs_read_cover_by_cover() {
                 .into_iter()
                 .enumerate()
             {
-                let bits = |x: T| (x.lo().to_bits(), x.hi().to_bits());
+                // Each end's `f64` bits, and whether it certifies.
+                let bits = |x: T| {
+                    (
+                        x.lo().to_bits(),
+                        x.hi().to_bits(),
+                        geom_core::CertifiedEnclosure::certified_bracket(x).is_some(),
+                    )
+                };
                 assert_eq!(
                     bits(kept.length()),
                     bits(reference.length()),
@@ -11178,7 +11294,7 @@ fn cut_rounded_cylinder<T: Scalar + geom_core::Certifies>() -> topo::AtRestBody<
 }
 
 /// **A rounded cylinder cut just clear of its torus face is embedded in
-/// every pose**, at both scalars, but for two legs pinned refusing.
+/// every pose**, at both scalars.
 /// Where the wall shares its parallel with the torus face, a short
 /// ruling leaves the parallel's end and the cut's ellipse leaves the
 /// ruling's far end: the wall's cell there is a corner of two
@@ -11187,12 +11303,13 @@ fn cut_rounded_cylinder<T: Scalar + geom_core::Certifies>() -> topo::AtRestBody<
 /// not: the torus face against the wall refuses at the depth budget.
 /// Off the grid too: moved by a non-dyadic offset.
 ///
+/// Red too, turned and a hundred units off at `Interval`, if the wall's
+/// extent reaches past the ruling at its chart's seam by its rows' looser
+/// end enclosures (`clearance::extent_of`): the wall's cell there, holding
+/// the ruling and the parallel and no curve, keeps a sliver of it.
+///
 /// Pinned refusing `Uncertified`, the torus face against the wall across
-/// an edge: [`ROUNDED_CUT_PINNED`]'s legs, where the wall's cell at its
-/// chart's seam, holding the ruling and the parallel and no curve, keeps
-/// a sliver of the extent past the ruling by rounding
-/// (`work/embedchart/a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero.md`);
-/// and every leg at ε = `1e-6` or coarser, where the ruling's rise is
+/// an edge, every leg at ε = `1e-6` or coarser, where the ruling's rise is
 /// under the band in each piece `leaves_line` reads
 /// (`work/embedcorner/leaves-line-reads-a-short-straight-other-edge-in-sixty-four-pieces-so-at-a-coarse-eps-its-rise-is-under-the-band.md`).
 /// A pinned leg that certifies is red too, so the pin moves with it.
@@ -11212,7 +11329,7 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
         for (pose, body) in posed {
             let report = embedding_of_finished(&body);
             println!("[coordinate-line-corner] the cut, {pose}, at {scalar}: {report:?}");
-            let pinned = tol().eps() >= 1e-6 || ROUNDED_CUT_PINNED.contains(&(pose, scalar));
+            let pinned = tol().eps() >= 1e-6;
             let ok = match report.verdict {
                 Embedding::Embedded => !pinned,
                 Embedding::Refused(EngineRefusal::Uncertified {
@@ -11241,11 +11358,3 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
-
-/// The legs of
-/// [`a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose`]
-/// pinned refusing, as (pose, scalar).
-const ROUNDED_CUT_PINNED: [(&str, &str); 2] = [
-    ("turned about a generic axis", "Interval"),
-    ("a hundred units off", "Interval"),
-];

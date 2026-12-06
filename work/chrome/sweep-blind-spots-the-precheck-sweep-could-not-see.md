@@ -59,7 +59,7 @@ typed fault enums (`grep -rn "pub enum .*Error\|pub enum .*Fault"
 crates/viewer/src/`). One carries the same shape one layer down and
 was found by the #1846 style review, not by either pattern:
 
-- **`MateToolError::SamePick`** (`crates/viewer/src/matetool.rs:216-223`).
+- **`PlacementError::SamePick`** (`crates/viewer/src/placement.rs:216-223`).
   Its doc-comment names the lower rule it duplicates: *"the tool
   refuses here rather than authoring the edit the solve would refuse
   as a self-mate."*

@@ -795,7 +795,7 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
             ends.0,
             ends.1,
             arena,
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             lane,
         )
@@ -822,7 +822,7 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
         arc.eval(t0),
         arc.eval(t1),
         arena,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         lane,
     );
@@ -867,7 +867,7 @@ fn a_promoted_line_certifies_where_its_spline_did_on_the_same_image() {
             ends.0,
             ends.1,
             arena,
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             lane,
         )

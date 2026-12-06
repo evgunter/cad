@@ -176,7 +176,7 @@ fn an_assembly_authored_into_a_directory_of_parts_round_trips() {
     };
     probe(&mut session);
 
-    // The shipped mate tool's op takes them from here. A fresh instance
+    // The shipped placement editor's op takes them from here. A fresh instance
     // stands by the identity bundle, values and no mate: the mate moves
     // the post into the shelf's space, drops the values it fixes, and
     // the seat's values set the ones it leaves. The shelf stands at the

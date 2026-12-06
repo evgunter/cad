@@ -1197,6 +1197,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "num-bigint",
  "proptest",
  "slotmap",
@@ -2020,6 +2021,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "profile",
  "rayon",
  "spade",
@@ -2980,6 +2982,7 @@ dependencies = [
 name = "quantity"
 version = "0.0.0"
 dependencies = [
+ "libm",
  "proptest",
  "test-utils",
 ]
@@ -3739,6 +3742,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "mesh",
  "profile",
  "quantity",
@@ -3865,6 +3869,9 @@ dependencies = [
 [[package]]
 name = "test-utils"
 version = "0.0.0"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "thiserror"
@@ -3984,6 +3991,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "mesh",
  "num-bigint",
  "proptest",
@@ -4244,6 +4252,7 @@ dependencies = [
  "geom-brep",
  "geom-core",
  "getrandom 0.3.4",
+ "libm",
  "perceive-color",
  "perceive-cvd",
  "pncad",

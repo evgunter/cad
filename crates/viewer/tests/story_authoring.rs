@@ -101,7 +101,7 @@ const MERLON_OFF: f64 = 0.009;
 /// the rook stacks above the plinth is moved up its axis before it is
 /// combined, and the cutter's second placement, turned and lifted.
 const CARVED_STATES: usize = 27;
-/// The Transform tool's editor changes among them, one per body moved:
+/// The Place tool's editor changes among them, one per body moved:
 /// each writes a placement's bundle and makes no feature.
 const TRANSFORM_EDITS: usize = 5;
 
@@ -146,7 +146,7 @@ fn circle(session: &mut DocSession, radius: f64) -> RecipeNodeId {
 }
 
 /// `body` moved by `translation` onto the axes of `onto`'s space — the
-/// Transform tool on a body nothing places: Place, then its "into" row
+/// Place tool on a body nothing places: Place, then its "into" row
 /// set to `onto`'s space and its slides typed in the editor, one change,
 /// so the combine with `onto` reads it in one space.
 fn lifted(
@@ -282,7 +282,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
 
     // ── The crown: two crossing slots, the second the first cutter
     //    quarter-turned about the axis: the cutter body placed a second
-    //    time — the Transform tool on the body picked as itself is
+    //    time — the Place tool on the body picked as itself is
     //    Place, beside the copy the first cut consumed, sharing its
     //    source under the name the person types (VR4) — then turned and
     //    lifted in the editor ────────────────────────────────────────────
@@ -311,7 +311,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         .committed_doc()
         .node_space(cut1)
         .expect("the cut's space");
-    let op = common::transformed_into(&mut session, cutter, &values, home, Some("cutter"));
+    let op = common::placed_into_with(&mut session, cutter, &values, home, Some("cutter"));
     let SessionOp::SetBundle {
         placement: cutter2, ..
     } = op

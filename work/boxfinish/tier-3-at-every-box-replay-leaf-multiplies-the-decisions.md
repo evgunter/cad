@@ -2,12 +2,11 @@
 id: tier-3-at-every-box-replay-leaf-multiplies-the-decisions
 kind: issue
 title: Tier 3 at every sweep leaf in a box-scalar replay multiplies the decisions about 4.4× and makes docm9 rows take minutes
-status: parked
+status: open
 opened: 2026-11-02
 priority: P1
 cost: H
 refs: [6371]
-blocked_on: [a-drive-keeps-no-node-result-from-one-leaf-to-the-next, a-holes-finish-climbs-the-ladder-on-eight-pose-disc-decisions-that-end-indeterminate]
 ---
 
 Split from `the-sweep-doors-finish-refuses-what-the-box-studies-read`
@@ -315,3 +314,13 @@ the per-drive store (three quarters of the tour's time) and the hole
 finish's ladder climbs (what one finish costs). Its closing test
 stands: the box-lane rows inside their time bars with the switch off,
 taken again when both have landed, with PR 7370 and PR 7480 on main.
+
+## Un-parked (2026-12-05): the node store landed (PR 7850)
+
+A drive now serves a node result an earlier leaf holds: on the tour's
+512-leaf study 2,496 of 11,253 node runs are built and the drive takes
+8.0 s against 48.9 s. With the store, the weighed design of fork-log
+row 302 is built whole. What this row owes before it closes is its own
+measurement taken again on main: what a drive still pays per leaf, and
+whether any of it is a finish repeated where the box does not move the
+body.

@@ -2,14 +2,15 @@
 id: the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid
 kind: issue
 title: PR 7926's rule leaves unsaid what seven sites do: a later member's record, the half revolve's reading, import, the tool-material fold, the pair door's other readers, the step's vertex-on-face read, an unheld merge run
-status: open
+status: parked
 opened: 2026-12-04
 priority: P1
 cost: M
 design: true
-pr: 8220
-branch: oneround/ev-door-acts
-refs: [8221]
+pr: 8221
+branch: oneround/ev-import-keeps
+refs: [8220]
+blocked_on: [8221]
 ---
 
 
@@ -40,3 +41,7 @@ Found on 2026-12-04 by a read-only scoping of PR 7926's approved text (branch `o
 - **Classes to count before the build lands (PR 7140's condition):** a member face certified whole where today only its surviving pieces are; an edge in a discarded part pushed into the band by the move; merge runs that drift.
 - **Corrections to this row's own list:** the slab pair at L = 15 refuses at the pair door's ball round both faces, not at `bool_vertex_face_side`, so the door-act is not what makes it build; site 5's `holdings::on_carrier` consequence at L = 100 is not a live defect today (the glue and the holdings read the same ball) and becomes one only if holdings reads the operands as given after the rule; "the run's face order" was never undefined.
 - **Also found, for the rows that own them:** `boolean/nary.rs` holds a private `struct PairVerdict<T>` beside the public `carrier_pair::PairVerdict` (two types, one name); `reduce::parents_distinct_from` acts on the ball reading's `Distinct`; after the rule the public merge's pair question (`faces_continue` over `pair_reach`) is stricter than the pair door's (`work/topo/the-merge-reads-two-planes-beside-the-face-pair-door-and-acts-on-a-bare-relation.md`).
+
+**Answered in part, 2026-12-04.**
+- **PR 8220, taken** (Ev: "i think this makes sense; it sounds simpler, at least"): the Boolean acts at its door. The four sentences are merged into PR 7926's branch (`oneround/ev-one-record-per-set`, `2708b46209`). `one-record-per-set-of-faces-is-built` no longer waits on this row.
+- **PR 8221, its first decision taken** (Ev: "sure, this makes sense"): import keeps by the rule in the file's order. **Its open case is still with Ev**, who asked whether PR 8220 settles it; answered on the PR that it does not (the pair is in no set, so no rule keeps or moves anything). This row stays open, and carries its design flag, for that case alone.

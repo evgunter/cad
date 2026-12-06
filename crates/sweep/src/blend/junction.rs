@@ -1176,7 +1176,7 @@ mod tests {
         let request = BlendRequest {
             body: &body,
             edges,
-            size: 0.1,
+            size: geom_core::Size::fixture(0.1),
         };
         let verdict = run_battery(&request, band).expect("the run's verdict");
         let [chain] = &verdict.chains[..] else {
@@ -1319,7 +1319,13 @@ mod tests {
         };
         let band = Band::linear(tol).unwrap();
         let link = |e| -> Link<f64, crate::blend::arms::ArmRecord<f64>> {
-            match resolve_link(&body, e, 0.1, band, BlendKind::Fillet) {
+            match resolve_link(
+                &body,
+                e,
+                geom_core::Size::fixture(0.1),
+                band,
+                BlendKind::Fillet,
+            ) {
                 Ok(Resolved::Link(l)) => l,
                 _ => panic!("an L-plate edge resolves as a link"),
             }

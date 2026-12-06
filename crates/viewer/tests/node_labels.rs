@@ -427,12 +427,12 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "turned",
     );
-    // The Transform tool on a body nothing places: Place, the creation,
+    // The Place tool on a body nothing places: Place, the creation,
     // then its slides typed in the editor, which creates nothing.
     let place_block = SessionOp::place_where_it_stands(session.committed_doc(), block.into())
         .expect("a body in a space");
     let moved = run(&mut session, place_block, "moved");
-    let op = common::transformed(&mut session, moved, &common::slides([0.005, 0.007, 0.003]));
+    let op = common::placed_with(&mut session, moved, &common::slides([0.005, 0.007, 0.003]));
     let edited = session.perform(op);
     assert!(edited.refusal.is_none(), "{:?}", edited.refusal);
     // Place places a body not yet placed.
@@ -642,6 +642,16 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "bevelled",
     );
+    // The sealed hollow: a shell opening no face.
+    run(
+        &mut session,
+        SessionOp::AddShell {
+            target: block,
+            thickness: len(0.001),
+            open: Vec::new(),
+        },
+        "hollowed",
+    );
     run(
         &mut session,
         SessionOp::AddInstance { id: bench.post.id },
@@ -655,6 +665,43 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             space: pncad::document::VarId::WORLD,
         },
         "plane",
+    );
+    // A tube, solid and hollow, reads no node: each lands unplaced in
+    // a space of its own.
+    run(
+        &mut session,
+        SessionOp::AddTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+        },
+        "ring",
+    );
+    run(
+        &mut session,
+        SessionOp::AddHollowTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+            wall: len(0.001),
+        },
+        "pipe",
+    );
+    // A loft through the profile and a copy of it slid up its z.
+    run(
+        &mut session,
+        SessionOp::AddLoft {
+            first: profile,
+            then: vec![(
+                profile,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by: len(0.01),
+                }],
+            )],
+            v_degree: Formula::count(1),
+        },
+        "skin",
     );
     // A mate is a constraint in a placement's bundle and makes no node,
     // so it is no creation and takes no label.
