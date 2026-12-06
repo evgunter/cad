@@ -2718,7 +2718,7 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
 /// levers its own: `pair_search` read the same tilt definite at the
 /// pair's shorter arm before it sent the pair down the crossing path, so
 /// a Zero or an in-band reading here is the kernel's, not the input's.
-fn germ_dir<T: Decide>(
+fn germ_dir<T: geom_brep::ScalarLanes>(
     (sa, codes_a): (&BoolSector<T>, (SideCode, SideCode)),
     (sb, codes_b): (&BoolSector<T>, (SideCode, SideCode)),
     read: DeclarationRead,

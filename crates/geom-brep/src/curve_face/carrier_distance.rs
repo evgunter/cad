@@ -188,6 +188,82 @@ pub fn run_on_plane<T: Decide>(
 }
 
 /// **Whether every point of `carrier` over the parameters `run`, in
+/// either order, is decided on the curve `other`** (a line or a circle):
+/// the end rule's run for two curves (`curve_pair::meet`).
+///
+/// A point's distance from a curve has no bounded second derivative at
+/// the curve, so it is read as two distances that have one: from a plane
+/// `P` holding `other` and the run, and, within `P`, from `other`'s
+/// extrusion square to `P` (a plane through a line, the cylinder over a
+/// circle, whose reach is its radius). A point within `ζ/√2` of each lies
+/// within `ζ` of the curve, so each is certified ([`run_within`]) on the
+/// band narrowed by `√2`. `P` is a circle's own plane; for a line, the
+/// plane through it and a line run's direction, or a conic run's plane.
+/// `false` on any other curve, and where the band cannot be narrowed.
+pub fn run_on_curve<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    run: (T, T),
+    other: &geom::Curve3<T>,
+    band: Band,
+) -> bool {
+    let root_half = core::f64::consts::FRAC_1_SQRT_2;
+    let Ok(narrow) = Band::new(band.zero() * root_half, band.escalate() * root_half) else {
+        return false;
+    };
+    let plane = |origin: Point3<T>, normal: Vec3<T>| {
+        move |q: Point3<T>| Some(((q - origin).dot(normal), normal))
+    };
+    let on_plane = |origin: Point3<T>, normal: Vec3<T>| {
+        run_within(
+            plane(origin, normal),
+            MedialDistance::Unbounded,
+            carrier,
+            run,
+            narrow,
+        )
+    };
+    match other {
+        geom::Curve3::Circle(circle) => {
+            let (centre, n, radius) = (
+                circle.frame().origin(),
+                circle.axis_unit().get(),
+                circle.radius(),
+            );
+            let wall = move |q: Point3<T>| {
+                let across = (q - centre).cross(n);
+                let out = n.cross(across);
+                Some((across.norm() - radius, out.normalize()))
+            };
+            on_plane(centre, n)
+                && run_within(wall, MedialDistance::Bounded(radius), carrier, run, narrow)
+        }
+        geom::Curve3::Line(line) => {
+            let d = line.dir.get();
+            // `P`'s normal, square to the line: across the two lines, or a
+            // conic run's own plane normal with its part along the line
+            // taken off.
+            let square = |axis: Vec3<T>| axis - d * axis.dot(d);
+            let n = match carrier {
+                geom::Curve3::Line(own) => d.cross(own.dir.get()),
+                geom::Curve3::Circle(c) => square(c.axis_unit().get()),
+                geom::Curve3::Ellipse(e) => square(e.axis_unit().get()),
+                _ => return false,
+            };
+            // A line run parallel to the line names no plane: not certified.
+            if !matches!(
+                decide("curve_face_end_run_plane", Margin::of(n.norm()), band),
+                Ok(Sign::Positive)
+            ) {
+                return false;
+            }
+            let n = n.normalize();
+            on_plane(line.origin, n) && on_plane(line.origin, d.cross(n).normalize())
+        }
+        _ => false,
+    }
+}
+
+/// **Whether every point of `carrier` over the parameters `run`, in
 /// either order, is decided within the band's zero of a surface**,
 /// `dist` a point's signed distance from it with the unit normal at its
 /// foot and `rho` its reach. The run is bisected. A piece reaches at most
