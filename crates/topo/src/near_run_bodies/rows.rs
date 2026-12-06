@@ -817,7 +817,75 @@ fn tongue_report(what: &str, h: f64, y0: f64, w: f64, xt: f64) {
             let pair = crate::clearance::embedded(&geometric, vec![a, b], band, budgets());
             println!("{what} {SCALAR}: body {:?}", whole.verdict);
             println!("{what} {SCALAR}: A,B {:?}", pair.verdict);
+            if let Embedding::Crosses(c) = &whole.verdict {
+                tongue_crossing(what, &built, c);
+            }
         }
+    }
+}
+
+/// Where a crossing's two stations stand: each in 3-D, off each of the
+/// two faces' planes, inside or outside each face's polygon, and how far
+/// from each edge of the two faces.
+fn tongue_crossing(what: &str, built: &Built, c: &crate::clearance::Crossing) {
+    use geom_core::Bounds as _;
+    let name = |f: FaceKey| *built.faces.iter().find(|(_, k)| **k == f).unwrap().0;
+    let m = |x: T| 0.5 * (x.lo() + x.hi());
+    let f3 = |q: Point3<T>| [m(q.x), m(q.y), m(q.z)];
+    let faces = [c.faces.0, c.faces.1];
+    let pts: Vec<[f64; 3]> = faces
+        .iter()
+        .zip(c.stations)
+        .map(|(&f, (u, v))| {
+            let s = built.body.face_surface(f).unwrap();
+            f3(s.eval(T::from_f64(u), T::from_f64(v)))
+        })
+        .collect();
+    let d = |a: [f64; 3], b: [f64; 3]| {
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    };
+    println!(
+        "{what} {SCALAR}: crossing {} x {}: p0 {:?} p1 {:?} |p0-p1| {:e} (reported {:e})",
+        name(faces[0]),
+        name(faces[1]),
+        pts[0],
+        pts[1],
+        d(pts[0], pts[1]),
+        c.distance
+    );
+    for &f in &faces {
+        let s = built.body.face_surface(f).unwrap();
+        for (i, p) in pts.iter().enumerate() {
+            let q = Point3::new(T::from_f64(p[0]), T::from_f64(p[1]), T::from_f64(p[2]));
+            let r = geom_brep::implicit::implicit_residual(s, q);
+            println!("  p{i} off {}'s plane: {:e}", name(f), m(r));
+        }
+    }
+    // Each edge of the two faces: its 3-D ends and each station's
+    // distance from the segment.
+    for (ek, e) in built.body.edges() {
+        let fs = crate::edge_faces(&built.body, ek);
+        if !fs.iter().any(|f| faces.contains(f)) {
+            continue;
+        }
+        let _ = e;
+        let (v0, v1) = built.body.edge_vertices(ek).unwrap();
+        let at = |v| f3(*built.body.get_point(built.body.get_vertex(v).unwrap().point).unwrap());
+        let (a, b) = (at(v0), at(v1));
+        let seg = |p: [f64; 3]| {
+            let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+            let l = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+            let t = ((ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / l).clamp(0.0, 1.0);
+            d(p, [a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]])
+        };
+        println!(
+            "  edge {ek:?} {}|{} {a:?}->{b:?}: p0 {:e} p1 {:e}",
+            name(fs[0]),
+            name(fs[1]),
+            seg(pts[0]),
+            seg(pts[1])
+        );
     }
 }
 
@@ -833,4 +901,39 @@ fn the_tongue_is_measured() {
     tongue_report(&format!("tongue h=0.5band y0={y0} w={w} xt={xt}"), 0.5 * band(), y0, w, xt);
     // Its control: `h` five bands.
     tongue_report(&format!("tongue h=5band y0={y0} w={w} xt={xt}"), 5.0 * band(), y0, w, xt);
+}
+
+/// The control tongue (`T` five bands over `A`, `xt = 1.5`, `y0 = 1e-2`,
+/// `w = 0.2`) through the verdict door over every face. Prints.
+/// `cargo test -p topo --lib the_control_tongue_is_read -- --ignored --nocapture`
+#[test]
+#[ignore = "measurement: the control tongue's Crosses(B, G)"]
+fn the_control_tongue_is_read() {
+    let built = the_tongue(5.0 * band(), 1e-2, 0.2, 1.5);
+    let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes");
+    let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
+    let band = Band::linear(tol()).unwrap();
+    let whole = crate::clearance::embedded(&geometric, all, band, budgets());
+    println!("control tongue {SCALAR}: {:?}", whole.verdict);
+    if let Embedding::Crosses(c) = &whole.verdict {
+        tongue_crossing("control tongue", &built, c);
+    }
+}
+
+
+/// The pair `A, B` alone through the verdict door, the tongue clear (`T`
+/// five bands over `A`) at `xt = 1` (`T` starting at `S`'s end) and
+/// `xt = 1.5`, and at `y0` of `1e-3` and `1e-4`. Prints. Run with
+/// `cargo test -p topo --lib the_clear_tongues_pair_is_read -- --ignored --nocapture`.
+#[test]
+#[ignore = "measurement: the clear tongue's pair A, B"]
+fn the_clear_tongues_pair_is_read() {
+    for (y0, w, xt) in [(1e-2, 0.2, 1.5), (1e-3, 0.2, 1.05), (1e-3, 0.2, 1.2), (1e-4, 0.2, 1.01), (1e-3, 0.2, 1.0)] {
+        let built = the_tongue(5.0 * band(), y0, w, xt);
+        let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes");
+        let pair = vec![built.faces["A"], built.faces["B"]];
+        let band = Band::linear(tol()).unwrap();
+        let got = crate::clearance::embedded(&geometric, pair, band, budgets());
+        println!("clear tongue y0={y0} w={w} xt={xt} {SCALAR}: A,B {:?} {:?}", got.verdict, got.receipt);
+    }
 }
