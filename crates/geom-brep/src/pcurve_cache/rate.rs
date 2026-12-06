@@ -56,6 +56,14 @@
 //! denominator decided positive) is read off the scalar's bracket
 //! ([`SpanLocate::structure_positive`]), so it holds for every member.
 //!
+//! # Second derivative
+//!
+//! [`Pcurve::second_rate_box`] encloses `(u″(t), v″(t))` over a piece for
+//! the forms whose second derivative is closed: a harmonic image's
+//! `−pa·cos t − pb·sin t`, boxed as its rate is; an iso line's zero; an
+//! arc rim's line direction times `gd·g″` (`iso_arc_second_rate_box`).
+//! Every other form answers [`NoSecondRate::NoClosedForm`].
+//!
 //! The rows that pin each form's box against its image are `rate_rows`.
 
 use geom_core::spline::{ParamRange, SpanLocate};
@@ -226,6 +234,58 @@ impl<T: SpanLocate> Pcurve<T> {
             | Pcurve::Projected(_) => false,
         }
     }
+
+    /// **The image's second derivative on each chart axis over
+    /// `[t₀, t₁]`**: a box holding `(u″(t), v″(t))` for every `t` in the
+    /// span, in chart units per unit of the carrier's parameter squared,
+    /// for the forms whose second derivative has a closed form read here
+    /// (module docs of `rate`, "Second derivative"). A point span reads the
+    /// second derivative at that parameter.
+    ///
+    /// # Errors
+    ///
+    /// [`NoSecondRate`]: `NotASpan` for a span with no forward bracket;
+    /// `NoClosedForm` for a spiric, a focal section, a projected, general
+    /// or fitted image; `NoSubArc` for an arc rim with none or with a
+    /// sub-arc not decidedly under a half turn; `ThroughJoint` for an arc
+    /// rim's span not decidedly inside its arc, or meeting a joint between
+    /// sub-arcs of unequal end weights, where the first derivative jumps.
+    pub fn second_rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSecondRate> {
+        match (t0.structure_bracket(), t1.structure_bracket()) {
+            (Some((a, _)), Some((_, b))) if a.is_finite() && b.is_finite() && a <= b => {}
+            _ => return Err(NoSecondRate::NotASpan),
+        }
+        match self {
+            Pcurve::Harmonic { u, v } => {
+                let (_, pa, pb, _) = harmonic_form_of(*u, *v);
+                let zero = Vec2::new(T::zero(), T::zero());
+                let origin = Point2::new(T::zero(), T::zero());
+                Ok(harmonic_span_box(
+                    origin,
+                    zero - pa,
+                    zero - pb,
+                    zero,
+                    t0,
+                    t1,
+                ))
+            }
+            Pcurve::IsoLine { .. } => Ok(window((T::zero(), T::zero()), (T::zero(), T::zero()))),
+            Pcurve::IsoArc {
+                line,
+                gd,
+                t0: start,
+                angle,
+                breaks,
+                ends,
+                ..
+            } => iso_arc_second_rate_box(*line, *gd, *start, *angle, breaks, ends, (t0, t1)),
+            Pcurve::Spiric { .. }
+            | Pcurve::FocalSection(_)
+            | Pcurve::Projected(_)
+            | Pcurve::General(_)
+            | Pcurve::Fitted(_) => Err(NoSecondRate::NoClosedForm),
+        }
+    }
 }
 
 /// An arc rim's rate box: the line's direction times `gd·g′`.
@@ -259,6 +319,120 @@ fn iso_arc_rate_box<T: SpanLocate>(
     let inside = super::iso_arc_inside((t0, t1), start, angle);
     let g = (if inside { least } else { T::zero() }, most);
     let along = scale(g, gd);
+    let e = line.vector(T::one());
+    Ok(window(scale(along, e.x), scale(along, e.y)))
+}
+
+/// Why an image has no second-derivative box ([`Pcurve::second_rate_box`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoSecondRate {
+    /// The span is not one: reversed, or not finite.
+    NotASpan,
+    /// A form whose second derivative is read by no closed form here: a
+    /// spiric, a focal section, a projected, general or fitted image.
+    NoClosedForm,
+    /// An arc rim whose breaks hold no sub-arc, or whose sub-arc is not
+    /// decidedly under a half turn.
+    NoSubArc,
+    /// An arc rim's span not decidedly inside its arc (past an end the
+    /// chart parameter is clamped, so its rate jumps there), or meeting a
+    /// joint between sub-arcs whose end weights differ (the rate jumps
+    /// there too).
+    ThroughJoint,
+}
+
+/// **An arc rim's second-derivative box**: the line's direction times
+/// `gd·g″`, `g = (k + σ(s))/m` on sub-arc `k` with
+/// `s = ½ + τ/(2·tan(h/4))`, `τ = tan(φ/2)`, `φ` the angle from the
+/// sub-arc's middle; so `s′ = (1 + τ²)/(4·tan(h/4))`,
+/// `s″ = τ·(1 + τ²)/(4·tan(h/4))`, and with the Möbius ratio `λ`,
+/// `D = 1 + (λ − 1)·s`, `σ′ = λ/D²`, `σ″ = −2λ(λ − 1)/D³`,
+/// `g″ = (σ″·s′² + σ′·s″)/m` (`σ = s` at one end weight). `τ` is read at
+/// the piece's ends clipped to each sub-arc it meets (`tan` is monotone
+/// on `|φ| ≤ h/2 < π/2`) and the sub-arcs' boxes are hulled: at one end
+/// weight `g` is `C¹` through a joint, so the hull bounds `g″` almost
+/// everywhere, which is what a Taylor remainder reads.
+fn iso_arc_second_rate_box<T: SpanLocate>(
+    line: super::ChartLine<T>,
+    gd: T,
+    start: T,
+    angle: T,
+    breaks: &geom_core::spline::KnotVector,
+    ends: &[T],
+    (t0, t1): (T, T),
+) -> Result<ChartWindow<T>, NoSecondRate> {
+    let spans = super::iso_arc_spans(breaks);
+    if spans == 0 || !positive(angle) || !(ends.is_empty() || ends.len() == spans + 1) {
+        return Err(NoSecondRate::NoSubArc);
+    }
+    if !super::iso_arc_inside((t0, t1), start, angle) {
+        return Err(NoSecondRate::ThroughJoint);
+    }
+    let m = T::count(spans);
+    let h = angle / m;
+    let half = h * T::from_f64(0.5);
+    if !positive(T::from_f64(core::f64::consts::PI) - h) {
+        return Err(NoSecondRate::NoSubArc);
+    }
+    let q = T::from_f64(4.0) * crate::edge_nurbs::sub_arc_tan_quarter(h);
+    let tan_half = |phi: T| {
+        let (s, c) = (phi * T::from_f64(0.5)).sin_cos();
+        s / c
+    };
+    let point = t0.structure_bracket() == t1.structure_bracket();
+    let one = (T::one(), T::one());
+    let mut acc: Option<Range<T>> = None;
+    let mut met = 0usize;
+    for k in 0..spans {
+        let mid = start + (T::count(k) + T::from_f64(0.5)) * h;
+        let lo = (t0 - mid).max(T::zero() - half);
+        let hi = (t1 - mid).min(half);
+        let (Some((lo_bottom, _)), Some((_, hi_top))) =
+            (lo.structure_bracket(), hi.structure_bracket())
+        else {
+            return Err(NoSecondRate::NotASpan);
+        };
+        // A sub-arc the piece meets in more than a point, or the one(s)
+        // a point piece lies on.
+        if !(hi_top > lo_bottom || (point && hi_top >= lo_bottom)) {
+            continue;
+        }
+        met += 1;
+        let tau = (tan_half(lo), tan_half(hi));
+        let rise = add(one, sqr(tau));
+        let s1 = scale(rise, T::one() / q);
+        let s2 = scale(mul(tau, rise), T::one() / q);
+        let g2 = match (ends.get(k), ends.get(k + 1)) {
+            (Some(&a), Some(&b)) => {
+                let lambda = super::iso_arc_skew(a, b);
+                let s = add(
+                    (T::from_f64(0.5), T::from_f64(0.5)),
+                    scale(tau, T::one() / (q * T::from_f64(0.5))),
+                );
+                let s = (s.0.max(T::zero()), s.1.min(T::one()));
+                let d = add(one, scale(s, lambda - T::one()));
+                let d = (d.0.min(d.1), d.0.max(d.1));
+                if !positive(d.0) {
+                    return Err(NoSecondRate::NoSubArc);
+                }
+                let d2 = mul(d, d);
+                let d3 = mul(d2, d);
+                let first = div_pos((lambda, lambda), d2);
+                let second = div_pos(
+                    scale(one, T::zero() - (lambda + lambda) * (lambda - T::one())),
+                    d3,
+                );
+                add(mul(second, sqr(s1)), mul(first, s2))
+            }
+            _ => s2,
+        };
+        acc = Some(acc.map_or(g2, |a: Range<T>| (a.0.min(g2.0), a.1.max(g2.1))));
+    }
+    let g2 = acc.ok_or(NoSecondRate::ThroughJoint)?;
+    if met > 1 && !ends.is_empty() {
+        return Err(NoSecondRate::ThroughJoint);
+    }
+    let along = scale(scale(g2, T::one() / m), gd);
     let e = line.vector(T::one());
     Ok(window(scale(along, e.x), scale(along, e.y)))
 }
