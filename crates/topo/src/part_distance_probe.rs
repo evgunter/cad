@@ -782,7 +782,15 @@ pub fn boundary_then_point<T: geom_brep::ScalarLanes + CertifiedBounds + Decide>
     }
     let at = Point3::new(T::from_f64(foot[0]), T::from_f64(foot[1]), T::from_f64(foot[2]));
     let normal = frame.axis();
-    out.placed = match crate::contain::contfp(body, face, normal, at, band) {
+    // `M6B_MARGIN=error`: the point placed at the trim's certified error
+    // (the band's zero, `ε`) instead of the band, as `margined_region`'s
+    // `a2`.
+    let place_band = if std::env::var("M6B_MARGIN").is_ok_and(|m| m == "error") {
+        Band::new(band.zero() * 0.1, band.zero()).map_err(|e| format!("{e:?}"))?
+    } else {
+        band
+    };
+    out.placed = match crate::contain::contfp(body, face, normal, at, place_band) {
         Ok(crate::FaceContainment::In) => "In",
         Ok(crate::FaceContainment::Out) => "Out",
         Ok(crate::FaceContainment::OnEdge(_)) => "OnEdge",

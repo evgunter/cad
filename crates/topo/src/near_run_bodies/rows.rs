@@ -1302,7 +1302,7 @@ fn m6_the_rows_are_read() {
         // edge: 1.03 bands from the face, its foot within the band of the
         // edge.
         let built = the_prism(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)], -1.0, 0.0);
-        for (hk, dk) in [(0.9, 0.5), (0.87, 0.5), (0.95, 0.3), (2.0, 0.5)] {
+        for (hk, dk) in [(0.9, 0.5), (0.87, 0.5), (0.95, 0.3), (2.0, 0.5), (1.0, 0.5), (1.0, 1.0)] {
             report_part(
                 &format!("[{place}] raised {hk} bands up, {dk} out, part {len}"),
                 &built.body,
