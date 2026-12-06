@@ -2,11 +2,13 @@
 id: a-recorded-direction-claims-a-unit-and-is-held-as-two-numbers
 kind: unit
 title: A profile's recorded direction claims to be a unit and is held as two numbers: the claim is a comment in three places, a lift carries it through from_f64, and a door turns a frame onto it
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
 branch: boxfinish/unit-vec2
+closed: 2026-12-06
+pr: 8364
 ---
 
 
@@ -266,3 +268,19 @@ production caller that does that; the unit greps the callers of
 `From<ClosedLoop<T>> for ProfileLoop<T>`, `into_loop` and
 `into_profile` and says what it found. The line-directions units do not
 depend on this point and land either way.
+
+## Closed (2026-12-06, PR 8364)
+
+A recorded direction is a `geom_core::UnitVec2`, a unit by the maker
+that made it; the makers are a closed list (no door takes a closure:
+a direction crosses scalars by `value_channel` and by `lifted`, whose
+targets are sealed), a table carries no directions into validation,
+and the door that turns a frame onto a direction takes the witness and
+not a bare vector. The PR body is the account. What it filed and left:
+the 3-D witness's open `map_scalar`
+(`work/scalar/unitvec3-map-scalar-takes-any-closure-so-a-witness-can-be-scaled-off-unit.md`),
+the profile's working direction and `Seg::unit`'s second division
+(`work/profile/a-profile-working-direction-claims-a-unit-and-is-held-as-two-numbers.md`),
+and the constructed loop's directions held beside its segments
+(`a-constructed-loop-keeps-its-directions-beside-its-segments`,
+dispatched on this unit's branch the same day).

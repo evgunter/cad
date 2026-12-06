@@ -3029,7 +3029,9 @@ fn completed_loft<T: topo::AtRestPolicy>(
 ///
 /// [`crate::loft_body`]'s at `f64` short of its finish, the assembly's
 /// at `T`, and the finish's there.
-pub fn f64_body_held_as_points<T: geom_core::Decide + topo::AtRestPolicy>(
+pub fn f64_body_held_as_points<
+    T: geom_core::Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget,
+>(
     sections: &[Section],
     places: &[profile::SketchPlane<f64>],
     v_degree: usize,
@@ -3045,7 +3047,9 @@ pub fn f64_body_held_as_points<T: geom_core::Decide + topo::AtRestPolicy>(
 /// # Errors
 ///
 /// [`f64_body_held_as_points`]'s, short of the finish.
-pub fn f64_body_held_as_points_construction<T: geom_core::Decide + topo::AtRestPolicy>(
+pub fn f64_body_held_as_points_construction<
+    T: geom_core::Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget,
+>(
     sections: &[Section],
     places: &[profile::SketchPlane<f64>],
     v_degree: usize,

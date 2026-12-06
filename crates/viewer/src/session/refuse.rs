@@ -365,6 +365,10 @@ pub enum Refusal {
         node: SpokenNode,
         /// The kind the seat requires.
         wanted: NodeKindWanted,
+        /// **What a seat for one body handed a family offers**: the
+        /// creation once per member ([`SessionOp::EachMember`]); `None`
+        /// at every other seat, and for anything else handed to one.
+        each: Option<Box<crate::session::EachMember>>,
     },
     /// A body seat's read names no output of the document: a selection,
     /// or a variable name nothing defines. A seat reads a node or one of
@@ -644,9 +648,10 @@ impl Refusal {
                 node: again(node),
                 slot,
             },
-            Self::WrongNodeKind { node, wanted } => Self::WrongNodeKind {
+            Self::WrongNodeKind { node, wanted, each } => Self::WrongNodeKind {
                 node: again(node),
                 wanted,
+                each,
             },
             Self::PickedMember { node } => Self::PickedMember { node: again(node) },
             Self::ProfileEditStale { node } => Self::ProfileEditStale { node: again(node) },
@@ -1177,10 +1182,28 @@ impl Refusal {
                  the offer without giving it another"
             ),
             Self::EmptyName => say!(out, "a new document needs a name"),
-            Self::WrongNodeKind { node: held, wanted } => say!(
+            Self::WrongNodeKind {
+                node: held,
+                wanted,
+                each: None,
+            } => say!(
                 out,
                 node(held),
                 format_args!(" is not {} in this document", wanted.name())
+            ),
+            Self::WrongNodeKind {
+                node: held,
+                wanted,
+                each: Some(_),
+            } => say!(
+                out,
+                node(held),
+                format_args!(
+                    " is a family, not {}: \"{}\" writes this once per member, in a binder \
+                     over the family's keys",
+                    wanted.name(),
+                    crate::recourse::EACH_MEMBER
+                )
             ),
             Self::PickedMember { node: held } => say!(
                 out,

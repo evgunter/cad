@@ -60,12 +60,18 @@ instantiation carries probability; there is no `Distribution` scalar.
 **This completes the Real-trait vision; it does not depart from
 it.** `Real`'s original purpose was this feature, with Interval
 intuited as a quasi-stand-in for a uniform distribution (Ev,
-#110). That intuition is correct one level down: Interval turns out
-to be the **sound integration kernel for ANY input measure** — each
-leaf evaluates through the existing Interval `Real` (three-valued
-per-leaf answers via decorations) and the measure integrates over
-leaf verdicts; Dual rides the same way, per-leaf/per-chamber. The
-scalar channel does all propagation; only pricing lives above it.
+#110). That intuition is correct one level down: interval arithmetic
+turns out to be the **sound integration kernel for ANY input
+measure** — over a leaf each value is a function of the parameters,
+held as its expression (E12), and each leaf evaluates by enclosing
+those functions in interval arithmetic (three-valued per-leaf answers
+via decorations), and the measure integrates over leaf verdicts; Dual
+rides the same way, per-leaf/per-chamber. An interval alone encloses
+one real at a point, or a function over a box of its own coordinates;
+it is not the value of a quantity over a parameter box, because it
+keeps each quantity's range and forgets which quantities move
+together. The scalar channel does all propagation; only pricing lives
+above it.
 
 - Why measures cannot ride the scalar channel: dependency makes
   distribution arithmetic **wrong, not loose**. Interval dependency
@@ -322,15 +328,17 @@ drive(doc, box) -> ParamBoxVerdict {
 }
 ```
 
-**Leaf protocol**: replay the recipe at `T = Interval` over the leaf
-box (parameters = intervals; witness data verbatim per E8).
+**Leaf protocol**: replay the recipe at `T = Sym<Interval>` over the
+leaf box (parameters = symbols over their intervals; witness data
+verbatim per E8); no leaf is certified at `Interval` alone.
 
 - Every predicate definite AND the verdict vector matching the
   witness branch's → leaf **certified**: the leaf takes the nominal
   build's decisions, each answered alike, and only dimensions move;
-  Measure enclosures are containment-true over the whole leaf. The
-  witness and a zero-width replay of it record alike: a kernel rule,
-  held by a test over the driven witnesses.
+  Measure enclosures are containment-true over the whole leaf. Every
+  decision of a certified leaf holds of its margin's real value at
+  every member. The witness and a zero-width replay of it record
+  alike: a kernel rule, held by a test over the driven witnesses.
 - A leaf is **decided** when every question its build asked was
   answered by a reading definite over the leaf. A reader that tries
   sufficient readings in turn owns its attempts: an attempt, abandoned
@@ -577,7 +585,40 @@ any enclosure is consulted, at any box width. Those are the only
 values at which this body exists; a sign the construction never
 compared is not one of its decisions. Where the plain normal form is
 the zero polynomial, that is every parameter value. Everything else
-decides numerically as today.
+is read where it is consulted, and how it is read depends on whether
+the value moves over the box.
+
+**A value that moves is read through its expression.** A value moves
+over a box when its expression contains a parameter whose bracket in
+that box is wider than a point. This is a test of what the expression
+contains, not of whether the value varies: a value whose parameters
+cancel still moves in this sense. Every read of such a value goes
+through one door: a margin's sign, a value's validity, the choice of
+a selection's arm, the range a measure reports, and any bracket taken
+of the value. The door reads on the intersection of two enclosures:
+the value's own, and any certified enclosure of the value's
+expression over the box's brackets. Where the expression gives none,
+it reads on the value's own. It gives none where the expression
+contains a value found by iteration in a box of real width. A zero
+read this way is measured, not proven. Where the expression contains
+no value found by iteration, the interval computed operation by
+operation is the cheapest enclosure of the expression and has no
+other standing: it may settle a read, never leave one unsettled.
+Where it contains one, that interval is the only reading: it encloses
+the expression with the admitted number in place of the quantity, and
+a read of it concludes only what the admission states.
+
+**A value that does not move is read on its interval alone.** Every
+parameter its expression contains is bracketed at a point, and a
+replay at a point records what the build it replays recorded (E6).
+Such a value is one real. A value found by iteration in a box of
+real width is one number too, though the quantity it stands for moves
+with the parameters and has no expression in them: one number for the
+whole box, admitted by a check that every member's residual at that
+number reads within the band, with a bound beside it on how far
+another admissible number could lie (the geom-core README, DL5.2). It
+is not an enclosure of that quantity over the box, and a read of it
+concludes only what its admission states (the frontier, named below).
 
 **The defect it closes** (measured by M10-3, pinned by
 `m10_3_driver_interval::a_macroscopic_box_refuses_all_of_its_mass_as_budget_today`).
@@ -641,7 +682,8 @@ mass has no valid build" — is not sayable about any macroscopic box.
   no definite sign, so `(x + w) − w − x` is asked about where it
   rounds to 0 and not where it rounds to `2.8e-17`. A `Sym<T>` run's
   value channel is the plain `T` run's except where a construction
-  chose a closed spelling on this answer.
+  chose a closed spelling on this answer, or where a value was built
+  from a bracket the door answered for a value that moves.
 - **What "identically zero" buys.** `carrier.eval(t0) − start` with
   both built from the profile vertex P(p): the zero polynomial.
   `y₁ − y₂` with both `h`: zero. `|(Q − P) × d|` with `Q = P + t·d`:
@@ -653,9 +695,12 @@ mass has no valid build" — is not sayable about any macroscopic box.
   can.
 - **Soundness.** A symbolic `Zero` is a theorem about real
   arithmetic (exact coefficients, no rounding in the test), so the
-  identity holds at every real parameter point in the box; the leaf
-  replay's numeric channel is untouched for every non-identity
-  margin, so E6's containment claims are unchanged. The f64 witness
+  identity holds at every real parameter point in the box; every
+  other read takes the intersection of certified enclosures of one
+  real, which is one too, so E6's containment claims are unchanged
+  and hold of that real at every member of the leaf (an empty
+  intersection is a kernel bug, asserted in debug builds). The f64
+  witness
   pass still evaluates every residual numerically at a point, so a
   constructor that fails to build what it claims is still caught
   where widening cannot hide it.
@@ -665,7 +710,7 @@ mass has no valid build" — is not sayable about any macroscopic box.
   exact witness, the margin's expression is enclosed once more with
   each parameter at one fixed point of the box: an enclosure that
   excludes 0 there proves the margin is no identity over the box, so
-  the tier is asked nothing and the decision stays undecided. Where
+  the ladder's remaining rungs are not climbed. Where
   the tier answers `Zero` at an exact witness
   (`Sym<Interval>`), a `debug_assert!` checks that the certified
   enclosure contains 0 (DESIGN [failure.taxonomy] row 5: a kernel bug
@@ -714,7 +759,7 @@ number.
   arithmetic, exact for identities affine in the parameters but
   O(w²) for nonlinear ones — a ceiling at ~√ε, which is not the
   study's box. The symbolic tier subsumes it on every explicit
-  identity; plain intervals suffice for the real margins.
+  identity.
 - **Rejected — per-site re-association** of the 57 residuals: the
   sites receive VALUES, and the dependence was lost upstream when
   one parameter became two intervals; no algebra at the site can
@@ -860,7 +905,8 @@ certifier that can only certify boxes narrower than its own ε is
 correct and useless, and the honest state M10-3 pinned was never the
 deliverable. The symbolic tier is the minimal machinery that tracks
 the parameters fully for explicit geometry, touches no site, and
-leaves the numeric channel's soundness argument where it was.
+adds to the numeric channel's soundness argument one step only: the
+intersection of two certified enclosures of one real is one.
 
 ## Worked example: the two-hole plate
 
