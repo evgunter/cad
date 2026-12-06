@@ -1948,13 +1948,33 @@ impl<T: SpanLocate> BoundaryStations<T> {
         let mut stations: Vec<Point3<T>> = lone.into_iter().collect();
         for (carrier, (t0, t1)) in edges {
             let mid = geom::mid_param(t0, t1);
-            stations.extend([
-                carrier.eval(t0),
-                carrier.mid_point(t0, mid),
-                carrier.eval(mid),
-                carrier.mid_point(mid, t1),
-                carrier.eval(t1),
-            ]);
+            match review_switch::get().stations {
+                1 => stations.extend([carrier.eval(t0), carrier.mid_point(t0, t1), carrier.eval(t1)]),
+                2 => {
+                    let (p0, pm) = (carrier.eval(t0), carrier.eval(mid));
+                    stations.extend([
+                        p0,
+                        pm + (pm - p0),
+                        pm,
+                        carrier.mid_point(mid, t1),
+                        carrier.eval(t1),
+                    ]);
+                }
+                3 if is_centred_oval(carrier) => stations.extend([
+                    carrier.eval(t0),
+                    carrier.eval(t0 + T::tau() * T::from_f64(0.25)),
+                    carrier.eval(mid),
+                    carrier.mid_point(mid, t1),
+                    carrier.eval(t1),
+                ]),
+                _ => stations.extend([
+                    carrier.eval(t0),
+                    carrier.mid_point(t0, mid),
+                    carrier.eval(mid),
+                    carrier.mid_point(mid, t1),
+                    carrier.eval(t1),
+                ]),
+            }
         }
         Self(stations)
     }
@@ -1969,11 +1989,12 @@ impl<T: SpanLocate> BoundaryStations<T> {
     /// [`Self::run_from_edge`] of the edge whose locus is `locus`: a
     /// reader of several faces beside one edge builds the locus once.
     pub fn run_from(&self, locus: &EdgeLocus<T>) -> Lever<T> {
-        Lever::of_consumed_extent(
-            self.0
-                .iter()
-                .fold(T::zero(), |far, &p| far.max(locus.0.distance_below(p))),
-        )
+        let far = self
+            .0
+            .iter()
+            .fold(T::zero(), |far, &p| far.max(locus.0.distance_below(p)));
+        let k = review_switch::get().run_scale;
+        Lever::of_consumed_extent(if k == 1.0 { far } else { far * T::from_f64(k) })
     }
 
     /// **[`Self::run_from_edge`] with every station read against each
@@ -1999,7 +2020,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
                     })
                     .reduce(T::min)
                     .unwrap_or_else(T::zero);
-                gauge.map_or(near, |gauge| near.max(gauge.distance_below(p)))
+                gauge.map_or(near, |gauge| review_switch::join(near, gauge.distance_below(p)))
             }
         };
         Lever::of_consumed_extent(self.0.iter().fold(T::zero(), |far, &p| far.max(below(p))))
@@ -2226,15 +2247,72 @@ impl<T: SpanLocate> Gauge<T> {
     pub(crate) fn distance_below(&self, p: Point3<T>) -> T {
         let w = p - self.centre;
         let (aa, ab, bb) = self.gram;
-        let (wa, wb) = (w.dot(self.a), w.dot(self.b));
+        let sw = review_switch::get();
+        let (wa, wb) = if sw.swap_ab {
+            (w.dot(self.b), w.dot(self.a))
+        } else {
+            (w.dot(self.a), w.dot(self.b))
+        };
         // The foot's coordinates `(s, t)` on `A`, `B`: the Gram system.
         let s = (bb * wa - ab * wb) / self.det;
         let t = (aa * wb - ab * wa) / self.det;
         let gauge = (s.powi(2) + t.powi(2)).sqrt();
         let foot = self.a * s + self.b * t;
-        let height = (w - foot).norm();
-        let across = self.least.sqrt() * (T::one() - gauge).abs();
-        (height.powi(2) + across.powi(2)).sqrt()
+        let height = if sw.no_height { T::zero() } else { (w - foot).norm() };
+        let sigma2 = if sw.sigma_greatest {
+            let (aa, _, bb) = self.gram;
+            aa + bb - self.least
+        } else {
+            self.least
+        };
+        let across = sigma2.sqrt() * (T::one() - gauge).abs();
+        let d = (height.powi(2) + across.powi(2)).sqrt();
+        if sw.gauge_scale == 1.0 { d } else { d * T::from_f64(sw.gauge_scale) }
+    }
+}
+
+/// Reviewer probe: mutants switched at run time by environment.
+#[doc(hidden)]
+#[allow(missing_docs, clippy::all, clippy::pedantic, clippy::disallowed_methods)]
+pub mod review_switch {
+    use std::sync::OnceLock;
+    #[derive(Debug)]
+    pub struct S {
+        pub no_gauge: bool,
+        pub gauge_alone: bool,
+        pub gauge_scale: f64,
+        pub stations: u8,
+        pub sigma_greatest: bool,
+        pub no_height: bool,
+        pub swap_ab: bool,
+        pub run_scale: f64,
+    }
+    pub fn get() -> &'static S {
+        static C: OnceLock<S> = OnceLock::new();
+        C.get_or_init(|| {
+            let on = |n: &str| std::env::var(n).is_ok();
+            let num = |n: &str, d: f64| std::env::var(n).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+            S {
+                no_gauge: on("RVW_NO_GAUGE"),
+                gauge_alone: on("RVW_GAUGE_ALONE"),
+                gauge_scale: num("RVW_GAUGE_SCALE", 1.0),
+                stations: num("RVW_STATIONS", 0.0) as u8,
+                sigma_greatest: on("RVW_SIGMA_GREATEST"),
+                no_height: on("RVW_NO_HEIGHT"),
+                swap_ab: on("RVW_SWAP_AB"),
+                run_scale: num("RVW_RUN_SCALE", 1.0),
+            }
+        })
+    }
+    pub fn join<T: geom_core::Real>(near: T, gauge: T) -> T {
+        let s = get();
+        if s.no_gauge {
+            near
+        } else if s.gauge_alone {
+            gauge
+        } else {
+            near.max(gauge)
+        }
     }
 }
 
@@ -2283,7 +2361,7 @@ impl<T: SpanLocate> Locus<T> {
                     .map(|near| near.unwrap_or_else(T::zero))
                     .reduce(T::min)
                     .unwrap_or_else(T::zero);
-                gauge.map_or(near, |gauge| near.max(gauge.distance_below(p)))
+                gauge.map_or(near, |gauge| review_switch::join(near, gauge.distance_below(p)))
             }
         }
     }
@@ -2292,6 +2370,10 @@ impl<T: SpanLocate> Locus<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod locus_fuzz;
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod review_probe;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

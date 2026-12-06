@@ -1660,3 +1660,77 @@ fn a_block_through_a_seam_corners_section_face_beside_its_arc_never_holds() {
     row::<f64>("f64");
     row::<geom_core::Interval>("Interval");
 }
+
+/// Reviewer probe (conic-run review, claim 5): a sliver beside the
+/// section ellipse's minor vertex, `delta` wide. Prints, asserts nothing.
+#[test]
+fn rvw_probe_a_sliver_beside_a_minor_vertex() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH};
+    use topo::splitting::SplitPart;
+    let (turn, t) = (1.0f64, 0.5f64);
+    let deltas: Vec<f64> = std::env::var("RVW_DELTAS").map_or_else(
+        |_| vec![1e-2, 1e-4, 1e-6, 1e-7, 5e-8, 3e-8, 2e-8, 1.5e-8, 1e-8, 7e-9, 5e-9, 3e-9, 2e-9],
+        |v| v.split(',').filter_map(|x| x.parse().ok()).collect(),
+    );
+    for delta in deltas {
+        let cylinder = topo::test_support::finished(
+            "the turned cylinder",
+            sweep::test_support::prism(
+                vec![
+                    (Point2::new(turn.cos(), turn.sin()), 1.0),
+                    (Point2::new(-turn.cos(), -turn.sin()), 1.0),
+                ],
+                2.5,
+                tol(),
+            ),
+            tol(),
+        );
+        let plane = topo::test_support::split_plane(
+            Point3::new(0.0, 0.0, 1.25),
+            Vec3::new(t.sin(), 0.0, t.cos()),
+            tol(),
+        );
+        let halves = match split(&cylinder, &plane, tol()) {
+            Ok(h) => h,
+            Err(e) => {
+                println!("RVWSLIVER delta {delta:e}: the first split refuses: {e:?}");
+                continue;
+            }
+        };
+        let SplitPart::Body(half) = halves.below else {
+            println!("RVWSLIVER delta {delta:e}: no lower half");
+            continue;
+        };
+        let flat = topo::test_support::split_plane(
+            Point3::new(0.0, 1.0 - delta, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            tol(),
+        );
+        let slivers = match split(&half, &flat, tol()) {
+            Ok(h) => h,
+            Err(e) => {
+                println!("RVWSLIVER delta {delta:e}: the second split refuses: {e:?}");
+                continue;
+            }
+        };
+        let SplitPart::Body(sliver) = slivers.above else {
+            println!("RVWSLIVER delta {delta:e}: no sliver above the flat");
+            continue;
+        };
+        let report = topo::clearance::embedded(
+            &sliver.geometric(),
+            sliver.faces().map(|(f, _)| f).collect(),
+            geom_core::Band::linear(tol()).expect("a band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        println!(
+            "RVWSLIVER delta {delta:e}: faces {}: {:?} {:?}",
+            sliver.faces().count(),
+            report.verdict,
+            report.receipt
+        );
+    }
+}

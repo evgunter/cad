@@ -298,7 +298,67 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         span: (T, T),
     ) -> [geom_core::Lever<T>; 2] {
         let locus = geom_brep::EdgeLocus::of(carrier, span);
-        faces.map(|face| self.face_stations(face).of.run_from(&locus))
+        let runs = faces.map(|face| self.face_stations(face).of.run_from(&locus));
+        if std::env::var("RVW_RUNPROBE").is_ok() && core::any::type_name::<T>() == "f64" {
+            let body = self.body;
+            let num = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN);
+            let pt = |c: &Curve3<T>, t: f64| {
+                let q = c.eval(T::from_f64(t));
+                [num(q.x), num(q.y), num(q.z)]
+            };
+            let (t0, t1) = (num(span.0), num(span.1));
+            let closed = matches!(
+                carrier.kind(),
+                geom::CurveKind::Circle | geom::CurveKind::Ellipse | geom::CurveKind::Spiric
+            );
+            let line = matches!(carrier.kind(), geom::CurveKind::Line);
+            let (l0, l1) = if closed { (0.0, core::f64::consts::TAU) } else { (t0, t1) };
+            let m = 6000_usize;
+            let locus_pts: Vec<[f64; 3]> = (0..=m)
+                .map(|k| pt(carrier, l0 + (l1 - l0) * (k as f64) / (m as f64)))
+                .collect();
+            let d3 = |p: [f64; 3], q: [f64; 3]| {
+                ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
+            };
+            let step = locus_pts.windows(2).map(|w| d3(w[0], w[1])).fold(0.0, f64::max);
+            let dist = |p: [f64; 3]| -> f64 {
+                if line {
+                    let (a, b) = (pt(carrier, 0.0), pt(carrier, 1.0));
+                    let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                    let w = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+                    let dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+                    let s = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / dd;
+                    d3(w, [s * d[0], s * d[1], s * d[2]])
+                } else {
+                    locus_pts.iter().map(|q| d3(p, *q)).fold(f64::INFINITY, f64::min)
+                }
+            };
+            for (face, run) in faces.into_iter().zip(runs.iter()) {
+                let view = body.proven_face(face);
+                let mut far = 0.0_f64;
+                let mut n_edges = 0;
+                for (_, members, _) in view.boundary_by_loop() {
+                    for member in members {
+                        if let BoundaryMember::Edge { edge: e, .. } = member {
+                            if let Some(c) = e.certified() {
+                                n_edges += 1;
+                                let (a, b) = (num(c.params().0), num(c.params().1));
+                                for k in 0..=64 {
+                                    far = far.max(dist(pt(c.carrier(), a + (b - a) * f64::from(k) / 64.0)));
+                                }
+                            }
+                        }
+                    }
+                }
+                let kept = num(run.length());
+                println!(
+                    "RVWRUN {:?} {face:?} span {t0:.6} {t1:.6} edges {n_edges} kept {kept:.9e} sampled {far:.9e} step {step:.3e} {}",
+                    carrier.kind(),
+                    if kept > far + 1e-9 * (1.0 + far) { "OVER" } else { "ok" }
+                );
+            }
+        }
+        runs
     }
 
     /// [`Self::run_from_edge`] with every station read against each
