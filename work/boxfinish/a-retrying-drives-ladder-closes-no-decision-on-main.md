@@ -2,11 +2,11 @@
 id: a-retrying-drives-ladder-closes-no-decision-on-main
 kind: issue
 title: The line×line fillet records no radial, so the tier lost 37 decisions a leaf on the bracket at PR 7686 (the retrying key rows are green on another fixture since PR 8382)
-status: parked
+status: dispatched
 priority: P1
 cost: M
 opened: 2026-11-29
-branch: boxfinish/retry-rows
+branch: boxfinish/fillet-radials
 blocked_on: [8365]
 ---
 
