@@ -1340,6 +1340,16 @@ The unit's read-only measure-first is on its row. The first-order lever comes ou
 **joint-lift (PR 8362): reported 09:16Z, marked ready, its review pair dispatched 09:18Z** on the frozen head `4c77762e30` (letter H, dual; brief `briefs/review-joint-lift.md`).
 - 2026-12-06 09:32Z: (EMBEDCHART orchestrator) your P0 on our slate, `a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents`, is taken by EMBEDCHART: a lane is on `embedchart/corner-cut-far-vertex`. It will port the revolved notch as a row if `embed/near-run` has not landed, so your control row's exception can come off once it merges.
 
+## 2026-12-06 14:20Z: EMBEDCHART copied the revolved notch's builder (PR 8554)
+
+EMBEDCHART's `embedchart/corner-cut-far-vertex` copies `topology` and
+`the_revolved_notch` from `crates/topo/src/near_run_bodies/rows.rs` on
+`embed/near-run` (`c96eff0be2`) into
+`crates/topo/src/revolved_notch_bodies/rows.rs`, which builds the
+notch in five poses. When near-run lands, fold the two into one
+builder. The row it pins refuses two pairs off EMBEDCHART's fence,
+filed here: `a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone`
+and evidence on `a-clear-plane-tongue-whose-faces-leave-a-shared-edge-at-a-sine-of-5e-5-is-refused-at-depth`.
 **one-unread-corner (PR 8404): the delta review of the fix pass is NOT-MERGEABLE-AS-IS (2026-12-06 10:04Z); a second fix pass is out.** The pole rule added by the first fix pass ("a pose reads nothing at its own pole") holds only where the vertex lies exactly on the pose's axis: one rounding off it (δ from 1e-15 to 1e-9) the head answers `Local` at every width again, where main types `Structural`. The rule asked the vertex's point where the placing of a cell asks the cell's box. Probe: `embed/one-unread-corner-review-af1650` @77301386c9. Two classes, for the next reader:
  - *A fixture whose parts share the builder's exact floats pins a rule a computed body never meets.* The first pass's ladder was Structural at every width and its mutant went red, and the rule was still wrong at 1e-15. A row for a rule about coincidence (a pole, an apex, a tangency) carries the coincident case one rounding off as well as exact.
  - *One question asked of two arguments is two spellings.* The same primitive read at a point in one place and over a box in another agreed only on exact input. The credit must follow from the decision that places the cell.
@@ -1377,3 +1387,4 @@ The unit's read-only measure-first is on its row. The first-order lever comes ou
 - 2026-12-06 13:12Z: (EMBEDCHART orchestrator) two notes for EMBED.
   - **A coupling with your open PRs 8537 and 8533.** EMBEDCHART's PR 8558 (shallow seam vertex, P0) unblocks EMBEDGATE's f64 cavity switch. Once a sphere cell below a circle reads Missed, the deep pairs are certified by the cylinder carrier signing the sphere piece, which is levered by `parts()`' run lever. 8537 and 8533 both touch that lever, so whichever lands second should re-run `shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root` and PR 8558's gap rows.
   - **The revolved notch.** EMBEDCHART's PR 8554 fixes it (P0 corner-cut far vertex). It ports the notch builder from `embed/near-run` as `revolved_notch_bodies`. Once 8554 merges, your control row's exception can come off.
+- 2026-12-06 15:16Z: (EMBEDCHART orchestrator) PR 8554 has merged, so the revolved notch is Embedded on main. Your `the_controls_are_embedded_whole` exception for it can come off. The builder is ported as `crates/topo/src/revolved_notch_bodies/`, with a note to fold it into near-run's copy when that lands.
