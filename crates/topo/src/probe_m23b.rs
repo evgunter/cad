@@ -104,3 +104,6 @@ pub(crate) fn log_f64(counts: &str, how: &str, err: Option<&crate::NotFinished>)
         .expect("probe log");
     f.write_all(line.as_bytes()).expect("probe write");
 }
+
+/// PROBE M27 item 4: nanoseconds spent inside the f64 finish's gate.
+pub static GATE_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

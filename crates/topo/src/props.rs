@@ -8783,7 +8783,9 @@ impl AtRestPolicy for f64 {
     ) -> Result<Self::Finished, crate::NotFinished> {
         let built = crate::Built::completed(body, records);
         let counts = crate::probe_m23b::counts(&built.body);
+        let t0 = std::time::Instant::now();
         let r = crate::AtRestBody::validate(built, tol).map_err(crate::NotFinished::new);
+        crate::probe_m23b::GATE_NS.fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
         crate::probe_m23b::log_f64(&counts, "finish", r.as_ref().err());
         r
     }
@@ -8794,8 +8796,10 @@ impl AtRestPolicy for f64 {
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
         let assembled = assembled.into_assembled();
         let counts = crate::probe_m23b::counts(&assembled.body);
+        let t0 = std::time::Instant::now();
         let r = crate::AtRestBody::validate_assembled(assembled, tol)
             .map_err(crate::NotFinished::new);
+        crate::probe_m23b::GATE_NS.fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
         crate::probe_m23b::log_f64(&counts, "assembled", r.as_ref().err());
         r
     }

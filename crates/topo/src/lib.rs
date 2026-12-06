@@ -240,6 +240,11 @@ pub mod pieces;
 pub(crate) mod policy_lane;
 pub mod props;
 mod probe_m23b;
+/// PROBE M27: ns spent in the f64 finish gate so far.
+#[must_use]
+pub fn probe_gate_ns() -> u64 {
+    probe_m23b::GATE_NS.load(std::sync::atomic::Ordering::Relaxed)
+}
 pub mod provenance;
 pub mod query;
 pub(crate) mod ray_walk;
