@@ -131,7 +131,7 @@ pub fn flipped<P>(doc: &crate::doc::Doc<P>, pose: crate::pose::RoleRead<crate::V
 /// or an odd count of flips along the target's definition, carried or
 /// not ([`flipped`]), and not both.
 #[must_use]
-pub fn against<P>(doc: &crate::doc::Doc<P>, mate: &super::Mate) -> bool {
+pub(crate) fn against<P>(doc: &crate::doc::Doc<P>, mate: &super::Mate) -> bool {
     flipped(doc, mate.to) != (mate.sense() == Some(super::MateSense::Opposed))
 }
 
