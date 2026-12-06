@@ -37493,7 +37493,9 @@ mod posed_rows {
     /// equator shared alone, but the pose about `x` does (its parallel and
     /// a meridian), so the face is not stuck there. With both circles
     /// shared no pose is placed, and the stored chart, which reads `E1`
-    /// through the shared circle, stands. The cell at `E1` alone is
+    /// through the shared circle, stands; `T` is on the shared cell as
+    /// the circles' common end, whether or not it is listed shared. The
+    /// cell at `E1` alone is
     /// presented in the pose about `x`. Red if the poses are asked only
     /// where one shared vertex is in reach (`Local`), or if `E1` is typed
     /// stuck: the stored chart asked alone, or a corner unread in some
@@ -37513,6 +37515,11 @@ mod posed_rows {
             posed(&s, &b, both, (&[0, 1], &at)).err(),
             at_t,
             "across both circles, no pose placed"
+        );
+        assert_eq!(
+            posed(&s, &b, both, (&[0, 1], &[])).err(),
+            at_t,
+            "across both circles, T on the shared cell as their common end"
         );
         assert!(
             posed(&s, &b, ((1.29, 1.34), (-0.03, 0.03)), (&[], &at)).is_ok(),
