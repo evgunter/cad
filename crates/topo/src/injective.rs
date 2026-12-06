@@ -13638,6 +13638,13 @@ fn first_order(
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
+    let tmp_head = std::env::var_os("TMP_TR").is_some().then(|| {
+        format!(
+            "x={:?}({}) u{:?} v{:?} {} ;; y={:?}({}) u{:?} v{:?} {} ;; near_e={:?} near_v={:?}",
+            x.face, tmp_k(x.surface), x.u, x.v, tmp_p(&px), y.face, tmp_k(y.surface), y.u, y.v, tmp_p(&py),
+            near.edges, near.vertices
+        )
+    });
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -13837,6 +13844,11 @@ fn first_order(
         (false, true) => Some(Which::Second),
         _ => None,
     };
+    if let Some(h) = &tmp_head
+        && (px.is_err() || py.is_err())
+    {
+        eprintln!("TMPSPLIT-UNPRESENTED {h}");
+    }
     let (Ok(px), Ok(py)) = (&px, &py) else {
         return Outcome::Split {
             arm: CertificateArm::Departure,
@@ -13969,6 +13981,28 @@ fn first_order(
         })
     {
         return Outcome::Cusp { shared };
+    }
+    if let Some(h) = &tmp_head {
+        eprintln!("TMPSPLIT {h}");
+        for qx in &qxs {
+            for qy in &qys {
+                for (psi, on) in planes_through(x, y, near, qx, qy) {
+                    eprintln!(
+                        "  TMPSEP plane whole={} : x {:?} y {:?}",
+                        on.whole,
+                        sign_on(&psi, Some(&on), qx, Some(qy), band),
+                        sign_on(&psi, Some(&on), qy, Some(qx), band),
+                    );
+                }
+                if let Some((psi, on)) = graph_of(x, y, near, qx, qy) {
+                    eprintln!(
+                        "  TMPSEP graph : x {:?} y {:?}",
+                        sign_on(&psi, Some(&on), qx, Some(qy), band),
+                        sign_on(&psi, Some(&on), qy, Some(qx), band),
+                    );
+                }
+            }
+        }
     }
     Outcome::Split {
         arm: CertificateArm::Departure,
@@ -45728,5 +45762,36 @@ mod tied_rows {
                 }
             }
         }
+    }
+}
+
+/// MEASUREMENT ONLY.
+fn tmp_z(z: &Zero) -> String {
+    match z {
+        Zero::None => "None".into(),
+        Zero::Side(s, a) => format!("Side({s:?},on_edges={})", a.on_edges),
+        Zero::Past(s, _) => format!("Past({s:?})"),
+        Zero::Corner((s, _), (t, _)) => format!("Corner({s:?},{t:?})"),
+        Zero::Point(s, t, v) => format!("Point({s:?},{t:?},{v:?})"),
+        Zero::Through(s, a, _) => format!("Through({s:?},whole={})", a.whole),
+        Zero::Curve(s, _) => format!("Curve({s:?})"),
+    }
+}
+
+/// MEASUREMENT ONLY.
+fn tmp_k(s: &Surface<Interval>) -> String {
+    format!("{s:?}").chars().take(5).collect()
+}
+
+/// MEASUREMENT ONLY.
+fn tmp_p(r: &Result<Presentation<'_>, Unpresented>) -> String {
+    match r {
+        Ok(p) => p
+            .pieces()
+            .iter()
+            .map(|q| format!("[{} rect x{:?} y{:?}]", tmp_z(&q.zero), q.x, q.y))
+            .collect::<Vec<_>>()
+            .join("|"),
+        Err(e) => format!("Err({e:?})"),
     }
 }
