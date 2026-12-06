@@ -1033,6 +1033,8 @@ mod one_curve_rows;
 #[cfg(test)]
 mod order_rows;
 #[cfg(test)]
+mod parallel_margin_rows;
+#[cfg(test)]
 mod plane_rows;
 #[cfg(test)]
 mod span_rows;

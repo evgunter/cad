@@ -87,3 +87,46 @@ the leaf certifies"). `point_in_loop`'s arms join the readers above.
 Not measured: which function prunes; whether the body is identical
 across the first kind's threshold (it is inferred); the same poses on
 main without the prototype. (BOXFINISH orchestrator)
+
+## Another reader of this shape: the pose router (pose-rate, PR 8458, 2026-12-06)
+
+Beside the three this row's title names, `curve_pair/pose.rs` `route`
+(two lines, and a line against a conic's plane) reads the parallel
+margin (`curve_pair_pose_parallel`), then the projections' gap
+(`curve_pair_pose_gap`), then the tilt (`curve_pair_pose_tilt`).
+- It acts only on a Positive parallel reading. Every other outcome goes
+  on to the gap and the tilt.
+- So a parallel reading in band leaves its escalation on the node even
+  where the gap or the tilt then decides the route.
+- Any continuous margin crosses the band at some angle when the offset
+  is zero, so no pad removes this.
+
+It is readings tried in turn in E6's sense. Under the door's rule as it
+stands on `boxfinish/reader-door` (an attempt that answers keeps its
+escalations; an abandoned attempt leaves nothing), the parallel and gap
+attempts abandoned where the tilt answers leave nothing, which is
+exactly the remainder below. Two things keep it from going through
+`read_in_turn` as that stands:
+- the door answers a `Sign`, while the router's answer is a four-way
+  route (Crossing and Level carry a candidate), so it needs an answer
+  recorded whole;
+- the tilt has to be the last attempt.
+
+**Measured** on PR 8458's head (the sharp-rate form), `--profile ci`
+fast sets. These are the parallel escalations `route` leaves, by caller
+and by what decided the route after.
+- The two-conic plane screen now records under its own name,
+  `curve_pair_pose_plane_apart`, so these counts are `route`'s alone.
+- Main's form left 725, 338 and 640 in the same suites.
+
+| suite | two lines | line and plane | decided later: Crossing / Apart / Level | refused anyway |
+|---|---|---|---|---|
+| `geom-brep` | 653 | 29 | 491 / 15 / 13 | 163 |
+| `topo` | 197 | 68 | 166 / 21 / 2 | 76 |
+| `editor-core` | 20 | 0 | 0 | 20 (the two `asm_r2b_assembly` in-band rows, by design) |
+
+- Angles: mostly under 3° (near-parallel pairs whose offset is in band;
+  627 of `geom-brep`'s are `curve_face::window_fuzz`).
+- 3°–30°, the in-band zone of a meeting pair (`−2·rate·e`).
+- 5 at about 90°: pairs whose offset is itself 2–3 `E`.
+- In all, 708 of the 967 were decided by a later read of the router.

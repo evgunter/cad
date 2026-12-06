@@ -1275,7 +1275,7 @@ fn two_lines_read_whole_or_in_pieces_meet_alike() {
     // it there, and meets it a hundred metres on. At `s = 10⁻⁹` the tilt
     // over the overlap, `s·(6 + 2e)`, is in the gap, so a router that
     // only goes parallel on a zero tilt escalated whole where the pieces
-    // read parallel. The parallel margin, `96·s − s·(L/2 + e)`, decides
+    // read parallel. The parallel margin, `96·s − s·(L/2 + 2e)`, decides
     // positive whole and in every piece. Red where the tilt routes first.
     let pieces = |(t0, t1): (f64, f64), k: usize| {
         (0..k)

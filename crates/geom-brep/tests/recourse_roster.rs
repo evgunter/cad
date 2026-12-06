@@ -214,6 +214,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("PARALLEL_TORI_ORDER"),
     NameCarrier::Const("PAST_THE_BAND"),
     NameCarrier::Const("PAST_THE_END"),
+    NameCarrier::Const("PLANE_APART"),
     NameCarrier::Const("RADIAL_MOVING"),
     NameCarrier::Const("ROOT_GAP"),
     NameCarrier::Const("ROOT_SLACK"),
