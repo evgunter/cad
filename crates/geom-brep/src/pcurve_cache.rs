@@ -5466,6 +5466,64 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for PcurveCache<T> {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> PcurveCache<T> {
+    /// **Which of this row's stored fields differ from `other`'s**, every
+    /// field named: the image, the span and the support's carrier and
+    /// surface by their stored numbers, the rest by `Debug`.
+    #[must_use]
+    pub fn stored_differences<U: Real>(&self, other: &PcurveCache<U>) -> Vec<&'static str> {
+        use geom_core::scalar_map::stored_numbers as n;
+        let Self {
+            pcurve,
+            param_start,
+            param_end,
+            certificate,
+            support,
+        } = self;
+        let mut out = Vec::new();
+        let mut differ = |name, same: bool| {
+            if !same {
+                out.push(name);
+            }
+        };
+        differ(
+            "pcurve",
+            n(pcurve) == n(&other.pcurve) && format!("{pcurve:?}") == format!("{:?}", other.pcurve),
+        );
+        differ(
+            "params",
+            n(&(*param_start, *param_end)) == n(&(other.param_start, other.param_end)),
+        );
+        differ(
+            "certificate",
+            format!("{certificate:?}") == format!("{:?}", other.certificate),
+        );
+        differ(
+            "support",
+            match (support, &other.support) {
+                (None, None) => true,
+                (Some(a), Some(b)) => {
+                    let RowSupport {
+                        carrier,
+                        surface,
+                        band,
+                        fitted,
+                        recorded,
+                    } = &**a;
+                    n(carrier) == n(&b.carrier)
+                        && n(surface) == n(&b.surface)
+                        && *band == b.band
+                        && *fitted == b.fitted
+                        && *recorded == b.recorded
+                }
+                _ => false,
+            },
+        );
+        out
+    }
+}
+
 impl<T: Decide> RowImage<T> {
     /// The image.
     #[must_use]

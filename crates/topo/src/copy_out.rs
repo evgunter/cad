@@ -101,11 +101,27 @@ where
     let mut by = Mapping::new(&lift);
 
     let points = rekeyed(&body.points, |_, p| Ok(MapScalar::map_scalar(p, &mut by)))?;
+    // An approximating surface two slots share is certified once, and
+    // held by both, as the map keeps every other shared payload.
+    let mut fitted = std::collections::HashMap::new();
     let surfaces = rekeyed(&body.surfaces, |key, slot| match slot {
         SurfaceSlot::Pending => Ok(SurfaceSlot::Pending),
         SurfaceSlot::Described(surface) => match MapScalar::map_scalar(surface, &mut by) {
             geom::SurfaceImage::Surface(s) => Ok(SurfaceSlot::Described(s)),
-            geom::SurfaceImage::Approx(spec) => approx_earned::<T::Value>(key, spec, tol),
+            geom::SurfaceImage::Approx(spec) => {
+                let source = match surface {
+                    geom::Surface::Approx(a) => std::sync::Arc::as_ptr(a) as usize,
+                    _ => unreachable!("only an approximating surface maps to its spec"),
+                };
+                if let Some(approx) = fitted.get(&source) {
+                    return Ok(SurfaceSlot::Described(geom::Surface::Approx(
+                        std::sync::Arc::clone(approx),
+                    )));
+                }
+                let approx = approx_earned::<T::Value>(key, spec, tol)?;
+                fitted.insert(source, std::sync::Arc::clone(&approx));
+                Ok(SurfaceSlot::Described(geom::Surface::Approx(approx)))
+            }
         },
     })?;
 
@@ -239,13 +255,13 @@ fn approx_earned<V: AtRestPolicy>(
     surface: SurfaceKey,
     spec: geom::SurfaceSpec<V>,
     tol: Tol,
-) -> Result<SurfaceSlot<V>, CopyOutError> {
+) -> Result<std::sync::Arc<geom::ApproxSurface<V>>, CopyOutError> {
     use geom_brep::OffsetFitLaneOf;
     let lane = V::offset_fit_lane().ok_or(CopyOutError::ApproxUnfitted { surface })?;
     geom::ApproxSurface::certify(spec, |description, fit, window| {
         lane.remap(description, fit, window, tol)
     })
-    .map(|approx| SurfaceSlot::Described(geom::Surface::Approx(std::sync::Arc::new(approx))))
+    .map(std::sync::Arc::new)
     .map_err(|error| CopyOutError::Approx { surface, error })
 }
 
@@ -287,7 +303,100 @@ fn rekeyed<K: Key, A, B: Clone, E>(
     Ok(out)
 }
 
+/// **Where two bodies store different numbers or structure**, arena by
+/// arena and key by key, every field of every record compared
+/// ([`geom_brep::EdgeCurve::stored_differences`],
+/// [`geom_brep::PcurveCache::stored_differences`]): each line names an
+/// arena, a key and what differs. Empty where the two are one body.
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
+    a: &Body<T>,
+    b: &Body<U>,
+) -> Vec<String> {
+    use geom_core::scalar_map::stored_numbers as n;
+    let mut out = Vec::new();
+    macro_rules! by_key {
+        ($arena:ident, $same:expr) => {{
+            if a.$arena.keys().collect::<Vec<_>>() != b.$arena.keys().collect::<Vec<_>>() {
+                out.push(format!("{}: keys", stringify!($arena)));
+            } else {
+                for (k, x) in a.$arena.iter() {
+                    let y = &b.$arena[k];
+                    let same: &dyn Fn(_, _) -> Vec<&'static str> = &$same;
+                    for what in same(x, y) {
+                        out.push(format!("{} {k:?}: {what}", stringify!($arena)));
+                    }
+                }
+            }
+        }};
+    }
+    let debug = |x: &dyn core::fmt::Debug, y: &dyn core::fmt::Debug| {
+        if format!("{x:?}") == format!("{y:?}") {
+            vec![]
+        } else {
+            vec!["record"]
+        }
+    };
+    by_key!(solids, |x, y| debug(x, y));
+    by_key!(shells, |x, y| debug(x, y));
+    by_key!(faces, |x, y| debug(x, y));
+    by_key!(loops, |x, y| debug(x, y));
+    by_key!(half_edges, |x, y| debug(x, y));
+    by_key!(edges, |x, y| debug(x, y));
+    by_key!(vertices, |x, y| debug(x, y));
+    by_key!(points, |x: &geom_core::Point3<T>,
+                     y: &geom_core::Point3<U>| if n(x) == n(y) {
+        vec![]
+    } else {
+        vec!["point"]
+    });
+    by_key!(
+        surfaces,
+        |x: &SurfaceSlot<T>, y: &SurfaceSlot<U>| match (x, y) {
+            (SurfaceSlot::Pending, SurfaceSlot::Pending) => vec![],
+            (SurfaceSlot::Described(x), SurfaceSlot::Described(y)) => {
+                let shape = |s: String| s;
+                let x_shape = shape(format!(
+                    "{:?}",
+                    MapScalar::map_scalar(x, &mut Mapping::new(&ValueChannel))
+                ));
+                let y_shape = shape(format!(
+                    "{:?}",
+                    MapScalar::map_scalar(y, &mut Mapping::new(&ValueChannel))
+                ));
+                if n(x) == n(y) && x_shape == y_shape {
+                    vec![]
+                } else {
+                    vec!["surface"]
+                }
+            }
+            _ => vec!["slot"],
+        }
+    );
+    by_key!(curves, |x: &CurveGeom<T>, y: &CurveGeom<U>| match (x, y) {
+        (CurveGeom::Certified(x), CurveGeom::Certified(y)) => x.stored_differences(y),
+        (CurveGeom::NullScaffold(x), CurveGeom::NullScaffold(y)) => debug(x, y),
+        _ => vec!["kind"],
+    });
+    by_key!(
+        pcurves,
+        |x: &geom_brep::PcurveCache<T>, y: &geom_brep::PcurveCache<U>| x.stored_differences(y)
+    );
+    by_key!(joints, |x, y| debug(x, y));
+    by_key!(null_faces, |x, y| debug(x, y));
+    by_key!(solid_provenance, |x, y| debug(x, y));
+    by_key!(shell_provenance, |x, y| debug(x, y));
+    by_key!(face_provenance, |x, y| debug(x, y));
+    by_key!(loop_provenance, |x, y| debug(x, y));
+    by_key!(half_edge_provenance, |x, y| debug(x, y));
+    by_key!(edge_provenance, |x, y| debug(x, y));
+    by_key!(vertex_provenance, |x, y| debug(x, y));
+    out
+}
+
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::rekeyed;
     use slotmap::SlotMap;
@@ -311,10 +420,9 @@ mod tests {
         arena.remove(d);
         let rebuilt: SlotMap<_, u64> =
             rekeyed(&arena, |_, v| Ok::<_, ()>(u64::from(*v) * 10)).unwrap();
-        let keys = |m: &SlotMap<_, _>| m.keys().collect::<Vec<_>>();
         assert_eq!(
-            keys(&rebuilt),
-            keys(&arena),
+            rebuilt.keys().collect::<Vec<_>>(),
+            arena.keys().collect::<Vec<_>>(),
             "the same keys, versions included"
         );
         assert_eq!(rebuilt[a], 10, "a value mapped");

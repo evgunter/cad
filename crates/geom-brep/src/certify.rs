@@ -4142,6 +4142,66 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> EdgeCurve<T> {
+    /// **Which of this edge's stored fields differ from `other`'s**,
+    /// every field named, the two `Debug` leaves out included: each
+    /// scalar by its `Debug` ([`geom_core::scalar_map::stored_numbers`]),
+    /// each certificate-kind field by its own. Empty where the two store
+    /// the same numbers.
+    #[must_use]
+    pub fn stored_differences<U: Real>(&self, other: &EdgeCurve<U>) -> Vec<&'static str> {
+        use geom_core::scalar_map::stored_numbers as n;
+        let Self {
+            description,
+            authority,
+            stored,
+            reading,
+            param_start,
+            param_end,
+            turn,
+            certificate,
+            locus,
+        } = self;
+        let mut out = Vec::new();
+        let mut differ = |name, same: bool| {
+            if !same {
+                out.push(name);
+            }
+        };
+        differ(
+            "description",
+            n(description) == n(&other.description)
+                && format!("{description:?}") == format!("{:?}", other.description),
+        );
+        differ(
+            "authority",
+            n(authority) == n(&other.authority)
+                && format!("{authority:?}") == format!("{:?}", other.authority),
+        );
+        differ("carrier", n(stored) == n(&other.stored));
+        differ("reading", n(reading) == n(&other.reading));
+        differ(
+            "params",
+            n(&(*param_start, *param_end)) == n(&(other.param_start, other.param_end)),
+        );
+        differ("turn", format!("{turn:?}") == format!("{:?}", other.turn));
+        differ(
+            "certificate",
+            format!("{certificate:?}") == format!("{:?}", other.certificate),
+        );
+        differ(
+            "locus",
+            match (locus, &other.locus) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.stored_numbers_equal(b),
+                _ => false,
+            },
+        );
+        out
+    }
+}
+
 /// The certification schedule's parameter at sample `i` — the
 /// [`CERT_SAMPLES`]-point [`schedule_param`].
 ///

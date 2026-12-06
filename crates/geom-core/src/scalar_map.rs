@@ -201,6 +201,21 @@ pub fn mapped<T: Real, U: Real, X: MapScalar<T>>(x: &X, lift: &dyn Lift<T, U>) -
     x.map_scalar(&mut Mapping::new(lift))
 }
 
+/// **Every scalar `x` holds, in its map's order, each as its `Debug`**
+/// (an `f64`'s round-trips its bits but for a NaN's payload): a typed
+/// reading of a record's stored numbers, total as the map is, for a row
+/// that compares two records field by field.
+#[cfg(any(test, feature = "test-support"))]
+pub fn stored_numbers<T: Real, X: MapScalar<T>>(x: &X) -> Vec<String> {
+    let seen = core::cell::RefCell::new(Vec::new());
+    let record = crate::lift::Stated(|t: T| {
+        seen.borrow_mut().push(format!("{t:?}"));
+        t
+    });
+    let _ = x.map_scalar(&mut Mapping::new(&record));
+    seen.into_inner()
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
