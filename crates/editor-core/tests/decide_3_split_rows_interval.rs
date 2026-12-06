@@ -145,44 +145,33 @@ fn decide_3_no_predicate_loses_a_decision() {
                 ("r2_link", "carrier_matches_mapped_source") => Some(([160, 20], [160, 20])),
                 // **The one decision rule G trades, against rule H**: on
                 // the bracket rule H's angle sums take six of
-                // `carrier_matches_mapped_source` with rule G shut and two
-                // with it on (`[339, 12]` on both sides before rule H),
-                // the canonical root re-keying four of the roots the
-                // rewrite's sums would meet. One attempt per rung is what
-                // this row runs; the drive's kept-atom ladder, whose first
-                // attempt shuts rule G, takes them back and two more
-                // (`[347, 4]` under `editor_core::drive::DEFAULT_SYM_RETRY`).
-                // ONEHOME's moved copy, not re-certified after its
-                // transform, takes 18 back on both sides, the trade
-                // holding: `[345, 6] -> [327, 6]`, `[341, 10] -> [323, 10]`.
-                // The fillet arcs storing their carrier's radius as
-                // decided: two fewer on both sides, the trade holding,
-                // `[327, 6] -> [325, 8]`, `[323, 10] -> [321, 12]`. With
-                // main's direction mint under it the two sides meet,
-                // `[315, 18]` on both: twelve and eight fewer than main's
-                // `[327, 6]`, `[323, 10]`, and no trade left for the
-                // ladder to take back
-                // (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
+                // `carrier_matches_mapped_source` with rule G shut and
+                // ten with it on, the canonical root re-keying four of
+                // the roots the rewrite's sums would meet. One attempt per
+                // rung is what this row runs; the drive's kept-atom
+                // ladder, whose first attempt shuts rule G, takes them
+                // back (`sym_9_retry_interval::sym_9_the_rule_g_rung_closes_the_brackets_frozen_fillet_margins`).
                 ("r2_filleted_bracket", "carrier_matches_mapped_source") => {
-                    Some(([315, 18], [315, 18]))
+                    Some(([327, 6], [323, 10]))
                 }
-                // **A second trade on the bracket**, one decision: with
-                // the fillet arcs' radius stored as decided, one
-                // `carrier_on_surface_1` margin is a theorem with rule G
-                // and the decision read shut and numeric with them on
+                // **A second trade on the bracket**, one decision on each
+                // wall slot: one `carrier_on_surface_1` margin and one
+                // `_2` margin are theorems with rule G and the decision
+                // read shut and numeric with them on
                 // (`work/sym/the-canonical-root-trades-one-of-the-brackets-wall-margins.md`;
                 // which dial, and which margin, is not isolated).
-                // The `_2` slot holds. With main's direction mint under it
-                // the two sides meet here too, `[235, 8]` on both: seven
-                // and six fewer, the trade gone with them (the same row).
-                ("r2_filleted_bracket", "carrier_on_surface_1") => Some(([235, 8], [235, 8])),
+                ("r2_filleted_bracket", "carrier_on_surface_1" | "carrier_on_surface_2") => {
+                    Some(([242, 1], [241, 2]))
+                }
                 _ => None,
             };
             let traded = matches!(
                 (*name, *p),
                 (
                     "r2_filleted_bracket",
-                    "carrier_matches_mapped_source" | "carrier_on_surface_1"
+                    "carrier_matches_mapped_source"
+                        | "carrier_on_surface_1"
+                        | "carrier_on_surface_2"
                 )
             );
             if let Some(expected) = pinned {

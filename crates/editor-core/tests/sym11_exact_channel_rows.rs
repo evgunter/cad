@@ -73,9 +73,8 @@ use crate::m10_9_pins_interval::measured_studies;
 /// the link 785 → 805 and the pad 1455 → 1471, their frozen ceilings
 /// 1501 → 656 and 127 → 59. **The bracket went the other way**, 1329 →
 /// 1310 with 53 → 374 frozen: theorems gone numeric and forms newly
-/// frozen, which is what these columns exist to red on. It is pinned
-/// where it is measured and owed an account
-/// (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
+/// frozen, which is what these columns exist to red on: its fillet's
+/// radials were minted through a root where its construction held them.
 ///
 /// The link's frozen column rose first with the tangent certificate's
 /// witness read through C2's limb 2 and its touch read as one signed
@@ -100,14 +99,21 @@ use crate::m10_9_pins_interval::measured_studies;
 /// is read and no form newly freezes. The floors rise by the Zeros asked
 /// again, the link 28, the bracket 14, the pad 56, each a `dihedral_wedge`
 /// Zero (805 → 833, 1310 → 1324, 1471 → 1527); the ceilings are main's.
-/// The documents read 857, 1356 and 1563, frozen 670, 376 and 59, at ε
-/// 1e-6, 1e-9 and 1e-12.
+///
+/// A line×line fillet records the radials its centre is built by, its
+/// legs' directors turned. The bracket proves 1385 and freezes 22. The
+/// pad's ceiling counts four forms that are squares of distances whose
+/// operands carry its fillets' recorded radials, three in
+/// `pcurve_envelope`'s walks (which close at the early rung) and one sum
+/// in `carrier_pose_axes_parallel`'s, frozen on the coefficient and
+/// degree bounds; every decision they sit in closes as before. The
+/// documents read the same at ε 1e-6, 1e-9 and 1e-12.
 const PAST_THE_CEILING: [(&str, Option<&str>, u64, u64); 5] = [
     ("two_hole_plate", None, 951, 36),
     ("r1_annulus", None, 511, 36),
     ("r2_link", None, 833, 670),
-    ("r2_filleted_bracket", None, 1324, 376),
-    ("r2_rounded_pad", None, 1527, 59),
+    ("r2_filleted_bracket", None, 1385, 22),
+    ("r2_rounded_pad", None, 1527, 63),
 ];
 
 /// The scale, in multiples of ε, a document with no measured refusal

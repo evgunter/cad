@@ -463,10 +463,13 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // 1398 -> 1436 with an Intersection carrier's limb 2 read through
     // the within-band reader (`[ev]` PR 7898): its closed forms decide
     // the pad's rims before limb 2 does, and those decisions are added.
+    // 1436 -> 1492 on main by a move no row names (red there), and
+    // 1492 -> 1513 with the pad's fillets recording the radials their
+    // centres are built by: twenty-one decisions out of `numeric`.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
-        d.symbolic, 1436,
-        "the shipped ladder's leaf proves 1436 theorems: {d:?}"
+        d.symbolic, 1513,
+        "the shipped ladder's leaf proves 1513 theorems: {d:?}"
     );
     let retried = d.retried > 0;
     assert_eq!(
@@ -489,4 +492,83 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
             .to_string()
             .contains("second attempt")
     );
+}
+
+/// **The rule-G rung closes the bracket's fillet margins past a freeze.**
+/// R2's filleted bracket at `1e1·ε`, its whole-box leaf replayed with no
+/// ladder, with the ladder's rule-G attempt alone, with its rule-A
+/// attempt alone, and with the shipped ladder. The rule-G attempt
+/// closes six `carrier_matches_mapped_source` decisions and one each of
+/// `carrier_on_surface_1` and `_2`, and nothing else; the rule-A attempt
+/// closes nothing here; the shipped ladder closes what the rule-G
+/// attempt does. Each decision the rung closes is one the first attempt
+/// left numeric with a node FROZEN on its walk: the ladder takes it back
+/// by getting past the freeze, not by a registered fact.
+///
+/// Mutant: a rule-G attempt whose rules are the first attempt's is the
+/// same attempt and is not walked ([`SymRetry::attempts`]), so it closes
+/// nothing and the first assertion is red.
+#[test]
+fn sym_9_the_rule_g_rung_closes_the_brackets_frozen_fillet_margins() {
+    let tol = Tol::witness();
+    let doc = crate::m10_7_r2_probes_interval::bracket(1.0e1 * tol.eps(), tol).0;
+    let root = ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default()));
+    geom_core::sym::report::explain_depth(40);
+    let only = |keep: usize| {
+        let mut r = SymRetry::kept_atom();
+        r.without[1 - keep] = None;
+        r
+    };
+    let settings = [SymRetry::none(), only(0), only(1), SymRetry::kept_atom()];
+    let [none, rule_g, rule_a, shipped] =
+        settings.map(|retry| replay(&doc, &root, retry, true, tol).0);
+    let closed = |run: &[DecisionShape]| -> Vec<bool> {
+        run.iter()
+            .map(|s| s.outcome == ShapeOutcome::Symbolic)
+            .collect()
+    };
+    let gained = |run: &[DecisionShape]| -> BTreeMap<&'static str, u64> {
+        assert_eq!(
+            run.len(),
+            none.len(),
+            "every setting takes the same decisions"
+        );
+        let mut by = BTreeMap::new();
+        for (a, b) in none.iter().zip(run) {
+            assert_eq!(a.predicate, b.predicate, "the decisions in one order");
+            if a.outcome != ShapeOutcome::Symbolic && b.outcome == ShapeOutcome::Symbolic {
+                *by.entry(b.predicate).or_default() += 1;
+            }
+        }
+        by
+    };
+    assert_eq!(
+        gained(&rule_g),
+        BTreeMap::from([
+            ("carrier_matches_mapped_source", 6),
+            ("carrier_on_surface_1", 1),
+            ("carrier_on_surface_2", 1),
+        ]),
+        "what the rule-G attempt closes on the bracket's leaf"
+    );
+    assert!(
+        gained(&rule_a).is_empty(),
+        "the rule-A attempt closes nothing on the bracket: {:?}",
+        gained(&rule_a)
+    );
+    assert_eq!(
+        closed(&shipped),
+        closed(&rule_g),
+        "the shipped ladder closes what its rule-G attempt does"
+    );
+    for (i, (a, b)) in none.iter().zip(&rule_g).enumerate() {
+        if a.outcome != ShapeOutcome::Symbolic && b.outcome == ShapeOutcome::Symbolic {
+            let explain = a.explain.as_deref().unwrap_or("");
+            assert!(
+                explain.contains("FROZEN"),
+                "decision {i} ({}) froze nothing with no ladder: {explain}",
+                a.predicate
+            );
+        }
+    }
 }
