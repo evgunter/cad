@@ -4278,6 +4278,17 @@ fn line_on_side(line: Interval, side: Side, cell: ChartRect) -> bool {
     within_touch(line, at, -side.into(), (0.0, few_ulps(at)))
 }
 
+/// MEASUREMENT ONLY (TMP_STRADDLE): [`line_on_side`] granting the line
+/// up to [`few_ulps`] inside the cell, for [`rect_corners`] alone.
+fn line_on_side_probe(line: Interval, side: Side, cell: ChartRect) -> bool {
+    let (lo, hi) = side.axis().of(cell);
+    let at = if side.into() > 0.0 { lo } else { hi };
+    let into = if std::env::var_os("TMP_STRADDLE").is_some() { few_ulps(at) } else { 0.0 };
+    let r = within_touch(line, at, -side.into(), (into, few_ulps(at)));
+    tmp_log(format!("rect_corners line_on_side {side:?} line={line:?} at={at:?} -> {r}"));
+    r
+}
+
 /// **A rectangle's side moved to a line**, its bound outward: where a
 /// clip, or a corner's line ([`rect_corners`]), puts it.
 fn move_side(x: &mut (f64, f64), y: &mut (f64, f64), side: Side, line: Interval) {
@@ -5846,14 +5857,19 @@ fn rect_corners(
         }
         [Side::of(iso.held, false), Side::of(iso.held, true)]
             .into_iter()
-            .find(|&side| line_on_side(line, side, rect))
+            .find(|&side| line_on_side_probe(line, side, rect))
             .map(|side| (side, line))
     };
     near_vertices
         .iter()
         .filter_map(|&vertex| {
-            let [(_, _, p), (_, _, q)] = corners.get(&vertex)?;
-            let ((s, ls), (t, lt)) = (side_at(*p)?, side_at(*q)?);
+            let Some([(_, _, p), (_, _, q)]) = corners.get(&vertex) else {
+                tmp_log(format!("rect_corners {vertex:?}: no chart corner"));
+                return None;
+            };
+            let (sp, sq) = (side_at(*p), side_at(*q));
+            tmp_log(format!("rect_corners {vertex:?}: p={:?}@{:?} -> {sp:?}; q={:?}@{:?} -> {sq:?}; rect={rect:?}", p.held, p.at, q.held, q.at));
+            let ((s, ls), (t, lt)) = (sp?, sq?);
             let (s, t) = Side::by_axis(s, t);
             let lines = if s.axis() == p.held {
                 (ls, lt)
@@ -5986,7 +6002,14 @@ fn zero_of(
     if points.is_empty() {
         for c in corners {
             let v = c.vertex;
-            if !clips.iter().any(|d| ends_of(d).contains(&v)) {
+            let holding: Vec<&Clip> = clips.iter().filter(|d| ends_of(d).contains(&v)).collect();
+            // MEASUREMENT ONLY (TMP_REFLEX): a vertex on one clip, that
+            // clip's side one of the corner's.
+            let one_clip = std::env::var_os("TMP_REFLEX").is_some()
+                && matches!(holding.as_slice(), [d] if d.collapsed.is_none()
+                    && (d.side == c.sides.0 || d.side == c.sides.1));
+            tmp_log(format!("zero_of rect corner {v:?} sides={:?} holding={:?} one_clip={one_clip}", c.sides, holding.iter().map(|d| (d.side, &d.edges, d.open)).collect::<Vec<_>>()));
+            if holding.is_empty() || one_clip {
                 points.push(Zero::Point(c.sides.0, c.sides.1, v));
             }
         }

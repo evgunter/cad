@@ -11716,7 +11716,12 @@ where
     let body = of.body();
     let measure_faces = faces.len();
     let measure_start = std::time::Instant::now();
-    let measure_report = embedded(of, faces, band, GATE_BUDGETS);
+    // MEASUREMENT ONLY (TMP_DEPTH): the gate's depth floor overridden.
+    let measure_budgets = match std::env::var("TMP_DEPTH").ok().and_then(|d| d.parse().ok()) {
+        Some(d) => crate::clearance::Budgets { max_cell_depth: d, ..GATE_BUDGETS },
+        None => GATE_BUDGETS,
+    };
+    let measure_report = embedded(of, faces, band, measure_budgets);
     crate::gate_measure::log(
         body,
         measure_faces,

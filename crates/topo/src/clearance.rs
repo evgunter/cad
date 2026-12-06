@@ -2754,6 +2754,13 @@ where
         if let Err(stop) = walk.split(task, || {
             split_by(pair, x, y, axes, None).map(|(lo, hi)| [lo, hi])
         }) {
+            if injective::tmp_trace_on() {
+                eprintln!(
+                    "TRACE refuse(distance-split {stop:?}) below={} above={} depth={} {:?}/{:?} a.u={:?} a.v={:?} b.u={:?} b.v={:?} shared_empty={}",
+                    split.below, split.above, pair.depth, x.face, y.face, pair.a.u, pair.a.v, pair.b.u, pair.b.v,
+                    sh.is_empty()
+                );
+            }
             let refusal = EngineRefusal::Budget {
                 stop,
                 a: x.face,
