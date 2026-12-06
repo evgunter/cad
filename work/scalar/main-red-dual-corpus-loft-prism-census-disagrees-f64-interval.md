@@ -4,7 +4,7 @@ kind: issue
 title: m10_di_dual_corpus at_rest_census_verdicts_match_f64_at_interval is red on main: loft_prism's census could not look at Interval and could at f64
 status: open
 opened: 2026-12-03
-priority: P1
+priority: P2
 cost: M
 refs: [7292]
 ---
@@ -42,7 +42,7 @@ disagree; later documents were not reached.
 ## Not traced
 
 Which finding the `Interval` census could not look at, and since which
-merge. The row is in the slow set, which the fast gate does not run.
+merge. The row is in the slow set, which the PR gate runs only at the default ε (and only when a diff seeds editor-core), never at 1e-6 or 1e-12.
 
 ## Bisected (GREEN, 2026-12-05)
 
@@ -82,3 +82,5 @@ cargo nextest run -p editor-core --ignore-default-filter \
 
 on main before the pin, or with the pin taken out (any ε row).
 
+
+**Band (GREEN orchestrator, 2026-12-05):** P2. The census refuses to look at `Interval` where `f64` looks: a loud refusal under interval propagation, which is P2's standing example in `work/README.md`'s Priority, not a wrong answer. The row is pinned on main (PR 8401), so it no longer hides other documents.
