@@ -148,6 +148,7 @@ pub mod body;
 pub mod boolean;
 pub(crate) mod bound_side;
 pub(crate) mod boxes;
+mod carry;
 pub(crate) mod carve;
 pub mod cell_region;
 pub(crate) mod census;
@@ -1921,19 +1922,20 @@ pub use provenance::{Provenance, SplitLineageCycle};
 // The query VOCABULARY rides at the root like every other type;
 // the query DOORS (materializers, predicates) keep their module
 // identity, like `readback`'s.
+pub use carry::FinishedOperand;
 pub use carve::{CarveError, NotOneSolid};
 pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, OrderDecision, SectionEndReading,
     SectionPinMiss, TangentArc,
 };
 pub use face_boxes::{FaceBox, FaceBoxes};
-#[cfg(debug_assertions)]
-pub use finish::finishes_on_this_thread;
 pub use finish::{
     AssembleError, Assembled, Built, Censused, CensusedLeaf, Completed, CompletedAssembled,
     FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody, MoveError, NotFinished, Replay,
     finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
+#[cfg(debug_assertions)]
+pub use finish::{finishes_on_this_thread, pairs_asked_on_this_thread};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use mirror::{Reflection, mirror_body};

@@ -2443,8 +2443,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             T::region_lane(),
         )
         .map_err(|refusal| ShellError::Carry { refusal })?;
-    let body = T::finish(crate::Built::of(out_body).recording(carried), tol)
-        .map_err(|findings| ShellError::NotValid { findings })?;
+    let body = T::finish(
+        crate::Built::of(out_body)
+            .recording(carried)
+            .built_from([operand]),
+        tol,
+    )
+    .map_err(|findings| ShellError::NotValid { findings })?;
     Ok(Shelled { body, naming })
 }
 

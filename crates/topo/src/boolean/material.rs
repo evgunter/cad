@@ -63,7 +63,9 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
         }
     })?;
     let (mut through, mut records) = Through::standing(&body, standing_records);
+    let mut operands: Vec<T::Finished> = vec![tool.clone()];
     for (material, th) in folded {
+        operands.push(material.body().body.clone());
         let fused: &Body<T> = &material.body().body;
         let keys = crate::graft_disjoint_all_keyed(&mut body, fused)?;
         through.absorb(
@@ -77,8 +79,11 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
     let held = records
         .records(&body, 0)
         .map_err(|_| BooleanError::JoinDesync { what: UNREAD })?;
-    let body = T::finish(crate::Built::of(body).recording(held), tol)
-        .map_err(|findings| BooleanError::ResultInvalid { findings })?;
+    let body = T::finish(
+        crate::Built::of(body).recording(held).built_from(&operands),
+        tol,
+    )
+    .map_err(|findings| BooleanError::ResultInvalid { findings })?;
     // The material's records leave here twice: on the finished body,
     // and as `records` beside it, which is what the cut reads
     // (`work/onecopy/a-fold-and-a-scene-keep-a-working-copy-of-records-beside-the-body.md`).

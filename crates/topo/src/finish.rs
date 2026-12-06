@@ -46,6 +46,7 @@ use crate::validate::{AtRestBody, ValidationError};
 pub struct Built<T: Real> {
     pub(crate) body: Body<T>,
     pub(crate) records: ContactRecords,
+    pub(crate) operands: Vec<crate::FinishedOperand<T>>,
 }
 
 impl<T: Real> Built<T> {
@@ -55,7 +56,43 @@ impl<T: Real> Built<T> {
         Self {
             body,
             records: ContactRecords::default(),
+            operands: Vec::new(),
         }
+    }
+
+    /// **This body, built from `operands`**: the finished bodies its door
+    /// read. The finish keeps the embedding fact of each face pair it
+    /// finds unchanged in one of them and asks the rest
+    /// (`[topology.tiers]`, [`crate::FinishedOperand`]); an operand whose scalar
+    /// keeps no fact hands none.
+    #[must_use]
+    pub fn built_from<'a, F>(mut self, operands: impl IntoIterator<Item = &'a F>) -> Self
+    where
+        F: FinishedBody<Scalar = T>,
+        T: AtRestPolicy,
+    {
+        self.operands
+            .extend(operands.into_iter().filter_map(FinishedBody::operand));
+        self
+    }
+
+    /// This body, built from `operand` where its scalar keeps the facts
+    /// ([`Self::built_from`]), for a door that holds the operand's
+    /// facts apart from the body.
+    #[must_use]
+    pub(crate) fn built_from_one(mut self, operand: Option<crate::FinishedOperand<T>>) -> Self {
+        self.operands.extend(operand);
+        self
+    }
+
+    /// This body, the image under an isometry of `source`, every key
+    /// kept: its finish keeps every fact `source` holds
+    /// ([`crate::FinishedOperand`]).
+    #[must_use]
+    pub(crate) fn image_of(mut self, source: Option<crate::FinishedOperand<T>>) -> Self {
+        self.operands
+            .extend(source.map(crate::FinishedOperand::image_of));
+        self
     }
 
     /// This body with `records` beside those it holds already, the
@@ -70,8 +107,8 @@ impl<T: Real> Built<T> {
     /// ([`AtRestPolicy::finish`], [`AtRestPolicy::leaf`]) takes this
     /// apart into, the body to complete and the records to hand on
     /// beside the [`Completed`] body.
-    pub(crate) fn into_parts(self) -> (Body<T>, ContactRecords) {
-        (self.body, self.records)
+    pub(crate) fn into_parts(self) -> (Body<T>, ContactRecords, Vec<crate::FinishedOperand<T>>) {
+        (self.body, self.records, self.operands)
     }
 
     /// A completed body with the records handed beside it, as the gate
@@ -85,9 +122,11 @@ impl<T: Real> Built<T> {
     /// `write_row`, `write_joint` are its three writes), and adds,
     /// removes, merges or re-keys no cell.
     pub(crate) fn completed(body: Completed<T>, records: ContactRecords) -> Self {
+        let Completed { body, operands, .. } = body;
         Self {
-            body: body.into_body(),
+            body,
             records,
+            operands,
         }
     }
 }
@@ -117,6 +156,10 @@ pub struct Assembled<T: Real> {
     pub(crate) carried: ContactRecords,
     pub(crate) arrivals: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
     pub(crate) first_row: u32,
+    /// The solids grafted from a finished arrival, each with the band its
+    /// embedding question held at: an arrival's image under a motion,
+    /// whose every fact its finish carries ([`crate::FinishedOperand`]).
+    pub(crate) whole: std::collections::BTreeMap<crate::SolidKey, geom_core::Band>,
 }
 
 /// **A `⊔`'s graft whose pcurve rows are complete**: the argument of a
@@ -160,6 +203,7 @@ impl<T: Real> Assembled<T> {
             carried: ContactRecords::default(),
             arrivals: Arc::default(),
             first_row: 0,
+            whole: std::collections::BTreeMap::new(),
         }
     }
 
@@ -173,6 +217,7 @@ impl<T: Real> Assembled<T> {
             carried: ContactRecords::default(),
             arrivals: Arc::new(arrivals),
             first_row: 0,
+            whole: std::collections::BTreeMap::new(),
         }
     }
 
@@ -232,7 +277,13 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         motion: Option<geom_core::RigidMotion<T>>,
         tol: Tol,
     ) -> Result<crate::GraftKeys, AssembleError> {
-        self.graft(arrival, arrival.records(), HeldKind::Finished, motion, tol)
+        let band = arrival.operand().map(|o| o.band());
+        let keys = self.graft(arrival, arrival.records(), HeldKind::Finished, motion, tol)?;
+        if let Some(band) = band {
+            self.whole
+                .extend(keys.solids().iter().map(|&solid| (solid, band)));
+        }
+        Ok(keys)
     }
 
     /// **A leaf arrival grafted in** ([`Self::graft_finished`]), its
@@ -395,6 +446,12 @@ pub trait FinishedBody:
     /// [`Replay::moved_by`] says.
     const MOVE_LOGS_ITS_ASK: bool;
 
+    /// **This body as an operand of a later finish**
+    /// ([`Built::built_from`]): its embedding facts, where its scalar
+    /// keeps them; `None` where it keeps none (a replay).
+    #[must_use]
+    fn operand(&self) -> Option<crate::FinishedOperand<Self::Scalar>>;
+
     /// **This finished body under a rigid motion** ([`Self::moved_by`]).
     ///
     /// # Errors
@@ -480,6 +537,10 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
         AtRestBody::records(self)
     }
 
+    fn operand(&self) -> Option<crate::FinishedOperand<T>> {
+        AtRestBody::operand(self)
+    }
+
     fn try_recite<E>(
         &mut self,
         _: KernelOnly,
@@ -507,6 +568,7 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
 pub struct Completed<T: Real> {
     body: Body<T>,
     refused: Vec<ValidationError>,
+    operands: Vec<crate::FinishedOperand<T>>,
 }
 
 impl<T: Real> Completed<T> {
@@ -519,6 +581,12 @@ impl<T: Real> Completed<T> {
     /// Completion's refusals, taken for the door to report.
     pub(crate) fn take_refused(&mut self) -> Vec<ValidationError> {
         core::mem::take(&mut self.refused)
+    }
+
+    /// This body, built from `operands` ([`Built::built_from`]).
+    pub(crate) fn handed(mut self, operands: Vec<crate::FinishedOperand<T>>) -> Self {
+        self.operands = operands;
+        self
     }
 }
 
@@ -534,7 +602,11 @@ pub(crate) fn complete<T: AtRestPolicy>(
     tol: Tol,
 ) -> Result<Completed<T>, NotFinished> {
     let refused = complete_in_place(&mut body, tol)?;
-    Ok(Completed { body, refused })
+    Ok(Completed {
+        body,
+        refused,
+        operands: Vec::new(),
+    })
 }
 
 /// **A verdict with completion's refusals beside it**: each refusal the
@@ -744,7 +816,7 @@ impl<T: Real> Replay<T> {
     ///
     /// Tier 2's findings.
     pub(crate) fn of(built: Built<T>) -> Result<Self, NotFinished> {
-        let Built { body, records } = built;
+        let Built { body, records, .. } = built;
         geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
             .map_err(NotFinished::new)?;
         Ok(Self {
@@ -767,6 +839,7 @@ impl<T: Real> Replay<T> {
             carried,
             arrivals,
             first_row,
+            ..
         } = assembled;
         geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
             .map_err(NotFinished::new)?;
@@ -795,6 +868,7 @@ impl<T: Real> Replay<T> {
         Built {
             body: self.body.clone(),
             records: self.records.clone(),
+            operands: Vec::new(),
         }
     }
 
@@ -807,6 +881,7 @@ impl<T: Real> Replay<T> {
             carried: self.records.clone(),
             arrivals: Arc::clone(arrivals),
             first_row: *first_row,
+            whole: std::collections::BTreeMap::new(),
         })
     }
 }
@@ -1036,6 +1111,10 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for Replay<T> {
         Replay::records(self)
     }
 
+    fn operand(&self) -> Option<crate::FinishedOperand<T>> {
+        None
+    }
+
     fn try_recite<E>(
         &mut self,
         _: KernelOnly,
@@ -1134,7 +1213,8 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for AtRestBody<T> {
     }
 
     /// The image's data ([`moved_body`]) finished as a leaf
-    /// ([`AtRestPolicy::leaf`]). It does not go through
+    /// ([`AtRestPolicy::leaf`]), its source's embedding facts carried:
+    /// an isometry keeps the verdict, so the image asks no face pair. It does not go through
     /// [`moved_and_asked`]: where the leaf is an `AtRestBody` (`f64`,
     /// `Probe`, the duals) the leaf is the full finish of the image,
     /// which asks every family, the session box among them, so the
@@ -1145,9 +1225,14 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for AtRestBody<T> {
         let image = moved_body(self, iso).map_err(MoveError::Map)?;
         // The image's gate reads its records again; the bar is its
         // source's, which an isometry does not change.
-        T::leaf(Built::of(image).recording(self.records().clone()), tol)
-            .map(|image| image.at_the_bar_of(self))
-            .map_err(MoveError::NotFinished)
+        T::leaf(
+            Built::of(image)
+                .recording(self.records().clone())
+                .image_of(AtRestBody::operand(self)),
+            tol,
+        )
+        .map(|image| image.at_the_bar_of(self))
+        .map_err(MoveError::NotFinished)
     }
 }
 
@@ -1187,6 +1272,26 @@ pub fn take<T: AtRestPolicy>(
 #[cfg(debug_assertions)]
 thread_local! {
     static FINISHES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static PAIRS_ASKED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// `n` face pairs asked by a finish's embedding question (a face against
+/// itself one pair).
+pub(crate) fn count_pairs_asked(n: usize) {
+    #[cfg(debug_assertions)]
+    PAIRS_ASKED.with(|c| c.set(c.get().saturating_add(n as u64)));
+    #[cfg(not(debug_assertions))]
+    let _ = n;
+}
+
+/// **The face pairs the at-rest gate's embedding question asked on this
+/// thread so far**, a face against itself one pair: what the finishes
+/// did not carry ([`crate::FinishedOperand`]). `cfg(debug_assertions)`,
+/// read as a difference, as [`finishes_on_this_thread`] is.
+#[cfg(debug_assertions)]
+#[must_use]
+pub fn pairs_asked_on_this_thread() -> u64 {
+    PAIRS_ASKED.with(std::cell::Cell::get)
 }
 
 /// One tier-3 run of a certifying scalar's finish

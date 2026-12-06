@@ -940,6 +940,10 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let door_from = std::time::Instant::now();
     let glue = Glue {
         clones,
+        operands: [a, b]
+            .into_iter()
+            .filter_map(crate::FinishedBody::operand)
+            .collect(),
         ..Glue::of(inputs, given)
     };
     let mut result = boolean_door(op, a, b, &glue, strategy, tol);
@@ -1382,7 +1386,13 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
     body.sweep_and_close();
-    let body = gate(finished, &Held::of(&contacts, decls), band, tol)?;
+    let body = gate(
+        finished,
+        &Held::of(&contacts, decls),
+        &decls.operands,
+        band,
+        tol,
+    )?;
     interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
     // The naming's face divisions: the cut-ins', then the join's.
@@ -6753,6 +6763,7 @@ impl<'a> Held<'a> {
 pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     body: Body<T>,
     held: &Held<'_>,
+    operands: &[crate::FinishedOperand<T>],
     band: Band,
     tol: Tol,
 ) -> Result<T::Finished, BooleanError> {
@@ -6790,7 +6801,9 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
     let kinds = refused_faces::kinds(&body);
-    let finished = T::finish(crate::Built::of(body).recording(held.contacts.clone()), tol);
+    let mut built = crate::Built::of(body).recording(held.contacts.clone());
+    built.operands.extend(operands.iter().cloned());
+    let finished = T::finish(built, tol);
     #[cfg(any(test, feature = "test-support"))]
     if let Err(findings) = &finished {
         refused_faces::note(&kinds, findings.as_slice());
@@ -8659,7 +8672,13 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             ));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
             let (parted, contacts) = super::slit::part_riders(&mut body, &contacts, band, tol)?;
-            let body = gate(body, &Held::of(&contacts, decls), band, tol)?;
+            let body = gate(
+                body,
+                &Held::of(&contacts, decls),
+                &decls.operands,
+                band,
+                tol,
+            )?;
             let FallbackFates {
                 substituted,
                 uncut,
@@ -9014,7 +9033,13 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         [&a_view, &b_view],
         band,
     )?;
-    let body = gate(body, &Held::of(&contacts, decls), band, tol)?;
+    let body = gate(
+        body,
+        &Held::of(&contacts, decls),
+        &decls.operands,
+        band,
+        tol,
+    )?;
     let own = |v: VertexKey| carved.contains(&v).then_some(v);
     let absent = |_: VertexKey| None;
     let kept: [super::discard::InResult<'_>; 2] = match kind {
@@ -9432,7 +9457,7 @@ mod tests {
         );
         let band = Band::linear(tol).unwrap();
         let Err(BooleanError::ResultInvalid { findings: errors }) =
-            gate(raw.clone(), &Held::nothing(), band, tol)
+            gate(raw.clone(), &Held::nothing(), &[], band, tol)
         else {
             panic!("the raw box's chords are scaffolds at rest");
         };
@@ -9450,7 +9475,7 @@ mod tests {
         let described =
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         assert_eq!(
-            gate(described, &Held::nothing(), band, tol)
+            gate(described, &Held::nothing(), &[], band, tol)
                 .map(|_| ())
                 .map_err(|e| e.render(geom_brep::recourse::Reading::Build)),
             Ok(()),
@@ -9467,7 +9492,7 @@ mod tests {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let Err(BooleanError::ResultInvalid { findings: errors }) =
-            gate(body, &Held::nothing(), band, tol)
+            gate(body, &Held::nothing(), &[], band, tol)
         else {
             panic!("{what}: the result gate refuses it");
         };
@@ -9562,7 +9587,7 @@ mod tests {
             .params();
         let split = body.split_edge(edge, (t0 + t1) * 0.5, tol).unwrap().vertex;
         let Err(BooleanError::ResultInvalid { findings }) =
-            gate(body.clone(), &Held::nothing(), band, tol)
+            gate(body.clone(), &Held::nothing(), &[], band, tol)
         else {
             panic!("a split vertex is no output's");
         };
@@ -9574,7 +9599,7 @@ mod tests {
             .join_edges(band, tol)
             .expect("the split edge joins back");
         assert_eq!(joins.len(), 1, "the split vertex, joined");
-        gate(body, &Held::nothing(), band, tol).expect("the joined box passes");
+        gate(body, &Held::nothing(), &[], band, tol).expect("the joined box passes");
     }
 
     /// An operand's own scaffold never reaches the door: the undescribed
