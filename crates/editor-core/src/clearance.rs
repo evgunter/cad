@@ -1292,9 +1292,12 @@ impl ClearanceReport {
 /// `Holds` rests on every pair of the selection's faces, a face
 /// against itself included. A face on an analytic carrier is injective
 /// by its kind; two cells that share no point of the boundary are
-/// certified at strictly positive distance; two that do are certified
-/// by a local certificate or refuse typed, naming the two faces, the
-/// shared cell and the arm ([`topo::clearance::Sweep::run`]).
+/// certified at strictly positive distance, or, where their faces share
+/// an edge and distance does not clear them, by a local certificate;
+/// two that do share a point are certified by a local certificate. A
+/// pair no certificate reads refuses typed, naming the two faces, the
+/// shared cell and the arm ([`topo::clearance::Sweep::run`]). A crossing
+/// between two faces that share an edge is refused, not told.
 ///
 /// It ends one of three ways: it proves the boundary clean (`Holds`);
 /// it finds and verifies a place where the boundary meets itself (a

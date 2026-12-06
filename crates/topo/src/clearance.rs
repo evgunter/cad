@@ -1642,11 +1642,13 @@ impl Sweep {
     /// - **Strictly positive, one body: injectivity** (ERROR-DESIGN's
     ///   *Self-intersection scope*). A face on an analytic carrier is
     ///   discharged against itself by kind. A cell pair is decided by
-    ///   distance only where it does not touch: where neither cell's
-    ///   ball is clear of a cell of M the two faces share, or the two
-    ///   cells of one face meet, a local certificate
-    ///   ([`crate::injective`]) discharges it or it splits, and at the
-    ///   depth floor it refuses [`EngineRefusal::Uncertified`].
+    ///   distance only where it does not touch and its faces share no
+    ///   edge: where neither cell's ball is clear of a cell of M the two
+    ///   faces share, or the two cells of one face meet, or the faces
+    ///   share an edge and distance does not clear the pair, a local
+    ///   certificate ([`crate::injective`]) discharges it or it splits,
+    ///   and at the depth floor it refuses
+    ///   [`EngineRefusal::Uncertified`].
     /// - **Every other question is metric.** Two faces that share a cell
     ///   of M, or one face in both scopes, are at distance 0, read off
     ///   topology: `0 ≥ c` decides the whole pair, a violation offered
@@ -1675,7 +1677,9 @@ impl Sweep {
     /// the verdict. An `Err` on a pair classified violating is
     /// [`EngineRefusal::WitnessUnverified`] carrying its prose. A
     /// touching pair is never offered: its two cells share a point of M,
-    /// and a pair of coincident stations there is no violation.
+    /// and a pair of coincident stations there is no violation. Under
+    /// the injectivity question neither is a pair of two faces that
+    /// share an edge, whose cells distance only clears.
     ///
     /// **The order that makes a finding the first** is the same for a
     /// refusal as for a violation: the faces injective by kind, each
@@ -2504,7 +2508,7 @@ where
                         injective::certify_pair_in(&px, &py, near, band, faces)
                     }
                 } else {
-                    unreachable!("a touching pair meets or is near")
+                    unreachable!("a pair the certificate reads meets, is near or is routed")
                 };
                 let outcome = match outcome {
                     Outcome::Cusp { shared } if pair.depth >= CUSP_DEPTH => {

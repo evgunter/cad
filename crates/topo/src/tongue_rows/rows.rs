@@ -334,13 +334,14 @@ fn the_control_tongue_is_never_told_it_crosses() {
 
 /// **The clear tongue's pair `A`, `B` is certified once distance only
 /// clears** (`T` five bands over `A`): `A` and `B` share `S` and part at
-/// a sine of `5e-5`. With `T` starting past `S`'s end (`xt > 1`) the
+/// a sine of five bands over `y0` (`5e-6` to `5e-4` at the settings read).
+/// With `T` starting past `S`'s end (`xt > 1`) the
 /// pair is `Embedded` at `y0` of `1e-2`, `1e-3` and `1e-4`: the cells off
 /// `S` that distance does not clear go to the angle reading, which signs
 /// them on their own cells (the strip is not needed here). While
 /// distance read them it refused the last two at the depth floor. With
-/// `T` starting at `S`'s end (`xt = 1`) the pair is refused at their
-/// edge, not pinned here.
+/// `T` starting at `S`'s end (`xt = 1`) at `y0 = 1e-3` the pair is
+/// refused at their edge, not pinned here.
 #[test]
 fn the_clear_tongues_pair_is_certified_once_distance_only_clears() {
     for (y0, xt) in [(1e-2, 1.5), (1e-3, 1.05), (1e-3, 1.2), (1e-4, 1.01)] {

@@ -963,7 +963,8 @@ impl Shared {
         !self.edges.is_empty()
     }
 
-    /// Every shared feature, as the cells a pair is near.
+    /// Every shared feature, as the [`Near`] of a pair whose cells may
+    /// hold none of them.
     pub(crate) fn as_near(&self) -> Near {
         Near {
             edges: self.edges.clone(),
@@ -1058,9 +1059,14 @@ impl Local {
     }
 }
 
-/// **The shared features a cell pair touches through**: those neither
-/// cell's ball is clear of. Empty means the two cells hold no common
-/// point of M.
+/// **The shared features a cell pair is read against**: the cells of M
+/// the two faces share that the certificate takes as where the pair's
+/// images may meet, each separator vanishing on them. Two readings make
+/// one: [`Near::of`], the features neither cell's ball is clear of (a
+/// pair that touches; empty means the two cells hold no common point of
+/// M), and [`Shared::as_near`], every feature the faces share, for a
+/// pair of two faces that share an edge that distance did not clear,
+/// whose cells may hold none of them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Near {
     /// `(index in the first face's boundary, index in the second's)`.
@@ -1268,24 +1274,30 @@ pub(crate) fn certify_pair_in(
     departure(x, y, near, band, true, faces)
 }
 
-/// **The strip**: a pair of two faces that share an edge, neither of
-/// whose pieces holds it, certified on the two pieces grown to hold it.
+/// **The strip**: a pair of two faces that share an edge, whose two
+/// cells hold no shared feature in common (`Near::of` of their locals is
+/// empty: one piece may hold the edge and the other not), certified on
+/// the two pieces grown to hold it.
 ///
 /// **What a certificate claims.** [`certify_pair_in`] answering
 /// `Certified` on pieces `X` and `Y` says: for `p` a point of `X`'s face
 /// in `X`'s rectangle and `q` one of `Y`'s face in `Y`'s, `S(p) = S(q)`
 /// only on a shared cell the pair is near, where `f` is injective, but
 /// for the points the presentations drop (the module's ε concessions).
-/// Every separator signs `ψ` over the whole presented rectangle, whose
-/// pieces cover the face's part of the piece's rectangle, so the claim
+/// Every separator signs `ψ` over the whole presented rectangle (its
+/// jet and image are the rectangle's, [`sign_on`]), whose pieces cover
+/// the face's part of the piece's rectangle ([`Presented`], and
+/// [`departure`] on a face presented in two pieces), so the claim
 /// is of point sets and is monotone in them: certified on `X' ⊇ X` and
 /// `Y' ⊇ Y` it holds on `X` and `Y`.
 ///
 /// **The hull.** For each shared edge, each piece's rectangle is grown
 /// to hold that edge's chart image on its own face ([`strip_rect`]),
 /// the grown piece's ball and [`Local`] are read afresh, and the pair is
-/// asked as it would be at any cell near that edge, levered at the
-/// edge's run ([`extent_of`]). Both pieces are grown: a piece that holds
+/// asked as any pair near a shared cell is: near the features
+/// [`Near::of`] reads on the two grown locals, and levered by
+/// [`extent_of`] at the least run over every shared edge the grown
+/// balls take in. Both pieces are grown: a piece that holds
 /// no shared cell is presented with no zero, read by the separator's
 /// value against the band, which is what a pair parting within the band
 /// beside a shallow wedge cannot pass.
