@@ -64,8 +64,8 @@ use editor_core::drive::{
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeErrorKind, NodeResult, ParamValue, ProfileDoc, ProfileProgram, VarName,
-    evaluate,
+    LoopProgram, Node, NodeErrorKind, NodeResult, ParamValue, ProfileDoc, ProfileProgram,
+    RunStatus, VarName, evaluate,
 };
 use geom_core::{Bounds, Interval, Tol};
 
@@ -947,15 +947,14 @@ fn riser(nominal: f64, half: f64) -> ProfileDoc {
 /// definite and so bisects.
 ///
 /// What the drive then says, as it stands: the leaves where `height`
-/// is definitely positive certify down toward zero, and every leaf
-/// from there down, the ones straddling zero and the ones wholly below
-/// it alike, is refused for the leaf BUDGET; none is a flip. The side
-/// below zero is a different outline with the same axis the other way,
-/// and nothing in the drive says so: the budget is spent bisecting
-/// toward zero
+/// is definitely positive certify down toward zero; a leaf wholly below
+/// zero, out of the band, decides the profile's junction turn the
+/// other way and fails on it, so it is a flip naming that decision at
+/// the profile; and a leaf that reaches zero, or the band about it, is
+/// refused for the leaf BUDGET, spent bisecting toward zero
 /// (`work/boxfinish/a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict.md`).
-/// The flips this fixture does carry are another reading's, a pair gap
-/// above `height = 0.5`.
+/// The flips this fixture carries above `height = 0.5` are another
+/// reading's, a pair gap.
 ///
 /// A mint that fell back to the quotient where its sign escalates is
 /// red on the first half (the node fails on a logged
@@ -1041,13 +1040,46 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
             .any(|l| 0.25 + l.box_.get(height).expect("the leaf varies it").span().1 < 0.0),
         "some leaf lies wholly below zero"
     );
+    let mut flips = 0;
     for leaf in below {
+        let (_, hi) = leaf.box_.get(height).expect("the leaf varies it").span();
+        let RefusalReason::FlipCrossing { flipped } = &leaf.reason else {
+            assert_eq!(
+                leaf.reason.class(),
+                ReasonClass::Budget,
+                "below the certified floor a leaf is a flip or spends the budget: {:?}",
+                leaf.reason
+            );
+            continue;
+        };
+        assert!(0.25 + hi < 0.0, "a leaf reaching zero is a flip: {hi:e}");
+        flips += 1;
+        let turns: Vec<_> = flipped
+            .turns()
+            .map(|t| match t {
+                Turn::Verdict { flip, .. } => (flip.predicate, flip.from, flip.to),
+                Turn::Structure(_) => panic!("a structure turn: {t:?}"),
+            })
+            .collect();
         assert_eq!(
-            leaf.reason.class(),
-            ReasonClass::Budget,
-            "at and below zero the drive spends its budget, and says no flip"
+            turns,
+            [(
+                "path_junction_turn",
+                geom_core::Sign::Positive,
+                geom_core::Sign::Negative
+            )],
+            "below zero the profile turns its junction the other way"
+        );
+        assert!(
+            flipped
+                .turns()
+                .all(|t| flipped.standings().get(&t.node())
+                    == Some(&(RunStatus::Ok, RunStatus::Failed))),
+            "and fails on it: {:?}",
+            flipped.standings()
         );
     }
+    assert!(flips > 0, "a leaf wholly below zero names the turn");
 }
 
 /// A box wholly inside the witness chamber certifies whole — the

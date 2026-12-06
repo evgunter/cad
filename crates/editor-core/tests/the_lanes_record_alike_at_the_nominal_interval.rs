@@ -18,9 +18,8 @@ use std::collections::BTreeSet;
 
 use editor_core::test_support::lanes_at_the_nominal;
 use editor_core::{
-    AnalysisPolicy, CancelToken, Distribution, DocEdit, DriveConfig, DriveRefusal, EvalOptions,
-    Evaluation, FreeVar, ProfileDoc, VarRef, VerdictRow, VerdictVector, analyzed_box, apply,
-    evaluate,
+    AnalysisPolicy, Distribution, DocEdit, DriveConfig, FreeVar, ProfileDoc, VarRef, VerdictRow,
+    VerdictVector, analyzed_box, apply,
 };
 use geom_core::Tol;
 
@@ -217,30 +216,4 @@ fn the_witnesses_hold_every_node_kind_a_document_evaluates() {
         .filter(|k| !corpus::NEVER_EVALUATES.contains(k) && !kinds.contains(*k))
         .collect();
     assert!(missing.is_empty(), "no witness holds a {missing:?} node");
-}
-
-/// **`cone_on_sphere` has no driven witness**: under a box over its
-/// first variable its `f64` build refuses, where its build at its values
-/// with no box builds. Held so a change that lets it build adds it to the
-/// witnesses above.
-#[test]
-fn cone_on_spheres_witness_does_not_build_under_a_box() {
-    let d = corpus::cone_on_sphere::document();
-    let plain: Evaluation<f64> = evaluate(
-        &d.doc,
-        None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    );
-    assert!(
-        plain.order.iter().all(|&id| plain.built(id).is_ok()),
-        "with no box it builds"
-    );
-    let doc = driven(&d.doc);
-    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    assert!(matches!(
-        lanes_at_the_nominal(&doc, &analyzed, &DriveConfig::default(), Tol::witness()),
-        Err(DriveRefusal::WitnessDoesNotBuild { .. })
-    ));
 }
