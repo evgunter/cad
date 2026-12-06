@@ -2060,36 +2060,110 @@ impl StoodBy {
     }
 }
 
-/// **A path sweep's refusal** ([`NodeErrorKind::PathSweep`]). Legs are
-/// numbered as the sweep reads the path: its legs in order, with each
-/// corner between two of them counted as a leg of its own, an arc of
-/// radius zero.
+/// **Where along its path a path sweep refused**: a leg the path
+/// draws, or a corner between two of them. Drawn legs count from zero
+/// in the order the path draws them, corners not counted, and are
+/// spelled from one; the chain sweep's own count makes each corner a
+/// leg of its own (a turn of radius zero), as the sweep's names do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathPlace {
+    /// Drawn leg `leg`.
+    Leg {
+        /// The drawn leg, from zero.
+        leg: usize,
+    },
+    /// The corner where drawn leg `after` ends and the next begins.
+    CornerAfter {
+        /// The drawn leg before the corner, from zero.
+        after: usize,
+    },
+}
+
+impl PathPlace {
+    /// This place spelled in the author's count, with the sweep's own
+    /// leg `sweep` (from zero) beside it where corners before it make
+    /// the two counts differ: the sweep's names number its legs that
+    /// way ([`crate::RoleSeg::Leg`]).
+    fn spelled(self, sweep: usize) -> String {
+        match self {
+            Self::Leg { leg } if leg == sweep => format!("leg {}", leg + 1),
+            Self::Leg { leg } => format!("leg {} (the sweep's leg {})", leg + 1, sweep + 1),
+            Self::CornerAfter { after } => format!(
+                "the corner after leg {} (the sweep's leg {})",
+                after + 1,
+                sweep + 1
+            ),
+        }
+    }
+}
+
+/// **A path sweep's refusal** ([`NodeErrorKind::PathSweep`]). A leg is
+/// spelled in the author's count, from one, corners not counted
+/// ([`PathPlace`]).
 #[derive(Debug, Clone)]
 pub enum PathSweepRefusal {
     /// The path doubles back on itself at a cusp, where it has no side
     /// for the section to pivot toward.
     Cusp {
-        /// The leg the path doubles back into.
+        /// The drawn leg the path doubles back into, from zero.
         leg: usize,
     },
-    /// The kernel's chain sweep refused ([`sweep::path_sweep()`]).
-    Build(Arc<sweep::PathSweepError>),
+    /// The section is not wholly outside a corner's bend: the corner
+    /// pivots the section about the axis through the path there, and
+    /// the section reaches across it, touches it, or lies wholly inside
+    /// the bend. A fillet of a radius past the section's reach inside
+    /// the bend turns it clear (DESIGN `[variables.kinds]`, a path
+    /// sweep).
+    Corner {
+        /// The drawn leg before the corner, from zero.
+        after: usize,
+        /// The chain sweep's refusal at the corner's turn.
+        source: Arc<sweep::PathSweepError>,
+    },
+    /// The kernel's chain sweep refused ([`sweep::path_sweep()`]), at
+    /// `place` where its refusal names a leg.
+    Build {
+        /// Where along the path, if the refusal names a leg.
+        place: Option<PathPlace>,
+        /// The chain sweep's refusal.
+        source: Arc<sweep::PathSweepError>,
+    },
 }
 
-impl core::fmt::Display for PathSweepRefusal {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl PathSweepRefusal {
+    fn write(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        at: Option<geom_brep::recourse::ReadAt>,
+    ) -> core::fmt::Result {
         match self {
             Self::Cusp { leg } => write!(
                 f,
-                "the path turns back on itself into leg {leg}, a cusp, so the section has no \
+                "the path turns back on itself into leg {}, a cusp, so the section has no \
                  side to turn toward there. Recourse: turn the path by a corner or an arc \
-                 instead"
+                 instead",
+                leg + 1
             ),
-            // The payload alone: the node's sentence reads it at the build.
-            Self::Build(e) => write!(f, "{e}"),
+            Self::Corner { after, source } => write!(
+                f,
+                "the section is not wholly outside the bend of {}: a corner pivots the \
+                 section about the axis through the path there, and the section reaches to \
+                 or across it. Recourse: round the corner with fillet(r), r greater than the \
+                 section's reach inside the bend",
+                PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after))
+            ),
+            Self::Build { place, source } => match place {
+                Some(place) => source.write_labelled(f, at, &|k| place.spelled(k)),
+                None => match at {
+                    Some(at) => f.write_str(&source.render(at)),
+                    None => write!(f, "{source}"),
+                },
+            },
         }
     }
 }
+
+geom_brep::ended_by_write!(PathSweepRefusal);
 
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
@@ -2974,12 +3048,11 @@ impl crate::spoken::Say for NodeErrorKind {
                 "the loft assembly refused: {}",
                 e.render(geom_brep::recourse::Reading::Build)
             ),
-            Self::PathSweep(PathSweepRefusal::Build(e)) => write!(
+            Self::PathSweep(e) => write!(
                 f,
                 "the path sweep refused: {}",
                 e.render(geom_brep::recourse::Reading::Build)
             ),
-            Self::PathSweep(e) => write!(f, "the path sweep refused: {e}"),
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }

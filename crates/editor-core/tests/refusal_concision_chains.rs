@@ -754,7 +754,7 @@ test_utils::f6_variants! {
 
 test_utils::f6_variants! {
     /// `PathSweepRefusal`'s arms, for the `PathSweep/` rows.
-    const PATH_SWEEP_REFUSAL: PathSweepRefusal = [Cusp, Build];
+    const PATH_SWEEP_REFUSAL: PathSweepRefusal = [Cusp, Corner, Build];
 }
 
 test_utils::f6_variants! {
@@ -1755,10 +1755,18 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::PathSweep(PathSweepRefusal::Cusp { leg: 2 }),
         ),
         row(
+            "PathSweep/Corner",
+            NodeErrorKind::PathSweep(PathSweepRefusal::Corner {
+                after: 0,
+                source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
+            }),
+        ),
+        row(
             "PathSweep/Build/TurnsBack",
-            NodeErrorKind::PathSweep(PathSweepRefusal::Build(std::sync::Arc::new(
-                sweep::PathSweepError::TurnsBack { leg: 1 },
-            ))),
+            NodeErrorKind::PathSweep(PathSweepRefusal::Build {
+                place: Some(editor_core::PathPlace::Leg { leg: 1 }),
+                source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
+            }),
         ),
         row(
             "MissingInput",

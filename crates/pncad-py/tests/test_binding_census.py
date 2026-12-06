@@ -2530,6 +2530,10 @@ NOT_BOUND = {
     # error it is carried in, the tag `path_sweep` on
     # `EvaluationError.kind`, its prose the failure's own `str()`.
     "PathSweepRefusal": SHAPE,
+    # Where along the path a path sweep refused: a drawn leg, or the
+    # corner after one. It crosses inside its refusal's message, which
+    # spells the leg in the author's count.
+    "PathPlace": SHAPE,
     # `SnapshotError::InputList`'s payload: which of a node's own list
     # or designation rules a file broke. It crosses as its carrier does,
     # `PersistError.inner_variant == "input_list"` with the sentence in

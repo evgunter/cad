@@ -369,7 +369,12 @@ walls"):
   ring edge there. The caps, their rims and their vertices are named as an
   extrude's. The legs are numbered by place, so an edit that adds or
   removes a leg renumbers those after it; filleting a corner keeps the
-  number, since the corner was a leg already.
+  number, since the corner was a leg already. That is why this count is
+  the sweep's and not the author's: the author's count, which a path
+  sweep's refusals spell (`PathPlace`), numbers only the legs the path
+  draws, so a fillet would renumber every name after it. Both counts are
+  spelled from one, and the words read a name's leg as "the sweep's leg
+  k", as a refusal does where the two counts differ.
 
 **N2 — Split discriminators are covariant margined predicates.** When one source
 yields n fragments, `Fragment(Qualifier)` follows the parent-bearing segment.

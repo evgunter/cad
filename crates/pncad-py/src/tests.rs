@@ -2432,6 +2432,26 @@ fn inner_arm_tags_are_stable() {
         pair(&NodeErrorKind::Profile(ProfileError::PlaneNotFinite)),
         ("profile", Some("plane_not_finite"))
     );
+    // A path sweep's corner refuses under its own word; the chain
+    // sweep's refusals cross under theirs.
+    assert_eq!(
+        pair(&NodeErrorKind::PathSweep(
+            pncad::document::PathSweepRefusal::Corner {
+                after: 0,
+                source: std::sync::Arc::new(pncad::sweep::PathSweepError::TurnsBack { leg: 1 }),
+            }
+        )),
+        ("path_sweep", Some("corner"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::PathSweep(
+            pncad::document::PathSweepRefusal::Build {
+                place: None,
+                source: std::sync::Arc::new(pncad::sweep::PathSweepError::NoLegs),
+            }
+        )),
+        ("path_sweep", Some("no_legs"))
+    );
     // The blend's carrier word is the VERB, so the two words here are
     // "which blend" and "what it refused about" — the clearest case
     // for keeping them apart.
@@ -5645,6 +5665,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "loft_error_tag",
             "naming_error_tag",
             "param_box_error_tag",
+            "path_sweep_refusal_tag",
             "pose_read_fault_tag",
             "profile_error_tag",
             "replay_error_tag",
@@ -5799,6 +5820,35 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "zero_direction",
         ],
         delegates: &[],
+    },
+    TagEntry {
+        function: "path_sweep_error_tag",
+        values: &[
+            "band",
+            "coaxial_undecided",
+            "crosses_axis",
+            "empty_profile",
+            "full_turn_loop",
+            "joint_unstated",
+            "line",
+            "no_legs",
+            "not_finished",
+            "not_planar",
+            "op",
+            "planar_undecided",
+            "section",
+            "sliver_rim",
+            "smooth_join_refuted",
+            "touches_axis",
+            "turn",
+            "turns_back",
+        ],
+        delegates: &[],
+    },
+    TagEntry {
+        function: "path_sweep_refusal_tag",
+        values: &["corner", "cusp"],
+        delegates: &["path_sweep_error_tag"],
     },
     TagEntry {
         function: "persist_error_tag",

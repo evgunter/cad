@@ -149,9 +149,9 @@ pub use eval::{
     Epoch, EvalCounters, EvalOptions, EvalOutcome, EvalScalar, Evaluation, FamilyBodies,
     FamilyPlace, FamilyResult, Framed, Held, NamingKey, NaryAt, NodeError, NodeErrorClass,
     NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, NotNamed, PartFault,
-    PathSweepRefusal, Piece, Pieces, PoseValue, ProfileLane, ProfilePieces, Site, SiteEntry,
-    SiteName, SiteOn, SiteOperand, SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate,
-    traced_faces,
+    PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, ProfileLane, ProfilePieces, Site,
+    SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, StoodBy, Stop, Stopped, ValuePayload,
+    evaluate, traced_faces,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,

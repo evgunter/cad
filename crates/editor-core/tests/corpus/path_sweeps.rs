@@ -5,8 +5,9 @@
 //! tangent arc of radius three, and runs two more. The S runs one, turns
 //! a quarter turn left and a quarter turn right on tangent arcs of
 //! radius three, and runs one more. Each sweep's heading is `0`, so each
-//! path bends toward its profile's `+x`, and the S's square stands five
-//! along `y` so the two bodies stand apart.
+//! path's left is its profile's `+x`: a left turn bends toward it and a
+//! right turn away. The S's square stands five along `y` so the two
+//! bodies stand apart.
 //!
 //! Each line leg is an extrude of the square and each arc leg a revolve:
 //! the two sides of the square parallel to the bend's plane are one plane

@@ -6347,10 +6347,10 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
 ) -> OpResult<T> {
     let section = section_value(results, profile)?;
     let chain = path_value(results, path)?;
-    let legs =
+    let (legs, places) =
         path_legs(&chain, heading(vals, SlotId::Heading)).map_err(NodeErrorKind::PathSweep)?;
     let built = sweep::path_sweep::<T>(&section.validated, &legs, tol)
-        .map_err(|e| NodeErrorKind::PathSweep(super::PathSweepRefusal::Build(Arc::new(e))))?;
+        .map_err(|e| NodeErrorKind::PathSweep(path_refusal(e, &places)))?;
     // Eager N4 emission, before the body is handed to its frame.
     let table =
         names::name_path_sweep(id, &built, &section.pieces).map_err(NodeErrorKind::Naming)?;
@@ -6360,39 +6360,71 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     ))
 }
 
+/// **The chain sweep's refusal placed on the author's path**: a refusal
+/// naming a leg is placed at the drawn leg or corner `places` holds for
+/// it, and one that finds the section not wholly outside a corner's bend
+/// (reaching across or touching its axis, or wholly inside the bend) is
+/// the corner's own refusal, whose recourse is a fillet.
+fn path_refusal(e: sweep::PathSweepError, places: &[super::PathPlace]) -> super::PathSweepRefusal {
+    use super::{PathPlace, PathSweepRefusal};
+    let place = e.leg().and_then(|k| places.get(k).copied());
+    let outside_the_bend = matches!(
+        e,
+        sweep::PathSweepError::Turn {
+            source: sweep::RevolveError::VertexCrossesAxis { .. },
+            ..
+        } | sweep::PathSweepError::TouchesAxis { .. }
+            | sweep::PathSweepError::TurnsBack { .. }
+    );
+    match place {
+        Some(PathPlace::CornerAfter { after }) if outside_the_bend => PathSweepRefusal::Corner {
+            after,
+            source: Arc::new(e),
+        },
+        place => PathSweepRefusal::Build {
+            place,
+            source: Arc::new(e),
+        },
+    }
+}
+
 /// **A path's legs in its sweep's section coordinates** (DESIGN
-/// `[variables.kinds]`, a path sweep). The path's start frame stands on
-/// the profile: its start at the origin, its start tangent along +z,
-/// and its left, the side a counterclockwise turn bends toward, along
-/// `heading`. So the path's plane holds +z and `heading`, and its
-/// normal is `heading` turned a quarter turn counterclockwise in the
-/// profile's plane: the direction of every turn's axis.
+/// `[variables.kinds]`, a path sweep), each with its place on the
+/// author's path. The path's start frame stands on the profile: its
+/// start at the origin, its start tangent along +z, and its left, the
+/// side a counterclockwise turn bends toward, along `heading`. So the
+/// path's plane holds +z and `heading`, and its normal is `heading`
+/// turned a quarter turn counterclockwise in the profile's plane: the
+/// direction of every turn's axis.
 ///
 /// A line leg is carried by its length. An arc leg turns by its sweep
 /// about the axis through its centre, which stands `heading` times the
-/// centre's offset to the left of the leg's start. A corner turns, by
-/// the turn from its arriving tangent to its leaving one, about the
-/// axis through the corner itself, and is a leg of its own. A cusp has
-/// no side to turn toward, and refuses.
+/// centre's offset to the left of the leg's start; the offset is read
+/// off the leg's own chord and sweep, so no leg's reading carries
+/// another's rounding. A corner turns, by the turn from its arriving
+/// tangent to its leaving one, about the axis through the corner itself,
+/// and is a leg of the sweep's own. A cusp has no side to turn toward,
+/// and refuses.
 fn path_legs<T: Decide>(
     chain: &profile::PlanarChain<T>,
     heading: Vec2<T>,
-) -> Result<Vec<sweep::PathLeg<T>>, super::PathSweepRefusal> {
+) -> Result<(Vec<sweep::PathLeg<T>>, Vec<super::PathPlace>), super::PathSweepRefusal> {
+    use super::PathPlace;
     let left = |v: Vec2<T>| Vec2::new(T::zero() - v.y, v.x);
     let axis = |origin: Point2<T>| RevolveAxis {
         origin,
         dir: left(heading),
     };
-    let mut tangent = chain.heading().get();
     let mut legs = Vec::new();
+    let mut places = Vec::new();
     let joints = core::iter::once(None).chain(chain.joints().map(|j| Some(j.kind)));
-    for (leg, joint) in chain.legs().zip(joints) {
+    for (drawn, (leg, joint)) in chain.legs().zip(joints).enumerate() {
         match joint {
             None | Some(profile::JointKind::Tangent) => {}
             Some(profile::JointKind::Cusp) => {
-                return Err(super::PathSweepRefusal::Cusp { leg: legs.len() });
+                return Err(super::PathSweepRefusal::Cusp { leg: drawn });
             }
-            Some(kind @ profile::JointKind::Corner { leaving, .. }) => {
+            Some(kind @ profile::JointKind::Corner { .. }) => {
                 let Some((sin, cos)) = kind.turn() else {
                     unreachable!("a corner's turn has a sine and a cosine")
                 };
@@ -6400,7 +6432,7 @@ fn path_legs<T: Decide>(
                     axis: axis(Point2::origin()),
                     angle: geom::Azimuth::of(sin, cos).near(T::zero()),
                 });
-                tangent = leaving.get();
+                places.push(PathPlace::CornerAfter { after: drawn - 1 });
             }
         }
         match leg.segment {
@@ -6408,20 +6440,22 @@ fn path_legs<T: Decide>(
                 length: leg.length(),
             }),
             profile::Segment::Arc(arc) => {
-                let offset = (arc.centre - leg.from).dot(left(tangent));
+                // The start tangent is the chord's direction turned back
+                // by half the sweep; the centre's offset to its left is
+                // then the arc's signed radius.
+                let chord = leg.to - leg.from;
+                let (sin, cos) = (T::zero() - arc.sweep / T::from_f64(2.0)).sin_cos();
+                let start = Vec2::new(chord.x * cos - chord.y * sin, chord.x * sin + chord.y * cos);
+                let offset = (arc.centre - leg.from).dot(left(start)) / chord.norm();
                 legs.push(sweep::PathLeg::Turn {
                     axis: axis(Point2::new(heading.x * offset, heading.y * offset)),
                     angle: arc.sweep,
                 });
-                let (sin, cos) = arc.sweep.sin_cos();
-                tangent = Vec2::new(
-                    tangent.x * cos - tangent.y * sin,
-                    tangent.x * sin + tangent.y * cos,
-                );
             }
         }
+        places.push(PathPlace::Leg { leg: drawn });
     }
-    Ok(legs)
+    Ok((legs, places))
 }
 
 #[cfg(test)]

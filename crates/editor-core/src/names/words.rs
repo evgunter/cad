@@ -990,9 +990,12 @@ fn role<'n, 's>(
             q,
             u64::from(*q) + 1
         ))),
-        RoleSeg::Leg(k) => one(Sentence::from(format!("leg {} of", u64::from(*k) + 1))),
+        RoleSeg::Leg(k) => one(Sentence::from(format!(
+            "the sweep's leg {} of",
+            u64::from(*k) + 1
+        ))),
         RoleSeg::LegJoint(k) => one(Sentence::from(format!(
-            "the joint of legs {} and {} of",
+            "the joint of the sweep's legs {} and {} of",
             k,
             u64::from(*k) + 1
         ))),

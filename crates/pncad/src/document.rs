@@ -324,7 +324,8 @@ pub use editor_core::DocParamField;
 // crate that mints it — the constructor's refusal (`UnitVec3Error`,
 // there too) is the only way a pose direction is rejected.
 // `PathSweepRefusal` rides with `NodeErrorKind`: it is the payload of
-// its `PathSweep` arm.
+// its `PathSweep` arm, and `PathPlace` is where along the path its
+// `Build` arm refused.
 // `NodeRefusal` rides with `NodeErrorKind` for the same reason: it is
 // what `MateFault::PlacerRefused` and `EditError::PlacementAxis` carry
 // an evaluation refusal in, so a consumer can match either variant but
@@ -367,7 +368,7 @@ pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, ComputingTwist,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
     FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError,
-    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue,
+    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PathPlace,
     PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload,
     evaluate,
 };

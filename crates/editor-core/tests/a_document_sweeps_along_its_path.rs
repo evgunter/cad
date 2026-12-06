@@ -38,22 +38,39 @@ fn assert_volume(label: &str, body: &topo::Body<f64>, expected: f64) {
     );
 }
 
-/// The body's vertices farthest along `axis` (0, 1, 2 for x, y, z),
-/// sorted, each to the nearest thousandth.
-fn far_vertices(body: &topo::Body<f64>, axis: usize) -> Vec<[i64; 3]> {
+/// The body's vertices farthest along `axis` (0, 1, 2 for x, y, z), on
+/// its positive side or, `negative`, its negative one, sorted, each to
+/// the nearest thousandth.
+fn end_vertices(body: &topo::Body<f64>, axis: usize, negative: bool) -> Vec<[i64; 3]> {
     let at = |p: geom_core::Point3<f64>| [p.x, p.y, p.z];
+    let toward = if negative { -1.0 } else { 1.0 };
     let most = body
         .vertex_points()
-        .map(|(_, p)| at(p)[axis])
+        .map(|(_, p)| toward * at(p)[axis])
         .fold(f64::NEG_INFINITY, f64::max);
     let mut far: Vec<[i64; 3]> = body
         .vertex_points()
         .map(|(_, p)| at(p))
-        .filter(|p| (p[axis] - most).abs() < 1e-9)
+        .filter(|p| (toward * p[axis] - most).abs() < 1e-9)
         .map(|p| p.map(|c| (c * 1000.0).round() as i64))
         .collect();
     far.sort_unstable();
     far
+}
+
+/// Every corner of the box `x × y × z`, sorted.
+fn corners(x: [i64; 2], y: [i64; 2], z: [i64; 2]) -> Vec<[i64; 3]> {
+    let mut all = Vec::new();
+    for x in x {
+        for y in y {
+            for z in z {
+                all.push([x, y, z]);
+            }
+        }
+    }
+    all.sort_unstable();
+    all.dedup();
+    all
 }
 
 /// **The L and the S of the corpus build where their paths say**: each
@@ -82,26 +99,13 @@ fn the_corpus_l_and_s_build_along_their_paths() {
     // one at each end, and two quarter turns.
     assert_volume("the L", &l, 4.0 + FRAC_PI_2 * 3.0);
     assert_volume("the S", &s, 2.0 + PI * 3.0);
-    let corners = |x: [i64; 2], y: [i64; 2], z: [i64; 2]| {
-        let mut all = Vec::new();
-        for x in x {
-            for y in y {
-                for z in z {
-                    all.push([x, y, z]);
-                }
-            }
-        }
-        all.sort_unstable();
-        all.dedup();
-        all
-    };
     assert_eq!(
-        far_vertices(&l, 0),
+        end_vertices(&l, 0, false),
         corners([5000, 5000], [-500, 500], [4500, 5500]),
         "the L's end cap"
     );
     assert_eq!(
-        far_vertices(&s, 2),
+        end_vertices(&s, 2, false),
         corners([5500, 6500], [4500, 5500], [8000, 8000]),
         "the S's end cap"
     );
@@ -219,52 +223,97 @@ fn refusal_of(doc: &ProfileDoc, sweep: RecipeNodeId) -> PathSweepRefusal {
     }
 }
 
-/// The path of a line, a quarter-turn corner left, and a line.
-fn cornered() -> Vec<ProgramStep<editor_core::Formula>> {
+/// The path of a line, a quarter-turn corner by `turn`, and a line.
+fn cornered(turn: f64) -> Vec<ProgramStep<editor_core::Formula>> {
     vec![
         ProgramStep::Line(len(1.0)),
-        ProgramStep::Turn(ang(FRAC_PI_2)),
+        ProgramStep::Turn(ang(turn)),
         ProgramStep::Line(len(1.0)),
     ]
 }
 
-/// **A corner is a pivot about the axis through it**, a leg of its own:
-/// a section wholly outside the bend builds, its wedge Pappus's volume
-/// about the corner; a section across the corner's axis refuses with the
-/// revolve's own refusal, labelled with the corner's leg.
+/// **A corner is a pivot about the axis through it**: a section wholly
+/// outside the bend builds, its wedge Pappus's volume about the corner,
+/// for a left turn (the bend toward `heading`, so the section stands on
+/// its `−x` side) and a right turn (its `+x` side); a section across the
+/// corner's axis refuses as the corner's own refusal, labelled with the
+/// corner and naming `fillet(r)`.
 #[test]
 fn a_corner_pivots_the_section_outside_its_bend() {
-    let doc = ProfileDoc::empty_derived("a_document_sweeps_along_its_path", Tol::witness());
-    let (doc, outside) = square(doc, -1.25);
-    let (doc, sweep) = swept(doc, outside, cornered());
-    let (ev, ok) = result_of(&doc, sweep);
-    assert!(ok, "the corner builds: {:?}", ev.nodes.get(&sweep));
-    // The square's centroid stands 0.75 from the corner's axis.
-    assert_volume(
-        "the corner",
-        &corpus::body_of(&ev, sweep),
-        2.0 + FRAC_PI_2 * 0.75,
-    );
+    for (turn, outside) in [(FRAC_PI_2, -1.25), (-FRAC_PI_2, 0.25)] {
+        let doc = ProfileDoc::empty_derived("a_document_sweeps_along_its_path", Tol::witness());
+        let (doc, square_outside) = square(doc, outside);
+        let (doc, sweep) = swept(doc, square_outside, cornered(turn));
+        let (ev, ok) = result_of(&doc, sweep);
+        assert!(
+            ok,
+            "the corner by {turn} builds: {:?}",
+            ev.nodes.get(&sweep)
+        );
+        // The square's centroid stands 0.75 from the corner's axis.
+        assert_volume(
+            "the corner",
+            &corpus::body_of(&ev, sweep),
+            2.0 + FRAC_PI_2 * 0.75,
+        );
 
-    let (doc, centred) = square(doc, -0.5);
-    let (doc, sweep) = swept(doc, centred, cornered());
-    match refusal_of(&doc, sweep) {
-        PathSweepRefusal::Build(e) => assert!(
-            matches!(
-                *e,
-                sweep::PathSweepError::Turn {
-                    leg: 1,
-                    source: sweep::RevolveError::VertexCrossesAxis { .. },
-                }
+        let (doc, centred) = square(doc, -0.5);
+        let (doc, sweep) = swept(doc, centred, cornered(turn));
+        let refusal = refusal_of(&doc, sweep);
+        match &refusal {
+            PathSweepRefusal::Corner { after: 0, source } => assert!(
+                matches!(
+                    **source,
+                    sweep::PathSweepError::Turn {
+                        leg: 1,
+                        source: sweep::RevolveError::VertexCrossesAxis { .. },
+                    }
+                ),
+                "a centred section crosses the corner's axis: {source:?}"
             ),
-            "a centred section crosses the corner's axis: {e:?}"
-        ),
-        other => panic!("a centred section crosses the corner's axis: {other:?}"),
+            other => panic!("a centred section crosses the corner's axis: {other:?}"),
+        }
+        let text = refusal.render(geom_brep::recourse::Reading::Build);
+        assert!(
+            text.contains("the corner after leg 1 (the sweep's leg 2)")
+                && text.contains("fillet(r)"),
+            "the refusal names the corner and the fillet: {text}"
+        );
     }
 }
 
-/// **A cusp refuses, naming the leg it turns back into**: the path has no
-/// side for the section to turn toward there.
+/// **A right turn first bends away from `heading`**: the L mirrored, its
+/// arc turning right, ends on the plane `x = −5`, where the left
+/// convention puts a path whose left is `+x`.
+#[test]
+fn a_right_turn_bends_away_from_the_heading() {
+    let doc = ProfileDoc::empty_derived("a_document_sweeps_along_its_path", Tol::witness());
+    let (doc, profile) = square(doc, -0.5);
+    let (doc, sweep) = swept(
+        doc,
+        profile,
+        vec![
+            ProgramStep::Line(len(2.0)),
+            ProgramStep::Tangent,
+            ProgramStep::TangentArcTo(ProgramTarget::Point(len2([5.0, -3.0]))),
+            ProgramStep::Tangent,
+            ProgramStep::Line(len(2.0)),
+        ],
+    );
+    let (ev, ok) = result_of(&doc, sweep);
+    assert!(ok, "the mirrored L builds: {:?}", ev.nodes.get(&sweep));
+    let body = corpus::body_of(&ev, sweep);
+    assert_volume("the mirrored L", &body, 4.0 + FRAC_PI_2 * 3.0);
+    assert_eq!(
+        end_vertices(&body, 0, true),
+        corners([-5000, -5000], [-500, 500], [4500, 5500]),
+        "the mirrored L's end cap"
+    );
+}
+
+/// **A cusp refuses, naming the leg it turns back into**, in the
+/// author's count from one: the path has no side for the section to
+/// turn toward there.
 #[test]
 fn a_cusp_refuses_typed() {
     let doc = ProfileDoc::empty_derived("a_document_sweeps_along_its_path", Tol::witness());
@@ -278,8 +327,13 @@ fn a_cusp_refuses_typed() {
             ProgramStep::TangentArcTo(ProgramTarget::Point(len2([-1.0, 2.0]))),
         ],
     );
-    match refusal_of(&doc, sweep) {
-        PathSweepRefusal::Cusp { leg: 1 } => {}
-        other => panic!("the cusp refuses into leg 1: {other:?}"),
-    }
+    let refusal = refusal_of(&doc, sweep);
+    assert!(
+        matches!(refusal, PathSweepRefusal::Cusp { leg: 1 }),
+        "the cusp refuses into leg 1 from zero: {refusal:?}"
+    );
+    assert!(
+        refusal.to_string().contains("into leg 2,"),
+        "spelled from one: {refusal}"
+    );
 }
