@@ -3692,6 +3692,11 @@ NOT_BOUND = {
     "BoundToRecord": SHAPE,
     "OwnRecord": SHAPE,
     "RecordMispairing": SHAPE,
+    # A dual's seeding (`EvalOptions::seeding`) and the reader's answer
+    # when a parameter is not seeded: both mean something only at a
+    # scalar that carries a tangent, which Python never evaluates at.
+    "Seeding": SHAPE,
+    "NotCarried": SHAPE,
 }
 
 
