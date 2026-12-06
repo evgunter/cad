@@ -1910,6 +1910,55 @@ pub struct MeasuredSlab {
     pub block: crate::RecipeNodeId,
 }
 
+// --- the two lanes at the nominal ------------------------------------
+
+/// **A drive's witness, as each lane records it at the nominal**: the
+/// `f64` witness build's certifying vector and its replay's on the
+/// zero-width box at the nominal, at the scalar the drive's leaves run
+/// at under `config` (`crate::drive::replay`), the witness's first.
+/// E6's kernel rule is that the two are equal; a test over the driven
+/// witnesses holds it.
+///
+/// # Errors
+///
+/// The drive's own refusal of the witness ([`crate::DriveRefusal`]).
+///
+/// # Panics
+///
+/// If the replay stops: nothing here asks it to.
+pub fn lanes_at_the_nominal(
+    doc: &ProfileDoc,
+    analyzed: &crate::AnalyzedBox,
+    config: &crate::DriveConfig,
+    tol: geom_core::Tol,
+) -> Result<[crate::VerdictVector; 2], crate::DriveRefusal> {
+    struct Vector<'a>(&'a ProfileDoc);
+    impl crate::drive::LeafRead for Vector<'_> {
+        type Out = crate::VerdictVector;
+        fn read<T: topo::AtRestPolicy + geom_core::Decide>(
+            self,
+            leaf: &crate::Evaluation<T>,
+            _: geom_core::SymCounts,
+        ) -> Self::Out {
+            crate::drive::certifying_vector(self.0, leaf)
+        }
+    }
+    let stop = crate::Stop::default();
+    let witness = crate::drive::witness_build(doc, analyzed, None, &stop, tol)?;
+    let memo = crate::drive::drive_memo(config.plain_memo, config.symbolic);
+    let lane = crate::drive::replay(
+        doc,
+        &crate::drive::witness_options(analyzed, &stop),
+        config.symbolic,
+        &memo,
+        &stop,
+        tol,
+        Vector(doc),
+    )
+    .expect("an unstopped replay runs to its end");
+    Ok([crate::drive::certifying_vector(doc, &witness), lane])
+}
+
 #[cfg(test)]
 mod tests {
     use super::{axes_at, moves_at};

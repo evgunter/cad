@@ -313,6 +313,8 @@ mod revalue_corpus;
 mod rv_dm7_probes;
 #[path = "takeover_door.rs"]
 mod takeover_door;
+#[path = "the_lanes_record_alike_at_the_nominal_interval.rs"]
+mod the_lanes_record_alike_at_the_nominal_interval;
 
 #[path = "rv_matehead_probes.rs"]
 mod rv_matehead_probes;

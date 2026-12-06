@@ -60,7 +60,7 @@ use editor_core::analysis::{
 };
 use editor_core::drive::{
     BudgetKind, DEFAULT_MAX_DEPTH, DriveConfig, DriveRefusal, FlipEvidence, ReasonClass,
-    RefusalReason, SymbolicDials, VerdictVector, drive,
+    RefusalReason, SymbolicDials, Turn, VerdictVector, drive,
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
@@ -879,9 +879,11 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
     // the unit exists to produce.
     let named: Vec<_> = flips
         .iter()
-        .flat_map(|e| e.verdicts.nodes.values())
-        .flat_map(|d| d.flip)
-        .map(|f| (f.predicate, f.from, f.to))
+        .flat_map(|e| e.turns())
+        .filter_map(|t| match t {
+            Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
+            Turn::Structure(_) => None,
+        })
         .collect();
     assert!(
         named.iter().any(|(p, w, l)| *p == "path_junction_turn"
@@ -889,10 +891,6 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
             && *l == geom_core::Sign::Negative),
         "the flip was not named: {named:?}"
     );
-    // Not vacuous on this fixture: every FlipCrossing here names
-    // something, so the row is about evidence and not about an empty
-    // set that happens to satisfy a universal.
-    assert!(flips.iter().all(|e| !e.is_empty()));
     // And it is priced: the far side is refused MASS, not a silence.
     let mass = v.accounting().refused[&ReasonClass::FlipCrossing]
         .clone()

@@ -418,9 +418,6 @@ impl Say for Reason<'_> {
                 "{STALL_LEVELS} halvings past a width of {} decided nothing",
                 props::shown_text(self.unit, *width)
             ),
-            Unproven::FlipUnfounded => out.write_str(
-                "the proof refused this ground without naming anything that changes there",
-            ),
             Unproven::Floor(floor) => match floor {
                 RefusalReason::SliverTerminal { .. } => {
                     out.write_str("a decision here sits within tolerance of its boundary")
@@ -430,6 +427,13 @@ impl Say for Reason<'_> {
                 // what every floor says.
                 RefusalReason::FlipCrossing { .. } => {
                     out.write_str("the proof could not decide this ground")
+                }
+                RefusalReason::Parted { node, .. } => {
+                    out.node(by.node(*node))?;
+                    out.write_str(
+                        " decides here otherwise than at the current value, with no \
+                         decision answered the other way",
+                    )
                 }
                 RefusalReason::Bifurcation(_) => {
                     out.write_str("the solver's solution may branch here")
@@ -573,11 +577,11 @@ mod tests {
                     side: Side::Above,
                     past: 0.003,
                     nominal: 0.002,
-                    reason: Unproven::FlipUnfounded,
+                    reason: Unproven::Floor(RefusalReason::Budget(BudgetKind::Resolution)),
                     more_time_helps: false,
                 },
-                "above: not decided past 3 mm: the proof refused this ground without naming \
-                 anything that changes there; more time will not help",
+                "above: not decided past 3 mm: the ground is as narrow as the number grid \
+                 allows; more time will not help",
             ),
             (
                 Said::BuildsDifferently(Side::Above, 0.0035),
@@ -677,10 +681,19 @@ mod tests {
             )
             .to_string()
         };
-        let flip = editor_core::drive::FlipEvidence {
-            verdicts: editor_core::FlipSet::default(),
-            structure: Vec::new(),
-        };
+        let flip = editor_core::drive::FlipEvidence::new(
+            editor_core::Turn::Verdict {
+                node,
+                role: geom_core::k_stats::Role::Choice,
+                flip: editor_core::VerdictFlip {
+                    predicate: "segment_gap",
+                    from: geom_core::Sign::Negative,
+                    to: geom_core::Sign::Positive,
+                },
+            },
+            Vec::new(),
+            std::collections::BTreeMap::new(),
+        );
         let fork = editor_core::WitnessBifurcation {
             kind: editor_core::BifurcationKind::FoldProximity,
             margin: editor_core::BranchMarginEvidence {
@@ -702,10 +715,6 @@ mod tests {
             (
                 Unproven::Stalled { width: 0.5 },
                 "4 halvings past a width of 0.5 decided nothing",
-            ),
-            (
-                Unproven::FlipUnfounded,
-                "the proof refused this ground without naming anything that changes there",
             ),
             (
                 Unproven::Floor(RefusalReason::SliverTerminal {
@@ -767,5 +776,14 @@ mod tests {
                 "the node is named as the document speaks it"
             );
         }
+        assert_eq!(
+            said(Unproven::Floor(RefusalReason::Parted { node, step: 3 })),
+            format!(
+                "{} decides here otherwise than at the current value, with no decision \
+                 answered the other way",
+                editor_core::sentence!(Speaker::of(&doc).node(node))
+            ),
+            "a parting names its node as the document speaks it"
+        );
     }
 }

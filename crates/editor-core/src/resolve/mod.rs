@@ -76,10 +76,12 @@ pub use pick::{
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use pick::{Answer, FaceAnswer, Met, answer_of, posed_in_box, ray_triangle_from};
+pub(crate) use vdiff::record_in;
 pub use vdiff::{
-    FirstTurn, FlipSet, NodeVerdictDelta, NodeVerdicts, Parting, Path, RunStatus, SummaryDelta,
-    SummaryDiff, SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary,
-    VerdictVector, VerdictVectorKey, diff_summaries, diff_verdicts, first_turn, verdict_summary,
+    Difference, FirstTurn, FlipSet, NodeVerdictDelta, NodeVerdicts, Parting, Path, RunStatus,
+    SummaryDelta, SummaryDiff, SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow,
+    VerdictSummary, VerdictVector, VerdictVectorKey, diff_summaries, diff_verdicts,
+    first_difference, first_turn, verdict_summary,
 };
 
 use std::collections::{BTreeMap, BTreeSet};

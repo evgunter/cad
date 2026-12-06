@@ -1937,12 +1937,17 @@ pub struct NodeError {
     ///
     /// **Not persisted**, like [`NodeValue::escalations`]: a failure's
     /// escalations are a fact about one run at one box, read in hand
-    /// by the subdivision driver. The verdicts the op recorded before
-    /// failing are NOT carried here — a failed node has no verdict
-    /// vector to certify against — which is why the frame's two
-    /// channels are two `Arc`s at this seam rather than one record:
-    /// the value carries both, the error only this one.
+    /// by the subdivision driver.
     pub escalations: Arc<EscalationLog>,
+    /// The definite decisions the node made before it failed, in
+    /// decision order ([`NodeValue::verdicts`]'s frame). Not a verdict
+    /// vector row: a failed node's row is its standing. The drive reads
+    /// it to name a decision a leaf answered otherwise on its way to a
+    /// failure. **Not persisted.**
+    pub verdicts: Arc<VerdictLog>,
+    /// The candidates the node's queries handed on before it failed
+    /// ([`NodeValue::marks`]). **Not persisted.**
+    pub marks: Arc<MarkLog>,
     /// What the node left in the symbolic session on the way to its
     /// failure ([`NodeValue::sym`]). **Not persisted.**
     pub sym: Arc<geom_core::sym::NodeRecord>,
@@ -5044,6 +5049,8 @@ impl RecordBinding {
                 node: id,
                 kind: NodeErrorKind::RecordRefused,
                 escalations: Arc::default(),
+                verdicts: Arc::default(),
+                marks: Arc::default(),
                 sym: Arc::default(),
             }),
             reused: false,
@@ -5512,6 +5519,8 @@ where
                     node: id,
                     kind: NodeErrorKind::UnschedulableCycle,
                     escalations: Arc::new(Vec::new()),
+                    verdicts: Arc::default(),
+                    marks: Arc::default(),
                     sym: Arc::default(),
                 }),
             );
@@ -5802,6 +5811,8 @@ where
                     node: id,
                     kind: kind(),
                     escalations: Arc::new(Vec::new()),
+                    verdicts: Arc::default(),
+                    marks: Arc::default(),
                     sym: Arc::default(),
                 }),
             )
@@ -5963,6 +5974,8 @@ where
                 node: id,
                 kind: NodeErrorKind::TwoBinders { a: *a, b: *b },
                 escalations: Arc::new(Vec::new()),
+                verdicts: Arc::default(),
+                marks: Arc::default(),
                 sym: Arc::default(),
             }),
             reused: false,
@@ -5972,6 +5985,8 @@ where
                 node: id,
                 kind: NodeErrorKind::YieldsNothing { binder: *binder },
                 escalations: Arc::new(Vec::new()),
+                verdicts: Arc::default(),
+                marks: Arc::default(),
                 sym: Arc::default(),
             }),
             reused: false,
@@ -6233,14 +6248,19 @@ where
     let bracket = geom_core::k_stats::Bracket::open();
     // A failure carries what the frame recorded on the way to it,
     // whether or not the op ran.
-    let fail = |bracket: geom_core::k_stats::Bracket, kind: NodeErrorKind| NodeStep {
-        result: NodeResult::Failed(NodeError {
-            node: id,
-            kind,
-            escalations: Arc::new(bracket.finish().escalations),
-            sym: Arc::default(),
-        }),
-        reused: false,
+    let fail = |bracket: geom_core::k_stats::Bracket, kind: NodeErrorKind| {
+        let recorded = bracket.finish();
+        NodeStep {
+            result: NodeResult::Failed(NodeError {
+                node: id,
+                kind,
+                escalations: Arc::new(recorded.escalations),
+                verdicts: Arc::new(recorded.verdicts),
+                marks: Arc::new(recorded.marks),
+                sym: Arc::default(),
+            }),
+            reused: false,
+        }
     };
     let Some(node) = doc.node(id) else {
         // Unreachable: the schedule only lists live nodes.
@@ -6594,6 +6614,8 @@ where
                 node: id,
                 kind,
                 escalations,
+                verdicts: Arc::new(recorded.verdicts),
+                marks: Arc::new(recorded.marks),
                 sym: Arc::default(),
             }),
             reused: false,

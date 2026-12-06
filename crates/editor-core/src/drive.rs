@@ -64,12 +64,13 @@
 //! resolve. The comparison is the certificate.
 //!
 //! A leaf that is fully definite on a DIFFERENT vector is not a
-//! failure of the analysis — it is the finding. It refuses
-//! [`RefusalReason::FlipCrossing`], and the decision that turned is
-//! NAMED by `resolve::vdiff` — the verdict-diff engine this tree
-//! declares built once — rather than by a second diff of this
-//! module's own (no-flips v1: no branch enumeration, no analysis of
-//! the far side). [`FlipEvidence`] carries the argument.
+//! failure of the analysis — it is the finding. Where a decision was
+//! answered with the other definite sign it refuses
+//! [`RefusalReason::FlipCrossing`], the decision NAMED by
+//! `resolve::vdiff`'s readings of the two records (no-flips v1: no
+//! branch enumeration, no analysis of the far side); [`FlipEvidence`]
+//! carries the argument. Where the records differ and no decision
+//! turned it refuses [`RefusalReason::Parted`], at once.
 //!
 //! # The receipt identity
 //!
@@ -113,9 +114,12 @@ use crate::eval::{
 };
 use crate::node::{Node, RecipeNodeId};
 use crate::program::ProfileProgram;
-use crate::resolve::{FlipSet, diff_verdicts};
+use crate::resolve::{
+    Difference, FirstTurn, RunStatus, VerdictFlip, first_difference, first_turn, record_in,
+};
 use crate::spoken::SpokenNode;
 use crate::var::VarId;
+use geom_core::k_stats::Role;
 // The two derived verdict forms live in one module (`resolve::vdiff`);
 // this driver is the strict form's certifying consumer, and names it at
 // `drive::` because that is where every consumer already reaches for it.
@@ -518,50 +522,87 @@ pub fn certifying_vector<T: topo::AtRestPolicy + geom_core::Decide, P>(
     vector
 }
 
-/// **The flip evidence a [`RefusalReason::FlipCrossing`] carries.**
+/// **The flip evidence a [`RefusalReason::FlipCrossing`] carries**: the
+/// decisions the leaf answered with the other definite sign, at least
+/// one by type.
 ///
-/// The verdict half is [`diff_verdicts`]' answer VERBATIM — the engine
-/// `resolve::vdiff` declares built ONCE, whose signature is already
-/// generic over two different scalars (`Evaluation<T>` against
-/// `Evaluation<U>`), which is exactly the f64-witness-against-
-/// interval-leaf comparison this driver makes. Nothing here re-diffs.
-///
-/// **What it names**: per node, the first choice the witness and the
-/// leaf take differently, where it is one predicate's sign
-/// (`resolve::first_turn`). Up to that choice the two took one path, so
-/// whatever follows it, permuted or recounted, is not read; a check is
-/// never read, since another sign there could only refuse the leaf. A
-/// node whose choices part another way names nothing.
+/// **What it names**, per node whose record differs from the witness's
+/// ([`turn_at`]): the first difference along the whole record, checks
+/// and every candidate a query handed on included, where it is one
+/// decision answered with the other sign ([`resolve::first_difference`](crate::resolve::first_difference));
+/// failing that, the first choice the two take differently along the
+/// choices alone ([`resolve::first_turn`](crate::resolve::first_turn)),
+/// since a check steers nothing past it. A node that failed is read
+/// along what it decided before failing. A node whose record parts
+/// another way names nothing here, and a leaf where no node turned is
+/// [`RefusalReason::Parted`] instead.
 ///
 /// **What it reads cannot weaken a certificate**, because certification
 /// does not consult this at all. A leaf certifies on EXACT
-/// [`VerdictVector`] equality, checks included (that type's own docs say
-/// why the two questions want two shapes); this evidence only NAMES a
-/// divergence the strict comparison already found. The strict test
-/// gates; the first turn explains.
+/// [`VerdictVector`] equality, checks included; this evidence only NAMES
+/// the decision behind a difference the strict comparison found.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FlipEvidence {
-    /// The verdict-diff engine's answer: per node, its first turn and
-    /// its standing in the two runs.
-    pub verdicts: FlipSet,
-    /// Guided structure decisions the lane classified DEFINITELY
-    /// otherwise. Not verdict rows — a consumed elaboration decision is
-    /// not a `k_stats` verdict — so they are not the engine's business
-    /// and ride beside its answer.
-    pub structure: Vec<StructureFlip>,
+    first: Turn,
+    more: Vec<Turn>,
+    standings: BTreeMap<RecipeNodeId, (RunStatus, RunStatus)>,
 }
 
 impl FlipEvidence {
-    /// Whether this evidence names anything at all.
-    ///
-    /// An empty evidence set is possible and is honest rather than a
-    /// bug: the leaf's verdict VECTOR differs from the witness's (that
-    /// is why it refused at all), but no node's choices turned on a
-    /// sign: they differ only in checks, or part on another predicate.
-    /// The receipt prose says so rather than implying that a named
-    /// cause always exists.
-    pub fn is_empty(&self) -> bool {
-        self.verdicts.is_empty() && self.structure.is_empty()
+    /// Evidence naming `first` and `more`, beside the nodes whose
+    /// standing differs, the witness's first.
+    #[must_use]
+    pub fn new(
+        first: Turn,
+        more: Vec<Turn>,
+        standings: BTreeMap<RecipeNodeId, (RunStatus, RunStatus)>,
+    ) -> Self {
+        Self {
+            first,
+            more,
+            standings,
+        }
+    }
+
+    /// The decisions that turned, in evaluation order: never none.
+    pub fn turns(&self) -> impl Iterator<Item = &Turn> {
+        core::iter::once(&self.first).chain(&self.more)
+    }
+
+    /// The nodes whose standing differs between the witness and the
+    /// leaf, with the witness's standing first. A node that failed on a
+    /// decision that turned is among them.
+    #[must_use]
+    pub fn standings(&self) -> &BTreeMap<RecipeNodeId, (RunStatus, RunStatus)> {
+        &self.standings
+    }
+}
+
+/// **One decision a leaf answered with the other definite sign.**
+#[derive(Debug, Clone, PartialEq)]
+pub enum Turn {
+    /// A predicate's verdict at a node.
+    Verdict {
+        /// The node that decided it.
+        node: RecipeNodeId,
+        /// Whether another sign there changes what the node builds or
+        /// only whether it refuses.
+        role: Role,
+        /// The predicate, the witness's sign and the leaf's.
+        flip: VerdictFlip,
+    },
+    /// A guided structure decision of the profile lift.
+    Structure(StructureFlip),
+}
+
+impl Turn {
+    /// The node the decision is at.
+    #[must_use]
+    pub fn node(&self) -> RecipeNodeId {
+        match self {
+            Self::Verdict { node, .. } => *node,
+            Self::Structure(f) => f.node,
+        }
     }
 }
 
@@ -588,12 +629,23 @@ pub enum RefusalReason {
         /// The predicate that could not be decided.
         predicate: &'static str,
     },
-    /// The leaf is fully definite on a DIFFERENT verdict vector than
-    /// the witness build's: it provably leaves the nominal's branch.
-    /// No-flips v1 — the far side is refused mass, never analyzed.
+    /// The leaf answered a decision with the other definite sign: it
+    /// provably leaves the nominal's branch. No-flips v1 — the far side
+    /// is refused mass, never analyzed.
     FlipCrossing {
-        /// The decisions that differ, named.
+        /// The decisions that turned, named.
         flipped: Box<FlipEvidence>,
+    },
+    /// The leaf's record differs from the witness's and no decision
+    /// turned: not proven the same build, not proven another. Refused at
+    /// once, never bisected: a typed refusal while known causes of a
+    /// parting are open, a kernel defect once they are closed.
+    Parted {
+        /// The first node, in evaluation order, whose record differs.
+        node: RecipeNodeId,
+        /// Where its records first differ, along every decision and
+        /// every candidate handed on ([`crate::resolve::Parting`]).
+        step: usize,
     },
     /// **Unreachable in v1**, and pinned so at the type: no machinery
     /// in this module constructs it. The variant exists because E6's
@@ -646,6 +698,7 @@ impl RefusalReason {
         match self {
             Self::SliverTerminal { .. } => ReasonClass::SliverTerminal,
             Self::FlipCrossing { .. } => ReasonClass::FlipCrossing,
+            Self::Parted { .. } => ReasonClass::Parted,
             Self::Bifurcation(_) => ReasonClass::Bifurcation,
             Self::Infeasible => ReasonClass::Infeasible,
             Self::Budget(_) => ReasonClass::Budget,
@@ -685,6 +738,8 @@ pub enum ReasonClass {
     SliverTerminal,
     /// [`RefusalReason::FlipCrossing`].
     FlipCrossing,
+    /// [`RefusalReason::Parted`].
+    Parted,
     /// [`RefusalReason::Bifurcation`].
     Bifurcation,
     /// [`RefusalReason::Infeasible`].
@@ -701,6 +756,7 @@ impl ReasonClass {
         match self {
             Self::SliverTerminal => "sliver_terminal",
             Self::FlipCrossing => "flip_crossing",
+            Self::Parted => "parted",
             Self::Bifurcation => "bifurcation",
             Self::Infeasible => "infeasible",
             Self::Budget => "budget",
@@ -1356,10 +1412,9 @@ pub fn drive(
     // What each node reads is the document's, so it is taken once.
     let reads = doc.free_reads();
     // The witness EVALUATION stays alive for the whole drive, not just
-    // long enough to take its vector: `diff_verdicts` names a leaf's
-    // turns against it, and the engine takes the two evaluations rather
-    // than two digests of them. One build's worth of geometry, held
-    // once per drive.
+    // long enough to take its vector: a leaf's turns are named against
+    // its records, a failed node's included, which the vector does not
+    // hold. One build's worth of geometry, held once per drive.
 
     let mut certified: Vec<CertifiedLeaf> = Vec::new();
     let mut refused: Vec<RefusedLeaf> = Vec::new();
@@ -1647,11 +1702,77 @@ pub(crate) fn classify(
     stop: &crate::Stop,
     tol: Tol,
 ) -> Result<(LeafVerdict, SymCounts), crate::Stopped> {
+    struct Classify<'a> {
+        doc: &'a Doc<ProfileProgram>,
+        box_: &'a ParamBox,
+        witness: &'a Evaluation<f64>,
+        witness_vector: &'a VerdictVector,
+        witness_key: VerdictVectorKey,
+    }
+    impl LeafRead for Classify<'_> {
+        type Out = (LeafVerdict, SymCounts);
+        fn read<T: topo::AtRestPolicy + geom_core::Decide>(
+            self,
+            leaf: &Evaluation<T>,
+            counts: SymCounts,
+        ) -> Self::Out {
+            let verdict = classify_replay(
+                self.doc,
+                self.box_,
+                leaf,
+                self.witness,
+                self.witness_vector,
+                self.witness_key,
+                counts,
+            );
+            (verdict, counts)
+        }
+    }
     let opts = EvalOptions {
         param_box: Some(Arc::new(box_.clone())),
         resolver: resolver.cloned(),
         ..lane_opts(stop)
     };
+    replay(
+        doc,
+        &opts,
+        symbolic,
+        memo,
+        stop,
+        tol,
+        Classify {
+            doc,
+            box_,
+            witness,
+            witness_vector,
+            witness_key,
+        },
+    )
+}
+
+/// What reads a leaf's replay, at whichever scalar the lane ran it.
+pub(crate) trait LeafRead {
+    /// What the reading answers.
+    type Out;
+    /// Reads the replay `leaf` and the symbolic tier's `counts` for it.
+    fn read<T: topo::AtRestPolicy + geom_core::Decide>(
+        self,
+        leaf: &Evaluation<T>,
+        counts: SymCounts,
+    ) -> Self::Out;
+}
+
+/// **A leaf's replay under `opts`, at the lane scalar `symbolic` picks**
+/// ([`classify`] says which and why), read by `read`.
+pub(crate) fn replay<R: LeafRead>(
+    doc: &Doc<ProfileProgram>,
+    opts: &EvalOptions,
+    symbolic: SymbolicDials,
+    memo: &Arc<sym::DriveMemo>,
+    stop: &crate::Stop,
+    tol: Tol,
+    read: R,
+) -> Result<R::Out, crate::Stopped> {
     if symbolic.enabled {
         let (leaf, counts) = sym::with_session_memo_retry(
             symbolic.budget(),
@@ -1659,43 +1780,20 @@ pub(crate) fn classify(
             symbolic.retry,
             memo,
             || {
-                let leaf: Evaluation<Sym<Interval>> = evaluate(doc, None, &stop.cancel, &opts, tol);
+                let leaf: Evaluation<Sym<Interval>> = evaluate(doc, None, &stop.cancel, opts, tol);
                 leaf
             },
         );
         if let Some(stopped) = crate::Stopped::of(leaf.outcome) {
             return Err(stopped);
         }
-        return Ok((
-            classify_replay(
-                doc,
-                box_,
-                &leaf,
-                witness,
-                witness_vector,
-                witness_key,
-                counts,
-            ),
-            counts,
-        ));
+        return Ok(read.read(&leaf, counts));
     }
-    let leaf: Evaluation<Interval> = evaluate(doc, None, &stop.cancel, &opts, tol);
+    let leaf: Evaluation<Interval> = evaluate(doc, None, &stop.cancel, opts, tol);
     if let Some(stopped) = crate::Stopped::of(leaf.outcome) {
         return Err(stopped);
     }
-    let counts = SymCounts::default();
-    Ok((
-        classify_replay(
-            doc,
-            box_,
-            &leaf,
-            witness,
-            witness_vector,
-            witness_key,
-            counts,
-        ),
-        counts,
-    ))
+    Ok(read.read(&leaf, SymCounts::default()))
 }
 
 /// The classification itself, over an already-replayed leaf — generic
@@ -1808,6 +1906,9 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                     });
                 }
             },
+            // A failure on a decision the leaf answered otherwise is
+            // settled, on another branch: the turn is named below.
+            _ if matches!(turn_at(witness, leaf, node), Reading::Turned(_)) => {}
             _ => {
                 return LeafVerdict::Bisect {
                     deciding: node,
@@ -1842,36 +1943,122 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
             },
         });
     }
-    // NAMED by the built-once engine, not by a second diff of our own
-    // (see `FlipEvidence`): the two evaluations go in and its
-    // `FlipSet` comes out. What this module then does is DROP THE
-    // NODES the comparison above does not read.
-    //
-    // **Why the evidence has to be filtered the same way** (M10-6,
-    // both reviews). `certifying_vector` retains no `Assertion` row, so an
-    // assertion's `assert_bound` flip cannot be why this leaf refused
-    // — the comparison never looked at it. Left in, the evidence names
-    // a predicate that did not cause the refusal, on exactly the
-    // documents E10 exists for: a clearance assertion is `Refused`
-    // (`needs_certifying_lane`) at every f64 witness and decided over a
-    // certified leaf, so it flips on EVERY leaf and would head the flip
-    // list of every unrelated refusal.
-    //
-    // It is a projection of the engine's answer onto the nodes the
-    // question is about, not a second diff: the engine still runs over
-    // the whole evaluation, its per-node deltas come back unaltered,
-    // and the filter is the SAME predicate `certifying_vector` uses, spelled
-    // once here so the two cannot drift.
-    let mut verdicts = diff_verdicts(witness, leaf);
-    verdicts
-        .nodes
-        .retain(|id, _| !matches!(doc.node(*id), Some(Node::Assertion(_))));
-    LeafVerdict::Refused(RefusalReason::FlipCrossing {
-        flipped: Box::new(FlipEvidence {
-            verdicts,
-            structure: structure_flips,
-        }),
-    })
+    // (iii) What the difference is. Report nodes are left out, as the
+    // comparison above leaves them out: an assertion's verdict cannot be
+    // why this leaf refused.
+    LeafVerdict::Refused(difference(
+        leaf,
+        witness,
+        &vector,
+        witness_vector,
+        structure_flips,
+    ))
+}
+
+/// **What a leaf whose record differs from the witness's is**: a
+/// [`RefusalReason::FlipCrossing`] naming every decision that turned,
+/// or, where none did, [`RefusalReason::Parted`] at the first node
+/// whose record differs.
+fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
+    leaf: &Evaluation<T>,
+    witness: &Evaluation<f64>,
+    vector: &VerdictVector,
+    witness_vector: &VerdictVector,
+    structure: Vec<StructureFlip>,
+) -> RefusalReason {
+    let mut turns = Vec::new();
+    let mut standings = BTreeMap::new();
+    let mut parted = None;
+    let rows = |v: &VerdictVector| -> BTreeMap<RecipeNodeId, RunStatus> {
+        v.rows.iter().map(|r| (r.node, r.outcome)).collect()
+    };
+    let (theirs, ours) = (rows(witness_vector), rows(vector));
+    let differing = witness_vector
+        .rows
+        .iter()
+        .zip(&vector.rows)
+        .filter(|(a, b)| a != b)
+        .map(|(a, _)| a.node)
+        .chain(
+            // Rows one vector holds past the other's end differ too.
+            witness_vector
+                .rows
+                .iter()
+                .skip(vector.rows.len())
+                .map(|r| r.node),
+        )
+        .chain(
+            vector
+                .rows
+                .iter()
+                .skip(witness_vector.rows.len())
+                .map(|r| r.node),
+        );
+    for node in differing {
+        if let (Some(&a), Some(&b)) = (theirs.get(&node), ours.get(&node))
+            && a != b
+        {
+            standings.insert(node, (a, b));
+        }
+        match turn_at(witness, leaf, node) {
+            Reading::Turned(turn) => turns.push(turn),
+            Reading::Parted { step } => {
+                parted.get_or_insert((node, step));
+            }
+        }
+    }
+    turns.extend(structure.into_iter().map(Turn::Structure));
+    turns.sort_by_key(|t| leaf.order.iter().position(|&n| n == t.node()));
+    let mut turns = turns.into_iter();
+    if let Some(first) = turns.next() {
+        return RefusalReason::FlipCrossing {
+            flipped: Box::new(FlipEvidence::new(first, turns.collect(), standings)),
+        };
+    }
+    let Some((node, step)) = parted else {
+        unreachable!(
+            "a leaf whose record equals the witness's and that turned no structure decision \
+             certifies before it is read as a difference"
+        )
+    };
+    RefusalReason::Parted { node, step }
+}
+
+/// How one node's record in a leaf stands against the witness's, where
+/// the two differ.
+enum Reading {
+    /// A decision answered with the other definite sign.
+    Turned(Turn),
+    /// The records part with no decision turned, at `step`.
+    Parted { step: usize },
+}
+
+/// **The decision that turned at `node`**, if one did ([`FlipEvidence`]
+/// says what is read): first along the whole record, then along the
+/// choices. A node with no record in one run (poisoned) names nothing.
+fn turn_at<T: topo::AtRestPolicy + geom_core::Decide>(
+    witness: &Evaluation<f64>,
+    leaf: &Evaluation<T>,
+    node: RecipeNodeId,
+) -> Reading {
+    let (Some(theirs), Some(ours)) = (record_in(witness, node), record_in(leaf, node)) else {
+        return Reading::Parted { step: 0 };
+    };
+    let turned = |role, flip| Reading::Turned(Turn::Verdict { node, role, flip });
+    match first_difference(theirs, ours) {
+        Difference::Turned { flip, role } => turned(role, flip),
+        // The same record, and another standing: the leaf ended where the
+        // witness went on.
+        Difference::Agree => Reading::Parted {
+            step: theirs.verdicts.len() + theirs.marks.len(),
+        },
+        Difference::Parted(parting) => match first_turn(theirs, ours) {
+            FirstTurn::Turned(flip) => turned(Role::Choice, flip),
+            FirstTurn::Agree | FirstTurn::Parted(_) => Reading::Parted {
+                step: parting.step(),
+            },
+        },
+    }
 }
 
 /// What one escalation makes of the node that holds it.
@@ -2046,7 +2233,8 @@ fn tail(analyzed: &AnalyzedBox) -> Result<f64, MeasureUnavailable> {
 }
 
 /// E2's chamber containment: every leaf touching the analyzed box's
-/// boundary is `FlipCrossing`-refused.
+/// boundary is `FlipCrossing`-refused, each naming a decision that
+/// turned ([`FlipEvidence`]). A `Parted` boundary leaf is no such proof.
 ///
 /// A free predicate on the leaf set — no extra evaluation, no extra
 /// geometry. False when no leaf touches the boundary at all, because
@@ -2148,41 +2336,33 @@ fn render_reason(r: &RefusalReason) -> String {
         RefusalReason::SliverTerminal { predicate } => format!("sliver_terminal {predicate}"),
         RefusalReason::FlipCrossing { flipped } => {
             let mut s = String::from("flip_crossing");
-            // Deterministic by construction: `FlipSet` is a `BTreeMap`
-            // by node id, with at most one turn per node.
-            for (node, delta) in &flipped.verdicts.nodes {
-                if delta.old_status != delta.new_status {
-                    let _ = write!(
-                        s,
-                        " {}:status:{:?}->{:?}",
-                        node.full(),
-                        delta.old_status,
-                        delta.new_status
-                    );
-                }
-                if let Some(f) = delta.flip {
-                    let _ = write!(
-                        s,
-                        " {}:{}:{:?}->{:?}",
-                        node.full(),
-                        f.predicate,
-                        f.from,
-                        f.to
-                    );
-                }
+            // Deterministic by construction: the turns in evaluation
+            // order, the standings a `BTreeMap` by node id.
+            for (node, (from, to)) in flipped.standings() {
+                let _ = write!(s, " {}:status:{from:?}->{to:?}", node.full());
             }
-            for f in &flipped.structure {
-                let _ = write!(s, " {}:structure:{:?}", f.node.full(), f.refusal.decision);
-            }
-            if flipped.is_empty() {
-                // No node's choices turned on a sign. Said out loud in
-                // the goldening form, because a bare `flip_crossing`
-                // would read as "no evidence gathered" rather than "no
-                // turn found".
-                s.push_str(" unnamed");
+            for turn in flipped.turns() {
+                let _ = match turn {
+                    Turn::Verdict { node, role, flip } => write!(
+                        s,
+                        " {}:{}{}:{:?}->{:?}",
+                        node.full(),
+                        flip.predicate,
+                        match role {
+                            Role::Choice => "",
+                            Role::Check => "(check)",
+                        },
+                        flip.from,
+                        flip.to
+                    ),
+                    Turn::Structure(f) => {
+                        write!(s, " {}:structure:{:?}", f.node.full(), f.refusal.decision)
+                    }
+                };
             }
             s
         }
+        RefusalReason::Parted { node, step } => format!("parted {} step={step}", node.full()),
         RefusalReason::Bifurcation(_) => "bifurcation".to_owned(),
         RefusalReason::Infeasible => "infeasible".to_owned(),
         RefusalReason::Budget(k) => match k {
@@ -2283,6 +2463,7 @@ mod tests {
     use geom_core::{Band, Point3, Real, Vec3};
 
     use super::*;
+    use crate::eval::NodeValue;
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the run's linear band")
@@ -2437,6 +2618,8 @@ mod tests {
                     input: slab.profile,
                 },
                 escalations: Arc::new(Vec::new()),
+                verdicts: std::sync::Arc::default(),
+                marks: std::sync::Arc::default(),
                 sym: std::sync::Arc::default(),
             }),
         );
@@ -2515,6 +2698,229 @@ mod tests {
         assert!(
             mentions(cause, slab.profile, id),
             "the leaf's cause mentions the profile in the document: {cause:?}"
+        );
+    }
+
+    /// The slab's witness, and a second `f64` build of it to plant a
+    /// leaf's record in: [`classify_replay`] reads two evaluations, at
+    /// whichever scalars they were taken, so a leaf is any evaluation of
+    /// the document.
+    fn slab_and_a_leaf() -> (
+        crate::test_support::MeasuredSlab,
+        AnalyzedBox,
+        Evaluation<f64>,
+        Evaluation<f64>,
+    ) {
+        let slab = crate::test_support::measured_slab("drive-planted", 1.0, Tol::witness());
+        let analyzed =
+            crate::analysis::analyzed_box(&slab.doc, &crate::analysis::AnalysisPolicy::default());
+        let stop = crate::Stop::default();
+        let witness =
+            witness_build(&slab.doc, &analyzed, None, &stop, Tol::witness()).expect("it builds");
+        let leaf =
+            witness_build(&slab.doc, &analyzed, None, &stop, Tol::witness()).expect("it builds");
+        (slab, analyzed, witness, leaf)
+    }
+
+    /// The block's record in `ev`, to plant in.
+    fn block_record(ev: &mut Evaluation<f64>, block: RecipeNodeId) -> &mut NodeValue<f64> {
+        match ev.nodes.get_mut(&block) {
+            Some(NodeResult::Ok(v)) => v,
+            other => panic!("the block builds: {other:?}"),
+        }
+    }
+
+    /// The leaf protocol's verdict on `leaf` against `witness`.
+    fn verdict_on(
+        slab: &crate::test_support::MeasuredSlab,
+        analyzed: &AnalyzedBox,
+        witness: &Evaluation<f64>,
+        leaf: &Evaluation<f64>,
+    ) -> LeafVerdict {
+        let vector = certifying_vector(&slab.doc, witness);
+        classify_replay(
+            &slab.doc,
+            &ParamBox::of(analyzed),
+            leaf,
+            witness,
+            &vector,
+            vector.key(),
+            SymCounts::default(),
+        )
+    }
+
+    /// The reason a refused leaf prints, or the verdict.
+    fn printed(verdict: &LeafVerdict) -> String {
+        match verdict {
+            LeafVerdict::Refused(reason) => render_reason(reason),
+            LeafVerdict::Certified(_) => "certified".to_owned(),
+            LeafVerdict::Bisect { deciding, .. } => format!("bisect {}", deciding.full()),
+        }
+    }
+
+    /// **A parted record is `Parted`, at its node and step, and never a
+    /// flip**: a leaf whose block holds one more check than the
+    /// witness's (the shape of a pass one lane logs and the other does
+    /// not), and a leaf whose block decides another predicate at one
+    /// step, each with no decision answered otherwise. On main both
+    /// printed `flip_crossing unnamed`.
+    #[test]
+    fn a_parted_record_is_parted_at_its_node_and_step_and_never_a_flip() {
+        use geom_core::k_stats::Verdict;
+        let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+        let block = block_record(&mut leaf, slab.block);
+        let len = block.verdicts.len();
+        assert!(len > 0, "the block decides something");
+        let mut more = block.verdicts.to_vec();
+        more.push(Verdict {
+            predicate: "planted_premise",
+            sign: geom_core::Sign::Positive,
+            role: Role::Check,
+        });
+        block.verdicts = Arc::new(more);
+        let marks = block.marks.len();
+        let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+        assert_eq!(
+            printed(&verdict),
+            format!("parted {} step={}", slab.block.full(), len + marks),
+            "one check the witness lacks"
+        );
+        assert!(matches!(
+            verdict,
+            LeafVerdict::Refused(RefusalReason::Parted { node, .. }) if node == slab.block
+        ));
+
+        let (_, _, _, mut leaf) = slab_and_a_leaf();
+        let block = block_record(&mut leaf, slab.block);
+        let mut other = block.verdicts.to_vec();
+        other[0].predicate = "planted_other_question";
+        block.verdicts = Arc::new(other);
+        let first = leaf.nodes[&slab.block]
+            .marks()
+            .map_or(0, |m| m.iter().filter(|m| m.before == 0).count());
+        let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+        assert_eq!(
+            printed(&verdict),
+            format!("parted {} step={first}", slab.block.full()),
+            "another question at one step"
+        );
+    }
+
+    /// **A turned decision names its predicate, a check's as a check**:
+    /// the block's first choice and, separately, its first check
+    /// answered with the other sign. On main the turned check printed
+    /// `flip_crossing unnamed`: the first turn read no check.
+    #[test]
+    fn a_turned_decision_names_its_predicate_and_role() {
+        for role in [Role::Choice, Role::Check] {
+            let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+            let block = block_record(&mut leaf, slab.block);
+            let mut turned = block.verdicts.to_vec();
+            let Some(k) = turned.iter().position(|v| v.role == role) else {
+                panic!("the block decides a {role:?}");
+            };
+            let (predicate, from) = (turned[k].predicate, turned[k].sign);
+            let to = if from == geom_core::Sign::Positive {
+                geom_core::Sign::Negative
+            } else {
+                geom_core::Sign::Positive
+            };
+            turned[k].sign = to;
+            block.verdicts = Arc::new(turned);
+            let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+            let LeafVerdict::Refused(RefusalReason::FlipCrossing { flipped }) = &verdict else {
+                panic!("a {role:?} turned: {}", printed(&verdict));
+            };
+            assert_eq!(
+                flipped.turns().collect::<Vec<_>>(),
+                vec![&Turn::Verdict {
+                    node: slab.block,
+                    role,
+                    flip: VerdictFlip {
+                        predicate,
+                        from,
+                        to
+                    },
+                }],
+                "the {role:?} that turned"
+            );
+            assert!(flipped.standings().is_empty(), "every node stands");
+        }
+    }
+
+    /// **A node that fails on a decided answer names the decision**: the
+    /// block fails after answering its last decision otherwise, with no
+    /// escalation, and the leaf is a flip naming that decision, with the
+    /// block's standing beside it. A block that fails after deciding
+    /// alike is unsettled, as a failure the leaf does not prove definite.
+    /// On main both bisected: a failure carried no record.
+    #[test]
+    fn a_node_that_fails_on_a_decided_answer_names_the_decision() {
+        let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+        let theirs = match witness.nodes.get(&slab.block) {
+            Some(NodeResult::Ok(v)) => v.verdicts.to_vec(),
+            _ => panic!("the block builds"),
+        };
+        let mut ours = theirs.clone();
+        let last = ours.last_mut().expect("the block decides");
+        let (predicate, from) = (last.predicate, last.sign);
+        let to = if from == geom_core::Sign::Zero {
+            geom_core::Sign::Positive
+        } else {
+            geom_core::Sign::Zero
+        };
+        last.sign = to;
+        let role = last.role;
+        let marks = match leaf.nodes.get(&slab.block) {
+            Some(NodeResult::Ok(v)) => Arc::clone(&v.marks),
+            _ => panic!("the block builds"),
+        };
+        let fail = |verdicts: Vec<geom_core::k_stats::Verdict>| {
+            NodeResult::Failed(crate::eval::NodeError {
+                node: slab.block,
+                kind: NodeErrorKind::EmptyOperand {
+                    input: slab.profile,
+                },
+                escalations: Arc::new(Vec::new()),
+                verdicts: Arc::new(verdicts),
+                marks: Arc::clone(&marks),
+                sym: Arc::default(),
+            })
+        };
+        leaf.nodes.insert(slab.block, fail(ours));
+        let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+        let LeafVerdict::Refused(RefusalReason::FlipCrossing { flipped }) = &verdict else {
+            panic!("a failure on a turned decision: {}", printed(&verdict));
+        };
+        assert_eq!(
+            flipped.turns().next(),
+            Some(&Turn::Verdict {
+                node: slab.block,
+                role,
+                flip: VerdictFlip {
+                    predicate,
+                    from,
+                    to
+                },
+            }),
+            "the decision the failure followed"
+        );
+        assert_eq!(
+            flipped.standings().get(&slab.block),
+            Some(&(RunStatus::Ok, RunStatus::Failed)),
+            "the block's standing"
+        );
+
+        leaf.nodes.insert(slab.block, fail(theirs));
+        assert!(
+            matches!(
+                verdict_on(&slab, &analyzed, &witness, &leaf),
+                LeafVerdict::Bisect {
+                    deciding,
+                    unsettled: Unsettled::Failed { .. },
+                } if deciding == slab.block
+            ),
+            "a failure after the witness's own decisions is not proven definite"
         );
     }
 

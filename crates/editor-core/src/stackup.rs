@@ -2351,6 +2351,8 @@ mod tests {
                 node: measure,
                 kind: crate::eval::NodeErrorKind::EmptyOperand { input: slab.block },
                 escalations: std::sync::Arc::new(Vec::new()),
+                verdicts: std::sync::Arc::default(),
+                marks: std::sync::Arc::default(),
                 sym: std::sync::Arc::default(),
             }),
         );
@@ -2443,6 +2445,8 @@ mod tests {
                     process_eps: 2.0,
                 },
                 escalations: std::sync::Arc::new(Vec::new()),
+                verdicts: std::sync::Arc::default(),
+                marks: std::sync::Arc::default(),
                 sym: std::sync::Arc::default(),
             }),
         );

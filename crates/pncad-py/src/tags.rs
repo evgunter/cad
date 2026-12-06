@@ -834,7 +834,6 @@ pub fn unproven_tag(reason: &Unproven) -> &'static str {
         Unproven::Unfinished { .. } => "unfinished",
         Unproven::Stalled { .. } => "stalled",
         Unproven::Floor(reason) => refusal_reason_tag(reason),
-        Unproven::FlipUnfounded => "flip_unfounded",
     }
 }
 
@@ -854,6 +853,7 @@ pub fn refusal_reason_tag(reason: &RefusalReason) -> &'static str {
     match reason {
         RefusalReason::SliverTerminal { .. } => "sliver_terminal",
         RefusalReason::FlipCrossing { .. } => "flip_crossing",
+        RefusalReason::Parted { .. } => "parted",
         RefusalReason::Bifurcation(_) => "bifurcation",
         RefusalReason::Infeasible => "infeasible",
         RefusalReason::ReadsNoVariable { .. } => "reads_no_variable",

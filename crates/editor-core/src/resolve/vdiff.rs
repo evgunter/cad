@@ -143,11 +143,11 @@ pub struct Path<'a> {
     pub marks: &'a [Mark],
 }
 
-/// One step along a [`Path`]'s choices: a choice, or a candidate a
-/// choice-feeding query handed on.
+/// One step along a [`Path`]: a decision, or a candidate a query handed
+/// on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
-    Choice(&'static str, Sign),
+    Decision(&'static str, Role, Sign),
     Candidate(Site, MarkItem),
 }
 
@@ -155,18 +155,26 @@ impl Path<'_> {
     /// The choices and the choices' candidates, in the order the run met
     /// them. Checks, and the candidates checks examined, are not read.
     fn steps(self) -> Vec<Step> {
-        let mut marks = self
-            .marks
-            .iter()
-            .filter(|m| m.role == Role::Choice)
-            .peekable();
+        self.walk(Some(Role::Choice))
+    }
+
+    /// Every decision, checks included, and every candidate, in the
+    /// order the run met them.
+    fn whole(self) -> Vec<Step> {
+        self.walk(None)
+    }
+
+    /// The steps of `role`, or of every role.
+    fn walk(self, role: Option<Role>) -> Vec<Step> {
+        let read = |r: Role| role.is_none_or(|role| role == r);
+        let mut marks = self.marks.iter().filter(|m| read(m.role)).peekable();
         let mut out = Vec::new();
         for (k, v) in self.verdicts.iter().enumerate() {
             while let Some(m) = marks.next_if(|m| m.before <= k) {
                 out.push(Step::Candidate(m.site, m.item));
             }
-            if v.role == Role::Choice {
-                out.push(Step::Choice(v.predicate, v.sign));
+            if read(v.role) {
+                out.push(Step::Decision(v.predicate, v.role, v.sign));
             }
         }
         out.extend(marks.map(|m| Step::Candidate(m.site, m.item)));
@@ -218,6 +226,16 @@ pub enum Parting {
     },
 }
 
+impl Parting {
+    /// The step the paths parted at.
+    #[must_use]
+    pub fn step(self) -> usize {
+        match self {
+            Self::Mark { step, .. } | Self::Step { step } | Self::Ended { step } => step,
+        }
+    }
+}
+
 impl FirstTurn {
     /// The flip, where the paths turned.
     #[must_use]
@@ -248,23 +266,64 @@ impl FirstTurn {
 /// parting otherwise ([`FirstTurn`], [`Parting`]). Checks are not read.
 #[must_use]
 pub fn first_turn(old: Path<'_>, new: Path<'_>) -> FirstTurn {
-    let (old, new) = (old.steps(), new.steps());
-    match old.iter().zip(&new).position(|(a, b)| a != b) {
+    match first_of(&old.steps(), &new.steps()) {
+        Difference::Agree => FirstTurn::Agree,
+        Difference::Turned { flip, .. } => FirstTurn::Turned(flip),
+        Difference::Parted(parting) => FirstTurn::Parted(parting),
+    }
+}
+
+/// **How two runs' whole records compare** ([`first_difference`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Difference {
+    /// Every decision and every candidate agree.
+    Agree,
+    /// The first difference is one decision answered with the other
+    /// sign.
+    Turned {
+        /// The decision.
+        flip: VerdictFlip,
+        /// Whether it was a choice or a check.
+        role: Role,
+    },
+    /// The records part at something that is no turn of a sign.
+    Parted(Parting),
+}
+
+/// **The first difference between two runs' whole records**: what
+/// [`first_turn`] reads, with every check and every candidate a check
+/// examined read as well. A turn here is one decision, choice or check,
+/// answered with the other sign after an identical stretch of the whole
+/// record, so nothing before it, decided or handed on, differs. Anything
+/// else is a parting, at its step along the whole record.
+#[must_use]
+pub fn first_difference(old: Path<'_>, new: Path<'_>) -> Difference {
+    first_of(&old.whole(), &new.whole())
+}
+
+/// The first difference of two walks.
+fn first_of(old: &[Step], new: &[Step]) -> Difference {
+    match old.iter().zip(new).position(|(a, b)| a != b) {
         Some(step) => match (old[step], new[step]) {
-            (Step::Choice(predicate, from), Step::Choice(other, to)) if predicate == other => {
-                FirstTurn::Turned(VerdictFlip {
-                    predicate,
-                    from,
-                    to,
-                })
+            (Step::Decision(predicate, role, from), Step::Decision(other, other_role, to))
+                if predicate == other && role == other_role =>
+            {
+                Difference::Turned {
+                    flip: VerdictFlip {
+                        predicate,
+                        from,
+                        to,
+                    },
+                    role,
+                }
             }
             (Step::Candidate(site, _), Step::Candidate(other, _)) if site == other => {
-                FirstTurn::Parted(Parting::Mark { site, step })
+                Difference::Parted(Parting::Mark { site, step })
             }
-            _ => FirstTurn::Parted(Parting::Step { step }),
+            _ => Difference::Parted(Parting::Step { step }),
         },
-        None if old.len() == new.len() => FirstTurn::Agree,
-        None => FirstTurn::Parted(Parting::Ended {
+        None if old.len() == new.len() => Difference::Agree,
+        None => Difference::Parted(Parting::Ended {
             step: old.len().min(new.len()),
         }),
     }
@@ -342,6 +401,22 @@ pub(super) fn path_in<T: topo::AtRestPolicy + Decide>(
         verdicts: result.verdicts()?,
         marks: result.marks()?,
     })
+}
+
+/// **A node's record in `run`**: its [`Path`] where it evaluated
+/// ([`path_in`]), and where it failed, what it decided and handed on
+/// before it failed ([`crate::eval::NodeError::verdicts`]).
+pub(crate) fn record_in<T: topo::AtRestPolicy + Decide>(
+    run: &Evaluation<T>,
+    id: RecipeNodeId,
+) -> Option<Path<'_>> {
+    match run.result(id)? {
+        crate::eval::NodeResult::Failed(e) => Some(Path {
+            verdicts: &e.verdicts,
+            marks: &e.marks,
+        }),
+        _ => path_in(run, id),
+    }
 }
 
 fn status<T: topo::AtRestPolicy + Decide>(run: &Evaluation<T>, id: RecipeNodeId) -> RunStatus {
