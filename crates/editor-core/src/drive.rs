@@ -1719,7 +1719,14 @@ pub fn drive(
                         param_box: Some(Arc::new(member)),
                         ..lane_opts(stop)
                     };
+                    let m26_t0 = std::time::Instant::now();
                     let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
+                    geom_core::k_stats::m20::line(&format!(
+                        "F64MS\t{}|d{drive}\t{}\t{:.3}",
+                        M19_NAME.get().map_or("?", String::as_str),
+                        m20_spans(&leaf.box_),
+                        m26_t0.elapsed().as_secs_f64() * 1e3
+                    ));
                     for id in &ev.order {
                         if let Some(NodeResult::Ok(v)) = ev.result(*id) {
                             if matches!(v.payload, crate::eval::ValuePayload::Measure { .. }) {
