@@ -709,7 +709,7 @@ pub enum SectionCircle {
 /// - [`ProfileEdgeRef::Section`] names what a kernel door built: piece
 ///   `role` of one circle of a section whose shape the minting node's
 ///   kind fixes (a tube's), so nothing can renumber it.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ProfileEdgeRef {
     /// The piece `role` of the authored step `step`.
@@ -864,7 +864,7 @@ impl<'de> serde::Deserialize<'de> for PieceRun {
 /// **A profile vertex by what made it**: the vertex where the piece of
 /// the same spelling starts, in authored order ([`ProfileEdgeRef`]'s
 /// two forms, read at the piece's start).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ProfileVertexRef {
     /// Where the piece `role` of the authored step `step` starts.
@@ -889,35 +889,34 @@ pub enum ProfileVertexRef {
     },
 }
 
-/// The hash a piece outside any block had before pieces carried a
-/// member, which the name-table and evaluation digests are taken
-/// over: the variant, then its fields, the member only where it has
-/// one. Equal locators hash equal, so it agrees with `Eq`.
-macro_rules! piece_hash {
+/// A piece outside any block prints as it did before pieces carried a
+/// member, which the committed digests over printed names and
+/// resolutions read: the member only where it has one.
+macro_rules! piece_debug {
     ($T:ident) => {
-        impl core::hash::Hash for $T {
-            fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        impl core::fmt::Debug for $T {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
                 match self {
                     Self::Piece { step, role, member } => {
-                        0isize.hash(state);
-                        step.hash(state);
-                        role.hash(state);
+                        let mut s = f.debug_struct("Piece");
+                        s.field("step", step).field("role", role);
                         if !member.is_empty() {
-                            member.hash(state);
+                            s.field("member", member);
                         }
+                        s.finish()
                     }
-                    Self::Section { circle, role } => {
-                        1isize.hash(state);
-                        circle.hash(state);
-                        role.hash(state);
-                    }
+                    Self::Section { circle, role } => f
+                        .debug_struct("Section")
+                        .field("circle", circle)
+                        .field("role", role)
+                        .finish(),
                 }
             }
         }
     };
 }
-piece_hash!(ProfileEdgeRef);
-piece_hash!(ProfileVertexRef);
+piece_debug!(ProfileEdgeRef);
+piece_debug!(ProfileVertexRef);
 
 impl ProfileEdgeRef {
     /// The authored step this piece belongs to, where it is one.
