@@ -3166,6 +3166,66 @@ mod tests {
         }
     }
 
+    /// **A choice that turns past a check the two records hold
+    /// differently is named, as a choice**: the leaf's extrude holds one
+    /// check before its first decision that the witness's does not (the
+    /// shape of a check one lane runs and the other does not), and
+    /// answers its first choice otherwise. The whole record parts at
+    /// the check, so the turn is read along the choices, which a check
+    /// steers nothing among.
+    #[test]
+    fn a_choice_turned_past_a_check_that_parts_is_named() {
+        use geom_core::k_stats::Verdict;
+        let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+        let block = block_record(&mut leaf, slab.block);
+        let mut ours = block.verdicts.to_vec();
+        let Some(k) = ours.iter().position(|v| v.role == Role::Choice) else {
+            panic!("the block decides a choice");
+        };
+        let (predicate, from) = (ours[k].predicate, ours[k].sign);
+        let to = if from == geom_core::Sign::Positive {
+            geom_core::Sign::Negative
+        } else {
+            geom_core::Sign::Positive
+        };
+        ours[k].sign = to;
+        ours.insert(
+            0,
+            Verdict {
+                predicate: "planted_premise",
+                sign: geom_core::Sign::Positive,
+                role: Role::Check,
+            },
+        );
+        block.verdicts = Arc::new(ours);
+        let marks: Vec<_> = block
+            .marks
+            .iter()
+            .map(|m| geom_core::k_stats::Mark {
+                before: m.before + 1,
+                ..*m
+            })
+            .collect();
+        block.marks = Arc::new(marks);
+        let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+        let LeafVerdict::Refused(RefusalReason::FlipCrossing { flipped }) = &verdict else {
+            panic!("a choice turned past a parted check: {}", printed(&verdict));
+        };
+        assert_eq!(
+            flipped.turns().collect::<Vec<_>>(),
+            vec![&Turn::Verdict {
+                node: slab.block,
+                role: Role::Choice,
+                flip: VerdictFlip {
+                    predicate,
+                    from,
+                    to
+                },
+            }],
+            "the choice that turned, past the check"
+        );
+    }
+
     /// **A node that fails on a decided answer names the decision**: the
     /// block fails after answering its last decision otherwise, with no
     /// escalation, and the leaf is a flip naming that decision, with the
@@ -3241,6 +3301,43 @@ mod tests {
             ),
             "a failure after the witness's own decisions is not proven definite"
         );
+    }
+
+    /// **A failed node's record is a function of its inputs, as a built
+    /// node's is**: the slab at a depth inside the zero band, whose
+    /// extrude decides its depth `Zero` and fails on it, records the
+    /// same decisions before failing on one thread and on many, and
+    /// across two runs; the record holds the decisions asked up to the
+    /// failure, in order, ending at the one it failed on.
+    #[test]
+    fn a_failed_nodes_record_is_the_same_on_one_thread_and_many() {
+        let slab = crate::test_support::measured_slab("drive-failed-record", 2e-10, Tol::witness());
+        let run = |parallel: bool| {
+            let ev: Evaluation<f64> = evaluate(
+                &slab.doc,
+                None,
+                &crate::CancelToken::new(),
+                &EvalOptions {
+                    parallel,
+                    ..EvalOptions::default()
+                },
+                Tol::witness(),
+            );
+            match ev.nodes.get(&slab.block) {
+                Some(NodeResult::Failed(e)) => (e.verdicts.to_vec(), e.marks.to_vec()),
+                other => panic!("the extrude fails inside the band: {other:?}"),
+            }
+        };
+        let one = run(false);
+        let last = one.0.last().expect("the extrude decided before failing");
+        assert_eq!(
+            (last.predicate, last.sign),
+            ("extrusion_normal_component", geom_core::Sign::Zero),
+            "the record ends at the decision the failure followed: {:?}",
+            one.0
+        );
+        assert_eq!(run(true), one, "on many threads");
+        assert_eq!(run(false), one, "a second run");
     }
 
     /// **The human form, word for word**: the slab driven over its

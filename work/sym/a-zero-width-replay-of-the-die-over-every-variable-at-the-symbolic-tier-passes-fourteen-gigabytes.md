@@ -30,6 +30,16 @@ same document:
 | the first variable an axis, `Sym<Interval>` | 2.0 GB | 21 s |
 | every variable an axis, `Sym<Interval>` | over 14 GB, killed | — |
 
+The replay is `editor_core::test_support::lanes_at_the_nominal` over
+`corpus::die` with every continuous variable banded; run as the
+parity test's population was first measured (`cargo nextest run -p
+editor-core -E 'test(/the_lanes_record_alike/)'` with every variable an
+axis, on `boxfinish/parted-gate` before its rows became one per
+document), peak 14,562 MB used on a 15 GB box when the kernel killed
+it. The memory is spent at the symbolic tier (`geom-core`'s `sym`, the
+ground of this slate): the same replay with the tier off peaks at
+1.2 GB.
+
 So a drive of the die over all of its variables at the default dials
 cannot replay one leaf on this box. The term and degree budgets
 (`DEFAULT_SYM_MAX_TERMS`, `DEFAULT_SYM_MAX_DEGREE`) bound one normal
