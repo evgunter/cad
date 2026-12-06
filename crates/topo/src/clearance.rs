@@ -2475,11 +2475,17 @@ where
                     }
                 } else if let Some((near, la, lb)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
-                    if same {
+                    let deep = std::env::var_os("TMP_SEAM").is_some() && pair.depth >= std::env::var("TMP_SEAM").ok().and_then(|s| s.parse().ok()).unwrap_or(37);
+                    injective::TMP_SEAM.with(|c| c.set(deep));
+                    if deep { eprintln!("PAIR depth {} a u {:?} v {:?} b u {:?} v {:?}", pair.depth, pair.a.u, pair.a.v, pair.b.u, pair.b.v); }
+                    let o = if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else {
                         injective::certify_pair_in(&px, &py, near, band, (&x.poses, &y.poses))
-                    }
+                    };
+                    if deep { eprintln!("  -> {o:?}"); }
+                    injective::TMP_SEAM.with(|c| c.set(false));
+                    o
                 } else {
                     unreachable!("a touching pair meets or is near")
                 };
