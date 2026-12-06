@@ -41880,6 +41880,80 @@ mod crease_rows {
         );
     }
 
+    /// Probe 5a: a closed edge whose one vertex is not the vertex the
+    /// pair shares alone is no join corner.
+    #[test]
+    fn probe_a_closed_edge_beside_the_vertex_is_no_join() {
+        let cyl = Surface::Cylinder {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        };
+        let rim = |ends: [VertexKey; 2], span: f64, pa: f64, pb: f64| Rim {
+            stated: None,
+            key: key(2),
+            arc: Some((
+                Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
+                (iv0(0.0), iv0(span)),
+            )),
+            ends,
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: Some(ChartCurve::harmonic_for_tests(Harmonic {
+                    p0: [iv0(0.0), iv0(0.5)],
+                    pa: [iv0(0.0), iv0(0.1)],
+                    pb: [iv0(pb), iv0(0.0)],
+                    pl: [iv0(pa), iv0(0.0)],
+                })),
+            }],
+        };
+        let b = |r: Rim| Boundary {
+            sense: true,
+            edges: vec![r],
+            vertices: BTreeMap::new(),
+            extent: None,
+            outer: None,
+            facts: None,
+        };
+        let read = |r: Rim| join_of(&cyl, &b(r), 0, &[], &[key(1)], band()).is_some();
+        assert!(read(rim([key(1), key(1)], TURN, 1.0, 0.0)), "the control");
+        assert!(!read(rim([key(3), key(3)], TURN, 1.0, 0.0)), "beside the vertex");
+        // Probe 5b: out and back over half a turn, `u = sin t / 2`: the
+        // tangents at the two ends opposed, their sine zero.
+        let cusp = rim([key(1), key(1)], core::f64::consts::PI, 0.0, 0.5);
+        assert!(!join_smooth(&cyl, &cusp, band()), "opposed: no join");
+    }
+
+
+    /// Probe 4b': the leans ordered for tier 3's `toward` (`−y`), the
+    /// wall's circle bent the other way (`+y`): in the slice the wall's
+    /// point stands at `+y` and runs to `−y` under the cap's, a crossing
+    /// only step 4's sign refuses.
+    #[test]
+    fn probe_a_bend_alone_against_toward_is_refused() {
+        let (sx, sy) = (plane(dir(WALL.0, WALL.1)), plane(dir(CAP.0, CAP.1)));
+        let (x, y) = (corner(&sx), curve(&sy, 1.0, 1.0, 0.0));
+        let t = tie(1.0, 1.0);
+        assert!(!tied_parted(&x, &y, key(1), origin(), &t, Sign::Negative, band()));
+        assert!(!tied_parted(&y, &x, key(1), origin(), &t, Sign::Positive, band()));
+    }
+
+    /// Probe 6: the same-side leans one band apart at the tie's arm, 1%
+    /// under and past.
+    #[test]
+    fn probe_leans_one_band_apart_read_by_their_true_order() {
+        let e = band().escalate();
+        let tilt = |l: f64| plane(dir(l, -(1.0 - l * l).sqrt()));
+        for (f, want) in [(0.99, false), (1.01, true), (4.0, true)] {
+            let (sx, sy) = (tilt(0.2), tilt(0.2 + e * f));
+            let (x, y) = (corner(&sx), curve(&sy, 1.0, 1.0, 0.0));
+            let got = tied_parted(&x, &y, key(1), origin(), &tie(1.0, 1.0), Sign::Positive, band());
+            eprintln!("lean excess {f} band: {got} (escalate {e})");
+            assert_eq!(got, want, "{f}");
+        }
+    }
+
     // ---- review probes (embedcorner/review-one-vertex-reading-b) ----
 
     /// Probe 7: a circle read over a wide span, a radian each side of the
