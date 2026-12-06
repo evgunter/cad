@@ -46,6 +46,11 @@ fn touching(tol: Tol) -> (DocSession, [RecipeNodeId; 2]) {
 /// The wall of the block `copy` draws that lies in `x = SIDE`, as a pick
 /// in the picture takes it.
 fn wall(session: &DocSession, copy: RecipeNodeId) -> FaceSelection {
+    wall_at(session, copy, SIDE)
+}
+
+/// The wall of the block `copy` draws that lies in `x = at`.
+fn wall_at(session: &DocSession, copy: RecipeNodeId, at: f64) -> FaceSelection {
     let (_, eval) = session.landed_pair().expect("the scene landed");
     let lateral = pncad::select::Selector::of(
         pncad::select::NamePat::of_kind(pncad::select::EntityKind::Face)
@@ -55,14 +60,14 @@ fn wall(session: &DocSession, copy: RecipeNodeId) -> FaceSelection {
         .into_iter()
         .find(|name| {
             pncad::select::face_frame(eval, copy, name)
-                .is_ok_and(|pose| (pose.origin.x - SIDE).abs() < 1e-9 && pose.axis.x.abs() > 0.5)
+                .is_ok_and(|pose| (pose.origin.x - at).abs() < 1e-9 && pose.axis.x.abs() > 0.5)
         })
         .map(|name| FaceSelection {
             name,
             node: copy,
             body: 0,
         })
-        .expect("the block has a wall at x = SIDE")
+        .unwrap_or_else(|| panic!("the block has a wall at x = {at}"))
 }
 
 /// The two walls' seats, the left block's first.
@@ -532,4 +537,93 @@ fn solids_over_one_block_asserts_that_it_exists() {
         "one block is one solid, which exists: {:?}",
         eval.result(made)
     );
+}
+
+/// **A measure's face re-picks, and the measure lands**: a `Distance`
+/// between the two touching walls measures zero. The re-pick tool,
+/// opened on the measure's second face, takes the right block's far
+/// wall where the picture stands before the measure; its commit is one
+/// `SetParam`, the measure reads the blocks' width from then on, and the
+/// document saves and reloads bit for bit.
+///
+/// *Breaks if* the re-pick writes a reference face as anything but the
+/// face read on the body it was picked on.
+#[test]
+fn a_measures_face_re_picks_and_the_measure_lands() {
+    let tol = Tol::witness();
+    let (mut session, copies) = touching(tol);
+    let [first, second] = walls(&session, copies);
+    let made = add(
+        &mut session,
+        SessionOp::AddAssertion {
+            a: first,
+            b: second,
+            claim: valued(PairMeasure::Distance, AssertionRelation::AtLeast),
+        },
+    );
+    let doc = session.committed_doc();
+    let Some(Node::Assertion(Claim::Value { value, .. })) = doc.node(made) else {
+        panic!("a value claim");
+    };
+    let (measure, _) = doc
+        .var(*value)
+        .and_then(|var| var.def().output())
+        .expect("the claim reads a measure's output");
+    let slot = doc
+        .node(measure)
+        .expect("the measure")
+        .operand_rows()
+        .into_iter()
+        .map(|(slot, _)| slot)
+        .filter(|slot| matches!(slot, pncad::document::OperandSlot::Measured(..)))
+        .nth(1)
+        .expect("the measure's second face");
+    let measured = |session: &mut DocSession| {
+        session.pump();
+        let eval = session.evaluation().expect("landed");
+        let Some(pncad::prelude::ValuePayload::Measure { value, .. }) =
+            eval.value(measure).map(|value| &value.payload)
+        else {
+            panic!("the measure evaluates")
+        };
+        *value
+    };
+    assert!(measured(&mut session).abs() < 1e-9, "the walls touch");
+
+    let mut tools = viewer::tools::Tools::new();
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(session.committed_doc(), measure, slot, session.tol())
+            .expect("a measure's face re-picks"),
+    );
+    crate::common::stand_as_the_tool_does(&mut session, &tools);
+    let far = wall_at(&session, copies[1], 2.0 * SIDE);
+    let declined = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(viewer::session::Selection::Face(far))],
+    );
+    assert!(declined.is_empty(), "{declined:?}");
+    let op = tools
+        .repick()
+        .expect("the re-pick tool is open")
+        .op()
+        .expect("a face is held");
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(
+        matches!(
+            &outcome.committed[..],
+            [pncad::document::DocEdit::SetParam { node, .. }] if *node == measure
+        ),
+        "one write of the measure's face: {:?}",
+        outcome.committed
+    );
+    let width = measured(&mut session);
+    assert!(
+        (width - SIDE).abs() < 1e-9,
+        "the measure reads the right block's width: {width}"
+    );
+    tools.close();
+    crate::common::stand_as_the_tool_does(&mut session, &tools);
+    crate::common::saves_and_reloads_bit_for_bit(&mut session, "repick-measure");
 }
