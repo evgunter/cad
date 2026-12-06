@@ -306,3 +306,14 @@ On this branch's base (`24cb41990c5`, no fold point), release, uniform → grade
   - the two lens rows: 28,720 → 31,364 and 28,516 → 31,096, where they were 189,772 → 433,656 and 132,172 → 301,672;
   - `snowman::a_cap_thinner_than_delta_encloses_its_volume`: its own witness, 12 → 3,604, and it fails with the trigger off;
   - three more, by 32 to 1,214 each.
+
+## The review's fix pass (2026-12-05, PR 8331)
+
+The review found three MAJORs and five MINORs; the fix list (`briefs/PR-8331-fix-list.md` on `tesslane/review-brief-ruled`) is built on this branch with main merged (PRs 8033 and 7615 in).
+- **Corrections to stage 2 above.**
+  - "The most any re-taken pose asked was 1,615" is false: the tilted pair at fine δ reached the search's cap, depth first.
+  - "The least dyadic partition" was false while a 9/8 prune slack stood.
+  - "No edge is finer than the uniform schedule" was false by one chord on a whole circle whose `2π·n/2π` rounds above `n` (the sheave's radius-1.6 circles at δ 5e-2: 14 for 13).
+- **The search** cuts the piece of greatest count first over one frontier of every sub-arc, a half asks at most half its piece, and the prune is the floor's own ceiling. Retiring the slack costs 4 % more asks over `mesh` whole and `sweep`'s meshing modules (213,838 → 222,306) for 25 chords of 21.3 million. So a finished search is the least dyadic partition under the pieces' asks. The tilted pair at d 1e-6, δ 1e-4 reaches the cap at 4,095 asks and leaves the finished search's schedule (4,141 asks).
+- **The fold budget is 32**, and a refusal mid-cure is the fold's. This is a cover; the plane is `work/tesslane/the-sphere-arm-triangulates-in-one-affine-image-of-its-chart.md`, which carries the rounds measured and the cells that still fold.
+- **What still refuses** on this head: the circle 1e-7 from the pole at δ 5e-2, 2e-2 and 5e-3 under each union and `a ∖ b` (`FoldedTriangle`); `ThroughPole`; the tilted pair at d 1e-7 (the union's own refusal).
