@@ -549,6 +549,12 @@ pub struct ViewerApp {
     /// them, dismisses it, or a later save, open or new document answers
     /// it.
     standing_save: Option<Refusal>,
+    /// **A refused edit whose offers stand** — any refusal but a save's
+    /// that draws an offer ([`crate::recourse::offers`]), such as a
+    /// family handed to a seat for one body, which offers each member:
+    /// drawn on the toolbar until the person takes one, dismisses it, a
+    /// later edit moves the document, or a later refusal replaces it.
+    standing_offer: Option<Refusal>,
     /// **The document-editing offers taken this frame** (a finding's,
     /// the product fault's, a tree row's): performed after the frame's
     /// other ops, and only while the document is still the one they were
@@ -1077,6 +1083,7 @@ impl ViewerApp {
             notices: Vec::new(),
             chooser: platform::chooser_backend(),
             standing_save: None,
+            standing_offer: None,
             offered: Vec::new(),
             store,
             keys_pref: saved.keys,
@@ -1591,6 +1598,7 @@ impl ViewerApp {
         // module docs).
         let mut performed: Vec<SessionOp> = Vec::with_capacity(ops.len());
         let mut answered_save_choice = false;
+        let mut edited = false;
         for (i, op) in ops.into_iter().enumerate() {
             if i >= first_offer && self.document_key() != drawn_over {
                 notices.push(frame::Message::new(
@@ -1624,6 +1632,7 @@ impl ViewerApp {
                 },
             );
             answered_save_choice |= answers && outcome.refusal.is_none();
+            edited |= replaced || !outcome.committed.is_empty();
             // **Where an outcome's news reaches the user**: what this
             // operation's document transition took out of the display
             // state, and what its committed edits did that nobody
@@ -1767,7 +1776,12 @@ impl ViewerApp {
         // A refusal that offers a save stands it up; a save, fork or
         // replacement that LANDED answers it; any other refusal leaves
         // the standing one where it is. Its leads were taken as each
-        // op's refusal was heard.
+        // op's refusal was heard. Any other refusal that draws an offer
+        // stands it up in its own slot, which an edit that moves the
+        // document answers.
+        if edited {
+            self.standing_offer = None;
+        }
         if matches!(
             &refusal,
             Some(Refusal::Workspace(error))
@@ -1778,8 +1792,17 @@ impl ViewerApp {
                 )
         ) {
             self.standing_save = refusal;
-        } else if answered_save_choice {
-            self.standing_save = None;
+        } else {
+            if answered_save_choice {
+                self.standing_save = None;
+            }
+            if let Some(refused) = refusal.filter(|refused| {
+                !crate::recourse::offers(crate::recourse::Failure::Refused(refused))
+                    .drawn
+                    .is_empty()
+            }) {
+                self.standing_offer = Some(refused);
+            }
         }
         self.apply_status(verdict);
     }
@@ -2230,6 +2253,19 @@ impl ViewerApp {
                 }
                 if ui.button("Dismiss").clicked() {
                     self.standing_save = None;
+                }
+            }
+            if let Some(refused) = &self.standing_offer {
+                ui.separator();
+                let offers =
+                    crate::recourse::offers(crate::recourse::Failure::Refused(refused)).drawn;
+                if let Some(crate::widgets::Taken::Op(op)) =
+                    crate::widgets::offer_controls(ui, &offers, &self.theme)
+                {
+                    ops.push(op);
+                }
+                if ui.button("Dismiss").clicked() {
+                    self.standing_offer = None;
                 }
             }
             ui.separator();
@@ -4405,6 +4441,94 @@ mod tests {
         assert!(app.standing_save.is_none(), "the fork answered the choice");
         assert_eq!(app.session.path(), Some(copy.as_path()));
         removed.expect("the fixture removes its folder");
+    }
+
+    /// **A family handed to a seat for one body leaves "Each member" on
+    /// the toolbar**: the mirror of the startup body's pattern refuses by
+    /// kind, its offer stands, and taking it lands the mirror once per
+    /// member and takes the offer down.
+    #[test]
+    fn a_mirror_of_a_pattern_leaves_each_member_on_the_toolbar() {
+        use pncad::document::{Node, Operand};
+        let mirror = |app: &mut ViewerApp| -> SessionOp {
+            let doc = app.session.committed_doc();
+            let body = doc
+                .ids()
+                .into_iter()
+                .find(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+                .expect("the startup document holds an extrude");
+            let pattern = app
+                .session
+                .perform(SessionOp::AddPattern {
+                    input: body.into(),
+                    count: 2,
+                    rule: crate::session::PatternRuleSpec::Linear {
+                        direction: crate::session::PatternDirection::Axis(
+                            pncad::document::TargetAxis::X,
+                        ),
+                        spacing: crate::test_support::len(1.0),
+                    },
+                })
+                .made
+                .expect("the pattern lands");
+            let cap = Operand::select(
+                body,
+                vec![pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Face,
+                    node: body,
+                    path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                }],
+            );
+            SessionOp::AddMirror {
+                body: pattern.into(),
+                plane: crate::session::ToolPlane::Read(pncad::document::pose::RoleRead::plain(
+                    crate::placement::plane_of(cap),
+                )),
+            }
+        };
+        let row = toolbar_drawn(
+            NARROW,
+            |app| {
+                let op = mirror(app);
+                app.perform_batch(vec![op]);
+            },
+            None,
+        );
+        assert!(
+            row.painted
+                .iter()
+                .any(|text| text == crate::recourse::EACH_MEMBER),
+            "the toolbar offers each member: {:?}",
+            row.painted
+        );
+        let ctx = egui::Context::default();
+        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+            .expect("startup that needs no graphics device");
+        let op = mirror(&mut app);
+        app.perform_batch(vec![op]);
+        let each = app
+            .standing_offer
+            .iter()
+            .flat_map(|refused| {
+                crate::recourse::offers(crate::recourse::Failure::Refused(refused)).drawn
+            })
+            .find_map(|offer| match offer {
+                crate::recourse::Offer::Commit(commit) => Some(commit.op),
+                _ => None,
+            })
+            .expect("the refusal's offer stands");
+        assert!(
+            matches!(each, SessionOp::EachMember(_)),
+            "the offer is each member: {each:?}"
+        );
+        let before = app.session.committed_doc().ids().len();
+        app.perform_batch(vec![each]);
+        assert!(app.standing_offer.is_none(), "taking the offer answers it");
+        assert_eq!(
+            app.session.committed_doc().ids().len(),
+            before + 1,
+            "each member lands one node"
+        );
     }
 
     /// **Two startups are two documents**: the startup plate mints its
