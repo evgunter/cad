@@ -158,7 +158,9 @@ impl<T: Decide> BoundSupport<T> {
 
     /// A bisector of a sector on `face` (outward unit normal `n`) along
     /// the unit `dir`, levered at `arm`: it bends as the face's normal
-    /// section along it.
+    /// section along it. A row's bisector: the star's are its dividers
+    /// ([`crate::star::Bound::support`]).
+    #[cfg(test)]
     pub(crate) fn bisector(
         arm: geom_core::Lever<T>,
         dir: Vec3<T>,
@@ -172,7 +174,8 @@ impl<T: Decide> BoundSupport<T> {
     }
 
     /// A bisector of a straight section, levered at `arm`: a sector on a
-    /// plane, or a ruling.
+    /// plane, or a ruling. A row's bisector, as [`Self::bisector`].
+    #[cfg(test)]
     pub(crate) fn straight_bisector(arm: geom_core::Lever<T>) -> Self {
         Self::Bisector {
             arm,

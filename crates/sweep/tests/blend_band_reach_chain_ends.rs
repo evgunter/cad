@@ -102,7 +102,7 @@ fn a_cut_off_face_at_another_links_end_is_metered_against_the_link() {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: r,
+            size: geom_core::Size::fixture(r),
         };
         let e = band_reach(&req, band()).expect_err("the back face cuts L1's band");
         let BlendError::FaceClearance {
@@ -134,7 +134,7 @@ fn a_cut_off_face_at_another_links_end_is_metered_against_the_link() {
     let req = BlendRequest {
         body: &body,
         edges: edges.clone(),
-        size: r,
+        size: geom_core::Size::fixture(r),
     };
     if let Err(e) = band_reach(&req, band()) {
         panic!("w = 0.6: clear at the meter: {e:?}");
@@ -196,7 +196,7 @@ fn an_l_shaped_end_plates_arm_over_the_band_is_metered_and_refused() {
     let req = BlendRequest {
         body: &body,
         edges: edges.clone(),
-        size: r,
+        size: geom_core::Size::fixture(r),
     };
     let e = band_reach(&req, band()).expect_err("the arm stands in the band");
     let BlendError::FaceClearance {
@@ -293,7 +293,7 @@ fn the_trapezoids_back_face_reads_alike_at_interval() {
             &BlendRequest {
                 body: &fb,
                 edges: fe,
-                size: 0.5,
+                size: geom_core::Size::fixture(0.5),
             },
             band(),
         ));
@@ -301,7 +301,7 @@ fn the_trapezoids_back_face_reads_alike_at_interval() {
             &BlendRequest {
                 body: &ib,
                 edges: ie,
-                size: iv(0.5),
+                size: geom_core::Size::fixture(iv(0.5)),
             },
             band(),
         ));
@@ -359,7 +359,7 @@ fn a_jointed_chains_far_end_face_is_metered_against_the_near_link() {
     let req = BlendRequest {
         body: &body,
         edges: edges.clone(),
-        size: r,
+        size: geom_core::Size::fixture(r),
     };
     let e = band_reach(&req, band()).expect_err("the end face cuts the near link's band");
     let BlendError::FaceClearance {
@@ -383,7 +383,7 @@ fn a_jointed_chains_far_end_face_is_metered_against_the_near_link() {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: r,
+            size: geom_core::Size::fixture(r),
         };
         if let Err(e) = band_reach(&req, band()) {
             panic!("{station:?}: clear at the meter: {e:?}");
@@ -425,7 +425,7 @@ fn a_curved_end_face_fails_loud_at_the_meter() {
     let req = BlendRequest {
         body: &body,
         edges: edges.clone(),
-        size: 0.5,
+        size: geom_core::Size::fixture(0.5),
     };
     let e = band_reach(&req, band()).expect_err("a curved end face bounds no window");
     assert!(
@@ -478,7 +478,7 @@ fn the_bands_of_chains_that_meet_at_turns_are_metered_against_each_other() {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: 0.5,
+            size: geom_core::Size::fixture(0.5),
         };
         let meter = band_reach(&req, band());
         let door = fillet_edges(
@@ -538,7 +538,7 @@ fn a_far_end_face_just_clear_of_the_band_builds() {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: 0.5,
+            size: geom_core::Size::fixture(0.5),
         };
         if let Err(e) = band_reach(&req, band()) {
             panic!("{what}: clear at the meter: {e:?}");
@@ -576,7 +576,7 @@ fn a_chain_into_a_corner_patch_builds() {
         let req = BlendRequest {
             body: &body,
             edges: edges.clone(),
-            size: 0.5,
+            size: geom_core::Size::fixture(0.5),
         };
         if let Err(e) = band_reach(&req, band()) {
             panic!("wx = {wx}: clear at the meter: {e:?}");

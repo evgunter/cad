@@ -1,12 +1,13 @@
 //! Layer-3 display state: the author's **toggle** of a body — a show
-//! or a hide over the default picture — the **hide** of a space, and
-//! the **free-move** fit probe (GUI-DESIGN G3), each with exactly one
-//! home.
+//! or a hide over the default picture — the **hide** of a space, the
+//! **free-move** fit probe (GUI-DESIGN G3), and the node the picture
+//! **stands before** while the re-pick tool is open on one of its reads
+//! ([`DisplayState::set_before`]), each with exactly one home.
 //!
 //! # What this state is, and what it is not
 //!
 //! Every fact here is about the PICTURE, never about the model. A
-//! shown or hidden body, or a hidden space, stays in the document and in the feature tree;
+//! shown or hidden body, or a hidden space, stays in the document and in the recipe graph;
 //! only the drawn scene and the pick index drop it. A free-move
 //! transform is the G3 fit probe — a display frame composed over a shown
 //! space's drawn bodies so a user can hold a part against another
@@ -516,12 +517,14 @@ pub enum DisplayFault {
         /// The offending frame's determinant (NaN when non-finite).
         determinant: f64,
     },
-    /// The previewed frame would carry the picture past the session box
-    /// (IDENTITY DI5: nothing is free-moved outside it), so the picture
-    /// would stand where the run's rounding argument does not hold. The
-    /// box's own findings ([`pncad::topo::session_box_at`] of each body
-    /// drawn in it, [`pncad::topo::points_in_session_box`] of each
-    /// outline), refused rather than clamped.
+    /// The session box refuses the previewed frame (IDENTITY DI5:
+    /// nothing is free-moved outside it): a body or outline under it
+    /// reaches past the box, or the box cannot show a body inside it (its
+    /// faces' covers reach past the box while no point read on it does,
+    /// or a face has no cover).
+    /// The box's own findings ([`pncad::topo::session_box_at`] of each
+    /// body drawn in it, [`pncad::topo::points_in_session_box`] of each
+    /// outline), each saying which, refused rather than clamped.
     PastSessionBox {
         /// What the box found.
         findings: pncad::topo::NotFinished,
@@ -566,8 +569,8 @@ impl core::fmt::Display for DisplayFault {
             ),
             Self::PastSessionBox { findings } => write!(
                 f,
-                "the free-move would carry the picture past the session box, which nothing is \
-                 moved outside: {findings}"
+                "the session box refuses the free-move, since nothing is moved outside it: \
+                 {findings}"
             ),
             Self::UnmovablePicture { findings } => write!(
                 f,
@@ -1118,7 +1121,10 @@ fn probe_key_of(
     node: RecipeNodeId,
 ) -> Result<FrameKey, Unplaced> {
     let key = handle_key(doc, standing, node)?;
-    if eval.is_some_and(|eval| eval.value(node).is_none()) {
+    // A node that built stands, a family as its members do
+    // (`Evaluation::built`, as `box_check` asks); one that did not is
+    // refused.
+    if eval.is_some_and(|eval| eval.built(node).is_err()) {
         return Err(Unplaced::Refused);
     }
     if key == FrameKey::Space(VarId::WORLD) {
@@ -1166,10 +1172,12 @@ impl From<BoxRefusal> for DisplayFault {
 /// - Each body `shown` leaves drawn in a space's picture, where it
 ///   stands in its space ([`crate::pickindex::composed_map`]) and then
 ///   under `frame`, by the door a move of a body asks
-///   ([`pncad::topo::session_box_at`]). That door reads a body's reach
-///   from below, so a curved face's bulge past its edges is not read:
-///   this half inherits
-///   `work/oneround/the-session-box-reach-misses-a-curved-faces-bulge.md`.
+///   ([`pncad::topo::session_box_at`]). That door reads each face's
+///   region: its cover bounds the face from outside, and points read on
+///   it bound the body from inside. A point past the box refuses the move
+///   as past it; a cover reaching past the box where no read point does
+///   refuses it as the box's limit, the body inside the box or past it;
+///   a face with no cover refuses it by that face.
 /// - Each outline drawn in the picture, a free profile's its only one,
 ///   carried by `frame`, by the box's decision over points
 ///   ([`pncad::topo::points_in_session_box`]) at a reach bounded from
@@ -1192,14 +1200,19 @@ fn box_check(
             if doc.node_space(drawn.node) != Some(space) {
                 continue;
             }
-            let Some(value) = eval.value(drawn.node) else {
+            if eval.built(drawn.node).is_err() {
                 continue;
-            };
+            }
             // A count the recipe cannot read refuses the node at
             // evaluation, which then has no value, above.
             let count = crate::world::body_count(doc, drawn.node).unwrap_or(0);
             for index in (0..count).filter(|&index| drawn.covers.covers(index)) {
-                let Ok(framed) = value.payload.output_body(index) else {
+                // A value's output body, or a family's member at its place
+                // (`Evaluation::read_body`, through the one door).
+                let Some(framed) = eval
+                    .body_read_of(drawn.node, index)
+                    .and_then(|(var, at)| eval.read_body(var, at).ok()?.ok())
+                else {
                     continue;
                 };
                 let drawn_at =
@@ -1581,7 +1594,7 @@ pub struct BodyToggle {
 
 /// **Every toggle the chrome draws**, read once over one document
 /// ([`DisplayState::toggles`]): the View pane's list, and the state
-/// the feature tree's and the Properties pane's checkboxes read
+/// the Properties pane's checkbox reads
 /// ([`Toggles::body_on`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Toggles {
@@ -1821,6 +1834,13 @@ pub struct DisplayState {
     toggled: Toggled,
     /// The spaces the author hid.
     hidden_spaces: BTreeSet<VarId>,
+    /// **The node the picture stands before**, if any
+    /// ([`DisplayState::set_before`]): drawn and picked as
+    /// [`crate::world::Picture::before`] it — the bodies that node and
+    /// its readers took over shown, and their own drawings hidden —
+    /// while the re-pick tool is open on one of its reads. Not the
+    /// author's toggles, which it neither reads nor writes.
+    before: Option<RecipeNodeId>,
     /// The committed free-move frames, keyed by the picture each was
     /// drawn for (DI5).
     moves: BTreeMap<FrameKey, Moved>,
@@ -1868,10 +1888,65 @@ impl DisplayState {
         &self.hidden_spaces
     }
 
-    /// The bodies the toggles show ([`crate::world::Picture::showing`]),
-    /// which the picture's key carries.
+    /// The bodies the toggles show ([`crate::world::Picture::showing`]).
     pub fn shown(&self) -> Shown {
         shown_of(&self.toggled)
+    }
+
+    /// **The node the picture stands before**, if any
+    /// ([`DisplayState::set_before`]).
+    pub fn before(&self) -> Option<RecipeNodeId> {
+        self.before
+    }
+
+    /// **Stand the picture before `node`, or again at the document's
+    /// end** (`None`): the picture drawn and picked is then
+    /// [`crate::world::Picture::before`] `node`, the toggles' shows and
+    /// hides kept over it. What the re-pick tool opens on
+    /// ([`crate::combine::RepickTool`]), so that a pick on the drawn
+    /// picture names only what stands upstream of the node whose read
+    /// it re-points.
+    ///
+    /// # Errors
+    ///
+    /// [`AdmissionFault::NoSuchNode`] for a node `doc` does not hold.
+    pub fn set_before(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        node: Option<RecipeNodeId>,
+    ) -> Result<(), DisplayFault> {
+        if let Some(node) = node
+            && doc.node(node).is_none()
+        {
+            return Err(AdmissionFault::NoSuchNode {
+                node: doc.spoken(node),
+            }
+            .into());
+        }
+        if self.before != node {
+            self.before = node;
+            self.revision += 1;
+        }
+        Ok(())
+    }
+
+    /// **How the drawn and picked picture differs from the document's
+    /// default**, which the pick index's key carries
+    /// ([`crate::pickindex::PictureKey`]): the toggles' shows, and the
+    /// node the picture stands before ([`DisplayState::set_before`]),
+    /// whose [`crate::world::Picture::before`] — covers and all — is
+    /// what [`crate::world::Picture::showing`] then draws.
+    pub fn picture_shown(&self) -> Shown {
+        self.shown().standing_before(self.before)
+    }
+
+    /// The nodes the picture standing before a node leaves undrawn
+    /// ([`crate::world::at_and_after`]); empty while it stands at the
+    /// document's end.
+    fn left_out(&self, doc: &Doc<ProfileProgram>) -> BTreeSet<RecipeNodeId> {
+        self.before
+            .map(|node| crate::world::at_and_after(doc, node))
+            .unwrap_or_default()
     }
 
     /// **Every toggle, over `doc`** ([`Toggles`]): the world first,
@@ -1956,7 +2031,8 @@ impl DisplayState {
         let mut hidden_drawn = Vec::new();
         let mut shown_drawn = Vec::new();
         let mut moved_nodes = BTreeMap::new();
-        for drawn in crate::world::Picture::showing(doc, standing, &self.shown()).drawn {
+        let left_out = self.left_out(doc);
+        for drawn in crate::world::Picture::showing(doc, standing, &self.picture_shown()).drawn {
             let space = doc.node_space(drawn.node);
             if let Some(&frame) = space.and_then(|space| moved.get(&FrameKey::Space(space))) {
                 moved_nodes.insert(drawn.node, frame);
@@ -1976,6 +2052,12 @@ impl DisplayState {
                 !on && doc.node(node).is_some_and(crate::world::draws_an_outline)
             })
             .map(|(&node, _)| node)
+            .chain(
+                left_out
+                    .iter()
+                    .copied()
+                    .filter(|&node| doc.node(node).is_some_and(crate::world::draws_an_outline)),
+            )
             .collect();
         DisplayView {
             moved,
@@ -2460,6 +2542,14 @@ impl DisplayState {
                 Held::Space(space) => self.hidden_spaces.remove(&space),
             };
         }
+        // A picture standing before a node the document no longer holds
+        // stands at its end again. Not a withdrawal it reports: the
+        // re-pick tool that stood it there closes on the same loss and
+        // says so ([`crate::combine::RepickEvent::NodeGone`]).
+        if self.before.is_some_and(|node| doc.node(node).is_none()) {
+            self.before = None;
+            self.revision += 1;
+        }
         // The fault is CARRIED, not tested: `is_err()` here would
         // throw away the one value that says why the drag under the
         // user's hand stopped, at the instant it is computed.
@@ -2550,12 +2640,14 @@ impl DisplayState {
         let Self {
             toggled,
             hidden_spaces,
+            before,
             moves,
             free_move,
             revision,
         } = self;
         if !toggled.is_empty()
             || !hidden_spaces.is_empty()
+            || before.is_some()
             || !moves.is_empty()
             || free_move.held().is_some()
         {
@@ -2563,6 +2655,7 @@ impl DisplayState {
         }
         toggled.clear();
         hidden_spaces.clear();
+        *before = None;
         moves.clear();
         free_move.discard();
     }

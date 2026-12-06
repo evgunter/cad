@@ -2,7 +2,8 @@
 //!
 //! A [`Measure`](crate::Node::Measure) node is an operation holding ONE
 //! [`MeasurePrimitive`]: a closed-form measurement of two sited
-//! references. It defines one scalar output of the primitive's
+//! references, or the count of a body's solids. It defines one scalar
+//! output of the primitive's
 //! dimension, and that output is **observed** (D10): a function of the
 //! built geometry rather than of what was written, read only by an
 //! [`Assertion`](crate::Node::Assertion), directly or through a
@@ -80,6 +81,15 @@ pub enum MeasurePrimitive<R = SitedRef> {
         /// The contained carrier.
         inner: R,
     },
+    /// **The number of solids in a body** → [`Dimension::Count`]: `0` for
+    /// ∅, the body of no solids (`docs/DESIGN.md`
+    /// `[topology.conventions]`). An assertion over it states that a body
+    /// exists (`solids(x) ≥ 1`) or is one piece (`solids(x) = 1`)
+    /// (`[assertions]`).
+    Solids {
+        /// The body counted.
+        of: R,
+    },
 }
 
 /// **The measure primitive as a file holds it**: the live primitives,
@@ -99,6 +109,9 @@ enum MeasurePrimitiveWire<R> {
     Gap {
         outer: R,
         inner: R,
+    },
+    Solids {
+        of: R,
     },
     /// The retired measured minimum ([`RetiredMinClearance`]).
     MinClearance {
@@ -137,6 +150,7 @@ impl<R> TryFrom<MeasurePrimitiveWire<R>> for MeasurePrimitive<R> {
             MeasurePrimitiveWire::Distance { a, b } => Ok(Self::Distance { a, b }),
             MeasurePrimitiveWire::Angle { a, b } => Ok(Self::Angle { a, b }),
             MeasurePrimitiveWire::Gap { outer, inner } => Ok(Self::Gap { outer, inner }),
+            MeasurePrimitiveWire::Solids { of } => Ok(Self::Solids { of }),
             MeasurePrimitiveWire::MinClearance { .. } => Err(RetiredMinClearance),
         }
     }
@@ -148,22 +162,26 @@ impl<R> MeasurePrimitive<R> {
         match self {
             Self::Distance { .. } | Self::Gap { .. } => Dimension::Length,
             Self::Angle { .. } => Dimension::Angle,
+            Self::Solids { .. } => Dimension::Count,
         }
     }
 
-    /// The two references, in argument order.
-    pub fn refs(&self) -> [&R; 2] {
+    /// The references, in argument order: two for a closed form, one
+    /// for a count.
+    pub fn refs(&self) -> Vec<&R> {
         match self {
-            Self::Distance { a, b } | Self::Angle { a, b } => [a, b],
-            Self::Gap { outer, inner } => [outer, inner],
+            Self::Distance { a, b } | Self::Angle { a, b } => vec![a, b],
+            Self::Gap { outer, inner } => vec![outer, inner],
+            Self::Solids { of } => vec![of],
         }
     }
 
-    /// The two references, in argument order, exclusive.
-    pub fn refs_mut(&mut self) -> [&mut R; 2] {
+    /// The references, in argument order, exclusive.
+    pub fn refs_mut(&mut self) -> Vec<&mut R> {
         match self {
-            Self::Distance { a, b } | Self::Angle { a, b } => [a, b],
-            Self::Gap { outer, inner } => [outer, inner],
+            Self::Distance { a, b } | Self::Angle { a, b } => vec![a, b],
+            Self::Gap { outer, inner } => vec![outer, inner],
+            Self::Solids { of } => vec![of],
         }
     }
 
@@ -184,6 +202,7 @@ impl<R> MeasurePrimitive<R> {
                 outer: f(outer)?,
                 inner: f(inner)?,
             },
+            Self::Solids { of } => MeasurePrimitive::Solids { of: f(of)? },
         })
     }
 
@@ -203,11 +222,111 @@ impl<R> MeasurePrimitive<R> {
 
     /// Which primitive this is, without its references.
     pub fn kind(&self) -> MeasureVerb {
-        match self {
-            Self::Distance { .. } => MeasureVerb::Distance,
-            Self::Angle { .. } => MeasureVerb::Angle,
-            Self::Gap { .. } => MeasureVerb::Gap,
+        match self.reads() {
+            MeasureReads::Pair { measure, .. } => measure.into(),
+            MeasureReads::Solids { .. } => MeasureVerb::Solids,
         }
+    }
+
+    /// **What this primitive reads**: a measure between two references,
+    /// in argument order, or the one body a count of solids reads. The
+    /// one split a reader of either shape makes, so a reader of two
+    /// carriers holds a [`PairMeasure`] and needs no arm for a count.
+    pub fn reads(&self) -> MeasureReads<'_, R> {
+        match self {
+            Self::Distance { a, b } => MeasureReads::Pair {
+                measure: PairMeasure::Distance,
+                refs: [a, b],
+            },
+            Self::Angle { a, b } => MeasureReads::Pair {
+                measure: PairMeasure::Angle,
+                refs: [a, b],
+            },
+            Self::Gap { outer, inner } => MeasureReads::Pair {
+                measure: PairMeasure::Gap,
+                refs: [outer, inner],
+            },
+            Self::Solids { of } => MeasureReads::Solids { of },
+        }
+    }
+}
+
+/// **What a [`MeasurePrimitive`] reads** ([`MeasurePrimitive::reads`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeasureReads<'a, R> {
+    /// A measure between two references, in argument order (a gap's
+    /// outer, then its inner).
+    Pair {
+        /// The measure.
+        measure: PairMeasure,
+        /// Its two references.
+        refs: [&'a R; 2],
+    },
+    /// A count of the solids of one body.
+    Solids {
+        /// The body counted.
+        of: &'a R,
+    },
+}
+
+/// **A measure between two references**: every [`MeasureVerb`] but the
+/// count of solids, which reads one body. A reader that compares two
+/// carriers (the closed forms, the quieting rule, a two-seat
+/// assertion) holds one of these, so a count never reaches it.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum PairMeasure {
+    /// [`MeasurePrimitive::Distance`].
+    Distance,
+    /// [`MeasurePrimitive::Angle`].
+    Angle,
+    /// [`MeasurePrimitive::Gap`].
+    Gap,
+}
+
+impl PairMeasure {
+    /// The primitive's name, as [`MeasureVerb::verb`] says it.
+    #[must_use]
+    pub const fn verb(self) -> &'static str {
+        self.kind().verb()
+    }
+
+    /// This measure as a [`MeasureVerb`].
+    #[must_use]
+    pub const fn kind(self) -> MeasureVerb {
+        match self {
+            Self::Distance => MeasureVerb::Distance,
+            Self::Angle => MeasureVerb::Angle,
+            Self::Gap => MeasureVerb::Gap,
+        }
+    }
+
+    /// The F1 dimension it yields: an angle's is `Angle`, a distance's
+    /// and a gap's `Length`.
+    #[must_use]
+    pub const fn dim(self) -> Dimension {
+        match self {
+            Self::Angle => Dimension::Angle,
+            Self::Distance | Self::Gap => Dimension::Length,
+        }
+    }
+
+    /// **The primitive this measure names over `a` and `b`**, in
+    /// argument order (a gap's outer, then its inner).
+    #[must_use]
+    pub fn over<R>(self, a: R, b: R) -> MeasurePrimitive<R> {
+        match self {
+            Self::Distance => MeasurePrimitive::Distance { a, b },
+            Self::Angle => MeasurePrimitive::Angle { a, b },
+            Self::Gap => MeasurePrimitive::Gap { outer: a, inner: b },
+        }
+    }
+}
+
+impl From<PairMeasure> for MeasureVerb {
+    fn from(measure: PairMeasure) -> Self {
+        measure.kind()
     }
 }
 
@@ -222,6 +341,7 @@ impl<R> MeasurePrimitive<R> {
 /// | `distance` | a `Face`, an `Edge` or a `Vertex` |
 /// | `angle` | a `Face` or an `Edge` |
 /// | `gap` | a `Face`, an `Edge` or a `Vertex` |
+/// | `solids` | a `Body` |
 ///
 /// What stays at evaluation is the carrier CLASS (a cone face in a
 /// `distance`, a pair with no closed form): a surface class is not a
@@ -236,6 +356,8 @@ pub enum MeasureVerb {
     Angle,
     /// [`MeasurePrimitive::Gap`].
     Gap,
+    /// [`MeasurePrimitive::Solids`].
+    Solids,
 }
 
 impl MeasureVerb {
@@ -246,6 +368,7 @@ impl MeasureVerb {
             Self::Distance => "distance",
             Self::Angle => "angle",
             Self::Gap => "gap",
+            Self::Solids => "solids",
         }
     }
 
@@ -261,6 +384,7 @@ impl MeasureVerb {
             ),
             Self::Angle => matches!(kind, K::Face | K::Edge),
             Self::Gap => matches!(kind, K::Face | K::Edge | K::Vertex | K::Plane | K::Frame),
+            Self::Solids => matches!(kind, K::Body),
         }
     }
 
@@ -359,6 +483,63 @@ impl AssertionRelation {
     }
 }
 
+/// **How an assertion bounds what it checks**: from below, from above,
+/// at one value, or a band, which only a clearance's [`ClearanceBounds`]
+/// has. [`crate::DocEdit::SetBoundShape`] writes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum BoundShape {
+    /// `m ≥ c`.
+    AtLeast,
+    /// `m ≤ c`.
+    AtMost,
+    /// `m = c`.
+    Equal,
+    /// `lo ≤ clearance(a, b) ≤ hi`.
+    Within,
+}
+
+impl BoundShape {
+    /// The relation this shape holds a value to, `None` for a band.
+    pub fn relation(self) -> Option<AssertionRelation> {
+        match self {
+            Self::AtLeast => Some(AssertionRelation::AtLeast),
+            Self::AtMost => Some(AssertionRelation::AtMost),
+            Self::Equal => Some(AssertionRelation::Equal),
+            Self::Within => None,
+        }
+    }
+
+    /// The shape in prose: `at least`, `at most`, `exactly`, `a band`.
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::AtLeast => "at least",
+            Self::AtMost => "at most",
+            Self::Equal => "exactly",
+            Self::Within => "a band",
+        }
+    }
+
+    /// **The ends of a clearance's band this shape holds**, low to high
+    /// ([`ClearanceBounds::rows`]' order): `= c` holds the low end.
+    pub fn ends(self) -> &'static [BoundEnd] {
+        match self {
+            Self::AtLeast | Self::Equal => &[BoundEnd::Low],
+            Self::AtMost => &[BoundEnd::High],
+            Self::Within => &[BoundEnd::Low, BoundEnd::High],
+        }
+    }
+}
+
+impl From<AssertionRelation> for BoundShape {
+    fn from(relation: AssertionRelation) -> Self {
+        match relation {
+            AssertionRelation::AtLeast => Self::AtLeast,
+            AssertionRelation::AtMost => Self::AtMost,
+            AssertionRelation::Equal => Self::Equal,
+        }
+    }
+}
+
 /// **What an [`Assertion`](crate::Node::Assertion) claims** (E10, E3's
 /// clearance amendment): a relation between a scalar variable and a
 /// bound, or a clearance between two seats bounded below, above or both.
@@ -405,6 +586,14 @@ pub enum Claim<S: crate::expr::Slot = crate::VarId> {
 }
 
 impl<S: crate::expr::Slot> Claim<S> {
+    /// **How the claim bounds what it checks** ([`BoundShape`]).
+    pub fn shape(&self) -> BoundShape {
+        match self {
+            Self::Value { relation, .. } => (*relation).into(),
+            Self::Clearance { bounds, .. } => bounds.shape(),
+        }
+    }
+
     /// The payload expressions in their one order: a value claim's value
     /// then bound, a clearance's bounds low to high.
     pub fn exprs(&self) -> Vec<&S> {
@@ -578,26 +767,113 @@ impl BoundEnd {
     }
 }
 
+/// **What an end of reshaped bounds holds**
+/// ([`ClearanceBounds::reshaped`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReshapedEnd<S> {
+    /// The expression the end held before.
+    Kept(S),
+    /// Nothing: the end is new, and its writer chooses what it reads.
+    Gained,
+    /// What the given end reads, again: `= c` made a band is `[c, c]`.
+    Echo(BoundEnd),
+}
+
 impl<S> ClearanceBounds<S> {
-    /// **The bounds as slot rows**, low to high, in [`Self::exprs`]
-    /// order: each at the end of the band it holds ([`BoundEnd`]).
-    pub(crate) fn rows(&self) -> Vec<(crate::SlotId, &S)> {
-        use crate::SlotId::ClearanceBound as At;
+    /// **The shape these bounds have** ([`BoundShape`]).
+    pub fn shape(&self) -> BoundShape {
         match self {
-            Self::AtLeast(c) | Self::Equal(c) => vec![(At(BoundEnd::Low), c)],
-            Self::AtMost(c) => vec![(At(BoundEnd::High), c)],
-            Self::Within { lo, hi } => vec![(At(BoundEnd::Low), lo), (At(BoundEnd::High), hi)],
+            Self::AtLeast(_) => BoundShape::AtLeast,
+            Self::AtMost(_) => BoundShape::AtMost,
+            Self::Equal(_) => BoundShape::Equal,
+            Self::Within { .. } => BoundShape::Within,
         }
+    }
+
+    /// **Bounds in `shape`, each end what `end` answers for it**, asked
+    /// low to high: the one map from a shape to its constructor, read
+    /// through [`BoundShape::ends`].
+    pub fn from_ends(shape: BoundShape, end: impl FnMut(BoundEnd) -> S) -> Self {
+        let mut held = shape.ends().iter().copied().map(end);
+        let mut next = || {
+            held.next().unwrap_or_else(|| {
+                unreachable!("a shape's constructor takes the ends `BoundShape::ends` names")
+            })
+        };
+        match shape {
+            BoundShape::AtLeast => Self::AtLeast(next()),
+            BoundShape::AtMost => Self::AtMost(next()),
+            BoundShape::Equal => Self::Equal(next()),
+            BoundShape::Within => {
+                let lo = next();
+                Self::Within { lo, hi: next() }
+            }
+        }
+    }
+
+    /// The bounds' expressions, low to high, owned.
+    fn into_parts(self) -> Vec<S> {
+        match self {
+            Self::AtLeast(c) | Self::AtMost(c) | Self::Equal(c) => vec![c],
+            Self::Within { lo, hi } => vec![lo, hi],
+        }
+    }
+
+    /// **These bounds in `shape`**, each end of the answer what it
+    /// holds ([`ReshapedEnd`]), and beside them the ends only these
+    /// bounds held, dropped, low to high.
+    ///
+    /// An end both shapes hold is kept. `= c` is both ends at `c`: made
+    /// `≥` or `≤` it keeps `c` at the end the new shape holds, and made
+    /// a band it keeps `c` low and echoes it high. Made `=`, bounds keep
+    /// their low end, else their high one, and a band drops its high
+    /// end. Any other end the new shape holds is gained.
+    pub fn reshaped(
+        self,
+        shape: BoundShape,
+    ) -> (ClearanceBounds<ReshapedEnd<S>>, Vec<(BoundEnd, S)>) {
+        let was = self.shape();
+        let mut held: Vec<(BoundEnd, S)> =
+            was.ends().iter().copied().zip(self.into_parts()).collect();
+        let either = was == BoundShape::Equal || shape == BoundShape::Equal;
+        let mut kept: Option<BoundEnd> = None;
+        let bounds = ClearanceBounds::from_ends(shape, |end| {
+            let at = if either {
+                (!held.is_empty()).then_some(0)
+            } else {
+                held.iter().position(|(at, _)| *at == end)
+            };
+            match (at, kept) {
+                (Some(i), _) => {
+                    kept = Some(end);
+                    ReshapedEnd::Kept(held.remove(i).1)
+                }
+                (None, Some(first)) if was == BoundShape::Equal => ReshapedEnd::Echo(first),
+                (None, _) => ReshapedEnd::Gained,
+            }
+        });
+        (bounds, held)
+    }
+
+    /// **The bounds as slot rows**, low to high, in [`Self::exprs`]
+    /// order: each at the end of the band it holds ([`BoundShape::ends`]).
+    pub(crate) fn rows(&self) -> Vec<(crate::SlotId, &S)> {
+        let parts = match self {
+            Self::AtLeast(c) | Self::AtMost(c) | Self::Equal(c) => vec![c],
+            Self::Within { lo, hi } => vec![lo, hi],
+        };
+        let ends = self.shape().ends().iter().copied();
+        ends.map(crate::SlotId::ClearanceBound).zip(parts).collect()
     }
 
     /// [`Self::rows`], exclusive.
     pub(crate) fn rows_mut(&mut self) -> Vec<(crate::SlotId, &mut S)> {
-        use crate::SlotId::ClearanceBound as At;
-        match self {
-            Self::AtLeast(c) | Self::Equal(c) => vec![(At(BoundEnd::Low), c)],
-            Self::AtMost(c) => vec![(At(BoundEnd::High), c)],
-            Self::Within { lo, hi } => vec![(At(BoundEnd::Low), lo), (At(BoundEnd::High), hi)],
-        }
+        let ends = self.shape().ends().iter().copied();
+        let parts = match self {
+            Self::AtLeast(c) | Self::AtMost(c) | Self::Equal(c) => vec![c],
+            Self::Within { lo, hi } => vec![lo, hi],
+        };
+        ends.map(crate::SlotId::ClearanceBound).zip(parts).collect()
     }
 
     /// The bound expressions, low to high (`= c` reads one): the

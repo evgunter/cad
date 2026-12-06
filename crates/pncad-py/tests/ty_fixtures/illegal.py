@@ -296,6 +296,9 @@ doc.place(solid, doc.world, (0 * m, 0 * m, 1 * m))  # ty: error
 # pose goes names nothing.
 Mate("a-name", PoseDef.plane(solid, "a-name"))  # ty: error
 
+# A mate's sense is a `MateSense`, never its word.
+Mate(PoseDef.plane(solid, "a-name"), PoseDef.plane(solid, "a-name"), sense="opposed")  # ty: error
+
 # Which freedom a value sets is a `Coord`, never its word.
 MateValue("slide_x", 1 * m)  # ty: error
 
@@ -695,3 +698,18 @@ _wrong_vocabulary: str = meridian_vertex(CapEnd.End, _names_node, _piece)  # ty:
 _a_node_is_not_a_name: str = carried(_names_node, _names_read, _names_node)  # ty: error
 _a_name_is_not_a_node: str = carried(_minted, _names_read, _minted)  # ty: error
 _a_node_is_not_a_read: str = carried(_names_node, _names_node, _minted)  # ty: error
+
+
+# The binder door: its name is a `VarName`, not text; without a body it
+# answers a block, not a node; and a preset writer takes its count, the
+# source and the target, not the source alone.
+_each_doc = Doc()
+_each_body: NodeId = _each_doc.insert(
+    Node.extrude(
+        _each_doc.insert(Node.profile(circle((0 * m, 0 * m), 1 * m))),
+        Formula.length_in(1, m),
+    )
+)
+_each_named_by_text = _each_doc.each(3, lambda k: _each_body, name="k")  # ty: error
+_each_block_is_no_node: NodeId = _each_doc.each(3)  # ty: error
+_each_preset_wants_a_target: NodeId = _each_doc.linear_pattern(3, _each_body)  # ty: error

@@ -339,7 +339,7 @@ fn a_document_of_instances_with_nothing_in_the_world_takes_no_at_rest_badge() {
     );
     let path = Workspace::open(&bench.dir)
         .expect("the bench's workspace opens")
-        .create(&asm, tol)
+        .create(&asm, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("the document stores");
     let mut session = DocSession::inline(Doc::empty_derived("body-less-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));
@@ -368,8 +368,8 @@ fn a_document_of_instances_with_nothing_in_the_world_takes_no_at_rest_badge() {
 /// class `ProductErrorKind::means_no_body` does not claim. The at-rest
 /// check never ran, so it gave no verdict:
 /// the refusal is `DocSession::product_fault`'s, and
-/// `frame::badge_site` routes it (a placement whose body failed to the
-/// feature tree).
+/// `frame::badge_site` routes it (a placement whose body failed to its
+/// node's row).
 ///
 /// The badge's absence is the type's doing, so the row witnesses the
 /// whole path rather than guarding one arm: the gather refuses, the
@@ -395,7 +395,7 @@ fn a_document_of_instances_whose_gather_refuses_takes_no_at_rest_badge() {
     let asm = common::placed(&asm, extrude, tol).0;
     let path = Workspace::open(&bench.dir)
         .expect("the bench's workspace opens")
-        .create(&asm, tol)
+        .create(&asm, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("the document stores");
     let mut session = DocSession::inline(Doc::empty_derived("refused-gather-boot", tol), tol);
     let outcome = session.perform(SessionOp::Open(path));

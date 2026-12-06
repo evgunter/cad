@@ -2,7 +2,8 @@
 id: a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses
 kind: issue
 title: A union whose rims share an arc refuses at tier 3: the two coincident rims tie at the arc's ends with no parting (TiedVertexUnread HigherOrder), red on main since 8097
-status: open
+status: parked
+blocked_on: [tier-3-hands-a-coincident-tie-to-the-gate]
 opened: 2026-12-04
 priority: P1
 ---
@@ -54,3 +55,37 @@ lands, the slow set is red on main.
 
 **Priority P1:** a red row on main whose cause is this program's own
 landed work.
+
+## Parked on the gate, the tier ruling made (2026-12-04, PR 8189)
+
+PR 8189 built option 1 and then, by the orchestrator's sequencing ruling,
+dropped its tier-3 half. Tier 3 again refuses every coincident curved
+tie `HigherOrder`, so this row's witness stays red as on main.
+
+- **The ruling.** Ev adopted option C on PR 8208 (`docs/DESIGN.md`
+  `[topology.tiers]` item 3). Tier 3 finds a coincidence and keeps no
+  fact of it, and the at-rest gate reads its two wedges through the
+  census's one wedge test, backed by a record. This witness turns
+  green when `tier-3-hands-a-coincident-tie-to-the-gate` lands.
+- **The keel's goal** moves to that item. The split's slit records are
+  `work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`.
+
+**What PR 8189 landed for it:**
+- the census's curved overlap lane, with its sides read
+  (`census::curved_overlap_sides`, through `line_wedges`' one wedge test,
+  at the run's meeting and ends);
+- ∖ refusing coincident arcs before it reverts
+  (`RevertError::CoincidentArcs`).
+
+Both are pinned on an untied pair,
+`crates/sweep/tests/a_cylinder_and_an_annulus_pinched_along_one_circle.rs`.
+
+## 2026-12-06: the cause now reads `CurveAlike`
+
+PR 8281 (`embedcorner/lune-width`) split `TieRefused::HigherOrder` into
+`CurveAlike` and `Narrow(TieGap::{Zero, InBand})`. The 8191 lane reports that this row's
+witness is red on `embedcorner/two-shared-arcs` at `f597ffeaee` (8188, 8195
+and main) and on 8191's head `0d8f3fc5cd` alike, and that both ties now read
+`cause: CurveAlike`: the two rims are one conic along the arc, which is that
+arm's case. The parking and the blocker are unchanged. Read the title's
+`HigherOrder` as `CurveAlike` on main since 8281.

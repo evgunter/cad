@@ -30,9 +30,6 @@
 //!   `FaceClearanceUncertified` (predicate 2 — the pairs deviation 2
 //!   says it meters). Red if any turns into a panic, silent geometry,
 //!   or success.
-//! - **`DegenerateTorusEscalated` is reachable**: a torus whose
-//!   `R − r` margin lands inside the band is reported ESCALATED, not
-//!   silently classified — red if the escalation arm is dead code.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

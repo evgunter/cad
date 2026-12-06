@@ -1,7 +1,7 @@
 ---
 id: pick-priority-filter-vocabulary
 kind: issue
-title: Pick-priority has no filter vocabulary - a tool states which entity kinds it takes, and only the mate tool's case is served
+title: Pick-priority has no filter vocabulary - a tool states which entity kinds it takes, and only the placement editor's case is served
 status: deferred
 opened: 2026-08-31
 refs: [1407]
@@ -28,7 +28,7 @@ The rule scales with the picture, the face does not: any face whose narrow dimen
 
 ### What was done
 
-The minimal narrowing, adjudicated from two independent reviews that converged on the same shape: a kind filter threaded as a parameter through the one door that decides priority (`PickKinds` → `hovered_for` / `op_under`), with the mate tool asking faces-only while it is open. Default behaviour is unchanged — a bare cursor still gets edge-beats-face — and a tool cannot end up on a different rule, because it narrows the one rule rather than re-deciding it. Pinned by a headless row driving both filters at one cursor inside the radius.
+The minimal narrowing, adjudicated from two independent reviews that converged on the same shape: a kind filter threaded as a parameter through the one door that decides priority (`PickKinds` → `hovered_for` / `op_under`), with the placement editor asking faces-only while it is open. Default behaviour is unchanged — a bare cursor still gets edge-beats-face — and a tool cannot end up on a different rule, because it narrows the one rule rather than re-deciding it. Pinned by a headless row driving both filters at one cursor inside the radius.
 
 ### What remains open (this issue)
 
@@ -49,8 +49,8 @@ Deferred to sketcher/tree design with GQ7's other clauses, per that section's ow
 `PickKinds` gained a third variant, `EdgesOnly`, for the blend tool — the mate
 tool's case mirrored rather than a new kind of question.
 
-The measurement this time is the same shape as the mate tool's and points the
-other way. The mate tool needed `FacesOnly` because whole faces sit inside
+The measurement this time is the same shape as the placement editor's and points the
+other way. The placement editor needed `FacesOnly` because whole faces sit inside
 `EDGE_PICK_RADIUS_PX` of their own boundary, so edges winning globally made
 those faces unpickable. The blend tool consumes edges and nothing else, so
 unfiltered a cursor a few pixels off an edge answers the FACE behind it: the

@@ -328,7 +328,7 @@ class TestHeatsinkFins(unittest.TestCase):
         doc, row, fins = self.build()
         ev = evaluate(doc)
         # The row answers the plural family, and its union one body.
-        self.assertEqual(ev.value(row).kind, "instances")
+        self.assertEqual(ev.value(row).kind, "family")
         self.assertEqual(len(ev.value(row).bodies()), 5)
         self.assertEqual(ev.value(fins).kind, "boolean")
         self.assertEqual(len(ev.value(fins).bodies()), 1)
@@ -2175,7 +2175,7 @@ class TestCrosslapExploded(unittest.TestCase):
     it is what makes it the scene's own statement.
 
     The scene's oracle, per beam: BEAM_VOL - NOTCH_VOL = 0.9375,
-    exactly (crates/topo/tests/crosslap_rest.rs asserts equality)."""
+    exactly (crates/stl/tests/crosslap_rest.rs asserts equality)."""
 
     def test_the_lift_is_a_placement_and_preserves_the_beam(self):
         doc = Doc()
@@ -3944,9 +3944,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # missing ARM behind a bound name. `union` is the n-ary fold
         # over a member LIST, `set_members` the edit that rewrites
         # one, and `bind_v_degree_param` the third door naming a
-        # structural slot. `Stations` is the fourth such slot and has
-        # no door: its only node is the sweep, which has no
-        # constructor to aim an edit at. The positive forms are
+        # structural slot. The positive forms are
         # `tests/test_union.py` and `TestTheVDegreeParamBinding`
         # above.
         #
@@ -4013,6 +4011,12 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # `tests/test_slot_edits.py`, and `TestCup`'s live rebuild is
         # what the continuous door bought a scene that had to
         # re-author a document to move a wall.
+        #
+        # `set_bound_shape` JOINED it when an assertion's bound shape
+        # became a row on the requirement: the edit that rewrites how a
+        # claim bounds, keeping the ends both shapes hold. The positive
+        # form is `TestTheClearanceRequirement` in
+        # `tests/test_measures.py`.
         self.assertEqual(
             sorted(n for n in dir(DocEdit) if not n.startswith("_")),
             [
@@ -4021,6 +4025,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "delete_node", "delete_var",
                 "insert_node", "rebind", "remove_constraint",
                 "rename_var",
+                "set_bound_shape",
                 "set_constraints", "set_label", "set_loft_sections",
                 "set_members",
                 "set_param", "set_program",
@@ -4064,7 +4069,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             # `random_document_id` LEFT this list when G15 closed
             # (LIB-G15) — the positive form is `tests/test_workspace.py`,
             # which opens a directory of documents, resolves a
-            # reference, and watches a moved pin refuse. What the row's
+            # reference, and watches a version not held refuse. What the row's
             # sentence still cannot say is the half below: two
             # documents a workspace accepts side by side, and no way to
             # assemble them.
@@ -4456,7 +4461,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             Node.linear_pattern(VarName("k"), box, doc.space(box), [("x", Formula.length_in(4, m))])
         )
         doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(family)]))
-        self.assertEqual(evaluate(doc).value(family).kind, "instances")
+        self.assertEqual(evaluate(doc).value(family).kind, "family")
         grouped = doc.insert(Node.union(family))
         self.assertEqual(evaluate(doc).value(grouped).kind, "boolean")
 

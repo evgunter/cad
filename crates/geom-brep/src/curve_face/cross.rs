@@ -363,13 +363,21 @@ where
     T::Value: core::fmt::Debug,
 {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            t: _,
+            bracket: _,
+            point: _,
+            door,
+            rect,
+            along: _,
+        } = self;
         f.debug_struct("Proposal")
             .field("candidate", &self.candidate())
             .field("bracket", &self.bracket())
             .field("point", &self.point())
-            .field("door", &self.door)
-            .field("rect", &self.rect)
-            .finish()
+            .field("door", door)
+            .field("rect", rect)
+            .finish_non_exhaustive()
     }
 }
 

@@ -2,7 +2,7 @@
 id: repeat
 kind: program
 title: REPEAT — a profile repeats part of itself with each k, lowered to a flat program
-status: ready
+status: active
 opened: 2026-11-22
 group: kernel/sketch
 prefix: repeat/

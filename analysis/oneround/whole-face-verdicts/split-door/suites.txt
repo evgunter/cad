@@ -1,0 +1,8 @@
+1e-12-editor-core.log:      Summary [ 123.096s] 3191 tests run: 3191 passed, 696 skipped
+1e-12-step-import.log:      Summary [  11.426s] 440 tests run: 440 passed, 61 skipped
+1e-12-sweep.log:      Summary [ 265.282s] 2985 tests run: 2984 passed, 1 failed, 1214 skipped
+1e-12-topo.log:      Summary [ 280.695s] 4325 tests run: 4325 passed (1 slow), 486 skipped
+1e-9-editor-core.log:      Summary [ 114.284s] 3191 tests run: 3191 passed, 696 skipped
+1e-9-step-import.log:      Summary [   8.831s] 440 tests run: 440 passed, 61 skipped
+1e-9-sweep.log:      Summary [ 202.194s] 2985 tests run: 2985 passed, 1214 skipped
+1e-9-topo.log:      Summary [  63.087s] 4325 tests run: 4325 passed, 486 skipped

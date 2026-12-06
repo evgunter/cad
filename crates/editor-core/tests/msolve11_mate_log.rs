@@ -54,15 +54,15 @@ fn slab(label: &str, w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
-/// **`face`'s plane slid `h` along its own outward normal and
-/// flipped**: a target a face rests against at a standoff of `h`.
+/// **`face`'s plane slid `h` along its own outward normal**: a target
+/// a face rests against, opposed, at a standoff of `h`.
 fn standoff(face: SitedFace, h: f64) -> Operand {
     let plane = fixture::plane(face);
-    fixture::flip(Operand::Pose(Box::new(PoseDef::Slide {
+    Operand::Pose(Box::new(PoseDef::Slide {
         pose: RoleRead::plain(plane.clone()),
         along: RoleRead::through(plane, PoseRole::Normal),
         by: len(h),
-    })))
+    }))
 }
 
 /// A base slab and a block, each pinned to the world, a row of the
@@ -183,7 +183,7 @@ impl Scene {
     fn seat_cap(&mut self) {
         self.add_with(
             self.cap,
-            fixture::mate(self.block_edge(self.cap), self.copy_edge()),
+            fixture::same(self.block_edge(self.cap), self.copy_edge()),
             &[
                 (Coord::slide(TargetAxis::Z), len(BLOCK_HEIGHT)),
                 (Coord::SPIN, Formula::zero(Dimension::Angle)),
@@ -342,11 +342,7 @@ fn on_the_world(s: &mut Scene, h: f64) -> Mate<Formula> {
         vec![(Coord::slide(editor_core::TargetAxis::Z), len(h))],
     );
     s.doc = doc;
-    Mate {
-        on: fixture::plane(s.bottom(s.other)).into(),
-        to: fixture::flip(top).into(),
-        orient: editor_core::Orientation::IDENTITY,
-    }
+    fixture::opposed(fixture::plane(s.bottom(s.other)), top)
 }
 
 /// **A lever out of the format's range refuses at its one door,
@@ -365,7 +361,7 @@ fn a_lever_out_of_range_refuses_typed_through_the_fold() {
     let mut s = scene("msolve11-range-solve");
     let rest = s.add(
         s.other,
-        fixture::mate(
+        fixture::opposed(
             fixture::plane(s.bottom(s.other)),
             standoff(s.base_top(), 1e154),
         ),
@@ -414,7 +410,7 @@ fn a_lever_whose_distance_overflows_is_admitted_and_refused_at_evaluation() {
     let mut s = scene("msolve11-range-door");
     let placed = fixture::squared(
         &s.doc,
-        fixture::mate(
+        fixture::opposed(
             fixture::plane(s.bottom(s.other)),
             standoff(s.base_top(), 1e200),
         ),
@@ -526,7 +522,7 @@ fn a_member_reads_index_that_does_not_evaluate_is_refused_at_the_read() {
         ev.result(part)
     );
     assert!(
-        matches!(ev.result(s.pattern), Some(NodeResult::Ok(_))),
+        matches!(ev.result(s.pattern), Some(NodeResult::Members(_))),
         "the family below it is healthy: {:?}",
         ev.result(s.pattern)
     );

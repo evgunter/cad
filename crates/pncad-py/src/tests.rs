@@ -170,6 +170,7 @@ fn var_kind_tags_are_stable() {
             VarKind::Body,
             VarKind::Bodies,
             VarKind::Profile,
+            VarKind::Path,
             VarKind::Face,
             VarKind::Edge,
             VarKind::Vertex,
@@ -187,6 +188,7 @@ fn var_kind_tags_are_stable() {
             "body",
             "bodies",
             "profile",
+            "path",
             "face",
             "edge",
             "vertex",
@@ -883,6 +885,23 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
     );
     carries(&F::NotOnTheCopy { mate: m(1) }, &["mate"]);
     carries(&F::NotTheDatumsOwn { mate: m(1) }, &["mate"]);
+    carries(
+        &F::Unoriented {
+            mate: m(1),
+            kind: VarKind::Point,
+        },
+        &["mate", "on_kind"],
+    );
+    carries(
+        &F::Reversed {
+            mate: m(1),
+            side: MateSide::To,
+            var: pncad::document::VarId::new(0, 6),
+            both: false,
+            write: pncad::document::MateSense::Opposed,
+        },
+        &["mate", "side", "sense", "var"],
+    );
     carries(
         &F::KindsDiffer {
             mate: m(1),
@@ -1879,9 +1898,9 @@ fn persist_error_tags_are_stable() {
 ///   drives one), pinned here for the arms a tamper cannot select.
 ///
 /// What each pins is the tag the exhaustive map mints, which is what
-/// `inner_variant` carries; the projection itself is one positional
-/// tuple over the same arms, so an arm reaching Python unprojected is
-/// a compile error, not a missing test.
+/// `inner_variant` carries; the projection itself is
+/// `crate::persist_payload`'s exhaustive match, pinned arm by arm in
+/// `every_persist_arm_projects_the_payload_it_carries`.
 #[test]
 fn the_persist_doors_nested_arms_carry_their_own_word() {
     use crate::tags::{distribution_fault_tag, program_refusal_tag, snapshot_error_tag};
@@ -1906,6 +1925,219 @@ fn the_persist_doors_nested_arms_carry_their_own_word() {
         id: pncad::document::SpokenNode::absent(RecipeNodeId::new(0, 7)),
     };
     assert_eq!(snapshot_error_tag(&snapshot), "node_not_minted");
+}
+
+/// **Every `PersistError` arm's payload, constructed and read.**
+///
+/// The arm table, executable: the exact set of attributes each arm
+/// CARRIES, in publication order, and — on every arm that fills two
+/// attributes of one type — which value lands on which, so a swapped
+/// pair is a failure rather than a payload that reads plausibly. Built
+/// here because several arms have no Python door: the authoring doors
+/// refuse a non-finite first, the snapshot check refuses an
+/// inadmissible ε first, and the serializer writes into memory.
+#[test]
+fn every_persist_arm_projects_the_payload_it_carries() {
+    use crate::persist_payload::{PersistPayload, persist_payload};
+    use pncad::document::{
+        DimensionError, DistributionFault, DistributionField, DocumentId, NonFiniteSite,
+        PersistError as E, ProgramRefusal, RecipeNodeId, SnapshotError, SpokenNode, SpokenVar,
+        VarId, VarName,
+    };
+
+    let node = RecipeNodeId::new(0, 7);
+    let var = || SpokenVar::new(VarId::new(0, 9), Some(VarName::from_static("bore")));
+    let header = DocumentId(1);
+    let snapshot = DocumentId(2);
+    let none = PersistPayload::NONE;
+    let projects = |err: &E, want: &[&str], payload: PersistPayload<'_>| {
+        let tag = persist_error_tag(err);
+        let got = persist_payload(err);
+        assert_eq!(
+            got.present(),
+            want,
+            "the attributes `{tag}` carries have moved"
+        );
+        assert_eq!(
+            got, payload,
+            "`{tag}` projects its fields onto the wrong attributes"
+        );
+    };
+
+    let site = E::NonFinite {
+        site: NonFiniteSite::Epsilon,
+    };
+    projects(
+        &site,
+        &["site"],
+        PersistPayload {
+            site: Some("the recorded ε".to_owned()),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::ProfileProgram {
+            node: SpokenNode::absent(node),
+            refusal: Box::new(ProgramRefusal::Transition {
+                loop_: 0,
+                step: 1,
+                state: pncad::profile::TipState::Entry,
+                verb: None,
+            }),
+        },
+        &["inner_variant", "node"],
+        PersistPayload {
+            inner_variant: Some("transition"),
+            node: Some(node),
+            ..none.clone()
+        },
+    );
+    let spoken = pncad::document::sentence!(pncad::document::Speaker::TAG.var(&var())).to_string();
+    projects(
+        &E::Distribution {
+            var: var(),
+            fault: DistributionFault::NonFinite {
+                field: DistributionField::Sigma,
+            },
+        },
+        &["inner_variant", "name"],
+        PersistPayload {
+            inner_variant: Some("non_finite"),
+            name: Some(spoken.clone()),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::DisplayUnit {
+            var: var(),
+            unit: Dimension::Length,
+            declared: Dimension::Angle,
+        },
+        &["name", "unit", "declared"],
+        PersistPayload {
+            name: Some(spoken),
+            unit: Some("length"),
+            declared: Some("angle"),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::Serialize {
+            message: "the writer's words".to_owned(),
+        },
+        &["detail"],
+        PersistPayload {
+            detail: Some("the writer's words"),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::HeaderId {
+            found: "not a header".to_owned(),
+        },
+        &["found"],
+        PersistPayload {
+            found: Some("not a header"),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::IdMismatch { header, snapshot },
+        &["header", "snapshot"],
+        PersistPayload {
+            header: Some(header),
+            snapshot: Some(snapshot),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::Parse {
+            line: 3,
+            column: 5,
+            message: "the reader's words".to_owned(),
+        },
+        &["detail", "line", "column"],
+        PersistPayload {
+            detail: Some("the reader's words"),
+            line: Some(3),
+            column: Some(5),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::Unreadable {
+            line: 3,
+            column: 5,
+            detail: "the deserializer's words".to_owned(),
+        },
+        &["detail", "line", "column"],
+        PersistPayload {
+            detail: Some("the deserializer's words"),
+            line: Some(3),
+            column: Some(5),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::Dimension {
+            line: 3,
+            column: 5,
+            error: DimensionError::Mismatch {
+                op: "+",
+                left: Dimension::Length,
+                right: Dimension::Angle,
+            },
+        },
+        &["inner_variant", "line", "column"],
+        PersistPayload {
+            inner_variant: Some("mismatch"),
+            line: Some(3),
+            column: Some(5),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::IndexBeforeBinders { line: 3, column: 5 },
+        &["line", "column"],
+        PersistPayload {
+            line: Some(3),
+            column: Some(5),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::Snapshot(SnapshotError::NodeNotMinted {
+            id: SpokenNode::absent(node),
+        }),
+        &["inner_variant"],
+        PersistPayload {
+            inner_variant: Some("node_not_minted"),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::ToleranceConflict {
+            process: 1e-9,
+            document: 2e-9,
+        },
+        &["process", "document"],
+        PersistPayload {
+            process: Some(1e-9),
+            document: Some(2e-9),
+            ..none.clone()
+        },
+    );
+    projects(
+        &E::ToleranceInvalid {
+            value: -1.0,
+            k: 4.0,
+        },
+        &["document"],
+        PersistPayload {
+            document: Some(-1.0),
+            ..none
+        },
+    );
 }
 
 /// The frame door's `band` arm, by construction: it is the one arm no
@@ -1994,7 +2226,10 @@ fn shell_refusal_tags_are_stable() {
     use crate::tags::node_error_tag;
     use pncad::document::NodeErrorKind;
     use pncad::topo::ShellError;
-    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness { thickness: -0.5 }));
+    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness {
+        thickness: 1e-12,
+        refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
+    }));
     assert_eq!(node_error_tag(op.class()), "shell");
     let lane = NodeErrorKind::ShellLaneUnsupported { scalar: "dual" };
     assert_eq!(node_error_tag(lane.class()), "shell_lane_unsupported");
@@ -2070,10 +2305,13 @@ fn node_error_tags_are_the_published_words() {
         UnresolvedRead => "unresolved_read",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",
-        EmptyMember => "empty_member",
         NotFinished => "not_finished",
+        PastSessionBoxPlacement => "past_session_box_placement",
+        PastSessionBoxProfileFrame => "past_session_box_profile_frame",
+        PastSessionBoxLift => "past_session_box_lift",
+        PastSessionBoxReflection => "past_session_box_reflection",
+        PastSessionBoxComputingFrame => "past_session_box_computing_frame",
         UnfinishedLeaf => "unfinished_leaf",
-        EmptyHalf => "empty_half",
         MemberOutOfRange => "member_out_of_range",
         MemberRefused => "member_refused",
         TwoBinders => "two_binders",
@@ -2097,7 +2335,7 @@ fn node_error_tags_are_the_published_words() {
         ShellLaneUnsupported => "shell_lane_unsupported",
         WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
-        PartPinMismatch => "part_pin_mismatch",
+        PartNotHeld => "part_not_held",
         PartEpsilonSeam => "part_epsilon_seam",
         PartUnresolved => "part_unresolved",
         PartProductFailed => "part_product_failed",
@@ -2118,6 +2356,7 @@ fn node_error_tags_are_the_published_words() {
         MateNoChart => "mate_no_chart",
         MateBackwards => "mate_backwards",
         MateUnoriented => "mate_unoriented",
+        MateReversed => "mate_reversed",
         CrossingUnverified => "crossing_unverified",
         SpaceMismatch => "space_mismatch",
         MeasureRefUnreadable => "measure_ref_unreadable",
@@ -2184,7 +2423,8 @@ fn inner_arm_tags_are_stable() {
     );
     assert_eq!(
         pair(&NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-            thickness: -0.5
+            thickness: 1e-12,
+            refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
         }))),
         ("shell", Some("thickness"))
     );
@@ -2198,10 +2438,12 @@ fn inner_arm_tags_are_stable() {
     assert_eq!(
         pair(&NodeErrorKind::Blend {
             verb: BlendKind::Chamfer,
-            error: BlendError::NonpositiveSize { size: -1.0 },
+            error: BlendError::Size {
+                refusal: pncad::geom_core::Size::given(-1.0).expect_err("a negative size refuses"),
+            },
             site: Box::default(),
         }),
-        ("chamfer", Some("nonpositive_size"))
+        ("chamfer", Some("size"))
     );
 
     // No inner refusal: the payload is a pair of numbers.
@@ -3367,10 +3609,10 @@ fn two_python_authored_documents_are_two_parts_in_one_workspace() {
 
     let mut store = pncad::workspace::Workspace::open(&dir).expect("an empty workspace opens");
     let first = store
-        .create(&a, Tol::witness())
+        .create(&a, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the first document writes");
     let second = store
-        .create(&b, Tol::witness())
+        .create(&b, &[], pncad::workspace::Missing::Refuse, Tol::witness())
         .expect("the second document writes beside it");
     assert_ne!(first, second, "two parts, two files");
     assert_eq!(
@@ -4469,15 +4711,13 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "face_clearance",
             "face_clearance_uncertified",
             "knife_edge",
-            "nonpositive_size",
             "not_finished",
             "oblique_mixed_corner",
             "op",
             "radius_headroom",
             "repeated_edge",
             "ring_clearance",
-            "seam_crossing",
-            "size_beyond_range",
+            "size",
             "spine_irregular",
             "spine_unsupported",
             "surgery_invariant",
@@ -4781,6 +5021,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "appearance_not_set",
             "appearance_wrong_kind",
             "assertion_dimension",
+            "bound_shape",
             "constraint_on_non_placement",
             "construction_reads_observed",
             "continuous_var_cannot_be_count",
@@ -4836,6 +5077,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "rebind_no_references",
             "rebind_target_missing_node",
             "rebind_unknown_name",
+            "seat_unread",
             "section_ids_refused",
             "selection_name_kind",
             "selection_shape",
@@ -4882,6 +5124,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "after_no_index",
             "after_taken",
+            "band_over_value",
             "count_not_count",
             "fresh",
             "index_not_count",
@@ -4889,6 +5132,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "kind",
             "no_yields",
             "not_a_binder",
+            "not_an_assertion",
+            "unchanged",
             "unresolved",
             "written_in_place",
             "yield_elsewhere",
@@ -5126,7 +5371,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "lever_refusal_tag",
-        values: &["below_zero_band", "out_of_range"],
+        values: &["below_zero_band", "out_of_range", "past_rounding_reach"],
         delegates: &["reach_refusal_tag"],
     },
     TagEntry {
@@ -5169,6 +5414,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "maintenance_tag",
         values: &[
             "anonymous_var_removed",
+            "bound_dropped",
             "product_outside_world",
             "strand",
             "stranded_appearance",
@@ -5176,6 +5422,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "stranded_selection",
             "stranded_space",
             "value_dropped",
+            "value_remeasured",
             "yield_removed",
         ],
         delegates: &[],
@@ -5289,8 +5536,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "crossing_unverified",
             "curved_solid_frontier",
             "degenerate_direction",
-            "empty_half",
-            "empty_member",
             "empty_operand",
             "escalated",
             "expr",
@@ -5307,6 +5552,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "mate_not_the_datums_own",
             "mate_overconstrained",
             "mate_poses_of_another_document",
+            "mate_reversed",
             "mate_side_unevaluated",
             "mate_unleverable",
             "mate_unoriented",
@@ -5334,6 +5580,11 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "part_product_failure_unrecorded",
             "part_product_poisoned",
             "part_reference_cycle",
+            "past_session_box_computing_frame",
+            "past_session_box_lift",
+            "past_session_box_placement",
+            "past_session_box_profile_frame",
+            "past_session_box_reflection",
             "payload_expr",
             "piece_shape",
             "pose_degenerate",
@@ -5635,11 +5886,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "arc_below_scene_resolution",
             "band",
             "degenerate_segment",
-            "direction_below_scene_resolution",
             "empty_loop",
             "escalated",
             "inconsistent_arc",
-            "inconsistent_direction",
             "multiple_outer_loops",
             "near_full_arc",
             "nesting_too_deep",
@@ -5664,6 +5913,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "program_refusal_tag",
         values: &[
             "geometry",
+            "not_a_path",
             "order",
             "resolve",
             "step_ids",
@@ -5766,7 +6016,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "resolve_fault_tag",
-        values: &["part_epsilon_seam", "part_pin_mismatch", "part_unresolved"],
+        values: &["part_epsilon_seam", "part_not_held", "part_unresolved"],
         delegates: &[],
     },
     TagEntry {
@@ -6008,6 +6258,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "clearance_high",
             "clearance_low",
             "distance",
+            "heading",
             "index",
             "origin_x",
             "origin_y",
@@ -6018,7 +6269,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "shell_thickness",
             "station_slide",
             "station_spin",
-            "stations",
             "tube_major_radius",
             "tube_minor_radius",
             "tube_wall",
@@ -6139,6 +6389,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "step_handle_refusal_tag",
         values: &[
             "handle_off_program",
+            "member_not_one",
             "role_not_drawn",
             "step_ids",
             "unminted",
@@ -6229,7 +6480,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "meridian_free_curved_face",
             "missing_entity",
             "null_scaffold_edge",
-            "overused_side",
             "pinch_wedge",
             "resolution_overflow",
             "rounding_unresolved",
@@ -6240,7 +6490,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "tolerance_band_unformable",
             "triangulation",
             "trim_loop_orientation",
-            "uncleared_shared_side",
             "unresolved_winding",
             "unsupported_curve",
             "unsupported_curved_domain",
@@ -6364,8 +6613,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "dangling_description",
             "dangling_geometry",
             "dangling_topology",
-            "degenerate_torus",
-            "degenerate_torus_escalated",
             "description_not_adjacent",
             "edge_across_shells",
             "edge_certification",
@@ -6429,6 +6676,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "scaffolding_strut_vertex",
             "seam_region_cover_unresolved",
             "seam_region_overcovered",
+            "session_box_uncovered",
+            "session_box_unshown",
             "sheet_apex_reached",
             "shell_disconnected",
             "shell_role_undecided",
@@ -6442,7 +6691,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "stale_contact_declaration",
             "stale_null_face_loop",
             "stale_null_face_ownership",
-            "surface_datum_undecided",
             "tangent_not_intrinsic",
             "tied_vertex_unread",
             "touch_interference",
@@ -6451,7 +6699,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "unmovable",
             "unreachable_half_edge",
             "unrecorded_contact",
-            "unrepresentable_surface_datum",
             "vertex_orbit_overrun",
             "volume_sign_unresolved",
             "volume_uncomputable",
@@ -6481,18 +6728,22 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "workspace_error_tag",
         values: &[
             "duplicate_id",
+            "head_moved",
             "header",
             "io",
             "load",
+            "not_held",
             "pin",
-            "pin_mismatch",
             "randomness_unavailable",
             "save",
             "save_target_not_in_store",
             "save_would_duplicate_id",
             "save_would_replace_document",
+            "store_format",
             "unknown_id",
             "update",
+            "version_hash",
+            "would_drop_head",
         ],
         delegates: &[],
     },
@@ -8475,10 +8726,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 14,
+        literals: 15,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the fourteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the fifteen words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];
@@ -10511,6 +10762,7 @@ const NODE_KIND_ROSTER: &[&str] = &[
     "loft",
     "measure",
     "mirror",
+    "path",
     "place",
     "profile",
     "revolve",

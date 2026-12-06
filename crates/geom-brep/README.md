@@ -1359,7 +1359,7 @@ spline span against an analytic face) decides by `Decide` signs on
 Bernstein coefficients computed at the scalar, reals at `f64` with no
 rounding charged and enclosures at `Interval` (DESIGN
 `[simple.conditioned]`), so it decides on the value channel and
-answers at every deciding scalar, a dual the meetings its base build
+answers at every deciding scalar, a dual the meetings its value
 finds. The spline-face arm reads by enclosures. A meeting's place on
 the span is *solved* or *proposed* (`curve_face::Place`): a closed
 form's root is a `T`; a searched root (the ring composite's, a line's
@@ -1382,9 +1382,9 @@ proposal's other candidates. A proposal becomes a stored
 certifies, the candidate is admitted by its check, its point read ON
 the surface within the band's zero, a conic's bisected root and a
 line's crossing of a chart only inside the bracket their search proved
-holds the crossing; at a dual the base
-build's bits are kept and the tangent is the one the equation the root
-solves determines, `−(∂F/∂p)/F′` for a residual `F` along the carrier;
+holds the crossing; at a dual the value the
+base scalar's side admitted is kept, bit for bit, and the tangent is
+the one the equation the root solves determines, `−(∂F/∂p)/F′` for a residual `F` along the carrier;
 a line's crossing of a spline chart at a dual is not built and refuses
 typed as such (`StoreRefusal::NotBuilt`). The storing door hands the
 parameter back with what bounds its other candidates
@@ -1392,8 +1392,8 @@ parameter back with what bounds its other candidates
 states how far along the carrier another candidate its check would
 admit lies (`curve_face::Along`), and its crossing is admitted with
 that reach (`geom_core::solved::Reach`), a reach with no finite bound
-refusing at the door; at a dual the base build's reach is stated beside
-the lifted value. A conic's bisected root and a line's crossing of a
+refusing at the door; at a dual the reach the base scalar's side
+stated when it admitted the value is kept beside the lifted value. A conic's bisected root and a line's crossing of a
 spline chart are admitted only inside the bracket their search closed
 on (`half_angle::Bisected`, `curve_face::line_patch::Advance`), and
 that bracket's length is their reach. A searched crossing is placed on
@@ -2126,8 +2126,8 @@ consumer's, discharged at `topo::offset_nappe::face_nappe` for every
 door that needs it). Refusals are named predicates over the *realized*
 stored float,
 decided before any mint: `offset_radius_floor` (margin `radius + d`;
-`OffsetError::RadiusFloor`) and `ring_torus_convention` (`geom::ring_torus`,
-the convention's one home, on the realized minor: margin
+`OffsetError::RadiusFloor`) and `ring_torus_convention` (`geom::RingTorus::of`,
+the ring's one mint, on the realized minor: margin
 `major − (minor + d)`; `TorusRing`). The cone has no door predicate
 because nothing stored degenerates; whether a face's `v`-window crosses
 the shifted apex is the consumer's question (`offset_apex_window` in

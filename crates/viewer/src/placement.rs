@@ -1,0 +1,4257 @@
+//! **The placement editor**: a modal layer-3 tool whose draft is one
+//! placement's whole bundle — its mates, and the values beneath them on
+//! the freedoms they leave — each change committed live as one edit
+//! (GUI-4; `crates/viewer/README.md`, *A create gesture commits the
+//! node*).
+//!
+//! # Place, then edit
+//!
+//! The editor is the **Place tool** ([`crate::tools::ToolKind::Place`]).
+//! It edits a placement ([`PlaceDoor`]), opened from its tree row, its
+//! constraint rows, a held target change, a new datum, or a pick on its
+//! copy in the picture or in the graph, each by one rule ([`door_on`]): a
+//! pattern's member opens the pattern's placement, and a split picked
+//! whole asks which half is the body ([`PlacementEditor::awaiting_half`]).
+//! A pick on a body picked as itself — one nothing places, or one the
+//! View pane shows again beside its copies — is **Place**
+//! ([`PlacementEditor::take_place`]): [`SessionOp::Place`] inserts a
+//! placement of the body where it stands, no mate and every slide and
+//! spin at zero, and the editor opens on it ([`PlacementEditor::placed`]).
+//! Every mate is then added in the editor.
+//!
+//! **The opening pick only chooses the placement**: it seats nothing,
+//! and no row is focused when the editor opens. With no row focused, a
+//! pick starts a new mate row; a loaded mate is re-seated by focusing
+//! its row first ([`PlacementEditor::focus`]).
+//!
+//! # The target
+//!
+//! The draft's first row is the placement's target, `into: <space>`
+//! ([`PlacementEditor::target`]). A placement's target is its own property and
+//! no mate changes it: re-seating the row ([`PlacementEditor::set_target`], a
+//! body picked after [`PlacementEditor::pick_target`], the world, a new space,
+//! or back where it is) is the one edit that changes it, a live change
+//! like any other. A target change keeps every value's number, now on the
+//! new target's axes, and every mate as written: a live row whose `to`
+//! reads another space than the target ([`PlacementEditor::off_target`]) holds
+//! the draft at the door, said on its row, until it is re-picked, struck
+//! ([`PlacementEditor::strike_reading`]), or the target is set to its space.
+//!
+//! # Live commits
+//!
+//! Each change to the draft — a pick seated, a kind or a sense chosen, a
+//! row added or struck, an offset set or cleared, a value typed — is offered to the document's
+//! door once it is made ([`PlacementEditor::offer`]), and taken, it is one
+//! [`SessionOp::SetBundle`] keeping the id of every row loaded from the
+//! bundle: one undo step. A draft the door refuses, or one that writes
+//! no bundle yet (a loaded mate's seat emptied), is **held** over the document
+//! with its reason ([`PlacementEditor::pending`]) until a later change makes
+//! the whole of it pass, or [`PlacementEditor::discard`] drops it. A draft over
+//! a bundle the document has since changed (an undo, a redo, an edit
+//! from elsewhere) reloads, said ([`PlacementEvent::Reloaded`]), as the
+//! profile editor's does.
+//!
+//! # The draft
+//!
+//! A **mate row** ([`MateRow`]) holds a kind (any of [`MATE_KINDS`]), a
+//! sense ([`senses`]) and its seats, and may be struck out. A new row
+//! with a seat still empty is **incomplete** ([`PlacementEditor::incomplete`]):
+//! no part of the placement yet, it is left out of the bundle, so the
+//! rest of the draft — a typed value — commits without it. A loaded
+//! mate whose pick was lost is never left out: its empty seat holds the
+//! draft ([`PlacementError::SeatEmpty`]). A plane's or
+//! a frame's row also holds an **offset** ([`PlacementEditor::set_offset`]): a
+//! length, a number or a formula, its `to` slid by along the outward
+//! normal of the face it is read off, a frame's `z` ([`offset_side`]) — the standoff DESIGN `[placement.mates]` makes a
+//! construction on the target, never a value, so the copy follows the
+//! face as the face moves. The **value
+//! rows** are derived, never held: exactly the freedoms the live mates
+//! leave, by the kernel's own rule ([`Placed::freedoms`]), each prefilled
+//! where the copy stands seated on the mates ([`editor_core::mate::seat`]), its
+//! number read back through the chart that will place it
+//! ([`editor_core::mate::read_back`]). A number the person typed on a
+//! freedom that survives is kept, and so is a value loaded from the
+//! bundle that reads a named variable or an expression, or that the mate
+//! fixing a direction — the chart it is read on — still reads as loaded,
+//! whose slides are then the loaded ones. Only a constant (a number, or
+//! the anonymous variable a typed field mints) whose chart changed is
+//! measured again ([`editor_core::mate::seat::keeps_as_written`], the
+//! rule [`pncad::document::Recording::constrain`] keeps). A loaded turn whose freedom goes is carried onto the
+//! new freedom's turn only where the kernel states the two one rotation
+//! about one line ([`editor_core::mate::spin_as_chain_turn`]), with its
+//! sign and the exact quarter turns between their zeros, so `pa` on the
+//! spin about a rest's normal is read as `-pa` on the chain's turn about
+//! `z`. Every other value the person wrote whose freedom goes is said
+//! dropped in the draft ([`PlacementProposal::dropped`]), with its formula,
+//! as it lands, and the constants the new mates fix are said once
+//! ([`PlacementProposal::retired`]) — none is dropped silently, and none is
+//! written over with a measured number.
+//!
+//! "A mate in place of a slide or a spin" is [`PlacementEditor::add_mate`]:
+//! the value rows shrink to what the admitted mates leave.
+//!
+//! # Seats, routed by body
+//!
+//! A pick on the draft's copy fills an `on` seat of the focused row; a
+//! pick anywhere else fills a `to` seat. Order carries nothing. Each
+//! kind names its seats ([`MateSeat`]): one for a plane, an axis, a point
+//! or a direction, read off one entity ([`MateReading::of`]); two for a
+//! frame, an axis seat an edge fills and a point seat a vertex fills,
+//! written [`pose::PoseDef::Through`]. A pick on a placement's copy
+//! authors `on` as the entity of the shape the placement copies
+//! ([`crate::world::copy_source`]); a pick on an instance as its own
+//! output's; a pick on a member of an instance is read through A11's
+//! member walk ([`pncad::document::member_of`]).
+//!
+//! # Survival
+//!
+//! Tool state survives a picked reference vanishing (GQ7's recorded
+//! constraint): [`PlacementEditor::reconcile`] re-reads each held pick against
+//! the landed pair and **empties the seat of each lost pick**, typed
+//! ([`PlacementEvent::PickLost`]) — the seated tools' rule
+//! ([`crate::seats`]). No pick moves between seats.
+//!
+//! **`reconcile` is the consumer's obligation**: the application calls
+//! it once per frame (`sync_scene`); a headless consumer that forgets
+//! sees a stale pick refused at its next offer, typed but late.
+//!
+//! # The door
+//!
+//! The editor derives its bundle ([`PlacementEditor::proposal`]), and the
+//! session judges it as `SetBundle` would land it
+//! ([`crate::session::DocSession::bundle_door`]): mates repeating an
+//! equation, a freedom left unpinned, two spaces, a side off the copy, a
+//! pick its kind cannot read. A refused draft stays held, and the panel
+//! says why.
+//!
+//! Module kind: **vocabulary** — it names no driver type and no
+//! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
+
+use editor_core::mate::holds_sense;
+use editor_core::mate::pin::chart_mate;
+use editor_core::mate::seat::{self, written_constant};
+use pncad::document::pose::RoleRead;
+use pncad::document::say;
+use pncad::document::{
+    Constraint, ConstraintId, ConstraintKind, Dimension, Doc, Evaluation, Formula, Mate, MateRef,
+    MateSense, MateSide, Node, Operand, Orientation, Placed, ProfileProgram, RecipeNodeId, Said,
+    Say, Sensed, SitedRef, SlideAxes, SlotKind, Speaker, SpokenNode, Value, VarId, VarKind,
+    member_of, pose,
+};
+use pncad::geom_core::Tol;
+use pncad::prelude::StableName;
+use std::sync::Arc;
+
+/// A freedom as the tool writes it: its read, where it reads one, as
+/// authored.
+type Coord = pncad::document::Coord<Operand>;
+use pncad::select::{EntityKind, Resolution};
+
+use crate::pickindex::{PickKinds, PickedKind};
+use crate::session::select::resolves;
+use crate::session::{EdgeSelection, FaceSelection, Refusal, SessionOp, VertexSelection};
+use crate::session::{PlaceTarget, PlacementBase};
+use crate::tree::{DrawnBody, HeldPick, PickedEntity};
+use crate::vocab::partial_mirror;
+
+/// **The kinds a mate's picks are read as**, with their labels: a plane
+/// off a face, an axis off a face's carrier or an edge's line, a point
+/// off a vertex or a carrier's or a circle's centre, a direction off a
+/// face's normal or an edge's line, and a frame through an edge's axis
+/// and a vertex. Two planes rest, two axes are coaxial, two points are a
+/// ball, two directions are parallel, two frames coincide.
+///
+/// **Deliberately partial**: the `partial_mirror!` invocation below
+/// forces every [`VarKind`] variant to be offered here or named as
+/// deliberately absent, with the reason.
+pub const MATE_KINDS: [(VarKind, &str); 5] = [
+    (VarKind::Plane, "plane"),
+    (VarKind::Axis, "axis"),
+    (VarKind::Point, "point"),
+    (VarKind::Direction, "direction"),
+    (VarKind::Frame, "frame"),
+];
+
+partial_mirror! {
+    VarKind, labelled MATE_KINDS,
+    offered [Plane, Axis, Point, Direction, Frame],
+    absent [
+        Length => "a number, never a pose",
+        Angle => "a number, never a pose",
+        Scalar => "a number, never a pose",
+        Count => "a number, never a pose",
+        Body => "a value, never a pose",
+        Bodies => "a value, never a pose",
+        Profile => "a value, never a pose",
+        Path => "a value, never a pose",
+        Face => "a pick, which the pose is read off",
+        Edge => "a pick, which the pose is read off",
+        Vertex => "a pick, which the pose is read off",
+        Faces => "a reference, never a pose",
+        Edges => "a reference, never a pose",
+        Space => "a placement's target, never a pose: a mate reads geometry",
+    ],
+}
+
+/// **What the cursor may pick while the editor's active row reads
+/// `kind`**: of every rule ([`PickKinds::ALL`]) admitting each entity
+/// the kind reads ([`reads`]), the one admitting fewest — so a kind that
+/// reads faces alone picks faces alone, no kind is offered a profile
+/// (none reads one), and a narrow shelf or a small
+/// hole's wall stays pickable however near its own boundary the cursor
+/// is. A pick already held that the kind chosen since does not read is
+/// named by the verdict ([`PlacementError::KindDoesNotRead`]).
+#[must_use]
+pub fn pick_kinds(kind: VarKind) -> PickKinds {
+    // A datum picked whole serves every kind its frame has a role of.
+    let datum = datum_role(kind).map(|_| PickedKind::Datum);
+    let read: Vec<PickedKind> = reads(kind)
+        .into_iter()
+        .filter_map(PickedKind::of)
+        .chain(datum)
+        .collect();
+    PickKinds::ALL
+        .into_iter()
+        .filter(|rule| read.iter().all(|&picked| rule.admits(picked)))
+        .min_by_key(|rule| {
+            PickedKind::ALL
+                .iter()
+                .filter(|&&picked| rule.admits(picked))
+                .count()
+        })
+        .unwrap_or_default()
+}
+
+/// **A mate pick**: the face, edge or vertex picked in the viewport, by
+/// the selection vocabulary it was picked in. What it reads as is its
+/// name's entity kind ([`MatePick::entity`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MatePick {
+    /// A face pick.
+    Face(FaceSelection),
+    /// An edge pick.
+    Edge(EdgeSelection),
+    /// A vertex pick.
+    Vertex(VertexSelection),
+}
+
+/// A mate pick follows as the selection it was picked in does.
+impl crate::session::select::Follows for MatePick {
+    fn node(&self) -> RecipeNodeId {
+        match self {
+            Self::Face(face) => face.node(),
+            Self::Edge(edge) => edge.node(),
+            Self::Vertex(vertex) => vertex.node(),
+        }
+    }
+
+    fn follow(&mut self, moved: &pncad::document::Moved, doc: &Doc<ProfileProgram>) {
+        match self {
+            Self::Face(face) => face.follow(moved, doc),
+            Self::Edge(edge) => edge.follow(moved, doc),
+            Self::Vertex(vertex) => vertex.follow(moved, doc),
+        }
+    }
+}
+
+impl MatePick {
+    /// The entity kind the pick's name names.
+    #[must_use]
+    pub fn entity(&self) -> EntityKind {
+        self.name().kind
+    }
+
+    /// The node whose drawn body was picked.
+    #[must_use]
+    pub fn node(&self) -> RecipeNodeId {
+        self.on().node()
+    }
+
+    /// The picked face, when the pick is one — what the viewport marks
+    /// as a held face.
+    #[must_use]
+    pub fn face(&self) -> Option<&FaceSelection> {
+        match self {
+            Self::Face(face) => Some(face),
+            Self::Edge(_) | Self::Vertex(_) => None,
+        }
+    }
+}
+
+impl PickedEntity for MatePick {
+    fn name(&self) -> &StableName {
+        match self {
+            Self::Face(face) => &face.name,
+            Self::Edge(edge) => &edge.name,
+            Self::Vertex(vertex) => &vertex.name,
+        }
+    }
+
+    fn on(&self) -> DrawnBody {
+        match self {
+            Self::Face(face) => face.on(),
+            Self::Edge(edge) => edge.on(),
+            Self::Vertex(vertex) => vertex.on(),
+        }
+    }
+}
+
+impl From<FaceSelection> for MatePick {
+    fn from(face: FaceSelection) -> Self {
+        Self::Face(face)
+    }
+}
+
+impl From<EdgeSelection> for MatePick {
+    fn from(edge: EdgeSelection) -> Self {
+        Self::Edge(edge)
+    }
+}
+
+impl From<VertexSelection> for MatePick {
+    fn from(vertex: VertexSelection) -> Self {
+        Self::Vertex(vertex)
+    }
+}
+
+/// **How a pick of one entity kind is read as a pose**: the pose
+/// definition its one read sits in, and the role a direction is read
+/// through. A plane, an axis and a point are the pose itself; a
+/// direction is a face's plane read through its normal, or a round
+/// face's or an edge's axis read through its direction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MateReading {
+    /// The pose the pick is read as.
+    pub pose: ReadPose,
+    /// The role a direction is read through, `None` for the pose
+    /// itself.
+    pub role: Option<pose::PoseRole>,
+}
+
+/// **A pose read off one entity**: the three pose definitions whose
+/// one read is a pick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadPose {
+    /// A face's plane ([`pose::PoseDef::Plane`]).
+    Plane,
+    /// A carrier's or an edge's axis ([`pose::PoseDef::Axis`]).
+    Axis,
+    /// A vertex, or a carrier's or a circle's centre
+    /// ([`pose::PoseDef::Point`]).
+    Point,
+}
+
+impl MateReading {
+    /// **The reading of a pick of `entity` at `seat` of a mate of
+    /// `kind`**, `None` where none reads it. Whether a pose's read
+    /// admits the entity is the kernel's seat
+    /// ([`SlotKind::selection_kind`] of the pose's own read), never a
+    /// table here; a frame's axis seat takes an edge and its point seat
+    /// a vertex.
+    #[must_use]
+    pub fn of(kind: VarKind, seat: MateSeat, entity: EntityKind) -> Option<Self> {
+        Self::admitted(kind, seat, entity).first().copied()
+    }
+
+    /// **The reading of a pick of `entity` at `seat`, sited at `site`
+    /// in `ev`**: [`Self::of`], except that a face whose carrier is no
+    /// plane takes the first reading that is not its plane where one
+    /// admits it — a direction picked on a cylinder's face reads its
+    /// carrier's axis. The carrier is the kernel's tag
+    /// ([`pncad::select::face_carrier_kind`]); a tag that does not read
+    /// leaves [`Self::of`]'s reading, and the placement states its
+    /// refusal.
+    fn at_site(
+        kind: VarKind,
+        seat: MateSeat,
+        entity: EntityKind,
+        ev: &Evaluation<f64>,
+        site: &SitedRef,
+    ) -> Option<Self> {
+        let admitted = Self::admitted(kind, seat, entity);
+        let planeless = entity == EntityKind::Face
+            && pncad::select::face_carrier_kind(ev, site.at, &site.name)
+                .is_ok_and(|carrier| carrier != pncad::geom::SurfaceKind::Plane);
+        admitted
+            .iter()
+            .copied()
+            .find(|reading| planeless && reading.pose != ReadPose::Plane)
+            .or_else(|| admitted.first().copied())
+    }
+
+    /// The readings of `entity` at `seat` of a mate of `kind` whose
+    /// seat admits it, in preference order.
+    fn admitted(kind: VarKind, seat: MateSeat, entity: EntityKind) -> Vec<Self> {
+        let reading = |pose, role| Self { pose, role };
+        let candidates: &[Self] = match (kind, seat) {
+            (VarKind::Plane, MateSeat::One) => &[reading(ReadPose::Plane, None)],
+            (VarKind::Axis, MateSeat::One) => &[reading(ReadPose::Axis, None)],
+            (VarKind::Point, MateSeat::One) => &[reading(ReadPose::Point, None)],
+            (VarKind::Direction, MateSeat::One) => &[
+                reading(ReadPose::Plane, Some(pose::PoseRole::Normal)),
+                reading(ReadPose::Axis, Some(pose::PoseRole::Direction)),
+            ],
+            (VarKind::Frame, MateSeat::Axis) if entity == EntityKind::Edge => {
+                &[reading(ReadPose::Axis, None)]
+            }
+            (VarKind::Frame, MateSeat::Point) if entity == EntityKind::Vertex => {
+                &[reading(ReadPose::Point, None)]
+            }
+            _ => &[],
+        };
+        candidates
+            .iter()
+            .copied()
+            .filter(|reading| reading.seat().selection_kind(entity).is_some())
+            .collect()
+    }
+
+    /// The pose definition this reading puts `read` in.
+    fn def(self, read: Operand) -> pose::PoseDef<Operand, Formula> {
+        match self.pose {
+            ReadPose::Plane => pose::PoseDef::Plane { face: read },
+            ReadPose::Axis => pose::PoseDef::Axis { of: read },
+            ReadPose::Point => pose::PoseDef::Point { of: read },
+        }
+    }
+
+    /// The seat the pose's one read sits at, as the kernel states it.
+    fn seat(self) -> SlotKind {
+        match self.def(Operand::Var(VarId::WORLD)).reads().first() {
+            Some(&(_, _, _, seat)) => seat,
+            None => unreachable!("a plane, an axis and a point each read one entity"),
+        }
+    }
+
+    /// **`read` as this reading's side**: the pose itself, or a
+    /// direction read through its role.
+    fn side(self, read: Operand) -> RoleRead<Operand> {
+        RoleRead {
+            read: Operand::Pose(Box::new(self.def(read))),
+            role: self.role,
+        }
+    }
+}
+
+/// `pose` turned round: its [`pose::PoseDef::Flip`].
+fn turned(pose: Operand) -> Operand {
+    Operand::Pose(Box::new(pose::PoseDef::Flip {
+        pose: pose::RoleRead::plain(pose),
+    }))
+}
+
+/// **A frame's side turned over the other way** (DESIGN
+/// `[placement.mates]`: a frame turned over is a `Flip` on its side): a
+/// plain flip taken off, or one put on.
+fn toggled(side: Operand) -> Operand {
+    match side {
+        Operand::Pose(def) => match *def {
+            pose::PoseDef::Flip {
+                pose: pose::RoleRead { read, role: None },
+            } => read,
+            other => turned(Operand::Pose(Box::new(other))),
+        },
+        other => turned(other),
+    }
+}
+
+/// **A datum's own side of a mate of `kind`** (D10 `[placement.datums]`):
+/// its frame's xy plane, z axis or origin, or the frame itself; `None`
+/// for a direction, which its frame offers no role of.
+fn datum_side(datum: RecipeNodeId, kind: VarKind) -> Option<RoleRead<Operand>> {
+    let own = Operand::Output {
+        node: datum,
+        port: 0,
+    };
+    Some(RoleRead {
+        read: own,
+        role: datum_role(kind)?,
+    })
+}
+
+/// **The role of a datum's frame a mate of `kind` reads** — the one map
+/// from a row's kind to a datum's side: a plane its xy plane, an axis
+/// its z axis, a point its origin, a frame the frame itself (`Some(None)`);
+/// `None` for a direction, which its frame offers no role of.
+fn datum_role(kind: VarKind) -> Option<Option<pose::PoseRole>> {
+    match kind {
+        VarKind::Plane => Some(Some(pose::PoseRole::Xy)),
+        VarKind::Axis => Some(Some(pose::PoseRole::Z)),
+        VarKind::Point => Some(Some(pose::PoseRole::Origin)),
+        VarKind::Frame => Some(None),
+        _ => None,
+    }
+}
+
+/// **A datum's side of a mate of `kind`, as the editor's line says it**:
+/// the role's own words ([`pose::PoseRole::label`]), or its frame.
+fn datum_side_said(kind: VarKind) -> String {
+    match datum_role(kind) {
+        Some(Some(role)) => format!("the datum's {}", role.label()),
+        Some(None) => "the datum's frame".to_owned(),
+        None => "no role of the datum's".to_owned(),
+    }
+}
+
+/// [`toggled`] of a frame's side, as a mate holds it: a frame is read
+/// through no role.
+fn turned_over(side: RoleRead<Operand>) -> RoleRead<Operand> {
+    RoleRead {
+        read: toggled(side.read),
+        role: side.role,
+    }
+}
+
+/// **The role a mate of `kind`'s far side is slid along by its
+/// offset**: a plane's normal, a frame's `z`; `None` for a kind whose
+/// far side no slide along its own direction moves in a way its
+/// equation reads — an axis slid along itself is the same axis, and a
+/// point and a direction have no direction of their own to stand off
+/// along. A number the kind's own equation fixes is a construction on
+/// the target, never a value (DESIGN `[placement.mates]`), so this is
+/// the one way such a row stands its copy off its target.
+#[must_use]
+pub fn offset_role(kind: VarKind) -> Option<pose::PoseRole> {
+    match kind {
+        VarKind::Plane => Some(pose::PoseRole::Normal),
+        VarKind::Frame => Some(pose::PoseRole::Z),
+        _ => None,
+    }
+}
+
+/// **`side` stood off by `by`**: one slide ([`pose::PoseDef::Slide`])
+/// along the outward `role` of the pose the side is read off
+/// ([`face_pose`]: a face's own plane, a frame through its picks),
+/// never along the side's own `role`, so the offset runs out of the face
+/// however the side is spelled: a plain flip it carries (a frame turned
+/// over; a sensed mate's side carries none) stays outermost, and a slide
+/// written elsewhere (the API's slide along another read's direction)
+/// stays beneath, as written. The editor's slide is one layer: one
+/// `side` already carries ([`side_offset`]) is replaced, never stacked.
+#[must_use]
+pub fn offset_side(side: Operand, role: pose::PoseRole, by: Formula) -> Operand {
+    fn wrap(side: Operand, role: pose::PoseRole, by: Formula) -> Operand {
+        match side {
+            Operand::Pose(def) => match *def {
+                pose::PoseDef::Flip {
+                    pose: pose::RoleRead { read, role: None },
+                } => turned(wrap(read, role, by)),
+                other => slid(Operand::Pose(Box::new(other)), role, by),
+            },
+            other => slid(other, role, by),
+        }
+    }
+    wrap(side_offset(&side, role).0, role, by)
+}
+
+/// **[`offset_side`] of a side read through a role**: a plain side as
+/// [`offset_side`] stands it off; a frame's coordinate plane slid along
+/// the frame's own axis normal to it ([`pose::PoseRole::normal_axis`]),
+/// as a face stands off along its outward normal; any other role is
+/// kept, since no slide along it is an offset. The inverse is
+/// [`read_offset`].
+fn offset_read(side: RoleRead<Operand>, role: pose::PoseRole, by: Formula) -> RoleRead<Operand> {
+    match side.role {
+        Some(plane) => match plane.normal_axis() {
+            Some(axis) => RoleRead::plain(Operand::Pose(Box::new(pose::PoseDef::Slide {
+                along: RoleRead::through(side.read.clone(), axis),
+                pose: side,
+                by,
+            }))),
+            None => side,
+        },
+        None => RoleRead::plain(offset_side(side.read, role, by)),
+    }
+}
+
+/// **`side` with the editor's offset taken off, and the offset**: the
+/// inverse of [`offset_read`]. A frame's coordinate plane slid along its
+/// own normal axis is the editor's; any other side is read by
+/// [`side_offset`]. `side` is read as written.
+#[must_use]
+pub fn read_offset(
+    side: &RoleRead<Operand>,
+    role: pose::PoseRole,
+) -> (RoleRead<Operand>, Option<Formula>) {
+    if side.role.is_some() {
+        return (side.clone(), None);
+    }
+    if let Operand::Pose(def) = &side.read
+        && let pose::PoseDef::Slide {
+            pose:
+                plane @ pose::RoleRead {
+                    read: frame,
+                    role: Some(of),
+                },
+            along:
+                pose::RoleRead {
+                    read: along,
+                    role: Some(axis),
+                },
+            by,
+        } = &**def
+        && role == pose::PoseRole::Normal
+        && of.normal_axis() == Some(*axis)
+        && along == frame
+    {
+        return (plane.clone(), Some(by.clone()));
+    }
+    let (unslid, by) = side_offset(&side.read, role);
+    (RoleRead::plain(unslid), by)
+}
+
+/// `pose` slid `by` along the outward `role` of the pose it is read off.
+fn slid(pose: Operand, role: pose::PoseRole, by: Formula) -> Operand {
+    let face = face_pose(&pose).clone();
+    Operand::Pose(Box::new(pose::PoseDef::Slide {
+        pose: pose::RoleRead::plain(pose),
+        along: pose::RoleRead::through(face, role),
+        by,
+    }))
+}
+
+/// **The pose `side` is read off**: `side` with every plain flip and
+/// every slide it is built by taken off — a face's plane, whose normal
+/// is the face's outward one, or a frame through its picks.
+#[must_use]
+pub fn face_pose(side: &Operand) -> &Operand {
+    let mut at = side;
+    while let Operand::Pose(def) = at {
+        match &**def {
+            pose::PoseDef::Flip {
+                pose: pose::RoleRead { read, role: None },
+            }
+            | pose::PoseDef::Slide {
+                pose: pose::RoleRead { read, role: None },
+                ..
+            } => at = read,
+            _ => break,
+        }
+    }
+    at
+}
+
+/// **`side` with the editor's offset taken off, and the offset**: the
+/// inverse of [`offset_side`] — the slide outermost but for a plain
+/// flip, along the outward `role` of the pose the side is read off
+/// ([`face_pose`]). Any other slide (along a flipped plane's normal, or
+/// another role) is not the editor's: no offset, and the side as
+/// written. `side` is read as written, an anonymous pose as its
+/// definition ([`written_side`]).
+#[must_use]
+pub fn side_offset(side: &Operand, role: pose::PoseRole) -> (Operand, Option<Formula>) {
+    let unslid = |side: &Operand| match side {
+        Operand::Pose(def) => match &**def {
+            pose::PoseDef::Slide {
+                pose: pose::RoleRead { read, role: None },
+                along:
+                    pose::RoleRead {
+                        read: along,
+                        role: Some(along_role),
+                    },
+                by,
+            } if *along_role == role && along == face_pose(read) => {
+                Some((read.clone(), by.clone()))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    let found = match side {
+        Operand::Pose(def) => match &**def {
+            pose::PoseDef::Flip {
+                pose: pose::RoleRead { read, role: None },
+            } => unslid(read).map(|(inner, by)| (turned(inner), by)),
+            _ => unslid(side),
+        },
+        _ => None,
+    };
+    match found {
+        Some((side, by)) => (side, Some(by)),
+        None => (side.clone(), None),
+    }
+}
+
+/// **`side` as written** in `doc`: an anonymous pose variable as its
+/// definition, each read within written the same way and each scalar as
+/// the formula it was written as ([`Doc::written_operand`]) — the form
+/// [`side_offset`] reads.
+#[must_use]
+pub fn written_side(doc: &Doc<ProfileProgram>, side: &Operand) -> Operand {
+    match side {
+        Operand::Var(var) => doc.written_operand(*var),
+        other => other.clone(),
+    }
+}
+
+/// **The entity kinds a mate of `kind` reads**, at any of its seats, in
+/// the order a reader lists them.
+#[must_use]
+pub fn reads(kind: VarKind) -> Vec<EntityKind> {
+    [EntityKind::Face, EntityKind::Edge, EntityKind::Vertex]
+        .into_iter()
+        .filter(|&entity| {
+            MateSeat::of(kind)
+                .iter()
+                .any(|&seat| MateReading::of(kind, seat, entity).is_some())
+        })
+        .collect()
+}
+
+/// **The two senses a mate of `kind` may be read in**, as the editor
+/// words them, the default first, each with whether it turns `to` round:
+/// a plane, an axis or a direction mate's sense
+/// ([`editor_core::MateSense::Opposed`] where turned), and a frame turned
+/// over, a flip on its `to` (DESIGN `[placement.mates]`); `None` for a
+/// kind with no sense (a point, [`pose::PoseAdmits::Sensed`]).
+///
+/// A plane opens `opposed`, two faces resting together, and `flush`
+/// lays them level, normals the same way. An axis and a direction open
+/// `same`, the two running one way, and a frame opens `same`, its axes
+/// on the target's: turned, an edge mated to an edge would stand its
+/// copy upside down.
+#[must_use]
+pub fn senses(kind: VarKind) -> Option<[(&'static str, bool); 2]> {
+    if !pose::PoseAdmits::Sensed.kinds().contains(&kind) {
+        return None;
+    }
+    Some(match kind {
+        VarKind::Plane => [("opposed", true), ("flush", false)],
+        VarKind::Frame => [("same", false), ("turned over", true)],
+        _ => [("same", false), ("opposed", true)],
+    })
+}
+
+/// Whether a mate of `kind` opens turned round: its default sense.
+fn opens_turned(kind: VarKind) -> bool {
+    senses(kind).is_some_and(|[(_, turned), _]| turned)
+}
+
+/// The entity kinds `kinds`, said as a list: `a face, an edge or a
+/// vertex`.
+pub(crate) fn said_entities(kinds: &[EntityKind]) -> String {
+    let word = |kind: &EntityKind| match kind {
+        EntityKind::Edge => "an edge",
+        EntityKind::Vertex => "a vertex",
+        EntityKind::Body => "a body",
+        EntityKind::Face => "a face",
+    };
+    match kinds {
+        [] => "nothing".to_owned(),
+        [one] => word(one).to_owned(),
+        [init @ .., last] => format!(
+            "{} or {}",
+            init.iter().map(word).collect::<Vec<_>>().join(", "),
+            word(last)
+        ),
+    }
+}
+
+/// **A seat of a mate's side**: the one entity a plane, an axis, a
+/// point or a direction is read off, or one of the two a frame is read
+/// through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MateSeat {
+    /// The one seat of a one-pick kind.
+    One,
+    /// A frame's axis: an edge.
+    Axis,
+    /// A frame's point: a vertex.
+    Point,
+}
+
+impl MateSeat {
+    /// The seats a side of a mate of `kind` has.
+    #[must_use]
+    pub fn of(kind: VarKind) -> &'static [Self] {
+        match kind {
+            VarKind::Frame => &[Self::Axis, Self::Point],
+            _ => &[Self::One],
+        }
+    }
+
+    /// The seat a pick of `entity` fills on a side of a mate of `kind`:
+    /// a frame's point for a vertex, its axis for anything else; the
+    /// one seat otherwise.
+    #[must_use]
+    pub fn filled_by(kind: VarKind, entity: EntityKind) -> Self {
+        match (kind, entity) {
+            (VarKind::Frame, EntityKind::Vertex) => Self::Point,
+            (VarKind::Frame, _) => Self::Axis,
+            _ => Self::One,
+        }
+    }
+
+    /// The seat's word: `axis`, `point`, or none for the one seat.
+    #[must_use]
+    pub fn name(self) -> Option<&'static str> {
+        match self {
+            Self::One => None,
+            Self::Axis => Some("axis"),
+            Self::Point => Some("point"),
+        }
+    }
+}
+
+/// **A `to` with the editor's offset taken off, and that offset**
+/// ([`read_offset`]).
+type Unslid = (RoleRead<Operand>, Option<Formula>);
+
+/// **One side of a mate row**: what it holds, one thing at a time — the
+/// side as the bundle wrote it, while no seat of it has been picked
+/// again; the picks its seats hold; or a datum picked whole. Every
+/// reader matches on it, so a way of holding a side added here is one
+/// every reader is made to answer.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum MateSideDraft {
+    /// Nothing held yet.
+    #[default]
+    Empty,
+    /// **The side as loaded from the bundle**, in its loaded sense.
+    Written {
+        /// The side as written.
+        read: RoleRead<Operand>,
+        /// A `to` as loaded, as written ([`written_side`]) with its
+        /// offset taken off ([`read_offset`]), and that offset: what the
+        /// side is written over once its offset changes.
+        unslid: Option<Unslid>,
+    },
+    /// **The picks its seats hold**.
+    Picked {
+        /// The one seat's pick, or a frame's axis pick.
+        first: Option<HeldPick<MatePick>>,
+        /// A frame's point pick.
+        point: Option<HeldPick<MatePick>>,
+    },
+    /// **A datum picked whole**, as it was said when picked: the side
+    /// reads its frame through the role of the row's kind
+    /// ([`datum_side`]).
+    Datum(RecipeNodeId, SpokenNode),
+}
+
+impl MateSideDraft {
+    /// The datum the side reads, where a datum was picked whole.
+    #[must_use]
+    pub fn datum(&self) -> Option<RecipeNodeId> {
+        match self {
+            Self::Datum(datum, _) => Some(*datum),
+            Self::Empty | Self::Written { .. } | Self::Picked { .. } => None,
+        }
+    }
+
+    /// The pick a seat holds.
+    #[must_use]
+    pub fn pick(&self, seat: MateSeat) -> Option<&HeldPick<MatePick>> {
+        match (self, seat) {
+            (Self::Picked { first, .. }, MateSeat::One | MateSeat::Axis) => first.as_ref(),
+            (Self::Picked { point, .. }, MateSeat::Point) => point.as_ref(),
+            (Self::Empty | Self::Written { .. } | Self::Datum(..), _) => None,
+        }
+    }
+
+    /// Whether the side is as the bundle wrote it.
+    #[must_use]
+    pub fn is_written(&self) -> bool {
+        matches!(self, Self::Written { .. })
+    }
+
+    /// **Whether a seat of the side, read as `kind`, holds nothing**: a
+    /// side as written and a datum picked whole fill every seat.
+    fn has_empty_seat(&self, kind: VarKind) -> bool {
+        match self {
+            Self::Empty => true,
+            Self::Picked { .. } => MateSeat::of(kind)
+                .iter()
+                .any(|&seat| self.pick(seat).is_none()),
+            Self::Written { .. } | Self::Datum(..) => false,
+        }
+    }
+
+    /// The side as the bundle wrote it, and it unslid, where it is.
+    fn written(&self) -> Option<(&RoleRead<Operand>, Option<&Unslid>)> {
+        match self {
+            Self::Written { read, unslid } => Some((read, unslid.as_ref())),
+            Self::Empty | Self::Picked { .. } | Self::Datum(..) => None,
+        }
+    }
+
+    /// A seat's pick, to fill: the side becomes one of picks, whatever it
+    /// held, keeping the picks it already held.
+    fn seat_mut(&mut self, seat: MateSeat) -> &mut Option<HeldPick<MatePick>> {
+        if !matches!(self, Self::Picked { .. }) {
+            *self = Self::Picked {
+                first: None,
+                point: None,
+            };
+        }
+        match (self, seat) {
+            (Self::Picked { first, .. }, MateSeat::One | MateSeat::Axis) => first,
+            (Self::Picked { point, .. }, MateSeat::Point) => point,
+            _ => unreachable!("the side was just made one of picks"),
+        }
+    }
+
+    fn picks(&self) -> impl Iterator<Item = &HeldPick<MatePick>> {
+        let (first, point) = match self {
+            Self::Picked { first, point } => (first.as_ref(), point.as_ref()),
+            Self::Empty | Self::Written { .. } | Self::Datum(..) => (None, None),
+        };
+        first.into_iter().chain(point)
+    }
+
+    fn picks_mut(&mut self) -> impl Iterator<Item = &mut HeldPick<MatePick>> {
+        let (first, point) = match self {
+            Self::Picked { first, point } => (first.as_mut(), point.as_mut()),
+            Self::Empty | Self::Written { .. } | Self::Datum(..) => (None, None),
+        };
+        first.into_iter().chain(point)
+    }
+
+    /// **The nodes the side reads, as they were said when held**: each
+    /// pick's node, or the datum picked whole — what a deletion of one is
+    /// said gone by.
+    fn held_nodes(&self) -> Vec<(RecipeNodeId, SpokenNode)> {
+        match self {
+            Self::Picked { .. } => self
+                .picks()
+                .map(|held| (held.pick().node(), held.said().spoken(held.pick().node())))
+                .collect(),
+            Self::Datum(datum, said) => vec![(*datum, said.clone())],
+            Self::Empty | Self::Written { .. } => Vec::new(),
+        }
+    }
+
+    /// **The space the side reads**: as written, the body its first pick
+    /// reads (`read` the side's pick read), or the space the datum's
+    /// frame is in; `None` while it holds nothing.
+    fn space(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        read: impl FnOnce(&MatePick) -> Option<Operand>,
+    ) -> Option<VarId> {
+        match self {
+            Self::Written { read: written, .. } => doc.operand_space(&written.read),
+            Self::Picked { .. } => doc.operand_space(&read(self.picks().next()?.pick())?),
+            Self::Datum(datum, _) => doc.node_space(*datum),
+            Self::Empty => None,
+        }
+    }
+}
+
+/// **One mate of the draft**: its kind, its sense, its two sides, and
+/// whether it is struck out; with the constraint it was loaded from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MateRow {
+    kind: VarKind,
+    unread: bool,
+    flip: bool,
+    on: MateSideDraft,
+    to: MateSideDraft,
+    /// How far `to` stands off along its own direction
+    /// ([`offset_role`]), `None` where it does not.
+    offset: Option<Formula>,
+    struck: bool,
+    loaded: Option<LoadedMate>,
+}
+
+/// A loaded row's constraint: its id, its orientation, and the sense it
+/// was written in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LoadedMate {
+    id: ConstraintId,
+    orient: Orientation,
+    flip: bool,
+    /// The side a frame's turn is toggled on: the one that held a plain
+    /// flip as written, `on` where it did, else `to`.
+    turns: MateSide,
+}
+
+impl MateRow {
+    /// A fresh row of `kind`, at its default sense, no seat picked.
+    fn fresh(kind: VarKind, datum: bool) -> Self {
+        Self {
+            kind,
+            unread: false,
+            flip: !datum && opens_turned(kind),
+            on: MateSideDraft::default(),
+            to: MateSideDraft::default(),
+            offset: None,
+            struck: false,
+            loaded: None,
+        }
+    }
+
+    /// **A row holding `mate` as written**, read in `doc`: its kind its
+    /// `on`'s, its sense the mate's, and a frame turned over where one
+    /// of its sides, and not both, is a plain flip as written.
+    fn written(
+        doc: &Doc<ProfileProgram>,
+        loaded: Option<ConstraintId>,
+        mate: &Mate<Formula>,
+    ) -> Self {
+        let read = editor_core::mate::pin::side_kind(doc, &mate.on);
+        // A side a plain flip as written: a frame turned over.
+        let turned_as_written = |side: &RoleRead<Operand>| {
+            side.role.is_none()
+                && matches!(
+                    written_side(doc, &side.read),
+                    Operand::Pose(def) if matches!(
+                        *def,
+                        pose::PoseDef::Flip {
+                            pose: RoleRead { role: None, .. }
+                        }
+                    )
+                )
+        };
+        let on_turned = mate.sensed.is_none() && turned_as_written(&mate.on);
+        let flip = match mate.sense() {
+            Some(sense) => sense == MateSense::Opposed,
+            None => on_turned != turned_as_written(&mate.to),
+        };
+        let written = |side: &RoleRead<Operand>| MateSideDraft::Written {
+            read: side.clone(),
+            unslid: None,
+        };
+        let unslid = read.and_then(offset_role).map(|role| {
+            let to = RoleRead {
+                read: written_side(doc, &mate.to.read),
+                role: mate.to.role,
+            };
+            read_offset(&to, role)
+        });
+        let offset = unslid.as_ref().and_then(|(_, by)| by.clone());
+        Self {
+            // A kind that does not resolve is said, never guessed: the
+            // row keeps its sides as written and its bundle refuses
+            // (`PlacementError::KindUnread`) until it is struck out.
+            kind: read.unwrap_or(VarKind::Plane),
+            unread: read.is_none(),
+            flip,
+            on: written(&mate.on),
+            to: MateSideDraft::Written {
+                read: mate.to.clone(),
+                unslid,
+            },
+            offset,
+            struck: false,
+            loaded: loaded.map(|id| LoadedMate {
+                id,
+                orient: mate.orient(),
+                flip,
+                turns: if on_turned {
+                    MateSide::On
+                } else {
+                    MateSide::To
+                },
+            }),
+        }
+    }
+
+    /// The row's kind.
+    #[must_use]
+    pub fn kind(&self) -> VarKind {
+        self.kind
+    }
+
+    /// Whether the row turns `to` round.
+    #[must_use]
+    pub fn flip(&self) -> bool {
+        self.flip
+    }
+
+    /// How far the row's `to` stands off along its own direction
+    /// ([`offset_role`]), `None` where it does not.
+    #[must_use]
+    pub fn offset(&self) -> Option<&Formula> {
+        self.offset.as_ref()
+    }
+
+    /// Whether the row is struck out.
+    #[must_use]
+    pub fn struck(&self) -> bool {
+        self.struck
+    }
+
+    /// The row's side.
+    #[must_use]
+    pub fn side(&self, side: MateSide) -> &MateSideDraft {
+        match side {
+            MateSide::On => &self.on,
+            MateSide::To => &self.to,
+        }
+    }
+
+    /// The constraint the row was loaded from, if it was.
+    #[must_use]
+    pub fn loaded(&self) -> Option<ConstraintId> {
+        self.loaded.map(|loaded| loaded.id)
+    }
+
+    /// **Whether the row is new and a seat of it is still empty**
+    /// (`datum` whether its `on` is a datum's own frame): no part of the
+    /// placement yet, so the bundle leaves it out and the rest of the
+    /// draft commits without it. A loaded row whose pick was lost is
+    /// never incomplete: it is a mate of the bundle, and leaving it out
+    /// would delete it, so its empty seat holds the draft
+    /// ([`PlacementError::SeatEmpty`]).
+    fn incomplete(&self, datum: bool) -> bool {
+        self.loaded.is_none()
+            && ((!datum && self.on.has_empty_seat(self.kind)) || self.to.has_empty_seat(self.kind))
+    }
+
+    /// **The space the row's `to` reads**: its side as written, or the
+    /// body its first held pick reads; `None` while no seat is held.
+    #[must_use]
+    pub fn to_space(&self, doc: &Doc<ProfileProgram>, ev: &Evaluation<f64>) -> Option<VarId> {
+        self.to.space(doc, |pick| {
+            to_read(doc, Some(ev), pick).map(|(_, read)| read)
+        })
+    }
+
+    fn side_mut(&mut self, side: MateSide) -> &mut MateSideDraft {
+        match side {
+            MateSide::On => &mut self.on,
+            MateSide::To => &mut self.to,
+        }
+    }
+
+    /// **Whether the row reads as it was loaded**: both sides as
+    /// written, in the loaded sense — so a chart on it is the bundle's.
+    fn as_loaded(&self) -> bool {
+        self.loaded.is_some_and(|loaded| loaded.flip == self.flip)
+            && self.on.is_written()
+            && self.to.is_written()
+    }
+}
+
+/// **The placement the editor edits**, and the bundle its draft was
+/// loaded from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlaceDoor {
+    /// The placement.
+    pub placement: RecipeNodeId,
+    /// Its target and bundle as authored when the draft was loaded —
+    /// what tells the editor the document has moved under it.
+    pub base: PlacementBase,
+}
+
+/// **A value row**: a freedom the live mates leave, its number, and
+/// where the number came from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ValueRow {
+    /// The freedom.
+    pub coord: Coord,
+    /// Its number, as the bundle writes it.
+    pub by: Formula,
+    /// Where it came from.
+    pub from: ValueFrom,
+}
+
+/// Where a value row's number came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueFrom {
+    /// The bundle, under this id.
+    Loaded(ConstraintId),
+    /// The person, in this draft.
+    Typed,
+    /// Where the copy stands, seated on the mates.
+    Measured,
+    /// Nowhere: the mates' poses do not evaluate where the copy stands,
+    /// so the freedom reads no number, and the bundle holds the kernel's
+    /// fill (the constant `0`, [`Placed::of`]) until a number is typed.
+    Unmeasured,
+}
+
+/// **The person's choice for the active row** — its kind, its sense —
+/// and the numbers they type, as one value ([`PlacementEditor::chosen`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacementChoice {
+    /// The active row's kind ([`MATE_KINDS`]).
+    pub kind: VarKind,
+    /// Whether the active row's `to` is read in its opposite sense
+    /// ([`senses`]).
+    pub flip: bool,
+    /// Numbers typed on freedoms: a `Length` for a slide, an `Angle`
+    /// for a spin.
+    pub values: Vec<(Coord, Formula)>,
+}
+
+/// The draft: its door, its mate rows, what the person set, the rows
+/// it was loaded with, and where its last change stands against the
+/// document.
+#[derive(Debug, Clone, PartialEq)]
+struct PlaceDraft {
+    door: PlaceDoor,
+    rows: Vec<MateRow>,
+    /// The rows as the bundle loaded them: what the draft differs from.
+    loaded_rows: Vec<MateRow>,
+    typed: Vec<(Coord, Formula)>,
+    /// The row picks go to: none when the editor opens, so a pick starts
+    /// a new row; a row the person clicks, or the new row a pick or
+    /// `add a mate` started.
+    active: Option<usize>,
+    /// Whether `active` was clicked while a change landed: the landing
+    /// keeps that focus where its row survives ([`PlacementEditor::landed`]).
+    focused_while_landing: bool,
+    /// The space the copy is placed into: the loaded target until the
+    /// first row is re-seated.
+    target: PlaceTarget,
+    /// The target the placement held when the draft was loaded.
+    loaded_target: PlaceTarget,
+    /// The loaded values struck out for reading another space than the
+    /// target ([`PlacementEditor::strike_reading`]): their freedoms are measured
+    /// afresh.
+    struck_values: Vec<ConstraintId>,
+    /// What a target change of its own set aside
+    /// ([`PlacementEditor::retarget_into`]), made again once it lands and put
+    /// back at once on every other answer of the offer.
+    held_back: Option<SetAside>,
+    offer: Offer,
+    /// Whether the door is a datum's: its rows' `on` is its own frame,
+    /// and a fresh row opens flush, its frame's `z` along the far side's
+    /// sense rather than turned to face it.
+    datum: bool,
+}
+
+impl PlaceDraft {
+    /// **The row a pick fills**: the focused one, or, with none
+    /// focused, a new row of `kind`, focused.
+    fn active_row(&mut self, kind: VarKind) -> &mut MateRow {
+        let at = match self.active.filter(|&at| at < self.rows.len()) {
+            Some(at) => at,
+            None => {
+                self.rows.push(MateRow::fresh(kind, self.datum));
+                self.rows.len() - 1
+            }
+        };
+        self.active = Some(at);
+        &mut self.rows[at]
+    }
+}
+
+impl PlaceDraft {
+    /// Whether the rows, the numbers or the struck values differ from
+    /// what was loaded.
+    fn differs_in_rows(&self) -> bool {
+        self.rows != self.loaded_rows || !self.typed.is_empty() || !self.struck_values.is_empty()
+    }
+}
+
+/// **What a target change of its own sets aside**: the draft's rows,
+/// numbers, struck values and active row, and the changes made after it
+/// while it waited on an earlier change landing.
+#[derive(Debug, Clone, PartialEq)]
+struct SetAside {
+    rows: Vec<MateRow>,
+    typed: Vec<(Coord, Formula)>,
+    struck_values: Vec<ConstraintId>,
+    active: Option<usize>,
+    then: Vec<Change>,
+}
+
+/// **What reads a space in the draft**: a live mate row's `to`, or a
+/// loaded value along a direction or about an axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reading {
+    /// The mate row at this index.
+    Mate(usize),
+    /// The loaded value of this constraint.
+    Value(ConstraintId),
+}
+
+/// **Where the placement editor's draft stands with the document**
+/// ([`PlacementEditor::draft_standing`]): what the panel says of it, and what
+/// the picture draws of the draft. Where the draft draws nothing, the
+/// picture draws the document, which may be a committed change still
+/// landing (`DocSession::bundle_landing`).
+#[derive(Debug, Clone)]
+pub enum HeldDraft {
+    /// Nothing to say: the draft is its bundle; or the picture answers
+    /// the document, so the panel offers the draft as it is made; or it
+    /// waits and writes what the placement holds already.
+    Quiet,
+    /// The door refuses the draft — its last offer, or, while it waits,
+    /// the door's judgement of it — said as one refusal. The draft
+    /// draws nothing.
+    Refused(Arc<Refusal>),
+    /// It waits for the picture and derives no bundle yet (a seat
+    /// empty, said as it is derived). The draft draws nothing.
+    WaitsUnwritten,
+    /// It waits for the picture, and the door's scratch solve stands
+    /// every copy as this says: the picture draws them there.
+    Waits(Arc<crate::session::Stood>),
+}
+
+/// **Why a draft is held**: a refusal, one value however often it is
+/// said — two held drafts are the same state when they hold the same
+/// refusal, not two equal ones.
+#[derive(Debug, Clone)]
+pub struct Held(Arc<Refusal>);
+
+impl PartialEq for Held {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// **One change to the draft**, as the person makes it: made now, or,
+/// while the last change lands, made over the bundle it writes
+/// ([`crate::offer::Offer::defer`]).
+#[derive(Debug, Clone, PartialEq)]
+enum Change {
+    Pick(MatePick),
+    /// A datum picked whole: the active row's far side.
+    PickDatum(RecipeNodeId, SpokenNode),
+    AddMate(VarKind),
+    AddWritten(Mate<Formula>),
+    ChooseKind(usize, VarKind),
+    Sense(usize, bool),
+    Offset(usize, Option<Formula>),
+    Strike(usize, bool),
+    StrikeReading(Vec<Reading>),
+    Type(Coord, Formula),
+    Target(PlaceTarget),
+    /// `Into <space>` made while an earlier change lands: made over what
+    /// it writes as a target change of its own.
+    IntoAlone(VarId),
+    /// What a target change of its own set aside, put back whole.
+    PutBack(Box<SetAside>),
+}
+
+impl Change {
+    /// The change made at the row `at` says a row it named moved to;
+    /// `gone` hears each row it named that a landing dropped, and the
+    /// change is `None` when nothing of it is left to make.
+    fn moved(self, at: impl Fn(usize) -> Option<usize>, gone: &mut Vec<usize>) -> Option<Self> {
+        let mut to = |row: usize| {
+            let now = at(row);
+            if now.is_none() {
+                gone.push(row);
+            }
+            now
+        };
+        Some(match self {
+            Self::ChooseKind(row, kind) => Self::ChooseKind(to(row)?, kind),
+            Self::Sense(row, flip) => Self::Sense(to(row)?, flip),
+            Self::Offset(row, by) => Self::Offset(to(row)?, by),
+            Self::Strike(row, struck) => Self::Strike(to(row)?, struck),
+            Self::StrikeReading(reading) => {
+                let reading: Vec<Reading> = reading
+                    .into_iter()
+                    .filter_map(|reading| match reading {
+                        Reading::Mate(row) => to(row).map(Reading::Mate),
+                        value @ Reading::Value(_) => Some(value),
+                    })
+                    .collect();
+                if reading.is_empty() {
+                    return None;
+                }
+                Self::StrikeReading(reading)
+            }
+            other => other,
+        })
+    }
+}
+
+/// **What a landing did to one row** ([`PlacementEditor::landed`]).
+enum Landed {
+    /// The bundle wrote it: it is the next loaded mate.
+    Written,
+    /// Incomplete, left out of the bundle: kept as it stood.
+    Kept(Box<MateRow>),
+    /// Struck: the bundle dropped it.
+    Gone,
+}
+
+/// **Where the draft stands with the document** — the live editors' one
+/// state machine ([`crate::offer::Offer`]). A landed change reloads the
+/// draft at once ([`PlacementEditor::landed`]), so `Landed` is not held here.
+type Offer = crate::offer::Offer<Held, Change, ()>;
+
+/// **The placement editor.** A value: the chrome holds one while the
+/// tool is open, a test constructs one and drives the same methods.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacementEditor {
+    draft: Option<PlaceDraft>,
+    /// The body a pick asked to place and the space it stands in, until
+    /// the Place is taken ([`Self::take_place`]).
+    placing: Option<(Operand, VarId)>,
+    /// What a Place asks the person before it is taken ([`PlaceAsk`]).
+    asking: Option<PlaceAsk>,
+    /// The kind a fresh row opens with.
+    kind: VarKind,
+    /// Whether the next pick names the target's space rather than
+    /// seating a mate ([`Self::pick_target`]).
+    picking_target: bool,
+    /// A split picked whole with nothing open, waiting for the half
+    /// that is the body ([`Self::choose_half`]).
+    /// Boxed: the editor is the widest open tool.
+    awaiting_half: Option<Box<SpokenNode>>,
+}
+
+impl Default for PlacementEditor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// **What a Place asks before it is made** (VARIABLES VR4): the source
+/// the new placement shares is the person's to name or to choose.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlaceAsk {
+    /// The body's one source is anonymous and already read: the new
+    /// placement shares it once the person names it (VR2), in the field
+    /// opened empty, since nothing proposes a name.
+    Name {
+        /// The body to place.
+        body: Operand,
+        /// The space it stands in.
+        space: VarId,
+        /// The source it shares.
+        source: VarId,
+        /// The name typed so far.
+        text: String,
+    },
+    /// Several sources read the body: each is offered as the body to
+    /// place.
+    Source {
+        /// The space the body stands in.
+        space: VarId,
+        /// The sources, in id order.
+        sources: Vec<VarId>,
+    },
+}
+
+/// A typed editor refusal (closed enum, D4 ¶3).
+#[derive(Debug, Clone)]
+pub enum PlacementError {
+    /// No pick has opened a door yet.
+    NoDoor,
+    /// A seat of a live mate row holds no pick.
+    SeatEmpty {
+        /// The row, 0-based.
+        row: usize,
+        /// Which side.
+        side: MateSide,
+        /// Which seat.
+        seat: MateSeat,
+    },
+    /// A pick names an entity its seat does not read
+    /// ([`MateReading::of`]) — a pick taken under one kind and applied
+    /// under another.
+    KindDoesNotRead {
+        /// The row, 0-based.
+        row: usize,
+        /// Which side.
+        side: MateSide,
+        /// The row's kind.
+        kind: VarKind,
+        /// The entity the pick names.
+        entity: EntityKind,
+    },
+    /// A pick is on a node the document no longer holds: the survival
+    /// step ([`PlacementEditor::reconcile`]) has not emptied its seat yet.
+    PickGone {
+        /// Which side.
+        side: MateSide,
+        /// The node, by the label the tool kept.
+        node: SpokenNode,
+    },
+    /// A pick on a drawn family is read in no one member of it: a side
+    /// reads one body (REFERENCES DM3), and the landed evaluation finds
+    /// no member the pick lies in.
+    MemberUnread {
+        /// Which side.
+        side: MateSide,
+        /// The family.
+        node: SpokenNode,
+    },
+    /// A node the editor was asked to open on is no placement.
+    NotAPlacement {
+        /// The node.
+        node: SpokenNode,
+    },
+    /// The constraint a `remove` asked to strike is no mate of
+    /// its placement's bundle.
+    NotAMate {
+        /// The constraint.
+        mate: MateRef,
+    },
+    /// The chosen kind is none the editor reads ([`MATE_KINDS`]).
+    KindNotOffered {
+        /// The kind asked for.
+        kind: VarKind,
+    },
+    /// The choice turns a mate round, and no row is focused: the
+    /// next row starts unturned, so the turn is refused rather than
+    /// dropped.
+    NoRowToTurn,
+    /// The choice turns round a mate whose kind has no sense
+    /// ([`senses`]): a point.
+    NoSense {
+        /// The kind chosen.
+        kind: VarKind,
+    },
+    /// A freedom's measured number is no literal a value can hold.
+    Unwritable {
+        /// The freedom.
+        coord: Coord,
+        /// The number.
+        by: f64,
+    },
+    /// A loaded mate row's kind does not resolve.
+    KindUnread {
+        /// The row, 0-based.
+        row: usize,
+    },
+    /// A datum's mate of a kind its frame offers no role of (a
+    /// direction).
+    DatumKind {
+        /// The row, 0-based.
+        row: usize,
+    },
+}
+
+impl core::fmt::Display for PlacementError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NoDoor => crate::seats::unpicked_yet(f, "body or copy", ""),
+            Self::SeatEmpty { row, side, seat } => crate::seats::unpicked_yet(
+                f,
+                format_args!("mate {} {}", row + 1, seat_role(*side, *seat)),
+                "",
+            ),
+            Self::KindDoesNotRead {
+                row,
+                side,
+                kind,
+                entity,
+            } => {
+                let word = kind.to_string();
+                let article = if word.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                    "an"
+                } else {
+                    "a"
+                };
+                write!(
+                    f,
+                    "mate {}'s {} pick is {}, and {article} {word} mate reads {}",
+                    row + 1,
+                    side.name(),
+                    said_entities(&[*entity]),
+                    said_entities(&reads(*kind)),
+                )
+            }
+            Self::PickGone { side, node } => write!(
+                f,
+                "the {} pick is on {node}, which the document no longer holds",
+                side.name(),
+                node = crate::tree::spelled(node)
+            ),
+            Self::MemberUnread { side, node } => write!(
+                f,
+                "the {} pick is on {node}, a family, and a side reads one body: pick on one \
+                 drawn member of it, once the document has landed",
+                side.name(),
+                node = crate::tree::spelled(node)
+            ),
+            Self::NotAPlacement { node } => write!(
+                f,
+                "{node} is no placement",
+                node = crate::tree::spelled(node)
+            ),
+            Self::NotAMate { mate } => write!(
+                f,
+                "constraint {} of node {} is no mate of its bundle",
+                mate.id, mate.placement
+            ),
+            Self::KindNotOffered { kind } => write!(
+                f,
+                "the editor reads a {}, not a {kind}",
+                MATE_KINDS
+                    .iter()
+                    .map(|(_, label)| *label)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            Self::NoSense { kind } => write!(f, "a {kind} has no sense to turn round"),
+            Self::NoRowToTurn => write!(f, "no mate is focused to turn round"),
+            Self::Unwritable { coord, by } => {
+                write!(
+                    f,
+                    "the {} measures {by}, which no value holds",
+                    coord.name()
+                )
+            }
+            Self::KindUnread { row } => write!(
+                f,
+                "mate {}'s kind does not resolve; strike it out or pick it again",
+                row + 1
+            ),
+            Self::DatumKind { row } => write!(
+                f,
+                "mate {} is a direction, and a datum's mate reads its plane, its axis, its \
+                 origin or its frame",
+                row + 1
+            ),
+        }
+    }
+}
+
+impl core::error::Error for PlacementError {}
+
+impl PlacementError {
+    /// This refusal with its nodes spoken from `doc`, a later version of
+    /// the document the tool read ([`crate::session::Refusal::respoken`]).
+    #[must_use]
+    pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
+        match self {
+            Self::PickGone { side, node } => Self::PickGone {
+                side,
+                node: node.respoken(doc),
+            },
+            Self::MemberUnread { side, node } => Self::MemberUnread {
+                side,
+                node: node.respoken(doc),
+            },
+            Self::NotAPlacement { node } => Self::NotAPlacement {
+                node: node.respoken(doc),
+            },
+            unspoken @ (Self::NoDoor
+            | Self::SeatEmpty { .. }
+            | Self::KindDoesNotRead { .. }
+            | Self::NotAMate { .. }
+            | Self::KindNotOffered { .. }
+            | Self::NoSense { .. }
+            | Self::NoRowToTurn
+            | Self::Unwritable { .. }
+            | Self::KindUnread { .. }
+            | Self::DatumKind { .. }) => unspoken,
+        }
+    }
+}
+
+/// **A seat as the panel line names it** ([`PlacementEditor::line`]):
+/// its side, and the seat's word where the kind has two (`to axis`).
+fn seat_role(side: MateSide, seat: MateSeat) -> String {
+    match seat.name() {
+        Some(word) => format!("{} {word}", side.name()),
+        None => side.name().to_owned(),
+    }
+}
+
+/// **What the Place tool's panel says with nothing open**: what a pick
+/// does there.
+pub const NOTHING_OPEN: &str = "pick a body to place it, or a copy to edit its placement";
+
+/// **The sentence a dropped pick is said in**: its role, and the pick
+/// as its panel line said it ([`HeldPick`]) — the editor's drop and the
+/// mirror tool's (`crate::combine::PlaneEvent`).
+pub(crate) fn pick_lost<P: PickedEntity>(
+    f: &mut pncad::document::Sentence,
+    role: impl core::fmt::Display,
+    pick: &HeldPick<P>,
+    by: Speaker<'_>,
+) -> core::fmt::Result {
+    say!(
+        f,
+        format_args!("the {role} pick ("),
+        Said(pick, by),
+        ") no longer resolves; the tool dropped it"
+    )
+}
+
+/// A typed tool event the chrome renders — every state change that was
+/// not the direct echo of an op.
+#[derive(Debug)]
+pub enum PlacementEvent {
+    /// A held pick's reference no longer resolves against the landed
+    /// evaluation; its seat is empty.
+    PickLost {
+        /// The row, 0-based.
+        row: usize,
+        /// Which side.
+        side: MateSide,
+        /// Which seat.
+        seat: MateSeat,
+        /// The pick that was held, with the last labels the tool kept
+        /// for its nodes ([`PlacementEditor::respeak`]).
+        pick: HeldPick<MatePick>,
+        /// The resolution machinery's own verdict
+        /// ([`crate::tree::resolution_as_drawn`]); boxed for width.
+        resolution: Box<Resolution>,
+    },
+    /// The bundle the editor loaded is not the one the placement
+    /// holds now (an undo, a redo, an edit from elsewhere): the draft
+    /// was loaded again, and what it held is gone.
+    Reloaded {
+        /// The placement.
+        placement: SpokenNode,
+    },
+    /// The placement the editor was on is gone: it holds no
+    /// draft.
+    PlacementGone {
+        /// The placement.
+        placement: SpokenNode,
+    },
+    /// A pick opened no door: it is on no copy and no body.
+    NotPlaceable {
+        /// The node the pick's body belongs to.
+        node: SpokenNode,
+    },
+    /// A change made to a mate row while an earlier change landed was
+    /// not made: the landing dropped the row (it was struck, or the
+    /// bundle no longer holds it).
+    ChangeDropped {
+        /// The row, 0-based, as it was numbered when the change was
+        /// made.
+        row: usize,
+    },
+    /// A graph pick while a placement is open is on no datum: the graph
+    /// seats only a datum, as a mate's far side.
+    NotADatum {
+        /// The node picked.
+        node: SpokenNode,
+    },
+}
+
+impl Say for PlacementEvent {
+    fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
+        match self {
+            Self::PickLost {
+                row,
+                side,
+                seat,
+                pick,
+                ..
+            } => pick_lost(
+                f,
+                format_args!("mate {} {}", row + 1, seat_role(*side, *seat)),
+                pick,
+                by,
+            ),
+            Self::Reloaded { placement } => say!(
+                f,
+                by.mention(placement),
+                " changed under the editor; it loaded the bundle again"
+            ),
+            Self::PlacementGone { placement } => {
+                say!(
+                    f,
+                    by.mention(placement),
+                    " is gone; the editor holds nothing"
+                )
+            }
+            Self::NotPlaceable { node } => say!(
+                f,
+                "the pick is on ",
+                by.mention(node),
+                ", which is no copy and no body to place"
+            ),
+            Self::ChangeDropped { row } => say!(
+                f,
+                format_args!(
+                    "a change to mate {} made while the last one landed was not made: \
+                     the landing dropped that mate",
+                    row + 1
+                )
+            ),
+            Self::NotADatum { node } => say!(
+                f,
+                by.mention(node),
+                " is no datum: with a placement open, a box picked in the graph seats only a datum; \
+                 pick its faces or edges in the picture"
+            ),
+        }
+    }
+}
+
+impl core::fmt::Display for PlacementEvent {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::PickLost { pick, .. } => {
+                pncad::document::display_said(self, Speaker::held(pick.said()), f)
+            }
+            Self::Reloaded { .. }
+            | Self::PlacementGone { .. }
+            | Self::NotPlaceable { .. }
+            | Self::ChangeDropped { .. }
+            | Self::NotADatum { .. } => pncad::document::display_said(self, Speaker::TAG, f),
+        }
+    }
+}
+
+/// **One mate of the draft's bundle**: the mate, and the entities its seats were
+/// picked on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProposedMate {
+    /// The mate as the bundle writes it.
+    pub mate: Mate<Formula>,
+    /// The `on` seats' entities, read off the copy's shapes; empty for a
+    /// side as the bundle wrote it.
+    pub on: Vec<SitedRef>,
+    /// The `to` seats' entities, read where they were picked; empty for
+    /// a side as the bundle wrote it.
+    pub to: Vec<SitedRef>,
+}
+
+/// **The editor's bundle, derived**: the door, the live mates, and the
+/// bundle with its value rows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacementProposal {
+    /// The door: the placement the bundle is written into, and the
+    /// bundle the draft was loaded from.
+    pub door: PlaceDoor,
+    /// The live mates, in row order.
+    pub mates: Vec<ProposedMate>,
+    /// The value rows.
+    pub values: Vec<ValueRow>,
+    /// **The values the bundle drops that the person wrote**: each
+    /// loaded value reading a variable or an expression, and each typed
+    /// number, on a freedom the live mates do not leave and carried onto
+    /// none, with its formula — said prominently in the draft, never
+    /// dropped silently.
+    pub dropped: Vec<ValueRow>,
+    /// **The constants the bundle drops**: numbers on freedoms the live
+    /// mates now fix, said once, quietly.
+    pub retired: Vec<ValueRow>,
+    /// The target the copy is placed into.
+    pub target: PlaceTarget,
+    /// The bundle written: the mates, then the values.
+    pub bundle: Vec<Constraint<Formula>>,
+}
+
+impl PlacementProposal {
+    /// **The one committed action**: the target and the bundle written
+    /// whole ([`SessionOp::SetBundle`]). A mate whose `to` reads outside
+    /// the target is refused there, naming both spaces.
+    #[must_use]
+    pub fn op(&self) -> SessionOp {
+        SessionOp::SetBundle {
+            placement: self.door.placement,
+            base: self.door.base.clone(),
+            target: self.target.clone(),
+            constraints: self.bundle.clone(),
+        }
+    }
+}
+
+/// **A draft's bundle derived once and shared** by every reader of one
+/// draft state ([`crate::session::DocSession::placement_proposal`]).
+pub type Proposed = Arc<Result<PlacementProposal, PlacementError>>;
+
+/// **A proposal with the landed document it was derived against**: one
+/// value, so an offer cannot judge it against another document.
+#[derive(Debug, Clone)]
+pub struct LandedProposal<'d> {
+    /// The landed document.
+    pub doc: &'d Doc<ProfileProgram>,
+    /// The draft's bundle derived against it.
+    pub proposed: Proposed,
+}
+
+/// **What [`PlacementEditor::proposal`] reads of the tool**, and all it reads:
+/// the proposal is derived from this value alone, so a memo keyed by it
+/// (`DocSession::placement_proposal`) cannot miss an input.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProposalInputs(Option<DraftInputs>);
+
+/// The draft's part of [`ProposalInputs`].
+#[derive(Debug, Clone, PartialEq)]
+struct DraftInputs {
+    door: PlaceDoor,
+    rows: Vec<MateRow>,
+    typed: Vec<(Coord, Formula)>,
+    target: PlaceTarget,
+    struck_values: Vec<ConstraintId>,
+    /// Whether the door is a datum's: its near sides are its own.
+    datum: bool,
+}
+
+/// **A target as the editor's first row says it**: the space by
+/// [`Doc::spoken_space`], or "a new space".
+#[must_use]
+pub fn said_target(doc: &Doc<ProfileProgram>, target: &PlaceTarget) -> String {
+    match target {
+        PlaceTarget::NewSpace => "a new space".to_owned(),
+        PlaceTarget::Space(space) => {
+            (pncad::document::Said(&doc.spoken_space(*space), pncad::document::Speaker::TAG)
+                .sentence())
+            .to_string()
+        }
+    }
+}
+
+/// **A face read as its plane**: `face`, a one-name face selection,
+/// read plainly as the plane of that face — a plane mate's side, and
+/// the plane a split or a mirror reads off a picked face
+/// (`crate::session::ToolPlane::Face`).
+pub(crate) fn plane_of(face: Operand) -> Operand {
+    Operand::Pose(Box::new(pose::PoseDef::Plane { face }))
+}
+
+/// **What a pick opens the placement editor on**: a placement's
+/// editor, Place on a body, or the wait for a split's half.
+#[derive(Debug, Clone, PartialEq)]
+enum Opening {
+    /// The placement whose bundle the editor writes.
+    Edit(RecipeNodeId),
+    /// The body a Place inserts a placement of, and the space it stands
+    /// in.
+    Place(Operand, VarId),
+    /// A split picked whole: two bodies, so the editor asks which half
+    /// is the one placed ([`PlacementEditor::awaiting_half`]).
+    Half(SpokenNode),
+}
+
+/// Who asks which door a pick opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// A pick with nothing open, from any door.
+    Opening,
+    /// Which side a pick fills once the editor is open: the same route,
+    /// ungated, since a pick that could open nothing is still read as on
+    /// the copy or off it.
+    Siding,
+}
+
+/// **The one rule for what a pick on `node` opens** (`body` the output a
+/// viewport pick hit, `name` the entity it named), shared by every door
+/// that opens the editor by a pick — the viewport and the graph — and by
+/// its `on`/`to` routing:
+///
+/// - a placement or an instance, or a member A11's walk reaches through
+///   `name` ([`member_of`]): its editor — a pick that lands on a copy
+///   edits that copy's placement, and one on a pattern's member edits
+///   the pattern's placement, which the panel names as the pattern
+///   ([`PlacementEditor::prompt`]);
+/// - a body picked as itself: Place, whether nothing places it yet or
+///   the View pane shows it again beside its copies, so a second
+///   placement is made the way the first one is;
+/// - a split picked whole: the wait for its half ([`Opening::Half`]);
+///   anything else that is no body: [`PlacementEvent::NotPlaceable`].
+fn door_on(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    body: Option<u32>,
+    name: Option<&StableName>,
+    purpose: Purpose,
+) -> Result<Opening, Box<PlacementEvent>> {
+    let refused = |event| Err(Box::new(event));
+    let gated = purpose != Purpose::Siding;
+    match doc.node(node) {
+        None if gated => {
+            return refused(PlacementEvent::NotPlaceable {
+                node: doc.spoken(node),
+            });
+        }
+        Some(placement) if placement.bundle().is_some() => {
+            return Ok(Opening::Edit(node));
+        }
+        Some(Node::Split { .. }) if gated && body.is_none() => {
+            return Ok(Opening::Half(doc.spoken(node)));
+        }
+        _ => {}
+    }
+    // The walk's head may be a construction, which is no placement.
+    if let Some(instance) = name
+        .and_then(|name| member_of(doc, &SitedRef::new(node, name.clone())))
+        .map(|member| member.instance)
+        .filter(|&at| doc.node(at).is_some_and(Node::makes_a_copy))
+    {
+        return Ok(Opening::Edit(instance));
+    }
+    let read = seated_read(doc, node, body);
+    let space = doc.operand_space(&read);
+    match space {
+        Some(space)
+            if !gated
+                || crate::session::admits_read(
+                    doc,
+                    &read,
+                    crate::session::NodeKindWanted::Body,
+                ) =>
+        {
+            Ok(Opening::Place(read, space))
+        }
+        _ => refused(PlacementEvent::NotPlaceable {
+            node: doc.spoken(node),
+        }),
+    }
+}
+
+/// **The body a pick on `node` reads** (`body` the output a viewport
+/// pick hit): the output the seat reads, as a body — what Place places
+/// and whose space the target row's pick names.
+fn seated_read(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: Option<u32>) -> Operand {
+    let (at, port) = crate::world::seat_read(doc, node, body);
+    crate::session::as_body(doc, crate::seats::Output::named(port).read(at))
+}
+
+/// [`door_on`] of an entity pick.
+fn door_picked(
+    doc: &Doc<ProfileProgram>,
+    pick: &MatePick,
+    purpose: Purpose,
+) -> Result<Opening, Box<PlacementEvent>> {
+    door_on(
+        doc,
+        pick.node(),
+        Some(pick.on().body()),
+        Some(pick.name()),
+        purpose,
+    )
+}
+
+/// **The entity `pick` names as an `on` side reads it**: in the source a
+/// `Place` reads (VARIABLES VR4), by the shape's own name for it (a copy
+/// and a source carry the body's names), in the member of the source's
+/// family it copies where it copies one ([`crate::world::copy_source`]);
+/// an instance's or a body's own read otherwise, and a copy whose body
+/// does not resolve as itself.
+fn on_read(
+    doc: &Doc<ProfileProgram>,
+    ev: Option<&pncad::document::Evaluation<f64>>,
+    pick: &MatePick,
+) -> Option<(SitedRef, Operand)> {
+    let picked = SitedRef::new(pick.node(), pick.name().clone());
+    match doc.node(pick.node()) {
+        Some(Node::Place { .. }) => {
+            let copied = crate::world::copy_source(doc, pick.node(), pick.on().body());
+            let (at, port) = copied.map_or((pick.node(), pick.on().body()), |copied| {
+                (copied.operation, copied.body)
+            });
+            let (at, port) = crate::world::seat_read(doc, at, Some(port));
+            // The `on` side selects in the source the placement reads
+            // (`bracket.top`, VARIABLES VR4), a member of a family's source
+            // in that member, so a redefinition of the source moves no
+            // side's body.
+            let body = match copied {
+                Some(copied) => Operand::Var(copied.var),
+                None => crate::seats::Output::named(port).read(at),
+            };
+            Some((
+                SitedRef::new(at, pick.name().clone()),
+                picked_read(doc, ev, body, pick)?,
+            ))
+        }
+        Some(Node::InstantiatePart { .. }) => {
+            let read = picked_read(doc, ev, Operand::Node(pick.node()), pick)?;
+            Some((picked, read))
+        }
+        _ => Some((picked, crate::session::pick_read(doc, ev, pick)?)),
+    }
+}
+
+/// **The entity `pick` names as a `to` side reads it**: on a copy, the
+/// copy itself; on a drawn operation, the output picked
+/// ([`crate::session::pick_read`]). Each reads one body
+/// ([`crate::session::picked_selection`]): `None` where the pick is on a
+/// family whose member no evaluation finds.
+fn to_read(
+    doc: &Doc<ProfileProgram>,
+    ev: Option<&pncad::document::Evaluation<f64>>,
+    pick: &MatePick,
+) -> Option<(SitedRef, Operand)> {
+    let picked = SitedRef::new(pick.node(), pick.name().clone());
+    let read = match doc.node(pick.node()) {
+        Some(copy) if copy.makes_a_copy() => {
+            picked_read(doc, ev, Operand::Node(pick.node()), pick)?
+        }
+        _ => crate::session::pick_read(doc, ev, pick)?,
+    };
+    Some((picked, read))
+}
+
+/// The one-name selection of `pick`'s entity in `body`, read as one
+/// body ([`crate::session::picked_selection`]).
+fn picked_read(
+    doc: &Doc<ProfileProgram>,
+    ev: Option<&pncad::document::Evaluation<f64>>,
+    body: Operand,
+    pick: &MatePick,
+) -> Option<Operand> {
+    let (body, names) = crate::session::picked_selection(doc, ev, body, vec![pick.name().clone()])?;
+    Some(Operand::select(body, names))
+}
+
+/// **The loaded turn carried onto the turn freedom `coord`**, where the
+/// kernel states the two one rotation about one line
+/// ([`editor_core::mate::spin_as_chain_turn`]): the spin about a loaded
+/// chart's direction onto the new chain's `z`, or a loaded chain's `z`
+/// onto the new chart's spin. The value is written `s·v + q·¼`, `s` the
+/// sign and `q` the exact quarter turns between the two freedoms' zeros;
+/// onto a chart, only where the loaded chain's other turns are the
+/// chart's own, exactly, so the copy stands where the seat stands it.
+/// `None` where no loaded value carries; a constant never does, it is
+/// measured again.
+///
+/// # Errors
+///
+/// [`PlacementError::Unwritable`] where the quarter turns write no value.
+#[allow(clippy::too_many_arguments)]
+fn carried_turn(
+    doc: &Doc<ProfileProgram>,
+    ev: &Evaluation<f64>,
+    tol: Tol,
+    coord: Coord,
+    coords: &[Coord],
+    loaded: &[(ConstraintId, &Value<Formula>)],
+    landed: &[ConstraintId],
+    seated: Option<&seat::Seat>,
+    placement: RecipeNodeId,
+    base_chart: Option<ConstraintId>,
+    orient: Option<Orientation>,
+) -> Option<Result<(ConstraintId, Formula), PlacementError>> {
+    let free = |id: &ConstraintId, v: &Value<Formula>| {
+        !landed.contains(id) && !coords.contains(&v.coord) && !written_constant(doc, placement, *id)
+    };
+    let (id, v, turn, onto_chart) = match coord {
+        // A spin about a loaded chart's direction onto the new chain.
+        Coord::Spin(Some(axis)) => {
+            let (id, v) = loaded
+                .iter()
+                .find(|(id, v)| v.coord == Coord::SPIN && free(id, v))?;
+            let turn = seat::loaded_chain_turn(doc, ev, placement, base_chart?, coords, tol)?;
+            (turn.axis == axis).then_some((*id, *v, turn, false))?
+        }
+        // A loaded chain's last turn onto the new chart's spin.
+        Coord::Spin(None) => {
+            let chain: Vec<Coord> = loaded.iter().map(|(_, v)| v.coord.clone()).collect();
+            let turn = seated?.chain_turn(orient, &chain)?;
+            let (id, v) = loaded
+                .iter()
+                .find(|(id, v)| v.coord == Coord::Spin(Some(turn.axis)) && free(id, v))?;
+            // The chain's other turns must be the chart's own, exactly.
+            let inner = [
+                (TargetAxisX, turn.quarters[0]),
+                (TargetAxisY, turn.quarters[1]),
+            ];
+            let exact = inner.iter().all(|&(axis, q)| {
+                loaded
+                    .iter()
+                    .find(|(_, w)| w.coord == Coord::Spin(Some(axis)))
+                    .and_then(|(_, w)| {
+                        let held = doc.resolve(&w.by).ok()?;
+                        pncad::document::eval::<f64>(&held, &doc.var_env()).ok()
+                    })
+                    .is_some_and(|at| at == quarter_angle(q))
+            });
+            exact.then_some((*id, *v, turn, true))?
+        }
+        Coord::Slide(_) | Coord::SlideAlong(_) | Coord::SpinAbout(_) => return None,
+    };
+    let signed = if turn.sign > 0 {
+        Some(v.by.clone())
+    } else {
+        Formula::neg(v.by.clone()).ok()
+    };
+    // Onto the chain: `γ = s·θ + q_z`; onto the chart: `θ = s·(γ − q_z)`.
+    let q = if onto_chart {
+        -turn.sign * turn.quarters[2]
+    } else {
+        turn.quarters[2]
+    };
+    let carried = signed.and_then(|signed| match quarter_turns(q) {
+        None => Some(signed),
+        Some(offset) => Formula::add(signed, offset.ok()?).ok(),
+    });
+    Some(
+        carried
+            .map(|by| (id, by))
+            .ok_or(PlacementError::Unwritable {
+                coord,
+                by: quarter_angle(q),
+            }),
+    )
+}
+
+use pncad::document::TargetAxis::{X as TargetAxisX, Y as TargetAxisY};
+
+/// `q` quarter turns as an angle, exactly as the chain read writes it.
+fn quarter_angle(q: i32) -> f64 {
+    match q.rem_euclid(4) {
+        0 => 0.0,
+        1 => core::f64::consts::FRAC_PI_2,
+        2 => core::f64::consts::PI,
+        _ => -core::f64::consts::FRAC_PI_2,
+    }
+}
+
+/// **`q` quarter turns as a value**, written exactly (`turn/4`, `turn/2`,
+/// `-turn/4`); `None` for none.
+fn quarter_turns(q: i32) -> Option<Result<Formula, pncad::document::DimensionError>> {
+    let turn = |den| Formula::turn_over(den);
+    match q.rem_euclid(4) {
+        0 => None,
+        1 => Some(turn(4)),
+        2 => Some(turn(2)),
+        _ => Some(turn(4).and_then(Formula::neg)),
+    }
+}
+
+/// **A value row's formula as the person reads it**: a named variable
+/// by its name, a typed number as the number and unit it was typed in,
+/// an expression as written ([`Doc::unparse`]) — never a variable's raw
+/// id. What the panel's field shows and a typed edit starts from.
+///
+/// A typed number is the field's own number, so it is spelled as every
+/// editable field spells its value ([`crate::props::FieldNumber::text`]):
+/// exactly, positionally at every magnitude, so `0.00004 mm` re-opens as
+/// `0.00004 mm` and not `4e-5 mm`. A number with a distribution written
+/// on it, and every other formula, is its source as written.
+#[must_use]
+pub fn value_text(doc: &Doc<ProfileProgram>, by: &Formula) -> String {
+    let field = by
+        .as_quantity()
+        .filter(|quantity| quantity.distribution().is_none())
+        .filter(|quantity| {
+            let unit = quantity.unit();
+            unit.as_length().is_some() || unit.as_angle().is_some()
+        })
+        .and_then(|quantity| {
+            let unit = quantity.unit();
+            crate::props::shown_value(Some(unit), quantity.value())
+                .ok()
+                .map(|number| format!("{} {}", number.seed(), unit.symbol()))
+        });
+    field.unwrap_or_else(|| doc.unparse(by))
+}
+
+/// **What a person typed in `coord`'s field, as its value**: the text
+/// read by the one parse every text door runs
+/// (`crate::session::parse_text`), at the freedom's dimension.
+///
+/// # Errors
+///
+/// [`TypedValueError`]: text that does not parse, or a quantity of
+/// another dimension.
+pub fn typed_value(
+    doc: &Doc<ProfileProgram>,
+    coord: Coord,
+    text: &str,
+) -> Result<Formula, TypedValueError> {
+    typed_at(doc, text, coord.dimension())?
+        .map_err(|found| TypedValueError::Dimension { coord, found })
+}
+
+/// **What a person typed in a mate row's offset field, as its offset**
+/// ([`PlacementEditor::set_offset`]): `None` for a field left empty, which
+/// takes the offset off; otherwise the text read as [`typed_value`]
+/// reads it, a `Length`.
+///
+/// # Errors
+///
+/// [`TypedValueError`]: text that does not parse, or a quantity of
+/// another dimension than a length.
+pub fn typed_offset(
+    doc: &Doc<ProfileProgram>,
+    text: &str,
+) -> Result<Option<Formula>, TypedValueError> {
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    typed_at(doc, text, Dimension::Length)?
+        .map(Some)
+        .map_err(|found| TypedValueError::OffsetDimension { found })
+}
+
+/// `text` read at `wanted`, or the dimension it read at instead.
+fn typed_at(
+    doc: &Doc<ProfileProgram>,
+    text: &str,
+    wanted: Dimension,
+) -> Result<Result<Formula, Dimension>, TypedValueError> {
+    let by = crate::session::parse_text(doc, text).map_err(TypedValueError::Parse)?;
+    // A bare `0` is every dimension's zero: the text a zero value's field
+    // shows ([`value_text`]) reads back as that zero.
+    if by.dim() != wanted && (by == Formula::count(0) || by.literal_value() == Some(0.0)) {
+        return Ok(Ok(Formula::zero(wanted)));
+    }
+    Ok(if by.dim() == wanted {
+        Ok(by)
+    } else {
+        Err(by.dim())
+    })
+}
+
+/// Why a typed value field's text is no value (closed enum, D4 ¶3).
+#[derive(Debug)]
+pub enum TypedValueError {
+    /// The text does not parse, said as the slot door says it.
+    Parse(crate::session::ParseRefusal),
+    /// The text is a quantity of another dimension than the freedom's.
+    Dimension {
+        /// The freedom.
+        coord: Coord,
+        /// The dimension typed.
+        found: Dimension,
+    },
+    /// The text of an offset field is a quantity of another dimension
+    /// than a length.
+    OffsetDimension {
+        /// The dimension typed.
+        found: Dimension,
+    },
+}
+
+impl core::fmt::Display for TypedValueError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Parse(refusal) => write!(f, "{refusal}"),
+            Self::Dimension { coord, found } => write!(
+                f,
+                "the {} is a {}, and the text is a {found}",
+                coord.name(),
+                coord.dimension()
+            ),
+            Self::OffsetDimension { found } => {
+                write!(f, "the offset is a length, and the text is a {found}")
+            }
+        }
+    }
+}
+
+impl core::error::Error for TypedValueError {}
+
+impl PlacementEditor {
+    /// An editor holding nothing: the first pick opens it.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            draft: None,
+            placing: None,
+            asking: None,
+            kind: VarKind::Plane,
+            picking_target: false,
+            awaiting_half: None,
+        }
+    }
+
+    /// **The editor on `placement`**, its bundle loaded as authored:
+    /// one row per mate, each as written.
+    ///
+    /// # Errors
+    ///
+    /// [`PlacementError::NotAPlacement`] for a node that is none.
+    pub fn edit(
+        doc: &Doc<ProfileProgram>,
+        placement: RecipeNodeId,
+    ) -> Result<Self, PlacementError> {
+        let Some(_) = doc.node(placement).and_then(Node::bundle) else {
+            return Err(PlacementError::NotAPlacement {
+                node: doc.spoken(placement),
+            });
+        };
+        Ok(Self::loaded(doc, placement))
+    }
+
+    /// The editor on `placement`, a node [`Self::edit`] has checked is
+    /// one.
+    fn loaded(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> Self {
+        let Some(base) = crate::session::held_placement(doc, placement) else {
+            unreachable!("`Self::edit` checked the node is a placement")
+        };
+        let rows: Vec<MateRow> = base
+            .constraints
+            .iter()
+            .filter_map(|c| c.mate().map(|m| MateRow::written(doc, Some(c.id), m)))
+            .collect();
+        let Some(space) = doc.node_space(placement) else {
+            unreachable!("an admitted placement's target reads a space")
+        };
+        Self {
+            draft: Some(PlaceDraft {
+                target: PlaceTarget::Space(space),
+                loaded_target: PlaceTarget::Space(space),
+                door: PlaceDoor { placement, base },
+                loaded_rows: rows.clone(),
+                rows,
+                typed: Vec::new(),
+                active: None,
+                focused_while_landing: false,
+                struck_values: Vec::new(),
+                held_back: None,
+                offer: Offer::Quiet,
+                datum: doc.node(placement).is_some_and(Node::is_datum),
+            }),
+            ..Self::new()
+        }
+    }
+
+    /// **What `opening` names, open**: the editor on a placement, a
+    /// Place waiting to be taken, or the wait for a split's half. The
+    /// opening seats nothing: it only chooses the placement.
+    fn open(&mut self, doc: &Doc<ProfileProgram>, opening: Opening) {
+        self.awaiting_half = None;
+        match opening {
+            Opening::Edit(placement) => {
+                self.reload(doc, placement);
+            }
+            Opening::Place(body, space) => self.placing = Some((body, space)),
+            Opening::Half(split) => {
+                self.draft = None;
+                self.awaiting_half = Some(Box::new(split));
+            }
+        }
+    }
+
+    /// **A node picked whole**, in the graph. With nothing open it opens
+    /// the editor by [`door_on`]'s rule, as a pick in the picture does:
+    /// a copy's placement, a pattern's for a member of it, Place on a
+    /// body, the wait for a half on a split. With the editor open, a
+    /// datum picked whole is a far side ([`Self::pick_datum`]) and any
+    /// other node is no pick of it.
+    pub fn pick_node(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        node: RecipeNodeId,
+    ) -> Option<PlacementEvent> {
+        if self.draft.is_some() {
+            if !doc.node(node).is_some_and(Node::is_datum) {
+                return Some(PlacementEvent::NotADatum {
+                    node: doc.spoken(node),
+                });
+            }
+            self.pick_datum(doc, node);
+            return None;
+        }
+        self.opened(doc, door_on(doc, node, None, None, Purpose::Opening))
+    }
+
+    /// The editor opened by what [`door_on`] found, or what it said
+    /// instead.
+    fn opened(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        found: Result<Opening, Box<PlacementEvent>>,
+    ) -> Option<PlacementEvent> {
+        match found {
+            Ok(opening) => {
+                self.open(doc, opening);
+                None
+            }
+            Err(event) => Some(*event),
+        }
+    }
+
+    /// **The split picked whole that waits for its half**, if one does.
+    #[must_use]
+    pub fn awaiting_half(&self) -> Option<&SpokenNode> {
+        self.awaiting_half.as_deref()
+    }
+
+    /// **The half the waiting split is placed as**: the editor opens on
+    /// it by [`door_on`]'s rule, a Place of a half nothing places yet.
+    /// Answers what it says instead where the half opens nothing.
+    pub fn choose_half(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        half: pncad::select::SplitHalf,
+    ) -> Option<PlacementEvent> {
+        let split = self.awaiting_half.as_ref()?.id();
+        let found = door_on(
+            doc,
+            split,
+            Some(u32::from(half.port())),
+            None,
+            Purpose::Opening,
+        );
+        self.opened(doc, found)
+    }
+
+    /// **The Place a pick asked for**, taken: one placement of the body
+    /// into the space it stands in ([`SessionOp::Place`]), through the
+    /// source it shares ([`crate::world::source_to_place`]). Where that
+    /// source is anonymous and read already, or several sources read the
+    /// body, the Place waits on the person instead ([`Self::asking`]). The
+    /// editor opens on the placement it makes ([`Self::placed`]).
+    pub fn take_place(&mut self, doc: &Doc<ProfileProgram>) -> Option<SessionOp> {
+        let (body, space) = self.placing.take()?;
+        match crate::world::place_asks(doc, &body) {
+            crate::world::PlaceAsks::Source(sources) => {
+                self.asking = Some(PlaceAsk::Source { space, sources });
+                None
+            }
+            crate::world::PlaceAsks::Name(source) => {
+                self.asking = Some(PlaceAsk::Name {
+                    body,
+                    space,
+                    source,
+                    text: String::new(),
+                });
+                None
+            }
+            crate::world::PlaceAsks::Nothing => Some(SessionOp::Place {
+                body,
+                target: Operand::Var(space),
+                name: None,
+            }),
+        }
+    }
+
+    /// **What the Place waits on**, if anything ([`PlaceAsk`]).
+    #[must_use]
+    pub fn asking(&self) -> Option<&PlaceAsk> {
+        self.asking.as_ref()
+    }
+
+    /// The name field's text, where the Place asks for a name.
+    pub fn name_text_mut(&mut self) -> Option<&mut String> {
+        match &mut self.asking {
+            Some(PlaceAsk::Name { text, .. }) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// **The Place named `name`**: the asked Place, sharing the source
+    /// under the name the person typed.
+    pub fn place_named(&mut self, name: pncad::document::VarName) -> Option<SessionOp> {
+        match self.asking.take() {
+            Some(PlaceAsk::Name { body, space, .. }) => Some(SessionOp::Place {
+                body,
+                target: Operand::Var(space),
+                name: Some(name),
+            }),
+            other => {
+                self.asking = other;
+                None
+            }
+        }
+    }
+
+    /// **The Place of the source the person chose** among several: placed
+    /// through it, asking for its name where it is anonymous.
+    pub fn place_through(&mut self, doc: &Doc<ProfileProgram>, source: VarId) -> Option<SessionOp> {
+        let Some(PlaceAsk::Source { space, .. }) = self.asking.take() else {
+            return None;
+        };
+        self.placing = Some((Operand::Var(source), space));
+        self.take_place(doc)
+    }
+
+    /// The asked Place abandoned.
+    pub fn cancel_ask(&mut self) {
+        self.asking = None;
+    }
+
+    /// **A Place landed**: the editor opens on `placement`, the
+    /// placement it made, with no mate row — every mate is added here.
+    pub fn placed(&mut self, doc: &Doc<ProfileProgram>, placement: RecipeNodeId) {
+        self.reload(doc, placement);
+    }
+
+    /// **The editor on `placement` loaded afresh from `doc`**, keeping
+    /// the kind a fresh row opens with — every reload's one spelling. No
+    /// row is focused.
+    /// Answers whether `placement` is one; the editor holds nothing when
+    /// it is not.
+    fn reload(&mut self, doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
+        let kind = self.kind;
+        match Self::edit(doc, placement) {
+            Ok(reloaded) => {
+                *self = Self { kind, ..reloaded };
+                true
+            }
+            Err(_) => {
+                self.draft = None;
+                false
+            }
+        }
+    }
+
+    /// **The editor on `mate`'s placement, that mate struck out** —
+    /// the Properties pane's `remove` on a mate, a change offered as every
+    /// other is: the freed values are measured where the copy stands.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::edit`]'s, and [`PlacementError::NotAMate`] for a
+    /// constraint that is no mate of the bundle.
+    pub fn edit_striking(doc: &Doc<ProfileProgram>, mate: MateRef) -> Result<Self, PlacementError> {
+        let mut tool = Self::edit(doc, mate.placement)?;
+        let Some(draft) = tool.draft.as_mut() else {
+            unreachable!("the editor holds a draft")
+        };
+        let Some(at) = draft
+            .rows
+            .iter()
+            .position(|row| row.loaded() == Some(mate.id))
+        else {
+            return Err(PlacementError::NotAMate { mate });
+        };
+        draft.rows[at].struck = true;
+        draft.offer.changed();
+        Ok(tool)
+    }
+
+    /// **A row holding `mate` as written**, made the active one — a
+    /// mate an API caller states rather than picks
+    /// ([`SessionOp::AddMate`]).
+    pub fn add_written(&mut self, doc: &Doc<ProfileProgram>, mate: &Mate<Formula>) {
+        self.make(Some(doc), Change::AddWritten(mate.clone()));
+    }
+
+    /// The door the draft is on, `None` before the first pick.
+    #[must_use]
+    pub fn door(&self) -> Option<&PlaceDoor> {
+        self.draft.as_ref().map(|draft| &draft.door)
+    }
+
+    /// The mate rows, in order.
+    #[must_use]
+    pub fn rows(&self) -> &[MateRow] {
+        self.draft.as_ref().map_or(&[], |draft| &draft.rows)
+    }
+
+    /// The row picks go to, `None` while none is focused: the next pick
+    /// starts a new row.
+    #[must_use]
+    pub fn active(&self) -> Option<usize> {
+        self.draft.as_ref().and_then(|draft| draft.active)
+    }
+
+    /// **Whether row `row` is new and a seat of it still empty**: marked
+    /// incomplete, and no part of the placement yet
+    /// ([`MateRow`]'s rule).
+    #[must_use]
+    pub fn incomplete(&self, row: usize) -> bool {
+        self.draft.as_ref().is_some_and(|draft| {
+            draft
+                .rows
+                .get(row)
+                .is_some_and(|mate| mate.incomplete(draft.datum))
+        })
+    }
+
+    /// The kind the active row reads, or the one a fresh row opens with
+    /// — what narrows the cursor ([`pick_kinds`]).
+    #[must_use]
+    pub fn active_kind(&self) -> VarKind {
+        self.active()
+            .and_then(|at| self.rows().get(at))
+            .map_or(self.kind, MateRow::kind)
+    }
+
+    /// **The active row's first seats, `on` then `to`** — what the
+    /// viewport marks as held: a frame's axis seats.
+    #[must_use]
+    pub fn active_picks(&self) -> [Option<&HeldPick<MatePick>>; 2] {
+        match self.active().and_then(|at| self.rows().get(at)) {
+            Some(row) => {
+                [MateSide::On, MateSide::To].map(|side| row.side(side).pick(MateSeat::One))
+            }
+            None => [None, None],
+        }
+    }
+
+    /// The numbers the person typed.
+    #[must_use]
+    pub fn typed(&self) -> &[(Coord, Formula)] {
+        self.draft.as_ref().map_or(&[], |draft| &draft.typed)
+    }
+
+    /// **The draft's target**: the space the copy is placed into, the
+    /// editor's first row.
+    #[must_use]
+    pub fn target(&self) -> Option<&PlaceTarget> {
+        self.draft.as_ref().map(|draft| &draft.target)
+    }
+
+    /// **Re-seat the first row**: the copy placed into `target`, one
+    /// change offered as every other is. Each value keeps its number and
+    /// each mate is kept as written.
+    pub fn set_target(&mut self, target: PlaceTarget) {
+        self.picking_target = false;
+        self.make(None, Change::Target(target));
+    }
+
+    /// **`Into <space>`**, offered beside what reads `space`: a target
+    /// change of its own. The draft's other changes are set aside while
+    /// the target alone is offered, and made again once it lands, so the
+    /// target and the held mate are two steps; on any other answer of
+    /// the offer (refused, writing no bundle, writing nothing) they are
+    /// put back at once and the whole draft is offered over the new
+    /// target. Into the loaded target is the target set back, made with
+    /// the rest of the draft. Made while an earlier change lands, it
+    /// waits on it and is then a step of its own over what it wrote.
+    pub fn retarget_into(&mut self, space: VarId) {
+        let target = PlaceTarget::space(space);
+        let Some(draft) = self.draft.as_mut() else {
+            return;
+        };
+        if draft.offer.landing().is_some() {
+            self.picking_target = false;
+            self.make(None, Change::IntoAlone(space));
+            return;
+        }
+        if target != draft.target && target != draft.loaded_target && draft.differs_in_rows() {
+            draft.held_back = Some(SetAside {
+                rows: core::mem::replace(&mut draft.rows, draft.loaded_rows.clone()),
+                typed: core::mem::take(&mut draft.typed),
+                struck_values: core::mem::take(&mut draft.struck_values),
+                active: core::mem::take(&mut draft.active),
+                then: Vec::new(),
+            });
+        }
+        self.set_target(target);
+    }
+
+    /// **The next pick names the target**: the space of the body it lands
+    /// on, rather than a mate's seat ([`Self::pick`]).
+    pub fn pick_target(&mut self) {
+        self.picking_target = self.draft.is_some();
+    }
+
+    /// Whether the next pick names the target ([`Self::pick_target`]).
+    #[must_use]
+    pub fn picking_target(&self) -> bool {
+        self.picking_target
+    }
+
+    /// **The space `target` names**: `None` for a new space, which no
+    /// read is in yet.
+    #[must_use]
+    pub fn target_space(target: &PlaceTarget) -> Option<VarId> {
+        match target {
+            PlaceTarget::Space(space) => Some(*space),
+            PlaceTarget::NewSpace => None,
+        }
+    }
+
+    /// The target the placement held when the draft was loaded.
+    #[must_use]
+    pub fn loaded_target(&self) -> Option<&PlaceTarget> {
+        self.draft.as_ref().map(|draft| &draft.loaded_target)
+    }
+
+    /// **What in the draft reads another space than its target**, each
+    /// with that space: a live mate row whose `to` does (a `to` picked in
+    /// another space, or a mate a target change left reading the old
+    /// one), and a loaded value along a direction or about an axis read
+    /// off a body there ([`crate::session::read_spaces`]). A mate is a
+    /// constraint of one placement and reads its `to` in that placement's
+    /// target, and a value reads its direction there too, so each holds
+    /// the draft at the door.
+    #[must_use]
+    pub fn off_target(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        ev: &Evaluation<f64>,
+    ) -> Vec<(Reading, VarId)> {
+        let Some(draft) = self.draft.as_ref() else {
+            return Vec::new();
+        };
+        let target = Self::target_space(&draft.target);
+        let mates = draft
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| !row.struck && !row.incomplete(draft.datum))
+            .filter_map(|(at, row)| Some((Reading::Mate(at), row.to_space(doc, ev)?)));
+        let values = draft
+            .door
+            .base
+            .constraints
+            .iter()
+            .filter(|c| c.value().is_some() && !draft.struck_values.contains(&c.id))
+            .flat_map(|c| {
+                crate::session::read_spaces(doc, c)
+                    .into_iter()
+                    .map(|space| (Reading::Value(c.id), space))
+            });
+        mates
+            .chain(values)
+            .filter(|&(_, space)| Some(space) != target)
+            .collect()
+    }
+
+    /// **Strike everything in the draft that reads `space`**, as one
+    /// change (`strike the N that read <space>`): each mate row struck
+    /// out, and each loaded value read off `space` struck so its freedom
+    /// is measured afresh; the freed values are measured where the copy
+    /// stands, as `remove` measures them.
+    pub fn strike_reading(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        ev: &Evaluation<f64>,
+        space: VarId,
+    ) {
+        let mut reading: Vec<Reading> = Vec::new();
+        for (at, read) in self.off_target(doc, ev) {
+            if read == space && !reading.contains(&at) {
+                reading.push(at);
+            }
+        }
+        if !reading.is_empty() {
+            self.make(None, Change::StrikeReading(reading));
+        }
+    }
+
+    /// The loaded values struck out for reading another space.
+    #[must_use]
+    pub fn struck_values(&self) -> &[ConstraintId] {
+        self.draft
+            .as_ref()
+            .map_or(&[], |draft| &draft.struck_values)
+    }
+
+    /// **Feed one pick**, consumed into tool state. With nothing open,
+    /// a pick on a copy opens the editor on its placement (a pattern's
+    /// for a member of it) and seats nothing: the opening pick only
+    /// chooses the placement. A pick on a body picked as itself asks for
+    /// Place ([`Self::take_place`]). With the editor open, a pick on the
+    /// draft's copy fills an `on` seat of the focused row and any other
+    /// pick a `to` seat ([`MateSeat::filled_by`]), replacing what the
+    /// seat held; with no row focused it starts a new row. A pick that
+    /// opens nothing is said ([`PlacementEvent::NotPlaceable`]).
+    pub fn pick(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        pick: impl Into<MatePick>,
+    ) -> Option<PlacementEvent> {
+        let pick = pick.into();
+        if self.picking_target && self.draft.is_some() {
+            let read = seated_read(doc, pick.node(), Some(pick.on().body()));
+            let Some(space) = doc.operand_space(&read) else {
+                self.picking_target = false;
+                return Some(PlacementEvent::NotPlaceable {
+                    node: doc.spoken(pick.node()),
+                });
+            };
+            self.set_target(PlaceTarget::space(space));
+            return None;
+        }
+        if self.draft.is_none() {
+            let found = door_picked(doc, &pick, Purpose::Opening);
+            return self.opened(doc, found);
+        }
+        self.make(Some(doc), Change::Pick(pick));
+        None
+    }
+
+    /// **A datum picked whole** (D10 `[placement.datums]`, in the graph or
+    /// on its drawing): the open draft's active row reads it on its far
+    /// side, through the role of the row's kind — its xy plane for a
+    /// plane mate, its z axis for an axis, its origin for a point, its
+    /// frame for a frame. With no draft open it opens nothing: a datum
+    /// is opened by a graph pick ([`Self::pick_node`]). The datum being
+    /// edited is no far side of its own.
+    pub fn pick_datum(&mut self, doc: &Doc<ProfileProgram>, datum: RecipeNodeId) {
+        if self.draft.is_none() || !doc.node(datum).is_some_and(Node::is_datum) {
+            return;
+        }
+        self.make(Some(doc), Change::PickDatum(datum, doc.spoken(datum)));
+    }
+
+    /// Whether `pick` is on the draft's copy. A datum has no copy: its
+    /// `on` is its own frame, so every pick is a far side.
+    fn is_on_copy(&self, doc: &Doc<ProfileProgram>, pick: &MatePick) -> bool {
+        if self
+            .door()
+            .is_some_and(|door| doc.node(door.placement).is_some_and(Node::is_datum))
+        {
+            return false;
+        }
+        let Ok(opens) = door_picked(doc, pick, Purpose::Siding) else {
+            return false;
+        };
+        self.door()
+            .is_some_and(|door| opens == Opening::Edit(door.placement))
+    }
+
+    /// **A fresh mate row of `kind`**, made the active one: a mate in
+    /// place of the slides and the spin the earlier ones leave.
+    pub fn add_mate(&mut self, kind: VarKind) {
+        self.kind = kind;
+        self.make(None, Change::AddMate(kind));
+    }
+
+    /// Make row `row` the one picks go to: re-seating a loaded mate
+    /// starts here.
+    pub fn focus(&mut self, row: usize) {
+        if let Some(draft) = self.draft.as_mut()
+            && row < draft.rows.len()
+        {
+            draft.active = Some(row);
+            draft.focused_while_landing = draft.offer.landing().is_some();
+        }
+    }
+
+    /// **Choose row `row`'s kind**: a side as written reads the old
+    /// kind and is emptied; a held pick moves to the seat it fills under
+    /// the new kind; the row opens at the kind's own sense.
+    pub fn choose_kind(&mut self, row: usize, kind: VarKind) {
+        self.kind = kind;
+        self.make(None, Change::ChooseKind(row, kind));
+    }
+
+    /// Set row `row`'s sense: whether its `to` is turned round. A kind
+    /// with no sense keeps none.
+    pub fn set_sense(&mut self, row: usize, flip: bool) {
+        self.make(None, Change::Sense(row, flip));
+    }
+
+    /// **Stand row `row`'s `to` off by `by`** along its own direction
+    /// ([`offset_side`]), or, with `None`, take the offset off: a
+    /// written `0` is an offset of zero, kept as written, so a formula
+    /// that comes to read zero keeps its slide. A kind with no offset
+    /// ([`offset_role`]) takes none.
+    pub fn set_offset(&mut self, row: usize, by: Option<Formula>) {
+        self.make(None, Change::Offset(row, by));
+    }
+
+    /// Strike row `row` out, or take the stroke off.
+    pub fn strike(&mut self, row: usize, struck: bool) {
+        self.make(None, Change::Strike(row, struck));
+    }
+
+    /// **Type `by` on `coord`**: the number the bundle writes on that
+    /// freedom while the mates leave it, whatever it held.
+    pub fn type_value(&mut self, coord: Coord, by: Formula) {
+        self.make(None, Change::Type(coord, by));
+    }
+
+    /// **`change`, made to the draft**: now, and then waiting to be
+    /// offered — or, while the last change lands, held to be made over
+    /// the bundle it writes ([`Self::landed`]). `doc` is the document a
+    /// pick or a written mate is read in; with none, such a change waits.
+    fn make(&mut self, doc: Option<&Doc<ProfileProgram>>, change: Change) {
+        let Some(draft) = self.draft.as_mut() else {
+            return;
+        };
+        let Some(change) = draft.offer.defer(change) else {
+            return;
+        };
+        if self.apply(doc, change)
+            && let Some(draft) = self.draft.as_mut()
+        {
+            draft.offer.changed();
+        }
+    }
+
+    /// `change` made to the open draft; answers whether it moved it.
+    fn apply(&mut self, doc: Option<&Doc<ProfileProgram>>, change: Change) -> bool {
+        let side = match (&change, doc) {
+            (Change::Pick(pick), Some(doc)) => Some(if self.is_on_copy(doc, pick) {
+                MateSide::On
+            } else {
+                MateSide::To
+            }),
+            _ => None,
+        };
+        let kind = self.kind;
+        let Some(draft) = self.draft.as_mut() else {
+            return false;
+        };
+        match change {
+            Change::Pick(pick) => {
+                let (Some(doc), Some(side)) = (doc, side) else {
+                    return false;
+                };
+                let row = draft.active_row(kind);
+                let seat = MateSeat::filled_by(row.kind, pick.entity());
+                let held = HeldPick::new(doc, pick);
+                let drafted = row.side_mut(side);
+                *drafted.seat_mut(seat) = Some(held);
+            }
+            Change::PickDatum(datum, said) => {
+                if draft.door.placement == datum {
+                    return false;
+                }
+                *draft.active_row(kind).side_mut(MateSide::To) = MateSideDraft::Datum(datum, said);
+            }
+            Change::AddMate(kind) => {
+                draft.rows.push(MateRow::fresh(kind, draft.datum));
+                draft.active = Some(draft.rows.len() - 1);
+            }
+            Change::AddWritten(mate) => {
+                let Some(doc) = doc else {
+                    return false;
+                };
+                draft.rows.push(MateRow::written(doc, None, &mate));
+                draft.active = Some(draft.rows.len() - 1);
+            }
+            Change::ChooseKind(at, kind) => {
+                let Some(row) = draft.rows.get_mut(at) else {
+                    return false;
+                };
+                if row.kind == kind {
+                    return false;
+                }
+                let mut fresh = MateRow::fresh(kind, draft.datum);
+                for side in [MateSide::On, MateSide::To] {
+                    for pick in row.side(side).picks() {
+                        let seat = MateSeat::filled_by(kind, pick.pick().entity());
+                        *fresh.side_mut(side).seat_mut(seat) = Some(pick.clone());
+                    }
+                    if let MateSideDraft::Datum(..) = row.side(side) {
+                        *fresh.side_mut(side) = row.side(side).clone();
+                    }
+                }
+                fresh.loaded = row.loaded;
+                fresh.struck = row.struck;
+                *row = fresh;
+            }
+            Change::Sense(at, flip) => {
+                let Some(row) = draft.rows.get_mut(at) else {
+                    return false;
+                };
+                row.flip = flip && senses(row.kind).is_some();
+            }
+            Change::Offset(at, by) => {
+                let Some(row) = draft.rows.get_mut(at) else {
+                    return false;
+                };
+                let by = by.filter(|_| offset_role(row.kind).is_some());
+                if row.offset == by {
+                    return false;
+                }
+                row.offset = by;
+            }
+            Change::Strike(at, struck) => {
+                let Some(row) = draft.rows.get_mut(at) else {
+                    return false;
+                };
+                row.struck = struck;
+            }
+            Change::StrikeReading(reading) => {
+                for at in reading {
+                    match at {
+                        Reading::Mate(at) => {
+                            if let Some(row) = draft.rows.get_mut(at) {
+                                row.struck = true;
+                            }
+                        }
+                        Reading::Value(id) if !draft.struck_values.contains(&id) => {
+                            draft.struck_values.push(id);
+                        }
+                        Reading::Value(_) => {}
+                    }
+                }
+            }
+            Change::Type(coord, by) => {
+                draft.typed.retain(|(c, _)| *c != coord);
+                draft.typed.push((coord, by));
+            }
+            Change::Target(target) => {
+                if draft.target == target {
+                    return false;
+                }
+                draft.target = target;
+            }
+            Change::IntoAlone(_) => {
+                unreachable!("made by `Self::make_deferred`, as a target change of its own")
+            }
+            Change::PutBack(aside) => {
+                let SetAside {
+                    rows,
+                    typed,
+                    struck_values,
+                    active,
+                    then: _,
+                } = *aside;
+                draft.rows = rows;
+                draft.typed = typed;
+                draft.struck_values = struck_values;
+                draft.active = active.filter(|&at| at < draft.rows.len());
+            }
+        }
+        true
+    }
+
+    /// **Put back what a target change of its own set aside**, where it
+    /// did not land: the rows, numbers and struck values, then each
+    /// change made after it. Answers whether anything was set aside.
+    fn put_back(&mut self, doc: &Doc<ProfileProgram>) -> bool {
+        let Some(aside) = self.draft.as_mut().and_then(|draft| draft.held_back.take()) else {
+            return false;
+        };
+        let then = aside.then.clone();
+        self.apply(Some(doc), Change::PutBack(Box::new(aside)));
+        for change in then {
+            self.apply(Some(doc), change);
+        }
+        if let Some(draft) = self.draft.as_mut() {
+            draft.offer.changed();
+        }
+        true
+    }
+
+    /// This draft with nothing typed — what its mates alone propose.
+    #[must_use]
+    pub fn untyped(mut self) -> Self {
+        if let Some(draft) = self.draft.as_mut() {
+            draft.typed.clear();
+        }
+        self
+    }
+
+    /// **The focused row chosen as `choice` says**, and its numbers typed
+    /// — the panel's state as one value. With no row focused, its kind is
+    /// the one a new row opens with, and only its numbers are typed.
+    ///
+    /// # Errors
+    ///
+    /// [`PlacementError::KindNotOffered`] and [`PlacementError::NoSense`];
+    /// a turn with no row focused is [`PlacementError::NoRowToTurn`].
+    pub fn chosen(mut self, choice: PlacementChoice) -> Result<Self, PlacementError> {
+        if !MATE_KINDS.iter().any(|(kind, _)| *kind == choice.kind) {
+            return Err(PlacementError::KindNotOffered { kind: choice.kind });
+        }
+        if choice.flip && senses(choice.kind).is_none() {
+            return Err(PlacementError::NoSense { kind: choice.kind });
+        }
+        match self.active() {
+            Some(active) => {
+                self.choose_kind(active, choice.kind);
+                self.set_sense(active, choice.flip);
+            }
+            // With nothing open there is no row to turn either: the
+            // proposal says `NoDoor`.
+            None if choice.flip && self.draft.is_some() => {
+                return Err(PlacementError::NoRowToTurn);
+            }
+            None => self.kind = choice.kind,
+        }
+        for (coord, by) in choice.values {
+            self.type_value(coord, by);
+        }
+        Ok(self)
+    }
+
+    /// **Whether the draft differs from what it was loaded from**: its
+    /// rows, a number typed, a value struck, its target, or what a target
+    /// change of its own set aside — what letting go of it would lose
+    /// ([`crate::offer::Offer::holds_changes`]).
+    #[must_use]
+    pub fn differs_from_base(&self) -> bool {
+        self.draft.as_ref().is_some_and(|draft| {
+            draft.differs_in_rows()
+                || draft.target != draft.loaded_target
+                || draft.held_back.is_some()
+        })
+    }
+
+    /// **Whether letting the draft go loses anything** the document does
+    /// not hold: a change still landing, changes waiting on it, or a
+    /// draft that differs from its bundle — what an undo takes back first
+    /// (`Tools::undo_pending`), as the profile editor's does.
+    #[must_use]
+    pub fn holds_changes(&self) -> bool {
+        self.draft
+            .as_ref()
+            .is_some_and(|draft| draft.offer.holds_changes(self.differs_from_base()))
+    }
+
+    /// **Offer the draft to the document**, once a change was made since
+    /// the last offer: its bundle ([`Self::proposal`] against the landed
+    /// pair `doc`, `ev`) judged by `door`, the document's door
+    /// (`DocSession::bundle_door`). Answers the one
+    /// [`SessionOp::SetBundle`] that writes the whole draft when the door
+    /// takes it, which the draft then waits on ([`Self::landed`]). A
+    /// draft that writes no bundle yet, or that the door refuses, is held
+    /// with its reason ([`Self::pending`]); one that writes nothing
+    /// (`crate::session::bundle_writes_nothing`) answers nothing.
+    pub fn offer(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        ev: &Evaluation<f64>,
+        tol: Tol,
+        door: impl FnOnce(&SessionOp) -> Result<(), Refusal>,
+    ) -> Option<SessionOp> {
+        self.offer_proposed(
+            |tool| {
+                Some(LandedProposal {
+                    doc,
+                    proposed: Arc::new(tool.proposal(doc, ev, tol)),
+                })
+            },
+            door,
+        )
+    }
+
+    /// [`Self::offer`], with the draft's bundle and the landed document
+    /// it was derived against answered by `propose` (the session's memo,
+    /// `DocSession::placement_proposal`); a draft `propose` cannot answer is
+    /// not offered yet.
+    pub fn offer_proposed<'d>(
+        &mut self,
+        propose: impl FnOnce(&Self) -> Option<LandedProposal<'d>>,
+        door: impl FnOnce(&SessionOp) -> Result<(), Refusal>,
+    ) -> Option<SessionOp> {
+        if !self
+            .draft
+            .as_ref()
+            .is_some_and(|draft| draft.offer.unsettled())
+        {
+            return None;
+        }
+        let LandedProposal { doc, proposed } = propose(self)?;
+        let placement = self.door().map(|door| door.placement);
+        let formed = (*proposed)
+            .as_ref()
+            .map_err(|error| Refusal::Draft(Box::new(error.clone())))
+            .map(|proposal| {
+                let Some(draft) = self.draft.as_ref() else {
+                    unreachable!("an unsettled draft is open")
+                };
+                let nothing = placement.is_some_and(|placement| {
+                    crate::session::bundle_writes_nothing(
+                        doc,
+                        placement,
+                        &draft.door.base,
+                        &proposal.target,
+                        &proposal.bundle,
+                    )
+                });
+                (!nothing).then(|| proposal.op())
+            })
+            .and_then(|op| match op {
+                Some(op) => door(&op).map(|()| Some(op)),
+                None => Ok(None),
+            });
+        // A target change of its own that does not land puts back what it
+        // set aside, whatever the offer answered: the whole draft is then
+        // offered over the new target.
+        if !matches!(formed, Ok(Some(_))) && self.put_back(doc) {
+            return None;
+        }
+        let Some(draft) = self.draft.as_mut() else {
+            unreachable!("an unsettled draft is open")
+        };
+        match formed {
+            Ok(Some(op)) => {
+                let mut deferred = Vec::new();
+                if let Some(mut aside) = draft.held_back.take() {
+                    let then = core::mem::take(&mut aside.then);
+                    deferred.push(Change::PutBack(Box::new(aside)));
+                    deferred.extend(then);
+                }
+                draft.offer = Offer::Landing {
+                    op: Box::new(op.clone()),
+                    deferred,
+                };
+                Some(op)
+            }
+            Ok(None) => {
+                draft.offer = Offer::Quiet;
+                None
+            }
+            Err(refusal) => {
+                draft.offer = Offer::Pending(Held(Arc::new(refusal)));
+                None
+            }
+        }
+    }
+
+    /// **Why the draft is held over the document**: the refusal of its
+    /// last offer, while it still holds what was refused.
+    #[must_use]
+    pub fn pending(&self) -> Option<&Refusal> {
+        self.draft
+            .as_ref()
+            .and_then(|draft| draft.offer.refused())
+            .filter(|_| self.differs_from_base())
+            .map(|held| &*held.0)
+    }
+
+    /// **Where the draft stands with the document** — the one value the
+    /// panel's line and the picture's drawing of the draft both read,
+    /// asked with the session's busy state, so they cannot disagree.
+    /// A refusal of its last offer holds it, said (a draft that writes
+    /// no bundle yet is said as it is derived, not here). Otherwise a
+    /// draft that differs from its bundle while the picture is `busy`
+    /// answering an older document waits, not yet offered: its bundle,
+    /// derived against the landed pair as the panel's rows are, is
+    /// judged by `judge` (`DocSession::bundle_judgement`, which keeps
+    /// the judgement the offer then reads). `propose` derives the bundle
+    /// against the landed pair (`DocSession::placement_proposal`).
+    pub fn draft_standing(
+        &self,
+        busy: bool,
+        propose: impl FnOnce(&Self) -> Option<Proposed>,
+        judge: impl FnOnce(&SessionOp) -> crate::session::BundleJudgement,
+    ) -> HeldDraft {
+        let refused = self
+            .draft
+            .as_ref()
+            .and_then(|draft| draft.offer.refused())
+            .filter(|held| !matches!(*held.0, Refusal::Draft(_)));
+        if let Some(held) = refused.filter(|_| self.differs_from_base()) {
+            return HeldDraft::Refused(Arc::clone(&held.0));
+        }
+        if !(busy && self.differs_from_base()) {
+            return HeldDraft::Quiet;
+        }
+        let Some(op) =
+            propose(self).and_then(|proposed| (*proposed).as_ref().ok().map(PlacementProposal::op))
+        else {
+            return HeldDraft::WaitsUnwritten;
+        };
+        match judge(&op) {
+            Ok(Some(stood)) => HeldDraft::Waits(stood),
+            Ok(None) => HeldDraft::Quiet,
+            Err(refusal) => HeldDraft::Refused(Arc::new(refusal.into())),
+        }
+    }
+
+    /// The op the draft's last change formed, while it is landing.
+    #[must_use]
+    pub fn landing(&self) -> Option<&SessionOp> {
+        self.draft.as_ref().and_then(|draft| draft.offer.landing())
+    }
+
+    /// **Drop the held draft**: the editor shows the placement's bundle
+    /// as `doc` holds it.
+    pub fn discard(&mut self, doc: &Doc<ProfileProgram>) {
+        if let Some(placement) = self.door().map(|door| door.placement) {
+            self.reload(doc, placement);
+        }
+    }
+
+    /// **The draft's change landed**: the editor loads the bundle `doc`
+    /// now holds, each incomplete row the bundle left out kept in its
+    /// place among the loaded mates and each struck row gone (the rows
+    /// after it move up one), and every change made while it landed is
+    /// made over it at the row it named. A change on a row the landing
+    /// dropped is not made, and is said: the answer.
+    ///
+    /// A row the landing wrote is a loaded mate now and is not focused,
+    /// so the next pick starts a row; a focused incomplete row stays
+    /// focused, as do a row focused while the change landed and a
+    /// datum's row, every pick of which fills its far side.
+    #[must_use = "a change the landing could not make is said by its event"]
+    pub fn landed(&mut self, doc: &Doc<ProfileProgram>) -> Vec<PlacementEvent> {
+        let Some(draft) = self.draft.as_mut() else {
+            return Vec::new();
+        };
+        let deferred = match core::mem::replace(&mut draft.offer, Offer::Quiet) {
+            Offer::Landing { deferred, .. } => deferred,
+            _ => Vec::new(),
+        };
+        let datum = draft.datum;
+        // The bundle wrote every live complete row, in row order: each
+        // row is the next loaded mate, kept as it stood (incomplete), or
+        // gone (struck).
+        let slots: Vec<Landed> = draft
+            .rows
+            .iter()
+            .map(|row| {
+                if row.incomplete(datum) {
+                    Landed::Kept(Box::new(row.clone()))
+                } else if row.struck {
+                    Landed::Gone
+                } else {
+                    Landed::Written
+                }
+            })
+            .collect();
+        let focused = draft.active;
+        let kept_focus = datum || draft.focused_while_landing;
+        let placement = draft.door.placement;
+        if !self.reload(doc, placement) {
+            return Vec::new();
+        }
+        let Some(draft) = self.draft.as_mut() else {
+            return Vec::new();
+        };
+        let mut loaded = core::mem::take(&mut draft.rows).into_iter();
+        let mut moved = Vec::with_capacity(slots.len());
+        for slot in slots {
+            let row = match slot {
+                Landed::Written => loaded.next(),
+                Landed::Kept(row) => Some(*row),
+                Landed::Gone => None,
+            };
+            moved.push(row.map(|row| {
+                draft.rows.push(row);
+                draft.rows.len() - 1
+            }));
+        }
+        // A bundle that holds more mates than the draft wrote (it moved
+        // under the landing) keeps them after.
+        draft.rows.extend(loaded);
+        // A row a deferred change adds comes after the landed ones.
+        let (was, now) = (moved.len(), draft.rows.len());
+        let at = |old: usize| match moved.get(old) {
+            Some(&row) => row,
+            None => Some(now + (old - was)),
+        };
+        draft.active = focused
+            .and_then(at)
+            .filter(|&now| kept_focus || draft.rows[now].incomplete(datum));
+        let mut gone = Vec::new();
+        let deferred = deferred
+            .into_iter()
+            .filter_map(|change| change.moved(at, &mut gone))
+            .collect();
+        draft.offer = Offer::Deferred(deferred);
+        self.make_deferred(doc);
+        gone.sort_unstable();
+        gone.dedup();
+        gone.into_iter()
+            .map(|row| PlacementEvent::ChangeDropped { row })
+            .collect()
+    }
+
+    /// **The draft's change was refused where it landed** (the document
+    /// moved under it in the same batch, which the batch says): the
+    /// changes made while it landed are made, and the draft waits to be
+    /// offered again, so the door says its refusal over the document as
+    /// it now is.
+    pub fn refused(&mut self, doc: &Doc<ProfileProgram>) {
+        let Some(draft) = self.draft.as_mut() else {
+            return;
+        };
+        let deferred = match core::mem::replace(&mut draft.offer, Offer::Quiet) {
+            Offer::Landing { deferred, .. } => deferred,
+            _ => Vec::new(),
+        };
+        draft.offer = Offer::Deferred(deferred);
+        self.make_deferred(doc);
+        if let Some(draft) = self.draft.as_mut() {
+            draft.offer.changed();
+        }
+    }
+
+    /// The changes that waited on a landing, made now over `doc`.
+    fn make_deferred(&mut self, doc: &Doc<ProfileProgram>) {
+        let deferred = self
+            .draft
+            .as_mut()
+            .map(|draft| draft.offer.take_deferred())
+            .unwrap_or_default();
+        let mut deferred = deferred.into_iter();
+        while let Some(change) = deferred.next() {
+            if let Change::IntoAlone(space) = change {
+                // "Into <space>" waited on the change that landed: it is a
+                // target change of its own over what that wrote, and the
+                // changes made after it wait with what it sets aside.
+                self.retarget_into(space);
+                let rest: Vec<Change> = deferred.by_ref().collect();
+                if let Some(draft) = self.draft.as_mut()
+                    && !rest.is_empty()
+                {
+                    let aside = draft.held_back.get_or_insert_with(|| SetAside {
+                        rows: draft.rows.clone(),
+                        typed: draft.typed.clone(),
+                        struck_values: draft.struck_values.clone(),
+                        active: draft.active,
+                        then: Vec::new(),
+                    });
+                    aside.then.extend(rest);
+                }
+                return;
+            }
+            self.make(Some(doc), change);
+        }
+    }
+
+    /// **The held picks' nodes, spoken again from `doc`**
+    /// ([`SpokenNode::respoken`]'s rule), and the split waiting for its
+    /// half.
+    pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
+        self.awaiting_half = self
+            .awaiting_half
+            .take()
+            .map(|split| Box::new(split.respoken(doc)));
+        for row in self.draft.iter_mut().flat_map(|d| d.rows.iter_mut()) {
+            for side in [&mut row.on, &mut row.to] {
+                for held in side.picks_mut() {
+                    *held = held.respoken(doc);
+                }
+            }
+        }
+    }
+
+    /// **The picks the tool holds** ([`crate::session::Holds`]): every
+    /// seat's pick, row by row, `on` then `to`.
+    pub(crate) fn held(&mut self) -> Vec<crate::session::select::Held<'_>> {
+        self.draft
+            .iter_mut()
+            .flat_map(|draft| draft.rows.iter_mut())
+            .flat_map(|row| [&mut row.on, &mut row.to])
+            .flat_map(MateSideDraft::picks_mut)
+            .map(|pick| crate::session::select::Held::One(pick))
+            .collect()
+    }
+
+    /// **What the panel says the editor is doing**, its nodes said from
+    /// `doc`: what a pick does with nothing open, the split waiting for
+    /// its half, or the placement it edits — a pattern's named as the
+    /// pattern, with its members and the indices its values read, from
+    /// whichever door opened it — and where the next pick goes: with no
+    /// row focused it starts a mate, and a focused row's seats are
+    /// re-seated.
+    #[must_use]
+    pub fn prompt(&self, doc: &Doc<ProfileProgram>) -> String {
+        if let Some(split) = &self.awaiting_half {
+            return format!(
+                "{} is two bodies: choose the half to place",
+                crate::tree::spelled(split)
+            );
+        }
+        let Some(door) = self.door() else {
+            return NOTHING_OPEN.to_owned();
+        };
+        let placement = door.placement;
+        let said = crate::tree::spelled(&doc.spoken(placement));
+        let entities = said_entities(&reads(self.active_kind()));
+        let datum = doc.node(placement).is_some_and(Node::is_datum);
+        let editing = if datum {
+            format!("editing the datum {said}")
+        } else if crate::world::repeats(doc, placement) {
+            let members = crate::world::members_of(doc, placement)
+                .map_or_else(String::new, |members| {
+                    format!(": {} members", members.len())
+                });
+            let indices: Vec<String> = crate::props::indices_read(doc, placement)
+                .into_iter()
+                .map(|index| crate::tree::spelled_var(&doc.spoken_var(index)))
+                .collect();
+            let read = if indices.is_empty() {
+                String::new()
+            } else {
+                format!(", its values read {}", indices.join(", "))
+            };
+            format!("editing the pattern {said}{members}{read}")
+        } else {
+            format!("editing the placement {said}")
+        };
+        let far = if datum {
+            format!("what it meets, each {entities}, or a datum")
+        } else {
+            format!("on the copy, then on what it meets, each {entities}")
+        };
+        match self.active() {
+            None => format!("{editing}. Pick {far} to add a mate; click a mate to re-seat it"),
+            Some(at) => format!("{editing}. Picks fill mate {}: {far}", at + 1),
+        }
+    }
+
+    /// **The line the panel shows for row `row`'s seats**: the seated
+    /// tools' line (`seats::picks_line`), each seat a role, a side as
+    /// the bundle wrote it said so.
+    #[must_use]
+    pub fn line(&self, row: usize, by: Speaker<'_>) -> String {
+        let Some(mate) = self.rows().get(row) else {
+            return crate::seats::picks_line(core::iter::empty::<(String, Option<String>)>());
+        };
+        let mut roles = Vec::new();
+        for side in [MateSide::On, MateSide::To] {
+            let drafted = mate.side(side);
+            if let MateSideDraft::Datum(_, said) = drafted {
+                roles.push((side.name().to_owned(), Some(crate::tree::spelled(said))));
+                continue;
+            }
+            if side == MateSide::On && self.draft.as_ref().is_some_and(|d| d.datum) {
+                roles.push((side.name().to_owned(), Some(datum_side_said(mate.kind))));
+                continue;
+            }
+            for &seat in MateSeat::of(mate.kind) {
+                let role = seat_role(side, seat);
+                let said = drafted
+                    .pick(seat)
+                    .map(|pick| Said(pick, by).sentence().to_string())
+                    .or_else(|| drafted.is_written().then(|| "as written".to_owned()));
+                roles.push((role, said));
+            }
+        }
+        crate::seats::picks_line(roles)
+    }
+
+    /// **A held pick's node as a refusal says it**: by the label the
+    /// tool kept; as `doc` holds it only when nothing named was kept.
+    fn spoken(
+        doc: &Doc<ProfileProgram>,
+        pick: &HeldPick<MatePick>,
+        node: RecipeNodeId,
+    ) -> SpokenNode {
+        match pick.said().spoken(node) {
+            kept if kept.kind().is_some() => kept,
+            _ => doc.spoken(node),
+        }
+    }
+
+    /// **Bring the draft up to the landed pair**: each held pick whose
+    /// reference no longer resolves against the landed pair `doc`,
+    /// `eval` empties its seat, and then a draft over a bundle its
+    /// placement no longer holds in `committed`, the document the
+    /// history is on, is loaded again (or dropped, with its placement):
+    /// the landed pair may answer an older document while an edit
+    /// evaluates, and the draft's bundle is the committed one's. Returns
+    /// the typed events, the drops first.
+    pub fn reconcile(
+        &mut self,
+        committed: &Doc<ProfileProgram>,
+        (doc, eval): (&Doc<ProfileProgram>, &Evaluation<f64>),
+    ) -> Vec<PlacementEvent> {
+        // A split `committed` no longer holds stops waiting for its half.
+        if self
+            .awaiting_half
+            .as_ref()
+            .is_some_and(|split| committed.node(split.id()).is_none())
+        {
+            self.awaiting_half = None;
+        }
+        let mut events = Vec::new();
+        let rows = self.draft.iter_mut().flat_map(|d| d.rows.iter_mut());
+        for (at, row) in rows.enumerate() {
+            let kind = row.kind;
+            for side in [MateSide::On, MateSide::To] {
+                for &seat in MateSeat::of(kind) {
+                    let held = row.side_mut(side).seat_mut(seat);
+                    let lost = held.as_ref().is_some_and(|held| {
+                        let pick = held.pick();
+                        let on = pick.on();
+                        let verdict = crate::tree::pick_resolution(
+                            doc,
+                            eval,
+                            on.node(),
+                            on.body(),
+                            pick.name(),
+                        );
+                        !resolves(&verdict)
+                    });
+                    if !lost {
+                        continue;
+                    }
+                    let Some(pick) = held.take() else {
+                        unreachable!("the seat held the lost pick just above")
+                    };
+                    let on = pick.pick().on();
+                    let resolution = crate::tree::pick_resolution(
+                        doc,
+                        eval,
+                        on.node(),
+                        on.body(),
+                        pick.pick().name(),
+                    );
+                    events.push(PlacementEvent::PickLost {
+                        row: at,
+                        side,
+                        seat,
+                        pick,
+                        resolution: Box::new(resolution),
+                    });
+                }
+            }
+        }
+        if !events.is_empty()
+            && let Some(draft) = self.draft.as_mut()
+            && draft.offer.landing().is_none()
+        {
+            draft.offer.changed();
+        }
+        // A change landing is judged when it has landed (`Self::landed`).
+        if let Some(PlaceDoor { placement, base }) =
+            self.door().filter(|_| self.landing().is_none())
+        {
+            let placement = *placement;
+            let doc = committed;
+            let held = crate::session::held_placement(doc, placement);
+            match held {
+                None => {
+                    let kept = self
+                        .rows()
+                        .iter()
+                        .flat_map(|row| row.on.picks().chain(row.to.picks()))
+                        .map(|pick| pick.said().spoken(placement))
+                        .find(|kept| kept.kind().is_some());
+                    self.draft = None;
+                    events.push(PlacementEvent::PlacementGone {
+                        placement: kept.unwrap_or_else(|| doc.spoken(placement)),
+                    });
+                    return events;
+                }
+                Some(held) if held != *base => {
+                    self.reload(doc, placement);
+                    events.push(PlacementEvent::Reloaded {
+                        placement: doc.spoken(placement),
+                    });
+                }
+                Some(_) => {}
+            }
+        }
+        events
+    }
+
+    /// **Row `at`'s mate**, its sides read off its picks or as the
+    /// bundle wrote them, `to` in the row's sense.
+    fn row_mate(
+        doc: &Doc<ProfileProgram>,
+        ev: &Evaluation<f64>,
+        (at, row): (usize, &MateRow),
+        placement: RecipeNodeId,
+        datum: bool,
+    ) -> Result<ProposedMate, PlacementError> {
+        let sided = |side: MateSide| -> Result<(RoleRead<Operand>, Vec<SitedRef>), PlacementError> {
+            let drafted = row.side(side);
+            if let Some((written, unslid)) = drafted.written() {
+                // A `to` whose offset changed is written over: its side
+                // with the loaded offset taken off, the new one put on.
+                let (written, restood) = match unslid {
+                    Some((unslid, loaded)) if *loaded != row.offset => (unslid.clone(), true),
+                    _ => (written.clone(), false),
+                };
+                // The offset first, along the side's own outward
+                // direction, then its sense.
+                let read = match (restood, &row.offset, offset_role(row.kind)) {
+                    (true, Some(by), Some(role)) => offset_read(written, role, by.clone()),
+                    _ => written,
+                };
+                // A frame turned over is a flip on its side, toggled on
+                // the side that held it as written, so a turn taken back
+                // takes that flip off rather than adding one; any other
+                // kind's sense is the mate's.
+                let read = match row.loaded {
+                    Some(loaded)
+                        if loaded.flip != row.flip
+                            && !holds_sense(row.kind)
+                            && side == loaded.turns =>
+                    {
+                        turned_over(read)
+                    }
+                    _ => read,
+                };
+                return Ok((read, Vec::new()));
+            }
+            if let Some(datum) = drafted.datum() {
+                if doc.node(datum).is_none() {
+                    let gone = drafted.held_nodes();
+                    return Err(PlacementError::PickGone {
+                        side,
+                        node: gone
+                            .into_iter()
+                            .next()
+                            .map_or_else(|| doc.spoken(datum), |(_, said)| said),
+                    });
+                }
+                let read =
+                    datum_side(datum, row.kind).ok_or(PlacementError::DatumKind { row: at })?;
+                // The offset first, along the datum's own normal axis,
+                // then a frame turned over: the offset runs out of the
+                // datum whatever sense the row reads it in.
+                let read = match (side, &row.offset, offset_role(row.kind)) {
+                    (MateSide::To, Some(by), Some(role)) => offset_read(read, role, by.clone()),
+                    _ => read,
+                };
+                let read = if side == MateSide::To && row.flip && !holds_sense(row.kind) {
+                    turned_over(read)
+                } else {
+                    read
+                };
+                return Ok((read, Vec::new()));
+            }
+            if side == MateSide::On && datum {
+                return datum_side(placement, row.kind)
+                    .map(|own| (own, Vec::new()))
+                    .ok_or(PlacementError::DatumKind { row: at });
+            }
+            let flip = side == MateSide::To && row.flip && !holds_sense(row.kind);
+            let mut reads = Vec::new();
+            let mut sites = Vec::new();
+            for &seat in MateSeat::of(row.kind) {
+                let Some(held) = drafted.pick(seat) else {
+                    return Err(PlacementError::SeatEmpty {
+                        row: at,
+                        side,
+                        seat,
+                    });
+                };
+                let pick = held.pick();
+                if doc.node(pick.node()).is_none() {
+                    return Err(PlacementError::PickGone {
+                        side,
+                        node: Self::spoken(doc, held, pick.node()),
+                    });
+                }
+                let entity = pick.entity();
+                let (site, read) = match side {
+                    MateSide::On => on_read(doc, Some(ev), pick),
+                    MateSide::To => to_read(doc, Some(ev), pick),
+                }
+                .ok_or_else(|| PlacementError::MemberUnread {
+                    side,
+                    node: Self::spoken(doc, held, pick.node()),
+                })?;
+                let reading = MateReading::at_site(row.kind, seat, entity, ev, &site).ok_or(
+                    PlacementError::KindDoesNotRead {
+                        row: at,
+                        side,
+                        kind: row.kind,
+                        entity,
+                    },
+                )?;
+                sites.push(site);
+                reads.push((reading, read));
+            }
+            let read = match reads.as_slice() {
+                [(axis, of_axis), (point, of_point)] => {
+                    let through = Operand::Pose(Box::new(pose::PoseDef::Through {
+                        axis: axis.side(of_axis.clone()),
+                        point: point.side(of_point.clone()),
+                    }));
+                    RoleRead::plain(if flip { turned(through) } else { through })
+                }
+                [(one, read)] => one.side(read.clone()),
+                _ => unreachable!("a side reads one pick a seat, of one or two seats"),
+            };
+            let read = match (side, &row.offset, offset_role(row.kind)) {
+                (MateSide::To, Some(by), Some(role)) => offset_read(read, role, by.clone()),
+                _ => read,
+            };
+            Ok((read, sites))
+        };
+        let (on, on_sites) = sided(MateSide::On)?;
+        let (to, to_sites) = sided(MateSide::To)?;
+        let sense = if row.flip {
+            MateSense::Opposed
+        } else {
+            MateSense::Same
+        };
+        Ok(ProposedMate {
+            mate: Mate {
+                on,
+                to,
+                sensed: holds_sense(row.kind).then(|| Sensed {
+                    sense,
+                    orient: row
+                        .loaded
+                        .map_or(Orientation::IDENTITY, |loaded| loaded.orient),
+                }),
+            },
+            on: on_sites,
+            to: to_sites,
+        })
+    }
+
+    /// **What [`Self::proposal`] reads of the tool** ([`ProposalInputs`]).
+    /// Every field of the draft is named here, so a new one is either
+    /// read or set aside on purpose.
+    #[must_use]
+    pub fn proposal_inputs(&self) -> ProposalInputs {
+        ProposalInputs(self.draft.as_ref().map(|draft| {
+            let PlaceDraft {
+                door,
+                rows,
+                loaded_rows: _,
+                typed,
+                active: _,
+                focused_while_landing: _,
+                target,
+                loaded_target: _,
+                struck_values,
+                held_back: _,
+                offer: _,
+                datum,
+            } = draft;
+            DraftInputs {
+                door: door.clone(),
+                rows: rows.clone(),
+                typed: typed.clone(),
+                target: target.clone(),
+                struck_values: struck_values.clone(),
+                datum: *datum,
+            }
+        }))
+    }
+
+    /// **The editor's bundle, derived from the draft** against the landed
+    /// pair `doc`, `ev`: each live row's mate, and the value rows on the
+    /// freedoms they leave — typed, loaded, or measured where the copy
+    /// stands seated on the mates (module docs).
+    ///
+    /// # Errors
+    ///
+    /// Every arm of [`PlacementError`] a draft can carry — see each.
+    pub fn proposal(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        ev: &Evaluation<f64>,
+        tol: Tol,
+    ) -> Result<PlacementProposal, PlacementError> {
+        let ProposalInputs(Some(draft)) = self.proposal_inputs() else {
+            return Err(PlacementError::NoDoor);
+        };
+        // A new row with a seat still empty is no part of the placement
+        // yet: the bundle leaves it out.
+        let live: Vec<(usize, &MateRow)> = draft
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| !row.struck && !row.incomplete(draft.datum))
+            .collect();
+        if let Some(&(row, _)) = live.iter().find(|(_, row)| row.unread) {
+            return Err(PlacementError::KindUnread { row });
+        }
+        let mut mates = live
+            .iter()
+            .map(|&(at, row)| Self::row_mate(doc, ev, (at, row), draft.door.placement, draft.datum))
+            .collect::<Result<Vec<_>, _>>()?;
+        // A loaded value struck for reading another space is no longer
+        // loaded: its freedom is measured afresh.
+        let base: &[Constraint<Formula>] = &draft
+            .door
+            .base
+            .constraints
+            .iter()
+            .filter(|c| !draft.struck_values.contains(&c.id))
+            .cloned()
+            .collect::<Vec<_>>();
+        // The chart: the first live mate fixing a direction. While it is
+        // the bundle's own, as loaded, its orientation, its slides and its
+        // values keep their meaning; otherwise its orientation is the
+        // seat's, and its constants are measured again.
+        let chart = chart_mate(doc, mates.iter().map(|m| &m.mate));
+        let base_mates: Vec<(ConstraintId, &Mate<Formula>)> = base
+            .iter()
+            .filter_map(|c| c.mate().map(|m| (c.id, m)))
+            .collect();
+        let base_chart =
+            chart_mate(doc, base_mates.iter().map(|&(_, m)| m)).map(|k| base_mates[k].0);
+        let chart_kept = match chart {
+            Some(k) => live[k].1.as_loaded() && live[k].1.loaded() == base_chart,
+            None => base_chart.is_none(),
+        };
+        let placement = draft.door.placement;
+        let written: Vec<Mate<Formula>> = mates.iter().map(|m| m.mate.clone()).collect();
+        let seated = seat::seat_after(doc, ev, placement, &written, tol, |run| {
+            crate::session::retarget(run, placement, &draft.target)
+        });
+        if let (Some(k), Some(orient)) = (chart, seated.as_ref().and_then(|s| s.orient))
+            && !chart_kept
+            && let Some(sensed) = &mut mates[k].mate.sensed
+        {
+            sensed.orient = orient;
+        }
+        let written: Vec<Mate<Formula>> = mates.iter().map(|m| m.mate.clone()).collect();
+        let loaded_slides = || {
+            SlideAxes::of(base.iter().filter_map(|c| match c.value()?.coord {
+                Coord::Slide(Some(axis)) => Some(axis),
+                _ => None,
+            }))
+        };
+        let along = if chart.is_some() && chart_kept {
+            Some(loaded_slides())
+        } else {
+            seated
+                .as_ref()
+                .and_then(|s| s.along(chart.map(|k| written[k].orient())))
+        };
+        // A loaded freedom that names its direction stays itself while
+        // the mates leave it ([`Placed::freedoms_keeping`]).
+        let loaded_coords: Vec<Coord> = base
+            .iter()
+            .filter_map(|c| c.value().map(|v| v.coord.clone()))
+            .collect();
+        let coords = Placed::freedoms_keeping(doc, &written, along, &loaded_coords);
+        let measured = seated.as_ref().map_or_else(
+            || vec![None; coords.len()],
+            |seated| seated.read(chart.map(|k| written[k].orient()), &coords, tol),
+        );
+        // Every value the draft held, typed or loaded: each lands on a
+        // freedom the mates leave, or is said dropped.
+        let loaded: Vec<(ConstraintId, &Value<Formula>)> = base
+            .iter()
+            .filter_map(|c| c.value().map(|v| (c.id, v)))
+            .collect();
+        let mut values = Vec::new();
+        let mut landed: Vec<ConstraintId> = Vec::new();
+        for (coord, measured) in coords.iter().zip(&measured) {
+            if let Some((_, by)) = draft.typed.iter().find(|(c, _)| c == coord) {
+                values.push(ValueRow {
+                    coord: coord.clone(),
+                    by: by.clone(),
+                    from: ValueFrom::Typed,
+                });
+                continue;
+            }
+            let same = loaded
+                .iter()
+                .find(|(id, v)| v.coord == *coord && !landed.contains(id));
+            if let Some(&(id, v)) = same
+                && (measured.is_none() || seat::keeps_as_written(doc, placement, id, chart_kept))
+            {
+                landed.push(id);
+                values.push(ValueRow {
+                    coord: coord.clone(),
+                    by: v.by.clone(),
+                    from: ValueFrom::Loaded(id),
+                });
+                continue;
+            }
+            if let Some(same) = same {
+                // A constant whose chart changed is measured again in its
+                // own place.
+                landed.push(same.0);
+            }
+            let Some(by) = *measured else {
+                // The mates' poses do not evaluate where the copy stands,
+                // so this freedom reads no number: it is said, written by
+                // the kernel's fill rule (the constant `0`,
+                // [`Placed::of`]), and the verdict names the mate's fault.
+                values.push(ValueRow {
+                    coord: coord.clone(),
+                    by: Formula::zero(coord.dimension()),
+                    from: ValueFrom::Unmeasured,
+                });
+                continue;
+            };
+            // A loaded turn whose freedom goes is carried onto this one
+            // only where the kernel states the two one rotation about one
+            // line ([`editor_core::mate::spin_as_chain_turn`]), with the
+            // exact quarter turns between their zeros.
+            if let Some((id, carried)) = carried_turn(
+                doc,
+                ev,
+                tol,
+                coord.clone(),
+                &coords,
+                &loaded,
+                &landed,
+                seated.as_ref(),
+                placement,
+                base_chart,
+                chart.map(|k| written[k].orient()),
+            )
+            .transpose()?
+            {
+                landed.push(id);
+                values.push(ValueRow {
+                    coord: coord.clone(),
+                    by: carried,
+                    from: ValueFrom::Loaded(id),
+                });
+                continue;
+            }
+            values.push(ValueRow {
+                coord: coord.clone(),
+                by: seat::number(by, coord.dimension()).ok_or_else(|| {
+                    PlacementError::Unwritable {
+                        coord: coord.clone(),
+                        by,
+                    }
+                })?,
+                from: ValueFrom::Measured,
+            });
+        }
+        let gone = loaded
+            .iter()
+            .filter(|(id, _)| !landed.contains(id))
+            .filter(|(_, v)| !coords.contains(&v.coord));
+        let (retired, read): (Vec<_>, Vec<_>) =
+            gone.partition(|(id, _)| written_constant(doc, placement, *id));
+        let row = |&(id, v): &(ConstraintId, &Value<Formula>)| ValueRow {
+            coord: v.coord.clone(),
+            by: v.by.clone(),
+            from: ValueFrom::Loaded(id),
+        };
+        let retired: Vec<ValueRow> = retired.iter().map(row).collect();
+        let typed_gone = draft.typed.iter().filter(|(c, _)| !coords.contains(c));
+        let dropped: Vec<ValueRow> = read
+            .iter()
+            .map(row)
+            .chain(typed_gone.map(|(coord, by)| ValueRow {
+                coord: coord.clone(),
+                by: by.clone(),
+                from: ValueFrom::Typed,
+            }))
+            .collect();
+        // A loaded row keeps its id, a value carried or measured on a
+        // freedom keeps the id of the value it replaces; every other
+        // constraint is minted where the bundle lands.
+        let mut minted = 0;
+        let mut fresh = || {
+            minted += 1;
+            ConstraintId::placeholder(minted)
+        };
+        let mut bundle: Vec<Constraint<Formula>> = live
+            .iter()
+            .zip(&mates)
+            .map(|((_, row), proposed)| Constraint {
+                id: row.loaded().unwrap_or_else(&mut fresh),
+                kind: ConstraintKind::Mate(proposed.mate.clone()),
+            })
+            .collect();
+        let mut used: Vec<ConstraintId> = Vec::new();
+        for row in &values {
+            let id = match row.from {
+                ValueFrom::Loaded(id) => Some(id),
+                ValueFrom::Typed | ValueFrom::Measured | ValueFrom::Unmeasured => loaded
+                    .iter()
+                    .find(|(id, v)| v.coord == row.coord && !used.contains(id))
+                    .map(|(id, _)| *id),
+            }
+            .filter(|id| !used.contains(id))
+            .unwrap_or_else(&mut fresh);
+            used.push(id);
+            bundle.push(Constraint::of_value(
+                id,
+                Value {
+                    coord: row.coord.clone(),
+                    by: row.by.clone(),
+                },
+            ));
+        }
+        Ok(PlacementProposal {
+            door: draft.door.clone(),
+            mates,
+            values,
+            dropped,
+            retired,
+            target: draft.target.clone(),
+            bundle,
+        })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod side_tests {
+    use super::*;
+
+    fn own() -> Operand {
+        Operand::Output {
+            node: RecipeNodeId::WORLD,
+            port: 0,
+        }
+    }
+
+    /// A direction picked on a face is the face's plane read through its
+    /// normal, with no flip: the mate holds the sense, so a side carries
+    /// none.
+    #[test]
+    fn a_directions_side_is_its_role_read() {
+        let reading = MateReading {
+            pose: ReadPose::Plane,
+            role: Some(pose::PoseRole::Normal),
+        };
+        assert_eq!(
+            reading.side(own()),
+            RoleRead::through(
+                Operand::Pose(Box::new(pose::PoseDef::Plane { face: own() })),
+                pose::PoseRole::Normal
+            )
+        );
+    }
+
+    use crate::test_support::len;
+
+    /// **A mate field's typed number re-opens positionally**: an offset
+    /// typed `0.00004 mm` shows `0.00004 mm`, not the source's
+    /// `4e-5 mm`, and types back through the field's own door
+    /// ([`typed_offset`]) to the value; a value far past 1e16 of its unit
+    /// is its digits too.
+    #[test]
+    fn a_mate_fields_number_reopens_positionally_and_types_back() {
+        let doc = Doc::<ProfileProgram>::empty_derived(
+            "mate-value-text",
+            pncad::geom_core::Tol::witness(),
+        );
+        for (metres, text) in [
+            (4.0e-8, "0.00004 mm"),
+            (0.025, "25 mm"),
+            (1.0e17, "100000000000000000000 mm"),
+        ] {
+            let by = crate::test_support::len_mm(metres);
+            let shown = value_text(&doc, &by);
+            assert_eq!(shown, text, "{metres} m");
+            let back = typed_offset(&doc, &shown)
+                .expect("the field's text types back")
+                .expect("a nonempty offset");
+            assert_eq!(back.literal_value(), Some(metres), "{shown}");
+        }
+    }
+
+    /// A body's frame row, flipped, offset, re-read and offset again: the
+    /// second offset replaces the first, never stacks, and the slide runs
+    /// along the frame's own `z` (review A, 7535: `offset_read`'s frame
+    /// arm once caught a body frame's restood side).
+    #[test]
+    fn a_body_frames_offset_re_edited_does_not_stack() {
+        let through = Operand::Pose(Box::new(pose::PoseDef::Through {
+            axis: RoleRead::plain(own()),
+            point: RoleRead::plain(own()),
+        }));
+        let side = RoleRead::plain(turned(through.clone()));
+        let role = offset_role(VarKind::Frame).expect("a frame takes an offset");
+        let once = offset_read(side.clone(), role, len(0.005));
+        assert_eq!(read_offset(&once, role), (side.clone(), Some(len(0.005))));
+        let (base, _) = read_offset(&once, role);
+        let twice = offset_read(base, role, len(0.002));
+        assert_eq!(read_offset(&twice, role), (side, Some(len(0.002))));
+        assert_eq!(
+            face_pose(&twice.read),
+            &through,
+            "one slide, under the flip"
+        );
+    }
+
+    /// **A frame turned over on either side reads turned, and its turn
+    /// toggles where it was written** (D10 `[placement.mates]`: a frame
+    /// turned over is a flip on its side): a plain flip on `on` alone is
+    /// a turn, as one on `to` alone is, one on each is none, and a
+    /// loaded row toggles the side that held it, so a turn taken back
+    /// takes that flip off rather than adding a second.
+    #[test]
+    fn a_frame_turned_on_either_side_reads_turned_and_toggles_there() {
+        let doc =
+            Doc::<ProfileProgram>::empty_derived("frame-turn", pncad::geom_core::Tol::witness());
+        let through = Operand::Pose(Box::new(pose::PoseDef::Through {
+            axis: RoleRead::plain(own()),
+            point: RoleRead::plain(own()),
+        }));
+        let id = ConstraintId(pncad::document::MintId::new(1, 1));
+        let mate = |on: Operand, to: Operand| Mate {
+            on: RoleRead::plain(on),
+            to: RoleRead::plain(to),
+            sensed: None,
+        };
+        for (what, on, to, flip, turns) in [
+            (
+                "on turned",
+                turned(through.clone()),
+                through.clone(),
+                true,
+                MateSide::On,
+            ),
+            (
+                "to turned",
+                through.clone(),
+                turned(through.clone()),
+                true,
+                MateSide::To,
+            ),
+            (
+                "both turned",
+                turned(through.clone()),
+                turned(through.clone()),
+                false,
+                MateSide::On,
+            ),
+            (
+                "neither",
+                through.clone(),
+                through.clone(),
+                false,
+                MateSide::To,
+            ),
+        ] {
+            let row = MateRow::written(&doc, Some(id), &mate(on, to));
+            assert_eq!(row.flip, flip, "{what}");
+            assert_eq!(row.loaded.map(|l| l.turns), Some(turns), "{what}");
+        }
+    }
+
+    /// A datum's xy plane offset reads back as the plane and its
+    /// offset; the slide is along the datum's own `z`.
+    #[test]
+    fn a_datum_planes_offset_reads_back() {
+        let xy = RoleRead::through(own(), pose::PoseRole::Xy);
+        let role = offset_role(VarKind::Plane).expect("a plane takes an offset");
+        let offset = offset_read(xy.clone(), role, len(0.005));
+        assert_eq!(read_offset(&offset, role), (xy, Some(len(0.005))));
+    }
+}

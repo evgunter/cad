@@ -55,13 +55,13 @@ pub(crate) use defer::CarriedRows;
 pub(crate) use discriminate::{CHORD_ON_RIM, DECISION_WORDS, FAMILY, ON_MEMBER_EDGE};
 #[cfg(debug_assertions)]
 pub(crate) use emit::assert_own_bodies;
+pub(crate) use emit::{AssembledMember, GRAFT_TOTAL, name_assemble, name_copy};
 pub use emit::{
     CrossingSensesShape, DisagreeShape, JoinShape, NamingError, Numbered, RimShare, SeamSidesShape,
     SeamVertexShape, UnionNameShape, WayShape,
 };
-pub(crate) use emit::{GRAFT_TOTAL, name_assemble, name_copy};
 pub(crate) use emit::{
-    binds, empty, finish, finish_shared, name_family, narrow, resolves_as, to_u32,
+    binds, empty, finish, finish_shared, name_family, name_member, narrow, resolves_as, to_u32,
 };
 pub(crate) use emit_chamfer::name_chamfer;
 pub(crate) use emit_fillet::name_fillet;

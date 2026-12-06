@@ -281,7 +281,13 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         | EditError::SpaceMismatch { node, a: _, b: _ }
         | EditError::TwoBinders { node, a: _, b: _ }
         | EditError::UpdateOnNonInstance { node }
-        | EditError::LabelUnchanged { node } => EditPayload {
+        | EditError::LabelUnchanged { node }
+        | EditError::SeatUnread { node } => EditPayload {
+            node: Some(node.id()),
+            ..none
+        },
+        // The fault rides `inner_variant`.
+        EditError::BoundShape { node, fault: _ } => EditPayload {
             node: Some(node.id()),
             ..none
         },

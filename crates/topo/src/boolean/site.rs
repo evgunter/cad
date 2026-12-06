@@ -314,10 +314,16 @@ macro_rules! each_cited {
                     RefusedRow::Carried(operand) | RefusedRow::RingTie(operand),
                     CarryRefusal::Unmapped { cell, .. },
                 ) => $c!(*operand, Cell, *cell),
-                // A found row indexes the run's working set, and the other
-                // refusals' cells are images in the result or cells the op
-                // minted.
-                (RefusedRow::Carried(_) | RefusedRow::RingTie(_) | RefusedRow::Found, _) => {}
+                // A found row indexes the run's working set, a parted one
+                // the result's records, and the other refusals' cells are
+                // images in the result or cells the op minted.
+                (
+                    RefusedRow::Carried(_)
+                    | RefusedRow::RingTie(_)
+                    | RefusedRow::Found
+                    | RefusedRow::PartingReread,
+                    _,
+                ) => {}
             },
             BooleanError::TornComponent { operand, shell }
             | BooleanError::ShellWitnessExhausted { operand, shell, .. }
@@ -325,7 +331,8 @@ macro_rules! each_cited {
                 $c!(*operand, Shell, *shell)
             }
             BooleanError::Revert { operand, source } => match source {
-                crate::revert::RevertError::CoincidentEdges { edges: [e, f], .. } => {
+                crate::revert::RevertError::CoincidentEdges { edges: [e, f], .. }
+                | crate::revert::RevertError::CoincidentArcs { edges: [e, f], .. } => {
                     $c!(*operand, Edge, *e);
                     $c!(*operand, Edge, *f);
                 }

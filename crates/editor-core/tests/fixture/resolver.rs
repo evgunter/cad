@@ -10,10 +10,11 @@
 //! substrate is.
 //!
 //! It is a REAL resolver, not a stub that answers anything: it
-//! computes the pin of what it holds and refuses a mismatch with
-//! [`ResolveFault::PinMismatch`], exactly as a store on disk does, so
-//! a suite that hands out a stale `DocRef` gets the refusal the
-//! shipped door would give it.
+//! computes the pin of what it holds and refuses any other pin with
+//! [`ResolveFault::NotHeld`], as a store on disk does for a version it
+//! never held, so a suite that hands out a stale `DocRef` gets the
+//! refusal the shipped door would give it. It keeps one version per
+//! id, so replacing a document drops the version it held.
 
 use std::collections::BTreeMap;
 
@@ -125,7 +126,7 @@ impl PartResolver for PartStore {
             .ok_or_else(|| fail(ResolveFault::Unresolved, "no such document"))?;
         let found = content_pin(doc, Tol::witness()).expect("the pin computes");
         if found != doc_ref.pin {
-            return Err(fail(ResolveFault::PinMismatch, "the pin does not hold"));
+            return Err(fail(ResolveFault::NotHeld, "the version is not held"));
         }
         Ok(doc.clone())
     }

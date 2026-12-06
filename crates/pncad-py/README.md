@@ -121,6 +121,15 @@ Three things to expect, all treated at length in the guide:
   `StepImportError`'s twenty-one arms are all reachable with their
   entity id and line in the message.
 
+## Where the code behind a door lives
+
+> "the python facade should never have code that's not just calling
+> the rust facade" (Ev, PR 5742, 2026-10-26)
+
+`signature_defaults::no_door_defaults_a_value_the_kernel_owns` fails
+when a door's `#[pyo3(signature = ...)]` writes a default other than
+`None`.
+
 ## Documentation
 
 - `docs/GUIDE.md` — the guide. §1.3 is the Python quickstart, §2.8 the
