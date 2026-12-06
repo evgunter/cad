@@ -2,7 +2,8 @@
 id: a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored
 kind: issue
 title: A torus run turning square at its vertex is signed square to both faces as built and on non-dyadic coordinates, but refuses Departure turned, a hundred units out or mirrored; the bar less the ring refuses in every pose
-status: open
+status: dispatched
+branch: embedchart/square-run-poses
 opened: 2026-12-06
 priority: P2
 ---
