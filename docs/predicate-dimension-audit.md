@@ -1396,13 +1396,24 @@ Flagged, NOT fixed here (dispositions):
   `side_at_infinity_winding`): `(|turn| − π)·reach`, the turn of a
   planar face's loops about a ray's hit less `π`, levered by the
   selection's reach. It is read only where the ray was decided
-  definitely clear of every edge of the face, so the turn is `±2π` or `0`
-  to rounding and the margin `±π·reach`, definite by construction: it
-  can never escalate, and as a logged verdict it would be a margin no
-  value of the variables moves, counted by the flip lane and the tie
-  census as if it could. **Carried as `k_stats::check_unlogged(..,
-  "F23")`**, the same door as F18, F20 and F21. Not a `decide_flagged`
-  site; `LEDGER_FLAGGED_SITES` does not move.
+  definitely clear of every edge of the face, so at a point the turn is
+  `±2π` or `0` to rounding and the margin `±π·reach`: a point margin no
+  value of the variables moves, which as a logged verdict the flip lane
+  and the tie census would count as if one could. Over a box it is not
+  definite by construction: the turn's enclosure at `Interval` widens
+  with the box, and over a leaf of the tilted cut at width 0.025 it is
+  undecided (M19, `work/boxfinish/an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log.md`).
+  Its undecided outcome ends the ray (`RayFault::InBand`). Under the
+  aimed rows the ray is an attempt of the side reader's door
+  (`geom_core::k_stats::read_in_turn`): the attempt's frame holds the
+  escalation (the unlogged door hands it on there), the ray is set
+  aside, and nothing of it reaches the node. Under the point-in-solid
+  rows the next schedule ray is read past it outside the door,
+  registered in `scripts/gates/reader-door-catches.counts` beside
+  `work/boxfinish/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`.
+  **Carried as `k_stats::check_unlogged(.., "F23")`**, the same door as
+  F18, F20 and F21. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.
 
 - **F24** (added by PATHS' stored-arc read-back unit)
   `profile/src/seg.rs` `read_back_arc` and its `read_back`, reached from

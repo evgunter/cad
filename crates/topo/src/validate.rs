@@ -7244,6 +7244,23 @@ pub(crate) enum PlusVVerdict {
     Undecided(Option<Indeterminate>),
 }
 
+/// Check 7's walk read as the side reader's last attempt
+/// ([`crate::side_reader::side_at_infinity`]): its undecided sign is a
+/// reading a narrower box may decide (on its margin where it carries
+/// one), and a limit or no walk reads nothing.
+impl crate::side_reader::VolumeRefusal
+    for Option<Result<Option<Indeterminate>, crate::props::SignLimit>>
+{
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        use geom_core::k_stats::AttemptEnd;
+        match self {
+            Some(Ok(Some(source))) => AttemptEnd::Undecided(*source),
+            Some(Ok(None)) => AttemptEnd::Unsettled,
+            Some(Err(_)) | None => AttemptEnd::Unread,
+        }
+    }
+}
+
 /// Check 7's names: the bracket's high end under `positive_volume`, the
 /// refusal this check has always made, and its low end under
 /// `positive_volume_enclosure`, whether the sign is already certain.

@@ -66,11 +66,10 @@ fn voided_rod() -> Body<f64> {
 /// per-junction and per-loop facts, whichever edge a walk starts at.
 ///
 /// Each shell's sums are measured once (`props_*`), and its role is read
-/// off rays aimed at its faces, every decision of which is recorded as a
-/// check (the aimed rows `side_at_infinity_*` and the ray walk's rows
-/// among them), and the side each shell reads once as a choice
-/// (`side_read`: the cavity's `Negative`, the outer's `Positive`);
-/// no volume sign is read.
+/// off rays aimed at its faces through the reader door, which records the
+/// side each shell reads once as a choice (`side_read`: the cavity's
+/// `Negative`, the outer's `Positive`) and nothing of the rays that read
+/// it or of the volume.
 #[test]
 fn voided_rods_verdicts_as_a_sorted_multiset() {
     let body = topo::test_support::finished("body", voided_rod(), Tol::witness());
@@ -87,12 +86,6 @@ fn voided_rods_verdicts_as_a_sorted_multiset() {
     }
     got.sort();
     let want: Vec<(String, usize)> = [
-        ("bool_wall_turn_true Positive Check", 16),
-        ("curve_carrier_clear Positive Check", 20),
-        ("curve_face_pose_axis_parallel Positive Check", 2),
-        ("curve_face_pose_disc Positive Check", 2),
-        ("pm_census_curved_speed_floor Positive Check", 6),
-        ("pm_census_curved_speed_hi Positive Check", 6),
         ("props_chart_axis_inside Positive Choice", 2),
         ("props_chart_junction_closed Zero Choice", 8),
         ("props_chart_loop_turns Positive Choice", 2),
@@ -108,13 +101,6 @@ fn voided_rods_verdicts_as_a_sorted_multiset() {
         ("props_rim_fit Zero Choice", 4),
         ("props_rim_span_forward Positive Choice", 4),
         ("props_rim_span_winding Positive Choice", 4),
-        ("side_at_infinity_advance Positive Check", 4),
-        ("side_at_infinity_denom Negative Check", 4),
-        ("side_at_infinity_denom Positive Check", 4),
-        ("side_at_infinity_edge Positive Check", 12),
-        ("side_at_infinity_order Negative Check", 2),
-        ("side_at_infinity_order Positive Check", 1),
-        ("side_at_infinity_vertex Positive Check", 12),
         ("side_read Negative Choice", 1),
         ("side_read Positive Choice", 1),
     ]

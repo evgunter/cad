@@ -327,3 +327,107 @@ fn the_f64_turn_decides_as_the_three_component_form_did() {
     }
     println!("f64 turn: {n} points, worst |new − old| = {worst:e}");
 }
+
+/// **Unanswered over a box: one escalation, the reader's, the same on one
+/// thread and on many.** Over a box wide enough that no aimed ray of the
+/// tilted cap reads its side and the volume refuses, the open frame
+/// holds exactly one escalation, under `side_read`, and no verdict: nothing
+/// of any ray. Read four times on this thread and once on each of four
+/// threads, the records are equal. Red where an attempt's escalation or
+/// step reaches the frame, or where the question's escalation rests on
+/// what ran where.
+#[test]
+fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
+    let read = |half: f64, tilt| {
+        over_tilted(half, tilt, false, |body, band| {
+            let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
+                .expect("the solid's faces select");
+            let scope = geom_core::k_stats::Bracket::open();
+            let read = side_at_infinity(body, &sel, band, || {
+                Err::<SolidContainment, _>("the volume")
+            });
+            (format!("{read:?}"), scope.finish())
+        })
+    };
+    // The widest box of the tilt the tilted-cap rows read, where no ray
+    // reads: found by its own report, and asserted below.
+    let (half, tilt) = (0.45, (-0.45, 0.6));
+    let (text, log) = read(half, tilt);
+    assert!(
+        text.starts_with("Ok(Err(Fallback"),
+        "no ray and no volume reads at ±{half}, {tilt:?}: {text}"
+    );
+    assert!(log.verdicts.is_empty(), "no ray's step: {log:?}");
+    assert_eq!(
+        log.escalations
+            .iter()
+            .map(geom_core::k_stats::Escalation::predicate)
+            .collect::<Vec<_>>(),
+        [crate::side_reader::SIDE],
+        "one escalation, the reader's: {log:?}"
+    );
+    let here: Vec<_> = (0..4).map(|_| read(half, tilt).1).collect();
+    let there: Vec<_> = std::thread::scope(|s| {
+        let jobs: Vec<_> = (0..4).map(|_| s.spawn(|| read(half, tilt).1)).collect();
+        jobs.into_iter()
+            .map(|j| j.join().expect("a reader thread"))
+            .collect()
+    });
+    for r in here.iter().chain(&there) {
+        assert_eq!(r, &log, "the same record on every thread");
+    }
+}
+
+/// The side the reader reads off `body`'s first solid, its volume
+/// refusing, and which attempt answered ([`geom_core::k_stats::door_watch`]).
+fn side_and_route<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> (Option<SolidContainment>, Option<usize>) {
+    let watch = geom_core::k_stats::door_watch::watch();
+    let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
+        .expect("the solid's faces select");
+    let read = side_at_infinity(body, &sel, band, || {
+        Err::<SolidContainment, _>("the volume")
+    });
+    let at = watch.finish().first().map(|a| a.at);
+    (read.ok().and_then(Result::ok), at)
+}
+
+/// **A side read over a box on another aim than its witness's is every
+/// member's side**: where the tilted cap over a box answers on a later
+/// aim than its nominal `f64` body does (its earlier aims undecided over
+/// the box, and abandoned), the `f64` members across the box, at its ends
+/// and inside it, read the side the box read. The soundness argument's
+/// own row at the reader: red where an attempt answers from a sign that
+/// is not definite over the box, which some member reads the other way.
+#[test]
+fn a_side_read_on_another_aim_is_every_members_side() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let mut rerouted = 0;
+    for tilt in TILTS {
+        let (_, witness_at) = side_and_route(&tilted::<f64>(1.0, tilt, false, tol), band);
+        for half in [0.05, 0.1, 0.15, 0.25, 0.35, 0.45] {
+            let (side, at) = over_tilted(half, tilt, false, side_and_route);
+            let Some(side) = side else { continue };
+            if at == witness_at {
+                continue;
+            }
+            rerouted += 1;
+            for f in [-1.0, -0.5, 0.0, 0.123, 0.61, 1.0] {
+                let member = tilted::<f64>(1.0 + f * half, tilt, false, tol);
+                assert_eq!(
+                    side_and_route(&member, band).0,
+                    Some(side),
+                    "{tilt:?} ±{half}: the box read {side:?} on aim {at:?} (the witness on \
+                     {witness_at:?}); the member at {f} reads otherwise"
+                );
+            }
+        }
+    }
+    assert!(
+        rerouted > 0,
+        "some box answers on another aim than its witness"
+    );
+}

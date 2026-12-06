@@ -187,6 +187,8 @@ mod sym_rule_f_interval_rows;
 mod sym_rule_f_rows;
 #[path = "the_gap_reads_the_difference.rs"]
 mod the_gap_reads_the_difference;
+#[path = "the_reader_door.rs"]
+mod the_reader_door;
 #[path = "tolerance_init.rs"]
 mod tolerance_init;
 
