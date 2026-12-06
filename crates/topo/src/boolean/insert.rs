@@ -2651,7 +2651,7 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
                 band,
             );
         }
-        return germ_dir((sa, codes_a), (sb, codes_b), read, band);
+        return germ_dir((sa, codes_a), (sb, codes_b), band);
     }
     let s_a = a_body.proven_face(sa.face).expect_described().clone();
     let s_b = b_body.proven_face(sb.face).expect_described().clone();
@@ -2710,9 +2710,9 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
 /// pierce germ is signed by its transition's. A's sector is the cut, B's
 /// face its datum. The record's B codes must name the same ray from B's
 /// side (`n_b × n_a` signed by B's Out bound), which is a comparison of
-/// codes, checked in every build; the membership the pair search found
-/// the record on singles it out where it singles one out (checked in
-/// debug builds).
+/// codes, checked in every build. Membership is not read: the pair search
+/// records a pair by its cut rule (`sectors::pair_search`), and a bound
+/// read by its departure can stand on the side its direction does not.
 ///
 /// The line is levered at A's sector's farther reach, where the pierce
 /// levers its own: `pair_search` read the same tilt definite at the
@@ -2721,7 +2721,6 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
 fn germ_dir<T: geom_brep::ScalarLanes>(
     (sa, codes_a): (&BoolSector<T>, (SideCode, SideCode)),
     (sb, codes_b): (&BoolSector<T>, (SideCode, SideCode)),
-    read: DeclarationRead,
     band: Band,
 ) -> Result<Leaned<T>, BooleanError> {
     // A surviving record carries one In and one Out code per side
@@ -2757,20 +2756,6 @@ fn germ_dir<T: geom_brep::ScalarLanes>(
             diag,
         },
     })?;
-    // D9 row 5: where membership singles out one ray it is this one.
-    // Where a bound reads On, membership can read both rays in, which is
-    // no disagreement.
-    #[cfg(debug_assertions)]
-    if let Ok(within) = super::sectors::rays_within(line, &[sa, sb], read, band) {
-        debug_assert!(
-            within.0 || !within.1,
-            "the crossing germ {:?} ({codes_a:?}) is outside its sector pair and its \
-             opposite inside",
-            line.dir
-        );
-    }
-    #[cfg(not(debug_assertions))]
-    let _ = read;
     Ok(line)
 }
 
@@ -4114,13 +4099,7 @@ mod tests {
         );
         // A crossing's B codes are the flip of its A codes.
         let codes = (SideCode::Out, SideCode::In);
-        let err = germ_dir(
-            (&sa, codes),
-            (&sb, (codes.1, codes.0)),
-            DeclarationRead::Moot,
-            band,
-        )
-        .expect_err("in band");
+        let err = germ_dir((&sa, codes), (&sb, (codes.1, codes.0)), band).expect_err("in band");
         assert!(
             matches!(
                 err,

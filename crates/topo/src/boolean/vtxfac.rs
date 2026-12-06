@@ -987,43 +987,28 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             },
             _ => None,
         };
-        let first = || {
-            pierce_side(
-                s.end,
-                s.end_reach,
-                datum.normal,
-                datum.bend,
-                datum.lever.within(s.end_reach.lever().length()),
-                crate::link::metric::Reading::plain(band),
-            )
-        };
+        let first = pierce_side(
+            s.end,
+            s.end_reach,
+            datum.normal,
+            datum.bend,
+            datum.lever.within(s.end_reach.lever().length()),
+            crate::link::metric::Reading::plain(band),
+        );
         let side = match departs {
             // The side is the departure's; a first-order tie of the
             // bound's direction with the face is kept, for the readers of
             // the tangency.
             Some(code) if code != SideCode::On => Ok((
                 code,
-                first()
+                first
                     .ok()
                     .and_then(|(_, on)| on)
                     .filter(|on| on.by.at_first_order()),
             )),
-            _ => pierce_side(
-                s.end,
-                s.end_reach,
-                datum.normal,
-                datum.bend,
-                datum.lever.within(s.end_reach.lever().length()),
-                crate::link::metric::Reading::plain(band),
-            )
-            .and_then(|(code, on)| match on {
-                Some(on) if !on.by.at_first_order() => {
-                    match geom_brep::recourse::Refused::of(on.decided, band) {
-                        Some(verdict) => Err(BooleanError::CurvedSectorSideUnsupported { verdict }),
-                        None => Ok((code, Some(on))),
-                    }
-                }
-                on => Ok((code, on)),
+            _ => first.and_then(|(code, on)| {
+                super::sectors::charge_tie(on.as_ref(), band)?;
+                Ok((code, on))
             }),
         };
         let (class, tie) = match side {
@@ -3717,23 +3702,9 @@ pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
                 BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
             }
         })?;
-    // D9 row 5: where membership singles out one ray it is this one.
-    // Where a bound reads On, membership can read both rays out, which
-    // is no disagreement.
-    #[cfg(debug_assertions)]
-    if let Ok((along, against)) =
-        super::sectors::rays_within(line, &[s], DeclarationRead::Moot, band)
-    {
-        debug_assert!(
-            along || !against,
-            "the transition's germ {:?} ({out:?}) is outside the sector \
-             {:?}→{:?} (normal {:?}) and its opposite inside, against {pierced_normal:?}",
-            line.dir,
-            s.start,
-            s.end,
-            s.tangent().vec(),
-        );
-    }
+    // The germ is the transition's (`out`), not a membership reading: a
+    // bound read by its departure can stand on the side its direction
+    // does not.
     Ok(line)
 }
 

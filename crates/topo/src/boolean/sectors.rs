@@ -3124,14 +3124,23 @@ fn charged_read<T: Decide>(
         FaceDatum::of_face(normal, other.bend, lever),
         rd,
     )?;
-    match read.tie {
-        Some(tie) if !tie.on.by.at_first_order() => {
-            match geom_brep::recourse::Refused::of(tie.on.decided, band) {
+    charge_tie(read.tie.as_ref().map(|tie| &tie.on), band)?;
+    Ok(read)
+}
+
+/// **A charged reading's tie, where the charge made it, refused**: a
+/// verdict the band decided that the curvature charge ties is no side
+/// ([`BooleanError::CurvedSectorSideUnsupported`]); a first-order tie,
+/// and no tie, pass. [`charged_read`]'s and the pierce entries' rule.
+pub(super) fn charge_tie(on: Option<&OnReading>, band: Band) -> Result<(), BooleanError> {
+    match on {
+        Some(on) if !on.by.at_first_order() => {
+            match geom_brep::recourse::Refused::of(on.decided, band) {
                 Some(verdict) => Err(BooleanError::CurvedSectorSideUnsupported { verdict }),
-                None => Ok(read),
+                None => Ok(()),
             }
         }
-        _ => Ok(read),
+        _ => Ok(()),
     }
 }
 
@@ -3264,9 +3273,11 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// pair parallel there refuses where its sectors overlap, and is no
 /// record where they only touch); a fan of a cone's apex against a
 /// plane or another fan in the rulings both hold, or a coincidence where
-/// the two fans are one cone's. A pair meeting along a ray within both
-/// sectors is a crossing; a coincident pair overlaps or only touches
-/// ([`sector_overlap`], [`super::fan::fans_overlap`]).
+/// the two fans are one cone's. Two tangent planes' sectors cross where
+/// each is cut by the other's face and the two cuts name one ray of the
+/// planes' line ([`cut_ray`]); a fan's sector crosses where a meeting ray
+/// lies within both sectors ([`rays_within`]); a coincident pair overlaps
+/// or only touches ([`sector_overlap`], [`super::fan::fans_overlap`]).
 pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
@@ -3300,7 +3311,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 glued(sa.face, sb.face),
                 band,
             )?;
-            match meeting {
+            let rays = match meeting {
                 super::fan::Meeting::Coincident(by) => {
                     let overlap = if sa.apex().is_some() {
                         super::fan::fans_overlap(sa, sb, band)?
@@ -3318,51 +3329,20 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     }
                     continue;
                 }
-                super::fan::Meeting::Rays(rays) => {
-                    let hit = if sa.apex().is_none() && sb.apex().is_none() {
-                        // Two tangent planes: each sector is cut by the
-                        // other's face where its bounds read on opposite
-                        // sides of it, along the ray leaving its `above`
-                        // side ([`crate::star::germ_line`]), a bound read On
-                        // carrying the ray along itself. The pair meets in
-                        // a germ where the two cuts name one ray of
-                        // `m = n_a × n_b` ([`cut_ray`]).
-                        let (sa_codes, sb_codes) = pair_codes(sa, sb, band)?;
-                        if one_side(sa_codes) || one_side(sb_codes) {
-                            continue;
-                        }
-                        let m = sa.tangent().vec().cross(sb.tangent().vec());
-                        if cut_ray(sa, sb, sa_codes, m, true, band)?
-                            != cut_ray(sb, sa, sb_codes, m, false, band)?
-                        {
-                            continue;
-                        }
-                        records.push(PairRecord {
-                            a: i,
-                            b: j,
-                            sa: sa_codes,
-                            sb: sb_codes,
-                            intersect: true,
-                            coincident: None,
-                        });
-                        continue;
-                    } else {
-                        // A fan's meeting rays are unit rulings.
-                        let mut hit = false;
-                        for &ray in &rays {
-                            let (plus, _) = rays_within(
-                                Leaned::upright(ray),
-                                &[sa, sb],
-                                DeclarationRead::Moot,
-                                band,
-                            )?;
-                            hit |= plus;
-                        }
-                        hit
-                    };
-                    if !hit {
-                        continue;
-                    }
+                super::fan::Meeting::Rays(rays) => rays,
+            };
+            let planes = sa.apex().is_none() && sb.apex().is_none();
+            // A fan's meeting rays are unit rulings: a fan's pair crosses
+            // along one within both sectors.
+            if !planes {
+                let mut hit = false;
+                for &ray in &rays {
+                    let (plus, _) =
+                        rays_within(Leaned::upright(ray), &[sa, sb], DeclarationRead::Moot, band)?;
+                    hit |= plus;
+                }
+                if !hit {
+                    continue;
                 }
             }
             let (sa_codes, sb_codes) = pair_codes(sa, sb, band)?;
@@ -3370,6 +3350,20 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
             // wholly off the plane where its tangent holds the line.
             if one_side(sa_codes) || one_side(sb_codes) {
                 continue;
+            }
+            // Two tangent planes: each sector is cut by the other's face
+            // where its bounds read on opposite sides of it, along the ray
+            // leaving its `above` side ([`crate::star::germ_line`]), a bound
+            // read On carrying the ray along itself. The pair meets in a
+            // germ where the two cuts name one ray of `m = n_a × n_b`
+            // ([`cut_ray`]).
+            if planes {
+                let m = sa.tangent().vec().cross(sb.tangent().vec());
+                if cut_ray(sa, sb, sa_codes, m, true, band)?
+                    != cut_ray(sb, sa, sb_codes, m, false, band)?
+                {
+                    continue;
+                }
             }
             records.push(PairRecord {
                 a: i,

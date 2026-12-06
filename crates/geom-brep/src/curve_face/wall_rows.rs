@@ -64,13 +64,25 @@ fn a_line_in_a_plane_face_reads_its_two_sides() {
     let window = (&bound, (-2.0, 2.0));
     let left = line([0.0; 3], [1.0, 1.0, 0.0]);
     let right = line([0.0; 3], [1.0, -1.0, 0.0]);
-    assert_eq!(side(&left, (0.0, 0.5), SpanEnd::Start, window, n), Leaves::Above);
-    assert_eq!(side(&right, (0.0, 0.5), SpanEnd::Start, window, n), Leaves::Below);
+    assert_eq!(
+        side(&left, (0.0, 0.5), SpanEnd::Start, window, n),
+        Leaves::Above
+    );
+    assert_eq!(
+        side(&right, (0.0, 0.5), SpanEnd::Start, window, n),
+        Leaves::Below
+    );
     // Arcs of radius 1 through the vertex leaving along (0.8, ±0.6).
     let up = circle([-0.6, 0.8, 0.0], [0.0, 0.0, 1.0], [0.6, -0.8, 0.0]);
     let down = circle([-0.6, -0.8, 0.0], [0.0, 0.0, -1.0], [0.6, 0.8, 0.0]);
-    assert_eq!(side(&up, (0.0, 0.5), SpanEnd::Start, window, n), Leaves::Above);
-    assert_eq!(side(&down, (0.0, 0.5), SpanEnd::Start, window, n), Leaves::Below);
+    assert_eq!(
+        side(&up, (0.0, 0.5), SpanEnd::Start, window, n),
+        Leaves::Above
+    );
+    assert_eq!(
+        side(&down, (0.0, 0.5), SpanEnd::Start, window, n),
+        Leaves::Below
+    );
 }
 
 /// A circle in a plane face (its axis along the face's normal) has the
@@ -83,8 +95,14 @@ fn a_circle_in_a_plane_face_reads_outside_and_inside() {
     let window = (&bound, (-PI, PI));
     let out = line([1.0, 0.0, 0.0], [1.0, 0.3, 0.0]);
     let inward = line([1.0, 0.0, 0.0], [-1.0, 0.3, 0.0]);
-    assert_eq!(side(&out, (0.0, 0.5), SpanEnd::Start, window, n), Leaves::Above);
-    assert_eq!(side(&inward, (0.0, 0.5), SpanEnd::Start, window, n), Leaves::Below);
+    assert_eq!(
+        side(&out, (0.0, 0.5), SpanEnd::Start, window, n),
+        Leaves::Above
+    );
+    assert_eq!(
+        side(&inward, (0.0, 0.5), SpanEnd::Start, window, n),
+        Leaves::Below
+    );
 }
 
 /// A rim on a cylinder face (its axis square to the face's normal) has
@@ -98,8 +116,14 @@ fn a_rim_on_a_cylinder_reads_a_ruling_up_and_down() {
     let window = (&bound, (-PI, PI));
     let up = line([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     let down = line([1.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
-    assert_eq!(side(&up, (0.0, 0.5), SpanEnd::Start, window, n), Leaves::Above);
-    assert_eq!(side(&down, (0.0, 0.5), SpanEnd::Start, window, n), Leaves::Below);
+    assert_eq!(
+        side(&up, (0.0, 0.5), SpanEnd::Start, window, n),
+        Leaves::Above
+    );
+    assert_eq!(
+        side(&down, (0.0, 0.5), SpanEnd::Start, window, n),
+        Leaves::Below
+    );
 }
 
 /// An equator on a sphere has its own plane: a meridian leaving it up
@@ -112,8 +136,14 @@ fn an_equator_on_a_sphere_reads_a_meridian_up_and_down() {
     let window = (&bound, (-PI, PI));
     // Through (1, 0, 0) at 0, rising with its parameter.
     let meridian = circle([0.0; 3], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
-    assert_eq!(side(&meridian, (0.0, 0.5), SpanEnd::Start, window, n), Leaves::Above);
-    assert_eq!(side(&meridian, (-0.5, 0.0), SpanEnd::Stop, window, n), Leaves::Below);
+    assert_eq!(
+        side(&meridian, (0.0, 0.5), SpanEnd::Start, window, n),
+        Leaves::Above
+    );
+    assert_eq!(
+        side(&meridian, (-0.5, 0.0), SpanEnd::Stop, window, n),
+        Leaves::Below
+    );
 }
 
 /// A rim on a cone (its axis neither along nor square to the face's
@@ -128,6 +158,12 @@ fn a_rim_on_a_cone_reads_a_ruling_toward_and_away_from_the_apex() {
     let window = (&bound, (-PI, PI));
     let toward = line([1.0, 0.0, 0.0], [-1.0, 0.0, 1.0]);
     let away = line([1.0, 0.0, 0.0], [1.0, 0.0, -1.0]);
-    assert_eq!(side(&toward, (0.0, 0.5), SpanEnd::Start, window, n), Leaves::Above);
-    assert_eq!(side(&away, (0.0, 0.5), SpanEnd::Start, window, n), Leaves::Below);
+    assert_eq!(
+        side(&toward, (0.0, 0.5), SpanEnd::Start, window, n),
+        Leaves::Above
+    );
+    assert_eq!(
+        side(&away, (0.0, 0.5), SpanEnd::Start, window, n),
+        Leaves::Below
+    );
 }

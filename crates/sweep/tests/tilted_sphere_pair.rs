@@ -612,10 +612,10 @@ fn a_tilted_split_of_a_sphere_body_refuses_at_the_reduce() {
 /// unit balls whose centre line leans `s = 0.7 + δ` toward `y`, so the
 /// radical circle passes within about `δ` of the first ball's north
 /// pole. Its rows are projected images whose pieces refine toward the
-/// pole until each piece's azimuth sector holds, so δ down to 1e-5
-/// builds and certifies whole, but at δ 1e-4 at ε 1e-9, where an edge
-/// stands within the band of the other ball over its whole span and
-/// refuses its side typed. Through the pole (δ = 0) the pole is a
+/// pole until each piece's azimuth sector holds, so every δ down to
+/// 1e-5 builds and certifies whole, except δ 1e-4 at ε 1e-9: there an
+/// edge stands within the band of the other ball over its whole span,
+/// and its side refuses typed. Through the pole (δ = 0) the pole is a
 /// vertex of the section, so the arc there ends on it, and its image reads
 /// the azimuth at that end off the reduced radial (`geom_brep::PoleEnd`);
 /// that body meshes too, at each δ [`assert_body`] reads.

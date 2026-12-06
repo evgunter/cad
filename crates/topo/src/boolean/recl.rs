@@ -1877,8 +1877,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             Ok(Material::Boundary) => Err(unread(super::LineUnread::Along)),
             Ok(Material::On(k)) => match from[k] {
                 // The representative's own reading of the face is what
-                // put it there. A sheet that reading decided off the
-                // face at first order was given its nonzero side, and
+                // put it there. A sheet its departure or that reading
+                // decided off the face was given its nonzero side, and
                 // the cone reads `On` only a sheet given Zero or given
                 // nothing (`link::Cone::reads_given`: a given side the
                 // cone agrees with, or a departure's, is that side; one
@@ -1886,8 +1886,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 Sheet::Sector(oi) => match on[k] {
                     Some(read) => coplanar(own, own_idx, oi, read.corner_on(band)),
                     None => Err(BooleanError::ClassificationInvariant {
-                        what: "a line cone read a representative on a sheet its own \
-                                   reading decided it off at first order",
+                        what: "a line cone read a representative on a sheet its departure \
+                               or its own reading decided it off",
                     }),
                 },
                 Sheet::Held(face) => Err(face.along(super::AlongFace::Flush)),
