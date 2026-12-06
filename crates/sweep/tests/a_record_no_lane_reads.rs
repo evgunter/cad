@@ -122,12 +122,12 @@ fn crosses_the_axis(body: &Body<f64>, f: FaceKey) -> bool {
             .is_ok_and(|s| s.normal(0.0, 0.0).z.abs() > 0.5)
 }
 
+/// What the gate answers on one record.
+type Answer = Result<AtRestBody<f64>, NotFinished>;
+
 /// The gate's answer to each of `pairs`, asserting none is held: each
 /// refuses.
-fn none_held(
-    body: &Body<f64>,
-    pairs: &[(Cell, Cell)],
-) -> Vec<((Cell, Cell), Result<AtRestBody<f64>, NotFinished>)> {
+fn none_held(body: &Body<f64>, pairs: &[(Cell, Cell)]) -> Vec<((Cell, Cell), Answer)> {
     pairs
         .iter()
         .map(|&(x, y)| {
