@@ -3163,7 +3163,7 @@ mod tests {
         // (`walk::splits_a_straight_side`), which walks its two rows
         // (`tessellate::Lane::Walked`) and lays no point inside it: 28,
         // where the chart lane's lattice and CDT made 38.
-        let n: usize = mesh.patches.iter().map(|p| p.triangles.len()).sum();
+        let n = crate::validate::triangle_count(&mesh);
         assert_eq!(n, 28, "the split+placed wedge's triangle count at δ = 0.1");
     }
 
