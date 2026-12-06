@@ -8,5 +8,5 @@
 
 ## Round 2 (the bridge, the guard at reach)
 
-- **head:** `fe1584b839` for the census; `final2-mutants.patch` applies to the next head's `crates/topo/src/injective.rs`.
+- **head:** `fe1584b839` for the census (later heads change rows and docs only); `final2-mutants.patch` applies to `05673ce95c`'s `crates/topo/src/injective.rs`.
 - **census:** `final2-census-head.txt`, against the same base (`final-census-base.txt`); moves in `final2-census-moves.txt`.
