@@ -367,7 +367,7 @@
 use std::collections::{HashMap, HashSet};
 
 use geom::Surface;
-use geom_brep::{OutwardNormal, Pcurve, PolygonOrientation};
+use geom_brep::{Pcurve, PolygonOrientation};
 use geom_core::period::Period;
 use geom_core::{Band, Indeterminate, Point3};
 use spade::handles::FixedVertexHandle;
@@ -883,7 +883,7 @@ struct TrimmedFace<'a> {
     /// own steps ([`lay`]): [`BOUNDARY_CLEARANCE`] from `tessellate`.
     clearance: f64,
     /// The face's orientation sense: its outward normal is the
-    /// surface's when true ([`Self::outward`]).
+    /// surface's when true ([`Self::folded`]).
     sense: bool,
     /// The trim polygon's orientation in the chart
     /// ([`trim_orientation`]), which the emitted triangles take. It is
@@ -937,7 +937,7 @@ struct Emitted {
     /// The points of the triangles read over δ ([`crate::correction`]).
     refine: crate::correction::Pass,
     /// A point inside each kept triangle wound against the face
-    /// ([`TrimmedFace::outward`]), to insert and rebuild.
+    /// ([`TrimmedFace::folded`]), to insert and rebuild.
     folds: Vec<(f64, f64)>,
     /// Each kept triangle's chart corners, for the face's offers
     /// (`crate::join`).
@@ -1055,17 +1055,14 @@ impl TrimmedFace<'_> {
         )
     }
 
-    /// The face's outward normal at the foot of `p` on its carrier, on
-    /// an analytic arm (`geom_brep::implicit_outward_normal`); poison
-    /// where the foot is not one point (the cylinder's axis, the
-    /// sphere's centre). `None` on the NURBS arm, whose winding the
-    /// census does not read. Its reader takes only the direction, the
-    /// sign of a triangle normal's dot with it, so neither its unit
-    /// length nor the raw gradient's magnitude is read.
-    fn outward(&self, p: Point3<f64>) -> Option<OutwardNormal<f64>> {
+    /// Whether a triangle with `normal` and corners at chart points `uv`
+    /// is folded against the face ([`crate::validate::folded`]), on an
+    /// analytic arm; never on the NURBS arm, whose winding the census
+    /// does not read.
+    fn folded(&self, normal: geom_core::Vec3<f64>, uv: [[f64; 2]; 3]) -> bool {
         match self.row {
-            ChartRow::Analytic(a) => Some(a.outward(self.sense, p)),
-            ChartRow::Spline { .. } => None,
+            ChartRow::Analytic(a) => a.folded(self.sense, normal, uv),
+            ChartRow::Spline { .. } => false,
         }
     }
 
@@ -1141,7 +1138,7 @@ impl TrimmedFace<'_> {
         // ([`SidePoints`]), and the cone's apex, which its development holds as one CDT vertex, so
         // its fan's edges are used twice at most — so on every other face
         // the set is empty and the census returns on one branch.
-        // The spline arm reads no fold (`Self::outward`).
+        // The spline arm reads no fold (`Self::folded`).
         let splits = book.splits(&triangles);
         let patch = Patch {
             interior,
@@ -1572,12 +1569,7 @@ impl TrimmedFace<'_> {
                         unresolved: Box::new(unresolved),
                     }
                 })?;
-                // Folded unless wound outward: a zero dot, or NaN where
-                // `outward` is poison, is a fold.
-                if self
-                    .outward(crate::validate::centroid(tri))
-                    .is_some_and(|n| crate::validate::wound_against(normal, n.vec()))
-                {
+                if self.folded(normal, uv) {
                     a_fold = true;
                 }
                 let (bound, scale) = self.row.cert(tri, uv, singular);
@@ -3826,11 +3818,7 @@ fn walk_face(
                 unresolved: Box::new(unresolved),
             }
         })?;
-        // Folded unless wound outward: a zero dot is a fold.
-        if crate::validate::wound_against(
-            normal,
-            row.outward(sense, crate::validate::centroid(tri)).vec(),
-        ) {
+        if row.folded(sense, normal, c.map(|c| c.1)) {
             return Err(TessellateError::FoldedTriangle { face: fk });
         }
         // Which corners are the apex: an apex corner's chart `u` is a copy's
@@ -6227,6 +6215,21 @@ pub(super) mod tests {
         delta: f64,
         clearance: f64,
     ) -> Vec<(FaceKey, Result<usize, TessellateError>)> {
+        lane_answers_on(
+            body,
+            crate::tessellate::Routes::witness(body),
+            delta,
+            clearance,
+        )
+    }
+
+    /// [`lane_answers`] on the faces `routes` hands the lane.
+    fn lane_answers_on(
+        body: &topo::Body<f64>,
+        routes: crate::tessellate::Routes,
+        delta: f64,
+        clearance: f64,
+    ) -> Vec<(FaceKey, Result<usize, TessellateError>)> {
         use std::collections::HashMap;
         let witness = geom_core::Tol::witness();
         let mut positions = Vec::new();
@@ -6237,7 +6240,6 @@ pub(super) mod tests {
             positions.push(p);
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
-        let routes = crate::tessellate::Routes::witness(body);
         let chords: ChordPass =
             crate::chords::compute_chords(body, delta, &routes, &vids, &mut positions, &mut bounds)
                 .unwrap();
@@ -6307,6 +6309,57 @@ pub(super) mod tests {
             "clearance zero: the sphere face refuses on a triangle under half its \
              allowance high, got {bare:?}"
         );
+    }
+
+    /// **A sound triangle on a tube thinner than its sag does not read
+    /// folded.** The torus of radii 10 and 0.05 revolved from a two-arc
+    /// circle (`review_m2_pr6_errors`'s `extreme_torus`), each half-tube
+    /// face handed to this lane: at every δ below the chords sag past the
+    /// tube, so a lattice triangle's flat centroid lies past the core
+    /// circle and a read at its foot on the carrier answers the far side
+    /// of the tube. Read on the triangle's own patch, both faces mesh at
+    /// the rectangle lane's count.
+    #[test]
+    fn a_tube_thinner_than_its_sag_meshes_on_the_chart_lane() {
+        use geom_core::{Point2, Tol, Vec2};
+        let tol = Tol::witness();
+        let circle = profile::test_support::bulge_loop(vec![
+            (Point2::new(10.0, -0.05), 1.0),
+            (Point2::new(10.0, 0.05), 1.0),
+        ]);
+        let profile = profile::Profile::new(profile::SketchPlane::xy(), vec![circle])
+            .validate(tol)
+            .unwrap();
+        let axis = sweep::RevolveAxis {
+            origin: Point2::new(0.0, 0.0),
+            dir: Vec2::new(0.0, 1.0),
+        };
+        let body = sweep::revolve(&profile, axis, sweep::Revolution::Full, tol)
+            .unwrap()
+            .body
+            .into_body();
+        let tori: Vec<FaceKey> = body
+            .faces()
+            .map(|(fk, _)| fk)
+            .filter(|&fk| matches!(body.face_surface(fk), Ok(geom::Surface::Torus { .. })))
+            .collect();
+        assert_eq!(tori.len(), 2, "two half-tube faces");
+        for (delta, count) in [(3.0, 64), (1.4, 72), (0.7, 104), (0.35, 144), (0.18, 200)] {
+            let routes = tori
+                .iter()
+                .fold(crate::tessellate::Routes::witness(&body), |r, &fk| {
+                    r.with_trimmed(fk)
+                });
+            let answers = lane_answers_on(&body, routes, delta, super::BOUNDARY_CLEARANCE);
+            assert_eq!(answers.len(), 2, "δ {delta}: the lane takes both faces");
+            for (fk, answer) in answers {
+                assert!(
+                    matches!(answer, Ok(n) if n == count),
+                    "δ {delta}, face {fk:?}: {count} triangles, the rectangle lane's count, \
+                     answered {answer:?}"
+                );
+            }
+        }
     }
 
     /// Twelve distinct edge keys (a brick's), for rows that check which

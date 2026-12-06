@@ -137,8 +137,8 @@
 //!
 //! - `trimmed` checks an analytic arm's polygon against
 //!   `PolygonOrientation::of_face` and refuses one wound against its face,
-//!   and reads each triangle against the face's outward normal
-//!   (`geom_brep::implicit_outward_normal`);
+//!   and reads each triangle against the face's outward normal on its
+//!   own patch (`validate::folded`);
 //! - `walk::wrap_strip` and the pole-to-pole band (`walk::band_columns`)
 //!   place their columns by the loop's stored lift
 //!   (`topo::Body::loop_lift`), whose joint at each pole is the turn topo

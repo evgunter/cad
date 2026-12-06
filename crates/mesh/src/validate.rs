@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::cert;
 use crate::types::Mesh;
+use geom::Surface;
 use geom_core::{Point3, Vec3};
 use topo::FaceKey;
 
@@ -323,20 +324,30 @@ pub(crate) fn resolved_normal(tri: [Point3<f64>; 3]) -> Result<Vec3<f64>, Unreso
     }
 }
 
-/// A triangle's centroid, the point its fold is read at.
-pub(crate) fn centroid(tri: [Point3<f64>; 3]) -> Point3<f64> {
-    Point3::new(
-        (tri[0].x + tri[1].x + tri[2].x) / 3.0,
-        (tri[0].y + tri[1].y + tri[2].y) / 3.0,
-        (tri[0].z + tri[1].z + tri[2].z) / 3.0,
-    )
+/// **Whether a triangle with `normal` is folded against its face**, the
+/// face on `surface` under `sense`, read at a point of the triangle's own
+/// patch: the surface's image of its chart centroid, the mean of its
+/// corners' chart points `uv`. Each corner's chart point is the copy the
+/// triangle holds (a seam corner's a period from its other copies, a
+/// pole's or an apex's at the `u` of the meridian or ruling it is met
+/// along), so the mean lies in the triangle's chart patch, off every
+/// singular point it touches. The one reading of a fold every lane and
+/// the join's split make.
+pub(crate) fn folded(
+    surface: &Surface<f64>,
+    sense: bool,
+    normal: Vec3<f64>,
+    uv: [[f64; 2]; 3],
+) -> bool {
+    let [u, v] = [0, 1].map(|k| (uv[0][k] + uv[1][k] + uv[2][k]) / 3.0);
+    let outward = geom_brep::implicit_outward_normal(surface, sense, surface.eval(u, v));
+    wound_against(normal, outward.vec())
 }
 
 /// **Whether a triangle with `normal` is folded against `outward`**, its
-/// face's outward normal at its [`centroid`]: a zero dot, or a NaN where
-/// either is poison, is a fold. The one reading of a fold every lane and
-/// the join's split make.
-pub(crate) fn wound_against(normal: Vec3<f64>, outward: Vec3<f64>) -> bool {
+/// face's outward normal at a point of its patch ([`folded`]): a zero
+/// dot, or a NaN where either is poison, is a fold.
+fn wound_against(normal: Vec3<f64>, outward: Vec3<f64>) -> bool {
     normal.dot(outward).partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater)
 }
 
@@ -487,5 +498,169 @@ mod tests {
         assert_eq!(found.unresolved.height, 4.0 * f64::EPSILON);
         assert_eq!(found.unresolved.allowance, 8.0 * f64::EPSILON);
         assert_eq!(found.unresolved.corners[2], mesh.positions[3].to_array());
+    }
+
+    /// **A fold reads at the triangle's own patch, on every analytic
+    /// chart, under either face sense.** Each triangle is laid in its
+    /// chart and wound both ways; exactly the way against the face reads
+    /// folded, where "against" is the triangle normal's side of the
+    /// carrier read in closed form at the image of its chart centroid:
+    /// away from the axis's foot (a cylinder, a cone), from the centre (a
+    /// sphere), from the core circle at its azimuth (a torus, a spindle
+    /// sheet). The triangles: one inside the chart; one with a corner at
+    /// a pole or an apex, whose chart `u` is a copy's; one across the
+    /// seam, its corners' `u` (and on a torus its `v`) copies a period
+    /// apart, which a read that wrapped each corner first would place
+    /// half a turn away; and on a torus whose tube (0.05) is thinner than
+    /// the triangles' sag, one whose flat centroid lies past the core
+    /// circle, so a read at its foot on the carrier answers the far side
+    /// of the tube.
+    #[test]
+    fn a_fold_reads_at_its_own_patch_on_every_chart_under_either_sense() {
+        use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
+        let tol = geom_core::Tol::witness();
+        let frame = geom::Frame::new(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let (o, axis) = (frame.origin(), frame.axis());
+        let foot = move |p: Point3<f64>| o + axis * (p - o).dot(axis);
+        let core = move |major: f64| move |p: Point3<f64>| o + (p - foot(p)).normalize() * major;
+        let apex_v = geom::sheet_apex(0.5, 1.0).v;
+        type Case = (
+            &'static str,
+            Surface<f64>,
+            Box<dyn Fn(Point3<f64>) -> Point3<f64>>,
+            Vec<(&'static str, [[f64; 2]; 3])>,
+        );
+        let cases: Vec<Case> = vec![
+            (
+                "cylinder",
+                Surface::Cylinder {
+                    frame,
+                    radius: geom::Radius::fixture(1.0, tol),
+                },
+                Box::new(foot),
+                vec![
+                    ("inside", [[0.2, 0.1], [0.5, 0.1], [0.3, 0.6]]),
+                    ("seam", [[TAU - 0.2, 0.0], [TAU + 0.2, 0.0], [TAU, 0.5]]),
+                ],
+            ),
+            (
+                "cone",
+                Surface::Cone {
+                    frame,
+                    half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+                },
+                Box::new(foot),
+                vec![
+                    ("inside", [[1.0, 1.0], [1.4, 1.0], [1.2, 1.5]]),
+                    ("apex", [[1.0, 0.0], [0.8, 1.0], [1.2, 1.0]]),
+                    ("seam", [[TAU - 0.2, 1.0], [TAU + 0.2, 1.0], [TAU, 1.5]]),
+                ],
+            ),
+            (
+                "sphere",
+                Surface::Sphere {
+                    frame,
+                    radius: geom::Radius::fixture(1.0, tol),
+                },
+                Box::new(move |_| o),
+                vec![
+                    ("inside", [[1.0, 0.1], [1.4, 0.1], [1.2, 0.5]]),
+                    ("north pole", [[1.0, FRAC_PI_2], [0.8, 1.0], [1.2, 1.0]]),
+                    ("south pole", [[1.0, -FRAC_PI_2], [0.8, -1.0], [1.2, -1.0]]),
+                    ("seam", [[TAU - 0.2, 0.1], [TAU + 0.2, 0.1], [TAU, 0.5]]),
+                ],
+            ),
+            (
+                "torus",
+                Surface::Torus {
+                    frame,
+                    ring: geom::RingTorus::fixture(1.0, 0.5, tol),
+                },
+                Box::new(core(1.0)),
+                vec![
+                    ("inside", [[0.2, 0.1], [0.5, 0.1], [0.3, 0.6]]),
+                    (
+                        "seam",
+                        [
+                            [TAU - 0.2, TAU - 0.2],
+                            [TAU + 0.2, TAU - 0.2],
+                            [TAU, TAU + 0.2],
+                        ],
+                    ),
+                ],
+            ),
+            (
+                "thin torus",
+                Surface::Torus {
+                    frame,
+                    ring: geom::RingTorus::fixture(10.0, 0.05, tol),
+                },
+                Box::new(core(10.0)),
+                vec![
+                    ("upper, past the core", [[0.0, 0.5], [1.0, 0.5], [0.0, 1.2]]),
+                    (
+                        "lower, past the core",
+                        [[0.0, -1.2], [1.0, -1.2], [0.0, -0.5]],
+                    ),
+                ],
+            ),
+            (
+                "spindle",
+                Surface::Spindle {
+                    frame,
+                    sheet: geom::SpindleSheet::fixture(0.5, 1.0, tol),
+                },
+                Box::new(core(0.5)),
+                vec![
+                    ("inside", [[0.2, 0.1], [0.5, 0.1], [0.3, 0.6]]),
+                    (
+                        "upper apex",
+                        [[1.0, apex_v], [0.8, apex_v - 0.5], [1.2, apex_v - 0.5]],
+                    ),
+                    (
+                        "lower apex",
+                        [[1.0, -apex_v], [0.8, 0.5 - apex_v], [1.2, 0.5 - apex_v]],
+                    ),
+                    ("seam", [[TAU - 0.2, 0.1], [TAU + 0.2, 0.1], [TAU, 0.5]]),
+                ],
+            ),
+        ];
+        let mut flat_misreads = 0;
+        for (name, surface, centre, triangles) in &cases {
+            for (which, uv) in triangles {
+                let [u, v] = [0, 1].map(|k| (uv[0][k] + uv[1][k] + uv[2][k]) / 3.0);
+                let at = surface.eval(u, v);
+                for uv in [*uv, [uv[0], uv[2], uv[1]]] {
+                    let tri = uv.map(|[u, v]| surface.eval(u, v));
+                    let normal = resolved_normal(tri).expect("a resolved triangle");
+                    let away = normal.dot(at - centre(at)) > 0.0;
+                    for sense in [true, false] {
+                        assert_eq!(
+                            folded(surface, sense, normal, uv),
+                            away != sense,
+                            "{name}, {which}, sense {sense}, chart corners {uv:?}: folded exactly \
+                             when wound against the face"
+                        );
+                    }
+                    let flat = Point3::new(
+                        (tri[0].x + tri[1].x + tri[2].x) / 3.0,
+                        (tri[0].y + tri[1].y + tri[2].y) / 3.0,
+                        (tri[0].z + tri[1].z + tri[2].z) / 3.0,
+                    );
+                    let carrier = geom_brep::implicit_outward_normal(surface, true, flat).vec();
+                    flat_misreads += usize::from((normal.dot(carrier) > 0.0) != away);
+                }
+            }
+        }
+        assert!(
+            flat_misreads == 4,
+            "the thin torus's two triangles, each wound both ways, and no other, are ones a read \
+             at the flat centroid's foot gets wrong ({flat_misreads} misread), so the row tells \
+             the two reads apart"
+        );
     }
 }
