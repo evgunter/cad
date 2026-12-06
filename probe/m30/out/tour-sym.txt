@@ -1,0 +1,29 @@
+# lane sym; 2119 distinct builds; 1 driven documents
+{
+ "builds": 2119,
+ "escalating": 515,
+ "standing_differs": 33,
+ "standing_differs_with_escalation": 1,
+ "first_differing_node_kind": [
+  [
+   "Fillet",
+   33
+  ]
+ ],
+ "direction": [
+  [
+   [
+    "ok",
+    "failed"
+   ],
+   33
+  ]
+ ],
+ "decided_and_equal": 1572,
+ "stopped": 0,
+ "with_axes": 2062,
+ "escalating_with_axes": 512,
+ "f64_escalating": 0
+}
+# escalating builds by first escalated predicate (515)
+{"pred": "curve_carrier_gap", "builds": 515, "cum": 1.0, "node_kinds": [["Subtract", 515]], "standing": [[["ok", ""], 515]], "driven": 0, "witness_box": 512, "axes>0": 512, "esc1": "Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.11401754250991535, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some(\"curve_carrier_gap\") }", "sym": "SymCounts { symbolic: 12715, registrations_refused: 0, numeric: 32949, retried: 0, frozen: 0 }", "tests": ["tolerance::tests::the_plate_verdicts_hold_their_bits", "gallery::tests::each_gallery_document_denotes_its_scene_or_says_why_not"], "n_tests": 2}

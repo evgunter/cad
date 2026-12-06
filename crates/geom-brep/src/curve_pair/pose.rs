@@ -1448,7 +1448,14 @@ fn route<T: Decide>(
     let e = band.escalate_width().at::<T>();
     let half = length * T::from_f64(0.5) + e;
     let parallel = Margin::of(offset - rate * half);
-    if decide(row::PARALLEL, parallel, band) == Ok(Sign::Positive) {
+    let m30 = decide(row::PARALLEL, parallel, band);
+    if std::env::var_os("M30_TRACE").is_some() && m30.is_err() {
+        eprintln!(
+            "M30TRACE parallel T={} tilt={tilt:?} rate={rate:?} offset={offset:?} half={half:?} length={length:?} out={m30:?}",
+            core::any::type_name::<T>()
+        );
+    }
+    if m30 == Ok(Sign::Positive) {
         return Ok(Route::Parallel);
     }
     if decide(row::GAP, Margin::of(at.apart()), band) == Ok(Sign::Positive) {

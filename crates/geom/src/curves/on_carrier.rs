@@ -195,6 +195,17 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// or a spline's walk that cannot run.
     pub fn on_carrier(&self, band: Band) -> Result<OnCarrier<T>, CarrierRefusal> {
         let gap = decide_reported("curve_carrier_gap", Margin::of(self.gap), band);
+        if std::env::var_os("M30_TRACE").is_some() && gap.is_err() {
+            let c = format!("{:?}", self.carrier);
+            eprintln!(
+                "M30TRACE carrier_gap T={} t={:?} gap={:?} q={:?} carrier={}",
+                core::any::type_name::<T>(),
+                self.t,
+                self.gap,
+                self.q,
+                &c[..c.len().min(600)]
+            );
+        }
         if let Ok(Decided {
             sign: Sign::Zero,
             margin,
@@ -218,6 +229,9 @@ impl<'c, T: Decide> Foot<'c, T> {
                 }
             }
         };
+        if std::env::var_os("M30_TRACE").is_some() && gap.is_err() {
+            eprintln!("M30TRACE carrier_gap_clear {clear:?}");
+        }
         match (clear, gap) {
             (
                 Ok(Decided {

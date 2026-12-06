@@ -1,0 +1,112 @@
+== curve_pair_pose_parallel: 126 builds, 72 tests, 37 files; f64 escalates 15, f64 has a failed node 33; axes>0 0
+   kinds: [('Profile', 126), ('Extrude', 126), ('Place', 123), ('Union', 110), ('Subtract', 18), ('Intersect', 15), ('Assemble', 7), ('Split', 3), ('Shell', 3), ('Revolve', 1)]
+   files: [('g_family_review_rows', 6), ('on_verdict_rows', 6), ('review_binders_b', 4), ('union_fold_face_face_touch', 4), ('wire_legal_union_refusals', 4), ('dm4_reads_key_booleans', 4), ('intent_dprime3_assemble_product_slot', 3), ('takeover_door', 3), ('emit_boolean_vertex_keys', 2), ('emit_crossing_sense', 2), ('emit_per_face_parent', 2), ('emit_shared_rim_several', 2)]
+   tests: ['emit_boolean_vertex_keys::a_covered_pair_is_named_alike_in_both_orders', 'emit_shared_rim_several::a_member_inside_two_others_is_in_their_rims_set', 'union_member_orders_decide_alike::a_pierce_held_in_a_face_is_one_statement_in_every_member_order', 'wire_legal_union_refusals::a_split_fixture_with_its_block_sunk_flush_fuses_in_every_order', 'emit_union_flush_names::the_zip_document_builds_one_vertex_set_in_every_order', 'g_family_review_rows::the_fast_path_builds_what_the_slow_path_builds']
+== germ_side: 29 builds, 16 tests, 7 files; f64 escalates 29, f64 has a failed node 3; axes>0 0
+   kinds: [('Profile', 29), ('Extrude', 27), ('Split', 20), ('Place', 16), ('Union', 13), ('Subtract', 5), ('Revolve', 4), ('Assemble', 1), ('Intersect', 1)]
+   files: [('split_pinch_keeps', 8), ('union_pinch_member_order', 3), ('emit_crossing_sense', 1), ('intent_dprime3_assemble_product_slot', 1), ('name_invariance', 1), ('atrest_operation_rows_quiet', 1), ('coincidence_door', 1)]
+   tests: ['name_invariance::review_a_pinch_split_names_alike_in_either_member_order', 'split_pinch_keeps::a_lower_half_on_the_plane_takes_a_box_hole', 'emit_crossing_sense::an_edge_through_a_seam_is_read_against_the_seams_members', 'split_pinch_keeps::a_mirrored_split_through_a_notch_tip_tells_its_copies_apart_by_keeps', 'split_pinch_keeps::a_split_through_a_notch_tip_tells_its_copies_apart_by_keeps', 'split_pinch_keeps::a_split_at_a_notched_pentagons_apex_tells_its_copies_apart_by_keeps']
+== curve_carrier_gap: 20 builds, 22 tests, 9 files; f64 escalates 0, f64 has a failed node 0; axes>0 0
+   kinds: [('Profile', 20), ('Extrude', 20), ('Place', 20), ('Union', 14), ('Subtract', 12), ('Revolve', 5), ('Fillet', 3), ('Intersect', 2), ('Shell', 1)]
+   files: [('m6_composed_node', 6), ('emit_union_borders', 5), ('lib_u7_select', 4), ('wire_legal_union_refusals', 2), ('lib_g17_shell_node', 1), ('review_m6_5_pr2_probes', 1), ('lib_sel1_geoselect', 1), ('review_m5_pr9_doc_probe', 1), ('names', 1)]
+   tests: ['emit_union_borders::a_half_block_intersect_of_a_sunk_boss_names_its_wall_as_one_merged_face', 'm6_composed_node::every_edge_selected_builds_what_the_selection_without_the_meridians_builds', 'm6_composed_node::the_selection_survives_the_corpus_bump_and_names_stay_covariant', 'emit_union_borders::a_curved_divider_names_as_the_pair_boolean_does', 'emit_union_borders::a_slot_across_a_sunk_boss_divides_its_merged_wall_by_the_slot_walls', 'emit_union_borders::a_slot_along_x_across_a_sunk_boss_names']
+== mate_chart_pole: 15 builds, 6 tests, 2 files; f64 escalates 15, f64 has a failed node 15; axes>0 0
+   kinds: [('Profile', 15), ('Extrude', 15), ('Place', 15), ('Assemble', 9), ('Datum', 6), ('Mirror', 1), ('Split', 1), ('Measure', 1)]
+   files: [('face_chart_and_signed_depth', 3), ('datum_carriage', 3)]
+   tests: ['face_chart_and_signed_depth::an_arc_is_measured_over_its_own_window_in_canonical_order', 'datum_carriage::a_mirror_split_and_measure_near_a_datums_origin_are_levered_about_it', 'face_chart_and_signed_depth::a_boss_and_the_equal_placed_cube_agree_on_both_edges_of_the_band', 'face_chart_and_signed_depth::a_lens_is_carried_over_its_arcs_reach_on_both_edges', 'datum_carriage::a_boss_on_a_flush_datum_agrees_with_the_same_boss_on_the_faces_chart', 'datum_carriage::a_cube_on_a_datums_frame_agrees_with_the_same_cube_on_the_face']
+== link_offset_tie: 5 builds, 2 tests, 1 files; f64 escalates 3, f64 has a failed node 0; axes>0 0
+   kinds: [('Profile', 5), ('Place', 5), ('Assemble', 5), ('Measure', 5), ('Extrude', 5)]
+   files: [('gap_reads_vertex_and_edge_cells', 2)]
+   tests: ['gap_reads_vertex_and_edge_cells::real_bodies::interval_lane_encloses_the_f64_gap', 'gap_reads_vertex_and_edge_cells::real_bodies::real_crossing_ridges_read_the_sign_in_both_seats']
+== curve_pair_pose_clear: 4 builds, 2 tests, 2 files; f64 escalates 4, f64 has a failed node 0; axes>0 0
+   kinds: [('Profile', 4), ('Extrude', 4), ('Place', 4), ('Union', 4), ('Subtract', 2)]
+   files: [('emit_curved_rim_chord', 1), ('emit_union_curved_flush', 1)]
+   tests: ['emit_curved_rim_chord::a_post_across_the_other_piece_of_a_notched_circle_unites', 'emit_union_curved_flush::a_rim_joined_along_two_flush_arcs_is_named_for_both_in_either_order']
+== curve_carrier_piece_clear_by: 4 builds, 4 tests, 4 files; f64 escalates 4, f64 has a failed node 0; axes>0 0
+   kinds: [('Profile', 4), ('Union', 4), ('Place', 2), ('Revolve', 2), ('Extrude', 2), ('InstantiatePart', 1)]
+   files: [('emit_per_face_parent', 1), ('peg_in_bore_union', 1), ('a_pipe_unions_with_its_elbow', 1), ('coincidence_door', 1)]
+   tests: ['emit_per_face_parent::a_unions_wrap_edge_is_a_piece_of_its_fold_rows_member_edge', 'peg_in_bore_union::a_peg_in_a_bore_of_its_own_radius_unions', 'a_pipe_unions_with_its_elbow::a_pipe_unions_with_an_extrude_off_its_own_cap', 'coincidence_door::an_instanced_shaft_mated_onto_a_revolves_axis_is_coaxial_by_construction']
+== plane_eq_offset: 4 builds, 7 tests, 4 files; f64 escalates 4, f64 has a failed node 4; axes>0 0
+   kinds: [('Profile', 4), ('Extrude', 4), ('Place', 4), ('Union', 4), ('Subtract', 1)]
+   files: [('lib_doors_node_result', 4), ('glue_on_zero_rows', 1), ('union_defects_in_evaluation_order', 1), ('docm5_subject', 1)]
+   tests: ['glue_on_zero_rows::the_same_blocks_a_sliver_apart_refuse_in_band', 'lib_doors_node_result::a_failed_node_answers_its_typed_error', 'lib_doors_node_result::a_poisoned_node_answers_the_nearest_failed_ancestor', 'lib_doors_node_result::refusals_render_as_prose_not_debug_guts', 'lib_doors_node_result::ok_and_absent_nodes_answer_none', 'union_defects_in_evaluation_order::a_judgements_naming_refusal_comes_before_a_later_judgements_refusal']
+== chart_singularity_in_span: 3 builds, 2 tests, 1 files; f64 escalates 0, f64 has a failed node 0; axes>0 0
+   kinds: [('Profile', 3), ('Extrude', 3), ('Chamfer', 3)]
+   files: [('edit_bore_chamfer', 2)]
+   tests: ['edit_bore_chamfer::a_holes_two_rims_chamfer_under_the_ring_roles_and_replay_alike', 'edit_bore_chamfer::a_holed_plate_chamfered_all_round_names_every_entity_once']
+== bool_contact_vertex: 2 builds, 1 tests, 1 files; f64 escalates 2, f64 has a failed node 2; axes>0 0
+   kinds: [('Profile', 2), ('Extrude', 2), ('Place', 2), ('Union', 2)]
+   files: [('g_family_review_rows', 1)]
+   tests: ['g_family_review_rows::a_far_near_tangent_row_builds_one_body_or_three']
+== assert_bound: 2 builds, 2 tests, 2 files; f64 escalates 2, f64 has a failed node 0; axes>0 0
+   kinds: [('Assertion', 2), ('Profile', 2), ('Extrude', 2), ('Measure', 2)]
+   files: [('intent_s5_a_relation', 1), ('m10_2_r1_probes', 1)]
+   tests: ['intent_s5_a_relation::equal_decides_a_measured_distance', 'm10_2_r1_probes::r1_assertion_at_the_bound_holds_and_in_the_band_is_unevaluated']
+== split_join_frame_axis: 2 builds, 2 tests, 2 files; f64 escalates 0, f64 has a failed node 0; axes>0 0
+   kinds: [('Profile', 2), ('Extrude', 2), ('Split', 2)]
+   files: [('m4_pr3_names_rework', 1), ('coincidence_door', 1)]
+   tests: ['m4_pr3_names_rework::split_through_a_reflex_corner_names_its_copy_where_the_corner_stands', 'coincidence_door::a_split_through_a_vertex_that_only_cuts_records_nothing']
+== mate_slides_independent: 2 builds, 1 tests, 1 files; f64 escalates 0, f64 has a failed node 1; axes>0 0
+   kinds: [('Profile', 2), ('Extrude', 2), ('Place', 2), ('Datum', 2)]
+   files: [('datum_carriage', 1)]
+   tests: ['datum_carriage::a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed']
+== dihedral_arm: 1 builds, 1 tests, 1 files; f64 escalates 1, f64 has a failed node 1; axes>0 0
+   kinds: [('Fillet', 1), ('Loft', 1), ('Profile', 1)]
+   files: [('edit_set_program', 1)]
+   tests: ['edit_set_program::a_later_sections_reshaping_moves_a_loft_name_only_where_it_drops_a_step']
+== path_corner_reach_arc: 1 builds, 1 tests, 1 files; f64 escalates 0, f64 has a failed node 0; axes>0 0
+   kinds: [('Profile', 1), ('Extrude', 1)]
+   files: [('edit_step_segments', 1)]
+   tests: ['edit_step_segments::a_reversed_via_closes_fillet_arc_reaches_its_wall']
+== path_junction_turn: 1 builds, 1 tests, 1 files; f64 escalates 0, f64 has a failed node 0; axes>0 0
+   kinds: [('Profile', 1)]
+   files: [('f64_lane_validates_once', 1)]
+   tests: ['f64_lane_validates_once::a_margin_definite_at_f64_and_indeterminate_at_interval_escalates_at_interval']
+== kc_sphere_on_axis: 1 builds, 1 tests, 1 files; f64 escalates 1, f64 has a failed node 1; axes>0 0
+   kinds: [('Profile', 1), ('Revolve', 1), ('Union', 1)]
+   files: [('intent_s6_c_trace', 1)]
+   tests: ['intent_s6_c_trace::a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim']
+== curve_face_pose_kappa: 1 builds, 1 tests, 1 files; f64 escalates 1, f64 has a failed node 1; axes>0 0
+   kinds: [('Profile', 1), ('Revolve', 1)]
+   files: [('intent_s6_c_trace', 1)]
+   tests: ['intent_s6_c_trace::a_crossing_at_a_cones_apex_has_no_tangent']
+== curve_face_end_run: 1 builds, 1 tests, 1 files; f64 escalates 1, f64 has a failed node 1; axes>0 0
+   kinds: [('Profile', 1), ('Extrude', 1)]
+   files: [('intent_s6_c_trace', 1)]
+   tests: ['intent_s6_c_trace::a_step_reading_a_trace_refuses_typed']
+== trace_reaches: 1 builds, 1 tests, 1 files; f64 escalates 1, f64 has a failed node 1; axes>0 0
+   kinds: [('Profile', 1), ('Extrude', 1)]
+   files: [('intent_s6_c_trace', 1)]
+   tests: ['intent_s6_c_trace::the_carrier_and_the_band_refuse_typed']
+== bool_touch_piece_clear: 1 builds, 1 tests, 1 files; f64 escalates 1, f64 has a failed node 1; axes>0 0
+   kinds: [('Profile', 1), ('Extrude', 1), ('Revolve', 1), ('Union', 1)]
+   files: [('intent_s6_d_tangency', 1)]
+   tests: ['intent_s6_d_tangency::a_boss_on_a_spheres_small_circle_is_not_proven_tangent']
+== segment_gap: 1 builds, 1 tests, 1 files; f64 escalates 1, f64 has a failed node 1; axes>0 0
+   kinds: [('Profile', 1), ('Extrude', 1)]
+   files: [('kstats_bracket_rows', 1)]
+   tests: ['kstats_bracket_rows::a_pre_pass_that_escalates_before_failing_carries_the_escalation']
+== tube_wall_gap: 1 builds, 1 tests, 1 files; f64 escalates 0, f64 has a failed node 1; axes>0 0
+   kinds: [('HollowTube', 1)]
+   files: [('lib_tube_node', 1)]
+   tests: ['lib_tube_node::the_three_wall_arms_are_reachable_and_only_through_the_hollow_kind']
+== extrusion_normal_component: 1 builds, 1 tests, 1 files; f64 escalates 1, f64 has a failed node 1; axes>0 1
+   kinds: [('Profile', 1), ('Extrude', 1)]
+   files: [('m10_3_driver_interval', 1)]
+   tests: ['m10_3_driver_interval::a_witness_that_does_not_build_refuses_up_front']
+== carrier_pose_planes_parallel: 1 builds, 1 tests, 1 files; f64 escalates 1, f64 has a failed node 1; axes>0 0
+   kinds: [('Profile', 1), ('Extrude', 1), ('Place', 1), ('Measure', 1)]
+   files: [('m10_7_lever', 1)]
+   tests: ['m10_7_lever::an_undecided_parallelism_keeps_the_measure_doors_sentence']
+== revolve_full_vs_partial: 1 builds, 1 tests, 1 files; f64 escalates 1, f64 has a failed node 1; axes>0 0
+   kinds: [('Profile', 1), ('Revolve', 1)]
+   files: [('review_m4_pr2', 1)]
+   tests: ['review_m4_pr2::revolve_tau_door_is_margined_not_raw']
+== sector_straight: 1 builds, 1 tests, 1 files; f64 escalates 1, f64 has a failed node 0; axes>0 0
+   kinds: [('Profile', 1), ('Extrude', 1), ('Split', 1), ('Place', 1), ('Subtract', 1)]
+   files: [('split_pinch_keeps', 1)]
+   tests: ['split_pinch_keeps::a_split_along_a_diamond_pocket_floor_touching_the_block_walls_builds']
+== curve_face_pose_clearance: 1 builds, 1 tests, 1 files; f64 escalates 1, f64 has a failed node 1; axes>0 0
+   kinds: [('Profile', 1), ('Place', 1), ('Revolve', 1), ('Union', 1)]
+   files: [('coincidence_door', 1)]
+   tests: ['coincidence_door::the_curved_stage6_scenes_refuse_at_their_unions']

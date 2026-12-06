@@ -99,6 +99,18 @@ fn order_sine<T: Decide>(
         leaned(g.dir.cross(h.dir).dot(normal), (g.lean, h.lean)),
         arm,
     );
+    if matches!(reading, Reading::Side) && std::env::var_os("M30_TRACE").is_some() {
+        eprintln!(
+            "M30TRACE germ_side T={} g={:?} h={:?} n={:?} leans={:?} arm={:?} out={:?}",
+            core::any::type_name::<T>(),
+            g.dir,
+            h.dir,
+            normal,
+            (g.lean, h.lean),
+            arm,
+            crate::validate::decide_nonzero(GERM_SIDE, leaned, band)
+        );
+    }
     let decided = match reading {
         Reading::Side => crate::validate::decide_nonzero(GERM_SIDE, leaned, band),
         Reading::Order => crate::validate::decide_nonzero(GERM_ORDER, leaned, band),

@@ -1,0 +1,30 @@
+# lane iv; 2119 distinct builds; 1 driven documents
+{
+ "builds": 2119,
+ "escalating": 554,
+ "standing_differs": 1,
+ "standing_differs_with_escalation": 1,
+ "first_differing_node_kind": [
+  [
+   "Loft",
+   1
+  ]
+ ],
+ "direction": [
+  [
+   [
+    "ok",
+    "failed"
+   ],
+   1
+  ]
+ ],
+ "decided_and_equal": 1565,
+ "stopped": 0,
+ "with_axes": 2062,
+ "escalating_with_axes": 512,
+ "f64_escalating": 0
+}
+# escalating builds by first escalated predicate (554)
+{"pred": "curve_carrier_gap", "builds": 513, "cum": 0.9259927797833934, "node_kinds": [["Subtract", 513]], "standing": [[["ok", ""], 513]], "driven": 0, "witness_box": 512, "axes>0": 512, "esc1": "Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.11401754250991535, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some(\"curve_carrier_gap\") }", "sym": "SymCounts { symbolic: 0, registrations_refused: 0, numeric: 0, retried: 0, frozen: 0 }", "tests": ["tolerance::tests::the_plate_verdicts_hold_their_bits", "gallery::tests::each_gallery_document_denotes_its_scene_or_says_why_not"], "n_tests": 2}
+{"pred": "chart_singularity_nearer", "builds": 41, "cum": 1.0, "node_kinds": [["Fillet", 40], ["Shell", 1]], "standing": [[["ok", ""], 41]], "driven": 0, "witness_box": 0, "axes>0": 0, "esc1": "Indeterminate { margin: MarginDiag(Enclosure { lo: -8.326672684688674e-17, hi: 8.326672684688674e-17, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 2.2250738585072014e-308, escalate: 4.450147717014403e-308 }, predicate: Some(\"chart_singularity_nearer\") }", "sym": "SymCounts { symbolic: 0, registrations_refused: 0, numeric: 0, retried: 0, frozen: 0 }", "tests": ["teapot_document::every_rim_set_at_a_quarter_roll_is_nameable", "teapot_document::every_rim_pair_composes_in_one_request", "gallery::tests::each_gallery_document_denotes_its_scene_or_says_why_not", "heatsink::scene::the_scene_holds", "teapot_document::a_split_carries_a_held_slits_band"], "n_tests": 14}

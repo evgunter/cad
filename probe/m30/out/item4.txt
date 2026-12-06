@@ -1,0 +1,88 @@
+== curve_pair_pose_parallel
+   work/cpair/the-pose-screens-clear-and-parallel-record-minus-k-eps-and-land-in-band-under-k-lint.md :: k-lint (dev-probe): curve_pair_pose_clear and _parallel record -Keps plus rounding, so 279 (1e-6) and 318 (1e-9) of them land in band; _tilt records exac
+   work/instr/k-lint-dev-probe-large-k-gate-fails-on-51730-margins-once-the-sweep-runs.md :: k-lint (dev-probe): the large-K lint fails on 51,730 crowding margins (24,045 in band) once the probe sweep runs to the end
+   work/instr/bool-pair-gap-is-eps-coupled-and-flags-74-rows-per-eps-under-k-lint.md :: bool_pair_gap records 24·eps on touching pairs: an eps-coupled margin off the rule (4) roster, 74 k-lint rule-2/3 flags per eps row
+== germ_side
+   work/parting/the-seam-germ-side-re-reads-which-face-holds-a-section-chord-by-midpoint.md :: The join's seam-germ side re-reads which face of the other operand holds a section chord by midpoint containment
+   work/scalar/a-dual-pierces-a-spline-face-on-the-value-channel.md :: For a dual to pierce a spline face, the pierce's lever goes on the value channel and PierceDatum, GermBend, RingPlan and HalfGerm's direction are retyped
+   work/cleavetail/a-seam-germ-read-at-a-spline-foot-charges-no-tilt.md :: The seam germ read against a spline holding face charges no tilt for its normal, read at a cell-centre foot up to a band from the chord's point
+   work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md :: The uncut-shell witness reads no curved face's interior, so a shell whose vertices and edges all lie on the other boundary and whose other faces are curv
+   work/cleavetail/a-section-chord-on-a-spline-region-reads-no-region-normal.md :: A section chord whose region is a spline face reads no region normal, so the chord ladder passes it as a limit
+   work/onecopy/boolean-standing-leftovers-crease-apex-outside-the-home-and-unscheduled-splits.md :: PR 6576's leftovers: eleven abort-until-split payloads to split, TouchUnread::Unreadable classed by search control, and row 2 against DESIGN's naming rul
+   work/onecopy/t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer.md :: 26 of 54 production ladders that answer past a kept rung have no pin for a kept reading ahead of an answer; the any-climb-pins register names each
+   work/honejoin/the-witness-ladder-reads-one-interior-candidate-per-face-so-one-in-band-hides-a-definite-one.md :: The witness ladder probes one interior candidate per planar face, so a face whose first candidate reads in band refuses though another reads off the band
+   work/honejoin/a-dimensionless-reading-is-levered-by-hand-at-the-seam-germ-side.md :: The join's seam-germ side levers a cosine by hand, Margin::of(into_region.dot(n_f) * len)
+   work/walks/unclaimed-half-edge-reads-the-3532-table-does-not-list.md :: a half-edge its own edge does not claim is read as its minus half: 26 sites no row lists
+   work/hone/sphere-seam-in-a-plane-face-loses-the-fallback-recut-to-the-tilted-section-refusal.md :: A sphere whose seam meridian lies in a plane face now takes the crossings path and refuses the tilted plane×sphere section, where the no-crossings re-cu
+   work/tang/a-crescent-between-aligned-faces-is-read-as-a-touch.md :: A tangent crescent between two aligned plane faces is read as a touch; read as an overlap it builds the two-arc form's every op but moves the one-segment
+   work/lathe/a-strut-rings-side-is-read-from-its-own-germ.md :: A strut ring whose pierce point the face door reads on the new face's boundary or in band refuses, where its own germ would say which side it is on
+== curve_carrier_gap
+   work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md :: PR 7354 (conic pairs on the value) moved two sweep band-edge refusals and boss_union's section, unjudged; the sweep rows are held red and the editor-core
+   work/cleavetail/a-torus-twin-fuzz-row-draws-points-inside-the-band-at-1e-6.md :: The torus wall's clockwise-twin fuzz row draws points inside the band at 1e-6
+   work/honeone/point-to-carrier-distance-is-spelled-seven-times.md :: A point's distance to a carrier is spelled seven times over different kind subsets, and the on-carrier decision reads it exact in one door and linearized
+   work/inside/a-rays-foot-on-a-curved-edge-reads-millimetres-wide-over-a-box-of-hundredths.md :: A ray's foot on a curved edge reads millimetres wide over a parameter box of hundredths of a millimetre, so its on-carrier reading is undecided on every 
+   work/cpair/the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged.md :: curve_pair's line_line places a crossing by the closed form from the two carriers' origins, with no rounding charge: its f64 error is about |o2 − o1|·
+   work/honejoin/a-uniform-ray-about-a-curved-edge-is-still-set-aside-on-a-faces-own-boundary.md :: Rays about curved edges in uniformly random directions are still set aside on a crossing in band of a face's own boundary, about 1 in 100
+   work/sym/a-margin-over-a-hull-declines-the-point-reading-and-climbs-to-nothing-where-every-member-reads-it-definite.md :: A margin whose graph holds a hull declines the point reading and climbs every rung to nothing, where it reads definite at every sampled member: 192 foot 
+   work/boxfinish/a-margin-through-a-hull-declines-the-point-reading-and-climbs.md :: A margin whose graph reaches a hull declines the point reading and climbs: the carrier gap's 3,208 climbs, 44 s of the box-arm-off tour drive
+   work/censusread/ef-bound-backing-refinds-a-cuts-vertex-by-distance.md :: ef_bound_backed re-finds a vertex cut's boundary vertex by its distance from the cut point instead of carrying the vertex the point-on-span reading cut a
+== mate_chart_pole
+   work/msolve/a-mate-just-outside-the-pole-band-moves-its-copy-by-a-sliver-of-tilt.md :: A mate just outside the pole band moves its copy by its whole lever for a sliver of tilt, and no authoring lint says so
+== link_offset_tie
+== curve_pair_pose_clear
+   work/conic/a-far-centred-conics-point-is-decided-against-an-in-box-point-at-the-centres-rounding.md :: The cone's apex rung and the pose's clearance decide a far-centred conic's point against an in-box point at u*far: wrong at eps 1e-12 from far 1e5, and o
+   work/cpair/the-pose-screens-clear-and-parallel-record-minus-k-eps-and-land-in-band-under-k-lint.md :: k-lint (dev-probe): curve_pair_pose_clear and _parallel record -Keps plus rounding, so 279 (1e-6) and 318 (1e-9) of them land in band; _tilt records exac
+   work/instr/bool-pair-gap-is-eps-coupled-and-flags-74-rows-per-eps-under-k-lint.md :: bool_pair_gap records 24·eps on touching pairs: an eps-coupled margin off the rule (4) roster, 74 k-lint rule-2/3 flags per eps row
+== curve_carrier_piece_clear_by
+   work/onecopy/a-conics-harmonic-takes-its-stored-seam-as-square-to-its-axis.md :: Conic::along reads the part of a direction across the plane and takes the stored seam as square to the stored axis: a seam 2.3e-14 off square puts a stor
+   work/conic/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md :: A centre-held far conic's touch is dropped: the carrier walk's clear_by reads the conic clear of its own point at u·far, and line_conic answers Apart
+== plane_eq_offset
+   work/bind/select-refusal-predicate-names-are-unpinned.md :: four of the five SelectRefusal.predicate names reachable from Python are pinned nowhere
+== chart_singularity_in_span
+== bool_contact_vertex
+   work/onedoor/lane-prefixed-k-names-outside-their-lane.md :: "[topo.homes] K names that carry a caller's lane prefix are decided outside that lane: split_ring_*, bool_pierce_normal_*, bool_ring_run_winding, bool_ch
+   work/germ/a-sector-direction-read-off-a-needles-short-run-carries-its-rounding-over-1-w.md :: A needle channel turned off the axes refuses the reduction's sector question at ε 1e-9, its direction 4.7e-9 rad off its edge, from a source not yet loc
+   work/parting/the-in-plane-settle-reads-a-short-piece-by-its-midpoint-where-no-end-reads-at-a-corner.md :: The in-plane settle reads a piece shorter than 2Kε by its midpoint, in band of its own ends, where no end reads at a corner
+   work/honeone/three-readers-of-one-point-along-a-carrier.md :: Three readers decide whether points are one point, each its own way, and splitting/order.rs keeps the sub-ε chain residual the carrier cluster now escal
+   work/heldrecords/a-split-side-whose-census-escalates-in-band-refuses-as-not-at-rest.md :: A split side whose census escalates in band would refuse as the kernel's ResultNotAtRest, not as an escalation
+   work/doctail/flip-reports-name-no-decision-for-most-predicates.md :: edit: a flip report names no decision for most predicates a subtract logs
+   work/atrest/a-boolean-value-glue-into-one-vertex-records-no-coincidence.md :: A boolean that glues two operand vertices into one result vertex by a value decision records no coincidence: the pending row dies with no record to cite 
+== assert_bound
+   work/profile/inner-loop-circles-bound-the-plate-study-at-arc-span.md :: The two-hole plate as one extrude with two inner-loop circles certifies whole boxes only to ~1e-2 of its study, bounded by arc_span, and certifies 0 of 5
+   work/tier/symbolic-tier-census.md :: the symbolic tier's census: every identity-shaped predicate name, bucketed, with its evidence
+   work/tier/plate-ceiling-is-now-the-scaffold-pushforward.md :: every measured document is bounded by carrier_matches_mapped_source — the carrier against the scaffold pushforward, door open and shut alike, and four 
+== split_join_frame_axis
+   work/cleavetail/split-escalations-end-a-poisoned-margin-in-the-plane-lever.md :: topo: split and section escalations end a poisoned margin in the plane lever, and one of them carries a straddle as poison
+== mate_slides_independent
+== dihedral_arm
+   work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb.md :: Main red (slow set) at 7e8131eb: three sweep rows no open row holds (a straddle answered with no crossing, the coplanar conic's containment, the near-nod
+   work/germ/readers-whose-only-row-was-a-cylinder-of-radius-in-the-band.md :: Seven reader arms had their only row on a cylinder whose radius lay in the band, a fixture the radius witness no longer admits
+   work/germ/torus-arms-a-held-ring-leaves-unreached.md :: Readers' torus arms that a held ring leaves unreached by any row
+   work/splice/the-chart-curvature-bound-over-reads-a-flat-chart-at-uneven-speed.md :: offset_meters' certified curvature bound reads a flat spline chart at uneven speed as curved (κ ≤ 266 on a plane), so the seam's lower arm collapses a
+   work/restfront/validate-window-leads-say-no-length-on-a-zero-arm.md :: topo: the at-rest window's leads and NoDihedralArm say 'not long enough' or 'no measurable length' on a Zero verdict, and print no margin
+   work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md :: PR 7354 (conic pairs on the value) moved two sweep band-edge refusals and boss_union's section, unjudged; the sweep rows are held red and the editor-core
+   work/scalar/invalid-margin-recourse-cannot-tell-an-unimplemented-kind-from-bad-inputs.md :: An invalid-margin Indeterminate renders one recourse for poisoned inputs and for a surface kind with no implicit form (Nurbs/Approx), and the coincidence
+   work/splitdoor/a-boolean-cut-near-a-needle-cones-apex-refuses-normal-at-cone-apex-at-the-sections-far-vertex.md :: a block cut near a 3° needle cone's apex refuses NormalAtConeApex where the section's far vertex sits in band of the axis
+   work/select/a-pair-re-ask-beside-a-spline-face-reads-the-poisoned-arm-as-in-band.md :: reask_pair asks the must-carry rule beside a spline face, where the lever arm is poison, and refuses the offset and shell doors as an in-band dihedral_ar
+   work/sect/section-arm-guards-escalate-untyped-and-certify-reads-the-dihedral-arm-as-transversality.md :: geom-brep: the section arms' other operand guards escalate untyped, and certify and must_carry drop the dihedral's arm rung
+   work/quad/the-gating-corpus-reaches-no-collapsed-arm-gate.md :: The gating corpus reaches no collapsed-arm gate: five of the eight predicates have zero rows, three have only positive
+   work/ssiarith/ssi-march-reports-a-collapsed-arm-as-too-close-to-call.md :: geom-brep: the SSI march reports a transversality arm decided collapsed as SsiError::Escalated, 'too close to call'
+   work/sym/a-chain-of-three-joints-straddles-dihedral-arm.md :: a chain of three or more joints straddles dihedral_arm on a mapped edge's re-certification with an eps-independent [0, 7.34e-3] — the first refusal ove
+   work/boxfinish/tier-3-at-every-box-replay-leaf-multiplies-the-decisions.md :: Tier 3 at every sweep leaf in a box-scalar replay multiplies the decisions about 4.4× and makes docm9 rows take minutes
+== path_corner_reach_arc
+== path_junction_turn
+   work/profile/arc-lever-caps-a-large-sweep-arcs-arm-at-its-chord.md :: seg::arc_lever caps a large-sweep arc's arm at its chord, so a joint the arc's own reach parts reads tangent
+   work/profile/a-short-run-outs-stored-chord-reads-a-declared-fillet-joint-transversal.md :: A short run out's stored chord reads a declared fillet joint transversal, and the refusal blames scene resolution
+   work/profile/fixture-built-sym-rows-lose-registered-discharges.md :: Fixture-built Sym rows lose the discharges the sweep used to register
+   work/profile/a-seeded-pair-contact-fuzz-run-decides-a-rescued-joint-transversal.md :: a seeded run of every_pair_the_shared_end_touch_rescues_escalates_at_its_joint decides a rescued joint Transversal
+   work/profile/the-junction-turn-ends-lever-only-on-the-corner-turns-sized-margin.md :: profile: path_junction_turn ends lever-only on the same sin φ·arm margin the two corner turns end Sized on
+   work/profile/a-real-near-reversal-on-a-short-leg-refuses-as-a-cusp.md :: JunctionCusp says a junction reverses at any precision at a real 178° turn on a 20ε leg: the reversal test reads the turn's cosine levered by the same 
+   work/profile/a-rescued-adjacent-pair-whose-joint-decides-tangent.md :: The shared-end rescue's joint-coupling fuzzer finds a pair whose joint decides Tangent
+   work/honeone/the-wedge-reach-counts-a-faces-run-along-its-edge.md :: The wedge reach is measured from the edge's middle, so a face's run along the edge counts as lever
+== kc_sphere_on_axis
+== curve_face_pose_kappa
+== curve_face_end_run
+== trace_reaches
+== bool_touch_piece_clear
+   work/germ/the-off-face-touch-decisions-have-uncalibrated-margins.md :: The four off-face touch decisions have uncalibrated margins and no K samples
+   work/splice/the-face-readings-window-localization-shares-the-off-face-readings-two-gaps.md :: "face_reading's window localization shares the off-face reading's two gaps: a long contact stretch exhausts its budget (closed in the off-face reading by

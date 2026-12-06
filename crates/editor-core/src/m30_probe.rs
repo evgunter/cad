@@ -179,8 +179,16 @@ fn run_sym(
         let shapes = geom_core::sym::report::take_shape_report();
         let undecided: Vec<Value> = shapes
             .iter()
-            .filter(|d| !matches!(d.outcome, geom_core::sym::report::ShapeOutcome::Definite(_)))
-            .take(40)
+            .filter(|d| {
+                use geom_core::sym::report::ShapeOutcome as O;
+                let keep = std::env::var("M30_SHAPE_PRED").unwrap_or_default();
+                match d.outcome {
+                    O::Definite(_) => false,
+                    O::Symbolic => keep.split(',').any(|p| p == d.predicate),
+                    _ => true,
+                }
+            })
+            .take(60)
             .map(|d| {
                 json!({"p": d.predicate, "o": format!("{:?}", d.outcome),
                     "enc": d.enclosure,
