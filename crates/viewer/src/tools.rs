@@ -43,7 +43,7 @@ use pncad::select::SplitHalf;
 use crate::blend::{BlendEvent, BlendTool};
 use crate::combine::{
     AssertionEvent, AssertionTool, BooleanTool, LoftTool, MirrorTool, PartTool, PatternTool,
-    PlaneEvent, SplitTool,
+    PlaneEvent, RepickEvent, RepickTool, SplitTool,
 };
 use crate::pickcache::NotIndexed;
 use crate::pickindex::{PickIndex, PickKinds};
@@ -83,6 +83,10 @@ vocabulary! {
         Loft,
         /// The shell tool: one body and an ordered list of its faces.
         Shell,
+        /// The re-pick tool: what one operand slot of a live node is to
+        /// read ([`RepickTool`]). It is opened on the slot from the slot's
+        /// reads row ([`Tools::open_repick`]), never by kind.
+        Repick,
     }
 
     /// Every kind, for the test suites that sweep them — which are
@@ -115,6 +119,7 @@ impl ToolKind {
             Self::Assertion => "assertion",
             Self::Loft => "loft",
             Self::Shell => "shell",
+            Self::Repick => "re-pick",
         }
     }
 
@@ -201,6 +206,10 @@ impl ToolKind {
             // It takes FACES, and its body is the one they are on, or a
             // tree pick for the sealed hollow.
             Self::Shell => PickKinds::FacesOnly,
+            // Its rule is its slot's (`RepickTool::pick_kinds`), which
+            // `Tools::pick_kinds` reads off the open tool; with no slot
+            // in hand, the bare cursor's.
+            Self::Repick => PickKinds::Any,
             // Their seats read bodies, picked through a face or an
             // edge; none reads a profile, so none is offered one.
             Self::Boolean | Self::Pattern | Self::Part => PickKinds::FacesAndEdges,
@@ -215,7 +224,8 @@ impl ToolKind {
     /// under the rule joins the list here.
     pub fn offers_label(self) -> bool {
         match self {
-            Self::Mirror | Self::Loft | Self::Shell => false,
+            // A re-pick creates no node.
+            Self::Mirror | Self::Loft | Self::Shell | Self::Repick => false,
             Self::Place
             | Self::Boolean
             | Self::Split
@@ -242,7 +252,8 @@ impl ToolKind {
             | Self::Mirror
             | Self::Assertion
             | Self::Loft
-            | Self::Shell => committed_by(op) == Some(self),
+            | Self::Shell
+            | Self::Repick => committed_by(op) == Some(self),
         }
     }
 }
@@ -274,6 +285,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         // different payloads, so a landed `AddPart` is this tool's edit
         // whichever selector authored it.
         SessionOp::AddPart { .. } => Some(ToolKind::Part),
+        SessionOp::Repick { .. } => Some(ToolKind::Repick),
         // A labelled creation is its creation's commit, labelled.
         SessionOp::CreateLabelled { creation, .. } => committed_by(creation.op()),
         SessionOp::SetLabel { .. }
@@ -321,6 +333,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::SaveAsNewDocument(_)
         | SessionOp::SaveAnyway(..)
         | SessionOp::SetBodyOn { .. }
+        | SessionOp::ShowBefore { .. }
         | SessionOp::SetSpaceHidden { .. }
         | SessionOp::BeginFreeMove { .. }
         | SessionOp::PreviewFreeMove { .. }
@@ -373,6 +386,9 @@ pub enum ToolNotice {
     Split(PlaneEvent),
     /// The assertion tool lost a face seat.
     Assertion(AssertionEvent),
+    /// The re-pick tool dropped or declined a pick, in its holder's
+    /// words.
+    Repick(RepickEvent),
     /// A seated tool lost a pick.
     Seated {
         /// Which tool.
@@ -404,6 +420,7 @@ impl Say for ToolNotice {
             Self::Mirror(event) => ToolKind::Mirror.says_into(f, Said(event, by)),
             Self::Split(event) => ToolKind::Split.says_into(f, Said(event, by)),
             Self::Assertion(event) => ToolKind::Assertion.says_into(f, Said(event, by)),
+            Self::Repick(event) => ToolKind::Repick.says_into(f, Said(event, by)),
             Self::Seated { tool, event } => tool.says_into(f, Said(event, by)),
             Self::Missed { tool, kinds } => tool.says_into(
                 f,
@@ -570,12 +587,16 @@ pub enum OpenTool {
     Loft(LoftTool),
     /// The shell tool, open.
     Shell(ShellTool),
+    /// The re-pick tool, opened on one slot of a live node.
+    Repick(RepickTool),
 }
 
 impl OpenTool {
-    /// The tool of `kind`, holding nothing.
-    fn fresh(kind: ToolKind) -> Self {
-        match kind {
+    /// The tool of `kind`, holding nothing; `None` for the re-pick tool,
+    /// which is opened on a slot ([`Tools::open_repick`]) and has no
+    /// state of its own without one.
+    fn fresh(kind: ToolKind) -> Option<Self> {
+        Some(match kind {
             ToolKind::Place => Self::Place(PlacementEditor::new()),
             ToolKind::Boolean => Self::Boolean(BooleanTool::new()),
             ToolKind::Split => Self::Split(SplitTool::new()),
@@ -586,7 +607,8 @@ impl OpenTool {
             ToolKind::Assertion => Self::Assertion(AssertionTool::new()),
             ToolKind::Loft => Self::Loft(LoftTool::default()),
             ToolKind::Shell => Self::Shell(ShellTool::default()),
-        }
+            ToolKind::Repick => return None,
+        })
     }
 
     /// Which kind this is — the vocabulary the rules that do not need
@@ -603,6 +625,7 @@ impl OpenTool {
             Self::Assertion(_) => ToolKind::Assertion,
             Self::Loft(_) => ToolKind::Loft,
             Self::Shell(_) => ToolKind::Shell,
+            Self::Repick(_) => ToolKind::Repick,
         }
     }
 }
@@ -663,8 +686,39 @@ impl Tools {
     /// while it is closed — so this is the door's rule rather than an
     /// affordance, and the FORM fields (an angle, a count) are drafts
     /// living outside the tool and are untouched either way.
+    ///
+    /// The re-pick tool is opened on its slot ([`Self::open_repick`]):
+    /// opened by kind it has no slot to hold a pick for, so this closes
+    /// what was open and opens nothing.
     pub fn open(&mut self, kind: ToolKind) {
-        self.open = Some(OpenTool::fresh(kind));
+        self.open = OpenTool::fresh(kind);
+    }
+
+    /// **Open the re-pick tool on `tool`'s slot**, closing whatever was
+    /// open: the reads row's `re-pick` button.
+    pub fn open_repick(&mut self, tool: RepickTool) {
+        self.open = Some(OpenTool::Repick(tool));
+    }
+
+    /// The open re-pick tool, by reference.
+    pub fn repick(&self) -> Option<&RepickTool> {
+        match &self.open {
+            Some(OpenTool::Repick(tool)) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// **The display op that stands the picture where the open tool
+    /// wants it**, given where it stands (`stood`,
+    /// [`crate::display::DisplayState::before`]): before the node the
+    /// re-pick tool is open on, at the document's end with any other
+    /// tool or none ([`SessionOp::ShowBefore`]); `None` where it stands
+    /// there already. The application puts it first in each frame's
+    /// batch, so the tool opening or closing — by its button, a commit,
+    /// a node undone away — is what moves the picture.
+    pub fn standing(&self, stood: Option<RecipeNodeId>) -> Option<SessionOp> {
+        let node = self.repick().map(RepickTool::node);
+        (stood != node).then_some(SessionOp::ShowBefore { node })
     }
 
     /// Close whatever is open (the Cancel door, and the one a committed
@@ -860,6 +914,7 @@ impl Tools {
     pub fn pick_kinds(&self) -> PickKinds {
         match &self.open {
             Some(OpenTool::Place(tool)) => crate::placement::pick_kinds(tool.active_kind()),
+            Some(OpenTool::Repick(tool)) => tool.pick_kinds(),
             _ => self
                 .open_kind()
                 .map_or(PickKinds::Any, ToolKind::pick_kinds),
@@ -1038,7 +1093,8 @@ impl Tools {
         } = core::mem::take(self);
         *self = Self {
             // Which tool is open is chrome; what it holds is not.
-            open: open.map(|tool| OpenTool::fresh(tool.kind())),
+            // A re-pick's slot is the replaced document's: it closes.
+            open: open.and_then(|tool| OpenTool::fresh(tool.kind())),
             // A datum awaited was to be made in the document replaced.
             ..Self::default()
         };
@@ -1149,6 +1205,9 @@ impl Tools {
                     | Selection::None
                     | Selection::Variable(_) => {}
                 },
+                Some(OpenTool::Repick(tool)) => {
+                    notices.extend(tool.feed(doc, selection, index).map(ToolNotice::Repick));
+                }
                 Some(OpenTool::Assertion(tool)) => match selection.face() {
                     Some(face) => tool.seat_face(doc, face.clone()),
                     None => on_node_pick(selection, |node| {
@@ -1178,6 +1237,7 @@ impl Tools {
             Some(OpenTool::Assertion(tool)) => tool.respeak(doc),
             Some(OpenTool::Loft(tool)) => tool.respeak(doc),
             Some(OpenTool::Shell(tool)) => tool.respeak(doc),
+            Some(OpenTool::Repick(tool)) => tool.respeak(doc),
         }
     }
 
@@ -1192,6 +1252,7 @@ impl Tools {
             Some(OpenTool::Split(tool)) => tool.held(),
             Some(OpenTool::Assertion(tool)) => tool.held(),
             Some(OpenTool::Shell(tool)) => tool.held(),
+            Some(OpenTool::Repick(tool)) => tool.held(),
             None
             | Some(
                 OpenTool::Boolean(_) | OpenTool::Pattern(_) | OpenTool::Part(_) | OpenTool::Loft(_),
@@ -1217,6 +1278,8 @@ impl Tools {
             Some(OpenTool::Split(tool)) => tool.choose_half(seat, half),
             Some(OpenTool::Pattern(tool)) => tool.choose_half(seat, half),
             Some(OpenTool::Mirror(tool)) => tool.choose_half(seat, half),
+            // Its one seat.
+            Some(OpenTool::Repick(tool)) => tool.choose_half(half),
         }
     }
 
@@ -1236,7 +1299,8 @@ impl Tools {
                 | OpenTool::Pattern(_)
                 | OpenTool::Mirror(_)
                 | OpenTool::Loft(_)
-                | OpenTool::Shell(_),
+                | OpenTool::Shell(_)
+                | OpenTool::Repick(_),
             ) => {}
             Some(OpenTool::Boolean(tool)) => tool.choose_member(seat, at),
         }
@@ -1343,6 +1407,18 @@ impl Tools {
                     .into_iter()
                     .map(ToolNotice::Shell)
                     .collect();
+            }
+            // The node it was opened on gone, the tool closes: no
+            // commit of it could land.
+            OpenTool::Repick(tool) => {
+                let events = tool.reconcile(doc, landed);
+                if events
+                    .iter()
+                    .any(|event| matches!(event, crate::combine::RepickEvent::NodeGone { .. }))
+                {
+                    self.open = None;
+                }
+                return events.into_iter().map(ToolNotice::Repick).collect();
             }
         };
         dropped
