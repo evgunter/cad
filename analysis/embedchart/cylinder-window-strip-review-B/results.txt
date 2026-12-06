@@ -1,0 +1,46 @@
+raw:         FAIL [   0.195s] ( 45/329) topo injective::presentation_rows::a_cell_past_the_extent_is_read_vacuous_by_its_clipped_rectangle
+raw:         FAIL [   4.730s] (120/175) sweep::all self_intersection_proves_injectivity::a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose
+raw:         FAIL [   5.769s] ( 17/175) sweep::all band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose
+raw:      Summary [   5.920s] 329 tests run: 328 passed, 1 failed, 3600 skipped
+raw:      Summary [ 365.654s] 175 tests run: 173 passed (5 slow), 2 failed, 4105 skipped
+nogate:         FAIL [   0.186s] (219/329) topo injective::presentation_rows::a_singular_charts_sheet_is_not_clipped_to_its_loops
+nogate:         FAIL [   5.737s] ( 16/175) sweep::all band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose
+nogate:      Summary [   5.902s] 329 tests run: 328 passed, 1 failed, 3600 skipped
+nogate:      Summary [ 371.882s] 175 tests run: 174 passed (5 slow), 1 failed, 4105 skipped
+nolift:         FAIL [   0.630s] ( 588/3813) topo boolean::refusal_routes::offer_rows::every_offered_tolerance_passes_just_below_it
+nolift:         FAIL [   0.800s] (1791/3813) topo face_normal::tests::no_source_file_folds_the_bit_by_hand
+nolift:         FAIL [   0.824s] (2710/3813) topo pcurves::lift_agreement_rows::no_file_outside_the_mint_pins_a_chart_branch
+nolift:         FAIL [   0.866s] (2456/3813) topo live::tests::production_reads_an_edges_curve_only_through_the_view
+nolift:         FAIL [   1.166s] (1768/3813) topo euler::tests::a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it
+nolift:         FAIL [   5.639s] ( 15/175) sweep::all band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose
+nolift:         FAIL [   7.547s] (1188/3813) topo boolean::section_cert::square_search::the_square_wall_arm_agrees_with_the_traced_section
+nolift:      Summary [ 106.281s] 3813 tests run: 3807 passed, 6 failed, 116 skipped
+nolift:      Summary [ 381.078s] 175 tests run: 174 passed (5 slow), 1 failed, 4105 skipped
+unmetalways:         FAIL [   0.384s] (144/175) sweep::all self_intersection_proves_injectivity::the_collars_bore_wall_lies_within_its_rims
+unmetalways:         FAIL [   0.614s] ( 588/3813) topo boolean::refusal_routes::offer_rows::every_offered_tolerance_passes_just_below_it
+unmetalways:         FAIL [   0.751s] (2710/3813) topo pcurves::lift_agreement_rows::no_file_outside_the_mint_pins_a_chart_branch
+unmetalways:         FAIL [   0.766s] (1781/3813) topo face_normal::tests::no_source_file_folds_the_bit_by_hand
+unmetalways:         FAIL [   0.800s] (2453/3813) topo live::tests::production_reads_an_edges_curve_only_through_the_view
+unmetalways:         FAIL [   1.102s] (1753/3813) topo euler::tests::a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it
+unmetalways:         FAIL [   4.503s] (120/175) sweep::all self_intersection_proves_injectivity::a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose
+unmetalways:         FAIL [   5.684s] ( 15/175) sweep::all band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose
+unmetalways:         FAIL [   7.068s] (1078/3813) topo boolean::section_cert::square_search::the_square_wall_arm_agrees_with_the_traced_section
+unmetalways:      Summary [ 202.035s] 3813 tests run: 3807 passed (1 slow), 6 failed, 116 skipped
+unmetalways:      Summary [ 366.444s] 175 tests run: 172 passed (5 slow), 3 failed, 4105 skipped
+periodicu:         FAIL [   0.176s] ( 40/329) topo injective::presentation_rows::a_bands_sheet_is_its_rims_where_its_outer_loop_wraps
+periodicu:         FAIL [   0.180s] (284/329) topo injective::presentation_rows::review_b_rims_an_ulp_past_the_loops_hull_do_not_refuse
+periodicu:         FAIL [   0.283s] (161/175) sweep::all self_intersection_proves_injectivity::two_nested_tori_a_thin_gap_apart_hold_at_their_roots
+periodicu:         FAIL [   0.290s] ( 64/175) sweep::all self_intersection_proves_injectivity::a_full_torus_certifies_by_kind
+periodicu:         FAIL [   0.746s] (  1/175) sweep::all a_conical_ended_football_revolves::the_near_horn_band_pair_is_embedded_within_a_small_budget
+periodicu:         FAIL [   0.950s] (120/175) sweep::all self_intersection_proves_injectivity::a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose
+periodicu:         FAIL [   5.664s] (  6/175) sweep::all band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose
+periodicu:         FAIL [  18.523s] ( 41/175) sweep::all self_intersection_proves_injectivity::a_conical_and_a_toroidal_wall_hold_within_the_default_budget
+periodicu:         FAIL [  22.738s] ( 66/175) sweep::all self_intersection_proves_injectivity::a_filleted_drum_certifies_across_its_fillet
+periodicu:         FAIL [  25.294s] (106/175) sweep::all self_intersection_proves_injectivity::a_three_arc_discs_filleted_rim_holds_across_its_joints
+periodicu:         FAIL [  27.542s] ( 18/175) sweep::all a_reflex_corner_on_a_cells_side::the_vertex_on_the_box_face_is_embedded_at_f64
+periodicu:         FAIL [ 269.785s] (110/175) sweep::all self_intersection_proves_injectivity::a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose
+periodicu:      Summary [   5.770s] 329 tests run: 327 passed, 2 failed, 3600 skipped
+periodicu:      Summary [ 482.126s] 175 tests run: 165 passed (5 slow), 10 failed, 4105 skipped
+baseline:         FAIL [   5.538s] ( 16/175) sweep::all band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose
+baseline:      Summary [   5.775s] 329 tests run: 329 passed, 3600 skipped
+baseline:      Summary [ 365.229s] 175 tests run: 174 passed (5 slow), 1 failed, 4105 skipped

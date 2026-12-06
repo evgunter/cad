@@ -8388,6 +8388,31 @@ fn a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose() {
     }
 }
 
+/// REVIEW-B PROBE: the x1.1 collar in the other poses, and two more
+/// scales, at both scalars. Prints each verdict (no assert).
+#[test]
+fn review_b_the_collar_at_other_scales_and_poses() {
+    let far = geom_core::Affine3::translation(geom_core::Vec3::new(60.0, -80.0, 0.0));
+    for s in [1.1, 1.3, 0.7, 3.0] {
+        for what in ["as built", "turned", "far", "mirrored"] {
+            let posed = |b: topo::AtRestBody<f64>, c: topo::AtRestBody<Interval>| match what {
+                "turned" => (moved(&b, &generic_turn()), moved(&c, &generic_turn())),
+                "far" => (moved(&b, &far), moved(&c, &far)),
+                "mirrored" => (
+                    mirrored_across_a_generic_plane(&b),
+                    mirrored_across_a_generic_plane(&c),
+                ),
+                _ => (b, c),
+            };
+            let (float, interval) = posed(wedge_through_a_collar(s), wedge_through_a_collar(s));
+            let (float, interval) = (float.into_body(), interval.into_body());
+            let f = embedding(&float);
+            let i = embedding(&interval);
+            eprintln!("REVIEW-B x{s} {what}: f64 {:?} | Interval {:?}", f.verdict, i.verdict);
+        }
+    }
+}
+
 /// **A notched rod holds across its reflex corners in every pose and
 /// size**, at both scalars and through the verdict door: radius 1 as
 /// built, turned about a generic axis, a hundred units up and across its

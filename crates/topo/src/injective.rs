@@ -16232,6 +16232,41 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW-B PROBE (brief item 5): rims held an ulp past every loop's
+    /// hull on `v`, each with the band on its hull side, read on the sheet
+    /// and do not refuse.
+    #[test]
+    fn review_b_rims_an_ulp_past_the_loops_hull_do_not_refuse() {
+        let s = cylinder();
+        let up = |x: f64| f64::from_bits(x.to_bits() + 1);
+        let down = |x: f64| f64::from_bits(x.to_bits() - 1);
+        // The hull an ulp inside both rims (rims at 0 and 1.1).
+        let b = rimmed_band(Some([(0.0, TURN), (f64::from_bits(1), down(1.1))]));
+        assert!(matches!(
+            sheet_of(&s, &b, ((0.5, 1.0), (0.1, 0.4))),
+            Ok(Some([Sheet::Free, Sheet::Within(..)]))
+        ));
+        // The hull an ulp outside both rims.
+        let b = rimmed_band(Some([(0.0, TURN), (-f64::from_bits(1), up(1.1))]));
+        assert!(matches!(
+            sheet_of(&s, &b, ((0.5, 1.0), (0.1, 0.4))),
+            Ok(Some([Sheet::Free, Sheet::Within(..)]))
+        ));
+    }
+
+    /// REVIEW-B PROBE (brief item 3): a cell that meets every loop's hull
+    /// by no more than the slack reads Missed on a wrapping face; show the
+    /// width at which it flips.
+    #[test]
+    fn review_b_a_cell_meeting_the_hull_by_a_rounding_reads() {
+        let s = cylinder();
+        let b = rimmed_band(Some([(0.0, TURN), (0.0, 1.1)]));
+        for over in [1e-17, 1e-16, 4e-16, 1e-15, 1e-14] {
+            let got = sheet_of(&s, &b, ((0.5, 1.0), (-0.5, over)));
+            eprintln!("REVIEW-B overlap {over:e}: {got:?}");
+        }
+    }
+
     /// **A line held on the axis with no period that contradicts every
     /// loop's hull refuses, where the outer loop wraps**: the band's top
     /// rim `v = 1.1` with the band below it lies past a hull that ends at
