@@ -83,3 +83,26 @@ the record's result with a bit comparison. The re-wordings of DESIGN
 this PR first carried are withdrawn; the text follows Ev's answer.
 The designers' replies are on `boxfinish/briefs` under
 `probe/briefs/fork-replay-finish/`. (BOXFINISH orchestrator)
+
+## After Ev's second reply (2026-12-06): one state, on a condition
+
+Ev: decision 1 yes ("duals should never have been considered
+finished"). On decision 2 Ev did not yet see the difference, and said
+what the remarks on PR 5689 meant: a dual body whose original is
+"over there", by a pointer that could drift, is not good; one way of
+bundling a dual with its base into a typed object, correctly matched
+by construction and only produced there, is good.
+
+Round 4 put both states in those terms. Both designers now recommend
+the tangent bundled with the record's own finished body, produced
+only at the end of a step of the record-bound dual run (the step
+lifts its operands, runs the same generic door, lowers onto the
+record's result with a bit comparison that refuses by step). It is
+matched by a check at the one place it is produced, not by
+construction alone; the state that would be by construction
+throughout (the step gates the base it just computed) is named and
+rejected by one designer, and is with the other in round 5. The
+recommendation is conditional on M27 (lift and lower over every step
+of the dual corpus; `probe/briefs/M27-lift-lower.md` on
+`boxfinish/briefs`), with the dual body and its three guards as the
+fallback. (BOXFINISH orchestrator)
