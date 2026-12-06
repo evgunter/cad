@@ -858,9 +858,13 @@ failure-output = "immediate-final"
 # (PR 7481's gate, hosted, alone; the diff respells the file's pose
 # patterns):
 #    0.23 s  topo ring_path::spline_wall_rows::the_walls_step_to_a_place_is_this_files_own
+# The tube inside the ball, six poses of every op in both orders (local,
+# debug):
+#    3.2 s   sweep::all a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube
 default-filter = """
 not (
   (binary_id(topo) & test(=ring_path::spline_wall_rows::the_walls_step_to_a_place_is_this_files_own)) |
+  (binary_id(sweep::all) & test(=a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube)) |
   (binary_id(sweep::all) & (test(=a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_refuses_there) | test(=a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it) | test(=a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_refuses_at_its_rings_ties))) |
   (binary_id(sweep::all) & (test(=a_curved_keel_on_the_floor_refuses_its_slit_form::a_curved_keel_on_the_floor_refuses_its_slit_form) | test(=a_curved_keel_on_the_floor_refuses_its_slit_form::a_keel_across_the_floor_names_the_piece_its_arc_bounds))) |
   (binary_id(topo::all) & test(=a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form)) |

@@ -91,3 +91,19 @@ nothing beyond "sound or typed" today.
 Filed off-question on HELDRECORDS's slate:
 `a-fallback-subtract-labels-its-result-voided-before-the-parting-opens-the-cavity`,
 `the-fallback-hands-insert-hollow-voids-strict-containment-evidence-for-a-touching-shell`.
+
+## 2026-12-06 — the witness pinned on PR 7481 (HELDRECORDS `stack-land`)
+
+On PR 7481, which carries main (PR 7602 included), the six inside poses
+of `a_tube_ending_on_a_ball`'s probe family were measured. `∪` and `∩`
+build sound at their closed forms in one solid in both member orders,
+and `tube ∖ ball` is empty. `ball ∖ tube` still refuses at the parting:
+- upright poses: `EdgeInFace { gap: EndOnBoundary }`, the rim's vertex
+  on the sphere's seam meridian, the class of
+  `work/heldrecords/a-rim-whose-vertex-lies-on-a-wrap-edge-refuses-shared.md`;
+- tilted poses: `EdgeInFace { gap: Unread(Curved(RegionRayExhausted)) }`.
+
+Pinned by
+`a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube`.
+That pin goes red once `ball ∖ tube` builds; its solids and records are
+then this row's to pin.
