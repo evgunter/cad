@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom::Curve3;
-use geom_brep::{NearRun, RunFrom, RunPart};
+use geom_brep::RunPart;
 use geom_core::spline::SpanLocate;
 use geom_core::{Interval, Point3};
 
@@ -20,13 +20,12 @@ use crate::entity::{EdgeKey, VertexKey};
 /// ([`crate::clearance::CellBudget::RunCuts`]), never a silent stop.
 pub(crate) const RUN_CUTS: u32 = 4096;
 
-/// One edge of a face's boundary, by key: its end vertices, how many
-/// times the face uses it, and its geometry (`None` for an edge with
-/// none, which reads as no distance from anything).
+/// One edge of a face's boundary, by key: its end vertices and its
+/// geometry (`None` for an edge with none: null scaffolding, whose locus
+/// is its vertex).
 #[derive(Clone, Debug)]
 pub(crate) struct Part<T: geom_core::Real> {
     pub(crate) ends: [VertexKey; 2],
-    pub(crate) uses: usize,
     pub(crate) arc: Option<(Curve3<T>, (T, T))>,
 }
 
@@ -40,22 +39,6 @@ pub(crate) struct Keyed<T: geom_core::Real> {
     pub(crate) vertices: BTreeMap<VertexKey, Point3<T>>,
 }
 
-/// The face a shared edge's other side is ([`Keyed::near_from_edge`]).
-pub(crate) enum Beside<'a, T: geom_core::Real> {
-    /// Another face, with its boundary.
-    Face(&'a Keyed<T>),
-    /// The face itself, across a seam.
-    Itself,
-}
-
-/// A near run's bracket and its strangers by key, in the order the
-/// bracket was handed them.
-#[derive(Debug)]
-pub(crate) struct Held<T: geom_core::Real> {
-    pub(crate) run: NearRun<T>,
-    pub(crate) parts: Vec<StrangerPart>,
-}
-
 impl Keyed<Interval> {
     /// A lifted boundary by key.
     pub(crate) fn of(b: &Boundary) -> Self {
@@ -66,7 +49,6 @@ impl Keyed<Interval> {
                 .map(|e| {
                     let part = Part {
                         ends: e.ends,
-                        uses: e.uses.len(),
                         arc: e.arc.clone(),
                     };
                     (e.key, part)
@@ -77,89 +59,62 @@ impl Keyed<Interval> {
     }
 }
 
+/// **A part of a face's boundary, as it is asked its distance**: an edge
+/// over its span, or a point (a vertex, or a null edge, whose locus is
+/// its vertex).
+#[derive(Clone, Debug)]
+pub(crate) enum PartAt<'k, T: geom_core::Real> {
+    Edge(&'k Curve3<T>, (T, T)),
+    Point(Point3<T>),
+}
+
 impl<T: SpanLocate> Keyed<T> {
-    /// The bracket from `from` to the parts with no vertex among `met`,
-    /// less the edges `on_both` faces: edges by key, then vertices by
-    /// key. `None` where there is no such part.
-    fn strangers(
-        &self,
-        from: RunFrom<'_, T>,
-        on_both: impl Fn(EdgeKey, &Part<T>) -> bool,
-        met: &BTreeSet<VertexKey>,
-    ) -> Option<Held<T>> {
+    /// **The parts of this face's boundary that do not meet what it
+    /// shares with `other`**: what the two share is every edge and every
+    /// vertex on both; a part meets it where it is one of them or (an
+    /// edge) has a vertex among them. Edges by key, then vertices by key.
+    /// An edge with no geometry (null scaffolding) is read at its first
+    /// end's point.
+    pub(crate) fn parts_beside(&self, other: &Self) -> Vec<(StrangerPart, PartAt<'_, T>)> {
+        let met: BTreeSet<VertexKey> = self
+            .vertices
+            .keys()
+            .filter(|v| other.vertices.contains_key(v))
+            .copied()
+            .collect();
         let mut parts = Vec::new();
-        let mut keys = Vec::new();
         for (&key, part) in &self.edges {
-            if on_both(key, part) || part.ends.iter().any(|end| met.contains(end)) {
+            if other.edges.contains_key(&key) || part.ends.iter().any(|e| met.contains(e)) {
                 continue;
             }
-            parts.push(match &part.arc {
-                Some((carrier, span)) => RunPart::Edge(carrier, *span),
-                None => RunPart::Unread,
-            });
-            keys.push(StrangerPart::Edge(key));
+            let at = match &part.arc {
+                Some((carrier, span)) => PartAt::Edge(carrier, *span),
+                None => match self.vertices.get(&part.ends[0]) {
+                    Some(&p) => PartAt::Point(p),
+                    None => continue,
+                },
+            };
+            parts.push((StrangerPart::Edge(key), at));
         }
         for (&vertex, &point) in &self.vertices {
             if !met.contains(&vertex) {
-                parts.push(RunPart::Vertex(point));
-                keys.push(StrangerPart::Vertex(vertex));
+                parts.push((StrangerPart::Vertex(vertex), PartAt::Point(point)));
             }
         }
-        Some(Held {
-            run: NearRun::of(from, &parts)?,
-            parts: keys,
-        })
+        parts
     }
 
-    /// **The near run from `edge`, whose other side is `beside`**: the
-    /// outer `None` where the edge is off the face or has no geometry,
-    /// the inner where no part of the face's boundary fails to meet what
-    /// the two share.
-    ///
-    /// **What the two faces share is every cell on both**: `edge`
-    /// itself, each edge on both (one the face uses twice, across a seam)
-    /// and each vertex on both. Not the edge's own two ends: a rim cut into four arcs is
-    /// shared whole by a cap and a wall, and read from one arc by its own
-    /// ends the arc across from it would be a part that "does not meet",
-    /// a quarter turn's chord away, where the cap runs its radius.
-    /// Distances are from `edge`'s own span ([`RunFrom::Span`]).
-    pub(crate) fn near_from_edge(
-        &self,
-        edge: EdgeKey,
-        beside: &Beside<'_, T>,
-    ) -> Option<Option<Held<T>>> {
-        let (carrier, span) = self.edges.get(&edge)?.arc.as_ref()?;
-        let on_both = |key: EdgeKey, part: &Part<T>| {
-            key == edge
-                || match beside {
-                    Beside::Face(other) => other.edges.contains_key(&key),
-                    Beside::Itself => part.uses > 1,
-                }
-        };
-        let mut met: BTreeSet<VertexKey> = self
-            .edges
-            .iter()
-            .filter(|&(&key, part)| on_both(key, part))
-            .flat_map(|(_, part)| part.ends)
-            .collect();
-        if let Beside::Face(other) = beside {
-            met.extend(
-                self.vertices
-                    .keys()
-                    .filter(|vertex| other.vertices.contains_key(vertex)),
-            );
-        }
-        Some(self.strangers(RunFrom::Span(carrier, *span), on_both, &met))
-    }
-
-    /// **The near run from `vertex`**: from the parts of the boundary
-    /// that do not hold it. A vertex is shared alone by several faces at
-    /// once, so the parts are the face's own and not a pair's: never
-    /// fewer than a pair's would be, so never a longer run. The outer
-    /// `None` where the vertex is off the face.
-    pub(crate) fn near_from_vertex(&self, vertex: VertexKey) -> Option<Option<Held<T>>> {
-        let at = *self.vertices.get(&vertex)?;
-        Some(self.strangers(RunFrom::Point(at), |_, _| false, &BTreeSet::from([vertex])))
+    /// **Every part of this face's boundary**, each a set of points of the
+    /// face: what a distance to the face is bounded from above by.
+    pub(crate) fn all_parts(&self) -> Vec<RunPart<'_, T>> {
+        self.edges
+            .values()
+            .filter_map(|part| {
+                let (carrier, span) = part.arc.as_ref()?;
+                Some(RunPart::Edge(carrier, *span))
+            })
+            .chain(self.vertices.values().map(|&p| RunPart::Vertex(p)))
+            .collect()
     }
 }
 
@@ -186,7 +141,7 @@ mod rows {
 
     /// The unit circle's quarter arc from `k` quarter turns on, as the
     /// edge `k + 1` between the vertices `k + 1` and `k + 2` (mod 4).
-    fn quarter(k: u64, uses: usize) -> (EdgeKey, Part<f64>) {
+    fn quarter(k: u64) -> (EdgeKey, Part<f64>) {
         let circle = Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
@@ -197,7 +152,6 @@ mod rows {
         let span = (h * k as f64, h * (k + 1) as f64);
         let part = Part {
             ends: [vertex(k + 1), vertex((k + 1) % 4 + 1)],
-            uses,
             arc: Some((circle, span)),
         };
         (edge(k + 1), part)
@@ -206,7 +160,7 @@ mod rows {
     /// A face bounded by the quarter arcs `arcs` of the unit circle.
     fn face(arcs: &[u64]) -> Keyed<f64> {
         Keyed {
-            edges: arcs.iter().map(|&k| quarter(k, 1)).collect(),
+            edges: arcs.iter().map(|&k| quarter(k)).collect(),
             vertices: arcs
                 .iter()
                 .flat_map(|&k| [(vertex(k + 1), at(k)), (vertex((k + 1) % 4 + 1), at(k + 1))])
@@ -214,91 +168,54 @@ mod rows {
         }
     }
 
-    /// `held`'s run refined until its two ends meet to a millionth, or
-    /// nothing is left to cut: its low end.
-    fn settled(held: Option<Held<f64>>) -> Option<f64> {
-        let mut held = held?;
-        loop {
-            let low = held.run.low().length();
-            let high = held.run.high().map_or(f64::INFINITY, |(h, _)| h);
-            if low >= high * (1.0 - 1e-6) || held.run.cuts() >= RUN_CUTS || !held.run.step() {
-                return Some(held.run.low().length());
-            }
-        }
+    fn keys(parts: &[(StrangerPart, PartAt<'_, f64>)]) -> Vec<StrangerPart> {
+        parts.iter().map(|(k, _)| *k).collect()
     }
 
     /// **What two faces share is every cell on both, not one edge's own
-    /// ends.** A cap on a rim cut into four arcs:
-    /// - against a wall that holds the whole rim, no part of the cap's
-    ///   boundary fails to meet what they share, and the cap has no near
-    ///   run from any arc: it runs to its own far side;
-    /// - against a wall that holds the first arc alone (the wall cut in
-    ///   four too), the arc across the rim is a part that does not meet
-    ///   it, `√2` off: the chord from the first arc's end;
-    /// - across a seam, an edge the face uses twice is shared and one it
-    ///   uses once is not; the shared edge itself always is.
-    ///
-    /// Red if the second reads less than `√2` by more than its settling
-    /// (what meets is then one edge's ends, and a rim in many arcs would
-    /// read one arc's length).
+    /// ends.** A cap on a rim cut into four arcs: against a wall that
+    /// holds the whole rim, every part of the cap meets what they share;
+    /// against a wall that holds the first arc alone, the parts that do
+    /// not are the arc across the rim and the two vertices off the first
+    /// arc; against a face that holds the first vertex alone, the two
+    /// arcs that do not end there and the three other vertices. Red if
+    /// what meets is read off one edge's own ends (the arcs beside the
+    /// first would then be asked, though they meet it).
     #[test]
     fn what_two_faces_share_is_every_cell_on_both() {
         let cap = face(&[0, 1, 2, 3]);
-        let near = |beside: &Beside<'_, f64>| {
-            settled(
-                cap.near_from_edge(edge(1), beside)
-                    .expect("the arc is on the cap"),
-            )
-        };
-        assert_eq!(
-            near(&Beside::Face(&face(&[0, 1, 2, 3]))),
-            None,
+        assert!(
+            cap.parts_beside(&face(&[0, 1, 2, 3])).is_empty(),
             "a whole wall"
         );
-        let chord = 2.0_f64.sqrt();
-        let got = near(&Beside::Face(&face(&[0]))).expect("a quarter wall: a near run");
-        assert!(
-            got <= chord + 1e-12 && got > chord * (1.0 - 1e-5),
-            "a quarter wall: {got}"
-        );
-        let mut seamed = face(&[0, 1, 2, 3]);
-        for k in [0, 2] {
-            let (key, part) = quarter(k, 2);
-            seamed.edges.insert(key, part);
-        }
         assert_eq!(
-            settled(
-                seamed
-                    .near_from_edge(edge(1), &Beside::Itself)
-                    .expect("the arc is on the face")
-            ),
-            None,
-            "across a seam: the two edges used twice hold every vertex"
+            keys(&cap.parts_beside(&face(&[0]))),
+            vec![
+                StrangerPart::Edge(edge(3)),
+                StrangerPart::Vertex(vertex(3)),
+                StrangerPart::Vertex(vertex(4)),
+            ],
+            "a quarter wall"
         );
-        let lone = face(&[0]);
+        let corner = Keyed {
+            edges: BTreeMap::new(),
+            vertices: BTreeMap::from([(vertex(1), at(0))]),
+        };
         assert_eq!(
-            settled(
-                lone.near_from_edge(edge(1), &Beside::Itself)
-                    .expect("on the face")
-            ),
-            None,
-            "the shared edge meets itself"
+            keys(&cap.parts_beside(&corner)),
+            vec![
+                StrangerPart::Edge(edge(2)),
+                StrangerPart::Edge(edge(3)),
+                StrangerPart::Vertex(vertex(2)),
+                StrangerPart::Vertex(vertex(3)),
+                StrangerPart::Vertex(vertex(4)),
+            ],
+            "a vertex shared alone"
         );
-        assert!(
-            cap.near_from_edge(edge(9), &Beside::Itself).is_none(),
-            "off the face"
+        assert_eq!(
+            cap.all_parts().len(),
+            8,
+            "every part bounds the face's distance"
         );
-    }
-
-    /// **From a vertex the parts are those that do not hold it**: the
-    /// cap's first vertex stands `√2` from the two arcs that end
-    /// elsewhere and from its two neighbours, and 2 from the vertex
-    /// across; the near run is the least, the neighbours'.
-    #[test]
-    fn a_vertexs_strangers_are_the_parts_that_do_not_hold_it() {
-        let cap = face(&[0, 1, 2, 3]);
-        let got = settled(cap.near_from_vertex(vertex(1)).expect("on the face")).expect("a run");
-        let chord = 2.0_f64.sqrt();
-        assert!(got <= chord + 1e-12 && got > chord * (1.0 - 1e-5), "{got}");
     }
 }

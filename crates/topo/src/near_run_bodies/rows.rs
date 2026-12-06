@@ -789,3 +789,142 @@ fn the_verdicts_are_the_same_from_two_four_and_eight_pieces() {
         });
     }
 }
+
+/// **The tongue** (as `embed/wedge-clears`' tongue rows build it): a
+/// slab `[0,4]×[−1,1]×[−1,0]` whose top `A` (`z = 0`) carries a thin
+/// wedge under `B` (`z = t·y`, `t = h/y0`) over `[0,1]×[0,1] ∪
+/// [1,4]×[y0,1]`. `A` and `B` share `S`, `(0,0,0)–(1,0,0)`. `B`'s edge
+/// `T`, `y = y0, z = h` over `x ∈ [xt, 4]`, meets nothing `A` and `B`
+/// share and stands `h` over `A`, closed beneath by the wall `F` (its
+/// foot on `A` at `y = y0·(1 + w)`) and the triangle `G`.
+fn the_tongue(h: f64, y0: f64, w: f64, xt: f64) -> Built {
+    let t = h / y0;
+    polyhedron(
+        &[
+            ("L0", [0.0, -1.0, -1.0]),
+            ("L1", [4.0, -1.0, -1.0]),
+            ("L2", [4.0, 1.0, -1.0]),
+            ("L3", [0.0, 1.0, -1.0]),
+            ("U0", [0.0, -1.0, 0.0]),
+            ("U1", [4.0, -1.0, 0.0]),
+            ("S0", [0.0, 0.0, 0.0]),
+            ("S1", [1.0, 0.0, 0.0]),
+            ("Ga", [1.0 + (xt - 1.0) * (1.0 + w), y0 * (1.0 + w), 0.0]),
+            ("Tb", [xt, y0, h]),
+            ("Fa", [4.0, y0 * (1.0 + w), 0.0]),
+            ("Te", [4.0, y0, h]),
+            ("K0", [0.0, 1.0, t]),
+            ("K1", [4.0, 1.0, t]),
+        ],
+        &[
+            ("bottom", &["L0", "L3", "L2", "L1"]),
+            ("front", &["L0", "L1", "U1", "U0"]),
+            ("back", &["L2", "L3", "K0", "K1"]),
+            ("left", &["L0", "U0", "S0", "K0", "L3"]),
+            ("right", &["L1", "L2", "K1", "Te", "Fa", "U1"]),
+            ("A", &["U0", "U1", "Fa", "Ga", "S1", "S0"]),
+            ("F", &["Ga", "Fa", "Te", "Tb"]),
+            ("G", &["S1", "Ga", "Tb"]),
+            ("B", &["S0", "S1", "Tb", "Te", "K1", "K0"]),
+        ],
+        POSES[0],
+    )
+}
+
+/// **The flap with the plate cut away beneath it**: the box
+/// `[0,1]×[−1,w]×[−1,0]` whose top bends at `S`, `(0,0,0)–(1,0,0)`: the
+/// plate `A` (`z = 0`, `y ≤ 0`) and the flap `B` rising from `S` to its
+/// far edge `P` at `y = w`, `z = h`, closed by the wall `C` under `P`.
+/// `P` is a part of `B` that meets nothing the two share; `A` ends at
+/// `S`, so `P` stands `√(w² + h²)` from `A`, however near `A`'s plane.
+fn the_flap(w: f64, h: f64) -> Built {
+    polyhedron(
+        &[
+            ("L0", [0.0, -1.0, -1.0]),
+            ("L1", [1.0, -1.0, -1.0]),
+            ("A0", [0.0, -1.0, 0.0]),
+            ("A1", [1.0, -1.0, 0.0]),
+            ("S0", [0.0, 0.0, 0.0]),
+            ("S1", [1.0, 0.0, 0.0]),
+            ("P0", [0.0, w, h]),
+            ("P1", [1.0, w, h]),
+            ("C0", [0.0, w, -1.0]),
+            ("C1", [1.0, w, -1.0]),
+        ],
+        &[
+            ("A", &["A0", "A1", "S1", "S0"]),
+            ("B", &["S0", "S1", "P1", "P0"]),
+            ("C", &["C1", "C0", "P0", "P1"]),
+            ("left", &["L0", "L1", "A1", "A0"]),
+            ("bottom", &["L0", "C0", "C1", "L1"]),
+            ("front", &["L0", "A0", "S0", "P0", "C0"]),
+            ("back", &["L1", "C1", "P1", "S1", "A1"]),
+        ],
+        POSES[0],
+    )
+}
+
+/// Measurement only: what the question reads of each fixture, whole and
+/// by the pairs named
+/// (`cargo nextest run -p topo --lib --run-ignored all -E 'test(/probe_the_fixtures/)' --no-capture`).
+#[test]
+#[ignore = "a measurement that asserts nothing"]
+fn probe_the_fixtures() {
+    let band_ = band();
+    let cases: Vec<(&str, Built, Vec<(&str, &str)>)> = vec![
+        (
+            "tongue in band",
+            the_tongue(0.5 * band_, 1e-2, 0.2, 1.5),
+            vec![("A", "B"), ("B", "G"), ("A", "G")],
+        ),
+        (
+            "tongue control",
+            the_tongue(5.0 * band_, 1e-2, 0.2, 1.5),
+            vec![("A", "B"), ("B", "G")],
+        ),
+        (
+            "tongue w 2 in band",
+            the_tongue(0.5 * band_, 1e-2, 2.0, 1.5),
+            vec![("A", "B")],
+        ),
+        (
+            "tongue w 2 lifted",
+            the_tongue(5.0 * band_, 1e-2, 2.0, 1.5),
+            vec![("A", "B")],
+        ),
+        (
+            "flap 5um over A",
+            the_tongue(0.5 * band_, 5e-6, 0.2, 1.5),
+            vec![("A", "B")],
+        ),
+        ("flap 5um cut away", the_flap(5e-6, 5e-9), vec![("A", "B")]),
+        (
+            "fringe 1.5 bands",
+            the_flap(1.5 * band_, 1.5 * band_ * 1e-3),
+            vec![("A", "B")],
+        ),
+    ];
+    for (what, built, pairs) in cases {
+        let geometric = match crate::geometric(&built.body, tol()) {
+            Ok(g) => g,
+            Err(e) => {
+                println!("PROBE {SCALAR} {what}: tier 3 refuses: {e:?}");
+                continue;
+            }
+        };
+        let ask = |faces: Vec<FaceKey>| {
+            crate::clearance::embedded(&geometric, faces, Band::linear(tol()).unwrap(), budgets())
+                .verdict
+        };
+        println!(
+            "PROBE {SCALAR} {what}: whole {:?}",
+            ask(built.body.faces().map(|(k, _)| k).collect())
+        );
+        for (a, b) in pairs {
+            println!(
+                "PROBE {SCALAR} {what}: {a},{b} {:?}",
+                ask(vec![built.faces[a], built.faces[b]])
+            );
+        }
+    }
+}

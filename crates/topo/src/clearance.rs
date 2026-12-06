@@ -162,6 +162,8 @@ use lift::{Lift, certified_lift};
 /// decide site.
 pub const CLEARANCE_MARGIN: &str = "clearance_margin";
 
+mod part_distance;
+
 /// The funnel site name of the self-intersection comparison — the
 /// separation enclosure itself, which a cell pair that does not touch
 /// in M must classify strictly positive.
@@ -1979,6 +1981,20 @@ impl Sweep {
                         }
                     }
                     continue;
+                }
+                // **Beside what two faces share, the two asks**, before any
+                // cell of the pair is read ([`part_distance`]).
+                if injective && x.face != y.face && !sh.is_empty() {
+                    if let Some(r) =
+                        part_distance::ask((x, i), (y, j), sh, &mut q.region, self.band)
+                    {
+                        receipt.refused += 1;
+                        if q.refuse_below(r).is_break() {
+                            ended_at = Some(k);
+                            break;
+                        }
+                        continue;
+                    }
                 }
                 frontier.push(Task {
                     k,
