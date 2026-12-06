@@ -2072,7 +2072,7 @@ pub enum PathSweepRefusal {
         /// The leg the path doubles back into.
         leg: usize,
     },
-    /// The kernel's chain sweep refused ([`sweep::path_sweep`]).
+    /// The kernel's chain sweep refused ([`sweep::path_sweep()`]).
     Build(Arc<sweep::PathSweepError>),
 }
 
