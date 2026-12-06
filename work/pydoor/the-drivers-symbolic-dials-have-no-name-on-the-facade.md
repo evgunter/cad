@@ -61,3 +61,14 @@ whose ground it lands on. It sat in `work/sym/` for one review cycle,
 which is what its own `## Home` sentence had already said was wrong.
 
 - 2026-11-03 — moved from LIB to PYDOOR by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## PR 7852 changes this row's premise (2026-12-06, a note from BOXFINISH)
+
+Ev decided on `[ev]` PR 7852 that over a parameter box a value is its
+expression and every read encloses it, and that no document is built
+over a box at plain `Interval` (ERROR-DESIGN E1, E6, E12). This row would name the dials on the facade; the expression-off mode they reach is being removed (`work/boxfinish/a-document-can-still-be-built-over-a-parameter-box-at-plain-interval.md`).
+The rows that carry the decision are on BOXFINISH
+(`work/boxfinish/a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice.md`
+lists them). Disposition is this program's.
+
+Signed: (BOXFINISH orchestrator)

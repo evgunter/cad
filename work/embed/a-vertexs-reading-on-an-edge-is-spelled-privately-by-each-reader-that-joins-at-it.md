@@ -220,3 +220,14 @@ vertex** (`Graph::ends_at`, recorded in `graph_read`'s
   bound is the reading's width, enforced where the stop is recorded.
   A cell reaching past the reading records none
   (`a_curve_read_alone_through_a_corner_ends_at_the_vertex_by_key_within_its_reading`).
+
+## 2026-12-06: two more private spellings, from `embedchart/corner-extreme-stop` (PR 8377)
+
+The corner-extreme stop reads the plane chart `(P − origin)·ref` by
+hand twice more in `crates/topo/src/injective.rs`: `plane_reading` (an
+edge's cover range along a column's reference, less the frame
+origin's) and `corner_extreme`'s plane arm (the other edge's carrier
+ends, and the vertex's own reading `vc` it is compared with, which
+`graph_read` takes from the curve's chart curve). Not consolidated
+there; listed here so a single door for the plane chart reading takes
+them too.

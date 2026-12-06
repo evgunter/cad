@@ -1019,7 +1019,6 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // A selection a node reads: a name the ladder refused.
         C::SelectResolve => "select_resolve",
         C::EmptyOperand => "empty_operand",
-        C::EmptyMember => "empty_member",
         C::NotFinished => "not_finished",
         C::UnfinishedLeaf => "unfinished_leaf",
         C::DegenerateDirection => "degenerate_direction",
@@ -1050,8 +1049,6 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // are prose in the message), and the lane refusal.
         C::Shell => "shell",
         C::ShellLaneUnsupported => "shell_lane_unsupported",
-        // A read of a split's half with no material (DOCM-2).
-        C::EmptyHalf => "empty_half",
         // A read of a half of a split whose target is a family.
         C::WitnessBifurcation => "witness_bifurcation",
         // The seam faults stay separable at the tag level:
@@ -1166,12 +1163,8 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::UnresolvedRead { .. } => None,
         NodeErrorKind::SelectResolve { error, .. } => Some(resolve_error_tag(error)),
         NodeErrorKind::EmptyOperand { .. } => None,
-        NodeErrorKind::EmptyMember { .. } => None,
         NodeErrorKind::NotFinished { .. } => None,
         NodeErrorKind::UnfinishedLeaf { .. } => None,
-        // `half` is WHICH side was empty, a value the caller asked
-        // for — the payload question, not the fault one.
-        NodeErrorKind::EmptyHalf { .. } => None,
         NodeErrorKind::MemberOutOfRange { .. } => None,
         // The member's own refusal crosses in the message.
         NodeErrorKind::MemberRefused { .. } => None,
