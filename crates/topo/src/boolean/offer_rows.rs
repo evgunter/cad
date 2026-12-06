@@ -2609,6 +2609,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("mod.rs", "decision_words", "Coincide::Sectors", 1),
+    ("mod.rs", "decision_words", "Coincide::SectorSide", 1),
     ("mod.rs", "decision_words", "Coincide::VertexOnFace", 1),
     ("mod.rs", "decision_words", "Coincide::VertexOnSection", 1),
     ("mod.rs", "of_lever_rung", "BooleanDecision::of_lever", 1),
