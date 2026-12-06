@@ -96,7 +96,6 @@ pub mod op;
 pub mod range;
 pub mod refuse;
 pub mod select;
-pub(crate) mod snap;
 
 pub use author::{BooleanSpec, EachMember, PartSelectSpec, PatternDirection, PatternRuleSpec};
 pub use delete::DeleteAffordance;
@@ -4149,6 +4148,7 @@ impl DocSession {
             body,
             name,
             &the_forms_chart(vec![traced.clone()]),
+            self.tol,
         );
         let half = TRACE_WINDOW_MARGIN * body_reach(ev, face.node, face.body).unwrap_or(1.0);
         pncad::trace::sketch_trace(
