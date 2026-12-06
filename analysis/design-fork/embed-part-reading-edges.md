@@ -36,3 +36,17 @@ Both in by 2026-12-06T08:19Z; verbatim beside this file (`…-A-first.md`, `…-
 | Tokens, first report (harness) | 323,103 (9 tool uses, 439 s) | 328,836 (10 tool uses, 311 s) |
 
 **Agreement on the final state:** 2, 3 and 4 agree. On 1 both keep the promise and both withdraw the limit; they differ on what replaces the present bound: A a two-reading form with no placement margin in it, B the same cells with placement's margin lowered to the edge's certified error. A's report names B's kind of answer as an alternative and argues against it; B's has not seen A's. So a round on item 1.
+
+## Round 2 (2026-12-06, out about 08:20Z; both back by about 08:24Z)
+
+**Dispatched:** A and B, each told to read the other's first report whole (`…-B-first.md`, `…-A-first.md`), and asked what moved it, whether its argument on item 1 is answered, which change is the root, and for one text. Each was also told: placement's band margin has no provenance findable in a shallow checkout and no ratified sentence; the prototype lane is measuring both candidates (M6); the earlier split-and-placement measurement is not in. Reports verbatim beside this file (`…-A-r2.md`, `…-B-r2.md`).
+
+**What moved.**
+- **A** moved on item 1: B's change to placement is the root of the window and A's reading alone leaves the walk's window open; withdraws "only shrinking the margin keeps two decisions stacked"; takes B's residue (a gap within the trim's certified error of the band's top refuses as ambiguous, not by budget). Keeps "the cost stays" under B's change alone. Adds a fact: the station door (`place` → `contfp`) is banded too, so the margin has to move in both steps of placement. On text: now says item 1 needs NO clause change (the sentence already says "decided outside its trim"; the two-reading form belongs on the crate page); takes B's frame for the neighbour-edge sentence and B's typed wholeness refusal; keeps "an edge that never clears refuses".
+- **B** moved on item 1: A's two-reading form decides the part exactly against the band and has no cell-filling cost; B's cover-only form kept the cost. Corrects A's sentence to "one point of each connected piece". Keeps placement's margin as the root. On text: takes A's sentences for items 1 to 4 ("stretches", "first decided clear"), keeps the typed wholeness refusal, puts placement's margin in `crates/topo/README.md`'s `cell_region` row.
+
+**Where they stand after round 2: one final state.** Placement decides at the trim's certified error (both of its steps), for every reader; near a trim a part is read against the other face's boundary edge against edge, and where that is more than the band one placed point of each connected piece of surface says on or off; a neighbour edge is asked past where it first clears the band and refuses if it never does; wholeness is one witness point with typed refusals; the formula sentence goes. Both `likely` on 1 and 2, `sure` on 3 and 4.
+
+**What is left is wording only, and they crossed:** each took the other's first-report text. A now leaves the item 1 bound sentence as ratified and edits two sentences; B rewrites three. "past where it first clears the band" (A) against "until it is first decided clear of the band" (B). So a short round 3 for one text.
+
+Tokens as the harness reports them at each agent's stop (cumulative context of the resumed agent): A 343,611 after round 2 (3 tool uses, 113 s); B 341,943 after round 2 (1 tool use, 77 s).
