@@ -11,7 +11,7 @@ binary, `--test-threads=1`. Tour walk: release, `embed_walk`.
 |---|---|---|
 | census door, fat bar (265 asks, as built) | 191 / 74 | 191 / 74, every ask identical |
 | census door, tie bar (10 asks, as built) | 7 / 3 | 7 / 3, every ask identical |
-| posed census (90: tie bar, fat torus B5, B5′; six ops; five poses; f64) | 47 / 43 | 52 / 38 |
+| posed census (90: tie bar, fat torus B5, B5′; six ops; five poses; f64) | 37 / 53 | 42 / 48 |
 | tour walk | 82 / 85 | 82 / 85, every WALK line identical |
 
 Posed census, moved (all Refused Departure → Embedded):
