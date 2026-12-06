@@ -1584,3 +1584,10 @@ Ev said go.
   - It adds no new test, and the review weighs that.
 - Single FULL review: `session_01BJC3B4zGDcurqVVdhT5ZZr`.
 - P1 `the-section-value-decides-coaxial-cone-cylinder` (option C) is dispatched to the same lane on `shell/cone-cylinder-coaxial`, stacked on 8611, to save the wait. The lane merges 8611's fix pass, then main.
+- 20:30Z: The PR 8611 review (single FULL) returned **APPROVE-WITH-FIXES**.
+  - (a), (b) and (d) hold: a 676-row main-vs-head route_pose differential in both orders and four levers shows only ConeTorusCoaxial rows differ.
+  - MINOR-1: the coaxial cone×torus gate move is non-monotone in tilt (safe direction) and extends SECTCONE's decided-twice item into the gate. Taken: disclose it, update the item, add a doc sentence, pin it.
+  - MINOR-2: three surviving mutants (B1 torus-first side, C1 anchor lever, C2 the move itself). Taken: the reviewer's rows plus an anchor-lever row.
+  - Also taken: `every_other_pair_is_read_elsewhere` asserts every door; the PR body's 9→8 attribution is corrected; `DoorReach::about` and route_pose's `extent` become one spelling, or the closure points at the C item; stale docs are fixed.
+  - Not taken: join.rs `conic_section_frame_at` stays filed on SECTCONE.
+  - The fix pass goes to the lane, which pauses the cone×cylinder unit.
