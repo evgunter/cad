@@ -445,8 +445,11 @@ fn turned(ax: (f64, f64, f64), th: f64, p: Point3<f64>) -> Point3<f64> {
 }
 
 /// The sector sliver's `∩` with its far end `depth` apart, turned by
-/// `pose`, asked whole; `None` where its operands or the boolean do not
-/// build.
+/// `pose`, asked whole; `None` where it does not build by one of the two
+/// escalations a pose may meet: a turned fixture's face whose rounded
+/// corners are not decided on one plane (`newell_plane_residual`, at a
+/// fine ε), or the boolean escalating a wedge vertex in the band of the
+/// block's top. Any other failure fails the row.
 fn sliver_asked<T>(
     pose: ((f64, f64, f64), f64),
     depth: f64,
@@ -463,9 +466,6 @@ where
     let tol = Tol::witness();
     let (ax, th) = pose;
     let lift = |p: Point3<f64>| turned(ax, th, p).map(T::from_f64);
-    // A turned fixture's corners are rounded: at a fine ε a face's
-    // corners are not decided on one plane, and the fixture does not
-    // build.
     let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let block = common::finished(
             "block",
@@ -484,13 +484,25 @@ where
         );
         (block, wedge)
     }));
-    let Ok((block, wedge)) = built else {
-        return None;
+    let (block, wedge) = match built {
+        Ok(operands) => operands,
+        Err(panic) => {
+            let text = panic
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_default();
+            if text.contains("newell_plane_residual") {
+                return None;
+            }
+            std::panic::resume_unwind(panic);
+        }
     };
     let meet = match intersect(&block, &wedge, tol) {
         Ok(BooleanResult::Body(b)) => b.body.clone().into_body(),
         Ok(other) => panic!("the sliver's ∩ is a body: {other:?}"),
-        Err(_) => return None,
+        Err(BooleanError::Escalated { .. }) => return None,
+        Err(other) => panic!("the sliver's ∩ builds or escalates: {other:?}"),
     };
     let geometric = topo::geometric(&meet, tol).expect("the ∩ passes tier 3's local battery");
     Some(topo::clearance::embedded(
@@ -511,7 +523,9 @@ where
 /// and the half of the narrower face the walk's first cut leaves off the
 /// edge is never clear by distance. Read by the angle on the strip to
 /// the edge (`injective::strip`), levered at the faces' 10 m, the sliver
-/// is `Embedded` in every pose that builds, at both scalars.
+/// is `Embedded` in every pose that builds, at both scalars. Which poses
+/// build is pinned too (printed per depth and scalar): a pose that
+/// stops building is a change to read, not a pose to drop.
 #[test]
 fn a_sector_sliver_two_bands_deep_is_certified_in_every_pose_that_builds() {
     let eps = Tol::witness().eps();
@@ -520,23 +534,39 @@ fn a_sector_sliver_two_bands_deep_is_certified_in_every_pose_that_builds() {
             ("f64", sliver_asked::<f64> as fn(_, _) -> _),
             ("Interval", sliver_asked::<geom_core::Interval>),
         ] {
-            let mut built = 0;
-            for pose in SLIVER_POSES {
+            let mut built = Vec::new();
+            for (i, pose) in SLIVER_POSES.into_iter().enumerate() {
                 let Some(report) = ask(pose, depth * eps) else {
                     continue;
                 };
-                built += 1;
+                built.push(i);
                 assert!(
                     matches!(report.verdict, topo::clearance::Embedding::Embedded),
                     "the sliver {depth}ε deep in pose {pose:?} at {scalar} reads Embedded: {report:?}"
                 );
             }
-            let floor = if eps >= 1e-10 { 7 } else { 1 };
-            assert!(
-                built >= floor,
-                "the sliver {depth}ε deep builds in at least {floor} poses at {scalar}: {built}"
+            println!("the sliver {depth}ε deep at {scalar}, ε = {eps:e}: poses {built:?} build");
+            assert_eq!(
+                built,
+                sliver_poses_built(depth, scalar, eps),
+                "the poses the sliver {depth}ε deep builds in at {scalar}, ε = {eps:e}"
             );
         }
+    }
+}
+
+/// The poses of [`SLIVER_POSES`] (by index) the sliver `depth`·ε deep
+/// builds in at `scalar` and `eps`, as measured at 1e-6, 1e-9 and 1e-12:
+/// within two bands the boolean escalates poses 2 and 4; at a fine ε the
+/// turned `Interval` fixtures past pose 1 (pose 2 at 25ε) do not decide
+/// their faces' corners on one plane.
+fn sliver_poses_built(depth: f64, scalar: &str, eps: f64) -> Vec<usize> {
+    let fine_interval = scalar == "Interval" && eps < 1e-10;
+    match (depth > 20.0, fine_interval) {
+        (false, false) => vec![0, 1, 3, 5, 6, 7, 8],
+        (false, true) => vec![0, 1],
+        (true, false) => (0..9).collect(),
+        (true, true) => vec![0, 1, 2],
     }
 }
 
