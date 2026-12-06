@@ -419,7 +419,9 @@ pub mod test_support {
         finished: &crate::AtRestBody<f64>,
         tol: geom_core::Tol,
     ) -> Result<usize, String> {
-        use crate::clearance::{CellReceipt, Embedding, GATE_BUDGETS, embedded, embedded_asking};
+        use crate::clearance::{
+            Asked, CellReceipt, Embedding, GATE_BUDGETS, embedded, embedded_asking,
+        };
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
         let geometric = finished.geometric();
         let body: &Body<f64> = finished;
@@ -439,7 +441,7 @@ pub mod test_support {
                     let lone = embedded_asking(
                         &geometric,
                         faces.clone(),
-                        Some([(a, b)].into_iter().collect()),
+                        Asked::These([(a, b)].into_iter().collect()),
                         band,
                         GATE_BUDGETS,
                     );

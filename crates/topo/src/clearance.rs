@@ -544,6 +544,20 @@ impl<T: Real> Windows<'_, T> {
         self
     }
 
+    /// How many face pairs a question over one body asks of these
+    /// windows, a face against itself one: what the walk is handed.
+    #[cfg(debug_assertions)]
+    fn pairs_asked(&self) -> usize {
+        let mut n = 0;
+        for (i, x) in self.of.iter().enumerate() {
+            n += self.of[i..]
+                .iter()
+                .filter(|y| self.asks(x.face, y.face))
+                .count();
+        }
+        n
+    }
+
     /// Whether a question over one body asks the pair of `a` and `b`.
     fn asks(&self, a: FaceKey, b: FaceKey) -> bool {
         self.asked
@@ -5853,39 +5867,64 @@ pub fn embedded<
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
-    embedded_asking(of, faces, None, band, budgets)
+    embedded_asking(of, faces, Asked::Every, band, budgets)
 }
 
-/// **[`embedded`] asking only `asked` of `faces`' pairs** (a face against
-/// itself as `(f, f)`), every pair where `None`: the at-rest gate's ask
-/// of the pairs a finish did not carry (`[topology.tiers]`). A face in no
-/// asked pair is not read. Each pair is walked as it is in the whole
-/// question, in the order of `faces`, and `budgets` counts only these.
+/// **Which face pairs of one body's faces the embedding question asks**
+/// ([`embedded_asking`]): what a finish did not carry (`[topology.tiers]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Asked {
+    /// Every pair, each face against itself too: no fact is carried.
+    Every,
+    /// None: every pair's fact is carried, and the question is not asked.
+    Nothing,
+    /// These pairs, each as `(lesser, greater)` and a face against itself
+    /// as `(f, f)`; never empty.
+    These(BTreeSet<(FaceKey, FaceKey)>),
+}
+
+/// **[`embedded`] asking only the `asked` pairs of `faces`**: the at-rest
+/// gate's ask of the pairs a finish did not carry (`[topology.tiers]`). A
+/// face in no asked pair is not read. Each pair is walked as it is in the
+/// whole question, in the order of `faces`, and `budgets` counts only
+/// these. [`Asked::Nothing`] holds, examining nothing.
 pub fn embedded_asking<
     T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
 >(
     of: &crate::Geometric<'_, T>,
     mut faces: Vec<FaceKey>,
-    asked: Option<BTreeSet<(FaceKey, FaceKey)>>,
+    asked: Asked,
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
     let lane = ClearanceLane::<T>::certified();
-    if let Some(asked) = &asked {
-        faces.retain(|f| asked.iter().any(|&(a, b)| a == *f || b == *f));
-    }
+    let only = match asked {
+        Asked::Nothing => {
+            return EmbeddingReport {
+                verdict: Embedding::Embedded,
+                receipt: CellReceipt::default(),
+            };
+        }
+        Asked::Every => None,
+        Asked::These(pairs) => {
+            faces.retain(|f| pairs.iter().any(|&(a, b)| a == *f || b == *f));
+            Some(pairs)
+        }
+    };
     let side = Side {
         body: of.body(),
         faces,
     };
     let windows = match k_stats::unlogged("F41", || lane.windows(&side, Which::First)) {
-        Ok(windows) => lane.reading(
-            match asked {
-                Some(asked) => windows.asking(asked),
+        Ok(windows) => {
+            let windows = match only {
+                Some(pairs) => windows.asking(pairs),
                 None => windows,
-            },
-            of,
-        ),
+            };
+            #[cfg(debug_assertions)]
+            crate::finish::count_pairs_asked(windows.pairs_asked());
+            lane.reading(windows, of)
+        }
         Err(refusal) => {
             return EmbeddingReport {
                 verdict: Embedding::Refused(refusal),

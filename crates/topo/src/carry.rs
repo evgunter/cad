@@ -7,35 +7,43 @@
 //! **Unchanged is compared, never declared.** A face is its operand
 //! face's where every input the embedding question reads of it is the
 //! same value ([`Real::same_value`]): its carrier and sense; its loops,
-//! half-edge by half-edge in cycle order, each edge's carrier, range and
-//! direction, its pcurve row and joint, and each vertex's point; and tier
-//! 3's facts on that boundary (each edge's class and run, each vertex's
-//! run, its singular vertices, no tie). A pair of two such faces of one
-//! solid of one operand is unchanged where the two share, place for
-//! place, the edges, vertices and points they shared there. The question
-//! asked of a pair reads only those, so its answer is the operand's.
+//! each with its role, half-edge by half-edge in cycle order, each edge's
+//! carrier, range and direction, its pcurve row and joint, and each
+//! vertex's point; how the face meets itself (a seam's two uses, a closed
+//! edge, a vertex met twice); and tier 3's facts on that boundary (each
+//! edge's class and run, each vertex's run, its singular vertices, no
+//! tie). A pair of two such faces of one solid of one operand is
+//! unchanged where the two share, place for place, the edges, vertices
+//! and points they shared there. The question asked of a pair reads only
+//! those, so its answer is the operand's.
+//!
+//! **A pair from two operands is asked.** Each face is matched within
+//! each operand alone, and a pair is carried only from the operand both
+//! its faces match in. A face bit-identical to faces of both operands is
+//! each operand's, and a pair both of whose faces lie in one operand is
+//! that operand's pair, wherever the door took the faces from.
 //!
 //! **A finished body's image under an isometry** keeps every keyed cell
-//! of its source ([`FinishedOperand::image_of`]): its faces are compared by key
-//! and boundary keys, the shape up to isometry keeping the verdict.
+//! of its source ([`FinishedOperand::image_of`]): its faces are compared
+//! by key and boundary keys, the shape up to isometry keeping the verdict.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use geom_core::{Band, Real};
+use geom_core::Real;
 
+use crate::clearance::Asked;
 use crate::{Body, EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, PointKey, Tier3Facts, VertexKey};
 
-/// **A finished body as a later finish reads it**: its body, tier 3's
-/// facts on it and the band its embedding question was asked at. Handed
-/// to a finish through [`crate::Built::built_from`]; opaque.
+/// **A finished body as a later finish reads it**: its body and tier 3's
+/// facts on it. Handed to a finish through [`crate::Built::built_from`];
+/// opaque.
 #[derive(Clone)]
 pub struct FinishedOperand<T: Real> {
     body: Arc<Body<T>>,
     facts: Arc<Tier3Facts<T>>,
-    band: Band,
     /// Read by key: the body being finished is this one's image under an
-    /// isometry, every key kept.
+    /// isometry, every key kept ([`Self::image_of`]).
     image: bool,
 }
 
@@ -43,30 +51,25 @@ impl<T: Real> core::fmt::Debug for FinishedOperand<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("FinishedOperand")
             .field("faces", &self.body.faces().count())
-            .field("band", &self.band)
             .field("image", &self.image)
             .finish()
     }
 }
 
 impl<T: Real> FinishedOperand<T> {
-    /// A finished body whose embedding question held at `band`.
-    pub(crate) fn of(body: Arc<Body<T>>, facts: Arc<Tier3Facts<T>>, band: Band) -> Self {
+    /// A finished body and tier 3's facts on it.
+    pub(crate) fn of(body: Arc<Body<T>>, facts: Arc<Tier3Facts<T>>) -> Self {
         Self {
             body,
             facts,
-            band,
             image: false,
         }
     }
 
-    /// The band its embedding question held at.
-    pub(crate) fn band(&self) -> Band {
-        self.band
-    }
-
     /// This operand read by key: the body finished beside it is its image
-    /// under an isometry, with every key kept.
+    /// under an isometry, with every key kept. Its one caller is
+    /// [`crate::Built::image_of`], whose one caller is
+    /// [`crate::LeafBody::moved_by`] handing the source of its own image.
     #[must_use]
     pub(crate) fn image_of(self) -> Self {
         Self {
@@ -86,19 +89,20 @@ struct Slot {
     point: PointKey,
 }
 
-/// A face's boundary: its sense, each loop's length (outer, then rings)
-/// and its slots in that order, each loop from its stored first.
+/// A face's boundary: its sense, each loop's role (outer or not) and
+/// length, outer first, and its slots in that order, each loop from its
+/// stored first.
 #[derive(Debug)]
 struct Boundary {
     sense: bool,
-    loops: Vec<usize>,
+    loops: Vec<(bool, usize)>,
     slots: Vec<Slot>,
 }
 
 fn boundary_of<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Boundary> {
     let f = body.face(face)?;
     let (mut loops, mut slots) = (Vec::new(), Vec::new());
-    for (_, l, _) in f.loops() {
+    for (_, l, role) in f.loops() {
         let before = slots.len();
         match l.boundary {
             LoopBoundary::Empty { vertex } => slots.push(Slot {
@@ -119,7 +123,7 @@ fn boundary_of<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Boundary> {
                 }
             }
         }
-        loops.push(slots.len() - before);
+        loops.push((role.is_outer(), slots.len() - before));
     }
     Some(Boundary {
         sense: f.sense(),
@@ -128,8 +132,9 @@ fn boundary_of<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Boundary> {
     })
 }
 
-/// **How two faces' boundaries share**: each pair of places, one on
-/// each, holding one edge, one vertex or one point, and which.
+/// **How two boundaries share**: each pair of places, one on each,
+/// holding one edge, one vertex or one point, and which. Of a face with
+/// itself, how it meets itself.
 fn shares(a: &[Slot], b: &[Slot]) -> Vec<(usize, usize, [bool; 3])> {
     let mut out = Vec::new();
     for (i, x) in a.iter().enumerate() {
@@ -199,6 +204,10 @@ fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
                     return false;
                 };
                 let ((a0, a1), (b0, b1)) = (ca.params(), cb.params());
+                // A row is the image of the edge compared above on the
+                // chart compared below, so two rows differ only where one
+                // was stored by another door (fitted against closed form);
+                // no door reached here stores one so today.
                 let rows = match (x.body.pcurve(ha), y.body.pcurve(hb)) {
                     (None, None) => true,
                     (Some(ra), Some(rb)) => ra.same_as(rb),
@@ -211,6 +220,10 @@ fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
                     && rows
                     && x.body.joint(ha) == y.body.joint(hb)
                     && x.facts.class(ea) == y.facts.class(eb)
+                    // A face's run from its edge is read off its own
+                    // boundary stations, compared above, so it differs
+                    // only with them today; it is compared as an input
+                    // the question reads.
                     && lever(x.facts.edge_run(x.face, ea), y.facts.edge_run(y.face, eb))
             }
             _ => false,
@@ -229,6 +242,8 @@ fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
     x.boundary.sense == y.boundary.sense
         && x.boundary.loops == y.boundary.loops
         && sx.same_content_by(sy, same)
+        && shares(&x.boundary.slots, &x.boundary.slots)
+            == shares(&y.boundary.slots, &y.boundary.slots)
         && x.boundary
             .slots
             .iter()
@@ -237,117 +252,161 @@ fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
         && singular(x).is_some_and(|a| singular(y).is_some_and(|b| a == b))
 }
 
-/// A face's bucket among an operand's faces: its sense, its loops'
-/// lengths and its carrier's kind. Two faces [`same_face`] reads as one
-/// share it.
-type Bucket = (bool, Vec<usize>, geom::SurfaceKind);
+/// A face's bucket among an operand's faces: its sense, its loops' roles
+/// and lengths and its carrier's kind. Two faces [`same_face`] reads as
+/// one share it.
+type Bucket = (bool, Vec<(bool, usize)>, geom::SurfaceKind);
 
 fn bucket<T: Real>(body: &Body<T>, face: FaceKey, b: &Boundary) -> Option<Bucket> {
     let kind = body.face_surface(face).ok()?.kind();
     Some((b.sense, b.loops.clone(), kind))
 }
 
-/// **The face pairs of one solid a finish asks** (module docs): each
-/// pair of `faces`, a face against itself too, that no operand holding
-/// its fact at `band` holds unchanged. `None` where no operand was asked
-/// at `band`: the finish asks every pair.
-pub(crate) fn asked<T: Real>(
-    body: &Body<T>,
-    facts: &Tier3Facts<T>,
-    band: Band,
-    operands: &[FinishedOperand<T>],
-    faces: &[FaceKey],
-) -> Option<BTreeSet<(FaceKey, FaceKey)>> {
-    let operands: Vec<&FinishedOperand<T>> = operands.iter().filter(|o| o.band == band).collect();
-    if operands.is_empty() {
-        return None;
-    }
-    let here: Vec<Option<Boundary>> = faces.iter().map(|&f| boundary_of(body, f)).collect();
-    // Each operand's faces, read once, bucketed for the bit compare.
-    let theirs: Vec<BTreeMap<FaceKey, Boundary>> = operands
-        .iter()
-        .map(|o| {
-            o.body
-                .faces()
-                .filter_map(|(k, _)| Some((k, boundary_of(&o.body, k)?)))
-                .collect()
-        })
-        .collect();
-    let buckets: Vec<BTreeMap<Bucket, Vec<FaceKey>>> = operands
-        .iter()
-        .zip(&theirs)
-        .map(|(o, faces)| {
-            let mut by: BTreeMap<Bucket, Vec<FaceKey>> = BTreeMap::new();
-            for (&k, b) in faces {
-                if let Some(key) = bucket(&o.body, k, b) {
-                    by.entry(key).or_default().push(k);
-                }
-            }
-            by
-        })
-        .collect();
-    // Each face's matches: the operand faces it is, by operand.
-    let matches: Vec<Vec<(usize, FaceKey)>> = faces
-        .iter()
-        .zip(&here)
-        .map(|(&f, b)| {
-            let Some(b) = b else { return Vec::new() };
-            let mine = Side {
-                body,
-                facts,
-                face: f,
-                boundary: b,
-            };
-            let mut found = Vec::new();
-            for (n, o) in operands.iter().enumerate() {
-                if o.image {
-                    if theirs[n]
-                        .get(&f)
-                        .is_some_and(|t| t.loops == b.loops && t.slots == b.slots)
-                    {
-                        found.push((n, f));
-                    }
-                    continue;
-                }
-                let Some(candidates) = bucket(body, f, b).and_then(|k| buckets[n].get(&k)) else {
-                    continue;
-                };
-                for &k in candidates {
-                    let other = Side {
-                        body: &o.body,
-                        facts: &o.facts,
-                        face: k,
-                        boundary: &theirs[n][&k],
-                    };
-                    if same_face(&mine, &other) {
-                        found.push((n, k));
+/// One operand read once for a finish: its faces' boundaries, bucketed.
+struct Read<'a, T: Real> {
+    operand: &'a FinishedOperand<T>,
+    faces: BTreeMap<FaceKey, Boundary>,
+    buckets: BTreeMap<Bucket, Vec<FaceKey>>,
+}
+
+/// **A finish's carry** (module docs): the body being finished, tier 3's
+/// facts on it and its operands, each read once.
+pub(crate) struct Carry<'a, T: Real> {
+    body: &'a Body<T>,
+    facts: &'a Tier3Facts<T>,
+    operands: Vec<Read<'a, T>>,
+}
+
+impl<'a, T: Real> Carry<'a, T> {
+    /// `body`'s carry from `operands`.
+    pub(crate) fn new(
+        body: &'a Body<T>,
+        facts: &'a Tier3Facts<T>,
+        operands: &'a [FinishedOperand<T>],
+    ) -> Self {
+        let operands = operands
+            .iter()
+            .map(|operand| {
+                let faces: BTreeMap<FaceKey, Boundary> = operand
+                    .body
+                    .faces()
+                    .filter_map(|(k, _)| Some((k, boundary_of(&operand.body, k)?)))
+                    .collect();
+                let mut buckets: BTreeMap<Bucket, Vec<FaceKey>> = BTreeMap::new();
+                for (&k, b) in &faces {
+                    if let Some(key) = bucket(&operand.body, k, b) {
+                        buckets.entry(key).or_default().push(k);
                     }
                 }
-            }
-            found
-        })
-        .collect();
-    let mut asked = BTreeSet::new();
-    for i in 0..faces.len() {
-        for j in i..faces.len() {
-            let carried = match (&here[i], &here[j]) {
-                (Some(bi), Some(bj)) => matches[i].iter().any(|&(n, fi)| {
-                    matches[j].iter().any(|&(m, fj)| {
-                        let o = operands[n];
-                        let mine = shares(&bi.slots, &bj.slots);
-                        n == m
-                            && (i == j) == (fi == fj)
-                            && o.body.solid_of_face(fi).is_some()
-                            && o.body.solid_of_face(fi) == o.body.solid_of_face(fj)
-                            && mine == shares(&theirs[n][&fi].slots, &theirs[n][&fj].slots)
-                    })
-                }),
-                _ => false,
-            };
-            if !carried {
-                asked.insert((faces[i].min(faces[j]), faces[i].max(faces[j])));
-            }
+                Read {
+                    operand,
+                    faces,
+                    buckets,
+                }
+            })
+            .collect();
+        Self {
+            body,
+            facts,
+            operands,
         }
     }
-    Some(asked)
+
+    /// `face`'s matches: the operand faces it is, each with its operand.
+    fn matches(&self, face: FaceKey, b: &Boundary) -> Vec<(usize, FaceKey)> {
+        let mine = Side {
+            body: self.body,
+            facts: self.facts,
+            face,
+            boundary: b,
+        };
+        let mut found = Vec::new();
+        for (n, read) in self.operands.iter().enumerate() {
+            if read.operand.image {
+                // Keys alone are compared: sound only because an image
+                // operand is minted by `Built::image_of` alone, whose one
+                // caller hands the source of the body's own image under an
+                // isometry, every key kept.
+                if read
+                    .faces
+                    .get(&face)
+                    .is_some_and(|t| t.loops == b.loops && t.slots == b.slots)
+                {
+                    found.push((n, face));
+                }
+                continue;
+            }
+            let Some(candidates) = bucket(self.body, face, b).and_then(|k| read.buckets.get(&k))
+            else {
+                continue;
+            };
+            for &k in candidates {
+                let other = Side {
+                    body: &read.operand.body,
+                    facts: &read.operand.facts,
+                    face: k,
+                    boundary: &read.faces[&k],
+                };
+                if same_face(&mine, &other) {
+                    found.push((n, k));
+                }
+            }
+        }
+        found
+    }
+
+    /// **The face pairs of one solid's `faces` this finish asks**: each
+    /// pair, a face against itself too, that no operand holds unchanged.
+    pub(crate) fn asked(&self, faces: &[FaceKey]) -> Asked {
+        if self.operands.is_empty() {
+            return Asked::Every;
+        }
+        let here: Vec<Option<Boundary>> =
+            faces.iter().map(|&f| boundary_of(self.body, f)).collect();
+        let matches: Vec<Vec<(usize, FaceKey)>> = faces
+            .iter()
+            .zip(&here)
+            .map(|(&f, b)| b.as_ref().map_or_else(Vec::new, |b| self.matches(f, b)))
+            .collect();
+        let mut asked = std::collections::BTreeSet::new();
+        for i in 0..faces.len() {
+            for j in i..faces.len() {
+                let carried = match (&here[i], &here[j]) {
+                    (Some(bi), Some(bj)) if !matches[i].is_empty() && !matches[j].is_empty() => {
+                        let mine = shares(&bi.slots, &bj.slots);
+                        matches[i].iter().any(|&(n, fi)| {
+                            matches[j].iter().any(|&(m, fj)| {
+                                let read = &self.operands[n];
+                                let solid = |f| read.operand.body.solid_of_face(f);
+                                // Row point 3: one operand holds both faces;
+                                // a pair from two operands is asked.
+                                n == m
+                                    // A face against itself is carried from
+                                    // that face's own pair; two faces never
+                                    // match one operand face in a body that
+                                    // passed tier 3 (two coincident faces),
+                                    // so for `i ≠ j` this holds today.
+                                    && (i == j) == (fi == fj)
+                                    // The operand asked only pairs of one
+                                    // solid.
+                                    && solid(fi).is_some()
+                                    && solid(fi) == solid(fj)
+                                    // What the two share, place for place.
+                                    && mine == shares(&read.faces[&fi].slots, &read.faces[&fj].slots)
+                            })
+                        })
+                    }
+                    _ => false,
+                };
+                if !carried {
+                    asked.insert((faces[i].min(faces[j]), faces[i].max(faces[j])));
+                }
+            }
+        }
+        if asked.is_empty() {
+            Asked::Nothing
+        } else {
+            Asked::These(asked)
+        }
+    }
 }

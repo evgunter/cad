@@ -6801,9 +6801,12 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
     let kinds = refused_faces::kinds(&body);
-    let mut built = crate::Built::of(body).recording(held.contacts.clone());
-    built.operands.extend(operands.iter().cloned());
-    let finished = T::finish(built, tol);
+    let finished = T::finish(
+        crate::Built::of(body)
+            .recording(held.contacts.clone())
+            .handed(operands.iter().cloned()),
+        tol,
+    );
     #[cfg(any(test, feature = "test-support"))]
     if let Err(findings) = &finished {
         refused_faces::note(&kinds, findings.as_slice());

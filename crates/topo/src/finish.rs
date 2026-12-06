@@ -66,33 +66,33 @@ impl<T: Real> Built<T> {
     /// (`[topology.tiers]`, [`crate::FinishedOperand`]); an operand whose scalar
     /// keeps no fact hands none.
     #[must_use]
-    pub fn built_from<'a, F>(mut self, operands: impl IntoIterator<Item = &'a F>) -> Self
+    pub fn built_from<'a, F>(self, operands: impl IntoIterator<Item = &'a F>) -> Self
     where
         F: FinishedBody<Scalar = T>,
         T: AtRestPolicy,
     {
-        self.operands
-            .extend(operands.into_iter().filter_map(FinishedBody::operand));
-        self
+        self.handed(operands.into_iter().filter_map(FinishedBody::operand))
     }
 
-    /// This body, built from `operand` where its scalar keeps the facts
-    /// ([`Self::built_from`]), for a door that holds the operand's
-    /// facts apart from the body.
+    /// [`Self::built_from`] for a door that holds its operands' facts
+    /// apart from the bodies (the Boolean's glue, a split's flattened
+    /// operand): the one place a finish is handed them.
     #[must_use]
-    pub(crate) fn built_from_one(mut self, operand: Option<crate::FinishedOperand<T>>) -> Self {
-        self.operands.extend(operand);
+    pub(crate) fn handed(
+        mut self,
+        operands: impl IntoIterator<Item = crate::FinishedOperand<T>>,
+    ) -> Self {
+        self.operands.extend(operands);
         self
     }
 
     /// This body, the image under an isometry of `source`, every key
-    /// kept: its finish keeps every fact `source` holds
-    /// ([`crate::FinishedOperand`]).
+    /// kept: its finish keeps every fact `source` holds, its faces read by
+    /// key ([`crate::FinishedOperand::image_of`]). Its one caller is
+    /// [`LeafBody::moved_by`].
     #[must_use]
-    pub(crate) fn image_of(mut self, source: Option<crate::FinishedOperand<T>>) -> Self {
-        self.operands
-            .extend(source.map(crate::FinishedOperand::image_of));
-        self
+    pub(crate) fn image_of(self, source: Option<crate::FinishedOperand<T>>) -> Self {
+        self.handed(source.map(crate::FinishedOperand::image_of))
     }
 
     /// This body with `records` beside those it holds already, the
@@ -156,10 +156,10 @@ pub struct Assembled<T: Real> {
     pub(crate) carried: ContactRecords,
     pub(crate) arrivals: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
     pub(crate) first_row: u32,
-    /// The solids grafted from a finished arrival, each with the band its
-    /// embedding question held at: an arrival's image under a motion,
+    /// The solids grafted from an arrival finished at the gate (a finished
+    /// arrival, or a leaf that is one): an arrival's image under a motion,
     /// whose every fact its finish carries ([`crate::FinishedOperand`]).
-    pub(crate) whole: std::collections::BTreeMap<crate::SolidKey, geom_core::Band>,
+    pub(crate) whole: std::collections::BTreeSet<crate::SolidKey>,
 }
 
 /// **A `⊔`'s graft whose pcurve rows are complete**: the argument of a
@@ -203,7 +203,7 @@ impl<T: Real> Assembled<T> {
             carried: ContactRecords::default(),
             arrivals: Arc::default(),
             first_row: 0,
-            whole: std::collections::BTreeMap::new(),
+            whole: std::collections::BTreeSet::new(),
         }
     }
 
@@ -217,7 +217,7 @@ impl<T: Real> Assembled<T> {
             carried: ContactRecords::default(),
             arrivals: Arc::new(arrivals),
             first_row: 0,
-            whole: std::collections::BTreeMap::new(),
+            whole: std::collections::BTreeSet::new(),
         }
     }
 
@@ -277,11 +277,10 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         motion: Option<geom_core::RigidMotion<T>>,
         tol: Tol,
     ) -> Result<crate::GraftKeys, AssembleError> {
-        let band = arrival.operand().map(|o| o.band());
+        let carries = arrival.operand().is_some();
         let keys = self.graft(arrival, arrival.records(), HeldKind::Finished, motion, tol)?;
-        if let Some(band) = band {
-            self.whole
-                .extend(keys.solids().iter().map(|&solid| (solid, band)));
+        if carries {
+            self.whole.extend(keys.solids().iter().copied());
         }
         Ok(keys)
     }
@@ -300,7 +299,12 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         motion: Option<geom_core::RigidMotion<T>>,
         tol: Tol,
     ) -> Result<crate::GraftKeys, AssembleError> {
-        self.graft(arrival, arrival.records(), HeldKind::Leaf, motion, tol)
+        let carries = arrival.operand().is_some();
+        let keys = self.graft(arrival, arrival.records(), HeldKind::Leaf, motion, tol)?;
+        if carries {
+            self.whole.extend(keys.solids().iter().copied());
+        }
+        Ok(keys)
     }
 
     fn graft(
@@ -538,7 +542,7 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
     }
 
     fn operand(&self) -> Option<crate::FinishedOperand<T>> {
-        AtRestBody::operand(self)
+        Some(AtRestBody::operand(self))
     }
 
     fn try_recite<E>(
@@ -793,14 +797,16 @@ pub struct Replay<T: Real> {
     assembled: Option<HeldGraft>,
 }
 
-/// A box scalar's `⊔` leaf's graft, as [`Replay`] holds it: which
-/// arrival each solid came by, the first row the census numbers, and the
-/// solids carried whole.
-type HeldGraft = (
-    Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
-    u32,
-    std::collections::BTreeMap<crate::SolidKey, geom_core::Band>,
-);
+/// A box scalar's `⊔` leaf's graft, as [`Replay`] holds it.
+#[derive(Clone)]
+struct HeldGraft {
+    /// Which arrival each solid came by.
+    arrivals: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
+    /// The first row the census numbers.
+    first_row: u32,
+    /// The solids carried whole ([`Assembled`]'s).
+    whole: std::collections::BTreeSet<crate::SolidKey>,
+}
 
 impl<T: Real> fmt::Debug for Replay<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -856,7 +862,11 @@ impl<T: Real> Replay<T> {
         Ok(Self {
             body,
             records: carried,
-            assembled: Some((arrivals, first_row, whole)),
+            assembled: Some(HeldGraft {
+                arrivals,
+                first_row,
+                whole,
+            }),
         })
     }
 
@@ -885,7 +895,11 @@ impl<T: Real> Replay<T> {
     /// A `⊔`'s leaf as its door hands it to a gate; `None` for any
     /// other leaf.
     pub(crate) fn assembled(&self) -> Option<Assembled<T>> {
-        let (arrivals, first_row, whole) = self.assembled.as_ref()?;
+        let HeldGraft {
+            arrivals,
+            first_row,
+            whole,
+        } = self.assembled.as_ref()?;
         Some(Assembled {
             body: self.body.clone(),
             carried: self.records.clone(),
@@ -1158,6 +1172,12 @@ pub trait LeafBody:
     #[must_use]
     fn records(&self) -> &ContactRecords;
 
+    /// **This leaf as an operand of a later finish**
+    /// ([`FinishedBody::operand`]): `Some` where the leaf is a finished
+    /// body (the point scalars), `None` for a replay.
+    #[must_use]
+    fn operand(&self) -> Option<crate::FinishedOperand<Self::Scalar>>;
+
     /// **This leaf under an isometry**, a leaf of the same kind: the
     /// image's leaf at `f64` and `Probe` ([`AtRestPolicy::leaf`] of the
     /// moved body, its finish held off the log), [`Replay::moved_by`] where
@@ -1222,6 +1242,10 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for AtRestBody<T> {
         AtRestBody::records(self)
     }
 
+    fn operand(&self) -> Option<crate::FinishedOperand<T>> {
+        Some(AtRestBody::operand(self))
+    }
+
     /// The image's data ([`moved_body`]) finished as a leaf
     /// ([`AtRestPolicy::leaf`]), its source's embedding facts carried:
     /// an isometry keeps the verdict, so the image asks no face pair. It does not go through
@@ -1238,7 +1262,7 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for AtRestBody<T> {
         T::leaf(
             Built::of(image)
                 .recording(self.records().clone())
-                .image_of(AtRestBody::operand(self)),
+                .image_of(Some(AtRestBody::operand(self))),
             tol,
         )
         .map(|image| image.at_the_bar_of(self))
@@ -1256,6 +1280,10 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for Replay<T> {
 
     fn records(&self) -> &ContactRecords {
         Replay::records(self)
+    }
+
+    fn operand(&self) -> Option<crate::FinishedOperand<T>> {
+        None
     }
 
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
@@ -1285,18 +1313,16 @@ thread_local! {
     static PAIRS_ASKED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
-/// `n` face pairs asked by a finish's embedding question (a face against
-/// itself one pair).
+/// `n` face pairs handed to the embedding question's walk (a face
+/// against itself one pair).
+#[cfg(debug_assertions)]
 pub(crate) fn count_pairs_asked(n: usize) {
-    #[cfg(debug_assertions)]
     PAIRS_ASKED.with(|c| c.set(c.get().saturating_add(n as u64)));
-    #[cfg(not(debug_assertions))]
-    let _ = n;
 }
 
-/// **The face pairs the at-rest gate's embedding question asked on this
-/// thread so far**, a face against itself one pair: what the finishes
-/// did not carry ([`crate::FinishedOperand`]). `cfg(debug_assertions)`,
+/// **The face pairs the embedding question's walk was handed on this
+/// thread so far**, a face against itself one pair: at the at-rest gate,
+/// what the finishes did not carry ([`crate::FinishedOperand`]). `cfg(debug_assertions)`,
 /// read as a difference, as [`finishes_on_this_thread`] is.
 #[cfg(debug_assertions)]
 #[must_use]

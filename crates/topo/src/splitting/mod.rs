@@ -1419,7 +1419,7 @@ where
         Some(body) => <F::Scalar as crate::props::AtRestPolicy>::finish(
             crate::Built::of(body)
                 .recording(records)
-                .built_from_one(source.clone()),
+                .handed(source.clone()),
             tol,
         )
         .map(finish::SplitPart::Body)

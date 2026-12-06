@@ -11189,9 +11189,6 @@ pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     /// Tier 3's per-entity facts ([`crate::Tier3Facts`]).
     facts: std::sync::Arc<crate::Tier3Facts<T>>,
     held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
-    /// The band its embedding question held at: `None` where its finish
-    /// asked none.
-    band: Option<Band>,
 }
 
 impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::CertifiedBounds>
@@ -11244,7 +11241,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
             held: None,
-            band: Some(band),
         };
         finished.embedded(band, &operands, &std::collections::BTreeSet::new())?;
         Ok(finished)
@@ -11285,6 +11281,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     {
         let geometric = self.geometric();
         let body = &self.body;
+        let carry = crate::carry::Carry::new(body, &self.facts, operands);
         let findings: Vec<ValidationError> = body
             .solids()
             .filter_map(|(solid, _)| {
@@ -11302,17 +11299,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                     return None;
                 }
                 let faces = body.faces_of_solid(solid).unwrap_or_default();
-                let asked = crate::carry::asked(body, &self.facts, band, operands, &faces);
-                crate::finish::count_pairs_asked(asked.as_ref().map_or(
-                    faces.len() * (faces.len() + 1) / 2,
-                    std::collections::BTreeSet::len,
-                ));
-                if asked
-                    .as_ref()
-                    .is_some_and(std::collections::BTreeSet::is_empty)
-                {
-                    return None;
-                }
+                let asked = carry.asked(&faces);
                 solid_embedding_finding(&geometric, faces, asked, band)
             })
             .collect();
@@ -11385,12 +11372,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
             held: None,
-            band: Some(band),
         };
-        let whole = whole
-            .into_iter()
-            .filter_map(|(solid, held)| (held == band).then_some(solid))
-            .collect();
         finished.embedded(band, &[], &whole)?;
         Ok(crate::finish::Censused {
             body: finished,
@@ -11526,7 +11508,6 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
                     .map_err(crate::MoveError::Map)?,
             ),
             held: self.held.clone(),
-            band: self.band,
         })
     }
 
@@ -11553,15 +11534,13 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     }
 
     /// **This body as an operand of a later finish**
-    /// ([`crate::Built::built_from`]): `None` where its finish asked
-    /// no embedding question.
+    /// ([`crate::Built::built_from`]).
     #[must_use]
-    pub fn operand(&self) -> Option<crate::FinishedOperand<T>> {
-        Some(crate::FinishedOperand::of(
+    pub fn operand(&self) -> crate::FinishedOperand<T> {
+        crate::FinishedOperand::of(
             std::sync::Arc::clone(&self.body),
             std::sync::Arc::clone(&self.facts),
-            self.band?,
-        ))
+        )
     }
 
     /// **The body measured under `question` through its finish's
@@ -11648,7 +11627,6 @@ impl<T: crate::props::AtRestPolicy> fmt::Debug for AtRestBody<T> {
             sign,
             held,
             facts: _,
-            band: _,
         } = self;
         f.debug_struct("AtRestBody")
             .field("body", body)
@@ -11735,7 +11713,7 @@ fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core:
 fn solid_embedding_finding<T>(
     of: &crate::Geometric<'_, T>,
     faces: Vec<FaceKey>,
-    asked: Option<std::collections::BTreeSet<(FaceKey, FaceKey)>>,
+    asked: crate::clearance::Asked,
     band: Band,
 ) -> Option<ValidationError>
 where
