@@ -1055,18 +1055,21 @@ fn swept_tangent(
     let Some(on) = &program.on else {
         return Traced::No;
     };
+    let (_, written) = program.walk();
     run.pieces()
         .iter()
         .map(|piece| {
-            let Some((place, traced)) = leaves_along_a_trace(program, piece).and_then(|place| {
-                let select = doc
-                    .selection(*on.faces.get(place)?)
-                    .filter(|s| !s.body.is_indexed())?;
-                let [name] = select.names.as_slice() else {
-                    return None;
-                };
-                Some((place, construction(doc, select.body.read, name, tol).ok()?))
-            }) else {
+            let Some((place, traced)) =
+                leaves_along_a_trace(program, &written, piece).and_then(|place| {
+                    let select = doc
+                        .selection(*on.faces.get(place)?)
+                        .filter(|s| !s.body.is_indexed())?;
+                    let [name] = select.names.as_slice() else {
+                        return None;
+                    };
+                    Some((place, construction(doc, select.body.read, name, tol).ok()?))
+                })
+            else {
                 return Traced::No;
             };
             let read_here = Construction {
@@ -1102,6 +1105,7 @@ fn swept_tangent(
 /// for any other piece.
 fn leaves_along_a_trace(
     program: &crate::ProfileProgram,
+    written: &crate::WrittenAt,
     piece: &crate::names::ProfileEdgeRef,
 ) -> Option<usize> {
     use crate::{LoopProgram, ProgramArcData, ProgramStep, ProgramTarget};
@@ -1120,8 +1124,8 @@ fn leaves_along_a_trace(
     let LoopProgram::Chain(steps) = program.loops.get(loop_)? else {
         return None;
     };
-    // The two steps drawn before it, read where the kernel draws them.
-    let (_, written) = program.walk();
+    // The two steps drawn before it, read where the kernel draws them
+    // (`written`, the program's `walk`).
     let (loop_, at) = (
         crate::program::program_index(loop_),
         crate::program::program_index(at),

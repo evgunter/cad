@@ -370,7 +370,11 @@ pub(crate) fn pen_order(
 /// steps, each drawn once.
 #[must_use]
 pub fn pen_fault(shapes: &[crate::StepShape], loop_: u32) -> Option<TraceRefusal> {
-    pen_fault_at(shapes, &crate::LoopWrittenAt::once(loop_, shapes.len()))
+    let steps = crate::program::program_index(shapes.len());
+    pen_fault_at(
+        shapes,
+        &crate::LoopWrittenAt::once(loop_, shapes.len(), steps),
+    )
 }
 
 /// [`pen_fault`] over one kernel loop's steps, `at` its written address:
@@ -391,7 +395,7 @@ pub(crate) fn pen_fault_at(
         pen_order(run, ran_onto, state.pen())
             .err()
             .map(|fault| TraceRefusal {
-                loop_: at.loop_,
+                loop_: at.loop_(),
                 step: at.written_step(i),
                 face: None,
                 fault,

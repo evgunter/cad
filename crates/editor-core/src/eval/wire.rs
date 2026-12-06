@@ -304,7 +304,7 @@ pub(crate) enum ProfileForm<T: geom_core::Real> {
     FirstPass(profile::ValidatedProfile<T>),
     /// Every other lane replays the program, resolved at the lane
     /// scalar, guided by the first pass's records.
-    Lane(Vec<Vec<profile::Step<T>>>),
+    Lane(crate::ResolvedProgram<T>),
 }
 
 impl<T: geom_core::Real> OpInput<'_, T> {
@@ -332,7 +332,7 @@ impl<T: geom_core::Real> OpInput<'_, T> {
             Self::Profile {
                 form: ProfileForm::Lane(resolved),
                 ..
-            } => Some(resolved),
+            } => Some(resolved.loops.as_slice()),
             Self::Profile {
                 form: ProfileForm::FirstPass(_),
                 ..
@@ -1835,10 +1835,10 @@ pub(crate) fn prepare_profile(
         let mut replay_records = Vec::with_capacity(resolved.loops.len());
         // The kernel's loops are numbered as names number loops.
         loop_coordinates(resolved.loops.len())?;
-        for (steps, at) in resolved.loops.iter().zip(&resolved.written.loops) {
+        for (steps, at) in resolved.loops.iter().zip(resolved.written.loops()) {
             let (lp, record) = profile::replay_recording(steps, tol).map_err(|error| {
                 NodeErrorKind::ProfileReplay {
-                    loop_: at.loop_,
+                    loop_: at.loop_(),
                     error,
                 }
             })?;
@@ -1909,29 +1909,26 @@ pub(crate) fn prepare_profile(
 /// and the canonical permutation they hang off is pinned by the record,
 /// so `T`-valued geometry changes no name.
 pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
-    program: &ProfileProgram,
-    resolved: &[Vec<profile::Step<T>>],
+    resolved: &crate::ResolvedProgram<T>,
     plane: profile::SketchPlane<T>,
     pre: &ProfilePre,
     tol: Tol,
 ) -> Result<profile::ValidatedProfile<T>, NodeErrorKind> {
-    let mut loops = Vec::with_capacity(resolved.len());
-    for (li, steps) in loop_coordinates(resolved.len())?.zip(resolved) {
-        let kernel = li as usize;
-        let (Some(record), Some(at)) =
-            (pre.structure.replay.get(kernel), pre.written.loop_(kernel))
-        else {
+    let kernel_loops = resolved.loops.iter().zip(resolved.written.loops());
+    let mut loops = Vec::with_capacity(resolved.loops.len());
+    for (li, (steps, at)) in loop_coordinates(resolved.loops.len())?.zip(kernel_loops) {
+        let Some(record) = pre.structure.replay.get(li as usize) else {
             unreachable!(
                 "the f64 pass recorded {} loops and the lane resolves kernel loop {li}: both \
-                 resolve the one program, one entry per loop",
+                 lower the one program the one way, one entry per kernel loop",
                 pre.structure.replay.len()
             )
         };
-        let written_end = program.loops[at.loop_ as usize].authored_steps();
+        // A refusal names the written step by the lane's own map.
         let lp = profile::replay_guided(steps, record, tol).map_err(|error| {
             NodeErrorKind::ProfileLaneReplay {
-                loop_: at.loop_,
-                step: at.written_point(error.step(), written_end) as usize,
+                loop_: at.loop_(),
+                step: at.written_point(error.step()) as usize,
                 structure: match &error.kind {
                     profile::ReplayErrorKind::Path(source) => match source.refusal() {
                         profile::PathError::Structure(r) => Some(r.clone()),
@@ -1965,7 +1962,7 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
             geom_core::k_stats::relog(&pre.decided);
             first.clone().on_plane(plane)
         }
-        ProfileForm::Lane(resolved) => lane_profile::<T>(program, resolved, plane, pre, tol)?,
+        ProfileForm::Lane(resolved) => lane_profile::<T>(resolved, plane, pre, tol)?,
     };
     // The profile stands in the frame it is drawn on, carried over its
     // own loops' reach.
@@ -2007,7 +2004,7 @@ fn edge_radii(program: &ProfileProgram, pre: &ProfilePre) -> Vec<Vec<Option<crat
                 unreachable!(
                     "the anchor names kernel loop {kernel} and the pre-pass's map has {} \
                      loops, though both were made from one resolution",
-                    pre.written.loops.len()
+                    pre.written.loops().len()
                 )
             };
             let by_program_segment = program

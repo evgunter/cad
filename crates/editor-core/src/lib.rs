@@ -229,7 +229,7 @@ pub use program::{
     ProfileProgram, ProgramArcData, ProgramRefusal, ProgramResolveFault, ProgramStep,
     ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram, SlotPayload,
     StepIdFault, StepSegmentsError, TraceCrossing, TracePassage, TraceSense, WrittenAt,
-    WrittenLoopFault, resolve_loops, resolve_written_loops,
+    WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,

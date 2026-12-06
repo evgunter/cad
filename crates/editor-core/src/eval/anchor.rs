@@ -172,14 +172,14 @@ impl ProfilePieces {
                     "kernel loop {kernel} has no replay record or no written address ({} \
                      records, {} addresses): the anchor names a loop the replay drew",
                     replay.len(),
-                    written.loops.len()
+                    written.loops().len()
                 )
             };
-            let Some(steps) = ids.get(at.loop_ as usize) else {
+            let Some(steps) = ids.get(at.loop_() as usize) else {
                 unreachable!(
                     "kernel loop {kernel} draws written loop {}, which has no id list ({} \
                      lists): the map names a loop of the program the ids were minted for",
-                    at.loop_,
+                    at.loop_(),
                     ids.len()
                 )
             };
@@ -201,7 +201,7 @@ impl ProfilePieces {
                          {written_step} of loop {}, which has only {} minted step ids: there \
                          is one id per written step",
                         p.step,
-                        at.loop_,
+                        at.loop_(),
                         steps.len()
                     )
                 };
@@ -361,8 +361,9 @@ impl ProfilePieces {
 
 /// The profile node's evaluated value: the validated (canonical)
 /// profile, the naming anchor that maps its kernel's segments onto the
-/// canonical ones and the map from those to its written steps, the piece every canonical position is, and the
-/// per-edge radius the program draws each of its segments at.
+/// canonical ones, the map from those to its written steps, the piece
+/// every canonical position is, and the per-edge radius the program
+/// draws each of its segments at.
 #[derive(Debug, Clone)]
 pub struct ProfileValue<T: geom_core::Real> {
     /// The validated profile downstream ops consume.
@@ -629,5 +630,72 @@ pub(crate) fn validated_naming(canonical: &profile::CanonicalStructure) -> Profi
              several before recording",
             canonical.loops.len()
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LoopAnchor, ProfileNaming, ProfilePieces};
+    use crate::mint::MintId;
+    use crate::names::ProfileEdgeRef;
+    use crate::node::StepId;
+    use profile::{Piece, PieceRole, ReplayStructure};
+
+    /// **A piece is spelled with the id of the written step the map
+    /// says drew it.** Kernel loop 0 draws written loop 1's two steps
+    /// twice, and kernel loop 1 draws written loop 0's three steps
+    /// once, so a kernel loop's index is not its written loop's and a
+    /// kernel step's index is not its written step's. Reading the ids
+    /// at the kernel loop spells the first loop with written loop 0's
+    /// ids; reading them at the kernel step runs off written loop 1's
+    /// two.
+    #[test]
+    fn publish_spells_each_piece_with_its_written_steps_id() {
+        let id = |loop_: u64, step: u32| StepId(MintId::new(step, loop_));
+        let ids = vec![vec![id(0, 0), id(0, 1), id(0, 2)], vec![id(1, 0), id(1, 1)]];
+        let written = crate::WrittenAt::new(
+            vec![3, 2],
+            vec![
+                (1, Vec::new(), vec![0, 1, 0, 1]),
+                (0, Vec::new(), vec![0, 1, 2]),
+            ],
+        )
+        .expect("every kernel step names a written step of its loop");
+        let record = |n: usize| ReplayStructure {
+            pieces: (0..n)
+                .map(|step| Piece {
+                    step,
+                    role: PieceRole::Leg,
+                })
+                .collect(),
+            ..ReplayStructure::default()
+        };
+        let naming = ProfileNaming {
+            loops: vec![
+                LoopAnchor {
+                    kernel_loop: 0,
+                    reversed: false,
+                    len: 4,
+                },
+                LoopAnchor {
+                    kernel_loop: 1,
+                    reversed: false,
+                    len: 3,
+                },
+            ],
+        };
+        let pieces = ProfilePieces::publish(&naming, &[record(4), record(3)], &written, &ids);
+        let leg = |step| ProfileEdgeRef::Piece {
+            step,
+            role: PieceRole::Leg,
+        };
+        assert_eq!(
+            pieces.edges,
+            vec![
+                vec![leg(id(1, 0)), leg(id(1, 1)), leg(id(1, 0)), leg(id(1, 1))],
+                vec![leg(id(0, 0)), leg(id(0, 1)), leg(id(0, 2))],
+            ],
+            "each canonical segment is named by its written loop's id at its written step"
+        );
     }
 }

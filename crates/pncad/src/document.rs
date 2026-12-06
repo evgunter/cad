@@ -634,12 +634,13 @@ pub use topo::coincidence;
 // (`TraceCrossing`, `TracePassage`, `TraceSense`), and a resolution
 // that refuses says why (`ProgramResolveFault`, `TraceRefusal`,
 // `TraceStepFault`). A resolution answers the kernel's loops beside
-// where each was written (`ResolvedProgram`, `WrittenAt`, `LoopWrittenAt`),
-// which the step-edges door reads its records through.
+// where each was written (`ResolvedProgram`, `WrittenAt`,
+// `LoopWrittenAt`; `WrittenAtFault` refuses a map built by hand), which
+// the step-edges door reads its records through.
 pub use editor_core::{
     CanonicalSegment, DrawnOn, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
     RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
-    TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenLoopFault, pen_fault,
-    resolve_loops, resolve_written_loops,
+    TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
+    pen_fault, resolve_loops, resolve_written_loops,
 };

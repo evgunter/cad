@@ -56,8 +56,8 @@ use crate::fixture;
 
 use editor_core::{
     CancelToken, CanonicalSegment, CapEnd, EntityKey, Entry, EvalOptions, Evaluation, Formula,
-    LoopProgram, LoopWrittenAt, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, RoleSeg, StepSegmentsError, ValuePayload, WrittenAt, evaluate,
+    LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    RecipeNodeId, RoleSeg, StepSegmentsError, ValuePayload, WrittenAt, evaluate,
 };
 use fixture::{insert, len, len2, on_frame, tol};
 use geom_core::Point2;
@@ -1497,12 +1497,15 @@ fn a_line_to_step_is_answered_with_the_segment_that_ends_where_it_says() {
 
 /// **The door reads the kernel's records through the written address
 /// map.** One written loop is drawn as two kernel loops, an outer
-/// pentagon and a pentagonal hole, and its first three steps are drawn
-/// twice in each: kernel steps 3..6 draw written steps 0..2 again. A
-/// written step is answered with every segment a kernel step drawing it
-/// drew, in both kernel loops; a door that read a written step as a
-/// kernel one would answer written step 0 with the entry's empty span
-/// in one loop.
+/// pentagon and a quadrilateral hole, and its first three steps are
+/// drawn again in each: kernel steps 3..6 of the pentagon draw written
+/// steps 0..2. A written step is answered with every segment a kernel
+/// step drawing it drew, in both kernel loops; a door that read a
+/// written step as a kernel one would answer written step 0 with the
+/// entry's empty span in one loop. The two kernel loops differ in
+/// length, so a door reading kernel loop 1's records at its written
+/// loop's index reads the pentagon's six-step record against a
+/// five-step map and refuses.
 #[test]
 fn a_written_step_is_answered_with_every_kernel_step_the_map_says_drew_it() {
     let origin = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
@@ -1513,24 +1516,27 @@ fn a_written_step_is_answered_with_every_kernel_step_the_map_says_drew_it() {
         origin.2,
         vec![
             vec![(0.0, 0.0), (6.0, 0.0), (8.0, 4.0), (3.0, 7.0), (-2.0, 4.0)],
-            vec![(2.0, 2.0), (4.0, 2.0), (5.0, 3.0), (3.0, 5.0), (1.0, 3.0)],
+            vec![(2.0, 2.0), (4.0, 2.0), (4.0, 4.0), (2.0, 4.0)],
         ],
     );
     let Some(Node::Profile(kernel)) = kdoc.node(kernel) else {
         panic!("the kernel's profile node is a program");
     };
     let r = records(&kdoc, kernel);
-    // Each kernel loop is `at`, four legs and the closing leg: six
-    // steps, kernel step `i ≥ 1` drawing kernel segment `i − 1`.
-    for (k, replay) in r.structure.replay.iter().enumerate() {
-        let spans: Vec<(usize, usize)> =
-            replay.steps.iter().map(|s| (s.start(), s.end())).collect();
+    // Each kernel loop is `at`, its legs and the closing leg, kernel
+    // step `i ≥ 1` drawing kernel segment `i − 1`.
+    for (k, n) in [(0, 6), (1, 5)] {
+        let spans: Vec<(usize, usize)> = (r.structure.replay[k].steps.iter())
+            .map(|s| (s.start(), s.end()))
+            .collect();
+        let want: Vec<(usize, usize)> = (0..n).map(|i| (i.max(1) - 1, i)).collect();
         assert_eq!(
-            spans,
-            [(0, 0), (0, 1), (1, 2), (2, 3), (3, 4), (4, 5)],
-            "kernel loop {k} is the six-step pentagon the map below is written over"
+            spans, want,
+            "kernel loop {k} is the {n}-step polygon the map below is written over"
         );
     }
+    // The written program: one loop of four steps (a triangle's `at`,
+    // two legs and the closing leg).
     let (wdoc, written) = on_frame(
         ProfileDoc::empty_derived("written-map-written", tol()),
         origin.0,
@@ -1541,14 +1547,14 @@ fn a_written_step_is_answered_with_every_kernel_step_the_map_says_drew_it() {
     let Some(Node::Profile(written)) = wdoc.node(written) else {
         panic!("the written profile node is a program");
     };
-    let drawn_twice = || LoopWrittenAt {
-        loop_: 0,
-        member: Vec::new(),
-        steps: vec![0, 1, 2, 0, 1, 2],
-    };
-    let map = WrittenAt {
-        loops: vec![drawn_twice(), drawn_twice()],
-    };
+    let map = WrittenAt::new(
+        vec![4],
+        vec![
+            (0, Vec::new(), vec![0, 1, 2, 0, 1, 2]),
+            (0, Vec::new(), vec![0, 1, 2, 0, 1]),
+        ],
+    )
+    .expect("every kernel step names one of the written loop's four steps");
     // Per written step, the (kernel loop, kernel segment) pairs it drew.
     let answered = |step: u32| -> BTreeSet<(usize, usize)> {
         written
@@ -1566,7 +1572,9 @@ fn a_written_step_is_answered_with_every_kernel_step_the_map_says_drew_it() {
     for (step, want) in [
         (0, vec![(0, 2), (1, 2)]),
         (1, vec![(0, 0), (0, 3), (1, 0), (1, 3)]),
-        (2, vec![(0, 1), (0, 4), (1, 1), (1, 4)]),
+        (2, vec![(0, 1), (0, 4), (1, 1)]),
+        // The closing leg: a step of the written loop no kernel step
+        // draws, under a map made for this program.
         (3, vec![]),
     ] {
         assert_eq!(
@@ -1579,6 +1587,60 @@ fn a_written_step_is_answered_with_every_kernel_step_the_map_says_drew_it() {
         written.profile_edges_of(&r.structure, &map, 0, 4),
         Err(StepSegmentsError::NoSuchStep { steps: 4 }),
         "a step past the written loop is refused at the written loop's length"
+    );
+}
+
+/// **A record and its map from another program refuse**, though they
+/// agree with each other: the map counts the written loop's steps, and
+/// the program authors a different count. A record carried over an
+/// edit that added a step is the case; answering it would name
+/// segments of the program before the edit.
+#[test]
+fn a_record_and_map_of_another_program_refuse_together() {
+    let origin = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let (before, square) = on_frame(
+        ProfileDoc::empty_derived("stale-map-before", tol()),
+        origin.0,
+        origin.1,
+        origin.2,
+        vec![vec![(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]],
+    );
+    let Some(Node::Profile(square)) = before.node(square) else {
+        panic!("the profile node is a program");
+    };
+    let stale = records(&before, square);
+    let (after, pentagon) = on_frame(
+        ProfileDoc::empty_derived("stale-map-after", tol()),
+        origin.0,
+        origin.1,
+        origin.2,
+        vec![vec![
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (3.0, 1.0),
+            (2.0, 2.0),
+            (0.0, 2.0),
+        ]],
+    );
+    let Some(Node::Profile(pentagon)) = after.node(pentagon) else {
+        panic!("the profile node is a program");
+    };
+    let want = Err(StepSegmentsError::RecordShape {
+        loop_: 0,
+        authored: 6,
+        recorded: 5,
+    });
+    assert_eq!(
+        pentagon.profile_edges_of(&stale.structure, &stale.written, 0, 0),
+        want.clone(),
+        "the per-step door refuses the square's record and map for the pentagon"
+    );
+    assert_eq!(
+        pentagon
+            .segment_radii(&stale.structure, &stale.written, 0)
+            .map(|v| v.len()),
+        want.map(|_: Vec<CanonicalSegment>| 0),
+        "and so does the per-edge door"
     );
 }
 
@@ -2271,16 +2333,17 @@ fn the_per_edge_door_refuses_where_the_map_does() {
 }
 
 /// **A radius emission that does not describe this program refuses
-/// typed**, in the two ways it can be wrong, and the sentence each
+/// typed**, in the three ways it can be wrong, and the sentence each
 /// refusal writes is read once here.
 ///
 /// The record arrives as a second argument, so nothing in the types
 /// says it belongs to this program. An emission crediting a segment
 /// the loop does not have would mint an out-of-range
 /// [`CanonicalSegment`]; one crediting an argument the step it names
-/// does not hold — a different role, or a step past the end of the
-/// program — would pair an edge with somebody else's expression, or
-/// with none. Both refuse where they are read, and neither guesses.
+/// does not hold — a different role — would pair an edge with
+/// somebody else's expression, and one crediting a step past the steps
+/// the record holds has no written step to read an argument at. Each
+/// refuses where it is read, and none guesses.
 ///
 /// The RENDERING is compared whole rather than by substrings,
 /// because the way this sentence went wrong was a duplicated word:
@@ -2355,18 +2418,19 @@ fn a_radius_emission_that_is_not_this_programs_refuses_typed() {
         )
     );
 
-    // A step past the end of the program, which is the same answer:
-    // the record names an argument this program does not hold. The
-    // STEP-COUNT guard cannot see it — the record's own step list is
-    // the right length, and only the emission is wrong.
+    // A step past the end of the record's steps, which no step drew,
+    // so it has no written step to hold an argument at. The STEP-COUNT
+    // guard cannot see it — the record's own step list is the right
+    // length, and only the emission is wrong.
     let mut gone = r.structure.clone();
     let past = gone.replay[0].steps.len();
     gone.replay[0].radii[0].step = past;
     assert_eq!(
         program.segment_radii(&gone, &r.written, 0),
-        Err(StepSegmentsError::RadiusNotAnArgument {
-            step: past as u32,
-            arg: editor_core::StepArg::CarrierRadius,
+        Err(StepSegmentsError::EmissionOffTheSteps {
+            loop_: 0,
+            step: past,
+            steps: past,
         })
     );
 }
@@ -2574,7 +2638,7 @@ fn every_attached_radius_was_keyed_first() {
                     anchor.len,
                     "{name}: canonical loop {ci} has one slot per segment"
                 );
-                let written = pv.written.loops[anchor.kernel_loop as usize].loop_;
+                let written = pv.written.loops()[anchor.kernel_loop as usize].loop_();
                 let fed: Vec<&editor_core::VarId> = program.loops[written as usize]
                     .step_radii()
                     .into_iter()

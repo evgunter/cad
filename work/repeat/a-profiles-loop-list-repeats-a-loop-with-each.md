@@ -134,6 +134,23 @@ a read of `k` outside the braces, in a profile that has them, refuses".
    serve one's names for the other's. Feed `ProfilePre::written` (or
    the resolution's `WrittenAt`) into the key with this unit, under a
    word of the `tag::program` vocabulary.
+5. **Validation's refusals name kernel loops** (found in unit 1's
+   review). `NodeErrorKind::Profile(ProfileError)`
+   (`crates/editor-core/src/eval/wire.rs`, `prepare_profile`'s
+   `validate_recording`) and `ProgramRefusal::Validate`
+   (`crates/editor-core/src/program.rs`, `validated`) carry
+   `ProfileError`'s `loop_index`, `SegmentRef` and `against_loop`
+   unaltered. Those are kernel loop indices, and they reach `Display`
+   and the pncad-py tags as if written. Once a loop repeats, they name
+   a loop the document does not have: route them through the map, or
+   add the written loop and member beside the error.
+6. **Two lowerings build the map** (unit 1's review). `ProfileProgram::walk`
+   (value-free) and `resolve_loops_with` (at values) each build a
+   `WrittenAt`, and both are the identity because neither repeats
+   anything. When the block lands, make them one source, or prove they
+   agree: `drawn`/`structure`/`partition` read the first and the
+   records the second, and a piece name taken from one must be the name
+   the other publishes. The content key must hold the map (4 above).
 
 ## Leaves for later
 
