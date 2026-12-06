@@ -390,6 +390,7 @@ fn a_measure_box_shows_the_landed_value_until_the_next_run_lands() {
 ///
 /// *Breaks if* a prompt tells a person to pick something "in the tree".
 #[test]
+#[allow(clippy::expect_used)]
 fn no_shown_words_send_the_reader_to_a_tree() {
     use test_utils::source::{Region, cfg_test_extents, code_only, keeping, rust_sources};
 
@@ -422,6 +423,7 @@ fn no_shown_words_send_the_reader_to_a_tree() {
 /// boxes wear stop agreeing on which nodes have a row, or dress them
 /// differently.
 #[test]
+#[allow(clippy::expect_used)]
 fn a_nodes_row_read_alone_is_its_row_in_the_list() {
     use viewer::session::DocSession;
 
