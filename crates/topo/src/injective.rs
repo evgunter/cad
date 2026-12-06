@@ -11854,9 +11854,9 @@ impl PastVertex {
     /// is read with the strip ([`strip_empty`]).
     fn to(self, o: Interval) -> Self {
         let vc = if self.high {
-            Interval::from_bounds(self.vc.lo().min(o.hi()), self.vc.hi())
+            Interval::from_bounds(self.vc.lo().min(if revb("REVB_TO_FAR") { o.lo() } else { o.hi() }), self.vc.hi())
         } else {
-            Interval::from_bounds(self.vc.lo(), self.vc.hi().max(o.lo()))
+            Interval::from_bounds(self.vc.lo(), self.vc.hi().max(if revb("REVB_TO_FAR") { o.hi() } else { o.lo() }))
         };
         Self { vc, ..self }
     }
@@ -11899,7 +11899,9 @@ fn stops_at_vertex(
         vc,
     };
     let away = [Axis::U, Axis::V].map(|axis| chart.rate(axis, at(th.t)) * at(th.end.away()));
-    stops_by(piece, ei, th, away, past, local)
+    let got = stops_by(piece, ei, th, away, past, local);
+    if revb("REVB_CE") { eprintln!("REVB-CE stops_at_vertex surface={} at_reading={} got={got}", matches!(piece.surface, Surface::Plane { .. }), past.at_reading()); }
+    got
 }
 
 /// [`stops_at_vertex`]'s decision, `away` the curve's chart direction
@@ -11946,7 +11948,7 @@ fn stops_by(
             strip_empty(piece, ei, th.corner.other, past, local)
         } else {
             corner_extreme(piece, th, away, past)
-                .is_some_and(|o| strip_empty(piece, ei, th.corner.other, past.to(o), local))
+                .is_some_and(|o| strip_empty(piece, ei, th.corner.other, if revb("REVB_HULL_OFF") { past } else { past.to(o) }, local))
         }
 }
 
@@ -11998,20 +12000,24 @@ fn corner_extreme(
         let on = |x: Point3<Interval>| (x - frame.origin()).dot(reference);
         let (p, q) = (on(carrier.eval(*t0)), on(carrier.eval(*t1)));
         let reading = Interval::from_bounds(p.lo().min(q.lo()), p.hi().max(q.hi()));
-        if !((along || past.leaves(step)) && past.short_of(reading)) {
+        if revb("REVB_CE") {
+            eprintln!("REVB-CE plane: along={along} step={step:?} leaves={} reading={reading:?} vc={:?} high={} short_of={}", past.leaves(step), past.vc, past.high, past.short_of(reading));
+        }
+        if !((along || past.leaves(step)) && (revb("REVB_SHORT_OFF") || past.short_of(reading))) {
             return None;
         }
         let tau = if u.plus { d } else { d.map(|x| -x) };
         let n = toward_face(tau, b.orientation());
         ((n[0] * away[0] + n[1] * away[1]).lo() > 0.0).then_some(reading)
     } else {
+        if revb("REVB_CE") { eprintln!("REVB-CE iso: {:?} vc={:?}", u.iso, past.vc); }
         let iso = u.iso.filter(|i| i.held == column && !i.full)?;
         let held = if periodic(piece.surface, column) {
             wrap(iso.at, mid(past.vc))
         } else {
             iso.at
         };
-        (past.short_of(held)
+        ((revb("REVB_SHORT_OFF") || past.short_of(held))
             && face_side(u, iso, b.orientation()) == Some(if past.high { -1.0 } else { 1.0 }))
         .then_some(held)
     }
@@ -15325,10 +15331,15 @@ fn graph_of<'a>(
     // At a run, `t` square to both faces' leaving directions, so neither
     // face's rate across the graph turns on its slope; else, or where
     // that gives none, the carrier's direction at the piece's middle.
-    let t = end
-        .as_ref()
-        .and_then(|end| square_to_both(px, py, unit(vmid(carrier.deriv(at(end.at))))?))
-        .map_or_else(|| unit(vmid(carrier.deriv(middle))), Some)?;
+    let orient = if revb("REVB_ORIENT_MID") { middle } else { at(end.as_ref().map_or(0.0, |e| e.at)) };
+    let t_new = if revb("REVB_S2B_OFF") { None } else if revb("REVB_ALWAYS_S2B") {
+        square_to_both(px, py, unit(vmid(carrier.deriv(middle)))?)
+    } else {
+        end.as_ref().and_then(|_| square_to_both(px, py, unit(vmid(carrier.deriv(orient)))?))
+    };
+    if revb("REVB_NOFALLBACK") && end.is_some() && t_new.is_none() { return None; }
+    let t_old = unit(vmid(carrier.deriv(middle)));
+    let with = |t: Vec3<f64>| -> Option<(Psi, On)> {
     let q0 = pmid(carrier.eval(middle));
     let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
     let m = bisector(hx, hy, t)?;
@@ -15355,11 +15366,23 @@ fn graph_of<'a>(
         Psi::Graph { m, t, slope, piece },
         On {
             edges: vec![e.key],
-            vertices,
+            vertices: vertices.clone(),
             whole: false,
             run,
         },
     ))
+    };
+    let chosen = t_new.or(t_old)?;
+    let got = with(chosen);
+    if revb("REVB_LOSS") && end.is_some() {
+        let old = t_old.and_then(|t| with(t));
+        eprintln!("REVB-RUN s2b={} new={} old={}", t_new.is_some(), got.is_some(), old.is_some());
+    }
+    got
+}
+
+fn revb(k: &str) -> bool {
+    std::env::var_os(k).is_some()
 }
 
 /// **A direction square to both faces' leaving directions** at a run
@@ -23337,6 +23360,51 @@ mod presentation_rows {
                 .is_empty(),
             "at the reading too, an edge across the strip takes the stop away"
         );
+    }
+
+    /// REVIEW-B probe: the far-side bridge has no bound on O's gap, and
+    /// O need not lie in `R`; an edge between `R` and O goes unread.
+    #[test]
+    fn revb_far_side_gap_is_unbounded() {
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let show = |what: &str, b: &Boundary, r: ((f64, f64), (f64, f64))| {
+            let s = floor();
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: b,
+                u: r.0,
+                v: r.1,
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            match present_plane(&piece, &[0], &[], band()) {
+                Ok(Presentation::Of(p)) => match p.zero {
+                    Zero::Curve(_, c) => eprintln!("REVB {what} R={r:?}: stops {:?}", c.along.stops),
+                    z => eprintln!("REVB {what} R={r:?}: zero {z:?}"),
+                },
+                p => eprintln!("REVB {what} R={r:?}: {:?}", read(p)),
+            }
+        };
+        for r in [((0.98, 1.02), (-0.02, 0.0)), ((0.98, 1.02), (-0.02, 1e-13)), ((0.98, 1.02), (-0.02, 0.02))] {
+            for gap in [0.0, 4e-16, 1e-12, 1e-9, 1e-6, 0.01, 0.05] {
+                let b = quarter(segment(20, [3, 1], (0.0, gap), (1.0, gap)), Vec::new());
+                show(&format!("gap {gap}"), &b, r);
+            }
+            let f = segment(30, [5, 6], (1.001, 0.005), (1.05, 0.005));
+            let b = quarter(segment(20, [3, 1], (0.0, 0.05), (1.0, 0.05)), vec![f]);
+            show("gap 0.05, an edge at 0.005", &b, r);
+            let f = segment(30, [5, 6], (1.001, 0.035), (1.05, 0.035));
+            let b = quarter(segment(20, [3, 1], (0.0, 0.05), (1.0, 0.05)), vec![f]);
+            show("gap 0.05, an edge at 0.035", &b, r);
+            let f = segment(30, [5, 6], (1.001, -0.01), (1.05, -0.01));
+            let b = quarter(segment(20, [3, 1], (0.0, 0.05), (1.0, 0.05)), vec![f]);
+            show("gap 0.05, an edge in the strip", &b, r);
+        }
     }
 
     /// [`stops_by`] for the curve edge 0 of `b` on `surface`, read
@@ -34032,6 +34100,26 @@ mod presentation_rows {
             ("0.1", (0.9, 1.01)),
         ] {
             assert_eq!(wall_stops(&convex, v), [vertex(1)], "{what}");
+        }
+    }
+
+    /// REVIEW-B probe: the torus wall's far-side gap, through present_wall.
+    #[test]
+    fn revb_torus_far_side_gap() {
+        for gap in [0.0, 1e-12, 1e-10, 1e-8, 1e-6, 1e-3, 0.05] {
+            let b = wall_corner(-0.5, false, 1.0 + gap);
+            let s = ring(2.0);
+            let local = at_the_corner();
+            for v in [(0.9, 1.01), (0.99, 1.0 + gap / 2.0)] {
+                let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), ((g(1.0) - 0.01, g(1.0) + 0.01), v));
+                match &got {
+                    Ok(Presentation::Of(q)) => match &q.zero {
+                        Zero::Curve(_, c) => eprintln!("REVB torus gap {gap} v {v:?}: stops {:?}", c.along.stops),
+                        z => eprintln!("REVB torus gap {gap} v {v:?}: zero {z:?}"),
+                    },
+                    p => eprintln!("REVB torus gap {gap} v {v:?}: {:?}", p.as_ref().err()),
+                }
+            }
         }
     }
 

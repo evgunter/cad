@@ -298,3 +298,14 @@ fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
         }
     }
 }
+
+/// REVIEW-B probe: the ring less the bar at f64, pose by pose, with the
+/// corner-extreme stop's readings logged (`REVB_CE`).
+#[test]
+fn revb_ring_less_bar_by_pose() {
+    for (pose, body) in poses(&notched::<f64>(false)) {
+        eprintln!("REVB-POSE {pose}");
+        let v = verdict(pose, &body);
+        eprintln!("REVB-POSE {pose} verdict {v:?}");
+    }
+}
