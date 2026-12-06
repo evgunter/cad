@@ -7245,6 +7245,67 @@ fn a_four_arc_barrel_holds_at_both_scalars_in_every_pose() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// **The four-arc barrel's cap against a patch across their arc reads
+/// apart under the arc's own direction, turned and mirrored**: each cap
+/// against each fillet patch it shares an arc with, in the poses that
+/// refused, at both scalars, is `Embedded`. At each arc's ends the cap's
+/// curve side runs on along the next arc, and the departure's graph is
+/// built first over a direction square to both faces' leaving
+/// directions at the vertex (`topo::injective`'s `square_to_both`).
+/// There it builds but does not sign the patch: the torus cell spans a
+/// quarter of its meridian, whose leaving direction swings off square
+/// across it, and the graph's wide slope leaves the patch's rate
+/// straddling zero (traced turned: `[−1.95, +0.001]`). Under the arc's
+/// own tangent, square to the meridian at every point of it, the patch
+/// signs. Red if a graph square to both that builds withdraws the graph
+/// over the arc's direction (`over_each`): turned `1v1` against `18v1`
+/// across `32v1` and `2v1` against `12v1` across `22v1`, mirrored `1v1`
+/// against `16v1` and `2v1` against `14v1`, each then refuses
+/// `Uncertified Departure` across its arc, as on main from PR 8450 to
+/// this row.
+#[test]
+fn a_barrels_cap_against_its_patch_reads_apart_under_the_arcs_direction_turned_and_mirrored() {
+    use topo::clearance::{Embedding, embedded};
+    fn ask<T: Scalar + geom_core::Certifies>(wrong: &mut Vec<String>, what: &str) {
+        let Some(body) = fillet_built(what, barrel_filleted::<T>()) else {
+            wrong.push(format!("{what}: not built"));
+            return;
+        };
+        for pose in ["turned about a generic axis", "mirrored"] {
+            let posed = in_named_pose(body.clone(), pose);
+            let of = posed.geometric();
+            let mut asked = 0;
+            for (a, b) in touching_pairs(&posed) {
+                let mut kinds = [kind(&posed, a), kind(&posed, b)];
+                kinds.sort_unstable();
+                if kinds != ["plane", "torus"]
+                    || edges_of(&posed, a).is_disjoint(&edges_of(&posed, b))
+                {
+                    continue;
+                }
+                asked += 1;
+                let budgets = Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: BUDGET,
+                };
+                let verdict = embedded(&of, vec![a, b], band(), budgets).verdict;
+                if !matches!(verdict, Embedding::Embedded) {
+                    wrong.push(format!("{what}, {pose}, {a:?} x {b:?}: {verdict:?}"));
+                }
+            }
+            if asked != 8 {
+                wrong.push(format!(
+                    "{what}, {pose}: {asked} caps against patches, not 8"
+                ));
+            }
+        }
+    }
+    let mut wrong = Vec::new();
+    ask::<f64>(&mut wrong, "the barrel at f64");
+    ask::<Interval>(&mut wrong, "the barrel at Interval");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// The rounded octagon (`band_closed_mixed_chain_shapes::regular`, its
 /// sides joined by arcs of an eighth of a turn) drawn at `angle` in its
 /// plane, a prism of height `h` from `z0`, every edge filleted at `0.09`.
