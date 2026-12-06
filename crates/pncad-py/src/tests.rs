@@ -6370,6 +6370,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "step_handle_refusal_tag",
         values: &[
             "handle_off_program",
+            "member_not_one",
             "role_not_drawn",
             "step_ids",
             "unminted",

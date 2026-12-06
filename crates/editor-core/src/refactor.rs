@@ -2521,9 +2521,10 @@ impl SegRewrite for Remapping<'_> {
 
     fn edge(&mut self, e: ProfileEdgeRef) -> Result<ProfileEdgeRef, Self::Error> {
         Ok(match e {
-            ProfileEdgeRef::Piece { step, role } => ProfileEdgeRef::Piece {
+            ProfileEdgeRef::Piece { step, role, member } => ProfileEdgeRef::Piece {
                 step: self.step(step)?,
                 role,
+                member,
             },
             ProfileEdgeRef::Section { .. } => e,
         })
@@ -2531,9 +2532,10 @@ impl SegRewrite for Remapping<'_> {
 
     fn vertex(&mut self, v: ProfileVertexRef) -> Result<ProfileVertexRef, Self::Error> {
         Ok(match v {
-            ProfileVertexRef::Piece { step, role } => ProfileVertexRef::Piece {
+            ProfileVertexRef::Piece { step, role, member } => ProfileVertexRef::Piece {
                 step: self.step(step)?,
                 role,
+                member,
             },
             ProfileVertexRef::Section { .. } => v,
         })
@@ -6440,6 +6442,7 @@ mod remap_moves_the_step {
         ProfileEdgeRef::Piece {
             step: StepId::new(0, step),
             role: PieceRole::Leg,
+            member: Vec::new(),
         }
     }
 
@@ -6468,7 +6471,7 @@ mod remap_moves_the_step {
         };
         assert_eq!(
             remap_name(
-                &wall(2, section),
+                &wall(2, section.clone()),
                 &nodes,
                 &steps,
                 &SectionMap::new(),
@@ -6620,7 +6623,7 @@ mod remap_keeps_a_parts_section {
             kind: EntityKind::Face,
             node,
             path: vec![RoleSeg::LoftWall(
-                sections.into_iter().map(|s| (s, edge)).collect(),
+                sections.into_iter().map(|s| (s, edge.clone())).collect(),
             )],
         }
     }

@@ -1224,7 +1224,8 @@ class StepHandleError(PncadError):
     handle's index and shape — a handle is valid for the program it
     was authored for, a value edit keeps it valid, and across
     `set_program` a step is held by its `StepId`. `role_not_drawn`:
-    the step's verb never draws that role.
+    the step's verb never draws that role. `member_not_one`: a block
+    repeats the stated loop, so the handle names no one piece of it.
 
     `unminted` and `step_ids` are the Rust door's refusals for a
     program outside a document, or one whose ids are malformed; `Doc`
@@ -4285,7 +4286,9 @@ class Doc:
         draws is a piece whether or not the current values draw it; a
         name on one they do not resolves `Vanished` until they do.
 
-        Raises what `step` raises."""
+        Raises what `step` raises, `StepHandleError` `member_not_one`
+        where a block repeats the loop, and `ValueError` for a piece a
+        member of a block drew, which a `Piece` does not name."""
 
     def pieces(self, profile: NodeId) -> list[list[Piece]]:
         """The piece every canonical segment of the profile at
@@ -4299,9 +4302,10 @@ class Doc:
         returned. A piece stays the name of that piece whatever later
         moves the segment.
 
-        Raises `ValueError` for a node that is not a profile, or whose
-        program does not replay and validate under the current
-        values."""
+        Raises `ValueError` for a node that is not a profile, whose
+        program does not replay and validate under the current values,
+        or one of whose pieces a member of a block drew, which a
+        `Piece` does not name."""
 
     @property
     def last_maintenance(self) -> list[Maintenance]:
