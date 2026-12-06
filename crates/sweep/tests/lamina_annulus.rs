@@ -16,7 +16,9 @@ use geom_core::{Affine3, Point2, Tol, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::blend::BlendError;
 use sweep::blend::build::{chamfer_edges, fillet_edges};
-use sweep::test_support::{finished, prism_at, prism_on, realized, revolved_about_y, rim_arcs_at};
+use sweep::test_support::{
+    RevolvedBody, finished, keyed, prism_at, prism_on, realized, revolved_about_y,
+};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::boolean::BooleanOp;
 use topo::readback::euler_counts;
@@ -56,7 +58,7 @@ fn plane_slits(body: &Body<f64>) -> usize {
             let fm = body.face_of_half_edge(e.he_minus);
             fp.is_some()
                 && fp == fm
-                && matches!(body.face_surface(fp.unwrap()), Some(Surface::Plane { .. }))
+                && matches!(body.face_surface(fp.unwrap()), Ok(Surface::Plane { .. }))
         })
         .count()
 }
@@ -64,7 +66,7 @@ fn plane_slits(body: &Body<f64>) -> usize {
 /// Rings carried by plane faces.
 fn plane_rings(body: &Body<f64>) -> usize {
     body.faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Some(Surface::Plane { .. })))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Plane { .. })))
         .map(|(_, f)| f.rings.len())
         .sum()
 }
@@ -183,7 +185,7 @@ fn every_lamina_full_revolve_has_one_unslit_face_per_plane_wall() {
         assert_eq!(validate(&body), Ok(()), "{what}: tier 1");
         assert_eq!(validate_geometric(&body, tol()), Ok(()), "{what}: tier 3");
         let c = euler_counts(&body);
-        let g = c.genus().unwrap();
+        let g = c.h().unwrap();
         assert_eq!(plane_slits(&body), 0, "{what}: no slit on a plane face");
         let annuli = match what {
             "washer" | "trapezoid" | "run on the bottom" => 2,
@@ -201,7 +203,7 @@ fn every_lamina_full_revolve_has_one_unslit_face_per_plane_wall() {
         // Every plane wall here is an annulus (or the wire-case disc);
         // each annulus carries exactly one ring.
         for (fk, f) in body.faces() {
-            if let Some(Surface::Plane { .. }) = body.face_surface(fk) {
+            if let Ok(Surface::Plane { .. }) = body.face_surface(fk) {
                 assert!(
                     f.rings.len() <= 1,
                     "{what}: a plane wall carries one ring at most"
@@ -237,16 +239,31 @@ fn every_lamina_full_revolve_has_one_unslit_face_per_plane_wall() {
 // Rim blends on unslit annuli, against closed forms.
 // ---------------------------------------------------------------------
 
-fn washer() -> Body<f64> {
-    revolved_about_y(
+/// The washer `[1, 2] × [0, 1]`; its rims by profile vertex.
+fn washer() -> RevolvedBody<f64> {
+    keyed::revolved_about_y(
         vec![v(1., 0.), v(2., 0.), v(2., 1.), v(1., 1.)],
         Revolution::Full,
         tol(),
     )
 }
 
-fn flange() -> Body<f64> {
-    revolved_about_y(
+/// [`washer`]'s profile vertices by the rim each revolves to.
+mod washer_rims {
+    /// `(1, 0)`: the bore meets the bottom.
+    pub(super) const BORE_BOTTOM: usize = 0;
+    /// `(2, 0)`: the bottom meets the outer wall.
+    pub(super) const OUTER_BOTTOM: usize = 1;
+    /// `(2, 1)`: the outer wall meets the top.
+    pub(super) const OUTER_TOP: usize = 2;
+    /// `(1, 1)`: the top meets the bore.
+    pub(super) const BORE_TOP: usize = 3;
+}
+
+/// The flange: a `[1, 3] × [0, 0.5]` plate under a `[1, 2] × [0.5, 2]`
+/// hub; its rims by profile vertex.
+fn flange() -> RevolvedBody<f64> {
+    keyed::revolved_about_y(
         vec![
             v(1., 0.),
             v(3., 0.),
@@ -260,30 +277,35 @@ fn flange() -> Body<f64> {
     )
 }
 
-/// Requests rims (radius, station) and checks ΔV against the sum of
-/// signed spandrel volumes (`+1` adds, `-1` removes; `outward` as in
-/// [`rim_spandrel`]).
+/// Requests rims (profile vertex, radius) and checks ΔV against the sum
+/// of signed spandrel volumes at those radii (`+1` adds, `-1` removes;
+/// `outward` as in [`rim_spandrel`]).
 fn rims_carve(
     what: &str,
-    body: &Body<f64>,
-    rims: &[((f64, f64), bool, f64)],
+    body: &RevolvedBody<f64>,
+    rims: &[((usize, f64), bool, f64)],
     r: f64,
 ) -> Result<(), BlendError> {
     let mut edges: Vec<EdgeKey> = Vec::new();
-    for &((rr, y), _, _) in rims {
-        let e = rim_arcs_at(body, rr, y);
-        assert_eq!(e.len(), 1, "{what}: the rim at ({rr},{y}) is one edge");
+    for &((vertex, _), _, _) in rims {
+        let e = body.rim(0, vertex);
+        assert_eq!(e.len(), 1, "{what}: the rim at vertex {vertex} is one edge");
         edges.extend(e);
     }
     let v0 = volume(body);
-    let out = fillet_edges(&sweep::test_support::at_rest(body, tol()), &edges, r, tol())
-        .map_err(|e| e.error)?;
+    let out = fillet_edges(
+        &sweep::test_support::at_rest(&body.body, tol()),
+        &edges,
+        r,
+        tol(),
+    )
+    .map_err(|e| e.error)?;
     validate_geometric(&out.body, tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3 after the carve, {e:?}"));
     assert_eq!(validate(&out.body), Ok(()), "{what}: tier 1");
     let want: f64 = rims
         .iter()
-        .map(|&((rc, _), outward, sign)| sign * rim_spandrel(rc, r, outward))
+        .map(|&((_, rc), outward, sign)| sign * rim_spandrel(rc, r, outward))
         .sum();
     let got = volume(&out.body) - v0;
     assert!(
@@ -305,11 +327,11 @@ fn rims_carve(
 fn each_washer_rim_and_rim_set_carves_at_the_pappus_closed_form() {
     let b = washer();
     let r = 0.2;
-    // (rim, material at larger radii?, sign)
-    let bore_b = ((1.0, 0.0), true, -1.0);
-    let out_b = ((2.0, 0.0), false, -1.0);
-    let bore_t = ((1.0, 1.0), true, -1.0);
-    let out_t = ((2.0, 1.0), false, -1.0);
+    // ((rim vertex, radius), material at larger radii?, sign)
+    let bore_b = ((washer_rims::BORE_BOTTOM, 1.0), true, -1.0);
+    let out_b = ((washer_rims::OUTER_BOTTOM, 2.0), false, -1.0);
+    let bore_t = ((washer_rims::BORE_TOP, 1.0), true, -1.0);
+    let out_t = ((washer_rims::OUTER_TOP, 2.0), false, -1.0);
     for (what, rims) in [
         ("washer bore bottom", vec![bore_b]),
         ("washer outer bottom", vec![out_b]),
@@ -347,14 +369,16 @@ fn each_washer_rim_and_rim_set_carves_at_the_pappus_closed_form() {
 fn each_flange_rim_carves_at_the_pappus_closed_form() {
     let b = flange();
     let r = 0.2;
-    let bottom_bore = ((1.0, 0.0), true, -1.0);
-    let bottom_out = ((3.0, 0.0), false, -1.0);
-    let step_out = ((3.0, 0.5), false, -1.0);
+    // Profile vertices `(1, 0)`, `(3, 0)`, `(3, 0.5)`, `(2, 0.5)`,
+    // `(2, 2)`, `(1, 2)`.
+    let bottom_bore = ((0, 1.0), true, -1.0);
+    let bottom_out = ((1, 3.0), false, -1.0);
+    let step_out = ((2, 3.0), false, -1.0);
     // The concave rim: hub wall r=2 meets the step annulus y=0.5; the
     // fillet ADDS material at radii above 2.
-    let step_in = ((2.0, 0.5), true, 1.0);
-    let hub_top = ((2.0, 2.0), false, -1.0);
-    let bore_top = ((1.0, 2.0), true, -1.0);
+    let step_in = ((3, 2.0), true, 1.0);
+    let hub_top = ((4, 2.0), false, -1.0);
+    let bore_top = ((5, 1.0), true, -1.0);
     for (what, rims) in [
         ("flange bottom bore", vec![bottom_bore]),
         ("flange bottom outer", vec![bottom_out]),
@@ -389,8 +413,10 @@ fn each_flange_rim_carves_at_the_pappus_closed_form() {
 #[test]
 fn a_two_annuli_laminas_outer_and_ring_hosted_rims_carve() {
     // "Stepped both ways": three plane annuli at y=1 (two of them,
-    // disjoint, inner r∈[1,2] and outer r∈[3,4]) and the bottom.
-    let b = revolved_about_y(
+    // disjoint, inner r∈[1,2] and outer r∈[3,4]) and the bottom. Its
+    // rims at y = 1 are profile vertices 2 `(4, 1)`, 3 `(3, 1)`, 6
+    // `(2, 1)` and 7 `(1, 1)`.
+    let b = keyed::revolved_about_y(
         vec![
             v(1., 0.),
             v(4., 0.),
@@ -408,27 +434,27 @@ fn a_two_annuli_laminas_outer_and_ring_hosted_rims_carve() {
     for (what, rims) in [
         (
             "inner annulus ring (concave at r=2)",
-            vec![((2.0, 1.0), false, 1.0)],
+            vec![((6, 2.0), false, 1.0)],
         ),
         (
             "outer annulus ring (concave at r=3)",
-            vec![((3.0, 1.0), true, 1.0)],
+            vec![((3, 3.0), true, 1.0)],
         ),
         (
             "inner annulus outer cycle (convex r=1)",
-            vec![((1.0, 1.0), true, -1.0)],
+            vec![((7, 1.0), true, -1.0)],
         ),
         (
             "outer annulus outer cycle (convex r=4)",
-            vec![((4.0, 1.0), false, -1.0)],
+            vec![((2, 4.0), false, -1.0)],
         ),
         (
             "both y=1 annuli, all four rims",
             vec![
-                ((1.0, 1.0), true, -1.0),
-                ((2.0, 1.0), false, 1.0),
-                ((3.0, 1.0), true, 1.0),
-                ((4.0, 1.0), false, -1.0),
+                ((7, 1.0), true, -1.0),
+                ((6, 2.0), false, 1.0),
+                ((3, 3.0), true, 1.0),
+                ((2, 4.0), false, -1.0),
             ],
         ),
     ] {
@@ -442,9 +468,9 @@ fn a_two_annuli_laminas_outer_and_ring_hosted_rims_carve() {
 #[test]
 fn a_washer_rim_chamfers_at_its_frustum_ring() {
     let b = washer();
-    let e = rim_arcs_at(&b, 1.0, 0.0);
+    let e = b.rim(0, washer_rims::BORE_BOTTOM);
     let s = 0.2;
-    let out = chamfer_edges(&sweep::test_support::at_rest(&b, tol()), &e, s, tol())
+    let out = chamfer_edges(&sweep::test_support::at_rest(&b.body, tol()), &e, s, tol())
         .unwrap_or_else(|r| panic!("plane × cylinder chamfers, got {r:?}"));
     validate_geometric(&out.body, tol()).expect("tier-3 valid");
     let v = |x: &Body<f64>| {
@@ -469,26 +495,23 @@ fn an_interval_washers_rims_fillet_tier_3_valid() {
             Interval::from_f64(0.0),
         )
     };
-    let b = sweep::test_support::finished(
-        "b",
-        sweep::test_support::revolved_about_y_at(
-            vec![p(1., 0.), p(2., 0.), p(2., 1.), p(1., 1.)],
-            Revolution::Full,
-            tol(),
-        ),
+    let washer = keyed::revolved_about_y_at(
+        vec![p(1., 0.), p(2., 0.), p(2., 1.), p(1., 1.)],
+        Revolution::Full,
         tol(),
     );
-    for (rr, y) in [(1.0, 0.0), (2.0, 1.0)] {
-        let e = rim_arcs_at(&b, rr, y);
+    let b = sweep::test_support::finished("b", washer.body.clone(), tol());
+    for v in [washer_rims::BORE_BOTTOM, washer_rims::OUTER_TOP] {
+        let e = washer.rim_in(&b, 0, v);
         match fillet_edges(&b, &e, Interval::from_f64(0.2), tol()) {
             Ok(out) => {
                 assert_eq!(
                     validate_geometric(&out.body, tol()),
                     Ok(()),
-                    "interval ({rr},{y})"
+                    "interval rim at vertex {v}"
                 );
             }
-            Err(e) => panic!("interval washer rim ({rr},{y}): refused {:?}", e.error),
+            Err(e) => panic!("interval washer rim at vertex {v}: refused {:?}", e.error),
         }
     }
 }
@@ -575,7 +598,7 @@ fn a_ruled_band_on_a_plane_support_carrying_the_bore_carves_at_the_closed_form()
         let bottom_rings: usize = body
             .faces()
             .filter(|(fk, _)| match body.face_surface(*fk) {
-                Some(Surface::Plane { frame, .. }) => {
+                Ok(Surface::Plane { frame, .. }) => {
                     let (origin, normal) = (frame.origin(), frame.axis());
                     origin.y.abs() < 1e-12 && normal.y.abs() > 0.5
                 }
@@ -698,7 +721,7 @@ fn plane_chart_at_y(body: &Body<f64>, y: f64) -> Vec<topo::FaceKey> {
     body.faces()
         .filter(|(fk, _)| {
             matches!(body.face_surface(*fk),
-                Some(Surface::Plane { frame, .. }) if (frame.origin().y - y).abs() < 1e-12)
+                Ok(Surface::Plane { frame, .. }) if (frame.origin().y - y).abs() < 1e-12)
         })
         .map(|(k, _)| k)
         .collect()
@@ -744,11 +767,10 @@ fn a_notched_bore_ring_is_metered_edge_by_edge_against_the_outer_rims_trim() {
         ("round notch off-station 22.5", round_at(22.5), 1.4),
         ("round notch off-station 10", round_at(10.0), 1.4),
     ] {
-        let body = sweep::test_support::finished(
-            "body",
-            realized(BooleanOp::Subtract, &washer, &tool, tol()),
-            tol(),
-        );
+        let made = keyed::realized(BooleanOp::Subtract, &washer, &tool, tol());
+        // The washer's outer bottom rim, which the notch leaves whole.
+        let rim = made.a_rim(&washer.rim(0, washer_rims::OUTER_BOTTOM));
+        let body = sweep::test_support::finished("body", made, tol());
         validate_geometric(&body, tol()).expect("fixture tier 3");
         let bottom = plane_chart_at_y(&body, 0.0);
         let rings: Vec<usize> = bottom
@@ -760,7 +782,6 @@ fn a_notched_bore_ring_is_metered_edge_by_edge_against_the_outer_rims_trim() {
             [1],
             "{what}: the notched bore is the bottom's one ring"
         );
-        let rim = rim_arcs_at(&body, 2.0, 0.0);
         assert_eq!(rim.len(), 1);
         let v0 = volume(&body);
         for r in [
@@ -838,28 +859,30 @@ fn a_second_ring_beside_a_ring_hosted_rim_is_metered_at_its_deepest_edge() {
         ("square hole", sq, sq_in, sq_out),
         ("round hole", rd, 2.3, 2.7),
     ] {
-        let body = sweep::test_support::finished(
-            "body",
-            realized(BooleanOp::Subtract, &f, &tool, tol()),
-            tol(),
-        );
+        let made = keyed::realized(BooleanOp::Subtract, &f, &tool, tol());
+        // The step annulus's two rims, profile vertices 3 `(2, 0.5)` and
+        // 2 `(3, 0.5)`, which the hole leaves whole.
+        let step_in = made.a_rim(&f.rim(0, 3));
+        let step_out = made.a_rim(&f.rim(0, 2));
+        let body = sweep::test_support::finished("body", made, tol());
         validate_geometric(&body, tol()).expect("fixture tier 3");
         let v0 = volume(&body);
-        for (rim, gap_of, sign, outward) in [
+        for (rim, e, gap_of, sign, outward) in [
             (
                 (2.0, 0.5),
+                step_in,
                 Box::new(move |r: f64| inner - (2.0 + r)) as Box<dyn Fn(f64) -> f64>,
                 1.0,
                 true,
             ),
             (
                 (3.0, 0.5),
+                step_out,
                 Box::new(move |r: f64| (3.0 - r) - outer),
                 -1.0,
                 false,
             ),
         ] {
-            let e = rim_arcs_at(&body, rim.0, rim.1);
             assert_eq!(e.len(), 1);
             for r in [0.2, 0.28, 0.295, 0.302, 0.304, 0.305, 0.32] {
                 let gap = gap_of(r);
@@ -917,8 +940,8 @@ fn pappus(l: &[(f64, f64)]) -> f64 {
 #[test]
 fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
     let t = 0.1;
-    let w = washer();
-    let fl = flange();
+    let w = washer().into_body();
+    let fl = flange().into_body();
     let wp = [(1., 0.), (2., 0.), (2., 1.), (1., 1.)];
     let fp = [(1., 0.), (3., 0.), (3., 0.5), (2., 0.5), (2., 2.), (1., 2.)];
     let inset_w = [(1. + t, t), (2. - t, t), (2. - t, 1. - t), (1. + t, 1. - t)];
@@ -1001,7 +1024,11 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
         let v0 = volume(&b);
         topo::replace_face_offset(&mut b, f[0], d, tol())
             .unwrap_or_else(|e| panic!("{what}: {e:?}"));
-        assert_eq!(validate_geometric(&b, tol()), Ok(()), "{what}");
+        assert_eq!(
+            topo::test_support::validate_completed(&b, tol()),
+            Ok(()),
+            "{what}"
+        );
         let got = volume(&b) - v0;
         assert!(
             (got.abs() - dv.abs()).abs() < 1e-9,
@@ -1016,11 +1043,15 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
 /// outer cycle at `2 − r`.
 #[test]
 fn the_lone_host_trim_keeps_the_hosts_key_and_designations() {
-    let w = sweep::test_support::finished("w", washer(), tol());
+    let washer = washer();
+    let w = sweep::test_support::finished("w", washer.body.clone(), tol());
     let bottom = plane_chart_at_y(&w, 0.0)[0];
     let fd0 = w.get_face(bottom).unwrap().clone();
-    for (rr, which) in [(1.0, "ring"), (2.0, "outer")] {
-        let e = rim_arcs_at(&w, rr, 0.0);
+    for (v, which) in [
+        (washer_rims::BORE_BOTTOM, "ring"),
+        (washer_rims::OUTER_BOTTOM, "outer"),
+    ] {
+        let e = washer.rim_in(&w, 0, v);
         let out = fillet_edges(&w, &e, 0.2, tol()).unwrap().body;
         let fd = out
             .get_face(bottom)
@@ -1064,7 +1095,7 @@ fn the_lone_host_trim_keeps_the_hosts_key_and_designations() {
 /// box) less the bore cylinder less the bore rim's spandrel ring.
 #[test]
 fn the_squared_washers_thirteen_edges_carve_at_the_closed_form() {
-    let washer = revolved_about_y(
+    let washer = keyed::revolved_about_y(
         vec![v(1., 0.), v(3., 0.), v(3., 1.), v(1., 1.)],
         Revolution::Full,
         tol(),
@@ -1075,9 +1106,10 @@ fn the_squared_washers_thirteen_edges_carve_at_the_closed_form() {
         (half * a.cos(), half * a.sin())
     };
     let square = upright(&[polar(67.5), polar(157.5), polar(247.5), polar(337.5)]);
-    let body = realized(BooleanOp::Intersect, &washer, &square, tol());
+    let body = keyed::realized(BooleanOp::Intersect, &washer, &square, tol());
     let on_square = |p: Vec3<f64>| p.x.hypot(p.z) > 2.05;
-    let mut edges = rim_arcs_at(&body, 1.0, 0.0);
+    // The bore's bottom rim, profile vertex `(1, 0)`.
+    let mut edges = body.a_rim(&washer.rim(0, 0));
     edges.extend(edges_where(&body, on_square));
     assert_eq!(edges.len(), 13);
     let r = 0.2;
@@ -1085,7 +1117,7 @@ fn the_squared_washers_thirteen_edges_carve_at_the_closed_form() {
     let want0 = 4.2 * 4.2 * 1.0 - PI;
     assert!((v0 - want0).abs() < 1e-9, "fixture {v0} vs {want0}");
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&body, tol()),
+        &sweep::test_support::at_rest(&body.body, tol()),
         &edges,
         r,
         tol(),
@@ -1137,27 +1169,25 @@ fn corner_ring_volume(k: (f64, f64), d1: (f64, f64), d2: (f64, f64), r: f64) -> 
 
 #[test]
 fn cone_and_plane_annulus_rims_carve_at_the_closed_form() {
-    let b = sweep::test_support::finished(
-        "b",
-        revolved_about_y(
-            vec![v(1., 0.), v(3., 0.), v(2.5, 1.), v(1.5, 1.)],
-            Revolution::Full,
-            tol(),
-        ),
+    let trapezoid = keyed::revolved_about_y(
+        vec![v(1., 0.), v(3., 0.), v(2.5, 1.), v(1.5, 1.)],
+        Revolution::Full,
         tol(),
     );
+    let b = sweep::test_support::finished("b", trapezoid.body.clone(), tol());
     // sanity: the general form reproduces the right-angle spandrel
     let chk = corner_ring_volume((2.0, 0.0), (-1.0, 0.0), (0.0, 1.0), 0.2);
     assert!((chk - rim_spandrel(2.0, 0.2, false)).abs() < 1e-12, "{chk}");
     let v0 = volume(&b);
     let r = 0.15;
-    for (k, d1, d2) in [
-        ((1.0, 0.0), (1.0, 0.0), (0.5, 1.0)),
-        ((3.0, 0.0), (-1.0, 0.0), (-0.5, 1.0)),
-        ((2.5, 1.0), (-1.0, 0.0), (0.5, -1.0)),
-        ((1.5, 1.0), (1.0, 0.0), (-0.5, -1.0)),
+    // (profile vertex, its corner, the corner's two edge directions)
+    for (vertex, k, d1, d2) in [
+        (0, (1.0, 0.0), (1.0, 0.0), (0.5, 1.0)),
+        (1, (3.0, 0.0), (-1.0, 0.0), (-0.5, 1.0)),
+        (2, (2.5, 1.0), (-1.0, 0.0), (0.5, -1.0)),
+        (3, (1.5, 1.0), (1.0, 0.0), (-0.5, -1.0)),
     ] {
-        let e = rim_arcs_at(&b, k.0, k.1);
+        let e = trapezoid.rim_in(&b, 0, vertex);
         let out = fillet_edges(&b, &e, r, tol())
             .unwrap_or_else(|e| panic!("{k:?}: {e:?}"))
             .body;

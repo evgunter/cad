@@ -126,7 +126,7 @@ def main():
     # A measurement states what it asks: this script prints numbers, to
     # a micrometre of mean boundary displacement.
     to_a_micrometre = Settle.resolution(1e-6 * m)
-    measured = body.mass_properties(to_a_micrometre)
+    measured = body.mass_properties(to_a_micrometre.within(4096.0))
     assert measured.stop == "met", measured
     props = measured.enclosure
     print(f"volume       {props.volume:.9f} m^3  (+/- {props.volume_pad:g})")
@@ -160,7 +160,7 @@ def main():
     # The report measures through the import gate's own certificate of
     # the body it just adopted, so the round-trip check costs no second
     # quadrature.
-    volume = reimported.measure(to_a_micrometre).enclosure.volume
+    volume = reimported.measure(to_a_micrometre.within(4096.0)).enclosure.volume
     assert abs(volume - props.volume) < 1e-12, "the export round-trips"
     print(f"exported     {path} ({os.path.getsize(path)} bytes; re-imported OK)")
 

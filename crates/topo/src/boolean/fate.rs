@@ -38,9 +38,9 @@
 //! (`finish::discarded`).
 
 use geom_brep::LeverBounds;
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
+use geom_brep::ladder::{Climb, Rung};
 use geom_core::period::Period;
-use geom_core::{Band, Decide, Margin, Point3, Sign, Tol, Vec3};
+use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Tol, Vec3};
 
 use super::sectors::reading_lever;
 use super::{BooleanError, BooleanReduction, NullCopies, Operand};
@@ -49,6 +49,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, Vertex
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::lineage::FaceDivisions;
+use crate::loop_side::side_of_a_loop_the_division_does_not_cross;
 
 /// An edge of a kept coincident copy that bounds its region inside the
 /// dropped copy (module docs).
@@ -424,56 +425,7 @@ enum Place {
     Lone(LoopKey, VertexKey),
 }
 
-/// **A direction leaving a vertex, as a corner reads it**
-/// ([`corner_holds`]): an edge's ([`leaving`]), its reach `R` known, or
-/// as a [`Ray`] one with no edge behind it (a sector's bisector), whose
-/// reach is `None`.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Leaving<T: geom_core::Real, R = LeverBounds<T>> {
-    /// The unit direction: the edge's tangent, or its secant.
-    pub(super) dir: Vec3<T>,
-    /// How far the edge reaches from the vertex, its edge cover's far
-    /// distance from above (`crate::cover::edge_reach_bounds`): a corner's reading acts on
-    /// every sign, so its lever is the region's own measure from where
-    /// it is read, and where that is known only from both sides (a curve
-    /// other than a line or circle, whose bound from above can pass it
-    /// many times over) the corner reads at both and acts only on a sign
-    /// they share ([`sign_at`]).
-    pub(super) reach: R,
-    /// The edge's curvature vector where `dir` is its tangent: a line's
-    /// zero, a circle's or an ellipse's. `None` for a secant, for a
-    /// spiric or a spline edge, whose bend carries no bound
-    /// ([`geom_brep::BendBounds::Unbounded`]), and for a direction with
-    /// no edge behind it. What tells a direction apart from a bound it
-    /// leaves along at first order ([`corner_holds`]).
-    pub(super) bend: Option<Vec3<T>>,
-}
-
-/// A direction read against a corner ([`corner_holds`]): an edge's
-/// [`Leaving`], or one with no edge behind it, which has no reach.
-pub(super) type Ray<T> = Leaving<T, Option<LeverBounds<T>>>;
-
-impl<T: geom_core::Real> Leaving<T> {
-    /// As a direction read against a corner, its reach its own.
-    pub(super) fn ray(self) -> Ray<T> {
-        Leaving {
-            dir: self.dir,
-            reach: Some(self.reach),
-            bend: self.bend,
-        }
-    }
-}
-
-impl<T: geom_core::Real> Ray<T> {
-    /// A direction with no edge behind it.
-    fn bisector(d: Vec3<T>) -> Self {
-        Leaving {
-            dir: d,
-            reach: None,
-            bend: None,
-        }
-    }
-}
+use crate::star::corner::{Aim, Holds, Leaving};
 
 /// How `he` leaves its start along its tangent ([`leaving`]); `None`
 /// for null scaffolding.
@@ -486,69 +438,25 @@ pub(super) fn departure<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Le
 /// midpoint, which tells apart two curves leaving one point tangent to
 /// each other, with none. `None` for null scaffolding.
 ///
-/// The tangent and its bend are the star's one reading of where a
-/// half-edge leaves its vertex ([`crate::star::departure`]): a line's
-/// chord, a curved edge's departure tangent with its bend. What is the
-/// cut's own is the secant and the reach, a [`LeverBounds`] off the
-/// edge's cover ([`crate::cover::edge_reach_bounds`]) where the star
-/// levers at the edge's extent from below.
+/// The direction, its bend and its reach are the departure record's
+/// ([`crate::star::Departure::of`]): a line's chord, a curved edge's
+/// departure tangent with its bend, each with its reach off its cover
+/// from the vertex. What is the cut's own is the secant.
 fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<Leaving<T>> {
     let h = body.get_half_edge(he)?;
-    let edge = body.get_edge(h.edge)?;
-    let curve = body.get_curve_geom(edge.curve)?.certified()?;
+    let edge = body.linked_edge(h.edge, crate::entity::EntityId::HalfEdge(he), "edge");
+    let curve = edge.certified()?;
     let base = body.half_edge_start_point(he)?;
-    let end = body.half_edge_start_point(body.mate(he)?)?;
-    let reach = match curve.carrier() {
-        geom::Curve3::Line(_) => {
-            LeverBounds::Exact(geom_brep::ExtentBall::point(end).lever_from(base))
-        }
-        _ => crate::cover::edge_reach_bounds(body, h.edge, edge, base)?,
-    };
-    let (dir, bend) = if secant {
-        (curve.mid_point() - base, None)
+    let departure = crate::star::Departure::of(body, h.start, he)
+        .unwrap_or_else(|e| unreachable!("the star refused a certified edge's departure: {e:?}"));
+    Some(if secant {
+        Leaving::secant(
+            &departure,
+            geom_core::UnitVec3::squared(curve.mid_point() - base),
+        )
     } else {
-        // The edge's curve is certified (above), so the star's one refusal
-        // here, a null edge, does not arise: a refusal is no scaffolding,
-        // and must not read as this door's `None`.
-        let (tangent, support) = crate::star::departure(body, h.start, he).unwrap_or_else(|e| {
-            unreachable!("the star refused a certified edge's departure: {e:?}")
-        });
-        match support {
-            crate::bound_side::BoundSupport::Chord { .. } => {
-                (tangent, Some(Vec3::new(T::zero(), T::zero(), T::zero())))
-            }
-            crate::bound_side::BoundSupport::Conic { bend, .. } => (
-                tangent,
-                match bend.bounds {
-                    geom_brep::BendBounds::Planar { .. } => Some(bend.curvature),
-                    geom_brep::BendBounds::Unbounded => None,
-                },
-            ),
-            crate::bound_side::BoundSupport::Extent(_)
-            | crate::bound_side::BoundSupport::Bisector { .. } => {
-                unreachable!(
-                    "the star's departure reads an edge, a chord or a curve, never a probe"
-                )
-            }
-        }
-    };
-    Some(Leaving {
-        dir: dir.normalize(),
-        reach,
-        bend,
+        Leaving::of_departure(&departure)
     })
-}
-
-/// The sign of `x`, a dimensionless reading levered at `arm`.
-fn sign<T: Decide>(x: T, arm: T, band: Band) -> Result<Sign, BooleanError> {
-    crate::validate::decide(
-        "bool_fate_corner",
-        // Unsourced lever: a unit arm (every caller's `1`) on a unit
-        // vector's length or a count of half-turns, no length of any extent.
-        Margin::levered(x, geom_core::Lever::unsourced(arm)),
-        band,
-    )
-    .map_err(corner_refused)
 }
 
 /// The sign of `x`, a dimensionless reading levered at `arm`, known
@@ -584,7 +492,16 @@ pub(super) fn bisector<T: Decide>(
 ) -> Result<Vec3<T>, BooleanError> {
     let mid = s.middle();
     let (dir, len) = mid.direction_and_length();
-    match sign(len, T::one(), band)? {
+    // The bounds' sum, levered at the nearer of the bounds' reaches: the
+    // gap between one bound's point there and the other's reflection.
+    let [(_, start), (_, end)] = s.reached_bounds();
+    match crate::validate::decide(
+        "bool_fate_corner",
+        Margin::levered(len, start.min(end)),
+        band,
+    )
+    .map_err(corner_refused)?
+    {
         Sign::Positive => Ok(dir),
         Sign::Zero | Sign::Negative => Err(BooleanError::ClassificationInvariant {
             what: "a sector a half-turn wide reached the fate reading, whose bounds name no inside",
@@ -611,114 +528,24 @@ fn contained(e: super::ContainError, what: &'static str) -> BooleanError {
     }
 }
 
-/// Where [`corner_holds`] reads a direction against one corner.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Holds {
-    /// Strictly inside it.
-    In,
-    /// Not strictly inside it: outside its turn, or along one of its
-    /// bounds at first order and bending away from the corner one order
-    /// down.
-    Out,
-    /// Along its first bound at first order, with no bend on one side
-    /// to read it by one order down.
-    Along,
-    /// Along one of its bounds at both orders, the two bends reading
-    /// equal; `along_out` where that bound is the first, the face's own
-    /// edge leaving with the direction. Two arcs of one circle, or two
-    /// lines, coincide and never part; a curve of equal curvature but
-    /// another shape (an ellipse against its osculating circle) parts
-    /// only at third order, which is not read.
-    Tied {
-        /// Whether the bound is the corner's first.
-        along_out: bool,
-    },
-}
-
-/// Where unit `d.dir` lies against the corner swept counterclockwise
-/// about `n` from `out` to `back`. Where the two bounds leave along one
-/// ray, `wraps` says whether the face wraps round it, the corner then
-/// the whole turn but the ray itself, or the cusp between them.
-///
-/// Every sign acts on its verdict, so each is levered at the shorter of
-/// the two directions' own reaches ([`reading_lever`]): `d`'s side of
-/// each bound at that bound's reach and `d`'s own (`None` for a
-/// bisector, which has none), and the bounds' turn against each other
-/// at the lesser of theirs. Where a reach is known only from both sides
-/// its signs are read at both and acted on only where they agree
-/// ([`sign_at`]).
-///
-/// Where `d` leaves along a bound at first order, its side of that bound
-/// is read one order down off the two bends
-/// ([`geom_brep::parting`], with `û` the unit in-plane
-/// direction square to the bound into the corner), at the lever that
-/// bound's first-order sign is read at: from both sides where a reach is
-/// known only so, a verdict only where the two agree and their straddle
-/// (`bool_fate_corner_bend_straddle`) refused, so a margin read short at
-/// one end refuses rather than flips.
-///
-/// **Where the rule stops.** Along a bound with no bend to read on
-/// either side (a spline or spiric edge, a bisector, a secant), `d` is
-/// [`Holds::Along`] at `out`, and at `back` leaves `s2` Zero: the corner
-/// then holds it only as its turn holds a direction on that bound, a
-/// convex corner not and a reflex one by `s1` alone. Along either bound
-/// with bends that read equal, `d` is [`Holds::Tied`], which [`place`]
-/// refuses rather than read by its secant. Both answer before `wraps` is
-/// asked: a direction along a dangling edge runs along it, and where it
-/// runs on to the cut's far end the face's own edge leaving with it is
-/// the place.
+/// [`crate::star::corner::corner_holds`] under the cut's names, an
+/// undecided sign the sectors' coincidence ([`corner_refused`]).
 pub(super) fn corner_holds<T: Decide>(
-    d: Ray<T>,
-    (out, back): (Leaving<T>, Leaving<T>),
+    d: Aim<T>,
+    bounds: (Leaving<T>, Leaving<T>),
     wraps: impl FnOnce() -> Result<bool, BooleanError>,
     n: Vec3<T>,
     band: Band,
 ) -> Result<Holds, BooleanError> {
-    // `d`'s side of bound `b` it leaves along, read one order down at
-    // `lever`, `u` square to the bound into the corner.
-    let past = |b: Leaving<T>, lever: LeverBounds<T>, u: Vec3<T>| {
-        let (Some(k), Some(kb)) = (d.bend, b.bend) else {
-            return Ok(None);
-        };
-        crate::validate::decide_at_lever(
-            ("bool_fate_corner_bend", "bool_fate_corner_bend_straddle"),
-            lever,
-            |l| geom_brep::parting(k - kb, u, l),
-            band,
-        )
-        .map(Some)
-        .map_err(corner_refused)
-    };
-    let at_out = reading_lever(out.reach, d.reach);
-    let mut s1 = sign_at(n.dot(out.dir.cross(d.dir)), at_out, band)?;
-    if s1 == Sign::Zero && sign_at(out.dir.dot(d.dir), at_out, band)? == Sign::Positive {
-        match past(out, at_out, n.cross(out.dir))? {
-            None => return Ok(Holds::Along),
-            Some(Sign::Zero) => return Ok(Holds::Tied { along_out: true }),
-            Some(s) => s1 = s,
-        }
-    }
-    let at_back = reading_lever(back.reach, d.reach);
-    let mut s2 = sign_at(n.dot(d.dir.cross(back.dir)), at_back, band)?;
-    if s2 == Sign::Zero && sign_at(back.dir.dot(d.dir), at_back, band)? == Sign::Positive {
-        match past(back, at_back, back.dir.cross(n))? {
-            None => {}
-            Some(Sign::Zero) => return Ok(Holds::Tied { along_out: false }),
-            Some(s) => s2 = s,
-        }
-    }
-    let either = s1 == Sign::Positive || s2 == Sign::Positive;
-    let both = s1 == Sign::Positive && s2 == Sign::Positive;
-    let arm = reading_lever(back.reach, Some(out.reach));
-    let holds = match sign_at(n.dot(out.dir.cross(back.dir)), arm, band)? {
-        Sign::Positive => both,
-        Sign::Negative => either,
-        Sign::Zero if sign_at(out.dir.dot(back.dir), arm, band)? == Sign::Positive => {
-            wraps()? || both
-        }
-        Sign::Zero => either,
-    };
-    Ok(if holds { Holds::In } else { Holds::Out })
+    crate::star::corner::corner_holds(
+        &crate::rows::FATE_CORNER,
+        d,
+        bounds,
+        wraps,
+        corner_refused,
+        n,
+        band,
+    )
 }
 
 /// Every place, among the faces of `body` divided from `root`, a chord
@@ -735,7 +562,7 @@ fn places<T: Decide>(
     at: &[VertexKey],
     root: FaceKey,
     divisions: &FaceDivisions,
-    (d, secant): (Ray<T>, bool),
+    (d, secant): (Aim<T>, bool),
     band: Band,
 ) -> Result<Option<(Vec<Place>, bool)>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
@@ -813,7 +640,7 @@ fn places<T: Decide>(
                 }
                 tip_wraps((body, operand), (f, h), band)
             };
-            match corner_holds(d, (out, back), wraps, normal, band)? {
+            match corner_holds(d.placed_at(at_point), (out, back), wraps, normal, band)? {
                 Holds::Along => found.push(Place::Along(h)),
                 Holds::Tied { along_out } => {
                     tied = true;
@@ -834,19 +661,26 @@ fn places<T: Decide>(
 /// a kept one in the Boolean's words on `operand`'s face
 /// ([`BooleanError::of_pierced_normal`]: an escalation, an apex or a
 /// crease) and an abort by its row ([`BooleanError::of_aborted_normal`]:
-/// a torus outside the ring convention, or `what`); a face that no
-/// longer resolves is `what` too.
+/// `what`); a face of a kind
+/// with no normal at a point is that limit
+/// ([`BooleanError::of_declined_normal`]), and one that no longer
+/// resolves is `what` too.
 fn normal_at<T: Decide>(
     ((body, operand), f, p): ((&Body<T>, Operand), FaceKey, Point3<T>),
     what: &'static str,
     band: Band,
 ) -> Result<Vec3<T>, BooleanError> {
-    match crate::face_normal::face_outward_normal_at(body, f, p, band) {
-        Ok(Some(n)) => Ok(n.vec()),
-        Ok(None) => Err(BooleanError::ClassificationInvariant { what }),
+    match crate::face_normal::face_outward_normal_or_why(body, f, p, band) {
+        Ok(Ok(n)) => Ok(n.vec()),
+        Ok(Err(why)) => Err(BooleanError::of_declined_normal(
+            operand,
+            f,
+            why,
+            BooleanError::ClassificationInvariant { what },
+        )),
         Err(why) => Err(match why.standing() {
             Ok(_) => BooleanError::of_pierced_normal(why, operand, f),
-            Err(abort) => BooleanError::of_aborted_normal(abort, (operand, f), what),
+            Err(abort) => BooleanError::of_aborted_normal(abort, what),
         }),
     }
 }
@@ -878,13 +712,13 @@ fn tip_wraps<T: Decide>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
-    let unread = BooleanError::SlitFaceGlued {
+    let unread = || BooleanError::SlitFaceGlued {
         operand,
         face: f,
         gap: super::SlitFaceGap::TipUnread,
     };
     let Some(normal) = crate::face_normal::face_outward_normal(body, f) else {
-        return Err(unread);
+        return Err(unread());
     };
     let n = normal.vec();
     let outer = body.get_face(f).map(|x| x.outer) == Some(loop_of(body, h)?);
@@ -902,40 +736,72 @@ fn tip_wraps<T: Decide>(
             .ok_or_else(|| desync("a tip's loop does not walk"))?
             .edge;
         if !crate::census::edge_is_line(body, edge) {
-            return Err(unread);
+            return Err(unread());
         }
         runs.push(run);
     }
-    let (mut turned, mut halves, mut any) = (T::zero(), T::zero(), false);
+    // The loop's half-turn corners: how many, and the least of their
+    // levers, each from below (the count claims a side of each mark).
+    let (mut turned, mut halves) = (T::zero(), None::<(i32, Lever<T>)>);
     for (k, b) in runs.iter().enumerate() {
         let a = runs[(k + runs.len() - 1) % runs.len()];
-        let (across, ahead) = (n.dot(a.dir.cross(b.dir)), a.dir.dot(b.dir));
-        let arm = reading_lever(b.reach, Some(a.reach));
+        let (ad, bd) = (a.dir().get(), b.dir().get());
+        let (across, ahead) = (n.dot(ad.cross(bd)), ad.dot(bd));
+        let arm = reading_lever(
+            b.reach().outside_the_arm(),
+            Some(a.reach().outside_the_arm()),
+        );
         if sign_at(across, arm, band)? == Sign::Zero && sign_at(ahead, arm, band)? == Sign::Negative
         {
-            halves = halves + T::one();
-            any = true;
+            halves = Some(match halves {
+                Some((count, least)) => (count + 1, least.min(arm.below())),
+                None => (1, arm.below()),
+            });
         } else {
             turned = turned + across.atan2(ahead);
         }
     }
+    // A loop with no half-turn corner has no tip to read.
+    let Some((halves, least)) = halves else {
+        return Err(unread());
+    };
     // The runs' turning is an angle by construction: one turn of it is
-    // its period.
+    // its period. A loop's corners turn one whole turn exactly, and the
+    // other corners' turns are summed as they are, so what is left to
+    // the half-turn corners is a whole number of half-turns but for
+    // their own admission: each lies within the band's zero of a
+    // half-turn at its lever, an angle of at most a quarter turn's
+    // share `(π/2)·ε/L` (an angle up to a quarter turn is at most `π/2`
+    // times its sine), and the `h` of them sum to at most
+    // `(π/2)·h·ε/L`, `L` the least of their levers. A mark stands a
+    // quarter turn from every whole count, so the count is read
+    // (`Period::decide`) on the gap from each mark as a share of a
+    // quarter turn among the `h` corners, levered at `L`: a side it
+    // claims is past `K·ε` there, more than the sum can move it.
     let turn = Period::<T>::angle();
     let whole = if outer {
         turn.length()
     } else {
         T::zero() - turn.length()
     };
-    let half_turns = (whole - turned) / turn.half();
-    match (
-        sign(half_turns + halves, T::one(), band)?,
-        sign(half_turns - halves, T::one(), band)?,
-    ) {
-        _ if !any => Err(unread),
-        (Sign::Zero, _) => Ok(true),
-        (_, Sign::Zero) => Ok(false),
-        _ => Err(unread),
+    let shares = T::count(halves) * turn.half() * T::from_f64(0.5);
+    let count = Period::new(turn.half())
+        .decide(
+            "bool_fate_corner",
+            whole - turned,
+            |off| Margin::levered(off / shares, least),
+            band,
+        )
+        .map_err(|stop| match stop.miss {
+            geom_core::period::BranchMiss::Undecided(diag) => corner_refused(diag),
+            geom_core::period::BranchMiss::OnMark(_) => unread(),
+        })?;
+    if count == -halves {
+        Ok(true)
+    } else if count == halves {
+        Ok(false)
+    } else {
+        Err(unread())
     }
 }
 
@@ -959,7 +825,7 @@ fn place<T: Decide>(
     (at, beyond): (&[VertexKey], &[VertexKey]),
     root: FaceKey,
     divisions: &FaceDivisions,
-    readings: [Ray<T>; 2],
+    readings: [Aim<T>; 2],
     band: Band,
 ) -> Result<Option<Place>, CutError> {
     let mut corners = Vec::new();
@@ -1046,7 +912,7 @@ fn end_at<T: crate::props::AtRestPolicy>(
     // A pinch is several vertices on one point, one per cone, each a
     // partner: every one is offered, and the face's own is placed.
     let mut at = Vec::new();
-    for c in &red.contacts.vv {
+    for c in red.contacts.vv() {
         let (k, d) = match holder {
             Operand::A => (c.a, c.b),
             Operand::B => (c.b, c.a),
@@ -1078,11 +944,8 @@ fn end_at<T: crate::props::AtRestPolicy>(
             End::Touch(x)
         });
     }
-    let on = match holder {
-        Operand::A => &red.contacts.a_on_b,
-        Operand::B => &red.contacts.b_on_a,
-    };
-    on.iter()
+    red.contacts
+        .on(holder)
         .find(|c| xs.contains(&c.vertex) && divisions.root(c.face) == root)
         .map(|c| End::Touch(c.vertex))
         .ok_or(BooleanError::ClassificationInvariant {
@@ -1157,7 +1020,7 @@ impl Unplaced {
 
 /// Where `p` lies among the faces divided from `root`: inside one, at
 /// vertices of their loops, or on edges of them.
-fn lies<T: Decide>(
+fn lies<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     root: FaceKey,
     divisions: &FaceDivisions,
@@ -1236,7 +1099,7 @@ fn piece_holding<T: Decide>(
         (at, &[]),
         root,
         divisions,
-        [Ray::bisector(d); 2],
+        [Aim::bare(geom_core::UnitVec3::squared(d)); 2],
         band,
     )? {
         Some(Place::Corner(h)) => Ok(face_of_he(body, h)?),
@@ -1285,10 +1148,17 @@ fn piece_beside<T: Decide>(
         if !crate::census::edge_is_line(body, e) {
             return Err(Limit::BesideNoPiece.into());
         }
-        let plus = body
-            .get_edge(e)
-            .ok_or_else(|| desync("a division edge no longer resolves"))?
-            .he_plus;
+        let edge = body
+            .edge(e)
+            .ok_or_else(|| desync("a division edge no longer resolves"))?;
+        let plus = edge.record().he_plus;
+        let curve = edge.certified().unwrap_or_else(|| {
+            unreachable!("{e:?} was read a line above, so its curve is certified")
+        });
+        let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
+        let at = carrier
+            .param_near(p, geom::mid_param(t0, t1))
+            .ok_or_else(|| desync("a division edge's line does not place its cut point"))?;
         let normal = normal_at(
             ((body, operand), f, p),
             "a piece of a fate cut's kept face has no normal on its division's edge",
@@ -1303,16 +1173,16 @@ fn piece_beside<T: Decide>(
             let (Some(run), [Some(start), Some(end)]) = (departure(body, h), ends) else {
                 return Err(desync("a division edge's half-edge does not walk").into());
             };
-            // Each bound runs straight from `p` to an end of the line edge,
-            // which is its reach from `p`.
-            let bound = |dir, far| Leaving {
-                dir,
-                reach: LeverBounds::Exact(geom_brep::ExtentBall::point(far).lever_from(p)),
-                bend: run.bend,
-            };
-            // A straight corner's bounds leave apart: it never wraps.
-            let straight = (bound(run.dir, end), bound(-run.dir, start));
-            if corner_holds(Ray::bisector(d), straight, || Ok(false), normal, band)? == Holds::In {
+            let straight =
+                straight_corner(carrier, (at, (t0, t1)), h == plus, p, (start, end), run);
+            if corner_holds(
+                Aim::bare(geom_core::UnitVec3::squared(d)),
+                straight,
+                || Ok(false),
+                normal,
+                band,
+            )? == Holds::In
+            {
                 holding.push(f);
             }
         }
@@ -1323,6 +1193,26 @@ fn piece_beside<T: Decide>(
         [one] => Ok(*one),
         _ => Err(Limit::BesideNoPiece.into()),
     }
+}
+
+/// **The straight corner at `p`, a point inside a line edge**, of the
+/// half-edge that runs along `run` from `start` to `end` (`forward`
+/// where it runs the carrier's `t0` to `t1`): its bound ahead and its
+/// bound behind. Each runs along the edge from `p`, at the carrier's
+/// parameter `at`, to one of the half-edge's ends, and its reach is
+/// that half's, read from `p` ([`crate::cover::halves_reach`]).
+/// A straight corner's bounds leave apart: it never wraps.
+fn straight_corner<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    (at, (t0, t1)): (T, (T, T)),
+    forward: bool,
+    p: Point3<T>,
+    (start, end): (Point3<T>, Point3<T>),
+    run: Leaving<T>,
+) -> (Leaving<T>, Leaving<T>) {
+    let ends = if forward { (start, end) } else { (end, start) };
+    let reaches = crate::cover::halves_reach(carrier, (at, (t0, t1)), p, ends);
+    Leaving::halves(run.dir(), run.bend(), reaches, forward)
 }
 
 /// The signed area `cycle`'s points enclose about `n`, over its
@@ -1351,9 +1241,11 @@ fn loop_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKe
 /// into it (Mäntylä's `laringmv`): a lone vertex minted for a later cut,
 /// or a cut's dangling run; the division's own `remainder`, where it
 /// split a ring, stays. A ring is read at its first vertex `new`
-/// decides strictly inside or outside; one no vertex of which is
+/// decides strictly inside or outside
+/// ([`crate::loop_side::side_of_a_loop_the_division_does_not_cross`]:
+/// the division is the cut that made `new`); one no vertex of which is
 /// decided refuses, as the reading's escalation where one read in band.
-fn rehome<T: Decide>(
+fn rehome<T: geom_brep::ScalarLanes>(
     body: &mut Body<T>,
     (old, remainder): (FaceKey, LoopKey),
     new: FaceKey,
@@ -1369,27 +1261,14 @@ fn rehome<T: Decide>(
     // lone vertex's loop in `new`.
     let mut moved = Vec::new();
     for ring in rings.into_iter().filter(|&r| r != remainder) {
-        let vertices: Vec<VertexKey> = match body
-            .get_loop(ring)
-            .ok_or_else(|| desync("a ring no longer resolves"))?
-            .boundary
-        {
-            LoopBoundary::Empty { vertex } => vec![vertex],
-            LoopBoundary::Cycle { first } => body
-                .loop_cycle(first)
-                .ok_or_else(|| desync("a ring does not walk"))?
-                .into_iter()
-                .filter_map(|he| body.get_half_edge(he).map(|h| h.start))
-                .collect(),
-        };
-        // The ladder ([`climb`]) whose answer is the first vertex placed:
-        // a ring the cut does not cross is on one side, and a touch
-        // switches no side, so every vertex placed reads it alike
-        // ([`Answering::Any`]; the premise and its residual, a vertex
-        // the cut did not identify: `chord_join::paths_rung`). A vertex on the
-        // boundary passes; a limit and a vertex in band are kept, ranked,
-        // and refuse only where no vertex places the ring.
-        let placed = climb(Answering::Any, vertices, |v| {
+        let vertices = body
+            .loop_vertices(ring)
+            .ok_or_else(|| desync("a ring does not walk"))?;
+        // The premise's residual, a vertex the cut did not identify:
+        // `chord_join::paths_rung`. A vertex on the boundary passes; a
+        // limit and a vertex in band are kept, ranked, and refuse only
+        // where no vertex places the ring.
+        let placed = side_of_a_loop_the_division_does_not_cross(vertices, |v| {
             let Some(p) = body
                 .get_vertex(v)
                 .and_then(|v| body.get_point(v.point))
@@ -1738,7 +1617,7 @@ fn sector_piece<T: Decide>(
         (&copies.of(v), &[]),
         divisions.root(face),
         divisions,
-        [Ray::bisector(d); 2],
+        [Aim::bare(geom_core::UnitVec3::squared(d)); 2],
         band,
     );
     let piece: Result<FaceKey, BooleanError> = match placed? {
@@ -1936,10 +1815,10 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             Operand::B => &red.b,
         };
         let edge = kept_body
-            .get_edge(fe.edge)
+            .edge(fe.edge)
             .ok_or_else(|| desync("a fate edge no longer resolves"))?;
         let kept_root = div_k.root(fe.kept);
-        let kept_he = [edge.he_plus, edge.he_minus]
+        let kept_he = [edge.record().he_plus, edge.record().he_minus]
             .into_iter()
             .find(|&he| {
                 kept_body
@@ -1947,12 +1826,11 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
                     .is_some_and(|f| div_k.root(f) == kept_root)
             })
             .ok_or_else(|| desync("a fate edge does not bound its kept face"))?;
-        let curve = kept_body
-            .get_curve_geom(edge.curve)
-            .and_then(|c| c.certified())
+        let curve = edge
+            .certified()
             .cloned()
             .ok_or_else(|| desync("a fate edge has no certified curve"))?;
-        let forward = kept_he == edge.he_plus;
+        let forward = kept_he == edge.record().he_plus;
         let kept_mate = kept_body
             .mate(kept_he)
             .ok_or_else(|| desync("a fate edge has no mate"))?;
@@ -2207,10 +2085,12 @@ mod tests {
         use geom_brep::LeverBounds;
         let band = Band::linear(Tol::witness()).unwrap();
         let (up, y) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0));
-        let edge = |dir, k: f64| Leaving {
-            dir,
-            reach: LeverBounds::Exact(geom_core::test_support::fixture_lever(0.6)),
-            bend: Some(Vec3::new(-k, 0.0, 0.0)),
+        let edge = |dir, k: f64| {
+            Leaving::fixture(
+                dir,
+                LeverBounds::Exact(geom_core::test_support::fixture_lever(0.6)),
+                Some(Vec3::new(-k, 0.0, 0.0)),
+            )
         };
         let at = |k: f64, ((out, back), (ko, kb)): ((Vec3<f64>, Vec3<f64>), (f64, f64))| {
             corner_holds(
@@ -2269,18 +2149,14 @@ mod corner_bounds_rows {
     use geom_brep::LeverBounds;
     use geom_core::{Band, Point3, Vec3};
 
-    use super::{Holds, Leaving, Ray, corner_holds};
+    use super::{Aim, Holds, Leaving, corner_holds};
     use crate::boolean::{BooleanDecision, BooleanError};
 
     use geom_core::test_support::fixture_lever;
 
     /// A straight bound leaving along `dir`, reaching `reach`.
     fn bound(dir: Vec3<f64>, reach: LeverBounds<f64>) -> Leaving<f64> {
-        Leaving {
-            dir,
-            reach,
-            bend: Some(Vec3::new(0.0, 0.0, 0.0)),
-        }
+        Leaving::fixture(dir, reach, Some(Vec3::new(0.0, 0.0, 0.0)))
     }
 
     /// The straddle a corner refuses with, under `name`.
@@ -2346,13 +2222,19 @@ mod corner_bounds_rows {
         let n = Vec3::new(0.0, 0.0, 1.0);
         let at = |arm| {
             let bounds = (bound(bounds.0, arm), bound(bounds.1, arm));
-            corner_holds(Ray::bisector(d), bounds, || Ok(false), n, band)
+            corner_holds(
+                Aim::bare(geom_core::UnitVec3::squared(d)),
+                bounds,
+                || Ok(false),
+                n,
+                band,
+            )
         };
         // Each bound alone places the cut, and they differ.
         assert!(matches!(at(LeverBounds::Exact(above)), Ok(Holds::In)));
         assert!(matches!(at(LeverBounds::Exact(below)), Ok(Holds::Along)));
         // Read at both, the corner refuses with the straddle.
-        straddles(at(arm), "bool_fate_corner_straddle");
+        straddles(at(arm), "bool_fate_corner_side_straddle");
     }
 
     /// **A kept edge tangent to a bound is read one order down at both
@@ -2372,11 +2254,7 @@ mod corner_bounds_rows {
             Vec3::new(0.0, 0.0, 1.0),
         );
         let at = |reach| {
-            let edge = Leaving {
-                dir: x,
-                reach,
-                bend: Some(Vec3::new(0.0, 1.2e-9, 0.0)),
-            };
+            let edge = Leaving::fixture(x, reach, Some(Vec3::new(0.0, 1.2e-9, 0.0)));
             let bounds = (
                 bound(x, reach),
                 bound(y, LeverBounds::Exact(fixture_lever(1.0))),
@@ -2417,12 +2295,14 @@ mod corner_bounds_rows {
         let d = Vec3::new(theta.cos(), theta.sin(), 0.0);
         let bounds = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let n = Vec3::new(0.0, 0.0, 1.0);
-        let at = |reach, (out, back)| {
-            let d = Ray {
-                dir: d,
-                reach,
-                bend: None,
-            };
+        let at = |reach: Option<LeverBounds<f64>>, (out, back)| {
+            let d = Aim::aim_fixture(
+                d,
+                reach.map_or(crate::star::corner::AimReach::Bare, |r| {
+                    crate::star::corner::AimReach::Edge(geom_brep::EdgeReach::fixture(r))
+                }),
+                None,
+            );
             let bounds = (bound(bounds.0, out), bound(bounds.1, back));
             corner_holds(d, bounds, || Ok(false), n, band)
         };
@@ -2459,7 +2339,7 @@ mod tie_rows {
     use geom_brep::LeverBounds;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{CutError, Limit, Place, Ray, place};
+    use super::{Aim, CutError, Limit, Place, place};
     use crate::boolean::Operand;
     use crate::lineage::{FaceDivisions, LineageRows};
 
@@ -2489,17 +2369,12 @@ mod tie_rows {
         let divisions = FaceDivisions::new(LineageRows::FaceDivisions);
         let diagonal = Vec3::new(1.0, 1.0, 0.0).normalize();
         let at = |dir: Vec3<f64>, bend: Vec3<f64>| {
-            let reach = Some(LeverBounds::Exact(fixture_lever(0.5)));
-            let tangent = Ray {
-                dir,
-                reach,
-                bend: Some(bend),
-            };
-            let secant = Ray {
-                dir: diagonal,
-                reach,
-                bend: None,
-            };
+            let reach = crate::star::corner::AimReach::Edge(geom_brep::EdgeReach::fixture_at(
+                LeverBounds::Exact(fixture_lever(0.5)),
+                Point3::new(0.0, 0.0, 1.0),
+            ));
+            let tangent = Aim::aim_fixture(dir, reach, Some(bend));
+            let secant = Aim::aim_fixture(diagonal, reach, None);
             place(
                 (&body, Operand::A),
                 (&[corner], &[]),
@@ -2542,9 +2417,8 @@ mod spline_departure_rows {
     fn a_fate_cut_reads_a_splines_tangent() {
         let (body, edge) = bezier_arc_sheet(1.0, 1.0, geom_core::Tol::witness());
         let he = body.get_edge(edge).unwrap().he_plus;
-        let super::Leaving {
-            dir, reach: len, ..
-        } = super::departure(&body, he).unwrap();
+        let leaving = super::departure(&body, he).unwrap();
+        let (dir, len) = (leaving.dir().get(), leaving.reach().outside_the_arm());
         let tangent = Vec3::new(1.0, 2.0, 0.0).normalize();
         assert!(
             (dir - tangent).norm() < 1e-12,
@@ -2561,6 +2435,433 @@ mod spline_departure_rows {
         assert!(
             (below.length() - 2.0).abs() < 1e-12 && (2.0..2.2).contains(&above.length()),
             "with its reach from the start between 2 and the bound's slack: {below:?}, {above:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod straight_corner_rows {
+    use geom_core::{Point3, Vec3};
+
+    use super::{Leaving, straight_corner};
+
+    /// **A straight corner's bounds each reach to their own end.** The
+    /// unit edge along `x`, cut at `0.1`: run with the carrier, the bound
+    /// ahead reaches `0.9` to the edge's end and the bound behind `0.1`
+    /// to its start; run against it, the other way about. Each bound read
+    /// over the other's piece would reach the farther end both ways.
+    #[test]
+    fn a_straight_corners_bounds_each_reach_to_their_own_end() {
+        let line = geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
+        let p = Point3::new(0.1, 0.0, 0.0);
+        let (a, b) = (Point3::origin(), Point3::new(1.0, 0.0, 0.0));
+        for (forward, (start, end), (ahead, behind)) in
+            [(true, (a, b), (0.9, 0.1)), (false, (b, a), (0.1, 0.9))]
+        {
+            let run = Leaving::fixture(
+                if forward {
+                    Vec3::unit_x()
+                } else {
+                    -Vec3::unit_x()
+                },
+                geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
+                None,
+            );
+            let (there, back) =
+                straight_corner(&line, (0.1, (0.0, 1.0)), forward, p, (start, end), run);
+            for (what, bound, want) in [("ahead", there, ahead), ("behind", back, behind)] {
+                let got = bound.reach().outside_the_arm().above().length();
+                assert!(
+                    (got - want).abs() < 1e-12,
+                    "forward {forward}, the bound {what} reaches {want}, got {got}"
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod bisector_rows {
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Band, Vec3};
+
+    use super::bisector;
+    use crate::boolean::BooleanError;
+    use crate::boolean::sectors::{BoolSector, BoundSupport};
+    use crate::entity::{FaceKey, HalfEdgeKey};
+
+    /// A planar sector between `x̂` and a bound `δ` short of its
+    /// opposite, its bounds reaching `0.01` and `0.1`.
+    fn sector(delta: f64) -> BoolSector<f64> {
+        let (near, far) = (fixture_lever(0.01), fixture_lever(0.1));
+        BoolSector {
+            he: HalfEdgeKey::default(),
+            start: Vec3::new(1.0, 0.0, 0.0),
+            end: Vec3::new(-delta.cos(), delta.sin(), 0.0),
+            start_reach: BoundSupport::Extent(near),
+            end_reach: BoundSupport::Extent(far),
+            face: FaceKey::default(),
+            at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
+                Vec3::new(0.0, 0.0, 1.0),
+                true,
+            )),
+            bend: crate::bound_side::FaceBend::Plane,
+            // The departures' metering arm, which this reading does not use.
+            arm: fixture_lever(1.0),
+        }
+    }
+
+    /// **The bisector's length is read at its bounds' nearer reach.**
+    /// Bounds `5e-8` short of opposite read `5e-10` at the nearer reach
+    /// `0.01`, half the band's zero: a sector a half-turn wide, no inside,
+    /// an invariant refusal. A unit arm would read `5e-8`, past the
+    /// escalation, and the farther reach `5e-9`, in band. Bounds `3e-7`
+    /// short read `3e-9`, in band: the corner's coincidence refusal. Bounds
+    /// `1e-5` short read `1e-7`, an inside.
+    #[test]
+    fn a_sector_a_half_turn_wide_at_its_nearer_reach_has_no_bisector() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        assert!(
+            matches!(
+                bisector(&sector(5e-8), band),
+                Err(BooleanError::ClassificationInvariant { .. })
+            ),
+            "5e-8 short of a half-turn: no inside at the nearer reach"
+        );
+        assert!(
+            matches!(
+                bisector(&sector(3e-7), band),
+                Err(BooleanError::Escalated {
+                    decision: crate::boolean::BooleanDecision::Coincidence(..),
+                    ..
+                })
+            ),
+            "3e-7 short of a half-turn: in band at the nearer reach"
+        );
+        let dir = bisector(&sector(1e-5), band).expect("1e-5 short: an inside");
+        assert!(
+            dir.y > 0.99,
+            "the bisector points between the bounds: {dir:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tip_count_rows {
+    use geom_core::{Band, Decide, ErrorTextReading, Interval, Point3, Tol};
+
+    use super::tip_wraps;
+    use crate::body::Body;
+    use crate::boolean::{BooleanError, Operand, SlitFaceGap};
+    use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, LoopKey};
+    use crate::euler::{MefSite, MevSite};
+    use crate::props::AtRestPolicy;
+    use crate::test_support_fixtures::{plane_every_face, plant_ring_face};
+
+    /// The tips' opening: `0.9e-6 rad`, so over a `1 mm` side the two
+    /// sides part by `0.9e-9 m`, one ray within a band of `1e-9 m`.
+    const OPENING: f64 = 0.9e-6;
+
+    /// A spike whose two sides leave its tip, the origin, [`OPENING`]
+    /// apart, one `1 mm` long and the other a metre. Its shortest run, a
+    /// `0.2 mm` jog, is far from the tip, and every other corner is
+    /// square. Counterclockwise about `+z`, the tip first.
+    fn spike() -> Vec<(f64, f64)> {
+        let far = 1.0 + 2e-4;
+        vec![
+            (0.0, 0.0),
+            (1e-3, 0.0),
+            (1e-3, -1.0),
+            (1.0, -1.0),
+            (1.0, -0.5),
+            (far, -0.5),
+            (far, OPENING * far),
+        ]
+    }
+
+    /// An outline with two such tips, at the origin and at `(3, −1)`,
+    /// each with a `1 mm` side, and no run shorter. Counterclockwise
+    /// about `+z`, the first tip first.
+    fn two_spikes() -> Vec<(f64, f64)> {
+        two_spikes_with(1e-3)
+    }
+
+    /// [`two_spikes`] with the second tip's short side `side` long, its
+    /// two sides still `0.9e-9 m` apart at that lever.
+    fn two_spikes_with(side: f64) -> Vec<(f64, f64)> {
+        vec![
+            (0.0, 0.0),
+            (1e-3, 0.0),
+            (1e-3, -1.0),
+            (3.0, -1.0),
+            (3.0 - side, -1.0 + OPENING * 1e-3),
+            (3.0 - side, 1.0),
+            (1.0, 1.0),
+            (1.0, OPENING),
+        ]
+    }
+
+    /// A square lamina holding `rim` as a ring of one face and as the
+    /// outline of the face that covers it: `[host, cover, plain]`, the
+    /// first two with their half-edge leaving the rim's first corner,
+    /// the third the lamina's other face, a plain square, with a
+    /// half-edge of its outline.
+    fn lamina_with<T: Decide + AtRestPolicy>(
+        rim: &[(f64, f64)],
+    ) -> (Body<T>, [(FaceKey, HalfEdgeKey); 3]) {
+        let tol = Tol::witness();
+        let lift = |&(x, y): &(f64, f64)| Point3::new(x, y, 0.0).map(T::from_f64);
+        let outer = [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)];
+        let mut body = Body::<T>::new();
+        let seed = body.mvfs(lift(&outer[0]), true).unwrap();
+        let first = body
+            .mev_line(
+                MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                lift(&outer[1]),
+                tol,
+            )
+            .unwrap();
+        let mut chain = vec![first];
+        for p in &outer[2..] {
+            let prev = chain.last().unwrap().he_minus;
+            chain.push(
+                body.mev_line(
+                    MevSite::Fan {
+                        he1: prev,
+                        he2: prev,
+                    },
+                    lift(p),
+                    tol,
+                )
+                .unwrap(),
+            );
+        }
+        let n = chain.len();
+        let close = body
+            .find_half_edge(seed.face, chain[n - 1].vertex, chain[n - 2].vertex)
+            .unwrap();
+        let front = body
+            .mef_chord(
+                MefSite::Chords {
+                    he1: close,
+                    he2: first.he_plus,
+                },
+                tol,
+            )
+            .unwrap();
+        let rim: Vec<Point3<T>> = rim.iter().map(lift).collect();
+        let tip = plant_ring_face(&mut body, front.he_plus, &rim, tol)
+            .strut
+            .vertex;
+        plane_every_face(&mut body, tol);
+        let first_of = |l: LoopKey| {
+            let LoopBoundary::Cycle { first } = body.get_loop(l).unwrap().boundary else {
+                panic!("a walked loop");
+            };
+            first
+        };
+        let leaving_tip = |l: LoopKey| {
+            body.loop_cycle(first_of(l))
+                .unwrap()
+                .into_iter()
+                .find(|&he| body.get_half_edge(he).unwrap().start == tip)
+        };
+        let (mut host, mut cover, mut plain) = (None, None, None);
+        for (f, face) in body.faces() {
+            if let [ring] = face.rings.as_slice() {
+                host = Some((f, leaving_tip(*ring).unwrap()));
+            } else if let Some(he) = leaving_tip(face.outer) {
+                cover = Some((f, he));
+            } else {
+                plain = Some((f, first_of(face.outer)));
+            }
+        }
+        (body, [host.unwrap(), cover.unwrap(), plain.unwrap()])
+    }
+
+    /// `tip_wraps` on each lane, as text: `wraps`, `spur`, `unread`, or
+    /// the escalated margin's enclosure.
+    fn read<T: Decide + AtRestPolicy>(
+        rim: &[(f64, f64)],
+        face: usize,
+        band: Band,
+    ) -> Result<bool, Option<(f64, f64)>> {
+        let (body, faces) = lamina_with::<T>(rim);
+        match tip_wraps((&body, Operand::A), faces[face], band) {
+            Ok(wraps) => Ok(wraps),
+            Err(BooleanError::SlitFaceGlued {
+                gap: SlitFaceGap::TipUnread,
+                ..
+            }) => Err(None),
+            Err(BooleanError::Escalated { diag, .. })
+                if diag.predicate == Some("bool_fate_corner") =>
+            {
+                Err(Some(match diag.margin.diagnostic_f64_for_error_text() {
+                    ErrorTextReading::Value(m) => (m, m),
+                    ErrorTextReading::Enclosure { lo, hi } => (lo, hi),
+                    ErrorTextReading::Invalid => panic!("an unreadable margin: {diag:?}"),
+                }))
+            }
+            Err(other) => panic!("{other:?}"),
+        }
+    }
+
+    const HOST: usize = 0;
+    const COVER: usize = 1;
+    const PLAIN: usize = 2;
+
+    /// **A half-turn corner admitted within the band still counts as
+    /// one.** The spike's tip turns [`OPENING`] short of a half-turn,
+    /// which leaves the loop's other corners `2.9e-7` half-turns off a
+    /// whole count: the face the spike is a ring of wraps the tip, and
+    /// the face it outlines holds a spur there. So with two tips. On
+    /// both lanes.
+    #[test]
+    fn a_tip_admitted_at_a_millimetre_reach_is_counted_as_its_half_turn() {
+        fn row<T: Decide + AtRestPolicy>(lane: &str) {
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            for (name, rim) in [("one tip", spike()), ("two tips", two_spikes())] {
+                assert_eq!(
+                    read::<T>(&rim, HOST, band),
+                    Ok(true),
+                    "{lane}, {name}: the ring's tip, wrapped"
+                );
+                assert_eq!(
+                    read::<T>(&rim, COVER, band),
+                    Ok(false),
+                    "{lane}, {name}: the outline's spur"
+                );
+            }
+        }
+        row::<f64>("f64");
+        row::<Interval>("Interval");
+    }
+
+    /// **The count is metered at its half-turn corners' levers, not at
+    /// the loop's shortest run.** In a band whose zero holds a quarter
+    /// turn at the spike's `0.2 mm` jog, the one tip, read at its `1 mm`
+    /// lever, is still counted. On both lanes.
+    #[test]
+    fn a_run_shorter_than_the_tips_lever_does_not_meter_the_count() {
+        let band = Band::new(2.5e-4, 9e-4).unwrap();
+        assert_eq!(read::<f64>(&spike(), COVER, band), Ok(false), "f64");
+        assert_eq!(
+            read::<Interval>(&spike(), COVER, band),
+            Ok(false),
+            "Interval"
+        );
+    }
+
+    /// **The half-turn corners share the meter, at the least of their
+    /// levers.** Two tips admitted at `1 mm` each leave the count's gap
+    /// from a mark levered at half a millimetre: in a band that holds
+    /// `0.5 mm` the count escalates as a corner does, quoting it, and in
+    /// a band whose zero holds it the tip is unread, where either tip's
+    /// own corner is a half-turn at its `1 mm` lever and one tip alone
+    /// would count. A second tip admitted at `4 mm` changes nothing: the
+    /// shorter lever meters both. On both lanes.
+    #[test]
+    fn two_admitted_tips_are_counted_at_half_their_least_lever() {
+        fn row<T: Decide + AtRestPolicy>(lane: &str) {
+            for (name, rim) in [
+                ("both at 1 mm", two_spikes()),
+                ("one at 1 mm, one at 4 mm", two_spikes_with(4e-3)),
+            ] {
+                let in_band = Band::new(3e-4, 7e-4).unwrap();
+                let Err(Some((lo, hi))) = read::<T>(&rim, COVER, in_band) else {
+                    panic!(
+                        "{lane}, {name}: a count in band: {:?}",
+                        read::<T>(&rim, COVER, in_band)
+                    );
+                };
+                assert!(
+                    lo - 1e-9 < 5e-4 && 5e-4 < hi + 1e-9 && hi - lo < 1e-9,
+                    "{lane}, {name}: half a millimetre, [{lo:e}, {hi:e}]"
+                );
+                let on_mark = Band::new(6e-4, 9e-4).unwrap();
+                assert_eq!(
+                    read::<T>(&rim, COVER, on_mark),
+                    Err(None),
+                    "{lane}, {name}: on the mark"
+                );
+            }
+        }
+        row::<f64>("f64");
+        row::<Interval>("Interval");
+    }
+
+    /// **A loop with no half-turn corner has no tip.** The lamina's
+    /// plain square face turns a whole turn at its four corners, which
+    /// leaves a count of none: unread, never a tip wrapped. The caller
+    /// asks only at a corner it has read as a half-turn by the same two
+    /// runs at the same lever, so this is reached by a direct call
+    /// alone.
+    #[test]
+    fn a_loop_with_no_half_turn_corner_is_unread() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        assert_eq!(read::<f64>(&spike(), PLAIN, band), Err(None));
+        assert_eq!(read::<Interval>(&spike(), PLAIN, band), Err(None));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod declined_normal_rows {
+    use super::super::{BooleanError, Operand};
+    use geom_core::{Band, Tol};
+
+    /// **A corner face the point door reads no normal on is told apart
+    /// by why** ([`super::normal_at`], over
+    /// [`BooleanError::of_declined_normal`]):
+    /// - a spline sheet is the corner reading's limit,
+    ///   `CurvedBooleanUnsupported` naming the operand, the face and its
+    ///   kind;
+    /// - a key that resolves to no face is the caller's defect, `what`.
+    ///
+    /// Red where a spline face reads as a classification invariant, as
+    /// every declined normal did.
+    #[test]
+    fn a_spline_corner_face_is_a_limit_and_a_lost_one_the_callers_defect() {
+        use crate::test_support_fixtures::{dome, domed_cube};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, top) = domed_cube();
+        let p = dome().eval(0.25, 0.5);
+        const WHAT: &str = "the row's corner face has no normal";
+        for operand in [Operand::A, Operand::B] {
+            let got = super::normal_at(((&body, operand), top, p), WHAT, band);
+            assert!(
+                matches!(
+                    got,
+                    Err(BooleanError::CurvedBooleanUnsupported { operand: o, face, kind: geom::SurfaceKind::Nurbs })
+                        if o == operand && face == top
+                ),
+                "{operand:?}: the dome, the reading's limit: {got:?}"
+            );
+        }
+        // Ten faces against the cube's six, so one key resolves to none.
+        let octagon: Vec<(f64, f64)> = (0..8)
+            .map(|k| {
+                let t = f64::from(k) * core::f64::consts::FRAC_PI_4;
+                (t.cos(), t.sin())
+            })
+            .collect();
+        let prism =
+            crate::test_support_fixtures::prism_z::<f64>(&octagon, 0.0, 1.0, Tol::witness());
+        let stale = prism
+            .body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|f| body.face(*f).is_none())
+            .expect("the prism has a face key the cube does not resolve");
+        let got = super::normal_at(((&body, Operand::A), stale, p), WHAT, band);
+        assert!(
+            matches!(got, Err(BooleanError::ClassificationInvariant { what }) if what == WHAT),
+            "a key that resolves to no face, the caller's defect: {got:?}"
         );
     }
 }

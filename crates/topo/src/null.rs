@@ -218,15 +218,15 @@ pub(crate) enum Scaffolding {
 /// before it ([`crate::live::OPERATORS_KEEP_LINKS`]).
 #[track_caller]
 pub(crate) fn is_placeholder<T: Real>(body: &Body<T>, edge: crate::entity::EdgeKey) -> bool {
-    let data = crate::live::proven(&body.edges, edge, EntityId::Edge);
-    if body.edge_curve_linked(edge, data).null_scaffold().is_none() {
+    let view = body.proven_edge(edge);
+    if view.curve().null_scaffold().is_none() {
         return false;
     }
     let point = |he| {
         let start = crate::live::proven(&body.half_edges, he, EntityId::HalfEdge).start;
         body.resolve_vertex_point_key(start, crate::live::Proven)
     };
-    point(data.he_plus) == point(data.he_minus)
+    point(view.record().he_plus) == point(view.record().he_minus)
 }
 
 impl<T: geom_core::Decide> Body<T> {
@@ -903,7 +903,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             frame.origin + frame.axis * p.z,
             frame.axis,
-            frame.radius,
+            geom_core::Size::fixture(frame.radius),
             frame.u_ref,
         );
         let spec = || {
@@ -1002,7 +1002,7 @@ mod tests {
         let circle = geom::Curve3::circle(
             frame.origin + frame.axis * p.z,
             frame.axis,
-            frame.radius,
+            geom_core::Size::fixture(frame.radius),
             frame.u_ref,
         );
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle, t0, t0 + core::f64::consts::TAU)
@@ -1119,9 +1119,10 @@ mod tests {
             .edges()
             .find_map(|(e, data)| {
                 let c = body.get_curve_geom(data.curve)?.certified()?;
-                let geom::Curve3::Circle(geom::Circle { frame, .. }) = *c.carrier() else {
+                let geom::Curve3::Circle(circle @ geom::Circle { .. }) = *c.carrier() else {
                     return None;
                 };
+                let frame = circle.frame();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 if center.z != z {
                     return None;
@@ -1528,7 +1529,7 @@ mod tests {
         let (RulingCut { mut body, wall, .. }, ring) = ringed_ruling_cut();
         let read = |body: &Body<f64>| {
             let face = body.get_face(wall).unwrap();
-            let surface = body.get_surface(face.surface).unwrap();
+            let surface = body.surface_slot(face.surface).unwrap();
             crate::pcurves::site_rows_from(body, wall, surface).is_some()
         };
         assert!(read(&body), "the held-open wall is read further");

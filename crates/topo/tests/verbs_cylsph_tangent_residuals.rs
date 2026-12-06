@@ -28,14 +28,14 @@ use geom_core::{Band, Point3, Tol, Vec3};
 fn cyl(origin: Point3<f64>, r: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(origin, Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
 fn sph(center: Point3<f64>, r: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 

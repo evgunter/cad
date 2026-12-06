@@ -25,8 +25,7 @@ fn torus_about(center: Point3<f64>, axis: Vec3<f64>, major: f64, minor: f64) -> 
     let axis = axis.normalize();
     Surface::Torus {
         frame: geom::Frame::new(center, axis, axis.orthonormal_basis().0),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -508,8 +507,7 @@ fn a_tilt_within_the_band_routes_parallel_and_the_gap_reads_the_operands() {
             Vec3::new(t.sin(), 0.0, t.cos()),
             Vec3::new(t.cos(), 0.0, -t.sin()),
         ),
-        major_radius: 1.0,
-        minor_radius: 0.3,
+        ring: geom::RingTorus::fixture(1.0, 0.3, geom_core::Tol::witness()),
     };
     for t in [0.0, eps / 100.0] {
         assert_eq!(

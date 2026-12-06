@@ -69,7 +69,7 @@ impl Pose {
         };
         let cone = Surface::Cone {
             frame: geom::Frame::new(self.apex, a, seam(a)),
-            half_angle: self.alpha,
+            half_angle: geom::HalfAngle::fixture(self.alpha),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(self.apex - n * self.gap, n, seam(n)),
@@ -82,19 +82,15 @@ impl Pose {
     /// tilted ellipse.
     fn miss_in_ulps(&self) -> Option<f64> {
         let (cone, plane) = self.surfaces();
-        let Ok(PlaneConeSection::TiltedEllipse(Curve3::Ellipse(
-            conic_k @ geom::Ellipse {
-                frame: carrier_frame_2,
-                ..
-            },
-        ))) = plane_cone_section(&plane, &cone, &at_apex(&cone, self.lever), band())
+        let Ok(PlaneConeSection::TiltedEllipse(Curve3::Ellipse(conic_k))) =
+            plane_cone_section(&plane, &cone, &at_apex(&cone, self.lever), band())
         else {
             return None;
         };
         let (center, axis, u_ref) = (
-            carrier_frame_2.origin(),
-            carrier_frame_2.axis(),
-            carrier_frame_2.u_ref(),
+            conic_k.frame().origin(),
+            conic_k.frame().axis(),
+            conic_k.frame().u_ref(),
         );
         let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
         let Surface::Plane {
@@ -114,11 +110,15 @@ impl Pose {
             (p(origin), w(normal)),
         );
         let miss = cut.ellipse_miss(p(center), w(axis), semi_u, semi_v, w(u_ref));
-        let size = geom::Ellipse::new(carrier_frame, semi_u, semi_v)
-            .semi_axes_by_size()
-            .0
-            .max(center.distance(Point3::origin()))
-            .max(self.apex.distance(Point3::origin()));
+        let size = geom::Ellipse::new(
+            carrier_frame,
+            geom_core::Size::fixture(semi_u),
+            geom_core::Size::fixture(semi_v),
+        )
+        .semi_axes_by_size()
+        .0
+        .max(center.distance(Point3::origin()))
+        .max(self.apex.distance(Point3::origin()));
         Some(miss / (0.5 * f64::EPSILON * size))
     }
 }

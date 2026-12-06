@@ -76,12 +76,16 @@ a value with no exact spelling in the unit asked for falls back to
 metres or radians, so read the suffix off the text.
 
 Deliberately ABSENT, and tracked as named gaps in
-`docs/guide/north-star-audit.md`: sweep. A pattern is an index
-variable (`VarDecl.index`) read by one placement's values, so its copy
-is a family: `Node.union(row)` fuses it, and `row[i]` reads one member.
+`docs/guide/north-star-audit.md`: sweep. Repetition is written in a
+binder (`Doc.each`, D10 `[repetition]`): a pattern is one placement
+inside a binder whose values read its index, yielded so that every
+reader outside sees its copy as a family. `Node.union(row)` fuses it,
+and `row[i]` reads one member. `Doc.linear_pattern` and its kin write
+the whole binder; `VarDecl.index` and `DocEdit.set_yields` write it
+edit by edit.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Final, Generic, Literal, Optional, TypeAlias, TypeVar, overload
 
 # --- errors -----------------------------------------------------------
@@ -216,7 +220,8 @@ class EvaluationError(PncadError):
     (attributes never go missing).
 
     The message speaks the failed node as the document holds it: its
-    kind, its label and its tag, `Extrude "base plate" (3fa9c1d2a0b1)`.
+    label and its tag, `"base plate" (3fa9c1d2a0b1)`, or its kind and
+    tag when it has no label, `Extrude 3fa9c1d2a0b1`.
     It is read off the document the evaluation is OF, the one
     `evaluate` was handed. So a label set after `evaluate` shows on the
     next evaluation, not on this one's errors. `node` is the `NodeId`,
@@ -602,7 +607,7 @@ class StepImportError(PncadError):
     `unbanded_uncertainty`,
     `malformed_real`, `topology`,
     `assembly`, `adoption`, `not_yet_supported`, `build_escalated`,
-    `wall_column_structure`, `recognition_ambiguous`, `pcurves`,
+    `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
     `instance`, `c0_knot_unsplit` or `tier_invalid` — or `wireframe`, which is not a refusal at all:
@@ -695,9 +700,12 @@ class ProductError(PncadError):
     or not at all — there are no partial products.
 
     Its message names each node as the evaluation's own document holds
-    it (kind, label and tag): the document the gather was taken of.
+    it (its label and tag, or its kind and tag with no label): the document the gather was taken of.
     `node` and `through` carry the full ids: a failed or poisoned
-    operation and the failed node that poisoned it. `empty_product` is
+    operation and the failed node that poisoned it, or, on
+    `read_refused`, the node whose read refused (a yielded split half
+    one of whose members' halves is empty, or a family that is no one
+    value). `empty_product` is
     a slot reading nothing; `stranded_product` a slot whose body is
     gone and `product_outside_world` one an edit moved out of the
     world, `read` then the variable it reads, and `None` on every other
@@ -736,8 +744,8 @@ class InlineError(PncadError):
 
     Inline crosses the same document seam evaluation does, so a
     reference that will not resolve refuses under the SEAM's tags —
-    `part_pin_mismatch`, `part_epsilon_seam`, `part_unresolved`. A
-    stale pin is refused, never silently retargeted."""
+    `part_not_held`, `part_epsilon_seam`, `part_unresolved`. A pin
+    the store does not hold is refused, never silently retargeted."""
 
     variant: str
     node: Optional[NodeId]
@@ -791,9 +799,10 @@ class ReadbackError(PncadError):
     the name against the evaluation (`no_such_name`, `ambiguous`,
     `wrong_kind`, `whole_body`, `no_bodies`, `no_such_body`, and the
     node ladder `node_not_evaluated` / `node_failed` /
-    `node_poisoned`); the GEOMETRY half reads the carrier and arrives
+    `node_poisoned` / `node_members`, the last a node evaluated once
+    per member that is no one value); the GEOMETRY half reads the carrier and arrives
     under its OWN tags rather than a wrapper tag (`dangling_entity`,
-    `no_canonical_frame`, `no_carrier`). `dangling_entity` is a stale
+    `no_canonical_frame`, `no_carrier`, `pending_surface`). `dangling_entity` is a stale
     or foreign handle.
 
     `ambiguous` is the one to read twice: a tie is a naming success
@@ -824,9 +833,9 @@ class HitTestError(PncadError):
     typed, and an error is never flattened into it — so catching this
     class never means "nothing was there".
 
-    Three arms are the standing ladder, spelled exactly as
+    Four arms are the standing ladder, spelled exactly as
     `ReadbackError` spells it (`node_not_evaluated`, `node_failed`,
-    `node_poisoned`): a mesh displayed for a node this evaluation did
+    `node_poisoned`, `node_members`): a mesh displayed for a node this evaluation did
     not produce cannot belong to it, so the pick refuses up front
     rather than inverting against a table that is not there.
 
@@ -845,16 +854,17 @@ class HitTestError(PncadError):
     before reading anything. It names two documents, which the fields
     below cannot carry and the message states.
 
-    `ambiguous` is the certified tie BETWEEN FACES, and it is the one
-    to read twice. The ray met several faces whose `t` intervals
-    overlap — a cube's shared edge, a corner, a face met edge-on in
-    front of a transversal one — so the arithmetic does not say which
-    is in front and nothing else is allowed to: neither the width of a
-    claim, nor where the model sits, nor the order the targets were
-    offered in. The door names them all, on `hits`, one `PickHit` per
-    tied face; each is TRUE, and the list is complete. Several
-    triangles of ONE face are not this — they are one answer, with the
-    hull of their intervals.
+    `ambiguous` is the tie BETWEEN FACES, and it is the one to read
+    twice. The ray met several faces the run's band does not order —
+    each crossing within K·ε of another's face, as at a cube's shared
+    edge, a corner, or two coincident faces — so nothing says which is
+    in front and nothing else is allowed to: neither where the model
+    sits nor the order the targets were offered in. The door names
+    them all, on `hits`, one `PickHit` per tied face; each is TRUE, and
+    the list is complete. Several triangles of ONE face are not this —
+    they are one answer, at the least `t` among them. A face is met at
+    any slope; a ray lying exactly in a face's plane crosses nothing
+    there, and the face's edges and neighbours answer.
 
     `unnamed` is a KERNEL BUG report — the node evaluated and the
     entity has no name in its table — and it carries the entity's
@@ -1013,7 +1023,8 @@ class IdentityError(PncadError):
 
     `variant` is the workspace refusal's own tag:
     `randomness_unavailable`, `io`, `duplicate_id`, `header`,
-    `unknown_id`, `load`, `pin`, `pin_mismatch`, `save`,
+    `unknown_id`, `load`, `pin`, `not_held`, `version_hash`,
+    `store_format`, `head_moved`, `would_drop_head`, `save`,
     `save_would_duplicate_id`, `save_would_replace_document`,
     `save_target_not_in_store` or `update`.
     Only `randomness_unavailable` is reachable through this door today
@@ -1028,20 +1039,36 @@ class WorkspaceError(PncadError):
     """The workspace store refused. Fail-loud throughout: no scan is
     best-effort and no reference is silently retargeted.
 
-    `variant` is the refusing arm's stable tag: `io`, `duplicate_id`,
-    `header`, `unknown_id`, `load`, `pin`, `pin_mismatch`, `save`,
-    `save_would_duplicate_id`, `save_would_replace_document`,
-    `save_target_not_in_store`, `randomness_unavailable` or `update`.
+    `variant` is the refusing arm's stable tag. The arm's payload rides
+    as attributes, every one present on every arm and `None` where
+    that arm does not carry it — so error handling reads `err.wanted`
+    without first branching on `variant`. What each attribute means
+    is the arm's, so each arm is listed with the ones it sets:
 
-    The arm's payload rides as attributes, every one present on every
-    arm and `None` where that arm does not carry it — so error
-    handling reads `err.wanted` without first branching on
-    `variant`. `path` is the file or directory the door touched;
-    `id` the document identity at issue; `first`/`second` the two
-    files of a `duplicate_id` — and of a `save_would_duplicate_id`,
-    which is the same pair, the file that already claims the id and
-    the file the refused save would have written; `wanted`/`found` the
-    two pins of a `pin_mismatch`.
+    - `io`: `path`, the file or directory the door touched.
+    - `duplicate_id`: `id`; `first` and `second`, the two files
+      claiming it, the one scanned first first.
+    - `save_would_duplicate_id`: `id`; `first`, the file that already
+      claims it, and `second`, the file the refused save would have
+      written — the same pair as `duplicate_id`'s.
+    - `header`, `load`, `pin`: `path`, the refusing file.
+    - `unknown_id`, `save`: `id`.
+    - `not_held`: `id`; `wanted`, the version asked for; and where the
+      document has a head, `path`, the head, and `found`, the version
+      the head is.
+    - `version_hash`: `path`, a version file, and `found`, the pin its
+      bytes hash to.
+    - `head_moved`: `id`; `path`, the head; `wanted`, the version the
+      save named as the head it replaces; `found`, the version the
+      head is now, or `None` where there is no head.
+    - `store_format`: `path`, the store's format file; the message
+      says what it holds.
+    - `would_drop_head`: `path`, the head a save would replace and
+      cannot keep; the message says why it does not read.
+    - `save_would_replace_document`: `id`, the document the target
+      file holds, and `path`, that file.
+    - `save_target_not_in_store`: `path`, the refused target.
+    - `randomness_unavailable`, `update`: none.
 
     `save_would_duplicate_id` is the SAVE door's refusal and
     `duplicate_id` the SCAN's, because the recourse differs: a scan's
@@ -1049,10 +1076,11 @@ class WorkspaceError(PncadError):
     one, while a save's is a write that has not happened and is fixed
     by choosing an act — resave in place, or `save_as_new_document`.
 
-    `pin_mismatch` is the arm the store exists to make loud: a
-    `DocRef` names a VERSION, so a document edited since it was
-    pinned refuses rather than resolving to the new content. The
-    message ends on `PIN_MISMATCH_RECOURSE`."""
+    `not_held` is the arm the store exists to make loud: a `DocRef`
+    names a VERSION, and a version the store never held refuses
+    rather than resolving to other content. The message ends on
+    `NOT_HELD_RECOURSE`. A save whose head another writer moved refuses
+    `head_moved`, ending on `HEAD_MOVED_RECOURSE`."""
 
     variant: str
     path: Optional[str]
@@ -1120,7 +1148,7 @@ class McRefusal(PncadError):
     estimate (`no_samples`). Or the document does not build at its
     nominal, so there is nothing to replay
     (`nominal_does_not_build`, with `node` and `cause`). Its message
-    speaks that node as the document holds it, kind, label and tag;
+    speaks that node as the document holds it, label and tag (kind and tag with no label);
     `node` keeps the full id. Or an evaluation the run made — its
     nominal build or a sample — stopped short (`stopped`): this door
     takes no `cancel=`, so it ran out of its member budget, the budget
@@ -1135,6 +1163,44 @@ class McRefusal(PncadError):
     param: Optional[str]
     node: Optional[NodeId]
     cause: Optional[str]
+
+class RangeRefusal(PncadError):
+    """A certified range could not be searched.
+
+    `variant` is the stable tag; the rest are the arms' payloads,
+    present on every arm and `None` where that arm does not carry one.
+
+    Decided before any geometry runs: the seed does not bracket the
+    field's current value (`seed_not_a_bracket`, the offsets asked for
+    as `lo` and `hi`, in the kernel's units); the document declares no
+    such continuous parameter (`not_a_continuous_param`, `param`); it
+    has no such node (`unknown_node`, `node`), or the node carries no
+    such slot (`unknown_slot`, `node` and `slot`); the slot is a
+    count, which selects between shapes and has no interval
+    (`structural_slot`); or the slot reads a variable defined by a
+    formula, which has no interval of its own (`slot_is_defined`). A
+    `built` evaluation of another document is
+    `evaluation_of_another_document` at the kernel's door; this door
+    raises ValueError for it first.
+
+    From the nominal build: a node does not build, so there is no
+    build to prove an interval the same as (`witness_does_not_build`,
+    `node` and `cause`), or the build was stopped (`stopped`).
+
+    `derivation` (`cause`), `seed_is_not_the_analyzed_axis` (`lo`,
+    `hi` and `analyzed`), `more_than_one_axis_varies` (`varying`) and
+    `nothing_varies` are the kernel's guards on a document it derives
+    itself; reading one is a kernel defect."""
+
+    variant: str
+    lo: Optional[float]
+    hi: Optional[float]
+    analyzed: Optional[tuple[float, float]]
+    param: Optional[str]
+    node: Optional[NodeId]
+    slot: Optional[str]
+    cause: Optional[str]
+    varying: Optional[int]
 
 class AnalysisPolicyError(PncadError):
     """An `AnalysisPolicy` that cannot be honoured: `quantile_mass` is
@@ -2057,9 +2123,10 @@ class MeasurePrimitive:
     """Which closed-form measurement a measure computes, and of which
     two references.
 
-    Three verbs: `distance` and `angle` are the geometric readings, and
-    `gap` is CONTACT-DESIGN C5's signed mating gap. A clearance is not
-    a measure but a requirement, `Node.clearance`.
+    Four verbs: `distance` and `angle` are the geometric readings,
+    `gap` is CONTACT-DESIGN C5's signed mating gap, and `solids` counts
+    a body's solids. A clearance is not a measure but a requirement,
+    `Node.clearance`.
 
     Each reference is a `(node, name)` pair: the entity's stable name
     and the node its carrier is READ AT; or `(xs[i], name)`, one member
@@ -2104,19 +2171,32 @@ class MeasurePrimitive:
         material reads the other in either seat; between two edges or
         two vertices the outer's reads the inner."""
 
+    @staticmethod
+    def solids(of: NodeId | Var | IndexedRead) -> MeasurePrimitive:
+        """The number of solids in a body — a count: `0` for the empty
+        value, the body of no solids, which every body seat reads by its
+        algebra. An assertion over it states that a body exists
+        (`solids(x) >= 1`) or is one piece (`solids(x) = 1`). The body
+        is a node, a variable, or one member of a family, `xs[k]`, so
+        inside a binder `solids(xs[k])` counts each member in turn. A
+        reference that is no body refuses `slot_var_kind` at insert."""
+
     @property
     def verb(self) -> str:
-        """`distance`, `angle` or `gap` — the same word this
+        """`distance`, `angle`, `gap` or `solids` — the same word this
         primitive's refusals name themselves with."""
 
     @property
     def dimension(self) -> str:
-        """`length` or `angle`. Fixed per verb."""
+        """`length`, `angle` or `count`. Fixed per verb."""
 
     @property
-    def refs(self) -> tuple[_MeasureRef, _MeasureRef]:
-        """The two references, in ARGUMENT order and as they were passed
-        — a gap's pair reads `(outer, inner)` and is not re-sorted."""
+    def refs(
+        self,
+    ) -> tuple[_MeasureRef, _MeasureRef] | tuple[NodeId | Var | IndexedRead]:
+        """The references, in ARGUMENT order and as they were passed
+        — a gap's pair reads `(outer, inner)` and is not re-sorted, and
+        a `solids` its one body."""
 
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
@@ -2297,8 +2377,8 @@ class Node:
         through its role, `RoleRead(frame, "xy")`). The value is a split — read it with
         `Value.split()`, not `Value.body()`. Its two outputs are its
         halves, read by port (`doc.output(split, 0)` is the half above
-        the plane's normal); a read of a half the cut left with no
-        material refuses at `evaluate` (`empty_half`)."""
+        the plane's normal); a half the cut left with no material is
+        the empty value, which every body seat reads by its algebra."""
 
     @staticmethod
     def drawn_profile(
@@ -2357,6 +2437,22 @@ class Node:
         made as pieces: `(p ⊔ q) − t` is `(p − t) ⊔ (q − t)`."""
 
     @staticmethod
+    def datum(
+        target: _SpaceArg,
+        constraints: Optional[_BundleArg] = None,
+    ) -> Node:
+        """A datum: a placement whose source is nothing, placing a bare
+        frame into `target` by `constraints`, written whole as
+        `Node.place`'s are; `None` stands the frame at the space's
+        origin, by the identity bundle. Its one output is the frame
+        (`Doc.output(node)`): read a plane or an axis off it through a
+        role (`RoleRead(frame, "xy")`). A mate of its bundle reads the
+        datum's own frame on its `on` side, plainly or through its
+        `"xy"` plane, `"z"` axis or `"origin"`, so it is written once
+        the datum is (`DocEdit.set_constraints`); any other `on` refuses
+        `mate_not_the_datums_own`."""
+
+    @staticmethod
     def space() -> Node:
         """A space of its own, reading nothing: a target a placement
         places copies into beside the world's. Inserting it is
@@ -2368,9 +2464,9 @@ class Node:
         in the members' order.
 
         `members` is a sequence of reads, each on its own (an operand,
-        or one member of a family, `xs[i]`), or ONE operand reading a
-        whole family — a pattern's output — whose bodies are the
-        members in index order. Any count is a union:
+        or one member of a family, `xs[i]`), or ONE operand, written as
+        a list of it: a body, or a whole family — a pattern's output —
+        whose bodies are the members in index order. Any count is a union:
         one member is that body, none is the typed empty body, and a
         read listed twice is the same material twice (`[a, a]` is
         `a`). A family read beside single reads in one list refuses at
@@ -2384,7 +2480,7 @@ class Node:
         Members whose faces a margin decides on one surface glue there,
         and each such coincidence is recorded for the
         `unproven_coincidence` check. A refusal only a fold step raises
-        is `kind == "union_fold_step"`, naming the member it folds in.
+        is `kind == "fold_step"`, naming the member it folds in.
 
         A closed surface of one member that lies wholly on another's —
         one read at two seats, or a member carried into a union
@@ -2408,22 +2504,28 @@ class Node:
         result keeps each piece's meet as a piece."""
 
     @staticmethod
-    def subtract(from_: _BodyArg, tool: _BodyArg) -> Node:
-        """The SUBTRACT: `from_` with the material of `tool` cut away.
+    def subtract(from_: _BodyArg, tool: Sequence[_BodyArg] | _BodyArg) -> Node:
+        """The SUBTRACT: `from_` with the material of every tool cut away.
 
         The one pair node — difference neither commutes nor associates
         — so its operands are named slots: `from` (spelled `from_`,
         since `from` is a Python keyword; its slot word is `from`) and
-        `tool` (slot word `cut`). Several tools are one subtract of
-        their union, `Node.subtract(body, Node.union([t1, t2]))`. A
-        body cut by itself, `Node.subtract(a, a)`, is the typed empty
-        body. A `from_` that is an `assemble`, or a copy of one, is cut
-        piece by piece, and the result keeps each piece's cut as a
-        piece; a piece the cut empties drops out."""
+        `tool`, read as `union`'s members are: one operand (a body, or a
+        family read whole, which is every member — a pattern's output),
+        or a sequence of reads, each on its own (an operand, or one
+        member `xs[i]`; slot word `cut`, completed by its position, and
+        `cuts` for a family read whole). The cut is the fold
+        `from − t1 − … − tn`, order-free in the tools, and fuses no tool
+        with another, so two tools that overlap each cut where they
+        stand. `Node.subtract(body, Node.union([t1, t2]))` cuts by their
+        union, as before. A body cut by itself, `Node.subtract(a, a)`,
+        is the typed empty body. A `from_` that is an `assemble`, or a
+        copy of one, is cut piece by piece, and the result keeps each
+        piece's cut as a piece; a piece the cut empties drops out."""
 
     @staticmethod
     def linear_pattern(
-        index: VarName,
+        index: Var | VarName,
         source: _BodyArg,
         target: _SpaceArg,
         steps: Sequence[tuple[Literal["x", "y", "z"] | _PoseRead, _LengthArg]],
@@ -2432,8 +2534,10 @@ class Node:
         """A ROW: `source` copied into `target`, member `k` slid
         `scalar(k)·pitch` along each `(direction, pitch)` of `steps`,
         with no mate — a `Node.place` whose values read the index
-        `index` (`VarDecl.index(n)`), so its copy is a family of `n`
-        members. A direction is a target axis (`"x"`, `"y"`, `"z"`) or
+        `index`: a `Var` (the handle `Doc.each` hands its body) or the
+        name of one the document declares. This is the step a binder
+        holds: `Doc.linear_pattern` writes it inside a binder that
+        yields it, so its copy is a family of `n` members. A direction is a target axis (`"x"`, `"y"`, `"z"`) or
         a `Direction` or `Axis` read off a body in the target space,
         plainly or through a role, so the row follows that body. Every
         other freedom is the constant `0`, its slides along the target
@@ -2443,22 +2547,23 @@ class Node:
 
     @staticmethod
     def grid(
-        outer: tuple[VarName, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
-        inner: tuple[VarName, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
+        outer: tuple[Var | VarName, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
+        inner: tuple[Var | VarName, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
         source: _BodyArg,
         target: _SpaceArg,
         across: Optional[Sequence[Literal["x", "y", "z"]]] = None,
     ) -> Node:
         """A GRID: `linear_pattern` over two indices, each
-        `(index, direction, pitch)`, `inner`'s declared within `outer`'s
-        (`VarDecl.index(n, within=outer)`) — the family indexed
+        `(index, direction, pitch)`, `inner`'s the binder's second index
+        after `outer`'s (`Doc.grid`, or `VarDecl.index(n, after=outer)`
+        edit by edit) — the family indexed
         `[outer, inner]`; along two read directions, a parallelogram
         lattice."""
 
     @staticmethod
     def circular_pattern(
         doc: Doc,
-        index: VarName,
+        index: Var | VarName,
         source: _BodyArg,
         target: _SpaceArg,
         axis: tuple[_Operand, _Operand] | _PoseRead,
@@ -2480,7 +2585,7 @@ class Node:
     @staticmethod
     def bolt_circle(
         doc: Doc,
-        index: VarName,
+        index: Var | VarName,
         count: _CountArg,
         source: _BodyArg,
         target: _SpaceArg,
@@ -2874,19 +2979,6 @@ class VarName:
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
-class SketchedOnFace:
-    """What `Doc.sketch_on_face` inserted."""
-
-    @property
-    def profile(self) -> NodeId: ...
-    @property
-    def extrude(self) -> NodeId: ...
-    @property
-    def placement(self) -> NodeId: ...
-    @property
-    def union(self) -> NodeId: ...
-    def __repr__(self) -> str: ...
-
 class Measured:
     """What `Doc.measure` inserted: the measures, one per primitive in
     order, and their outputs in the same order."""
@@ -3264,6 +3356,291 @@ def sample_offset(param: VarName, dist: Distribution, u: float) -> _Offset:
     region the certified answer does not cover. Raises
     MeasureUnavailable for a band, which `param` names."""
 
+class RangeField:
+    """The field a certified range is asked about: one document
+    parameter, or one slot of one node.
+
+    A slot is boxed through the free variable it reads, so the range is
+    that variable's — every slot reading it moves with it — reported
+    against the slot it was asked through.
+
+    A value, not a lookup: a parameter written by name is resolved in
+    the document each door is handed, and a name that document does
+    not hold refuses there (RangeRefusal, `not_a_continuous_param`)."""
+
+    @staticmethod
+    def param(var: Var | VarName) -> RangeField:
+        """A document parameter, by identity or by name."""
+    @staticmethod
+    def slot(node: NodeId, slot: str) -> RangeField:
+        """One slot of `node`, by the slot's own word (`"distance"`,
+        `"radius"`) — the word `Doc.slot` and `DocEdit.set_param`
+        take. A word outside the slot alphabet is a ValueError."""
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class RangeSeed:
+    """How far a range search looks, as OFFSETS from the field's
+    nominal in the field's own dimension: `lo <= 0 <= hi` with some
+    width.
+
+    Constructing one checks only that its two offsets share a
+    dimension (QuantityOpMismatch). Whether it brackets the field's
+    value is asked where the seed meets a field (RangeRefusal,
+    `seed_not_a_bracket`), and a seed written in another dimension
+    than the field's is a QuantityOpMismatch there."""
+
+    def __init__(self, lo: _Offset, hi: _Offset) -> None: ...
+    @staticmethod
+    def symmetric(w: _Offset) -> RangeSeed:
+        """The symmetric seed `[-w, w]`."""
+    @staticmethod
+    def of(doc: Doc, field: RangeField) -> RangeSeed:
+        """The seed the kernel chooses for `field`: from zero to twice
+        its current value, and `±1` for a field at zero. What every
+        range door searches when it is handed no seed. Raises
+        RangeRefusal for a field with no axis."""
+    @property
+    def lo(self) -> _Offset: ...
+    @property
+    def hi(self) -> _Offset: ...
+    @property
+    def dimension(self) -> str: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class Admission:
+    """What `admit_range` resolved a request to."""
+
+    @property
+    def axis(self) -> Var:
+        """The free variable the field is boxed through: the parameter
+        itself, or the variable the slot reads."""
+    @property
+    def nominal(self) -> _Offset:
+        """The field's value in the document."""
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class ProvenDifferent:
+    """A point at which the document is proven NOT the nominal's
+    build: the near edge of the nearest interval the search decided
+    definitely otherwise."""
+
+    @property
+    def at(self) -> _Offset:
+        """The point, as an offset from the field's nominal."""
+    @property
+    def kind(self) -> str:
+        """`"standing_change"` — a node that built does not, or the
+        reverse — or `"builds_differently"`: every node stands as it
+        did and a recorded decision goes the other way, which is the
+        boundary of the CERTIFICATE and not of validity."""
+    @property
+    def node(self) -> Optional[NodeId]:
+        """The first node whose standing changed; `None` for
+        `"builds_differently"`."""
+
+class NotDecided:
+    """Ground a range search did not decide, outward from `past`.
+
+    Not a bound, and never to be shown as one: nothing here says the
+    document is valid past `past`, or that it is not."""
+
+    @property
+    def past(self) -> _Offset:
+        """The offset the undecided ground starts at: the proven
+        frontier."""
+    @property
+    def reason(self) -> str:
+        """Why the side is undecided at its frontier: `"unfinished"`
+        (the search still had work here when it stopped), `"stalled"`
+        (halvings past the proof's last move decided nothing),
+        `"flip_unfounded"` (the replay refused as a flip that names
+        nothing, or at the current value: never a difference), or the
+        driver's own reason for the frontier interval: `"budget"`,
+        `"sliver_terminal"`, `"reads_no_variable"` (the deciding node
+        does not read the field, so no halving settles it),
+        `"bifurcation"` or `"infeasible"`."""
+    @property
+    def replays(self) -> Optional[int]:
+        """The replays the search had taken, for `"unfinished"`: budget
+        spent, not a cap."""
+    @property
+    def width(self) -> Optional[_Offset]:
+        """The width of the interval that last moved the proof, for
+        `"stalled"`."""
+    @property
+    def budget(self) -> Optional[str]:
+        """Which bound a `"budget"` ran out of — `"depth"` (the
+        halvings one side may take) or `"resolution"` (the float grid)
+        — and `None` for another reason."""
+    @property
+    def predicate(self) -> Optional[str]:
+        """The predicate a `"sliver_terminal"` could not decide."""
+    @property
+    def more_time_helps(self) -> bool:
+        """Whether more replays can change this side's answer: only
+        `"unfinished"` answers yes. A larger `max_depth` can move a
+        `"depth"` floor; more replays cannot."""
+
+class RangeSide:
+    """One side of a certified range.
+
+    `proven_to` is the far end of the proven interval on this side.
+    Between it and a point proven `different` lies ground the search
+    did NOT decide (`not_decided`), which is never valid by default.
+
+    `reached_seed_end` and `different` say how the side ends, and both
+    are empty exactly when the side is undecided with nothing proven
+    different beyond; `not_decided` is `None` exactly when the proven
+    interval reaches the seed's end, or runs up to the point proven
+    different."""
+
+    @property
+    def proven_to(self) -> _Offset:
+        """The far end of the proven interval, as an offset: zero when
+        nothing is proven."""
+    @property
+    def reached_seed_end(self) -> bool:
+        """Whether everything from the current value to the seed's end
+        is proven. Never a claim about values outside the seed, which
+        were not replayed."""
+    @property
+    def different(self) -> Optional[ProvenDifferent]: ...
+    @property
+    def not_decided(self) -> Optional[NotDecided]: ...
+
+class CertifiedRange:
+    """A range search's answer: a proven interval around the field's
+    current value, and one RangeSide per direction.
+
+    A CONDITIONAL answer that carries its condition: `pinned` are the
+    parameters held at their nominals for the whole certificate."""
+
+    @property
+    def field(self) -> RangeField: ...
+    @property
+    def nominal(self) -> _Offset:
+        """The field's value in the document: the origin every offset
+        here is measured from."""
+    @property
+    def seed(self) -> RangeSeed:
+        """How far the search looked."""
+    @property
+    def pinned(self) -> list[Var]:
+        """The parameters whose declared distribution the search
+        cleared, in declaration order; empty means the document
+        declared no other spread. By identity, because a parameter
+        carrying a spread need not be named; `Doc.var_name` speaks a
+        handle."""
+    @property
+    def steps(self) -> int:
+        """How many replays this answer is the answer after."""
+    @property
+    def lo(self) -> RangeSide: ...
+    @property
+    def hi(self) -> RangeSide: ...
+    @property
+    def proven_offsets(self) -> tuple[_Offset, _Offset]:
+        """The proven interval as offsets: every value in it builds
+        exactly what the nominal built, with `pinned` at their
+        nominals. Both zero when nothing is proven."""
+    @property
+    def proven_interval(self) -> tuple[_Offset, _Offset]:
+        """The proven interval in ABSOLUTE field values. The proof is
+        over the offsets; this sum rounds."""
+    @property
+    def nothing_proven(self) -> bool: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class RangeSearch:
+    """The stepped search for a certified range: over which interval
+    around a field's current value the document is PROVABLY the same
+    build.
+
+    Constructing one admits the request and builds the document once,
+    at its nominal; `step` replays ONE interval; `answer` can be read
+    after any step and is a function of the request and the number of
+    steps taken, so stopping keeps what was proven and a later `step`
+    continues it. The search works only where its answer can still
+    move, and takes the two sides level by level together.
+
+    `seed` is the kernel's own (`RangeSeed.of`) where none is handed.
+    `max_depth` is how many times one side may be halved, and defaults
+    to what the seed needs to reach a width a curved field certifies
+    at. `max_replays` bounds how many intervals the search will ever
+    replay and defaults to no bound: the loop calling `step` is the
+    budget. `resolver` is how a document that instantiates parts
+    reaches them, as `evaluate` takes it. `cancel` stops the nominal
+    build; each `step` takes its own.
+
+    Raises RangeRefusal: the request's own refusals before any
+    geometry runs, then a nominal that does not build or was
+    stopped."""
+
+    def __init__(
+        self,
+        doc: Doc,
+        field: RangeField,
+        seed: Optional[RangeSeed] = None,
+        *,
+        max_depth: Optional[int] = None,
+        max_replays: Optional[int] = None,
+        resolver: Optional[Workspace] = None,
+        cancel: Optional[CancelToken] = None,
+    ) -> None: ...
+    def step(self, *, cancel: Optional[CancelToken] = None) -> str:
+        """One replay. `"advanced"` when an interval was replayed,
+        `"finished"` when nothing was — the search has no work left
+        that could change its answer, or `max_replays` is spent — and
+        `"stopped"` when the replay stopped short (`cancel`) and
+        decided nothing; a later `step` continues the search."""
+    @property
+    def steps(self) -> int:
+        """How many intervals have been replayed."""
+    def answer(self) -> CertifiedRange:
+        """The answer after the steps taken so far."""
+
+def admit_range(
+    doc: Doc,
+    field: RangeField,
+    seed: Optional[RangeSeed] = None,
+    *,
+    built: Optional[Evaluation] = None,
+) -> Admission:
+    """Whether a certified range can be searched at all, decided with
+    no geometry run.
+
+    `built` is the caller's finished evaluation of this same document,
+    where it holds one: a node that did not build there refuses as the
+    nominal build would (`witness_does_not_build`) without building it
+    again. An evaluation of another document is a ValueError.
+
+    Raises RangeRefusal: a seed that does not bracket the field's
+    value, then a field with no axis."""
+
+def certified_range(
+    doc: Doc,
+    field: RangeField,
+    seed: Optional[RangeSeed] = None,
+    *,
+    max_replays: int,
+    max_depth: Optional[int] = None,
+    resolver: Optional[Workspace] = None,
+    cancel: Optional[CancelToken] = None,
+) -> CertifiedRange:
+    """The certified range of one field: a RangeSearch stepped until
+    it finishes, `max_replays` is spent, or `cancel` stops it.
+
+    `max_replays` is required: a replay is a document evaluation at
+    the certified scalar, and a field that certifies only near the
+    tolerance never finishes a wide seed, so no count this door could
+    choose is one a caller should wait for. `max_depth` defaults as on
+    RangeSearch. A stop after the nominal build keeps what was proven
+    and is not a refusal. Raises RangeRefusal as RangeSearch does."""
+
 DEFINITION_NODE_BOUND: Final[int]
 """The most expression nodes a variable's expansion through the
 definitions it reads may hold: a definition past it refuses
@@ -3311,14 +3688,17 @@ class VarDecl:
         moves, and it takes no value, unit or distribution of its
         own."""
     @staticmethod
-    def index(count: _CountArg, within: Optional[Var | VarName] = None) -> VarDecl:
+    def index(count: _CountArg, after: Optional[Var | VarName] = None) -> VarDecl:
         """An INDEX `k = index(count)` (D10 `[repetition]`): a count
         taking each value `0 .. count`, so a placement whose values read
-        it is a family of `count` members. `within` names the index this
-        one is declared within (a grid's outer). `declare_var` refuses a
-        count of another dimension or a `within` that is no index
-        (`index`); a reader of two indices neither within the other
-        refuses `indices_unrelated`."""
+        it is a family of `count` members. `after` names the index this
+        one comes after in one binder (a grid's first); an index after
+        none opens a binder of its own. `Doc.each((m, n), …)` writes such
+        a binder as one action; this is its edit-by-edit spelling.
+        `declare_var` refuses a count of another dimension, an `after`
+        that is no index, or one another index already comes after
+        (`index`); one node reading the indices of two binders refuses
+        `two_binders`."""
     @staticmethod
     def source(body: _BodyArg) -> VarDecl:
         """A SOURCE `bracket = B` (VARIABLES VR4): a body variable defined
@@ -3338,9 +3718,9 @@ class VarDecl:
     def count(self) -> Formula | None:
         """An index's count, or None for any other declaration."""
     @property
-    def within(self) -> Formula | None:
-        """The index an index is declared within, read as a count, or
-        None."""
+    def after(self) -> Formula | None:
+        """The index an index comes after in its binder, read as a
+        count, or None for a binder's first index."""
     def __repr__(self) -> str: ...
 
 class FreeVar:
@@ -3447,7 +3827,8 @@ class DocEdit:
     @staticmethod
     def set_members(node: NodeId, members: Sequence[_BodyArg] | _Operand) -> DocEdit:
         """Replace a node's whole LIST input — a `Node.union`'s or a
-        `Node.intersect`'s members, a `Node.loft`'s sections — with the
+        `Node.intersect`'s members, a `Node.subtract`'s tools, a
+        `Node.loft`'s sections — with the
         list stated in full. `members` takes `Node.union`'s shape: a
         sequence of operands, or one operand reading a family whole.
 
@@ -3777,6 +4158,21 @@ class DocEdit:
         (`unknown_var`) and on an anonymous one, whose lifecycle is its
         readers' (`delete_anonymous_var`)."""
     @staticmethod
+    def set_yields(binder: Var | VarName, yields: Sequence[Var | VarName]) -> DocEdit:
+        """Write what a binder yields (D10 `[repetition]`), whole and in
+        order: `binder` is its first index, each of `yields` a variable
+        inside it (a pattern's copy, `Doc.output(row, 0)`) that every
+        reader outside reads as a family. A binder that yields nothing
+        is refused at the edit door (`EditError` `yields`).
+
+        Refuses typed (`yields`) an index that opens no binder
+        (`not_a_binder`), a yield that is an index (`yield_is_index`), is
+        listed twice (`yield_twice`), is another binder's
+        (`yield_elsewhere`) or reads none of the binder's indices
+        (`yield_outside`), empty yields (`no_yields`), and one that
+        leaves a reader reading a
+        family at a seat for one body (`slot_var_kind`)."""
+    @staticmethod
     def bind_v_degree_param(node: NodeId, name: VarName) -> DocEdit:
         """Bind `node`'s STRUCTURAL v-degree slot to the document
         parameter `name` — a loft's v-direction interpolation degree
@@ -3791,6 +4187,18 @@ class DocEdit:
         parameter. The kernel's rule on the VALUE
         (`1 <= v_degree <= len(profiles) - 1`) is checked at
         `evaluate`, bound or literal alike."""
+
+class Each:
+    """A binder over a block, `with doc.each(n) as k:` (`Doc.each`
+    without a body). Entering declares the binder and answers its index
+    (a `Var`, or a tuple of them); leaving writes the block's ends as
+    its yields: each node the block inserted inside the binder whose
+    outputs nothing else in the block reads; an assertion in it is no
+    yield. A raise in the block, or a refusal of the yields, leaves the
+    document as it was. A block is entered once (ValueError after)."""
+
+    def __enter__(self) -> Any: ...
+    def __exit__(self, kind: Any, value: Any, traceback: Any) -> bool: ...
 
 class Doc:
     """A parametric document: the recipe, not the geometry."""
@@ -3985,8 +4393,8 @@ class Doc:
         The vocabulary, in full: `profile`, `extrude`, `revolve`,
         `tube`, `hollow_tube`, `loft`, `sweep`, `fillet`, `chamfer`,
         `shell`, `split`, `mirror`, `union`, `intersect`, `assemble`,
-        `subtract`, `place`, `world`, `space`, `instantiate_part`,
-        `measure`, `assertion`.
+        `subtract`, `place`, `datum`, `world`, `space`,
+        `instantiate_part`, `measure`, `assertion`.
 
         This is the NODE's kind, never its VALUE's: an extrude, a
         placement and a union all evaluate to a value whose
@@ -4002,6 +4410,96 @@ class Doc:
         Set or cleared by `DocEdit.set_label`, or by `label=` at
         insert. A node this document does not hold raises EditError
         (`unknown_node`): `None` answers only for a held node."""
+
+    @overload
+    def each(
+        self,
+        domain: _CountArg | Sequence[_CountArg] | NodeId,
+        body: Callable[[Any], _T],
+        *,
+        name: Optional[VarName] = None,
+    ) -> _T:
+        """A BINDER `{k in domain: …}` (D10 `[repetition]`), written as
+        one action: its indices, its steps and its yields land together
+        or not at all (`VarDecl.index` and `DocEdit.set_yields` write
+        the same binder edit by edit). `domain` is a count, a sequence of counts
+        (one binder of several indices, outermost first), or a family (a
+        pattern's node or a yield's `Var`) whose own binder is re-entered
+        so its members are read in lockstep.
+
+        With `body`, declares the binder's indices (named `name`,
+        default `k`, made fresh where taken), calls `body` with the
+        index (a `Var`, or a tuple of them), writes what it returns — a
+        node, a variable, or a sequence of them — as the binder's
+        yields, and answers it. Without `body`, answers a block
+        (`with doc.each(n) as k:`) whose yields are its ends. One
+        action: a raise, or a refusal (`index`, `yields`,
+        `slot_var_kind`), leaves the document as it was. A binder that
+        yields nothing is refused there too (`yields`); an assertion in
+        a block is no yield. ValueError for `name=` with a family (its
+        binder keeps its own indices), an empty sequence of counts, or
+        a node that is no family a binder yields; TypeError for a
+        `domain` of another type or a body's return that is not a node,
+        a variable or a sequence of them. `last_maintenance` afterwards
+        reports the whole action."""
+    @overload
+    def each(
+        self,
+        domain: _CountArg | Sequence[_CountArg] | NodeId,
+        body: None = None,
+        *,
+        name: Optional[VarName] = None,
+    ) -> Each: ...
+    def linear_pattern(
+        self,
+        count: _CountArg,
+        source: _BodyArg,
+        target: _SpaceArg,
+        steps: Sequence[tuple[Literal["x", "y", "z"] | _PoseRead, _LengthArg]],
+        across: Optional[Sequence[Literal["x", "y", "z"]]] = None,
+        *,
+        name: Optional[VarName] = None,
+    ) -> NodeId:
+        """A ROW, as a binder: `Node.linear_pattern`'s placement inside
+        a binder of `count` members that yields it. Answers the
+        placement, a family."""
+    def grid(
+        self,
+        outer: tuple[_CountArg, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
+        inner: tuple[_CountArg, Literal["x", "y", "z"] | _PoseRead, _LengthArg],
+        source: _BodyArg,
+        target: _SpaceArg,
+        across: Optional[Sequence[Literal["x", "y", "z"]]] = None,
+        *,
+        name: Optional[VarName] = None,
+    ) -> NodeId:
+        """A GRID, as one binder of two indices, each `(count,
+        direction, pitch)`, outermost first. Answers the placement, the
+        family indexed `[i, j]`."""
+    def circular_pattern(
+        self,
+        count: _CountArg,
+        source: _BodyArg,
+        target: _SpaceArg,
+        axis: tuple[_Operand, _Operand] | _PoseRead,
+        *,
+        step: Optional[_AngleArg] = None,
+        slide: Optional[_LengthArg] = None,
+        name: Optional[VarName] = None,
+    ) -> NodeId:
+        """A RING, as a binder of `count` members: full (`turn /
+        count`) without `step`, `step` apart with it."""
+    def bolt_circle(
+        self,
+        count: _CountArg,
+        source: _BodyArg,
+        target: _SpaceArg,
+        axis: tuple[_Operand, _Operand] | _PoseRead,
+        *,
+        name: Optional[VarName] = None,
+    ) -> NodeId:
+        """A BOLT CIRCLE, as a binder: a full ring of `count` copies of
+        `source` about `axis`."""
 
     def insert(
         self,
@@ -4027,6 +4525,14 @@ class Doc:
 
         Exactly `insert(Node.measure(p))` per primitive, recorded as one
         action and answered with the outputs."""
+    def assert_quieting(self, quieting: Quieting) -> NodeId:
+        """Author the assertion a check carries (`CheckEvidence.quieting`)
+        as one action: a split's unnamed tool named first, the measure,
+        then the assertion, `= 0` over its output; all land or none does.
+        Answers the assertion's id, the node the quieted finding names.
+        A `quieting` the checks of another document found raises
+        `EditError` with variant `evaluation_of_another_document`; a
+        refusal of the insert door raises its own `EditError`."""
     def place(
         self,
         source: _BodyArg,
@@ -4135,31 +4641,45 @@ class Doc:
         it, a split of it) carries the same names, and answers them
         too."""
 
-    def sketch_on_face(
+    def draw_on_face(
         self,
         body: _BodyArg,
         face: str,
-        outline: ClosedLoop | list[ClosedLoop],
-        distance: _LengthArg,
-        spin: Optional[_AngleArg] = None,
+        outline: ClosedLoop | Chain | list[ClosedLoop | Chain],
         *,
         orient: Optional[Orientation] = None,
+        spin: Optional[_AngleArg] = None,
+        slides: Optional[tuple[_LengthArg, _LengthArg]] = None,
+        traced: Optional[list[tuple[_BodyArg, str]]] = None,
         label: Optional[str] = None,
-    ) -> SketchedOnFace:
-        """"Sketch on this face": `outline` drawn on its own plane and
-        extruded `distance` up its own `z`, the copy placed against
-        `face` of `body` (its start cap resting on the face's plane,
-        looking out along the outward normal, its origin over the face
-        body's own, turned `spin` about the normal; zero when `None`),
-        and `body` and the copy fused. `face` is opaque name text from
+        resolver: Optional[Workspace] = None,
+    ) -> NodeId:
+        """A profile drawn on a face: `outline` drawn on the chart of
+        `face` of `body`, the frame a plane placement onto the face
+        gives, as one profile node in `body`'s space; nothing is
+        placed. `outline` is a `ClosedLoop` (as `Node.profile` takes
+        one) or a traced `Chain` (as `Node.drawn_profile` takes one),
+        or a list of them, outer first; `traced` is the faces of that
+        space a chain reads the trace of, each `(body, name)`, by its
+        place in the list. `face` is opaque name text from
         `Evaluation.all_faces` / `select`; on one member of a family,
-        `body` is `xs[i]` and `face` the member's own name
-        (`Evaluation.select(xs[i], ...)`), and the copy fuses with the
-        whole family. `orient=` is the mate's
-        `Orientation`; when `None`, the one nearest where the copy
-        stands, the profile's `z` along the face's outward normal. One
-        putting `z` opposite the normal is written backwards
-        (`mate_backwards`). One action; `label=` labels the union."""
+        `body` is `xs[i]` and `face` the member's own name.
+
+        The chart's `z` is the face's outward normal; its `x` and
+        origin are the space's under `orient`, carried onto the face by
+        the least turn, then turned `spin` about the normal and moved
+        by the two `slides`, each zero when `None`. The slides run
+        along the space's own axes: the two other than the one `orient`
+        puts the chart's `z` most along, in `x`, `y`, `z` order.
+        `orient=None` writes the orientation nearest the face, read off
+        it as it evaluates under `resolver=`; one putting `z` opposite
+        the normal refuses at `evaluate` (`pose_degenerate`,
+        `face_chart_backwards`), naming the orientation to write. A face
+        that is no plane refuses there too.
+
+        One action, answering the profile's id; `label=` labels it. A
+        boss is `Node.extrude(profile, d)` united with `body`; a pocket
+        is the same profile extruded `-d` and subtracted from it."""
 
     @property
     def node_count(self) -> int: ...
@@ -4299,7 +4819,9 @@ def load(text: str) -> Doc:
 # canonical semantic bytes, so it moves whenever the content does. A
 # `DocRef` pairs them, and that pair is what a cross-document
 # reference carries: editing the referenced document never silently
-# retargets the reference; the store refuses the stale pin instead.
+# retargets the reference: the store keeps every version it is given,
+# so the old pin still resolves to the old version, and a pin it never
+# held refuses.
 
 class ContentPin:
     """Which VERSION a document is: the SHA-256 of its canonical
@@ -4307,7 +4829,7 @@ class ContentPin:
 
     Compared and stored, not read into. Construct one from the
     canonical 64-hex-digit text (`ValueError` on anything else), or
-    get one from `content_pin(doc)` / `Workspace.current_pin(id)`."""
+    get one from `content_pin(doc)` / `Workspace.head(id)`."""
 
     def __init__(self, hex: str) -> None: ...
     @property
@@ -4341,14 +4863,124 @@ class DocRef:
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
+class HistoryNodeId:
+    """A history node's name: the SHA-256 of the node's bytes.
+
+    Compared and stored, not read into. Construct one from the
+    canonical 64-hex-digit text (`ValueError` on anything else), or
+    read one off a `HistoryNode` or a `History`."""
+
+    def __init__(self, hex: str) -> None: ...
+    @property
+    def hex(self) -> str:
+        """The canonical text form: exactly 64 lowercase hex digits."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class HistoryNode:
+    """One action's place in a document's history: the document, the
+    node the action was taken from, and the version it reached. It
+    holds no clock and no edits, and is named by the hash of its own
+    bytes, so a document that returns to a version it held makes a
+    new node, the parent differing."""
+
+    @property
+    def name(self) -> HistoryNodeId:
+        """The node's own name."""
+
+    @property
+    def id(self) -> str:
+        """The document, 32 lowercase hex digits."""
+
+    @property
+    def parent(self) -> Optional[HistoryNodeId]:
+        """The node the action was taken from; `None` at a root."""
+
+    @property
+    def pin(self) -> ContentPin:
+        """The version the action reached."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class History:
+    """A document's history as the store held it when
+    `Workspace.history` read it: a tree of nodes, the node the head
+    is, and the node files passed over. The nodes are a snapshot of
+    that read; a node's state is read from the store when `state`
+    asks, and is the same whenever it is read, being named by its
+    hash."""
+
+    @property
+    def id(self) -> str:
+        """The document, 32 lowercase hex digits."""
+
+    def nodes(self) -> dict[HistoryNodeId, HistoryNode]:
+        """Every node the store holds of the document, by name, in
+        name order."""
+
+    @property
+    def at(self) -> Optional[HistoryNodeId]:
+        """The node the document's head is: the one its cursor names,
+        where that node is held and pins the head; else the node
+        pinning the head with the smallest name. `None` where no held
+        node pins the head (a head the store has never seen) or the
+        document has no head. Where the head does not read
+        (`head_refused`), the held node its cursor names, else
+        `None`."""
+
+    @property
+    def head_refused(self) -> Optional[WorkspaceError]:
+        """Why the document's head did not read; `None` where it read
+        or there is no head. The nodes and their states read all the
+        same."""
+
+    @property
+    def skipped(self) -> list[WorkspaceError]:
+        """The refusal of each node file passed over, in name order: a
+        file whose bytes do not hash to its name (`version_hash`), or
+        that spells no node of this document (`io`). One bad file
+        costs its node, not the history; an undo stops at the gap it
+        leaves (`parent`)."""
+
+    def parent(self, name: HistoryNodeId) -> Optional[HistoryNode]:
+        """The node `name` was taken from, or `None` at a root.
+        Raises KeyError for a name this history does not hold, and
+        WorkspaceError (`io`, `path` the missing node's file) where
+        the node names a parent the store holds no readable node
+        under."""
+
+    def children(self, name: HistoryNodeId) -> list[HistoryNode]:
+        """The nodes taken from `name`, in name order: a node with
+        two children is where the history branched. Raises KeyError
+        for a name this history does not hold."""
+
+    def state(self, name: HistoryNodeId) -> Doc:
+        """The version node `name` reached, read from the store and
+        loaded through the full door sequence `resolve` runs. Raises
+        KeyError for a name this history does not hold, and
+        WorkspaceError, typed: `io` where the store holds no such
+        state, `version_hash` where the only file under its name is
+        not that version, `load` for one that does not load."""
+
+    def __len__(self) -> int: ...
+
 class Workspace:
-    """A directory of `*.pncad` save files, scanned into an
-    identity -> path map.
+    """A folder's heads, its `*.pncad` save files, scanned into an
+    identity -> path map, and the store beside them that keeps every
+    version it is given: every head, and every version a head pins.
+    A store can also be held in memory (`Workspace.in_memory()`).
+
+    It reads a document's history (`history`) and writes none: no
+    Python act writes history, only the viewer's session does, so a
+    folder only scripts have written has empty histories.
 
     The write side is deliberately minimal: `create` and `resave` for
     the refactorings, `save_at` and `save_as_new_document` for the two
     acts a save is (ASSEMBLY-DESIGN A4), and no general mutation
-    API."""
+    API. Each writes the document's version and every version it pins
+    into the store before its head, and keeps the head it replaces."""
 
     def __init__(self, path: str) -> None:
         """Scan `path`, reading each `*.pncad` file's `id:` header
@@ -4359,45 +4991,117 @@ class Workspace:
         claiming one id refuse naming both. Non-`.pncad` entries and
         subdirectories are ignored. Raises WorkspaceError, typed."""
 
+    @staticmethod
+    def in_memory() -> Workspace:
+        """An empty store held in memory: nothing is read from or
+        written to disk, and its files are spelled as bare names (its
+        `root` is empty). Every door reads it as it reads a folder's
+        store, and it can be a source (`from_=`) of a save into one."""
+
     @property
     def root(self) -> str:
-        """The scanned directory."""
+        """The scanned directory; empty for an in-memory store."""
 
     def documents(self) -> dict[str, str]:
         """The scan, as identity -> file path. Ordered by id, off a
         path-sorted scan, so it does not depend on readdir order."""
 
     def resolve(self, reference: DocRef) -> Doc:
-        """Load the document a `DocRef` names — through the full door
-        sequence `load` runs — and hand it back IFF its recomputed
-        pin is the pin the reference carries.
+        """Load the version a `DocRef` pins, whatever the document's
+        head — through the full door sequence `load` runs. A version
+        is served for the document whose id the reference names: one
+        the store keeps only as another document's is not held.
 
-        A moved pin raises WorkspaceError with
-        `variant == "pin_mismatch"`, carrying `wanted` and `found`.
-        A reference is never silently retargeted."""
+        A version the store does not hold raises WorkspaceError with
+        `variant == "not_held"`, carrying `wanted`, and the head as
+        `path` and `found` where the document has one. A reference is
+        never silently retargeted."""
+
+    def head(self, id: str) -> tuple[Doc, ContentPin]:
+        """The document's head: the document its file holds, and the
+        pin it hashes to — the version a reference would move onto,
+        and the one a save names as the head it replaces
+        (`replaces=`). Raises WorkspaceError, typed: `unknown_id`,
+        or `load` / `pin` for a head that does not read."""
 
     def current_pin(self, id: str) -> ContentPin:
-        """The pin the store's CURRENT content for `id` hashes to —
-        the version a reference would move onto. Differs from
-        `resolve` by exactly one thing: no expected pin is supplied,
-        so there is nothing to disagree with. Raises WorkspaceError,
-        typed."""
+        """The pin of the document's head: `head(id)[1]`, for the save
+        that names the head it replaces and wants nothing else.
+        Raises WorkspaceError, typed, as `head`."""
 
-    def create(self, doc: Doc) -> str:
+    def history(self, id: str) -> History:
+        """The document's history as the store holds it, read now:
+        every node the store holds of it, and the node its head is.
+
+        No Python act writes history — only the viewer's session
+        does, a node per action — so a folder only scripts have
+        written holds none, and its documents' histories are empty.
+
+        The history never costs the head, nor the head the history: a
+        head that does not read is `head_refused` on the answer, and
+        the nodes read all the same. An id with no head whose every
+        node file is passed over reads as an empty history with
+        `skipped` saying why. Raises WorkspaceError, typed:
+        `unknown_id` for an id with no head and no node file,
+        `store_format`, and `io` where the nodes or the cursor cannot
+        be read."""
+
+    def create(
+        self,
+        doc: Doc,
+        *,
+        from_: Workspace | Sequence[Workspace] | None = None,
+        missing: Literal["refuse", "keep"] = "refuse",
+    ) -> str:
         """Write `doc` into the store as a new `{id}.pncad` and answer
         its path. An id the store already holds refuses
-        (`duplicate_id`) and nothing is written. Raises
+        (`duplicate_id`) and nothing is written.
+
+        The store keeps the version and every version it pins, copying
+        each one it does not hold from a store `from_` names (one
+        `Workspace` or a sequence of them, in memory or a folder's). A
+        pinned version neither holds refuses (`not_held`) and nothing
+        is written. So an assembly is created after its parts, or with
+        the store that holds them named: created first with none
+        named, it refuses `not_held` for the first part it pins.
+
+        `missing="keep"` saves anyway: a pinned version nothing holds
+        is left not held, as it already was, so resolving it still
+        refuses — `not_held` where the store has a head of that
+        document, `unknown_id` where it holds nothing of it — and
+        every version the store or a source holds is kept as before. Every write door takes `from_` and
+        `missing`, no source and `"refuse"` by default. Raises
         WorkspaceError, typed."""
 
-    def resave(self, doc: Doc) -> str:
-        """Rewrite an EXISTING document's file with `doc`'s current
+    def resave(
+        self,
+        doc: Doc,
+        *,
+        replaces: ContentPin | Literal["overwrite"],
+        from_: Workspace | Sequence[Workspace] | None = None,
+        missing: Literal["refuse", "keep"] = "refuse",
+    ) -> str:
+        """Rewrite an EXISTING document's head with `doc`'s current
         state, keeping its path, and answer that path. Never creates:
-        an unknown id refuses. The identity is unchanged and the
-        content is not, so references by id stay valid and references
-        by PIN go stale — which is the point. Raises WorkspaceError,
-        typed."""
+        an unknown id refuses. The head replaced stays in the store,
+        so references by id and by PIN stay valid.
 
-    def save_at(self, doc: Doc, target: str) -> str:
+        `replaces` is required: the pin of the head this save
+        replaces (`current_pin(id)` when it was read), or
+        `"overwrite"`. Another head there refuses (`head_moved`,
+        `wanted` the head named, `found` the one there) and nothing is
+        written. `from_` and `missing` are as `create` reads them.
+        Raises WorkspaceError, typed."""
+
+    def save_at(
+        self,
+        doc: Doc,
+        target: str,
+        *,
+        replaces: ContentPin | Literal["overwrite"],
+        from_: Workspace | Sequence[Workspace] | None = None,
+        missing: Literal["refuse", "keep"] = "refuse",
+    ) -> str:
         """Save `doc` at `target`, a save file of this store, and
         answer its path — the ordinary "save at path", the FIRST of
         the two acts a save is (ASSEMBLY-DESIGN A4).
@@ -4418,9 +5122,11 @@ class Workspace:
         part from the store.
 
         Otherwise the scan says which act this is: at the id's own
-        scanned path it is a resave; for an unclaimed id it is a
-        create at the caller's name, which `create` cannot spell
-        because it forces `{id}.pncad`.
+        scanned path it is a resave of the head `replaces` names, as
+        `resave` reads it; for an unclaimed id it is a create at the
+        caller's name, which `create` cannot spell because it forces
+        `{id}.pncad`, and which only `"overwrite"` names, there being
+        no head.
 
         `target` names a file in THIS store: a bare file name, or a
         path whose parent is `root`, with the `.pncad` extension.
@@ -4428,9 +5134,18 @@ class Workspace:
         different root is a different store, and copying a document
         between stores is not this door.
 
+        `from_` and `missing` are as `create` reads them.
+
         Raises WorkspaceError, typed."""
 
-    def save_as_new_document(self, doc: Doc, target: str) -> tuple[str, str]:
+    def save_as_new_document(
+        self,
+        doc: Doc,
+        target: str,
+        *,
+        from_: Workspace | Sequence[Workspace] | None = None,
+        missing: Literal["refuse", "keep"] = "refuse",
+    ) -> tuple[str, str]:
         """Save `doc` AS A NEW DOCUMENT — the same content under a
         fresh random identity, at `target` (a save file of this store,
         read as `save_at` reads it) — and answer
@@ -4449,7 +5164,8 @@ class Workspace:
         differ, in the `id:` header line and the snapshot's own id.
 
         `doc` is not modified: its identity is the caller's value and
-        the fresh one is answered here.
+        the fresh one is answered here. `from_` and `missing` are as
+        `create` reads them.
 
         Raises WorkspaceError, typed."""
 
@@ -4499,9 +5215,14 @@ def header_document_id(text: str) -> str:
     parsing the body — the store's scan door. Raises PersistError,
     typed."""
 
-PIN_MISMATCH_RECOURSE: Final[str]
-"""The recourse sentence a `pin_mismatch` message ends on: pins never
-move silently, and accepting a new version is a recorded edit."""
+NOT_HELD_RECOURSE: Final[str]
+"""The recourse sentence a `not_held` message ends on: bring the
+version into the store, or accept a version it holds by the recorded
+edit; pins never move silently."""
+
+HEAD_MOVED_RECOURSE: Final[str]
+"""The recourse sentence a `head_moved` message ends on: overwrite,
+save as a new document, or reopen."""
 
 # --- selectors --------------------------------------------------------
 # The narrowing language. Patterns and
@@ -4533,10 +5254,10 @@ class SegTag:
     LoftSeam: Final[SegTag]
     LoftSectionEdge: Final[SegTag]
     LoftSectionVertex: Final[SegTag]
+    SubArc: Final[SegTag]
+    SubArcJoint: Final[SegTag]
     Band: Final[SegTag]
     BandRim: Final[SegTag]
-    BandRimPi: Final[SegTag]
-    BandPi: Final[SegTag]
     Meridian: Final[SegTag]
     MeridianVertex: Final[SegTag]
     RevolveCap: Final[SegTag]
@@ -4572,6 +5293,7 @@ class SegTag:
     HoleRim: Final[SegTag]
     Member: Final[SegTag]
     HostFoot: Final[SegTag]
+    ConventionalVertex: Final[SegTag]
 
 class OpGroup:
     """The op group a role segment belongs to (`SegPat.group`).
@@ -4605,7 +5327,6 @@ class MeridianEnd:
     Start: Final[MeridianEnd]
     End: Final[MeridianEnd]
     Seam: Final[MeridianEnd]
-    Pi: Final[MeridianEnd]
 
 class RimSupport:
     """Which support of a rim blend, by its ROLE in the carve
@@ -4747,7 +5468,7 @@ class GeomPred:
         writes one refuses here: `EvalError`, `unlowered_name`."""
 
 
-# Minting a revolve's role name: the six doors that ANSWER a name
+# Minting a revolve's role name: the four doors that ANSWER a name
 # rather than selecting one. `select` answers names FROM an
 # evaluation; a selection that is AUTHORED — `Node.fillet`'s frozen
 # selection, `Node.shell`'s open list — is written before any
@@ -4758,8 +5479,8 @@ class GeomPred:
 # composes by naming a ROLE, never by assembling the serialization.
 
 def band(node: NodeId, piece: Piece) -> str:
-    """The `[0, pi)` band face swept from the profile piece `piece` on
-    the revolve at `node`.
+    """The band face swept from the profile piece `piece` on the revolve
+    at `node`: on a full revolve, the whole turn's one face.
 
     `piece` is a `Piece`, from `Doc.piece`: the step that drew a
     segment, by its minted id, and its role in that step's list — so
@@ -4768,24 +5489,10 @@ def band(node: NodeId, piece: Piece) -> str:
     the field a hand-written name gets wrong silently until emission
     refuses it."""
 
-def band_pi(node: NodeId, piece: Piece) -> str:
-    """The `[pi, 2pi)` band face swept from the profile piece `piece` —
-    `band`'s twin, where a full revolve emits a CURVED segment as two
-    faces. A planar segment sweeps whole, one face, its `band`, and has
-    no `band_pi`. A face, as `band` is."""
-
 def band_rim(node: NodeId, piece: Piece) -> str:
     """The latitude rim at the vertex the profile piece `piece` starts
     at — the edge between the band of the piece ending there and the
     piece's own. An edge."""
-
-def band_rim_pi(node: NodeId, piece: Piece) -> str:
-    """The `[pi, 2pi)` latitude rim at the vertex the profile piece
-    `piece` starts at — `band_rim`'s twin, where a full revolve of a
-    profile touching the axis emits each rim as two half-arcs between
-    the seam vertices, so a blend over the whole rim names both. An
-    annular profile's rim is one edge, its `band_rim`. An edge, as
-    `band_rim` is."""
 
 def meridian_vertex(end: MeridianEnd, node: NodeId, piece: Piece) -> str:
     """The meridian vertex at `end`: the copy of the vertex the profile
@@ -4846,20 +5553,41 @@ class Settle:
         "empty_contains"`)."""
     @staticmethod
     def resolution(length: Length) -> Settle:
-        """Each face refined until its enclosure spans at most `length`
-        of mean boundary displacement — the predicate of a caller that
-        wants the number. Decides nothing and is recorded nowhere. A
-        length finer than the tolerance raises (`measure_refusal ==
+        """The measured surface refined until its enclosure spans at
+        most `length` of mean boundary displacement over the surface as
+        a whole — the predicate of a caller that wants the number.
+        Decides nothing and is recorded nowhere. A length finer than the
+        tolerance raises (`measure_refusal ==
         "resolution_finer_than_eps"`)."""
+    def within(self, budget: float) -> Question:
+        """The question this predicate is asked as, spending at most
+        `budget` readings of the measured surface to resolve it. A
+        reading is every face's first round, and every measurement
+        door here continues a quadrature the validity gate already ran
+        (`Body.mass_properties`, `Body.validate_geometric_measured`,
+        `StepImport.measure`), so the budget is spent past the rounds
+        the gate ran: `within(1.0)` already refines. It refines where
+        the enclosure is widest. There is no default. A budget under one
+        reading raises (`measure_refusal == "budget"`)."""
+
+class Question:
+    """A measurement's question: its predicate and the budget its
+    caller states with it, in readings of the measured surface
+    (`Settle.within`). Every measurement door takes one. Frozen."""
+
+    @property
+    def settle(self) -> Settle: ...
+    @property
+    def budget(self) -> float: ...
 
 class MassMeasurement:
     """What a measurement reached: the narrowest enclosure, why it
     stopped, and what a deciding predicate decided.
 
-    `stop` is `"settled"` (a deciding predicate settled), `"met"` (every
-    face met the resolution), `"floor"` (refinement stopped paying short
-    of the question), `"wall"` (a face short of the question reached the
-    work wall) or `"band"` (the enclosure lies wholly in the predicate's
+    `stop` is `"settled"` (a deciding predicate settled), `"met"` (the
+    measured surface met the resolution), `"floor"` (refinement stopped
+    paying short of the question), `"wall"` (the question's budget ran
+    out) or `"band"` (the enclosure lies wholly in the predicate's
     band): `topo::Stop`'s variants, in order. `verdict` is the
     `SettleVerdict` a deciding predicate settled on, spelled as its words:
     `"outer"` or `"void"` for `Settle.sign()`, a bool for
@@ -4889,41 +5617,52 @@ class Body:
     one body and pairing it with another is the mistake the tier-3′
     contract exists to refuse."""
 
-    def mass_properties(self, settle: Settle) -> MassMeasurement:
-        """Volume and area enclosures of a FINISHED body under `settle`,
-        and why the measurement stopped.
+    def mass_properties(self, question: Question) -> MassMeasurement:
+        """Volume and area enclosures of a FINISHED body under
+        `question`, and why the measurement stopped.
 
         The measurement reads a body that passes tier 3, so this IS
-        `validate_geometric_measured(settle)`: the gate runs, and its
-        own certified quadrature, continued under `settle`, is the
+        `validate_geometric_measured(question)`: the gate runs, and its
+        own certified quadrature, continued under `question`, is the
         answer — one quadrature. A body tier 3 refuses raises
         `ValidationError` (`door == "validate_geometric"`, its findings
         as that door reports them) instead of being measured. A
         resolution the quadrature cannot reach is not a refusal: the
         `MassMeasurement`'s `stop` is `"floor"` or `"wall"`, and its
-        enclosure is the bracket it reached."""
+        enclosure is the bracket it reached.
+
+        The question is a continuation: the gate already read the
+        surface, so `budget` readings are spent past the gate's rounds,
+        and `within(1.0)` already refines. A budget under one reading
+        raises before the gate runs."""
     def validate(self) -> None: ...
     def validate_closed(self) -> None: ...
     def validate_geometric(self) -> None: ...
-    def validate_geometric_measured(self, settle: Settle) -> MassMeasurement:
-        """Tier 3 and a measurement under `settle`, in ONE certified
+    def validate_geometric_measured(self, question: Question) -> MassMeasurement:
+        """Tier 3 and a measurement under `question`, in ONE certified
         quadrature.
 
         Check 7 IS a certified quadrature, and a measurement after it
         would start another from round 0. This door keeps the
         certificate the gate decided the sign on and continues that
-        quadrature under `settle`. `mass_properties(settle)` is this
+        quadrature under `question`. `mass_properties(question)` is this
         door.
+
+        The question is a continuation: the gate already read the
+        surface, so `budget` readings are spent past the gate's rounds,
+        and `within(1.0)` already refines. A budget under one reading
+        raises before the gate runs.
 
         A measurement that cannot be made raises `ValidationError` with
         `reason == "mass_properties_failed"` and `measure_refusal`
         naming which: `"face"`, `"ring_on_curved_face"`, `"corrupt"`,
-        `"null_scaffold_edge"` or `"band"` (no enclosure),
+        `"null_scaffold_edge"`, `"no_outline"` (a face whose outline is a
+        single vertex) or `"band"` (no enclosure),
         `"poisoned"` (the predicate's margin could not be read),
-        `"resolution_finer_than_eps"`, `"empty_contains"` (a
-        `Settle.contains` whose `lo` is above its `hi`), or
-        `"undecided"`: a deciding
-        predicate still undecided where no face can refine, which
+        `"resolution_finer_than_eps"`, `"budget"` (a budget under one
+        reading), `"empty_contains"` (a `Settle.contains` whose `lo` is
+        above its `hi`), or `"undecided"`: a deciding predicate still
+        undecided where the question can refine no further, which
         carries `volume`, the enclosure's ends `(lo, hi)` read outward,
         and `stop`, `"wall"` or `"floor"`."""
     def validate_pseudomanifold(self) -> None:
@@ -4985,7 +5724,7 @@ class StructureNormalization:
     `curve_promoted`'s (whose `face` is the curve's entity id), `kept`
     and `joined` are `one_record`'s (the surface record kept and the one
     its faces left), `singularity` is `chart_singularity_vertex`'s
-    (`interior`, `inside_edge` or `valence_one_vertex`), and `transform`
+    (`interior` or `inside_edge`), and `transform`
     and `moved_by` are `placement_re_minted`'s (the placement whose
     frames the import built by their axes, and the farthest a point of
     the session box moved, in metres; `moved_by` also `one_record`'s,
@@ -5085,10 +5824,14 @@ class ImportReport:
 
     @property
     def body(self) -> Body: ...
-    def measure(self, settle: Settle) -> MassMeasurement:
-        """The body measured under `settle` through the gate's
+    def measure(self, question: Question) -> MassMeasurement:
+        """The body measured under `question` through the gate's
         certificate. Raises as `Body.validate_geometric_measured`'s
-        measurement does."""
+        measurement does.
+
+        The question is a continuation: the import's gate already read
+        the surface, so `budget` readings are spent past its rounds, and
+        `within(1.0)` already refines."""
     @property
     def eps_in(self) -> float: ...
     @property
@@ -5345,8 +6088,8 @@ class Resolution:
 
     `variant` is WHICH arm, under the two states that have one:
     `vanished`, `ambiguous`, `read_gone` or `node_gone` on a failure;
-    `target_failed`, `target_poisoned` or `target_not_evaluated` on an
-    indeterminate; `None` when resolved. It is a second vocabulary
+    `target_failed`, `target_poisoned`, `target_members` or
+    `target_not_evaluated` on an indeterminate; `None` when resolved. It is a second vocabulary
     rather than a finer `status` because the two answer different
     questions — `status` is what a caller must HANDLE, `variant` is
     what a caller offering a REPAIR reads. A tie is refined among
@@ -5413,32 +6156,11 @@ class PickHit:
     def t(self) -> float:
         """The ray parameter of the hit, in units of the ray's own
         `|direction|` — a bare float, not a distance, unless the ray
-        was given a unit direction. `point` is the dimensioned answer."""
+        was given a unit direction. `point` is the dimensioned answer.
 
-    @property
-    def t_lo(self) -> float:
-        """The lower end of the hit parameter's certified interval, in
-        the same units as `t`, and `t_lo <= t <= t_hi` always.
-
-        The kernel orders two candidates only when one interval lies
-        wholly below the other. Where the intervals OVERLAP the
-        geometry has not said which surface is in front, and the
-        NARROWER interval wins — the better-certified claim — before
-        position is looked at at all. So this and `t_hi` say how wide
-        a claim the hit is, not a second answer, and they are what
-        decided it against its neighbours.
-
-        The enclosure is conditional: `[t_lo, t_hi]` contains the
-        parameter of the true crossing when that crossing is a point
-        of the closed triangle. The interval is always centred on the
-        point the kernel answers, which is always on the triangle.
-
-        The parameter is the parameter of the ray you passed. A hit
-        carried across a transform converts all three or none."""
-
-    @property
-    def t_hi(self) -> float:
-        """The upper end of that interval. See `t_lo`."""
+        The parameter is of the ray you passed: an affine map carries a
+        ray's parameter with it, so a hit found on a ray mapped into
+        another frame is at the same `t` on the original."""
 
     @property
     def point(self) -> tuple[Length, Length, Length]:
@@ -5779,9 +6501,9 @@ class Evaluation:
 
         A MISS is `None`, and it is typed: the ray hitting no offered
         triangle is not a failure, and a failure is never flattened
-        into it. Ties are broken totally — the winner minimizes
-        `(t, position in targets, triangle position)` — so a ray down a
-        shared edge answers the same face every time.
+        into it. A tie is not broken: faces the run's band does not
+        order (a ray down a cube's shared edge) raise `ambiguous` naming
+        every one of them.
 
         Raises `HitTestError`, typed: the pairing refusal
         (`evaluation_of_another_document`) for a target built from an
@@ -5908,19 +6630,22 @@ def evaluate(
 
     A MEMO HIT IS SERVED WITHOUT RE-RUNNING THE SEAM'S GATES. A reused
     `InstantiatePart` node never asks the resolver, so the availability
-    refusals — `part_pin_mismatch`, `part_unresolved`,
+    refusals — `part_not_held`, `part_unresolved`,
     `part_no_resolver` — are raised only for nodes that actually
     re-resolve. What is served is what the document's own `DocRef`
     PINS, certified by content key: never a different part, and not
-    re-checked against the store. So editing a part on disk and
-    re-evaluating WITH a prior succeeds, serving the previously pinned
+    re-checked against the store. So re-evaluating WITH a prior against
+    a store that lacks a pinned version succeeds, serving the pinned
     body, where the same call without the prior refuses
-    `part_pin_mismatch` — stale relative to the store, pinned relative
-    to the document. "A pin that moved refuses, and is never silently
-    retargeted" holds for evaluations that cross the seam; a run that
-    never asks does not re-assert it. Pass no prior when the question
+    `part_not_held`. "A pin the store does not hold refuses, and is
+    never silently retargeted" holds for evaluations that cross the
+    seam; a run that never asks does not re-assert it. Pass no prior when the question
     is whether the document still resolves against the store as it
     stands.
+
+    A prior evaluated under another `resolver=` is read like any other:
+    a version cannot change, so a reused part is the content its pin
+    names whichever store answered it first.
 
     `cancel` is the COOPERATIVE STOP: a `CancelToken` the caller keeps
     a handle on, checked between nodes and a family's members, so a run
@@ -5987,10 +6712,12 @@ class Mate:
     a node.
 
     `on` is a pose read off the copied shapes' geometry — a `PoseDef`
-    over one of the placement's shapes, or over the instance itself.
-    `to` is a pose of the space the copy joins (a `PoseDef`, or a pose
-    variable), read off geometry there: a mate reads only geometry,
-    never the world's frame. The kind is the primitive: plane to
+    over one of the placement's shapes, or over the instance itself — or,
+    for a datum, the datum's own frame, plainly or as a `RoleRead` of
+    its `"xy"` plane, `"z"` axis or `"origin"`. `to` is a pose of the
+    space the copy joins (a `PoseDef`, a pose variable, or a `RoleRead`
+    of a frame there, a datum's among them): a mate reads only what is
+    placed or built there, never the world's frame. The kind is the primitive: plane to
     plane rests, axis to axis is coaxial, frame to frame coincides,
     point to point is a ball, direction to direction is parallel. A
     plain plane mate equates outward normals, so two faces resting
@@ -6012,17 +6739,19 @@ class Mate:
 
     def __init__(
         self,
-        on: _Operand,
-        to: _Operand,
+        on: _PoseRead,
+        to: _PoseRead,
         *,
         orient: Optional[Orientation] = None,
     ) -> None: ...
     @property
-    def on(self) -> PoseDef:
-        """The copy's pose, as written."""
+    def on(self) -> PoseDef | RoleRead:
+        """The copy's pose, as written: a `RoleRead` where it reads
+        through a role."""
     @property
-    def to(self) -> PoseDef:
-        """The pose the copy's is equated with."""
+    def to(self) -> PoseDef | RoleRead:
+        """The pose the copy's is equated with: a `RoleRead` where it
+        reads through a role."""
     @property
     def orient(self) -> Orientation:
         """The orientation, as written."""
@@ -6311,11 +7040,12 @@ class MateFault:
     @property
     def inner_variant(self) -> Optional[str]:
         """The nested refusal's own word: the lever refusal's
-        (`part_unresolved`, `face_unbounded`,
+        (`part_unresolved`, `face_unbounded`, `face_pending`,
         `malformed_body`, `no_extent`, `no_finite_bound`, with the
         instance it is about as `instance` or the copied shape as
-        `shape`, or `out_of_range` and `below_zero_band`, about the
-        pair's lever rather than one body, with neither). `None` on an
+        `shape`, or `out_of_range`, `below_zero_band` and
+        `past_rounding_reach`, about the pair's lever rather than one
+        body, with neither). `None` on an
         arm with no nested refusal."""
 
 
@@ -6522,6 +7252,52 @@ class CarriedInterference:
     @property
     def via(self) -> list[NodeId]: ...
 
+class QuietingRef:
+    """One reference of a `Quieting`'s measure, as the measure reads it:
+    the entity `name` names in the body `read` reads, read as that cell
+    or as the pose `pose` read off it; or, with no `name`, the variable
+    `read` itself (the plane a split cuts with). Equal where all three
+    are."""
+
+    @property
+    def read(self) -> Var:
+        """The variable read: the body the entity is selected in, or the
+        variable the measure reads as it is."""
+
+    @property
+    def name(self) -> Optional[str]:
+        """The entity's name in that body's table, as opaque text; `None`
+        for a variable read as it is."""
+
+    @property
+    def pose(self) -> Optional[str]:
+        """The kind of the pose read off the cell, `axis` or `point`;
+        `None` for the cell itself."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class Quieting:
+    """The assertion that would quiet an unproven coincidence:
+    `measure(references) = 0`, a `gap` or a `distance` over the row's
+    two cells as that measure reads them, in the document the checks ran
+    over. The kernel mints it only where the rule that decides which
+    holding assertion quiets the row takes it, so the row is quiet once
+    `Doc.assert_quieting` has authored it. `str()` is the claim in words.
+    Equal where the claim and the document are."""
+
+    @property
+    def measure(self) -> str:
+        """The measure related to zero: `gap` or `distance`."""
+
+    @property
+    def references(self) -> tuple[QuietingRef, QuietingRef]:
+        """The measure's two references, in its order: a `gap`'s outer
+        then inner."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
 class CarriedCoincidence:
     """A coincidence a document BELOW this one leaves unproven, with the
     route it arrived by: an `unproven_coincidence` finding's
@@ -6626,11 +7402,19 @@ class InterferenceFinding:
     @property
     def loud(self) -> bool: ...
     @property
-    def quietable(self) -> bool:
-        """Whether an assertion the quieting rule accepts could quiet it,
-        as the rule itself answers: some holding `gap` assertion over two
-        of its bounding faces would quiet it. One no assertion could
-        quiet refuses at no severity."""
+    def quieting(self) -> tuple[FaceSite, FaceSite] | None:
+        """The two faces a `gap` that would quiet it is written over,
+        outer then inner, as the quieting rule itself answers: a holding
+        `gap(outer, inner)` related to a negative bound by `<=` or `=`
+        quiets it, and the bound is the author's. `None` where no
+        assertion could quiet it, which refuses at no severity."""
+    @property
+    def quieting_references(self) -> tuple[QuietingRef, QuietingRef] | None:
+        """The two references an author writes that `gap` over, outer
+        then inner, each a selection of one name in its copy's read: a
+        family member's face by the name its member wraps, so the
+        assertion reaches the family's index and each member reads its
+        own face. `None` exactly where `quieting` is."""
 
 # --- the recorded refactorings ----------------------------------------
 # Both are PURE: they hand back the new document VALUES plus the
@@ -6778,9 +7562,9 @@ def inline(doc: Doc, instance: NodeId, resolver: Workspace) -> InlineOutcome:
     node with the part's own nodes — `split`'s inverse.
 
     `resolver` crosses the document seam AT THIS CALL, under the full
-    pin gate: a reference whose pinned version is not what the store
-    holds refuses `part_pin_mismatch`, never silently splices the
-    version on disk. Pure — `doc` is untouched. Raises InlineError,
+    pin gate: a reference whose pinned version the store does not
+    hold refuses `part_not_held`, never silently splices another
+    version. Pure — `doc` is untouched. Raises InlineError,
     typed.
 
     One rule (A4): the part's recipe is copied verbatim into a new
@@ -7040,6 +7824,13 @@ class CheckEvidence:
     @property
     def restated(self) -> Optional[list[Coincidence]]: ...
     @property
+    def quieting(self) -> Optional[Quieting]:
+        """The assertion that would quiet an unproven coincidence, on
+        `unproven_coincidence` alone, and `None` where no assertion says
+        the row: then the finding names the construction alone and
+        `enforce_checks` refuses it at no severity."""
+
+    @property
     def interference(self) -> Optional[InterferenceFinding]: ...
     @property
     def carried_interference(self) -> Optional[CarriedInterference]: ...
@@ -7060,16 +7851,19 @@ class Coincidence:
     plane a split cuts with is `(read, None)`; and a profile's own piece
     is `(profile, piece)`, the profile's `NodeId`. `relation` is
     `same_oriented`, `same_opposite`, `on_carrier`, `common_foot`,
-    `tangent`, `cusp`, `surface_tangent`, `coaxial`, `same_radius`,
-    `axes_meet`, `co_ruled` or `meet`; `site` is `plane_ladder`, `carrier_ladder`,
-    `tangent_witness`, `coaxial_sphere`, `sphere_on_torus_axis`,
+    `tangent`, `cusp`, `surface_tangent`, `rim_junction`, `coaxial`,
+    `same_radius`, `axes_meet`, `co_ruled` or `meet`; `site` is
+    `plane_ladder`, `carrier_ladder`, `tangent_witness`, `rim_junction`,
+    `coaxial_sphere`, `sphere_on_torus_axis`,
     `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`, `split_on`,
     `battery_turn`, `battery_joint`, `battery_support_axis`,
-    `profile_junction`, `vertex_fusion`, `iso_join`, `census_at_rest` or
+    `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest` or
     `smooth_join`. A `profile_junction` row is `tangent` or `cusp`
     between two carriers and `same_oriented` where its two pieces
     continue one carrier; a `tangent_witness` row is `surface_tangent`,
-    claiming nothing of the materials. `rung` is the door's rung that
+    claiming nothing of the materials, and a `rim_junction` row is
+    `rim_junction`, two faces that end on one rim joined there smoothly,
+    with no touch claimed along it. `rung` is the door's rung that
     proved it structural (`same_construction`, `carrier_verdict` or
     `margin_identity`), or `None`, and then `residual` says what separates
     the two constructions and what the replay with every variable a

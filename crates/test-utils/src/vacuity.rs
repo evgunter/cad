@@ -80,12 +80,8 @@
 //!
 //! **The hand-rolled in-row `println!`s a sweep found were converted;
 //! that every in-row stand-down in `crates/` goes through this door is
-//! not a claim this module can make.** Nothing guards it, and the
-//! sweep's blind spot has a known occupant: in
-//! `crates/editor-core/tests/m10_5_r1_probes_interval.rs`,
-//! `a_partial_revolve_band_reports_its_phantom_turn` asserts nothing in
-//! three of its four arms and announces each through a bare `println!`
-//! the pattern cannot match. What the sweep matched is `SKIPPED (` /
+//! not a claim this module can make.** Nothing guards it. What the
+//! sweep matched is `SKIPPED (` /
 //! `SKIPPED:` over `crates/*/{src,tests}`, so it sees no stand-down
 //! announced without the word — an `eprintln!("standing down …")`, a
 //! `dbg!`, or a comment where a print should be — and it does not reach

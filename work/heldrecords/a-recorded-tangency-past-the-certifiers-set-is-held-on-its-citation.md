@@ -2,10 +2,11 @@
 id: a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation
 kind: issue
 title: A recorded tangency past the tangent certifier's set is held on its citation at tier 3: the census has no lane that confirms it
-status: open
+status: dispatched
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: M
+branch: heldrecords/held-tangency
 ---
 
 
@@ -45,3 +46,85 @@ then a body holding such a record is tier 3, and nothing downstream
 may read it as tier 3′. Population on 2026-11-22: one test in the fast
 set reaches this class; the slow set, the tour and the demos are
 logged in PR 7124's body.
+
+**After PR 7124's second fix pass (2026-11-23): what the reviewers
+showed, what closed, what remains. P0** (EMBED's orchestrator;
+HELDRECORDS may re-band): it is the unit's own property, bounded.
+
+*Demonstrated.* `sweep review_7124_delta_probes::red_no_record_between_bodies_that_touch_nowhere_is_held`,
+red on `bbb6955172`: a rod and a block 9.5 apart, two rods 19 apart,
+joined; of 560 planted records, one cell from each body, 24 were held
+at `Bar::Tier3`. Their lanes answered "not mine" having read no
+distance. A caller's `Built::recording(...)` reaches the gate with
+such a record, so a public call made a finished body holding a false
+one.
+
+*Closed.* "No lane" is no longer one cause's name.
+`ContactRefusal::NotCertifiable` carries `reach`, stated where it is
+raised, and a gate holds a record only on `ContactReach::NoLane`, and
+only once the pair's separation is read (`census::confirm_only`): the
+Boolean's narrow phase over the two cells' covers (the axis between
+them, the world's axes, each planar cell's normal) and their boxes. A
+pair decided apart refuses stale. Everything else that was
+`NotCertifiable` is a reading that ran and did not decide
+(`ContactReach::Unread`: a trim the containment door does not read, a
+face with no extent or no surface, a span bound the schedule did not
+reach, a meter that refused, a torus outside its convention) and
+refuses. The two shapes the tangent locus names needed nothing more:
+a plane parallel to a cylinder's axis and two parallel cylinders
+already read their carriers' gap and contradict a record of a pair
+apart (`sweep a_record_no_lane_reads`, four rows). The reviewer's row
+is green.
+
+*What can still be held unconfirmed.* A record of a kind that says
+`NoLane`, whose two cells no separating direction above parts. The
+kinds: two carriers with no closed-form tangent locus (a plane across
+a cylinder's axis, cylinders whose axes are not parallel, any other
+pair of kinds: this row's shape, the one a suite reaches with a true
+record); a kind outside the rest inventory; a pair outside the jet
+certificate's span-bound lane, or with no span bounds; an edge lying
+on a face's carrier away from a conventional vertex. Demonstrated,
+and asserted as held so that it goes red when this row is done:
+`sweep a_record_no_lane_reads::a_false_record_no_lane_reads_and_no_axis_parts_is_still_held`,
+a rod standing in the notch of an L-shaped prism, its foot circle on
+the carrier plane of the prism's top and 0.25 clear of the top,
+recorded as touching it and held at tier 3. A second shape, in the
+same file: `a_wall_against_the_cap_of_a_block_it_touches_along_a_ruling_is_still_held`,
+a rod against a block's side, whose wall and the block's cap meet only
+at a point on both boundaries; the wall recorded as touching the cap
+is held at tier 3. A caller's `recording(...)` reaches both.
+
+*The fix is the census's missing lane*, not anything about the
+citation: the ratified end state is that the census confirms the
+record (`crates/topo/README.md`, tier 3), so each kind above owes a
+reading, and "held on its citation" is the shortfall until it has
+one. The citation is the document's trail and is not what certifies a
+record.
+
+**Nesting defeats the axis set** (PR 7124's last review, 2026-11-24).
+The separation reading tries the axis between the two cells, the
+world's axes and each planar cell's normal. A planar face across a
+cylinder's axis that lies inside the cylinder's footprint is parted by
+none of them. Demonstrated by a reviewer and pinned as held: a tube
+joined with a block, or a thin rod, wholly inside its bore, 0.3 clear:
+a planted record between each of the tube's cylinder faces and each
+inner cap is held at tier 3, 16 of 16
+(`sweep a_record_no_lane_reads::a_cap_nested_in_a_bore_is_still_held_against_every_wall`
+pins the block's eight). A pin in a bore is the commonest assembly
+there is. The notch has a second shape too, the rod's wall against the
+L's top (4 and 8 of 532 held in the same reviewer's plants;
+`…::a_wall_in_the_notch_of_a_plane_across_its_axis_is_still_held`).
+
+*The first thing to try*: the cylinder's radial direction as a
+separating axis in `census::decided_apart` (through the nearer cell's
+anchor, perpendicular to the cylinder's axis), which parts a cap in a
+bore from the bore's wall by the 0.3 between them. Not added in PR
+7124 by ruling: it is this row's.
+
+*More kinds say "no lane" since that review*: a face whose trim the
+containment door has no reading for (four sites, one constant,
+`census::TRIM_OUTSIDE_THE_CONTAINMENT_DOOR`), and an edge and a face
+the curve × face reading has no arm for (an unbuilt pair, a spline
+arm). Each was `Unread` and refused; a kind outside every lane is not
+a reading that ran, and refusing it would refuse a true record of that
+kind for good. Neither reviewer could construct a record at either.

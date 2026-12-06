@@ -6,7 +6,7 @@
 //!
 //! The refusal is read off its `Debug` rendering or its `Display`
 //! sentence, since the fixtures wrap it in every door's own error; this
-//! crate depends on nothing, so it cannot name the type.
+//! crate depends on no crate of the tree, so it cannot name the type.
 //!
 //! **At an enclosure scalar the same stall is an escalation** (fork row
 //! 204): limb 2 decides the enclosure `[floor, upper]` of the carrier's

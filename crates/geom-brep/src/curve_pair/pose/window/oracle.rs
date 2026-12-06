@@ -27,7 +27,7 @@ use test_utils::fuzz;
 
 use super::{Joint, Read, Window};
 use crate::curve_pair::Span;
-use crate::curve_pair::pose::{height, level_on};
+use crate::curve_pair::pose::level_on;
 use geom::Conic;
 
 /// Eberly's bisection for the root `s` of `(r₀z₀/(s + r₀))² + (z₁/(s + 1))² = 1`.
@@ -122,8 +122,8 @@ fn pair(rng: &mut fuzz::Rng, z: f64, touch: bool) -> (Curve3<f64>, Curve3<f64>, 
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        big_a,
-        big_b,
+        geom_core::Size::fixture(big_a),
+        geom_core::Size::fixture(big_b),
     ));
     let phi = rng.range(0.0, core::f64::consts::TAU);
     let j = Point3::new(big_a * phi.cos(), big_b * phi.sin(), 0.0);
@@ -153,14 +153,14 @@ fn pair(rng: &mut fuzz::Rng, z: f64, touch: bool) -> (Curve3<f64>, Curve3<f64>, 
     let u = rot((j - centre).normalize(), k, alpha);
     let ax = rot(zhat * side, k, alpha);
     let a = if rng.unit() < 0.5 {
-        Curve3::circle(a_centre, ax, r, u)
+        Curve3::circle(a_centre, ax, geom_core::Size::fixture(r), u)
     } else {
         // Through `J` with the circle's tangent there: semi-axis `r`
         // along `u`, the other `r·q`.
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(a_centre, ax, u),
-            r,
-            r * rng.log_uniform(0.1, 10.0),
+            geom_core::Size::fixture(r),
+            geom_core::Size::fixture(r * rng.log_uniform(0.1, 10.0)),
         ))
     };
     (a, b, (big_a, big_b), scale)
@@ -178,7 +178,7 @@ fn window<'w, T: geom_core::Decide>(
         span_a: (T::from_f64(-1.0), T::from_f64(1.0)),
         b: kb,
         span_b: b,
-        height: height(ka, kb.frame().origin(), kb.frame().axis()),
+        height: ka.height_along(ka.point_at(T::zero()), kb.axis()),
     }
 }
 
@@ -198,7 +198,10 @@ fn check(
     let z = band.zero();
     let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
     let iv = |x: f64| geom_core::Interval::from_bounds(x, x);
-    let (ia, ib) = (a.map_scalar(iv), b.map_scalar(iv));
+    let (ia, ib) = (
+        a.map_scalar(geom_core::lift::Stated(iv)),
+        b.map_scalar(geom_core::lift::Stated(iv)),
+    );
     let (ika, ikb) = (ia.conic().unwrap(), ib.conic().unwrap());
     let sb = Span::new(b, (-PI, PI));
     let isb = Span::new(&ib, (iv(-PI), iv(PI)));
@@ -295,8 +298,65 @@ struct Made {
 /// on its bounds over a long arc.
 #[test]
 fn each_window_reading_holds_on_a_dense_distance() {
-    let mut rng = fuzz::start("curve_pair::pose::window::oracle");
-    let draws = fuzz::scaled(60);
+    dense_distance_sweep(
+        fuzz::start("curve_pair::pose::window::oracle"),
+        fuzz::scaled(60),
+        &fuzz::replay(),
+    );
+}
+
+/// The seed of nightly 44989234943's 1e-12 leg, on which
+/// [`dense_distance_sweep`] at 60 draws finds one reading the dense
+/// distance contradicts.
+const CONTRADICTED_SEED: u64 = 0x4071_461b_4c68_8a45;
+
+/// **Pinned red: a window reading at `f64` that the dense distance
+/// contradicts** (`work/cpair/a-window-reading-at-f64-is-contradicted-by-the-dense-distance-since-7131s-squaring.md`).
+/// [`each_window_reading_holds_on_a_dense_distance`]'s sweep on
+/// [`CONTRADICTED_SEED`]: at the needle's band (zero 1e-12), draw 7 reads
+/// `Recedes` at `f64` on a piece 1.5e-13 long of a circle of radius 457,
+/// 290 m out, where the dense distance does not recede. That is an
+/// answer, not a refusal, so it is a wrong one until shown to be the
+/// oracle's; the pin is the whole failure text, and goes red the day the
+/// reading holds or a different one is contradicted. The sweep's bands
+/// are its own, so it stops so at every ε row. Cause: the circle's
+/// frame squared at `f64` from stated directions, where it was stored
+/// raw (fork 274); mutant F1F (PR 7131's body: squaring at an `Inexact`
+/// kind stores the stated vectors raw) turns the sweep green, and this
+/// pin red; mutants A and F1X do not.
+#[test]
+fn a_window_reading_the_dense_distance_contradicts_is_pinned_red() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "the window oracle on its contradicted seed",
+        &CONTRADICTED,
+        || {
+            dense_distance_sweep(
+                fuzz::pinned_sweep("curve_pair::pose::window::oracle", CONTRADICTED_SEED),
+                60,
+                "pinned seed",
+            );
+        },
+    );
+}
+
+/// [`a_window_reading_the_dense_distance_contradicts_is_pinned_red`]'s
+/// stop, whole: the count and the one contradicted reading, as the sweep
+/// reports them with its replay told as `pinned seed`.
+const CONTRADICTED: [&str; 2] = [
+    "ε 0.000000000001: 1 readings contradicted (pinned seed): [",
+    "\"draw 7 f64: Recedes on (3.2272599256367685e-10, 3.228751041377335e-10) ring None: a \
+     Circle(Circle { at: Frame { origin: Point3 { x: -293.9481167401991, y: 168.2692198219998, \
+     z: 1.1866774119181317e-7 }, axis: Vec3 { x: 1.9599143542866378e-10, y: \
+     -1.819360637945598e-10, z: 1.0 }, u_ref: Vec3 { x: 0.8761920509866891, y: \
+     -0.4819621248477306, z: -2.5941242967692446e-10 } }, radius: 457.44658154992277 }) b \
+     (120.366928440912, 113.43223485221837)\",\n]",
+];
+
+/// The sweep [`each_window_reading_holds_on_a_dense_distance`] runs: `draws`
+/// pairs per band from `rng`, every contradiction reported with `replay`.
+fn dense_distance_sweep(mut rng: fuzz::Rng, draws: usize, replay: &str) {
     // The default band, and the needle's, where an off read past a point
     // within the escalation would decide a near-miss the band leaves open.
     // At the needle's band the ringed reading is not held: its `Recedes`
@@ -351,20 +411,20 @@ fn each_window_reading_holds_on_a_dense_distance() {
             "ε {}: {} readings contradicted ({}): {:#?}",
             band.zero(),
             bad.len(),
-            fuzz::replay(),
+            replay,
             &bad[..bad.len().min(8)]
         );
         assert!(
             !ringed_too || ringed.iter().all(|&c| c > 0),
             "ε {}: every ringed reading drawn ({}): {ringed:?}",
             band.zero(),
-            fuzz::replay()
+            replay
         );
         assert!(
             unringed[Read::Off as usize] > 0 && near_end > 0,
             "ε {}: unringed offs drawn, some read by the near end ({}): {unringed:?}, {near_end}",
             band.zero(),
-            fuzz::replay()
+            replay
         );
     }
 }
@@ -466,7 +526,7 @@ fn a_level_receding_by_its_bound_holds_on_the_dense_distance() {
             0.001_279_168_856_718_636_6,
             0.999_999_177_094_636_9,
         ),
-        4.499_928_186_621_72,
+        geom_core::Size::fixture(4.499_928_186_621_72),
         Vec3::new(
             0.742_584_695_326_387_2,
             -0.669_751_711_671_309_4,
@@ -480,8 +540,8 @@ fn a_level_receding_by_its_bound_holds_on_the_dense_distance() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        r,
-        r,
+        geom_core::Size::fixture(r),
+        geom_core::Size::fixture(r),
     ));
     let band = Band::new(1e-9, 1e-8).unwrap();
     let piece = (-7.095_993_946_033_714e-9, -6.208_204_980_977_168e-9);
@@ -511,8 +571,8 @@ fn a_level_growing_while_its_distance_falls_is_not_receding() {
                 -1.097_073_424_210_538_4e-11,
             ),
         ),
-        8.765_881_987_149_3,
-        18.580_532_134_014_49,
+        geom_core::Size::fixture(8.765_881_987_149_3),
+        geom_core::Size::fixture(18.580_532_134_014_49),
     ));
     let axes = (3.090_776_032_011_832, 0.100_096_878_420_258_31);
     let b = Curve3::Ellipse(geom::Ellipse::new(
@@ -521,8 +581,8 @@ fn a_level_growing_while_its_distance_falls_is_not_receding() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        axes.0,
-        axes.1,
+        geom_core::Size::fixture(axes.0),
+        geom_core::Size::fixture(axes.1),
     ));
     let band = Band::new(1e-9, 1e-8).unwrap();
     let piece = (-0.003_251_514_695_164_516, -0.000_699_372_809_647_522);
@@ -548,7 +608,7 @@ fn seam_pose(
     let a = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, -s, c),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let j = Point3::new(1.0, 0.0, 0.0);
@@ -563,7 +623,7 @@ fn seam_pose(
     let b = Curve3::circle(
         centre,
         Vec3::new(0.0, 0.0, 1.0),
-        rb,
+        geom_core::Size::fixture(rb),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let in_span = |th: f64| {
@@ -697,7 +757,7 @@ fn a_far_thin_touch_reads_its_level_locally() {
             -3.064_147_273_603_985e-6,
             0.999_999_980_316_345_4,
         ),
-        7.789_240_998_753_546,
+        geom_core::Size::fixture(7.789_240_998_753_546),
         Vec3::new(
             0.999_880_724_536_364_6,
             -0.015_443_358_874_471_637,
@@ -711,8 +771,8 @@ fn a_far_thin_touch_reads_its_level_locally() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        axes.0,
-        axes.1,
+        geom_core::Size::fixture(axes.0),
+        geom_core::Size::fixture(axes.1),
     ));
     let band = Band::new(1e-12, 1e-11).unwrap();
     for piece in [

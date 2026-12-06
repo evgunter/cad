@@ -1,0 +1,53 @@
+---
+id: the-impellers-product-digest-moved-with-a-germ-merge-on-2026-12-02
+kind: issue
+title: demos' impeller digest moved one ulp in volume and in its points with one of GERM's merges of 2026-12-02 (PRs 7818, 7999, 8020, 8021, 8022)
+status: open
+opened: 2026-12-02
+priority: P2
+cost: E
+---
+
+
+Filed by GREEN (lane `green-p1-batch-a`) from
+`work/green/main-red-the-impellers-product-moved-off-its-hand-written-ring-digest`.
+
+## Measured
+
+`demos/tour/tests/impeller.rs`
+`the_impellers_product_is_the_hand_written_rings_bit_for_bit`, hosted CI's
+`demos (tour + wild)` job (`--cargo-profile ci-tour --profile ci`), on every
+PR merge ref since the morning of 2026-12-02 (latest seen: run job
+144038879096, 2026-12-03):
+
+```
+assertion `left == right` failed: the impeller's product moved
+  left: (4614309978810060333, 6501090659911577601, 108)
+ right: (4614309978810060332, 3530927026014514401, 108)
+```
+
+The volume's bits moved by one ulp and the points' digest moved; the
+point count did not.
+
+## Cause
+
+Bracketed from the PR runs' `demos` jobs, not bisected commit by commit.
+The last green job read a merge ref at 2026-12-02 04:06Z (main at
+`0bc2bfd6e2`), and the first red at 08:08Z. In between, main's
+first-parent merges are all GERM's: PR 7818 (`germ/u4c-planar-lane`),
+7999 (`germ/sizes-s6`), 8021 (`germ/mc-rows-s3a-s6`), 8022
+(`germ/dual-tangent-issue`) and 8020 (`germ/spline-dual-ev`).
+
+## Held by
+
+`test_utils::pinned_red::row` at ε = 1e-9, pinned to the left-hand digest
+above; at other ε it runs as written.
+
+## Done when
+
+The merge that moved the digest is found, and `WANT` is re-cut with its
+reason, as the test's doc did for its last two moves, or the move is
+fixed. Then the pin comes out.
+
+P2: a one-ulp move in a bit-for-bit pin, with nothing in the scene seen to
+change shape.

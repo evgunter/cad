@@ -185,11 +185,15 @@ fn check_contains(
 }
 
 fn circle(c: Point3<f64>, axis: Vec3<f64>, r: f64, u: Vec3<f64>) -> Curve3<f64> {
-    Curve3::circle(c, axis, r, u)
+    Curve3::circle(c, axis, geom_core::Size::fixture(r), u)
 }
 
 fn ellipse(c: Point3<f64>, axis: Vec3<f64>, a: f64, b: f64, u: Vec3<f64>) -> Curve3<f64> {
-    Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(c, axis, u), a, b))
+    Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(c, axis, u),
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
+    ))
 }
 
 #[test]
@@ -287,11 +291,11 @@ mod interval_support {
             u_ref: Vec3<T>,
         ) -> Curve3<T> {
             match b {
-                None => Curve3::circle(center, axis, a, u_ref),
+                None => Curve3::circle(center, axis, geom_core::Size::fixture(a), u_ref),
                 Some(b) => Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(center, axis, u_ref),
-                    a,
-                    b,
+                    geom_core::Size::fixture(a),
+                    geom_core::Size::fixture(b),
                 )),
             }
         }
@@ -475,7 +479,7 @@ fn n3r1_dual64_box_is_the_value_box() {
     let cd: Curve3<Dual64> = Curve3::circle(
         Point3::new(k(1.0), d(2.0), k(3.0)),
         Vec3::new(k(0.0), k(0.0), k(1.0)),
-        d(0.75),
+        geom_core::Size::fixture(d(0.75)),
         Vec3::new(k(-1.0), k(0.0), k(0.0)),
     );
     let cf = circle(
@@ -524,7 +528,7 @@ fn n3r1_extremal_angle_exactly_pi_is_a_point_interval_at_interval() {
     let ci: Curve3<Interval> = Curve3::circle(
         Point3::new(iv(0.0), iv(0.0), iv(0.0)),
         Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
-        iv(1.0),
+        geom_core::Size::fixture(iv(1.0)),
         Vec3::new(iv(-1.0), iv(0.0), iv(0.0)),
     );
     let b = conic_arc_aabb(&ci, iv(0.5), iv(2.5), ci.eval(iv(0.5)), ci.eval(iv(2.5))).unwrap();

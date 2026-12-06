@@ -109,14 +109,15 @@ fn rims(body: &Body<f64>, face: FaceKey) -> Vec<EdgeKey> {
         if out.contains(&e) {
             continue;
         }
-        if let Curve3::Circle(geom::Circle { frame, .. }) = curve_of(body, e).carrier()
-            && frame.axis().y.abs() > 0.999
+        if let Curve3::Circle(the_circle @ geom::Circle { .. }) = curve_of(body, e).carrier()
+            && the_circle.frame().axis().y.abs() > 0.999
         {
             out.push(e);
         }
     }
     let height = |e: &EdgeKey| match curve_of(body, *e).carrier() {
-        Curve3::Circle(geom::Circle { frame, .. }) => {
+        Curve3::Circle(circle_2 @ geom::Circle { .. }) => {
+            let frame = circle_2.frame();
             let center = frame.origin();
             center.y
         }
@@ -144,9 +145,10 @@ fn split_at(body: &mut Body<f64>, e: EdgeKey, angle: Option<f64>) -> VertexKey {
 
 /// The angle of `p` on a circle carrier.
 fn angle_on(c: &Curve3<f64>, p: Point3<f64>) -> f64 {
-    let Curve3::Circle(geom::Circle { frame, .. }) = c else {
+    let Curve3::Circle(the_circle @ geom::Circle { .. }) = c else {
         panic!("not a circle")
     };
+    let frame = the_circle.frame();
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let d = p - center;
     d.dot(axis.cross(u_ref)).atan2(d.dot(u_ref))
@@ -185,7 +187,7 @@ fn tube() -> (Body<f64>, FaceKey) {
         .faces()
         .map(|(k, _)| k)
         .find(|&f| {
-            matches!(surface_of(&body, f), Surface::Cylinder { radius, .. } if (radius - 2.0).abs() < 1e-9)
+            matches!(surface_of(&body, f), Surface::Cylinder { radius, .. } if (radius.get() - 2.0).abs() < 1e-9)
         })
         .unwrap();
     (body, wall)
@@ -313,7 +315,7 @@ fn meridian(
             n.normalize()
         };
         let theta = (a.dot(b) / (r * b.norm())).clamp(-1.0, 1.0).acos() * frac;
-        let circle = Curve3::circle(c, axis, r, a / r);
+        let circle = Curve3::circle(c, axis, geom_core::Size::fixture(r), a / r);
         let end = circle.eval(theta);
         (
             EdgeCurveSpec::arc_of_circle(circle, 0.0, theta).unwrap(),
@@ -329,15 +331,12 @@ fn meridian(
             let center = frame.origin();
             arc_about(center)
         }
-        Surface::Torus {
-            frame,
-            major_radius,
-            ..
-        } => {
+        Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             let d = p0 - center;
             let h = (d - axis * d.dot(axis)).normalize();
-            arc_about(center + h * *major_radius)
+            arc_about(center + h * major_radius)
         }
         other => panic!("no meridian on {other:?}"),
     }

@@ -471,6 +471,50 @@ impl PatchNet<'_> {
     pub(super) fn positions(&self) -> TensorChannels<'_, 3> {
         self.map_points(|c, _| c)
     }
+
+    /// The homogeneous net `A = w·P` — the numerator of the quotient
+    /// statement `S = A/w` both rational lanes read.
+    pub(super) fn homogeneous(&self) -> TensorChannels<'_, 3> {
+        self.map_points(|c, w| {
+            let rw = pt(w);
+            [rw * c[0], rw * c[1], rw * c[2]]
+        })
+    }
+
+    /// The weight net `w` as channel 0, the other two structural zeros.
+    pub(super) fn weight_net(&self) -> TensorChannels<'_, 3> {
+        self.map_points(|_, w| [pt(w), Interval::zero(), Interval::zero()])
+    }
+
+    /// The refusal of a rational net with a non-positive weight, on
+    /// exact `f64` structure (C6): the rational hull property IS the
+    /// positive-weight hypothesis, so it is a refusal, not a tolerance.
+    ///
+    /// # Errors
+    ///
+    /// [`PropsError::QuadratureUnsupported`] at a weight `≤ 0`.
+    pub(super) fn weights_positive(&self) -> Result<(), PropsError> {
+        if self.with_weights(|ws| ws.iter().any(|w| w.lo() <= 0.0)) {
+            return Err(PropsError::QuadratureUnsupported {
+                what: "a rational patch with a non-positive weight: the convex-hull \
+                       property (and with it every enclosure here) needs strictly \
+                       positive weights",
+            });
+        }
+        Ok(())
+    }
+
+    /// Whether every row of weights is one value along `v` (exact `f64`
+    /// structure, C6): then `w = w(u)` and `f = N/w(u)³` leaves `v` to a
+    /// polynomial numerator, which both rational lanes integrate exactly.
+    pub(super) fn weights_constant_along_v(&self) -> bool {
+        let nv = self.knots_v().control_count();
+        nv > 0
+            && self.with_weights(|ws| {
+                ws.chunks_exact(nv)
+                    .all(|row| row.iter().all(|x| x.lo() == row[0].lo()))
+            })
+    }
 }
 
 /// One (possibly derivative-exhausted) tensor grid of a vector

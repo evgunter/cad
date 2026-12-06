@@ -771,6 +771,38 @@ fn every_verb_says_its_authoring_spelling_and_says_it_uniquely() {
     }
 }
 
+/// **Every verb says what it does in one sentence, and has a state it
+/// follows.**
+///
+/// A reader hovering a verb is shown [`Verb::meaning`] and the tip
+/// states [`Verb::states`] lists. The table's grammar makes a verb
+/// without a `means` literal a compile error, but not an empty or
+/// run-on one, and it admits a verb declared with no rows at all —
+/// a verb the reader could pick and that follows nothing. Both are
+/// held here, over [`Verb::ALL`], so a verb the table gains arrives
+/// checked.
+#[test]
+fn every_verb_says_what_it_does_in_one_sentence_and_follows_some_state() {
+    for verb in Verb::ALL {
+        let meaning = verb.meaning();
+        let body = meaning.strip_suffix('.').unwrap_or_else(|| {
+            panic!("`{verb:?}`'s meaning {meaning:?} does not end as a sentence")
+        });
+        assert!(
+            body.chars().next().is_some_and(char::is_uppercase),
+            "`{verb:?}`'s meaning {meaning:?} does not start as a sentence"
+        );
+        assert!(
+            !body.contains(". ") && !body.contains('\n'),
+            "`{verb:?}`'s meaning {meaning:?} is more than one sentence"
+        );
+        assert!(
+            !verb.states().is_empty(),
+            "`{verb:?}` has no row at any tip state, so nothing it follows can be said"
+        );
+    }
+}
+
 /// **Every arc mode the vocabulary declares is exercised by a
 /// record→replay round-trip.**
 ///
@@ -803,15 +835,14 @@ fn every_arc_mode_is_replayed_by_the_corpus() {
 }
 
 fn assert_transition(program: &[Step<f64>], step: usize, state: TipState, verb: Option<Verb>) {
-    match replay(program, Tol::witness()) {
-        Err(ReplayError {
-            step: s,
-            kind:
-                ReplayErrorKind::Transition {
-                    state: st,
-                    verb: vb,
-                },
-        }) => {
+    match replay(program, Tol::witness()).map_err(|e| (e.step(), e.kind)) {
+        Err((
+            s,
+            ReplayErrorKind::Transition {
+                state: st,
+                verb: vb,
+            },
+        )) => {
             assert_eq!((s, st, vb), (step, state, verb), "transition refusal");
         }
         other => panic!("expected a lattice violation, got {other:?}"),
@@ -1079,10 +1110,12 @@ fn geometry_refusals_are_the_path_class_and_are_binding_dependent() {
         }],
         Tol::witness(),
     ) {
-        Err(ReplayError {
-            step: 0,
-            kind: ReplayErrorKind::Path(PathError::NonpositiveCircleRadius { .. }),
-        }) => {}
+        Err(
+            e @ ReplayError {
+                kind: ReplayErrorKind::Path(PathError::NonpositiveCircleRadius { .. }),
+                ..
+            },
+        ) if e.step() == 0 => {}
         other => panic!("a zero radius must refuse NonpositiveCircleRadius, got {other:?}"),
     }
     match replay(
@@ -1093,10 +1126,12 @@ fn geometry_refusals_are_the_path_class_and_are_binding_dependent() {
         ],
         Tol::witness(),
     ) {
-        Err(ReplayError {
-            step: 2,
-            kind: ReplayErrorKind::Path(PathError::NonpositiveFilletRadius { .. }),
-        }) => {}
+        Err(
+            e @ ReplayError {
+                kind: ReplayErrorKind::Path(PathError::NonpositiveFilletRadius { .. }),
+                ..
+            },
+        ) if e.step() == 2 => {}
         other => panic!("a negative fillet radius must refuse typed, got {other:?}"),
     }
 }

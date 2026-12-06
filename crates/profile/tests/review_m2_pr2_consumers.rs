@@ -76,7 +76,7 @@ fn pr4_dry_run_rounded_rect_arc_frames_on_a_tilted_plane() {
             geom_core::Sign::Zero => panic!("Arc turn is never Zero"),
         };
         let u_ref = (start3 - center3) / radius;
-        let circle = Curve3::circle(center3, axis, radius, u_ref);
+        let circle = Curve3::circle(center3, axis, geom_core::Size::fixture(radius), u_ref);
         // t_start = 0 at the start vertex.
         assert!(close3(circle.eval(0.0), start3, 1e-12));
         // Span from the stored sweep: theta = |sweep|.
@@ -133,7 +133,7 @@ fn pr4_dry_run_hole_arcs_flip_axis() {
         let end3 = vp.plane().to_world(seg.end);
         let axis = Vec3::new(0.0, 0.0, -1.0); // -normal for CW turn
         let u_ref = (start3 - center3) / radius;
-        let circle = Curve3::circle(center3, axis, radius, u_ref);
+        let circle = Curve3::circle(center3, axis, geom_core::Size::fixture(radius), u_ref);
         let theta_end = stored_sweep(seg).abs();
         assert!(close3(circle.eval(0.0), start3, 1e-12));
         assert!(close3(circle.eval(theta_end), end3, 1e-12));
@@ -154,7 +154,7 @@ fn pr3_dry_run_joins_are_definitely_smooth_or_definitely_corner() {
         let len = seg.start.distance(seg.end);
         let unit = chord / len;
         match seg.kind {
-            SegmentKind::Line => unit,
+            SegmentKind::Line { .. } => unit,
             SegmentKind::Arc { .. } => {
                 // Tangent-chord angle = theta/2 = 2*atan(b): rotate the
                 // chord by -theta/2... for CCW (b>0) the tangent at the
@@ -176,7 +176,7 @@ fn pr3_dry_run_joins_are_definitely_smooth_or_definitely_corner() {
         let len = seg.start.distance(seg.end);
         let unit = chord / len;
         match seg.kind {
-            SegmentKind::Line => unit,
+            SegmentKind::Line { .. } => unit,
             SegmentKind::Arc { .. } => {
                 let half_theta = stored_sweep(seg) / 2.0;
                 let (s, c) = half_theta.sin_cos();
@@ -222,6 +222,6 @@ fn pr3_dry_run_joins_are_definitely_smooth_or_definitely_corner() {
 fn stored_sweep(seg: &profile::ValidatedSegment<f64>) -> f64 {
     match seg.kind {
         SegmentKind::Arc { arc, .. } => arc.sweep,
-        SegmentKind::Line => 0.0,
+        SegmentKind::Line { .. } => 0.0,
     }
 }

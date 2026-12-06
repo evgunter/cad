@@ -34,6 +34,7 @@ use sweep::test_support::{block, corners, prism, tube_frame};
 use sweep::{
     Extrusion, Revolution, RevolveAxis, TubeWindow, extrude, revolve, tube_along_arc_hollow,
 };
+use topo::ThicknessRefusal;
 use topo::construction::Construct;
 use topo::{Body, FaceKey, LoopBoundary, RimShell, ShellError, ShellKey, ShellRole};
 
@@ -43,7 +44,7 @@ fn plane_face_at(body: &Body<f64>, y: f64) -> FaceKey {
         .find(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Some(geom::Surface::Plane { frame, .. })
+                Ok(geom::Surface::Plane { frame, .. })
                     if (frame.origin().z - y).abs() < 1e-9 && frame.axis().x.abs() < 1e-9 && frame.axis().y.abs() < 1e-9
             )
         })
@@ -565,7 +566,7 @@ fn assert_the_arm_walls_refuse(body: &Body<f64>, t: f64, why: &str) {
         );
     };
     let normal_x = |f: FaceKey| match body.face_surface(f) {
-        Some(geom::Surface::Plane { frame, .. }) => {
+        Ok(geom::Surface::Plane { frame, .. }) => {
             let normal = frame.axis();
             normal.x.abs()
         }
@@ -648,7 +649,7 @@ fn assert_the_tilted_arm_walls_cross(body: &Body<f64>, t: f64, why: &str) -> f64
     };
     assert_eq!(thickness, t, "{why}: the refusal quotes the wall");
     let normal = |f: FaceKey| match body.face_surface(f) {
-        Some(geom::Surface::Plane { frame, .. }) => frame.axis(),
+        Ok(geom::Surface::Plane { frame, .. }) => frame.axis(),
         _ => panic!("{f:?} is planar"),
     };
     let (wall, crossed) = if normal(face).x.abs() > normal(other).x.abs() {
@@ -1371,30 +1372,94 @@ fn shell_of_a_hollow_runs_no_intersection_machinery() {
 // The planted reds
 // ---------------------------------------------------------------------
 
-/// A non-positive wall is not a thin solid.
+/// **A wall that is no size refuses at the thickness's one mint, by its
+/// kind; a size the band cannot tell from zero refuses at the band.** A
+/// zero or negative wall is not a thin solid, and NaN is no wall: each
+/// is the mint's refusal, told as given. A positive wall under the band's
+/// zero passes the mint and refuses at `shell_thickness`, with no
+/// refusal of the mint's.
+///
+/// Mutant: the gate reading `is_finite_length` in place of the mint
+/// reds the zero and negative rows (the band's refusal in place of the
+/// mint's).
 #[test]
 fn a_nonpositive_thickness_refuses_typed() {
-    for t in [0.0_f64, -0.1] {
-        let e = topo::shell(
-            &finished(
-                "the operand",
-                block::<f64>(2.0, 3.0, 4.0, Tol::witness()),
-                Tol::witness(),
-            ),
-            t,
-            Tol::witness(),
-        )
-        .expect_err("a non-positive wall must not build");
-        assert!(
-            matches!(e, ShellError::Thickness { .. }),
-            "t = {t}: expected the thickness gate, got {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        );
+    use geom_core::SizeRefusal;
+    let body = finished(
+        "the operand",
+        block::<f64>(2.0, 3.0, 4.0, Tol::witness()),
+        Tol::witness(),
+    );
+    for t in [0.0_f64, -0.1, f64::NAN, 1e-12] {
+        let e = topo::shell(&body, t, Tol::witness()).expect_err("no wall at this thickness");
+        let ShellError::Thickness { refusal, .. } = &e else {
+            panic!(
+                "t = {t}: expected the thickness gate, got {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        };
+        let kind_is = match refusal {
+            ThicknessRefusal::Size(SizeRefusal::Zero { size }) => {
+                t == 0.0 && size.as_given() == Some(0.0)
+            }
+            ThicknessRefusal::Size(SizeRefusal::Negative { size }) => {
+                t < 0.0 && size.as_given() == Some(t)
+            }
+            ThicknessRefusal::Size(SizeRefusal::NaN) => t.is_nan(),
+            ThicknessRefusal::Size(SizeRefusal::Unbounded { .. }) => false,
+            ThicknessRefusal::Band(verdict) => {
+                t == 1e-12 && *verdict == topo::ThicknessVerdict::Zero
+            }
+        };
+        assert!(kind_is, "t = {t}: {refusal:?}");
     }
 }
 
-/// An infinite wall decides positive, so the gate asks finiteness
-/// first and says so: no offset door can move a face by it.
+/// **The thickness's finiteness is the mint's, at `Interval` too.** An
+/// enclosure whose upper end overflowed (`[MAX, ∞]`) still reads finite
+/// on the value channel (`geom_core::is_finite_length`), and decides
+/// positive on the band, so a finiteness read there passed it on; the
+/// mint refuses it unbounded. An enclosure reaching zero from below is
+/// the mint's zero, and one that straddles zero is a size the band does
+/// not decide positive.
+///
+/// Mutant: the gate reading `is_finite_length` in place of the mint reds
+/// the `[MAX, ∞]` row.
+#[test]
+fn an_overflowed_thickness_enclosure_refuses_at_the_mint() {
+    use geom_core::{Interval, SizeRefusal};
+    let body = finished(
+        "the operand",
+        block::<Interval>(2.0, 3.0, 4.0, Tol::witness()),
+        Tol::witness(),
+    );
+    for (what, t) in [
+        ("[MAX, inf]", Interval::from_bounds(f64::MAX, f64::INFINITY)),
+        ("[-1, 0]", Interval::from_bounds(-1.0, 0.0)),
+        ("straddling zero", Interval::from_bounds(-1e-3, 1e-3)),
+    ] {
+        let e = topo::shell(&body, t, Tol::witness()).expect_err("no wall at this thickness");
+        let ShellError::Thickness { refusal, .. } = &e else {
+            panic!("{what}: expected the thickness gate, got {e:?}")
+        };
+        let kind_is = match what {
+            "[MAX, inf]" => matches!(
+                refusal,
+                ThicknessRefusal::Size(SizeRefusal::Unbounded { .. })
+            ),
+            "[-1, 0]" => matches!(refusal, ThicknessRefusal::Size(SizeRefusal::Zero { .. })),
+            _ => matches!(
+                refusal,
+                ThicknessRefusal::Band(topo::ThicknessVerdict::Undecided(_))
+            ),
+        };
+        assert!(kind_is, "{what}: {refusal:?}");
+    }
+}
+
+/// An infinite wall decides positive, so the gate mints the thickness
+/// first and the mint refuses it unbounded: no offset door can move a
+/// face by it.
 #[test]
 fn an_infinite_thickness_refuses_at_the_gate() {
     let e = topo::shell(
@@ -1408,13 +1473,21 @@ fn an_infinite_thickness_refuses_at_the_gate() {
     )
     .expect_err("an infinite wall must not build");
     assert!(
-        matches!(e, ShellError::Thickness { thickness } if thickness == f64::INFINITY),
+        matches!(
+            e,
+            ShellError::Thickness {
+                thickness,
+                refusal: ThicknessRefusal::Size(geom_core::SizeRefusal::Unbounded { .. }),
+            } if thickness == f64::INFINITY
+        ),
         "expected the thickness gate, got {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)
     );
-    assert_eq!(
-        e.render(geom_brep::recourse::Reading::Build),
-        "the wall thickness (inf m) is not finite. Recourse: supply a finite thickness"
+    let text = e.render(geom_brep::recourse::Reading::Build);
+    assert!(
+        text.starts_with("the wall thickness is no size: ")
+            && text.ends_with("is not a finite length. Recourse: supply a finite thickness"),
+        "{text}"
     );
 }
 
@@ -1528,8 +1601,8 @@ fn a_mixed_sense_chart_built_from_outside_is_refused_at_the_gate() {
     let cyl = |b: &Body<f64>, r: f64| -> FaceKey {
         b.faces()
             .find(|(fk, _)| {
-                matches!(b.face_surface(*fk), Some(geom::Surface::Cylinder { radius, .. })
-                    if (*radius - r).abs() < 1e-9)
+                matches!(b.face_surface(*fk), Ok(geom::Surface::Cylinder { radius, .. })
+                    if (radius.get() - r).abs() < 1e-9)
             })
             .map(|(k, _)| k)
             .unwrap_or_else(|| panic!("no r = {r} wall"))
@@ -1645,7 +1718,7 @@ fn the_shell_cost_is_measured_not_asserted() {
         ("vessel", v.clone(), 0.2, Vec::new()),
         ("tube", tube(0.6, 1.0, 2.0), 0.1, Vec::new()),
         // The opened arm: its lift door mints the whole body once more
-        // before the closing mint does.
+        // before the finish completes it.
         ("vessel opened top", v, 0.2, top),
     ];
     for (name, body, t, open) in cases {
@@ -1779,7 +1852,7 @@ fn the_klein_wall_pair_seals_to_its_measured_volume_and_opens_to_the_hand_built_
     let solid = klein_elbow(vec![circle_loop(KLEIN_R + KLEIN_WALL / 2.0)]);
     let caps: Vec<FaceKey> = solid
         .faces()
-        .filter(|(fk, _)| matches!(solid.face_surface(*fk), Some(geom::Surface::Plane { .. })))
+        .filter(|(fk, _)| matches!(solid.face_surface(*fk), Ok(geom::Surface::Plane { .. })))
         .map(|(k, _)| k)
         .collect();
     assert_eq!(caps.len(), 2, "a partial revolve has two meridian end caps");
@@ -1876,7 +1949,7 @@ fn the_klein_elbow_opens_at_one_cap_to_its_measured_volume() {
     let solid = klein_elbow(vec![circle_loop(r)]);
     let cap = solid
         .faces()
-        .find(|(fk, _)| matches!(solid.face_surface(*fk), Some(geom::Surface::Plane { .. })))
+        .find(|(fk, _)| matches!(solid.face_surface(*fk), Ok(geom::Surface::Plane { .. })))
         .map(|(k, _)| k)
         .expect("a partial revolve has a meridian end cap");
     let open = topo::shell_open(
@@ -2107,7 +2180,7 @@ fn plane_chart_at_y(body: &Body<f64>, y: f64) -> Vec<FaceKey> {
     body.faces()
         .filter(|(fk, _)| {
             matches!(body.face_surface(*fk),
-                Some(geom::Surface::Plane { frame, .. }) if (frame.origin().y - y).abs() < 1e-12)
+                Ok(geom::Surface::Plane { frame, .. }) if (frame.origin().y - y).abs() < 1e-12)
         })
         .map(|(k, _)| k)
         .collect()
@@ -2116,7 +2189,7 @@ fn plane_chart_at_y(body: &Body<f64>, y: f64) -> Vec<FaceKey> {
 /// **The AXIS-TOUCHING cap: one rim annulus, and it meshes.**
 ///
 /// A full revolve of an axis-touching meridian wears its cap on one disc
-/// face whose rim is two half-circles, and the cavity counterpart's
+/// face whose rim is one closed circle, and the cavity counterpart's
 /// boundary is the same shape one wall in. Gluing that counterpart on
 /// as a ring would put it ON the designated boundary — the #1082
 /// class. The rim is instead built on the chart as ONE region, so the
@@ -2278,7 +2351,7 @@ fn the_old_rim_composition_refuses_at_the_glue_on_an_annular_cap() {
         "the annular cap and its counterpart are one face each"
     );
     let plane_of = |b: &Body<f64>, f: FaceKey| match b.face_surface(f) {
-        Some(geom::Surface::Plane { frame, .. }) => {
+        Ok(geom::Surface::Plane { frame, .. }) => {
             let (origin, normal) = (frame.origin(), frame.axis());
             (origin, normal)
         }
@@ -2352,7 +2425,7 @@ fn a_re_slit_annular_caps_old_glue_reaches_check_9_through_an_outer_edge() {
         sealed.mekr_chord(site, tol).expect("the slit mekr");
     }
     let plane_of = |b: &Body<f64>, f: FaceKey| match b.face_surface(f) {
-        Some(geom::Surface::Plane { frame, .. }) => {
+        Ok(geom::Surface::Plane { frame, .. }) => {
             let (origin, normal) = (frame.origin(), frame.axis());
             (origin, normal)
         }
@@ -2782,7 +2855,7 @@ fn r2_probe_composed_door_vs_old_battery_on_a_check_9_body() {
         let mouth = plane_chart_at_y(&sealed, y);
         let counterpart = plane_chart_at_y(&sealed, y - t);
         let plane_of = |b: &Body<f64>, f: FaceKey| match b.face_surface(f) {
-            Some(geom::Surface::Plane { frame, .. }) => {
+            Ok(geom::Surface::Plane { frame, .. }) => {
                 let (origin, normal) = (frame.origin(), frame.axis());
                 (origin, normal)
             }
@@ -2872,7 +2945,7 @@ fn r2_probe_other_two_passes_dump() {
         let mouth = plane_chart_at_y(&sealed, y);
         let counterpart = plane_chart_at_y(&sealed, y - t);
         let plane_of = |b: &Body<f64>, f: FaceKey| match b.face_surface(f) {
-            Some(geom::Surface::Plane { frame, .. }) => {
+            Ok(geom::Surface::Plane { frame, .. }) => {
                 let (origin, normal) = (frame.origin(), frame.axis());
                 (origin, normal)
             }
@@ -2998,7 +3071,7 @@ fn face_roles(body: &Body<f64>) -> Vec<(FaceKey, ShellRole)> {
 /// A planar face's origin and OUTWARD normal.
 fn plane_of(body: &Body<f64>, face: FaceKey) -> (geom_core::Point3<f64>, geom_core::Vec3<f64>) {
     let data = body.get_face(face).expect("the face");
-    let Some(geom::Surface::Plane { frame, .. }) = body.face_surface(face) else {
+    let Ok(geom::Surface::Plane { frame, .. }) = body.face_surface(face) else {
         panic!("{face:?} is not planar")
     };
     let (origin, normal) = (frame.origin(), frame.axis());
@@ -3287,7 +3360,7 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
     }
     for &sk in &record.dead.surfaces {
         assert!(
-            body.get_surface(sk).is_none(),
+            body.get_surface(sk).err() == Some(topo::SurfaceMiss::Stale),
             "{what}: a retired surface still resolves"
         );
     }
@@ -3600,7 +3673,7 @@ fn audit_cases() -> Vec<(&'static str, Body<f64>, Vec<FaceKey>, f64)> {
         body.faces()
             .filter(|(fk, _)| {
                 matches!(body.face_surface(*fk),
-                    Some(geom::Surface::Cylinder { radius: r, .. }) if (*r - radius).abs() < 1e-12)
+                    Ok(geom::Surface::Cylinder { radius: r, .. }) if (r.get() - radius).abs() < 1e-12)
             })
             .map(|(k, _)| k)
             .collect()
@@ -3622,7 +3695,7 @@ fn audit_cases() -> Vec<(&'static str, Body<f64>, Vec<FaceKey>, f64)> {
         .map(|(k, _)| k)
         .filter(|&k| {
             matches!(slab.face_surface(k),
-                Some(geom::Surface::Plane { frame, .. }) if (frame.origin().z - 0.6).abs() < 1e-12)
+                Ok(geom::Surface::Plane { frame, .. }) if (frame.origin().z - 0.6).abs() < 1e-12)
         })
         .collect();
     let (capped, _, _) = capped_vessel(0.5, 0.6, 60.0);
@@ -3631,7 +3704,7 @@ fn audit_cases() -> Vec<(&'static str, Body<f64>, Vec<FaceKey>, f64)> {
     let (hollow_cap, void_cap, _) = hollow_capped_vessel();
     let capped_chart: Vec<FaceKey> = capped
         .faces()
-        .filter(|(fk, _)| matches!(capped.face_surface(*fk), Some(geom::Surface::Sphere { .. })))
+        .filter(|(fk, _)| matches!(capped.face_surface(*fk), Ok(geom::Surface::Sphere { .. })))
         .map(|(k, _)| k)
         .collect();
     vec![
@@ -3814,7 +3887,7 @@ fn a_designated_face_with_a_hole_records_its_promoted_rim() {
         .map(|(k, _)| k)
         .filter(|&k| {
             matches!(seamless.face_surface(k),
-                Some(geom::Surface::Plane { frame, .. }) if (frame.origin().z - 0.6).abs() < 1e-12)
+                Ok(geom::Surface::Plane { frame, .. }) if (frame.origin().z - 0.6).abs() < 1e-12)
         })
         .collect();
     assert_eq!(seamless_chart.len(), 1, "one holed mouth face");

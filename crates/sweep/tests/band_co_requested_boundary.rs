@@ -36,7 +36,7 @@ use profile::SketchPlane;
 use sweep::Revolution;
 use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{brick, prism_at, prism_on, realized, revolved_about_y, rim_arcs_at};
+use sweep::test_support::{brick, keyed, prism_at, prism_on, realized};
 use topo::boolean::BooleanOp;
 use topo::{Body, EdgeKey, validate_geometric};
 
@@ -47,6 +47,37 @@ fn tol() -> Tol {
 fn boolean(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
     realized(op, a, b, tol())
 }
+
+/// `a op b`, with `a`'s rim `rim` as the result keeps it.
+fn boolean_keeping(
+    op: BooleanOp,
+    (a, rim): (&Body<f64>, &[EdgeKey]),
+    b: &Body<f64>,
+) -> (Body<f64>, Vec<EdgeKey>) {
+    let made = keyed::realized(op, a, b, tol());
+    let rim = made.a_rim(rim);
+    (made.into_body(), rim)
+}
+
+/// The washers' profile, `r ∈ [1, outer]`, `y ∈ [0, 1]`: its bore rims
+/// are vertex [`BORE_FOOT`] and vertex [`BORE_MOUTH`].
+fn washer(outer: f64) -> sweep::test_support::RevolvedBody<f64> {
+    keyed::revolved_about_y(
+        vec![
+            (Point2::new(1.0, 0.0), 0.0),
+            (Point2::new(outer, 0.0), 0.0),
+            (Point2::new(outer, 1.0), 0.0),
+            (Point2::new(1.0, 1.0), 0.0),
+        ],
+        Revolution::Full,
+        tol(),
+    )
+}
+
+/// [`washer`]'s bore rim on `y = 0`.
+const BORE_FOOT: usize = 0;
+/// [`washer`]'s bore rim on `y = 1`.
+const BORE_MOUTH: usize = 3;
 
 fn moved(b: &Body<f64>, m: &Affine3<f64>) -> Body<f64> {
     topo::transform_rigid(b, &geom_core::test_support::rigid(m, tol())).expect("a rigid motion")
@@ -186,18 +217,10 @@ impl Rod {
 /// facing `az`, its near ruling `near` from the axis, cut off by planes
 /// perpendicular to it at `t = ±2`. The bottom face carries the rod's
 /// near ruling in its outer cycle and the bore rim as its ring, and
-/// both of the rod's ends are transverse caps.
-fn rodded_washer(rod: Rod) -> Body<f64> {
-    let washer = revolved_about_y(
-        vec![
-            (Point2::new(1.0, 0.0), 0.0),
-            (Point2::new(3.0, 0.0), 0.0),
-            (Point2::new(3.0, 1.0), 0.0),
-            (Point2::new(1.0, 1.0), 0.0),
-        ],
-        Revolution::Full,
-        tol(),
-    );
+/// both of the rod's ends are transverse caps. With the body comes its
+/// bore rim, the washer's, carried through the three booleans.
+fn rodded_washer(rod: Rod) -> (Body<f64>, Vec<EdgeKey>) {
+    let washer = washer(3.0);
     let polar = |r: f64, az: f64| {
         let a = az.to_radians();
         (r * a.cos(), r * a.sin())
@@ -209,7 +232,11 @@ fn rodded_washer(rod: Rod) -> Body<f64> {
         polar(half, rod.az + 135.0),
         polar(half, rod.az + 225.0),
     ]);
-    let squared = boolean(BooleanOp::Intersect, &washer, &square);
+    let squared = boolean_keeping(
+        BooleanOp::Intersect,
+        (&washer, &washer.rim(0, BORE_FOOT)),
+        &square,
+    );
     let (n, t) = rod.frame();
     let cx = rod.near + rod.rho;
     let body = prism_at(
@@ -228,13 +255,13 @@ fn rodded_washer(rod: Rod) -> Body<f64> {
             Vec3::new(0.0, 0.0, 0.0),
         ),
     );
-    let joined = boolean(BooleanOp::Union, &squared, &body);
+    let joined = boolean_keeping(BooleanOp::Union, (&squared.0, &squared.1), &body);
     let at = |nn: f64, tt: f64| {
         let p = n * nn + t * tt;
         (p.x, p.z)
     };
     let caps = upright(&[at(-5.0, -2.0), at(5.0, -2.0), at(5.0, 2.0), at(-5.0, 2.0)]);
-    boolean(BooleanOp::Intersect, &joined, &caps)
+    boolean_keeping(BooleanOp::Intersect, (&joined.0, &joined.1), &caps)
 }
 
 fn near_ruling(body: &Body<f64>, rod: Rod) -> EdgeKey {
@@ -245,11 +272,11 @@ fn near_ruling(body: &Body<f64>, rod: Rod) -> EdgeKey {
 }
 
 fn rod_request(
-    body: &Body<f64>,
+    (body, bore): &(Body<f64>, Vec<EdgeKey>),
     rod: Rod,
     r: f64,
 ) -> Result<sweep::blend::Filleted<f64>, BlendError> {
-    let mut edges = rim_arcs_at(body, 1.0, 0.0);
+    let mut edges = bore.clone();
     assert_eq!(edges.len(), 1, "the bore rim is one closed edge");
     edges.push(near_ruling(body, rod));
     fillet_edges(&sweep::test_support::at_rest(body, tol()), &edges, r, tol()).map_err(|e| e.error)
@@ -271,7 +298,7 @@ fn carved_clearance(body: &Body<f64>, rod: Rod, r: f64) -> f64 {
         let (t0, t1) = g.params();
         match *g.carrier() {
             geom::Curve3::Line(geom::Line { origin, dir }) => {
-                let (p, q) = (origin + dir * t0, origin + dir * t1);
+                let (p, q) = (origin + dir.get() * t0, origin + dir.get() * t1);
                 let d = q - p;
                 let along = d.dot(t).abs() > (1.0 - 1e-12) * d.norm();
                 if p.y.abs() < 1e-12 && q.y.abs() < 1e-12 && along {
@@ -283,16 +310,17 @@ fn carved_clearance(body: &Body<f64>, rod: Rod, r: f64) -> f64 {
                     lines.push((x.x.hypot(x.z), (p.x * n.x + p.z * n.z)));
                 }
             }
-            geom::Curve3::Circle(circle @ geom::Circle { frame, .. })
-                if frame
+            geom::Curve3::Circle(circle)
+                if circle
+                    .frame()
                     .origin()
                     .x
-                    .hypot(frame.origin().y)
-                    .hypot(frame.origin().z)
+                    .hypot(circle.frame().origin().y)
+                    .hypot(circle.frame().origin().z)
                     < 1e-12
                     && circle.radius() < 2.0 =>
             {
-                let _ = frame.origin();
+                let _ = circle.frame().origin();
                 circles.push(circle.radius());
             }
             _ => {}
@@ -329,10 +357,11 @@ fn carved_clearance(body: &Body<f64>, rod: Rod, r: f64) -> f64 {
 /// `r = 0.22` the two trims clear by `≈ 0.005` and the call carves.
 #[test]
 fn a_ruled_link_co_requested_with_an_annulus_rim_is_metered_at_its_trimline() {
-    let body = rodded_washer(THE_ROD);
-    validate_geometric(&body, tol()).expect("the fixture is tier-3 valid");
+    let made = rodded_washer(THE_ROD);
+    let body = &made.0;
+    validate_geometric(body, tol()).expect("the fixture is tier-3 valid");
     let r = 0.25;
-    let err = rod_request(&body, THE_ROD, r).expect_err("the trims cross");
+    let err = rod_request(&made, THE_ROD, r).expect_err("the trims cross");
     let BlendError::RingClearance {
         margin, bounded, ..
     } = err
@@ -346,10 +375,10 @@ fn a_ruled_link_co_requested_with_an_annulus_rim_is_metered_at_its_trimline() {
         (read - want).abs() < 1e-12,
         "the trimline's reach less the rim's trim radius (read {read}, derived {want})"
     );
-    let out = rod_request(&body, THE_ROD, 0.22)
+    let out = rod_request(&made, THE_ROD, 0.22)
         .unwrap_or_else(|e| panic!("clear trims carve, got {e:?}"));
     validate_geometric(&out.body, tol()).expect("the carve is tier-3 valid");
-    let (got, want) = (volume(&out.body) - volume(&body), THE_ROD.carve_dv(0.22));
+    let (got, want) = (volume(&out.body) - volume(body), THE_ROD.carve_dv(0.22));
     assert!(
         (got - want).abs() < 1e-9,
         "ΔV {got} is the rod's fillet less the rim's spandrel ring, {want}"
@@ -397,15 +426,16 @@ fn the_co_requested_rod_refuses_and_carves_on_its_closed_form_clearance() {
         ),
     ];
     for (rod, radii) in rods {
-        let body = rodded_washer(rod);
-        validate_geometric(&body, tol()).expect("the fixture is tier-3 valid");
+        let made = rodded_washer(rod);
+        let body = &made.0;
+        validate_geometric(body, tol()).expect("the fixture is tier-3 valid");
         for r in radii {
             let want = rod.clearance(r);
             assert!(
                 want.abs() > 1e-3,
                 "{rod:?} r {r}: a pair off the zero, {want}"
             );
-            match rod_request(&body, rod, r) {
+            match rod_request(&made, rod, r) {
                 Ok(out) => {
                     assert!(
                         want > 0.0,
@@ -418,7 +448,7 @@ fn the_co_requested_rod_refuses_and_carves_on_its_closed_form_clearance() {
                         (got - want).abs() < 1e-9,
                         "{rod:?} r {r}: the carved trims stand {got} apart, derived {want}"
                     );
-                    let (dv, dv_want) = (volume(&out.body) - volume(&body), rod.carve_dv(r));
+                    let (dv, dv_want) = (volume(&out.body) - volume(body), rod.carve_dv(r));
                     assert!(
                         (dv - dv_want).abs() < 1e-9,
                         "{rod:?} r {r}: ΔV {dv}, the rod's fillet less the rim's ring {dv_want}"
@@ -454,31 +484,23 @@ fn the_co_requested_rod_refuses_and_carves_on_its_closed_form_clearance() {
 /// pass reading the bore's widened trim against each trimline.
 #[test]
 fn a_plane_link_on_an_annulus_hosts_outer_cycle_closes_at_the_squares_corners() {
-    let washer = revolved_about_y(
-        vec![
-            (Point2::new(1.0, 0.0), 0.0),
-            (Point2::new(3.0, 0.0), 0.0),
-            (Point2::new(3.0, 1.0), 0.0),
-            (Point2::new(1.0, 1.0), 0.0),
-        ],
-        Revolution::Full,
-        tol(),
-    );
+    let washer = washer(3.0);
     let half = 2.1 * 2f64.sqrt();
     let polar = |az: f64| {
         let a = az.to_radians();
         (half * a.cos(), half * a.sin())
     };
     let square = upright(&[polar(67.5), polar(157.5), polar(247.5), polar(337.5)]);
-    let body = sweep::test_support::finished(
-        "body",
-        boolean(BooleanOp::Intersect, &washer, &square),
-        tol(),
+    let (squared, bore) = boolean_keeping(
+        BooleanOp::Intersect,
+        (&washer, &washer.rim(0, BORE_FOOT)),
+        &square,
     );
+    let body = sweep::test_support::finished("body", squared, tol());
     validate_geometric(&body, tol()).expect("the fixture is tier-3 valid");
     let on_square = |p: Vec3<f64>| p.x.hypot(p.z) > 2.05;
     let request = |bottom_only: bool| {
-        let mut edges = rim_arcs_at(&body, 1.0, 0.0);
+        let mut edges = bore.clone();
         edges.extend(body.edges().map(|(k, _)| k).filter(|&k| {
             let [p, q] = ends(&body, k);
             on_square(p) && on_square(q) && (!bottom_only || (p.y == 0.0 && q.y == 0.0))
@@ -595,22 +617,10 @@ fn a_ladder_hosts_co_requested_box_edge_is_metered_exactly_by_the_ring_arm() {
 /// refusal at `r = 0.51` is `1 − 2r`; at `r = 0.49` both bands carve.
 #[test]
 fn two_coaxial_rims_on_a_shared_wall_are_read_exactly_by_the_screen() {
-    let washer = sweep::test_support::finished(
-        "washer",
-        revolved_about_y(
-            vec![
-                (Point2::new(1.0, 0.0), 0.0),
-                (Point2::new(2.0, 0.0), 0.0),
-                (Point2::new(2.0, 1.0), 0.0),
-                (Point2::new(1.0, 1.0), 0.0),
-            ],
-            Revolution::Full,
-            tol(),
-        ),
-        tol(),
-    );
-    let mut edges = rim_arcs_at(&washer, 1.0, 0.0);
-    edges.extend(rim_arcs_at(&washer, 1.0, 1.0));
+    let made = washer(2.0);
+    let washer = sweep::test_support::finished("washer", made.body.clone(), tol());
+    let mut edges = made.rim_in(&washer, 0, BORE_FOOT);
+    edges.extend(made.rim_in(&washer, 0, BORE_MOUTH));
     assert_eq!(edges.len(), 2, "two one-edge bore rims");
     let r = 0.51;
     let err = fillet_edges(&washer, &edges, r, tol())

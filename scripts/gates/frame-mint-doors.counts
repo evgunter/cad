@@ -1,0 +1,19 @@
+# Production uses of the frame mints clippy.toml disallows, per file and
+# mint, as clippy reports them (scripts/conic_centre_census.py): the door
+# bodies that build a frame from them by design, and the test-support
+# fixtures compiled into a library. A pin only falls; a new use is red.
+crates/geom-brep/src/curve_face/conic_oracle.rs geom::Curve3::circle 1
+crates/geom-brep/src/curve_face/conic_oracle.rs geom::Frame::new 2
+crates/geom-brep/src/curve_face/line_quadric.rs geom::Frame::new 1
+crates/geom-brep/src/edge_wedge.rs geom::Frame::new 1
+crates/geom-brep/src/newell.rs geom::Frame::new 1
+crates/geom-core/src/linalg/rigid_motion.rs geom_core::RigidMotion::squared 2
+crates/geom-core/src/linalg/rigid_motion.rs geom_core::RigidMotion::squared_about 3
+crates/geom/src/curves/conic.rs geom::Frame::new 2
+crates/geom/src/frame.rs geom_core::RigidMotion::squared 1
+crates/geom/src/test_support.rs geom::Curve3::circle 1
+crates/geom/src/test_support.rs geom::Frame::new 13
+crates/sweep/src/test_support.rs geom::Curve3::circle 1
+crates/topo/src/test_support_fixtures.rs geom::Curve3::circle 7
+crates/topo/src/test_support_fixtures.rs geom::Frame::new 15
+crates/topo/src/test_support_meeting.rs geom::Frame::new 1

@@ -657,29 +657,35 @@ impl<T: Decide> Curve3<T> {
     /// nowhere here: at rest `topo`'s tier-3 check 1 refuses a zero
     /// direction, and a section's line is minted along a stored axis or a
     /// cone's ruling, neither of them zero.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a circle's centre frame, which a circle stores: a circle's datum (work/oneround/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    )]
     pub fn clearance(&self, q: Point3<T>) -> Option<T> {
         Some(match *self {
             Self::Line(line) => line.distance(q),
             Self::Circle(c) => {
-                let (h, rho) = c.frame.axis_line().height_and_distance(q);
+                let (h, rho) = c.frame().axis_line().height_and_distance(q);
                 (h.powi(2) + (rho - c.radius()).powi(2)).sqrt()
             }
             Self::Ellipse(e) => {
-                let lower = ellipse_level_clearance(e.frame.in_plane(q), e.semi_axes()).abs();
-                (lower.powi(2) + e.frame.height(q).powi(2)).sqrt()
+                let (a, b) = e.semi_axes();
+                let lower = level_clearance(crate::Conic::level_at(&e, q), a.min(b)).abs();
+                (lower.powi(2) + crate::Conic::height_of(&e, q).powi(2)).sqrt()
             }
             Self::Spiric {
                 frame,
-                major_radius,
-                minor_radius,
+                ring,
                 offset,
             } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 let w = q - center;
                 let plane = (w.dot(u_ref) - offset).abs();
                 let (h, rho) = crate::Line {
                     origin: center,
-                    dir: axis,
+                    dir: frame.axis_unit(),
                 }
                 .height_and_distance(q);
                 let (major, minor) = (major_radius.abs(), minor_radius.abs());
@@ -718,12 +724,16 @@ impl<T: Decide> Curve3<T> {
     /// of every point of a box, and no comparison is taken.
     ///
     /// [`select_le_zero`]: geom_core::Real::select_le_zero
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     pub fn distance_within(&self, q: Point3<T>, (t0, t1): (T, T)) -> Option<T> {
         let (lo, hi) = (t0.min(t1), t0.max(t1));
         Some(match self.closed_form()? {
             ClosedForm::Line(line) => line.distance_within(q, (lo, hi)),
             ClosedForm::Circle(c) => {
-                let (o, axis) = (c.frame.origin(), c.frame.axis());
+                let (o, axis) = (c.frame().origin(), c.axis());
                 let w = q - o;
                 let v = w - axis * w.dot(axis);
                 let m = self.eval(crate::mid_param(lo, hi)) - o;
@@ -885,8 +895,15 @@ pub fn ellipse_level_clearance<T: Decide>((x, y): (T, T), (a, b): (T, T)) -> T {
     let two = T::from_f64(2.0);
     let (u, v) = (x / a, y / b);
     let f = u.powi(2) + v.powi(2) - T::one();
-    let g2 = (two * u / a).powi(2) + (two * v / b).powi(2);
-    let small = a.min(b);
+    level_clearance((f, (two * u / a, two * v / b)), a.min(b))
+}
+
+/// **[`ellipse_level_clearance`] from a level read by its conic**: `F`
+/// and its gradient `(∂F/∂X, ∂F/∂Y)` as [`crate::Conic::level_at`] reads
+/// them at the point, and `small` the smaller semi-axis.
+pub fn level_clearance<T: Decide>((f, (gx, gy)): (T, (T, T)), small: T) -> T {
+    let two = T::from_f64(2.0);
+    let g2 = gx.powi(2) + gy.powi(2);
     two * f / (g2.sqrt() + (g2 + T::from_f64(4.0) * f.abs() / small.powi(2)).sqrt())
 }
 

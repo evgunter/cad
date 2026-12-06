@@ -83,6 +83,35 @@ pub fn only_curved_within_reach(body: &AtRestBody<f64>, errs: &[ValidationError]
     errs.iter().all(|e| reach(e) || solid_pair(e)) && (errs.is_empty() || errs.iter().any(reach))
 }
 
+/// Whether every 3′ finding on a union of two solids is the census's
+/// cross-solid frontier for curved parts within reach of each other
+/// (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
+/// [`only_curved_within_reach`], or that backstop on face pairs across
+/// the two solids beside the solid pair it leaves unexamined.
+pub fn only_the_census_frontier(body: &AtRestBody<f64>, errs: &[ValidationError]) -> bool {
+    let solid = |f| body.solid_of_face(f);
+    let across = |e: &ValidationError| match e {
+        ValidationError::CensusUndecidable {
+            a: EntityId::Face(a),
+            b: EntityId::Face(b),
+            what,
+            ..
+        } => {
+            what.starts_with("a curved face of one is within reach of the other")
+                && solid(*a).is_some()
+                && solid(*a) != solid(*b)
+        }
+        ValidationError::CensusUndecidable {
+            a: EntityId::Solid(a),
+            b: EntityId::Solid(b),
+            what,
+            ..
+        } => what.starts_with("another finding left their boundaries unchecked") && a != b,
+        _ => false,
+    };
+    only_curved_within_reach(body, errs) || errs.iter().all(across)
+}
+
 /// Asserts every op on `a`, `b`, in both operand orders, answers as a
 /// touch along the segment `line`; `inside[0]` lies strictly inside `a`
 /// and `inside[1]` strictly inside `b`.

@@ -20,7 +20,7 @@ use super::*;
 fn cylinder(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.25, -0.5, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius,
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
@@ -40,10 +40,10 @@ fn line_at(surface: &Surface<f64>, phi: f64, off: f64, tilt: f64) -> Curve3<f64>
     };
     let origin = frame.origin();
     let (s, c) = phi.sin_cos();
-    let at = origin + Vec3::new(c, s, 0.0) * (radius + off) + Vec3::new(0.0, 0.0, 0.3);
+    let at = origin + Vec3::new(c, s, 0.0) * (radius.get() + off) + Vec3::new(0.0, 0.0, 0.3);
     Curve3::line(
         at,
-        (Vec3::new(-s, c, 0.0) * tilt + Vec3::unit_z()).normalize(),
+        geom_core::UnitVec3::squared(Vec3::new(-s, c, 0.0) * tilt + Vec3::unit_z()),
     )
 }
 
@@ -61,10 +61,10 @@ fn derived(
     (
         chart_pcurve_over(carrier, t0, t1, surface, band()),
         chart_pcurve_over(
-            &carrier.map_scalar(f),
+            &carrier.map_scalar(geom_core::lift::Stated(f)),
             f(t0),
             f(t1),
-            &surface.map_scalar(f),
+            &surface.map_scalar(geom_core::lift::Stated(&f)),
             band(),
         ),
     )
@@ -105,8 +105,8 @@ fn certifies_projected(
         image_i,
         f(span.0),
         f(span.1),
-        &carrier.map_scalar(f),
-        &surface.map_scalar(f),
+        &carrier.map_scalar(geom_core::lift::Stated(f)),
+        &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
     )
     .unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}"));
@@ -178,8 +178,8 @@ fn a_ruling_in_band_off_the_wall_inside_the_band_certifies_carrying_its_miss() {
         image_i,
         f(span.0),
         f(span.1),
-        &carrier.map_scalar(f),
-        &surface.map_scalar(f),
+        &carrier.map_scalar(geom_core::lift::Stated(f)),
+        &surface.map_scalar(geom_core::lift::Stated(&f)),
         band(),
     )
     .unwrap_or_else(|e| panic!("certifies at Interval: {e:?}"));
@@ -237,8 +237,8 @@ fn a_shown_ruling_takes_the_meridian_form() {
                 image_i,
                 f(span.0),
                 f(span.1),
-                &carrier.map_scalar(f),
-                &surface.map_scalar(f),
+                &carrier.map_scalar(geom_core::lift::Stated(f)),
+                &surface.map_scalar(geom_core::lift::Stated(&f)),
                 band(),
             )
             .unwrap_or_else(|e| panic!("a shown ruling certifies at Interval: {e:?}"));
@@ -265,7 +265,7 @@ fn a_line_shown_off_its_rulings_on_the_wall_takes_the_projected_lane() {
     };
     let (s, c) = 0.7_f64.sin_cos();
     let dir = Vec3::unit_z() + Vec3::new(-s, c, 0.0) * (100.0 * band().escalate());
-    let carrier = Curve3::line(at - dir * 0.5, dir);
+    let carrier = Curve3::line(at - dir * 0.5, geom_core::UnitVec3::squared(dir));
     let Curve3::Line(line) = &carrier else {
         unreachable!("a line")
     };
@@ -384,41 +384,6 @@ fn the_line_incidence_sup_covers_the_segments_distance() {
             assert!(
                 at_f64 <= 1.01 * sampled + slack,
                 "{what}: the sup {at_f64:e} is tight to the sampled {sampled:e}"
-            );
-        }
-    }
-}
-
-/// A ruling in band on a band-scale cylinder (`R` under the escalation
-/// threshold): the projected lane's sector reaches the axis or reads in
-/// band there, so the pair ends "not yet" (`NoGeneralLane` at a pose, or
-/// the general lane's own escalation), never as a kernel defect, at
-/// `f64` and at `Interval`.
-#[test]
-fn a_ruling_in_band_on_a_band_scale_cylinder_ends_not_yet() {
-    let not_yet = |e: &PcurveCertifyError| {
-        matches!(
-            e,
-            PcurveCertifyError::NoGeneralLane {
-                gap: LaneGap::Pose { .. },
-                ..
-            } | PcurveCertifyError::Escalated {
-                check: PcurveCheck::GeneralLane,
-                ..
-            }
-        ) && !e
-            .render(crate::recourse::Reading::Build)
-            .contains(geom_core::KERNEL_DEFECT_ENDING)
-    };
-    for k in [0.3, 0.9] {
-        let surface = cylinder(k * band().escalate());
-        for phi in [0.3, 2.0] {
-            let carrier = line_at(&surface, phi, 0.0, in_band());
-            let (at_f64, at_interval) = derived(&carrier, (-0.5, 0.5), &surface);
-            assert!(
-                at_f64.as_ref().err().is_some_and(not_yet)
-                    && at_interval.as_ref().err().is_some_and(not_yet),
-                "R {k}·escalate, φ {phi}: ends not yet: {at_f64:?} / {at_interval:?}"
             );
         }
     }

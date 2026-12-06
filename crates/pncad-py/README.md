@@ -48,7 +48,7 @@ plate = doc.insert(Node.extrude(profile, Formula.length_in(8, mm)))
 
 body = evaluate(doc).value(plate).body()
 body.validate()
-print(f"{body.mass_properties(Settle.resolution(1e-6 * m)).met().volume:.3e} m^3")      # 2.560e-05 m^3
+print(f"{body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume:.3e} m^3")      # 2.560e-05 m^3
 ```
 
 Rounds and arcs are the PATHS lattice, where each state of the tip is
@@ -147,9 +147,12 @@ replay, persistence and STEP round-trips, the mesh door and its STL
 exports, plus every Python block in the guide (`tests/test_guide.py`
 reads the Markdown directly, so the documentation cannot rot).
 
-These tests are **not in CI** — building the extension module requires
-the `extension-module` feature, and the wheel job is a recorded
-follow-up. Run them by hand when you touch the bindings.
+The runner is `run_suite.py`, which ci.yml's and nightly.yml's `python
+suite` jobs call against the installed wheel. It discovers what
+`unittest discover` would and runs it across worker processes
+(`--jobs`, one per core by default): a class with a `setUpClass` stays
+whole in one worker, and every other test is scheduled on its own. It
+then prints the slowest tests, units and modules.
 
 ## License
 

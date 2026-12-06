@@ -309,8 +309,11 @@ pub(super) fn plane_cylinder<T: Decide>(pose: PlaneCylinderPose<T>, band: Band) 
     let spanned = |curve, span| ClassCarrier::Span { curve, span };
     let tangent = |_, _| ClassCarrier::Unminted(NoCarrier::Tangent);
     let loop_of = |c: &Curve3<T>| {
-        (placement(super::cylinders::closed_form_ball(c), pose.region, band)
-            != RegionPlacement::Outside)
+        (placement(
+            super::cylinders::Occupant::ball(super::cylinders::closed_form_ball(c)),
+            pose.region,
+            band,
+        ) != RegionPlacement::Outside)
             .then(|| ring(c.clone(), ordered(pose.plane_first, [false, true]), false))
     };
     let components = match &pose.section {
@@ -362,14 +365,14 @@ mod rows {
     fn sphere(c: Point3<f64>, radius: f64) -> Surface<f64> {
         Surface::Sphere {
             frame: Frame::new(c, Vec3::unit_z(), Vec3::unit_x()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
     fn wall() -> Surface<f64> {
         Surface::Cylinder {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 

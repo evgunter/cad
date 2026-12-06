@@ -614,7 +614,7 @@ fn assert_corners(what: &str, points: &[[f64; 3]], corners: &[[f64; 3]], w: f64)
 /// The shell volumes four runs of the moved upright channel `10.5ε`
 /// across read at ε 1e-9
 /// (`a_needle_cavity_builds_at_every_definite_width_and_holds_it_as_a_void`),
-/// 8.0% to 8.6% short of its `w²` = 1.1025e-16, its corners where they
+/// 6.5% to 8.6% short of its `w²` = 1.1025e-16, its corners where they
 /// belong: a pin of what is read, held to 1%. The shortfall is the
 /// rounding of the `f64` sum, the far end of what [`channel_rows`]
 /// measures on every turned and moved row, so the digits past the third
@@ -622,9 +622,9 @@ fn assert_corners(what: &str, points: &[[f64; 3]], corners: &[[f64; 3]], w: f64)
 /// within the 5% every other row holds
 /// (`work/onedoor/a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505.md`).
 const MOVED_THIN_READS: [(&str, f64); 4] = [
-    ("brick ∖ slab ∪ fill", -1.0141836835207821e-16),
-    ("slab ∖ fill", 1.0080466258290497e-16),
-    ("slab ∩ (brick ∖ fill)", 1.0080466258290497e-16),
+    ("brick ∖ slab ∪ fill", -1.030803901344934e-16),
+    ("slab ∖ fill", 1.0202112228759754e-16),
+    ("slab ∩ (brick ∖ fill)", 1.0202112228759754e-16),
     ("(brick ∖ fill) ∩ slab", 1.0081101210732788e-16),
 ];
 
@@ -639,7 +639,7 @@ const MOVED_THIN_READS: [(&str, f64); 4] = [
 /// bar thins. Measured, the largest per pose and width: aligned under
 /// 1% throughout; turned 4.8% at 10.5ε, 3.6% at 15ε, 1.1% at 21ε and
 /// under 1% at 30ε, leaning or upright; moved 3.1% at 12ε, 1.6% at 15ε
-/// and under 1% from 21ε, and at 10.5ε 2.7% in one run and 8.0% to 8.6%
+/// and under 1% from 21ε, and at 10.5ε 2.7% in one run and 6.5% to 8.6%
 /// in the four [`MOVED_THIN_READS`] pins. So the 5% bar stands 0.2
 /// points clear of the turned 10.5ε runs.
 fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Want) {

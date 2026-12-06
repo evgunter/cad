@@ -64,7 +64,7 @@ mod closed_form_and_walk {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -82,7 +82,7 @@ mod closed_form_and_walk {
         Curve3::circle(
             Point3::new(0.0, 0.0, 0.0) + n * d,
             n,
-            (1.0 - d * d).sqrt(),
+            geom_core::Size::fixture((1.0 - d * d).sqrt()),
             frame(n),
         )
     }
@@ -92,8 +92,8 @@ mod closed_form_and_walk {
         let r = (1.0 - d * d).sqrt();
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(0.0, 0.0, 0.0) + n * d, n, frame(n)),
-            r,
-            r,
+            geom_core::Size::fixture(r),
+            geom_core::Size::fixture(r),
         ))
     }
 
@@ -225,7 +225,12 @@ mod closed_form_and_walk {
 
     /// Great circle with unit normal `n`, parametrized from `u_ref`.
     fn great(n: Vec3<f64>, u_ref: Vec3<f64>) -> Curve3<f64> {
-        Curve3::circle(Point3::new(0.0, 0.0, 0.0), n, 1.0, u_ref)
+        Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            n,
+            geom_core::Size::fixture(1.0),
+            u_ref,
+        )
     }
 
     /// The great-circle arc from `p` to `q` (short way), as a loop edge.
@@ -329,7 +334,7 @@ mod closed_form_and_walk {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
         }
     }
 
@@ -337,7 +342,7 @@ mod closed_form_and_walk {
         Curve3::circle(
             Point3::new(0.0, 0.0, z),
             Vec3::new(0.0, 0.0, 1.0),
-            z.abs(),
+            geom_core::Size::fixture(z.abs()),
             Vec3::new(1.0, 0.0, 0.0),
         )
     }
@@ -399,16 +404,22 @@ mod closed_form_and_walk {
     #[test]
     fn a_cone_patch_reads_the_apex_by_its_orientation() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let gen_ =
-            |u: f64| Curve3::line(Point3::new(0.0, 0.0, 0.0), Vec3::new(u.cos(), u.sin(), 1.0));
+        let gen_ = |u: f64| {
+            Curve3::line(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::UnitVec3::squared(Vec3::new(u.cos(), u.sin(), 1.0)),
+            )
+        };
+        // A generator's parameter is `√2` metres per unit of height.
+        let h = core::f64::consts::SQRT_2;
         let (u0, u1) = (0.2, 0.2 + core::f64::consts::FRAC_PI_2);
         // Counter-clockwise in (u, v): lower parallel east, generator u1 up,
         // upper parallel west, generator u0 down.
         let ccw = vec![
             LoopEdge::hand_built(parallel(1.0), u0, u1, true, 0, 1),
-            LoopEdge::hand_built(gen_(u1), 1.0, 2.0, true, 1, 2),
+            LoopEdge::hand_built(gen_(u1), h, 2.0 * h, true, 1, 2),
             LoopEdge::hand_built(parallel(2.0), u0, u1, false, 2, 3),
-            LoopEdge::hand_built(gen_(u0), 1.0, 2.0, false, 3, 0),
+            LoopEdge::hand_built(gen_(u0), h, 2.0 * h, false, 3, 0),
         ];
         let got = run(&cone(), core::slice::from_ref(&ccw), true, band);
         assert!(
@@ -434,7 +445,7 @@ mod closed_form_and_walk {
         let meridian = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, -1.0, 0.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let lat0 = 0.5_f64.asin();
@@ -477,7 +488,7 @@ mod sampled_and_fuzzed {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -491,7 +502,7 @@ mod sampled_and_fuzzed {
         Curve3::circle(
             Point3::new(0.0, 0.0, 0.0) + n * d,
             n,
-            (1.0 - d * d).sqrt(),
+            geom_core::Size::fixture((1.0 - d * d).sqrt()),
             u_ref / u_ref.norm(),
         )
     }
@@ -513,7 +524,7 @@ mod sampled_and_fuzzed {
         let arc = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, -1.0, 0.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         // B: an ellipse from P2 = (-sin a, 0, cos a) to P1 = (sin a, 0, cos a)
@@ -526,8 +537,8 @@ mod sampled_and_fuzzed {
         let axis = u_ref.cross(v_dir);
         let ellipse = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(c, axis, u_ref),
-            a.sin(),
-            semi_v,
+            geom_core::Size::fixture(a.sin()),
+            geom_core::Size::fixture(semi_v),
         ));
         // θ = 0 at P2, θ = π/2 at mid, θ = π at P1.
         let p_mid = ellipse.eval(FRAC_PI_2);
@@ -632,9 +643,10 @@ mod sampled_and_fuzzed {
                     let s = (1.0 - d * d).sqrt();
                     let ends = [n1 * d + chord * s, n1 * d - chord * s];
                     let ang = |c: &Curve3<f64>, p: Vec3<f64>| {
-                        let Curve3::Circle(geom::Circle { frame, .. }) = c else {
+                        let Curve3::Circle(circle @ geom::Circle { .. }) = c else {
                             unreachable!()
                         };
+                        let frame = circle.frame();
                         let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                         let w = Point3::new(p.x, p.y, p.z) - center;
                         w.dot(axis.cross(u_ref)).atan2(w.dot(u_ref)).rem_euclid(TAU)
@@ -703,7 +715,12 @@ mod sampled_and_fuzzed {
         let axis = unit(a.cross(b));
         let ang = a.cross(b).norm().atan2(a.dot(b));
         (
-            Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, 1.0, a),
+            Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                axis,
+                geom_core::Size::fixture(1.0),
+                a,
+            ),
             0.0,
             ang,
         )
@@ -843,9 +860,10 @@ mod sampled_and_fuzzed {
         let z = 0.5_f64;
         let rim = section(Vec3::new(0.0, 0.0, 1.0), z);
         // The rim's angle-0 point, in its frame.
-        let Curve3::Circle(geom::Circle { frame, .. }) = rim.clone() else {
+        let Curve3::Circle(the_circle @ geom::Circle { .. }) = rim.clone() else {
             unreachable!()
         };
+        let frame = the_circle.frame();
         let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
         let p0 = center + u_ref * (1.0 - z * z).sqrt();
         let az = Vec3::new(p0.x, p0.y, 0.0);
@@ -854,7 +872,7 @@ mod sampled_and_fuzzed {
         let meridian = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             az.cross(Vec3::new(0.0, 0.0, 1.0)),
-            1.0,
+            geom_core::Size::fixture(1.0),
             az,
         );
         let lat0 = z.asin();
@@ -933,7 +951,7 @@ mod small_arc_fuzz {
     fn sphere() -> Surface<f64> {
         Surface::Sphere {
             frame: geom::Frame::new(O, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -959,9 +977,13 @@ mod small_arc_fuzz {
             t1 += TAU;
         }
         let carrier = if sampled {
-            Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(c, n, u), r, r))
+            Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(c, n, u),
+                geom_core::Size::fixture(r),
+                geom_core::Size::fixture(r),
+            ))
         } else {
-            Curve3::circle(c, n, r, u)
+            Curve3::circle(c, n, geom_core::Size::fixture(r), u)
         };
         LoopEdge::hand_built(carrier, 0.0, t1, true, s, e)
     }
@@ -1129,6 +1151,7 @@ mod small_arc_fuzz {
                 },
                 Err(Unread::Carrier { .. }) => t.carrier += 1,
                 Err(Unread::Loop { .. }) => t.lp += 1,
+                Err(Unread::SplineSide) => unreachable!("a sphere sweep reads no spline side"),
             }
         }
     }

@@ -28,7 +28,9 @@
 //!   `rounded_prism` + `washer` (Cylinder — the washer is two full
 //!   cylinder walls closed by planar annuli, not a torus), `ball` +
 //!   `sphere_wedge` (Sphere), `cone` + `cone_wedge` (Cone), `donut`
-//!   (Torus).
+//!   (Torus), and the filleted holes' bands (thin torus strips with one
+//!   slit whose chord points fall between the rows,
+//!   `the_one_slit_band.rs`) at the δ their rows read.
 //! - poles and apexes: `ball`'s two poles, `cone`'s apex,
 //!   `pole_crossing_half_cap` and `apex_crossing_bowtie` — the
 //!   witnesses whose meridian sides cross the singularity.
@@ -44,9 +46,36 @@
 //!   by an oblique plane — the cut rim is an ellipse, whose stored image
 //!   is no iso line of the chart, so the route sends the wall through
 //!   the pcurve-driven lane with `cert::cert_cylinder` certificates.
+//!   `wide_tilted_above` is the same cut at radius 100, and at its
+//!   first δ it is **a corrected face**: its wall's first
+//!   triangulation reads over δ and takes three correction rounds
+//!   (`mesh::correction`), the most of any natural face measured, so
+//!   its digest pins a corrected face's bytes, at each ε the suite runs.
+//!   A point at the centroid moves it; the middle of the longest free
+//!   side does not, since on that wall the longest free side is the one
+//!   that sags most. `wide_barred_wall` (`common::rowless::walls`' pipe
+//!   with a bar of half-width 0.6 through it) is the second corrected
+//!   body: at δ 0.1 its cylinder faces take ten points, and the longest
+//!   side's middle moves its digest. No other corpus body holds a
+//!   corrected face.
+//!   `notched_wall` and `holed_wall` (`common::rowless::walls`: a pipe
+//!   notched across its seam, and one with a bar through it) are walls
+//!   bounded by rims and rulings, with a ring on the second; the lane lays
+//!   no rows on a cylinder, so these and the tilted halves are its
+//!   boundary-point triangulations, and their digests at the three ε are
+//!   that triangulation's bytes, which no ε moves. `notched_wall` moved
+//!   by PR 7543 (`oneround/conic-pair-readers`: the plane door's roots
+//!   on a circle held at its centre are the crest ± the half-chord read
+//!   from the extreme that crossed the less, `Height::roots`, where they
+//!   were `acos(−d₀/R)` about the crest; equal in ℝ), from
+//!   `0xd6d3_dbb7_1e3f_5f8f` and `0xe61d_4386_75ed_2af5`: the same 28 and
+//!   72 positions and the same triangles, 4 and 10 rim points moved by at
+//!   most 3.3e-16 m.
 //! - trimmed on NURBS: `loft_prism` (walls of degree 1×2) and
 //!   `swept_elbow` (1×3), the described-NURBS lane with its
-//!   hull-derived certificate and its cert-driven refinement. A
+//!   hull-derived certificate and its correction;
+//!   `pinned_wedge` and `corner_pinned_through_three`, walls with a
+//!   collapsed side, which the lane walks through its vertex. A
 //!   `Surface::Approx` face shares the `Nurbs` dispatch arm and the
 //!   same lane, on its fit, so these rows cover its code path; what no
 //!   fixture in this crate carries is a body that reaches it through
@@ -167,6 +196,12 @@ fn digest(body: &Body<f64>, delta: f64) -> u64 {
 /// NURBS-walled bodies take the δ their own acceptance rows use — a
 /// coarse δ there refuses on the certificate, which is a digest too
 /// but a less informative one.
+/// The δ at which `wide_tilted_above`'s wall takes three correction
+/// rounds: the nineteenth of `m5_pr11_trimmed`'s twenty log-spaced δ at
+/// `r = 100`, written as the literal that expression rounds to, since a
+/// digest's δ is not to pass through `powf`.
+const WIDE_TILTED_CORRECTED_DELTA: f64 = 3.926_997_841_830_231e-2;
+
 fn corpus() -> Vec<(&'static str, Body<f64>, [f64; 2])> {
     vec![
         ("l_prism", l_prism(), [0.05, 0.15]),
@@ -182,6 +217,22 @@ fn corpus() -> Vec<(&'static str, Body<f64>, [f64; 2])> {
         ("washer", washer(), [0.05, 0.15]),
         ("tilted_above", tilted_halves().0, [0.1, 0.01]),
         ("tilted_below", tilted_halves().1, [0.1, 0.01]),
+        (
+            "wide_tilted_above",
+            tilted_halves_of(100.0).0,
+            [WIDE_TILTED_CORRECTED_DELTA, 1.0],
+        ),
+        (
+            "notched_wall",
+            rowless_wall("a notch across the seam"),
+            [0.1, 0.01],
+        ),
+        ("holed_wall", rowless_wall("a bar through"), [0.1, 0.01]),
+        (
+            "wide_barred_wall",
+            rowless_wall("a bar through, half-width 0.6"),
+            [0.1, 0.01],
+        ),
         ("keyway", witness_bodies::keyway().0, [0.05, 0.15]),
         ("slit", witness_bodies::slit().0, [0.05, 0.15]),
         (
@@ -220,32 +271,61 @@ fn corpus() -> Vec<(&'static str, Body<f64>, [f64; 2])> {
             [0.05, 0.15],
         ),
         ("loft_prism", nurbs_bodies::loft_prism(), [6e-3, 2e-2]),
+        ("pinned_wedge", nurbs_bodies::pinned_wedge(), [1e-2, 3e-2]),
+        (
+            "corner_pinned_through_three",
+            nurbs_bodies::corner_pinned_through_three(),
+            [1e-2, 3e-2],
+        ),
         (
             "swept_elbow",
             sweep::test_support::swept_elbow(Tol::witness()),
             [3e-3, 1e-2],
         ),
+        (
+            "filleted_hole_three_arcs",
+            filleted_plate(0.3, 1e-3, 3),
+            [1e-3, 3e-4],
+        ),
+        (
+            "filleted_hole_five_arcs",
+            filleted_plate(0.3, 5e-3, 5),
+            [3e-3, 1e-3],
+        ),
     ]
+}
+
+/// One of `common::rowless::walls`, by name.
+fn rowless_wall(what: &str) -> Body<f64> {
+    rowless::walls()
+        .into_iter()
+        .find(|(w, _)| *w == what)
+        .unwrap()
+        .1
 }
 
 /// The oblique cut of a cylinder, whose two halves carry an elliptical
 /// trim rim on an analytic wall — `m5_pr11_trimmed`'s fixture, whose
 /// header carries its provenance.
 pub(crate) fn tilted_halves() -> (Body<f64>, Body<f64>) {
+    tilted_halves_of(1.0)
+}
+
+/// [`tilted_halves`] at cylinder radius `r` (same height, same cut).
+fn tilted_halves_of(r: f64) -> (Body<f64>, Body<f64>) {
     use geom_core::{Point2, Point3, Vec3};
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
     use sweep::{Extrusion, extrude};
     use topo::splitting::{SplitPart, split};
 
-    const R: f64 = 1.0;
     const H: f64 = 2.5;
     const PHI: f64 = 0.3;
 
     let disc = Profile::new(
         SketchPlane::xy(),
         vec![bulge_loop(vec![
-            (Point2::new(-R, 0.0), 1.0),
-            (Point2::new(R, 0.0), 1.0),
+            (Point2::new(-r, 0.0), 1.0),
+            (Point2::new(r, 0.0), 1.0),
         ])],
     )
     .validate(Tol::witness())
@@ -284,6 +364,39 @@ pub(crate) mod nurbs_bodies {
     pub(crate) fn loft_prism() -> Body<f64> {
         sweep::test_support::loft_prism(Tol::witness())
     }
+
+    /// A two-section loft of `sweep::test_support::pinned_square` placed
+    /// by `ms`, at `v_degree`: `sweep`'s `pinned_corners_build` bodies.
+    fn pinned(ms: &[geom_core::Affine3<f64>], v_degree: usize) -> Body<f64> {
+        use sweep::test_support::{pinned_square, rigid_places};
+        let tol = Tol::witness();
+        sweep::loft_body::<f64>(
+            &vec![pinned_square(); ms.len()],
+            &rigid_places(ms, tol),
+            v_degree,
+            tol,
+        )
+        .expect("the pinned loft builds")
+        .body
+        .into_body()
+    }
+
+    /// The square turned half a radian about its edge x = −1: a hinge,
+    /// its two triangle walls each with a collapsed side.
+    pub(crate) fn pinned_wedge() -> Body<f64> {
+        let hinge = sweep::test_support::turn_about([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], 0.5);
+        pinned(&[geom_core::Affine3::identity(), hinge], 1)
+    }
+
+    /// The square's corner (−1, −1) pinned through three sections at
+    /// v-degree 2: one wall over the three, collapsed at the corner.
+    pub(crate) fn corner_pinned_through_three() -> Body<f64> {
+        let corner = |a| sweep::test_support::turn_about([-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], a);
+        pinned(
+            &[geom_core::Affine3::identity(), corner(0.3), corner(0.6)],
+            2,
+        )
+    }
 }
 
 /// The committed digest of each corpus body at each of its two δ, in
@@ -301,22 +414,35 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "rounded_prism",
         [0x0d7a_8827_002b_0ba9, 0x0d7a_8827_002b_0ba9],
     ),
-    ("ball", [0x2b6c_6bff_a4ee_cfff, 0xc18b_5c43_8a0d_64ab]),
+    ("ball", [0x60cf_9cee_b0c8_d8c8, 0x5059_5c4f_3eaf_df7b]),
     (
         "sphere_wedge",
-        [0xc0e4_3c76_081e_10f3, 0x70f4_2f79_af65_0fee],
+        [0xc0e4_3c76_081e_10f3, 0xd0e1_7c1a_5ff9_9fee],
     ),
-    ("cone", [0x9ec9_51c3_d7a6_353c, 0x5db8_4478_29ca_bfdf]),
+    ("cone", [0x02da_2b2a_7dcc_89d2, 0x1309_6cd8_f2fa_66cc]),
     ("cone_wedge", [0x71ec_6787_8f4c_ac2d, 0x71ec_6787_8f4c_ac2d]),
-    ("donut", [0x1081_4893_347b_bbdd, 0x7628_fd94_3b85_d278]),
+    ("donut", [0xacba_ea8e_c424_d559, 0x0a73_f71a_a4fa_1618]),
     ("washer", [0x965c_cafc_821b_7545, 0x569e_8f0f_f9a7_3ad5]),
     (
         "tilted_above",
-        [0xaaf9_faf2_d0ec_0e1d, 0xba02_b78e_8918_a902],
+        [0xe75f_4c20_8757_5320, 0x7287_50f8_fda6_89b9],
     ),
     (
         "tilted_below",
-        [0x9406_eeca_b61e_b3d7, 0xadd5_1c61_1c66_25d6],
+        [0x9f02_f8b1_d709_be52, 0x066c_5095_98ac_554d],
+    ),
+    (
+        "wide_tilted_above",
+        [0x4604_4f30_b307_1cc2, 0x2bd3_f22e_0067_3ba6],
+    ),
+    (
+        "notched_wall",
+        [0xcecc_5b66_52f5_773f, 0xe925_41d2_d4fd_1332],
+    ),
+    ("holed_wall", [0xe1ff_b951_d586_0e3c, 0xb30d_7e3b_965c_37c6]),
+    (
+        "wide_barred_wall",
+        [0xc0b6_44b2_9ebf_9abc, 0x3b23_e132_16db_071e],
     ),
     ("keyway", [0xe457_7191_dbec_3540, 0xe457_7191_dbec_3540]),
     ("slit", [0xaed6_09ed_f923_833b, 0xaed6_09ed_f923_833b]),
@@ -350,8 +476,24 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ),
     ("loft_prism", [0xd3ce_dece_149d_e356, 0x6d45_152a_ef26_f951]),
     (
+        "pinned_wedge",
+        [0x6698_efdf_f7af_cdc0, 0x8c4e_63f5_1bb8_b49a],
+    ),
+    (
+        "corner_pinned_through_three",
+        [0xb407_16fb_b8f7_6c75, 0xac62_5795_58e1_3fb5],
+    ),
+    (
         "swept_elbow",
         [0xca97_2f70_8e56_d5a9, 0xe8f8_263b_c340_6dd9],
+    ),
+    (
+        "filleted_hole_three_arcs",
+        [0x4093_41dc_b499_5952, 0x72f0_8b60_2ed6_4ac5],
+    ),
+    (
+        "filleted_hole_five_arcs",
+        [0x3fa0_ec1e_8060_4c49, 0xf006_75e0_3bb3_dc82],
     ),
 ];
 

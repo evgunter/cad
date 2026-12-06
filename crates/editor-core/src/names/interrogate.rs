@@ -35,6 +35,7 @@
 //! This layer adds only the name resolution and the typed refusals
 //! that go with it.
 
+use crate::say;
 use geom::SurfaceKind;
 use geom_core::Decide;
 use topo::readback::{self, Pose, ReadbackError};
@@ -132,14 +133,10 @@ pub enum InterrogateError {
 // `Readback` arms forward their payload's own words. Kinds render
 // through `EntityKind::noun`, never `Debug`.
 impl crate::spoken::Say for InterrogateError {
-    fn say(
-        &self,
-        f: &mut core::fmt::Formatter<'_>,
-        by: crate::spoken::Speaker<'_>,
-    ) -> core::fmt::Result {
+    fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         use crate::sentence::Recourse;
         match self {
-            Self::Standing(standing) => write!(f, "{}", crate::spoken::Said(standing, by)),
+            Self::Standing(standing) => say!(f, crate::spoken::Said(standing, by)),
             Self::NoSuchName => write!(
                 f,
                 "nothing in this node answers to that name — the selection is stale (an \
@@ -181,11 +178,13 @@ impl crate::spoken::Say for InterrogateError {
                  value does not have — the emission and the value disagree. {}",
                 geom_core::KERNEL_DEFECT_ENDING
             ),
-            Self::SeveralOutputs { node } => write!(
+            Self::SeveralOutputs { node } => say!(
                 f,
-                "{} defines several outputs, each with names of its own. {}",
                 by.node(*node),
-                Recourse("read one by its output (a split's half by its port)")
+                format_args!(
+                    " defines several outputs, each with names of its own. {}",
+                    Recourse("read one by its output (a split's half by its port)")
+                )
             ),
             Self::Readback(error) => write!(f, "{error}"),
         }
@@ -195,7 +194,7 @@ impl crate::spoken::Say for InterrogateError {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for InterrogateError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        crate::spoken::Say::say(self, f, crate::spoken::Speaker::TAG)
+        crate::spoken::display_said(self, crate::spoken::Speaker::TAG, f)
     }
 }
 
@@ -204,7 +203,7 @@ impl InterrogateError {
     /// each node as `doc` holds it now ([`crate::Doc::spoken`]). The door
     /// reads an evaluation alone, so the refusal holds ids, never a label.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> String {
+    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
@@ -473,7 +472,9 @@ pub(crate) fn table_at<T: topo::AtRestPolicy + Decide>(
         crate::At::Node(node) => node,
         crate::At::Read(var) => ev.read_port(var).ok_or(InterrogateError::NoSuchName)?.0,
     };
-    ev.usable(node)?;
+    // A family evaluated once per member answers through its variable:
+    // the family of bodies its port yields.
+    ev.built(node)?;
     let var = ev
         .at_var(at)
         .ok_or(InterrogateError::SeveralOutputs { node })?;
@@ -493,7 +494,8 @@ pub fn member_table<'e, T: topo::AtRestPolicy + Decide>(
     member: &[u32],
 ) -> Option<(crate::VarId, u32, &'e super::NameTable)> {
     let (var, place, own) = member_value(ev, at, member)?;
-    Some((var, place, own.output(0)?.table()))
+    let (_, port) = ev.read_port(var)?;
+    Some((var, place, own.output(port)?.table()))
 }
 
 /// **The value of one member of the family `at` names, at the index
@@ -507,8 +509,7 @@ pub(crate) fn member_value<'e, T: topo::AtRestPolicy + Decide>(
     member: &[u32],
 ) -> Option<(crate::VarId, u32, &'e crate::eval::NodeValue<T>)> {
     let (var, _) = table_at(ev, at).ok()?;
-    let value = ev.usable(ev.read_port(var)?.0).ok()?;
-    let members = value.members.as_ref()?;
+    let members = &ev.result(ev.read_port(var)?.0)?.family()?.members;
     let place = members.position(member)?;
     Some((var, u32::try_from(place).ok()?, &members.members[place].1))
 }
@@ -528,12 +529,20 @@ pub fn member_entity<T: topo::AtRestPolicy + Decide>(
     let Some(Entry::Unique(ent)) = table.lookup(name) else {
         return None;
     };
-    let value = ev.usable(ev.read_port(var)?.0).ok()?;
-    let (values, own) = value.members.as_ref()?.members.get(ent.body as usize)?;
-    let own = own.output(0)?.table().name_of(&crate::names::EntityRef {
-        body: 0,
-        key: ent.key,
-    })?;
+    let (node, port) = ev.read_port(var)?;
+    let (values, own) = ev
+        .result(node)?
+        .family()?
+        .members
+        .members
+        .get(ent.body as usize)?;
+    let own = own
+        .output(port)?
+        .table()
+        .name_of(&crate::names::EntityRef {
+            body: 0,
+            key: ent.key,
+        })?;
     Some((values.clone(), own.clone()))
 }
 
@@ -718,6 +727,51 @@ fn kind_mismatch(wanted: EntityKind, found: EntityKind) -> InterrogateError {
     }
 }
 
+/// **The node `at`'s output body at `index`**, read as a selection's
+/// index reads it: a value's by [`output_body`], a family's by
+/// [`family_output_body`]. The outer `Err` is the node's standing where
+/// it built nothing.
+pub(crate) fn node_output_body<T: topo::AtRestPolicy + Decide>(
+    ev: &Evaluation<T>,
+    at: RecipeNodeId,
+    index: u32,
+) -> Result<Result<&crate::eval::Framed<T>, InterrogateError>, NodeStanding> {
+    match ev.usable(at) {
+        Ok(value) => Ok(output_body(&value.payload, index)),
+        Err(NodeStanding::Members { node }) => match ev.result(node) {
+            Some(crate::eval::NodeResult::Members(family)) => Ok(family_output_body(family, index)),
+            _ => unreachable!("a `Members` standing is a `Members` result"),
+        },
+        Err(standing) => Err(standing),
+    }
+}
+
+/// **A family's output body at `index`**: the body at place `index` of
+/// the family of bodies its read gathers through the one door
+/// ([`crate::eval::FamilyResult::bodies`], port 0) — a family's members
+/// by member index, as [`output_body`] orders a value's bodies. A family
+/// that is not a family of bodies carries none an index reads: a
+/// measure's members hold none, and a split's two halves are two ports,
+/// which one `(node, index)` address does not tell apart. An empty
+/// member holds no body at its place, as an empty half holds none at
+/// its port.
+pub(crate) fn family_output_body<T: topo::AtRestPolicy + Decide>(
+    family: &crate::eval::FamilyResult<T>,
+    index: u32,
+) -> Result<&crate::eval::Framed<T>, InterrogateError> {
+    // Not a family of bodies: a family of splits' halves are two ports,
+    // which one `(node, index)` address does not tell apart, and a
+    // measure's family holds no body.
+    let bodies = family
+        .bodies_of_family()
+        .map_err(|_| InterrogateError::NoBodies {
+            payload: family.kind_name(),
+        })?;
+    bodies
+        .body_at(index)
+        .ok_or(InterrogateError::NoSuchBody { index })
+}
+
 /// The node's output body at `index` — the same body ordering the
 /// naming emission used (single-body ops: 0; a split's halves by
 /// [`SplitHalf::output_body`]; a family's members by member index).
@@ -750,12 +804,6 @@ pub(crate) fn output_body<T: topo::AtRestPolicy + Decide>(
                 SplitSide::Empty => Err(missing()),
             }
         }
-        // An empty member holds no body at its place, as an empty half
-        // holds none at its port.
-        ValuePayload::Instances(v) => v
-            .get(index as usize)
-            .and_then(Option::as_ref)
-            .ok_or_else(missing),
         // The families that denote no body at all. A mate denotes
         // none, and interrogating one for geometry is the same category
         // error as interrogating a declaration — as is interrogating a
@@ -765,6 +813,6 @@ pub(crate) fn output_body<T: topo::AtRestPolicy + Decide>(
         ValuePayload::Profile(_)
         | ValuePayload::Measure { .. }
         | ValuePayload::Assertion(_)
-        | ValuePayload::Family => none(payload.kind_name()),
+        | ValuePayload::Datum(_) => none(payload.kind_name()),
     }
 }

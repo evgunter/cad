@@ -95,6 +95,8 @@
 //! which face stands outside the other, positive where the inner stands
 //! out of the outer's material: no clearance and no interference.
 
+use crate::Said;
+use crate::say;
 use geom::{Curve3, Surface};
 use geom_brep::OutwardNormal;
 use geom_core::{Band, Decide, Point3, Vec3};
@@ -102,7 +104,6 @@ use topo::{Body, Link, LinkRefusal, TouchUnread};
 
 use super::Seat;
 
-use crate::measure::MeasurePrimitive;
 use crate::names::{EntityKey, EntityRef};
 
 /// A carrier pair this unit has no closed form for, named by the pair
@@ -328,7 +329,10 @@ impl<T: Decide> CellOf<'_, T> {
     /// The cell's link, read in its body's own coordinates: at the
     /// vertex, or at the edge's middle (`at`, where the reader is in the
     /// body's own frame).
-    fn link(&self, at: Point3<T>, band: Band) -> Result<Link<T>, TouchUnread> {
+    fn link(&self, at: Point3<T>, band: Band) -> Result<Link<T>, TouchUnread>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         match self {
             Self::Vertex(seat, v) => Link::at_point(seat.body(), *v, band),
             Self::Edge(seat, e) if seat.motion().is_none() => {
@@ -360,7 +364,7 @@ fn plane_of<T: Decide>(
     k: topo::entity::FaceKey,
 ) -> Option<(Point3<T>, Vec3<T>, OutwardNormal<T>)> {
     let face = seat.body().get_face(k)?;
-    match seat.surface(seat.body().face_surface(k)?)? {
+    match seat.surface(seat.body().face_surface(k).ok()?)? {
         Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
             Some((
@@ -387,7 +391,7 @@ fn plane_of<T: Decide>(
 /// entity (a face's surface, a vertex's point) is not that: it panics in
 /// topo's door (`Body::face_surface`, `topo::readback::vertex_point`;
 /// D2 row 4).
-pub(crate) fn carrier_of<'b, T: Decide>(
+pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
     seat: Seat<'b, T>,
     ent: EntityRef,
     band: Band,
@@ -406,7 +410,13 @@ pub(crate) fn carrier_of<'b, T: Decide>(
             let Some(face) = body.get_face(k) else {
                 return Carrier::Other("an unreadable face");
             };
-            let own = body.face_surface(k);
+            let own = match body.face_surface(k) {
+                Ok(surface) => Some(surface),
+                Err(topo::SurfaceMiss::Pending) => {
+                    return Carrier::Other("a face with no surface yet");
+                }
+                Err(topo::SurfaceMiss::Stale) => None,
+            };
             // The reach is a distance, read about the datum's own point.
             let reach = |about: fn(&Surface<T>) -> Option<Point3<T>>| {
                 own.and_then(about)
@@ -435,13 +445,13 @@ pub(crate) fn carrier_of<'b, T: Decide>(
             let round = topo::Round::of(&surface, face.sense);
             match (&surface, round) {
                 (Surface::Cylinder { frame, radius, .. }, Some(round)) => {
-                    let (origin, axis) = (frame.origin(), frame.axis());
+                    let (origin, axis) = (frame.origin(), frame.axis_unit());
                     let Some(reach) = reach(|s| s.frame().map(|f| f.origin())) else {
                         return Carrier::Other("a face with no cover");
                     };
                     Carrier::Cylinder {
                         axis: geom::Line { origin, dir: axis },
-                        radius: *radius,
+                        radius: radius.get(),
                         reach,
                         round,
                     }
@@ -468,12 +478,12 @@ pub(crate) fn carrier_of<'b, T: Decide>(
                 return Carrier::Other("an unreadable edge");
             };
             let carrier = body
-                .get_curve_geom(edge.curve)
-                .and_then(|g| g.certified())
+                .edge(k)
+                .and_then(topo::EdgeView::certified)
                 .map(topo::EdgeCurve::carrier);
             match carrier {
                 Some(Curve3::Line(geom::Line { dir, .. })) => Carrier::Line {
-                    dir: seat.vec(*dir),
+                    dir: seat.vec(dir.get()),
                     ends: body
                         .half_edge_start_point(edge.he_plus)
                         .zip(body.half_edge_start_point(edge.he_minus))
@@ -529,16 +539,16 @@ pub(crate) enum PrimitiveRefusal {
 
 /// **The v1 primitive evaluator.** One closed form per row of the
 /// module's table; every other pair refuses.
-pub(crate) fn primitive<T: Decide, R>(
-    prim: &MeasurePrimitive<R>,
+pub(crate) fn primitive<T: geom_brep::ScalarLanes>(
+    measure: crate::measure::PairMeasure,
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
     band: Band,
 ) -> Result<T, PrimitiveRefusal> {
-    match prim {
-        MeasurePrimitive::Distance { .. } => distance(a, b, band),
-        MeasurePrimitive::Angle { .. } => angle(a, b),
-        MeasurePrimitive::Gap { .. } => gap(a, b, band),
+    match measure {
+        crate::measure::PairMeasure::Distance => distance(a, b, band),
+        crate::measure::PairMeasure::Angle => angle(a, b),
+        crate::measure::PairMeasure::Gap => gap(a, b, band),
     }
 }
 
@@ -596,8 +606,9 @@ fn parallel<T: Decide>(
     arm: T,
     band: Band,
 ) -> Result<bool, PrimitiveRefusal> {
-    // Unsourced lever: [`arm`], the two operands' reaches summed with their reference
-    // points' separation, a sum no extent read spells in this order.
+    // Unsourced lever: [`arm`], each operand's stored reach summed with their reference
+    // points' separation; the union's read needs each `Carrier` to hold its region
+    // (`work/oneround/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     geom_brep::directions_parallel(what, u, v, geom_core::Lever::unsourced(arm), band)
         .map_err(PrimitiveRefusal::Escalated)
 }
@@ -697,7 +708,7 @@ fn reference<T: Decide>(c: &Carrier<'_, T>) -> (Point3<T>, T) {
 ///
 /// Crate-visible because the mate solve's lever reads the same bound
 /// for a part body's faces (`mate::reach`).
-pub(crate) fn reach_of<T: Decide>(
+pub(crate) fn reach_of<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     k: topo::entity::FaceKey,
     origin: Point3<T>,
@@ -771,7 +782,7 @@ fn distance<T: Decide>(
         // pair shares, which is `gap`'s refusal for the same reason.
         (Carrier::Cylinder { axis: la, .. }, Carrier::Cylinder { axis: lb, .. }) => {
             let axes = geom_brep::Directions::Axes;
-            if !parallel(axes, la.dir, lb.dir, arm(a, b), band)? {
+            if !parallel(axes, la.dir.get(), lb.dir.get(), arm(a, b), band)? {
                 return not_parallel("distance", axes.name(), a, b);
             }
             Ok(la.distance(lb.origin))
@@ -930,7 +941,7 @@ fn angle<T: Decide>(a: &Carrier<'_, T>, b: &Carrier<'_, T>) -> Result<T, Primiti
 ///
 /// An edge reads as its segment, so its gap is its lowest point's: zero
 /// where it lies on the other cell's material without entering it.
-fn gap<T: Decide>(
+fn gap<T: geom_brep::ScalarLanes>(
     outer: &Carrier<'_, T>,
     inner: &Carrier<'_, T>,
     band: Band,
@@ -1044,8 +1055,9 @@ fn face_pose<T: Decide>(
 ) -> Option<Result<geom_brep::CarrierPose<T>, PrimitiveRefusal>> {
     use geom_brep::CarrierPoseRefusal as R;
     let (a, b) = (posed(outer)?, posed(inner)?);
-    // Unsourced lever: [`arm`], the two operands' reaches summed with their reference
-    // points' separation, a sum no extent read spells in this order.
+    // Unsourced lever: [`arm`], each operand's stored reach summed with their reference
+    // points' separation; the union's read needs each `Carrier` to hold its region
+    // (`work/oneround/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     let lever = geom_core::Lever::unsourced(arm(outer, inner));
     let (first, second) = match (outer, inner) {
         (Carrier::Sphere { .. } | Carrier::Cylinder { .. }, Carrier::Plane { .. }) => {
@@ -1136,7 +1148,7 @@ pub(crate) fn pose<T: Decide>(
 /// bounding an overlap, or a holding `Gap = 0` over a row's two cells,
 /// could exist: the measure such an assertion reads, by the one
 /// definition of it.
-pub(crate) fn gap_value<T: Decide>(
+pub(crate) fn gap_value<T: geom_brep::ScalarLanes>(
     outer: &Carrier<'_, T>,
     inner: &Carrier<'_, T>,
     band: Band,
@@ -1147,16 +1159,16 @@ pub(crate) fn gap_value<T: Decide>(
 /// **The `Gap` or the `Distance` of `a` and `b`, as the measure reports
 /// it** (finite, or refused): what the quieting rule asks whether a
 /// holding `= 0` over a row could exist over.
-pub(crate) fn value_of<T: Decide>(
-    verb: crate::measure::MeasureVerb,
+pub(crate) fn value_of<T: geom_brep::ScalarLanes>(
+    verb: crate::measure::PairMeasure,
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
     band: Band,
 ) -> Result<T, PrimitiveRefusal> {
     match verb {
-        crate::measure::MeasureVerb::Gap => gap_value(a, b, band),
-        crate::measure::MeasureVerb::Distance => distance(a, b, band).and_then(finite),
-        crate::measure::MeasureVerb::Angle => {
+        crate::measure::PairMeasure::Gap => gap_value(a, b, band),
+        crate::measure::PairMeasure::Distance => distance(a, b, band).and_then(finite),
+        crate::measure::PairMeasure::Angle => {
             unreachable!("the quieting rule asks a Gap or a Distance")
         }
     }
@@ -1249,7 +1261,7 @@ impl<'c, 'b, T: Decide> Cell<'c, 'b, T> {
 /// and an edge by [`topo::Link::lowest_on`]. A reading in band refuses
 /// escalated, carrying the reading; a link that does not read refuses
 /// typed, naming why as the reading cell's class.
-fn link_reads<T: Decide>(
+fn link_reads<T: geom_brep::ScalarLanes>(
     reading: Cell<'_, '_, T>,
     read: Cell<'_, '_, T>,
     band: Band,
@@ -1307,6 +1319,9 @@ fn link_reads<T: Decide>(
             LinkRefusal::Unread(TouchUnread::LoneLoop) => {
                 "a cell on a face with a loop that is a lone vertex"
             }
+            LinkRefusal::Unread(TouchUnread::PendingFace) => {
+                "a cell on a face that has no surface yet"
+            }
         };
         unsupported_as("gap", class, read.class())
     })
@@ -1349,12 +1364,19 @@ pub enum ObservedRefusal {
     Expr(crate::expr::EvalError),
 }
 
-impl core::fmt::Display for ObservedRefusal {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for ObservedRefusal {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::Measure(standing) => write!(f, "{standing}"),
+            Self::Measure(standing) => say!(f, Said(&standing, by)),
             Self::Expr(source) => write!(f, "{source}"),
         }
+    }
+}
+
+/// Its sentence, each node said by tag.
+impl core::fmt::Display for ObservedRefusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -1385,7 +1407,14 @@ pub(crate) fn observe<T: topo::AtRestPolicy + Decide, P>(
     use std::collections::BTreeSet;
     let outputs = doc.observed_outputs(var);
     if outputs.is_empty() {
-        return crate::expr::eval_var(var, dim, env).map_err(ObservedRefusal::Expr);
+        // A count (an assertion's bound over a count of solids) is read
+        // exactly, then promoted as `count_to_scalar` promotes it.
+        return if dim == crate::Dimension::Count {
+            crate::expr::eval_var_count(var, env).and_then(crate::expr::count_to_scalar)
+        } else {
+            crate::expr::eval_var(var, dim, env)
+        }
+        .map_err(ObservedRefusal::Expr);
     }
     // A measure's output read directly is the value the measure
     // computed, which passed the non-finite door at the measure.
@@ -1605,7 +1634,7 @@ mod tests {
         };
         let axis = geom::Line {
             origin: p(0.0, 0.0, 0.0),
-            dir: v(0.0, 0.0, 1.0),
+            dir: geom::stated_direction(v(0.0, 0.0, 1.0)),
         };
         let cylinder = |convex| Carrier::Cylinder {
             axis,
@@ -1710,7 +1739,10 @@ mod tests {
         radius: f64,
         convex: bool,
     ) -> Carrier<'static, f64> {
-        let axis = geom::Line { origin, dir: axis };
+        let axis = geom::Line {
+            origin,
+            dir: geom::stated_direction(axis),
+        };
         Carrier::Cylinder {
             axis,
             radius,

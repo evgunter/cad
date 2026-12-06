@@ -2,13 +2,14 @@
 id: a-finished-body-holds-its-contact-records-at-every-door
 kind: unit
 title: AtRestBody holds its contact records; every door carries its operand's records through its own lineage and gates each finished body it returns at tier 3′
-status: dispatched
+status: closed
 opened: 2026-10-28
 priority: P1
 cost: X
 points: 16
 pr: 7124
 branch: embed/records
+closed: 2026-11-30
 ---
 
 
@@ -187,3 +188,42 @@ fix pass:
 - `From<Body> for Built` is gone: every finish spells what it hands
   (`Built::of(body)` is a body with no record).
 
+## Second review fix pass (2026-11-23, `embed/records`)
+
+Both delta re-reads found the three paths closed and two more ways a
+finished body said more than its gate read:
+
+- **A record of two cells that touch nowhere was held** where its
+  pair's lane answered "not mine" before reading any distance. A gate
+  now holds a record on its citation only where the raise site says
+  nothing reads the pair (`ContactReach::NoLane`) and the two cells'
+  cells are not decided apart. What that leaves open is on
+  `a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation`
+  (P0 now): a kind no lane reads, whose cells no separating direction
+  parts, with a row that demonstrates one held.
+- **A join named tier 3′ beside an undecided meeting.** A join's bar
+  is decided after its census and from its findings (`Bar::of_join`
+  takes the census's report).
+
+Left open with rows of their own, since this unit closes at merge:
+`records-ride-beside-the-operand-at-the-boolean-doors`,
+`merge-faces-and-replace-face-carry-records-at-the-caller`, the flip
+(`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`),
+`the-cusp-edge-refusal-and-a-true-curved-record-through-a-split-are-pinned-nowhere`,
+`is-a-row-a-joins-census-mints-among-the-values-coincidences`,
+`a-join-pays-for-readings-it-does-not-use`.
+
+
+## Landed (2026-11-30)
+
+PR 7124 merged to main at `f767b3f1e9` (23:35Z, 30 November), on its
+lane's local runs, after a six-day stop and two merges of main the same
+day. How `Built` composes with main's `Completed`, the re-read of that
+merge by the unit's two reviewers and its four fixes are in
+`work/embed/log.md` (30 November) and in the unit's experiment row
+(`docs/model-compare-log/rows/PR-7124.md`, its last section). The PR's
+body was not updated for that merge; those two files carry the account.
+Filed from it: `work/embed/a-split-sides-refused-finding-set-leaves-out-its-carried-records.md`
+(P2) and
+`no-row-holds-a-record-through-the-product-for-a-family-of-yielded-split-halves-or-a-box-scalar-family`
+(P2, here). (EMBED orchestrator)

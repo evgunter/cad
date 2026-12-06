@@ -23,8 +23,8 @@
 //! bored block — winds clockwise (`false`), and becomes a ring of the
 //! section face of its side that encloses it by the section nesting
 //! rule (`section_loops::nest`, applied in `nest_hole_sections`), so a
-//! holed section is one face; where nothing decides it, the hole keeps
-//! a face of its own that cancels the face around it.
+//! holed section is one face; where nothing decides it, the split
+//! refuses typed.
 //!
 //! The book's "the 'inner' loop should appear in the part Above, and
 //! the 'outer' loop in the part Below" is list-position convention
@@ -301,7 +301,7 @@ impl<'a, T: Real> Sides<'a, T> {
     }
 
     fn lineage(&self) -> crate::Lineage {
-        use crate::lineage::{Descent, Division, Fate, Remainder, roots};
+        use crate::lineage::{Descent, Division, Fate, roots};
         let bodies: Vec<&Body<T>> = [self.above, self.below].into_iter().flatten().collect();
         let section = |f: FaceKey| self.naming.holds_section(f);
         let joins: Vec<crate::boolean::EdgeJoin> =
@@ -361,7 +361,7 @@ impl<'a, T: Real> Sides<'a, T> {
                 Fate::Divided(Division {
                     pieces: pieces.into_iter().map(Cell::Edge).collect(),
                     minted,
-                    remainder: Remainder::Exhaustive,
+                    removed: Vec::new(),
                 }),
             );
         }
@@ -395,7 +395,7 @@ impl<'a, T: Real> Sides<'a, T> {
                 Fate::Divided(Division {
                     pieces: pieces.into_iter().map(Cell::Face).collect(),
                     minted,
-                    remainder: Remainder::Exhaustive,
+                    removed: Vec::new(),
                 }),
             );
         }
@@ -635,13 +635,13 @@ impl SplitNaming {
 /// [`SplitFinishError::EdgeJoin`] where the merge's join refuses, and
 /// [`SplitFinishError::Merge`] for every other refusal of the merge or
 /// of the skipped faces' re-description. [`SplitFinishError::Desync`]
-/// where the merge names a placeholder face: a side carved from a
-/// finished operand has none.
+/// where the merge names a pending face: a side carved from a finished
+/// operand has none.
 pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     side: PlaneSide,
     naming: &mut SplitNaming,
-    normal: Vec3<T>,
+    plane: geom::Frame<T>,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
     // Taken before the kills, which drop it (`SplitNaming::joined_lineage`).
@@ -682,7 +682,7 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
         .merge_skipped
         .extend(merged.skipped.into_iter().map(|s| (side, s)));
     naming.record_joins(side, &split_from, merged.joins);
-    record_islands(body, side, naming, normal, tol)
+    record_islands(body, side, naming, plane, tol)
 }
 
 /// Records which ring of `side`'s finished plane pieces holds which
@@ -696,11 +696,11 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
 /// [`SplitFinishError::NestingContradiction`] where two rings each read
 /// as enclosing the other around an island; [`SplitFinishError::Desync`]
 /// where a loop does not walk.
-fn record_islands<T: Decide>(
+fn record_islands<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     side: PlaneSide,
     naming: &mut SplitNaming,
-    normal: Vec3<T>,
+    plane: geom::Frame<T>,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
     let pieces = naming.plane_pieces(side, body).faces;
@@ -715,8 +715,8 @@ fn record_islands<T: Decide>(
         return Ok(());
     }
     let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
-    let side_normal = section_loops::section_normal(normal, side);
-    let nesting = section_loops::nest(body, rings, outlines, side_normal, band).map_err(
+    let side_plane = section_loops::section_frame(plane, side);
+    let nesting = section_loops::nest(body, rings, outlines, side_plane, band).map_err(
         |fault| match fault {
             section_loops::NestFault::Torn(key) => {
                 SplitFinishError::Desync(FinishDesync::Unresolved(key))
@@ -762,7 +762,7 @@ impl Default for SplitNaming {
 pub enum FinishDesync {
     /// A key the finish was reading does not resolve.
     Unresolved(Unresolved),
-    /// The coplanar merge a side ends with left placeholder faces.
+    /// The coplanar merge a side ends with left pending faces.
     MergePlaceholders {
         /// The side whose merge left them.
         side: PlaneSide,
@@ -807,7 +807,7 @@ impl core::fmt::Display for FinishDesync {
             Self::Unresolved(unresolved) => write!(f, "in the body being split, {unresolved}"),
             Self::MergePlaceholders { side } => write!(
                 f,
-                "the merge of the piece on the {} side of the plane left placeholder faces",
+                "the merge of the piece on the {} side of the plane left pending faces",
                 side.word()
             ),
             Self::NullEdgeUncopied { vertex } => write!(
@@ -839,7 +839,7 @@ impl core::fmt::Display for FinishDesync {
 }
 
 /// Typed failure of the finish step.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum SplitFinishError {
     /// The body to split holds no solid, so there is nothing to cut. A
     /// caller reaches it by handing [`super::split`] an empty body.
@@ -991,11 +991,13 @@ pub enum SplitFinishError {
         /// the island's plane piece (in its side's body).
         hole: FaceKey,
     },
+    /// A hole of the section no outline is decided to enclose
+    /// ([`super::UnplacedHole`], each hole its section face in the
+    /// discarded scratch body).
+    UnplacedHole(super::UnplacedHole<FaceKey>),
     /// A slit trace's slit, read definitely, lies in no section region of
     /// its side: no outline holds a vertex of it, or the innermost one
-    /// that does has it in a hole (`in_hole`), whether a ring of its own
-    /// or a hole the nesting rule left on a face of its own inside it, or
-    /// it lies on a loop. The slit lies on edges its side's material
+    /// that does has it in a ring (`in_hole`), or it lies on a loop. The slit lies on edges its side's material
     /// wraps round, which a section region of that side covers, so this
     /// is a kernel defect.
     SlitUnplaced {
@@ -1108,16 +1110,18 @@ pub(crate) fn rechart_section<T: Decide + crate::props::AtRestPolicy>(
     .map(drop)
     .map_err(|refusal| {
         let edge = match &refusal {
-            EulerOpError::RechartFalsifies { edge, .. } => *edge,
+            EulerOpError::DescriptionUncertified {
+                edge: crate::EdgeSubject::Keyed(edge),
+                ..
+            } => *edge,
             _ => return refusal.into(),
         };
         let carrier = restated
             .iter()
             .any(|(e, _)| *e == edge)
-            .then(|| body.get_edge(edge))
+            .then(|| body.edge(edge))
             .flatten()
-            .and_then(|e| body.get_curve_geom(e.curve))
-            .and_then(|geom| geom.certified())
+            .and_then(crate::live::EdgeView::certified)
             .map(|curve| curve.carrier().kind());
         match carrier {
             Some(kind) => of_attachment(edge, kind, refusal),
@@ -1288,6 +1292,12 @@ impl SplitFinishError {
                 )?;
                 defect_ended(f, at)
             }
+            Self::UnplacedHole(hole) => write!(
+                f,
+                "{}. Recourse: {}",
+                hole.reason(),
+                super::SPLIT_COINCIDENCE_RECOURSE
+            ),
             Self::SlitUnplaced {
                 slit,
                 in_hole: false,
@@ -1536,20 +1546,12 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         &mut body,
         &mut section_side,
         &mut naming,
-        red.plane.normal.get(),
+        red.plane.frame(),
         band,
         tol,
     )?;
     for (slit, side) in slits {
-        nest_slit(
-            &mut body,
-            slit,
-            side,
-            &naming,
-            red.plane.normal.get(),
-            band,
-            tol,
-        )?;
+        nest_slit(&mut body, slit, side, &naming, red.plane.frame(), band, tol)?;
     }
 
     // ---- D6 (M3 PR 6a): honest descriptions on the section boundary,
@@ -1642,31 +1644,28 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
 /// face of its side that encloses it by the section nesting rule
 /// ([`section_loops::nest`]), and the hole's face dies (`kfmrh`). A
 /// section with holes is then one face whose rings are the holes'
-/// sections, the encoding tier 3 reads, rather than a face over the
-/// whole outline plus a coplanar face per hole that cancels it. The
-/// hole moves onto that face's chart first, its boundary restated with
-/// it, so the ring rides the chart of the face that keeps it.
+/// sections, the encoding tier 3 reads. The hole moves onto that face's
+/// chart first, its boundary restated with it, so the ring rides the
+/// chart of the face that keeps it.
 ///
 /// A hole joins a face only where it is decided disjoint from every
 /// hole that face took before it, in section order: tier 3 compares a
 /// ring with its face's outer loop only, so a ring that met another
 /// ring would pass it.
 ///
-/// **A hole the rule leaves unplaced, or the ring guard turns away,
-/// keeps its own face** — sound by cancellation for volumes,
-/// point-in-solid and tier 3, though tier 3′ reads what lies inside it
-/// on both faces
-/// (`work/heldrecords/a-hole-in-an-elliptic-section-keeps-a-face-of-its-own-that-tier-3-prime-refuses.md`).
-///
 /// # Errors
 ///
+/// [`SplitFinishError::UnplacedHole`] where the rule places a hole in
+/// no outline, or the ring guard turns it away: a hole kept on a face
+/// of its own would lie on the face around it, two faces of opposite
+/// sense over one area of the plane;
 /// [`SplitFinishError::NestingContradiction`]; [`SplitFinishError::Euler`]
 /// and [`SplitFinishError::Desync`] from the surgery.
 fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     section_side: &mut SecondaryMap<FaceKey, PlaneSide>,
     naming: &mut SplitNaming,
-    normal: Vec3<T>,
+    plane: geom::Frame<T>,
     band: geom_core::Band,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
@@ -1684,9 +1683,9 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
                 holes.push(((face, data.outer), data.outer));
             }
         }
-        let side_normal = section_loops::section_normal(normal, side);
+        let side_plane = section_loops::section_frame(plane, side);
         let nesting =
-            section_loops::nest(body, outlines, holes, side_normal, band).map_err(|fault| {
+            section_loops::nest(body, outlines, holes, side_plane, band).map_err(|fault| {
                 match fault {
                     section_loops::NestFault::Torn(key) => {
                         SplitFinishError::Desync(FinishDesync::Unresolved(key))
@@ -1696,21 +1695,34 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
                     }
                 }
             })?;
+        if let Some(&(hole, _)) = nesting.unplaced.first() {
+            return Err(SplitFinishError::UnplacedHole(super::UnplacedHole {
+                hole,
+                beside: None,
+            }));
+        }
         for (parent, holes) in nesting.regions {
-            let mut rings: Vec<crate::entity::LoopKey> = Vec::new();
+            let mut rings: Vec<(FaceKey, crate::entity::LoopKey)> = Vec::new();
             for (hole, hole_loop) in holes {
-                let mut clear = true;
-                for &r in &rings {
-                    clear = clear
-                        && section_loops::outlines_disjoint(body, r, hole_loop, side_normal, band)
-                            .map_err(|section_loops::Torn(key)| {
-                                SplitFinishError::Desync(FinishDesync::Unresolved(key))
-                            })?;
+                for &(ring, r) in &rings {
+                    if !section_loops::outlines_disjoint(
+                        body,
+                        r,
+                        hole_loop,
+                        side_plane.axis(),
+                        band,
+                    )
+                    .map_err(|section_loops::Torn(key)| {
+                        SplitFinishError::Desync(FinishDesync::Unresolved(key))
+                    })? {
+                        return Err(SplitFinishError::UnplacedHole(super::UnplacedHole {
+                            hole,
+                            beside: Some(ring),
+                        }));
+                    }
                 }
-                if clear {
-                    rings.push(hole_loop);
-                    parent_of.insert(hole, parent);
-                }
+                rings.push((hole, hole_loop));
+                parent_of.insert(hole, parent);
             }
         }
     }
@@ -1770,12 +1782,10 @@ fn ring_into<T: Decide + crate::props::AtRestPolicy>(
 /// of the slit is read against the loops of the side's section faces on
 /// their own carriers ([`point_in_loop`]).
 ///
-/// A face's region is its outline less its rings, and less every hole
-/// the nesting rule left on a face of its own ([`nest_hole_sections`]:
-/// `sense` false) inside that outline. So the holder is the innermost
-/// outline holding the vertex, none of whose rings holds it, unless a
-/// hole of its own holding the vertex lies inside it, which takes the
-/// vertex out of its region. Section loops are disjoint, so one loop
+/// A face's region is its outline less its rings, every hole of the
+/// section among them ([`nest_hole_sections`]). So the holder is the
+/// innermost outline holding the vertex, none of whose rings holds it.
+/// Section loops are disjoint, so one loop
 /// lies inside another exactly when a vertex of it does. A slit lies on
 /// edges its side's material wraps round, so it lies in some section
 /// region, clear of every loop.
@@ -1795,7 +1805,7 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
     slit: FaceKey,
     side: PlaneSide,
     naming: &SplitNaming,
-    normal: Vec3<T>,
+    plane: geom::Frame<T>,
     band: geom_core::Band,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
@@ -1808,26 +1818,22 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
             .map_err(|key| SplitFinishError::Desync(FinishDesync::Unresolved(key)))
     };
     let q = at(slit_loop)?;
-    let side_normal = section_loops::section_normal(normal, side);
     let read = |l, p| {
-        point_in_loop(body, l, side_normal, p, band)
+        point_in_loop(body, l, plane, p, band)
             .map_err(|error| SplitFinishError::SlitHoming { slit, error })
     };
     let unplaced = |in_hole| Err(SplitFinishError::SlitUnplaced { slit, in_hole });
-    // The outlines whose own rings leave the vertex inside them, and the
-    // holes on faces of their own that hold it.
-    let (mut outlines, mut holes, mut in_hole) = (Vec::new(), Vec::new(), false);
+    // The outlines whose own rings leave the vertex inside them: every
+    // section face of the side is an outline, its holes its rings
+    // (`nest_hole_sections`).
+    let (mut outlines, mut in_hole) = (Vec::new(), false);
     for face in side_sections(naming, side) {
         let data = body
             .get_face(face)
             .ok_or(unresolved(EntityId::Face(face)))?;
         match read(data.outer, q)? {
             LoopContainment::Out => continue,
-            LoopContainment::OnBoundary => return unplaced(!data.sense),
-            LoopContainment::In if !data.sense => {
-                holes.push(data.outer);
-                continue;
-            }
+            LoopContainment::OnBoundary => return unplaced(false),
             LoopContainment::In => {}
         }
         let mut held = true;
@@ -1855,19 +1861,14 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
             }
         }
         if all {
-            innermost.push((face, l));
+            innermost.push(face);
         }
     }
-    let (parent, outline) = match innermost[..] {
+    let parent = match innermost[..] {
         [one] => one,
-        [] if outlines.is_empty() => return unplaced(in_hole || !holes.is_empty()),
+        [] if outlines.is_empty() => return unplaced(in_hole),
         _ => return Err(SplitFinishError::NestingContradiction { hole: slit }),
     };
-    for &hole in &holes {
-        if inside(hole, outline)? {
-            return unplaced(true);
-        }
-    }
     ring_into(body, slit, parent, tol)
 }
 
@@ -1893,17 +1894,16 @@ pub(crate) fn section_plane_restatements<T: Decide>(
     for (_, members, _) in view.boundary_by_loop() {
         for member in members {
             let BoundaryMember::Edge {
-                ek: edge,
-                edge: edge_data,
-                ..
+                edge: edge_data, ..
             } = member
             else {
                 continue;
             };
+            let edge = edge_data.key();
             if !stranded.contains(&edge) || out.iter().any(|(e, _)| *e == edge) {
                 continue;
             }
-            let geom = body.edge_curve_linked(edge, edge_data);
+            let geom = edge_data.curve();
             let Some(curve) = geom.certified() else {
                 continue;
             };
@@ -1991,16 +1991,14 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         let p0 = body.resolve_vertex_point(start, crate::live::Proven);
         let p1 = body.resolve_vertex_point(end, crate::live::Proven);
         let (surf_self, surf_other) = (
-            body.proven_face(face).surface(),
-            body.proven_face(other_face).surface(),
+            body.proven_face(face).expect_described(),
+            body.proven_face(other_face).expect_described(),
         );
-        let existing = body
-            .edge_curve_linked(edge, &edge_data)
-            .certified()
-            .cloned();
+        let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        let reach = crate::wedge_reach(body, [face, other_face], carrier, interval);
+        let reach_read = crate::wedge_reach(body, [face, other_face], carrier, interval, band);
+        let reach = reach_read.bounds();
         let witness = draft.witness;
         let undescribed = |failure| SplitFinishError::Undescribed { edge, failure };
         let seam_face = |h, surface| {
@@ -2055,7 +2053,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     geom_brep::WedgeClass::Crease => {
                         return Err(SplitFinishError::SmoothJoinRefuted { edge, mixed: None });
                     }
-                    geom_brep::WedgeClass::End | geom_brep::WedgeClass::Lamina
+                    geom_brep::WedgeClass::End { .. } | geom_brep::WedgeClass::Lamina
                         if !matches!(surf_other, Surface::Plane { .. }) =>
                     {
                         return Err(SplitFinishError::KnifeEdge(KnifeEdge {
@@ -2064,7 +2062,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                         }));
                     }
                     geom_brep::WedgeClass::Seam { .. }
-                    | geom_brep::WedgeClass::End
+                    | geom_brep::WedgeClass::End { .. }
                     | geom_brep::WedgeClass::Lamina => {}
                 }
                 // What the join stores is what its wedge demands, and
@@ -2239,16 +2237,14 @@ fn shell_side<T: Decide>(
             if seen_v.insert(vertex, ()).is_none() {
                 vertices.push(Reading::Vertex(vertex));
             }
-            let BoundaryMember::Edge { ek, edge, .. } = member else {
+            let BoundaryMember::Edge { edge, .. } = member else {
                 continue;
             };
+            let ek = edge.key();
             if seen_e.insert(ek, ()).is_some() {
                 continue;
             }
-            let Some(curve) = body
-                .get_curve_geom(edge.curve)
-                .and_then(crate::null::CurveGeom::certified)
-            else {
+            let Some(curve) = edge.certified() else {
                 continue;
             };
             if curve.carrier().is_curved() {
@@ -2402,7 +2398,7 @@ mod torn_hop_rows {
             .find(|(_, f)| {
                 matches!(
                     body.get_surface(f.surface),
-                    Some(geom::Surface::Plane { frame, .. }) if (frame.origin().z - 0.5).abs() < 1e-12
+                    Ok(geom::Surface::Plane { frame, .. }) if (frame.origin().z - 0.5).abs() < 1e-12
                 )
             })
             .map(|(k, _)| k)
@@ -2484,7 +2480,7 @@ mod smooth_arm_rows {
             .find(|(_, f)| {
                 matches!(
                     body.get_surface(f.surface),
-                    Some(Surface::Plane { frame, .. })
+                    Ok(Surface::Plane { frame, .. })
                         if (frame.origin().z - 0.5).abs() < 1e-12 && frame.axis().z.abs() == 1.0
                 )
             })
@@ -2504,7 +2500,7 @@ mod smooth_arm_rows {
         };
         let other = body.face_of_half_edge(mate).unwrap();
         let s_other = body.get_face(other).unwrap().surface;
-        let Some(Surface::Plane {
+        let Ok(Surface::Plane {
             frame: carrier_frame,
             ..
         }) = body.get_surface(s_self).cloned()
@@ -2540,7 +2536,7 @@ mod smooth_arm_rows {
     fn cylinder_of_radius_under(mid: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(mid - Vec3::unit_z() * r, axis, Vec3::unit_z()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }
     }
 
@@ -2549,7 +2545,8 @@ mod smooth_arm_rows {
     /// section's: the two faces' outward normals opposed at the contact.
     fn opposed_wall(r: f64) -> (SectionEdge, FaceKey) {
         let mut edge = section_edge();
-        edge.body.surfaces[edge.s_other] = cylinder_of_radius_under(edge.mid, edge.along, r);
+        *edge.body.surface_mut(edge.s_other).unwrap() =
+            cylinder_of_radius_under(edge.mid, edge.along, r);
         let wall = edge
             .body
             .faces()
@@ -2595,7 +2592,10 @@ mod smooth_arm_rows {
         let band = Band::linear(tol()).unwrap();
         let reach = {
             let fx = section_edge();
-            crate::edge_wedge_reach(&fx.body, fx.edge).unwrap().length()
+            crate::edge_wedge_reach(&fx.body, fx.edge, band)
+                .unwrap()
+                .below()
+                .length()
         };
         let mean = (band.zero() * band.escalate()).sqrt();
         let (mut fx, _) = opposed_wall(reach * reach / (2.0 * mean));
@@ -2631,7 +2631,7 @@ mod smooth_arm_rows {
             along,
             ..
         } = section_edge();
-        body.surfaces[s_other] = cylinder_under(mid, Vec3::unit_z().cross(along));
+        *body.surface_mut(s_other).unwrap() = cylinder_under(mid, Vec3::unit_z().cross(along));
         let band = Band::linear(tol()).unwrap();
         match super::describe_section_boundary(&mut body, face, band, tol()) {
             Err(SplitFinishError::WedgeEscalated {
@@ -2686,9 +2686,9 @@ mod smooth_arm_rows {
             } = section_edge();
             let cos = (1.0 - sin * sin).sqrt();
             let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
-            body.surfaces[s_other] = Surface::Cylinder {
+            *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(mid - lean, along, lean),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let refusal = super::describe_section_boundary(&mut body, face, band, tol())
                 .expect_err("a refused pairing refuses the split");
@@ -2727,9 +2727,9 @@ mod smooth_arm_rows {
             // The offer is true: just below it, the same pose describes.
             let (k, below) = (escalate / zero, 0.99 * quoted);
             let mut body = section_edge().body;
-            body.surfaces[s_other] = Surface::Cylinder {
+            *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(mid - lean, along, lean),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let tighter = Band::new(below, k * below).unwrap();
             if let Err(other) = super::describe_section_boundary(&mut body, face, tighter, tol()) {
@@ -2759,7 +2759,7 @@ mod smooth_arm_rows {
             mid,
             along,
         } = section_edge();
-        body.surfaces[s_other] = cylinder_under(mid, along);
+        *body.surface_mut(s_other).unwrap() = cylinder_under(mid, along);
         let curve = body.get_edge(edge).unwrap().curve;
         let mut spec = body
             .get_curve_geom(curve)
@@ -2773,13 +2773,13 @@ mod smooth_arm_rows {
         };
         body.set_edge_curve(edge, spec, tol())
             .expect("plane against a unit cylinder along the edge certifies tangent");
-        let Some(Surface::Plane {
+        let Ok(Surface::Plane {
             frame: carrier_frame,
         }) = body.get_surface(s_self).cloned()
         else {
             panic!("the section face is planar");
         };
-        body.surfaces[s_other] = Surface::Plane {
+        *body.surface_mut(s_other).unwrap() = Surface::Plane {
             frame: carrier_frame,
         };
         let band = Band::linear(tol()).unwrap();
@@ -2881,7 +2881,7 @@ mod edge_on_faces_rows {
 
     use super::{SplitFinishError, of_attachment};
     use crate::entity::EdgeKey;
-    use crate::euler::{EulerOpError, RechartDoor};
+    use crate::euler::EulerOpError;
     use crate::geometry::SurfaceKey;
 
     /// **A section-boundary line chord's residual read in band is the
@@ -2908,15 +2908,9 @@ mod edge_on_faces_rows {
             sample: 8,
             cause: in_band(predicate),
         };
-        let at_both_doors = |error: CertifyError| {
-            [
-                EulerOpError::Certification { error },
-                EulerOpError::RechartFalsifies {
-                    door: RechartDoor::SetFaceSurfacesDescribing,
-                    edge,
-                    error,
-                },
-            ]
+        let keyed_or_minted = |error: CertifyError| {
+            [crate::EdgeSubject::Keyed(edge), crate::EdgeSubject::Minted]
+                .map(|edge| EulerOpError::DescriptionUncertified { edge, error })
         };
         for (check, predicate) in [
             (
@@ -2925,7 +2919,7 @@ mod edge_on_faces_rows {
             ),
             (CertCheck::ChartResidual, "pcurve_map_residual"),
         ] {
-            for refusal in at_both_doors(escalated(check, predicate)) {
+            for refusal in keyed_or_minted(escalated(check, predicate)) {
                 let got = of_attachment(edge, CurveKind::Line, refusal.clone());
                 assert!(
                     matches!(
@@ -2974,7 +2968,7 @@ mod edge_on_faces_rows {
             escalated(CertCheck::Transversality, "dihedral_wedge"),
         ];
         for error in kernels {
-            for refusal in at_both_doors(error) {
+            for refusal in keyed_or_minted(error) {
                 let got = of_attachment(edge, CurveKind::Line, refusal.clone());
                 assert!(
                     matches!(got, SplitFinishError::Euler(ref e) if *e == refusal),
@@ -3328,7 +3322,7 @@ mod desync_rows {
                 FinishDesync::MergePlaceholders {
                     side: PlaneSide::Above,
                 },
-                "placeholder faces",
+                "pending faces",
             ),
             (
                 FinishDesync::NullEdgeUncopied { vertex },

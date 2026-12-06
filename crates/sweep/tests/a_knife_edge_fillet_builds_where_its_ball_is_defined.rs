@@ -329,7 +329,7 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
         let req = BlendRequest {
             body: &body,
             edges: vec![edge],
-            size: 0.3,
+            size: geom_core::Size::fixture(0.3),
         };
         let bracket = geom_core::k_stats::Bracket::open();
         let verdict = run_battery(&req, band).unwrap_or_else(|e| panic!("{what}: {e}"));

@@ -129,19 +129,19 @@ fn pole_crossing_half_cap() -> Body<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 0.5),
         Vec3::new(0.0, 0.0, 1.0),
-        rim_r,
+        geom_core::Size::fixture(rim_r),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let great = |axis: Vec3<f64>| {
         Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             axis,
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(-rim_r, 0.0, 0.5),
         )
     };

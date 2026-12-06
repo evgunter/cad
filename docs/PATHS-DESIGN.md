@@ -433,10 +433,11 @@ with `Next` meaning `P[(k + 1) mod N]`: at the last copy that is the
 value the chain starts from, so it lowers to `Start` and the ring
 closes with nothing compared. The braces
 say which steps repeat because those steps need not read `k` (a tooth
-drawn by `line(s)`, `turn(a)`, `fillet(r)` reads nothing), and a step
-that reads `k` with no braces makes the whole profile a family, one
-profile per value; a read of `k` outside the braces, in a profile that
-has them, refuses. A motif whose copies differ in structure
+drawn by `line(s)`, `turn(a)`, `fillet(r)` reads nothing), and a
+profile whose steps read `k` with no braces is a definition that reads
+`k`: one profile per value inside a binder over `k`, read as
+containment allows (DESIGN `[repetition]`); a read of `k` outside the
+braces, in a profile that has them, refuses. A motif whose copies differ in structure
 is a BUILDER FUNCTION over the one chain
 (`fn motif(p: PartialPath<Directed>) -> PartialPath<Directed>`) —
 associative at the language level. Either way there is no second path
@@ -1849,8 +1850,9 @@ departure angle.
 ## 7. Explicitly out of scope
 
 Constraint-solver interactions (fillets/directors are closed
-forms, never iterative); 3-D paths — LIBRARY-DESIGN LQ3(a)
-ratifies the landing site as this layer, an open-chain vocabulary,
-and nothing is built; spline legs as junction-vocabulary
+forms, never iterative); paths that leave their plane (a helix
+leg, a `roll` between planar runs) — the planar open chain a
+sweep reads is in scope (DESIGN [variables.kinds], `Path`);
+spline legs as junction-vocabulary
 extensions (they join with their own continuity story when
 profiles grow them — PROFILES-V2 VQ7).

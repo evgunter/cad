@@ -46,7 +46,7 @@ fn tube() -> Body<f64> {
 
 fn face_where(body: &Body<f64>, want: impl Fn(&Surface<f64>) -> bool) -> FaceKey {
     body.faces()
-        .find(|(fk, _)| body.face_surface(*fk).is_some_and(&want))
+        .find(|(fk, _)| body.face_surface(*fk).is_ok_and(&want))
         .map(|(k, _)| k)
         .expect("the fixture has the face")
 }
@@ -97,7 +97,7 @@ fn the_door_builds_the_inverted_body_and_the_gate_refuses_it() {
         (
             "the tube's outer cylinder at −0.5",
             tube(),
-            |s: &Surface<f64>| matches!(s, Surface::Cylinder { radius, .. } if *radius == 0.8),
+            |s: &Surface<f64>| matches!(s, Surface::Cylinder { radius, .. } if radius.get() == 0.8),
             -0.5,
             tube_v,
             2,

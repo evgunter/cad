@@ -72,7 +72,7 @@ fn two_level_rim_cap(dv: f64) -> Result<Body<f64>, EulerOpError> {
         Curve3::circle(
             Point3::new(0.0, 0.0, RS * v.sin()),
             Vec3::new(0.0, 0.0, 1.0),
-            RS * v.cos(),
+            geom_core::Size::fixture(RS * v.cos()),
             Vec3::new(1.0, 0.0, 0.0),
         )
     };
@@ -87,7 +87,7 @@ fn two_level_rim_cap(dv: f64) -> Result<Body<f64>, EulerOpError> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: RS,
+                radius: geom::Radius::fixture(RS, geom_core::Tol::witness()),
             },
             sense: true,
         },
@@ -135,11 +135,12 @@ fn the_certifying_doors_build_a_two_level_rim_row_inside_the_endpoint_band() {
     assert!(
         matches!(
             &escalated,
-            Err(EulerOpError::Certification {
+            Err(EulerOpError::DescriptionUncertified {
                 error: CertifyError::Escalated {
                     check: CertCheck::EndpointStart,
                     ..
-                }
+                },
+                ..
             })
         ),
         "a junction 1.5ε off both carriers is the endpoint pin's to escalate: {escalated:?}"
@@ -220,7 +221,7 @@ fn the_remint_admits_every_gap_the_certifying_doors_build() {
                 return None;
             };
             let face = body.face_of_half_edge(he)?;
-            let sphere = body.face_surface(face)?;
+            let sphere = body.face_surface(face).ok()?;
             let shifted = row.pcurve().translate(0.0, 100.0 * eps / RS);
             let (t0, t1) = row.params();
             Some(geom_brep::PcurveCache::certify(
@@ -273,7 +274,9 @@ fn the_shape_door_admits_the_rim_only_cap_and_the_flux_lane_reads_the_gap() {
         let body = two_level_rim_cap(f * tol.eps() / RS).unwrap();
         for (fk, face) in body.faces() {
             let surface = body.face_surface(fk).unwrap();
-            let (outer, _) = topo::props::loop_edges(&body, face.outer).unwrap();
+            let (outer, _) =
+                topo::props::loop_edges(body.cycle_loop(face.outer).expect("a cycle loop"))
+                    .unwrap();
             assert_eq!(outer.len(), 2, "a rim-only loop: two arcs, no meridian");
             assert_eq!(require_one_chart_branch(surface, &outer, band), Ok(()));
             let door = require_iso_rectangle(surface, &outer, band);

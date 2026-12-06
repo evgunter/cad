@@ -53,8 +53,8 @@ use crate::validate::decide_reported;
 /// dihedral between the plane and such a face (metres).
 pub(crate) const VERTEX_SECTION_SIDE: &str = "vertex_section_side";
 
-/// K name: that reading's own rounding, `K` times over, against the
-/// zero band (metres): Zero admits the reading as the input's.
+/// K name: that reading's own rounding against the `ε/K` share of the
+/// band (metres): Zero admits the reading as the input's.
 pub(crate) const VERTEX_SECTION_RESOLUTION: &str = "vertex_section_resolution";
 
 /// K name: that reading moved toward zero by its own rounding, where the
@@ -152,7 +152,7 @@ pub(crate) enum VertexRefusal {
 /// # Errors
 ///
 /// [`VertexRefusal`].
-pub(crate) fn decide_vertex_on_plane<T: Decide>(
+pub(crate) fn decide_vertex_on_plane<T: geom_brep::ScalarLanes>(
     name: &'static str,
     (body, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
@@ -191,7 +191,7 @@ pub(crate) fn decide_vertex_on_plane<T: Decide>(
 /// # Errors
 ///
 /// [`VertexRefusal`].
-pub(crate) fn read_sections<T: Decide>(
+pub(crate) fn read_sections<T: geom_brep::ScalarLanes>(
     (body, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
     plane: impl FnOnce() -> Result<SectionPlane<T>, VertexRefusal>,
@@ -225,11 +225,10 @@ pub(crate) fn read_sections<T: Decide>(
     let Some(sine) = sine.divisor("vertex_section_sine") else {
         return Ok(on_plane);
     };
-    let reading = Rounded {
-        value: offset.value.value,
-        error: offset.value.error + skew(offset.normal, plane, at),
-    }
-    .quotient(sine);
+    let reading = offset
+        .value
+        .with_charge(skew(offset.normal, plane, at))
+        .quotient(sine);
     if crate::validate::resolved_as(VERTEX_SECTION_RESOLUTION, reading.error, band).is_ok() {
         return decide_reported(VERTEX_SECTION_SIDE, Margin::of(reading.value), band)
             .map_err(VertexRefusal::Section);
@@ -277,9 +276,13 @@ fn skew<T: Decide>(normal: Vec3<T>, plane: SectionPlane<T>, at: Point3<T>) -> T 
 /// which has an arm for every kind read here.
 fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band) -> bool {
     let f = body.proven_face(face);
-    match *f.surface() {
+    // A pending face is not read, as a spline face is not.
+    let Ok(surface) = f.surface() else {
+        return false;
+    };
+    match *surface {
         geom::Surface::Cone { frame, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+            let (apex, axis) = (frame.origin(), frame.axis_unit());
             !matches!(
                 crate::face_normal::cone_point(
                     geom::Line {
@@ -387,7 +390,7 @@ fn entered_faces<T: Decide>(
 /// rounding; `None` where the table reads the face's section in rulings,
 /// which are minted straight (module docs). A face the table cannot
 /// type is read as a curve, which its section is unless it is a ruling.
-fn section_sine<T: Decide>(
+fn section_sine<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (vertex, at): (VertexKey, Point3<T>),
     face: FaceKey,
@@ -395,7 +398,7 @@ fn section_sine<T: Decide>(
     band: Band,
 ) -> Option<Rounded<T>> {
     let f = body.proven_face(face);
-    let wall = f.surface().clone();
+    let wall = f.surface().ok()?.clone();
     if let Ok(Some(WallSection {
         case: SectionCase::Straight(_) | SectionCase::Tangent(_),
         ..
@@ -438,7 +441,7 @@ mod tests {
             FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 },
                 sense: true,
             },

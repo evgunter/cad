@@ -39,7 +39,7 @@ fn face_at_x(body: &Body<f64>, at: f64, corner: f64) -> FaceKey {
                 .filter(|(he, _)| body.face_of_half_edge(*he) == Some(f))
                 .map(|(_, h)| points[&h.start])
                 .peekable();
-            body.face_surface(f).map(geom::Surface::kind) == Some(SurfaceKind::Plane)
+            body.face_surface(f).map(geom::Surface::kind) == Ok(SurfaceKind::Plane)
                 && starts.peek().is_some()
                 && starts.all(|p| p.x == at && p.y >= corner - 1e-6 && p.y <= corner + 1.0 + 1e-6)
         })
@@ -68,17 +68,20 @@ fn two_cubes(gap: f64, lift: f64) -> AtRestBody<f64> {
     finish_assembled(joined, tol()).unwrap().body
 }
 
-/// Two faces a nanometre apart, recorded as touching: the census reads
-/// their carriers' offset in the band and escalates, which is not a
-/// confirmation, and the gate refuses. Red on a gate that refuses only the stale and the
-/// contradicted: it held the record.
+/// Two faces the band's midpoint apart, recorded as touching: the
+/// census reads their carriers' offset in the band, at whichever ε and
+/// ambiguity factor the suite runs, and escalates, which is not a
+/// confirmation, and the gate refuses. Red on a gate that refuses only
+/// the stale and the contradicted: it held the record.
 #[test]
 fn a_record_the_census_reads_in_the_band_refuses() {
-    let two = two_cubes(1e-9, 0.0);
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let gap = 0.5 * (band.zero() + band.escalate());
+    let two = two_cubes(gap, 0.0);
     let record = face_face(
         &two,
         face_at_x(&two, 1.0, 0.0),
-        face_at_x(&two, 1.0 + 1e-9, 0.0),
+        face_at_x(&two, 1.0 + gap, 0.0),
     );
     let got = finish(Built::of(Body::clone(&two)).recording(record), tol());
     let findings = got.expect_err("a record read in the band is not confirmed");
@@ -274,5 +277,98 @@ fn a_finished_body_names_the_bar_its_gate_paid() {
         finish_assembled(alone, tol()).unwrap().body.bar(),
         Bar::Tier3,
         "a join of one arrival"
+    );
+}
+
+/// No `pub fn` written in an inherent `impl … Assembled<T>` block of
+/// `crates/topo/src/finish.rs` names a record type in its signature
+/// (`ContactRecords`, `OperandRecords`, `Cited`, `Contact`, `Backing`,
+/// `Cites`). That is all this reads: a line scan of that one file. It
+/// does not see an `impl` in another file, a trait impl, a `pub` field
+/// (the type has none: its fields are `pub(crate)`), or a free function
+/// that takes an `Assembled`; the type's own doc pins `new`'s arity by
+/// `compile_fail`. It goes red on the likeliest regression, a
+/// constructor or method added beside the others with a list in hand.
+#[test]
+fn no_pub_fn_of_assembled_in_finish_rs_names_a_record_type() {
+    // Code alone, through the shared lexer: a comment or a doc line that
+    // spells `pub fn` or a record type is not a signature.
+    let source = test_utils::source::code_only(include_str!("../src/finish.rs"));
+    let mut inside = false;
+    let mut declared = 0;
+    let mut signatures: Vec<String> = Vec::new();
+    let mut open: Option<String> = None;
+    for line in source.lines() {
+        if line.starts_with("impl") && line.contains("Assembled<T>") && !line.contains(" for ") {
+            inside = true;
+        } else if line == "}" {
+            inside = false;
+        }
+        if !inside {
+            continue;
+        }
+        if line.trim_start().starts_with("pub fn ") {
+            declared += 1;
+            open = Some(String::new());
+        }
+        if let Some(signature) = open.as_mut() {
+            signature.push_str(line.trim());
+            signature.push(' ');
+            if line.trim_end().ends_with('{') {
+                signatures.extend(open.take());
+            }
+        }
+    }
+    assert!(declared > 0, "the scan found the type's impl blocks");
+    assert_eq!(
+        signatures.len(),
+        declared,
+        "every `pub fn` the scan met was read to its body: {signatures:#?}"
+    );
+    for signature in &signatures {
+        assert!(
+            ![
+                "ContactRecords",
+                "OperandRecords",
+                "Cited",
+                "Contact",
+                "Backing",
+                "Cites"
+            ]
+            .iter()
+            .any(|record| signature.contains(record)),
+            "a `pub fn` of a join names a record type: {signature}"
+        );
+    }
+}
+
+/// A join names tier 3′ only where its census decided every meeting
+/// between two arrivals (`Bar::Tier3Prime`'s own sentence). RED on
+/// `bbb6955172`: two cubes whose facing faces stand in the band apart
+/// (its midpoint, at whichever ε the suite runs), each an arrival; the
+/// census hands back `CensusUndecidable` on that pair and the body was
+/// named `Tier3Prime`.
+#[test]
+fn a_joins_bar_is_not_tier_3_prime_where_its_census_left_a_meeting_undecided() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let gap = 0.5 * (band.zero() + band.escalate());
+    let mut join = Assembled::<f64>::new();
+    join.graft_finished(&cube(0.0, 0.0, 0.0), None, tol())
+        .unwrap();
+    join.graft_finished(&cube(1.0 + gap, 0.0, 0.0), None, tol())
+        .unwrap();
+    let done = finish_assembled(join, tol()).unwrap();
+    assert!(
+        done.findings
+            .iter()
+            .any(|f| matches!(f, ValidationError::CensusUndecidable { .. })),
+        "the census leaves the pair undecided: {:?}",
+        done.findings
+    );
+    assert_eq!(
+        done.body.bar(),
+        topo::Bar::Tier3,
+        "named tier 3' beside {:?}",
+        done.findings
     );
 }

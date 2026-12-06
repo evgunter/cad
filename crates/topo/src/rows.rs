@@ -5,8 +5,7 @@
 //! doors, this one holds topo's: the ray walk's ([`ParityRows`],
 //! [`SegmentRows`]), the pieced arc's ([`ArcRows`]), a loop boundary's
 //! ([`BoundaryRows`]), the wedge reading's ([`WedgeNames`]), the point-in-
-//! solid ray's ([`RayRows`]) and the section ruling chart's
-//! ([`ChartRows`]). A bundle's rows key its reader's `k_stats` stream and
+//! solid ray's ([`RayRows`]). A bundle's rows key its reader's `k_stats` stream and
 //! its ledger row, so two readers sharing a name would merge their
 //! samples. Hence:
 //!
@@ -101,7 +100,6 @@ impl RoleNames {
         [self.high, self.low]
     }
 }
-use geom_brep::rows::SubdivisionRows;
 
 /// The four K rows one consumer meters its walk through. Distinct
 /// names per consumer are the point: see the module docs.
@@ -252,11 +250,16 @@ pub(crate) struct WedgeNames {
     turn: &'static str,
     /// Whether a wedge of no turn is straight or a cusp.
     straight: &'static str,
-    /// Where a sign read at both bounds of its lever straddles the band
-    /// ([`decide_agreed`](crate::validate::decide_agreed)). Recorded only where a departure is
-    /// [`Departure::Between`](crate::validate::Departure::Between); a caller that hands exact departures alone
-    /// names a row that never records, and says so at its site.
+    /// Where a sign read at both bounds of its arm straddles the band
+    /// ([`geom_brep::decide_at_lever`]). Recorded only where an arm is
+    /// known from both sides; a caller whose reaches are all exact names
+    /// a row that never records, and says so at its site.
     straddle: &'static str,
+    /// A direction's side of a bound it leaves along, one order down
+    /// ([`geom_brep::parting`]); recorded only where both carry a bend.
+    bend: &'static str,
+    /// [`Self::bend`]'s straddle.
+    bend_straddle: &'static str,
 }
 
 impl WedgeNames {
@@ -290,15 +293,29 @@ impl WedgeNames {
         self.straddle
     }
 
+    /// The `bend` row.
+    #[must_use]
+    pub(crate) const fn bend(&self) -> &'static str {
+        self.bend
+    }
+
+    /// The `bend_straddle` row.
+    #[must_use]
+    pub(crate) const fn bend_straddle(&self) -> &'static str {
+        self.bend_straddle
+    }
+
     /// Every row the bundle names, for the roster.
     #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 5] {
+    pub(crate) const fn names(&self) -> [&'static str; 7] {
         [
             self.after_leaving,
             self.before_arriving,
             self.turn,
             self.straight,
             self.straddle,
+            self.bend,
+            self.bend_straddle,
         ]
     }
 }
@@ -468,55 +485,6 @@ impl BoundaryRows {
     }
 }
 
-/// The predicate rows one chart is read under.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ChartRows {
-    /// A fold: `E`'s roots, their order, and the arcs between them.
-    fold: &'static str,
-    /// A line parallel to the partner's asymptotic directions: `p₂`'s
-    /// roots, and `p₁`'s sign at them.
-    asymptote: &'static str,
-    /// A refusal the representation, not the band, makes: the reading's
-    /// resolution is not inside the band's zero, or the reading answers
-    /// with its rounding uncharged (module docs).
-    precision: &'static str,
-    /// The subdivision's own rows.
-    walk: SubdivisionRows,
-}
-
-impl ChartRows {
-    /// The `fold` row.
-    #[must_use]
-    pub(crate) const fn fold(&self) -> &'static str {
-        self.fold
-    }
-
-    /// The `asymptote` row.
-    #[must_use]
-    pub(crate) const fn asymptote(&self) -> &'static str {
-        self.asymptote
-    }
-
-    /// The `precision` row.
-    #[must_use]
-    pub(crate) const fn precision(&self) -> &'static str {
-        self.precision
-    }
-
-    /// The `walk` rows.
-    #[must_use]
-    pub(crate) const fn walk(&self) -> &SubdivisionRows {
-        &self.walk
-    }
-
-    /// Every row the bundle names, for the roster (its `walk` is
-    /// geom-brep's, registered there).
-    #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 3] {
-        [self.fold, self.asymptote, self.precision]
-    }
-}
-
 geom_core::row_registry! {
     /// **Every registered bundle's rows**, one entry per const below,
     /// derived from the consts given here, so none can be left out of it.
@@ -622,6 +590,30 @@ geom_core::row_registry! {
     pub(crate) const SPHERE_REGION_CONIC: ConicRows =
         ConicRows::bounded("bool_sphere_region_arc_span", "bool_sphere_region_arc_straddle");
 
+    /// A sphere region's spline edge (`sphere_region`).
+    pub(crate) const SPHERE_REGION_SPLINE: ArcRows = ArcRows {
+        end: "bool_sphere_region_spline_end",
+        clear: "bool_sphere_region_spline_clear",
+        on: "bool_sphere_region_spline_on",
+        leaf: "bool_sphere_region_spline_leaf",
+    };
+
+    /// A torus region's spline edge (`torus_region`).
+    pub(crate) const TORUS_REGION_SPLINE: ArcRows = ArcRows {
+        end: "bool_torus_region_spline_end",
+        clear: "bool_torus_region_spline_clear",
+        on: "bool_torus_region_spline_on",
+        leaf: "bool_torus_region_spline_leaf",
+    };
+
+    /// A ruled region's spline edge (`ruled_region`).
+    pub(crate) const RULED_REGION_SPLINE: ArcRows = ArcRows {
+        end: "bool_ruled_region_spline_end",
+        clear: "bool_ruled_region_spline_clear",
+        on: "bool_ruled_region_spline_on",
+        leaf: "bool_ruled_region_spline_leaf",
+    };
+
     /// A ruled region's conic edge (`ruled_region`).
     pub(crate) const RULED_REGION_CONIC: ConicRows =
         ConicRows::bounded("bool_ruled_region_arc_span", "bool_ruled_region_arc_straddle");
@@ -640,6 +632,8 @@ geom_core::row_registry! {
         turn: "split_cone_corner_turn",
         straight: "split_cone_corner_straight",
         straddle: "split_cone_corner_straddle",
+        bend: "split_cone_corner_bend",
+        bend_straddle: "split_cone_corner_bend_straddle",
     };
 
     /// The census's overlap-corner reading (`census::corners_meet`).
@@ -649,6 +643,8 @@ geom_core::row_registry! {
         turn: "pm_census_overlap_corner_turn",
         straight: "pm_census_overlap_corner_straight",
         straddle: "pm_census_overlap_corner_straddle",
+        bend: "pm_census_overlap_corner_bend",
+        bend_straddle: "pm_census_overlap_corner_bend_straddle",
     };
 
     /// The census's line-wedge reading (`census::strictly_inside`): tier 3's
@@ -663,15 +659,30 @@ geom_core::row_registry! {
         turn: "pm_census_wedge_turn",
         straight: "pm_census_wedge_straight",
         straddle: "pm_census_wedge_straddle",
+        bend: "pm_census_wedge_bend",
+        bend_straddle: "pm_census_wedge_bend_straddle",
     };
 
-    /// Tier 3's pinch-corner reading (`validate::wedge_holds`).
+    /// The cut's fate corners (`boolean::fate`, `boolean::overlap`).
+    pub(crate) const FATE_CORNER: WedgeNames = WedgeNames {
+        after_leaving: "bool_fate_corner_after_leaving",
+        before_arriving: "bool_fate_corner_before_arriving",
+        turn: "bool_fate_corner_turn",
+        straight: "bool_fate_corner_straight",
+        straddle: "bool_fate_corner_side_straddle",
+        bend: "bool_fate_corner_bend",
+        bend_straddle: "bool_fate_corner_bend_straddle",
+    };
+
+    /// Tier 3's pinch-corner reading (`validate::wedge_holds_tied`).
     pub(crate) const PINCH_CORNER: WedgeNames = WedgeNames {
         after_leaving: "pinch_corner_after_leaving",
         before_arriving: "pinch_corner_before_arriving",
         turn: "pinch_corner_turn",
         straight: "pinch_corner_straight",
         straddle: "pinch_corner_straddle",
+        bend: "pinch_corner_bend",
+        bend_straddle: "pinch_corner_bend_straddle",
     };
 
     // ------------------------------------------------- rays through a solid
@@ -704,32 +715,6 @@ geom_core::row_registry! {
         winding: "side_at_infinity_winding",
         represents: "side_at_infinity_met_edge_represents",
         reaches: "side_at_infinity_met_edge_reaches",
-    };
-
-    // ------------------------------------------------- section ruling charts
-
-    /// The cone × cylinder ruling chart (`boolean::section_cert`).
-    pub(crate) const SECTION_CONE_CYLINDER: ChartRows = ChartRows {
-        fold: "section_cone_cylinder_fold",
-        asymptote: "section_cone_cylinder_asymptote",
-        precision: "section_cone_cylinder_precision",
-        walk: geom_brep::rows::SECTION_RULING_WALK,
-    };
-
-    /// The cylinder × cone ruling chart (`boolean::section_cert`).
-    pub(crate) const SECTION_CYLINDER_CONE: ChartRows = ChartRows {
-        fold: "section_cylinder_cone_fold",
-        asymptote: "section_cylinder_cone_asymptote",
-        precision: "section_cylinder_cone_precision",
-        walk: geom_brep::rows::SECTION_RULING_WALK,
-    };
-
-    /// The cone pair's ruling chart (`boolean::section_cert`).
-    pub(crate) const SECTION_CONE_PAIR: ChartRows = ChartRows {
-        fold: "section_cone_pair_fold",
-        asymptote: "section_cone_pair_asymptote",
-        precision: "section_cone_pair_precision",
-        walk: geom_brep::rows::SECTION_RULING_WALK,
     };
 
     // ------------------------------------------------- role reads
@@ -790,14 +775,6 @@ geom_core::row_registry! {
         clear: "fuzz_spiric_clear",
         on: "fuzz_spiric_on",
         leaf: "fuzz_spiric_leaf",
-    };
-
-    /// The ruling chart's own rows (`boolean::section_cert::ruling`'s tests).
-    pub(crate) const TEST_RULING: ChartRows = ChartRows {
-        fold: "test_ruling_fold",
-        asymptote: "test_ruling_asymptote",
-        precision: "test_ruling_precision",
-        walk: geom_brep::rows::SECTION_RULING_WALK,
     };
 }
 

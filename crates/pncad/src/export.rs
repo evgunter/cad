@@ -22,7 +22,7 @@
 //! an STL door needs the tessellation layer threaded through the
 //! document surface — a further curation step, recorded rather than
 //! rushed. Single-body values only (`Body`, or a non-empty `Boolean`):
-//! a `Split` or `Instances` value denotes SEVERAL bodies and gets a
+//! a `Split` value or a family denotes SEVERAL bodies and gets a
 //! typed refusal naming its kind, not a silent first-element pick.
 //!
 //! # Read-outs
@@ -32,8 +32,10 @@
 //! (or its pick mesh) into its space as export does, for a
 //! host-language read-out that never re-enters a document.
 
+use editor_core::say;
 use editor_core::{
-    Evaluation, NodeStanding, ProductError, ProfileDoc, RecipeNodeId, Said, Say, Speaker,
+    Evaluation, NodeResult, NodeStanding, ProductError, ProfileDoc, RecipeNodeId, Said, Say,
+    Speaker,
 };
 use geom_core::Tol;
 use step_export::{StepExportError, StepOptions, step_string};
@@ -83,7 +85,7 @@ pub enum ExportError {
     /// The node has no value in this evaluation.
     Standing(NodeStanding),
     /// The node's value is not a single body (`profile`, `pose`,
-    /// `split`, `instances`, ...).
+    /// `split`, a `family`, ...).
     NotABody {
         /// The node whose value was refused.
         node: RecipeNodeId,
@@ -109,21 +111,23 @@ pub enum ExportError {
 }
 
 impl Say for ExportError {
-    fn say(&self, f: &mut core::fmt::Formatter<'_>, by: Speaker<'_>) -> core::fmt::Result {
+    fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
-            ExportError::Standing(standing) => write!(f, "export: {}", Said(standing, by)),
+            ExportError::Standing(standing) => say!(f, "export: ", Said(standing, by)),
             ExportError::NotABody { node, kind } => {
-                write!(
+                say!(
                     f,
-                    "export: {} evaluates to a `{kind}`, not a body",
-                    by.node(*node)
+                    "export: ",
+                    by.node(*node),
+                    format_args!(" evaluates to a `{kind}`, not a body")
                 )
             }
             ExportError::EmptyBoolean { node } => {
-                write!(
+                say!(
                     f,
-                    "export: {}'s Boolean is empty — nothing to export",
-                    by.node(*node)
+                    "export: ",
+                    by.node(*node),
+                    "'s Boolean is empty — nothing to export"
                 )
             }
             // The composition is a map the export runs: a build.
@@ -137,7 +141,7 @@ impl Say for ExportError {
                 "export: the STEP writer refused: {}",
                 e.render(geom_brep::recourse::Reading::AtRest)
             ),
-            ExportError::Product(e) => write!(f, "export: {}", Said(e, by)),
+            ExportError::Product(e) => say!(f, "export: ", Said(e, by)),
         }
     }
 }
@@ -146,7 +150,7 @@ impl Say for ExportError {
 /// by their tags.
 impl core::fmt::Display for ExportError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        self.say(f, Speaker::TAG)
+        crate::document::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -156,7 +160,7 @@ impl ExportError {
     /// evaluation alone, so the refusal holds this document's ids,
     /// never their labels.
     #[must_use]
-    pub fn spoken(&self, doc: &ProfileDoc) -> String {
+    pub fn spoken(&self, doc: &ProfileDoc) -> editor_core::Sentence {
         editor_core::spoken_by(self, doc)
     }
 }
@@ -184,7 +188,19 @@ pub fn step_for_node(
     options: &StepOptions,
     tol: Tol,
 ) -> Result<String, ExportError> {
-    let value = evaluation.usable(node).map_err(ExportError::Standing)?;
+    // A family is several bodies, as a split is: refused naming its kind.
+    let value = evaluation.usable(node).map_err(|standing| {
+        match (
+            standing,
+            evaluation.result(node).and_then(NodeResult::family),
+        ) {
+            (NodeStanding::Members { .. }, Some(family)) => ExportError::NotABody {
+                node,
+                kind: family.kind_name(),
+            },
+            (standing, _) => ExportError::Standing(standing),
+        }
+    })?;
     let body = match value.payload.one_body() {
         Some(Some(body)) => body,
         Some(None) => return Err(ExportError::EmptyBoolean { node }),

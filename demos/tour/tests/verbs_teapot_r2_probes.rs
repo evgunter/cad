@@ -106,7 +106,7 @@ fn plane_chart_at(body: &Body<f64>, y: f64) -> Vec<FaceKey> {
     body.faces()
         .filter(|(fk, _)| {
             matches!(body.face_surface(*fk),
-                Some(Surface::Plane { frame, .. }) if (frame.origin().y - y).abs() < 1e-12)
+                Ok(Surface::Plane { frame, .. }) if (frame.origin().y - y).abs() < 1e-12)
         })
         .map(|(k, _)| k)
         .collect()
@@ -398,8 +398,8 @@ fn r2_ring_anatomy_on_a_drum() {
                     .and_then(|g| g.certified())
                     .map(|c| match c.carrier() {
                         Curve3::Line(_) => "line".to_string(),
-                        Curve3::Circle(conic_k @ pncad::geom::Circle { frame, .. }) => {
-                            let center = frame.origin();
+                        Curve3::Circle(conic_k) => {
+                            let center = conic_k.frame().origin();
                             let radius = conic_k.radius();
                             format!("circle(c.y={:.4}, r={:.4})", center.y, radius)
                         }
@@ -417,7 +417,7 @@ fn r2_ring_anatomy_on_a_drum() {
             continue;
         }
         let plane = matches!(cup.face_surface(k),
-            Some(Surface::Plane { frame, .. }) if (frame.origin().y - h).abs() < 1e-12);
+            Ok(Surface::Plane { frame, .. }) if (frame.origin().y - h).abs() < 1e-12);
         println!(
             "[r2-4] face {k:?} (mouth plane = {plane}) rings = {}",
             f.rings.len()
@@ -472,7 +472,7 @@ fn r2_box_control_is_right() {
         .faces()
         .filter(|(fk, _)| {
             matches!(body.face_surface(*fk),
-                Some(Surface::Plane { frame, .. })
+                Ok(Surface::Plane { frame, .. })
                     if frame.axis().x.abs() < 1e-9 && frame.axis().y.abs() < 1e-9
                         && (frame.origin().z - h).abs() < 1e-12)
         })
@@ -879,11 +879,11 @@ fn r2_annular_mouth_anatomy() {
     );
     for (k, f) in cup.faces() {
         let s = match cup.face_surface(k) {
-            Some(Surface::Plane { frame, .. }) => {
+            Ok(Surface::Plane { frame, .. }) => {
                 let origin = frame.origin();
                 format!("plane(y={:.3})", origin.y)
             }
-            Some(Surface::Cylinder { radius, .. }) => format!("cyl(r={radius:.3})"),
+            Ok(Surface::Cylinder { radius, .. }) => format!("cyl(r={:.3})", radius.get()),
             other => format!("{other:?}"),
         };
         println!("[r2-10]   face {k:?}: {s}, rings = {}", f.rings.len());
@@ -967,7 +967,7 @@ fn r2_the_scene_numbers() {
     let planes: Vec<(f64, f64, f64)> = sharp
         .faces()
         .filter_map(|(fk, f)| match sharp.face_surface(fk) {
-            Some(Surface::Plane { frame, .. }) => {
+            Ok(Surface::Plane { frame, .. }) => {
                 let (origin, normal) = (frame.origin(), frame.axis());
                 Some((
                     origin.y,

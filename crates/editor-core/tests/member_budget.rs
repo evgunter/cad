@@ -59,7 +59,7 @@ fn out_at_b(ev: &Evaluation<f64>, a: RecipeNodeId, b: RecipeNodeId, what: &str) 
         "{what}: the run runs out at the second family, the first's 3 steps held"
     );
     assert!(
-        ev.value(a).is_some(),
+        ev.built(a).is_ok(),
         "{what}: the first family is in the prefix"
     );
     assert!(
@@ -149,6 +149,7 @@ fn a_family_a_level_down_and_later_in_order_crosses_after() {
             distance: depth,
         },
     );
+    let doc = fixture::yielded(doc, c);
     let ev = run(&doc, None, &EvalOptions::default());
     let at = |id| ev.order.iter().position(|&n| n == id).unwrap();
     assert!(
@@ -203,8 +204,8 @@ fn raising_the_budget_over_the_run_that_ran_out_evaluates_it() {
     let raised = run(&doc, Some(&out), &budget(8, false));
     assert_eq!(raised.outcome, EvalOutcome::Completed, "8 admits 3 + 5");
     let members = raised
-        .value(b)
-        .and_then(|value| value.members.as_ref())
+        .result(b)
+        .and_then(editor_core::NodeResult::members)
         .expect("the second family evaluates");
     assert_eq!(members.members.len(), 5, "every member of it");
 }
@@ -288,7 +289,9 @@ fn row_part_in(
     name: &str,
     n: i64,
 ) -> editor_core::DocRef {
-    store.insert_part(row_part(name, n), Tol::witness()).0
+    store
+        .insert_family_part(row_part(name, n), Tol::witness())
+        .0
 }
 
 /// **A part is charged at its instance, warm or cold**: a part of 10

@@ -54,6 +54,14 @@ impl PatchVertex {
         }
     }
 
+    /// This corner's shared id, `None` for a point of the patch's own.
+    pub(crate) const fn shared(self) -> Option<u32> {
+        match self {
+            Self::Shared(id) => Some(id),
+            Self::Local(_) => None,
+        }
+    }
+
     /// This corner's mesh id once the patch's interior begins at
     /// `base`.
     fn rebase(self, base: u32) -> u32 {
@@ -61,6 +69,18 @@ impl PatchVertex {
             Self::Shared(id) => id,
             Self::Local(i) => base + i,
         }
+    }
+}
+
+/// A triangle's corners as the patch holds them: reversed where the
+/// lane flips its chart's counter-clockwise order. The curved and trimmed
+/// lanes both emit through it.
+#[derive(Clone, Copy)]
+pub(crate) struct Wound(pub(crate) bool);
+
+impl Wound {
+    pub(crate) fn of<T: Copy>(self, c: [T; 3]) -> [T; 3] {
+        if self.0 { [c[0], c[2], c[1]] } else { c }
     }
 }
 
@@ -82,6 +102,9 @@ pub(crate) struct Patch {
     /// contract), naming shared points by mesh id and interior points
     /// by their index in `interior`.
     pub(crate) triangles: Vec<[PatchVertex; 3]>,
+    /// How the patch splits a side the join finds it has inside
+    /// (`crate::join`).
+    pub(crate) splits: crate::join::Splits,
 }
 
 impl Patch {
@@ -137,25 +160,25 @@ impl Patch {
 /// The input is expected to be a closed solid at rest (tier 2, with
 /// tier-3 geometry); tessellation does not re-validate — corrupt input
 /// surfaces as typed errors where cheaply detectable (dangling keys,
-/// `Nurbs` placeholders, certificate failures) and is otherwise
+/// pending faces, certificate failures) and is otherwise
 /// garbage-in/garbage-out on the mesh *values*.
 /// [`crate::validate::check_mesh`] is the backstop for that, and
 /// **this function does not call it**: it is available to a caller,
 /// and the acceptance suites run it, but nothing on this path does.
 /// What this path does census is the sides two faces' patches can share:
-/// one used past two triangles per chord carrying it refuses
-/// [`TessellateError::OverusedSide`].
+/// one that two patches both have inside is split in each
+/// (`crate::join`).
 ///
 /// # Errors
 ///
-/// [`TessellateError`] (closed enum): invalid δ, the `Nurbs`
-/// placeholder, described NURBS faces outside the trimmed-NURBS
+/// [`TessellateError`] (closed enum): invalid δ, a pending face, NURBS
+/// faces outside the trimmed-NURBS
 /// inventory (illegal-rational / C⁰-creased — `nurbs_cert`), unsupported
 /// carriers, a curved face whose loops have no reading in one sheet of
 /// its chart, a curved face whose iso domain is not its own UV
 /// rectangle, empty loops, dangling keys, resolution
-/// overflow, certificate failure, CDT insertion failure, a side the
-/// joined patches use past two triangles per chord.
+/// overflow, certificate failure (a split's halves included), CDT
+/// insertion failure.
 pub fn tessellate(body: &Body<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
     tessellate_impl(body, chordal, tol, None).map(|(mesh, _)| mesh)
 }
@@ -166,7 +189,8 @@ pub fn tessellate(body: &Body<f64>, chordal: f64, tol: Tol) -> Result<Mesh, Tess
 /// and the memo entry the face was placed from
 /// ([`mesh::StoredPatchId`](crate::StoredPatchId)), so a caller
 /// caching anything derived from the face's placed corners can key it
-/// by that.
+/// by that. A face the join split (`crate::join`) has placed corners no
+/// entry holds, and names none.
 #[derive(Clone, Debug)]
 pub struct Tessellation {
     /// The mesh — byte-identical to [`tessellate`]'s for the same
@@ -225,8 +249,13 @@ pub(crate) enum Lane {
     Curved,
     /// `trimmed::tessellate_trimmed`: the chart lane, on every face
     /// that is no iso-rectangle of its chart, on a ruled rectangle whose
-    /// straight side holds a point, and on any NURBS chart.
+    /// straight side holds a point that the walk does not take, and on any
+    /// NURBS chart.
     Trimmed,
+    /// The chart lane's walk (`crate::ruled_walk`), on a ruled rectangle
+    /// whose straight side holds a point and whose loop is the walk's
+    /// (`trimmed::walkable`): no lattice and no CDT, at δ.
+    Walked,
 }
 
 /// The dispatch.
@@ -236,9 +265,8 @@ pub(crate) enum Lane {
 /// refusal, whose record is on
 /// [`TessellateError::UnsupportedSurface`]): a NURBS face has no
 /// swept-rectangle chart, so the pcurve-driven walk is its only lane.
-/// The placeholder still refuses typed inside the lane;
-/// illegal-rational/C⁰ classes refuse
-/// [`TessellateError::UnsupportedNurbsFace`] there too. An
+/// Illegal-rational/C⁰ classes refuse
+/// [`TessellateError::UnsupportedNurbsFace`] there. An
 /// approximating surface meshes through the SAME lane, on its fit: the
 /// fit is the geometry, so the triangles it produces are the face's
 /// own. The certificate's bound is deliberately NOT folded into the
@@ -333,8 +361,13 @@ pub(crate) fn route_of(
             match crate::curved::iso_rectangle_shape(body, fk, face.outer, surface, band)? {
                 Shape::Rectangle(rectangle) => {
                     if crate::walk::splits_a_straight_side(body, fk, surface)? {
-                        // The split-straight-side fact: the token goes unspent.
-                        (Route::Trimmed(Trim::Structural), None)
+                        // Fact 4: the token goes unspent; the walk takes the
+                        // face where its loop is the walk's.
+                        if crate::trimmed::walkable(body, fk, surface, band)? {
+                            (Route::Trimmed(Trim::Walked), None)
+                        } else {
+                            (Route::Trimmed(Trim::Structural), None)
+                        }
                     } else {
                         (Route::Curved(rectangle), None)
                     }
@@ -374,6 +407,9 @@ pub(crate) enum Trim {
     /// The doors decided the face no rectangle, and the route read its
     /// domain ([`route_of`]).
     Read(topo::pcurves::FaceLift<f64>),
+    /// Fact 4 on a face the walk takes ([`Lane::Walked`]); its domain is
+    /// read at its turn.
+    Walked,
 }
 
 /// **The one read of a trimmed face's domain** (`trimmed::face_domain`),
@@ -425,6 +461,7 @@ impl Route {
             Self::Curved(rectangle) => Ready::Curved(rectangle),
             Self::Trimmed(Trim::Read(lift)) => Ready::Trimmed(lift),
             Self::Trimmed(Trim::Structural) => Ready::Trimmed(read_domain(body, fk, band, None)?),
+            Self::Trimmed(Trim::Walked) => Ready::Walked(read_domain(body, fk, band, None)?),
         })
     }
 }
@@ -434,6 +471,7 @@ pub(crate) enum Ready {
     Planar,
     Curved(crate::curved::Rectangle),
     Trimmed(topo::pcurves::FaceLift<f64>),
+    Walked(topo::pcurves::FaceLift<f64>),
 }
 
 impl Ready {
@@ -443,6 +481,7 @@ impl Ready {
             Self::Planar => Lane::Planar,
             Self::Curved(_) => Lane::Curved,
             Self::Trimmed(_) => Lane::Trimmed,
+            Self::Walked(_) => Lane::Walked,
         }
     }
 
@@ -450,7 +489,7 @@ impl Ready {
     /// none.
     fn domain(&self) -> Option<&topo::pcurves::FaceLift<f64>> {
         match self {
-            Self::Trimmed(lift) => Some(lift),
+            Self::Trimmed(lift) | Self::Walked(lift) => Some(lift),
             Self::Planar | Self::Curved(_) => None,
         }
     }
@@ -468,7 +507,11 @@ pub(crate) enum Routed {
 /// route's refusal, and the K-funnel recordings the route made: the
 /// doors' and the split-side fact's (spliced where the lane runs), and
 /// the domain read's where the route read the domain (spliced on every
-/// run).
+/// run). On a ruled face with a split side the fact also asks whether the
+/// walk takes it (`trimmed::walkable`): one `chart_singularity_at_vertex`
+/// per singular point of the chart per vertex of the outer loop. The walk
+/// itself records nothing of its own. Pinned on a split-side body
+/// (`tests/route_rows.rs`, `a_split_side_body_records_the_walks_decisions`).
 pub(crate) struct FaceRoute {
     pub(crate) face: FaceKey,
     pub(crate) route: Result<Route, TessellateError>,
@@ -487,11 +530,13 @@ pub(crate) struct Routes {
 
 /// One face's entry in [`Routes`]: its lane, a curved-lane face's
 /// carrying the doors' answer, which the chord rule reads beside the
-/// walk ([`Routes::rectangle`]), or the route's refusal.
+/// walk ([`Routes::rectangle`]), a trimmed face the walk takes or one it
+/// does not, or the route's refusal.
 enum Entry {
     Planar,
     Curved(crate::curved::Rectangle),
     Trimmed,
+    Walked,
     Refused,
 }
 
@@ -523,6 +568,7 @@ impl Routes {
                 let entry = match &r.route {
                     Ok(Route::Planar) => Entry::Planar,
                     Ok(Route::Curved(rectangle)) => Entry::Curved(rectangle.clone()),
+                    Ok(Route::Trimmed(Trim::Walked)) => Entry::Walked,
                     Ok(Route::Trimmed(_)) => Entry::Trimmed,
                     Err(_) => Entry::Refused,
                 };
@@ -551,6 +597,7 @@ impl Routes {
             Some(Entry::Planar) => Ok(Routed::To(Lane::Planar)),
             Some(Entry::Curved(_)) => Ok(Routed::To(Lane::Curved)),
             Some(Entry::Trimmed) => Ok(Routed::To(Lane::Trimmed)),
+            Some(Entry::Walked) => Ok(Routed::To(Lane::Walked)),
             Some(Entry::Refused) => Ok(Routed::Refused),
             None => Err(TessellateError::MissingEntity { what: "face" }),
         }
@@ -578,14 +625,18 @@ impl Routes {
     }
 }
 
-/// A face's surface ([`Body::face_surface`]), a stale face key named as
-/// the tessellator names it.
+/// A face's surface ([`Body::face_surface`]), its misses named as the
+/// tessellator names them: the one door the tessellator reads a face's
+/// surface through, so a pending face is refused here and nowhere
+/// past it.
 pub(crate) fn face_surface(
     body: &Body<f64>,
     fk: FaceKey,
 ) -> Result<&Surface<f64>, TessellateError> {
-    body.face_surface(fk)
-        .ok_or(TessellateError::MissingEntity { what: "face" })
+    body.face_surface(fk).map_err(|miss| match miss {
+        topo::SurfaceMiss::Stale => TessellateError::MissingEntity { what: "face" },
+        topo::SurfaceMiss::Pending => TessellateError::UnsupportedSurface { face: fk },
+    })
 }
 
 /// One face's slot in [`tessellate_impl`]'s indexed parallel map: the
@@ -779,17 +830,20 @@ fn tessellate_impl(
                     // projects valid boundaries below spade's
                     // coordinate domain.
                     let run = || match &route {
-                        Ready::Trimmed(lift) => crate::trimmed::tessellate_trimmed(
-                            body,
-                            fk,
-                            surface,
-                            &chords,
-                            shared,
-                            &tol,
-                            &bounds,
-                            lift,
-                            crate::trimmed::BOUNDARY_CLEARANCE,
-                        ),
+                        Ready::Trimmed(lift) | Ready::Walked(lift) => {
+                            crate::trimmed::tessellate_trimmed(
+                                body,
+                                fk,
+                                surface,
+                                &chords,
+                                shared,
+                                &tol,
+                                &bounds,
+                                lift,
+                                crate::trimmed::BOUNDARY_CLEARANCE,
+                                lane == Lane::Walked,
+                            )
+                        }
                         Ready::Planar => tessellate_planar(body, fk, &chords.ids, shared),
                         Ready::Curved(rectangle) => tessellate_curved(
                             body,
@@ -852,8 +906,44 @@ fn tessellate_impl(
     // passes are independent — one writes the mesh arena, the other the
     // memo's counters and entries — so splitting them changes nothing
     // either produces, and both walk the faces in arena order.
+    // THE CENSUS of the sides the patches split where they join
+    // (`crate::join::census`), on shared ids, over every patch the lanes or
+    // the memo answered: what each face splits where it joins the mesh,
+    // below.
+    let splitting = {
+        let faces: Vec<(FaceKey, Vec<[Option<u32>; 3]>)> = work
+            .iter()
+            .filter_map(|w| {
+                let placement = w.place.as_ref().ok()?;
+                let mut corners = Vec::new();
+                placement.corners(|t| corners.push(t));
+                Some((w.face, corners))
+            })
+            .collect();
+        let mut carried = Vec::new();
+        for b in &boundaries {
+            let Some(holders) = chords.holders(b.edge) else {
+                unreachable!(
+                    "edge {:?}: the chord pass chords every edge and records the faces \
+                     holding it",
+                    b.edge
+                );
+            };
+            for w in b.points.windows(2) {
+                carried.push((crate::walk::edge_key(w[0], w[1]), holders));
+            }
+        }
+        crate::join::census(&faces, &carried)
+    };
+    // A face the census refuses refuses at its own turn in arena order,
+    // as a lane's refusal does, so what is recorded before it is the same.
+    let (splitting, mut unjoinable) = match splitting {
+        Ok(splitting) => (splitting, None),
+        Err(error) => (HashMap::new(), Some(error)),
+    };
     let mut patches = Vec::with_capacity(work.len());
     let mut pending: Vec<Option<FaceMemo>> = Vec::with_capacity(work.len());
+    let mut split_at: Vec<usize> = Vec::new();
     let mut refusal = None;
     for (face, (asked, read)) in work.into_iter().zip(recorded) {
         // Both channels, in arena order, up to AND INCLUDING the face
@@ -879,8 +969,40 @@ fn tessellate_impl(
             // every face, whichever lane made it and whether the patch is
             // the lane's or the memo's, against the positions it has in
             // the mesh. A face with a triangle f64 cannot wind refuses.
+            Ok(_)
+                if unjoinable.as_ref().is_some_and(
+                    |e| matches!(e, TessellateError::Triangulation { face: f } if *f == face.face),
+                ) =>
+            {
+                refusal = unjoinable.take();
+                break;
+            }
             Ok(placement) => {
-                let triangles = placement.place(&mut positions);
+                let sides = splitting.get(&face.face);
+                let (mut triangles, splits) = placement.place(&mut positions, sides.is_some());
+                // THE SPLIT: each side the census found this patch splits,
+                // at the foot on the face's own surface of the side's
+                // straight midpoint, every piece held as a triangle of its
+                // face is (`crate::join::split`).
+                if let (Some(sides), Some(splits)) = (sides, &splits) {
+                    if let Err(error) = crate::join::split(
+                        face.face,
+                        sides,
+                        splits,
+                        &crate::join::Run {
+                            body,
+                            bounds: &bounds,
+                            delta: chordal,
+                            eps,
+                        },
+                        &mut positions,
+                        &mut triangles,
+                    ) {
+                        refusal = Some(error);
+                        break;
+                    }
+                    split_at.push(patches.len());
+                }
                 if let Some((_, unresolved)) =
                     crate::validate::first_unresolved(&positions, &triangles)
                 {
@@ -911,15 +1033,17 @@ fn tessellate_impl(
         for work in pending.into_iter().flatten() {
             memo.record(work, &mut keys);
         }
+        // A split patch's placed corners are not its entry's: it names
+        // none, so nothing cached against the entry is served for it.
+        for &i in &split_at {
+            keys.unstore(i);
+        }
     }
     if let Some(error) = refusal {
         return Err(error);
     }
 
-    // The one place patches become the mesh. No lane-produced body is
-    // known to reach the census inside it (the trimmed lane's shared-side
-    // cure clears every one measured), so its rows drive `joined` itself
-    // on a real mesh (`side_census`), and this call is held by reading.
+    // The one place patches become the mesh, its census after the split.
     #[allow(clippy::cast_possible_truncation)]
     let mesh = joined(
         Mesh {
@@ -928,7 +1052,7 @@ fn tessellate_impl(
             boundaries,
         },
         shared_below as u32,
-    )?;
+    );
     Ok((mesh, keys))
 }
 
@@ -942,11 +1066,14 @@ fn tessellate_impl(
 /// It reads ids and counts, no tolerance.
 ///
 /// A side of more than two triangles per chord carrying it is an edge
-/// that is not manifold, whichever lane made it: two faces across one
-/// chord chain that both use a chord between two of its points as an
-/// interior edge use it twice each, and no patch sees that alone. It
-/// refuses [`TessellateError::OverusedSide`].
-fn joined(mesh: Mesh, shared_below: u32) -> Result<Mesh, TessellateError> {
+/// that is not manifold. The census split such a side in every patch that
+/// has it inside (two of its triangles on it) before they were placed
+/// (`crate::join::census`); a chord's side is used once by each face
+/// along it; and a face that uses a side past twice refused at the census
+/// (`TessellateError::Triangulation`). So one here is a lane's or the
+/// join's own bug, observable in this branch: it panics
+/// (`[failure.taxonomy]`, row 4).
+fn joined(mesh: Mesh, shared_below: u32) -> Mesh {
     let polylines: Vec<&[u32]> = mesh
         .boundaries
         .iter()
@@ -958,10 +1085,12 @@ fn joined(mesh: Mesh, shared_below: u32) -> Result<Mesh, TessellateError> {
         shared_below,
     );
     if let Some((side, uses)) = overused_side(&uses) {
-        return Err(TessellateError::OverusedSide {
-            faces: faces_using(&mesh, side),
-            uses,
-        });
+        unreachable!(
+            "side {side:?} is an edge of {uses} triangles of faces {:?} after the join split \
+             every side two patches had inside, and each face uses a chord of its own \
+             boundary once",
+            faces_using(&mesh, side)
+        );
     }
     // D2 addendum row 5: a shared boundary the two adjacent faces failed
     // to identify with each other leaves each side's copy short of two
@@ -980,7 +1109,7 @@ fn joined(mesh: Mesh, shared_below: u32) -> Result<Mesh, TessellateError> {
             bad.map_or(0, |(_, n)| n)
         );
     }
-    Ok(mesh)
+    mesh
 }
 
 /// **The triangle uses of every side between two shared ids**, across
@@ -1030,7 +1159,7 @@ fn side_uses<'a>(
 /// as an interior edge, or one patch uses it past its own two.
 fn overused_side(uses: &HashMap<(u32, u32), (usize, usize)>) -> Option<((u32, u32), usize)> {
     uses.iter()
-        .filter(|&(_, &(chords, n))| n > 2 * chords.max(1))
+        .filter(|&(_, &(chords, n))| crate::join::overused(n, chords))
         .map(|(&side, &(_, n))| (side, n))
         .min()
 }
@@ -1058,7 +1187,7 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
 /// each segment is a triangle edge twice per chord carrying it: once
 /// per side, or twice within one patch where a `Seam` edge is traversed
 /// both ways by the same face. A use past that is [`overused_side`]'s,
-/// refused typed before this runs.
+/// a panic before this runs.
 ///
 /// A count of 1 on a single chord is the class this guard exists for —
 /// the two sides emitted the segment under DIFFERENT ids, so neither
@@ -1257,6 +1386,7 @@ mod patch_tests {
 
         let first = Patch {
             interior: vec![p(100.0), p(101.0)],
+            splits: crate::join::Splits::default(),
             triangles: vec![
                 [
                     PatchVertex::Shared(3),
@@ -1280,6 +1410,7 @@ mod patch_tests {
 
         let second = Patch {
             interior: vec![p(200.0)],
+            splits: crate::join::Splits::default(),
             triangles: vec![[
                 PatchVertex::Local(0),
                 PatchVertex::Shared(1),
@@ -1301,6 +1432,7 @@ mod patch_tests {
         let mut positions: Vec<Point3<f64>> = (0..4).map(|i| p(f64::from(i))).collect();
         let patch = Patch {
             interior: Vec::new(),
+            splits: crate::join::Splits::default(),
             triangles: vec![[
                 PatchVertex::Shared(0),
                 PatchVertex::Shared(2),
@@ -1320,6 +1452,7 @@ mod patch_tests {
         let shared: Vec<Point3<f64>> = (0..3).map(|i| p(f64::from(i))).collect();
         let patch = Patch {
             interior: vec![p(9.0), p(10.0)],
+            splits: crate::join::Splits::default(),
             triangles: vec![[
                 PatchVertex::Shared(2),
                 PatchVertex::Local(0),
@@ -1331,7 +1464,8 @@ mod patch_tests {
 
     mod side_census {
         //! The side census where the patches join: a side of more than two
-        //! triangles per chord carrying it refuses, on every profile.
+        //! triangles per chord carrying it after the split panics, on every
+        //! profile.
 
         use super::super::*;
 
@@ -1369,12 +1503,13 @@ mod patch_tests {
         }
 
         /// **A body's own patches join; with one face's triangles copied
-        /// into another patch they do not.** The cube's mesh as `tessellate`
-        /// makes it, its patches handed to the join with a second copy of the
-        /// first face's triangles in the second face's patch: each side of
-        /// those triangles is then a side of more triangles than its chords
-        /// allow.
+        /// into another patch, the join panics.** The cube's mesh as
+        /// `tessellate` makes it, its patches handed to the join with a second
+        /// copy of the first face's triangles in the second face's patch: each
+        /// side of those triangles is then a side of more triangles than its
+        /// chords allow, which no split left and no lane makes.
         #[test]
+        #[should_panic(expected = "after the join split every side two patches had inside")]
         fn a_mesh_whose_patches_overuse_a_side_does_not_join() {
             let tol = geom_core::Tol::witness();
             let body = sweep::test_support::cube::<f64>(1.0, tol);
@@ -1385,24 +1520,15 @@ mod patch_tests {
                 .flat_map(|b| b.points.iter().copied())
                 .max()
                 .expect("the cube has edges");
-            let faces = [mesh.patches[0].face, mesh.patches[1].face];
             let mut overused = mesh.clone();
             let copy = overused.patches[0].triangles.clone();
             overused.patches[1].triangles.extend(copy);
+            let joined_own = joined(mesh, shared_below);
             assert!(
-                joined(mesh, shared_below).is_ok(),
+                !joined_own.patches.is_empty(),
                 "the cube's own patches join"
             );
-            match joined(overused, shared_below) {
-                Err(TessellateError::OverusedSide { faces: got, uses }) => {
-                    assert!(
-                        faces.iter().all(|f| got.contains(f)),
-                        "the patch copied from and the one copied into: {got:?}"
-                    );
-                    assert!(uses > 2, "{uses} uses");
-                }
-                other => panic!("a copied face's sides refuse OverusedSide, got {other:?}"),
-            }
+            let _ = joined(overused, shared_below);
         }
 
         #[test]

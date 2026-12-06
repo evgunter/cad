@@ -45,7 +45,6 @@ use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
 use crate::curves::nurbs::NurbsCurve3;
 use crate::curves::{Conic, Curve3};
-use crate::net;
 
 /// A bracket as the certified scalar's enclosure of it. The box doors
 /// read only the result's bounds, never its decoration, so the
@@ -88,6 +87,7 @@ pub struct ArcWindow<T: Real> {
     /// `π − h`: at most zero iff the span covers a full turn.
     turn_left: T,
     ends: [(T, T); 2],
+    span: (T, T),
 }
 
 impl<T: Real> ArcWindow<T> {
@@ -102,7 +102,18 @@ impl<T: Real> ArcWindow<T> {
             cos_h: h.min(T::pi()).cos(),
             turn_left: T::pi() - h,
             ends: [t0.sin_cos(), t1.sin_cos()],
+            span: (t0, t1),
         }
+    }
+
+    /// The span's two ends, as given.
+    pub fn span(&self) -> (T, T) {
+        self.span
+    }
+
+    /// `(sin, cos)` at each of the span's two ends.
+    pub(crate) fn ends_sin_cos(&self) -> [(T, T); 2] {
+        self.ends
     }
 
     /// **Whether the crest of `p·cos t + q·sin t` lies in the span**, as
@@ -140,15 +151,22 @@ fn extent_along<T: Real>(
     origin: Point3<T>,
     n: Vec3<T>,
 ) -> (T, T) {
-    let (p, q) = conic.along(n);
-    window.extent((conic.frame().origin() - origin).dot(n), p, q)
+    conic.extent_along(window, origin, n)
 }
 
-/// The carrier with every scalar entered as the [`Interval`] of its
-/// bracket. A conic's second reference direction is crossed after the
+/// The conic carrier with every scalar entered as the [`Interval`] of
+/// its bracket; `None` for another kind. A conic's second reference direction is crossed after the
 /// lift, so its rounding is the interval's and not `T`'s.
-fn lifted<T: Bounds>(carrier: &Curve3<T>) -> Curve3<Interval> {
-    carrier.map_scalar(lift)
+fn lifted<T: Bounds>(carrier: &Curve3<T>) -> Option<Curve3<Interval>> {
+    Some(match carrier {
+        Curve3::Circle(c) => {
+            Curve3::Circle(c.map_scalar(|at| at.map_scalar(lift), &geom_core::lift::Bracket))
+        }
+        Curve3::Ellipse(e) => {
+            Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(lift), &geom_core::lift::Bracket))
+        }
+        _ => return None,
+    })
 }
 
 /// **A circle or ellipse arc's extent along a direction**: the
@@ -191,8 +209,7 @@ pub fn conic_arc_extent_along_bracketed<T: Bounds>(
     origin: Point3<T>,
     n: Vec3<T>,
 ) -> Option<(f64, f64)> {
-    carrier.conic()?;
-    let lifted = lifted(carrier);
+    let lifted = lifted(carrier)?;
     let conic = lifted.conic()?;
     let origin = Point3::new(lift(origin.x), lift(origin.y), lift(origin.z));
     let n = Vec3::new(lift(n.x), lift(n.y), lift(n.z));
@@ -269,7 +286,7 @@ pub fn circle_arc_aabb<T: Bounds>(
     let Curve3::Circle(_) = carrier else {
         return None;
     };
-    let lifted = lifted(carrier);
+    let lifted = lifted(carrier)?;
     let Curve3::Circle(conic) = &lifted else {
         return None;
     };
@@ -295,7 +312,7 @@ pub fn ellipse_arc_aabb<T: Bounds>(
     let Curve3::Ellipse(_) = carrier else {
         return None;
     };
-    let lifted = lifted(carrier);
+    let lifted = lifted(carrier)?;
     let Curve3::Ellipse(conic) = &lifted else {
         return None;
     };
@@ -325,13 +342,14 @@ pub fn spiric_arc_aabb<T: Bounds>(
 ) -> Option<Aabb> {
     let Curve3::Spiric {
         frame,
-        major_radius,
-        minor_radius,
+        ring,
         offset,
     } = *carrier
     else {
         return None;
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let (f_lo, f_hi) = crate::curves::spiric_f_range(major_radius, minor_radius, offset);
     let (m, base, tip) = (
@@ -394,13 +412,11 @@ pub fn conic_arc_aabb<T: Bounds>(
 /// later sharpening; a wider box still contains the locus). No
 /// arithmetic — brackets only — so no rounding to pad.
 ///
-/// **A net carrying poison ANYWHERE yields the poison box**, which
-/// overlaps everything: the placeholder curve (all-poison by
-/// construction) and equally a described net poisoned in one channel
-/// of one point. The screen is `net::any_poison`, whose docs carry why
-/// a box asks the wider question than the state discriminator does.
+/// **A net that is not finite yields the poison box**, which overlaps
+/// everything ([`NurbsCurve3::is_finite`]; the surface box's docs say
+/// why).
 pub fn nurbs_curve_aabb<T: Bounds>(curve: &NurbsCurve3<T>) -> Aabb {
-    if net::any_poison(curve.control()) {
+    if !curve.is_finite() {
         return Aabb::poison();
     }
     Aabb::from_points(curve.control().iter().copied()).unwrap_or_else(Aabb::poison)

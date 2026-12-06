@@ -81,12 +81,15 @@ const BUDGET: SymBudget = SymBudget {
 /// its own degenerate boxes) — so the instrument reads exactly what
 /// the door replays.
 ///
-/// Deferring is what keeps it tractable: a guided profile at `Sym` is a
-/// polynomial in the atoms it mints, and an eager session builds every
-/// definite margin's form for its contradiction check. Measured on
-/// `plate_param`: eager at 4096 terms past 4.9 GB and not done at
-/// 120 s, here 136 MB in 1.07 s
-/// (`work/inlane/the-sym-profile-lowering-exhausts-memory-under-the-revalue-instrument.md`).
+/// Deferring is what makes the replay's branches the build's (the
+/// module docs): an in-band margin is taken as the numeric channel takes
+/// it and discharged when a rung asks, where an eager session would
+/// answer it at the decision. The memory reading that also argued for
+/// it (`plate_param` eager at 4096 terms past 4.9 GB and not done at
+/// 120 s, here 136 MB in 1.07 s,
+/// `work/inlane/the-sym-profile-lowering-exhausts-memory-under-the-revalue-instrument.md`)
+/// was taken while an eager session walked every definite margin's form
+/// as well, which no session does now; it is not re-taken.
 pub fn with_replay_session<R>(
     base: EvalOptions,
     f: impl FnOnce(&EvalOptions) -> R,
@@ -308,11 +311,15 @@ fn prove_row(
             None => Err(((Unreplayed::OtherDecisions, Recourse::Assert), None)),
         });
     }
-    let Some(value) = ev.value(node) else {
+    // A family's rows are its members', in member order, as a value's
+    // are its own.
+    let Some(coincidences) = ev
+        .result(node)
+        .and_then(crate::eval::NodeResult::coincidences)
+    else {
         return left(why_no_value(ev, node));
     };
-    let Some(replayed) = value
-        .coincidences
+    let Some(replayed) = coincidences
         .iter()
         .filter(|r| r.site == row.site)
         .nth(at)
@@ -381,9 +388,9 @@ fn swept_along(
     // proves the sine's identity: the reach's own form outgrows the door's
     // budget, an opaque unknown keeps the product from discharging, and the
     // reach's own `f64` swells every coefficient it multiplies.
-    let arm = geom_core::Lever::unsourced(<Lane as geom_core::Real>::from_f64(
-        geom_core::Bounds::hi(arm.length()).log2().ceil().exp2(),
-    ));
+    let arm = geom_core::Lever::unsourced(<Lane as geom_core::Real>::from_f64(libm::exp2(
+        libm::log2(geom_core::Bounds::hi(arm.length())).ceil(),
+    )));
     let zero = |component: Lane| {
         geom_core::k_stats::decide_reported(
             SWEPT_ALONG,
@@ -550,8 +557,8 @@ fn carrier_verdict(
         return Some(Err(CarrierFail::Frame));
     };
     let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
-        Ok(Ok(geom_brep::CarrierVerdict::One { relation, margin })) if relation == wanted => {
-            Some(deferred::discharge_or_why(margin).map_err(CarrierFail::Undischarged))
+        Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => {
+            Some(deferred::discharge_or_why(verdict.margin()).map_err(CarrierFail::Undischarged))
         }
         _ => None,
     };
@@ -682,9 +689,8 @@ fn rim_radii(body: &topo::Body<Lane>, face: FaceKey) -> Vec<Lane> {
         .filter_map(|he| {
             let he = body.get_half_edge(he)?;
             match body
-                .get_edge(he.edge)
-                .and_then(|e| body.get_curve_geom(e.curve))
-                .and_then(topo::CurveGeom::certified)
+                .edge(he.edge)
+                .and_then(topo::EdgeView::certified)
                 .map(geom_brep::EdgeCurve::carrier)
             {
                 Some(geom::Curve3::Circle(circle)) => {
@@ -699,18 +705,12 @@ fn rim_radii(body: &topo::Body<Lane>, face: FaceKey) -> Vec<Lane> {
 
 /// The face `cell` names, as the replay built it: the body of the read
 /// it came in through and its key there, read in that read's own table.
-/// A product `⊔`'s name of the read's entity, keyed by that read, is
-/// the read's own name there.
 fn face_of<'e>(
     ev: &'e Evaluation<Lane>,
     cell: &NamedCell,
 ) -> Option<(&'e crate::eval::Framed<Lane>, FaceKey)> {
     let NamedCell::Entity { input, name } = cell else {
         return None;
-    };
-    let name = match name.path.as_slice() {
-        [crate::names::RoleSeg::From { read, of }] if read == input => &**of,
-        _ => name,
     };
     let Some(Entry::Unique(EntityRef {
         body,

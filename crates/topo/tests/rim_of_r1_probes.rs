@@ -37,7 +37,7 @@ fn unit_sphere() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -56,7 +56,7 @@ fn rim_circle() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, RIM_Z),
         Vec3::new(0.0, 0.0, 1.0),
-        rim_r(),
+        geom_core::Size::fixture(rim_r()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -69,7 +69,7 @@ fn rim_circle_negated_value() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, RIM_Z),
         -Vec3::new(0.0, 0.0, 1.0),
-        rim_r(),
+        geom_core::Size::fixture(rim_r()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -81,7 +81,7 @@ fn rim_circle_negated_fresh() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, RIM_Z),
         Vec3::new(0.0, 0.0, -1.0),
-        rim_r(),
+        geom_core::Size::fixture(rim_r()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -282,7 +282,8 @@ fn stored_axis(body: &Body<f64>, k: EdgeKey) -> [u64; 3] {
         .certified()
         .unwrap();
     match *g.carrier() {
-        Curve3::Circle(geom::Circle { frame, .. }) => {
+        Curve3::Circle(the_circle @ geom::Circle { .. }) => {
+            let frame = the_circle.frame();
             let axis = frame.axis();
             [axis.x.to_bits(), axis.y.to_bits(), axis.z.to_bits()]
         }

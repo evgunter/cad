@@ -113,13 +113,25 @@ fn lift_p<T: CertifiedBounds>(p: Point3<T>) -> Vec3<Interval> {
 /// is framed before it is combined with anything (a spiric's centre and
 /// its offset along `u_ref` separately), so no sum rounds at the world
 /// origin's scale; the axes are formed and then framed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> Option<Harmonic> {
     let i = Interval::from_certified;
     let pt = |p: Point3<T>| frame.map_or(lift_p(p), |f| f.point(lift_p(p)));
     let vc = |v: Vec3<Interval>| frame.map_or(v, |f| f.vector(v));
     match carrier {
         Curve3::Circle(_) | Curve3::Ellipse(_) => {
-            let lifted = carrier.map_scalar(i);
+            let lifted = match carrier {
+                Curve3::Circle(c) => {
+                    Curve3::Circle(c.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Certified))
+                }
+                Curve3::Ellipse(e) => Curve3::Ellipse(
+                    e.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Certified),
+                ),
+                _ => return None,
+            };
             let (u, v) = lifted.conic()?.semi_axis_vectors();
             Some(Harmonic {
                 p0: pt(carrier.conic()?.frame().origin()),
@@ -130,23 +142,24 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
         }
         Curve3::Spiric {
             frame,
-            major_radius,
-            minor_radius,
+            ring,
             offset,
         } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
             // The axes at the enclosure scalar as the frame's lift there
             // gives them (`Frame::map_scalar`): the rotation the stated
             // frame names, enclosed, as the conic arm reads its axes.
             let center = frame.origin();
             let lifted = frame.map_scalar(i);
             let (axis, u_ref) = (lifted.axis(), lifted.u_ref());
-            let (minor, offset) = (i(*minor_radius), i(*offset));
+            let (minor, offset) = (i(minor_radius), i(*offset));
             Some(Harmonic {
                 p0: pt(center) + vc(u_ref * offset),
                 u: vc(axis.cross(u_ref)),
                 v: vc(axis * minor),
                 alpha: Alpha::Spiric {
-                    major: i(*major_radius),
+                    major: i(major_radius),
                     minor,
                     offset,
                 },
@@ -195,7 +208,7 @@ fn zero_series(terms: usize) -> Series {
 }
 
 fn factorial(k: usize) -> Interval {
-    (1..=k).fold(Interval::one(), |f, j| f * Interval::from_f64(j as f64))
+    (1..=k).fold(Interval::one(), |f, j| f * Interval::count(j))
 }
 
 /// `(sin, cos)` expanded at `x`: `f⁽ᵏ⁾(x)/k!`, `terms` coefficients.
@@ -903,7 +916,7 @@ fn enclosing_net<T: CertifiedBounds>(
         // spare, and an origin and direction framed apart lose what an
         // interval point's channels share (measured: a widened extrude's
         // edge bounds 1.2e-9 framed apart and under 1e-9 framed after).
-        let (o, d) = (lift_p(origin), lift_v(dir));
+        let (o, d) = (lift_p(origin), lift_v(dir.get()));
         let mut knots = vec![first];
         knots.extend_from_slice(breaks);
         knots.push(last);
@@ -1087,7 +1100,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(0.3, -1.1, 2.7),
                 Vec3::new(0.0, 0.6, 0.8),
-                1.7,
+                geom_core::Size::fixture(1.7),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             Curve3::Ellipse(geom::Ellipse::new(
@@ -1096,8 +1109,8 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(0.6, 0.8, 0.0),
                 ),
-                3.0,
-                0.7,
+                geom_core::Size::fixture(3.0),
+                geom_core::Size::fixture(0.7),
             )),
             Curve3::Spiric {
                 frame: geom::Frame::new(
@@ -1105,13 +1118,16 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: 1.2,
-                minor_radius: 0.225,
+                ring: geom::RingTorus::fixture(1.2, 0.225, geom_core::Tol::witness()),
                 offset: 0.05,
             },
         ];
         for carrier in carriers {
-            let h = harmonic(&carrier.map_scalar(Interval::from_f64), None).unwrap();
+            let h = harmonic(
+                &carrier.map_scalar::<geom_core::Interval>(geom_core::lift::Embed),
+                None,
+            )
+            .unwrap();
             for (a, b) in [(0.0, 0.19), (0.4, 0.61), (2.9, 3.1), (0.4, 0.61)] {
                 let got: Vec<Vec<(u64, u64)>> = span_bernstein(&h, a, b, ORDER)
                     .0
@@ -1192,22 +1208,30 @@ mod tests {
         let u_ref = Vec3::new(1.0, 0.0, 0.0);
         let center = Point3::new(0.3, -0.2, 0.5);
         let kinds = [
-            ("line", Curve3::line(center, Vec3::new(0.2, 0.7, -0.1))),
-            ("circle", Curve3::circle(center, axis, 0.8, u_ref)),
+            (
+                "line",
+                Curve3::line(
+                    center,
+                    geom_core::UnitVec3::squared(Vec3::new(0.2, 0.7, -0.1)),
+                ),
+            ),
+            (
+                "circle",
+                Curve3::circle(center, axis, geom_core::Size::fixture(0.8), u_ref),
+            ),
             (
                 "ellipse",
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(center, axis, u_ref),
-                    1.2,
-                    0.4,
+                    geom_core::Size::fixture(1.2),
+                    geom_core::Size::fixture(0.4),
                 )),
             ),
             (
                 "spiric",
                 Curve3::Spiric {
                     frame: geom::Frame::new(center, axis, u_ref),
-                    major_radius: 2.0,
-                    minor_radius: 0.5,
+                    ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
                     offset: 0.7,
                 },
             ),
@@ -1241,16 +1265,15 @@ mod tests {
         let (axis, u_ref) = (Vec3::new(0.0, 0.6, 0.8), Vec3::new(1.0, 0.0, 0.0));
         let center = Point3::new(0.3, -0.2, 0.5);
         let kinds = [
-            Curve3::circle(center, axis, 0.8, u_ref),
+            Curve3::circle(center, axis, geom_core::Size::fixture(0.8), u_ref),
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(center, axis, u_ref),
-                1.2,
-                0.4,
+                geom_core::Size::fixture(1.2),
+                geom_core::Size::fixture(0.4),
             )),
             Curve3::Spiric {
                 frame: geom::Frame::new(center, axis, u_ref),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
                 offset: 0.7,
             },
         ];
@@ -1321,7 +1344,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.3, -0.2, 0.5),
             Vec3::new(0.0, 0.0, 1.0),
-            0.8,
+            geom_core::Size::fixture(0.8),
             Vec3::new(1.0, 0.0, 0.0),
         );
         for breaks in [
@@ -1350,8 +1373,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major_radius: 2.0,
-            minor_radius: 0.5,
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             offset: 1.5,
         };
         assert_eq!(
@@ -1407,7 +1429,10 @@ mod tests {
         );
         assert_eq!(net.cuts(), &[0.25, 0.5], "its breaks ride as cuts");
 
-        let line = Curve3::line(Point3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+        let line = Curve3::line(
+            Point3::new(0.0, 1.0, 0.0),
+            geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        );
         let net = carrier_net(&line, (0.0, 2.0), &[1.0, 3.0, 1.0]).unwrap();
         let (knots, _, coords) = net.operand();
         assert_eq!(knots.degree(), 1, "a line is degree 1");
@@ -1426,7 +1451,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let net = carrier_net(&circle, (0.0, 1.0), &[0.5]).unwrap();

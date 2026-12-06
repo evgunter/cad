@@ -32,7 +32,7 @@ fn half_cap<T: Real + SpanLocate + AtRestPolicy>(phi: f64) -> Result<Body<T>, St
     let rim = Curve3::circle(
         p(0.0, 0.0, z),
         v(0.0, 0.0, 1.0),
-        f(r),
+        geom_core::Size::fixture(f(r)),
         v(phi.cos(), -phi.sin(), 0.0),
     );
     // Oriented as `mesh`'s witness body orients its pole-crossing half
@@ -40,7 +40,7 @@ fn half_cap<T: Real + SpanLocate + AtRestPolicy>(phi: f64) -> Result<Body<T>, St
     let g = Curve3::circle(
         p(0.0, 0.0, 0.0),
         v(-phi.sin(), phi.cos(), 0.0),
-        f(1.0),
+        geom_core::Size::fixture(f(1.0)),
         v(-r * phi.cos(), -r * phi.sin(), z),
     );
     let t_end = f(2.0 * core::f64::consts::FRAC_PI_3);
@@ -51,7 +51,7 @@ fn half_cap<T: Real + SpanLocate + AtRestPolicy>(phi: f64) -> Result<Body<T>, St
         FaceSurface::New {
             surface: Surface::Sphere {
                 frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-                radius: f(1.0),
+                radius: geom::Radius::fixture(f(1.0), geom_core::Tol::witness()),
             },
             sense: true,
         },
@@ -77,7 +77,7 @@ fn half_cap<T: Real + SpanLocate + AtRestPolicy>(phi: f64) -> Result<Body<T>, St
         tol,
     )
     .map_err(|e| format!("mef {e:?}"))?;
-    topo::pcurves::mint_pcurves(&mut body, tol).map_err(|e| format!("mint {e:?}"))?;
+    topo::mint_pcurves(&mut body, tol).map_err(|e| format!("mint {e:?}"))?;
     Ok(body)
 }
 
@@ -165,7 +165,7 @@ fn tight_k<T: Real + SpanLocate + AtRestPolicy + Bounds>(lane: &str, eps: f64) {
                 return None;
             };
             let face = body.face_of_half_edge(he)?;
-            let sphere = body.face_surface(face)?.clone();
+            let sphere = body.face_surface(face).ok()?.clone();
             row.pcurve().harmonic_form()?;
             let twin = body.joint(he)?.deck().twin;
             twin.then(|| {
@@ -231,7 +231,7 @@ fn split_meridian<T: Real + SpanLocate + AtRestPolicy + Bounds>(
             let Some(topo::CurveGeom::Certified(curve)) = body.get_curve_geom(edge.curve) else {
                 return None;
             };
-            matches!(curve.carrier(), Curve3::Circle(geom::Circle { frame, .. }) if frame.origin().z.hi().abs() < 1e-12)
+            matches!(curve.carrier(), Curve3::Circle(the_circle @ geom::Circle { .. }) if the_circle.frame().origin().z.hi().abs() < 1e-12)
                 .then_some(key)
         })
         .expect("the half cap's meridian arc");
@@ -286,7 +286,7 @@ fn strut_from_the_pole<T: Real + SpanLocate + AtRestPolicy + Bounds>(lane: &str)
     let side = Curve3::circle(
         Point3::new(f(0.0), f(0.0), f(0.0)),
         Vec3::new(f(-1.0), f(0.0), f(0.0)),
-        f(1.0),
+        geom_core::Size::fixture(f(1.0)),
         Vec3::new(f(0.0), f(0.0), f(1.0)),
     );
     let tip = Point3::new(f(0.0), f(theta.sin()), f(theta.cos()));

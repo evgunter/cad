@@ -54,7 +54,7 @@
 //! construction one crate over — the kernel publishes its own `ALL`
 //! beside its declaration and the form maps over it, which is what the
 //! boolean operations do — and the answer for one that claims none
-//! ([`crate::matetool::MATE_KINDS`]) is neither: forcing a
+//! ([`crate::placement::MATE_KINDS`]) is neither: forcing a
 //! deliberately partial list would force the wrong thing. What such a
 //! list wants is to be TOLD its enum grew, which is the OTHER macro on
 //! this page: [`partial_mirror`] classifies every mirrored variant as
@@ -90,8 +90,8 @@
 //! instead of `{}`, is still not reached.
 //!
 //! This is a real loss and it is the price of the mechanism, not an
-//! oversight — tracked as
-//! `work/view/vocabulary-macro-bodies-are-outside-rustfmt.md`.
+//! oversight; a gate for it was weighed and declined
+//! (`work/ciw/rustfmt-does-not-reach-a-macro-wrapped-declaration-block.md`, closed).
 //!
 //! # What the macro cannot express
 //!

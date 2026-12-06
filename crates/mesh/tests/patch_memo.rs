@@ -570,27 +570,9 @@ fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
         // The nudge is a translation of the chart's first channel, not a
         // whole period, so it is a translation rather than a branch shift.
         let shifted = match cache.pcurve().clone() {
-            image @ Pcurve::Harmonic { .. } => image.translate(nudge, 0.0),
-            Pcurve::IsoLine { p0, pl, .. } => Pcurve::IsoLine {
-                p0: Point2::new(p0.x + nudge, p0.y),
-                pl,
-                ends: None,
-            },
-            Pcurve::IsoArc {
-                p0,
-                pd,
-                t0,
-                angle,
-                breaks,
-                ends,
-            } => Pcurve::IsoArc {
-                p0: Point2::new(p0.x + nudge, p0.y),
-                pd,
-                t0,
-                angle,
-                breaks,
-                ends,
-            },
+            image @ (Pcurve::Harmonic { .. } | Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }) => {
+                image.translate(nudge, 0.0)
+            }
             Pcurve::Fitted(_) | Pcurve::General(_) => panic!("an analytic chart carries no fit"),
             // The nudge is a translation of the chart, which the
             // projected image's deck map absorbs.
@@ -892,16 +874,15 @@ fn chord_face_split(body: &Body<f64>, wall: FaceKey) -> Body<f64> {
     body
 }
 
-/// **The trimmed lane misses when only the face across an edge changes**
-/// (`memo`'s docs, the trimmed lane's list; `trimmed::faces_across`).
-/// The wall's two straight edges have one face across them, then two:
-/// its surface, loops, carriers, chord points, parameters and pcurves
-/// are the same bits, and only which face lies across moved. Its
-/// shared-side rule reads that, so the wall misses, and the
-/// memo-assisted mesh of the split body is the fresh one
-/// (`misses_between`).
+/// **The trimmed lane hits when only the face across an edge changes**
+/// (`memo`'s docs, the trimmed lane's list). The wall's two straight edges
+/// have one face across them, then two: its surface, loops, carriers,
+/// chord points, parameters and pcurves are the same bits, and only which
+/// face lies across moved. No lane reads that, so the wall is answered
+/// from the memo, and the memo-assisted mesh of the split body is the
+/// fresh one (`misses_between`).
 #[test]
-fn the_trimmed_lane_misses_when_only_the_face_across_an_edge_changes() {
+fn the_trimmed_lane_hits_when_only_the_face_across_an_edge_changes() {
     let base = shallow_segment();
     let wall = face_where(&base, |s| matches!(s, Surface::Cylinder { .. }));
     let split = chord_face_split(&base, wall);
@@ -938,8 +919,8 @@ fn the_trimmed_lane_misses_when_only_the_face_across_an_edge_changes() {
 
     let missed = misses_between(&base, &split);
     assert!(
-        missed.contains(&position_of(&split, wall)),
-        "the wall misses: only its faces across moved (missed {missed:?})"
+        !missed.contains(&position_of(&split, wall)),
+        "the wall hits: only its faces across moved (missed {missed:?})"
     );
 }
 

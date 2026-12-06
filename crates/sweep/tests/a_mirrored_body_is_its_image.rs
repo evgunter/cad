@@ -357,7 +357,7 @@ fn mirrors_to_its_image(what: &str, body: Body<f64>) {
     let v = volume(&body);
     for (plane, reflection) in planes() {
         let label = format!("{what} across {plane}");
-        let image = mirror_body(&body, &reflection, tol()).unwrap_or_else(|e| {
+        let image = mirror_body(&body, &reflection).unwrap_or_else(|e| {
             panic!(
                 "{label}: the mirror refused: {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -378,7 +378,7 @@ fn mirrors_to_its_image(what: &str, body: Body<f64>) {
                 "{label}: point {k:?} is the reflection of the source's"
             );
         }
-        let back = mirror_body(&image, &reflection, tol()).unwrap_or_else(|e| {
+        let back = mirror_body(&image, &reflection).unwrap_or_else(|e| {
             panic!(
                 "{label}: mirroring back refused: {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -403,6 +403,60 @@ fn mirrors_to_its_image(what: &str, body: Body<f64>) {
 fn every_analytic_class_mirrors_to_its_image() {
     for (what, body) in bodies() {
         mirrors_to_its_image(what, body);
+    }
+}
+
+/// **A football mirrors to its image on its own side of the axis**: the
+/// lemon (`R = −0.5`) and the apple (`R = 0.4`) about `r = 1`, each one
+/// sheet face from apex to apex, mirror to their images chart for chart,
+/// and each image's sheet holds the source's datums, the signed `R` on
+/// its side (`geom::SheetSide`), bit for bit.
+///
+/// Mutant: the transform carrying a sheet's numbers negated (a lemon's
+/// image held as the apple's chart) reds both the chart and the datums.
+#[test]
+fn a_football_mirrors_to_its_image_on_its_own_side() {
+    let sheet = |b: &Body<f64>| {
+        b.faces()
+            .find_map(|(f, _)| match b.face_surface(f) {
+                Ok(Surface::Spindle { sheet, .. }) => Some(*sheet),
+                _ => None,
+            })
+            .expect("a football is one sheet face")
+    };
+    for (what, big) in [("the lemon", -0.5_f64), ("the apple", 0.4)] {
+        let h = ((1.0 - big) * (1.0 + big)).sqrt();
+        let v_star = (-big).acos();
+        let body = finished(
+            what,
+            revolved(
+                vec![
+                    (Point2::new(0.0, -h), (v_star / 2.0).tan()),
+                    (Point2::new(0.0, h), 0.0),
+                ],
+                Revolution::Full,
+            ),
+        );
+        let held = sheet(&body);
+        assert_eq!(held.major_radius() < 0.0, big < 0.0, "{what}: its side");
+        mirrors_to_its_image(what, body.clone());
+        for (plane, reflection) in planes() {
+            let image = mirror_body(&body, &reflection).expect("the mirror");
+            let got = sheet(&image);
+            assert_eq!(
+                (
+                    got.side(),
+                    got.major_radius().to_bits(),
+                    got.minor_radius().to_bits()
+                ),
+                (
+                    held.side(),
+                    held.major_radius().to_bits(),
+                    held.minor_radius().to_bits()
+                ),
+                "{what} across {plane}: the image's sheet"
+            );
+        }
     }
 }
 

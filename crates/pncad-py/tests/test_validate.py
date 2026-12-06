@@ -78,7 +78,7 @@ from pncad import (
 
 from placing import against, placed, assemble_world_copies
 from test_assembly_eval import opened
-from measuring import PINNED, pinned
+from measuring import BUDGET, PINNED, pinned
 
 RUNGS = ("validate", "validate_closed", "validate_geometric", "validate_pseudomanifold")
 
@@ -653,7 +653,7 @@ body = stacked_loft(
     64.0,
     lambda t: circle_split((0.0 * m, 0.0 * m), (r0 * (1 - t) + r1 * t) * m, 2, 0.0 * rad),
 )
-meas = body.mass_properties(Settle.resolution(1.024e-9 * m))
+meas = body.mass_properties(Settle.resolution(1.28e-10 * m).within(64.0))
 e = meas.enclosure
 said = {
     "frustum": math.pi * 64.0 * (r0 ** 2 + r0 * r1 + r1 ** 2) / 3.0,
@@ -662,7 +662,7 @@ said = {
     "bracket": [e.volume - e.volume_pad, e.volume + e.volume_pad],
 }
 try:
-    body.mass_properties(Settle.at_most(e.volume))
+    body.mass_properties(Settle.at_most(e.volume).within(64.0))
 except ValidationError as r:
     said["refusal"] = r.measure_refusal
     said["refusal_stop"] = r.stop
@@ -749,11 +749,15 @@ class TestGateAndMeasureInOneQuadrature(unittest.TestCase):
 
         A body can be tier-3 VALID (its volume's SIGN is definite, which
         is all check 7 reads) and still stop short of a resolution: a
-        rational wall stops at the work wall, its removable width still
+        rational wall stops at the budget, its removable width still
         dominant there. The reporting target is `1024 * eps`, a LENGTH that
-        shrinks with the run's tolerance, so at eps = 1e-12 a 64 m tapered
-        tube stops (at the default eps only a part far past the session
-        box does). The door answers the bracket it reached, with the stop
+        shrinks with the run's tolerance; at eps = 1e-12 the 64 m tapered
+        tube (the largest the session box holds there) meets that target
+        since its walls are quarter turns, so the row asks for an eighth
+        of it, 1.28e-10 m, where it stops (at the default eps only a part
+        far past the session box does). The resolution is a property of
+        today's meter, as the sweep crate's `TUBE` scale is: a change to
+        the quadrature or to how a wall is cut moves it. The door answers the bracket it reached, with the stop
         that says why; a deciding predicate run out on the same walls is
         the refusal half of the same door, `undecided` carrying its bracket
         and its stop. Both read against the frustum the walls sit around.
@@ -808,7 +812,7 @@ class TestSettle(unittest.TestCase):
         return evaluate(doc).value(node).body()
 
     def test_a_sign_reads_the_cube_outer(self):
-        measured = self.cube().mass_properties(Settle.sign())
+        measured = self.cube().mass_properties(Settle.sign().within(BUDGET))
         self.assertEqual((measured.stop, measured.verdict), ("settled", "outer"))
 
     def test_a_relation_settles_on_either_side(self):
@@ -820,19 +824,19 @@ class TestSettle(unittest.TestCase):
             (Settle.at_least(2.0), False),
         ]:
             with self.subTest(settle=repr(settle)):
-                measured = cube.mass_properties(settle)
+                measured = cube.mass_properties(settle.within(BUDGET))
                 self.assertEqual((measured.stop, measured.verdict), ("settled", holds))
 
     def test_a_containment_holds_where_the_closed_form_lies(self):
         cube = self.cube()
-        inside = cube.mass_properties(Settle.contains(0.5, 1.5))
+        inside = cube.mass_properties(Settle.contains(0.5, 1.5).within(BUDGET))
         self.assertEqual((inside.stop, inside.verdict), ("settled", True))
-        outside = cube.mass_properties(Settle.contains(2.0, 3.0))
+        outside = cube.mass_properties(Settle.contains(2.0, 3.0).within(BUDGET))
         self.assertEqual((outside.stop, outside.verdict), ("settled", False))
 
     def test_a_containment_whose_least_is_above_its_greatest_is_refused(self):
         with self.assertRaises(ValidationError) as refused:
-            self.cube().mass_properties(Settle.contains(1.5, 0.5))
+            self.cube().mass_properties(Settle.contains(1.5, 0.5).within(BUDGET))
         self.assertEqual(refused.exception.reason, "mass_properties_failed")
         self.assertEqual(refused.exception.measure_refusal, "empty_contains")
 
@@ -843,9 +847,34 @@ class TestSettle(unittest.TestCase):
 
     def test_a_resolution_finer_than_the_tolerance_is_refused(self):
         with self.assertRaises(ValidationError) as refused:
-            self.cube().mass_properties(Settle.resolution(1e-10 * m))
+            self.cube().mass_properties(Settle.resolution(1e-10 * m).within(BUDGET))
         self.assertEqual(refused.exception.reason, "mass_properties_failed")
         self.assertEqual(refused.exception.measure_refusal, "resolution_finer_than_eps")
+
+    def test_a_question_reprs_as_the_python_that_builds_it(self):
+        """Every predicate and budget, non-finite ones included, reprs as
+        an expression that rebuilds an equal question."""
+        nan, inf = float("nan"), float("inf")
+        names = {"Settle": Settle, "m": m}
+        for question in (
+            Settle.sign().within(4.0),
+            Settle.at_most(1e-10).within(inf),
+            Settle.at_least(-inf).within(nan),
+            Settle.contains(0.5, nan).within(65536.0),
+            Settle.resolution(1e-6 * m).within(1.0),
+        ):
+            with self.subTest(question=repr(question)):
+                rebuilt = eval(repr(question), names)  # noqa: S307 - the repr under test
+                self.assertEqual(repr(rebuilt), repr(question))
+                self.assertEqual(
+                    repr(rebuilt.budget), repr(question.budget), "the budget round-trips"
+                )
+
+    def test_a_budget_under_one_reading_is_refused(self):
+        with self.assertRaises(ValidationError) as refused:
+            self.cube().mass_properties(Settle.sign().within(0.5))
+        self.assertEqual(refused.exception.reason, "mass_properties_failed")
+        self.assertEqual(refused.exception.measure_refusal, "budget")
 
 
 if __name__ == "__main__":

@@ -13,8 +13,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Bounds, Decide, Interval, Point2, Point3, Vec3};
-use sweep::blend::battery::{BlendRequest, TurnRunOut, run_battery_for};
+use geom_core::{Band, Bounds, Interval, Point2, Point3, Vec3};
+use sweep::blend::TurnRunOut;
+use sweep::blend::battery::{BlendRequest, run_battery_for};
 use sweep::blend::{BlendDecision, BlendError, BlendKind};
 use sweep::test_support::{
     prism_on, realized, sketch_from_axes, turn_readings, turn_readings_interval,
@@ -186,12 +187,16 @@ enum Outcome {
     Refused(String),
 }
 
-fn outcome<T: Decide + Bounds>(body: &Body<T>, edges: [EdgeKey; 2], verb: Verb) -> Outcome {
+fn outcome<T: geom_brep::ScalarLanes + Bounds>(
+    body: &Body<T>,
+    edges: [EdgeKey; 2],
+    verb: Verb,
+) -> Outcome {
     let band = Band::linear(tol()).expect("the run's band");
     let request = BlendRequest {
         body,
         edges: edges.to_vec(),
-        size: T::from_f64(D),
+        size: geom_core::Size::fixture(T::from_f64(D)),
     };
     match run_battery_for(&request, band, kind(verb)) {
         Ok(verdict) => {
@@ -207,7 +212,7 @@ fn outcome<T: Decide + Bounds>(body: &Body<T>, edges: [EdgeKey; 2], verb: Verb) 
                 TurnRunOut::Overrun(o) => Outcome::Overrun(
                     edges
                         .iter()
-                        .position(|x| *x == turn.requested[o.far])
+                        .position(|x| *x == turn.meet.trihedron.edges[o.far])
                         .expect("the overrun's far band is a requested edge"),
                 ),
             }

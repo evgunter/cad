@@ -53,8 +53,24 @@ fn wall(r: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
+}
+
+/// [`graze`]'s point at `θ = 0`, its plane's normal and the direction
+/// from its centre to that point.
+fn graze_point(
+    on: Point3<f64>,
+    normal: Vec3<f64>,
+    tangent: Vec3<f64>,
+    (depth, b): (f64, f64),
+) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
+    let toward = (normal * b.cos() + normal.cross(tangent) * b.sin()).normalize();
+    (
+        on + normal * depth,
+        toward.cross(tangent).normalize(),
+        toward,
+    )
 }
 
 /// [`graze`] against the wall of radius `r` at `(r, 0, 0)`, tangent in
@@ -113,24 +129,25 @@ fn permitted(
     (r, span): (f64, (f64, f64)),
     eps: f64,
 ) -> bool {
-    let clear = truth.residual_depth >= 10.0 * eps;
-    // A graze past the span leaves the span itself apart (the pose's
-    // `kappa`): its residual over the span one-signed past `Kε`, read
-    // only for a `Miss`.
-    let span_clear = || {
-        let (lo, hi) = crate::curve_face::conic_oracle::extremes(
+    use crate::curve_face::conic_oracle::{arc_truth, holds_on_arc};
+    // Judged on the arc alone: a graze off it leaves the arc's own
+    // reading to be answered.
+    let on_arc = || {
+        arc_truth(
             |t| crate::implicit_residual(&wall(r), c.eval(t)),
-            span.0,
-            span.1,
-        );
-        lo >= 10.0 * eps || hi <= -10.0 * eps
+            span,
+            &truth.roots,
+            10.0 * eps,
+        )
     };
     match got {
         Ok(Err(Unsettled::AtApex)) => false,
         Ok(Err(_)) | Err(_) => true,
         Ok(Ok(CircleRoots::On(_))) => farthest(c, r) <= 10.0 * eps,
-        Ok(Ok(CircleRoots::Miss)) => (clear && truth.roots.is_empty()) || span_clear(),
-        Ok(Ok(CircleRoots::Certified(found))) => clear && found.count() == truth.roots.len(),
+        Ok(Ok(CircleRoots::Miss)) => holds_on_arc(&[], &on_arc(), span, 10.0 * eps).unwrap_or(true),
+        Ok(Ok(CircleRoots::Certified(found))) => {
+            holds_on_arc(found.roots(), &on_arc(), span, 10.0 * eps).unwrap_or(true)
+        }
     }
 }
 
@@ -165,17 +182,30 @@ fn no_pose_inside_the_band_is_answered() {
             if truth.residual_depth >= 10.0 * eps {
                 continue;
             }
-            let got = conic_quadric_roots(&c, m - h, m + h, &wall(r), band);
-            if permitted(&got, &truth, &c, (r, (m - h, m + h)), eps) {
-                continue;
+            // The door's test reader, and beside it the production reading
+            // (`cross`), each judged the same way.
+            let production = Ok(crate::curve_face::conic_oracle::cross_reading(
+                &c,
+                (m - h, m + h),
+                &wall(r),
+                band,
+            )
+            .as_door());
+            for got in [
+                conic_quadric_roots(&c, m - h, m + h, &wall(r), band),
+                production,
+            ] {
+                if permitted(&got, &truth, &c, (r, (m - h, m + h)), eps) {
+                    continue;
+                }
+                wrong.push(format!(
+                    "ε {eps:e}, depth {depth:e} (true {:.3e}, residual {:.3e}, {} true roots): \
+                     {got:?}\n  {c:?} wall r {r}",
+                    truth.depth,
+                    truth.residual_depth,
+                    truth.roots.len()
+                ));
             }
-            wrong.push(format!(
-                "ε {eps:e}, depth {depth:e} (true {:.3e}, residual {:.3e}, {} true roots): \
-                 {got:?}\n  {c:?} wall r {r}",
-                truth.depth,
-                truth.residual_depth,
-                truth.roots.len()
-            ));
         }
     }
     assert!(
@@ -344,7 +374,7 @@ fn the_sweeps_gap_witnesses_are_judged_in_the_residual() {
         let c = geom::Curve3::circle(
             Point3::new(center[0], center[1], center[2]),
             Vec3::new(axis[0], axis[1], axis[2]),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(u_ref[0], u_ref[1], u_ref[2]),
         );
         let truth = exact::truth(&c, &wall(r));
@@ -630,25 +660,50 @@ fn a_circle_of_radius_1500_places_its_roots_within_the_zero_band() {
 
 /// The near-gap poses of the ρ = 1500 family against the wall of radius 1
 /// at ε = 1e-9: depths 0.5–2 µm into it, four tilts, each crossing twice.
-/// `ratio` makes the carrier at a pose an ellipse of semi-axes `ρ` and
-/// `ρ·ratio`, seamed at the vertex that grazes, or a circle at `None`.
-fn near_gap_family(ratio: Option<f64>) -> Vec<geom::Curve3<f64>> {
+/// The carrier at a pose is a circle, or an ellipse of semi-axes `ρ` and
+/// `ρ·ratio` seamed at the vertex that grazes, held as its [`Family`]
+/// says.
+fn near_gap_family(family: Family) -> Vec<geom::Curve3<f64>> {
+    let rho = 1500.0;
     let mut out = Vec::new();
     for depth in [
         -0.5e-6, -0.6e-6, -0.7e-6, -0.8e-6, -0.9e-6, -1e-6, -1.1e-6, -1.2e-6, -1.5e-6, -2e-6,
     ] {
-        for (g, b) in [(1.2, 0.7), (1.1, 0.7), (1.2, 0.6), (1.3, 0.8)] {
-            let c = tangent_circle(1.0, 1500.0, depth, g, b);
-            out.push(match (ratio, c) {
-                (None, c) => c,
-                (Some(k), geom::Curve3::Circle(c)) => {
-                    geom::Curve3::Ellipse(geom::Ellipse::new(c.frame, c.radius(), c.radius() * k))
-                }
-                _ => unreachable!(),
+        for (g, b) in [(1.2_f64, 0.7), (1.1, 0.7), (1.2, 0.6), (1.3, 0.8)] {
+            let (at, axis, toward) = graze_point(
+                Point3::new(1.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, g.cos(), g.sin()),
+                (depth, b),
+            );
+            out.push(match family {
+                Family::Circle => tangent_circle(1.0, rho, depth, g, b),
+                Family::EllipseAtCentre(k) => geom::Curve3::Ellipse(geom::Ellipse::new(
+                    geom::Frame::new(at - toward * rho, axis, toward),
+                    geom_core::Size::fixture(rho),
+                    geom_core::Size::fixture(rho * k),
+                )),
+                Family::EllipseOnArc(k) => geom::Curve3::Ellipse(geom::Ellipse::anchored(
+                    at,
+                    axis,
+                    toward,
+                    geom_core::Size::fixture(rho),
+                    geom_core::Size::fixture(rho * k),
+                )),
             });
         }
     }
     out
+}
+
+/// A [`near_gap_family`]'s carrier: a circle, which is held at its
+/// centre, 1500 m from the wall, or an ellipse of the given ratio held
+/// there or on its arc at the point that grazes.
+#[derive(Clone, Copy, Debug)]
+enum Family {
+    Circle,
+    EllipseAtCentre(f64),
+    EllipseOnArc(f64),
 }
 
 /// How many of `family` the door certifies at ε = 1e-9, each certified
@@ -679,27 +734,30 @@ fn certified_near_gap(family: &[geom::Curve3<f64>]) -> usize {
         .count()
 }
 
-/// **The near-gap ρ = 1500 families keep the answers they certify**: of
+/// **The near-gap ρ = 1500 families certify by how they are held**: of
 /// the 40 poses of [`near_gap_family`], the circles and the ellipses at
 /// each ratio, the door answers at least the measured count, each root
-/// true, and refuses the rest `Meter`, typed. Floors on measured counts
-/// (circle 7, ellipse 1.25 / 0.999 / 1.001 each 7, ellipse 0.8 1); the
-/// walk and its running meter read each carrier's own point, whose bound
-/// is a little wider than the ellipse-form chain an earlier reading took
-/// (17, 17 and 7 there). Red if the root-slack meter's charge grows.
+/// true, and refuses the rest `Meter`, typed.
+///
+/// Held on its arc at the point that grazes the wall, every pose of
+/// every ellipse family certifies: the walk and its running meter read
+/// each carrier's own point, which stands at its anchor's scale. Held at
+/// their centre, 1500 m off, the same poses certify 7 (circle, ellipse
+/// 1.25 / 0.999 / 1.001) and 1 (ellipse 0.8): the point is summed from
+/// terms 1500 long and the meter's bound is theirs. Red if the
+/// root-slack meter's charge grows.
 #[test]
-fn the_near_gap_families_keep_their_certified_answers() {
-    for (ratio, floor) in [
-        (None, 7),
-        (Some(1.25), 7),
-        (Some(0.999), 7),
-        (Some(1.001), 7),
-        (Some(0.8), 1),
-    ] {
-        let got = certified_near_gap(&near_gap_family(ratio));
+fn the_near_gap_families_certify_by_their_stored_form() {
+    let mut families = vec![(Family::Circle, 7)];
+    for (ratio, at_centre) in [(1.25, 7), (0.999, 7), (1.001, 7), (0.8, 1)] {
+        families.push((Family::EllipseAtCentre(ratio), at_centre));
+        families.push((Family::EllipseOnArc(ratio), 40));
+    }
+    for (family, floor) in families {
+        let got = certified_near_gap(&near_gap_family(family));
         assert!(
             got >= floor,
-            "{ratio:?}: {got} of 40 certified, below the measured {floor}"
+            "{family:?}: {got} of 40 certified, below the measured {floor}"
         );
     }
 }

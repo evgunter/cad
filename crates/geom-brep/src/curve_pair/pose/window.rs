@@ -72,7 +72,10 @@
 //! precision. Posed about `b`'s centre their harmonics carry rounding of
 //! order `((|w| + R)/s)²` for `F` and the carriers' distance from the
 //! origin for `H`, which at a far, thin or large pair reaches the band's
-//! zero; read about the piece, each rounds as its few local terms do.
+//! zero. Read about the piece, `H` rounds as its few local terms do, and
+//! the far centre drops out of both; `F` still divides by `b`'s squared
+//! semi-axes, so its rounding as a length grows with `b`'s aspect, which
+//! the local read does not cure (`local_taylor`).
 
 //! **On, along `b`.** Where `a` touches `b`, tangent to it, `d` stays
 //! within the zero band `z` over a run about `√(2z/κ)` long, `κ` their
@@ -103,22 +106,24 @@ mod oracle;
 use geom::PieceStep;
 use geom_core::bisect::Step;
 use geom_core::k_stats::decide;
-use geom_core::{Band, Decide, Margin, Point3, Sign};
+use geom_core::{Band, Decide, Margin, Point3, Rounded, Sign};
 
 use super::super::span::{Place, Span};
 use super::{Conic, Level, level_on, up};
+use crate::piece::Taylor;
 
 /// The most turns of a window or a ring a span is read over.
 const MAX_TURNS: usize = 64;
 
 /// What one window reads: the two conics, `a`'s span, `b`'s span,
-/// and `a`'s height above `b`'s plane as `(c₀, c₁, s₁)`.
+/// and `a`'s height along `b`'s axis ([`Conic::height_along`], read for
+/// its swing).
 pub(super) struct Window<'w, T: geom_core::Real> {
     pub(super) a: &'w dyn Conic<T>,
     pub(super) span_a: (T, T),
     pub(super) b: &'w dyn Conic<T>,
     pub(super) span_b: &'w Span<'w, T>,
-    pub(super) height: (T, T, T),
+    pub(super) height: geom::Height<T>,
 }
 
 /// A found meeting: its point and its parameter on `a`.
@@ -149,33 +154,18 @@ enum SpanRead {
     Unread,
 }
 
-/// `p` over a piece: lower and upper bounds on `|p|` and on `|p′|`, and
-/// `p` and `p′` at the middle.
-struct Bounds<T> {
-    lo: T,
-    hi: T,
-    slope_lo: T,
-    slope_hi: T,
-    at: T,
-    slope_at: T,
-}
-
-/// [`Bounds`] over the piece of half-width `w` about a middle where the
-/// value and its first three derivatives are `d`, each within `err`, and
-/// the fourth is at most `top` throughout.
-fn taylor<T: Decide>([v, d1, d2, d3]: [T; 4], [e0, e1, e2, e3]: [T; 4], top: T, w: T) -> Bounds<T> {
-    let (two, six, tf) = (T::from_f64(2.0), T::from_f64(6.0), T::from_f64(24.0));
-    let (a1, a2, a3) = (d1.abs() + e1, d2.abs() + e2, d3.abs() + e3);
-    let fall = a1 * w + a2 * w.powi(2) / two + a3 * w.powi(3) / six + top * w.powi(4) / tf;
-    let turn = a2 * w + a3 * w.powi(2) / two + top * w.powi(3) / six;
-    Bounds {
-        lo: v.abs() - e0 - fall,
-        hi: v.abs() + e0 + fall,
-        slope_lo: d1.abs() - e1 - turn,
-        slope_hi: d1.abs() + e1 + turn,
-        at: v,
-        slope_at: d1,
-    }
+/// [`Taylor`] over the piece of half-width `w` about a middle where a
+/// jet read locally (the height's or the level's) is `jet`, its fourth
+/// derivative at most `top` throughout. The jet is read uncharged, as
+/// exact (DESIGN `[simple.conditioned]`); an `Interval` reading encloses
+/// it (module docs, (ii)). The height's jet is a short division-free
+/// chain on in-box coordinates, which the run's admission rule covers.
+/// The level's is not: it divides by the squared semi-axes, and its
+/// rounding read as a length grows with `b`'s aspect `L/s`, which the
+/// rule does not cover. It is owed a re-posing as a length
+/// (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
+fn local_taylor<T: Decide>(jet: [T; 4], top: T, w: T) -> Taylor<T> {
+    Taylor::over(jet.map(Rounded::exact), top, w)
 }
 
 /// **The bend term** `(A + k²·B)·w²/2` of the on reading along `b`
@@ -192,6 +182,16 @@ fn positive<T: Decide>(row: &'static str, x: T) -> bool {
     super::super::compare(row, x, T::zero()) == Some(Sign::Positive)
 }
 
+/// Whether the width `x` is not decided empty: positive, or an
+/// enclosure that may be, which holds points to read. Only a width
+/// decided at most zero passes an arc over.
+fn reaches<T: Decide>(row: &'static str, x: T) -> bool {
+    !matches!(
+        super::super::compare(row, x, T::zero()),
+        Some(Sign::Negative | Sign::Zero)
+    )
+}
+
 /// Whether `x` and `y` are definitely of the sign `away` names
 /// (`true` for positive) when multiplied.
 fn same_way<T: Decide>(row: &'static str, x: T, y: T, away: bool) -> bool {
@@ -202,22 +202,23 @@ fn same_way<T: Decide>(row: &'static str, x: T, y: T, away: bool) -> bool {
 
 impl<T: Decide> Window<'_, T> {
     /// `a`'s height above `b`'s plane and its first three derivatives at
-    /// `θ`, read locally as the level is ([`Level`]): on a conic
-    /// `P″ = −(P − c)` and `P‴ = −P′`.
+    /// `θ`, read locally: the height of `a`'s point there over `b`'s plane
+    /// as `b` reads it from the point it stores ([`Conic::height_of`]),
+    /// and `P′`, `P″` and `P‴ = −P′` along `b`'s axis, which no position
+    /// enters.
     fn height_jet(&self, theta: T) -> [T; 4] {
-        let (n, centre) = (self.b.frame().axis(), self.b.frame().origin());
+        let n = self.b.axis();
         let (p, dp) = self.a.jet_at(theta);
         let slope = dp.dot(n);
-        let bend = (self.a.frame().origin() - p).dot(n);
-        [(p - centre).dot(n), slope, bend, T::zero() - slope]
+        let bend = self.a.second_derivative_at(theta).dot(n);
+        [self.b.height_of(p), slope, bend, T::zero() - slope]
     }
 
-    /// A bound on the height's fourth derivative, `(P − c)·n̂`, at every
-    /// angle: its swing `√(c₁² + s₁²)`, raised past its four roundings and
-    /// the twelve of `c₁` and `s₁` (`k.along`).
+    /// A bound on the height's fourth derivative, `(P − x)·n̂`, at every
+    /// angle: its swing, raised past its rounding (the swing's four and
+    /// the twelve of its parts, [`Conic::along`]).
     fn height_fourth(&self) -> T {
-        let (_, c1, s1) = self.height;
-        up::<16, _>((c1.powi(2) + s1.powi(2)).sqrt())
+        up::<16, _>(self.height.swing())
     }
 
     /// **How the piece `(l, r)` reads**, `away` whether `θ` increasing
@@ -237,56 +238,54 @@ impl<T: Decide> Window<'_, T> {
         let reach = speed * w;
         let q = self.a.point_at(m);
         let row = "curve_pair_window_recedes";
-        // The height and the level are read locally at the middle,
-        // uncharged: their few terms round far below the band, and an
-        // Interval reading encloses them.
-        let z0 = T::zero();
-        let h = taylor(self.height_jet(m), [z0; 4], self.height_fourth(), w);
-        let f = taylor(level.jet_at(m), [z0; 4], level.fourth(), w);
+        // The height and the level, read locally at the middle.
+        let (h_jet, f_jet) = (self.height_jet(m), level.jet_at(m));
+        let h = local_taylor(h_jet, self.height_fourth(), w);
+        let f = local_taylor(f_jet, level.fourth(), w);
         let (big, small) = (self.b.speed_hi(), self.b.speed_lo());
         // `D` from the level, read locally (module docs, (ii)).
         let s2 = small.powi(2);
         let (six, twelve) = (T::from_f64(6.0), T::from_f64(12.0));
         let grad = level.gradient_at(m);
         let (g_lo, g_hi) = (grad - two * reach / s2, grad + two * reach / s2);
-        let f_lo = f.lo.max(T::zero());
+        let f_lo = f.least.max(T::zero());
         let four = T::from_f64(4.0);
         let d_lo = (two * f_lo / (g_hi + (g_hi.powi(2) + twelve * f_lo / s2).sqrt()))
             .max((small / four).min(f_lo * small / four));
-        let disc = g_lo.powi(2) - twelve * f.hi / s2;
+        let disc = g_lo.powi(2) - twelve * f.most / s2;
         let d_hi = if positive(row, g_lo)
             && positive(row, disc)
-            && positive(row, (g_lo + disc.sqrt()) * s2 / six - big * f.hi)
+            && positive(row, (g_lo + disc.sqrt()) * s2 / six - big * f.most)
         {
-            (two * f.hi / (g_lo + disc.sqrt())).min(big * f.hi)
+            (two * f.most / (g_lo + disc.sqrt())).min(big * f.most)
         } else {
-            big * f.hi
+            big * f.most
         };
         // `|(D²)′| ≤ D·L·(|F′| + 2D·|Q′|/s²)`.
-        let level_drift = d_hi * big * (f.slope_hi + two * d_hi * speed / s2);
-        let level_negligible = positive(row, two * h.lo * h.slope_lo - level_drift);
+        let level_drift = d_hi * big * (f.most_slope + two * d_hi * speed / s2);
+        let level_negligible = positive(row, two * h.least * h.least_slope - level_drift);
         let foot_grad = (two / small).min(g_hi + two * d_hi / s2);
         // `(D²)′ ≥ 2D·(|F′| − 2D·|Q′|/s²)/|∇F(q*)|`.
-        let level_growth = two * d_lo * (f.slope_lo - two * d_hi * speed / s2) / foot_grad;
+        let level_growth = two * d_lo * (f.least_slope - two * d_hi * speed / s2) / foot_grad;
         // Whether `d` grows strictly up `θ` (`up`) or down it over the piece.
         let recedes = |up: bool| {
-            let height_recedes = positive(row, h.lo)
-                && positive(row, h.slope_lo)
-                && same_way(row, h.at, h.slope_at, up);
-            let level_way = positive(row, f.lo) && same_way(row, f.at, f.slope_at, up);
+            let height_recedes = positive(row, h.least)
+                && positive(row, h.least_slope)
+                && same_way(row, h_jet[0], h_jet[1], up);
+            let level_way = positive(row, f.least) && same_way(row, f_jet[0], f_jet[1], up);
             let level_recedes = level_way
-                && positive(row, f.slope_lo)
-                && positive(row, f.slope_lo - two * d_hi * speed / s2);
+                && positive(row, f.least_slope)
+                && positive(row, f.least_slope - two * d_hi * speed / s2);
             let level_dominates = level_way
-                && positive(row, f.slope_lo)
-                && positive(row, level_growth - two * h.hi * h.slope_hi);
+                && positive(row, f.least_slope)
+                && positive(row, level_growth - two * h.most * h.most_slope);
             (height_recedes && (level_recedes || level_negligible)) || level_dominates
         };
         let z = match away {
-            Some(_) => T::from_f64(band.zero()),
-            None => T::from_f64(band.escalate()),
+            Some(_) => band.zero_width().at::<T>(),
+            None => band.escalate_width().at::<T>(),
         };
-        if self.off_by((l, r), h.lo, z) {
+        if self.off_by((l, r), h.least, z) {
             return Some(Read::Off);
         }
         // Unless the middle's foot on `b`'s carrier is read inside `b`'s
@@ -339,7 +338,7 @@ impl<T: Decide> Window<'_, T> {
         // span's question, which (i) off and the span walk ask.
         let foot = self.span_b.carrier().foot(q, self.foot_seed(q));
         let gap = foot.gap() + reach;
-        let close = (h.hi.powi(2) + d_hi.powi(2)).sqrt();
+        let close = (h.most.powi(2) + d_hi.powi(2)).sqrt();
         let on = |x: T| decide("curve_pair_window_on", Margin::of(x), band) == Ok(Sign::Zero);
         if on(close) || on(gap) || on(self.along_b(m, w, &foot)) {
             return Some(Read::On);
@@ -354,8 +353,8 @@ impl<T: Decide> Window<'_, T> {
         let (l, r) = piece;
         let two = T::from_f64(2.0);
         let (m, w) = ((l + r) / two, (r - l) / two);
-        let h = taylor(self.height_jet(m), [T::zero(); 4], self.height_fourth(), w);
-        self.off_by(piece, h.lo, z)
+        let h = local_taylor(self.height_jet(m), self.height_fourth(), w);
+        self.off_by(piece, h.least, z)
     }
 
     /// (i) over the piece `(l, r)`, `h_lo` the least `|H|` on it: whether
@@ -392,7 +391,7 @@ impl<T: Decide> Window<'_, T> {
                 if positive(row, p.gap - p.reach - reach - z) {
                     return PieceStep::Settled;
                 }
-                if !positive(row, p.reach - T::from_f64(band.zero())) {
+                if !positive(row, p.reach - band.zero_width().at::<T>()) {
                     let near = !positive(row, p.gap - p.reach - z);
                     return PieceStep::Stop(if near {
                         SpanRead::Near
@@ -432,11 +431,12 @@ impl<T: Decide> Window<'_, T> {
         up::<2, _>(foot.gap() + up::<1, _>(skew * reach) + bent(sa, sb, k, reach))
     }
 
-    /// A seed for `q`'s foot on `b`: its angle about `b`'s centre in
-    /// `b`'s unit coordinates.
+    /// A seed for `q`'s foot on `b`: its direction in `b`'s unit
+    /// coordinates ([`Conic::azimuth`]).
     fn foot_seed(&self, q: Point3<T>) -> T {
-        let (x, y) = self.b.unit_in_plane(q);
-        geom::Azimuth::of(y, x).principal_as(super::row::BRANCH, Band::least())
+        self.b
+            .azimuth(q)
+            .principal_as(super::row::BRANCH, Band::least())
     }
 
     /// **Whether a ringed arc's pieces, in order up `θ`, hold no meeting
@@ -455,7 +455,7 @@ impl<T: Decide> Window<'_, T> {
         let Some(first) = outward.iter().position(|r| r.1 == Read::OffSpan) else {
             return true;
         };
-        let z = T::from_f64(band.zero());
+        let z = band.zero_width().at::<T>();
         let mut from_off = false;
         for &&((l, r), read) in &outward[first..] {
             from_off = match read {
@@ -514,7 +514,7 @@ impl<T: Decide> Window<'_, T> {
             }
             if !positive(
                 "curve_pair_window_width",
-                speed * (pr - pl) - T::from_f64(band.zero()),
+                speed * (pr - pl) - band.zero_width().at::<T>(),
             ) {
                 return Step::Stop(());
             }
@@ -531,7 +531,7 @@ impl<T: Decide> Window<'_, T> {
     /// no such arc.
     fn ring(&self, j: &Joint<T>, ta: T, band: Band) -> Option<T> {
         let gap = (self.a.point_at(ta) - j.point).norm();
-        let e = T::from_f64(band.escalate());
+        let e = band.escalate_width().at::<T>();
         let radius = (e - gap) / (T::from_f64(2.0) * self.a.speed_hi());
         positive("curve_pair_window_ring", radius).then_some(radius)
     }
@@ -581,7 +581,7 @@ impl<T: Decide> Window<'_, T> {
         };
         for centre in centres {
             let (l, h) = ((centre - half).max(t0), (centre + half).min(t1));
-            if !positive("curve_pair_window_width", h - l) {
+            if !reaches("curve_pair_window_width", h - l) {
                 continue;
             }
             // The found meetings on this part, each with its ring, in order.
@@ -611,12 +611,12 @@ impl<T: Decide> Window<'_, T> {
             let mut sides: Vec<((T, T), Option<bool>)> = Vec::new();
             let mut from = (l, false);
             for &(rl, rr) in &rings {
-                if positive("curve_pair_window_ring", rl - from.0) {
+                if reaches("curve_pair_window_ring", rl - from.0) {
                     sides.extend(outward((from.0, rl), from.1, true));
                 }
                 from = (from.0.max(rr), true);
             }
-            if positive("curve_pair_window_ring", h - from.0) {
+            if reaches("curve_pair_window_ring", h - from.0) {
                 sides.extend(outward((from.0, h), from.1, false));
             }
             for (arc, away) in sides {
@@ -695,7 +695,7 @@ mod rows {
                 b,
                 (-core::f64::consts::PI, core::f64::consts::PI),
             ),
-            height: super::super::height(&ka, kb.frame().origin(), kb.frame().axis()),
+            height: ka.height_along(ka.point_at(0.0), kb.axis()),
         };
         let j = Joint {
             point: a.eval(joint),
@@ -733,7 +733,7 @@ mod rows {
         let b = Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let u = Vec3::new(psi.cos(), psi.sin(), 0.0);
@@ -746,7 +746,7 @@ mod rows {
         let a = Curve3::circle(
             pivot + turn(c - pivot, k, tilt),
             turn(u.cross(v), k, tilt),
-            1.0,
+            geom_core::Size::fixture(1.0),
             turn(u, k, tilt),
         );
         (a, b, root)
@@ -788,13 +788,13 @@ mod rows {
                 Vec3::new(h, h, 0.0),
                 Vec3::new(-h, h, 0.0),
             ),
-            7.071_067_811_865_475_5,
-            5.0,
+            geom_core::Size::fixture(7.071_067_811_865_475_5),
+            geom_core::Size::fixture(5.0),
         ));
         let b = Curve3::circle(
             Point3::new(x, 0.0, 95.0),
             Vec3::new(0.0, 1.0, 0.0),
-            5.0,
+            geom_core::Size::fixture(5.0),
             Vec3::new(0.0, 0.0, 1.0),
         );
         assert!(
@@ -822,13 +822,13 @@ mod rows {
                 Vec3::new(h, h, 0.0),
                 Vec3::new(-h, h, 0.0),
             ),
-            7.071_067_811_865_475_5,
-            5.0,
+            geom_core::Size::fixture(7.071_067_811_865_475_5),
+            geom_core::Size::fixture(5.0),
         ));
         let b = Curve3::circle(
             Point3::new(x, 0.0, 95.0),
             Vec3::new(0.0, 1.0, 0.0),
-            5.0,
+            geom_core::Size::fixture(5.0),
             Vec3::new(0.0, 0.0, 1.0),
         );
         let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
@@ -839,7 +839,7 @@ mod rows {
             span_a: (0.0, FRAC_PI_2),
             b: &kb,
             span_b: &span_b,
-            height: super::super::height(&ka, kb.frame().origin(), kb.frame().axis()),
+            height: ka.height_along(ka.point_at(0.0), kb.axis()),
         };
         let level = super::super::level_on(&ka, &kb);
         let piece = (2.5e-5, 5e-5);
@@ -876,14 +876,14 @@ mod rows {
         let a = Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, -t.sin(), t.cos()),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let cb = 0.5 + 1e-4;
         let b = Curve3::circle(
             Point3::new(cb, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let xp = (1.0 + cb * cb - 0.25) / (2.0 * cb);
@@ -908,14 +908,14 @@ mod rows {
         let a = Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, -t.sin(), t.cos()),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let cb = 0.5 + 1e-4;
         let b = Curve3::circle(
             Point3::new(cb, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let xp = (1.0 + cb * cb - 0.25) / (2.0 * cb);
@@ -953,13 +953,23 @@ mod rows {
         let (tau, w) = (core::f64::consts::TAU, 2e-6_f64);
         let (z, e) = (band().zero(), band().escalate());
         let (c, s) = ((w / 2.0).cos(), (w / 2.0).sin());
-        let a = Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+        let a = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let mut gap_seen = 0;
         let mut bad = Vec::new();
         for pass in [5e-10, 8e-9, 3e-8, 1e-7] {
             let r = 2.0 * s * s / pass;
             let centre = Point3::new(c, s, r);
-            let b = Curve3::circle(centre, Vec3::unit_x(), r, Vec3::new(0.0, 0.0, -1.0));
+            let b = Curve3::circle(
+                centre,
+                Vec3::unit_x(),
+                geom_core::Size::fixture(r),
+                Vec3::new(0.0, 0.0, -1.0),
+            );
             let gap = (0..=20_000)
                 .map(|i| {
                     let q = a.eval(-w + w * f64::from(i) / 20_000.0) - centre;
@@ -986,7 +996,7 @@ mod rows {
                     &b,
                     (-core::f64::consts::PI, core::f64::consts::PI),
                 ),
-                height: super::super::height(&ka, kb.frame().origin(), kb.frame().axis()),
+                height: ka.height_along(ka.point_at(0.0), kb.axis()),
             };
             let level = super::super::level_on(&ka, &kb);
             let past_zero = window
@@ -1015,13 +1025,13 @@ mod rows {
         let a = Curve3::circle(
             Point3::origin(),
             Vec3::new(0.0, 0.0, 1.0),
-            2.0,
+            geom_core::Size::fixture(2.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let b = Curve3::circle(
             Point3::new(5.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
-            3.0,
+            geom_core::Size::fixture(3.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
@@ -1033,7 +1043,7 @@ mod rows {
                 &b,
                 (-core::f64::consts::PI, core::f64::consts::PI),
             ),
-            height: super::super::height(&ka, kb.frame().origin(), kb.frame().axis()),
+            height: ka.height_along(ka.point_at(0.0), kb.axis()),
         };
         for g in [0.0, 0.5 * e, 0.9 * e] {
             let joint = Joint {
@@ -1056,8 +1066,8 @@ mod rows {
     }
 
     /// `p`'s jet at `m` and `Σ k⁴·|c_k|`, read over `±w` by
-    /// [`super::taylor`].
-    fn bounds(p: &TrigPoly<f64>, m: f64, w: f64) -> super::Bounds<f64> {
+    /// [`super::local_taylor`].
+    fn bounds(p: &TrigPoly<f64>, m: f64, w: f64) -> crate::piece::Taylor<f64> {
         let mut d = [p.cos[0], 0.0, 0.0, 0.0];
         let mut top = 0.0;
         for k in 1..=usize::from(p.degree) {
@@ -1070,13 +1080,13 @@ mod rows {
             d[3] -= kf.powi(3) * odd;
             top += kf.powi(4) * p.cos[k].hypot(p.sin[k]);
         }
-        super::taylor(d, [0.0; 4], top, w)
+        super::local_taylor(d, top, w)
     }
 
     /// **A jet's bounds over a piece hold at its extremes.** Three
     /// polynomials of degree two, one of them flat to third order at `0`,
     /// and one of degree one, over pieces of half-width `10⁻³` to `1.5`
-    /// about 64 middles round the turn, read by [`super::taylor`] from
+    /// about 64 middles round the turn, read by [`super::local_taylor`] from
     /// their jet and `Σ k⁴·|c_k|`: the lower and upper bounds on `|p|`
     /// and `|p′|` enclose the least and greatest sampled. Red where the
     /// Taylor remainder drops its fourth-order term.
@@ -1120,16 +1130,16 @@ mod rows {
                     }
                     let tiny = 1e-12;
                     assert!(
-                        b.lo <= lo + tiny && b.hi >= hi - tiny,
+                        b.least <= lo + tiny && b.most >= hi - tiny,
                         "poly {n} about {m} ± {w}: |p| in [{lo}, {hi}], bounds [{}, {}]",
-                        b.lo,
-                        b.hi
+                        b.least,
+                        b.most
                     );
                     assert!(
-                        b.slope_lo <= slo + tiny && b.slope_hi >= shi - tiny,
+                        b.least_slope <= slo + tiny && b.most_slope >= shi - tiny,
                         "poly {n} about {m} ± {w}: |p′| in [{slo}, {shi}], bounds [{}, {}]",
-                        b.slope_lo,
-                        b.slope_hi
+                        b.least_slope,
+                        b.most_slope
                     );
                 }
             }
@@ -1157,8 +1167,8 @@ mod rows {
                 u.cross(Vec3::new(0.0, 1.0, 0.0)),
                 u,
             ),
-            big,
-            0.1,
+            geom_core::Size::fixture(big),
+            geom_core::Size::fixture(0.1),
         ))
     }
 
@@ -1168,7 +1178,7 @@ mod rows {
         Curve3::circle(
             Point3::new(0.1 - radius, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::new(1.0, 0.0, 0.0),
         )
     }
@@ -1186,7 +1196,7 @@ mod rows {
                 b,
                 (-core::f64::consts::PI, core::f64::consts::PI),
             ),
-            height: super::super::height(&ka, kb.frame().origin(), kb.frame().axis()),
+            height: ka.height_along(ka.point_at(0.0), kb.axis()),
         };
         let j = Joint {
             point: a.eval(0.0),
@@ -1248,7 +1258,7 @@ mod rows {
                 &b,
                 (-core::f64::consts::PI, core::f64::consts::PI),
             ),
-            height: super::super::height(&ka, kb.frame().origin(), kb.frame().axis()),
+            height: ka.height_along(ka.point_at(0.0), kb.axis()),
         };
         let foot = b.foot(a.eval(5e-6), 0.0);
         let along = w.along_b(5e-6, 5e-6, &foot);
@@ -1279,13 +1289,13 @@ mod rows {
         let b = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let a = Curve3::circle(
             Point3::new(1.0, 0.0, 1.0),
             Vec3::new(0.0, -1.0, 0.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(-400f64.sin(), 0.0, -400f64.cos()),
         );
         let at = a.eval(400.0);
@@ -1307,7 +1317,7 @@ mod rows {
                 &b,
                 (-core::f64::consts::PI, core::f64::consts::PI),
             ),
-            height: super::super::height(&ka, kb.frame().origin(), kb.frame().axis()),
+            height: ka.height_along(ka.point_at(0.0), kb.axis()),
         };
         let mut l = 400.0_f64;
         for _ in 0..64 {
@@ -1346,6 +1356,160 @@ mod rows {
                 exact.within(-f64::MAX, got),
                 "A {a}, B {b}, k {k}, w {w}: {got} under the real value — {}",
                 test_utils::fuzz::replay()
+            );
+        }
+    }
+
+    /// **The window's jets are their functions' derivatives, and their
+    /// fourth-derivative bounds hold.** `a` a 2 × 1 ellipse tilted across
+    /// the plane of `b`, `b` an arc-held 3 × 1.5 ellipse and, beside it,
+    /// the same locus held at its centre: at seven angles of `a` the
+    /// height's and the level's jets match their central differences to
+    /// `1e-6` of their scale, and the fourth derivatives, by differences,
+    /// lie within [`Window::height_fourth`] and [`super::Level::fourth`].
+    /// Red where a jet's term carries the wrong sign or a fourth bound is
+    /// dropped.
+    #[test]
+    fn the_windows_jets_are_derivatives_and_their_fourth_bounds_hold() {
+        let a = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::new(0.4, -0.3, 0.2),
+                Vec3::new(0.3, 0.2, 0.9).normalize(),
+                Vec3::new(1.0, -0.4, 0.0).normalize(),
+            ),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(1.0),
+        ));
+        let anchored = geom::Ellipse::anchored(
+            Point3::new(3.1, 0.2, -0.1),
+            Vec3::new(0.1, -0.2, 1.0).normalize(),
+            Vec3::new(1.0, 0.3, 0.0).normalize(),
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(1.5),
+        );
+        let centred = geom::Ellipse::new(
+            geom::Conic::frame(&anchored),
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(1.5),
+        );
+        let ka = a.conic().unwrap();
+        for b in [Curve3::Ellipse(anchored), Curve3::Ellipse(centred)] {
+            let kb = b.conic().unwrap();
+            let span = crate::curve_pair::Span::new(&b, (-1.0, 1.0));
+            let w = Window {
+                a: &ka,
+                span_a: (-1.0, 1.0),
+                b: &kb,
+                span_b: &span,
+                height: ka.height_along(ka.point_at(0.0), kb.axis()),
+            };
+            let level = super::level_on(&ka, &kb);
+            let h = |t: f64| kb.height_of(ka.point_at(t));
+            let f = |t: f64| kb.level_at(ka.point_at(t)).0;
+            let d = 1e-3;
+            let diffs = |g: &dyn Fn(f64) -> f64, t: f64| {
+                let (m2, m1, p1, p2) = (g(t - 2.0 * d), g(t - d), g(t + d), g(t + 2.0 * d));
+                let g0 = g(t);
+                [
+                    g0,
+                    (p1 - m1) / (2.0 * d),
+                    (p1 - 2.0 * g0 + m1) / d.powi(2),
+                    (p2 - 2.0 * p1 + 2.0 * m1 - m2) / (2.0 * d.powi(3)),
+                    (p2 - 4.0 * p1 + 6.0 * g0 - 4.0 * m1 + m2) / d.powi(4),
+                ]
+            };
+            for t in [-2.9, -1.7, -0.6, 0.0, 0.8, 1.9, 3.0] {
+                for (what, jet, by, fourth) in [
+                    ("height", w.height_jet(t), diffs(&h, t), w.height_fourth()),
+                    ("level", level.jet_at(t), diffs(&f, t), level.fourth()),
+                ] {
+                    let scale = by.iter().fold(1.0_f64, |m, x| m.max(x.abs()));
+                    for k in 0..4 {
+                        assert!(
+                            (jet[k] - by[k]).abs() <= 1e-5 * scale,
+                            "{b:?} θ {t}: the {what} jet's term {k} {:e} against {:e}",
+                            jet[k],
+                            by[k]
+                        );
+                    }
+                    assert!(
+                        by[4].abs() <= fourth * (1.0 + 1e-3) + 1e-3 * scale,
+                        "{b:?} θ {t}: the {what}'s fourth derivative {:e} past its bound {fourth:e}",
+                        by[4]
+                    );
+                }
+            }
+        }
+    }
+
+    /// **The level's fourth-derivative bound holds where `a`'s centre
+    /// stands far from `b`'s**, so its `2|x₀|ρ` term is most of it: a
+    /// small ellipse 40 m from the centre of a large one, `b` held at its
+    /// centre and on its arc. The truth is the closed form along `a`,
+    /// `F⁗ = Σ (2x₀·X₁ + 8(X₁² − X₁′²))/A²` over `b`'s two axes, `X₁` the
+    /// harmonic part of `a`'s coordinate, formed from the centres and
+    /// semi-axis vectors the row states, at 720 angles. Red where the
+    /// `|x₀|` term is dropped (the review's N5).
+    #[test]
+    fn the_level_fourth_bound_holds_with_the_centres_far_apart() {
+        let (ca, cb) = (Point3::new(40.0, 3.0, 0.5), Point3::new(0.0, 0.0, 0.0));
+        let axis = Vec3::new(0.05, -0.02, 1.0).normalize();
+        let (ua, va) = {
+            let u = axis.cross(Vec3::new(0.3, 1.0, 0.0)).normalize();
+            (u, axis.cross(u))
+        };
+        let (ub, vb) = {
+            let u = axis.cross(Vec3::new(1.0, 0.2, 0.0)).normalize();
+            (u, axis.cross(u))
+        };
+        let (sa, sb) = ((2.0, 1.0), (60.0, 45.0));
+        let a = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(ca, axis, ua),
+            geom_core::Size::fixture(sa.0),
+            geom_core::Size::fixture(sa.1),
+        ));
+        let centred = geom::Ellipse::new(
+            geom::Frame::new(cb, axis, ub),
+            geom_core::Size::fixture(sb.0),
+            geom_core::Size::fixture(sb.1),
+        );
+        let anchored = geom::Ellipse::anchored(
+            cb + ub * sb.0,
+            axis,
+            ub,
+            geom_core::Size::fixture(sb.0),
+            geom_core::Size::fixture(sb.1),
+        );
+        let ka = a.conic().unwrap();
+        // The truth, from the stated numbers alone.
+        let (a1, a2) = (ua * sa.0, va * sa.1);
+        let truth = (0..720)
+            .map(|i| {
+                let t = f64::from(i) * core::f64::consts::TAU / 720.0;
+                let (s, c) = t.sin_cos();
+                [(ub, sb.0), (vb, sb.1)]
+                    .iter()
+                    .map(|&(w, big)| {
+                        let x0 = (ca - cb).dot(w);
+                        let (x1, dx1) =
+                            (a1.dot(w) * c + a2.dot(w) * s, a2.dot(w) * c - a1.dot(w) * s);
+                        (2.0 * x0 * x1 + 8.0 * (x1.powi(2) - dx1.powi(2))) / big.powi(2)
+                    })
+                    .sum::<f64>()
+                    .abs()
+            })
+            .fold(0.0_f64, f64::max);
+        for b in [Curve3::Ellipse(centred), Curve3::Ellipse(anchored)] {
+            let kb = b.conic().unwrap();
+            let bound = super::level_on(&ka, &kb).fourth();
+            assert!(
+                bound >= truth,
+                "{b:?}: the fourth bound {bound:e} below the true {truth:e}"
+            );
+            // And not vacuous: within a few times the truth.
+            assert!(
+                bound <= 4.0 * truth,
+                "{b:?}: the fourth bound {bound:e} past 4× the true {truth:e}"
             );
         }
     }

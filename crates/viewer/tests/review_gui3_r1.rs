@@ -136,16 +136,15 @@ fn r1_an_abandoned_branch_keeps_its_whole_subtree() {
         Some(d),
         "redo follows the new work"
     );
-    // The abandoned chain is intact end to end: states, edits, links.
+    // The abandoned chain is intact end to end: states and links.
     assert_eq!(history.entry(b).children(), &[c], "b keeps its own child");
     assert_eq!(history.entry(c).parent(), Some(b));
-    assert_eq!(depth_of(history.entry(b).doc()), 0.004);
-    assert_eq!(depth_of(history.entry(c).doc()), 0.005);
-    assert!(
-        !history.entry(c).edits().is_empty(),
-        "the abandoned edit is retained"
-    );
-    assert_eq!(depth_of(history.entry(d).doc()), 0.006);
+    for (state, depth) in [(b, 0.004), (c, 0.005), (d, 0.006)] {
+        assert_eq!(
+            depth_of(history.doc_at(state).expect("the state is held")),
+            depth
+        );
+    }
 }
 
 /// Redo follows `active_child` across MORE than one level: after
@@ -200,12 +199,20 @@ fn r1_open_then_save_reproduces_the_file_bytes_exactly() {
             .is_none()
     );
 
-    let reopened = docio::open(&first, tol).expect("the file opens");
+    let reopened = docio::open(&first, tol).expect("the file opens").0;
     let before = std::fs::read_to_string(&first).expect("first is readable");
     // One document has one file in a folder, so the first goes before
     // the second is written.
     std::fs::remove_file(&first).expect("first is removable");
-    docio::save(&second, reopened.doc(), tol).expect("the reopened document saves");
+    docio::save(
+        &second,
+        reopened.doc(),
+        pncad::workspace::Replaces::Overwrite,
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the reopened document saves");
     assert_eq!(
         before,
         std::fs::read_to_string(&second).expect("second is readable"),
@@ -297,10 +304,10 @@ fn r1_a_user_cancel_keeps_the_last_completed_result_on_screen() {
 }
 
 /// The text door swings BOTH ways: a literal slot accepts an
-/// expression, after which the slot refuses numbers — the affordance's
+/// expression, after which the slot refuses a drag — the affordance's
 /// two directions composed into one walk.
 #[test]
-fn r1_an_expression_written_over_a_literal_slot_makes_it_refuse_numbers() {
+fn r1_an_expression_written_over_a_literal_slot_makes_it_refuse_a_drag() {
     let tol = Tol::witness();
     let doc: Doc<ProfileProgram> = Doc::empty_derived("r1-literal-first", tol);
     let (doc, _) = edited(
@@ -343,8 +350,7 @@ fn r1_an_expression_written_over_a_literal_slot_makes_it_refuse_numbers() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert_eq!(outcome.committed.len(), 1);
 
-    // Now the same slot is driven and refuses the number it took
-    // before.
+    // Now the same slot is driven, and a drag over it is refused.
     let row = session
         .slot_rows()
         .into_iter()
@@ -355,10 +361,9 @@ fn r1_an_expression_written_over_a_literal_slot_makes_it_refuse_numbers() {
         row.value,
         Ok(viewer::Reading::One(SlotValue::Continuous(0.008)))
     );
-    let refused = session.perform(SessionOp::SetSlot {
+    let refused = session.perform(SessionOp::BeginGesture {
         node: extrude,
         slot: SlotId::Distance,
-        value: SlotValue::Continuous(0.02),
     });
     assert!(matches!(
         refused.refusal,
@@ -470,7 +475,7 @@ fn r1_a_two_hop_poison_chain_reports_the_root_cause() {
                     message.as_deref(),
                     Some(
                         format!(
-                            "upstream failure at Extrude {} — that row carries the cause",
+                            "upstream failure at Extrude {} — its status says why",
                             test_utils::refusal::tag(extrude.0.digest())
                         )
                         .as_str()

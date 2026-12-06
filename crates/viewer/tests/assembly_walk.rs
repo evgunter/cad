@@ -43,7 +43,7 @@ use pncad::document::Frame;
 use pncad::geom_core::{Tol, Vec3};
 use pncad::select::face_frame;
 use viewer::display::AdmissionFault;
-use viewer::matetool::{MateSeat, MateTool};
+use viewer::placement::{MateSeat, PlacementEditor};
 use viewer::scene::SceneMesh;
 use viewer::session::SessionOp;
 use viewer::tree::RowStatus;
@@ -135,15 +135,18 @@ fn the_exit_demo_walk() {
     let probed = index.scene_for(&session.display_view()).expect("a scene");
     assert_eq!(probed.stats().probe_parts, 1, "one probed part");
     assert!(
-        probed.flags().contains(&SceneMesh::FLAG_PROBE),
+        probed
+            .flags()
+            .iter()
+            .any(|flag| flag & SceneMesh::FLAG_PROBE != 0),
         "…and its corners carry the distinctness flag"
     );
 
-    // ── 6. TWO PICKS through the real cursor path — the GUI-2
+    // ── 6. THE PICKS through the real cursor path — the GUI-2
     // single-select vocabulary, held in tool state. The first pick is
     // the probed post's top cap AT ITS DRAWN (probed) position; the
     // second is the shelf's underside, picked from below.
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
     let post_top = common::displayed_face_at(
         &session,
         &index,
@@ -156,6 +159,9 @@ fn the_exit_demo_walk() {
         post_top.node, bench.post_b,
         "the probed post is picked where it is drawn"
     );
+    // The opening pick only chooses the placement; the next starts the
+    // mate.
+    tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top.clone());
     let shelf_bottom = common::displayed_face_at(&session, &index, &asm::under_shelf());
     assert_eq!(shelf_bottom.node, bench.shelf_i);

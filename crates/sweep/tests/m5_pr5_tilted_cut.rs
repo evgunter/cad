@@ -18,8 +18,11 @@ use geom_core::Tol;
 use geom_core::{Point2, Point3, Vec3};
 use profile::{Profile, SketchPlane, ValidatedProfile, test_support::bulge_loop};
 use sweep::ExtrudeSide;
+use sweep::test_support::{
+    CircleAt, Within, assert_circle_census, assert_closed_circle, face_edges,
+};
 use sweep::{Extrusion, extrude};
-use topo::splitting::{SplitPart, split};
+use topo::splitting::{PlaneSide, SplitPart, split};
 use topo::{Body, validate, validate_closed, validate_geometric};
 
 /// The disc profile: two half-circle arcs (bulge 1), radius 0.5 about
@@ -148,24 +151,41 @@ fn perpendicular_cut_stays_rung_1_circles() {
     let (SplitPart::Body(above), SplitPart::Body(below)) = (&result.above, &result.below) else {
         panic!("both sides carry material");
     };
-    for part in [above, below] {
+    for (part, side) in [(above, PlaneSide::Above), (below, PlaneSide::Below)] {
         assert_eq!(validate_closed(part), Ok(()));
         assert_eq!(validate_geometric(part, Tol::witness()), Ok(()));
         assert!(ellipse_edges(part).is_empty(), "no ellipse minted");
-        // The section boundary circles sit at z = 0.5 with radius 0.5.
-        let mut section_circles = 0;
-        for (_, edge) in part.edges() {
-            let Some(c) = part.get_curve_geom(edge.curve).and_then(|g| g.certified()) else {
-                continue;
-            };
-            if let Curve3::Circle(k) = *c.carrier()
-                && (k.frame.origin().z - 0.5).abs() < 1e-12
-            {
-                assert!((k.radius() - 0.5).abs() < 1e-12);
-                section_circles += 1;
-            }
-        }
-        assert_eq!(section_circles, 2, "two rim arcs bound the section");
+        // The section face the split recorded for this side, and the
+        // edges it is cut along: two arcs that between them cover the
+        // circle radius 0.5 about (0, 0, 0.5) on the cylinder's axis
+        // once, one per wall piece — and no other edge of the part lies
+        // on that circle. 1e-12 (a length, a sine and a sum of turns
+        // alike) is rounding at unit scale: the cut plane, the axis and
+        // the radius are all dyadic, and the plane–cylinder rung minted
+        // the circle from them by one projection of the axis origin.
+        let [section] = result
+            .naming
+            .sections
+            .iter()
+            .filter(|&&(f, s)| s == side && part.get_face(f).is_some())
+            .map(|&(f, _)| f)
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("{side:?}: one section face");
+        };
+        let edges = face_edges(part, section);
+        assert_eq!(edges.len(), 2, "two rim arcs bound the section");
+        let rim = CircleAt {
+            centre: Point3::new(0.0, 0.0, 0.5),
+            axis: Vec3::unit_z(),
+            radius: 0.5,
+        };
+        let within = Within {
+            length: 1e-12,
+            angle: 1e-12,
+        };
+        assert_closed_circle(part, &edges, rim, within, "the section rim");
+        assert_circle_census(part, &edges, rim, within, "the section rim");
     }
 }
 

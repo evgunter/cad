@@ -1,4 +1,5 @@
-//! **`ValidatedProfile::lift_onto` is total over the canonical form on a finite plane, and
+//! **`ValidatedProfile::lift_onto` is total over the canonical form on a finite plane, at
+//! every scalar a recorded direction crosses into (`geom_core::PlaneUnitTarget`), and
 //! decides nothing.** Over the crate's own fixtures — a hole, a hole
 //! listed before its outer, arcs, tangent joints, a fillet, the
 //! two-vertex lens, an outer loop the author wound the wrong way, a
@@ -110,7 +111,7 @@ type Channel<T> = (&'static str, fn(T) -> f64);
 /// The kind and turn of a segment, as one character: `L`, `+`, `-`.
 fn shape<T: Real>(kind: SegmentKind<T>) -> char {
     match kind {
-        SegmentKind::Line => 'L',
+        SegmentKind::Line { .. } => 'L',
         SegmentKind::Arc {
             turn: Sign::Positive,
             ..
@@ -135,7 +136,9 @@ fn blends<T: Real>(arcs: Vec<profile::BlendArc<T>>) -> Vec<(usize, char)> {
 /// lifted raw profile: every value channel the same bits (`channels`
 /// projects each of them to `f64`), and every canonical-form accessor
 /// answering as the `f64` form does.
-fn lift_equals_revalidation<U: Real + Decide>(channels: &[Channel<U>]) {
+fn lift_equals_revalidation<U: Real + Decide + geom_core::PlaneUnitTarget>(
+    channels: &[Channel<U>],
+) {
     let scalar = U::NAME;
     for (name, raw) in fixtures() {
         let at_f64 = raw.validate(tol()).expect(name);
@@ -291,7 +294,7 @@ fn the_carried_decisions_are_the_f64_ones() {
             if lu
                 .segments()
                 .iter()
-                .all(|s| matches!(s.kind, SegmentKind::Line))
+                .all(|s| matches!(s.kind, SegmentKind::Line { .. }))
             {
                 let twice_area = shoelace(lu.vertices());
                 match lu.role() {

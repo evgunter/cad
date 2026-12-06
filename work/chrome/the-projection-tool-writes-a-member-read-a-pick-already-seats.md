@@ -11,7 +11,7 @@ cost: M
 
 Found by `a-new-body-lands-unplaced` (branch `spaces/lands-unplaced`).
 
-`crates/viewer/README.md` (*The mate tool commits into a placement's
+`crates/viewer/README.md` (*The placement editor commits into a placement's
 bundle*, the landing paragraph) says "Projecting a pattern member writes
 nothing: a pick on a drawn member seats `family[k]`." The landing unit
 took the world placement off the projection (`DocSession::add_part`,

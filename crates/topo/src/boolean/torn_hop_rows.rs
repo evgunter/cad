@@ -204,11 +204,11 @@ fn the_sphere_trim_panics_on_a_torn_curve() {
             (
                 &geom::Surface::Sphere {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    radius: 1.0,
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 Point3::origin(),
                 1.0,
-                Vec3::unit_z(),
+                geom_core::UnitVec3::exact_z(),
             ),
             band(),
         )
@@ -291,7 +291,7 @@ fn the_wrap_scan_panics_on_a_torn_outer_link() {
     let rims = WrapRims {
         axis: geom::Line {
             origin: Point3::origin(),
-            dir: Vec3::unit_z(),
+            dir: geom_core::UnitVec3::exact_z(),
         },
     };
     assert!(
@@ -317,7 +317,7 @@ fn the_wrap_scan_panics_on_a_torn_curve() {
     let rims = WrapRims {
         axis: geom::Line {
             origin: Point3::origin(),
-            dir: Vec3::unit_z(),
+            dir: geom_core::UnitVec3::exact_z(),
         },
     };
     assert!(
@@ -390,7 +390,12 @@ fn the_maximal_faces_gate_panics_on_a_torn_shared_surface() {
     }
     assert!(
         matches!(
-            super::reduce::gate_maximal_faces(&body, super::Operand::A, band()),
+            super::reduce::gate_maximal_faces(
+                &body,
+                super::Operand::A,
+                band(),
+                geom_core::Tol::witness()
+            ),
             Err(super::BooleanError::NonMaximalFaces { .. })
         ),
         "planar faces on one key are not maximal"
@@ -404,7 +409,14 @@ fn the_maximal_faces_gate_panics_on_a_torn_shared_surface() {
             ROW_FOUR,
             OPERATORS_KEEP_LINKS,
         ],
-        |b| super::reduce::gate_maximal_faces(b, super::Operand::A, band()),
+        |b| {
+            super::reduce::gate_maximal_faces(
+                b,
+                super::Operand::A,
+                band(),
+                geom_core::Tol::witness(),
+            )
+        },
     );
 }
 

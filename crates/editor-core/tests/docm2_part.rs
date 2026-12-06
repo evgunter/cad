@@ -123,10 +123,8 @@ fn sides(
 
 /// The members read straight off the family's value.
 fn instances(ev: &Evaluation<f64>, pattern: RecipeNodeId) -> Vec<Arc<topo::AtRestBody<f64>>> {
-    let ValuePayload::Instances(v) = &ev.value(pattern).expect("the pattern").payload else {
-        panic!("a family of bodies");
-    };
-    crate::fixture::every_body(v)
+    let v = crate::fixture::gathered(ev, pattern);
+    crate::fixture::every_body(&v)
         .into_iter()
         .map(|b| Arc::clone(b.holding().arc()))
         .collect()
@@ -170,7 +168,7 @@ fn bits<T: geom_core::Decide + core::fmt::Debug>(b: &Body<T>) -> Vec<String> {
         b.vertices().count()
     ));
     let mut s: Vec<String> = b
-        .surfaces()
+        .described_surfaces()
         .map(|(_, s)| key_free(&format!("S {s:?}")))
         .collect();
     let mut c: Vec<String> = b
@@ -260,7 +258,7 @@ fn a1_the_half_is_the_half_through_a_placement_a_boolean_and_a_fillet() {
         let selection = edges_of_body(&first, split, h.output_body());
         assert!(!selection.is_empty(), "the half has edges");
         let joined = r.insert(Node::Union {
-            members: editor_core::Bodies::Spelled(vec![port(split, h).into(), other.into()]),
+            members: editor_core::Bodies::spelled(vec![port(split, h).into(), other.into()]),
         });
         let rounded = r.insert(Node::fillet(port(split, h), len(RADIUS), selection.clone()));
         let ev = eval_after(&r.doc, Some(&first));
@@ -338,7 +336,7 @@ fn a2_the_member_is_the_member() {
     let p1 = r.member(pat, 1);
     let p2 = r.member(pat, 2);
     let joined = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![p1.into(), p2.into()]),
+        members: editor_core::Bodies::spelled(vec![p1.into(), p2.into()]),
     });
     let ev = eval(&r.doc);
     assert!(
@@ -514,8 +512,8 @@ fn a3_names_pass_through_and_only_the_selected_bodys() {
 /// **A4 — refusals, one row each, typed.**
 #[test]
 fn a4_every_refusal_is_typed() {
-    // A plane that misses the box: a read of the empty side refuses
-    // `EmptyHalf`, a read of the other evaluates.
+    // A plane that misses the box: a read of the empty side is ∅, which
+    // a placement keeps, and a read of the other evaluates.
     let mut r = Recorder::new();
     let cube = unit_box(&mut r);
     let tool = plane_z(&r, cube, 2.0);
@@ -533,11 +531,11 @@ fn a4_every_refusal_is_typed() {
     let ev = eval(&r.doc);
     assert!(
         matches!(
-            error_of(&ev, above),
-            NodeErrorKind::EmptyHalf { input, half: SplitHalf::Above } if *input == split
+            ev.value(above).map(|v| &v.payload),
+            Some(ValuePayload::Boolean(editor_core::BooleanValue::Empty))
         ),
-        "{:?}",
-        error_of(&ev, above)
+        "a placement of the empty side is ∅: {:?}",
+        ev.result(above)
     );
     assert!(
         ev.value(below).is_some(),
@@ -576,7 +574,7 @@ fn a4_every_refusal_is_typed() {
             var: editor_core::VarRef::Id(k),
             def: editor_core::VarDecl::Index {
                 count: Formula::count(2),
-                within: None,
+                after: None,
             },
             fresh: Vec::new(),
         },
@@ -585,7 +583,7 @@ fn a4_every_refusal_is_typed() {
     .expect("an index's count edit")
     .doc;
     let ev = eval_after(&lowered, Some(&ev));
-    assert!(ev.value(pat).is_some(), "the family is Ok at two");
+    assert!(ev.built(pat).is_ok(), "the family is Ok at two");
     assert!(
         matches!(
             error_of(&ev, live),

@@ -59,9 +59,9 @@ use sweep::Revolution;
 use sweep::blend::build::fillet_edges;
 use sweep::chamfer::chamfer_edges;
 use sweep::test_support::{
-    ROD_FILLET, ball_poled_z, bored_block_of_arcs, boss_of_arcs, bowl, circle_arcs_at_z, cube,
-    disc_of_arcs, dome, domed_cavity, hemisphere_on_flat_base, lantern, one_edge_rim_at,
-    pocket_of_arcs, realized, rim_arcs_at, rod_creases, rod_with_flat, sphere_zone, spool, waisted,
+    ROD_FILLET, ball_poled_z, boss_rims, bowl, cube, dome, dome_rims, domed_cavity,
+    hemisphere_on_flat_base, keyed, lantern, lantern_rims, n_arc_rims, realized, rod_creases,
+    rod_with_flat, sphere_zone, sphere_zone_rims, spool, waisted, waisted_rims,
 };
 use topo::boolean::BooleanOp;
 use topo::query::{self, SurfaceKindSet};
@@ -164,7 +164,7 @@ fn bitdump_ruled_band() {
     save(&dir, "ruled_band", &text);
 }
 
-/// The pip rim: the two-arc closed LADDER chain plus the twelve box
+/// The pip rim: the one-edge closed LADDER rim plus the twelve box
 /// edges, in one call (the F-e form), fillet r = 0.05.
 #[test]
 fn bitdump_pip_rims() {
@@ -177,8 +177,8 @@ fn bitdump_pip_rims() {
     let (pipped, box_edges, rims) = pipped_die();
     assert_eq!(
         rims.len(),
-        2,
-        "the pip rim is two arcs: the ball's one seam splits it"
+        1,
+        "the pip rim is one closed edge on the ball's seam vertex"
     );
     let mut all = box_edges;
     all.extend(rims);
@@ -243,7 +243,8 @@ fn dump_rim(name: &str, body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> String {
 /// arm family**: the dome's plane–sphere equator (one closed edge), the
 /// sphere zone's two sphere–sphere rims in ONE call (the shared-wall
 /// composition), the lantern's neck (sphere–plane), shoulder
-/// (sphere–cone) and lip (cone–plane) rims — each seam-split — and the
+/// (sphere–cone) and lip (cone–plane) rims — each one closed edge on
+/// its wall's seam vertex — and the
 /// waisted body's convex base and top (cone–plane) rims, whose concave
 /// waist is the material-adding fixture. A change to how the arms rest
 /// the ball, or to either rim walk, that moved any convex carve shows
@@ -256,46 +257,53 @@ fn bitdump_convex_closed_rims() {
     let tol = Tol::witness();
     let r = 0.05;
     let mut text = String::new();
-    let body = dome(1.0, tol);
+    let body = keyed::dome(1.0, tol);
     text.push_str(&dump_rim(
         "dome equator",
         &body,
-        &[one_edge_rim_at(&body, 1.0, 0.0)],
+        &[body.one_edge_rim(0, dome_rims::EQUATOR)],
         r,
     ));
-    let body = sphere_zone(0.5, Revolution::Full, tol);
-    let mut pair = rim_arcs_at(&body, 3.75f64.sqrt(), -0.5);
-    pair.extend(rim_arcs_at(&body, 3f64.sqrt(), 1.0));
+    let body = keyed::sphere_zone(0.5, Revolution::Full, tol);
+    let mut pair = body.rim(0, sphere_zone_rims::SPHERE_LO);
+    pair.extend(body.rim(0, sphere_zone_rims::SPHERE_HI));
     assert_eq!(
         pair.len(),
         2,
         "the zone's two sphere rims are one closed edge each"
     );
     text.push_str(&dump_rim("sphere zone rim pair", &body, &pair, r));
-    let body = lantern(tol);
-    for (name, rim_r, rim_y) in [
-        ("lantern neck", 1.0, 0.0),
-        ("lantern shoulder", 0.8, 0.6),
-        ("lantern lip", 0.2, 1.2),
+    let body = keyed::lantern(tol);
+    for (name, v) in [
+        ("lantern neck", lantern_rims::NECK),
+        ("lantern shoulder", lantern_rims::SHOULDER),
+        ("lantern lip", lantern_rims::LIP),
     ] {
-        let arcs = rim_arcs_at(&body, rim_r, rim_y);
-        assert_eq!(arcs.len(), 2, "{name} is seam-split");
+        let arcs = body.rim(0, v);
+        assert_eq!(arcs.len(), 1, "{name} is one closed edge");
         text.push_str(&dump_rim(name, &body, &arcs, r));
     }
-    let body = waisted(tol);
-    for (name, rim_y) in [("waist base", 0.0), ("waist top", 1.0)] {
-        let arcs = rim_arcs_at(&body, 1.0, rim_y);
-        assert_eq!(arcs.len(), 2, "{name} is seam-split");
+    let body = keyed::waisted(tol);
+    for (name, v) in [
+        ("waist base", waisted_rims::BASE),
+        ("waist top", waisted_rims::TOP),
+    ] {
+        let arcs = body.rim(0, v);
+        assert_eq!(arcs.len(), 1, "{name} is one closed edge");
         text.push_str(&dump_rim(name, &body, &arcs, r));
     }
     // The repaired boss's BASE rim: the HOSTLESS crossing, whose host is
     // a ring-free disc — the one convex closed rim above that reaches
     // `HostFoot::Strut` rather than a seam split.
-    let mut body = sweep::test_support::boss(true, tol);
+    let mut body = keyed::boss(true, tol);
     body.merge_coplanar_faces(tol)
         .expect("the pole-split caps repair");
-    let arcs = rim_arcs_at(&body, 1.0, 0.0);
-    assert_eq!(arcs.len(), 2, "the repaired boss's base rim is two arcs");
+    let arcs = body.rim(0, boss_rims::BASE);
+    assert_eq!(
+        arcs.len(),
+        1,
+        "the repaired boss's base rim is one closed edge"
+    );
     text.push_str(&dump_rim("boss base rim", &body, &arcs, r));
     save(&dir, "convex_closed_rims", &text);
 }
@@ -335,7 +343,7 @@ fn bitdump_shell_open_box_corpus() {
         b.faces()
             .filter(|(fk, _)| {
                 matches!(b.face_surface(*fk),
-                    Some(Surface::Plane { frame, .. })
+                    Ok(Surface::Plane { frame, .. })
                         if (frame.origin().z - z).abs() < 1e-12
                             && frame.axis().x.abs() < 1e-9
                             && frame.axis().y.abs() < 1e-9)
@@ -380,8 +388,8 @@ fn bitdump_shell_open_box_corpus() {
 ///
 /// Two rims, one per closed-rim door:
 ///
-/// - the waisted body's WAIST `(0.5, 0.5)`, a cone–cone rim the chart
-///   seam split — the ANNULUS door, material added;
+/// - the waisted body's WAIST `(0.5, 0.5)`, a cone–cone rim, one closed
+///   edge on the walls' seam vertex — the ANNULUS door, material added;
 /// - a boss `cube ∪ ball`, whose plane–sphere rim is a RING of the
 ///   slab's top face — the LADDER door, material added.
 #[test]
@@ -393,9 +401,9 @@ fn bitdump_concave_closed_rims() {
     let r = 0.05;
     let mut text = String::new();
 
-    let body = waisted(tol);
-    let waist = rim_arcs_at(&body, 0.5, 0.5);
-    assert_eq!(waist.len(), 2, "the waist rim is seam-split");
+    let body = keyed::waisted(tol);
+    let waist = body.rim(0, waisted_rims::WAIST);
+    assert_eq!(waist.len(), 1, "the waist rim is one closed edge");
     text.push_str(&dump_rim("waist annulus (concave)", &body, &waist, r));
 
     // The H4 boss, built through the public boolean door: the ball's
@@ -635,22 +643,18 @@ fn bitdump_extruded_two_arc_rims() {
         return;
     };
     let tol = Tol::witness();
-    for (name, body, z) in [
-        ("two_arc_disc", disc_of_arcs(2, 0.5, 1.0, tol), 1.0),
-        (
-            "two_arc_bore",
-            bored_block_of_arcs(2, 2.0, 1.0, 0.5, tol),
-            1.0,
-        ),
+    for (name, (body, arcs)) in [
+        ("two_arc_disc", n_arc_rims::disc_top(2, 0.5, 1.0, tol)),
+        ("two_arc_bore", n_arc_rims::bore_top(2, 2.0, 1.0, 0.5, tol)),
         (
             "two_arc_boss",
-            boss_of_arcs(2, 2.0, 0.5, 1.0, 2.0, tol),
-            2.0,
+            n_arc_rims::boss_foot(2, 2.0, 0.5, 1.0, 2.0, tol),
         ),
-        ("two_arc_pocket", pocket_of_arcs(2, 2.0, 0.5, 1.5, tol), 1.5),
+        (
+            "two_arc_pocket",
+            n_arc_rims::pocket_floor(2, 2.0, 0.5, 1.5, tol),
+        ),
     ] {
-        let arcs = circle_arcs_at_z(&body, z);
-        assert_eq!(arcs.len(), 2, "{name}: two arcs by authoring");
         let out = fillet_edges(&sweep::test_support::at_rest(&body, tol), &arcs, 0.1, tol).unwrap();
         let mut text = dump(&out.body);
         let _ = writeln!(

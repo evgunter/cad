@@ -158,8 +158,8 @@ macro_rules! document_vocabulary {
         /// and no gate will report drift there. The trade was taken
         /// deliberately — the macro closes a SILENT failure class and
         /// formatting drift is visible to any reader — but it is a real
-        /// cost and it is not detected. Filed:
-        /// `work/ciw/rustfmt-does-not-reach-a-macro-wrapped-declaration-block.md`.
+        /// cost and it is not detected. A gate for it was weighed and declined
+        /// (`work/ciw/rustfmt-does-not-reach-a-macro-wrapped-declaration-block.md`, closed).
         #[doc(hidden)]
         pub const DOCUMENT_VOCABULARIES: &[(&str, &[&str])] =
             &[$((stringify!($name), <$name>::ALL_NAMES)),*];
@@ -946,7 +946,15 @@ impl core::fmt::Display for ProgramRefusal {
                 step,
                 rendered,
                 ..
-            } => write!(f, "loop {loop_} step {step}: {rendered}"),
+            } => {
+                // A refusal about an earlier step than the one raising
+                // it opens on the step it names, so it is not named twice.
+                if rendered.starts_with(&format!("step {step}'s ")) {
+                    write!(f, "loop {loop_}: {rendered}")
+                } else {
+                    write!(f, "loop {loop_} step {step}: {rendered}")
+                }
+            }
             Self::Validate(e) => write!(f, "the replayed loops failed profile validation: {e}"),
             Self::Unminted => f.write_str(
                 "the program carries no step ids, so its pieces have no names; a document's \
@@ -1964,7 +1972,9 @@ impl LoopProgram {
     /// # Errors
     ///
     /// [`ProgramResolveFault`].
-    pub fn resolve<T: profile::ArcCarrierScalar>(
+    pub fn resolve<
+        T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+    >(
         &self,
         env: &VarEnv<T>,
         loop_: u32,
@@ -2005,7 +2015,9 @@ impl LoopProgram {
     ///
     /// [`ProgramResolveFault`]: the failing slot plus the evaluator's refusal,
     /// unaltered, or a trace step's refusal.
-    pub fn resolve_with<T: profile::ArcCarrierScalar>(
+    pub fn resolve_with<
+        T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+    >(
         &self,
         env: &VarEnv<T>,
         loop_: u32,
@@ -2076,7 +2088,9 @@ impl LoopProgram {
 /// # Errors
 ///
 /// [`LoopProgram::resolve`]'s.
-pub fn resolve_loops<T: profile::ArcCarrierScalar>(
+pub fn resolve_loops<
+    T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+>(
     loops: &[LoopProgram],
     env: &VarEnv<T>,
 ) -> Result<Vec<Vec<Step<T>>>, ProgramResolveFault> {
@@ -2153,7 +2167,9 @@ impl ProfileProgram {
     /// # Errors
     ///
     /// [`LoopProgram::resolve`]'s.
-    pub fn resolve<T: profile::ArcCarrierScalar>(
+    pub fn resolve<
+        T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+    >(
         &self,
         env: &VarEnv<T>,
     ) -> Result<Vec<Vec<Step<T>>>, ProgramResolveFault> {
@@ -2166,7 +2182,9 @@ impl ProfileProgram {
     /// # Errors
     ///
     /// [`LoopProgram::resolve_with`]'s.
-    pub fn resolve_with<T: profile::ArcCarrierScalar>(
+    pub fn resolve_with<
+        T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+    >(
         &self,
         env: &VarEnv<T>,
         traces: Option<&crate::trace::Traces<'_, T>>,
@@ -2649,21 +2667,24 @@ impl ProfileProgram {
         let mut loops = Vec::with_capacity(resolved.len());
         let mut records = Vec::with_capacity(resolved.len());
         for (li, steps) in resolved.iter().enumerate() {
-            let (lp, record) = profile::replay_recording(steps, tol).map_err(|e| match e.kind {
-                profile::ReplayErrorKind::Transition { state, verb } => {
-                    ProgramRefusal::Transition {
-                        loop_: program_index(li),
-                        step: program_index(e.step),
-                        state,
-                        verb,
+            let (lp, record) = profile::replay_recording(steps, tol).map_err(|e| {
+                let step = program_index(e.step());
+                match e.kind {
+                    profile::ReplayErrorKind::Transition { state, verb } => {
+                        ProgramRefusal::Transition {
+                            loop_: program_index(li),
+                            step,
+                            state,
+                            verb,
+                        }
                     }
+                    profile::ReplayErrorKind::Path(ref source) => ProgramRefusal::Geometry {
+                        loop_: program_index(li),
+                        step,
+                        kind: source.kind(),
+                        rendered: source.to_string(),
+                    },
                 }
-                profile::ReplayErrorKind::Path(ref source) => ProgramRefusal::Geometry {
-                    loop_: program_index(li),
-                    step: program_index(e.step),
-                    kind: source.kind(),
-                    rendered: source.to_string(),
-                },
             })?;
             loops.push(lp);
             records.push(record);

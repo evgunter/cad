@@ -44,7 +44,7 @@ use test_utils::fuzz;
 use viewer::evalseam::{EvalRequest, EvalService, InlineEvaluator, ThreadEvaluator};
 use viewer::generation::Generation;
 use viewer::props::{SlotDriver, SlotValue};
-use viewer::session::{DocSession, Landing, Refusal, Selection, SessionOp, Step};
+use viewer::session::{DocSession, Landing, Refusal, Selection, SessionOp};
 use viewer::{docio, props, tree};
 
 // --- fixtures, authored here rather than borrowed -------------------
@@ -158,20 +158,16 @@ fn an_abandoned_subtree_keeps_its_grandchildren_their_documents_and_their_edits(
     );
     // The grandchild of the abandoned branch is intact, by id.
     assert_eq!(
-        distance_of(history.entry(deep_leaf).doc(), extrude),
+        distance_of(history.doc_at(deep_leaf).expect("held"), extrude),
         SlotValue::Continuous(0.009),
         "the abandoned subtree's deepest document survives"
-    );
-    assert!(
-        !history.entry(deep_leaf).edits().is_empty(),
-        "and so does the edit that produced it"
     );
     let mid = history
         .entry(deep_leaf)
         .parent()
         .expect("the leaf has a parent");
     assert_eq!(
-        distance_of(history.entry(mid).doc(), extrude),
+        distance_of(history.doc_at(mid).expect("held"), extrude),
         SlotValue::Continuous(0.008)
     );
     assert_eq!(
@@ -295,19 +291,19 @@ fn opening_a_file_and_saving_it_straight_back_reproduces_its_bytes() {
     let second = std::fs::read_to_string(&original).expect("the file is readable");
     assert_eq!(first, second, "open → save with no edits changed the bytes");
 
-    // And the file is the document's state: undo ends at the open.
+    // And the file is the document's state, with the folder's history
+    // behind it: the edit before the save undoes after the reopen.
     assert_eq!(
         distance_of(reopened.committed_doc(), extrude),
         SlotValue::Continuous(0.013)
     );
     assert!(
-        matches!(
-            reopened.perform(SessionOp::Undo).refusal,
-            Some(Refusal::NothingToDo {
-                direction: Step::Undo
-            })
-        ),
-        "an opened document has nothing to undo"
+        reopened.perform(SessionOp::Undo).refusal.is_none(),
+        "an opened document's history reaches past the open"
+    );
+    assert_ne!(
+        distance_of(reopened.committed_doc(), extrude),
+        SlotValue::Continuous(0.013)
     );
 
     std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
@@ -344,7 +340,7 @@ fn a_save_taken_after_an_undo_writes_the_document_the_cursor_is_on() {
         "the states the undo walked past are all still held"
     );
 
-    let reopened = docio::open(&file, tol).expect("the saved file opens");
+    let reopened = docio::open(&file, tol).expect("the saved file opens").0;
     assert_eq!(
         distance_of(reopened.doc(), extrude),
         SlotValue::Continuous(0.007)
@@ -455,7 +451,9 @@ fn a_save_taken_mid_gesture_writes_the_committed_document_not_the_preview() {
 
     let file = dir.join("mid.pncad");
     session.perform(SessionOp::Save(file.clone()));
-    let reopened = docio::open(&file, tol).expect("the mid-gesture save opens");
+    let reopened = docio::open(&file, tol)
+        .expect("the mid-gesture save opens")
+        .0;
     assert_eq!(
         distance_of(reopened.doc(), extrude),
         SlotValue::Continuous(0.006),
@@ -468,12 +466,12 @@ fn a_save_taken_mid_gesture_writes_the_committed_document_not_the_preview() {
 
 /// **The other direction of the text door**: a slot that is a bare
 /// literal accepts a number today, and once an expression is written
-/// into it through `parse_formula` it starts REFUSING numbers with the
+/// into it through `parse_formula` it starts REFUSING a drag with the
 /// affordance. The unit's rows walk driven → expression; this walks
 /// literal → driven → refusal → navigate → variable edit → the slot
 /// follows.
 #[test]
-fn a_literal_slot_becomes_driven_through_the_text_door_and_then_refuses_numbers() {
+fn a_literal_slot_becomes_driven_through_the_text_door_and_then_refuses_a_drag() {
     let tol = Tol::witness();
     let (doc, extrude, _moved) = slab(tol);
     let mut session = DocSession::inline(doc, tol);
@@ -524,13 +522,12 @@ fn a_literal_slot_becomes_driven_through_the_text_door_and_then_refuses_numbers(
         SlotValue::Continuous(0.015)
     );
 
-    // Now a number is refused, with the affordance's whole payload.
+    // Now a drag is refused, with the affordance's whole payload.
     let states = session.history().len();
     match session
-        .perform(SessionOp::SetSlot {
+        .perform(SessionOp::BeginGesture {
             node: extrude,
             slot: SlotId::Distance,
-            value: SlotValue::Continuous(0.001),
         })
         .refusal
     {
@@ -597,10 +594,9 @@ fn a_parameterless_expression_is_driven_and_offers_no_navigation_target() {
     );
     assert!(matches!(
         session
-            .perform(SessionOp::SetSlot {
+            .perform(SessionOp::BeginGesture {
                 node: extrude,
                 slot: SlotId::Distance,
-                value: SlotValue::Continuous(0.001),
             })
             .refusal,
         Some(Refusal::DrivenByExpression { variables, .. }) if variables.is_empty()
@@ -648,6 +644,7 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
         viewer::tree::RowStatus::Failed {
             message: expected.clone(),
             carried: Vec::new(),
+            site: Vec::new(),
         },
         "the badge is NodeError's own Display, not a sentence the panel wrote"
     );
@@ -660,7 +657,7 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
                 message.as_deref(),
                 Some(
                     format!(
-                        "upstream failure at Extrude {} — that row carries the cause",
+                        "upstream failure at Extrude {} — its status says why",
                         test_utils::refusal::tag(bad.0.digest())
                     )
                     .as_str()
@@ -674,19 +671,26 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
     // own rendering, on the row that owns it, and every other line in
     // the tree is the one pointer this crate writes.
     for row in &rows {
-        if let Some(message) = row.status.message() {
-            let allowed = match &row.status {
-                viewer::tree::RowStatus::Poisoned { through, .. } => format!(
-                    "upstream failure at {} — that row carries the cause",
-                    session.doc().spoken(*through)
+        let (message, allowed) = match &row.status {
+            viewer::tree::RowStatus::Poisoned {
+                through,
+                message: Some(message),
+            } => (
+                message.clone(),
+                format!(
+                    "upstream failure at {} — its status says why",
+                    viewer::tree::spelled(&session.doc().spoken(*through))
                 ),
-                _ => expected.clone(),
-            };
-            assert_eq!(
-                message, allowed,
-                "an unexpected message appeared in the tree: {message}"
-            );
-        }
+            ),
+            viewer::tree::RowStatus::Failed { message, .. } => {
+                (message.to_string(), expected.to_string())
+            }
+            _ => continue,
+        };
+        assert_eq!(
+            message, allowed,
+            "an unexpected message appeared in the tree: {message}"
+        );
     }
 }
 

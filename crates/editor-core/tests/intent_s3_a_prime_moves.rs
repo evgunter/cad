@@ -173,7 +173,10 @@ fn a_frames_axes_and_planes_read_through_their_roles() {
         (through, "the split by the frame through"),
     ] {
         assert!(
-            matches!(ev.nodes.get(&node), Some(NodeResult::Ok(_))),
+            matches!(
+                ev.nodes.get(&node),
+                Some(NodeResult::Ok(_) | NodeResult::Members(_))
+            ),
             "{what}: {:?}",
             ev.nodes.get(&node)
         );

@@ -2,8 +2,10 @@
 id: the-measurement-spends-a-question-budget-widest-first
 kind: unit
 title: build [tolerance.measure] as ruled on PR 6102: a caller-stated budget per question, widest-first refinement across the question's cells, resolution over the whole surface, a fixed constant for the kernel's own questions
-status: open
+status: closed
 opened: 2026-10-31
+closed: 2026-11-30
+pr: 7884
 priority: P1
 cost: H
 refs: [the-measurement-work-bound-attaches-to-the-question, quad-a-faces-round-zero-is-outside-the-wall, 6102, 6092]
@@ -29,3 +31,16 @@ DESIGN `[tolerance.measure]` as ruled on `[ev]` PR 6102. Today `Run` and the wal
 Dual (H, architectural).
 
 Signed: (QUAD orchestrator)
+
+## Closed
+
+Built on PR 7884:
+- **The budget at the doors:** `Settle::within(Budget::readings(k))`, and Python `Settle.within(k)`.
+- **The walk:** one budget per question, widest first over knot-span cells (`nurbs_patch_face_cells`, `yield_rank`, `batch_end`).
+- **Resolution** is read over the whole surface.
+- **The kernel's constant:** `KERNEL_QUESTION_WORK = 64e6`.
+- **Acceptance 1:** `crates/topo/tests/a_conic_torus_whole_and_as_tiles_spend_alike.rs`. The whole bands and their 162 tiles stop alike for 23,558,400 units at 1.024 µm, and alike unmet at 1 pm.
+- **Acceptance 2:** the 12+12-knot `cert5_r2` rows at 1e-12 stop at the budget in 43 s and 51 s.
+- **Filed:** `the-one-cell-lanes-spend-by-how-their-surface-is-cut` and `no-walk-asks-the-face-extent-gate`.
+- **The designers' two filings** are closed by the build.
+

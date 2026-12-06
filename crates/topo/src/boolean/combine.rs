@@ -229,8 +229,8 @@ fn graft_door<T: crate::props::AtRestPolicy>(
     spec: geom_brep::EdgeCurveSpec<T>,
     start: Point3<T>,
     end: Point3<T>,
-    surfaces: &dyn Fn(SurfaceKey) -> Option<geom::Surface<T>>,
-    reach: geom_core::Lever<T>,
+    surfaces: &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: geom_core::Band,
     locus: &[&geom_brep::LocusCertificate<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError> {
@@ -243,8 +243,8 @@ pub(crate) type GraftDoor<T> = fn(
     geom_brep::EdgeCurveSpec<T>,
     Point3<T>,
     Point3<T>,
-    &dyn Fn(SurfaceKey) -> Option<geom::Surface<T>>,
-    geom_core::Lever<T>,
+    &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
+    geom_brep::ReachBounds<'_, T>,
     geom_core::Band,
     &[&geom_brep::LocusCertificate<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError>;
@@ -281,8 +281,8 @@ pub(crate) fn take_bridges() -> Vec<BridgeKind> {
 ///   DISJOINT graft wants, where the transplanted geometry is bitwise
 ///   the source's and no surgery happened: an import's placed
 ///   instances, the void door's reversed cavity
-///   ([`super::voids::insert_voids`]), the containment fallback's
-///   assembly and a sphere re-cut's rotated shells. It is also the only form that
+///   ([`super::voids::insert_voids`]) and the containment fallback's
+///   assembly. It is also the only form that
 ///   can carry a description the certification lanes cannot express at
 ///   all (a rational NURBS wall certifies nowhere).
 #[derive(Clone, Copy)]
@@ -333,7 +333,7 @@ pub(crate) enum BridgeKind {
 /// whole-body already; only the shell→solid attachment is per-solid),
 /// so the result is entity-for-entity what N separate single-solid
 /// grafts would have produced, in the same order.
-pub(crate) fn graft_solids_disjoint<T: geom_core::Decide>(
+pub(crate) fn graft_solids_disjoint<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     src: &Body<T>,
@@ -393,7 +393,7 @@ pub fn graft_placed<T: geom_core::Decide + crate::AtRestPolicy>(
 /// source solid in source order, each carrying its source solid's
 /// record forwarded like every other record (module docs). Returns the
 /// minted keys beside the map.
-pub(crate) fn graft_solids_minted<T: geom_core::Decide>(
+pub(crate) fn graft_solids_minted<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
 ) -> Result<(GraftMap, Vec<SolidKey>), BooleanError> {
@@ -412,7 +412,7 @@ pub(crate) fn graft_solids_minted<T: geom_core::Decide>(
 /// source's, so `dst` ends key for key as a transplant straight into
 /// it would leave it. The cost is a second transplant of the source,
 /// never a copy of `dst`.
-fn graft_staged<T: geom_core::Decide>(
+fn graft_staged<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     targets: Targets<'_>,
     src: &Body<T>,
@@ -457,7 +457,7 @@ fn graft_staged<T: geom_core::Decide>(
 /// A graft unstaged, straight into `dst` (`dst_solids` empty mints):
 /// the reference a row holds the staged graft against.
 #[cfg(test)]
-pub(crate) fn graft_unstaged<T: geom_core::Decide>(
+pub(crate) fn graft_unstaged<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     src: &Body<T>,
@@ -523,7 +523,7 @@ enum Targets<'a> {
     Minted,
 }
 
-fn graft_solids_impl<T: geom_core::Decide>(
+fn graft_solids_impl<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     targets: Targets<'_>,
     src: &Body<T>,
@@ -848,8 +848,7 @@ fn graft_solids_impl<T: geom_core::Decide>(
     // clearing the cache map (the module-docs posture in
     // `topo::pcurves`). The row's key not being in the graft's
     // half-edge walk IS the staleness test (the walk covers every live
-    // half-edge of the grafted solid), and the boolean result's own
-    // final mint pass clears and re-derives every cache anyway. ----
+    // half-edge of the grafted solid). ----
     for (k, cache) in src.pcurves.iter() {
         let Some(&dk) = half_edges.get(k) else {
             continue;
@@ -965,13 +964,15 @@ fn graft_solids_impl<T: geom_core::Decide>(
         let band = geom_core::Band::linear(tol)?;
         // The graft copies the source's geometry verbatim, so the wedge's
         // reach is the source's, read before `dst`'s curves are all in.
-        let reach = crate::wedge_reach(
+        let reach_read = crate::wedge_reach::wedge_reach_unfinished(
             src,
             crate::edge_faces(src, src_edge_key),
             curve.carrier(),
             curve.params(),
+            band,
         );
-        let surfaces = |sk| dst.surfaces.get(sk).cloned();
+        let reach = reach_read.bounds();
+        let surfaces = |sk| dst.resolve_surface(sk);
         let recert = door(
             spec,
             start,
@@ -1088,13 +1089,13 @@ mod recertify_door_tests {
             let he = &dst.half_edges[edge.he_plus];
             let point = |v| dst.points[dst.vertices[v].point];
             let (start, end) = (point(he.start), point(dst.half_edges[he.next].start));
-            let surfaces = |k| dst.surfaces.get(k).cloned();
+            let surfaces = |k| dst.resolve_surface(k);
             let at_rest = curve
                 .recertify(
                     start,
                     end,
                     surfaces,
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     geom_brep::NurbsLane::certified(),
                 )

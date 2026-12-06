@@ -59,7 +59,9 @@ pub(super) fn sweep_turn<T: Decide + topo::AtRestPolicy>(
         sense,
     };
     let center = frame.foot3(seg.a);
-    let radius = cls.verts[0].r;
+    let Some(radius) = cls.verts[0].latitude() else {
+        unreachable!("a one-segment loop clear of the axis has its vertex off it")
+    };
     // The strut runs far to near. A turned far end is the sketch point
     // turned through `theta`, so the strut is that turn's own range run
     // back, on the sketch placement: no turned placement is evaluated.
@@ -95,7 +97,7 @@ pub(super) fn sweep_turn<T: Decide + topo::AtRestPolicy>(
         tol,
     )?;
     let wall_key = face_surface_key(body, turn.wall);
-    swept::describe_wrap_edge(body, turn.strut, wall_key, tol)?;
+    swept::describe_wrap_edge_fresh(body, turn.strut, wall_key, tol)?;
     let swept = LoopSwept {
         faces: vec![Some(turn.wall)],
         rims: vec![Some(turn.strut)],

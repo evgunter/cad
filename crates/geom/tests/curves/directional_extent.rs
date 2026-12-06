@@ -27,7 +27,7 @@ use geom_core::{Bounds, Dual64, Interval, Point3, Real, Vec3};
 fn circle(center: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>) -> Curve3<f64> {
     Curve3::Circle(geom::Circle::new(
         geom::Frame::new(center, axis, u_ref),
-        radius,
+        geom_core::Size::fixture(radius),
     ))
 }
 
@@ -40,8 +40,8 @@ fn ellipse(
 ) -> Curve3<f64> {
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, axis, u_ref),
-        semi_u,
-        semi_v,
+        geom_core::Size::fixture(semi_u),
+        geom_core::Size::fixture(semi_v),
     ))
 }
 
@@ -82,13 +82,13 @@ fn reading(c: &Curve3<f64>, t: f64, origin: Point3<f64>, n: Vec3<f64>) -> f64 {
 /// crest angle `atan2(q, p)`.
 fn crest_angle(c: &Curve3<f64>, n: Vec3<f64>) -> f64 {
     let (axis, u, a, b) = match *c {
-        Curve3::Circle(circle @ geom::Circle { frame, .. }) => {
-            let (axis, u_ref) = (frame.axis(), frame.u_ref());
+        Curve3::Circle(circle) => {
+            let (axis, u_ref) = (circle.frame().axis(), circle.frame().u_ref());
             let radius = circle.radius();
             (axis, u_ref, radius, radius)
         }
-        Curve3::Ellipse(ellipse @ geom::Ellipse { frame, .. }) => {
-            let (axis, u_ref) = (frame.axis(), frame.u_ref());
+        Curve3::Ellipse(ellipse) => {
+            let (axis, u_ref) = (ellipse.frame().axis(), ellipse.frame().u_ref());
             let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
             (axis, u_ref, semi_u, semi_v)
         }
@@ -247,7 +247,7 @@ fn the_interval_door_contains_every_realization_of_a_wide_bracket() {
             let ci: Curve3<Interval> = Curve3::circle(
                 Point3::new(iv(0.3), iv(-0.2), iv(0.1)),
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
-                wide(1.5),
+                geom_core::Size::fixture(wide(1.5)),
                 Vec3::new(iv(1.0), wide(0.0), iv(0.0)),
             );
             let origin = Point3::new(iv(0.0), iv(0.0), iv(0.0));
@@ -293,7 +293,7 @@ fn the_dual_reads_the_value_channel_and_poison_stays_loud() {
     let cd: Curve3<Dual64> = Curve3::circle(
         Point3::new(k(0.4), Dual64::variable(-1.1), k(2.3)),
         Vec3::new(k(axis.x), k(axis.y), k(axis.z)),
-        Dual64::variable(1.7),
+        geom_core::Size::fixture(Dual64::variable(1.7)),
         Vec3::new(k(u.x), k(u.y), k(u.z)),
     );
     let n = Vec3::new(0.3, -0.8, 0.5);
@@ -321,7 +321,7 @@ fn the_dual_reads_the_value_channel_and_poison_stays_loud() {
         lo.is_nan() && hi.is_nan(),
         "certified door narrowed poison: [{lo}, {hi}]"
     );
-    let line = Curve3::line(Point3::origin(), Vec3::unit_x());
+    let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
     assert!(conic_arc_extent_along(&line, 0.0, 1.0, Point3::origin(), n).is_none());
 }
 

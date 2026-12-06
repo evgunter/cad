@@ -12,8 +12,8 @@ use crate::dihedral::{decide, decide_reported};
 use crate::extent::{ExtentBall, Reach};
 use crate::intersect::{
     ParallelAxes, PlaneCylinder, RuledFrame, RuledSection, cylinder_axes_parallel_reported,
-    parallel_axes_at, parallel_cylinder_gap_reported, parallel_swing, ruled_frame, ruled_gap,
-    ruled_parallel, ruled_section,
+    parallel_axes_at, parallel_cylinder_gap_reported, parallel_swing, ruled_gap, ruled_parallel,
+    ruled_section,
 };
 use geom_core::k_stats::decide_across_reported;
 
@@ -114,24 +114,20 @@ pub enum TangentLocusError {
 /// crosses the partner surface. A new arm may NOT land here without
 /// restating its own residual-sign story.
 ///
-/// **The coaxial cylinder×sphere pair satisfies this contract and still
-/// has no arm here**: an import that states its tangent edge builds the
-/// circle by [`crate::coaxial_tangent_circle`], and certifies it by the
-/// edge's own tangency checks. At the only coaxial tangency, `R = r`, the sphere lies
-/// wholly in the cylinder's non-positive residual half-space and the
-/// cylinder wholly in the sphere's non-negative one — opposite
-/// orientations per direction, which the contract allows (the
-/// internally tangent parallel cylinder pair the `|r1 − r2|` fallback
-/// admits has the same structure); both halves are pinned by
-/// `crates/topo/tests/verbs_cylsph_tangent_residuals.rs`. Its circle
-/// locus serves the coaxial KISS alone (material wedge 0 or 2π), and two
-/// things keep it out. No consumer builds the kiss edge from a locus of
-/// any shape, so a circle arm would complete no boolean. And answering
-/// that pair here would take it past `Unsupported`, which is where
-/// `topo` routes a declared pair meeting along one circle by material
-/// wedge — the routing that tells a smooth seam (wedge π, never a
-/// `Tangent` contact) from a kiss — so the arm lands only behind that
-/// routing, run on the locus.
+/// **A coaxial pair's circle is read elsewhere**
+/// ([`crate::coaxial_tangent`]: a cylinder and a sphere, a sphere, a
+/// cylinder or a plane and a torus, from the pose rows the section
+/// classifier decides with), and satisfies this contract too. Coaxial
+/// surfaces of revolution meet where their meridian profiles meet, and
+/// two tangent circles, or a circle and a tangent line, meet in the
+/// meridian half-plane once, so each carrier lies in one closed residual
+/// half-space of the other: at the coaxial cylinder × sphere tangency,
+/// `R = r`, the sphere in the cylinder's non-positive half-space and the
+/// cylinder in the sphere's non-negative one, opposite orientations per
+/// direction, which the contract allows (the internally tangent parallel
+/// cylinder pair the `|r1 − r2|` fallback admits has the same structure);
+/// both halves are pinned by
+/// `crates/topo/tests/verbs_cylsph_tangent_residuals.rs`.
 ///
 /// # Errors
 ///
@@ -277,16 +273,16 @@ fn closed_form_locus<T: Decide>(
                 frame: plane_frame, ..
             },
         ) => {
-            let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis());
+            let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis_unit());
             let (q, n) = (plane_frame.origin(), plane_frame.axis());
             let pc = PlaneCylinder {
                 q,
                 n,
                 o: origin,
                 a: axis,
-                r: radius,
+                r: radius.size(),
             };
-            let frame = ruled_frame(&pc, reach);
+            let frame = reach.ruled_pivot_lever(&pc);
             let plane_first = matches!(a, Surface::Plane { .. });
             let read = plane_cylinder_locus(&pc, &frame, band);
             let pending = Pending::PlaneCylinder {
@@ -308,15 +304,16 @@ fn closed_form_locus<T: Decide>(
                 ..
             },
         ) => {
+            let (r1, r2) = (r1.get(), r2.get());
             let (o1, a1) = (cylinder_frame_2.origin(), cylinder_frame_2.axis());
             let (o2, a2) = (cylinder_frame.origin(), cylinder_frame.axis());
             let line1 = geom::Line {
                 origin: o1,
-                dir: cylinder_frame_2.axis(),
+                dir: cylinder_frame_2.axis_unit(),
             };
             let line2 = geom::Line {
                 origin: o2,
-                dir: cylinder_frame.axis(),
+                dir: cylinder_frame.axis_unit(),
             };
             let axes = parallel_axes_at(reach, line1, line2);
             let swing = parallel_swing(reach, line1, line2, axes.d);
@@ -576,7 +573,7 @@ impl<T: Decide> Section<T> {
         band: Band,
     ) -> Option<Self> {
         // `r·|a × n|`: the wall's reach across the locus, a length.
-        let across = UnitVec3::new(pc.a.cross(pc.n) * pc.r, ACROSS, band).ok()?;
+        let across = UnitVec3::new(pc.a.get().cross(pc.n) * pc.r.get(), ACROSS, band).ok()?;
         let tilt = frame.c.abs() * reach.lever_from(frame.o).length();
         Some(Self {
             at: across.get().dot(frame.o - Point3::origin()),
@@ -584,7 +581,7 @@ impl<T: Decide> Section<T> {
             walls: Walls::PlaneCylinder {
                 plane_first,
                 h: frame.gap_signed.abs() - tilt,
-                r: pc.r,
+                r: pc.r.get(),
             },
         })
     }
@@ -778,6 +775,36 @@ mod tests {
     use super::*;
     use geom_core::Tol;
 
+    /// **Two parallel cylinders' gap read across their axes' swing
+    /// offers a tolerance that decides it.** Radii `1` and `0.5`, axes
+    /// `6e-9` past touching, a swing of `2e-9`, in a band of `1e-9`:
+    /// the far row, `8e-9`, is in band. The tolerance its refusal
+    /// offers, off the floor `4e-9`, reads the pair apart; the one the
+    /// far reading alone would offer, `8e-10`, refuses again on the
+    /// floor.
+    #[test]
+    fn a_parallel_gap_across_a_swing_offers_a_tolerance_that_decides_it() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let gaps = |band: Band| parallel_cylinder_gaps((1.0, 0.5), 1.5 + 6e-9, 2e-9, band);
+        let refused = gaps(band).err().expect("the far row in band");
+        assert_eq!(refused.predicate, Some("cc_parallel_gap"));
+        let offered = refused.offered_band().expect("a floor with a size");
+        assert!(
+            matches!(
+                gaps(offered),
+                Ok(CylinderGap::NotTangent { apart: true, .. })
+            ),
+            "at the offered band: {:?}",
+            gaps(offered).err()
+        );
+        let far_offer = Band::new(8e-10, 8e-9).unwrap();
+        assert_eq!(
+            gaps(far_offer).err().and_then(|e| e.predicate),
+            Some("cc_parallel_gap_floor"),
+            "at the far reading's own offer"
+        );
+    }
+
     /// **The kinds the lane holds are the kinds its dispatch reads.** A
     /// pair outside [`tangent_locus_kinds`] is `Unsupported`, and a pair
     /// inside it is not. Red when either side moves alone.
@@ -789,15 +816,15 @@ mod tests {
         };
         let cyl = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_z()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let beside = Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_x(), Vec3::unit_z()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let metre = ExtentBall::fixture(Point3::origin(), 1.0);
         for (a, b) in [
@@ -842,7 +869,7 @@ mod tests {
                 Vec3::new(theta.cos(), 0.0, theta.sin()),
                 Vec3::unit_z(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let metre = ExtentBall::fixture(Point3::origin(), 1.0);
         match tangent_locus(&plane, &cyl, metre, band) {
@@ -863,7 +890,7 @@ mod tests {
     fn x_cylinder(y: f64, z: f64, radius: f64) -> Surface<f64> {
         Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, y, z), Vec3::unit_x(), Vec3::unit_z()),
-            radius,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -936,7 +963,7 @@ mod tests {
                 axis,
                 Vec3::unit_y(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
@@ -1011,7 +1038,7 @@ mod tests {
                 Vec3::new(theta.cos(), 0.0, theta.sin()),
                 Vec3::unit_z(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let ten = ExtentBall::fixture(Point3::new(5.0, 0.0, 0.0), 5.0);
         for (height, want_apart, why) in [(0.5, false, "crossing"), (1.5, true, "clear")] {
@@ -1055,7 +1082,7 @@ mod tests {
                 Vec3::new(tilt.cos(), 0.0, tilt.sin()),
                 Vec3::unit_z(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let ten = ExtentBall::fixture(Point3::new(5.0, 0.0, 0.0), 5.0);
         for (y, want, why) in [
@@ -1103,7 +1130,7 @@ mod tests {
                 Vec3::unit_x(),
                 Vec3::unit_z(),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let reach = ExtentBall::fixture(Point3::new(0.5, 0.0, 0.0), 1.5);
         let wall = (-1.0, 1.0);
@@ -1171,7 +1198,7 @@ mod tests {
         let g = 5.5 * band.zero();
         let along = |y: f64, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(0.0, y, 0.0), Vec3::unit_x(), Vec3::unit_z()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let reach = ExtentBall::fixture(Point3::new(0.5, 1.0, 0.0), 2.0);
         let across = |second: (f64, f64)| {
@@ -1228,7 +1255,7 @@ mod tests {
         };
         let along = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_z()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let reach = ExtentBall::fixture(Point3::new(0.5, 1.0, 0.0), 2.0);
         // `across` is ±ŷ for the plane pair and ±ẑ for the cylinders;
@@ -1281,7 +1308,7 @@ mod tests {
         let reach = ExtentBall::fixture(Point3::new(0.5, 0.0, 0.0), 1.5);
         let along = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_z()),
-            radius: r,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let bracket = geom_core::k_stats::Bracket::open();
         let out = tangent_locus(

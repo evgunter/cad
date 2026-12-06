@@ -55,6 +55,12 @@ pub(super) struct AxisFrame<T: Real> {
     /// revolve turns about. The frame's one copy of it; the axis line
     /// reads it ([`Self::line3`]).
     pub(super) axis: UnitVec3<T>,
+    /// The profile lies to the AUTHORED axis's left, so this frame is
+    /// the authored one turned half a turn about its seam radial
+    /// ([`Self::reflected`]): `d̂`, the axis and `z` run against the
+    /// authored ones, and what the revolve hands out reads them back
+    /// ([`Self::chart`]).
+    pub(super) reflected: bool,
 }
 
 impl<T: Real> AxisFrame<T> {
@@ -68,7 +74,7 @@ impl<T: Real> AxisFrame<T> {
     pub(super) fn latitude(
         &self,
         center: Point3<T>,
-        radius: T,
+        radius: geom_core::Size<T>,
         sense: Sign,
         station: Placing<T>,
     ) -> geom::Curve3<T> {
@@ -119,33 +125,15 @@ impl<T: Decide> AxisFrame<T> {
     ) -> Result<Self, RevolveError> {
         let dir = Self::sketch_direction(axis, band)?;
         let motion = plane.frame();
-        // The plane's frame turned onto the sketch radial `ê_r = (d.y,
-        // 0 − d.x)` ([`radial_of`]'s spelling, over the authored axis) has
-        // `u` the placed radial and `v` its left normal, the placed axis;
-        // the azimuthal frame keeps `u`, takes `w` that axis and `v = −w`
-        // of the plane, so `w = u × v` is the placed axis.
-        let Some(azimuth) = motion
-            .spun_toward(radial_of(axis.dir))
-            .with_signed_axes((0, false), (2, true))
-        else {
-            unreachable!("u and w are two axes")
-        };
-        Ok(Self::placed(
-            motion,
-            axis,
-            dir,
-            motion.turn(dir),
-            |origin3, _| geom::Frame::of_motion(&azimuth.with_origin(origin3)),
-        ))
+        Ok(Self::placed(motion, axis, dir, Some(motion.turn(dir))))
     }
 
-    /// [`Self::build`] over a placement the caller assembled, with the
-    /// placed axis witness the caller already holds: `turn_axis` must
-    /// be the placement's linear part applied to the sketch axis's
-    /// decided direction. The tube door's sketch frame has its axis
-    /// along sketch `ŷ`, so that image is its placement's second
-    /// column, which is the spine-axis witness it built the placement
-    /// from.
+    /// [`Self::build`] over a placement the caller assembled. The
+    /// placed axis is the azimuthal frame's own `w`, the placement's
+    /// column the sketch axis's radial turns it onto, so no caller
+    /// states it: the tube door's sketch frame has its axis along
+    /// sketch `ŷ`, and that `w` is its placement's second column, the
+    /// spine axis it built the placement from.
     ///
     /// # Errors
     ///
@@ -153,13 +141,10 @@ impl<T: Decide> AxisFrame<T> {
     pub(super) fn build_on(
         motion: RigidMotion<T>,
         axis: &RevolveAxis<T>,
-        turn_axis: UnitVec3<T>,
         band: Band,
     ) -> Result<Self, RevolveError> {
         let dir = Self::sketch_direction(axis, band)?;
-        Ok(Self::placed(motion, axis, dir, turn_axis, |origin3, u3| {
-            geom::Frame::new(origin3, turn_axis.get(), u3)
-        }))
+        Ok(Self::placed(motion, axis, dir, None))
     }
 
     /// The sketch axis's direction, decided (the questions are
@@ -174,29 +159,78 @@ impl<T: Decide> AxisFrame<T> {
         })
     }
 
-    /// The frame from its decided parts.
-    /// `azimuth` mints the shared azimuthal frame from the placed axis
-    /// origin and radial `u3`.
+    /// The frame from its decided parts, its shared azimuthal frame the
+    /// placement turned onto the sketch radial, so both doors place it
+    /// one way. The placed axis is `turn_axis` where the caller turned
+    /// the decided direction itself ([`Self::build`]), else the
+    /// azimuthal frame's `w`.
     fn placed(
         motion: RigidMotion<T>,
         axis: &RevolveAxis<T>,
         dir: UnitVec3<T>,
-        turn_axis: UnitVec3<T>,
-        azimuth: impl FnOnce(Point3<T>, Vec3<T>) -> geom::Frame<T>,
+        turn_axis: Option<UnitVec3<T>>,
     ) -> Self {
         let place = motion.to_affine();
         let dir_sk = Vec2::new(dir.get().x, dir.get().y);
-        let e_r = radial_of(dir_sk);
         let origin3 = place.transform_point(Point3::new(axis.origin.x, axis.origin.y, T::zero()));
-        let u3 = place.linear * Vec3::new(e_r.x, e_r.y, T::zero());
+        // The placement turned onto the sketch radial `ê_r = (d.y,
+        // 0 − d.x)` ([`radial_of`]'s spelling, over the authored axis) has
+        // `u` the placed radial and `v` its left normal, the placed axis;
+        // the azimuthal frame keeps `u`, takes `w` that axis and `v = −w`
+        // of the plane, so `w = u × v` is the placed axis.
+        let Some(azimuth) = motion
+            .spun_toward(radial_of(axis.dir))
+            .with_signed_axes((0, false), (2, true))
+        else {
+            unreachable!("u and w are two axes")
+        };
         Self {
             origin_sk: axis.origin,
             dir_sk,
             place,
             motion,
-            azimuth: azimuth(origin3, u3),
+            azimuth: geom::Frame::of_motion(&azimuth.with_origin(origin3)),
             origin3,
-            axis: turn_axis,
+            axis: turn_axis.unwrap_or_else(|| azimuth.w()),
+            reflected: false,
+        }
+    }
+}
+
+impl<T: Real> AxisFrame<T> {
+    /// **This frame for a profile to its left**: a turn by θ about `d̂`
+    /// is the turn by `−θ` about `−d̂`, so the builders read the profile
+    /// at `r ≥ 0` about the reversed axis. The frame turned half a turn
+    /// about the radial: `d̂`, the axis, `ê_r` and the azimuth's `u` and
+    /// `w` negated, its `v` kept — exact negations, nothing decided.
+    pub(super) fn reflected(self) -> Self {
+        let Some(azimuth) = self
+            .azimuth
+            .motion()
+            .with_signed_axes((0, true), (1, false))
+        else {
+            unreachable!("u and v are two axes")
+        };
+        Self {
+            dir_sk: -self.dir_sk,
+            azimuth: geom::Frame::of_motion(&azimuth),
+            axis: -self.axis,
+            reflected: !self.reflected,
+            ..self
+        }
+    }
+
+    /// **The frame every wall surface is minted in**: the azimuth about
+    /// the AUTHORED axis, `w` the authored heading placed and `u` the
+    /// seam radial towards the profile. The azimuth itself where the
+    /// frame is not [`Self::reflected`]; run back (`v`, `w` reversed)
+    /// where it is, so a wall's chart axis is the heading the caller
+    /// wrote whichever side its profile lies on.
+    pub(super) fn chart(&self) -> geom::Frame<T> {
+        if self.reflected {
+            self.azimuth.reversed()
+        } else {
+            self.azimuth
         }
     }
 }
@@ -221,7 +255,7 @@ fn radial_of<T: Real>(dir_sk: Vec2<T>) -> Vec2<T> {
 /// start AT the point reads a whole turn. A full turn's span is `2π`,
 /// so it holds every point of its circle. The revolve's one reading of
 /// arc membership: the interior check ([`classify_segment`]) and the
-/// radial extent's interior extrema ([`radial_extent`]) both read it.
+/// radial reach's interior extrema ([`RadialReach`]) both read it.
 pub(super) fn turn_past<T: Real>(start: Point2<T>, arc: Arc2<T>, turn: Sign, toward: Vec2<T>) -> T {
     let from = start - arc.centre;
     let along = if crate::swept::turn_negates(turn) {
@@ -242,7 +276,7 @@ impl<T: Real> AxisFrame<T> {
     pub(super) fn line3(&self) -> geom::Line<T> {
         geom::Line {
             origin: self.origin3,
-            dir: self.axis.get(),
+            dir: self.axis,
         }
     }
 
@@ -288,43 +322,80 @@ impl<T: Real> AxisFrame<T> {
     }
 }
 
-/// The profile's maximum radial extent (meters): the fold of `|r|`
-/// over every loop vertex and every **arc-interior radial extremum** —
-/// the named lever arm the angle predicates meter through (D4 ¶1).
+/// **The profile's radial reach**: its greatest and least signed
+/// radial coordinates, `hi` and `lo`, over every loop vertex and every
+/// **arc-interior radial extremum**. Read once, against the authored
+/// axis; [`Self::extent`] and [`Self::lies_left`] are its two readings.
 ///
-/// An arc's `|r|` maximum can sit strictly inside the arc: on the
-/// carrier, `r` is extremal at `c ± R·ê_r` (carrier angles 0 and π of
-/// the radial direction), and `|r| = max(r, −r)` peaks at an end of the
-/// arc or at whichever of those two points lies on it, which is folded
-/// in (no other point of the arc can exceed both, its apex included). Membership is
+/// On an arc's carrier, `r` is extremal at `c ± R·ê_r` (carrier angles
+/// 0 and π of the radial direction), so the arc's own extremes are its
+/// ends or whichever of those two points lies on it. Membership is
 /// [`turn_past`], the revolve's one reading of whether an arc holds a
 /// point of its circle (a full turn holds both), folded
-/// **comparison-free** via `copysign`: the candidate enters the `max`
-/// lattice with the membership margin's sign, so an off-arc candidate
-/// is negated and never wins (`r_max ≥ 0`). A zero margin means the
-/// extremum is an endpoint, already folded.
-///
-/// Never topology-determining — this only meters angle-sliver margins
-/// (`revolve_angle`, `revolve_angle_headroom`), so it stays outside
-/// the `decide` funnel; deterministic per D9 (a pure `max`/`copysign`
-/// fold, no branching on values).
-pub(super) fn radial_extent<T: Real>(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> T {
-    let e_r = frame.e_r();
-    let mut r_max = T::zero();
-    for lp in profile.loops() {
-        for s in lp.segments() {
-            r_max = r_max.max(frame.r(s.start).abs());
-            if let SegmentKind::Arc { arc, turn } = s.kind {
-                for dir in [T::one(), T::zero() - T::one()] {
-                    let toward = e_r * dir;
-                    let p = arc.centre + toward * arc.radius;
-                    let margin = T::zero() - turn_past(s.start, arc, turn, toward);
-                    r_max = r_max.max(frame.r(p).abs().copysign(margin));
+/// **comparison-free**: the candidate enters as the arc's start value
+/// moved by its distance from it, signed by the membership margin, so
+/// an off-arc candidate moves the wrong way and never wins. A zero
+/// margin means the extremum is an endpoint, already folded.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RadialReach<T> {
+    hi: T,
+    lo: T,
+}
+
+impl<T: Real> RadialReach<T> {
+    /// The fold over `profile`, against `frame`.
+    pub(super) fn of(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> Self {
+        let e_r = frame.e_r();
+        let mut reach: Option<Self> = None;
+        for lp in profile.loops() {
+            for s in lp.segments() {
+                let at = frame.r(s.start);
+                let Self { mut hi, mut lo } = reach.map_or(Self { hi: at, lo: at }, |r| Self {
+                    hi: r.hi.max(at),
+                    lo: r.lo.min(at),
+                });
+                if let SegmentKind::Arc { arc, turn, .. } = s.kind {
+                    let toward = |toward: Vec2<T>| {
+                        let p = arc.centre + toward * arc.radius;
+                        let held = T::zero() - turn_past(s.start, arc, turn, toward);
+                        (frame.r(p) - at).abs().copysign(held)
+                    };
+                    hi = hi.max(at + toward(e_r));
+                    lo = lo.min(at - toward(e_r * (T::zero() - T::one())));
                 }
+                reach = Some(Self { hi, lo });
             }
         }
+        reach.unwrap_or(Self {
+            hi: T::zero(),
+            lo: T::zero(),
+        })
     }
-    r_max
+
+    /// The profile's maximum radial extent (meters), `max(hi, −lo)`:
+    /// the named lever arm the angle predicates meter through (D4 ¶1).
+    /// Never topology-determining — it only meters angle-sliver margins
+    /// (`revolve_angle`, `revolve_angle_headroom`), so it stays outside
+    /// the `decide` funnel; deterministic per D9 (a pure fold, no
+    /// branching on values). The same on either side of the axis.
+    pub(super) fn extent(self) -> T {
+        self.hi.max(T::zero() - self.lo)
+    }
+}
+
+impl<T: Decide> RadialReach<T> {
+    /// **Whether the profile lies to the axis's LEFT** (`r < 0`): the
+    /// sign of `hi + lo`. A profile wholly on either side has
+    /// `|hi + lo| ≥` [`Self::extent`], definite; one that reaches both
+    /// sides is refused by [`classify_loop`] in whichever frame it is
+    /// read, so an undecided side reads as not left and that
+    /// classification names the crossing.
+    pub(super) fn lies_left(self, band: Band) -> bool {
+        matches!(
+            decide("revolve_profile_side", Margin::of(self.hi + self.lo), band),
+            Ok(Sign::Negative)
+        )
+    }
 }
 
 /// A vertex's axis-contact class (swept order).
@@ -332,10 +403,27 @@ pub(super) fn radial_extent<T: Real>(profile: &ValidatedProfile<T>, frame: &Axis
 pub(super) struct VertexClass<T: Real> {
     /// Definitely on the axis (pole/apex/shared-cap class).
     pub(super) pinned: bool,
-    /// The raw radial coordinate (definitely positive when not
-    /// `pinned`; kept for carrier radii).
+    /// The raw radial coordinate (kept for carrier radii).
     pub(super) r: T,
+    /// The radial coordinate as a cylinder wall's radius: the witness
+    /// its classification minted where it decided `r` positive, or the
+    /// verdict that pinned the vertex.
+    pub(super) radius: Result<geom::Radius<T>, geom_core::Decided>,
 }
+
+impl<T: Real> VertexClass<T> {
+    /// **The radius of a latitude through this vertex**: its witness's
+    /// size, where its classification decided its distance from the axis
+    /// positive; `None` at a pinned vertex, which no latitude passes.
+    pub(super) fn latitude(&self) -> Option<geom_core::Size<T>> {
+        self.radius.ok().map(geom::Radius::size)
+    }
+}
+
+/// [`RevolveError::WallInvariant`]'s premise for a latitude through a
+/// vertex its loop's classes put off the axis.
+pub(super) const LATITUDE_OFF_THE_AXIS: &str = "a latitude through a vertex the loop's \
+     classes put off the axis, whose witness its classification minted";
 
 /// A segment's wall class in swept order: `OnAxis` (no wall), or the
 /// surface of revolution it sweeps as sketch-level data
@@ -386,43 +474,43 @@ pub(super) enum WallKind<T: Real> {
     },
     /// Line ∥ axis: a cylinder.
     Cylinder {
-        /// Radius = the start vertex's radial coordinate.
-        radius: T,
+        /// Radius = the start vertex's radial coordinate, decided
+        /// positive where the vertex was classified.
+        radius: geom::Radius<T>,
     },
     /// Oblique line: a cone.
     Cone {
         /// The generator line's axis crossing, sketch coordinates.
         apex_sk: Point2<T>,
         /// Half-angle α ∈ (0, π/2) between axis and generator.
-        half_angle: T,
+        half_angle: geom::HalfAngle<T>,
     },
     /// Arc centered on the axis: a sphere (endpoints on the axis are
     /// poles).
     Sphere {
         /// The carrier center (on the axis), sketch coordinates.
         center_sk: Point2<T>,
-        /// The carrier radius.
-        radius: T,
+        /// The carrier radius, decided positive where the wall was
+        /// classified.
+        radius: geom::Radius<T>,
     },
     /// Arc centered off the axis on a circle clear of it: a ring torus.
     Torus {
         /// The carrier center, sketch coordinates.
         center_sk: Point2<T>,
-        /// Major radius `R` = the center's radial coordinate.
-        major: T,
-        /// Minor radius `r` = the carrier radius (`R > r` classified).
-        minor: T,
+        /// `R` = the center's radial coordinate over `r` = the carrier
+        /// radius, decided a ring where the wall was classified.
+        ring: geom::RingTorus<T>,
     },
     /// Arc centered off the axis on a circle that reaches it: one sheet
     /// of a spindle or horn torus.
     Spindle {
         /// The carrier center, sketch coordinates.
         center_sk: Point2<T>,
-        /// Signed major radius `R` = the center's radial coordinate
-        /// (`−r < R ≤ r`, `R ≠ 0` classified).
-        major: T,
-        /// Minor radius `r` = the carrier radius.
-        minor: T,
+        /// Signed major radius `R`, the center's radial coordinate or the
+        /// horn's `r`, over `r` = the carrier radius, decided a sheet
+        /// where the wall was classified.
+        sheet: geom::SpindleSheet<T>,
     },
 }
 
@@ -434,6 +522,13 @@ pub(super) struct LoopClasses<T: Real> {
     /// Per swept segment `j`.
     pub(super) walls: Vec<WallClass<T>>,
 }
+
+/// **The premise a vertex's radius stands on**, as the revolve names it
+/// where the radius witness finds the distance no finite length: a
+/// validated profile's coordinates square without leaving the format,
+/// and the axis is finite, so a vertex's distance from it is finite.
+const VERTEX_RADIUS_IS_A_LENGTH: &str = "a profile vertex's distance from the axis, decided \
+     positive, was no finite length where its wall's radius is minted";
 
 /// Classifies one swept loop: per-vertex radial classes, per-segment
 /// wall classes, and the arc-interior half-plane checks (file docs).
@@ -449,23 +544,51 @@ pub(super) fn classify_loop<T: Decide>(
     let mut verts = Vec::with_capacity(n);
     for s in segs {
         let r = frame.r(s.a);
-        let pinned = match decide("axis_vertex_radius", Margin::of(r), band).map_err(|source| {
-            RevolveError::SliverRadius {
-                loop_index,
-                vertex_index: s.canonical_vertex,
-                source,
+        // The vertex's class is the radius witness's mint, under the
+        // vertex's own row: a radial coordinate decided positive is the
+        // radius of the cylinder a line through it parallel to the axis
+        // sweeps, and is decided once.
+        let radius = match geom::Radius::of(
+            r,
+            geom_core::SizeRole::Computed,
+            geom::RadiusMint::RevolveVertex.site(),
+            band,
+        ) {
+            Ok(radius) => Ok(radius),
+            Err(geom::NotARadius::NotPositive(geom::RadiusNotPositive { verdict, .. })) => {
+                match verdict {
+                    Err(source) => {
+                        return Err(RevolveError::SliverRadius {
+                            loop_index,
+                            vertex_index: s.canonical_vertex,
+                            source,
+                        });
+                    }
+                    Ok(decided) if decided.sign == Sign::Negative => {
+                        return Err(RevolveError::VertexCrossesAxis {
+                            loop_index,
+                            vertex_index: s.canonical_vertex,
+                        });
+                    }
+                    Ok(decided) => Err(decided),
+                }
             }
-        })? {
-            Sign::Zero => true,
-            Sign::Positive => false,
-            Sign::Negative => {
-                return Err(RevolveError::VertexCrossesAxis {
+            // A validated profile's coordinates square without leaving
+            // the format (its length gates), and the axis is finite, so
+            // a distance between them is a finite length.
+            Err(geom::NotARadius::Unbounded(_)) => {
+                return Err(RevolveError::WallInvariant {
                     loop_index,
-                    vertex_index: s.canonical_vertex,
+                    segment_index: s.canonical_segment,
+                    detail: VERTEX_RADIUS_IS_A_LENGTH,
                 });
             }
         };
-        verts.push(VertexClass { pinned, r });
+        verts.push(VertexClass {
+            pinned: radius.is_err(),
+            r,
+            radius,
+        });
     }
     let mut walls = Vec::with_capacity(n);
     for (j, s) in segs.iter().enumerate() {
@@ -505,7 +628,10 @@ pub(super) fn classify_loop<T: Decide>(
 ///   case).
 /// - **Plane annulus** (chart normal `+a₃`, i.e. `+z`): material is
 ///   above exactly when the canonical traversal runs outward, so
-///   `sense = (canonical Δr < 0)`.
+///   `sense = (canonical Δr < 0)` — negated in a reflected frame, whose
+///   wall charts take the authored axis `−a₃` ([`AxisFrame::chart`]);
+///   every other wall's chart normal points away from the axis in
+///   either chart.
 /// - **Sphere & torus** (chart normal away from the on-meridian
 ///   carrier center): the sense is
 ///   [`crate::swept::centre_on_material_side`] of the canonical turn —
@@ -545,7 +671,7 @@ pub(super) fn classify_segment<T: Decide>(
     // chord deltas and flipped turns, so `reverse` undoes it exactly.
     let canonical = |sign: Sign| if reverse { sign.flip() } else { sign };
     match s.kind.get() {
-        SegmentKind::Line => {
+        SegmentKind::Line { .. } => {
             if va.pinned && vb.pinned {
                 return Ok(WallClass::OnAxis);
             }
@@ -558,8 +684,21 @@ pub(super) fn classify_segment<T: Decide>(
             // the canonical axial direction, the plane annulus the
             // canonical radial one.
             if matches!(sr, Sign::Zero) {
+                // A pinned start whose line runs parallel to the axis
+                // (a band whose escalation edge lies within twice its
+                // zero) has a radius the band read zero.
+                let radius = va.radius.map_err(|decided| RevolveError::WallRadius {
+                    loop_index,
+                    segment_index: s.canonical_segment,
+                    refusal: geom::RadiusRefusal::Band(geom_core::k_stats::gate_rejection(
+                        geom::RadiusMint::RevolveVertex.site().row(),
+                        decided,
+                        band,
+                        geom_core::SizedPass::Positive,
+                    )),
+                })?;
                 return Ok(WallClass::Wall {
-                    kind: WallKind::Cylinder { radius: va.r },
+                    kind: WallKind::Cylinder { radius },
                     sense: !matches!(canonical(sz), Sign::Negative),
                 });
             }
@@ -568,14 +707,24 @@ pub(super) fn classify_segment<T: Decide>(
                     kind: WallKind::Plane {
                         outward: matches!(sr, Sign::Positive),
                     },
-                    sense: !matches!(canonical(sr), Sign::Positive),
+                    // The chart's normal is the AUTHORED axis
+                    // ([`AxisFrame::chart`]), against this frame's
+                    // where it is reflected.
+                    sense: !matches!(canonical(sr), Sign::Positive) != frame.reflected,
                 });
             }
             // Oblique: the generator crosses the axis at the affine
             // zero of r along the chord (r is linear on a line).
             let sstar = (T::zero() - va.r) / dr;
             let apex_sk = s.a + (s.b - s.a) * sstar;
-            let half_angle = (dr.abs() / dz.abs()).atan();
+            let half_angle =
+                geom::HalfAngle::new((dr.abs() / dz.abs()).atan()).map_err(|refusal| {
+                    RevolveError::WallHalfAngle {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        refusal,
+                    }
+                })?;
             Ok(WallClass::Wall {
                 kind: WallKind::Cone {
                     apex_sk,
@@ -584,7 +733,7 @@ pub(super) fn classify_segment<T: Decide>(
                 sense: !matches!(canonical(sz), Sign::Negative),
             })
         }
-        SegmentKind::Arc { arc, turn } => {
+        SegmentKind::Arc { arc, turn, .. } => {
             let Arc2 { centre, radius, .. } = arc;
             // Arc walls' sense (doc above), through the shared rule —
             // the same body extrude's cylinder walls read.
@@ -615,6 +764,12 @@ pub(super) fn classify_segment<T: Decide>(
                 if !matches!(interior()?, Sign::Positive) {
                     return Err(crosses());
                 }
+                let radius =
+                    geom::Radius::new(radius, band).map_err(|_| RevolveError::WallInvariant {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        detail: crate::swept::ARC_RADIUS_PAST_THE_BAND,
+                    })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Sphere {
                         center_sk: centre,
@@ -629,11 +784,17 @@ pub(super) fn classify_segment<T: Decide>(
             // the side of the axis the arc lies on, with `R = rc`.
             let reach = classify(ClearanceDecision::ArcReach, Margin::of(rc - radius))?;
             if matches!(reach, Sign::Positive) {
+                let ring = geom::RingTorus::new(rc, radius, band).map_err(|_| {
+                    RevolveError::WallInvariant {
+                        loop_index,
+                        segment_index: s.canonical_segment,
+                        detail: crate::swept::ARC_RING_PAST_THE_BAND,
+                    }
+                })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Torus {
                         center_sk: centre,
-                        major: rc,
-                        minor: radius,
+                        ring,
                     },
                     sense,
                 });
@@ -669,11 +830,17 @@ pub(super) fn classify_segment<T: Decide>(
                     vertex_index: s.canonical_vertex,
                 });
             }
+            let sheet = geom::SpindleSheet::new(major, radius, band).map_err(|_| {
+                RevolveError::WallInvariant {
+                    loop_index,
+                    segment_index: s.canonical_segment,
+                    detail: crate::swept::ARC_SHEET_PAST_THE_BAND,
+                }
+            })?;
             Ok(WallClass::Wall {
                 kind: WallKind::Spindle {
                     center_sk: centre,
-                    major,
-                    minor: radius,
+                    sheet,
                 },
                 sense,
             })
@@ -846,7 +1013,7 @@ mod tests {
     #[test]
     fn radial_extent_sees_arc_interior_maximum() {
         let vp = segment_profile(-90f64.to_radians(), 130f64.to_radians());
-        let ext = radial_extent(&vp, &frame_y(&vp));
+        let ext = RadialReach::of(&vp, &frame_y(&vp)).extent();
         assert!((ext - 3.0).abs() < 1e-9, "extent {ext}, want 3.0");
     }
 
@@ -856,7 +1023,7 @@ mod tests {
     #[test]
     fn radial_extent_gates_off_arc_extremum() {
         let vp = segment_profile(30f64.to_radians(), 150f64.to_radians());
-        let ext = radial_extent(&vp, &frame_y(&vp));
+        let ext = RadialReach::of(&vp, &frame_y(&vp)).extent();
         let want = 2.0 + 30f64.to_radians().cos();
         assert!((ext - want).abs() < 1e-9, "extent {ext}, want {want}");
     }

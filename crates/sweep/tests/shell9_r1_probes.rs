@@ -22,7 +22,7 @@ use sweep::{Revolution, RevolveAxis, revolve};
 use topo::{Body, FaceKey, ShellError, ShellRole};
 
 use super::common::bulge;
-use super::common::latitude_seam::{collinear_cap_drum, door_cavity};
+use super::common::latitude_seam::{but_check_12, collinear_cap_drum, door_cavity, split_cavity};
 use super::common::shell_operands::{hollow_box, two_void_box, vessel};
 use super::shell7_common::{point, polyline, tol, tube_torus, tube_torus_hollow};
 use super::shell8_common::{beside, cap, outer_and_void_of};
@@ -96,7 +96,7 @@ fn cap_at_y(body: &Body<f64>, y: f64) -> Vec<FaceKey> {
         .filter(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Some(geom::Surface::Plane { frame, .. })
+                Ok(geom::Surface::Plane { frame, .. })
                     if (frame.origin().y - y).abs() < 1e-9 && frame.axis().x.abs() < 1e-9 && frame.axis().z.abs() < 1e-9
             )
         })
@@ -301,7 +301,7 @@ fn check_result(what: &str, body: &Body<f64>, want: f64, tol_abs: f64) {
 /// beside a (hollow) vessel, opened on the vessel's void ceiling.
 #[test]
 fn r1_end_to_end() {
-    // 1. The pole-touching ball: one wall in two π-bands, no seam ring.
+    // 1. The pole-touching ball: one wall in one band, no seam ring.
     let (r, t): (f64, f64) = (1.0, 0.05);
     let sphere = unit_ball();
     let out = topo::shell(&finished("the operand", sphere.clone(), tol()), t, tol())
@@ -401,24 +401,25 @@ fn r1_end_to_end() {
 // Claim 3: the drum's cause by execution; claim 4: hunting the arm
 // ---------------------------------------------------------------------
 
-/// **The drum**: the reverted cavity alone, through `validate_geometric`.
+/// **The drum**: the reverted cavity alone, through `validate_geometric`,
+/// beside check 12's split cap (the drum is construction state, and so
+/// is its cavity: `split_cavity`). No `shell` step: `shell` takes a
+/// finished operand, and a cap in three faces of one plane is not one.
 #[test]
 fn r1_drum_reverted_cavity_alone() {
     let drum = collinear_cap_drum();
-    let cavity = door_cavity(&drum, 0.05);
+    let cavity = split_cavity(&drum, 0.05);
     let reverted = cavity.revert().unwrap();
     let v = topo::validate_geometric(&reverted, tol());
     println!("[r1drum] reverted cavity alone: {v:?}");
     assert_eq!(
-        v,
-        Err(vec![topo::ValidationError::NegativeVolume {
+        but_check_12(&reverted, v),
+        [topo::ValidationError::NegativeVolume {
             solid: reverted.solids().next().expect("one solid").0
-        }]),
-        "the reversal mirrors the cap plane's images: only the complement's volume fails"
+        }],
+        "the reversal mirrors the cap plane's images: beside the split cap, only the \
+         complement's volume fails"
     );
-    let out = topo::shell(&finished("the operand", drum.clone(), tol()), 0.05, tol())
-        .expect("the drum shells");
-    println!("[r1drum] shell: {} shells", out.body.shells().count());
     // The ball's reverted cavity fails the same way, and only that way.
     let cavity = door_cavity(&unit_ball(), 0.05);
     let reverted = cavity.revert().unwrap();
@@ -455,7 +456,14 @@ fn r1_hunt_the_pcurve_arm() {
             ),
         }
         assert!(
-            !matches!(out, Err(ShellError::Pcurve { .. })),
+            !matches!(
+                &out,
+                Err(ShellError::NotValid { findings })
+                    if findings
+                        .as_slice()
+                        .iter()
+                        .any(|f| matches!(f, topo::ValidationError::Pcurve { .. }))
+            ),
             "{name}: the arm is reached"
         );
     }

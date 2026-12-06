@@ -36,27 +36,33 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
     );
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(o, z, x),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: PI / 6.0,
+        half_angle: geom::HalfAngle::fixture(PI / 6.0),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(o, z, x),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
-    let rim = |h: f64, rho: f64| Curve3::circle(Point3::new(0.0, 0.0, h), z, rho, x);
+    let rim = |h: f64, rho: f64| {
+        Curve3::circle(
+            Point3::new(0.0, 0.0, h),
+            z,
+            geom_core::Size::fixture(rho),
+            x,
+        )
+    };
     let (s30, c30) = (PI / 6.0).sin_cos();
     let rows: [Row<'_>; 7] = [
         (
             "a cylinder ruling",
-            Curve3::line(Point3::new(1.0, 0.0, 0.0), z),
+            Curve3::line(Point3::new(1.0, 0.0, 0.0), geom::stated_direction(z)),
             &cylinder,
             (0.0, 1.0),
             (0.3, 2.5),
@@ -72,7 +78,10 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
         ),
         (
             "a cone generator",
-            geom::pole_form::cone_generator(geom::Line { origin: o, dir: z }, PI / 6.0, x),
+            geom::pole_form::cone_generator(
+                geom_core::RigidMotion::squared_about(o, geom::stated_direction(z), x),
+                PI / 6.0,
+            ),
             &cone,
             (0.0, 1.0),
             (0.4, 1.7),
@@ -88,7 +97,12 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
         ),
         (
             "a sphere meridian",
-            geom::pole_form::sphere_meridian(o, 1.0, z, x),
+            geom::pole_form::sphere_meridian(
+                o,
+                geom_core::Size::fixture(1.0),
+                geom::stated_direction(z),
+                geom::stated_direction(x),
+            ),
             &sphere,
             (0.0, TAU),
             (0.2, 1.3),
@@ -107,7 +121,7 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
             Curve3::circle(
                 Point3::new(2.0, 0.0, 0.0),
                 Vec3::new(0.0, -1.0, 0.0),
-                0.5,
+                geom_core::Size::fixture(0.5),
                 x,
             ),
             &torus,

@@ -136,7 +136,7 @@ where
     for (_k, p) in body.points() {
         d.p3(*p);
     }
-    for (_k, s) in body.surfaces() {
+    for (_k, s) in body.described_surfaces() {
         for u in UV {
             for v in UV {
                 d.p3(s.eval(T::from_f64(u), T::from_f64(v)));
@@ -178,6 +178,32 @@ where
                 d.u64(2);
                 d.s(&format!("{through:?}"));
             }
+            // A family of bodies digests as its `Instances` value did:
+            // the bodies its read gathers, each at its place.
+            Some(NodeResult::Members(family)) if family.of_bodies() => {
+                d.u64(3);
+                d.u64(18);
+                let bodies = family
+                    .bodies_of_family()
+                    .expect("a family of bodies gathers");
+                d.u64(bodies.places.len() as u64);
+                for place in &bodies.places {
+                    match &place.body {
+                        None => d.u64(0),
+                        Some(b) => {
+                            d.u64(1);
+                            body_deep(&mut d, b.body());
+                        }
+                    }
+                }
+            }
+            // A family of anything else digests as its `Family` value
+            // did, its members its own nodes' values, digested where
+            // each is read.
+            Some(NodeResult::Members(_)) => {
+                d.u64(3);
+                d.u64(19);
+            }
             Some(NodeResult::Ok(v)) => {
                 d.u64(3);
                 match &v.payload {
@@ -218,20 +244,7 @@ where
                             }
                         }
                     }
-                    ValuePayload::Family => d.u64(19),
-                    ValuePayload::Instances(bodies) => {
-                        d.u64(18);
-                        d.u64(bodies.len() as u64);
-                        for b in bodies {
-                            match b {
-                                None => d.u64(0),
-                                Some(b) => {
-                                    d.u64(1);
-                                    body_deep(&mut d, b.body());
-                                }
-                            }
-                        }
-                    }
+                    ValuePayload::Datum(_) => d.u64(20),
                     // The measured quantity IS a lane value, so it is
                     // digested through the same value-channel bracket
                     // every coordinate takes.
@@ -479,7 +492,7 @@ fn r1_study_document() -> (ProfileDoc, editor_core::RecipeNodeId) {
     });
     let placed = r.against(slab, boss, &editor_core::Frame::IDENTITY);
     let fused = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![slab.into(), placed.into()]),
+        members: editor_core::Bodies::spelled(vec![slab.into(), placed.into()]),
     });
     let tool = fixture::plane_on_frame(
         &r.doc,

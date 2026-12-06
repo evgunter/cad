@@ -370,7 +370,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 0.5,
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
             Surface::Cone {
                 frame: geom::Frame::new(
@@ -378,7 +378,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, -1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: core::f64::consts::FRAC_PI_4,
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
             Surface::Sphere {
                 frame: geom::Frame::new(
@@ -386,7 +386,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: 2.0,
+                radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
             },
             Surface::Torus {
                 frame: geom::Frame::new(
@@ -394,8 +394,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius: 1.0,
-                minor_radius: 0.25,
+                ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
             },
         ];
         for s in &surfaces {
@@ -474,7 +473,7 @@ mod review_outerness {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
     fn ring_on_cyl(u0: f64, u1: f64, z0: f64, z1: f64, n: usize) -> Vec<Point3<f64>> {
@@ -632,7 +631,7 @@ mod review_outerness {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let mut polar = lat_ring(1.0, 1.2, 16, true);
         polar[3] = Point3::new(0.0, 0.0, 1.0); // the pole

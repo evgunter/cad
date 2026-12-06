@@ -58,10 +58,10 @@
 
 use crate::gate::{Gate, decide};
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
-use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told, Vec2};
+use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told};
 
 use super::arc_fillet::{ArcFilletTrims, FilletSide, SideCarrier};
-use super::{Dir, PathError, unit_from_components};
+use super::{PathError, UnitVec2, unit_from_components};
 use crate::sugar::ArcSweep;
 
 /// A monomorphized handle on the arc-carrier resolution machinery
@@ -97,7 +97,7 @@ pub struct DirectedPoint<T: Real> {
     /// The bound position.
     pub at: Point2<T>,
     /// The bound (or intrinsic incoming) direction.
-    pub dir: super::Dir<T>,
+    pub dir: super::UnitVec2<T>,
 }
 
 /// An opened fillet whose incoming side is the tangent RAY of the
@@ -110,7 +110,7 @@ pub(crate) struct PendingRay<T: Real> {
     /// The ray's origin (the consumed directed point).
     pub origin: Point2<T>,
     /// The ray's direction.
-    pub dir: Dir<T>,
+    pub dir: UnitVec2<T>,
     /// The fillet radius.
     pub radius: T,
 }
@@ -132,7 +132,7 @@ pub(crate) struct PendingArc<T: Real> {
     /// The captured resolution machinery (see [`ArcResolver`]).
     pub resolver: ArcResolver<T>,
     /// The side circle's radius as its mode spells it: the authored
-    /// `|r|` where the mode authors one (`Radius`, `Sweep`, `ArcLen`),
+    /// radius where the mode authors one (`Radius`, `Sweep`, `ArcLen`),
     /// and otherwise the distance from `centre` to `anchor`.
     pub circle_radius: T,
     /// Whether the chain head the side's run leaves lies on the side's
@@ -196,7 +196,7 @@ impl<T: Real> Pending<T> {
         match self {
             Pending::Ray(p) => FilletSide {
                 anchor: p.origin,
-                carrier: SideCarrier::Ray(p.dir.unit),
+                carrier: SideCarrier::Ray(p.dir),
             },
             Pending::Arc(p) => FilletSide {
                 anchor: p.anchor,
@@ -347,7 +347,7 @@ pub(crate) fn radius_carrier<T: Decide>(
             radius: super::authored_length(radius),
         }
     })?;
-    let n = Vec2::new(-dp.dir.unit.y, dp.dir.unit.x);
+    let n = dp.dir.quarter_turn().get();
     let centre = dp.at + n * (spec.side.sign::<T>() * spec.r);
     Ok((centre, spec.side.winding()))
 }
@@ -371,7 +371,7 @@ pub(crate) fn via_carrier<T: Decide>(
             chord: super::length(c),
         }
     })?;
-    let n = Vec2::new(-dp.dir.unit.y, dp.dir.unit.x);
+    let n = dp.dir.quarter_turn().get();
     let across = d.dot(n);
     // The signed offset of q from the tangent LINE, meters — zero means
     // no tangent circle reaches q (the collinear class).
@@ -393,8 +393,8 @@ pub(crate) fn via_carrier<T: Decide>(
 /// The endpoint-free legs' shared derivation ([`Sweep`] / [`ArcLen`]):
 /// carrier centre from the directed start (as [`radius_carrier`]), the
 /// endpoint by rotating the start about it through the swept angle θ in
-/// the side's travel sense, and the leg's arc — the authored radius as
-/// its magnitude `|r|`, and Δθ = 4·atan(X) with X = tan(θ/4) of the
+/// the side's travel sense, and the leg's arc — the authored radius,
+/// gated positive, and Δθ = 4·atan(X) with X = tan(θ/4) of the
 /// signed angle, the authored angle's own quarter-tangent. The swept
 /// angle is gated definitely positive (`path_arc_sweep`, on the arc
 /// length `r·θ`) and definitely short of a full turn
@@ -403,20 +403,20 @@ pub(crate) fn via_carrier<T: Decide>(
 ///
 /// **The arc's endpoint facts are theorems** (the leg registers them):
 /// the centre is the authored radius off the start along the unit
-/// normal and the end is the start rotated about it through θ, so the
-/// rim at each end is the radius and the sweep turns each end onto the
-/// other, over the reals at every value of the directed start and the
+/// normal and the end is the start rotated about it through θ, so each
+/// end is the centre plus the radius along its radial and the sweep
+/// turns each end onto the other, over the reals at every value of the directed start and the
 /// authored data.
 pub struct TangentArcLeg<T: Real> {
     /// The derived endpoint.
     pub end: Point2<T>,
     /// The travel sense (from the side bit).
     pub winding: ArcSweep,
-    /// The leg's arc: the derived centre, the authored radius (as `|r|`) and the
+    /// The leg's arc: the derived centre, the authored radius and the
     /// signed sweep.
     pub arc: geom_core::Arc2<T>,
     /// The end tangent (departure rotated by the signed sweep).
-    pub end_dir: Dir<T>,
+    pub end_dir: UnitVec2<T>,
     /// The chord length, meters (the junction-lever cap).
     pub chord: T,
 }
@@ -513,20 +513,20 @@ pub(crate) fn tangent_arc_leg<T: Decide>(
     })?;
     sweep_gates(r, datum, band)?;
     let sgn = side.sign::<T>();
-    let n = Vec2::new(-dp.dir.unit.y, dp.dir.unit.x);
+    let n = dp.dir.quarter_turn().get();
     let centre = dp.at + n * (sgn * r);
     // Rotate (at − centre) about the centre by the SIGNED sweep.
     let signed = sgn * angle;
     let end = centre + super::rotated(dp.at - centre, signed);
     let four = T::from_f64(4.0);
-    let end_dir = super::turned(dp.dir.unit, signed);
+    let end_dir = super::turned(dp.dir, signed);
     let chord = (end - dp.at).norm_squared().sqrt();
     Ok(TangentArcLeg {
         end,
         winding: side.winding(),
         arc: geom_core::Arc2 {
             centre,
-            radius: r.abs(),
+            radius: r,
             sweep: four * (signed / four).tan().atan(),
         },
         end_dir,
@@ -536,6 +536,6 @@ pub(crate) fn tangent_arc_leg<T: Decide>(
 
 /// Re-exported director construction so arrival builders normalize
 /// components through the ONE shared door.
-pub(crate) fn director<T: Decide>(dx: T, dy: T, tol: Tol) -> Result<Dir<T>, PathError<T>> {
+pub(crate) fn director<T: Decide>(dx: T, dy: T, tol: Tol) -> Result<UnitVec2<T>, PathError<T>> {
     unit_from_components(dx, dy, tol)
 }

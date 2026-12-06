@@ -234,11 +234,32 @@ impl core::fmt::Display for TraceStepFault {
             TraceStepFault::Carrier(fault @ TraceFault::Escalated(_)) => {
                 return write!(f, "{fault}");
             }
-            // The convention's refusal, in its own words, ended in its
-            // half's lever.
-            TraceStepFault::Carrier(TraceFault::Torus(refusal)) => {
-                f.write_str(&refusal.said("the face's", None))?;
-                refusal.convention.sized().lever
+            // An arc's frame: its pen on its centre names no seam, and a
+            // sketch plane with no normal names no axis. An in-band length
+            // is the band's escalation, in its own words.
+            TraceStepFault::Carrier(TraceFault::Frame(geom_core::OrthonormalizeError {
+                axis,
+                error,
+            })) => {
+                use geom_core::{OrthoAxis, UnitVec3Error};
+                if let UnitVec3Error::Escalated(diag) = error {
+                    return write!(f, "{}", TraceFault::Escalated(*diag));
+                }
+                let finite = matches!(error, UnitVec3Error::Degenerate);
+                match (axis, finite) {
+                    (OrthoAxis::V, true) => {
+                        f.write_str("the arc's pen stands on its centre, so it has no radius")?;
+                        "draw the arc from a pen off its centre"
+                    }
+                    (OrthoAxis::V, false) => {
+                        f.write_str("the arc's radius is not a finite length")?;
+                        "draw the arc from a pen a finite distance off its centre"
+                    }
+                    (OrthoAxis::U, _) => {
+                        f.write_str("the arc's sketch plane has no normal direction")?;
+                        "rebuild the frame the sketch is drawn on"
+                    }
+                }
             }
             TraceStepFault::Carrier(fault) => {
                 write!(f, "{fault}")?;
@@ -376,7 +397,9 @@ pub fn pen_fault(shapes: &[crate::StepShape], loop_: u32) -> Option<TraceRefusal
 ///
 /// [`ProgramResolveFault::Expr`] for an expression that does not resolve, and
 /// [`ProgramResolveFault::Trace`] for a step whose trace refuses.
-pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
+pub(crate) fn resolve_chain<
+    T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+>(
     steps: &[ProgramStep],
     env: &VarEnv<T>,
     loop_: u32,
@@ -471,11 +494,11 @@ pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
                     }
                     ProgramTarget::AtX(x) => {
                         let x = res(x, crate::StepArg::TargetX)?;
-                        reach(x - pen.at.x, heading.x, band).map_err(|f| refuse(None, f))?
+                        reach(x - pen.at.x, heading.get().x, band).map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::AtY(y) => {
                         let y = res(y, crate::StepArg::TargetY)?;
-                        reach(y - pen.at.y, heading.y, band).map_err(|f| refuse(None, f))?
+                        reach(y - pen.at.y, heading.get().y, band).map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::Point(_)
                     | ProgramTarget::Start
@@ -517,6 +540,20 @@ fn lift<T: Decide>(p: Point2<T>) -> Point3<T> {
 
 fn lift_vec<T: Decide>(v: Vec2<T>) -> Vec3<T> {
     Vec3::new(v.x, v.y, T::zero())
+}
+
+/// A pen's heading in the body's coordinates: the sketch heading,
+/// checked ([`geom_core::UnitVec3::checked`]), then carried by the face's
+/// rigid sketch frame ([`geom_core::UnitVec3::through_isometry`]). The
+/// heading is a [`geom_core::UnitVec2`] the replay minted, so in
+/// interval arithmetic it encloses a unit vector.
+fn heading_in_body<T: Decide>(
+    face: &TracedFace<T>,
+    heading: geom_core::UnitVec2<T>,
+) -> geom_core::UnitVec3<T> {
+    geom_core::UnitVec3::checked(lift_vec(heading.get()))
+        .through_isometry(face.sketch_to_body.linear())
+        .0
 }
 
 /// The frame plane's point and normal, in the body's coordinates.
@@ -615,16 +652,16 @@ fn pick<T: geom_core::Real>(
 /// The written crossing along `heading` from `pen`: its length along the
 /// heading, and the face's outward gradient there, in the body's
 /// coordinates.
-fn ray_to<T: Decide>(
+fn ray_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     face: &TracedFace<T>,
     pen: Point2<T>,
-    heading: Vec2<T>,
+    heading: geom_core::UnitVec2<T>,
     crossing: TraceCrossing,
     band: Band,
 ) -> Result<kernel::Crossing<T>, TraceStepFault> {
     let surface = traced(face, band)?;
     let origin = face.sketch_to_body.transform_point(lift(pen));
-    let dir = face.sketch_to_body.transform_vec(lift_vec(heading));
+    let dir = heading_in_body(face, heading);
     let crossings = kernel::ray_crossings_to(
         surface,
         face.sense,
@@ -639,7 +676,7 @@ fn ray_to<T: Decide>(
 
 /// The written crossing of the arc about `centre` from `pen`, in sketch
 /// coordinates, and the face's outward gradient there, in the body's.
-fn arc_to<T: Decide>(
+fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     face: &TracedFace<T>,
     pen: Point2<T>,
     centre: Point2<T>,
@@ -649,7 +686,6 @@ fn arc_to<T: Decide>(
 ) -> Result<(Point2<T>, Vec3<T>), TraceStepFault> {
     let surface = traced(face, band)?;
     let radial = pen - centre;
-    let (radial_hat, radius) = radial.direction_and_length();
     let up = match winding {
         ArcSweep::Ccw => T::one(),
         ArcSweep::Cw => T::zero() - T::one(),
@@ -658,8 +694,11 @@ fn arc_to<T: Decide>(
     let circle = (
         map.transform_point(lift(centre)),
         map.transform_vec(Vec3::new(T::zero(), T::zero(), up)),
-        radius,
-        map.transform_vec(lift_vec(radial_hat)),
+        // The seam is the radial as drawn, not its direction: the
+        // kernel decides it a direction where it mints the circle's
+        // frame, so a pen on the centre refuses there, and mints the
+        // radius from its length after the frame.
+        map.transform_vec(lift_vec(radial)),
     );
     let crossings = kernel::circle_crossings_to(surface, face.sense, circle, band, taken(crossing))
         .map_err(carrier_fault)?;
@@ -741,15 +780,15 @@ pub fn trace_marks(
         for (from, heading) in [
             (
                 Point2::new(centre.x - half, centre.y + across),
-                Vec2::new(1.0, 0.0),
+                geom_core::UnitVec2::exact_x(),
             ),
             (
                 Point2::new(centre.x + across, centre.y - half),
-                Vec2::new(0.0, 1.0),
+                geom_core::UnitVec2::exact_y(),
             ),
         ] {
             let origin = face.sketch_to_body.transform_point(lift(from));
-            let dir = face.sketch_to_body.transform_vec(lift_vec(heading));
+            let dir = heading_in_body(face, heading);
             let reach = reach_of(face, origin).map_err(TraceStepFault::Uncovered)?;
             let Ok(crossings) = kernel::ray_crossings(
                 surface,

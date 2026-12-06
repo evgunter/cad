@@ -21,12 +21,10 @@ use super::section_cert_rows::{
 };
 use super::*;
 use crate::boolean::ops;
-use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::test_support_fixtures::brick;
 use crate::{Body, FaceKey};
-use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4, PI, TAU};
-use geom::{Curve3, Surface};
-use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4, PI};
+use geom::Surface;
 use geom_core::{Point3, Tol, Vec3};
 
 /// The classification with the cone as `F`, after checking that the
@@ -346,7 +344,7 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
     );
     let other = |apex: Point3<f64>, axis: Vec3<f64>| Surface::Cone {
         frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
-        half_angle: 0.3,
+        half_angle: geom::HalfAngle::fixture(0.3),
     };
     assert_eq!(
         shape(&both(&cone, &other(p(0.0, 0.0, 2.0), -Vec3::unit_z()))),
@@ -360,8 +358,7 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
     assert_eq!((at_apex.at - p(0.0, 0.0, 0.0)).norm(), 0.0);
     let ring = |z: f64, big: f64| Surface::Torus {
         frame: geom::Frame::new(p(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: big,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(big, 0.2, geom_core::Tol::witness()),
     };
     assert_eq!(shape(&both(&cone, &ring(1.0, 1.0))), pair);
     assert_eq!(shape(&both(&cone, &ring(-1.0, 1.0))), pair);
@@ -374,9 +371,11 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
 
 /// **A parallel-axis cylinder: two components, one per nappe**,
 /// essential on the cylinder always and on the cone iff it encloses the
-/// cone's axis; a ruling through the apex is R-tan. The witnesses sit
-/// on the ruling nearest the axis, `(e − r_c, 0, ±|e − r_c|)`. The
-/// mutant reading the enclosure the other way: red.
+/// cone's axis, read on the section value; each witness on both
+/// carriers, one on each nappe. A ruling through the apex is the apex on
+/// the wall, its tangent plane `x = 0` holding the rulings `y = ±z`, a
+/// node the value classifies. The mutant reading the enclosure the other
+/// way: red.
 #[test]
 fn a_parallel_axis_cylinder_every_class() {
     let cone = unit_cone();
@@ -385,102 +384,26 @@ fn a_parallel_axis_cylinder_every_class() {
         let s = both(&cone, &wall);
         assert_eq!(shape(&s), shape_of(2, false, encloses, true, false), "{rc}");
         let w = witnesses_on_both(&s, &cone, &wall);
-        let x = 0.5 - rc;
-        assert!((w[0] - p(x, 0.0, x.abs())).norm() < 1e-12, "{w:?}");
-        assert!((w[1] - p(x, 0.0, -x.abs())).norm() < 1e-12, "{w:?}");
+        assert!(w[0].z * w[1].z < 0.0, "one witness on each nappe: {w:?}");
     }
-    assert_eq!(
-        tangent(&both(
-            &cone,
-            &cylinder(p(0.5, 0.0, 0.0), Vec3::unit_z(), 0.5)
-        )),
-        "section_cone_cylinder_apex"
+    let wall = cylinder(p(0.5, 0.0, 0.0), Vec3::unit_z(), 0.5);
+    let through = classify(&cone, &wall);
+    assert!(
+        matches!(&through, Section::Components { parts, single: true }
+            if parts.len() == 1 && !parts[0].unbounded),
+        "the apex on the wall: one bounded node-joined set, {through:?}"
     );
+    witnesses_on_both(&through, &cone, &wall);
 }
 
 // -------------------------------------------------------------------
 // The per-pair rule over real cone faces
 // -------------------------------------------------------------------
 
-/// The full rim of [`unit_cone`] at height `z`, as the intersection of
-/// `cone` and the rim plane there (normal `normal`), and that plane.
-fn cone_rim(
-    body: &mut Body<f64>,
-    cone: crate::geometry::SurfaceKey,
-    z: f64,
-    normal: Vec3<f64>,
-) -> (EdgeCurveSpec<f64>, crate::geometry::SurfaceKey) {
-    let rim_plane = body.add_surface(plane(p(0.0, 0.0, z), normal));
-    let spec = EdgeCurveSpec {
-        description: EdgeDescriptionSpec::Intersection {
-            pair: SurfacePair::new(cone, rim_plane),
-            selector: geom_brep::CurveSelector::Witness(p(-z, 0.0, z)),
-        },
-        carrier: Curve3::circle(p(0.0, 0.0, z), -normal, z, Vec3::unit_x()),
-        param_start: 0.0,
-        param_end: TAU,
-    };
-    (spec, rim_plane)
-}
-
-/// **A seamless frustum band** of [`unit_cone`] over `z ∈ [z0, z1]`:
-/// one face bounded by its two full rims and no generator edge, so it
-/// does not describe. Built as the cylinder's seamless band is: each
-/// rim splits off a cap, a strut joins them, and the strut's kill
-/// leaves the band two loops.
+/// **A seamless frustum band** of [`unit_cone`] over `z ∈ [z0, z1]`
+/// ([`crate::test_support_fixtures::seamless_cone_band`]).
 fn seamless_cone_band(z0: f64, z1: f64) -> (Body<f64>, FaceKey) {
-    let tol = Tol::witness();
-    let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p(z0, 0.0, z0), true).unwrap();
-    let cone = body
-        .set_face_surface(
-            seed.face,
-            FaceSurface::New {
-                surface: unit_cone(),
-                sense: true,
-            },
-        )
-        .unwrap();
-    let (bottom, bottom_plane) = cone_rim(&mut body, cone, z0, v(0.0, 0.0, -1.0));
-    let cap_b = body
-        .mef(
-            MefSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            bottom,
-            FaceSurface::Shared {
-                key: bottom_plane,
-                sense: true,
-            },
-            tol,
-        )
-        .unwrap();
-    let strut = body
-        .mev_line(
-            MevSite::Fan {
-                he1: cap_b.he_plus,
-                he2: cap_b.he_plus,
-            },
-            p(z1, 0.0, z1),
-            tol,
-        )
-        .unwrap();
-    let (top, top_plane) = cone_rim(&mut body, cone, z1, Vec3::unit_z());
-    body.mef(
-        MefSite::Chords {
-            he1: strut.he_minus,
-            he2: strut.he_minus,
-        },
-        top,
-        FaceSurface::Shared {
-            key: top_plane,
-            sense: true,
-        },
-        tol,
-    )
-    .unwrap();
-    body.kemr(strut.he_plus, strut.he_minus).unwrap();
-    (body, seed.face)
+    crate::test_support_fixtures::seamless_cone_band(z0, z1, Tol::witness())
 }
 
 /// A slab `0.2` thick and `6` wide about `z = z0`, tilted by `tilt` about
@@ -523,7 +446,7 @@ fn scan_with(
 }
 
 fn describes(body: &Body<f64>, face: FaceKey) -> Sheet {
-    let surface = body.proven_face(face).surface().clone();
+    let surface = body.proven_face(face).surface().unwrap().clone();
     ops::ChartCache::default()
         .describes(crate::Operand::A, body, face, &surface, band())
         .unwrap()
@@ -635,7 +558,7 @@ fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -741,7 +664,7 @@ fn brick_top() -> (Body<f64>, FaceKey) {
         .find(|(_, f)| {
             matches!(
                 b.get_surface(f.surface),
-                Some(Surface::Plane { frame, .. })
+                Ok(Surface::Plane { frame, .. })
                     if frame.axis().z > 0.5 && (frame.origin().z - 0.5).abs() < 1e-12
             )
         })

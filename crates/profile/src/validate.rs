@@ -111,13 +111,12 @@
 //! | `segment_straightness` | sagitta (L/2)·tan(Δθ/4) | half-chord (tan(Δθ/4) → meters) |
 //! | `full_turn_reach` | a full turn's reach 2r·\|Δθ\|/2π | diameter |
 //! | `full_turn_sense` | a full turn's signed reach 2r·Δθ/2π | diameter |
+//! | `arc_radius` | a table arc's stored radius r, definitely positive | direct |
 //! | `arc_start_on_carrier` | ‖a − c‖ − r | direct |
 //! | `arc_landing` | ‖a turned by Δθ about c − b‖ | direct |
 //! | `arc_sweep_length` | the arc length r·Δθ, definitely nonzero (its sign the turn sense) | radius |
 //! | `arc_sweep_range` | the gap r·(2π − \|Δθ\|) to a full turn (the turn rule): definitely positive for a chord arc, zero for a full turn | radius |
 //! | `arc_diameter_clearance` | 2r − half-span chord | ≈ L²/16r near full arcs |
-//! | `segment_direction` | a table's recorded direction walked its length: ‖o + ℓ·d − p‖ (o the start or centre, p the vertex), which bounds (\|d\| − 1)·ℓ, check 1's unit measure at arm ℓ | direct |
-//! | `segment_direction_resolution` | K·ε/(8·2⁻⁵²) less the reading's magnitude | direct |
 //! | `chord_side` | ⟂ distance to chord line | direct |
 //! | `circle_side` | ‖q − c‖ − r | direct |
 //! | `line_span` | min(t, L−t) along carrier | direct |
@@ -182,7 +181,7 @@ use core::fmt;
 use crate::gate::{Escalation, Gate, decide, prove};
 use geom_core::{
     Arc2, Band, BandError, COINCIDENCE_RECOURSE, Decide, Indeterminate, KERNEL_DEFECT_ENDING,
-    Margin, MarginDiag, Point2, Real, Sign, Tell, Tol, Told, Vec2,
+    Margin, MarginDiag, Point2, Real, Sign, Tell, Tol, Told, UnitVec2, Vec2,
 };
 
 /// The recourse of [`ProfileError::ArcBelowSceneResolution`], and of
@@ -201,22 +200,6 @@ use geom_core::{
 pub const ARC_SCENE_RESOLUTION_RECOURSE: &str = "move the profile nearer the origin, or author the \
      arc with a smaller radius (a flatter arc stores its centre farther out)";
 
-/// The recourse of [`ProfileError::DirectionBelowSceneResolution`] for a
-/// line's director: its miss is read at the magnitude of its two
-/// vertices, so moving the profile nearer the origin is what shrinks it,
-/// and a segment that records no direction has it decided from its
-/// vertices, which reads nothing at that magnitude.
-const DIRECTOR_SCENE_RESOLUTION_RECOURSE: &str = "move the profile nearer the origin, or record \
-     no direction on the segment and let validation decide it from its vertices";
-
-/// The recourse of [`ProfileError::DirectionBelowSceneResolution`] for an
-/// arc's radial: its miss is read at the magnitude of the centre and the
-/// vertex, so a far centre (a flat arc's) raises it as much as a far
-/// profile does.
-const RADIAL_SCENE_RESOLUTION_RECOURSE: &str = "move the profile nearer the origin, author the \
-     arc with a smaller radius (a flatter arc stores its centre farther out), or record no \
-     direction on it and let validation decide it from its vertices";
-
 /// The recourse of an undecided read in the path door's read-back of a
 /// constructed arc (`seg::read_back_arc`): the read sits inside the
 /// band. Moving the profile nearer the origin shrinks the scale the read
@@ -234,7 +217,7 @@ use crate::seg::{
 use crate::structure::{
     CanonicalStructure, Decision, DecisionValue, LoopCanonical, SegmentShape, StructureRefusal,
 };
-use crate::{ConstructedLoop, Profile, ProfileLoop, SegmentDirections, SketchPlane};
+use crate::{ConstructedLoop, Profile, ProfileLoop, SketchPlane};
 
 /// Identifies a segment of the *input* profile: `segment_index` k is the
 /// segment from vertex k to vertex k+1 (mod n) of loop `loop_index`, in
@@ -285,6 +268,9 @@ impl fmt::Display for ContactKind {
 /// which the two describe one arc.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArcCheck {
+    /// The stored radius is not definitely positive (`arc_radius`): no
+    /// carrier for a vertex to lie on.
+    Radius,
     /// The start vertex does not lie on the stored carrier
     /// (`arc_start_on_carrier`: ‖a − c‖ − r).
     OnCarrier,
@@ -301,6 +287,7 @@ impl ArcCheck {
     #[must_use]
     pub fn predicate(self) -> &'static str {
         match self {
+            Self::Radius => Gate::ArcRadius.predicate(),
             Self::OnCarrier => Gate::ArcStartOnCarrier.predicate(),
             Self::Landing => Gate::ArcLanding.predicate(),
             Self::SweepRange => Gate::ArcSweepRange.predicate(),
@@ -308,50 +295,10 @@ impl ArcCheck {
     }
 }
 
-/// Which of a segment's recorded directions validation refused
-/// ([`ProfileError::InconsistentDirection`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecordedDirection {
-    /// A line's director (`segment_direction`).
-    Director,
-    /// An arc's radial at its start vertex (`segment_direction`).
-    StartRadial,
-    /// An arc's radial at its end vertex (`segment_direction`).
-    EndRadial,
-    /// The directions are the other kind's: a director on an arc, or
-    /// radials on a line.
-    Kind,
-}
-
-impl RecordedDirection {
-    /// What resolves a reading of this direction the scene cannot make
-    /// ([`ProfileError::DirectionBelowSceneResolution`]).
-    fn scene_resolution_recourse(self) -> &'static str {
-        match self {
-            Self::Director | Self::Kind => DIRECTOR_SCENE_RESOLUTION_RECOURSE,
-            Self::StartRadial | Self::EndRadial => RADIAL_SCENE_RESOLUTION_RECOURSE,
-        }
-    }
-}
-
-impl fmt::Display for RecordedDirection {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Director => "its recorded director does not run from its start to its end",
-            Self::StartRadial => {
-                "its recorded start radial does not run from its centre to its start vertex"
-            }
-            Self::EndRadial => {
-                "its recorded end radial does not run from its centre to its end vertex"
-            }
-            Self::Kind => "it records the directions of the other kind of segment",
-        })
-    }
-}
-
 impl fmt::Display for ArcCheck {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Radius => "its radius is not positive",
             Self::OnCarrier => "its start vertex is off its carrier circle",
             Self::Landing => "its sweep does not carry its start vertex onto its end vertex",
             Self::SweepRange => "its sweep is not between zero and a full turn",
@@ -569,31 +516,6 @@ pub enum ProfileError {
         /// The check that refused it.
         check: ArcCheck,
     },
-    /// A segment's recorded direction disagrees with its vertices
-    /// ([`RecordedDirection`]): decided definitely off for a table, or of
-    /// the wrong kind. The direction is redundant with the vertices and
-    /// is verified rather than trusted, as a carrier is.
-    InconsistentDirection {
-        /// The offending segment.
-        at: SegmentRef,
-        /// Which direction.
-        which: RecordedDirection,
-    },
-    /// `segment_direction` read a recorded direction off its vertex at a
-    /// magnitude where `f64` rounding alone is past the band
-    /// (`segment_direction_resolution`), so the direction is refused as
-    /// unreadable here rather than as inconsistent.
-    DirectionBelowSceneResolution {
-        /// The segment.
-        at: SegmentRef,
-        /// Which direction.
-        which: RecordedDirection,
-        /// What `segment_direction` classified.
-        margin: MarginDiag,
-        /// What `segment_direction_resolution` classified, as
-        /// [`ProfileError::ArcBelowSceneResolution`]'s `headroom`.
-        headroom: MarginDiag,
-    },
     /// A consistency check read a stored arc off its vertices, but at a
     /// magnitude where `f64` rounding alone is past the band
     /// (`arc_carrier_resolution`): the reading is the scene's
@@ -743,22 +665,6 @@ impl fmt::Display for ProfileError {
                  check's f64 rounding stays inside the tolerance band, less the one it was read at: \
                  {headroom}). Recourse: {ARC_SCENE_RESOLUTION_RECOURSE}"
             ),
-            Self::InconsistentDirection { at, which } => write!(
-                f,
-                "{at} disagrees with its vertices, as {which}. Recourse: author the segment \
-                 through the path lattice, which records the directions its verbs drew it along"
-            ),
-            Self::DirectionBelowSceneResolution {
-                at,
-                which,
-                margin,
-                headroom,
-            } => write!(
-                f,
-                "{at} records a direction this scene's magnitude cannot read, as {which} by \
-                 {margin} (headroom {headroom}). Recourse: {}",
-                which.scene_resolution_recourse()
-            ),
             Self::InconsistentArc { at, check } => write!(
                 f,
                 "{at} stores an arc that disagrees with its vertices: {check} — author the \
@@ -891,13 +797,23 @@ impl core::fmt::Display for LoopRole {
     }
 }
 
-/// A validated segment's classified carrier, exposed read-only for
-/// sweeps (PR 4 lowers `Arc` to a `geom` circle carrier and
-/// `Line` to a line carrier at sweep time).
+/// A validated segment's classified carrier, with the unit directions
+/// the segment records, exposed read-only for sweeps (a sweep lowers
+/// `Arc` to a circle carrier and `Line` to a line carrier).
+///
+/// **A direction lives in the arm of its kind**: a line holds its
+/// director, an arc its two radials, so a line with radials or an arc
+/// with a director cannot be written. Each is a [`UnitVec2`]: the one
+/// the segment's construction made, carried, or for a segment that
+/// recorded none (a table's, or an arc read as a line) decided once, at
+/// validation, from its vertices. The sweep's traversal carries them.
 #[derive(Debug, Clone, Copy)]
 pub enum SegmentKind<T: Real> {
     /// A straight segment on its chord.
-    Line,
+    Line {
+        /// The unit director, start to end.
+        director: UnitVec2<T>,
+    },
     /// A circular arc.
     Arc {
         /// The carrier (sketch coordinates) and the signed sweep Δθ from
@@ -907,6 +823,9 @@ pub enum SegmentKind<T: Real> {
         /// `Negative` = clockwise. Never `Zero` (that
         /// classification is a `Line`).
         turn: Sign,
+        /// The unit radials, centre to vertex, at the start and at the
+        /// end.
+        radials: [UnitVec2<T>; 2],
     },
 }
 
@@ -917,48 +836,33 @@ pub struct ValidatedSegment<T: Real> {
     pub start: Point2<T>,
     /// End point.
     pub end: Point2<T>,
-    /// The classified carrier — the decision sweeps consume (PR 4
-    /// lowers `Arc` to a circle carrier, `Line` to a line carrier).
+    /// The classified carrier and the directions it records — the
+    /// decision sweeps consume.
     pub kind: SegmentKind<T>,
-    /// The unit directions the segment records, of `kind`'s kind: a
-    /// line's director, an arc's radial at each end. The ones its
-    /// construction made, carried verbatim, or for a segment that
-    /// recorded none (or an arc read as a line) decided once, here, from
-    /// its vertices ([`SegmentDirections`]). A consumer that needs a
-    /// direction reads it here. A table's is checked by one reading at the band, the miss
-    /// `‖o + ℓ·d − p‖` (`o` the start or centre, `p` the vertex, `ℓ` the
-    /// chord or radius), and that is what "unit" means here: the miss
-    /// bounds both the direction's turn and its stretch, since
-    /// `(|d| − 1)·ℓ ≤ ‖o + ℓ·d − p‖` by the triangle inequality, which is
-    /// check 1's measure for a unit datum at arm ℓ
-    /// (`geom::convention::frame_margins`). So a radial accepted here is
-    /// one check 1 accepts as a `u_ref` at that radius. What it does not
-    /// promise: check 1 length-reads no plane or line, so a director
-    /// stored as a plane's normal is a unit only at its chord's lever.
-    /// An accepted direction is stored as written, never normalised or
-    /// re-minted.
-    pub directions: SegmentDirections<T>,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl ValidatedSegment<f64> {
-    /// The `f64` segment embedded at `U`: every stored field through
-    /// `from_f64` — the endpoints, an arc's carrier and sweep
-    /// ([`Arc2::map`]) and the recorded directions — and the
-    /// classification and turn carried.
-    /// Nothing is re-derived. See [`ValidatedProfile::lift_onto`].
-    fn lift<U: Real>(self) -> ValidatedSegment<U> {
+    /// The `f64` segment embedded at `U`: the endpoints and an arc's
+    /// carrier and sweep through `from_f64`, each recorded direction
+    /// crossing as the witness does ([`UnitVec2::lifted`]), and the
+    /// classification and turn carried. See
+    /// [`ValidatedProfile::lift_onto`].
+    fn lift<U: geom_core::PlaneUnitTarget>(self) -> ValidatedSegment<U> {
         let kind = match self.kind {
-            SegmentKind::Line => SegmentKind::Line,
-            SegmentKind::Arc { arc, turn } => SegmentKind::Arc {
+            SegmentKind::Line { director } => SegmentKind::Line {
+                director: director.lifted(),
+            },
+            SegmentKind::Arc { arc, turn, radials } => SegmentKind::Arc {
                 arc: arc.map(U::from_f64),
                 turn,
+                radials: radials.map(UnitVec2::lifted),
             },
         };
         ValidatedSegment {
             start: self.start.map(U::from_f64),
             end: self.end.map(U::from_f64),
             kind,
-            directions: self.directions.map(U::from_f64),
         }
     }
 }
@@ -1111,7 +1015,7 @@ impl<T: Real> ValidatedLoop<T> {
     ///
     /// ```
     /// use geom_core::{Point2, Tol};
-    /// use profile::{ArcSweep, Center, Open, Profile, SegmentKind, SketchPlane, Start};
+    /// use profile::{ArcSweep, Center, ConstructedProfile, Open, SegmentKind, SketchPlane, Start};
     ///
     /// let tol = Tol::witness();
     /// // The tour rocker's eye slot: two R = 1 lobes meeting tip to
@@ -1133,7 +1037,7 @@ impl<T: Real> ValidatedLoop<T> {
     ///         tol,
     ///     )
     ///     .expect("the near candidate resolves the tip");
-    /// let slot = Profile::new(SketchPlane::xy(), vec![eye.into()])
+    /// let slot = ConstructedProfile::new(SketchPlane::xy(), vec![eye.into()])
     ///     .validate(tol)
     ///     .expect("the eye slot validates");
     ///
@@ -1145,7 +1049,7 @@ impl<T: Real> ValidatedLoop<T> {
     ///         assert!((arc.radius - 0.25).abs() < 1e-12);
     ///         assert!(arc.centre.x.abs() < 1e-12);
     ///     }
-    ///     SegmentKind::Line => panic!("a fillet is an arc"),
+    ///     SegmentKind::Line { .. } => panic!("a fillet is an arc"),
     /// }
     /// ```
     #[must_use]
@@ -1166,11 +1070,12 @@ impl<T: Real> ValidatedLoop<T> {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl ValidatedLoop<f64> {
     /// The `f64` loop embedded at `U`: each vertex through
     /// [`Point2::map`], the segments in place, the role and the joint
     /// set carried. See [`ValidatedProfile::lift_onto`].
-    fn lift<U: Real>(self) -> ValidatedLoop<U> {
+    fn lift<U: geom_core::PlaneUnitTarget>(self) -> ValidatedLoop<U> {
         ValidatedLoop {
             vertices: self
                 .vertices
@@ -1236,10 +1141,10 @@ pub struct BlendArc<T: Real> {
 /// **Its mints**, the one list of them: [`Profile::validate`],
 /// [`Profile::validate_recording`] and [`Profile::validate_guided`] from
 /// a raw profile; [`ConstructedProfile`]'s three validations from a
-/// replayed one; [`ValidatedProfile::lift_onto`] from an `f64` one;
-/// [`ValidatedProfile::value_channel`] from one at another scalar; and
-/// [`ValidatedProfile::on_plane`] from one at the same scalar. Nothing
-/// else mints one.
+/// replayed one; [`ValidatedProfile::value_channel`] from one at
+/// another scalar; and [`ValidatedProfile::on_plane`] from one at the
+/// same scalar. Nothing else mints one in a shipped build; a fixture
+/// lifts an `f64` one (`lift_onto`, behind `test-support`).
 #[derive(Debug, Clone)]
 pub struct ValidatedProfile<T: Real> {
     plane: crate::SketchPlane<T>,
@@ -1363,56 +1268,49 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
                         loop_index,
                         segment,
                     };
-                    let kind = match s.kind {
-                        SegmentKind::Line => SegmentKind::Line,
-                        SegmentKind::Arc { arc, turn } => SegmentKind::Arc {
-                            arc: Arc2 {
-                                centre: point2(arc.centre, site)?,
-                                radius: arc.radius.point_value().ok_or(site)?,
-                                sweep: arc.sweep.point_value().ok_or(site)?,
-                            },
-                            turn,
-                        },
-                    };
                     let (start, end) = (point2(s.start, site)?, point2(s.end, site)?);
                     // A direction is a point where its construction held
                     // one; one validation minted from points is their
                     // quotient's enclosure, and its channel is that mint
                     // at the channel's points, as validation at `f64`
                     // makes it.
-                    let vec2 = |v: Vec2<T>, mint: Vec2<f64>| match (
-                        v.x.point_value(),
-                        v.y.point_value(),
-                    ) {
-                        (Some(x), Some(y)) => Vec2::new(x, y),
-                        _ => mint,
-                    };
-                    let directions = match (s.directions, kind) {
-                        (SegmentDirections::Line(d), SegmentKind::Line) => {
-                            let frame = seg::ChordFrame::of(start, end);
-                            SegmentDirections::Line(vec2(
-                                d,
-                                seg::mint_director(frame.chord, frame.unit),
-                            ))
+                    let vec2 = |v: UnitVec2<T>, mint: UnitVec2<f64>| {
+                        let point = v.value_channel();
+                        if point.get().x.is_nan() || point.get().y.is_nan() {
+                            mint
+                        } else {
+                            point
                         }
-                        (
-                            SegmentDirections::Arc { start: rs, end: re },
-                            SegmentKind::Arc { arc, .. },
-                        ) => SegmentDirections::Arc {
-                            start: vec2(rs, seg::mint_radial(arc, start)),
-                            end: vec2(re, seg::mint_radial(arc, end)),
-                        },
-                        (directions, kind) => unreachable!(
-                            "a validated segment records the directions of its own kind: \
-                             {directions:?} on {kind:?}"
-                        ),
                     };
-                    Ok(ValidatedSegment {
-                        start,
-                        end,
-                        kind,
-                        directions,
-                    })
+                    let kind = match s.kind {
+                        SegmentKind::Line { director } => {
+                            let frame = seg::ChordFrame::of(start, end);
+                            let Ok(mint) =
+                                seg::mint_director(frame.chord, UnitVec2::normalized(frame.chord));
+                            SegmentKind::Line {
+                                director: vec2(director, mint),
+                            }
+                        }
+                        SegmentKind::Arc {
+                            arc,
+                            turn,
+                            radials: [rs, re],
+                        } => {
+                            let arc = Arc2 {
+                                centre: point2(arc.centre, site)?,
+                                radius: arc.radius.point_value().ok_or(site)?,
+                                sweep: arc.sweep.point_value().ok_or(site)?,
+                            };
+                            let Ok(at_start) = seg::mint_radial(arc, start);
+                            let Ok(at_end) = seg::mint_radial(arc, end);
+                            SegmentKind::Arc {
+                                arc,
+                                turn,
+                                radials: [vec2(rs, at_start), vec2(re, at_end)],
+                            }
+                        }
+                    };
+                    Ok(ValidatedSegment { start, end, kind })
                 })
                 .collect::<Result<Vec<_>, ValueNotAPoint>>()?;
             loops.push(ValidatedLoop {
@@ -1428,10 +1326,20 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
     }
 }
 
+/// **The fixture door for a canonical form**: an `f64` one read as if a
+/// validation at `U` had made it. It exists for the rows that need a
+/// validated profile at a lane scalar holding exactly the `f64` form's
+/// points and decisions. Absent from every shipped build: no
+/// construction takes its sections' canonical form from `f64`.
+#[cfg(any(test, feature = "test-support"))]
 impl ValidatedProfile<f64> {
     /// The `f64` canonical form embedded at `U`, on `plane`: every
     /// stored scalar — each vertex's position, each segment's endpoints,
-    /// each arc's carrier and sweep — through [`Real::from_f64`]; the
+    /// each arc's carrier and sweep — through [`Real::from_f64`], and
+    /// each recorded direction by the witness's own crossing
+    /// ([`geom_core::UnitVec2::lifted`]: at `Interval` the enclosure of
+    /// the unit it rounds, at `Dual<f64>` its numbers as a constant), at
+    /// the scalars [`geom_core::PlaneUnitTarget`] admits; the
     /// plane taken as given once it is finite (validation is 2-D and
     /// decides nothing of it — [`ValidatedProfile::plane`]); everything
     /// else carried. No
@@ -1452,11 +1360,9 @@ impl ValidatedProfile<f64> {
     /// tangency, the absence of contact — are the verdicts `validate`
     /// made at `f64`. They are carried AS THE `f64` DECISIONS, and that
     /// is the design of this door rather than a claim that a validation
-    /// at `U` would agree: the door is for a build whose structure is the
-    /// `f64` one by construction (sweep's loft at an enclosure scalar,
-    /// which encloses the `f64` loft its sections' value channel
-    /// describes), while a profile elaborated at its own scalar
-    /// re-verifies every decision there through
+    /// at `U` would agree: the door is for a fixture whose structure is
+    /// the `f64` one by construction, while a profile elaborated at its
+    /// own scalar re-verifies every decision there through
     /// [`ConstructedProfile::validate_guided`]. What a validation at `U`
     /// would say, for the record: at `Dual64` the value channel is bit
     /// for bit the `f64` computation, so every predicate would decide
@@ -1472,7 +1378,7 @@ impl ValidatedProfile<f64> {
     ///
     /// [`ProfileError::PlaneNotFinite`] for a `plane` with a component
     /// that is not finite, as [`Profile::validate`] refuses one.
-    pub fn lift_onto<U: Real>(
+    pub fn lift_onto<U: geom_core::PlaneUnitTarget>(
         self,
         plane: crate::SketchPlane<U>,
     ) -> Result<ValidatedProfile<U>, ProfileError> {
@@ -1687,11 +1593,11 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
                 // Same-loop partners after si, then every segment of
                 // later loops (deterministic order, first error wins).
                 for sj in (si + 1)..loop_segs[li].len() {
-                    judge_pair(loops_in, &loop_segs, (li, si), (li, sj), band)?;
+                    judge_pair(&loop_segs, (li, si), (li, sj), band)?;
                 }
                 for lj in (li + 1)..loops_in.len() {
                     for sj in 0..loop_segs[lj].len() {
-                        judge_pair(loops_in, &loop_segs, (li, si), (lj, sj), band)?;
+                        judge_pair(&loop_segs, (li, si), (lj, sj), band)?;
                     }
                 }
             }
@@ -2069,23 +1975,15 @@ pub(crate) fn build_loop_segs<T: Decide>(
             })
         };
         let s = build_loop_seg(&lp.vertices, &lp.segments, k, consistency, band).map_err(refuse)?;
-        // A recorded direction is one more redundancy of the stored
-        // form: a table's is decided here, once, and a constructed one
-        // holds by its construction, which owes only its kind.
-        if let Some(recorded) = lp.directions()[k] {
-            match consistency {
-                Consistency::Decide => {
-                    seg::check_directions(&s, lp.segments[k], recorded, band).map_err(refuse)?;
-                }
-                Consistency::ByConstruction => {
-                    if !seg::directions_match_kind(lp.segments[k], recorded) {
-                        return Err(ProfileError::InconsistentDirection {
-                            at,
-                            which: RecordedDirection::Kind,
-                        });
-                    }
-                }
-            }
+        // A table carries no directions, and a constructed segment's
+        // are its construction's, of its own kind.
+        if consistency == Consistency::ByConstruction
+            && let Some(recorded) = lp.directions()[k]
+        {
+            debug_assert!(
+                seg::directions_match_kind(lp.segments[k], recorded),
+                "a construction records the directions of the segment it stores"
+            );
         }
         segs.push(s);
     }
@@ -2107,19 +2005,6 @@ fn seg_refusal<T: Real>(
         SegIssue::Shape(ShapeIssue::NearFull { .. }) => ProfileError::NearFullArc(at),
         SegIssue::Shape(ShapeIssue::Escalated(source)) => escalated(source),
         SegIssue::Inconsistent { check } => ProfileError::InconsistentArc { at, check },
-        SegIssue::DirectionInconsistent { which } => {
-            ProfileError::InconsistentDirection { at, which }
-        }
-        SegIssue::DirectionBelowSceneResolution {
-            which,
-            margin,
-            headroom,
-        } => ProfileError::DirectionBelowSceneResolution {
-            at,
-            which,
-            margin,
-            headroom,
-        },
         SegIssue::BelowSceneResolution {
             check,
             margin,
@@ -2133,11 +2018,23 @@ fn seg_refusal<T: Real>(
     }
 }
 
+/// The ends of segments `si < sj` of one `n`-segment loop that are a
+/// vertex they share: consecutive mod `n`, and both vertices for a
+/// two-vertex loop's pair.
+fn shared_ends(n: usize, si: usize, sj: usize) -> &'static [seg::SharedEnds] {
+    use seg::SharedEnds::{EndToStart, StartToEnd};
+    match (sj == si + 1, si == 0 && sj == n - 1) {
+        (true, true) => &[EndToStart, StartToEnd],
+        (true, false) => &[EndToStart],
+        (false, true) => &[StartToEnd],
+        (false, false) => &[],
+    }
+}
+
 /// Judges one segment pair: classifies contacts and applies the
 /// adjacency discount (adjacent segments may touch exactly at their
 /// shared vertex/vertices; everything else is an error).
-pub(crate) fn judge_pair<T: Decide, L: Borrow<ProfileLoop<T>>>(
-    loops: &[L],
+pub(crate) fn judge_pair<T: Decide>(
     loop_segs: &[Vec<Seg<T>>],
     (li, si): (usize, usize),
     (lj, sj): (usize, usize),
@@ -2153,22 +2050,14 @@ pub(crate) fn judge_pair<T: Decide, L: Borrow<ProfileLoop<T>>>(
     };
     let site = EscalationSite::SegmentPair(first, second);
 
-    // The legal shared vertices of an adjacent pair (same loop,
-    // consecutive mod n). A 2-vertex loop's two segments are adjacent
-    // at both vertices.
-    let mut shared: Vec<Point2<T>> = Vec::new();
-    if li == lj {
-        let n = loop_segs[li].len();
-        if sj == si + 1 {
-            shared.push(loops[li].borrow().vertices[(si + 1) % n]);
-        }
-        if si == 0 && sj == n - 1 {
-            shared.push(loops[li].borrow().vertices[0]);
-        }
-    }
-
-    let shared_end = match shared[..] {
-        [v] => Some(v),
+    let ends = if li == lj {
+        shared_ends(loop_segs[li].len(), si, sj)
+    } else {
+        &[]
+    };
+    let shared: Vec<Point2<T>> = ends.iter().map(|e| e.point(&loop_segs[li][si])).collect();
+    let shared_end = match ends {
+        [e] => Some(*e),
         _ => None,
     };
     let outcome = seg::pair_contacts(&loop_segs[li][si], &loop_segs[lj][sj], shared_end, band)
@@ -2195,6 +2084,7 @@ pub(crate) fn judge_pair<T: Decide, L: Borrow<ProfileLoop<T>>>(
             CKind::Tangency => {
                 return Err(ProfileError::TangentialContact { first, second });
             }
+            CKind::SharedVertex => {}
             CKind::Touch => {
                 let mut discounted = false;
                 for &v in &shared {
@@ -2465,7 +2355,12 @@ fn canonicalize_loop<T: Decide>(
     // canonical one.
     let chain = if reversed { lp.reversed() } else { lp.clone() };
     let n = chain.vertices.len();
-    let made = chain.directions().to_vec();
+    // A table carries no directions: whatever its loop holds, each is
+    // decided here from its vertices.
+    let made = match consistency {
+        Consistency::ByConstruction => chain.directions().to_vec(),
+        Consistency::Decide => vec![None; n],
+    };
     let (vertices, stored) = (chain.vertices, chain.segments);
     // The joints `judge_joints` decided on the INPUT chain, carried to
     // the canonical one by the reindexing `reversed()` applies (joint
@@ -2523,21 +2418,16 @@ fn canonicalize_loop<T: Decide>(
                 None => ProfileError::escalated(EscalationSite::Segment(at), source),
             })
         })?;
-        let kind = match &s.kind {
-            SegKind::Line => SegmentKind::Line,
-            SegKind::Arc(g) => SegmentKind::Arc {
-                arc: g.arc,
-                turn: g.turn,
-            },
-        };
         // The value-channel check the pinned permutation earns: the
         // segments the recorded rotation and reversal produce must
         // classify HERE the way they classified there. A line where an
         // arc was recorded, or an arc turning the other way, is a
-        // structure the lane is watching change under it.
-        let shape = match kind {
-            SegmentKind::Line => SegmentShape::Line,
-            SegmentKind::Arc { turn, .. } => SegmentShape::Arc { turn },
+        // structure the lane is watching change under it. Read off the
+        // classification before the directions are minted, so a flipped
+        // shape refuses without the mint's readings.
+        let shape = match &s.kind {
+            seg::SegKind::Line => SegmentShape::Line,
+            seg::SegKind::Arc(g) => SegmentShape::Arc { turn: g.turn },
         };
         if let Some(rec) = recorded
             && rec.segments.get(k) != Some(&shape)
@@ -2555,12 +2445,20 @@ fn canonicalize_loop<T: Decide>(
                 None => StructureRefusal::shape(rec.segments.len(), n),
             }));
         }
+        let kind = seg::validated_kind(&s, made.get(k).copied().flatten()).map_err(|unsigned| {
+            ProfileError::escalated(
+                EscalationSite::Segment(SegmentRef {
+                    loop_index,
+                    segment_index: k,
+                }),
+                unsigned.source,
+            )
+        })?;
         shapes.push(shape);
         segments.push(ValidatedSegment {
             start: s.a,
             end: s.b,
             kind,
-            directions: seg::validated_directions(&s, made.get(k).copied().flatten()),
         });
     }
     if let Some(rec) = recorded
@@ -2626,8 +2524,9 @@ fn loop_orientation<T: Decide>(segs: &[Seg<T>], band: Band) -> Result<Sign, Esca
                 // doubled here since we accumulate 2A, the difference read
                 // conditioned (`Real::less_sin`). `r²` is the tight
                 // square, and here it is the tight square of something
-                // already known nonnegative: `Seg::radius` is
-                // `signed_radius.abs()`, so at `Interval` the enclosure
+                // already known nonnegative: a stored radius is positive
+                // in value (`Arc2::radius`; a table's is decided so at
+                // its door, `arc_radius`), so at `Interval` the enclosure
                 // has `lo >= 0` and the plain product's four-corner
                 // minimum IS the tight square. The conversion changes no
                 // bound at any instantiation — it is here so the file

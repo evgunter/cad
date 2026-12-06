@@ -50,7 +50,7 @@
 
 use geom_core::k_stats::decide;
 use geom_core::predicate::Band;
-use geom_core::{Decide, Margin, Point2, Point3, Real, Sign, Vec3};
+use geom_core::{Decide, Margin, Point2, Point3, Real, Sign, UnitVec3, Vec3};
 
 use crate::Frame;
 use crate::azimuth::{Azimuth, Window};
@@ -151,24 +151,26 @@ impl<T: Real> ChartInverse<T> {
         })?;
         let arm = match *surface {
             Surface::Plane { .. } => ChartArm::Plane,
-            Surface::Cylinder { radius, .. } => ChartArm::Cylinder { radius },
-            Surface::Cone { half_angle, .. } => ChartArm::Cone { half_angle },
-            Surface::Sphere { radius, .. } => ChartArm::Sphere { radius },
-            Surface::Torus {
-                major_radius,
-                minor_radius,
-                ..
-            } => ChartArm::Torus {
-                major: major_radius,
-                minor: minor_radius,
+            Surface::Cylinder { radius, .. } => ChartArm::Cylinder {
+                radius: radius.get(),
             },
-            Surface::Spindle {
-                major_radius,
-                minor_radius,
-                ..
-            } => ChartArm::Spindle {
-                major: major_radius,
-                minor: minor_radius,
+            Surface::Cone { half_angle, .. } => ChartArm::Cone {
+                half_angle: half_angle.get(),
+            },
+            Surface::Sphere { radius, .. } => ChartArm::Sphere {
+                radius: radius.get(),
+            },
+            Surface::Torus { ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                ChartArm::Torus {
+                    major: major_radius,
+                    minor: minor_radius,
+                }
+            }
+            Surface::Spindle { sheet, .. } => ChartArm::Spindle {
+                major: sheet.major_radius(),
+                minor: sheet.minor_radius(),
             },
             Surface::Nurbs(_) | Surface::Approx(_) => unreachable!("a net has no frame"),
         };
@@ -446,14 +448,14 @@ impl<T: Decide> Surface<T> {
         // subtractive, not [`Vec3::reject_from`]'s triple product, which
         // amplifies an axis carrying width at the interval scalar
         // ([`Line::offset`]).
-        let about = |origin: Point3<T>, axis: Vec3<T>| {
+        let about = |origin: Point3<T>, axis: UnitVec3<T>| {
             let line = Line { origin, dir: axis };
             let (t, off) = line.param_and_offset(p);
-            (line.at(t), along(off - off.project_onto(axis)))
+            (line.at(t), along(off - off.project_onto(axis.get())))
         };
         match *self {
             Self::Plane { frame, .. } => {
-                let (origin, normal) = (frame.origin(), frame.axis());
+                let (origin, normal) = (frame.origin(), frame.axis_unit());
                 Some(
                     Line {
                         origin,
@@ -463,16 +465,15 @@ impl<T: Decide> Surface<T> {
                 )
             }
             Self::Cylinder { frame, radius, .. } => {
-                let (origin, axis) = (frame.origin(), frame.axis());
-                let (q, r) = about(origin, axis);
-                r.map(|r| q + r * radius)
+                let (q, r) = about(frame.origin(), frame.axis_unit());
+                r.map(|r| q + r * radius.get())
             }
             Self::Cone {
                 frame, half_angle, ..
             } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 let w = p - apex;
-                about(apex, axis).1.map(|r| {
+                about(apex, frame.axis_unit()).1.map(|r| {
                     let (sin, cos) = half_angle.sin_cos();
                     let g = axis * cos.copysign(axis.dot(w)) + r * sin;
                     apex + g * w.dot(g)
@@ -480,16 +481,13 @@ impl<T: Decide> Surface<T> {
             }
             Self::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
-                along(p - center).map(|d| center + d * radius)
+                along(p - center).map(|d| center + d * radius.get())
             }
-            Self::Torus {
-                frame,
-                major_radius,
-                minor_radius,
-                ..
-            } => {
-                let (center, axis) = (frame.origin(), frame.axis());
-                about(center, axis).1.and_then(|r| {
+            Self::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                let center = frame.origin();
+                about(center, frame.axis_unit()).1.and_then(|r| {
                     let m = center + r * major_radius;
                     along(p - m).map(|d| m + d * minor_radius)
                 })
@@ -523,20 +521,19 @@ mod tests {
             },
             Surface::Cylinder {
                 frame: crate::Frame::new(o, axis, u_ref),
-                radius: 0.7,
+                radius: crate::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             Surface::Cone {
                 frame: crate::Frame::new(o, axis, u_ref),
-                half_angle: 0.4,
+                half_angle: crate::HalfAngle::fixture(0.4),
             },
             Surface::Sphere {
                 frame: crate::Frame::new(o, axis, u_ref),
-                radius: 0.7,
+                radius: crate::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             Surface::Torus {
                 frame: crate::Frame::new(o, axis, u_ref),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: crate::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
         ]
     }
@@ -571,7 +568,7 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: alpha,
+                half_angle: crate::HalfAngle::fixture(alpha),
             });
         }
         // A lemon (`v* ≈ 1.459`) and apples from `v* ≈ 1.982` to within
@@ -586,17 +583,18 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius,
-                minor_radius,
+                sheet: crate::SpindleSheet::fixture(
+                    major_radius,
+                    minor_radius,
+                    geom_core::Tol::witness(),
+                ),
             });
         }
         for surface in &all {
             let stretch = match *surface {
-                Surface::Spindle {
-                    major_radius,
-                    minor_radius,
-                    ..
-                } => 0.97 * crate::sheet_apex(major_radius, minor_radius).v / 1.4,
+                Surface::Spindle { sheet, .. } => {
+                    0.97 * crate::sheet_apex(sheet.major_radius(), sheet.minor_radius()).v / 1.4
+                }
                 _ => 1.0,
             };
             for i in 0..48 {
@@ -636,7 +634,7 @@ mod tests {
         let Some(axis) = surface.axis_line() else {
             return Vec::new();
         };
-        let a = axis.dir.normalize();
+        let a = axis.dir.get().normalize();
         let (e1, e2) = a.orthonormal_basis();
         let mut out = Vec::new();
         for k in 0..12 {
@@ -654,11 +652,8 @@ mod tests {
                         out.push(apex + radial * (0.4 + f64::from(k) * 0.2) + a * off);
                     }
                     // Beside the tube circle, along its plane and across it.
-                    Surface::Torus {
-                        frame,
-                        major_radius,
-                        ..
-                    } if off != 0.0 => {
+                    Surface::Torus { frame, ring, .. } if off != 0.0 => {
+                        let major_radius = ring.major_radius();
                         let m = frame.origin() + radial * major_radius;
                         out.push(m + radial * off);
                         out.push(m + a * off);
@@ -764,20 +759,19 @@ mod tests {
         let surfaces = [
             Surface::Cylinder {
                 frame: crate::Frame::new(o, z, x),
-                radius: 0.7,
+                radius: crate::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             Surface::Cone {
                 frame: crate::Frame::new(o, z, x),
-                half_angle: 0.4,
+                half_angle: crate::HalfAngle::fixture(0.4),
             },
             Surface::Sphere {
                 frame: crate::Frame::new(o, z, x),
-                radius: 0.7,
+                radius: crate::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             Surface::Torus {
                 frame: crate::Frame::new(o, z, x),
-                major_radius: 2.0,
-                minor_radius: 0.5,
+                ring: crate::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
             },
         ];
         for s in &surfaces {
@@ -795,8 +789,7 @@ mod tests {
         assert!(torus.foot(o + x * 2.0 + z * 1e-3).is_some());
         let sheet = Surface::Spindle {
             frame: crate::Frame::new(o, z, x),
-            major_radius: 0.4,
-            minor_radius: 1.0,
+            sheet: crate::SpindleSheet::fixture(0.4, 1.0, geom_core::Tol::witness()),
         };
         assert!(sheet.foot(o + z * 0.2 + x * 0.5).is_none());
         let plane = Surface::Plane {
@@ -822,8 +815,7 @@ mod tests {
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                 Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
             ),
-            major_radius: iv(1.0),
-            minor_radius: iv(1.0),
+            sheet: crate::SpindleSheet::fixture(iv(1.0), iv(1.0), geom_core::Tol::witness()),
         };
         let pi = core::f64::consts::PI;
         let cusp = horn
@@ -873,7 +865,7 @@ mod tests {
             (
                 Surface::Cylinder {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    radius: iv(0.7),
+                    radius: crate::Radius::fixture(iv(0.7), geom_core::Tol::witness()),
                 },
                 on_axis,
                 "the cylinder's axis",
@@ -881,7 +873,7 @@ mod tests {
             (
                 Surface::Cone {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    half_angle: iv(0.4),
+                    half_angle: crate::HalfAngle::fixture(iv(0.4)),
                 },
                 on_axis,
                 "the cone's axis",
@@ -889,7 +881,7 @@ mod tests {
             (
                 Surface::Cone {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    half_angle: iv(0.4),
+                    half_angle: crate::HalfAngle::fixture(iv(0.4)),
                 },
                 o,
                 "the cone's apex",
@@ -897,7 +889,7 @@ mod tests {
             (
                 Surface::Sphere {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    radius: iv(0.7),
+                    radius: crate::Radius::fixture(iv(0.7), geom_core::Tol::witness()),
                 },
                 o,
                 "the sphere's centre",
@@ -905,8 +897,7 @@ mod tests {
             (
                 Surface::Torus {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    major_radius: iv(2.0),
-                    minor_radius: iv(0.5),
+                    ring: crate::RingTorus::fixture(iv(2.0), iv(0.5), geom_core::Tol::witness()),
                 },
                 on_axis,
                 "the torus's axis",
@@ -914,8 +905,7 @@ mod tests {
             (
                 Surface::Torus {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    major_radius: iv(2.0),
-                    minor_radius: iv(0.5),
+                    ring: crate::RingTorus::fixture(iv(2.0), iv(0.5), geom_core::Tol::witness()),
                 },
                 tube,
                 "the torus's tube circle",
@@ -923,7 +913,7 @@ mod tests {
             (
                 Surface::Cylinder {
                     frame: crate::Frame::new(lifted(o), a, u),
-                    radius: iv(0.7),
+                    radius: crate::Radius::fixture(iv(0.7), geom_core::Tol::witness()),
                 },
                 o + axis * -0.8,
                 "the cylinder's axis, below its origin",
@@ -973,8 +963,11 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                major_radius,
-                minor_radius,
+                sheet: crate::SpindleSheet::fixture(
+                    major_radius,
+                    minor_radius,
+                    geom_core::Tol::witness(),
+                ),
             };
             let v_star = crate::sheet_apex(major_radius, minor_radius).v;
             for v in [v_star, -v_star] {
@@ -997,7 +990,7 @@ mod tests {
                     Vec3::new(0.0, 0.6, 0.8),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: alpha,
+                half_angle: crate::HalfAngle::fixture(alpha),
             };
             let in_band = wide.chart_point(wide.eval(0.7, -2e-8), band()).unwrap();
             assert!(in_band.singular, "α {alpha}: an apex-plane point in band");

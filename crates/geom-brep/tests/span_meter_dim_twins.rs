@@ -117,8 +117,8 @@ fn span_meter_sample(
         spec,
         start,
         end,
-        |k| arena.get(k).cloned(),
-        geom_core::test_support::fixture_lever(Probe(1.0)),
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(Probe(1.0))),
         band(),
         NurbsLane::certified(),
     );

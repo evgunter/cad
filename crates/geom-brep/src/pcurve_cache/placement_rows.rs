@@ -17,7 +17,7 @@ fn band() -> Band {
 fn circle(center: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>) -> Curve3<f64> {
     Curve3::Circle(geom::Circle::new(
         geom::Frame::new(center, axis, u_ref),
-        radius,
+        geom_core::Size::fixture(radius),
     ))
 }
 
@@ -32,8 +32,7 @@ fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
     let (axis, u_ref) = (Vec3::unit_z(), Vec3::unit_x());
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let d = u_ref * phi.cos() + axis.cross(u_ref) * phi.sin();
     let tilt = (minor / major).asin();
@@ -52,7 +51,7 @@ fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
 fn cone_ellipse() -> (Surface<f64>, Curve3<f64>) {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: 0.4,
+        half_angle: geom::HalfAngle::fixture(0.4),
     };
     let tilt: f64 = 0.2;
     let plane = Surface::Plane {
@@ -84,20 +83,19 @@ fn arms() -> Vec<Arm> {
     let o = Point3::new(0.0, 0.0, 0.0);
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(o, z, x),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: 0.4,
+        half_angle: geom::HalfAngle::fixture(0.4),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(o, z, x),
-        major_radius: 2.0,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let lat: f64 = 0.5;
     let tube: f64 = 0.3;
@@ -106,13 +104,11 @@ fn arms() -> Vec<Arm> {
     let (wall_r, wall_rr, wall_d) = (0.09375, 0.0703125, 0.0078125);
     let wall_torus = Surface::Torus {
         frame: geom::Frame::new(o, y, x),
-        major_radius: wall_r,
-        minor_radius: wall_rr,
+        ring: geom::RingTorus::fixture(wall_r, wall_rr, geom_core::Tol::witness()),
     };
     let spiric = Curve3::Spiric {
         frame: geom::Frame::new(o, y, x),
-        major_radius: wall_r,
-        minor_radius: wall_rr,
+        ring: geom::RingTorus::fixture(wall_r, wall_rr, geom_core::Tol::witness()),
         offset: wall_d,
     };
     let wall_t = 0.8911225078866529;
@@ -251,7 +247,7 @@ fn every_edge_of_a_rim_is_placed_in_the_window_at_its_midpoint() {
     let band = band();
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let rim = circle(
         Point3::new(0.0, 0.0, 0.0),
@@ -283,22 +279,25 @@ fn line_arms() -> Vec<Arm> {
     );
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: alpha,
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     vec![
         (
             "cylinder meridian",
             Surface::Cylinder {
                 frame: geom::Frame::new(o, z, x),
-                radius: 1.0,
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            Curve3::line(Point3::new(phi.cos(), phi.sin(), 0.0), z),
+            Curve3::line(
+                Point3::new(phi.cos(), phi.sin(), 0.0),
+                geom::stated_direction(z),
+            ),
             (0.3, 2.0),
         ),
         (
             "cone ruling",
             cone.clone(),
-            Curve3::line(o + ruling * 0.5, ruling),
+            Curve3::line(o + ruling * 0.5, geom::stated_direction(ruling)),
             (0.2, 1.5),
         ),
         (
@@ -306,7 +305,7 @@ fn line_arms() -> Vec<Arm> {
             cone,
             Curve3::Line(geom::Line {
                 origin: o,
-                dir: ruling,
+                dir: geom::stated_direction(ruling),
             }),
             (-1.0, 1.0),
         ),
@@ -318,16 +317,11 @@ fn line_arms() -> Vec<Arm> {
 /// carrier at `t − by` is the first at `t`.
 fn restarted(carrier: &Curve3<f64>, by: f64) -> Curve3<f64> {
     match *carrier {
-        Curve3::Circle(
-            conic_k @ geom::Circle {
-                frame: carrier_frame_41,
-                ..
-            },
-        ) => {
+        Curve3::Circle(conic_k) => {
             let (center, axis, u_ref) = (
-                carrier_frame_41.origin(),
-                carrier_frame_41.axis(),
-                carrier_frame_41.u_ref(),
+                conic_k.frame().origin(),
+                conic_k.frame().axis(),
+                conic_k.frame().u_ref(),
             );
             let radius = conic_k.radius();
             circle(
@@ -337,7 +331,7 @@ fn restarted(carrier: &Curve3<f64>, by: f64) -> Curve3<f64> {
                 u_ref * by.cos() + axis.cross(u_ref) * by.sin(),
             )
         }
-        Curve3::Line(geom::Line { origin, dir }) => Curve3::line(origin + dir * by, dir),
+        Curve3::Line(geom::Line { origin, dir }) => Curve3::line(origin + dir.get() * by, dir),
         _ => unreachable!("only circles and lines are restarted here"),
     }
 }
@@ -407,8 +401,7 @@ fn a_projected_torus_image_names_both_its_angles_in_the_window() {
     let (major, minor, phi) = (2.0_f64, 0.5_f64, 1.1_f64);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: major,
-        minor_radius: minor,
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     };
     let radial = Vec3::new(phi.cos(), phi.sin(), 0.0);
     let centre = Point3::new(0.0, 0.0, 0.0) + radial * major;
@@ -447,7 +440,7 @@ fn a_projected_torus_image_names_both_its_angles_in_the_window() {
 fn a_span_past_every_turn_an_i32_counts_refuses_typed() {
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let rim = circle(
         Point3::new(0.0, 0.0, 0.0),
@@ -460,60 +453,6 @@ fn a_span_past_every_turn_an_i32_counts_refuses_typed() {
     assert!(
         matches!(out, Err(super::PcurveCertifyError::PlacementTurnsExceeded)),
         "{out:?}"
-    );
-}
-
-/// **A pole's zero-radius parallel keeps the angle it reads, at every
-/// scalar.** A ball's poles carry a parallel of radius zero: its azimuth
-/// moves nothing, every copy is the same point, and its placement's lever
-/// (its reach from the axis, over its span and over its own turn) is zero.
-/// The placement names no other copy (zero turns), and the parallel's
-/// derived image is the one read, at `f64` and at `Interval` alike: its
-/// azimuth `0` along the span (the parallel's `u_ref` is the chart's, and
-/// a radius of zero turns no orientation), its latitude
-/// `π/2`, never deciding marks at a zero lever (PR 5225's delta review, G1
-/// and S2).
-#[test]
-fn a_poles_zero_radius_parallel_keeps_the_angle_it_reads() {
-    use geom_core::{Bounds, Interval, Real};
-    let sphere = Surface::Sphere {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
-    };
-    let pole = circle(
-        Point3::new(0.0, 0.0, 1.0),
-        Vec3::unit_z(),
-        0.0,
-        Vec3::unit_x(),
-    );
-    let place = super::Placement::over((2.0, 2.0), &pole, &sphere);
-    assert_eq!(
-        place.turns(super::Along::Azimuth, 7.0, band()).unwrap(),
-        0,
-        "f64"
-    );
-    let at_f64 = chart_pcurve_over(&pole, 1.0, 3.0, &sphere, band())
-        .unwrap()
-        .eval(2.0);
-    assert_eq!((at_f64.x, at_f64.y), (0.0, FRAC_PI_2), "f64: {at_f64:?}");
-    let f = Interval::from_f64;
-    let (pole, sphere) = (pole.map_scalar(f), sphere.map_scalar(f));
-    let place = super::Placement::over((f(2.0), f(2.0)), &pole, &sphere);
-    assert_eq!(
-        place.turns(super::Along::Azimuth, f(7.0), band()).unwrap(),
-        0,
-        "Interval"
-    );
-    let at = chart_pcurve_over(&pole, f(1.0), f(3.0), &sphere, band())
-        .unwrap()
-        .eval(f(2.0));
-    assert!(
-        at.x.lo() <= at_f64.x
-            && at_f64.x <= at.x.hi()
-            && at.y.lo() <= FRAC_PI_2
-            && FRAC_PI_2 <= at.y.hi()
-            && at.x.hi() - at.x.lo() < 1e-12,
-        "Interval: the image is f64's, tightly: {at:?}"
     );
 }
 
@@ -533,7 +472,7 @@ fn a_poles_zero_radius_parallel_keeps_the_angle_it_reads() {
 fn a_meridian_with_its_midpoint_at_the_pole_names_one_image_wherever_it_starts() {
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let o = Point3::new(0.0, 0.0, 0.0);
     let near = circle(o, -Vec3::unit_y(), 1.0, Vec3::unit_x());
@@ -668,7 +607,7 @@ fn a_southern_latitude_places_bit_equal_to_its_atan2() {
 
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let meridian = circle(
         Point3::new(0.0, 0.0, 0.0),
@@ -688,7 +627,10 @@ fn a_southern_latitude_places_bit_equal_to_its_atan2() {
             "f64, latitude {lat}: {placed}"
         );
         let f = Interval::from_f64;
-        let (meridian, sphere) = (meridian.map_scalar(f), sphere.map_scalar(f));
+        let (meridian, sphere) = (
+            meridian.map_scalar(geom_core::lift::Stated(f)),
+            sphere.map_scalar(geom_core::lift::Stated(&f)),
+        );
         let place = Placement::over((f(0.5), f(0.5)), &meridian, &sphere);
         let placed = place
             .phase(Along::Latitude, Azimuth::of(f(y), f(x)), |_| f(0.0), band())
@@ -813,7 +755,7 @@ fn a_far_half_meridian_certifies_at_interval_from_any_start() {
     let axis = Vec3::new(0.0, 0.6, 0.8);
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, Vec3::unit_x()),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let o = Point3::new(0.0, 0.0, 0.0);
     let start_eq = circle(o, Vec3::new(-1.0, 0.0, 0.0), 1.0, Vec3::new(0.0, 0.8, -0.6));
@@ -829,7 +771,10 @@ fn a_far_half_meridian_certifies_at_interval_from_any_start() {
             (2.5 - FRAC_PI_2, 3.5 - FRAC_PI_2),
         ),
     ] {
-        let (ci, si) = (c.map_scalar(f), sphere.map_scalar(f));
+        let (ci, si) = (
+            c.map_scalar(geom_core::lift::Stated(f)),
+            sphere.map_scalar(geom_core::lift::Stated(&f)),
+        );
         let image = chart_pcurve_over(&ci, f(t0), f(t1), &si, band()).unwrap_or_else(|e| {
             panic!(
                 "{name}: derives at Interval: {e_at}",
@@ -895,16 +840,15 @@ fn placement_on_a_generic_axis_certifies_at_interval_from_either_start() {
     let (sphere, torus, cone) = (
         Surface::Sphere {
             frame: geom::Frame::new(o, a, e1),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
         Surface::Torus {
             frame: geom::Frame::new(o, a, e1),
-            major_radius: 2.0,
-            minor_radius: 0.7,
+            ring: geom::RingTorus::fixture(2.0, 0.7, geom_core::Tol::witness()),
         },
         Surface::Cone {
             frame: geom::Frame::new(o, a, e1),
-            half_angle: 0.4,
+            half_angle: geom::HalfAngle::fixture(0.4),
         },
     );
     let lat: f64 = -1.2;
@@ -951,7 +895,10 @@ fn placement_on_a_generic_axis_certifies_at_interval_from_either_start() {
         ]
         .into_iter()
         .map(|(start, c, (t0, t1))| {
-            let (ci, si) = (c.map_scalar(f), surface.map_scalar(f));
+            let (ci, si) = (
+                c.map_scalar(geom_core::lift::Stated(f)),
+                surface.map_scalar(geom_core::lift::Stated(&f)),
+            );
             let image = chart_pcurve_over(&ci, f(t0), f(t1), &si, band()).unwrap_or_else(|e| {
                 panic!(
                     "{name}, {start}: derives at Interval: {e_at}",
@@ -997,7 +944,10 @@ fn a_lifted_copy_refuses_as_its_channels_term_on_every_lane() {
             continue;
         }
         lanes.push(name);
-        let (ci, si) = (carrier.map_scalar(f), surface.map_scalar(f));
+        let (ci, si) = (
+            carrier.map_scalar(geom_core::lift::Stated(f)),
+            surface.map_scalar(geom_core::lift::Stated(&f)),
+        );
         let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band)
             .unwrap_or_else(|e| panic!("{name}: derives at Interval: {e:?}"));
         let at = |du: f64, dv: f64| {
@@ -1063,7 +1013,10 @@ fn a_lifted_copy_never_certifies_at_any_whole_period_count() {
     let mut certified = Vec::new();
     for (name, surface, carrier, (t0, t1)) in arms() {
         let base = chart_pcurve_over(&carrier, t0, t1, &surface, band).unwrap();
-        let (ci, si) = (carrier.map_scalar(f), surface.map_scalar(f));
+        let (ci, si) = (
+            carrier.map_scalar(geom_core::lift::Stated(f)),
+            surface.map_scalar(geom_core::lift::Stated(&f)),
+        );
         let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band).unwrap();
         // On a sphere the placed image's other name, its involution twin,
         // is a row too, and its lifts are copies of it.
@@ -1151,7 +1104,10 @@ fn a_free_channels_offset_is_the_lanes_envelope_not_a_placement_term() {
         panic!("the cone's focal-section arm")
     };
     let base = chart_pcurve_over(&carrier, t0, t1, &surface, band).unwrap();
-    let (ci, si) = (carrier.map_scalar(f), surface.map_scalar(f));
+    let (ci, si) = (
+        carrier.map_scalar(geom_core::lift::Stated(f)),
+        surface.map_scalar(geom_core::lift::Stated(&f)),
+    );
     let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band).unwrap();
     let dv = 4.0;
     let outcomes = [

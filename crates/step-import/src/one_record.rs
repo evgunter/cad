@@ -181,7 +181,7 @@ pub(crate) fn one_record(
         // sense restated so its material side is unchanged: its facing
         // read against the kept record's normal.
         for face in solid.faces.iter_mut().filter(|f| f.record == group.record) {
-            let facing = if face.sense { from_n } else { -from_n };
+            let facing = geom_brep::OutwardNormal::from_chart(from_n, face.sense).vec();
             face.sense = one_way(to_n, facing);
             face.record = to;
         }
@@ -291,17 +291,17 @@ fn round(surface: &Surface<f64>) -> bool {
 /// or two cones whose axes point opposite ways (two nappes, never one
 /// locus).
 fn round_gap(a: &Surface<f64>, b: &Surface<f64>, reach: &crate::reach::Reach) -> Option<f64> {
-    let (la, lb) = (a.axis_line()?.unit(), b.axis_line()?.unit());
+    let (la, lb) = (a.axis_line()?, b.axis_line()?);
     let Datums {
         radii,
         on_axis,
         turns,
         half_angles,
     } = datums(a, b)?;
-    if !on_axis && la.dir.dot(lb.dir) <= 0.0 && half_angles.is_some() {
+    if !on_axis && la.dir.get().dot(lb.dir.get()) <= 0.0 && half_angles.is_some() {
         return None;
     }
-    let tilt = la.dir.cross(lb.dir).norm();
+    let tilt = la.dir.get().cross(lb.dir.get()).norm();
     let apart = if on_axis {
         reach.axes_apart(la, lb)
     } else {
@@ -338,7 +338,7 @@ fn datums(a: &Surface<f64>, b: &Surface<f64>) -> Option<Datums> {
     };
     Some(match (a, b) {
         (&Surface::Cylinder { radius: r1, .. }, &Surface::Cylinder { radius: r2, .. }) => Datums {
-            radii: (r1 - r2).abs(),
+            radii: (r1.get() - r2.get()).abs(),
             on_axis: true,
             turns: true,
             half_angles: None,
@@ -347,23 +347,16 @@ fn datums(a: &Surface<f64>, b: &Surface<f64>) -> Option<Datums> {
             radii: 0.0,
             on_axis: false,
             turns: true,
-            half_angles: Some((h1 - h2).abs()),
+            half_angles: Some((h1.get() - h2.get()).abs()),
         },
         (&Surface::Sphere { radius: r1, .. }, &Surface::Sphere { radius: r2, .. }) => {
-            point((r1 - r2).abs(), false)
+            point((r1.get() - r2.get()).abs(), false)
         }
-        (
-            &Surface::Torus {
-                major_radius: big1,
-                minor_radius: r1,
-                ..
-            },
-            &Surface::Torus {
-                major_radius: big2,
-                minor_radius: r2,
-                ..
-            },
-        ) => point((big1 - big2).abs() + (r1 - r2).abs(), true),
+        (&Surface::Torus { ring: a, .. }, &Surface::Torus { ring: b, .. }) => point(
+            (a.major_radius() - b.major_radius()).abs()
+                + (a.minor_radius() - b.minor_radius()).abs(),
+            true,
+        ),
         _ => return None,
     })
 }
@@ -433,7 +426,12 @@ mod tests {
         let rim = |at: f64| crate::entities::EdgeSpec {
             start: 1,
             end: 1,
-            carrier: geom::Curve3::circle(Point3::new(0.0, at, 0.0), y, 1.0, x),
+            carrier: geom::Curve3::circle(
+                Point3::new(0.0, at, 0.0),
+                y,
+                geom_core::Size::fixture(1.0),
+                x,
+            ),
             t0: 0.0,
             t1: std::f64::consts::TAU,
             reversed: false,
@@ -441,7 +439,7 @@ mod tests {
         };
         let surface = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), y, x),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let face = |id: u64, record: u64, sense: bool, edges: [u64; 2]| crate::entities::FaceSpec {
             id,
@@ -508,9 +506,9 @@ mod tests {
                     crate::entities::EdgeSpec {
                         start: v + i,
                         end: v + (i + 1) % 4,
-                        carrier: geom::Curve3::line(a, b - a),
+                        carrier: geom::Curve3::Line(geom::Line::chord(a, b).0),
                         t0: 0.0,
-                        t1: 1.0,
+                        t1: (b - a).norm(),
                         reversed: false,
                         curve: None,
                     },

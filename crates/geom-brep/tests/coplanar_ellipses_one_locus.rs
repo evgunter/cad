@@ -59,8 +59,8 @@ fn section(r: f64, tilt: f64, across: f64) -> Curve3<f64> {
     let minor = sin_vec / sin_vec.norm();
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(centre(), n, minor.cross(n)),
-        r / d.dot(n).abs(),
-        r,
+        geom_core::Size::fixture(r / d.dot(n).abs()),
+        geom_core::Size::fixture(r),
     ))
 }
 
@@ -72,8 +72,8 @@ fn turned(a: f64, b: f64, turn: f64, frame: f64, at: Point3<f64>) -> Curve3<f64>
     let (s, c) = (turn + frame).sin_cos();
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(at, n, (e1 * c + e2 * s).normalize()),
-        a,
-        b,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
     ))
 }
 
@@ -153,14 +153,15 @@ fn one_ellipse_in_two_frames_is_one_curve() {
             let swapped = turned(0.5 * r, r, 0.3, FRAC_PI_2, at);
             assert_one(&label("semi-axes swapped"), &e, &swapped, band);
             let (n, ..) = skew_frame();
-            let Curve3::Ellipse(geom::Ellipse { frame, .. }) = e else {
+            let Curve3::Ellipse(the_ellipse @ geom::Ellipse { .. }) = e else {
                 unreachable!()
             };
+            let frame = the_ellipse.frame();
             let u_ref = frame.u_ref();
             let upside = Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(at, n * -1.0, u_ref * -1.0),
-                r,
-                0.5 * r,
+                geom_core::Size::fixture(r),
+                geom_core::Size::fixture(0.5 * r),
             ));
             assert_one(&label("upside down"), &e, &upside, band);
             let a = 1.001 * r;
@@ -234,8 +235,8 @@ fn from_bits(line: &str) -> (Curve3<f64>, Curve3<f64>) {
                 Vec3::new(x[6], x[7], x[8]),
             )
             .expect("each pair's frame is rigid within its rounding"),
-            x[9],
-            x[10],
+            geom_core::Size::fixture(x[9]),
+            geom_core::Size::fixture(x[10]),
         ))
     };
     (conic(&x[..11]), conic(&x[11..]))
@@ -290,7 +291,7 @@ fn an_ellipse_with_its_frame_an_ulp_off_unit_past_the_zero_of_a_circle_is_not_on
     let circle = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, 0.0, 1.0),
-        100.0,
+        geom_core::Size::fixture(100.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     for (a, b) in [(100.0 + 1e-12, 100.0), (100.0, 100.0 + 1e-12)] {
@@ -303,7 +304,11 @@ fn an_ellipse_with_its_frame_an_ulp_off_unit_past_the_zero_of_a_circle_is_not_on
         )
         .expect("an ulp off unit is rigid within rounding");
         assert_eq!(frame.u_ref().x.to_bits(), 0.6f64.next_up().to_bits());
-        let e = Curve3::Ellipse(geom::Ellipse::new(frame, a, b));
+        let e = Curve3::Ellipse(geom::Ellipse::new(
+            frame,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        ));
         assert_not_one(&format!("a {a}, b {b}"), &e, &circle, band);
     }
 }

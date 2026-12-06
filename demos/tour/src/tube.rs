@@ -78,8 +78,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // tolerance — that is the whole point of the retirement.)
     let mut stored: Vec<f64> = Vec::new();
     for (fk, _) in tube.faces() {
-        if let Some(Surface::Torus { minor_radius, .. }) = tube.face_surface(fk) {
-            stored.push(*minor_radius);
+        if let Ok(Surface::Torus { ring, .. }) = tube.face_surface(fk) {
+            stored.push(ring.minor_radius());
         }
     }
     assert_eq!(stored.len(), 2, "a windowed tube has two half-tube walls");
