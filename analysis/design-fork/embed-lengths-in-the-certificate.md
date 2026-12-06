@@ -53,7 +53,7 @@ Dispatched to: A, B, C, concurrently, one identical message (the label and the t
 
 Also sent to the measuring lane at the same time: a probe of the proposed depth distance at every end and tie read (how many reads pass on sign and would fail depth ≤ ε).
 
-### Closing-round reports (all in by 09:26Z; recorded 2026-12-06T09:23Z)
+### Closing-round reports (all in by 09:23Z; recorded 2026-12-06T09:23Z)
 
 Verbatim beside this file (`-A-final.md`, `-B-final.md`, `-C-final.md`). Tokens after the closing round: A 236,562; B 236,159; C 300,264.
 
