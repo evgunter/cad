@@ -147,7 +147,7 @@ fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         .chain(rim_at(&body, H))
         .collect();
     assert_naming_totality(&body, &out, &requested, what);
-    let rec = out.naming.as_ref().expect("the carve's birth records");
+    let rec = &out.naming;
     assert_eq!(
         rec.blends.len(),
         16,

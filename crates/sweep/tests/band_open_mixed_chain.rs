@@ -199,7 +199,7 @@ pub(crate) fn run_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPoli
     };
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     assert_naming_totality(body, &out, edges, what);
-    let rec = out.naming.as_ref().expect("the carve's birth records");
+    let rec = &out.naming;
     assert_eq!(rec.blends.len(), links, "{what}: one band face per link");
     assert_eq!(
         out.blend_faces.len(),
@@ -409,7 +409,7 @@ pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::Certified
     };
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     assert_naming_totality(body, &out, requested, what);
-    let rec = out.naming.as_ref().expect("the carve's birth records");
+    let rec = &out.naming;
     assert_eq!(rec.blends.len(), links, "{what}: one band face per link");
     assert_eq!(
         rec.sections.len(),
