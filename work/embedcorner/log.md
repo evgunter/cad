@@ -1756,3 +1756,24 @@ The lane (session_013QoYWVYGjM9J6XZPUQGULD, row record ab44bb124) bisected and t
   - The lane also sweeps every reading with the same zero-width shape that non-dyadic cuts can now reach.
 - **Tier:** dual FULL. It is a new presentation that reads over a superset of the cell.
 - **Class finding:** a change that makes cell sides land on arbitrary coordinate lines, not only dyadic ones, exposes every reading that assumed a face edge never lies on a cell side. Hence the sweep.
+
+## 2026-12-06T01:28Z — 8188 has main (ff91ae2bc1); 8195 next
+
+The 8188 lane merged main 6d5f6f239d. I read its resolutions and accept them:
+- main's `Corner.on: OnShared` (8129) is kept, with `lens: bool` beside it;
+- in `corner_of`, main's Both and Alone arms are guarded `!lens`;
+- `reading_in` gates the lens first;
+- main's `ends_at` is unchanged, since the lens exception was measured not load-bearing;
+- the lever counts are topo 365.
+
+CI is red only on `a_solid_holding_a_tied_vertex_is_read_at_second_order`, which is red on main. It bisects to PR 8129 (embedchart/both-shared). The lane filed it as P1 on EMBEDCHART's slate: `a-plane-tangent-to-a-hole-refuses-at-its-tied-vertex-since-both-shared`.
+
+The same merge moves the bore-rim half 0 to a vertex `Departure`. The lane re-pinned it to "refuse typed at an edge or a vertex": a disclosed widening, caused by main.
+
+The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (session_013QoYWXP1vJa3YU2zYPbVEH) now merges 8188, and 8191's then merges 8195.
+
+- 2026-12-06 03:08Z — **8191 built and frozen for dual review.** The lane reported head `8f12d1527d`: (i) reverted whole; `tied_parted` extended four ways (a curve through the vertex as a tied side, the tie on the curve's conic via `one_conic`, the same-side case on projected unit leans, a closed edge's join). Census door: 2940 → 2981 Embedded, Crosses 97 byte-identical, 38 moves all refused → Embedded, the 82 kept; tour walk identical. `Zero::Through` on a curve filed P3. Brief `briefs/review-one-vertex-reading.md` (cc91282fe3); reviewers A `session_013QoYWYa3Dy2iZB9xYQxVep` and B `session_013QoYWW1LAsYebubmw4rpGD` (both Opus; no draw, no row, as Fable is out). The brief asks the reviewers to build the input that reds the disclosed-green `mhull`. The lane holds the head; 8195's merge comes in as a delta after its census.
+
+- 2026-12-06 03:10Z — **Brick P0 fix to dual FULL review.** The lane reported PR 8433, head `e664974a24`: (A) as `past_line`, which mirrors the cell's reach across `V`'s line where the hull's top on that axis is exactly 0. The argument is at the site: it is `present_quadrant`'s argument applied to the mirrored `R`, plus the superset step. Rows: 8 presentations (both axes, all four convex orientations) and one pair row. The hull-kept mutant reds both. A rounding "touch" was built, measured to fix nothing, and removed. The census door is byte-identical to main f6f1dd25ae (3159 asks); the brick's file and the cited rows pass. Sweep: only `quadrant` shares the gap. A third census arm (the cut switched off) found 8 shared-Edge refusals from `graph` at a two-line chart corner 7e-15 inside the cell. The lane added these as witnesses on EMBEDCHART's open P0 rather than filing a duplicate. I read the argument and undrafted 8433 for the hosted gate. Brief `briefs/review-brick-steep-end.md` (b7ac34a211); reviewers A `session_013QoYWYgbNbkDhELhxYuDF3` and B `session_013QoYWVZxwJTTHxggDYnCRD` (both Opus; no draw, no row). The two census reds the lane saw on both trees are known: the tied-vertex solid row (filed P1 on EMBEDCHART, bisected to 8129) and `wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op` (already cited by two embedcorner rows).
+
+- 2026-12-06 05:38Z — (EMBED orchestrator) `a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs` closed with PR 8394 (conic-run landed: an ellipse's locus is read by its gauge, so a plane face on a conic's plane keeps its true run). Your row `two-shared-walls-converging-are-presented-on-one-and-never-parted` was parked on it alone, so its trigger has fired and I set it `open` to keep the tracker's lint green; re-park it if something else gates it.

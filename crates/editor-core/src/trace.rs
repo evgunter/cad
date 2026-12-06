@@ -494,11 +494,11 @@ pub(crate) fn resolve_chain<
                     }
                     ProgramTarget::AtX(x) => {
                         let x = res(x, crate::StepArg::TargetX)?;
-                        reach(x - pen.at.x, heading.x, band).map_err(|f| refuse(None, f))?
+                        reach(x - pen.at.x, heading.get().x, band).map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::AtY(y) => {
                         let y = res(y, crate::StepArg::TargetY)?;
-                        reach(y - pen.at.y, heading.y, band).map_err(|f| refuse(None, f))?
+                        reach(y - pen.at.y, heading.get().y, band).map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::Point(_)
                     | ProgramTarget::Start
@@ -545,11 +545,13 @@ fn lift_vec<T: Decide>(v: Vec2<T>) -> Vec3<T> {
 /// A pen's heading in the body's coordinates: the sketch heading,
 /// checked ([`geom_core::UnitVec3::checked`]), then carried by the face's
 /// rigid sketch frame ([`geom_core::UnitVec3::through_isometry`]). The
-/// heading is a `profile::path::Dir` the replay minted, a normalization
-/// (or a literal axis), so in interval arithmetic it encloses a unit
-/// vector.
-fn heading_in_body<T: Decide>(face: &TracedFace<T>, heading: Vec2<T>) -> geom_core::UnitVec3<T> {
-    geom_core::UnitVec3::checked(lift_vec(heading))
+/// heading is a [`geom_core::UnitVec2`] the replay minted, so in
+/// interval arithmetic it encloses a unit vector.
+fn heading_in_body<T: Decide>(
+    face: &TracedFace<T>,
+    heading: geom_core::UnitVec2<T>,
+) -> geom_core::UnitVec3<T> {
+    geom_core::UnitVec3::checked(lift_vec(heading.get()))
         .through_isometry(face.sketch_to_body.linear())
         .0
 }
@@ -653,7 +655,7 @@ fn pick<T: geom_core::Real>(
 fn ray_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     face: &TracedFace<T>,
     pen: Point2<T>,
-    heading: Vec2<T>,
+    heading: geom_core::UnitVec2<T>,
     crossing: TraceCrossing,
     band: Band,
 ) -> Result<kernel::Crossing<T>, TraceStepFault> {
@@ -778,11 +780,11 @@ pub fn trace_marks(
         for (from, heading) in [
             (
                 Point2::new(centre.x - half, centre.y + across),
-                Vec2::new(1.0, 0.0),
+                geom_core::UnitVec2::exact_x(),
             ),
             (
                 Point2::new(centre.x + across, centre.y - half),
-                Vec2::new(0.0, 1.0),
+                geom_core::UnitVec2::exact_y(),
             ),
         ] {
             let origin = face.sketch_to_body.transform_point(lift(from));

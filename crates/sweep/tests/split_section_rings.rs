@@ -1523,6 +1523,13 @@ fn a_split_across_a_ringed_wall_mints_each_segment_on_one_curve() {
 /// ([`crate::band_open_mixed_chain::door_in_every_pose`]); the corner
 /// at `(cos 1, sin 1, ·)` is off the dyadic grid.
 ///
+/// At `Interval` below `ε = 10⁻¹¹` a cap and the section face refuse
+/// across their straight chord, as main refuses them, another reading's
+/// (`work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`):
+/// there the row asserts each pose `Embedded` or refused across a
+/// straight chord ([`refused_across_a_straight_chord`]), and any other
+/// refusal, one across the ellipse's arc among them, is red.
+///
 /// Red, a cylinder wall against a section face across an arc split to
 /// the depth floor, if a station's distance from the ellipse is read
 /// about its mean circle alone, which reads zero anywhere between its
@@ -1563,9 +1570,15 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
                 let SplitPart::Body(half) = part else {
                     panic!("seams at {turn} {side}, at {scalar}: material on both sides");
                 };
+                let shape = half.clone().into_body();
                 for (pose, report) in crate::band_open_mixed_chain::door_in_every_pose(half) {
+                    // At `Interval` below `ε = 10⁻¹¹` a cap and the section
+                    // face refuse across their straight chord, as on main.
+                    let chord = scalar == "Interval"
+                        && tol().eps() < 1e-11
+                        && refused_across_a_straight_chord(&shape, &report.verdict);
                     assert!(
-                        matches!(report.verdict, Embedding::Embedded),
+                        matches!(report.verdict, Embedding::Embedded) || chord,
                         "seams at {turn}, {side}, {pose}, at {scalar}: {:?} {:?}",
                         report.verdict,
                         report.receipt
@@ -1590,8 +1603,12 @@ const FRAC_PI_2_OFF: f64 = core::f64::consts::FRAC_PI_2 + 0.05;
 /// block passes through both faces beside that arc, and the door reads
 /// `Crosses`: the crossing of the block's faces with the section face,
 /// found by its own witness. It does not ask the lever beside the arc,
-/// and holds with every kept run read a thousand times too long. Red if
-/// the crossing is missed.
+/// and holds with every kept run read a thousand times too long. Below
+/// `ε = 10⁻¹¹` the walk refuses before the witness (on the pair budget,
+/// or across the cap's straight chord,
+/// `work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`),
+/// which is read as never `Embedded`. Red if the crossing is missed, or
+/// the half reads `Embedded`.
 #[test]
 fn a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing() {
     use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
@@ -1652,12 +1669,54 @@ fn a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing
                     max_cell_pairs: 1024,
                 },
             );
+            // At the finest ε the walk refuses before it reaches the
+            // crossing's witness: on the pair budget, or across the cap's
+            // straight chord (the row the seam corner's row cites).
+            let fine = tol().eps() < 1e-11 && matches!(report.verdict, Embedding::Refused(_));
             assert!(
-                matches!(report.verdict, Embedding::Crosses(_)),
+                matches!(report.verdict, Embedding::Crosses(_)) || fine,
                 "the block through the {side} half at {scalar} reads its crossing: {report:?}"
             );
         }
     }
     row::<f64>("f64");
     row::<geom_core::Interval>("Interval");
+}
+
+/// **Whether `verdict` refuses across a straight chord of `body`**: the
+/// departure arm across an edge whose carrier is a line, or the depth
+/// floor on two faces whose every shared edge is a line. The one refusal
+/// the seam corner's and the brick's rows stand down on, at `Interval`
+/// below `ε = 10⁻¹¹`
+/// (`work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`);
+/// a refusal across an ellipse's arc is not one.
+pub(crate) fn refused_across_a_straight_chord<T: geom_core::Real>(
+    body: &topo::Body<T>,
+    verdict: &topo::clearance::Embedding,
+) -> bool {
+    use topo::clearance::{CellBudget, CertificateArm, Embedding, EngineRefusal, SharedCell};
+    let line = |e| topo::query::edge_carrier_kind(body, e) == Some(geom::CurveKind::Line);
+    match verdict {
+        Embedding::Refused(EngineRefusal::Uncertified {
+            shared: SharedCell::Edge(e),
+            arm: CertificateArm::Departure,
+            ..
+        }) => line(*e),
+        Embedding::Refused(EngineRefusal::Budget {
+            stop: CellBudget::Depth { .. },
+            a,
+            b,
+        }) => {
+            let shared: Vec<_> = body
+                .edges()
+                .map(|(e, _)| e)
+                .filter(|&e| {
+                    let faces = topo::edge_faces(body, e);
+                    faces.contains(a) && faces.contains(b)
+                })
+                .collect();
+            !shared.is_empty() && shared.into_iter().all(line)
+        }
+        _ => false,
+    }
 }

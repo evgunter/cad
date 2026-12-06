@@ -545,7 +545,7 @@ fn the_boolean_door_refuses_a_non_body_operand_and_glues_a_repeated_body() {
             assert!(
                 matches!(
                     &refused.refusal,
-                    Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body })
+                    Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body, each: None })
                         if node.id() == wrong
                 ),
                 "{:?}",
@@ -603,7 +603,7 @@ fn the_split_door_takes_a_body_and_a_plane_in_its_space() {
     assert!(
         matches!(
             &refused.refusal,
-            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body }) if node.id() == profile
+            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body, each: None }) if node.id() == profile
         ),
         "{:?}",
         refused.refusal
@@ -871,7 +871,7 @@ fn several_bodies_are_not_one_body_at_a_seat() {
             assert!(
                 matches!(
                     &refused.refusal,
-                    Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body })
+                    Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body, each: None })
                         if node.id() == wrong
                 ),
                 "{:?}",
@@ -2832,7 +2832,11 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
         };
         let out = session.perform(op);
         match out.refusal {
-            Some(Refusal::WrongNodeKind { node, wanted }) => {
+            Some(Refusal::WrongNodeKind {
+                node,
+                wanted,
+                each: None,
+            }) => {
                 assert_eq!(
                     wanted,
                     seat.wants(),
@@ -2862,7 +2866,7 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
     assert!(
         matches!(
             &out.refusal,
-            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile }) if node.id() == body
+            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile, each: None }) if node.id() == body
         ),
         "a loft's first section refuses a body: {:?}",
         out.refusal
@@ -2920,7 +2924,7 @@ fn a_pick_both_seats_admit_and_a_pick_neither_does_follow_the_plain_rule() {
     assert!(
         matches!(
             &refused.refusal,
-            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body }) if node.id() == profile
+            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body, each: None }) if node.id() == profile
         ),
         "and is refused at the commit door, not here: {:?}",
         refused.refusal
