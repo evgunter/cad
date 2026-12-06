@@ -76,3 +76,7 @@ Reconciliation ended in agreement on every decision and every sentence.
 ## To Ev (2026-12-06T09:28Z)
 
 `[ev]` PR 8533, branch `embed/ev-lengths`, stacked on PR 8521's branch (base `embed/ev-part-reading-edges`): the DESIGN edit (`d2c7659047`) and the fork-log row's recommendation half (`6e68320ea9`). The body carries each designer's final `For Ev` verbatim under its letter (`-<L>-ForEv-final.md` beside this file: the closing-round `For Ev` with that designer's own last-round replacements applied, old → new, exactly as it gave them). Mapping for the row's second commit: **A = Opus 5.5, B = Opus 5.5, C = Fable 5.2** (bytes 35, 128).
+
+## Ev's decision (recorded 2026-12-06T18:42Z)
+
+Ev on PR 8533, 2026-12-06 18:13Z: "i think this is good, though it may turn out to need to be revisited later". Decisions 1 to 6 as asked. Merged at 8f328665d0. The fork log's row carries the decision and the label→model mapping (commit 149d296593 on the PR's branch, now on main).
