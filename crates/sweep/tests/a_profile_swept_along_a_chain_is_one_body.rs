@@ -217,7 +217,7 @@ fn assert_joints<T: Decide>(label: &str, body: &Body<T>, slabs: &[PathSlab]) {
 /// cylinder to torus along its meridian).
 #[test]
 fn an_l_of_a_d_is_one_body_of_pappus_volume() {
-    let t = path_sweep(
+    let t = path_sweep::<f64>(
         &validated(vec![d_section()]),
         &[line(2.0), turn(3.0, FRAC_PI_2), line(2.0)],
         tol(),
@@ -247,7 +247,7 @@ fn an_l_of_a_d_is_one_body_of_pappus_volume() {
 /// tangent across it. Pappus: `θ·A·(c − x̄) + θ·A·(c + x̄)`.
 #[test]
 fn an_s_of_two_turns_is_one_body_of_pappus_volume() {
-    let t = path_sweep(
+    let t = path_sweep::<f64>(
         &validated(vec![square(-0.5)]),
         &[turn(3.0, FRAC_PI_2), turn(-3.0, -FRAC_PI_2)],
         tol(),
@@ -263,7 +263,7 @@ fn an_s_of_two_turns_is_one_body_of_pappus_volume() {
 /// about one axis**: no joint between them, each wall one face.
 #[test]
 fn collinear_legs_and_one_axis_turns_are_one_slab() {
-    let t = path_sweep(
+    let t = path_sweep::<f64>(
         &validated(vec![square(-0.5)]),
         &[line(1.0), line(0.5), turn(3.0, 0.5), turn(3.0, 0.75)],
         tol(),
@@ -285,7 +285,7 @@ fn collinear_legs_and_one_axis_turns_are_one_slab() {
 /// joining both lines' tangentially.
 #[test]
 fn a_corner_with_the_section_outside_the_bend_builds() {
-    let t = path_sweep(
+    let t = path_sweep::<f64>(
         &validated(vec![square(-1.25)]),
         &[line(1.0), turn(0.0, FRAC_PI_2), line(1.0)],
         tol(),
@@ -363,7 +363,7 @@ fn turn_about<T: Real>(axis: RevolveAxis<T>, angle: f64) -> PathLeg<T> {
 fn an_l_of_a_holed_square_is_one_body_of_pappus_volume() {
     let outer = ProfileLoop::polygon([p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)]);
     let hole = ProfileLoop::polygon([p(-0.5, -0.5), p(0.5, -0.5), p(0.5, 0.5), p(-0.5, 0.5)]);
-    let t = path_sweep(
+    let t = path_sweep::<f64>(
         &validated(vec![outer, hole]),
         &[line(2.0), turn(3.0, FRAC_PI_2), line(2.0)],
         tol(),
@@ -385,7 +385,7 @@ fn an_l_of_a_holed_square_is_one_body_of_pappus_volume() {
 /// Pappus: `θ·(c·A − M) + θ·(c·A + M)`.
 #[test]
 fn an_s_of_a_d_joins_two_tori() {
-    let t = path_sweep(
+    let t = path_sweep::<f64>(
         &validated(vec![d_section()]),
         &[turn(3.0, FRAC_PI_2), turn(-3.0, -FRAC_PI_2)],
         tol(),
@@ -415,7 +415,7 @@ fn a_first_turn_sweeps_a_sphere_wall() {
         (Point2::new(1.0, 1.0), 0.0),
         (Point2::new(x0, 1.0), (half / 2.0).tan()),
     ]);
-    let t = path_sweep(
+    let t = path_sweep::<f64>(
         &validated(vec![section]),
         &[turn(3.0, FRAC_PI_2), line(1.0)],
         tol(),
@@ -437,7 +437,7 @@ fn a_first_turn_sweeps_a_sphere_wall() {
 #[test]
 fn an_oblique_side_sweeps_a_cone_wall() {
     let section = ProfileLoop::polygon([p(0.0, -0.5), p(1.0, -0.5), p(1.0, 0.5), p(0.5, 0.5)]);
-    let t = path_sweep(
+    let t = path_sweep::<f64>(
         &validated(vec![section]),
         &[line(2.0), turn(3.0, FRAC_PI_2), line(2.0)],
         tol(),
@@ -460,7 +460,7 @@ fn a_pipe_of_cut_circles_sweeps_along_an_l() {
             (Point2::new(-r, 0.0), 1.0),
         ])
     };
-    let t = path_sweep(
+    let t = path_sweep::<f64>(
         &validated(vec![cut(0.5), cut(0.25)]),
         &[line(1.0), turn(3.0, FRAC_PI_2), line(1.0)],
         tol(),
@@ -487,7 +487,7 @@ fn one_axis_line_written_two_ways_is_one_slab() {
             turn_about(axis_through((3.0, 7.0), (0.0, 1.0)), 0.75),
         ),
     ] {
-        let t = path_sweep(
+        let t = path_sweep::<f64>(
             &validated(vec![square(-0.5)]),
             &[turn(3.0, 0.5), second],
             tol(),
