@@ -2,11 +2,12 @@
 id: the-embedding-question-reads-two-vertices-on-one-point-key-as-one
 kind: unit
 title: The embedding question reads two vertices on one point key as one shared vertex
-status: spec
+status: dispatched
 opened: 2026-12-06
 priority: P0
 cost: M
 refs: [a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate, a-solid-whose-only-ties-are-shared-point-keys-gets-no-sides-reading-at-the-gate]
+branch: embedgate/point-key-ties
 ---
 
 
