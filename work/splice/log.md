@@ -2137,3 +2137,4 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Lane C**: on PR 8540 the `[render]` run's scene-inputs job was cancelled. Lane C is timing the teapot document's evaluation locally.
   - **SHELL** appended the meet evidence from PR 8531 to P2 `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points`. Noted for whoever takes that row.
   - **PR 8161** is still open.
+- 2026-12-06 15:55Z — Lane C reported main's `demos/tour` broken by E0382 (`ProfileVertexRef` lost Copy). Main already carries the same one-line fix (`d74a746f47`), so nothing is needed from SPLICE beyond lane C merging main.
