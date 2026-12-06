@@ -44,3 +44,27 @@ with those two faces) and `NRG-DOOR` (the whole body) for each fillet order.
   (the Cylinder arm: harmonic row). present_line_corner: Local, so the corner ends Local.
 - Pair 2v1x12v1 alone: Refused Uncertified {2v1, 12v1, Edge 20v1, Departure}, both orders.
 - Body: Refused Uncertified {2v1, 9v1, Edge 21v1, Departure}, both orders.
+
+### Step 2 ((R), `CR_RUN`; logs `CR-RUN`, `CR-GRAPH`, `CR-THROUGH`, `CR-GR None at <line>`, `CR-CLEAR`)
+
+Verdicts identical with CR_RUN 0 and 1, both orders, S0 and S1:
+pair 2v1x12v1 Refused Uncertified {2v1,12v1,Edge 20v1,Departure} (splits 88, certified 0);
+body S0 Refused {2v1,9v1,Edge 21v1,Departure}, S1 Refused {2v1,12v1,Edge 20v1,Departure}.
+With CR_RUN=1 the corner takes Line(harmonic, OneRun); line reading Local (leaves_line
+Unread, 112 walks); run_from_line: reads_curve(8v3) true; present_curved(8v3, Run) Local in
+56/56: column V monotone_run None (56); column U: beside_of refuses on local vertex 13v1
+(50), monotone_run (3), the run arm's grown R has wall 25v1 beside (3). 20v1 is 5.2e-8 m
+long: its far end 13v1 and ruling 25v1 are in reach of every cell the budget reaches
+(smallest 12v1 cell 0.0123 rad x 1.46e-3). Plane side px Err(Local) in all 70 first_order
+calls. The pair ends on the cell depth budget (`CellBudget::Depth` -> Uncertified).
+
+### Step 2b ((M), `CR_M=1`; logs `CR-M`)
+
+leaves_line's vertex piece let through on the f64 least second derivative's sign.
+Pair 2v1x12v1: Embedded, both orders, S0 and S1, CR_RUN 0/1 (splits 21, certified 2);
+corner presented by present_line_corner. Body: S0 unchanged; S1 Refused Budget{Depth 40,
+6v1, 9v1} (distance sweep, non-adjacent pair; 14v1 lies on 6v1's carrier to 1.4e-14 m,
+about 5.2e-8 m past 19v1's end — hand estimate from the carriers).
+CR-M at 14v1: rate(t_v) [-5e-324, 5e-324] at every width; signed least second (f64)
+0.09997 (w 2.45e-2) ... 0.1000 (w <= 3e-3 down to 1.46e-9); lever 1; depth
+rate^2/(2 least) = 0 (f64 underflow) m.

@@ -7404,7 +7404,12 @@ fn present_curved<'a>(
         corner,
         (t0, t1),
         !chart.extends_past_span(),
-    )?;
+    )
+    .inspect_err(|err| {
+        if let Some(c) = corner.filter(|c| c.on == OnShared::Run && cr_log(c.vertex)) {
+            eprintln!("CR-THROUGH face {:?} vertex {:?} -> Err {err:?}", piece.face, c.vertex);
+        }
+    })?;
     // Why no axis so far gave a graph: the first's answer, then the two
     // together. Stuck only where both are, at the common part of their
     // loci; an axis a smaller cell may read leaves the part unstuck.
@@ -7419,7 +7424,22 @@ fn present_curved<'a>(
             t,
             run,
             ends_at,
-        } = match graph(piece, ei, u.plus, &pieces, through.as_ref(), band) {
+        } = match {
+            let g = graph(piece, ei, u.plus, &pieces, through.as_ref(), band);
+            if let Some(c) = corner.filter(|c| c.on == OnShared::Run && cr_log(c.vertex)) {
+                eprintln!(
+                    "CR-GRAPH face {:?} vertex {:?} column {column:?} through {} -> {}",
+                    piece.face,
+                    c.vertex,
+                    through.is_some(),
+                    match &g {
+                        Ok(gr) => format!("Ok run {}", match gr.run { GraphRun::Alone => "Alone", GraphRun::Line(_) => "Line", GraphRun::Curve => "Curve" }),
+                        Err(e) => format!("Err {e:?}"),
+                    }
+                );
+            }
+            g
+        } {
             Ok(g) => g,
             // No graph over this axis, here (`Local`) or at any depth
             // (`Structural`: the run's line does not advance along this
@@ -9005,10 +9025,26 @@ fn run_from_line<'a>(
     };
     let curve = piece.boundary.edges.get(c.other);
     if !curve.is_some_and(|r| reads_curve(piece.surface, r, band)) {
+        if cr_log(c.vertex) {
+            eprintln!("CR-RUN face {:?} vertex {:?}: reads_curve false", piece.face, c.vertex);
+        }
         return Err(unread);
     }
-    present_curved(piece, c.other, Some(run), near_edges, near_vertices, band)
-        .map_err(|e| ran(e, unread))
+    let got = present_curved(piece, c.other, Some(run), near_edges, near_vertices, band);
+    if cr_log(c.vertex) {
+        eprintln!(
+            "CR-RUN face {:?} vertex {:?} cell u {:?} v {:?}: present_curved -> {}",
+            piece.face,
+            c.vertex,
+            piece.u,
+            piece.v,
+            match &got {
+                Ok(_) => "Ok".to_string(),
+                Err(e) => format!("Err {e:?}"),
+            }
+        );
+    }
+    got.map_err(|e| ran(e, unread))
 }
 
 /// **Why a corner is not read, where its run is not either**: a run a
@@ -9145,6 +9181,16 @@ fn cr_log(v: VertexKey) -> bool {
 /// other edge is curved (harmonic or projected) fall back to the run.
 fn cr_run() -> bool {
     std::env::var("CR_RUN").is_ok_and(|v| v == "1")
+}
+
+thread_local! {
+    /// PROBE: graph_read logs its `None`s for the corner being traced.
+    static CR_LG: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// PROBE: whether graph_read is tracing.
+fn cr_lg() -> bool {
+    CR_LG.with(|f| f.get())
 }
 
 /// PROBE: a `Debug` text's leading identifier.
@@ -11395,11 +11441,44 @@ fn leaves_line(
     }
     let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, |t, width| {
         let rise = h.rate(held, t) * at(sigma * away * width * lever);
-        let got = decide(
+        let mut got = decide(
             SELF_INTERSECTION_CORNER_DEPARTS,
             Margin::of(rise),
             nrg_band(band),
         );
+        // PROBE (corner-run, CR_M): the piece holding the vertex, read one
+        // order up. f64 second derivative of the held coordinate by central
+        // differences of the enclosed rate's midpoint, least over 9 samples
+        // of the piece; the rate enclosed at the vertex's own parameter.
+        let holds_vertex = t.lo() <= t_v && t_v <= t.hi();
+        if holds_vertex && (cr_log(corner) || std::env::var("CR_M").is_ok_and(|v| v == "1")) {
+            let d = 1e-6;
+            let second = |x: f64| (mid(h.rate(held, at(x + d))) - mid(h.rate(held, at(x - d)))) / (2.0 * d);
+            let signed = sigma * away;
+            let least = (0..=8)
+                .map(|i| signed * second(t.lo() + (t.hi() - t.lo()) * f64::from(i) / 8.0))
+                .fold(f64::INFINITY, f64::min);
+            let rv = h.rate(held, at(t_v));
+            let rmax = rv.lo().abs().max(rv.hi().abs());
+            let depth = rmax * rmax / (2.0 * least);
+            let pass = std::env::var("CR_M").is_ok_and(|v| v == "1")
+                && !matches!(got, Ok(Sign::Positive | Sign::Negative))
+                && least > 0.0;
+            if cr_log(corner) {
+                eprintln!(
+                    "CR-M vertex {corner:?} piece t [{:e},{:e}] width {width:e} rate(t_v) [{:e},{:e}] signed least second (f64) {least:e} lever {lever:e} depth chart {depth:e} metres {:e} first-order {:?} -> pass {pass}",
+                    t.lo(),
+                    t.hi(),
+                    rv.lo(),
+                    rv.hi(),
+                    depth * lever,
+                    got.as_ref().ok()
+                );
+            }
+            if pass {
+                got = Ok(Sign::Positive);
+            }
+        }
         if std::env::var_os("NRG_AG").is_some() {
             eprintln!(
                 "NRG-LL t [{:e},{:e}] width {width:e} rate [{:e},{:e}] rise [{:e},{:e}] -> {:?}",
@@ -11707,6 +11786,7 @@ fn graph_read(
     through: Option<&Through>,
     band: Band,
 ) -> Option<Result<Graph, Unpresented>> {
+    CR_LG.with(|f| f.set(through.is_some_and(|th| th.corner.on == OnShared::Run && cr_log(th.corner.vertex))));
     let (column, other) = (p.column, p.column.other());
     let surface = piece.surface;
     let own = (piece.u, piece.v);
@@ -11736,8 +11816,8 @@ fn graph_read(
         .filter(|th| th.stops)
         .zip(vertex)
         .and_then(|(th, v)| {
-            let o = piece.boundary.edges.get(th.corner.other)?;
-            let (_, [n, _]) = straight(surface, o, th.corner.vertex)?;
+            let o = piece.boundary.edges.get(th.corner.other).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
+            let (_, [n, _]) = straight(surface, o, th.corner.vertex).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
             let k = turns_to(periodic_axes(surface), [n.x, n.y], at_v(v));
             Some(shifted([n.x, n.y], k))
         });
@@ -11752,7 +11832,7 @@ fn graph_read(
     let (b0, b1) = other.of(cell);
     // Step 1: the run nearest the cell, monotone across the columns,
     // narrowed to them.
-    let mut all = runs(p, surface, (a0, a1))?;
+    let mut all = runs(p, surface, (a0, a1)).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
     let nearest = |g: Interval| {
         if periodic(surface, other) {
             wrap(g, geom::mid_param(b0, b1))
@@ -11763,7 +11843,7 @@ fn graph_read(
     let reaches: Vec<Interval> = all
         .iter()
         .map(|run| run_reach(p, run, other).map(nearest))
-        .collect::<Option<_>>()?;
+        .collect::<Option<_>>().or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
     // The run read is the one nearest the cell on the other axis, which
     // need not meet it: `R` spans the gap between them, so a cell the
     // curve passes beside without crossing is read as one it crosses.
@@ -11784,20 +11864,20 @@ fn graph_read(
     let (chosen, _) = reaches
         .iter()
         .enumerate()
-        .min_by(|(_, g), (_, h)| gap(g).total_cmp(&gap(h)))?;
+        .min_by(|(_, g), (_, h)| gap(g).total_cmp(&gap(h))).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
     let run = all.swap_remove(chosen);
     let mut others = reaches;
     others.swap_remove(chosen);
     let lever = speeds(rect_jet(surface, cell.0, cell.1))[column.index()];
     let stop = through.filter(|th| th.stops).map(|th| th.end);
-    let (run, rising) = monotone_run(p, run, (a0, a1), lever, band, stop)?;
-    let (ta, tb) = narrowed(p, &run, rising, (a0, a1))?;
+    let (run, rising) = monotone_run(p, run, (a0, a1), lever, band, stop).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
+    let (ta, tb) = narrowed(p, &run, rising, (a0, a1)).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
     // Step 2: `R`, and nothing in it on the curve's far side.
-    let g = sliced(p.chart, other, (ta, tb)).map(nearest)?;
+    let g = sliced(p.chart, other, (ta, tb)).map(nearest).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
     // `f64::min` passes over a NaN, so a poisoned `g` is refused here,
     // before it can read as the cell's own range.
     if !Real::is_bounded(g) {
-        return None;
+        { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } return None; }
     }
     // A straight other edge not read as one run with the curve: its far
     // end is admitted in reach by the first `clear` alone. Of the arms
@@ -11811,8 +11891,8 @@ fn graph_read(
     let far = through
         .filter(|th| !th.conic && th.corner.on != OnShared::Run)
         .and_then(|th| {
-            let o = piece.boundary.edges.get(th.corner.other)?;
-            straight(surface, o, th.corner.vertex)?;
+            let o = piece.boundary.edges.get(th.corner.other).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
+            straight(surface, o, th.corner.vertex).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
             far_end(o, th.corner.vertex)
         });
     // `R` over the range `rb` on the other axis, where nothing is in it
@@ -11820,10 +11900,10 @@ fn graph_read(
     let clear = |rb: (f64, f64), admit: Option<VertexKey>| {
         // One axis, not [`wraps`]: `R` is grown across the columns alone.
         if periodic(surface, other) && whole_turn(rb.0, rb.1) {
-            return None;
+            { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } return None; }
         }
         if !apart(rb, &others, periodic(surface, other)) {
-            return None;
+            { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } return None; }
         }
         let (x, y) = match column {
             Axis::U => ((a0, a1), rb),
@@ -11834,11 +11914,19 @@ fn graph_read(
         } else {
             Local::of(piece.boundary, chart_ball(surface, x, y), band)
         };
-        beside_of(piece, ei, through.map(|th| th.corner.other), admit, &local)
-            .map(|w| (x, y, w, local))
+        let got = beside_of(piece, ei, through.map(|th| th.corner.other), admit, &local);
+        if cr_lg() {
+            let names: Vec<String> = local.edges.iter().filter_map(|&i| piece.boundary.edges.get(i).map(|r| format!("{:?}", r.key))).collect();
+            eprintln!(
+                "CR-CLEAR x {x:?} y {y:?} local edges {names:?} vertices {:?} admit {admit:?} -> beside {:?}",
+                local.vertices,
+                got.as_ref().map(|w| w.iter().filter_map(|&i| piece.boundary.edges.get(i).map(|r| r.key)).collect::<Vec<_>>())
+            );
+        }
+        got.map(|w| (x, y, w, local))
     };
     let rb = (b0.min(g.lo()), b1.max(g.hi()));
-    let (x, y, beside, local) = clear(rb, far)?;
+    let (x, y, beside, local) = clear(rb, far).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
     // Step 3: the face's side.
     let above = piece
         .boundary
@@ -11854,7 +11942,7 @@ fn graph_read(
         above,
     };
     if !beside.iter().all(|&w| graph_beside(piece, &read, w, band)) {
-        return None;
+        { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } return None; }
     }
     if let Some(th) = through {
         // The vertex is in `R`, on the run read: its parameter in the
@@ -11867,10 +11955,10 @@ fn graph_read(
         // vertex's own run holds its end piece, and a run read that is
         // not that one is refused by `apart` the same way.
         let ends = Ends::of(p, &run, rising, (a0, a1));
-        let (ts, te) = (p.params(run.first()?).lo(), p.params(run.last()?).hi());
+        let (ts, te) = (p.params(run.first().or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?).lo(), p.params(run.last().or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?).hi());
         let held = nearest(p.chart.on(other, at(th.t)));
         if !(ts <= th.t && th.t <= te && within(ends.along(th.t), (a0, a1)) && within(held, rb)) {
-            return None;
+            { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } return None; }
         }
         let ts = Interval::from_bounds(ta, tb);
         let vertex = match column {
@@ -11881,7 +11969,7 @@ fn graph_read(
         // An arc of the curve's own conic is on the run read: nothing
         // leaves it ([`Reading::Conic`]).
         if !th.conic {
-            let o = piece.boundary.edges.get(th.corner.other)?;
+            let o = piece.boundary.edges.get(th.corner.other).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
             // An edge that runs on from the vertex crosses the columns the
             // way the curve came to it.
             let onward = rising != (th.end == End::Start);
@@ -11910,7 +11998,7 @@ fn graph_read(
                     vertex,
                     (x, y),
                     band,
-                )?;
+                ).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
                 // The fold-back. Two stated defences, which no row
                 // reaches: under `run` the shared cell is the line's,
                 // which a zero of the curve alone does not hold (such a
@@ -11934,7 +12022,7 @@ fn graph_read(
                         column.of((l.near[0], l.near[1])),
                     );
                     if !within(vc, (a0, a1)) {
-                        return None;
+                        { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } return None; }
                     }
                     let clipped = if onward { (a0, vc.hi()) } else { (vc.lo(), a1) };
                     return to_vertex(
@@ -11958,7 +12046,7 @@ fn graph_read(
                                 turns_to(periodic_axes(surface), [ends[0].x, ends[0].y], vertex);
                             Some((on, Some((ends, k))))
                         }
-                        Err(Unpresented::Local) => return None,
+                        Err(Unpresented::Local) => { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } return None }
                         Err(e) => {
                             return (th.corner.on == OnShared::Run || l.leaves == Leaves::Reflex)
                                 .then_some(Err(e));
@@ -11998,25 +12086,25 @@ fn graph_read(
                     let speed = speeds(rect_jet(surface, x, y));
                     match curve_onward(piece, th, column, onward, (a0, a1), vertex, speed, band) {
                         Ok(on) => Some((on, None)),
-                        Err(Unpresented::Local) => return None,
+                        Err(Unpresented::Local) => { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } return None }
                         Err(e) => return Some(Err(e)),
                     }
                 }
             };
             if let Some((on, segment)) = run {
                 let (x, y, beside, _) =
-                    clear((rb.0.min(on.reach.lo()), rb.1.max(on.reach.hi())), None)?;
+                    clear((rb.0.min(on.reach.lo()), rb.1.max(on.reach.hi())), None).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
                 // A curved next edge's other runs over the columns: apart
                 // from `R`, each on the copy nearest the cell, as the
                 // curve's own are.
                 let others: Vec<Interval> = on.others.iter().map(|&g| nearest(g)).collect();
                 if !beside.is_empty() || !apart(other.of((x, y)), &others, periodic(surface, other))
                 {
-                    return None;
+                    { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } return None; }
                 }
                 // Defence, as in [`leaving`]: on the grown `R` too.
                 if let Some((ends, k)) = segment {
-                    no_other_copy(surface, ends, k, (x, y))?;
+                    no_other_copy(surface, ends, k, (x, y)).or_else(|| { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } None })?;
                 }
                 return to_vertex((x, y), on.share.map_or(GraphRun::Curve, GraphRun::Line));
             }
@@ -12026,7 +12114,7 @@ fn graph_read(
     // above or not at all: the unclipped `R` holds the columns past the
     // vertex, which the curve read does not cross.
     if through.is_some_and(|th| th.stops) {
-        return None;
+        { if cr_lg() { eprintln!("CR-GR None at {}", line!()); } return None; }
     }
     // The curve stops at the vertex where `R` past its reading holds no
     // point of the face ([`stops_at_vertex`]), read over `R` as widened.
