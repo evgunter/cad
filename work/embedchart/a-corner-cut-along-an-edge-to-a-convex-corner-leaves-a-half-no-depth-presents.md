@@ -2,8 +2,9 @@
 id: a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents
 kind: issue
 title: The walk's cut at a reflex chart corner runs along the corner's own edge, so the half beyond holds the edge's far vertex, a convex corner, on its side and is never presented: the revolved notch refuses at the depth floor at f64
-status: review
-branch: embedchart/corner-cut-far-vertex
+status: closed
+closed: 2026-12-06
+pr: 8554
 opened: 2026-12-06
 priority: P0
 cost: M
@@ -273,3 +274,6 @@ them 4.9e-15 apart. The slack hypothesis above is not it.
 door. A merge between `f6f1dd25ae` and it moved them (PR 8424's clipped
 rectangle is the likely one; not bisected).
 
+## Closed (2026-12-06, PR 8554)
+
+`vacuous` now runs a touching edge's range on past the corner at its end, to the partner line's far bound, through `run_on`. The guard is run_on's direction (toward the partner's non-face side); no convexity is read. The stretch rests on the joint concession: two readings of one vertex, read by its key, as in `sides_are_the_faces`. The cut (`cut_at`/`corner_cut`) is unchanged, and its gain is kept. The revolved notch is ported as `revolved_notch_bodies` and is Embedded in five poses at both scalars at ε 1e-6. Its refusals at smaller ε, which are not the cut's, are filed on EMBED's slate. The tour walk is byte-identical (82/85). Dual review.
