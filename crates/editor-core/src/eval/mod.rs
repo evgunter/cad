@@ -7586,7 +7586,7 @@ fn content_key<'d, T>(
     nominal_values: &slots::SlotValues<f64>,
     payload_values: Option<&Payload<T>>,
     pose_words: Option<&[wire::pose::PoseWord<T>]>,
-    resolved_program: Option<(&[Vec<profile::Step<f64>>], Option<&crate::WrittenAt>)>,
+    resolved_program: Option<wire::KeyedProgram<'_>>,
     lane_program: Option<&[Vec<profile::Step<T>>]>,
     reads: &[wire::SeenRead<'_, T>],
     witness: Option<&crate::witness::WitnessDatum>,

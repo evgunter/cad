@@ -355,9 +355,7 @@ impl<T: geom_core::Real> OpInput<'_, T> {
     /// The profile's or path's program resolved at the nominal, for the
     /// content key, with a profile's written-address map (a path's is
     /// its one chain's, the identity).
-    pub(crate) fn resolved_program(
-        &self,
-    ) -> Option<(&[Vec<profile::Step<f64>>], Option<&crate::WrittenAt>)> {
+    pub(crate) fn resolved_program(&self) -> Option<KeyedProgram<'_>> {
         match self {
             Self::Profile { resolved, pre, .. } => Some((resolved, Some(&pre.written))),
             Self::Path { resolved, .. } => Some((resolved, None)),
@@ -1949,6 +1947,11 @@ pub(crate) fn prepare_profile(
         decided,
     })
 }
+
+/// A program's kernel loops resolved at the nominal, with a profile's
+/// written-address map: what the content key reads
+/// ([`OpInput::resolved_program`]).
+pub(crate) type KeyedProgram<'a> = (&'a [Vec<profile::Step<f64>>], Option<&'a crate::WrittenAt>);
 
 /// **Validation's refusal as the node's**: as it stands where every
 /// kernel loop is its written loop drawn once, and otherwise with the
