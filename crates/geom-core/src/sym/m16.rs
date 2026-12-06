@@ -366,7 +366,51 @@ pub(super) fn invalid(today_err: bool) {
 
 /// A sample of the asks the VALUE signs: is each member's `f64` margin
 /// inside the leaf's value enclosure?
-pub(super) fn definite(node: SymId, enc: (f64, f64)) {
+pub(super) fn definite(node: SymId, enc: (f64, f64), band: Band) {
+    // PROBE (M26): one in 64 of the reads the VALUE decides alone, read
+    // from the expression with no value: would it have decided?
+    static M26: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    let every = *M26.get_or_init(|| {
+        std::env::var("BOXFINISH_M26")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    });
+    if every > 0 {
+        thread_local! {
+            static SEEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+        }
+        let n = SEEN.with(|c| {
+            c.set(c.get() + 1);
+            c.get()
+        });
+        if n % every == 0 {
+            if let Some(f) = sink() {
+                SESSION.with(|s| {
+                    let slot = s.borrow();
+                    let Some(sess) = slot.as_ref() else { return };
+                    let boxes = moving(sess);
+                    if boxes.is_empty() {
+                        return;
+                    }
+                    memo_guard(&boxes);
+                    let (read, _, flags) =
+                        m22_read(sess, node, (f64::NEG_INFINITY, f64::INFINITY), band);
+                    let line = format!(
+                        "DEF4\t{}\t{}\t{}\t{flags}\t{:e}\t{:e}\t{:e}\t{:e}\n",
+                        CONTEXT.with(|c| c.borrow().clone()),
+                        crate::k_stats::current_predicate(),
+                        read.class,
+                        read.lo,
+                        read.hi,
+                        enc.0,
+                        enc.1
+                    );
+                    let _ = f.lock().unwrap().write_all(line.as_bytes());
+                });
+            }
+        }
+    }
     if m17_mode() {
         return;
     }
@@ -2256,6 +2300,24 @@ fn affine(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))]) -> Result<A
         memo.get(&node.bits())
             .cloned()
             .unwrap_or_else(|| Err("no-node".into()))
+    })
+}
+
+/// PROBE (M26): the affine enclosure of a reported value's expression.
+pub fn m26_measure(id: u128) -> String {
+    SESSION.with(|s| {
+        let slot = s.borrow();
+        let Some(sess) = slot.as_ref() else {
+            return "nosession".to_owned();
+        };
+        let boxes = moving(sess);
+        if boxes.is_empty() {
+            return "nomoving".to_owned();
+        }
+        memo_guard(&boxes);
+        let band = Band::new(1e-9, 1e-8).expect("a valid band");
+        let (read, _, flags) = m22_read(sess, SymId(id), (f64::NEG_INFINITY, f64::INFINITY), band);
+        format!("{}\t{flags}\t{:e}\t{:e}", read.class, read.lo, read.hi)
     })
 }
 

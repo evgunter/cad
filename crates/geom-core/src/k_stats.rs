@@ -850,6 +850,10 @@ pub mod probe_tally {
         if on() {
             for ((phase, name, kind), n) in take() {
                 eprintln!("[bf-tally] {label} {phase} {name} {kind} {n}");
+                crate::sym::m16::note(&format!(
+                    "TALLY\t{}\t{label}\t{phase}\t{name}\t{kind}\t{n}",
+                    crate::sym::m16::context_now()
+                ));
             }
         }
     }

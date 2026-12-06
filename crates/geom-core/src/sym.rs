@@ -6012,7 +6012,7 @@ impl<T: Decide> Sym<T> {
             report::record(&numeric, false, None, self.value.enclosure_probe());
             if m16::on() {
                 if let Some(enc) = self.value.enclosure_probe() {
-                    m16::definite(self.node, enc);
+                    m16::definite(self.node, enc, band);
                 }
             }
             return numeric;

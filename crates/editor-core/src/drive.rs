@@ -1709,6 +1709,19 @@ pub fn drive(
                         ..lane_opts(stop)
                     };
                     let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
+                    for id in &ev.order {
+                        if let Some(NodeResult::Ok(v)) = ev.result(*id) {
+                            if matches!(v.payload, crate::eval::ValuePayload::Measure { .. }) {
+                                geom_core::k_stats::m20::line(&format!(
+                                    "MEASF\t{}|d{drive}\t{}\t{}\t{:?}",
+                                    M19_NAME.get().map_or("?", String::as_str),
+                                    m20_spans(&leaf.box_),
+                                    id.0,
+                                    v.payload
+                                ));
+                            }
+                        }
+                    }
                     if certifying_vector(doc, &ev) == *witness_vector {
                         equal += 1;
                     } else {
@@ -2126,7 +2139,7 @@ pub(crate) fn classify(
                     }),
                 };
                 geom_core::sym::m16::note(&format!(
-                    "LEAF\t{}\t{}\t{:.1}\t{}\t{}",
+                    "LEAF\t{}\t{}\t{:.1}\t{}\t{}\tsym={}\tnum={}",
                     geom_core::sym::m16::context_now(),
                     spans.join(" "),
                     started.elapsed().as_secs_f64() * 1e3,
@@ -2139,7 +2152,9 @@ pub(crate) fn classify(
                         .unwrap_or_default()
                         .chars()
                         .take(900)
-                        .collect::<String>()
+                        .collect::<String>(),
+                    counts.symbolic,
+                    counts.numeric
                 ));
             }
             if geom_core::k_stats::m20::on() {
@@ -2170,6 +2185,24 @@ pub(crate) fn classify(
                     geom_core::sym::m16::context_now(),
                     geom_core::k_stats::m20::take_calls()
                 ));
+                for id in &leaf.order {
+                    if let Some(NodeResult::Ok(v)) = leaf.result(*id) {
+                        if matches!(v.payload, crate::eval::ValuePayload::Measure { .. }) {
+                            let text = format!("{:?}", v.payload);
+                            let aff = geom_core::k_stats::probe_tally::sym_ids(&text)
+                                .last()
+                                .map_or("noid".to_owned(), |n| {
+                                    geom_core::sym::m16::m26_measure(*n)
+                                });
+                            geom_core::k_stats::m20::line(&format!(
+                                "MEAS\t{}\t{}\t{}\t{aff}",
+                                geom_core::sym::m16::context_now(),
+                                id.0,
+                                text.chars().take(400).collect::<String>()
+                            ));
+                        }
+                    }
+                }
             }
             for id in &leaf.order {
                 if let Some(NodeResult::Failed(e)) = leaf.result(*id) {
