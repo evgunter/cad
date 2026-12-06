@@ -1265,6 +1265,25 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
 /// writes one line per door that held an undecided outcome;
 /// `BOXFINISH_M20_FORWARD` forwards those escalations to the caller's
 /// frame; `BOXFINISH_M20_NOTE` keeps them as notes for the driver.
+/// PROBE (M26): what the plain interval said at each read, and what the
+/// tier answered over.
+#[allow(missing_docs)]
+pub mod m26 {
+    thread_local! {
+        static C: std::cell::Cell<[u64; 8]> = const { std::cell::Cell::new([0; 8]) };
+    }
+    pub fn bump(i: usize) {
+        C.with(|c| {
+            let mut v = c.get();
+            v[i] += 1;
+            c.set(v);
+        });
+    }
+    pub fn take() -> [u64; 8] {
+        C.with(|c| c.replace([0; 8]))
+    }
+}
+
 pub mod m20 {
     use std::cell::RefCell;
     use std::collections::BTreeMap;

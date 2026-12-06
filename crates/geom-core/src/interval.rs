@@ -1402,6 +1402,7 @@ impl Decide for Interval {
 
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
         if !self.is_certified() {
+            crate::k_stats::m26::bump(3);
             return Err(Indeterminate {
                 margin: MarginDiag::INVALID,
                 band,
@@ -1412,12 +1413,16 @@ impl Decide for Interval {
         let (lo, hi) = (self.0.lo(), self.0.hi());
         let margin = MarginDiag::enclosure(lo, hi);
         let sign = if -band.zero() <= lo && hi <= band.zero() {
+            crate::k_stats::m26::bump(if lo == 0.0 && hi == 0.0 { 7 } else { 1 });
             Sign::Zero
         } else if lo >= band.escalate() {
+            crate::k_stats::m26::bump(0);
             Sign::Positive
         } else if hi <= -band.escalate() {
+            crate::k_stats::m26::bump(0);
             Sign::Negative
         } else {
+            crate::k_stats::m26::bump(2);
             // The curability verdict: wholly inside one open sliver
             // band, no subdivision decides it.
             let (zero, escalate) = (band.zero(), band.escalate());

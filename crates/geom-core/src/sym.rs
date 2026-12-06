@@ -6093,6 +6093,13 @@ impl<T: Decide> Sym<T> {
             }
         }
         count_decision(answered.is_some());
+        if answered.is_some() {
+            crate::k_stats::m26::bump(match &numeric {
+                Ok(_) => 4,
+                Err(e) if e.margin.is_invalid() => 6,
+                Err(_) => 5,
+            });
+        }
         if let Some(level) = std::env::var("BOXFINISH_M15").ok() {
             let name = crate::k_stats::current_predicate();
             let wanted = std::env::var("BOXFINISH_M15_NAMES")

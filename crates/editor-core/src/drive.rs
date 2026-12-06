@@ -1349,6 +1349,17 @@ pub fn drive(
     if root.varying().next().is_none() {
         return Err(DriveRefusal::NothingVaries);
     }
+    // PROBE (M26): the drive with the symbolic tier off.
+    let m26_off;
+    let config = if std::env::var_os("BOXFINISH_M26_TIEROFF").is_some() {
+        m26_off = DriveConfig {
+            symbolic: SymbolicDials::off(),
+            ..config.clone()
+        };
+        &m26_off
+    } else {
+        config
+    };
 
     M19_NAME.get_or_init(|| std::thread::current().name().unwrap_or("?").to_owned());
     let m20_drive = format!(
@@ -1909,6 +1920,7 @@ pub(crate) fn classify(
         }
         geom_core::k_stats::m20::clear_notes();
         let _ = geom_core::k_stats::m20::take_calls();
+        let _ = geom_core::k_stats::m26::take();
         // PROBE (boxfinish/probe-switch-off): one line per leaf.
         let probe = geom_core::k_stats::probe_tally::on();
         let started = std::time::Instant::now();
@@ -2185,6 +2197,16 @@ pub(crate) fn classify(
                     geom_core::sym::m16::context_now(),
                     geom_core::k_stats::m20::take_calls()
                 ));
+                geom_core::k_stats::m20::line(&format!(
+                    "SPLIT\t{}\t{}\t{}\t{}\t{}\t{:?}\tevals={}",
+                    geom_core::sym::m16::context_now(),
+                    m20_spans(box_),
+                    matches!(verdict, LeafVerdict::Certified(_)),
+                    counts.symbolic,
+                    counts.numeric,
+                    geom_core::k_stats::m26::take(),
+                    evals.get()
+                ));
                 for id in &leaf.order {
                     if let Some(NodeResult::Ok(v)) = leaf.result(*id) {
                         if matches!(v.payload, crate::eval::ValuePayload::Measure { .. }) {
@@ -2217,23 +2239,32 @@ pub(crate) fn classify(
         }
         return Ok((verdict, counts));
     }
+    let _ = geom_core::k_stats::m26::take();
     let leaf: Evaluation<Interval> = evaluate(doc, None, &stop.cancel, &opts, tol);
     if let Some(stopped) = crate::Stopped::of(leaf.outcome) {
         return Err(stopped);
     }
     let counts = SymCounts::default();
-    Ok((
-        classify_replay(
-            doc,
-            box_,
-            &leaf,
-            witness,
-            witness_vector,
-            witness_key,
-            counts,
-        ),
+    let m26_verdict = classify_replay(
+        doc,
+        box_,
+        &leaf,
+        witness,
+        witness_vector,
+        witness_key,
         counts,
-    ))
+    );
+    if geom_core::k_stats::m20::on() {
+        geom_core::k_stats::m20::line(&format!(
+            "SPLIT\t{}|d{}|p\t{}\t{}\t0\t0\t{:?}\tevals=1",
+            M19_NAME.get().map_or("?", String::as_str),
+            M16_DRIVE.load(std::sync::atomic::Ordering::Relaxed),
+            m20_spans(box_),
+            matches!(m26_verdict, LeafVerdict::Certified(_)),
+            geom_core::k_stats::m26::take(),
+        ));
+    }
+    Ok((m26_verdict, counts))
 }
 
 /// The classification itself, over an already-replayed leaf — generic
