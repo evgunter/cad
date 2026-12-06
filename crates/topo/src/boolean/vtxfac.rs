@@ -987,8 +987,27 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             },
             _ => None,
         };
+        let first = || {
+            pierce_side(
+                s.end,
+                s.end_reach,
+                datum.normal,
+                datum.bend,
+                datum.lever.within(s.end_reach.lever().length()),
+                crate::link::metric::Reading::plain(band),
+            )
+        };
         let side = match departs {
-            Some(code) if code != SideCode::On => Ok((code, None)),
+            // The side is the departure's; a first-order tie of the
+            // bound's direction with the face is kept, for the readers of
+            // the tangency.
+            Some(code) if code != SideCode::On => Ok((
+                code,
+                first()
+                    .ok()
+                    .and_then(|(_, on)| on)
+                    .filter(|on| on.by.at_first_order()),
+            )),
             _ => pierce_side(
                 s.end,
                 s.end_reach,

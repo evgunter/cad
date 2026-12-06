@@ -2802,14 +2802,26 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
     other: &BoolSector<T>,
     band: Band,
 ) -> Result<BoundRead, BooleanError> {
-    match departure_side(s, which, other, band)? {
-        Some(code) if code != SideCode::On => return Ok(BoundRead { code, tie: None }),
-        _ => {}
-    }
     let (dir, reach) = match which {
         Which::Start => (s.start, s.start_reach),
         Which::End => (s.end, s.end_reach),
     };
+    match departure_side(s, which, other, band)? {
+        // Where the bound goes is the departure's; whether its direction
+        // lies in the face's tangent plane is the first order's, which a
+        // reader keying on the tangency reads.
+        Some(code) if code != SideCode::On => {
+            let tie = match other.at_vertex {
+                StarFace::Tangent(_) => bound_read(dir, reach, other.datum(), Reading::plain(band))
+                    .ok()
+                    .and_then(|read| read.tie)
+                    .filter(|tie| tie.on.by.at_first_order()),
+                StarFace::Apex(_) => None,
+            };
+            return Ok(BoundRead { code, tie });
+        }
+        _ => {}
+    }
     match (other.at_vertex, other.carried.as_deref()) {
         (StarFace::Tangent(normal), Some(carried)) => {
             charged_read(dir, reach, other, normal, carried, Reading::plain(band))
