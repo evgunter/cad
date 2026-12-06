@@ -1541,3 +1541,10 @@ Ev said go.
   - one answer is spelled two ways (`ValueAnswer` duplicates `SectionVerdict`'s tangency, miss and refusal; the import routes each spelling differently): collapsed to one spelling, the unit's own defect class;
   - cone×cone through an apex: `route_pose` serves what `pair_section` answers `Elsewhere`, and the lane refuses with `route`'s note as its reason.
   The three kind→door spellings of the Elsewhere pairs are to be filed as a P1 row, not fixed here.
+- 2026-12-06 — **Section fix pass** @386fac1, gate green.
+  - The line re-anchor is removed as unobservable.
+  - The span hint reads the new carrier alone.
+  - One spelling per answer, with the import's `analytic_pair` rewritten to route on it.
+  - Cone×cone through an apex is now not served, typed: CIW's `germ_pose_gate` coaxial-cone row re-pinned.
+  - The Elsewhere hand list is filed as P1 `the-elsewhere-pairs-are-spelled-three-times`.
+  - The import routing logic is new since the review, so the same reviewer re-reviews the delta.
