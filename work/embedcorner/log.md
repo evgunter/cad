@@ -1732,3 +1732,11 @@ I answered on the PR (comment 7448100032).
 - **Tier:** dual FULL. It replaces a vertex reading that certifies embedding, and a broad, hard-to-reverse design.
 - `briefs/review-carrier-outcome.md` is rewritten for (e′) at dispatch.
 - **8195** stays held until 8191 is measured on top of it. Its lane was told to merge 8188 and main if they have moved.
+
+## 2026-12-06T00:16Z — The 8188 → 8195 → 8191 stack is far behind main
+
+The 8191 lane merged 8195 (306707a9c6) and retargeted PR 8191's base to `embedcorner/two-shared-arcs`. It did not merge main, and I agreed.
+- **The conflict:** main is about 3700 commits ahead. Merging it conflicts in about 25 hunks of `injective.rs`, almost all of them 8188's and 8195's unmerged code against EMBEDCHART's landings (clip-end-k, curve-ulp-past-v, opposite-quadrant).
+- **The route:** main comes in through the bottom of the stack. The 8188 lane (session_013QoYWX3FXkVQdyX2JXofHb) merges main and lists each non-trivial resolution for my read. Then 8195's lane merges 8188, and 8191's merges 8195.
+- **8188's merge** still waits on Ev: my merge call at 12-04 11:21Z was refused.
+- **Class finding:** an approved PR whose merge waits on a person drifts away from main while the program lands around it. The stack above it then pays for the drift.
