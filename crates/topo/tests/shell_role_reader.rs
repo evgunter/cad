@@ -826,14 +826,15 @@ fn bracket_read(result: Result<(), Vec<ValidationError>>) -> Result<(), Vec<Vali
 /// (`V ≤ 9e-16`) it lies within it, and the needle refuses as a
 /// capability limit of the scalar, `VolumeSignUnresolved { Scalar }`,
 /// never as a thinness gate or a defect — except where an aimed ray reads
-/// its side first. At ε 1e-9 one reads every needle 21ε and 30ε across;
-/// below `2Kε` every ray through a needle meets a wedge (a face it passes
-/// within the band of two edges of) and reads nothing. The rays aimed at
-/// an end of the inside-out needle read its side only past a vertex or an
-/// edge the ray passes in band of (`side_at_infinity_vertex`,
-/// `side_at_infinity_edge`): an answer over an undecided reading, which
-/// the reader door does not take (`geom_core::k_stats::read_in_turn`), so
-/// those needles refuse as the rest do.
+/// its side first. At ε 1e-9 one reads every needle 30ε across. Below
+/// `2Kε` every ray through a needle meets a wedge (a face it passes
+/// within the band of two edges of) and reads nothing; at 21ε, and at the
+/// ends of the narrower inside-out needles, a ray reads the side only
+/// past a vertex or an edge it passes in band of
+/// (`side_at_infinity_vertex`, `side_at_infinity_edge`): an answer over
+/// an undecided reading, which the reader door does not take
+/// (`geom_core::k_stats::read_in_turn`), so those needles refuse as the
+/// rest do.
 #[test]
 fn a_needles_orientation_through_the_structural_doors() {
     let tol = Tol::witness();
@@ -847,7 +848,7 @@ fn a_needles_orientation_through_the_structural_doors() {
             (format!("needle {m}ε"), needle(w, tol)),
             (format!("turned needle {m}ε"), turned_needle(w, tol)),
         ] {
-            let reads = at_1e6 || m > 2.0 * tol.k();
+            let reads = at_1e6 || m >= 3.0 * tol.k();
             let solid = body.solids().next().expect("one solid").0;
             let inside_out = body.revert().expect("the needle reverts");
             let unresolved = Err(vec![ValidationError::VolumeSignUnresolved {

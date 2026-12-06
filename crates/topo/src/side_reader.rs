@@ -601,7 +601,9 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: VolumeRefusal>(
     overruled: impl FnOnce(Indeterminate) -> V,
 ) -> Result<Result<SolidContainment, SideUnread<V>>, PointInSolidError> {
     use geom_core::k_stats::{AttemptEnd, Attempted, read_in_turn};
-    let (geos, limit) = match face_geos(body, sel, band) {
+    // Each face's geometry is read once for every attempt, and in a check
+    // scope: a face's chart can only make the reader refuse.
+    let (geos, limit) = match geom_core::k_stats::checking(|| face_geos(body, sel, band)) {
         Ok(geos) => (geos, None),
         Err(limit) => (Vec::new(), Some(limit)),
     };
@@ -1407,11 +1409,17 @@ mod pre_filter_tests {
             |_| "the volume overruled",
         );
         // Nothing read, and nothing undecided: the reader refuses, the
-        // same at every member, and records nothing.
-        assert_eq!(
-            bracket.finish(),
-            geom_core::k_stats::Recorded::default(),
-            "an unread question leaves nothing on the record"
+        // same at every member, and records no answer and no escalation;
+        // what is on the frame is the faces' charts, read before any
+        // attempt, as checks.
+        let log = bracket.finish();
+        assert!(
+            log.escalations.is_empty()
+                && log
+                    .verdicts
+                    .iter()
+                    .all(|v| v.role == geom_core::k_stats::Role::Check && v.predicate != SIDE),
+            "an unread question records no answer and no escalation: {log:?}"
         );
         let want = PointInSolidError::PartialSplineFace { face: spline };
         assert!(
