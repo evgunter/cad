@@ -1107,9 +1107,16 @@ mod trig;
 mod turn;
 
 use form::{Form, Poly, powi_form, within};
+// The read door (ERROR-DESIGN E12): what a margin over a box reads
+// where its value leaves its sign unsettled. Its docs are its own.
+mod read;
 pub use memo::{DriveMemo, MemoSize};
 pub use mint::{MintGuard, MintScope};
 use rational::Rat;
+pub use read::LaneBox;
+/// The read door's instrument: asks by the method that settled them.
+#[cfg(feature = "sym-profile-testing")]
+pub use read::tally as read_tally;
 
 // ---------------------------------------------------------------- ids
 
@@ -1813,6 +1820,14 @@ pub struct SymRules {
     /// plain walk, the cheapest, answers what it reaches without paying
     /// for the registry.
     pub registered: bool,
+    /// **The READ DOOR** ([`read`], ERROR-DESIGN E12): a margin the value
+    /// and the identity test leave unsettled, or whose value is invalid,
+    /// over a box, is read on its expression's enclosures. Not a rewrite
+    /// and not the tier's: a read of the box, beside it. Off, a decision
+    /// at `Sym<T>` reads its value's interval and the identity test and
+    /// nothing else, so [`Self::none`] with a budget of no terms decides
+    /// as the plain lane does.
+    pub read: bool,
 }
 
 impl SymRules {
@@ -1835,6 +1850,7 @@ impl SymRules {
             root_quotient: true,
             decision_read: true,
             registered: true,
+            read: true,
         }
     }
 
@@ -1884,6 +1900,7 @@ impl SymRules {
             root_quotient: true,
             decision_read: true,
             registered: true,
+            read: true,
         }
     }
 
@@ -1907,6 +1924,7 @@ impl SymRules {
             root_quotient: false,
             decision_read: false,
             registered: false,
+            read: false,
         }
     }
 
@@ -2126,6 +2144,7 @@ impl SymRules {
             root_quotient: self.root_quotient && mask.root_quotient,
             decision_read: self.decision_read && mask.decision_read,
             registered: self.registered && mask.registered,
+            read: self.read && mask.read,
         }
     }
 }
@@ -2510,6 +2529,11 @@ struct Session {
     /// brackets, so a bracket recorded or moved clears it
     /// ([`Sym::param_over`]).
     points: IdMap<Option<crate::interval::Interval>>,
+    /// **The read door's first-order enclosures** ([`read`]), one per
+    /// node and domain rule, over this leaf's brackets: a function of the
+    /// node and the brackets, so a bracket recorded or moved clears it
+    /// with `points`.
+    reads: read::Memo,
     /// Times the retry ladder's growth guard withheld an attempt (read
     /// by the contradiction instrument's report).
     #[cfg(feature = "sym-revalue-testing")]
@@ -3194,6 +3218,7 @@ impl Session {
             unknown: IdSet::default(),
             table,
             points: IdMap::default(),
+            reads: read::Memo::default(),
             #[cfg(feature = "sym-revalue-testing")]
             withheld: 0,
             #[cfg(feature = "sym-revalue-testing")]
@@ -5259,6 +5284,7 @@ impl<T> Sym<T> {
             if let Some(sess) = s.borrow_mut().as_mut() {
                 if sess.params.insert(indet_param(symbol.0), (lo, hi)) != Some((lo, hi)) {
                     sess.points.clear();
+                    sess.reads = read::Memo::default();
                 }
                 if !sess.outer.is_empty() {
                     // One scope holds at most one environment (a part's
@@ -5985,7 +6011,20 @@ impl<T: Decide> Decide for Sym<T> {
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
         #[cfg(feature = "sym-revalue-testing")]
         let noted = revalue::note(self.node, self.value);
+        #[cfg(feature = "sym-profile-testing")]
+        let t0 = std::time::Instant::now();
+        #[cfg(feature = "sym-profile-testing")]
+        read::tally::path(read::tally::Path::Unsettled);
         let decided = self.decide_sign(band);
+        #[cfg(feature = "sym-profile-testing")]
+        {
+            if matches!(decided, Ok(Decided { sign: Sign::Zero, margin }) if !margin.proven())
+                && read::tally::last_is_unsettled()
+            {
+                read::tally::path(read::tally::Path::ValueZero);
+            }
+            read::tally::decided(t0.elapsed());
+        }
         #[cfg(feature = "sym-revalue-testing")]
         revalue::settle(noted, &decided);
         decided
@@ -6020,6 +6059,8 @@ impl<T: Decide> Sym<T> {
         note_witness(T::WITNESS);
         let numeric = self.value.sign_within(band);
         if let Some(deferred) = deferred::defer(self.node, numeric, self.value.enclosure_probe()) {
+            #[cfg(feature = "sym-profile-testing")]
+            read::tally::path(read::tally::Path::Deferred);
             count_decision(false);
             return deferred;
         }
@@ -6030,6 +6071,8 @@ impl<T: Decide> Sym<T> {
                 ..
             })
         ) {
+            #[cfg(feature = "sym-profile-testing")]
+            read::tally::path(read::tally::Path::Value);
             count_decision(false);
             report::record(&numeric, false, None, self.value.enclosure_probe());
             return numeric;
@@ -6046,10 +6089,29 @@ impl<T: Decide> Sym<T> {
         } else {
             discharge_checked(self.node, self.value.enclosure_probe())
         };
+        // **The read door**, for a margin the value and the identity test
+        // leave unsettled, or whose value is invalid, over a box
+        // ([`read`]). A value's in-band zero stands, as a definite sign does.
+        if answered.is_none()
+            && numeric.is_err()
+            && let Some(over) = self.value.over_a_box()
+            && let Some(read) = read::read(self.node, over, band, !(domain_violation || refuted))
+        {
+            #[cfg(feature = "sym-profile-testing")]
+            read::tally::path(match &read {
+                Ok(_) => read::tally::Path::FirstOrder,
+                Err(_) => read::tally::Path::Unsettled,
+            });
+            count_decision(false);
+            report::record(&read, false, None, self.value.enclosure_probe());
+            return read;
+        }
         count_decision(answered.is_some());
         if answered.is_some() {
             #[cfg(feature = "probe")]
             crate::k_stats::retag_at(mark, crate::k_stats::SampleOutcome::Symbolic);
+            #[cfg(feature = "sym-profile-testing")]
+            read::tally::path(read::tally::Path::Symbolic);
             report::record(&numeric, true, None, self.value.enclosure_probe());
             // The form decided; what the numeric channel saw is still
             // the reading a refusal reports.

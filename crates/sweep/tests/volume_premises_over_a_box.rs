@@ -447,12 +447,13 @@ fn refusal_of<V: core::fmt::Debug>(read: &Result<V, topo::MassPropsError>) -> (S
 ///
 /// At an exact parameter (`f64`, the interval scalar, the symbolic
 /// scalar) the refusal is definite, `OffSurface`. Over a box on the
-/// radius a tenth wide it is `Escalated`: the margin reads on the value
-/// channel as wide as the box, and a form that is a nonzero constant
-/// proves no sign. The wall off its rims is read there at the interval
-/// scalar and at the symbolic one; the rims off the axis at the symbolic
-/// one only, since the interval scalar refuses the true `props_rim_fit`
-/// first. The ruling is read at an exact parameter only, since a ruled
+/// radius a tenth wide, at the interval scalar it is `Escalated`: the
+/// margin reads on the value channel as wide as the box. At the
+/// symbolic scalar the read door reads the margin's expression, a
+/// nonzero constant over the box, and the refusal is definite again. The
+/// wall off its rims is read there at the interval scalar and at the
+/// symbolic one; the rims off the axis at the symbolic one only, since
+/// the interval scalar refuses the true `props_rim_fit` first. The ruling is read at an exact parameter only, since a ruled
 /// wall's true premise is not yet read over a box (the module's last
 /// paragraph).
 ///
@@ -477,8 +478,8 @@ fn a_false_premise_is_refused_at_every_scalar() {
     // Each premise with its kind over the box at the interval scalar and
     // at the symbolic one, where it is read there.
     for (named, at_interval, at_symbolic) in [
-        ("props_rim_fit", Some("Escalated"), Some("Escalated")),
-        ("props_cylinder_circle_off_axis", None, Some("Escalated")),
+        ("props_rim_fit", Some("Escalated"), Some("OffSurface")),
+        ("props_cylinder_circle_off_axis", None, Some("OffSurface")),
         ("props_meridian_on_surface", None, None),
     ] {
         let (body, hits) = false_premise::<f64>(named, R, tol);

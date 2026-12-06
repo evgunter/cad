@@ -26,6 +26,7 @@ ignore-interior-mutability = ["editor_core::names::role::NameRef"]
 # (`#[expect(clippy::disallowed_methods, reason = "...")]`).
 # `scripts/gates/conic-centre-reads.sh` holds the wiring.
 disallowed-methods = [
+    { path = "geom_core::Sym::value", reason = "a box value's interval without its expression: a sign over a box is read through the read door (Sym's sign_within), an enclosure through Sym::enclosure_over_the_box" },
     { path = "geom::Conic::frame", reason = "a conic's centre frame: read where the conic is through its readings (point_at, extent_along, cover_over, azimuth, axis, u_ref, v_ref)" },
     { path = "geom::Conic::center", reason = "a conic's centre: read where the conic is through its readings" },
     { path = "geom::Circle::frame", reason = "a circle's centre frame: read where the circle is through its readings" },

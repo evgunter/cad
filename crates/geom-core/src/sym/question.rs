@@ -42,14 +42,15 @@ pub(super) const BUDGET: SymBudget = SymBudget {
     max_degree: 128,
 };
 
-/// The shipped algebra. The two rules that read a value are named off,
+/// The shipped algebra. The three rules that read a value are named off,
 /// a second guard behind the first: an ask's state has nothing for them
-/// to read, so neither switch alone changes an answer (module docs;
+/// to read, so no one switch alone changes an answer (module docs;
 /// `a_max_is_not_proved_once_the_session_holds_a_witness`, and `sym`'s
 /// `the_structural_question_does_not_read_the_registry`).
 const RULES: SymRules = SymRules {
     decision_read: false,
     registered: false,
+    read: false,
     ..SymRules::shipped()
 };
 

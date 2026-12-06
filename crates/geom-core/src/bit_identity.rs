@@ -101,6 +101,10 @@ pub fn one_stored_point<T: crate::Real>(a: &crate::Point3<T>, b: &crate::Point3<
 }
 
 /// [`eq_bits`] of two `Sym<V>`s, or `None` when `T` is not `Sym<V>`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a bit comparison of two stored values; no sign is read"
+)]
 fn eq_sym<V: crate::Real, T: crate::Real>(a: &T, b: &T) -> Option<Option<bool>> {
     let (a, b): (&dyn core::any::Any, &dyn core::any::Any) = (a, b);
     let (a, b) = (

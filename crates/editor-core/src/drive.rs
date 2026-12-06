@@ -38,12 +38,14 @@
 //! **What the wrapper adds, and what it does not** (ERROR-DESIGN E12).
 //! The numeric channel is `Interval`'s, verbatim and bit for bit —
 //! `Sym<T>` computes every operation at `T` and mints a DAG node beside
-//! it. One thing changes: a margin whose expression is identically zero
-//! in the document's parameters decides `Zero` before any enclosure is
-//! consulted, at any box width. That is what lets a MACROSCOPIC box
-//! certify at all; before it, the certification identities' enclosures
-//! widened as `[0, c·w]` and a leaf went definite only below a fraction
-//! of ε. `DriveConfig::symbolic` is the dial, and
+//! it. What changes is how a margin is read. One whose expression is
+//! identically zero in the document's parameters decides `Zero` before
+//! any enclosure is consulted, at any box width; that is what lets a
+//! MACROSCOPIC box certify at all, where the certification identities'
+//! enclosures widen as `[0, c·w]`. One the value leaves undecided, or
+//! reads as invalid, is read on the intersection of the value's
+//! enclosure and its expression's over the box (the read door,
+//! `geom_core::SymRules::read`). `DriveConfig::symbolic` is the dial, and
 //! [`crate::drive::SymbolicDials::off`] replays at plain `Interval` —
 //! the pre-E12 driver, reproduced rather than approximated. (The path is
 //! spelled in full because these module docs are merged with the OUTER

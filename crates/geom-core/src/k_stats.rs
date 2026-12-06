@@ -2312,6 +2312,15 @@ impl core::ops::Neg for Probe {
     }
 }
 
+/// A point, as `f64` is: the K recorder's value is the comparison the
+/// construction makes, and no box is read.
+#[cfg(feature = "probe")]
+impl crate::sym::LaneBox for Probe {
+    fn over_a_box(self) -> Option<crate::Interval> {
+        None
+    }
+}
+
 #[cfg(feature = "probe")]
 impl Real for Probe {
     /// **Never the same**: the recording scalar's K samples are its

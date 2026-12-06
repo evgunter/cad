@@ -37,11 +37,12 @@ fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
     crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
 }
 
-/// R2's filleted bracket past the box it certifies whole, so a drive
-/// splits it: its assertion (node 87) keys alike over boxes whose
-/// records differ in what they were built over.
+/// R2's filleted bracket past the box it certifies whole (at `1e3·ε`
+/// the read door certifies it whole), so a drive splits it: its
+/// assertion (node 87) keys alike over boxes whose records differ in
+/// what they were built over.
 fn bracket(tol: Tol) -> ProfileDoc {
-    crate::m10_7_r2_probes_interval::bracket(1.0e3 * tol.eps(), tol).0
+    crate::m10_7_r2_probes_interval::bracket(1.0e4 * tol.eps(), tol).0
 }
 
 /// A document whose constructors register identities, with two
@@ -101,7 +102,7 @@ fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
     let tol = Tol::witness();
     // The pad's leaves are the costliest here, so three of them.
     for (label, doc, max_leaves) in [
-        ("retrying", retrying(1.0e4, tol), 3),
+        ("retrying", retrying(3.0e4, tol), 3),
         ("registering", registering(tol), 8),
     ] {
         let reference = driven(&doc, capped(max_leaves, false, MemoDial::Off), tol);

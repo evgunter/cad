@@ -967,6 +967,15 @@ where
     }
 }
 
+/// **A dual's value part is not asked** by the read door
+/// (`crate::sym::LaneBox`): a decision of `Sym<Dual<_>>` reads its value
+/// and the identity test.
+impl<T: Copy> crate::sym::LaneBox for Dual<T> {
+    fn over_a_box(self) -> Option<crate::Interval> {
+        None
+    }
+}
+
 /// **The bracket is the value channel; the tangent is not in it.**
 ///
 /// Ruled by Ev, 2026-08-19: *a `Dual` may not certify — at least for

@@ -269,6 +269,7 @@ const HOLDERS: &[&str] = &[
     "crates/geom-core/src/spline/compose/tensor.rs",
     "crates/geom-core/src/spline/hull.rs",
     "crates/geom-core/src/spline/net.rs",
+    "crates/geom-core/src/sym/read.rs",
     "crates/geom-core/src/sym/signed.rs",
     "crates/geom/src/curves/nurbs.rs",
     "crates/geom/src/curves/second_derivative.rs",
@@ -715,6 +716,15 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),
     ("crates/geom-core/src/spline/compose/tensor.rs", 5, 5, ""),
+    (
+        "crates/geom-core/src/sym/read.rs",
+        53,
+        30,
+        "the 23 that do not ask read a first-order form's range or a part `make` admitted \
+         (`make` and `fresh` return `None` for a part that is not certified, so every `Affine`'s \
+         `v` certifies by construction), or, in `meet`, the value's enclosure after the door \
+         asked `is_certified` and a method's enclosure",
+    ),
     (
         "crates/geom-core/src/sym/signed.rs",
         20,

@@ -1,0 +1,7 @@
+# Production uses of `geom_core::Sym::value` per file, as clippy reports
+# them (scripts/read_door_census.py): a box value's interval taken out
+# without its expression. None may decide a margin; each says why at its
+# function's #[expect]. A pin only falls; a new use is red.
+crates/editor-core/src/eval/memo.rs 1
+crates/editor-core/src/eval/mod.rs 5
+crates/geom-core/src/bit_identity.rs 2
