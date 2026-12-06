@@ -2,7 +2,8 @@
 id: a-cut-of-a-nested-assemble-piece-reads-its-own-records-not-its-census
 kind: issue
 title: A boolean distributed over a ⊔ cuts each nested ⊔ piece with that piece's own records, not the touches its census kept
-status: dispatched
+status: closed
+closed: 2026-12-06
 opened: 2026-10-29
 priority: P1
 cost: M
