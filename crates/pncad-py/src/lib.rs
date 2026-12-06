@@ -48,16 +48,16 @@ pub mod node_kind;
 // A refactoring's node map as the list Python reads, in document order.
 // Python-independent, so the default build tests it.
 pub mod node_map;
-// The pick index's three numbers as Python reads them off a pick
-// refusal: exhaustive over both kernel enums, Python-independent so
-// the default build compiles the drift alarm and can construct the
-// one arm no authoring door reaches.
-pub mod pick_payload;
 // One persistence refusal's payload as Python reads its attributes
 // off it: exhaustive over the kernel enum, Python-independent so the
 // default build compiles the drift alarm and can construct the arms
 // no load or save door reaches.
 pub mod persist_payload;
+// The pick index's three numbers as Python reads them off a pick
+// refusal: exhaustive over both kernel enums, Python-independent so
+// the default build compiles the drift alarm and can construct the
+// one arm no authoring door reaches.
+pub mod pick_payload;
 // The gathered product memoized on an evaluation: the behaviour
 // behind four bound doors, Python-independent so the default build
 // tests it.

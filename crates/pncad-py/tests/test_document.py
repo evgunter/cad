@@ -558,12 +558,7 @@ class TestPersistence(unittest.TestCase):
         # attribute is present and `None`, so a caller reads the
         # payload without first branching on `variant`.
         self.assertEqual(refusal.found, "not a document")
-        for absent in (
-            "inner_variant", "site", "node", "name", "unit", "declared",
-            "detail", "header", "snapshot", "line", "column", "process",
-            "document",
-        ):
-            self.assertIsNone(getattr(refusal, absent), absent)
+        self.assert_carries_only(refusal, ("found",))
 
     def test_a_body_this_build_cannot_read_is_a_typed_refusal(self):
         """The format carries no schema version: a document a build
@@ -591,6 +586,8 @@ class TestPersistence(unittest.TestCase):
     )
 
     def assert_carries_only(self, refusal, carried):
+        unknown = set(carried) - set(self.PERSIST_ATTRIBUTES)
+        self.assertFalse(unknown, f"not a PersistError attribute: {sorted(unknown)}")
         for absent in set(self.PERSIST_ATTRIBUTES) - set(carried):
             self.assertIsNone(getattr(refusal, absent), absent)
 
