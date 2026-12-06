@@ -2663,16 +2663,23 @@ impl Default for NodeRecord {
 /// turn would print every record once per path that reaches it.
 impl core::fmt::Debug for NodeRecord {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            brackets,
+            identities,
+            counts,
+            roots,
+            over,
+            id: _,
+        } = self;
         f.debug_struct("NodeRecord")
-            .field("brackets", &self.brackets)
-            .field("identities", &self.identities)
-            .field("counts", &self.counts)
-            .field("roots", &self.roots)
-            .field("over", &self.over.len())
+            .field("brackets", brackets)
+            .field("identities", identities)
+            .field("counts", counts)
+            .field("roots", roots)
+            .field("over", &over.len())
             .field(
                 "identities_over",
-                &self
-                    .over
+                &over
                     .iter()
                     .map(|record| record.identities.len())
                     .sum::<usize>(),
@@ -2685,7 +2692,17 @@ impl core::fmt::Debug for NodeRecord {
 /// digest: equal ids are equal own content.
 impl PartialEq for NodeRecord {
     fn eq(&self, other: &Self) -> bool {
-        let same = self.id == other.id;
+        // The identity is the comparison; the content is read through
+        // `own` by the debug check alone.
+        let Self {
+            brackets: _,
+            identities: _,
+            counts: _,
+            roots: _,
+            over: _,
+            id,
+        } = self;
+        let same = *id == other.id;
         debug_assert!(
             !same || self.own() == other.own(),
             "two records of different content under one identity"
