@@ -331,9 +331,10 @@ impl FaceShape {
 }
 
 impl<T: Decide> BoolSector<T> {
-    /// The sector's face as a bound's side is read against it: its
-    /// outward normal and its bend at the vertex, its first order not
-    /// charged ([`NO_CURVATURE`]).
+    /// The sector's face at the vertex: its outward normal and its bend,
+    /// its first order not charged ([`NO_CURVATURE`]). A bound's side of
+    /// it is [`side_read`]'s; this is the tangent plane a tie is read
+    /// against.
     pub(super) fn datum(&self) -> FaceDatum<T> {
         FaceDatum::of_face(self.tangent(), self.bend, NO_CURVATURE())
     }
@@ -613,11 +614,11 @@ pub(super) fn bisector_zero_refusal(on: OnReading, band: Band) -> BooleanError {
 /// vacuous ([`crate::bound_side::read`]), as
 /// [`geom_brep::curvature_lever_arm`] reports for a
 /// [`geom::Surface::Plane`]. A plane's datum passes it; so does a sector
-/// datum ([`BoolSector::datum`]), whose face may be curved: the
-/// vertex-pair pass's first order is not charged
-/// (`vertex-vertex-side-codes-take-no-curvature-charge-on-curved-sector-faces`),
-/// while its descent reads no further than the face's own smallest
-/// radius of curvature, which its bend carries
+/// datum ([`BoolSector::datum`]), whose face may be curved, for the
+/// readers of a bound's first-order tie with it: the vertex-pair pass
+/// reads a bound's side by its departure, or charged where it has none
+/// ([`side_read`]), and a tie's descent reads no further than the
+/// face's own smallest radius of curvature, which its bend carries
 /// ([`crate::bound_side::FaceBend`]).
 #[allow(non_snake_case)]
 pub(crate) fn NO_CURVATURE<T: Decide>() -> T {
@@ -2489,13 +2490,13 @@ fn bound_bend<T: Decide>(reach: BoundSupport<T>) -> Option<(Vec3<T>, Lever<T>)> 
 /// reads none.
 ///
 /// The verdict is the second-order term's sign at the vertex, read off
-/// the two carriers' point curvatures, which is exact as a claim that
-/// the crescent exists: near enough the vertex that term dominates
-/// whatever the carriers do further out, so a crescent read here is an
-/// overlap of the two faces, however thin. The size it is decided at,
-/// the term at the shorter bound's reach with its own ½, answers only
-/// whether the band resolves that sign there; no witness point of
-/// either bound is read (`a-leaves-verdict-carries-no-witness-point`).
+/// the two carriers' point curvatures, decided at the term at the
+/// shorter bound's reach with its own ½: whether the band resolves the
+/// crescent's width there. A crescent narrower than the band over the
+/// whole of that reach is no overlap: the two bounds then run together
+/// within the band from the vertex, which the end rule reads as the
+/// vertex's meeting. No witness point of either bound is read
+/// (`a-leaves-verdict-carries-no-witness-point`).
 /// One bound [`crescent`] reads: whether it is the sector's `start`, its
 /// direction, and what stands behind it.
 type CrescentBound<T> = (bool, Vec3<T>, BoundSupport<T>);
