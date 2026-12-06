@@ -122,3 +122,13 @@
   `graph-find-node` as one lane (`graph/cones-and-find`; single FULL,
   Opus 5.5). The second lane builds nothing locally: CI is its
   compiler, which keeps the shared laptop's disk and CPU flat.
+- 2026-12-06 — PR 8536 (`graph-cones-and-focus` + `graph-find-node`)
+  merged. Single FULL review: mergeable, no MAJOR. One fix pass:
+  - the variable readers now come from the drawn (landed) document;
+  - an arrow that skips the selected node is drawn plain in "Around
+    the selection", not hidden (G6: an arrow is one read);
+  - new rows for the arrow rule's edges, the toggle's refit, find's
+    wrap, and the marks against a plain border and dimmed boxes.
+
+  The lane never built locally (CI was its compiler); its clone is
+  reclaimed. PR 8538 (`graph-retire-the-features-pane`) is in review.
