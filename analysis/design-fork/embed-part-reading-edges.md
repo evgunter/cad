@@ -15,3 +15,24 @@ Designers: the two agents of the fork on PR 8452 (`analysis/design-fork/what-the
 ## Dispatch
 
 Both resumed at 2026-12-06T08:12Z with the statement in `embed-part-reading-edges-statement.md` beside this file, word for word the same to each. The statement names no candidate answer; it says a further measurement is running on the prototype (how the window and cost depend on how cells are split and placed) without saying what is being tried.
+
+## Models, as the harness reports them
+
+Read from each agent's transcript after its first report (`"model"` fields of its turns): A = `claude-fable-5-2` on every turn (**Fable 5.2**); B = `claude-opus-5-5` on every turn (**Opus 5.5**).
+
+## First reports (recorded before any reconciliation)
+
+Both in by 2026-12-06T08:19Z; verbatim beside this file (`…-A-first.md`, `…-B-first.md`). Neither saw the other's.
+
+| | A | B |
+|---|---|---|
+| **1. Near the other face's edge** | Keep "more than the band clears it". The band is spent twice (placement drops a cell only when it clears the trim by the band, then the distance is asked against the band again). Final state: a part's least distance is the lesser of (i) its distance to the other face's boundary, read edge against edge, and (ii) its distance to the face's inside, where once (i) is more than the band the surface within the band of the part holds no trim, so one point says on or off. Rejects "only shrink placement's margin to ε" (window narrows to (10ε, 11ε], cost stays). | Keep "more than the band clears it". The window is a placement defect: a cell is decided outside once the trim clears it by the edge's certified error (≤ ε), not by the band ("a resolution chosen ahead of the decision"). The flap then passes; a floor refusal is "ambiguous", named, not Budget. |
+| **2. An edge that meets what is shared** | Asked too, past where it first clears the band; an edge that never clears refuses over its whole length. One sentence covers parts as the case with no first stretch. | Conceded only up to its first point decided more than the band from the other face; the rest asked as a part. |
+| **3. Wholeness** | One point more than the band from the other face shows it; a part or neighbour edge that cleared is such a point. | Cleared by one decided witness; refuses "wholly within the band" only when every point is decided so, else a typed Budget. |
+| **4. The flat-face formula** | Out of the clause (a bound from below that only clears is already covered). | Out of the clause. |
+| Confidence | 1 likely (form closes the window: likely; cost beside curved trims: unsure); 2 likely; 3, 4 sure | 1 likely; 2 likely; 3 likely |
+| Rejected the framing | Yes, on 1: the "stated limit" put to Ev on PR 8452 is not a limit of the rule but of one way of building its bound. | Yes, on 1: the window is a defect of placement, not of the reading. |
+| Proposed changing ratified text | Yes: three sentences of `[topology.tiers]` (the parts sentence, the bound sentence, the wholeness/formula sentence). | Yes: `[topology.tiers]` (the neighbour-edge concession, wholeness, dropping the formula sentence). |
+| Tokens, first report (harness) | 323,103 (9 tool uses, 439 s) | 328,836 (10 tool uses, 311 s) |
+
+**Agreement on the final state:** 2, 3 and 4 agree. On 1 both keep the promise and both withdraw the limit; they differ on what replaces the present bound: A a two-reading form with no placement margin in it, B the same cells with placement's margin lowered to the edge's certified error. A's report names B's kind of answer as an alternative and argues against it; B's has not seen A's. So a round on item 1.
