@@ -43,3 +43,4 @@
   - PointTies built once per body;
   - optionally, Window::named folded into PointTies.
   The record-ties lane is told its base is now on the gate branch.
+- 2026-12-06 (orchestrator): PR 7481 (the split's records) is on main, per HELDRECORDS; dropped from the slit row's blocked_on. PR 8628 (the Boolean's) is in its fix pass; the census exemption comes out after both.
