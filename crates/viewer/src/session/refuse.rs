@@ -141,7 +141,8 @@ fn holds_body(doc: &Doc<ProfileProgram>, var: Option<VarId>) -> bool {
 pub(crate) fn seat_kind(node: &Node<ProfileProgram>) -> Option<NodeKindWanted> {
     match node {
         Node::Profile(_) => Some(NodeKindWanted::Profile),
-        Node::Split { .. }
+        Node::Path(_)
+        | Node::Split { .. }
         | Node::Mirror { .. }
         | Node::Extrude { .. }
         | Node::Revolve { .. }
@@ -1115,7 +1116,7 @@ impl Refusal {
     }
 
     /// Writes each arm through its payload's OWN words wherever the
-    /// payload has them — the same rule the feature tree's badges
+    /// payload has them — the same rule a node's status
     /// follow: the layer that raised the failure names it. A payload
     /// that is said (`EditError`, `MateFault`, `RangeRefusal`) is
     /// written as a sentence by `by`, and a staged one (`PersistError`

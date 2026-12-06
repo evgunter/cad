@@ -1250,8 +1250,8 @@ impl BooleanDecision {
     /// The decision a plane-identity rung escalated on, between
     /// neighbours of one operand (F7, the plane ladder's one door that
     /// refuses on it): both rungs ask the maximal-faces question. A norm
-    /// read definitely negative is poisoned input, which no move of the
-    /// parts reads.
+    /// read definitely negative is a negative lever arm, the kernel's
+    /// own defect, which no move of the parts reads.
     #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     pub(crate) const fn of_plane_rung(rung: PlaneRung) -> Self {
         match rung {
@@ -1407,7 +1407,7 @@ impl BooleanDecision {
             // the gate refuses, so no sign of this margin passes and no
             // tolerance decides it passing.
             Self::Neighbours(PlaneRung::Orientation) => Ending::Lever(NEIGHBOUR_LEVER),
-            // A poisoned norm, which `of_plane_rung` routes to the
+            // A norm read negative, which `of_plane_rung` routes to the
             // kernel's own check at every door.
             Self::Neighbours(PlaneRung::Norm) => Ending::Unsized(Unsized::Defect),
             // The arm passes on a positive length.
@@ -1607,7 +1607,7 @@ mod offer_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(in crate::boolean) mod tests {
     use super::*;
-    use crate::boolean::{BooleanError, Operand};
+    use crate::boolean::{BooleanError, Operand, PoisonedDatum};
     use crate::entity::{EdgeKey, VertexKey};
     use crate::euler::EulerOpError;
     use crate::splitting::SplitReduceError;
@@ -2901,14 +2901,43 @@ pub(in crate::boolean) mod tests {
         (plane(1.0), plane(sign))
     }
 
-    /// **The maximal-faces gate ends a near-flat pair of neighbours in
-    /// its own lever, on a real raise** (F7): a brick's top face split
-    /// along its diagonal, one half re-described on a plane bent about
-    /// that diagonal by an angle whose sine over the diagonal lands in
-    /// the ambiguity band. The gate's parallelism rung escalates, and
-    /// the refusal names the gate's decision and lever with the
-    /// tolerance its margin gives, not the declare menu, which no
-    /// declaration between two faces of one operand could settle.
+    /// The maximal-faces gate's refusal of a split brick top whose
+    /// re-described half is poisoned: it is the operand's datum, read
+    /// by `predicate`, both faces the first operand's, and its text
+    /// names the datum and ends in the kernel's or the file's defect.
+    fn assert_the_gate_refuses_poison(
+        body: &crate::body::Body<f64>,
+        want: PoisonedDatum,
+        predicate: &str,
+        clause: &str,
+    ) {
+        let err = super::super::reduce::gate_maximal_faces(
+            body,
+            Operand::A,
+            band(),
+            geom_core::Tol::witness(),
+        )
+        .expect_err("a poisoned datum is no plane apart from its neighbour");
+        let text = err.render(geom_brep::recourse::Reading::Build);
+        let BooleanError::PoisonedCarrierDatum { pair, datum, diag } = err else {
+            panic!("{predicate}: the gate refuses the poisoned datum: {err:?}");
+        };
+        assert_eq!(datum, want, "{predicate}: the datum read");
+        assert_eq!(diag.predicate, Some(predicate), "{diag:?}");
+        assert!(
+            pair.iter().all(|&(operand, _)| operand == Operand::A),
+            "{predicate}: both neighbours are the operand's: {pair:?}"
+        );
+        assert_eq!(
+            text,
+            format!(
+                "{clause}, so the faces describe no shape to compare. {}",
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+            ),
+            "{predicate}: poison, ended as the kernel's or the file's"
+        );
+    }
+
     /// **A neighbour whose offset datum is not finite is the operand's
     /// defect at the maximal-faces gate** (F7): the brick's split top,
     /// one half re-charted parallel through `z = +∞`. The offset decides
@@ -2923,23 +2952,45 @@ pub(in crate::boolean) mod tests {
                 along,
             ),
         });
-        let err = super::super::reduce::gate_maximal_faces(
+        assert_the_gate_refuses_poison(
             &body,
-            Operand::A,
-            band(),
-            geom_core::Tol::witness(),
-        )
-        .expect_err("an infinite offset is no plane apart from its neighbour");
-        let BooleanError::PoisonedCarrierDatum { pair, diag } = err else {
-            panic!("the gate refuses the poisoned datum: {err:?}");
-        };
-        assert_eq!(diag.predicate, Some("plane_eq_offset"), "{diag:?}");
-        assert!(
-            pair.iter().all(|&(operand, _)| operand == Operand::A),
-            "both neighbours are the operand's: {pair:?}"
+            PoisonedDatum::Coincidence,
+            "plane_eq_offset",
+            "the coincidence of two faces of the first operand is measured on a datum that is \
+             not finite",
         );
     }
 
+    /// **A neighbour whose normal is not finite is the operand's
+    /// defect at the maximal-faces gate** (F7): the brick's split top,
+    /// one half re-charted on a NaN normal, the one poison a stored
+    /// plane normal carries (every frame mint normalises its axis, so
+    /// an infinite one is stored NaN too). The parallelism rung reads
+    /// no margin, so the refusal names the poisoned normal and ends in
+    /// the kernel's or the file's defect, not in an undecided question
+    /// and the gate's lever, which a merge reading the same normal
+    /// could not take.
+    #[test]
+    fn the_maximal_faces_gate_refuses_a_poisoned_neighbour_normal_as_poison() {
+        let body = top_split_redescribed(|p0, along, _| crate::Surface::Plane {
+            frame: geom::Frame::new(p0, Vec3::new(f64::NAN, 0.0, 1.0), along),
+        });
+        assert_the_gate_refuses_poison(
+            &body,
+            PoisonedDatum::Normal,
+            "plane_eq_parallel",
+            "two faces of the first operand are compared on a plane normal that is not finite",
+        );
+    }
+
+    /// **The maximal-faces gate ends a near-flat pair of neighbours in
+    /// its own lever, on a real raise** (F7): a brick's top face split
+    /// along its diagonal, one half re-described on a plane bent about
+    /// that diagonal by an angle whose sine over the diagonal lands in
+    /// the ambiguity band. The gate's parallelism rung escalates, and
+    /// the refusal names the gate's decision and lever with the
+    /// tolerance its margin gives, not the declare menu, which no
+    /// declaration between two faces of one operand could settle.
     #[test]
     fn the_maximal_faces_gate_ends_near_flat_neighbours_in_its_own_lever() {
         let b = band();

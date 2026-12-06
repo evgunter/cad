@@ -2,8 +2,8 @@
 id: a-planar-chain-sweeps-as-one-body-of-extrude-and-revolve-walls
 kind: unit
 title: sweep: a profile swept along a planar chain of line, arc and corner legs is one body, its walls extrude and revolve walls
-status: dispatched
-branch: pydoor/chain-sweep
+status: closed
+closed: 2026-12-06
 opened: 2026-12-05
 priority: P1
 cost: H
@@ -37,3 +37,9 @@ The kernel half of the ruling on PR 8438 (DESIGN `[variables.kinds]`, `Path`).
 **Ground.** LATHE/STRUT's (`crates/sweep`): a crossing; announce it in the PR.
 
 **Tier.** DUAL review, two Opus 5.5 reviewers (Fable unavailable; no second-reviewer experiment row this sitting). Reason: new Euler construction across verbs with at-rest joint semantics, broad impact and hard to change later. Difficulty H.
+
+- 2026-12-06 — closed by PR 8475: `sweep::path_sweep` builds one Euler body of extrude and revolve slabs, with plane walls collapsed across joints, G1 joints stated through `analytic_shared_row`, and non-planar and coaxial-undecided turns refused through decisions. Dual Opus review; fix pass taken. Two Done-when items are handed off, each with a pinned-red row:
+  - colliding distant legs: owned by `lathe/self-overlapping-spines-build-and-validate`;
+  - an arc wall at `Interval` at ε = 1e-12: `pydoor/a-path-swept-arc-wall-does-not-build-at-interval` (P2).
+
+  (PYDOOR orchestrator)
