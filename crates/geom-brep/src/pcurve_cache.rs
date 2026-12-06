@@ -1691,6 +1691,7 @@ impl<T: SpanLocate> Pcurve<T> {
         let Pcurve::Harmonic { u, v } = *self else {
             return None;
         };
+        if jl_mut("a5") { return None; }
         // Zero by structure: the scalar IS zero, carrying nothing else
         // (`SpanLocate::plain_constant`), so a coefficient that moves with
         // a parameter of the scalar is no zero.
@@ -18692,3 +18693,6 @@ mod stretched_rows {
         assert!(conic.stretched(k).is_none(), "a cos term");
     }
 }
+
+#[allow(dead_code)]
+fn jl_mut(name: &str) -> bool { static M: std::sync::OnceLock<String> = std::sync::OnceLock::new(); M.get_or_init(|| std::env::var("JL_MUT").unwrap_or_default()).split(',').any(|m| m == name) }
