@@ -12246,18 +12246,14 @@ fn graph_read(
     // high one where the column rises with them away from the vertex.
     // Not a conic's: its arc past the vertex is the next edge's, which
     // its zero holds and the graph's piece is widened by
-    // ([`OnShared::Both`]). Nor a whole-turn lens curve's ([`Corner::lens`]):
-    // past the vertex it is its own other end, on the shared cell.
+    // ([`OnShared::Both`]).
     let ends_at = through.zip(vertex).and_then(|(th, (vc, _))| {
         let reading = if rising == (th.end == End::Finish) {
             a1 == vc.hi()
         } else {
             a0 == vc.lo()
         };
-        // A whole-turn lens curve alone is read over a span past a turn
-        // ([`through_of`]).
-        let own = th.corner.lens && whole_turn(th.span.0, th.span.1);
-        (!th.conic && !own && reading).then_some(th.corner.vertex)
+        (!th.conic && reading).then_some(th.corner.vertex)
     });
     Some(Ok(Graph {
         x,

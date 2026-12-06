@@ -283,7 +283,7 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
 /// lens, its curve tangent to its straight side at both ends, both in
 /// one cell, is read at both ends at second order. Half 0, whose bore
 /// wall and section share both arcs of the section ellipse, refuses
-/// typed, `Departure` at a shared edge
+/// typed, `Departure` at a shared edge or vertex
 /// (`work/embedcorner/two-faces-sharing-both-arcs-of-a-conic-through-a-touch-vertex-refuse-structural-at-once.md`).
 /// Red if a tie refuses at once where the arm reads it, or the lens half
 /// is not read.
@@ -313,7 +313,7 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
                         matches!(
                             verdict,
                             Embedding::Refused(EngineRefusal::Uncertified {
-                                shared: SharedCell::Edge(_),
+                                shared: SharedCell::Edge(_) | SharedCell::Vertex(_),
                                 arm: CertificateArm::Departure,
                                 ..
                             })
