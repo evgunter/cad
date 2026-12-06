@@ -2,11 +2,13 @@
 id: two-readers-of-a-vertex-on-a-faces-boundary-vertex-disagree
 kind: issue
 title: The carry's record confirm and the gate's confirm-only were seen to answer oppositely on one recorded vertex-on-face pair; whether they read one body is not separated
-status: open
+status: closed
+closed: 2026-12-06
 opened: 2026-11-23
 priority: P1
 cost: M
 parent: a-cut-that-trims-a-kept-face-leaves-a-record-on-it-stale
+pr: 8487
 ---
 
 
