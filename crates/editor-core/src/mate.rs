@@ -373,6 +373,21 @@ pub enum ConstraintKind<S: crate::Slot = crate::VarId> {
 }
 
 impl<S: crate::Slot> Constraint<S> {
+    /// **A bundle written whole, numbered**: each of `kinds`, in order,
+    /// under the next placeholder id
+    /// ([`crate::node::ConstraintId::placeholder`]), the ids the edit
+    /// writing the bundle mints.
+    #[must_use]
+    pub fn numbered(kinds: impl IntoIterator<Item = ConstraintKind<S>>) -> Vec<Self> {
+        (1..)
+            .zip(kinds)
+            .map(|(i, kind)| Self {
+                id: crate::node::ConstraintId::placeholder(i),
+                kind,
+            })
+            .collect()
+    }
+
     /// A mate, under `id`.
     #[must_use]
     pub fn of_mate(id: crate::node::ConstraintId, mate: Mate<S>) -> Self {

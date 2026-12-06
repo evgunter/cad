@@ -1826,11 +1826,12 @@ class TraceTarget:
     written sketch coordinate."""
 
     @staticmethod
-    def on_trace(face: int, passage: str, nth: int = 1) -> TraceTarget:
+    def on_trace(face: int, passage: str, nth: Optional[int] = None) -> TraceTarget:
         """The `nth` (from 1) crossing where the piece enters
         (`"enter"`), or leaves (`"leave"`), the material of traced face
-        `face` (its place in the profile's `faces`). A straight piece
-        runs along its heading to it, an arc about its centre."""
+        `face` (its place in the profile's `faces`); with no `nth`, the
+        first. A straight piece runs along its heading to it, an arc
+        about its centre."""
 
     @staticmethod
     def at_x(x: _LengthArg) -> TraceTarget:
@@ -7734,11 +7735,11 @@ class ChecksConfig:
 
     def __init__(
         self,
-        connectedness: Severity = ...,
+        connectedness: Optional[Severity] = None,
         expected_components: Optional[list[tuple[NodeId, int, int]]] = None,
-        unproven_coincidence: Advisory = ...,
-        at_rest: Severity = ...,
-        unused: Advisory = ...,
+        unproven_coincidence: Optional[Advisory] = None,
+        at_rest: Optional[Severity] = None,
+        unused: Optional[Advisory] = None,
     ) -> None: ...
     @property
     def connectedness(self) -> Severity: ...

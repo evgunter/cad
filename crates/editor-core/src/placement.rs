@@ -189,6 +189,29 @@ impl Frame {
         })
     }
 
+    /// **The frame at `eye` aimed at `target`**, its roll fixed by
+    /// `roll_reference` ([`geom_core::linalg::frame::point_at`]): local
+    /// `z` along the aim, the local origin on `eye`.
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::FrameError`], as
+    /// [`geom_core::linalg::frame::point_at`] refuses.
+    pub fn point_at(
+        eye: [f64; 3],
+        target: [f64; 3],
+        roll_reference: [f64; 3],
+        tol: geom_core::Tol,
+    ) -> Result<Self, geom_core::FrameError> {
+        geom_core::linalg::frame::point_at::<f64>(
+            geom_core::Point3::from_array(eye),
+            geom_core::Point3::from_array(target),
+            Vec3::from_array(roll_reference),
+            tol,
+        )
+        .map(|motion| Self::from_affine(motion.to_affine()))
+    }
+
     /// The frame denoting an affine map — the inverse of
     /// [`Frame::affine`], for the mate solve's poses coming back from
     /// the coset algebra (ASM-R2a D-5).

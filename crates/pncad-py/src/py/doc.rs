@@ -2012,31 +2012,23 @@ impl Doc {
         let label = label.map(|text| label_from_text(py, text)).transpose()?;
         let face = name_from_text(face)?;
         let loops = loops_on_face(py, outline)?;
-        let spin = match spin {
-            Some(spin) => super::pose::scalar_at(py, d::Dimension::Angle, &spin, "spin")?,
-            None => d::Formula::zero(d::Dimension::Angle),
-        };
-        let slide = |s: &super::expr::SlotArg, at: usize| {
-            super::pose::scalar_at(
-                py,
-                d::Dimension::Length,
-                s,
-                &format!("slide at slides[{at}]"),
-            )
-        };
-        let slides = match slides {
-            Some((a, b)) => [slide(&a, 0)?, slide(&b, 1)?],
-            None => [
-                d::Formula::zero(d::Dimension::Length),
-                d::Formula::zero(d::Dimension::Length),
-            ],
-        };
-        let on = d::OnFace {
-            orient: orient.map(|o| o.0),
-            spin,
-            slides,
-            traced: super::trace::traced_faces(traced.unwrap_or_default())?,
-        };
+        let mut on = d::OnFace::nearest();
+        on.orient = orient.map(|o| o.0);
+        if let Some(spin) = spin {
+            on.spin = super::pose::scalar_at(py, d::Dimension::Angle, &spin, "spin")?;
+        }
+        if let Some((a, b)) = slides {
+            let slide = |s: &super::expr::SlotArg, at: usize| {
+                super::pose::scalar_at(
+                    py,
+                    d::Dimension::Length,
+                    s,
+                    &format!("slide at slides[{at}]"),
+                )
+            };
+            on.slides = [slide(&a, 0)?, slide(&b, 1)?];
+        }
+        on.traced = super::trace::traced_faces(traced.unwrap_or_default())?;
         let opts = d::EvalOptions {
             resolver: seam(resolver),
             ..d::EvalOptions::default()
@@ -2401,12 +2393,7 @@ impl Doc {
     /// inserted in. The world (`Doc.world`) is no inserted node, so it
     /// is not among them, as `node_count` does not count it.
     fn order(&self) -> Vec<NodeId> {
-        self.inner
-            .ids()
-            .into_iter()
-            .filter(|&id| id != d::RecipeNodeId::WORLD)
-            .map(NodeId)
-            .collect()
+        self.inner.ids().into_iter().map(NodeId).collect()
     }
 
     /// **The document's named free parameters**, by name, in

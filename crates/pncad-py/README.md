@@ -121,6 +121,21 @@ Three things to expect, all treated at length in the guide:
   `StepImportError`'s twenty-one arms are all reachable with their
   entity id and line in the message.
 
+## Where the code behind a door lives
+
+Every door here calls `pncad`, and does nothing else (Ev, PR 5742).
+The binding converts arguments, projects refusals into exceptions,
+maps tags to words and changes representation. It does not choose a
+default, assemble a pose, `Mate` or `Node` beyond what the caller
+wrote, apply a convention, or stitch several `pncad` calls into a
+gesture. Each of those goes into `pncad`, or the crate beneath it that
+owns the concept, as one door that Python, the viewer and a Rust
+caller all reach. Where a door is missing, add it there and call it
+from here. A default belongs in the kernel's constructor or `Default`,
+not in a `#[pyo3(signature = ...)]` value. A docstring teaches the
+`pncad` door that holds a convention; it does not teach the convention
+in its place.
+
 ## Documentation
 
 - `docs/GUIDE.md` — the guide. §1.3 is the Python quickstart, §2.8 the

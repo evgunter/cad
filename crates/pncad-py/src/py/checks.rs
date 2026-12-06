@@ -232,14 +232,15 @@ impl ChecksConfig {
     /// would report "checked and fine" about a number the caller did
     /// not state.
     #[new]
-    #[pyo3(signature = (connectedness = Severity::Warn, expected_components = None, unproven_coincidence = Advisory::Warn, at_rest = Severity::Warn, unused = Advisory::Warn))]
+    #[pyo3(signature = (connectedness = None, expected_components = None, unproven_coincidence = None, at_rest = None, unused = None))]
     fn new(
-        connectedness: Severity,
+        connectedness: Option<Severity>,
         expected_components: Option<Vec<(NodeId, u32, u32)>>,
-        unproven_coincidence: Advisory,
-        at_rest: Severity,
-        unused: Advisory,
+        unproven_coincidence: Option<Advisory>,
+        at_rest: Option<Severity>,
+        unused: Option<Advisory>,
     ) -> PyResult<Self> {
+        let defaults = d::ChecksConfig::default();
         let mut expected: BTreeMap<(d::RecipeNodeId, u32), u32> = BTreeMap::new();
         for (NodeId(placement), output_ix, count) in expected_components.unwrap_or_default() {
             if expected.insert((placement, output_ix), count).is_some() {
@@ -249,11 +250,12 @@ impl ChecksConfig {
             }
         }
         Ok(Self(d::ChecksConfig {
-            connectedness: connectedness.to_kernel(),
+            connectedness: connectedness.map_or(defaults.connectedness, Severity::to_kernel),
             expected_components: expected,
-            unproven_coincidence: unproven_coincidence.to_kernel(),
-            at_rest: at_rest.to_kernel(),
-            unused: unused.to_kernel(),
+            unproven_coincidence: unproven_coincidence
+                .map_or(defaults.unproven_coincidence, Advisory::to_kernel),
+            at_rest: at_rest.map_or(defaults.at_rest, Severity::to_kernel),
+            unused: unused.map_or(defaults.unused, Advisory::to_kernel),
         }))
     }
 
