@@ -956,6 +956,34 @@ thread_local! {
 #[cfg(feature = "probe")]
 pub(super) fn p6_note(id: SymId) {
     let mut dag = p6_dag(id).unwrap_or_default();
+    if std::env::var_os("P6_BT").is_some()
+        && std::env::var("P6_BT").ok().as_deref() == Some(crate::k_stats::current_predicate())
+    {
+        // the frames with their files, innermost first, std and the
+        // report itself left out
+        let text = std::backtrace::Backtrace::force_capture().to_string();
+        let mut name = String::new();
+        let mut frames: Vec<String> = Vec::new();
+        for l in text.lines() {
+            let l = l.trim();
+            if let Some(rest) = l.strip_prefix("at ") {
+                if rest.starts_with("/rustc") || rest.contains("report.rs") || rest.contains(".cargo") {
+                    continue;
+                }
+                let path = rest.replace("/home/user/cad/", "");
+                let e = format!("{name} @ {path}");
+                if frames.last() != Some(&e) {
+                    frames.push(e);
+                }
+            } else if let Some((_, n)) = l.split_once(": ") {
+                name = n.chars().take(120).collect();
+            }
+        }
+        dag.push_str("  BT\n");
+        for f in frames.iter().take(60) {
+            dag.push_str(&format!("    {f}\n"));
+        }
+    }
     if let Some(r) = render_node(id) {
         dag.push_str(&format!(
             "  sizes {:?}\n  PLAIN {}\n  EARLY {}\n  EXPLAIN\n{}",
