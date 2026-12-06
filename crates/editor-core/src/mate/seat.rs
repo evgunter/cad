@@ -6,18 +6,22 @@
 //! [`crate::nearest_to_face`] (the seat of a profile's `z` at the
 //! identity) and the viewer's placement editor.
 //!
-//! The mate fixing a direction `d` (a plane, an axis or a direction) is
-//! the chart's. Its seat is the least motion that makes it hold: the
-//! copy's mated direction, where the copy stands, turned by the least
-//! turn onto `d`, and its mated point carried onto the target's plane or
-//! line by the shortest move. A point mate beside it then carries the
-//! copy's mated point onto the target's. The orientation written is
-//! [`seated`]'s, the one a pole refusal names; the slides are the ones
-//! the mate leaves along the target axes its least turn carries
-//! ([`super::slides_left_along`]). With no mate fixing a direction, a
-//! point mate moves the copy onto its point and nothing turns it, and
-//! with no mate the copy stands where it stands. A frame fixes every
-//! freedom and leaves no value.
+//! The chart's mate ([`super::pin::chart_mate`]: the first fixing a
+//! direction `d`, a plane, an axis or a direction) is the one the seat
+//! reads. Its seat is the least motion that makes it hold: the copy's
+//! mated direction, where the copy stands, turned by the least turn onto
+//! `d` ([`turn_onto`]), and its mated point carried onto the target's
+//! plane or line by the shortest move. A point mate beside it then
+//! carries the copy's mated point onto the target's. The orientation
+//! written is [`seated`]'s: the one nearest where that least turn stands
+//! the copy, or where the least turn is undetermined (the copy's
+//! direction within the band of `−d`) the one a pole refusal names. The
+//! slides are the ones the mate leaves along the target axes the
+//! orientation written carries the copy's direction least along
+//! ([`Seat::along`]). With no mate fixing a direction, a point mate
+//! moves the copy onto its point and nothing turns it, and with no mate
+//! the copy stands where it stands. A frame fixes every freedom and
+//! leaves no value.
 //!
 //! The numbers are read back where the seat stands the copy through the
 //! chart that places it ([`super::read_back`]), never a second spelling
@@ -32,19 +36,34 @@ use crate::{DocEdit, EditError, Evaluation, Formula, Node, OperandSlot, ProfileD
 
 use super::{
     ChainTurn, Charted, Coord, Mate, MateSide, MatedDirection, MatedHold, Orientation, Placed,
-    SlideAxes, mated_direction, read_back, slides_left_along, spin_as_chain_turn, turn_onto,
+    SlideAxes, least_turn_onto, mated_direction, read_back, slides_left_along, spin_as_chain_turn,
+    turn_onto,
 };
 
 /// **The orientation a gesture writes** for a copy standing at the
 /// rotation `at` whose mated direction `copy_dir` (its own coordinates)
-/// is mated onto `d`: the orientation nearest `at` turned toward `d`
-/// ([`Orientation::toward`]). It is the one a refusal at the least
-/// turn's pole names for the orientation nearest `at`
-/// ([`crate::MateFault::Backwards`]), and it never stands the copy's
-/// direction opposite `d`, so it clears that pole by construction.
+/// is mated onto `d`: the orientation nearest where the least turn
+/// carrying the copy's direction onto `d` stands it
+/// ([`Orientation::nearest`] of `least · at`, the least turn
+/// [`least_turn_onto`]'s). Where that turn is undetermined (the copy's
+/// direction stands within the band of `−d`, the least turn's pole) it
+/// is the one a refusal at the pole names for the orientation nearest
+/// `at` ([`Orientation::toward`], [`crate::MateFault::Backwards`]).
+/// Either way the copy's direction stands within about 63° of `d`
+/// under it, so the chart's own least turn clears its pole. `None`
+/// where `copy_dir` or `d` is no direction the band mints.
 #[must_use]
-pub fn seated(at: &Mat3<f64>, copy_dir: Vec3<f64>, d: Vec3<f64>) -> Orientation {
-    Orientation::nearest(at).toward(copy_dir, d)
+pub fn seated(
+    at: &Mat3<f64>,
+    copy_dir: Vec3<f64>,
+    d: Vec3<f64>,
+    band: Band,
+    tol: Tol,
+) -> Option<Orientation> {
+    match least_turn_onto(*at * copy_dir, d, band, tol)? {
+        Some(least) => Some(Orientation::nearest(&(least * *at))),
+        None => Some(Orientation::nearest(at).toward(copy_dir, d)),
+    }
 }
 
 /// **The copy's mated point**, in its own coordinates: on its plane
@@ -111,13 +130,28 @@ pub struct Seat {
     /// The orientation the gesture writes for the chart's mate
     /// ([`seated`]).
     pub orient: Option<Orientation>,
-    /// The slides the chart's mate leaves, read off the copy's geometry.
-    pub along: Option<SlideAxes>,
     /// The chart's mate: its two poses and its `to`'s sense.
     chart: Option<BoundMate>,
+    /// The copy's mated direction, in its own coordinates, and how many
+    /// slides the bundle leaves: what [`Self::along`] reads.
+    leaves: Option<(Vec3<f64>, usize)>,
 }
 
 impl Seat {
+    /// **The slides the chart's mate leaves**, read off the copy's
+    /// geometry ([`super::slides_left_along`]) under the orientation the
+    /// bundle writes its chart's mate, `orient` (`None` the seat's own):
+    /// the target axes its mated direction stands least along. `None`
+    /// where no mate fixes a direction, or the seat reads none.
+    #[must_use]
+    pub fn along(&self, orient: Option<Orientation>) -> Option<SlideAxes> {
+        let (copy_dir, slides) = self.leaves?;
+        Some(slides_left_along(
+            slides,
+            orient.or(self.orient)?.apply(copy_dir),
+        ))
+    }
+
     /// **The number each of `coords` reads where the seat stands the
     /// copy**, under the chart's orientation `orient` (the one the
     /// bundle writes; `None` the seat's own); `None` where the chart does
@@ -267,8 +301,8 @@ pub fn seat_after(
     let unseated = Seat {
         at,
         orient: None,
-        along: None,
         chart: None,
+        leaves: None,
     };
     if !written {
         return Some(unseated);
@@ -291,9 +325,11 @@ pub fn seat_after(
         _ => None,
     });
     let (r0, t0) = (at.linear, at.translation);
-    let Some((on, to, to_flipped, mated)) = read
-        .iter()
-        .find_map(|(on, to, flipped)| Some((on, to, *flipped, mated_direction(on, to)?)))
+    // The chart's mate ([`super::pin::chart_mate`]), the bundle holding
+    // the mates in the order written.
+    let Some((on, to, to_flipped, mated)) = super::pin::chart_mate(doc, mates)
+        .and_then(|k| read.get(k))
+        .and_then(|(on, to, flipped)| Some((on, to, *flipped, mated_direction(on, to)?)))
     else {
         // No mate fixes a direction: a point mate carries the copy's
         // point onto the target's, and nothing turns it.
@@ -304,8 +340,8 @@ pub fn seat_after(
         return Some(Seat {
             at: Affine3::from_parts(r0, t),
             orient: None,
-            along: None,
             chart: None,
+            leaves: None,
         });
     };
     let (copy_dir, d) = (mated.copy_dir.get(), mated.dir.get());
@@ -323,7 +359,7 @@ pub fn seat_after(
             held_nearest(&mated, r0 * point + t0) - turned * point
         }
     };
-    let orient = seated(&r0, copy_dir, d);
+    let orient = seated(&r0, copy_dir, d, band, tol)?;
     let slides = Placed::freedoms(doc, mates, None)
         .iter()
         .filter(|c| c.is_slide())
@@ -331,8 +367,8 @@ pub fn seat_after(
     Some(Seat {
         at: Affine3::from_parts(turned, t),
         orient: Some(orient),
-        along: Some(slides_left_along(slides, orient.apply(copy_dir))),
         chart: Some((on.clone(), to.clone(), to_flipped)),
+        leaves: Some((copy_dir, slides)),
     })
 }
 
@@ -388,4 +424,18 @@ pub fn number(by: f64, dim: crate::Dimension) -> Option<Formula> {
     } else {
         Formula::literal(by, dim).ok()
     }
+}
+
+/// **Whether the number `by` reads `was` again**: the two within the
+/// band's coincidence ([`Band::zero`]), an angle levered over the
+/// session box's extent, as the seat's least turn is (a gesture has no
+/// extent in hand, [`turn_onto`]). A re-read landing on the value
+/// written keeps it as written, so float noise moves nothing.
+#[must_use]
+pub fn same_number(was: f64, by: f64, dim: crate::Dimension, band: Band) -> bool {
+    let arm = match dim {
+        crate::Dimension::Angle => geom_core::tolerance::SESSION_BOX_EXTENT,
+        _ => 1.0,
+    };
+    ((by - was) * arm).abs() <= band.zero()
 }

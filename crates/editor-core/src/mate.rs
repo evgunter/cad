@@ -53,7 +53,7 @@ pub use solve::{
     Composing, PoseRefusal, SolveScalar, SolvedPoses, in_space, mate_coset,
     relative_freedom_components, solve_document, solve_document_at,
 };
-pub use turn::{SNAP_TURN, slides_across, slides_left_along, turn_onto};
+pub use turn::{SNAP_TURN, least_turn_onto, slides_across, slides_left_along, turn_onto};
 pub use unobservable::{Unobservable, unobservable};
 pub use value::{
     ChainTurn, Charted, DatumFrame, MatedDirection, MatedHold, chain_turns, face_chart_slides,

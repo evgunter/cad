@@ -400,6 +400,25 @@ pub fn side_kind<P>(
     Some(side.role.map_or(held, crate::pose::PoseRole::kind))
 }
 
+/// **The chart's mate among `mates`**, by position: the first whose
+/// copy side reads a kind fixing one direction (a plane, an axis or a
+/// direction, [`SubgroupFamily::fixes_one_direction`]), the mate a
+/// bundle's values are charted through and the one whose orientation a
+/// gesture reads off the seat ([`super::seat`]). `None` where no mate
+/// fixes one direction. Every reader naming the chart's mate asks here:
+/// the seat, [`crate::Recording::constrain`],
+/// [`crate::Recording::place_mated`] and the viewer's placement editor.
+pub fn chart_mate<'a, P>(
+    doc: &crate::doc::Doc<P>,
+    mates: impl IntoIterator<Item = &'a Mate<Formula>>,
+) -> Option<usize> {
+    mates.into_iter().position(|m| {
+        side_kind(doc, &m.on)
+            .and_then(crate::VarKind::symmetry)
+            .is_some_and(SubgroupFamily::fixes_one_direction)
+    })
+}
+
 /// **A copy standing where its body stands** (D10 `[placement.values]`:
 /// "a placement whose values are all zero and which has no mate is the
 /// identity"): the identity bundle, no mate and the constant `0` on

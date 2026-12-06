@@ -646,8 +646,10 @@ class TestARestTurnedOver(unittest.TestCase):
     `x: -x, z: -z` — so the plate stands turned over against the wall,
     flush on its `+x` face."""
 
-    def scene(self, doc):
-        wall = doc.place(plate(doc, 0.2 * m), doc.world)
+    def scene(self, doc, orient=None):
+        """The plate and its rest on the wall, `orient` written; the
+        wall stands at `self.wall`."""
+        self.wall = doc.place(plate(doc, 0.2 * m), doc.world)
         body = plate(doc, 0.2 * m)
         ev = evaluate(doc)
 
@@ -655,12 +657,13 @@ class TestARestTurnedOver(unittest.TestCase):
             (face,) = [f for f in ev.all_faces(node) if outward(ev, node, f) == normal]
             return PoseDef.plane(node, face)
 
-        return body, Mate(facing(body, (1.0, 0.0, 0.0)), PoseDef.flip(facing(wall, (1.0, 0.0, 0.0))))
+        on, to = facing(body, (1.0, 0.0, 0.0)), PoseDef.flip(facing(self.wall, (1.0, 0.0, 0.0)))
+        return body, Mate(on, to, orient=orient)
 
     def assert_turned_over_on_the_wall(self, doc, copy):
         self.assertIsNone(solve_document(doc).fault(copy))
-        (mate,) = [c for _, c in doc.bundle(copy) if isinstance(c, Mate)]
-        self.assertEqual(mate.orient, Orientation("-x", "-z"))
+        rest = next(c for _, c in doc.bundle(copy) if isinstance(c, Mate))
+        self.assertEqual(rest.orient, Orientation("-x", "-z"))
         xs = [p[0] for p in positions(evaluate(doc), copy)]
         self.assertAlmostEqual(min(xs), 1.0, delta=1e-12)
         self.assertAlmostEqual(max(xs), 2.0, delta=1e-12)
@@ -688,6 +691,63 @@ class TestARestTurnedOver(unittest.TestCase):
         body, mate = self.scene(doc)
         copy = doc.place_mated(body, doc.world, [mate])
         self.assert_turned_over_on_the_wall(doc, copy)
+
+    def test_constrain_keeps_a_written_orient(self):
+        """Breaks if `Doc.constrain` writes the seat's orientation over
+        one the mate writes: `x: -x, z: +z` stands the plate's `+x` on
+        the mated `-x` too, turned the other way up from the seat's."""
+        doc = Doc()
+        body, mate = self.scene(doc, orient=Orientation("-x", "+z"))
+        copy = doc.place(body, doc.world)
+        doc.constrain(copy, mate)
+        self.assertIsNone(solve_document(doc).fault(copy))
+        (held,) = [c for _, c in doc.bundle(copy) if isinstance(c, Mate)]
+        self.assertEqual(held.orient, Orientation("-x", "+z"))
+
+    def test_place_mated_carries_a_point_beside_the_plane(self):
+        """The plate's corner at `(1, 0, 0)` mated onto the wall's, beside
+        the rest: the plate stands turned over, flush on the wall, its
+        corner on the wall's. Breaks if the seat drops the point mate
+        (or the plane's), or the gesture writes slides the point
+        fixes."""
+        doc = Doc()
+        body, rest = self.scene(doc)
+        ev = evaluate(doc)
+
+        def corner(node):
+            (v,) = [
+                v
+                for v in ev.all_vertices(node)
+                if all(abs(c.meters - w) < 1e-12 for c, w in zip(ev.vertex_position(node, v), (1.0, 0.0, 0.0), strict=True))
+            ]
+            return PoseDef.point(node, v)
+
+        point = Mate(corner(body), corner(self.wall))
+        copy = doc.place_mated(body, doc.world, [rest, point])
+        self.assert_turned_over_on_the_wall(doc, copy)
+        corners = positions(evaluate(doc), copy)
+        self.assertLess(min(max(abs(a - b) for a, b in zip(p, (1.0, 0.0, 0.0), strict=True)) for p in corners), 1e-12)
+
+    def test_a_rest_the_seat_cannot_read_refuses_unless_its_orient_is_written(self):
+        """The plate's face rested on a torus's face, which reads no
+        plane: the seat reads nothing where the plate stands. Breaks if
+        `Doc.constrain` writes an orientation it read nowhere (the
+        identity) rather than refusing `seat_unread`, or refuses a mate
+        whose `orient` is written."""
+        doc = Doc()
+        body = plate(doc, 0.2 * m)
+        torus = doc.place(ring(doc), doc.world)
+        ev = evaluate(doc)
+        (face,) = [f for f in ev.all_faces(body) if outward(ev, body, f) == (1.0, 0.0, 0.0)]
+        on = PoseDef.plane(body, face)
+        to = PoseDef.flip(PoseDef.plane(torus, ev.all_faces(torus)[0]))
+        copy = doc.place(body, doc.world)
+        with self.assertRaises(EditError) as caught:
+            doc.constrain(copy, Mate(on, to))
+        self.assertEqual(caught.exception.variant, "seat_unread")
+        doc.constrain(copy, Mate(on, to, orient=Orientation.identity()))
+        (held,) = [c for _, c in doc.bundle(copy) if isinstance(c, Mate)]
+        self.assertEqual(held.orient, Orientation.identity())
 
     def test_the_raw_doors_write_the_identity(self):
         """Breaks if a door that reads no geometry writes anything but the

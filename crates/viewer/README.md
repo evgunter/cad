@@ -2770,9 +2770,10 @@ Each is prefilled where the copy stands seated on the mates
 the copy's mated direction the least way onto the target's and moves
 its mated point the shortest way onto the target's plane or line, a
 point mate beside it carries the point onto the target's, and the
-orientation written is the one nearest where the copy stands turned
-toward the target's direction (`seat::seated`, the one a refusal at the
-least turn's pole names). The numbers are read back where the seat
+orientation written is the one nearest where that least turn stands
+the copy, or where the least turn is undetermined (the copy's direction
+within the band of the target's reversed) the one a refusal at its pole
+names (`seat::seated`). The numbers are read back where the seat
 stands the copy through the chart that will place it
 (`editor_core::mate::read_back`). A number the person typed on a
 surviving freedom is kept, and so is a loaded value reading a named

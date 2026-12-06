@@ -1312,13 +1312,16 @@ impl Doc {
     /// constraint's address: the gesture over `DocEdit.add_constraint`,
     /// which writes the bundle whole again with the mate, read off the
     /// copy where it stands. A mate fixing a direction written with no
-    /// `orient` is written the orientation nearest where the copy
-    /// stands, turned toward the mated direction. Each value the mates
-    /// then still leave is kept; each number on a freedom new to the
-    /// bundle, or read through the chart the mate changes, is written
-    /// the number it reads where the copy stands seated on the mates,
-    /// so the copy moves the least way that makes the mate hold; a
-    /// named variable or an expression is kept as written. The gesture
+    /// `orient` is written the orientation nearest where the least turn
+    /// carrying the copy's direction onto the mated one stands it (at
+    /// that turn's pole, the one the pole refusal names). Each value
+    /// the mates then still leave is kept; each number on a freedom new
+    /// to the bundle, or read through the chart the mate changes, is
+    /// written the number it reads where the copy stands seated on the
+    /// mates, so the copy moves the least way that makes the mate hold,
+    /// and a number the bundle held re-written so is reported
+    /// `value_remeasured` in `last_maintenance`; a named variable or an
+    /// expression is kept as written. The gesture
     /// reads the copy's geometry for which slides those are (the two a
     /// plane leaves, the one an axis leaves); the raw edit, which reads
     /// none, writes them in axis order, and the identity orientation.
@@ -1327,7 +1330,9 @@ impl Doc {
     /// Refuses typed on `EditError`: `constraint_on_non_placement`,
     /// `mate_refused` (the solve's own admission of the datum, with
     /// the fault — `mate_overconstrained` where the other mates already
-    /// fix what it fixes), and the slot doors' refusals.
+    /// fix what it fixes), `seat_unread` where the mate's `orient` is
+    /// unwritten and the copy reads no seat where it stands, and the
+    /// slot doors' refusals.
     fn constrain(
         &mut self,
         py: Python<'_>,
@@ -1357,15 +1362,17 @@ impl Doc {
     /// return the placement: the gesture over `Doc.place` with mates.
     /// The copy stands where its body's own coordinates put it, so a mate
     /// fixing a direction written with no `orient` is written the
-    /// orientation nearest the identity turned toward the mated
-    /// direction, as `Doc.draw_on_face` writes a profile's; the slides
+    /// orientation nearest where the least turn carrying its direction
+    /// onto the mated one stands it from the identity, as
+    /// `Doc.draw_on_face` writes a profile's; the slides
     /// are the ones the mates leave read off the copy's geometry; and
     /// every freedom is the constant `0`, so the copy stands at its
     /// chart's zero. `resolver=` reads an instance's part. One action;
     /// `label=` labels the placement.
     ///
-    /// Refuses typed on `EditError`: the insert door's refusals, and
-    /// `mate_refused` with the door's fault.
+    /// Refuses typed on `EditError`: the insert door's refusals,
+    /// `mate_refused` with the door's fault, and `seat_unread` where
+    /// that mate's `orient` is unwritten and the copy reads no seat.
     #[pyo3(signature = (source, target, mates, *, label=None, resolver=None))]
     fn place_mated(
         &mut self,

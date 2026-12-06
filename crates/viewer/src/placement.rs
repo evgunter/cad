@@ -127,6 +127,7 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use editor_core::mate::pin::chart_mate;
 use editor_core::mate::seat::{self, written_constant};
 use pncad::document::pose::RoleRead;
 use pncad::document::say;
@@ -2318,13 +2319,6 @@ impl core::fmt::Display for TypedValueError {
 
 impl core::error::Error for TypedValueError {}
 
-/// Whether a mate of `kind` fixes one direction — the chart's mate, by
-/// the kernel's family rule ([`pncad::document::SubgroupFamily::fixes_one_direction`]).
-fn fixes_one_direction(kind: VarKind) -> bool {
-    kind.symmetry()
-        .is_some_and(pncad::document::SubgroupFamily::fixes_one_direction)
-}
-
 impl PlacementEditor {
     /// An editor holding nothing: the first pick opens it.
     #[must_use]
@@ -3897,15 +3891,13 @@ impl PlacementEditor {
         // the bundle's own, as loaded, its orientation, its slides and its
         // values keep their meaning; otherwise its orientation is the
         // seat's, and its constants are measured again.
-        let chart = live
+        let chart = chart_mate(doc, mates.iter().map(|m| &m.mate));
+        let base_mates: Vec<(ConstraintId, &Mate<Formula>)> = base
             .iter()
-            .position(|(_, row)| fixes_one_direction(row.kind));
-        let base_chart = base.iter().find_map(|c| {
-            let mate = c.mate()?;
-            editor_core::mate::pin::side_kind(doc, &mate.on)
-                .filter(|&kind| fixes_one_direction(kind))
-                .map(|_| c.id)
-        });
+            .filter_map(|c| c.mate().map(|m| (c.id, m)))
+            .collect();
+        let base_chart =
+            chart_mate(doc, base_mates.iter().map(|&(_, m)| m)).map(|k| base_mates[k].0);
         let chart_kept = match chart {
             Some(k) => live[k].1.as_loaded() && live[k].1.loaded() == base_chart,
             None => base_chart.is_none(),
@@ -3930,7 +3922,9 @@ impl PlacementEditor {
         let along = if chart.is_some() && chart_kept {
             Some(loaded_slides())
         } else {
-            seated.as_ref().and_then(|s| s.along)
+            seated
+                .as_ref()
+                .and_then(|s| s.along(chart.map(|k| written[k].orient)))
         };
         // A loaded freedom that names its direction stays itself while
         // the mates leave it ([`Placed::freedoms_keeping`]).

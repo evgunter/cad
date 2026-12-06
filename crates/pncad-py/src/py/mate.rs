@@ -1116,6 +1116,9 @@ impl Maintenance {
             | d::Maintenance::ValueDropped {
                 placement: node, ..
             }
+            | d::Maintenance::ValueRemeasured {
+                placement: node, ..
+            }
             | d::Maintenance::BoundDropped {
                 assertion: node, ..
             } => Some(NodeId(node.id())),
@@ -1150,6 +1153,7 @@ impl Maintenance {
             | d::Maintenance::StrandedSpace { .. }
             | d::Maintenance::ProductOutsideWorld { .. }
             | d::Maintenance::ValueDropped { .. }
+            | d::Maintenance::ValueRemeasured { .. }
             | d::Maintenance::AnonymousVarRemoved { .. }
             | d::Maintenance::YieldRemoved { .. }
             | d::Maintenance::BoundDropped { .. } => Ok(None),

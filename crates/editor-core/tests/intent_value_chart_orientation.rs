@@ -641,3 +641,303 @@ fn the_gesture_writes_the_orientation_the_pole_refusal_names() {
         "the box's +x face flush on the wall, the box turned over: {placed:?}"
     );
 }
+
+/// `doc` with the length variable `name` declared, defined as `metres`.
+fn named(doc: ProfileDoc, name: &str, metres: f64) -> (ProfileDoc, editor_core::VarId) {
+    let name = editor_core::VarName::new(name).expect("a valid name");
+    let (doc, _) = fixture::step(
+        doc,
+        editor_core::DocEdit::DeclareVar {
+            name: name.clone(),
+            def: editor_core::VarDecl::Defined(len(metres)),
+        },
+    );
+    let var = doc.var_named(name.as_str()).expect("declared");
+    (doc, var)
+}
+
+/// **A unit box placed by `stand` and a 2 × 10 × 10 wall standing in
+/// the world**, and the rest of the box's face through `on` (outward
+/// normal `on_n`, its own coordinates) on the wall's through `at`
+/// (outward `at_n`), its orientation unwritten.
+fn box_resting(
+    doc: ProfileDoc,
+    stand: Placed,
+    (on, on_n): ([f64; 3], [f64; 3]),
+    (at, at_n): ([f64; 3], [f64; 3]),
+) -> (ProfileDoc, RecipeNodeId, editor_core::Mating) {
+    let (doc, body) = block(doc, 1.0, 1.0, 1.0);
+    let (doc, wall) = block(doc, 2.0, 10.0, 10.0);
+    let wall_face = face(&doc, wall, at, at_n);
+    let (doc, w) = fixture::in_world_by(doc, wall, Placed::unmated(Vec::new()).values);
+    let (doc, placement) = insert(
+        doc,
+        Node::place(
+            editor_core::BodyRead::plain(Operand::from(body)),
+            Operand::Var(editor_core::VarId::WORLD),
+            stand.bundle(),
+        ),
+    );
+    let side = face(&doc, body, on, on_n);
+    let mate = fixture::rest(head(side), head_at(w, wall_face));
+    let unwritten = editor_core::Mating {
+        orient: None,
+        ..editor_core::Mating::from(mate)
+    };
+    (doc, placement, unwritten)
+}
+
+/// `mating` added to `placement`'s bundle in `doc` as a gesture
+/// (`Recording::constrain`): the action's record, and the mate's id.
+fn constrained(
+    doc: &ProfileDoc,
+    placement: RecipeNodeId,
+    mating: editor_core::Mating,
+) -> (
+    editor_core::Recorded<editor_core::ProfileProgram>,
+    editor_core::ConstraintId,
+) {
+    let mut action = editor_core::Recording::start(doc, Tol::witness());
+    let minted = action
+        .constrain(
+            placement,
+            mating,
+            &EvalOptions::default(),
+            &editor_core::CancelToken::new(),
+        )
+        .expect("the gesture lands");
+    (action.finish().expect("one action"), minted[0])
+}
+
+/// The orientation `placement`'s mate `id` holds in `doc`.
+fn written_orient(
+    doc: &ProfileDoc,
+    placement: RecipeNodeId,
+    id: editor_core::ConstraintId,
+) -> Orientation {
+    fixture::bundle(doc, placement)
+        .iter()
+        .find(|c| c.id == id)
+        .and_then(|c| c.mate().map(|m| m.orient))
+        .expect("the gesture's mate is held")
+}
+
+/// The number `placement`'s value on a freedom `which` picks holds in
+/// `doc`, as written, and the variable it reads.
+fn written_number(
+    doc: &ProfileDoc,
+    placement: RecipeNodeId,
+    which: impl Fn(&Coord) -> bool,
+) -> (Option<f64>, editor_core::VarId) {
+    let value = fixture::bundle(doc, placement)
+        .iter()
+        .find_map(|c| c.value().filter(|v| which(&v.coord)).cloned())
+        .expect("the bundle holds the value");
+    let dim = value.coord.dimension();
+    let written = doc.written(&editor_core::Expr::var(value.by, dim));
+    let number = if written.is_zero() {
+        Some(0.0)
+    } else {
+        written.literal_value()
+    };
+    (number, value.by)
+}
+
+/// **A copy turned past its target's axes is written the orientation
+/// nearest where its least turn stands it.** The box stands turned 50°
+/// about `y` and 50° about `z`, its slide along `y` the literal `0.3`
+/// and along `z` the named `lift`, and its `+x` face rests, as a
+/// gesture, on the wall's `−x` face, the orientation unwritten. The
+/// least turn carrying the box's `+x` onto the mated direction stands
+/// it about 25° from the identity, about `x`; the orientation nearest
+/// where the box stands, turned toward the mated direction (the pole
+/// refusal's rule), is a quarter turn about `x` from the identity, and
+/// would leave the spin about 65°. So:
+/// - the identity is written, and the spin left is within 45°;
+/// - the box rests flush on the wall, its `+x` face at `x = 0`;
+/// - the literal `0.3`, read through the chart the rest changed, is
+///   measured again where the box stands, and reported
+///   `ValueRemeasured`;
+/// - the slide along `z` still reads `lift`.
+///
+/// *Breaks if* the seat writes the refusal's rule off the pole, keeps a
+/// constant read through a changed chart or re-measures it unreported,
+/// or writes over a named value.
+#[test]
+fn a_copy_turned_past_the_targets_axes_is_written_the_orientation_nearest_its_least_turn() {
+    let doc = ProfileDoc::empty(DocumentId::derive("value-chart-turned"), Tol::witness());
+    let (doc, lift) = named(doc, "lift", 0.2);
+    let tilt = fixture::ang(50f64.to_radians());
+    let stand = Placed::unmated(vec![
+        (Coord::Spin(Some(TargetAxis::Y)), tilt.clone()),
+        (Coord::Spin(Some(TargetAxis::Z)), tilt),
+        (Coord::slide(TargetAxis::Y), len(0.3)),
+        (
+            Coord::slide(TargetAxis::Z),
+            Formula::var(lift, Dimension::Length),
+        ),
+    ]);
+    let (doc, placement, mating) = box_resting(
+        doc,
+        stand,
+        ([1.0, 0.5, 0.5], [1.0, 0.0, 0.0]),
+        ([0.0, 5.0, 5.0], [-1.0, 0.0, 0.0]),
+    );
+    let r0 = standing(&doc, placement)
+        .unwrap_or_else(|f| panic!("the box stands turned: {f}"))
+        .affine()
+        .linear;
+    let x = geom_core::linalg::Vec3::new(1.0, 0.0, 0.0);
+    assert_ne!(
+        Orientation::nearest(&r0).toward(x, x),
+        Orientation::IDENTITY,
+        "the pole refusal's rule writes another orientation here"
+    );
+    let (done, mate) = constrained(&doc, placement, mating);
+    assert_eq!(
+        written_orient(&done.doc, placement, mate),
+        Orientation::IDENTITY,
+        "the orientation nearest where the least turn stands the box"
+    );
+    let (spin, _) = written_number(&done.doc, placement, |c| matches!(c, Coord::Spin(_)));
+    let spin = spin.expect("the spin is a number");
+    assert!(
+        spin.abs() <= std::f64::consts::FRAC_PI_4,
+        "the spin left is within 45°: {}°",
+        spin.to_degrees()
+    );
+    let placed =
+        standing(&done.doc, placement).unwrap_or_else(|f| panic!("the gesture places: {f}"));
+    assert!(
+        (placed.translation[0] + 1.0).abs() < 1e-12,
+        "the box's +x face flush on the wall: {placed:?}"
+    );
+    let (y, _) = written_number(&done.doc, placement, |c| *c == Coord::slide(TargetAxis::Y));
+    let y = y.expect("the slide along y is a number");
+    assert!(
+        (y - 0.3).abs() > 1e-6,
+        "the slide along y measured again where the box stands: {y}"
+    );
+    assert!(
+        done.maintenance.iter().any(|row| matches!(
+            row,
+            editor_core::Maintenance::ValueRemeasured { coord, .. }
+                if *coord == Coord::slide(TargetAxis::Y)
+        )),
+        "the re-measured constant is reported: {:?}",
+        done.maintenance
+    );
+    let (_, z) = written_number(&done.doc, placement, |c| *c == Coord::slide(TargetAxis::Z));
+    assert_eq!(z, lift, "the named value is kept as written");
+}
+
+/// **At the least turn's pole the gesture writes the refusal's
+/// suggestion for where the copy stands.** The box stands turned a half
+/// turn about `z` and 30° about `x`, so its `+x` stands on the target's
+/// `−x`, and its `+x` face rests, as a gesture, on the wall's `−x` face:
+/// the box's mated direction stands opposite the mated one, where the
+/// least turn is undetermined. Written raw under the orientation
+/// nearest where the box stands, the bundle refuses `Backwards`, naming
+/// the orientation to write; the gesture, the orientation unwritten,
+/// writes that one, and the box rests flush on the wall.
+///
+/// *Breaks if* the fallback reads the orientation from the identity
+/// rather than where the copy stands, or parts from the refusal's rule.
+#[test]
+fn at_the_pole_the_gesture_writes_the_refusals_suggestion_for_where_the_copy_stands() {
+    let doc = ProfileDoc::empty(DocumentId::derive("value-chart-pole"), Tol::witness());
+    let stand = Placed::unmated(vec![
+        (
+            Coord::Spin(Some(TargetAxis::Z)),
+            fixture::ang(std::f64::consts::PI),
+        ),
+        (
+            Coord::Spin(Some(TargetAxis::X)),
+            fixture::ang(30f64.to_radians()),
+        ),
+    ]);
+    let (doc, placement, mating) = box_resting(
+        doc,
+        stand,
+        ([1.0, 0.5, 0.5], [1.0, 0.0, 0.0]),
+        ([0.0, 5.0, 5.0], [-1.0, 0.0, 0.0]),
+    );
+    let r0 = standing(&doc, placement)
+        .unwrap_or_else(|f| panic!("the box stands turned: {f}"))
+        .affine()
+        .linear;
+    let stood = Orientation::nearest(&r0);
+    let raw = Placed {
+        mates: vec![mating.clone().oriented(stood)],
+        values: [TargetAxis::Y, TargetAxis::Z]
+            .into_iter()
+            .map(|a| (Coord::slide(a), Formula::zero(Dimension::Length)))
+            .chain([(Coord::SPIN, Formula::zero(Dimension::Angle))])
+            .collect(),
+    };
+    let (raw, _) = fixture::write_bundle(doc.clone(), placement, raw.bundle());
+    let named = match standing(&raw, placement) {
+        Err(MateFault::Backwards { write, .. }) => write,
+        other => panic!("the box stands backwards: {other:?}"),
+    };
+    assert_ne!(
+        named,
+        Orientation::IDENTITY.toward(
+            geom_core::linalg::Vec3::new(1.0, 0.0, 0.0),
+            geom_core::linalg::Vec3::new(1.0, 0.0, 0.0)
+        ),
+        "the suggestion read where the box stands is not the identity's"
+    );
+    let (done, mate) = constrained(&doc, placement, mating);
+    assert_eq!(
+        written_orient(&done.doc, placement, mate),
+        named,
+        "the gesture writes the orientation the refusal names"
+    );
+    let placed =
+        standing(&done.doc, placement).unwrap_or_else(|f| panic!("the gesture places: {f}"));
+    assert!(
+        (placed.translation[0] + 1.0).abs() < 1e-12,
+        "the box's +x face flush on the wall: {placed:?}"
+    );
+}
+
+/// **At the pole the orientation written is the refusal's, not the
+/// seat's half turn.** The box's `+y` face rests, as a gesture, on the
+/// wall's `+y` face, the box at the identity, so its mated `+y` stands
+/// on the mated `−y`. Two orientations a half turn from the identity
+/// put it there: the half turn about `x` (the refusal's rule, which
+/// keeps the identity's `x`) and the half turn about `z` (the seat's
+/// turn, about the axis across `y`). The refusal's is written, and the
+/// box rests flush on the wall's `+y` face at `y = 10`.
+///
+/// *Breaks if* the gesture writes the seat's half turn, or the two
+/// spellings change which one names the pole's orientation.
+#[test]
+fn at_the_pole_the_refusals_half_turn_is_written_not_the_seats() {
+    let doc = ProfileDoc::empty(DocumentId::derive("value-chart-pole-y"), Tol::witness());
+    let (doc, placement, mating) = box_resting(
+        doc,
+        editor_core::stand(),
+        ([0.5, 1.0, 0.5], [0.0, 1.0, 0.0]),
+        ([1.0, 10.0, 5.0], [0.0, 1.0, 0.0]),
+    );
+    let (done, mate) = constrained(&doc, placement, mating);
+    let written = written_orient(&done.doc, placement, mate);
+    assert_eq!(
+        written,
+        oriented(SignedAxis::PlusX, SignedAxis::MinusZ),
+        "the half turn about x"
+    );
+    assert_ne!(
+        written,
+        oriented(SignedAxis::MinusX, SignedAxis::PlusZ),
+        "not the half turn about z"
+    );
+    let placed =
+        standing(&done.doc, placement).unwrap_or_else(|f| panic!("the gesture places: {f}"));
+    assert!(
+        (placed.translation[1] - 11.0).abs() < 1e-12,
+        "the box's +y face flush on the wall's: {placed:?}"
+    );
+}

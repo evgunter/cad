@@ -4374,11 +4374,13 @@ class Doc:
         constraint's address: the gesture over `DocEdit.add_constraint`,
         which writes the bundle whole again with the mate, read off the
         copy where it stands — a mate fixing a direction with no
-        `orient` written the orientation nearest where the copy stands,
-        turned toward the mated direction; each value the mates then
-        still leave kept; each number on a freedom new to the bundle, or
-        read through the chart the mate changes, written the number it
-        reads where the copy stands seated on the mates, a named
+        `orient` written the orientation nearest where the least turn
+        carrying the copy's direction onto the mated one stands it (at
+        that turn's pole, the one the pole refusal names); each value
+        the mates then still leave kept; each number on a freedom new to
+        the bundle, or read through the chart the mate changes, written
+        the number it reads where the copy stands seated on the mates (a
+        number the bundle held reported `value_remeasured`), a named
         variable or an expression kept — the id minted by the edit. The
         gesture reads the copy's geometry for which slides those are;
         the raw edit, which reads none, writes them in axis order and
@@ -4388,7 +4390,9 @@ class Doc:
         `constraint_on_non_placement`, `mate_refused` (the door's
         fault — `mate_not_on_the_copy`, `mate_kinds_differ`,
         `mate_overconstrained` where the other mates already fix what it
-        fixes), and the slot doors' refusals."""
+        fixes), `seat_unread` where the mate's `orient` is unwritten and
+        the copy reads no seat where it stands, and the slot doors'
+        refusals."""
 
     def place_mated(
         self,
@@ -4403,14 +4407,16 @@ class Doc:
         answer the placement: the gesture over `Doc.place` with mates.
         The copy stands where its body's own coordinates put it, so a
         mate fixing a direction with no `orient` is written the
-        orientation nearest the identity turned toward the mated
-        direction, as `Doc.draw_on_face` writes a profile's; the slides
+        orientation nearest where the least turn carrying its direction
+        onto the mated one stands it from the identity, as
+        `Doc.draw_on_face` writes a profile's; the slides
         are the ones the mates leave read off the copy's geometry; and
         every freedom is the constant `0`, so the copy stands at its
         chart's zero. `resolver=` reads an instance's part. One action;
         `label=` labels the placement. Refuses typed on `EditError`: the
-        insert door's refusals, and `mate_refused` with the door's
-        fault."""
+        insert door's refusals, `mate_refused` with the door's fault,
+        and `seat_unread` where that mate's `orient` is unwritten and the
+        copy reads no seat."""
 
     def remove_mate(self, mate: MateRef) -> list[MateRef]:
         """Remove the constraint `mate` addresses: the gesture over
@@ -7212,6 +7218,11 @@ class Maintenance:
     its values: a freedom the new mates fix, or a turn its chain already
     makes. The variable it read stays; the copy no longer reads it.
 
+    A `value_remeasured` names, on `node`, a placement whose number a
+    gesture (`Doc.constrain`) read through a chart it changed, and so
+    wrote instead the number its freedom reads where the copy stands.
+    The variable it read stays; the copy no longer reads it.
+
     A `bound_dropped` names, on `node`, an assertion whose bound shape
     an edit wrote (`DocEdit.set_bound_shape`) without an end of its band
     that read a named variable or a node's output: the shape holds no
@@ -7221,8 +7232,8 @@ class Maintenance:
     def variant(self) -> str:
         """`strand`, `stranded_read`, `stranded_selection`,
         `stranded_space`, `product_outside_world`, `stranded_appearance`,
-        `value_dropped`, `anonymous_var_removed`, `yield_removed` or
-        `bound_dropped`."""
+        `value_dropped`, `value_remeasured`, `anonymous_var_removed`,
+        `yield_removed` or `bound_dropped`."""
 
     @property
     def node(self) -> Optional[NodeId]: ...
