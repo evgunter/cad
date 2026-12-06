@@ -1238,7 +1238,8 @@ not (
   (binary_id(sweep::all) & (test(=wedge_end_doors::a_box_over_the_cusp_line_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op) | test(=self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm) | test(=wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image) | test(=a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order))) |
   (binary_id(sweep::all) & (test(=a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it) | test(=a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
-  (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume))
+  (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
+  (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix)))
 )
 """
 
