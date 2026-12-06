@@ -223,8 +223,8 @@ pub(crate) const SELF_INTERSECTION_ON_SHARED: &str = "self_intersection_on_share
 /// The funnel site of a separator's sign over a presented face, metres.
 /// It carries two quantities: where a side is shared, the sine of the
 /// angle at which the face leaves the separator across it, levered at
-/// the reach of the faces the pair shares that cell between
-/// ([`extent_of`]); where none is, the separator's value, a distance.
+/// a tie's arm ([`parts`]); where none is, the separator's value, a
+/// distance.
 pub(crate) const SELF_INTERSECTION_DEPARTURE: &str = "self_intersection_departure";
 /// What a face lifted with no tier-3 verdict is, to a touching pair's
 /// refusal ([`departure`]).
@@ -1402,19 +1402,17 @@ impl Departs {
 /// which it leaves, read off its enclosure alone, with the sine's
 /// magnitude.
 ///
-/// **Why no band is held against it.** What is banded is how the PAIR
-/// parts ([`parts`]): the two faces' sines summed, over the extent. A
-/// face's own sine is how the pair's parting is shared between the two
-/// under one choice of separator, and the choice is the engine's: the
-/// other face's carrier gives one face all of it and the other none, a
-/// bisecting plane half each. Holding the band against each share would
-/// make the verdict depend on the choice. What the proof needs of each
-/// face is only that it lies on its own side of this separator, and an
-/// enclosure that excludes zero is that, for every member it encloses.
+/// **Why no band is held against it.** A certified pair of cells is
+/// proved to meet only on what the cells share, and no length gates that
+/// proof (`docs/DESIGN.md` `[topology.tiers]`). What the proof needs of
+/// each face is only that it lies on its own side of the separator, and
+/// an enclosure that excludes zero is that, for every member it encloses.
 /// At a point scalar the enclosure is the stored point's own lift, a
-/// rounding wide, so the side read is the side of the body as stored;
-/// that a nearby body would read the other side of this separator is
-/// answered by the band on the sum, which no choice of separator moves.
+/// rounding wide, so the side read is the side of the body as stored.
+/// Whether the two faces stand within the band of each other off what
+/// they share is the two asks' (`clearance::part_distance`: each boundary
+/// part's distance to the other face, and a face with no such part),
+/// read before the walk, and not this sign's.
 fn departing(sine: Interval) -> Option<Departs> {
     match decide(
         SELF_INTERSECTION_DEPARTURE_SIDE,
@@ -1426,45 +1424,12 @@ fn departing(sine: Interval) -> Option<Departs> {
     }
 }
 
-/// **Whether a pair parts by more than the band**: the two faces' sines
-/// off the separator `psi`, summed, times what `psi` is worth in metres
-/// ([`Psi::lipschitz`]), levered at `extent`, decided positive at the
-/// departure's site. The separator is taken whole, so no caller can
-/// hand the sum a worth that is not its own.
-///
-/// `rates` are the sines of the faces that leave the separator across a
-/// zero side ([`Departs::At`]); a face on the separator itself (the
-/// carrier arm's own face) brings none.
-///
-/// **What the product is for.** The faces are known to ε, so each may
-/// be turned about what the pair shares by a move of up to ε at its far
-/// side: an angle of ε over its run. Two faces whose opening, levered
-/// at the narrower one's run, is past the band cannot be turned through
-/// one another by such a move; that is the claim, and not that the
-/// faces stand any distance apart at a point. The opening is read as
-/// the sum of the two sines off the separator.
-///
-/// **The sum at every angle.** For a wedge `θ` between the faces the
-/// carrier arm (one face's carrier as the separator) bands `sin θ` and
-/// a plane through the edge at `φ` from one face bands
-/// `sin φ + sin(θ − φ)`, at most `2·sin(θ/2)` at the bisector: the
-/// chord between the two faces' far sides over the run. The two agree
-/// to `θ³/8` for a small wedge and part company as it opens: at a right
-/// angle the carrier arm reads `1` and the bisector `√2`, and past it
-/// the carrier's `sin θ` falls to zero at a half turn while the chord
-/// rises to `2`. So a pair can be undecided under the carrier arm and
-/// certified under a plane, by a factor of up to `2·sin(θ/2) / sin θ`
-/// (`a_wide_wedge_reads_its_chord_under_the_plane_arm`).
-///
-/// **What a carrier separator concedes.** A separator that is a face's
-/// carrier is taken as stored, and a face whose zero side lies within the
-/// band of it is read as on it ([`is_zero`]); at a lens's node the
-/// pencil's residual, a carrier moved within the band, is read the same
-/// way ([`pencil`]), as Ev's ruling on the lens has it ("R … decided
-/// within the band", `work/embedchart/a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order.md`,
-/// PR 8077). So a pair whose carrier, moved within the band, would meet
-/// the other face off the shared cell can be certified, out to the ball
-/// and the slivers that reading concedes.
+/// **Whether a tied pair parts by more than the band at the tie's arm**
+/// ([`tied_parted`]): the two faces' sines off the separator `psi`,
+/// summed, times what `psi` is worth in metres ([`Psi::lipschitz`]),
+/// levered at `extent`, decided positive at the departure's site. The
+/// separator is taken whole, so no caller can hand the sum a worth that
+/// is not its own.
 ///
 /// No extent, or no worth of `ψ` in metres, decides nothing.
 fn parts(
@@ -1695,8 +1660,7 @@ fn tied_apart(
 ///    the rectangle ([`departing`]), the two to opposite sides. So a
 ///    point of both lies on both tied sides.
 /// 2. The two sines, summed, levered at the tie's arm, part past the
-///    band ([`parts`]), as every first-order separator in [`departure`]
-///    holds the pair's opening.
+///    band ([`parts`]).
 /// 3. Each tied side is read as its arms out of the vertex: a corner's
 ///    side is one, a side through the vertex two, its pieces either side
 ///    of the vertex's place on it. An arm is a graph over the ray from
@@ -6003,9 +5967,8 @@ fn partial_zero(
 /// corner lies on is never asked.
 ///
 /// A cell whose side lies on `m` leaves the far piece a rectangle a
-/// rounding wide. It is read as any other: the departure's margin is
-/// levered at the narrower face's run ([`extent_of`]), not the
-/// rectangle's extent.
+/// rounding wide. It is read as any other: the departure reads its side
+/// alone, and nothing of the rectangle's extent.
 ///
 /// Nothing else bounds the face in the cell: the cell's edges are these
 /// two, its only vertex theirs, and each piece's reach along its edge
@@ -13155,6 +13118,16 @@ impl On {
 /// separator whose graph runs on along that edge ([`On::run`]): a plane
 /// holding the curve's conic does not hold the next edge, and a graph
 /// that stops at the vertex is the conic continued past it.
+///
+/// **What a carrier separator concedes.** A separator that is a face's
+/// carrier is taken as stored, and a face whose zero side lies within the
+/// band of it is read as on it ([`is_zero`]); at a lens's node the
+/// pencil's residual, a carrier moved within the band, is read the same
+/// way ([`pencil`]), as Ev's ruling on the lens has it ("R … decided
+/// within the band", `work/embedchart/a-cylinder-nodes-tangent-lens-is-parted-only-at-second-order.md`,
+/// PR 8077). So a pair whose carrier, moved within the band, would meet
+/// the other face off the shared cell can be certified, out to the ball
+/// and the slivers that reading concedes.
 fn sign_on(
     psi: &Psi,
     on: Option<&On>,
@@ -13613,16 +13586,10 @@ fn first_order(
                 continue;
             };
             let psi = Psi::Carrier(imp);
-            // Every piece of the other face, each signed and parted, read
-            // once. The pieces need not agree in side: each is off the
-            // carrier but on its own zero set, which is all the arm
-            // proves.
-            let signed = |p: &Presented<'_>| {
-                sign_on(&psi, None, p, None, band).filter(|read| match read {
-                    Departs::Clear(_) => true,
-                    Departs::At(_, rate) => parts([*rate], &psi, extent, band),
-                })
-            };
+            // Every piece of the other face, each signed, read once. The
+            // pieces need not agree in side: each is off the carrier but
+            // on its own zero set, which is all the arm proves.
+            let signed = |p: &Presented<'_>| sign_on(&psi, None, p, None, band);
             let pieces = other.pieces();
             let Some(reads) = each_piece(&pieces, signed) else {
                 continue;
@@ -13752,12 +13719,7 @@ fn first_order(
         sign_on(&psi, Some(&on), qx, Some(qy), band),
         sign_on(&psi, Some(&on), qy, Some(qx), band),
     ) {
-        (Some(a), Some(b)) if a.side() == flip(b.side()) => match (a, b) {
-            // One face is more than the band off the separator and the
-            // other on its far side.
-            (Departs::Clear(_), _) | (_, Departs::Clear(_)) => true,
-            (Departs::At(_, ra), Departs::At(_, rb)) => parts([ra, rb], &psi, extent, band),
-        },
+        (Some(a), Some(b)) => a.side() == flip(b.side()),
         _ => false,
     };
     // Every piece of one face against every piece of the other, each
