@@ -45629,10 +45629,12 @@ mod crease_rows {
     /// **A curve with both its arms in the rectangle is read**, the arms'
     /// control: the circle's parameters run across the vertex, so it is
     /// read as two arms either side of its place at `q`. Each arm's
-    /// enclosure holds the bend over its own parameters; the hull of both
-    /// would hold it too, as this curve's run along the ray keeps one sign
-    /// across the vertex, so no row reds reading it whole: the split is
-    /// completeness, as for a side through the vertex.
+    /// enclosure holds the bend over its own parameters. The split is
+    /// completeness only: the hull's enclosure contains each arm's, so
+    /// reading the curve whole can only refuse more, never read a pair
+    /// the arms refuse. Over this narrow span the hull reads too; over a
+    /// wide one it refuses
+    /// (`a_curve_over_a_wide_span_is_read_on_its_arms`).
     #[test]
     fn a_curve_is_read_on_both_its_arms() {
         let s = plane(dir(WALL.0, WALL.1));
@@ -45862,6 +45864,117 @@ mod crease_rows {
         let read = |delta: f64| join_of(&cyl, &b(delta), 0, &[], &[key(1)], band()).is_some();
         assert!(read(0.0), "the smooth join is a corner");
         assert!(!read(1e-3), "the kinked join is none");
+    }
+
+    /// **A curve read over a wide span is read on its arms**: a unit
+    /// circle over `t ∈ ±half` about the vertex. Its run along the ray,
+    /// `cos t`, keeps one sign across the vertex, but its velocity across
+    /// the ray, `sin t`, changes sign there. Read whole, the bend's
+    /// product term `−(g1·a)(g2·r)` encloses `[−sin² half, sin² half]`, so
+    /// the bend's lower bound, `cos 2·half`, is negative past `π/4`. Red if
+    /// the curve is not split at its place (`mhull` reds `±0.9` and `±1.2`).
+    #[test]
+    fn a_curve_over_a_wide_span_is_read_on_its_arms() {
+        let s = plane(dir(WALL.0, WALL.1));
+        let x = plane(dir(CAP.0, CAP.1));
+        let cx = corner(&x);
+        for half in [0.5, 0.9, 1.2] {
+            let mut y = curve(&s, 1.0, 1.0, 0.0);
+            let Zero::Curve(_, c) = &mut y.zero else {
+                unreachable!()
+            };
+            c.t = (-half, half);
+            assert!(
+                tied_parted(
+                    &cx,
+                    &y,
+                    key(1),
+                    origin(),
+                    &tie(1.0, 1.0),
+                    Sign::Positive,
+                    band()
+                ),
+                "span ±{half}"
+            );
+        }
+    }
+
+    /// **Same-side leans one band apart are read by their true order**:
+    /// the first face leans `0.2` along the parting, the second `0.2 + f·e`
+    /// with `e` the escalated band. At `f = 0.99` the excess, levered at
+    /// the tie's arm, is under the band and refused; at `1.01` and `4` it
+    /// is read. Red if the same-side opening is not banded at the arm.
+    #[test]
+    fn same_side_leans_one_band_apart_are_read_by_their_true_order() {
+        let e = band().escalate();
+        let tilt = |l: f64| plane(dir(l, -(1.0 - l * l).sqrt()));
+        for (f, want) in [(0.99, false), (1.01, true), (4.0, true)] {
+            let (sx, sy) = (tilt(0.2), tilt(0.2 + e * f));
+            let (x, y) = (corner(&sx), curve(&sy, 1.0, 1.0, 0.0));
+            let got = tied_parted(
+                &x,
+                &y,
+                key(1),
+                origin(),
+                &tie(1.0, 1.0),
+                Sign::Positive,
+                band(),
+            );
+            assert_eq!(got, want, "lean excess {f} bands");
+        }
+    }
+
+    /// **A closed edge is a join only at the vertex, and only not
+    /// opposed**: the join's control on a unit cylinder, the same edge
+    /// with its one vertex not the vertex the pair shares alone, and an
+    /// edge out and back over half a turn, `u = sin t / 2`, whose end
+    /// tangents are opposed with their sine zero. Red if the join does
+    /// not check its ends against the vertex, or reads opposed tangents
+    /// as smooth.
+    #[test]
+    fn a_closed_edge_beside_the_vertex_or_turned_back_is_no_join() {
+        let cyl = Surface::Cylinder {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        };
+        let rim = |ends: [VertexKey; 2], span: f64, pa: f64, pb: f64| Rim {
+            stated: None,
+            key: key(2),
+            arc: Some((
+                Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
+                (iv0(0.0), iv0(span)),
+            )),
+            ends,
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: Some(ChartCurve::harmonic_for_tests(Harmonic {
+                    p0: [iv0(0.0), iv0(0.5)],
+                    pa: [iv0(0.0), iv0(0.1)],
+                    pb: [iv0(pb), iv0(0.0)],
+                    pl: [iv0(pa), iv0(0.0)],
+                })),
+            }],
+        };
+        let b = |r: Rim| Boundary {
+            sense: true,
+            edges: vec![r],
+            vertices: BTreeMap::new(),
+            extent: None,
+            outer: None,
+            facts: None,
+            unmet: None,
+            corners: Vec::new(),
+        };
+        let read = |r: Rim| join_of(&cyl, &b(r), 0, &[], &[key(1)], band()).is_some();
+        assert!(read(rim([key(1), key(1)], TURN, 1.0, 0.0)), "the control");
+        assert!(
+            !read(rim([key(3), key(3)], TURN, 1.0, 0.0)),
+            "beside the vertex"
+        );
+        let back = rim([key(1), key(1)], core::f64::consts::PI, 0.0, 0.5);
+        assert!(!join_smooth(&cyl, &back, band()), "opposed: no join");
     }
 
     /// **Opposite sides still read**, the curve side's control: the wall
