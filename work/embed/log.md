@@ -1277,3 +1277,18 @@ Probe lane, `embed/near-locus-probe` at `50b54a5ac9` (`clearance::part_distance_
 - **A neighbour edge that returns into the band** is not asked by the text and is unnamed; its rest, asked as a part, refuses. Recorded on the lever-removal unit's row as a question to settle before that unit lands.
 
 **Class** (for the reviewers of the asks): a reading that drops what is "decided outside" inherits the placement's margin as a blind band of its own; any reader built on `cell_region`'s placement has this window, the walk's distance arm included.
+
+## 2026-12-06 08:21Z: a fork on what the boundary-part reading asks is with the designers
+
+M5 left two things the text of `[topology.tiers]` does not settle, and the asks' lane two sentences it cannot build as written; all four went to two designers at 08:12Z as one statement of the problem (draw and statement on `analysis/design-fork/what-the-part-reading-asks-near-a-trim-and-of-an-edge-that-meets-what-is-shared`; protocol `d327ffb520`):
+
+1. a part between one and two bands outside the other face's edge (valid by the text, never cleared by the prototype; main certifies a constructed body in that window);
+2. an edge that meets what the two faces share and later returns into the band of the other face (asked nothing by the text);
+3. what shows a face is not wholly within the band of the other;
+4. the flat-face formula sentence.
+
+First reports are in and recorded there before any reconciliation. They agree on 2, 3 and 4 and on keeping "more than the band clears it" in 1; they differ on what replaces the present bound in 1, so a round is out on that, and the prototype lane is measuring both candidates on the fringe rows, the flap, the cost rows, the tongues and the tour (M6). The `[ev]` PR opens when the round settles.
+
+**Filed from the first reports:** `two-faces-that-do-not-meet-a-slot-of-one-to-two-bands-apart-are-refused-by-budget` (P2; the same window on the walk's own distance arm, read, not run).
+
+**Sequencing (mine).** The asks' lane keeps building as briefed and pins the window as it stands, with its row; whatever Ev rules lands as a change to that reading, on that unit if it is still open and as a follow-up if not. Not chosen: holding the asks' unit for the ruling (the two asks and their fixtures are needed under every answer on the table, and the lever-removal unit stacks on them).
