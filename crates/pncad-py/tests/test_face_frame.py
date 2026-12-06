@@ -704,12 +704,13 @@ class TestARestTurnedOver(unittest.TestCase):
         (held,) = [c for _, c in doc.bundle(copy) if isinstance(c, Mate)]
         self.assertEqual(held.orient, Orientation("-x", "+z"))
 
-    def test_place_mated_carries_a_point_beside_the_plane(self):
+    def test_place_mated_with_a_point_beside_the_plane_refuses_at_the_door(self):
         """The plate's corner at `(1, 0, 0)` mated onto the wall's, beside
-        the rest: the plate stands turned over, flush on the wall, its
-        corner on the wall's. Breaks if the seat drops the point mate
-        (or the plane's), or the gesture writes slides the point
-        fixes."""
+        the rest: the point fixes the slide across the wall the plane
+        already fixes, so the bundle is overconstrained. The seat reads
+        nothing for a bundle that does not write, and the gesture says
+        the door's own refusal, not `seat_unread`; nothing lands. Breaks
+        if a seat that read nothing hides why."""
         doc = Doc()
         body, rest = self.scene(doc)
         ev = evaluate(doc)
@@ -723,10 +724,14 @@ class TestARestTurnedOver(unittest.TestCase):
             return PoseDef.point(node, v)
 
         point = Mate(corner(body), corner(self.wall))
-        copy = doc.place_mated(body, doc.world, [rest, point])
-        self.assert_turned_over_on_the_wall(doc, copy)
-        corners = positions(evaluate(doc), copy)
-        self.assertLess(min(max(abs(a - b) for a, b in zip(p, (1.0, 0.0, 0.0), strict=True)) for p in corners), 1e-12)
+        before = doc.node_count
+        with self.assertRaises(EditError) as caught:
+            doc.place_mated(body, doc.world, [rest, point])
+        self.assertEqual(
+            (caught.exception.variant, caught.exception.inner_variant),
+            ("mate_refused", "mate_overconstrained"),
+        )
+        self.assertEqual(doc.node_count, before)
 
     def test_a_rest_the_seat_cannot_read_refuses_unless_its_orient_is_written(self):
         """The plate's face rested on a torus's face, which reads no

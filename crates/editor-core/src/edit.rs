@@ -8320,7 +8320,15 @@ impl Recording<'_, crate::ProfileProgram> {
                 let seated = seat::seat(self.doc(), &ev, placement, &identity, self.tol);
                 let orient = mates[k].orient.or(seated.as_ref().and_then(|s| s.orient));
                 let Some(orient) = orient else {
-                    return Err(self.seat_unread(placement));
+                    let bundle = Placed::of(self.doc(), identity, Vec::new()).bundle();
+                    return Err(self.seat_unread(
+                        placement,
+                        &DocEdit::SetConstraints {
+                            placement,
+                            constraints: bundle,
+                            fresh: Vec::new(),
+                        },
+                    ));
                 };
                 (Some(orient), seated.and_then(|s| s.along(Some(orient))))
             }
@@ -8343,11 +8351,23 @@ impl Recording<'_, crate::ProfileProgram> {
         Ok(placement)
     }
 
-    /// **The gesture's refusal where the seat reads no orientation**
-    /// ([`EditError::SeatUnread`]), ending the action.
-    fn seat_unread(&mut self, placement: RecipeNodeId) -> EditError {
-        let node = self.doc().spoken(placement);
-        self.end(EditError::SeatUnread { node })
+    /// **The gesture's refusal where the seat reads no orientation**,
+    /// ending the action: the door's own refusal of `raw` (the edit the
+    /// gesture would write under the identity) where it refuses it, so
+    /// a bundle that does not write says why; otherwise
+    /// [`EditError::SeatUnread`].
+    fn seat_unread(
+        &mut self,
+        placement: RecipeNodeId,
+        raw: &DocEdit<crate::ProfileProgram>,
+    ) -> EditError {
+        let refusal = match apply_spaced(self.doc(), raw, None) {
+            Err(refused) => refused,
+            Ok(_) => EditError::SeatUnread {
+                node: self.doc().spoken(placement),
+            },
+        };
+        self.end(refusal)
     }
 
     /// [`Self::constrain`] and [`Self::remove_mate`]: the structural
@@ -8391,7 +8411,12 @@ impl Recording<'_, crate::ProfileProgram> {
                         ev.get_or_insert_with(|| self.evaluated(opts, cancel));
                     let seated = seat::seat(self.doc(), ev, placement, &mates, self.tol);
                     let Some(orient) = seated.and_then(|s| s.orient) else {
-                        return Err(self.seat_unread(placement));
+                        let raw = DocEdit::AddConstraint {
+                            placement,
+                            mate: Box::new(mating.oriented(crate::Orientation::IDENTITY)),
+                            fresh: Vec::new(),
+                        };
+                        return Err(self.seat_unread(placement, &raw));
                     };
                     Some(mating.oriented(orient))
                 } else {
