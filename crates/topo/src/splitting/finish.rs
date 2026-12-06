@@ -1175,6 +1175,19 @@ pub enum SplitFinishError {
         /// The walk's refusal.
         error: crate::splitting::PointInLoopError,
     },
+    /// A cell of a side is not read in that side's closed half-space
+    /// ([`held_in_half_spaces`]): the side holds material across the
+    /// plane, or a cell whose reading has no sign (a kernel bug: the
+    /// sides are sorted by the reduce's verdicts, which put every cell
+    /// of a shell on one side). `side` is the side that holds it.
+    CellOffItsSide {
+        /// The side holding the cell.
+        side: PlaneSide,
+        /// The cell, in the discarded scratch body's keys.
+        cell: EntityId,
+        /// What was read of it.
+        reading: HalfSpaceReading,
+    },
     /// A finished side fails tier 2 ([`crate::validate_closed`]): a
     /// split never returns a body that is not a closed solid. Reached
     /// by a kernel defect: [`super::split`]'s operand is a finished body.
@@ -1218,6 +1231,23 @@ pub enum SplitFinishError {
         /// Why the merge refused.
         error: crate::MergeCoplanarError,
     },
+}
+
+/// **What a side's cell read against its half-space**
+/// ([`SplitFinishError::CellOffItsSide`]).
+#[derive(Debug, Clone)]
+pub enum HalfSpaceReading {
+    /// A vertex the reduce placed on the other side.
+    Verdict(PlaneSide),
+    /// A vertex the reduce recorded no verdict for.
+    Unrecorded,
+    /// A curved edge's mid-parameter point: its offset decided across
+    /// the plane, or the decision's escalation.
+    Point(Result<geom_core::MarginDiag, geom_core::Indeterminate>),
+    /// A face whose surface is neither a plane, a cylinder nor a cone,
+    /// whose reach along the normal is not read clear of the plane on
+    /// the side's side, or which has no surface to read.
+    Reach,
 }
 
 impl From<CarveError> for SplitFinishError {
@@ -1514,6 +1544,35 @@ impl SplitFinishError {
                 side.word(),
                 read_at(findings, at)
             ),
+            Self::CellOffItsSide {
+                side,
+                cell,
+                reading,
+            } => {
+                write!(
+                    f,
+                    "the piece on the {} side of the plane holds {cell:?}, which {}",
+                    side.word(),
+                    match reading {
+                        HalfSpaceReading::Verdict(_) => {
+                            "the plane's classification placed on the other side".to_owned()
+                        }
+                        HalfSpaceReading::Unrecorded => {
+                            "the plane's classification never placed".to_owned()
+                        }
+                        HalfSpaceReading::Point(Ok(margin)) => {
+                            format!("reaches across the plane ({margin:?})")
+                        }
+                        HalfSpaceReading::Point(Err(diag)) => {
+                            format!("reads within the plane's band of it ({diag:?})")
+                        }
+                        HalfSpaceReading::Reach => {
+                            "is not read clear of the plane on that side".to_owned()
+                        }
+                    }
+                )?;
+                defect_ended(f, at)
+            }
             Self::ResultInvalid { side, errors } => match errors.as_slice() {
                 [first, ..] => write!(
                     f,
@@ -1606,6 +1665,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         // an ON vertex, which crosses the plane and mints a section
         // (`work/onecopy/an-uncut-split-at-a-shared-non-manifold-vertex-is-unbuilt.md`).
         let sides = whole_body_side(reassembled, &red.sides, &red.plane, tol)?;
+        held_in_half_spaces(&sides, &red.sides, &red.plane, tol)?;
         return Ok(RawSplit::from_reduction(
             rows,
             sides,
@@ -1823,12 +1883,9 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     body.sweep_and_close();
     let above = carve(&reassembled, solid, &above_shells)?;
     let below = carve(&reassembled, solid, &below_shells)?;
-    Ok(RawSplit::from_reduction(
-        rows,
-        (RawPart::Body(above), RawPart::Body(below)),
-        naming,
-        coincident,
-    ))
+    let parts = (RawPart::Body(above), RawPart::Body(below));
+    held_in_half_spaces(&parts, &red.sides, &red.plane, tol)?;
+    Ok(RawSplit::from_reduction(rows, parts, naming, coincident))
 }
 
 /// Each section face that is a hole — sense `false`: its loop winds
@@ -2513,6 +2570,124 @@ fn section_sense<T: crate::props::AtRestPolicy>(
             SplitFinishError::SectionWindingUndecided { face, diag }
         }
     })
+}
+
+/// K name: an interior point of a finished side's curved edge, its
+/// signed distance from the split plane (metres).
+const SPLIT_SIDE_EDGE_POINT: &str = "split_side_edge_point";
+
+/// **Each side holds only cells in its own closed half-space**, read
+/// before its gate: the postcondition the carry's parted-record rule
+/// leans on (a record whose cells reach the cut by an ON vertex is
+/// consumed as a meeting across it, which is sound only where no cell
+/// lies across). The sides were sorted by the reduce's cached vertex
+/// verdicts; this reads every cell of each side again.
+///
+/// - **A vertex** holds the reduce's verdict ([`SplitReduction::sides`]):
+///   ON, or the side's own. Every vertex the finish holds has one: the
+///   operand's, the crossings and the null-edge copies.
+/// - **An edge**: a line's offset from the plane is affine along it, so
+///   it lies between its ends'. A curved edge's open span holds no
+///   meeting with the plane (the reduce split every edge at each meeting
+///   the curve × plane reading found, and the section's own edges lie
+///   in the plane), so its offset keeps one sign there, which its
+///   mid-parameter point reads at the run's band.
+/// - **A face**: on a plane, cylinder or cone, the offset is affine along
+///   each ruling, and every ruling segment of a face ends on its
+///   boundary, so the face's extremes lie on its edges. A face of any
+///   other kind passed the carrier gate only clear of the plane, and its
+///   reach along the normal ([`crate::census::face_reach_toward`], an
+///   enclosure at the body's scalar) is read clear on the side's side.
+///
+/// Each reading is a decision at the run's band on a value the scalar
+/// encloses: an `f64` offset carries its own rounding into the margin,
+/// and a certifying scalar's interval does the same, so a refusal is a
+/// cell decided across, or one whose reading has no sign.
+///
+/// # Errors
+///
+/// [`SplitFinishError::CellOffItsSide`], naming the first cell, in
+/// vertex, edge then face arena order.
+fn held_in_half_spaces<T: crate::props::AtRestPolicy>(
+    (above, below): &(RawPart<T>, RawPart<T>),
+    sides: &SecondaryMap<VertexKey, PlaneSide>,
+    plane: &super::SplitPlane<T>,
+    tol: Tol,
+) -> Result<(), SplitFinishError> {
+    let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
+    for (side, part) in [(PlaneSide::Above, above), (PlaneSide::Below, below)] {
+        if let RawPart::Body(body) = part {
+            held_in_half_space(body, side, sides, plane, band).map_err(|(cell, reading)| {
+                SplitFinishError::CellOffItsSide {
+                    side,
+                    cell,
+                    reading,
+                }
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// [`held_in_half_spaces`] on one side's body: the first cell it does
+/// not hold, with what was read of it.
+fn held_in_half_space<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    side: PlaneSide,
+    sides: &SecondaryMap<VertexKey, PlaneSide>,
+    plane: &super::SplitPlane<T>,
+    band: geom_core::Band,
+) -> Result<(), (EntityId, HalfSpaceReading)> {
+    let across = |sign: geom_core::Sign| PlaneSide::of_sign(sign) == side.opposite();
+    for (vertex, _) in body.vertex_points() {
+        match sides.get(vertex) {
+            Some(&verdict) if verdict == side.opposite() => {
+                return Err((EntityId::Vertex(vertex), HalfSpaceReading::Verdict(verdict)));
+            }
+            Some(_) => {}
+            None => return Err((EntityId::Vertex(vertex), HalfSpaceReading::Unrecorded)),
+        }
+    }
+    for edge in body.edge_views() {
+        let Some(curve) = edge.certified() else {
+            continue;
+        };
+        if !curve.carrier().is_curved() {
+            continue;
+        }
+        let mid = curve.carrier().eval(geom::bracket_mid(curve.params()));
+        let offset = geom::plane_offset(plane.origin, plane.normal.get(), mid);
+        let cell = EntityId::Edge(edge.key());
+        match crate::validate::decide_reported(
+            SPLIT_SIDE_EDGE_POINT,
+            geom_core::Margin::of(offset),
+            band,
+        ) {
+            Ok(d) if across(d.sign) => {
+                return Err((cell, HalfSpaceReading::Point(Ok(d.margin))));
+            }
+            Ok(_) => {}
+            Err(diag) => return Err((cell, HalfSpaceReading::Point(Err(diag)))),
+        }
+    }
+    for face in body.face_views() {
+        let key = face.key();
+        let kind = face
+            .surface()
+            .map_err(|crate::Pending| (EntityId::Face(key), HalfSpaceReading::Reach))?
+            .kind();
+        if matches!(
+            kind,
+            geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone
+        ) {
+            continue;
+        }
+        let reach = crate::census::face_reach_toward(body, key, band, plane.normal);
+        if !super::classify::reach_clears_on(reach, plane, side, band) {
+            return Err((EntityId::Face(key), HalfSpaceReading::Reach));
+        }
+    }
+    Ok(())
 }
 
 /// Classifies one component shell (module docs): section-face seeds,

@@ -144,9 +144,48 @@ const SPLIT_GATE_BOX_SIDE: &str = "split_gate_box_side";
 /// normal, less the boolean sweep's pad, decided definitely positive.
 /// No reach (an entity the reach lane cannot bound) answers `false`.
 fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: Band) -> bool {
-    let Some((lo, hi)) = reach else {
-        return false;
-    };
+    reach_gaps(reach, plane, band).is_some_and(|(above, below)| {
+        matches!(
+            decide(SPLIT_GATE_BOX_SIDE, Margin::of(above.max(below)), band),
+            Ok(Sign::Positive)
+        )
+    })
+}
+
+/// K name: a finished side's face reach, its gap from the split plane on
+/// the side's side (metres).
+const SPLIT_SIDE_FACE_REACH: &str = "split_side_face_reach";
+
+/// Whether the plane certainly misses a reach on `side`, the reach lying
+/// wholly there: [`reach_clears`] read toward that side alone. `On`
+/// clears nothing.
+pub(super) fn reach_clears_on<T: Decide>(
+    reach: Option<(T, T)>,
+    plane: &SplitPlane<T>,
+    side: PlaneSide,
+    band: Band,
+) -> bool {
+    let gap = reach_gaps(reach, plane, band).and_then(|(above, below)| match side {
+        PlaneSide::Above => Some(above),
+        PlaneSide::Below => Some(below),
+        PlaneSide::On => None,
+    });
+    gap.is_some_and(|gap| {
+        matches!(
+            decide(SPLIT_SIDE_FACE_REACH, Margin::of(gap), band),
+            Ok(Sign::Positive)
+        )
+    })
+}
+
+/// A reach's gaps from the plane above and below it, each less the
+/// boolean sweep's pad.
+fn reach_gaps<T: Decide>(
+    reach: Option<(T, T)>,
+    plane: &SplitPlane<T>,
+    band: Band,
+) -> Option<(T, T)> {
+    let (lo, hi) = reach?;
     let pad = crate::boxes::sweep_pad_width(band).at::<T>();
     // The reach is `n·p`, and the world origin's own offset from the
     // plane turns it into `n·(p − q)`.
@@ -155,11 +194,7 @@ fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: B
         plane.normal.get(),
         Point3::new(T::zero(), T::zero(), T::zero()),
     );
-    let gap = (lo + origin).max(T::zero() - (hi + origin)) - pad;
-    matches!(
-        decide(SPLIT_GATE_BOX_SIDE, Margin::of(gap), band),
-        Ok(Sign::Positive)
-    )
+    Some((lo + origin - pad, T::zero() - (hi + origin) - pad))
 }
 
 /// F6: classify every vertex against the plane through the
