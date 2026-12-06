@@ -79,6 +79,8 @@ axis), and a margin in the indeterminate zone, prove nothing: the plane
 does not support, the line is read, and the door refuses typed where it
 crosses a wall, never escalates. The region's cover is read only as the
 bound from above of the scope's reach (`ScopeRegion::reach_from`).
-Pins: `sweep` `axial_meeting_line::shelling_the_sectioned_vessel_hollows`
-and `topo` `cover::face_support_rows`.
+Pins: `topo` `cover::face_support_rows`, and PR 8525's own
+`sweep` `axial_meeting_line` rows on the fat and thin elbows, eight of
+which escalated on this support with the widened window and the old
+reading (probe 47690560859) and pass with the new (probe 47690563451).
 

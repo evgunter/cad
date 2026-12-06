@@ -22,7 +22,7 @@ use topo::{Body, ReplaceFaceError};
 
 use crate::common::charts::hollow_moves;
 use crate::common::interval::{iv, p2, v2};
-use crate::common::torus_walls::{klein_elbow, vessel_quarter};
+use crate::common::torus_walls::klein_elbow;
 use sweep::test_support::finished;
 
 const SPINE: f64 = 1.2;
@@ -373,24 +373,6 @@ fn a_notched_plates_meeting_line_is_read_past_its_notch_floor() {
 fn shelling_the_fat_elbow_still_hollows() {
     topo::shell(&finished("the operand", fat_elbow(), tol()), 0.05, tol())
         .unwrap_or_else(|e| panic!("the fat elbow hollows, got {e:?}"));
-}
-
-/// **`shell` hollows the sectioned vessel, whose band is a torus face.**
-/// Each cap's support is decided on the faces' boundaries and their
-/// carriers' extremes on them, `0` to rounding; read on the torus face's
-/// cover, whose window the band widens, it stood a few ε past the cap
-/// plane, inside the band's indeterminate zone, and the door escalated.
-#[test]
-fn shelling_the_sectioned_vessel_hollows() {
-    let vessel = vessel_quarter();
-    assert!(
-        vessel
-            .faces()
-            .any(|(f, _)| matches!(vessel.face_surface(f), Ok(geom::Surface::Torus { .. }))),
-        "the vessel has a torus face"
-    );
-    topo::shell(&finished("the operand", vessel, tol()), 1.0 / 128.0, tol())
-        .unwrap_or_else(|e| panic!("the sectioned vessel hollows, got {e:?}"));
 }
 
 /// **At `T = Interval` the refusal is the same**, its clearance
