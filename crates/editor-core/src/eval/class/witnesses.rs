@@ -387,7 +387,7 @@ fn witness(class: C, tol: Tol) -> K {
             source: EvalError::NonFiniteResult,
         },
         C::CountOutOfRange => K::CountOutOfRange {
-            slot: crate::node::SlotId::Stations,
+            slot: crate::node::SlotId::VDegree,
             count: 0,
             admits: 1..=i64::MAX,
         },

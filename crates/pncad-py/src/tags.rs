@@ -520,7 +520,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::TubeWindowEnd => "tube_window_end",
         SlotId::TubeWall => "tube_wall",
         SlotId::VDegree => "v_degree",
-        SlotId::Stations => "stations",
+        SlotId::Heading => "heading",
         SlotId::Profile { .. } => "program",
         SlotId::Operand(operand) => operand_slot_tag(operand),
         SlotId::Index { .. } => "index",
@@ -2029,6 +2029,7 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::NestedBlock { .. } => "nested_block",
         ProgramRefusal::NotAnIndex { .. } => "not_an_index",
         ProgramRefusal::StrayIndexRead { .. } => "stray_index_read",
+        ProgramRefusal::NotAPath(_) => "not_a_path",
     }
 }
 

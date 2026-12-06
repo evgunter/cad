@@ -650,6 +650,38 @@ fn a_block_inside_a_block_refuses_at_the_door() {
     }
 }
 
+/// **A path holds no block**: a path is one chain of legs, and a block
+/// draws a loop per member, so the path door refuses it as its own
+/// fault. Red if it is admitted, or refused as a closed loop.
+#[test]
+fn a_path_holding_a_block_refuses_at_the_door() {
+    let (doc, _, k) = indexed("repeat-path", 2);
+    let body = hole(&doc);
+    let refused = editor_core::apply(
+        &doc,
+        &DocEdit::InsertNode {
+            node: Box::new(Node::Path(ProfileProgram {
+                loops: vec![LoopProgram::Each {
+                    index: k,
+                    body: Box::new(body),
+                }],
+                ids: Vec::new(),
+                on: None,
+            })),
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .expect_err("a path holding a block refuses");
+    match refused {
+        EditError::ProfileProgramRefused { refusal, .. } => assert_eq!(
+            *refusal,
+            ProgramRefusal::NotAPath(editor_core::PathFault::Block)
+        ),
+        other => panic!("refused as the path's program: {other:?}"),
+    }
+}
+
 /// **The lowering is flat, and the two lowerings agree**: the plate
 /// resolves to seven ordinary loops, kernel loops 1..6 written loop 1
 /// at members 0..5, each drawing the step the value-free walk draws for

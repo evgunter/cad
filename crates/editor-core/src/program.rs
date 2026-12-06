@@ -1077,6 +1077,22 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
     fn blocks(&self) -> Vec<(u32, VarId)> {
         Vec::new()
     }
+
+    /// **Whether this program is a path's** ([`crate::Node::Path`]):
+    /// one chain, drawn on no frame, whose steps walk the lattice and
+    /// end open at a leg end. Asked by the edit and load doors of a path
+    /// node in place of [`ProfilePayload::lattice`], which asks a loop
+    /// to close; no value moves it. A payload with no program has
+    /// nothing to ask.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgramRefusal::NotAPath`], or the lattice's
+    /// [`ProgramRefusal::Transition`] / [`ProgramRefusal::Order`] /
+    /// [`ProgramRefusal::Trace`] at a step the chain cannot take.
+    fn path_fault(&self) -> Result<(), ProgramRefusal> {
+        Ok(())
+    }
     /// **The loop programs this payload holds**, program order — the
     /// content [`crate::DocEdit::SetProgram`] replaces. `None` for a
     /// payload with no program, which is every `Doc<P>` test payload.
@@ -1350,6 +1366,76 @@ pub enum ProgramRefusal {
         /// Where it is read.
         seat: StraySeat,
     },
+    /// A path node's program is not one chain drawn on no frame
+    /// ([`ProfilePayload::path_fault`]).
+    NotAPath(PathFault),
+}
+
+/// **Why a program is not a path's** ([`ProgramRefusal::NotAPath`]):
+/// a path is one open chain of legs whose numbers are read only
+/// against each other (D10 `[variables.kinds]`, `Path`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathFault {
+    /// The program holds a number of loops other than one.
+    LoopCount {
+        /// How many it holds.
+        loops: usize,
+    },
+    /// The one loop is a complete-loop form (`circle`, `circle_split`
+    /// or `rectangle`), which is closed.
+    CompleteLoop,
+    /// The one chain closes the loop (a step targets `Start`).
+    Closes,
+    /// The one chain cannot take a step, or ends where no leg ends: the
+    /// lattice refusal a profile's loop would carry
+    /// ([`ProgramRefusal::Transition`]), spoken as a path's
+    /// (`profile::Vocabulary::Path`).
+    Lattice {
+        /// The offending written step (one past the end for a chain
+        /// that ends at no leg end).
+        step: u32,
+        /// The tip's lattice state.
+        state: profile::TipState,
+        /// The ill-typed verb, `None` for end-of-program.
+        verb: Option<profile::Verb>,
+    },
+    /// The program is drawn on a frame.
+    DrawnOn,
+    /// The one loop is a block ([`LoopProgram::Each`]), which draws a
+    /// loop per member.
+    Block,
+}
+
+impl core::fmt::Display for PathFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::LoopCount { loops } => {
+                write!(
+                    f,
+                    "a path is one chain of legs, and this program holds {loops} loops"
+                )
+            }
+            Self::CompleteLoop => f.write_str(
+                "a path is an open chain of legs, and a circle, split circle or rectangle is a \
+                 closed loop",
+            ),
+            Self::Closes => f.write_str("the program closes the loop, and a path ends open"),
+            Self::Lattice { step, state, verb } => {
+                let refused = state.refused(*verb, profile::Vocabulary::Path);
+                write!(
+                    f,
+                    "{refused}, at step {step}. {}",
+                    crate::sentence::Recourse(refused.recourse())
+                )
+            }
+            Self::DrawnOn => f.write_str(
+                "a path is drawn on no frame: its numbers are read only against each other",
+            ),
+            Self::Block => f.write_str(
+                "a path is one chain of legs, and this program repeats a loop, one per member",
+            ),
+        }
+    }
 }
 
 // LIB-DOORS F6 (reopened on review): a human-readable rendering. Each
@@ -1423,6 +1509,7 @@ impl core::fmt::Display for ProgramRefusal {
                  it, so the profile would be one per value while the block draws every value \
                  in one. Recourse: move the read inside the braces, or read another value"
             ),
+            Self::NotAPath(fault) => write!(f, "{fault}"),
         }
     }
 }
@@ -3380,6 +3467,36 @@ impl ProfileProgram {
             .collect())
     }
 
+    /// **A path's one chain walks the lattice and ends at a leg end**:
+    /// the walk a profile's loop takes ([`ProfileProgram::loop_shape`]),
+    /// whose one end-of-program refusal is a path's end where the tip is
+    /// a leg end (`TipState::DirectedPoint`, the one tip
+    /// `profile::replay_open` ends). A chain that closes is no path
+    /// ([`PathFault::Closes`]), and every other lattice refusal is spoken
+    /// as a path's ([`PathFault::Lattice`]).
+    fn open_lattice(&self) -> Result<(), ProgramRefusal> {
+        let (shapes, written) = self.walk();
+        let (Some(shapes), Some(at)) = (shapes.first(), written.loops.first()) else {
+            unreachable!("a path's program is one chain, which lowers to one kernel loop")
+        };
+        match Self::loop_shape(shapes, at) {
+            Ok(_) => Err(ProgramRefusal::NotAPath(PathFault::Closes)),
+            Err(ProgramRefusal::Transition {
+                verb: None,
+                state: profile::TipState::DirectedPoint,
+                ..
+            }) => Ok(()),
+            Err(ProgramRefusal::Transition {
+                step, state, verb, ..
+            }) => Err(ProgramRefusal::NotAPath(PathFault::Lattice {
+                step,
+                state,
+                verb,
+            })),
+            Err(refusal) => Err(refusal),
+        }
+    }
+
     /// Every kernel loop's shape, in drawing order, and where each was
     /// written ([`ProfileProgram::walk`]).
     fn shape(&self) -> Result<(Vec<profile::ChainShape>, WrittenAt), ProgramRefusal> {
@@ -3907,6 +4024,17 @@ impl ProfilePayload for ProfileProgram {
                 | LoopProgram::Rectangle { .. } => None,
             })
             .collect()
+    }
+
+    fn path_fault(&self) -> Result<(), ProgramRefusal> {
+        let fault = match self.loops.as_slice() {
+            _ if self.on.is_some() => PathFault::DrawnOn,
+            [LoopProgram::Chain(_)] => return self.open_lattice(),
+            [LoopProgram::Each { .. }] => PathFault::Block,
+            [_] => PathFault::CompleteLoop,
+            loops => PathFault::LoopCount { loops: loops.len() },
+        };
+        Err(ProgramRefusal::NotAPath(fault))
     }
     fn partition(&self) -> Result<ProfilePartition, ProgramRefusal> {
         ProfileProgram::partition(self)
