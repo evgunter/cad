@@ -41,7 +41,8 @@ use geom_core::Real as _;
 
 use super::{
     Band, Cell, CellBudget, CellRegion, EngineRefusal, FaceContainment, Interval, Margin, NearPart,
-    Point3, RegionMemo, SELF_INTERSECTION_GAP, Shared, Sign, Which, Window, separation,
+    Point3, RegionMemo, SELF_INTERSECTION_GAP, Shared, Sign, Which, Window, WindowScalar,
+    separation,
 };
 use crate::cell_region::centre;
 use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
@@ -126,7 +127,7 @@ fn nearest_in(surface: &geom::Surface<Interval>, cell: Cell, p: &Point3<Interval
         let r = s - target;
         let (a, b, c) = (su.dot(su), su.dot(sv), sv.dot(sv));
         let (g, h) = (su.dot(r), sv.dot(r));
-        let det = a * c - b * b;
+        let det = a * c - b.powi(2);
         if !(det.is_finite() && det > 0.0) {
             break;
         }
@@ -171,120 +172,13 @@ fn point_on(
     carrier.eval(Interval::from_f64(t0 + (t1 - t0) * f))
 }
 
-/// **How far the box `b` stands off `surface`'s whole carrier, from
-/// below**, in closed form where the carrier has one: off a plane its
-/// height; off a sphere `| |p − c| − r |`; off a cylinder `|ρ − r|`, `ρ`
-/// the distance from the axis; off a torus or a spindle sheet
-/// `| √((ρ − R)² + h²) − r |`, the distance from the core circle less the
-/// minor radius (a spindle sheet is a part of that self-crossing torus,
-/// so the distance to the whole is one to the sheet from below); off a
-/// cone of half-angle `α` the lesser of `|ρ cos α ∓ h sin α|`, `h` along
-/// the axis from the apex (the double cone's two lines in the point's
-/// meridian plane, so a distance to either nappe from below). Zero
-/// where the box straddles the carrier, and for any other carrier. A
-/// distance to the whole carrier is one to any part of it from below: it
-/// may clear a part of a face, never refuse one.
-fn off_carrier(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64 {
-    let magnitude = |x: Interval| {
-        if lo_signed(x) > 0.0 {
-            lo_signed(x)
-        } else if hi(x) < 0.0 {
-            -hi(x)
-        } else {
-            0.0
-        }
-    };
-    let around = |frame: &geom::Frame<Interval>| {
-        let (o, a) = (frame.origin(), frame.axis_unit().get());
-        let w = *b - o;
-        let along = w.dot(a);
-        let across = w - a * along;
-        (across.norm(), along)
-    };
-    match surface {
-        geom::Surface::Plane { frame } => off_plane(frame, &[*b]),
-        geom::Surface::Sphere { frame, radius } => {
-            magnitude((*b - frame.origin()).norm() - radius.get())
-        }
-        geom::Surface::Cylinder { frame, radius } => magnitude(around(frame).0 - radius.get()),
-        geom::Surface::Torus { frame, ring } => {
-            let (rho, h) = around(frame);
-            let core = ((rho - ring.major_radius()).powi(2) + h.powi(2)).sqrt();
-            magnitude(core - ring.minor_radius())
-        }
-        geom::Surface::Spindle { frame, sheet } => {
-            let (rho, h) = around(frame);
-            let core = ((rho - sheet.major_radius().abs()).powi(2) + h.powi(2)).sqrt();
-            magnitude(core - sheet.minor_radius())
-        }
-        geom::Surface::Cone { frame, half_angle } => {
-            // In the meridian plane through the point the double cone is
-            // two whole lines through the apex; a cone face's nappe is
-            // part of it, so the lesser distance to the two lines is one
-            // to the face's carrier from below.
-            let (rho, h) = around(frame);
-            let (sin, cos) = half_angle.sin_cos();
-            magnitude(rho * cos - h * sin).min(magnitude(rho * cos + h * sin))
-        }
-        _ => 0.0,
-    }
-}
-
-/// **How far the points of the box `b` stand off the whole carrier**, an
-/// enclosure of the distance from a point of `b` to the carrier: off a
-/// plane `|height|`, off a sphere `| |p − c| − r |`, off a cylinder
-/// `|ρ − r|`, off a ring torus `| √((ρ − R)² + h²) − r |`, each the exact
-/// distance to that carrier. `None` for any other carrier.
-fn carrier_distance(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> Option<Interval> {
-    let around = |frame: &geom::Frame<Interval>| {
-        let (o, a) = (frame.origin(), frame.axis_unit().get());
-        let w = *b - o;
-        let along = w.dot(a);
-        let across = w - a * along;
-        (across.norm(), along)
-    };
-    let d = match surface {
-        geom::Surface::Plane { frame } => (*b - frame.origin()).dot(frame.axis_unit().get()),
-        geom::Surface::Sphere { frame, radius } => (*b - frame.origin()).norm() - radius.get(),
-        geom::Surface::Cylinder { frame, radius } => around(frame).0 - radius.get(),
-        geom::Surface::Torus { frame, ring } => {
-            let (rho, h) = around(frame);
-            ((rho - ring.major_radius()).powi(2) + h.powi(2)).sqrt() - ring.minor_radius()
-        }
-        _ => return None,
-    };
-    Some(d.abs())
-}
-
-/// **The carrier's reach**, from below: no point nearer the carrier than
-/// this has two nearest points on it. A plane's is unbounded, a sphere's
-/// or a cylinder's its radius, a ring torus's the lesser of its minor
-/// radius and the gap from its axis to its tube (`R − r`). `None` for any
-/// other carrier (a spindle sheet or a cone reaches nothing at its apex;
-/// a spline has no closed form here).
-fn carrier_reach(surface: &geom::Surface<Interval>) -> Option<f64> {
-    let r = match surface {
-        geom::Surface::Plane { .. } => f64::INFINITY,
-        geom::Surface::Sphere { radius, .. } | geom::Surface::Cylinder { radius, .. } => {
-            lo_signed(radius.get())
-        }
-        geom::Surface::Torus { ring, .. } => {
-            let (big, small) = (ring.major_radius(), ring.minor_radius());
-            lo_signed(small).min(lo_signed(big) - hi(small))
-        }
-        _ => return None,
-    };
-    (r > 0.0).then_some(r)
-}
-
 /// **How many pieces of a part [`by_placement`] reads**: each is one
 /// enclosure and one closed-form distance, with a placement only where a
 /// run of pieces near the carrier starts.
 const PLACEMENT_PIECES: u32 = 1 << 16;
 
 /// **The part read by placement beside a trim it is clear of**
-/// (`docs/DESIGN.md` `[topology.tiers]`; the orchestrator's ruling A on
-/// `embed/near-run`, 2026-12-06): `trim_low` is a distance from the part
+/// (`docs/DESIGN.md` `[topology.tiers]`): `trim_low` is a distance from the part
 /// to the face's trim from below, past the band.
 ///
 /// Let `L` be the lesser of `trim_low` and a quarter of the carrier's
@@ -320,7 +214,7 @@ const PLACEMENT_PIECES: u32 = 1 << 16;
 /// station on the chart's singular set or not within `L` of the piece,
 /// the door answering neither `In` nor `Out`, a window read through a
 /// motion, or [`PLACEMENT_PIECES`] read; the cell reading then runs.
-fn by_placement<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
+fn by_placement<T: WindowScalar>(
     at: &PartAt<'_, Interval>,
     (w, side_b, index): (&Window<'_, T>, bool, usize),
     trim_low: f64,
@@ -331,7 +225,7 @@ fn by_placement<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
         return None;
     }
     let surface = &w.surface;
-    let reach = carrier_reach(surface)?;
+    let reach = geom::cover::carrier_reach(surface)?;
     let l = trim_low.min(0.25 * reach);
     if !past_the_band(l, band) {
         return None;
@@ -374,7 +268,7 @@ fn by_placement<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
             pieces.push(Some((t0, tm)));
             true
         };
-        if past_the_band(lo(carrier_distance(surface, &enc)?), band) {
+        if past_the_band(lo(geom::cover::carrier_distance(surface, &enc)?), band) {
             run = None;
             continue;
         }
@@ -386,7 +280,7 @@ fn by_placement<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
             .map(|(&e, m)| (hi(e) - lo_signed(m)).max(hi(m) - lo_signed(e)).powi(2))
             .sum::<f64>()
             .sqrt();
-        let top = hi(carrier_distance(surface, &mid)?) + spread;
+        let top = hi(geom::cover::carrier_distance(surface, &mid)?) + spread;
         if top.partial_cmp(&l) != Some(core::cmp::Ordering::Less) {
             run = None;
             if !split(&mut pieces) {
@@ -442,67 +336,6 @@ fn by_placement<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
     Some(Read::Clear)
 }
 
-/// **The carrier's signed distances and their gradients at `p`**: a
-/// carrier with a closed form is the zero set of one function `g` whose
-/// magnitude is the distance to it (a cone: of either of two, the double
-/// cone's two lines in the point's meridian plane, the distance the
-/// lesser magnitude). `None` for any other carrier.
-fn signed_forms(
-    surface: &geom::Surface<Interval>,
-    p: &Point3<Interval>,
-) -> Option<Vec<(Interval, geom_core::Vec3<Interval>)>> {
-    let around = |frame: &geom::Frame<Interval>| {
-        let (o, a) = (frame.origin(), frame.axis_unit().get());
-        let w = *p - o;
-        let along = w.dot(a);
-        let across = w - a * along;
-        let rho = across.norm();
-        (rho, along, across * (Interval::from_f64(1.0) / rho), a)
-    };
-    Some(match surface {
-        geom::Surface::Plane { frame } => {
-            let n = frame.axis_unit().get();
-            vec![((*p - frame.origin()).dot(n), n)]
-        }
-        geom::Surface::Sphere { frame, radius } => {
-            let w = *p - frame.origin();
-            let r = w.norm();
-            vec![(r - radius.get(), w * (Interval::from_f64(1.0) / r))]
-        }
-        geom::Surface::Cylinder { frame, radius } => {
-            let (rho, _, out, _) = around(frame);
-            vec![(rho - radius.get(), out)]
-        }
-        geom::Surface::Torus { frame, ring } => {
-            let (rho, h, out, a) = around(frame);
-            let off = rho - ring.major_radius();
-            let core = (off.powi(2) + h.powi(2)).sqrt();
-            vec![(
-                core - ring.minor_radius(),
-                (out * off + a * h) * (Interval::from_f64(1.0) / core),
-            )]
-        }
-        geom::Surface::Spindle { frame, sheet } => {
-            let (rho, h, out, a) = around(frame);
-            let off = rho - sheet.major_radius().abs();
-            let core = (off.powi(2) + h.powi(2)).sqrt();
-            vec![(
-                core - sheet.minor_radius(),
-                (out * off + a * h) * (Interval::from_f64(1.0) / core),
-            )]
-        }
-        geom::Surface::Cone { frame, half_angle } => {
-            let (rho, h, out, a) = around(frame);
-            let (sin, cos) = half_angle.sin_cos();
-            vec![
-                (rho * cos - h * sin, out * cos - a * sin),
-                (rho * cos + h * sin, out * cos + a * sin),
-            ]
-        }
-        _ => return None,
-    })
-}
-
 /// **A piece's distance to the whole carrier from below, by the mean
 /// value**: each signed form `g` over the piece lies in
 /// `g(c(tm)) + (∇g(box) · c′(T)) (T − tm)`, `box` the piece's enclosure
@@ -526,8 +359,8 @@ fn off_carrier_along(
         _ => carrier.deriv(Interval::from_bounds(t0, t1)),
     };
     let (Some(at_mid), Some(over_box)) = (
-        signed_forms(surface, &carrier.eval(Interval::from_f64(tm))),
-        signed_forms(surface, enc),
+        geom::cover::carrier_signed_forms(surface, &carrier.eval(Interval::from_f64(tm))),
+        geom::cover::carrier_signed_forms(surface, enc),
     ) else {
         return 0.0;
     };
@@ -571,67 +404,14 @@ fn piece_of(
         }),
         _ => carrier.eval(Interval::from_bounds(t0, t1)),
     };
-    let floor = match (surface, carrier) {
-        (geom::Surface::Plane { frame }, geom::Curve3::Line(_)) => {
-            let ends = [t0, t1].map(|t| carrier.eval(Interval::from_f64(t)));
-            off_plane(frame, &ends)
-        }
-        // A circle's height off a plane is `A + B cos θ + C sin θ` exactly
-        // (its radial is `u_ref cos θ + v_ref sin θ`), read over the span
-        // with the coefficients dotted first: an arc parallel to the plane
-        // reads its height however long it is and in any pose.
-        (geom::Surface::Plane { frame }, geom::Curve3::Circle(circle)) => {
-            use geom::Conic as _;
-            // Read off the circle at `θ = 0`: the height there is `A + B`,
-            // its first derivative `C`, its second `−B`.
-            let n = frame.axis_unit().get();
-            let zero = Interval::from_f64(0.0);
-            let b = Interval::from_f64(0.0) - circle.second_derivative_at(zero).dot(n);
-            let c = circle.derivative_at(zero).dot(n);
-            let a = (circle.point_at(zero) - frame.origin()).dot(n) - b;
-            let theta = Interval::from_bounds(t0, t1);
-            let height = a + b * theta.cos() + c * theta.sin();
-            let exact = if lo_signed(height) > 0.0 {
-                lo_signed(height)
-            } else if hi(height) < 0.0 {
-                -hi(height)
-            } else {
-                0.0
-            };
-            off_carrier(surface, &enc).max(exact)
-        }
-        _ => off_carrier(surface, &enc).max(off_carrier_along(surface, carrier, (t0, t1), &enc)),
-    };
+    let floor = geom::cover::carrier_floor(surface, &enc)
+        .max(geom::cover::carrier_piece_floor(surface, carrier, (t0, t1)))
+        .max(off_carrier_along(surface, carrier, (t0, t1), &enc));
     Piece {
         t: Some((t0, t1)),
         enc,
         on: carrier.eval(Interval::from_f64(geom::mid_param(t0, t1))),
         floor,
-    }
-}
-
-/// **How far the points `ends` (or the segment between two of them, or
-/// the boxes they enclose) stand off the plane of `frame`, from below**:
-/// the least magnitude of their signed heights where every one is
-/// certainly on one side, else zero. A segment's height is affine along
-/// it, so its least is at an end. A distance to the whole plane is a
-/// distance to any part of it from below: it may clear a part of a plane
-/// face, never refuse one.
-fn off_plane(frame: &geom::Frame<Interval>, ends: &[Point3<Interval>]) -> f64 {
-    let (o, n) = (frame.origin(), frame.axis_unit().get());
-    let heights: Vec<Interval> = ends.iter().map(|p| (*p - o).dot(n)).collect();
-    if heights.iter().all(|h| lo_signed(*h) > 0.0) {
-        heights
-            .iter()
-            .map(|h| lo_signed(*h))
-            .fold(f64::INFINITY, f64::min)
-    } else if heights.iter().all(|h| hi(*h) < 0.0) {
-        heights
-            .iter()
-            .map(|h| -hi(*h))
-            .fold(f64::INFINITY, f64::min)
-    } else {
-        0.0
     }
 }
 
@@ -654,7 +434,7 @@ const WITNESS_TRIES: usize = 16;
 /// points certainly on it ([module docs](self)). `boundary` is that
 /// face's boundary by key; `(side_b, index)` the window's place in the
 /// region memo.
-pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
+pub(super) fn distance_to_face<T: WindowScalar>(
     at: &PartAt<'_, Interval>,
     face: (&Window<'_, T>, bool, usize),
     boundary: &Keyed<Interval>,
@@ -676,7 +456,7 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
                 t: None,
                 enc: *p,
                 on: *p,
-                floor: off_carrier(&w.surface, p),
+                floor: geom::cover::carrier_floor(&w.surface, p),
             },
         ),
     };
@@ -830,7 +610,7 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
 /// farthest from what the two share first, each read as a part
 /// ([`distance_to_face`]) until one clears. A station of a cell not
 /// decided inside is never a witness.
-fn a_point_clear_of<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
+fn a_point_clear_of<T: WindowScalar>(
     mine: (&Keyed<Interval>, &Window<'_, T>, bool, usize),
     shared: &[Point3<Interval>],
     other: (&Window<'_, T>, bool, usize),
@@ -914,7 +694,7 @@ fn a_point_clear_of<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
 /// key and the distance found; a reading undecided at its budget, or a
 /// face with no part and no point found clear, as
 /// [`CellBudget::RunCuts`] on the two faces, which names no part.
-pub(super) fn ask<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
+pub(super) fn ask<T: WindowScalar>(
     (x, ix): (&Window<'_, T>, usize),
     (y, iy): (&Window<'_, T>, usize),
     sh: &Shared,
@@ -957,12 +737,12 @@ pub(super) fn ask<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
                         predicate: SELF_INTERSECTION_GAP,
                         a: x.face,
                         b: y.face,
-                        near: Some(NearPart {
+                        near: Some(Box::new(NearPart {
                             shared,
                             of,
                             stranger,
                             length: (lo(length), hi(length)),
-                        }),
+                        })),
                     });
                 }
                 Read::Undecided => {
@@ -980,7 +760,7 @@ mod rows {
     use geom::{Curve3, Surface};
     use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
 
-    use super::{lo_signed, off_carrier, off_carrier_along, piece_of};
+    use super::{lo_signed, off_carrier_along, piece_of};
 
     /// The carriers a floor reads, posed about a generic axis and off the
     /// origin: a plane, a sphere, a cylinder, a cone and a ring torus.
@@ -1128,7 +908,7 @@ mod rows {
                 let icurve = curve.map_scalar(geom_core::lift::Certified);
                 let enc = icurve.eval(Interval::from_bounds(t0, t1));
                 let floors = [
-                    ("box", off_carrier(&lifted, &enc)),
+                    ("box", geom::cover::carrier_floor(&lifted, &enc)),
                     (
                         "mean value",
                         off_carrier_along(&lifted, &icurve, (t0, t1), &enc),

@@ -164,6 +164,13 @@ pub const CLEARANCE_MARGIN: &str = "clearance_margin";
 
 mod part_distance;
 
+/// **The scalars the walk reads a window's region at**: the bound every
+/// reader of a [`Window`]'s [`RegionMemo`] takes, the walk's own and the
+/// part reading's ([`part_distance`]), spelled once here at the seam it
+/// is ratified for.
+trait WindowScalar: geom_brep::ScalarLanes + CertifiedBounds {}
+impl<T: geom_brep::ScalarLanes + CertifiedBounds> WindowScalar for T {}
+
 /// The funnel site name of the self-intersection comparison — the
 /// separation enclosure itself, which a cell pair that does not touch
 /// in M must classify strictly positive.
@@ -629,8 +636,9 @@ pub enum EngineRefusal {
         /// Where the injectivity question found it beside a cell the two
         /// faces share: a part of one face's boundary that does not meet
         /// that cell, within the band of it ([`NearPart`]). `None` where
-        /// the separation is of two cells that do not meet.
-        near: Option<NearPart>,
+        /// the separation is of two cells that do not meet. Boxed, so the
+        /// refusal stays the size the walk's own sliver is.
+        near: Option<Box<NearPart>>,
     },
     /// A budget was exhausted, typed and named, on a cell pair of two
     /// faces: the pair whose split it refused, or the first pair of a
@@ -760,7 +768,7 @@ impl EngineRefusal {
                 b,
                 near,
             } => {
-                let near = near.map_or_else(String::new, |n| {
+                let near = near.as_ref().map_or_else(String::new, |n| {
                     format!(
                         " {} {} {:?} [{}, {}]",
                         n.shared.payload(),
@@ -1965,6 +1973,28 @@ impl Sweep {
                     }
                     continue;
                 }
+                // **Beside what two faces share, the two asks**, before any
+                // cell of the pair is read ([`part_distance`]).
+                if injective && x.face != y.face && !sh.is_empty() {
+                    match part_distance::ask((x, i), (y, j), sh, &mut q.region, self.band) {
+                        None => {}
+                        // **A proved crossing outranks a part in the band**:
+                        // the named refusal is held and the pair is walked; the
+                        // verdict is the walk's crossing where it proves one,
+                        // else the held refusal.
+                        Some(r @ EngineRefusal::Sliver { near: Some(_), .. }) => {
+                            held.get_or_insert(r);
+                        }
+                        Some(r) => {
+                            receipt.refused += 1;
+                            if q.refuse_below(r).is_break() {
+                                ended_at = Some(k);
+                                break;
+                            }
+                            continue;
+                        }
+                    }
+                }
                 if injective && x.face == y.face && !matches!(x.surface, Surface::Nurbs(_)) {
                     // **Injective by its carrier's kind**: one leaf, never
                     // subdivided. A free-form face, whole or trimmed, is
@@ -1984,29 +2014,6 @@ impl Sweep {
                         }
                     }
                     continue;
-                }
-                // **Beside what two faces share, the two asks**, before any
-                // cell of the pair is read ([`part_distance`]).
-                if injective && x.face != y.face && !sh.is_empty() {
-                    match part_distance::ask((x, i), (y, j), sh, &mut q.region, self.band) {
-                        None => {}
-                        // **A proved crossing outranks a part in the band**
-                        // (the orchestrator's ruling B, 2026-12-06): the
-                        // named refusal is held and the pair is walked; the
-                        // verdict is the walk's crossing where it proves one,
-                        // else the held refusal.
-                        Some(r @ EngineRefusal::Sliver { near: Some(_), .. }) => {
-                            held.get_or_insert(r);
-                        }
-                        Some(r) => {
-                            receipt.refused += 1;
-                            if q.refuse_below(r).is_break() {
-                                ended_at = Some(k);
-                                break;
-                            }
-                            continue;
-                        }
-                    }
                 }
                 frontier.push(Task {
                     k,

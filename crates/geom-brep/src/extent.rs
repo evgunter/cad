@@ -3023,7 +3023,7 @@ fn piece_below<T: Real>(
     let off = (least - T::one()).max(T::one() - most).max(zero);
     let height = h0.min(h1).max((zero - h0).min(zero - h1)).max(zero);
     let across = sigma * off;
-    let reading = ((height * height + across * across).sqrt() - bulge).max(zero);
+    let reading = ((height.powi(2) + across.powi(2)).sqrt() - bulge).max(zero);
     sigma.select_le_zero(zero, reading)
 }
 
