@@ -65,4 +65,8 @@ Tokens as the harness reports them at each agent's stop (cumulative context of t
 
 **The final state is unchanged and agreed.** What differs is which sentences of `[topology.tiers]` are edited and whether `[tolerance.measure]` gains one.
 
-Tokens at stop: A 359,xxx to be read from the harness notice when it arrives; B 354,541 after round 3 (1 tool use, 53 s).
+Tokens at stop: A 362,059 after round 3 (5 tool uses, 291 s); B 354,541 after round 3 (1 tool use, 53 s).
+
+## Closing round (2026-12-06, out 08:27Z) — one draft to sign
+
+Because the texts crossed twice, both were handed the SAME draft of the edited passage (`…-draft-passage.md`, assembled by the orchestrator from the two round-3 reports: the parts sentence kept plus the rest of each meeting edge from each place it meets what is shared; one wholeness sentence), each shown the other's round-3 report, and asked to sign or amend it and to state its own view, without deferring, on two choices: the bound sentence left as ratified or rewritten to the two-reading form; `[tolerance.measure]` unchanged or with A's sentence. "Indifferent" allowed; a difference goes to Ev as a one-line choice.
