@@ -13145,6 +13145,20 @@ fn first_order(
     if matches!(px, Ok(Presentation::Vacuous)) || matches!(py, Ok(Presentation::Vacuous)) {
         return Outcome::Certified { corner: false };
     }
+    let tmp_pt = std::env::var_os("TMP_PT").is_some();
+    if tmp_pt {
+        let d = |p: &Result<Presentation<'_>, Unpresented>| match p {
+            Err(e) => format!("Err({e:?})"),
+            Ok(Presentation::Vacuous) => "Vacuous".into(),
+            Ok(pr) => pr.pieces().iter().map(|q| format!("[x{:?} y{:?} corner {} zero {:?}]", q.x, q.y, q.corner, q.zero)).collect::<Vec<_>>().join(" + "),
+        };
+        let kind = |p: &Piece<'_>| format!("{:?}", core::mem::discriminant(p.surface));
+        eprintln!("TMP_PT pair {:?}/{:?} surf {}/{} near edges {:?} vertices {:?} ex {:?} ey {:?}\n  px {}\n  py {}\n  stuck x {:?} y {:?}",
+            x.face, y.face, kind(x), kind(y), near.edges, near.vertices, ex, ey, d(&px), d(&py), stuck(x, &px, near), stuck(y, &py, near));
+        for (nm, p) in [("x", x), ("y", y)] {
+            for (i, e) in p.boundary.edges.iter().enumerate() { eprintln!("  {nm} edge {i}: {:?} ends {:?}", e.key, e.ends); }
+        }
+    }
     // What tier 3 decided on the shared edges the pair is near, and the
     // extent the pair's parting is levered at: read, not decided.
     let classes: Vec<(EdgeKey, Option<crate::EdgeClass>)> = ex
@@ -13259,7 +13273,8 @@ fn first_order(
                         });
                     }
                     Err(Held::Unread) => {
-                        return Outcome::Refuse(EngineRefusal::Uncertified {
+                        if std::env::var_os("TMP_PT").is_some() { eprintln!("TMP_PT exit held_unread"); }
+ return Outcome::Refuse(EngineRefusal::Uncertified {
                             a: x.face,
                             b: y.face,
                             shared,
@@ -13288,11 +13303,13 @@ fn first_order(
         (None, Some(b)) if unpresented(&py) => (against(x, &ex, &b, y), Some(b)),
         pair => pair,
     };
+    if std::env::var_os("TMP_PT").is_some() { eprintln!("TMP_PT at_x {at_x:?} at_y {at_y:?}"); }
     if let (Some(at_x), Some(at_y)) = (at_x, at_y)
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
         let Some(v) = lens(x, y, near, band) else {
-            return Outcome::Refuse(EngineRefusal::Uncertified {
+            if std::env::var_os("TMP_PT").is_some() { eprintln!("TMP_PT exit both_stuck_no_lens"); }
+ return Outcome::Refuse(EngineRefusal::Uncertified {
                 a: x.face,
                 b: y.face,
                 shared,
@@ -13713,6 +13730,9 @@ fn unsigned_against(
             let (near_at_v, shared_v) = near_at(b, near_edges, near_vertices, v);
             corner_of(b, &walls, &near_at_v, shared_v, core::slice::from_ref(v)).is_some_and(|c| {
                 c.on == OnShared::Both
+                    && [c.read, c.other]
+                        .iter()
+                        .any(|&i| b.edges.get(i).is_some_and(|r| is_curved(piece.surface, r)))
                     && !matches!(
                         reading_in(piece.surface, b, piece.whole, c, band),
                         Some(Reading::Conic)

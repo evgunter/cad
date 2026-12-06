@@ -2469,6 +2469,7 @@ where
                 } else {
                     unreachable!("a touching pair meets or is near")
                 };
+                if std::env::var_os("TMP_PT").is_some() { eprintln!("TMP_PT walk {:?}/{:?} depth {} near {:?} meet {meet} -> {:?}", x.face, y.face, pair.depth, near.as_ref().map(|n| &n.0), outcome); }
                 let outcome = match outcome {
                     Outcome::Cusp { shared } if pair.depth >= CUSP_DEPTH => {
                         Outcome::Refuse(EngineRefusal::Uncertified {

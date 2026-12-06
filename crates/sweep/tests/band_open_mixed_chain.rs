@@ -679,6 +679,7 @@ where
     T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
 {
     for (pose, report) in door_in_every_pose(built) {
+        if std::env::var_os("TMP_PT").is_some() { eprintln!("TMP_PT receipt {what} {pose}: {:?} {:?}", report.verdict, report.receipt); }
         assert!(
             matches!(report.verdict, topo::clearance::Embedding::Embedded),
             "{what}, {pose}: {:?} {:?}",
