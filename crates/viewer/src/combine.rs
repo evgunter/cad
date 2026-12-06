@@ -490,7 +490,7 @@ impl PlaneSeat {
     }
 
     /// Hold `face` as the plane.
-    fn pick_face(&mut self, doc: &Doc<ProfileProgram>, face: FaceSelection) {
+    fn hold_face(&mut self, doc: &Doc<ProfileProgram>, face: FaceSelection) {
         self.plane = Some(HeldPlane::Face(HeldPick::new(doc, face)));
     }
 
@@ -522,7 +522,7 @@ impl PlaneSeat {
     fn feed(&mut self, doc: &Doc<ProfileProgram>, selection: &Selection) -> Option<PlaneEvent> {
         match selection {
             Selection::Face(face) => {
-                self.pick_face(doc, face.clone());
+                self.hold_face(doc, face.clone());
                 None
             }
             Selection::Variable(var) => self.pick_defined(doc, *var),
@@ -639,7 +639,7 @@ impl PlaneSeats {
             self.seats.pick_at(doc, face.node, Some(face.body));
         }
         if !(seated && self.plane.plane.is_some()) {
-            self.plane.pick_face(doc, face);
+            self.plane.hold_face(doc, face);
         }
     }
 
