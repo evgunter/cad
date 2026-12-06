@@ -2,10 +2,11 @@
 id: a-cylinder-windows-strip-past-its-rim-is-covered-by-no-edge-once-its-rulings-end-at-their-corners
 kind: issue
 title: A cylinder face's window reaches a rounding past its rim, and once its rulings end at their corners exactly no edge covers that strip, so a cell there is not read vacuous
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: M
+branch: embedchart/cylinder-window-strip
 ---
 
 ## Finding
