@@ -1,7 +1,7 @@
 ---
 id: a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored
 kind: issue
-title: A torus run turning square at its vertex is signed square to both faces as built and on non-dyadic coordinates, but refuses Departure turned, a hundred units out or mirrored; the bar less the ring refuses in every pose
+title: A torus run turning square at its vertex is signed square to both faces in every pose but a hundred units out, where the corner's line reaches past the vertex's reading by design; the bar less the ring refuses in every pose, untraced
 status: dispatched
 branch: embedchart/square-run-poses
 opened: 2026-12-06
@@ -55,3 +55,29 @@ exit (the census door and the departure trace) before deciding. The
 bar less the ring, refusing even as built, is untraced; the sharp-notch
 row `a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation`
 holds the census's twelve left at `graph_run`.
+
+## Traced and fixed for turned and mirrored (2026-12-06, `embedchart/square-run-poses`)
+
+Two exits stacked on the ring less the bar, both an exact zero as built
+that is a rounding turned or mirrored:
+
+1. `corner_extreme` on a bar plane: the corner's line `O` reads its
+   direction's component on the column's reference as an enclosure of
+   zero (`≈ ±4e-16`), its ends within the vertex's reading, the corner
+   convex. Only the exact-zero test failed. The line is now placed by
+   its ends within the reading and the strip on its non-face side
+   (its normal toward the face leaving the strip), the along case's
+   own argument with the side read from the corner.
+2. Then the graph over `square_to_both` at the plane F15 × torus pair:
+   the plane's rate under it is `−0.50`, but `Psi::gradient_norm` read
+   `|m − t·γ′|` per component, the slope hull in every component once
+   `t` is generic, and its lower bound read `0`. It now names the slope
+   once, `√(|m|² − a²/c + c(γ′ − a/c)²)`.
+
+Turned and mirrored now embed at both scalars. A hundred units out stays
+refused at `corner_extreme`'s `short_of`: `O`'s vertex end, read on its
+carrier, is `[0.29999999999998295, 0.30000000000001137]` against `vc`
+`[0.29999999999999977, 0.30000000000000027]`; bridging that alone embeds
+it, and it needs the vertex concession, which the design keeps refused.
+**Left on this row**: the bar less the ring, refusing in every pose,
+untraced.
