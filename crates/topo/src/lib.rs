@@ -1895,6 +1895,7 @@ pub use replace_face::{
 };
 pub use revert::RevertError;
 pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
+pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::{
     HoleRim, RimNaming, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
     ThicknessVerdict, shell, shell_open,

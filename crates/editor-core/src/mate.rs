@@ -37,6 +37,7 @@ pub mod member;
 pub mod orient;
 pub mod pin;
 pub mod reach;
+pub mod seat;
 pub mod solve;
 pub mod turn;
 pub mod unobservable;
@@ -52,7 +53,7 @@ pub use solve::{
     Composing, PoseRefusal, SolveScalar, SolvedPoses, in_space, mate_coset,
     relative_freedom_components, solve_document, solve_document_at,
 };
-pub use turn::{SNAP_TURN, slides_across, slides_left_along, turn_onto};
+pub use turn::{SNAP_TURN, least_turn_onto, slides_across, slides_left_along, turn_onto};
 pub use unobservable::{Unobservable, unobservable};
 pub use value::{
     ChainTurn, Charted, DatumFrame, MatedDirection, MatedHold, chain_turns, face_chart_slides,
@@ -125,6 +126,45 @@ impl<S: crate::Slot> Mate<S> {
             to: self.to.try_map(|r| read(MateSide::To, r))?,
             orient: self.orient,
         })
+    }
+}
+
+/// **A mate as a gesture takes it** (D10 `[placement.values]`): its two
+/// poses, and its orientation where its author wrote one. `None` is the
+/// orientation the gesture writes, nearest where the copy stands
+/// ([`seat::seated`]); a raw edit, which reads no geometry, writes the
+/// identity ([`Self::oriented`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Mating {
+    /// The copy's pose ([`Mate::on`]).
+    pub on: crate::pose::RoleRead<crate::Operand>,
+    /// The pose it is equated with ([`Mate::to`]).
+    pub to: crate::pose::RoleRead<crate::Operand>,
+    /// The orientation as written; `None` where none is.
+    pub orient: Option<Orientation>,
+}
+
+impl Mating {
+    /// **The mate it writes**: its own orientation where one is
+    /// written, `orient` where none is.
+    #[must_use]
+    pub fn oriented(self, orient: Orientation) -> Mate<crate::Formula> {
+        Mate {
+            on: self.on,
+            to: self.to,
+            orient: self.orient.unwrap_or(orient),
+        }
+    }
+}
+
+/// A mate as written: its orientation written.
+impl From<Mate<crate::Formula>> for Mating {
+    fn from(mate: Mate<crate::Formula>) -> Self {
+        Self {
+            on: mate.on,
+            to: mate.to,
+            orient: Some(mate.orient),
+        }
     }
 }
 

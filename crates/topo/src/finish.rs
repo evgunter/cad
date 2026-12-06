@@ -984,14 +984,7 @@ pub fn points_in_session_box(
 ) -> Result<(), NotFinished> {
     let band = geom_core::Band::linear(tol)
         .map_err(|error| NotFinished::new(vec![ValidationError::Band { error }]))?;
-    // A NaN coordinate reads as past the box, never as no reach.
-    let reach = points
-        .into_iter()
-        .flat_map(|p| [p.x, p.y, p.z])
-        .map(|c| if c.is_nan() { f64::INFINITY } else { c.abs() })
-        .fold(0.0, f64::max)
-        + slack;
-    crate::session_box::reach_in_session_box(reach, band)
+    crate::session_box::points_reach_in_session_box(points, slack, band)
         .map_err(|finding| NotFinished::new(vec![finding]))
 }
 

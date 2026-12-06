@@ -430,7 +430,11 @@ where
             frame,
             ..
         } => {
-            let value = wire_profile(id, program, pre, form, frame.clone(), tol)?;
+            let datum = program
+                .on
+                .as_ref()
+                .and_then(|on| pose::frame_datum(doc, on.frame));
+            let value = wire_profile(id, program, pre, form, (frame.clone(), datum), tol)?;
             let rows = crate::coincide::name_junctions(id, &value.validated, &value.pieces);
             return Ok(
                 OpOut::plain(ValuePayload::Profile(value), names::empty()).with_coincidences(rows)
@@ -1287,7 +1291,7 @@ fn copy_of<T: topo::AtRestPolicy + Decide>(
     cites: &crate::coincide::CitedInput,
     tol: Tol,
 ) -> OpResult<T> {
-    let copy = place(source, map, tol)?;
+    let copy = place(source, map, id, tol)?;
     let table = names::name_copy(id, table, &[copy.body()]).map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(ValuePayload::Body(copy), table)
         .carrying(carry.copied(super::carry::Stands::placed(map), cites)?))
@@ -1296,16 +1300,17 @@ fn copy_of<T: topo::AtRestPolicy + Decide>(
 /// **A rigid placement of `body`**: its body shared, its frame moved by
 /// `map`, and the session box asked of where the copy stands
 /// ([`super::Framed::asked_where_it_stands`]): the door that places a
-/// copy asks its placement. `None` is the identity bundle's placement by
-/// no map: the value itself.
+/// copy asks its placement, `placement`. `None` is the identity bundle's
+/// placement by no map: the value itself.
 ///
 /// # Errors
 ///
 /// [`NodeErrorKind::Motion`] where the composed frame overflows;
-/// [`NodeErrorKind::NotFinished`] where the copy stands past the box.
+/// [`NodeErrorKind::PastSessionBox`] where the copy stands past the box.
 fn place<T: topo::AtRestPolicy + Decide>(
     body: &super::Framed<T>,
     map: Option<&RigidMotion<T>>,
+    placement: RecipeNodeId,
     tol: Tol,
 ) -> Result<super::Framed<T>, NodeErrorKind> {
     match map {
@@ -1313,7 +1318,7 @@ fn place<T: topo::AtRestPolicy + Decide>(
         Some(map) => body
             .moved(map)
             .map_err(NodeErrorKind::Motion)?
-            .asked_where_it_stands(tol),
+            .asked_where_it_stands(super::StoodBy::Placement { placement }, tol),
     }
 }
 
@@ -2002,7 +2007,7 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
     program: &ProfileProgram,
     pre: &ProfilePre,
     form: &ProfileForm<T>,
-    frame: Option<trace::OnFrame<T>>,
+    (frame, frame_datum): (Option<trace::OnFrame<T>>, Option<RecipeNodeId>),
     tol: Tol,
 ) -> Result<Arc<ProfileValue<T>>, NodeErrorKind> {
     let plane = profile::SketchPlane::xy();
@@ -2031,6 +2036,7 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
         pieces: pre.pieces.clone(),
         edge_radii: edge_radii(program, pre),
         frame,
+        frame_datum,
     }))
 }
 
@@ -2134,7 +2140,9 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
     // of its own, so it asks where it stands as a placed copy does.
     let framed = match lift {
         None => vp.framed(body, id, tol)?,
-        Some(by) => vp.lifted(body, by, id, tol)?.asked_where_it_stands(tol)?,
+        Some(by) => vp
+            .lifted(body, by, id, tol)?
+            .asked_where_it_stands(super::StoodBy::Lift, tol)?,
     };
     Ok(OpOut::plain(ValuePayload::Body(framed), out.table))
 }
@@ -3537,7 +3545,9 @@ fn wire_mirror<T: Decide + topo::AtRestPolicy>(
         .moved_by(&topo::Isometry::Improper(reflection), tol)
         .map_err(|refused| match refused {
             topo::MoveError::Map(error) => NodeErrorKind::Mirror(error),
-            topo::MoveError::NotFinished(findings) => NodeErrorKind::NotFinished { findings },
+            topo::MoveError::NotFinished(findings) => {
+                NodeErrorKind::stood(super::StoodBy::Reflection)(findings)
+            }
         })?;
     let value = value_as(results, source, super::family::BODY)?;
     let table = read_table(value)
@@ -3549,7 +3559,8 @@ fn wire_mirror<T: Decide + topo::AtRestPolicy>(
         // reflection can carry past its source's reach: the result asks
         // where it stands.
         ValuePayload::Body(
-            super::Framed::held(image, body.frame().clone()).asked_where_it_stands(tol)?,
+            super::Framed::held(image, body.frame().clone())
+                .asked_where_it_stands(super::StoodBy::Reflection, tol)?,
         ),
         Arc::new(table),
     )
