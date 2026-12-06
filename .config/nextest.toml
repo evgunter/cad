@@ -432,6 +432,13 @@ failure-output = "immediate-final"
 #    0.53 s  sweep::all band_closed_mixed_chain_shapes::a_setback_beside_the_arcs_radius_builds_below_it_and_refuses_past_it
 #    0.50 s  sweep::all band_closed_mixed_chain_shapes::a_hole_at_a_junctions_section_clears_its_trims_until_its_margin_turns
 #    0.60 s  editor-core::all band_closed_mixed_chain_names::a_rounded_plate_chamfered_by_name_names_each_section_once_and_keeps_its_names
+# Six booleans over a seat, three of them over a `⊔` holding it, and the
+# at-rest gathers of every census at their doors (local dev, three runs,
+# beside its file's fast-set seat rows at 0.49–0.85 s):
+#    1.73 s  editor-core::all intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat
+# and two cuts over a seat beside a nut, and a family of two cuts over
+# nested seats, with the gathers (local dev, beside the same rows):
+#    1.67 s  editor-core::all intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat
 # A rational hemisphere's rim, minted and meshed at two δ (a local run):
 #    1.89 s  mesh::all faces_that_bound_no_region::a_spline_rim_only_cap_refuses_at_the_domain_door
 # Two sweep rows on the 1 s bar on a PR off their path (PR 7115's gate,
@@ -815,8 +822,12 @@ failure-output = "immediate-final"
 # evaluated in the landed pair; timed alone by the gate on PR 8454, which
 # edits its file (0.42 s alone on a runner at 1.225x the median one):
 #    0.34 s  viewer::all assertion_tool::solids_over_one_block_asserts_that_it_exists
+# An oblique cut through a wrapped keel's tip, checked against its closed form
+# (PR 7421's gate, hosted, alone):
+#    0.29 s  topo::all a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form
 default-filter = """
 not (
+  (binary_id(topo::all) & test(=a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form)) |
   (binary_id(topo) & test(=face_normal::tests::no_caller_hands_the_pierce_door_a_reader)) |
   (binary_id(mesh) & test(=cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it)) |
   (binary_id(sweep::all) & (test(=review_3701_probes::a_joined_run_blends_as_one_edge_at_every_radius_it_does_unjoined) | test(=review_3701_probes::joined_bands_build_across_link_counts_and_by_corners) | test(=blend_junction_verdict::a_band_crossing_a_period_cut_carries_on_as_one_face) | test(=blend_junction_verdict::a_rim_on_one_support_pair_across_its_period_cuts_carves_whole) | test(=blend_recourse_followability::the_assembly_recourse_names_four_doors_that_all_carve) | test(=review_3701_probes::a_joint_anywhere_in_a_corners_reach_is_construction_state_and_builds_joined) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval))) |
@@ -1255,7 +1266,8 @@ not (
   (binary_id(sweep::all) & (test(=a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it) | test(=a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
-  (binary_id(viewer::all) & test(=assertion_tool::solids_over_one_block_asserts_that_it_exists))
+  (binary_id(viewer::all) & test(=assertion_tool::solids_over_one_block_asserts_that_it_exists)) |
+  (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat)))
 )
 """
 
