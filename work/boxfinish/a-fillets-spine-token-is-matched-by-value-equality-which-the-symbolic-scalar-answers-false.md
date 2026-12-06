@@ -1,9 +1,10 @@
 ---
 id: a-fillets-spine-token-is-matched-by-value-equality-which-the-symbolic-scalar-answers-false
 kind: issue
-title: A fillet's spine-regularity token is matched to its band by value equality, which the symbolic scalar answers false: every fillet whose spine radius has rounding width fails SurgeryInvariant at Sym, with nothing logged
-status: dispatched
+title: A fillet's spine-regularity token was matched to its band by subtracting one node from itself through its enclosure, which the symbolic scalar cannot read as zero, so every fillet whose spine radius has rounding width failed SurgeryInvariant at Sym, with nothing logged
+status: closed
 opened: 2026-12-06
+closed: 2026-12-06
 priority: P1
 cost: M
 branch: boxfinish/spine-token
@@ -60,3 +61,41 @@ tour's 33 re-counted); a token cannot be presented for a spine it was
 not decided for, by type or by a check that every scalar answers; a
 refusal at this mint is logged.
 (BOXFINISH orchestrator)
+
+## Done (boxfinish/spine-token, 2026-12-06)
+
+**The premise above was wrong, measured.** The record's spine and the
+token's are one node (same `SymId` in the M30 trace):
+
+- predicate 3 is asked of `link.band().spine()`, the record's own value;
+- `regular_as` keeps it (`Size::new` is `Self(x)`).
+
+So `certifies` compared one node with itself. At `Sym<Interval>`,
+`same_value` is false by its impl, and the fallback's `select_le_zero`
+reads the value channel. There `x − x` is the enclosure `[−w, w]`, and
+the node's form, zero, was never asked.
+
+**Ruled A by the orchestrator** (the token's meaning kept, the second
+copy and the match deleted).
+
+- `sweep::blend::arms::Regulated` holds a torus band's `SpineRegular`
+  in place of its spine and tube.
+- Its constructor `ArmRecord::regulated` mints the token itself, from
+  the record's own spine and ball; `ArmRecord::ruled` takes a chamfer's
+  band.
+- `Regulated::mint` makes the ring from the token alone.
+- Removed: `certifies`, `same_number`, `Unminted::Unregulated`, the
+  edge-keyed pairing.
+- A token for another spine has no spelling (a `compile_fail` example).
+
+**Re-counted with M30's instrument on the unit's head** (local, default
+eps):
+
+- **`editor-core`'s 18 → 0, the tour's 33 → 0.** No `f64` or `Interval`
+  standing or escalation moved in any of 3,572 + 2,125 builds.
+- Of the 18: 11 build clean at all three scalars. 5 build with a
+  `Sym`-only `curve_pair_span_end_chord` escalation in the surgery `Sym`
+  now reaches (filed:
+  `five-fillets-past-the-spine-token-hold-a-span-end-chord-escalation-at-sym-at-the-nominal`).
+  2 fail at both box scalars, as plain `Interval` did on main.
+- The tour's 33 build clean at `Sym`.
