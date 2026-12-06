@@ -40,7 +40,7 @@ whether any of those edges' spans stop short of their carrier's domain
 nothing is over-read), and whether any verdict or receipt moves when
 the whole carrier is read. A probe that prints each spline locus's
 span beside its carrier's domain is written
-(`Locus::of`, one `eprintln!` in the spline arm) and was not run.
+(`Locus::of`, one `eprintln!` in the spline arm); its run is below.
 
 ## What would close it
 
@@ -48,3 +48,57 @@ Read a spline's locus over its carrier's whole domain where that is
 bounded and covered, or bar a station past the arc's ends from the
 run; then the count above, and the suite and the walk for any verdict
 or receipt that moves.
+
+## 2026-12-06: measured, and read whole (`embed/spline-locus`)
+
+**Measured**, on `embed/conic-run` at `92fa2768cc`, by the probe above
+(one `eprintln!` per spline locus: its span beside its domain, and the
+run read against the arc, against the whole domain, and by 4001 even
+samples of each):
+
+- `self_intersection_proves_injectivity.rs`, whole file, slow set
+  included: 932 spline readings in 20 rows, every one a `Nurbs` whose
+  span is its domain. None is over-read.
+- the tour's walk (the `demo-tour` binary, as
+  `eps_regression::tour_runs_green_at_default_eps` runs it): 768
+  readings, all `Nurbs`; 32 (16 edges, two faces each) on spans short
+  of the domain by 0.36 to 0.75 of it, all on the spout's seams in the
+  spout-and-pot join, where the union cuts the loft walls at the belly.
+  On 4 of those edges the arc alone reads the wall's far stations 8 to
+  12% past the carrier (the wall's cut boundary runs beside the seam's
+  continuation inside the belly); on the other 12 the farthest station's
+  foot is inside the span and the arc and the carrier read alike.
+- No `Periodic` locus in either population.
+
+**Landed**: `locus_span` cuts a clamped spline over its domain as held
+and a periodic one over one period from the edge's start, and
+`Locus::of` and the cover-by-cover reference both read it. The
+carrier is where the two walls' surfaces meet, past the cut as before
+it, so it is the clause's locus, as the line and circle arms read
+theirs.
+
+**Rows**: `extent::tests::a_strip_along_a_spline_runs_its_width_from_a_short_arc_of_it`
+(a strip 0.05 wide on a clamped and on a periodic spline, read from a
+short arc, at `f64` and `Interval`; the arc alone read 3.73) and
+`a_spline_edge_over_its_whole_domain_reads_its_run_unchanged` in the
+fast set; the tour's
+`teapot::spout_union_runs::the_spout_unions_seams_run_from_their_whole_carriers`
+(the 32 kept runs against their stations sampled along the whole
+carrier) in the tour's nightly set, 412 s alone at `ci-tour`, beside
+the spout union's other rows. The `Periodic` arm is otherwise dead in
+both populations.
+
+**What moved**: before and after on the same base, the sweep file at ε
+1e-9, 1e-6 and 1e-12 moved no reading, verdict or printed line (the
+three Interval rows the base fails at 1e-9 excluded by name, and the
+same seven rows red at 1e-12 before and after). The tour's walk stays
+green with its printed output unchanged; exactly its 32 short-span
+runs moved, down 0.2% to 11.2%: on the 4 over-read edges 8.2 to 10.7%
+is the locus and 0.4 to 0.6% is cover fatness (64 pieces over the
+whole domain are coarser than 64 over the arc), and on the other 12
+the 0.2 to 0.5% is fatness alone.
+
+**Residue, not this unit's**: a face running on along the tangent past
+a clamped spline's domain end has no carrier there to be read against,
+so it reads its distance to the curve's end, where a line would read
+none.
