@@ -317,7 +317,8 @@ fn rekeyed<K: Key, A, B: Clone, E>(
 /// **Where two bodies store different numbers or structure**, arena by
 /// arena and key by key, every field of every record compared
 /// ([`geom_brep::EdgeCurve::stored_differences`],
-/// [`geom_brep::PcurveCache::stored_differences`]): each line names an
+/// [`geom_brep::PcurveCache::stored_differences`]), and which surface
+/// slots share a payload: each line names an
 /// arena, a key and what differs. Empty where the two are one body.
 #[cfg(any(test, feature = "test-support"))]
 #[must_use]
@@ -367,15 +368,14 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
         |x: &SurfaceSlot<T>, y: &SurfaceSlot<U>| match (x, y) {
             (SurfaceSlot::Pending, SurfaceSlot::Pending) => vec![],
             (SurfaceSlot::Described(x), SurfaceSlot::Described(y)) => {
-                let shape = |s: String| s;
-                let x_shape = shape(format!(
+                let x_shape = format!(
                     "{:?}",
                     MapScalar::map_scalar(x, &mut Mapping::new(&ValueChannel))
-                ));
-                let y_shape = shape(format!(
+                );
+                let y_shape = format!(
                     "{:?}",
                     MapScalar::map_scalar(y, &mut Mapping::new(&ValueChannel))
-                ));
+                );
                 if n(x) == n(y) && x_shape == y_shape {
                     vec![]
                 } else {
@@ -385,6 +385,9 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
             _ => vec!["slot"],
         }
     );
+    if sharing(a) != sharing(b) {
+        out.push("surfaces: sharing".to_string());
+    }
     by_key!(curves, |x: &CurveGeom<T>, y: &CurveGeom<U>| match (x, y) {
         (CurveGeom::Certified(x), CurveGeom::Certified(y)) => x.stored_differences(y),
         (CurveGeom::NullScaffold(x), CurveGeom::NullScaffold(y)) => debug(x, y),
@@ -404,6 +407,27 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
     by_key!(edge_provenance, |x, y| debug(x, y));
     by_key!(vertex_provenance, |x, y| debug(x, y));
     out
+}
+
+/// Each described slot's payload by the first slot that holds it: what a
+/// reader that names a spline or approximating payload by its address
+/// reads as one surface.
+#[cfg(any(test, feature = "test-support"))]
+fn sharing<T: AtRestPolicy>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
+    let payload = |slot: &SurfaceSlot<T>| match slot {
+        SurfaceSlot::Described(geom::Surface::Nurbs(n)) => {
+            Some(std::sync::Arc::as_ptr(n).cast::<()>() as usize)
+        }
+        SurfaceSlot::Described(geom::Surface::Approx(a)) => {
+            Some(std::sync::Arc::as_ptr(a).cast::<()>() as usize)
+        }
+        SurfaceSlot::Described(_) | SurfaceSlot::Pending => None,
+    };
+    let mut first = std::collections::HashMap::new();
+    body.surfaces
+        .iter()
+        .filter_map(|(key, slot)| payload(slot).map(|p| (key, *first.entry(p).or_insert(key))))
+        .collect()
 }
 
 #[cfg(test)]
@@ -439,5 +463,43 @@ mod tests {
         assert_eq!(rebuilt[a], 10, "a value mapped");
         assert_eq!(rebuilt[e], 50, "past a freed slot");
         assert!(!rebuilt.contains_key(d), "a freed key stays free");
+    }
+
+    /// **A payload two slots share is one payload in the copy, and two
+    /// equal payloads stay two**: a spline patch held by two surface slots
+    /// and an equal one held by a third, at `Dual64`. Red with the copy's
+    /// surface memo dropped (the two images are two `Arc`s), or keyed by
+    /// content (the third joins them).
+    #[test]
+    fn a_shared_surface_payload_stays_shared() {
+        use geom_core::Dual64;
+        let lifted = || geom::test_support::unit_patch().map_scalar(geom_core::lift::Embed);
+        let patch: geom::Surface<Dual64> = lifted();
+        let mut body = crate::Body::<Dual64>::new();
+        let a = body
+            .surfaces
+            .insert(super::SurfaceSlot::Described(patch.clone()));
+        let b = body.surfaces.insert(super::SurfaceSlot::Described(patch));
+        let c = body
+            .surfaces
+            .insert(super::SurfaceSlot::Described(lifted()));
+        let copy = super::copied_out(&body, geom_core::Tol::witness()).unwrap();
+        let payload = |k| match copy.surfaces[k] {
+            super::SurfaceSlot::Described(geom::Surface::Nurbs(ref n)) => std::sync::Arc::clone(n),
+            _ => unreachable!("a spline slot copies to a spline slot"),
+        };
+        assert!(
+            std::sync::Arc::ptr_eq(&payload(a), &payload(b)),
+            "one shared payload"
+        );
+        assert!(
+            !std::sync::Arc::ptr_eq(&payload(a), &payload(c)),
+            "two equal payloads"
+        );
+        assert_eq!(
+            super::sharing(&copy),
+            super::sharing(&body),
+            "the comparison reads it"
+        );
     }
 }
