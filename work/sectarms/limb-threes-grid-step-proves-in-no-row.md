@@ -43,3 +43,17 @@ One of:
   proves it, as a row; or
 - the step and what only it reads are removed, with the measurement
   repeated over the slow set.
+
+
+## Measured again (2026-12-06, PR 7537, on the built start)
+
+A line printed where the own cells refuse and the grid then proves,
+over the PR's touched rows of `geom-brep`, slow set included (278 rows:
+`carrier_image_rows`, `rest_rows`, `node_rows`, `carry_rows`,
+`m5_pr7_ssi`, `r1_pxn_probes`, `review_4553_pxn_probes`, the
+`spline_pair_*` and `onpair` suites, `m7_8_plane_nurbs_edge`,
+`ssi::certify::tests`, `nurbs_nurbs_section`, `pcurve_general`,
+`plane_nurbs_readings`): printed in none, at the default ε, 1e-6 and
+1e-12. `sweep`'s and `topo`'s slow sets were not read this way, which is
+what removing the step still waits on.
+

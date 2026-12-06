@@ -58,3 +58,21 @@ With both readers gone the two rows above go red:
 Both rows certify a pose the trace certified before, so the floor stays
 until the projection's acceptance is posed at the wall's own scale. Its
 width is still pinned by nothing: 64 to 4096 is green.
+
+
+## One reader gone (2026-12-06, PR 7537, after the start was built)
+
+`settle` no longer accepts an unsettled iterate: a foot is the
+projection's acceptance alone. With the path entered through the
+inversion and each foot held to the band, both far rows certify without
+it, at the default ε, 1e-6 and 1e-12.
+
+`miss`'s floor stays, and is the item now. With it removed
+(`RESOLUTION_ULPS = 0`),
+`m5_pr7_ssi::a_far_plane_wall_pair_certifies_or_refuses_by_scale` at
+500 m reads `CertificateLimb { ImageMiss, 4.67e-13 }` at the cap: the
+miss it samples there is 4.2 ulps of the wall point's 500 m coordinate,
+the rounding of the two wall points it is read between, which no knot
+reduces. That row is red with no floor and green at 64 ulps; nothing
+pins the floor's upper edge.
+

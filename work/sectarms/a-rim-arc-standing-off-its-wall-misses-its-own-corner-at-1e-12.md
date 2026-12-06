@@ -50,3 +50,21 @@ is the pair lane's item of that shape).
 The case certifies at `1e-12`: the image resolves the landing (a break
 there that limb 3 links across, or a foot path that does not corner),
 and the row's arm goes.
+
+
+## Two more readings of the same corner (2026-12-06, PR 7537)
+
+After the branch took `origin/main` at `b1084de9d6`, at
+`CAD_TOLERANCE_EPS=1e-12`:
+
+- the same row's case with the wall `1.25 ε` off reads
+  `Limb { ImageMiss, 7.91e-14 }` where the row expects the on-locus
+  residual to escalate. It reads so with `settle`'s old acceptance put
+  back too, so the merge moved it and not that change. The row's arm
+  covers `0.75 ε` and `1.25 ε`.
+- `carrier_image_rows::an_arc_starting_within_the_band_short_of_a_seam_is_imaged`,
+  the circle starting `1e-12` rad short of the closed wall's seam: its
+  start is read in the band, its path lands on the side, and the image
+  is refused `ImageMiss` at the cap. The row accepts that refusal for a
+  start past a tenth of the band.
+
