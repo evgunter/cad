@@ -1246,9 +1246,10 @@ pub(crate) fn exactly(x: Interval, k: f64) -> bool {
 
 /// The hull of two enclosures, through the evaluation scalar's hull
 /// door: a poison operand poisons the hull. An uncertified operand is
-/// not poison: it passes, the hull takes the weaker decoration, and
-/// every caller here reads the hull's `lo`/`hi` alone, which drop it.
-/// Its bounds still bracket the values its expression was defined on,
+/// not poison: it passes and the hull takes the weaker decoration. A
+/// caller that asks it keeps it ([`PastVertex::off_strip`] of an
+/// [`iso_reading`], [`PastVertex::places_line`]); one that reads the
+/// hull's `lo`/`hi` alone drops it. Its bounds still bracket the values its expression was defined on,
 /// and the charts read here (a plane's affine map, a cylinder's
 /// harmonic one) have no domain to leave, so none arises from them.
 fn hull(a: Interval, b: Interval) -> Interval {
@@ -10592,8 +10593,8 @@ fn tangent_away(c: &ChartCurve, end: End, t: Interval) -> [Interval; 2] {
 /// decides: [`curves_corner`] that the corner is read at all,
 /// [`present_curves_corner`] which sector is the face, and [`reading`]
 /// that a curve beside a curve has a first-order corner. `None` where
-/// an edge has no parameter at `v`, or where the lean does not certify
-/// or is unbounded (a chart row read as the whole line): every caller
+/// an edge has no parameter at `v`, where a chord or the lean does not
+/// certify, or where the lean is unbounded (a chart row read as the whole line): every caller
 /// refuses on `None`, while an undecided lean admits a run.
 fn curves_lean(
     surface: &Surface<Interval>,
@@ -10615,6 +10616,9 @@ fn curves_lean(
         b.vertices.get(&far).map(|p| (*p - *at_v).norm())
     };
     let (l1, l2) = (chord(r1)?, chord(r2)?);
+    if !(l1.is_certified() && l2.is_certified()) {
+        return None;
+    }
     let lean = sine * Interval::from_bounds(l1.lo().min(l2.lo()), l1.hi().min(l2.hi()));
     // A chart row that does not certify reads as the whole line
     // ([`ChartCurve::at`]), whose lean is unbounded: no lean at all, never
@@ -12027,7 +12031,7 @@ fn stops_by(
 ///   reference is an exact zero, its ends read within the reading), or,
 ///   a plane's line, leaves the vertex certified away from the strip,
 ///   its ends read nowhere past the reading ([`PastVertex::places_line`]);
-///   a held value, a direction or an end that does not certify places
+///   a plane line's direction or end that does not certify places
 ///   nothing;
 /// - (b) the curve leaves the vertex certified away from the strip;
 /// - (c) the corner is convex: `away` lies certified on `O`'s face side.
@@ -12070,10 +12074,7 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
         let n = toward_face(tau, b.orientation());
         (n[0] * away[0] + n[1] * away[1]).lo() > 0.0
     } else {
-        let Some(iso) = u
-            .iso
-            .filter(|i| i.held == column && !i.full && i.at.is_certified())
-        else {
+        let Some(iso) = u.iso.filter(|i| i.held == column && !i.full) else {
             return false;
         };
         let held = if periodic(piece.surface, column) {
@@ -23326,6 +23327,48 @@ mod presentation_rows {
         }
     }
 
+    /// **A plane's edge is read on a column axis only where its reading
+    /// certifies** ([`plane_reading`]): the unit segment along `x` on the
+    /// plane `z = 0`, its frame at the origin, reads `[0, 1]` on `u`.
+    /// With the frame's origin a refused crossing of the same point
+    /// ([`trv`]), the range from it does not certify, and the edge has no
+    /// reading, which [`strip_empty`] takes as an edge on the strip. Red
+    /// if the range is rebuilt from its ends unasked: the rebuild is a
+    /// fresh certified enclosure, which [`PastVertex::off_strip`]'s own
+    /// ask cannot see.
+    #[test]
+    fn a_planes_edge_has_no_column_reading_where_its_range_does_not_certify() {
+        let mut b = Boundary::default();
+        b.vertices.insert(vertex(1), origin());
+        b.vertices
+            .insert(vertex(2), Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)));
+        let r = Rim {
+            stated: None,
+            key: edge(1),
+            arc: Some((
+                Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
+                (iv0(0.0), iv0(1.0)),
+            )),
+            ends: [vertex(1), vertex(2)],
+            uses: Vec::new(),
+        };
+        let frame = |o: Point3<Interval>| {
+            geom::Frame::new(
+                o,
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            )
+        };
+        let read = plane_reading(&b, &r, frame(origin()), Axis::U).expect("a certified reading");
+        assert!(
+            read.is_certified() && read.lo() <= 0.0 && 1.0 <= read.hi(),
+            "the segment reads [0, 1]: {read:?}"
+        );
+        let refused = Point3::new(trv(0.0), iv0(0.0), iv0(0.0));
+        let read = plane_reading(&b, &r, frame(refused), Axis::U);
+        assert!(read.is_none(), "a refused origin: no reading: {read:?}");
+    }
+
     /// **A plane's straight edge is placed at the corner only on values
     /// that certify.** The vertex reads `[0, 0]`, the strip on its high
     /// side. An edge along a column line (an exact-zero step) whose ends
@@ -25328,6 +25371,45 @@ mod presentation_rows {
         );
         let refused = lean(&row(trv(-1.0)));
         assert!(refused.is_none(), "refused: no lean: {refused:?}");
+    }
+
+    /// **A corner whose chord does not certify has no lean**
+    /// ([`curves_lean`]): the disc's two semicircles, their rows
+    /// certified, read a certified lean; with the far end of one chord a
+    /// refused crossing of the same point ([`trv`]), the chord's ends are
+    /// ordinary and the lean is none. Red if the shorter chord is rebuilt
+    /// from the refused chord's endpoints unasked: it would read as a
+    /// fresh certified enclosure, and so would the lean.
+    #[test]
+    fn a_corner_whose_chord_does_not_certify_has_no_lean() {
+        let s = floor();
+        let mut b = halves(true, 11, None);
+        let rows = [iv0(1.0), iv0(-1.0)].map(|sb| {
+            ChartCurve::harmonic_for_tests(Harmonic {
+                p0: [iv0(0.0); 2],
+                pa: [iv0(1.0), iv0(0.0)],
+                pb: [iv0(0.0), sb],
+                pl: [iv0(0.0); 2],
+            })
+        });
+        let lean = |b: &Boundary| {
+            curves_lean(
+                &s,
+                b,
+                vertex(1),
+                [(&b.edges[0], &rows[0]), (&b.edges[1], &rows[1])],
+            )
+        };
+        assert!(
+            lean(&b).is_some_and(Interval::is_certified),
+            "a certified lean"
+        );
+        let r = &b.edges[0];
+        let far = r.ends[usize::from(r.ends[0] == vertex(1))];
+        let p = b.vertices[&far];
+        b.vertices.insert(far, Point3::new(trv(p.x.lo()), p.y, p.z));
+        let refused = lean(&b);
+        assert!(refused.is_none(), "a refused chord: no lean: {refused:?}");
     }
 
     /// **An arc lying back whose direction does not certify is still

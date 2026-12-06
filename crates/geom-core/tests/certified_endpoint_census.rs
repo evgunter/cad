@@ -802,9 +802,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
          crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4 and the \
          `coincidence` and \
-         `meeting_stations` seeds (2 and 4) are selections, as are `corner_or_map`'s 6, which \
-         choose between two readings of one vertex, both values `certified_lift` crossed, by \
-         whether they overlap within a rounding; `min_separation`'s admission (2), \
+         `meeting_stations` seeds (2 and 4) are selections; `corner_or_map`'s 6 choose \
+         between two readings of one vertex, both values `certified_lift` crossed, by whether \
+         they overlap within a rounding, and the end chosen becomes the use's image, which \
+         deciding code reads: either is certified, and that the corner stands for the map's \
+         end rests on the joint concession, as its doc states; `min_separation`'s admission (2), \
          `pair`'s (2), `witness`'s (2) and `overflow`'s (1) read a separation `poisoned` has \
          passed; `window_of`'s windows (6) and `row_at_interval`'s span (2, outward) read values `certified_lift` crossed, which refuses the face unless every crossing \
          certifies, and `window_of`'s two support ends (2) read the boundary's cover, which \
@@ -820,18 +822,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     (
         "crates/topo/src/injective.rs",
         317,
-        100,
+        99,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`), the pose's (`on_sphere`, \
          `posed_cell`, `posed_extent`), the corners' cells (`present_plane_corner`, \
          `quadrant`), a chart row's box (`bounds`, read as no box where an end does not \
          certify), a one value (`one_value`), a lean (`curves_lean`, none where it does not \
-         certify or is unbounded), an exact-zero step (`stays_behind`) and the corner stop's \
-         readings of the other edges (`PastVertex::off_strip`, `PastVertex::places_line`, \
-         `corner_extreme`, which asks of the other edge's held value; its one read, the \
-         convexity, is a product of certified directions and a rate `leaves` has passed). The \
-         others are \
+         certify or is unbounded, each chord asked before the shorter is formed), an \
+         exact-zero step (`stays_behind`) and the corner stop's readings of the other edges \
+         (`PastVertex::off_strip`, `PastVertex::places_line`). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
@@ -855,9 +855,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `runs`, `Ends::before`); its one reader that would admit on it, a lean, asks. The \
          corner stop's (`PastVertex`'s `at_reading`, `meets`, `short_of`, `within`, `leaves` \
          and `strip`) read the vertex's column reading, a row's image, and a row's rate, \
-         against readings `off_strip`, `places_line` and `corner_extreme` ask. A whole-line \
-         reading refuses `at_reading` and `leaves`, and widens the strip `strip_empty` finds \
-         empty; the stop is argued at any width (`stops_by`). \
+         against readings `off_strip` and `places_line` ask, or `corner_extreme`'s held value \
+         off a plane, an `Iso` minted only under `certified_lift`. A whole-line reading \
+         refuses `at_reading` and `leaves`, but `within` and `short_of` pass on it, so there \
+         the stop's soundness rests on the argument at any width (`stops_by`), and the strip \
+         `strip_empty` must find empty only widens. `corner_extreme`'s convexity (1) asks \
+         nothing: it is safe by mint, the product of the other edge's direction, read off a \
+         `certified_lift` line in the face's lifted frame, and a rate `leaves` has passed. \
          (4) SELECTIONS, SEEDS AND CONSTANTS, which choose what is examined and decide \
          nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides), \
          choose between two refusals (`pencil`), or read a constant latitude \
