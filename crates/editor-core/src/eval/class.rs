@@ -43,6 +43,8 @@ pub enum NodeErrorClass {
     Expr,
     /// [`NodeErrorKind::Profile`].
     Profile,
+    /// [`NodeErrorKind::RepeatedProfile`].
+    RepeatedProfile,
     /// [`NodeErrorKind::ProfileReplay`].
     ProfileReplay,
     /// [`NodeErrorKind::ProfileLaneReplay`].
@@ -239,6 +241,7 @@ impl NodeErrorKind {
         match self {
             Self::Expr { .. } => C::Expr,
             Self::Profile(_) => C::Profile,
+            Self::RepeatedProfile { .. } => C::RepeatedProfile,
             Self::ProfileReplay { .. } => C::ProfileReplay,
             Self::ProfileLaneReplay { .. } => C::ProfileLaneReplay,
             Self::Trace(_) => C::Trace,

@@ -350,6 +350,12 @@ fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
             LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2).unwrap(),
             LoopProgram::Chain(traced_steps()),
             LoopProgram::rectangle(5.0, 5.0, 1.0, 0.5).unwrap(),
+            // A block, over an index no document declares: the corpus
+            // is resolved outside one, where a block has no members.
+            LoopProgram::Each {
+                index: editor_core::VarId::new(0, 9_003),
+                body: Box::new(LoopProgram::circle(7.0, 7.0, 0.25).unwrap()),
+            },
         ],
         ids: Vec::new(),
         on: None,
@@ -374,7 +380,9 @@ fn lowered(program: &ProfileProgram<Formula>) -> (ProfileProgram, VarEnv<f64>) {
 /// corpus is resolved and serialized directly, never inserted.
 fn corpus_lowered() -> (ProfileProgram, VarEnv<f64>) {
     let (mut program, env) = corpus_whole();
-    program.loops.retain(|lp| !lp.reads_a_trace());
+    program
+        .loops
+        .retain(|lp| !lp.reads_a_trace() && !matches!(lp, LoopProgram::Each { .. }));
     program.on = None;
     (program, env)
 }
@@ -505,6 +513,7 @@ fn loop_label<S: std::fmt::Debug>(loop_: &LoopProgram<S>) -> String {
         LoopProgram::Circle { .. }
         | LoopProgram::CircleSplit { .. }
         | LoopProgram::Rectangle { .. } => variant_name(&format!("{loop_:?}")),
+        LoopProgram::Each { body, .. } => format!("Each of {}", loop_label(body)),
     }
 }
 
@@ -1140,7 +1149,8 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
                 .collect(),
             LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
-            | LoopProgram::Rectangle { .. } => {
+            | LoopProgram::Rectangle { .. }
+            | LoopProgram::Each { .. } => {
                 vec![(format!("loop {l} ({})", loop_label(loop_)), loop_.clone())]
             }
         };
@@ -1509,7 +1519,10 @@ const PERSISTED_SPELLING: &[&str] = &[
     "Chain",
     "Circle",
     "CircleSplit",
+    "Each",
     "Rectangle",
+    "body",
+    "index",
     "centre",
     "height",
     "width",

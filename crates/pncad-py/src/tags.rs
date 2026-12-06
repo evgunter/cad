@@ -964,6 +964,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
     match class {
         C::Expr => "expr",
         C::Profile => "profile",
+        C::RepeatedProfile => "repeated_profile",
         C::ProfileReplay => "profile_replay",
         C::ProfileLaneReplay => "profile_lane_replay",
         C::Trace => "trace",
@@ -2022,6 +2023,10 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::Unminted => "unminted",
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
+        ProgramRefusal::Unlisted { .. } => "unlisted",
+        ProgramRefusal::NestedBlock { .. } => "nested_block",
+        ProgramRefusal::NotAnIndex { .. } => "not_an_index",
+        ProgramRefusal::StrayIndexRead { .. } => "stray_index_read",
     }
 }
 
@@ -3621,6 +3626,7 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
         StepHandleRefusal::MemberNotOne { .. } => "member_not_one",
+        StepHandleRefusal::Repeated { .. } => "repeated_loop",
     }
 }
 

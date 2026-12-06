@@ -2550,13 +2550,18 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 /// The first program fault in the document's profile nodes (module
 /// docs): a step order the program's shape refuses at every value,
 /// read off the program alone
-/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)).
+/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), then
+/// its blocks' faults in the document (`Doc::block_fault`).
 fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRefusal)> {
     snapshot.nodes.iter().find_map(|(&id, node)| {
         let Node::Profile(program) = node else {
             return None;
         };
-        program.lattice().err().map(|refusal| (id, refusal))
+        program
+            .lattice()
+            .err()
+            .or_else(|| snapshot.block_fault(program))
+            .map(|refusal| (id, refusal))
     })
 }
 

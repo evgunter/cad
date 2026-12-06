@@ -2066,6 +2066,18 @@ pub enum NodeErrorKind {
     },
     /// Profile validation refused the replayed loops.
     Profile(ProfileError),
+    /// Profile validation refused the replayed loops of a program with
+    /// a block ([`crate::LoopProgram::Each`]), whose kernel loops are
+    /// not its written ones: `error` counts loops as the kernel draws
+    /// them, and `at` gives each kernel loop it names its written
+    /// address.
+    RepeatedProfile {
+        /// The refusal, its loop indices the kernel's.
+        error: ProfileError,
+        /// Each kernel loop `error` names, ascending: its index, the
+        /// written loop it draws, and the member it draws.
+        at: Vec<(u32, u32, crate::names::MemberAt)>,
+    },
     /// A profile loop's program refused at REPLAY (LIB-SWITCH §4b) —
     /// the driver's typed refusal carried unaltered, with the loop
     /// coordinate ([`profile::ReplayError`] carries the step). The
@@ -2818,6 +2830,20 @@ impl crate::spoken::Say for NodeErrorKind {
                 )
             }
             Self::Profile(e) => write!(f, "the replayed profile failed validation: {e}"),
+            Self::RepeatedProfile { error, at } => {
+                write!(
+                    f,
+                    "the replayed profile failed validation: {error}, counting loops as drawn"
+                )?;
+                for (i, (kernel, loop_, member)) in at.iter().enumerate() {
+                    let lead = if i == 0 { ", where" } else { "," };
+                    write!(f, "{lead} loop {kernel} is written loop {loop_}")?;
+                    if let [(_, value)] = member.as_slice() {
+                        write!(f, " at member {value}")?;
+                    }
+                }
+                Ok(())
+            }
             Self::ProfileLaneReplay {
                 loop_,
                 step,
@@ -6113,6 +6139,8 @@ fn resolve_refusal(fault: crate::program::ProgramResolveFault) -> NodeErrorKind 
             NodeErrorKind::Expr { slot, source }
         }
         crate::program::ProgramResolveFault::Trace(refusal) => NodeErrorKind::Trace(refusal),
+        // A block's count, refused as every reader's of its index is.
+        crate::program::ProgramResolveFault::Members { fault, .. } => fault.node_error(),
     }
 }
 
@@ -6668,8 +6696,11 @@ where
                 band,
             };
             let nominal_traces = program.runs_from_the_pen().then_some(nominal_traces);
-            let resolved = match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref())
-            {
+            let resolved = match program.resolve_with(
+                op_env.lane.nominal,
+                nominal_traces.as_ref(),
+                doc,
+            ) {
                 Ok(r) => r,
                 Err(fault) => return fail(bracket, resolve_refusal(fault)),
             };
@@ -6695,7 +6726,7 @@ where
                         band,
                     };
                     let lane_traces = program.runs_from_the_pen().then_some(lane_traces);
-                    match program.resolve_with(env, lane_traces.as_ref()) {
+                    match program.resolve_with(env, lane_traces.as_ref(), doc) {
                         Ok(r) => wire::ProfileForm::Lane(r),
                         Err(fault) => return fail(bracket, resolve_refusal(fault)),
                     }
@@ -7297,7 +7328,12 @@ mod tag {
         /// and every STEP list is length-prefixed**: the resolved
         /// stream is its presence word ([`presence`]) and, when
         /// present, the loop count, then per loop `LOOP_START`, the
-        /// loop's step count and its steps; the lane stream, when the
+        /// loop's step count and its steps; the step ids; where the
+        /// kernel loops were written, when that is not each its own
+        /// index drawn once, `WRITTEN`, the kernel loop count, then per
+        /// kernel loop its written loop, its member's length and
+        /// `(index, value)` pairs, and its steps' count and written
+        /// steps; the lane stream, when the
         /// lift's second pass ran, is `LANE`, the loop count, then per
         /// loop `LOOP_START`, the loop's scalar count and its scalars,
         /// each under `LANE_SCALAR`; then, per authored radius of every
@@ -7339,6 +7375,7 @@ mod tag {
             LANE = 41,
             LANE_SCALAR = 42,
             CARRIER_RADIUS = 45,
+            WRITTEN = 46,
         }
         /// The word before one payload token inside a resolved step: a
         /// continuous argument's f64 bits under `FLOAT`, a structural
@@ -7483,7 +7520,7 @@ fn content_key<'d, T>(
     nominal_values: &slots::SlotValues<f64>,
     payload_values: Option<&Payload<T>>,
     pose_words: Option<&[wire::pose::PoseWord<T>]>,
-    resolved_program: Option<&[Vec<profile::Step<f64>>]>,
+    resolved_program: Option<(&[Vec<profile::Step<f64>>], &crate::WrittenAt)>,
     lane_program: Option<&[Vec<profile::Step<T>>]>,
     reads: &[wire::SeenRead<'_, T>],
     witness: Option<&crate::witness::WitnessDatum>,
@@ -7634,7 +7671,7 @@ where
             // count alone could not do. The structural words are the
             // profile-payload vocabulary's (`tag::program`), where the
             // length-prefixing rule is stated.
-            match resolved_program {
+            match resolved_program.map(|(resolved, _)| resolved) {
                 Some(resolved) => {
                     h.write_tag(tag::presence::PRESENT);
                     h.write_u64(resolved.len() as u64);
@@ -7658,6 +7695,30 @@ where
                 h.write_u64(ids.len() as u64);
                 for id in ids {
                     h.write_id(id.0);
+                }
+            }
+            // Where each kernel loop was written, wherever that is not
+            // the kernel loop's own index drawn once: two programs whose
+            // blocks resolve to the same loops under the same ids in
+            // another order (`each k {L1} L2` and `L1 each k {L2}`) name
+            // their pieces apart, so they are two keys. `WRITTEN` opens
+            // it, so a program with no block keys as it always has.
+            if let Some((_, written)) = resolved_program
+                && !written.is_identity()
+            {
+                h.write_tag(tag::program::WRITTEN);
+                h.write_u64(written.loops().len() as u64);
+                for at in written.loops() {
+                    h.write_u64(u64::from(at.loop_()));
+                    h.write_u64(at.member().len() as u64);
+                    for &(index, value) in at.member() {
+                        h.write_id(index.0);
+                        h.write_u64(u64::from(value));
+                    }
+                    h.write_u64(at.steps().len() as u64);
+                    for &step in at.steps() {
+                        h.write_u64(u64::from(step));
+                    }
                 }
             }
             // The f64 stream above IS the structure identity and stays

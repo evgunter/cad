@@ -321,9 +321,11 @@ impl<T: geom_core::Real> OpInput<'_, T> {
 
     /// The profile's program resolved at the nominal, for the content
     /// key.
-    pub(crate) fn resolved_program(&self) -> Option<&[Vec<profile::Step<f64>>]> {
+    pub(crate) fn resolved_program(
+        &self,
+    ) -> Option<(&[Vec<profile::Step<f64>>], &crate::WrittenAt)> {
         match self {
-            Self::Profile { resolved, .. } => Some(resolved),
+            Self::Profile { resolved, pre, .. } => Some((resolved, &pre.written)),
             Self::Assertion { .. } | Self::Clearance { .. } | Self::Other(_) => None,
         }
     }
@@ -1860,7 +1862,7 @@ pub(crate) fn prepare_profile(
         let replayed = profile::ConstructedProfile::new(plane, loops);
         let (validated_f64, canonical) = replayed
             .validate_recording(tol)
-            .map_err(NodeErrorKind::Profile)?;
+            .map_err(|error| validation_refusal(error, &resolved.written))?;
         Ok::<_, NodeErrorKind>((replay_records, validated_f64, canonical))
     });
     let pinned = |name: &str| profile::PINNED_UNDER_GUIDANCE.contains(&name);
@@ -1903,6 +1905,58 @@ pub(crate) fn prepare_profile(
         written: resolved.written.clone(),
         decided,
     })
+}
+
+/// **Validation's refusal as the node's**: as it stands where every
+/// kernel loop is its written loop drawn once, and otherwise with the
+/// written address of each kernel loop it names
+/// ([`NodeErrorKind::RepeatedProfile`]).
+fn validation_refusal(error: profile::ProfileError, written: &crate::WrittenAt) -> NodeErrorKind {
+    if written.is_identity() {
+        return NodeErrorKind::Profile(error);
+    }
+    let at = kernel_loops_named(&error)
+        .into_iter()
+        .filter_map(|kernel| {
+            let at = written.loop_(kernel)?;
+            Some((
+                crate::program::program_index(kernel),
+                at.loop_(),
+                at.member().clone(),
+            ))
+        })
+        .collect();
+    NodeErrorKind::RepeatedProfile { error, at }
+}
+
+/// The kernel loops `error` names, ascending.
+fn kernel_loops_named(error: &profile::ProfileError) -> Vec<usize> {
+    use profile::ProfileError as E;
+    let mut out: Vec<usize> = match error {
+        E::EmptyLoop { loop_index }
+        | E::TangentJointOutOfRange { loop_index, .. }
+        | E::TangentJointOnFullTurn { loop_index }
+        | E::SliverLoop { loop_index }
+        | E::NestingTooDeep { loop_index, .. } => vec![*loop_index],
+        E::RayCastingExhausted {
+            loop_index,
+            against_loop,
+        } => vec![*loop_index, *against_loop],
+        E::DegenerateSegment(at)
+        | E::NearFullArc(at)
+        | E::InconsistentArc { at, .. }
+        | E::ArcBelowSceneResolution { at, .. } => vec![at.loop_index],
+        E::NonSimple { first, second, .. }
+        | E::TangentialContact { first, second }
+        | E::TangencyContradicted { first, second, .. } => {
+            vec![first.loop_index, second.loop_index]
+        }
+        E::MultipleOuterLoops { outer_loops } => outer_loops.clone(),
+        E::Band(_) | E::PlaneNotFinite | E::Escalated { .. } | E::Structure(_) => Vec::new(),
+    };
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// The lift's SECOND PASS (M10-P PP1/PP5): the same program, `resolved`

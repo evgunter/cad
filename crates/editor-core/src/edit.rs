@@ -6670,7 +6670,11 @@ impl Reshaped {
             })
             .filter(|r| self.before.denotes(r) && !self.after.denotes(r))
             .map(|r| {
-                if r.pieces().iter().any(|p| !self.after.pieces().contains(p)) {
+                if r.pieces().iter().any(|p| {
+                    !self
+                        .after
+                        .denotes(&crate::names::Referent::Piece(p.clone()))
+                }) {
                     Took::Piece
                 } else if matches!(r, crate::names::Referent::Wall(_)) {
                     Took::Run
@@ -7843,7 +7847,8 @@ enum Writes {
 /// - the variable every slot and payload expression reads, a measure's
 ///   reference indices, and an assertion's bound against the dimension
 ///   of the measure it reads ([`check_node_slots`]);
-/// - a profile program's lattice of verbs.
+/// - a profile program's lattice of verbs, and its blocks in the
+///   document (`Doc::block_fault`).
 ///
 /// Nothing here reads a value (`[recipe.doors]`): what a value moves
 /// is evaluation's to judge. Acyclicity is the document's, asked once
@@ -7896,6 +7901,7 @@ fn check_written_node<P: crate::ProfilePayload>(
     }
     if let Node::Profile(p) = node {
         p.lattice()
+            .and_then(|()| new.block_fault(p).map_or(Ok(()), Err))
             .map_err(|refusal| EditError::ProfileProgramRefused {
                 node: spoken(),
                 refusal: Box::new(refusal),
@@ -9951,6 +9957,7 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
             // Then the lattice the insert door asks.
             rewritten
                 .lattice()
+                .and_then(|()| new.block_fault(rewritten).map_or(Ok(()), Err))
                 .map_err(|refusal| EditError::ProfileProgramRefused {
                     node: doc.spoken(*node),
                     refusal: Box::new(refusal),
