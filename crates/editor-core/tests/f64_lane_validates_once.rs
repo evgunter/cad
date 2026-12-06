@@ -44,6 +44,7 @@ fn the_f64_value_is_the_revalidated_form() {
             let loops = program
                 .resolve(&env)
                 .expect("the corpus program resolves at f64")
+                .loops
                 .iter()
                 .map(|steps| profile::replay(steps, tol).expect("replays at f64"))
                 .collect();

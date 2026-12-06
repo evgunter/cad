@@ -664,6 +664,10 @@ BOUND_AS = {
     # into the slot's word (`clearance_low`, `clearance_high`), the
     # word `EditError.slot` answers in and `DocEdit.set_param` takes.
     "BoundEnd": "EditError.slot",
+    # How a claim bounds crosses as the word `DocEdit.set_bound_shape`
+    # takes, and why a node cannot take one as the carrier's second word.
+    "BoundShape": "DocEdit.set_bound_shape",
+    "BoundShapeFault": "EditError.inner_variant",
     # A clearance verdict reads through the one `Verdict`: its state,
     # its refusal's class (with the sentence on `reason`), and the pair
     # that decided it, whose two points and distance are a
@@ -2344,6 +2348,10 @@ NOT_BOUND = {
     # (`Doc.output(split, 0 | 1)`), and that read is the half's own name
     # table, so the half is never a separate argument.
     "SplitHalf": SHAPE,
+    # What each end of a clearance holds as its shape changes: the
+    # reshape `DocEdit.set_bound_shape` runs behind its door, whose
+    # outcome Python reads back as the claim's bounds.
+    "ReshapedEnd": INTERIOR,
     # A selection's definition and its two refusals' faults: Python
     # authors a selection through the node that reads it (`Node.fillet`
     # takes the names) and repairs one through `DocEdit.rebind` with
@@ -2780,6 +2788,15 @@ NOT_BOUND = {
     # the same reason, and its fault.
     "resolve_written_loops": INTERIOR,
     "WrittenLoopFault": INTERIOR,
+    # What `resolve_loops` answers: the kernel's loops beside the map
+    # from each kernel loop and step to the written one. The map is also
+    # what the step-edges door reads its records through, so it, its
+    # per-loop entry and its constructor's refusal are that door's gap.
+    "ResolvedProgram": INTERIOR,
+    "WrittenAt": f"{GAP}: B-STEP-SEGMENTS the map from kernel to written "
+    "steps that door reads its records through",
+    "LoopWrittenAt": f"{GAP}: B-STEP-SEGMENTS one kernel loop's entry in that map",
+    "WrittenAtFault": f"{GAP}: B-STEP-SEGMENTS the refusal of a map built by hand",
     # The face's chart read before anything is drawn there, and the
     # orientation it writes nearest the face with why none reads: the
     # viewer's trace preview, for the same reason. A chart seats only a
@@ -3820,6 +3837,7 @@ MEMBERS_BOUND_AS = {
     "Maintenance::AnonymousVarRemoved": "Maintenance.variant",
     "Maintenance::YieldRemoved": "Maintenance.variant",
     "Maintenance::ValueDropped": "Maintenance.variant",
+    "Maintenance::BoundDropped": "Maintenance.variant",
     "DistributionFault::NonFinite": "DistributionFault.variant",
     "DistributionFault::SigmaNotPositive": "DistributionFault.variant",
     "DistributionFault::NominalOutsideSupport": "DistributionFault.variant",
@@ -3923,6 +3941,7 @@ MEMBERS_BOUND_AS = {
     "EditError::UpdateOnNonInstance": "EditError.variant",
     "EditError::PinUnchanged": "EditError.variant",
     "EditError::LabelUnchanged": "EditError.variant",
+    "EditError::BoundShape": "EditError.variant",
     "EvalError::UnresolvedVar": "EvalError.variant",
     "EvalError::OutputRead": "EvalError.variant",
     "EvalError::VarKindMismatch": "EvalError.variant",

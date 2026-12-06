@@ -2,7 +2,8 @@
 id: a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents
 kind: issue
 title: The walk's cut at a reflex chart corner runs along the corner's own edge, so the half beyond holds the edge's far vertex, a convex corner, on its side and is never presented: the revolved notch refuses at the depth floor at f64
-status: open
+status: dispatched
+branch: embedchart/corner-cut-far-vertex
 opened: 2026-12-06
 priority: P0
 cost: M
@@ -170,3 +171,55 @@ Not settled:
 
 Before PR 8072, `Size::fixture` does not exist: there the circle's
 radius is a bare `T`.
+
+### More witnesses (EMBEDCORNER's `embedcorner/brick-steep-end`, 2026-12-06)
+
+**The brick, at a vertex alone: read on EMBEDCORNER's side.**
+`sweep::all band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose`
+turned red at PR 8309 (bisected; it passes with `split_by` taking the
+midpoint). It is this row's mechanism:
+- `corner_cut` cuts the fillet cylinder's cell at the reflex corner
+  `17v1`'s line `v = −0.85`;
+- that line is the edge `24v1` along its whole length;
+- the edge's far end `18v1`, a convex corner of the line and a curve
+  that face `10v1` shares with the plane `12v1` alone, lands on the
+  cells' common side.
+
+The cells below the line meet the corner's quadrant only along its
+axis, and `quadrant` refused a range of no width there. EMBEDCORNER's
+fix mirrors `R` across the line there (`past_line`). The full trace is in
+`work/embedcorner/main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-vertex-at-f64.md`.
+It does not read this row's notch: that is a shared edge with two
+lines at the far corner, not `quadrant`'s line–curve or curve–curve
+corner at a vertex alone.
+
+**Two census bodies the cut refuses at a shared edge, unread.** These
+come from EMBED's census door (`TMP_GATE` at `validate`, the 90 census
+tests, dev opt-level 1). Main `f6f1dd25ae` was compared with the same
+tree with `split_by` taking the midpoint:
+- `a_ruling_through_a_box_corner_edge::a_wall_through_a_box_edge_builds_every_op_but_the_ring`:
+  2 asks `Embedded → Refused(Uncertified { shared: Edge, arm: Departure })`;
+- `parallel_cylinder_join::a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew`:
+  6 asks, the same;
+- the cut's gain, by the same comparison:
+  `parallel_cylinder_join::a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings`,
+  8 asks `Refused → Embedded`.
+
+The census's `Crosses` is byte-identical both ways. EMBEDCORNER's fix
+moves none of these: the census is byte-identical with and without it.
+
+Traced at the depth floor on the box-corner test:
+- the cylinder face's cell is `u ∈ (−0.00307, 6.99e-15)`,
+  `v ∈ (2.998, 3.0)`, at the chart corner `7v1` of the lines `u = 0`
+  (`7v1`'s edge) and `v = 3` (`15v1`);
+- the line `u = 0` lies `7e-15` inside the cell, and `v = 3` is its
+  side;
+- the face is `Local` from `graph` (`graph_read` reads no graph), and
+  the plane partner presents.
+
+That is the shape of
+`a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner`,
+reached here by the cut. Not checked: whether the side at `6.99e-15`
+is the cut's, at the line moved by whole turns to the cell's middle
+(`corner_cut`'s `wrap`), which is not the stored value. `corner_cut`'s
+doc says such a cut "only costs the cell its halving".

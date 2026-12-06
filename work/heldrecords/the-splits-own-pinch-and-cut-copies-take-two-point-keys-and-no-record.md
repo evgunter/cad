@@ -2,7 +2,8 @@
 id: the-splits-own-pinch-and-cut-copies-take-two-point-keys-and-no-record
 kind: issue
 title: The split's own pinch and cut copies at one point take two point keys and no contact record, so tier 3′ refuses sound sides
-status: review
+status: closed
+closed: 2026-12-06
 opened: 2026-10-28
 priority: P1
 cost: M

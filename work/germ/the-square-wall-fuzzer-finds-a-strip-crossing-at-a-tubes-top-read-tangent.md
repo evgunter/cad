@@ -154,3 +154,5 @@ PR 8242 (ONEROUND, a diff that does not touch `section_cert`) drew `CAD_FUZZ_SEE
 section code.
 
 - 2026-11-25 — **another seed, from HELDRECORDS' PR 7783 evidence run** (default ε, full default profile): `0xa248c5121bcb5060` at `CAD_FUZZ_EFFORT=1`, one mismatch, `R 0.41292665941255036, r 0.19034989408403494, (e, z0, rc) (0.1695379755981183, -0.13807672361394843, 0.40878122953527124), tilt 0`: R-tan at `Degeneracy { tangent: 0.0005242136674796782, top: 1.2244823488494205e-9 }`, `Tangent("section_torus_square_wall_fold_half")`. Replayed red on `heldrecords/split-on` at `80f11deb86`, which that diff does not touch here.
+
+**Another seed (2026-12-06, HELDRECORDS' `stack-land` lane, PR 7421's evidence run).** `CAD_FUZZ_SEED=0xf6389b4afc23bd89 CAD_FUZZ_EFFORT=1` at the default ε gives 2 mismatches, both a strip crossing at a tube circle's top read `Tangent("section_torus_square_wall_fold_half")` (`R 8.004, r 1.735, top 7.8e-10`; `R 61.00, r 53.90, top 1.37e-9`). The same seed fails identically on main `1fbb4577f2` (a local replay).
