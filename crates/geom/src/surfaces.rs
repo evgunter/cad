@@ -62,6 +62,7 @@ pub mod projection;
 pub mod radius;
 pub mod ring;
 pub mod sheet;
+mod support;
 
 use std::sync::Arc;
 

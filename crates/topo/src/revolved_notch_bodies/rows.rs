@@ -19,7 +19,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::Body;
-use crate::clearance::{Budgets, CellBudget, Embedding, EngineRefusal};
+use crate::clearance::{Budgets, CertificateArm, Embedding, EngineRefusal};
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::test_support_fixtures::line;
 use crate::{EdgeKey, FaceKey, FinishedBody as _, HalfEdgeKey, VertexKey};
@@ -451,61 +451,48 @@ fn ask(
     crate::clearance::embedded(&body.geometric(), scope, band, budgets()).verdict
 }
 
-/// A pair a pose is pinned refusing on the walk's budget: `depth` (else
-/// the pair count), and the two faces.
-type Pin = (bool, [&'static str; 2]);
-
-/// A pose's body, named, with its faces by name and its pins.
+/// A pose's body, named, with its faces by name, and the two faces whose
+/// touching pair the whole body is pinned refusing at a departure.
 type Asked = (
     String,
     crate::AtRestBody<T>,
     BTreeMap<&'static str, FaceKey>,
-    Vec<Pin>,
+    Option<[&'static str; 2]>,
 );
 
 /// The pairs read alone in every pose: `back` against `S`, which hold
-/// the arc `B2–B1`, and the two pairs a pose may refuse on its budget.
+/// the arc `B2–B1`; `P` against `T`, which stands five bands over it at
+/// `S`'s narrow rim; and `S` against `P`, which leave their shared arc
+/// at a sine of `5e-5`.
 const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 
 /// **The revolved notch is embedded across the arc `B2–B1` in every
 /// pose**: as built, turned about a generic axis, a hundred units out,
-/// at non-dyadic coordinates, and mirrored across a generic plane, `back`
-/// against `S` and every face pair. Red where a cell the walk cuts at
-/// `S`'s reflex corner's line holds the convex corner `B1` at its own
-/// corner and is read `Local`: its side's ruling stored a rounding short
-/// of the arc through `B1`, it splits beside `B1` to the depth floor
-/// (`Uncertified { Departure }` across `B2–B1`, a hundred units out at
-/// `f64`, the one pose and scalar that reaches it).
+/// at non-dyadic coordinates, and mirrored across a generic plane, each
+/// of [`PAIRS`] read alone and every face pair. Red where a cell the
+/// walk cuts at `S`'s reflex corner's line holds the convex corner `B1`
+/// at its own corner and is read `Local`: its side's ruling stored a
+/// rounding short of the arc through `B1`, it splits beside `B1` to the
+/// depth floor (`Uncertified { Departure }` across `B2–B1`, a hundred
+/// units out at `f64`, the one pose and scalar that reaches it). Red
+/// too where a cell's support along a direction depends on the pose
+/// ([`geom::Surface::support_along`]): turned or mirrored, `P` against
+/// `T` runs to the depth floor and `S` against `P` spends the pair
+/// budget.
 ///
-/// Pinned refusing, each pair read alone, at an ε under `1e-6`, on the
-/// walk's budget between faces that share no edge or leave theirs at a
-/// sine of `5e-5`:
-/// - `P` against `T`, which stands five bands over it at `S`'s narrow
-///   rim, at the depth floor, turned and mirrored
-///   (`work/embed/a-clear-plane-tongue-whose-faces-leave-a-shared-edge-at-a-sine-of-5e-5-is-refused-at-depth.md`);
-/// - `S` against `P`, which leave their shared arc at a sine of `5e-5`,
-///   on the pair count, mirrored
-///   (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
-///
-/// Each pair reads the same with the walk's cut at the midpoint; the
-/// whole body does not. At `1e-12` a midpoint cut refuses every pose but
-/// the mirror earlier, at the departure between `S` and a step wall
-/// across their shared ruling: there the cut is what certifies the body.
+/// Pinned refusing: the whole body mirrored, at `Interval` and an ε
+/// under `1e-10`, at the departure between `S` and the step wall
+/// `stepR` across their shared ruling
+/// (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
 #[test]
 fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() {
-    let tight = tol().eps() < 1e-7;
-    let pinned = |pins: Vec<Pin>| if tight { pins } else { Vec::new() };
     let mut bodies: Vec<Asked> = POSES
         .iter()
         .map(|pose| {
             let built = the_revolved_notch(clear(), *pose);
             let what = format!("the revolved notch {}, at {SCALAR}", pose.name);
             let body = crate::test_support::finished(&what, built.body, tol());
-            let pins = match pose.name {
-                "turned about a generic axis" => pinned(vec![(true, ["P", "T"])]),
-                _ => Vec::new(),
-            };
-            (what, body, built.faces, pins)
+            (what, body, built.faces, None)
         })
         .collect();
     let (_, as_built, faces, _) = &bodies[0];
@@ -519,41 +506,34 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
         .mirrored(&reflection, tol())
         .expect("a mirror keeps it finished");
     let faces = faces.clone();
+    let pin = (SCALAR == "Interval" && tol().eps() < 1e-10).then_some(["S", "stepR"]);
     bodies.push((
         format!("the revolved notch mirrored across a generic plane, at {SCALAR}"),
         mirrored,
         faces,
-        pinned(vec![(true, ["P", "T"]), (false, ["S", "P"])]),
+        pin,
     ));
-    let refuses = |verdict: &Embedding, faces: &BTreeMap<&str, FaceKey>, (depth, [a, b]): Pin| {
-        matches!(
-            verdict,
-            Embedding::Refused(EngineRefusal::Budget { stop, a: x, b: y })
-                if matches!(stop, CellBudget::Depth { .. }) == depth
-                    && [*x, *y].contains(&faces[a])
-                    && [*x, *y].contains(&faces[b])
-        )
-    };
-    for (what, body, faces, pins) in &bodies {
+    for (what, body, faces, pin) in &bodies {
         for pair in PAIRS {
             let verdict = ask(body, faces, &pair);
-            match pins.iter().find(|(_, p)| *p == pair) {
-                None => assert!(
-                    matches!(verdict, Embedding::Embedded),
-                    "{what}, {pair:?}: {verdict:?}"
-                ),
-                Some(&pin) => assert!(
-                    refuses(&verdict, faces, pin),
-                    "{what}, {pair:?}: pinned on its budget: {verdict:?}"
-                ),
-            }
+            assert!(
+                matches!(verdict, Embedding::Embedded),
+                "{what}, {pair:?}: {verdict:?}"
+            );
         }
         let whole = ask(body, faces, &[]);
         assert!(
-            if pins.is_empty() {
-                matches!(whole, Embedding::Embedded)
-            } else {
-                pins.iter().any(|&pin| refuses(&whole, faces, pin))
+            match pin {
+                None => matches!(whole, Embedding::Embedded),
+                Some([a, b]) => matches!(
+                    whole,
+                    Embedding::Refused(EngineRefusal::Uncertified {
+                        a: x,
+                        b: y,
+                        arm: CertificateArm::Departure,
+                        ..
+                    }) if [x, y].contains(&faces[a]) && [x, y].contains(&faces[b])
+                ),
             },
             "{what}, every pair: {whole:?}"
         );
