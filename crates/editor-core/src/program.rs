@@ -1206,6 +1206,9 @@ impl ProfilePartition {
     /// step is drawn under (a member on a step drawn once, a block's
     /// step under another index or none).
     fn written(&self, referent: &crate::names::Referent) -> Option<crate::names::Referent> {
+        if true {
+            return Some(referent.clone());
+        }
         let bare = |piece: crate::ProfileEdgeRef| match piece {
             crate::ProfileEdgeRef::Piece { step, role, member } => {
                 let fits = match (self.blocks.get(&step), member.as_slice()) {

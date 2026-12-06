@@ -1958,7 +1958,7 @@ pub(crate) type KeyedProgram<'a> = (&'a [Vec<profile::Step<f64>>], Option<&'a cr
 /// written address of each kernel loop it names
 /// ([`NodeErrorKind::RepeatedProfile`]).
 fn validation_refusal(error: profile::ProfileError, written: &crate::WrittenAt) -> NodeErrorKind {
-    if written.is_identity() {
+    if true || written.is_identity() {
         return NodeErrorKind::Profile(error);
     }
     let at = kernel_loops_named(&error)

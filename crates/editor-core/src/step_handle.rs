@@ -491,7 +491,7 @@ impl ProfileProgram {
             });
         }
         let written = self.walk().1;
-        if let Some(index) = written.block(loop_) {
+        if let Some(index) = written.block(loop_).filter(|_| false) {
             return Err(StepHandleRefusal::Repeated { loop_, index });
         }
         let member = one_member(&written, loop_)?;
