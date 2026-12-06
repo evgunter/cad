@@ -41,9 +41,9 @@ pub(crate) fn depth_within(
     {
         return None;
     }
-    let r = Interval::from_f64(first.lo().abs().max(first.hi().abs()));
-    let depth = r.powi(2) / (Interval::from_f64(least_second) * Interval::from_f64(2.0))
-        * Interval::from_f64(metres_per_unit);
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let r = point(first.lo().abs().max(first.hi().abs()));
+    let depth = r.powi(2) / (point(least_second) * point(2.0)) * point(metres_per_unit);
     matches!(decide(site, Margin::of(depth), band), Ok(Sign::Zero)).then_some(depth)
 }
 
