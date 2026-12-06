@@ -124,8 +124,9 @@ meeting the edge, half a crossing per face (`[verdicts]`). Inside the
 side reader's door such a ray's answer is overruled, since its frame
 holds an escalation: on `shell_role_reader::a_needles_orientation_through_the_structural_doors`
 the end aims of the inside-out needles 10.5ε, 12ε and 15ε (and the
-turned 12ε and 15ε) no longer read `In`, and the needles refuse as
-`VolumeSignUnresolved`. Outside the door (the point-in-solid rays) the
+turned 12ε and 15ε) no longer read `In`, the rays through every needle
+21ε across no longer read at all, and those needles refuse as
+`VolumeSignUnresolved` (30ε still reads). Outside the door (the point-in-solid rays) the
 escalation stays on the node. Whether the walk should splice those
 readings superseded, since by `[verdicts]` the answer cannot depend on
 them, is the walk's to argue here.
