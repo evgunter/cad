@@ -121,7 +121,7 @@ fn the_d_shape_closes_with_the_declared_straight_arrival() {
         ("reverse", d_shape_reverse(Closer::Declared)),
     ] {
         let closed = pinned_constructed(closed.unwrap_or_else(|e| panic!("{name}: {e}")));
-        validate_ok(&closed);
+        validate_ok(&closed.to_loop());
         assert_eq!(closed.vertices().len(), 4, "{name}");
         // The seam is a declared SUBDIVISION, not a tangent joint: one
         // carrier continues through it, and the #433 ruling says data
@@ -211,7 +211,7 @@ fn stadium(declared: bool) -> Result<ClosedLoop<f64>, PathError<f64>> {
 #[test]
 fn the_stadium_closes_with_the_declared_tangent_arrival() {
     let closed = pinned_constructed(stadium(true).expect("the constructed tangent seam closes"));
-    validate_ok(&closed);
+    validate_ok(&closed.to_loop());
     assert_eq!(closed.vertices().len(), 4);
     // Joint 0 — the seam — carries the declared flag, and the verify
     // layer above re-checked it. The three interior `.tangent()` joints
@@ -265,7 +265,7 @@ fn the_stadium_closes_in_the_other_direction_too() {
         .tangent_arc_to(Start.arrives_tangent(), t)
         .expect("the mirrored stadium closes too");
     let closed = pinned_constructed(closed);
-    validate_ok(&closed);
+    validate_ok(&closed.to_loop());
     assert_eq!(closed.vertices().len(), 4);
 }
 
@@ -340,7 +340,7 @@ fn the_declared_arrival_is_banded_on_both_sides() {
     // are the same direction at the precision anything here
     // represents — the declaration is consistent, and the loop closes.
     let closed = tilted_close(0.01 * eps, 1.0).expect("a sub-ε miss is accepted");
-    validate_ok(&closed.loop_);
+    validate_ok(&closed.loop_.to_loop());
     // Inside the band: nothing is decidable, so it ESCALATES rather
     // than guessing which side of the line the author meant.
     let escalated = tilted_close(3.0 * eps, 1.0);
@@ -540,7 +540,7 @@ fn every_zero_turn_joint_is_a_tangent_joint() {
     // interior subdivision (3) declared by `continue_to`.
     let straight = pinned_constructed(d_shape_forward(Closer::Declared).unwrap());
     assert_eq!(straight.constructed_joints(), &[0, 3]);
-    validate_ok(&straight);
+    validate_ok(&straight.to_loop());
 
     // The stadium: three departure tangencies plus the seam.
     let g1 = stadium(true).expect("the stadium's G1 seam");
@@ -595,5 +595,5 @@ fn every_zero_turn_joint_is_a_tangent_joint() {
         .line_to(Start.arrives_tangent(), t)
         .expect("a straight closer declares the seam joint");
     assert_eq!(by_line.loop_.constructed_joints(), &[0]);
-    validate_ok(&by_line.loop_);
+    validate_ok(&by_line.loop_.to_loop());
 }

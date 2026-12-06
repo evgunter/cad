@@ -1758,10 +1758,9 @@ fn preview_replayed(
         .zip(ends)
         .enumerate()
         .map(|(loop_, (lp, end))| {
-            let lp = lp.as_loop();
             let arcs = lp.segments().iter().map(|s| match *s {
-                pncad::profile::Segment::Line => None,
-                pncad::profile::Segment::Arc(arc) => Some(arc),
+                pncad::profile::ConstructedSegment::Line { .. } => None,
+                pncad::profile::ConstructedSegment::Arc { arc, .. } => Some(arc),
             });
             let (points, vertices) = flatten(lp.vertices(), arcs, chord).map_err(|vertex| {
                 refusals

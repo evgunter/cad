@@ -247,7 +247,7 @@ fn exact_fit_arc_fillet_decides_its_fit_at_interval() {
         .map(|f| (f.fit_in, f.fit_out))
         .collect();
     assert_eq!(fits, [(Sign::Zero, Sign::Zero)], "both runs are absent");
-    assert_eq!(closed.loop_.as_loop().vertices().len(), 2, "the half disc");
+    assert_eq!(closed.loop_.to_loop().vertices().len(), 2, "the half disc");
     let vp = profile::ConstructedProfile::new(profile::SketchPlane::xy(), vec![closed.loop_])
         .validate(tol())
         .expect("the half disc validates at Interval");
@@ -325,9 +325,10 @@ fn vesica_near_pick_agrees_with_the_f64_lane_at_interval() {
         .enumerate()
     {
         let mut channels = vec![("x", a.x, b.x), ("y", a.y, b.y)];
-        if let (profile::Segment::Arc(e), profile::Segment::Arc(i)) =
-            (f.loop_.segments()[k], iv.loop_.segments()[k])
-        {
+        if let (profile::Segment::Arc(e), profile::Segment::Arc(i)) = (
+            f.loop_.segments()[k].segment(),
+            iv.loop_.segments()[k].segment(),
+        ) {
             channels.push(("sweep", e.sweep, i.sweep));
         }
         for (what, exact, enc) in channels {

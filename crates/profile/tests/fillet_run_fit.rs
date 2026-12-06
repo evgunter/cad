@@ -76,12 +76,12 @@ fn a_run_below_the_band_is_a_zero_fit() {
         for d in [0.0, -1e-6, 1e-6, 1e-3, 0.1, 0.5, 0.9, 0.99, -0.5, -0.99].map(|k| k * eps()) {
             let what = format!("{before:?} d = {d:e}");
             let c = straight(before, 2.0, 0.5, 2.5 + d).unwrap_or_else(|e| panic!("{what}: {e}"));
-            let end = c.loop_.as_loop().vertices()[1];
+            let end = c.loop_.to_loop().vertices()[1];
             assert!(
                 end.x == 2.0 && end.y == 0.0,
                 "{what}: the leg keeps its end, got {end:?}"
             );
-            assert_eq!(c.loop_.as_loop().vertices().len(), 4, "{what}: no run");
+            assert_eq!(c.loop_.to_loop().vertices().len(), 4, "{what}: no run");
             assert_eq!(
                 c.structure.fillets[0].fit_in,
                 geom_core::Sign::Zero,
@@ -114,7 +114,7 @@ fn a_run_in_the_band_escalates_at_the_fit_and_one_past_it_is_built() {
         for kd in [k() + 1.0, 2.0 * k(), 100.0] {
             let what = format!("{before:?} d = {kd}ε");
             let c = straight(before, 2.0, 0.5, 2.5 + kd * eps()).expect("builds");
-            assert_eq!(c.loop_.as_loop().vertices().len(), 5, "{what}: the run");
+            assert_eq!(c.loop_.to_loop().vertices().len(), 5, "{what}: the run");
             validated(&c, &what);
         }
     }
@@ -127,7 +127,7 @@ fn a_decimal_corner_rounds_to_no_run() {
     for before in [Before::Nothing, Before::Tangent] {
         let what = format!("{before:?}");
         let c = straight(before, 1.0, 0.1, 1.1).unwrap_or_else(|e| panic!("{what}: {e}"));
-        assert_eq!(c.loop_.as_loop().vertices().len(), 4, "{what}: no run");
+        assert_eq!(c.loop_.to_loop().vertices().len(), 4, "{what}: no run");
         validated(&c, &what);
     }
 }
@@ -159,7 +159,7 @@ fn every_rounded_corner_of_the_grid_builds_without_a_run_and_validates() {
                 .and_then(|x| x.line_to(Point2::new(0.0, 1.0), t))
                 .and_then(|x| x.line_to(Start, t))
                 .unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(c.loop_.as_loop().vertices().len(), 5, "{what}: no run");
+            assert_eq!(c.loop_.to_loop().vertices().len(), 5, "{what}: no run");
             validated(&c, &what);
         }
     }
@@ -220,7 +220,7 @@ fn an_arc_extension_run_below_the_band_is_a_zero_fit() {
         for rf in [1.0, 1.0 - 1e-3 * eps(), 1.0 + 1e-3 * eps()] {
             let what = format!("a = {a}, rf = 1 {:+e}", rf - 1.0);
             let c = arc_extension_at_the_tip(a, rf).unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(c.loop_.as_loop().vertices().len(), want, "{what}: no run");
+            assert_eq!(c.loop_.to_loop().vertices().len(), want, "{what}: no run");
             let vp = validated(&c, &what);
             assert!(vp.loops()[0].decided_joints().is_empty(), "{what}");
         }
@@ -254,7 +254,7 @@ fn a_run_out_below_the_band_is_a_zero_fit() {
     };
     let c = side(0.1 * eps()).expect("builds");
     assert_eq!(c.structure.fillets[0].fit_out, geom_core::Sign::Zero);
-    assert_eq!(c.loop_.as_loop().vertices().len(), 4, "no run out");
+    assert_eq!(c.loop_.to_loop().vertices().len(), 4, "no run out");
     validated(&c, "a run out a tenth of ε long");
     assert_eq!(
         escalated_on(side(2.0 * eps()), "a run out 2ε long"),

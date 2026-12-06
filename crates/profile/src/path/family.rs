@@ -138,9 +138,9 @@ use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, Step, Target};
 use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
 use super::{
-    Core, FirstSeg, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED, PartialPath,
-    PathError, PendingMeta, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
-    leg_end_tip, linear_band, seam_joint,
+    Core, FirstSeg, Flavor, HasAng, HasPos, Incoming, Leaving, NoAng, NoPos, Open, PAIRED,
+    PartialPath, PathError, PendingMeta, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming,
+    in_state, leg_end_tip, linear_band, seam_joint,
 };
 
 // ------------------------------------------------------------------
@@ -390,7 +390,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             core.record_radius(meta.bound_at, crate::structure::RadiusRole::Carrier2)?;
         }
         core.claim(meta.bound_at, crate::structure::PieceRole::RunOut);
-        core.close_leaving(Some(arc), FirstSeg::Arc)?;
+        core.close_leaving(Leaving::Arc(arc), FirstSeg::Arc)?;
         let chord = (start_pos - head).norm_squared().sqrt();
         seam_joint(
             core,
@@ -410,7 +410,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         // carrier and says nothing about what was stored.
         let leaving = core.resolving(meta.bound_at, true, |core| {
             let leaving = core.record_fillet_arc(trims.arc.radius, meta.bound_at)?;
-            core.close_leaving(Some(trims.fillet().decided()), FirstSeg::Arc)?;
+            core.close_leaving(Leaving::Arc(trims.fillet().decided()), FirstSeg::Arc)?;
             Ok(leaving)
         })?;
         debug_assert_eq!(leaving, core.verts.len() - 1, "{PAIRED}");

@@ -33,7 +33,7 @@ fn first_leg_is_a_line<T: profile::ArcCarrierScalar>(
     match try_replay_at::<T>(steps) {
         Ok(lp) => {
             validates(&lp)?;
-            Ok(Some(matches!(lp.segments()[0], Segment::Line)))
+            Ok(Some(matches!(lp.to_loop().segments()[0], Segment::Line)))
         }
         Err(ReplayError {
             kind: ReplayErrorKind::Path(e),

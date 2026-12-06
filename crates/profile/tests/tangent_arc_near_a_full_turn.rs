@@ -52,7 +52,7 @@ fn onto(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64>> 
 }
 
 fn first_arc<T: Real>(lp: &ConstructedLoop<T>, what: &str) -> Arc2<T> {
-    match lp.segments()[0] {
+    match lp.to_loop().segments()[0] {
         Segment::Arc(arc) => arc,
         Segment::Line => panic!("{what}: the leg is stored as a line"),
     }

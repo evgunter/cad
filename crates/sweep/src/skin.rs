@@ -104,7 +104,7 @@ use geom_core::{
 };
 use profile::{
     CanonicalStructure, ConstructedLoop, ConstructedProfile, Profile, ProfileError, ProfileLoop,
-    SketchPlane, ValidatedProfile,
+    Segment, SketchPlane, ValidatedProfile,
 };
 
 /// η, the slack above a quarter turn one sub-arc may take (C6's
@@ -1407,8 +1407,12 @@ pub trait SectionLoop<T: Decide = f64>: Clone {
     /// enclosure), which validation refuses.
     fn channel(&self) -> Self::Channel;
 
-    /// The loop's vertices and segments, as authored.
-    fn as_profile_loop(&self) -> &ProfileLoop<T>;
+    /// The loop's vertices, as authored.
+    fn vertices(&self) -> &[Point2<T>];
+
+    /// Segment `k`'s kind and carrier, as authored, segment `k`
+    /// leaving vertex `k`.
+    fn segment(&self, k: usize) -> Segment<T>;
 
     /// Validates `loops` as one section on `plane`, by their
     /// provenance, keeping the structure record.
@@ -1444,8 +1448,12 @@ impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
         self.map_scalar(SpanLocate::value_channel)
     }
 
-    fn as_profile_loop(&self) -> &ProfileLoop<T> {
-        self
+    fn vertices(&self) -> &[Point2<T>] {
+        ProfileLoop::vertices(self)
+    }
+
+    fn segment(&self, k: usize) -> Segment<T> {
+        self.segments()[k]
     }
 
     fn validate_recording(
@@ -1473,8 +1481,12 @@ impl<T: Decide> SectionLoop<T> for ConstructedLoop<T> {
         self.value_channel()
     }
 
-    fn as_profile_loop(&self) -> &ProfileLoop<T> {
-        self.as_loop()
+    fn vertices(&self) -> &[Point2<T>] {
+        ConstructedLoop::vertices(self)
+    }
+
+    fn segment(&self, k: usize) -> Segment<T> {
+        self.segments()[k].segment()
     }
 
     fn validate_recording(

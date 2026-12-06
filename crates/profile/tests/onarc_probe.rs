@@ -74,7 +74,7 @@ fn mismatched_radius_continuation() {
     let (run_c, run_r) = circle_from_bulge(
         before,
         Point2::new(8.5, 0.0),
-        crate::common::quarter_tan(&lp.segments()[anchor_idx - 1]),
+        crate::common::quarter_tan(&lp.segments()[anchor_idx - 1].segment()),
     );
     assert!(
         (run_c - Point2::new(7.0, 0.0)).norm_squared().sqrt() < 1e-9 && (run_r - 1.5).abs() < 1e-9,
@@ -89,7 +89,7 @@ fn mismatched_radius_continuation() {
     let (dep_c, dep_r) = circle_from_bulge(
         Point2::new(8.5, 0.0),
         next,
-        crate::common::quarter_tan(&lp.segments()[anchor_idx]),
+        crate::common::quarter_tan(&lp.segments()[anchor_idx].segment()),
     );
     assert!(
         (dep_c - Point2::new(7.3, 0.0)).norm_squared().sqrt() < 1e-9 && (dep_r - 1.2).abs() < 1e-9,

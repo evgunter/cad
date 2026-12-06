@@ -1862,18 +1862,18 @@ mod tests {
                     // chain under test is the lowering's registrations
                     // and the sweep's, and validation is not in it.
                     let lp = closed.loop_;
-                    let profile::Segment::Arc(arc) = lp.segments()[0] else {
-                        panic!("the first segment is the authored arc");
-                    };
-                    let Some(profile::SegmentDirections::Arc { start, end }) = lp.directions()[0]
+                    let profile::ConstructedSegment::Arc {
+                        arc,
+                        radials: Some(radials),
+                    } = lp.segments()[0]
                     else {
-                        panic!("a bulge leg of a definite sign records its radials");
+                        panic!("the first segment is the authored arc, recording its radials");
                     };
                     let (a, e) = (lp.vertices()[0], lp.vertices()[1]);
                     let kind = SegmentKind::Arc {
                         arc,
                         turn: Sign::Negative,
-                        radials: [start, end],
+                        radials,
                     };
                     (a, e, kind)
                 }
@@ -1896,7 +1896,7 @@ mod tests {
                         .expect("the arc authors at f64")
                         .line_to(Start, tol)
                         .expect("the seam closes at f64");
-                    let profile::Segment::Arc(arc) = closed.loop_.segments()[0] else {
+                    let profile::Segment::Arc(arc) = closed.loop_.segments()[0].segment() else {
                         panic!("the first segment is the authored arc");
                     };
                     let (a, e) = (a.map(lit), e.map(lit));

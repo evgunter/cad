@@ -70,7 +70,7 @@ use pncad::authoring::polygon;
 use pncad::geom_core::{Point2, Point3, RigidMotion, UnitVec3, Vec3};
 use pncad::prelude::{Bulge, Open, Start, Via};
 use pncad::profile::SketchPlane;
-use pncad::profile::{ConstructedLoop, Segment};
+use pncad::profile::{ConstructedLoop, ConstructedSegment};
 use pncad::sweep::skin::{Section, loft_geometry, loft_parameters, sweep_geometry};
 use pncad::sweep::{SketchSegment, segment_curve, sweep_places};
 use pncad::topo::readback::euler_counts;
@@ -186,7 +186,7 @@ pub fn narration(tol: Tol) {
         .and_then(|t| t.line_to(Start, tol))
         .expect("the arc-and-chord loop authors")
         .into();
-    let Segment::Arc(arc) = lp.segments()[0] else {
+    let ConstructedSegment::Arc { arc, .. } = lp.segments()[0] else {
         unreachable!("a bulge of 0.4 lowers to an arc");
     };
     let path = segment_curve(SketchSegment::Arc { a, b, arc }).expect("the path converts");

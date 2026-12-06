@@ -105,9 +105,9 @@ use super::{
     ArcCarrierScalar, Bulge, Center, Flavor, HasAng, HasPos, NoAng, NoPos, Open, PartialPath,
     PathError, Plain, Start, Via, WithIncoming,
 };
-use crate::ProfileLoop;
 use crate::structure::{Decision, DecisionValue, Guide, ReplayStructure, StructureRefusal};
 use crate::sugar::ArcSweep;
+use crate::{ConstructedSegment, ProfileLoop};
 use geom_core::Tol;
 
 // ------------------------------------------------------------------
@@ -2007,7 +2007,7 @@ transition_table! {
                     // A closed carrier resolves no fillet: no gate, no
                     // ladder, nothing discrete to record but the one
                     // step's reach, which is the whole loop.
-                    structure: ReplayStructure::carrier(loop_.vertices.len())?,
+                    structure: ReplayStructure::carrier(loop_.len())?,
                     loop_: ConstructedLoop::carrier(loop_),
                     program: vec![Step::Circle { centre, radius }],
                 })
@@ -2070,7 +2070,7 @@ transition_table! {
                     // Structural subdivisions of one carrier: still no
                     // fillet resolution anywhere in the form, and the
                     // one step reaches every subdivision.
-                    structure: ReplayStructure::carrier(loop_.vertices.len())?,
+                    structure: ReplayStructure::carrier(loop_.len())?,
                     loop_: ConstructedLoop::carrier(loop_),
                     program: vec![Step::CircleSplit {
                         centre,
@@ -2124,11 +2124,8 @@ transition_table! {
             ) -> Result<ClosedLoop<T>, PathError<T>>] {
                 let loop_ = super::rectangle_kernel(centre, width, height, tol)?;
                 Ok(ClosedLoop {
-                    structure: ReplayStructure::carrier(loop_.vertices.len())?,
-                    loop_: ConstructedLoop {
-                        loop_,
-                        joints: Vec::new(),
-                    },
+                    structure: ReplayStructure::carrier(loop_.len())?,
+                    loop_: ConstructedLoop::from_chain(loop_, Vec::new()),
                     program: vec![Step::Rectangle {
                         centre,
                         width,
@@ -3626,7 +3623,9 @@ impl<T: Real> Drawing<T> {
     }
 }
 
-/// A loop the path lattice constructed: the loop, the fact that every
+/// A loop the path lattice constructed: its vertices and its
+/// [`ConstructedSegment`]s, each holding the directions its
+/// construction recorded in the arm of its kind; the fact that every
 /// arc in it was verified at its construction, at this scalar (D1) —
 /// each by the mode's one conversion that built it, which registers the
 /// endpoint identities its algebra proves and decides the rest inline
@@ -3634,37 +3633,58 @@ impl<T: Real> Drawing<T> {
 /// tangency or exact fit) — and the joints its constructors made
 /// tangent ([`Self::constructed_joints`]).
 ///
-/// Minted only at the lattice's closing — a chain's `finish` and the
-/// `circle` and `circle_split` forms — which the builder and every
-/// replay ([`replay`], [`replay_recording`], [`replay_guided`]) go
-/// through; the fields are private to the `path` module. It crosses
-/// scalars by one door, which keeps the points its facts were verified
-/// at: [`ConstructedLoop::value_channel`] (its `f64` value channel). It
-/// is the loop [`crate::ConstructedProfile`] is built from, so a table
-/// cannot reach
-/// the validation that consumes those facts. It reads as its loop
-/// ([`Deref`](core::ops::Deref)), and gives the provenance up only by
-/// [`ConstructedLoop::into_loop`].
+/// Minted only at the lattice's closings — a chain's `finish` and the
+/// `circle`, `circle_split` and `rectangle` forms — which the builder
+/// and every replay ([`replay`], [`replay_recording`],
+/// [`replay_guided`]) go through; the fields are private to the `path`
+/// module. It crosses scalars by one door, which keeps the points its
+/// facts were verified at: [`ConstructedLoop::value_channel`] (its
+/// `f64` value channel). It is the loop [`crate::ConstructedProfile`]
+/// is built from, so a table cannot reach the validation that consumes
+/// those facts. It is not a table: it gives its provenance up only by
+/// [`ConstructedLoop::into_loop`] or [`ConstructedLoop::to_loop`].
 #[derive(Clone, Debug)]
 pub struct ConstructedLoop<T: Real> {
-    pub(in crate::path) loop_: ProfileLoop<T>,
+    pub(in crate::path) vertices: Vec<Point2<T>>,
+    pub(in crate::path) segments: Vec<ConstructedSegment<T>>,
     pub(in crate::path) joints: Vec<usize>,
 }
 
 impl<T: Real> ConstructedLoop<T> {
+    /// The loop of `chain`'s (vertex, segment leaving it) pairs, its
+    /// constructors having made `joints` tangent.
+    pub(in crate::path) fn from_chain(
+        chain: impl IntoIterator<Item = (Point2<T>, ConstructedSegment<T>)>,
+        joints: Vec<usize>,
+    ) -> Self {
+        let (vertices, segments) = chain.into_iter().unzip();
+        Self {
+            vertices,
+            segments,
+            joints,
+        }
+    }
+
     /// A closed carrier's loop (`circle`, `circle_split`): every vertex
     /// is a subdivision of the one carrier the form constructs, so
     /// every joint is constructed, and tangent.
-    pub(in crate::path) fn carrier(loop_: ProfileLoop<T>) -> Self {
-        let n = loop_.vertices().len();
+    pub(in crate::path) fn carrier(chain: Vec<(Point2<T>, ConstructedSegment<T>)>) -> Self {
+        let n = chain.len();
         // A full turn's one vertex joins the carrier to itself: no joint.
         let joints = if n < 2 { Vec::new() } else { (0..n).collect() };
-        Self { loop_, joints }
+        Self::from_chain(chain, joints)
     }
 
-    /// The loop.
-    pub fn as_loop(&self) -> &ProfileLoop<T> {
-        &self.loop_
+    /// The vertices, in traversal order.
+    pub fn vertices(&self) -> &[Point2<T>] {
+        &self.vertices
+    }
+
+    /// The segments, segment `k` running from vertex `k` to vertex
+    /// `k + 1 (mod n)`, each with the directions its construction
+    /// recorded.
+    pub fn segments(&self) -> &[ConstructedSegment<T>] {
+        &self.segments
     }
 
     /// **The joints this loop's constructors made tangent**, as vertex
@@ -3677,54 +3697,93 @@ impl<T: Real> ConstructedLoop<T> {
         &self.joints
     }
 
-    /// The loop, giving up the provenance: the joints its constructors
-    /// made and the directions they recorded. A table carries none, and
-    /// validation decides them from its points.
+    /// The same loop traversed the other way: the chain reindexed as
+    /// [`ProfileLoop::reversed`] reindexes a table, each segment
+    /// reversed with its directions ([`ConstructedSegment::reversed`]),
+    /// and each constructed joint carried to its index there
+    /// ([`crate::reversed_joint`]).
+    #[must_use]
+    pub fn reversed(&self) -> Self {
+        let (vertices, segments) = crate::retraced_chain(&self.vertices, &self.segments);
+        let n = vertices.len();
+        let mut joints: Vec<usize> = self
+            .joints
+            .iter()
+            .map(|&j| crate::reversed_joint(j, n))
+            .collect();
+        joints.sort_unstable();
+        Self {
+            vertices,
+            segments,
+            joints,
+        }
+    }
+
+    /// The table this loop's points and segments make: its provenance
+    /// (the joints its constructors made, the directions they
+    /// recorded) is not in it, and validation decides it again.
+    #[must_use]
+    pub fn to_loop(&self) -> ProfileLoop<T> {
+        ProfileLoop::from_chain(
+            self.vertices
+                .iter()
+                .copied()
+                .zip(self.segments.iter().map(|s| s.segment())),
+        )
+    }
+
+    /// [`Self::to_loop`], consuming the loop.
+    #[must_use]
     pub fn into_loop(self) -> ProfileLoop<T> {
-        self.loop_.without_directions()
+        self.to_loop()
     }
 }
 
 impl<T: geom_core::spline::SpanLocate> ConstructedLoop<T> {
     /// This loop's value channel: each value's one `f64`
     /// ([`SpanLocate::value_channel`](geom_core::spline::SpanLocate::value_channel),
-    /// NaN where there is none, which validation refuses), the
-    /// constructed joints kept. The facts were verified at these
-    /// values' points, so they hold of the channel as they hold of the
-    /// loop.
+    /// NaN where there is none, which validation refuses), each
+    /// direction through its own read down
+    /// ([`ConstructedSegment::value_channel`]), the constructed joints
+    /// kept. The facts were verified at these values' points, so they
+    /// hold of the channel as they hold of the loop.
     #[must_use]
     pub fn value_channel(&self) -> ConstructedLoop<f64> {
         ConstructedLoop {
-            loop_: self.loop_.value_channel(),
+            vertices: self
+                .vertices
+                .iter()
+                .map(|p| p.map(geom_core::spline::SpanLocate::value_channel))
+                .collect(),
+            segments: self.segments.iter().map(|s| s.value_channel()).collect(),
             joints: self.joints.clone(),
         }
     }
 }
 
 /// **The fixture door for a constructed loop**: a table read as if the
-/// lattice had built it, its constructors having made `joints` tangent.
-/// It exists for the rows that pin what validation does with a
-/// constructor's joint the geometry contradicts, which the lattice
-/// itself never builds. Absent from every shipped build.
+/// lattice had built it, its constructors having made `joints` tangent
+/// and recorded no direction. It exists for the rows that pin what
+/// validation does with a constructor's joint the geometry
+/// contradicts, which the lattice itself never builds. Absent from
+/// every shipped build.
 #[cfg(any(test, feature = "test-support"))]
 impl<T: Real> ConstructedLoop<T> {
     /// The fixture (type docs).
     pub fn fixture(loop_: ProfileLoop<T>, joints: Vec<usize>) -> Self {
-        Self { loop_, joints }
-    }
-}
-
-impl<T: Real> core::borrow::Borrow<ProfileLoop<T>> for ConstructedLoop<T> {
-    fn borrow(&self) -> &ProfileLoop<T> {
-        &self.loop_
-    }
-}
-
-impl<T: Real> core::ops::Deref for ConstructedLoop<T> {
-    type Target = ProfileLoop<T>;
-
-    fn deref(&self) -> &ProfileLoop<T> {
-        &self.loop_
+        let segments = loop_
+            .segments()
+            .iter()
+            .map(|&segment| match segment {
+                crate::Segment::Line => ConstructedSegment::Line { director: None },
+                crate::Segment::Arc(arc) => ConstructedSegment::Arc { arc, radials: None },
+            })
+            .collect();
+        Self {
+            vertices: loop_.vertices().to_vec(),
+            segments,
+            joints,
+        }
     }
 }
 

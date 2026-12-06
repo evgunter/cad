@@ -68,7 +68,7 @@ fn recorded(name: &str, algebra: &ConstructedLoop<f64>) -> ConstructedLoop<f64> 
         println!("    (");
         println!("        {name:?},");
         println!("        &[");
-        for (v, s) in algebra.vertices().iter().zip(algebra.segments()) {
+        for (v, s) in algebra.vertices().iter().zip(algebra.to_loop().segments()) {
             let [cx, cy, r, sweep] = match *s {
                 profile::Segment::Line => [0.0; 4],
                 profile::Segment::Arc(arc) => [arc.centre.x, arc.centre.y, arc.radius, arc.sweep],
@@ -377,8 +377,8 @@ fn assert_loops_identical(algebra: &ConstructedLoop<f64>, hand: &ConstructedLoop
             h.y
         );
         assert_eq!(
-            segment_bits(algebra.segments()[i]),
-            segment_bits(hand.segments()[i]),
+            segment_bits(algebra.segments()[i].segment()),
+            segment_bits(hand.segments()[i].segment()),
             "segment {i}"
         );
     }
@@ -394,7 +394,8 @@ fn assert_loops_identical(algebra: &ConstructedLoop<f64>, hand: &ConstructedLoop
 /// Both loops validate Ok, and their canonical forms are identical
 /// (bit-identical inputs make this near-trivial; asserting it pins
 /// that the lowered form really is the v1 form the verifier expects).
-fn assert_validate_identically(algebra: &ProfileLoop<f64>, hand: &ProfileLoop<f64>) {
+fn assert_validate_identically(algebra: &ConstructedLoop<f64>, hand: &ConstructedLoop<f64>) {
+    let (algebra, hand) = (algebra.to_loop(), hand.to_loop());
     let va = Profile::new(SketchPlane::xy(), vec![algebra.clone()])
         .validate(Tol::witness())
         .expect("algebra-lowered loop validates");
@@ -488,7 +489,7 @@ fn tangent_arc_leg_matches_loopbuilder() {
     // now it is asserted directly): vertex 1's arc is lowered from the
     // X of the documented closed form, bit for bit, so its sweep is
     // that X's 4·atan.
-    let profile::Segment::Arc(arc) = algebra.segments()[1] else {
+    let profile::Segment::Arc(arc) = algebra.to_loop().segments()[1] else {
         panic!("vertex 1 leaves on an arc: {:?}", algebra.segments()[1]);
     };
     assert_eq!(
@@ -581,11 +582,12 @@ fn fillets_off_a_right_angle_match_the_closed_form() {
             .unwrap()
             .loop_;
         let k = lp
+            .to_loop()
             .segments()
             .iter()
             .position(|s| matches!(s, profile::Segment::Arc(_)))
             .expect("the fillet stores an arc");
-        let profile::Segment::Arc(arc) = lp.segments()[k] else {
+        let profile::Segment::Arc(arc) = lp.to_loop().segments()[k] else {
             unreachable!("position found an arc")
         };
         let v = lp.vertices();

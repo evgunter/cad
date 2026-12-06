@@ -752,7 +752,7 @@ fn symmetric_lens_pick_is_bit_deterministic_across_runs() {
         assert_eq!(va.y.to_bits(), vb.y.to_bits());
     }
     for (sa, sb) in a.segments().iter().zip(b.segments()) {
-        assert_eq!(segment_bits(sa), segment_bits(sb));
+        assert_eq!(segment_bits(&sa.segment()), segment_bits(&sb.segment()));
     }
 }
 
@@ -791,7 +791,7 @@ fn ulp_perturbed_lens_pick_is_deterministic_within_the_lane() {
         assert_eq!(va.y.to_bits(), vb.y.to_bits());
     }
     for (sa, sb) in a.segments().iter().zip(b.segments()) {
-        assert_eq!(segment_bits(sa), segment_bits(sb));
+        assert_eq!(segment_bits(&sa.segment()), segment_bits(&sb.segment()));
     }
     // One pocket was definitely committed to (which one is the lane's
     // own business).
@@ -1409,7 +1409,7 @@ fn the_extracted_seam_reproduces_every_corner_class_bitwise() {
 
     for (name, lp, want) in &cases {
         assert_eq!(
-            &dump(lp)[..],
+            &dump(&lp.to_loop())[..],
             *want,
             "{name}: the extracted seam moved a bit"
         );

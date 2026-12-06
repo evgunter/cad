@@ -379,7 +379,7 @@ fn continuing(state: TipState, last: Option<&Step<f64>>) -> &'static [Verb] {
 /// `k` of `lp` between two arcs on one circle: the same centre and
 /// radius to the rounding two constructions of one circle leave.
 fn on_one_circle(lp: &profile::ConstructedLoop<f64>, k: usize) -> bool {
-    let segs = lp.segments();
+    let segs: Vec<_> = lp.segments().iter().map(|s| s.segment()).collect();
     let n = segs.len();
     let constructed = lp.constructed_joints().binary_search(&k).is_ok();
     match (&segs[(k + n - 1) % n], &segs[k]) {
@@ -409,7 +409,10 @@ fn joint_agrees(
     lp: &profile::ConstructedLoop<f64>,
     k: usize,
 ) -> bool {
-    let (v, segs) = (lp.vertices(), lp.segments());
+    let (v, segs): (_, Vec<_>) = (
+        lp.vertices(),
+        lp.segments().iter().map(|s| s.segment()).collect(),
+    );
     let n = segs.len();
     let p = (k + n - 1) % n;
     let continues = shape.continues[k];

@@ -63,7 +63,7 @@ fn cert4r1_my_fused_tangency_is_input_width_at_interval() {
     for (k, (a, b)) in iv.vertices().iter().zip(f.vertices()).enumerate() {
         let mut channels = vec![("x", a.x, b.x), ("y", a.y, b.y)];
         if let (profile::Segment::Arc(i), profile::Segment::Arc(e)) =
-            (iv.segments()[k], f.segments()[k])
+            (iv.segments()[k].segment(), f.segments()[k].segment())
         {
             channels.push(("sweep", i.sweep, e.sweep));
         }
@@ -123,7 +123,7 @@ fn cert4r1_the_enclosure_width_scales_with_the_profile() {
         match try_replay_at::<Interval>(&prog) {
             Ok(iv) => {
                 let mut widest = 0.0f64;
-                for (v, s) in iv.vertices().iter().zip(iv.segments()) {
+                for (v, s) in iv.vertices().iter().zip(iv.to_loop().segments()) {
                     let sweep = match s {
                         profile::Segment::Arc(arc) => arc.sweep,
                         profile::Segment::Line => v.x,

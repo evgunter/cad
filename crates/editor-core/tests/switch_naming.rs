@@ -375,7 +375,7 @@ fn hole_circle_anchor_recovers_reversal() {
         );
         let canonical = pv.validated.loops()[1].segments()[c as usize];
         let (profile::SegmentKind::Arc { arc, .. }, profile::Segment::Arc(stored)) =
-            (canonical.kind, program.segments()[p_seg])
+            (canonical.kind, program.segments()[p_seg].segment())
         else {
             panic!("a circle's segments are arcs");
         };

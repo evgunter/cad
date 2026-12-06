@@ -32,7 +32,7 @@ use geom_core::{
 };
 
 use crate::validate::{ArcCheck, SegmentKind};
-use crate::{Segment, SegmentDirections};
+use crate::{Segment, StoredSegment};
 
 /// The left normal: `v` rotated +90° counterclockwise, (−y, x).
 pub(crate) fn perp<T: Real>(v: Vec2<T>) -> Vec2<T> {
@@ -670,19 +670,6 @@ fn check_carrier<T: Decide>(
     Ok(())
 }
 
-/// Whether recorded directions are of the stored segment's kind, which
-/// a constructed segment owes by its construction.
-pub(crate) fn directions_match_kind<T: Real>(
-    stored: Segment<T>,
-    recorded: SegmentDirections<T>,
-) -> bool {
-    matches!(
-        (stored, recorded),
-        (Segment::Line, SegmentDirections::Line(_))
-            | (Segment::Arc(_), SegmentDirections::Arc { .. })
-    )
-}
-
 /// **A direction minted from the vector `w`**: the axis it lies along
 /// where one component's expression is proved zero
 /// ([`geom_core::Expression::proves_zero`], ERROR-DESIGN E12's
@@ -779,38 +766,35 @@ pub(crate) fn literal_sign<T: Decide>(x: T) -> Option<geom_core::ArcSweep> {
 }
 
 /// **A validated segment's kind, with the directions it records**: the
-/// ones its construction recorded, `recorded`, where they are of the
-/// kind `s` reads as; otherwise (a table, which records none) decided
-/// here, once, from what the segment holds: a line's chord over its
-/// length (under the `vertex_separation` decision already taken), an
-/// arc's centre-to-vertex offsets over their own lengths. An arc that
-/// reads as a line keeps no carrier, and its recorded radials go with
-/// it. A construction records each segment's own kind, so an arc
-/// recorded with a line's director is no input this sees.
+/// ones `stored` recorded for the kind `s` reads as, where it recorded
+/// them; otherwise (a table records none) decided here, once, from
+/// what the segment holds: a line's chord over its length (under the
+/// `vertex_separation` decision already taken), an arc's
+/// centre-to-vertex offsets over their own lengths. An arc that reads
+/// as a line keeps no carrier, and its recorded radials go with it.
 pub(crate) fn validated_kind<T: Decide>(
     s: &Seg<T>,
-    recorded: Option<SegmentDirections<T>>,
+    stored: impl StoredSegment<T>,
 ) -> Result<SegmentKind<T>, AxisUnsigned<T>> {
     let arc = |g: &ArcGeom<T>, radials| SegmentKind::Arc {
         arc: g.arc,
         turn: g.turn,
         radials,
     };
-    let minted_radials = |g: &ArcGeom<T>| Ok([mint_radial(g.arc, s.a)?, mint_radial(g.arc, s.b)?]);
-    Ok(match (&s.kind, recorded) {
-        (SegKind::Line, Some(SegmentDirections::Line(director))) => SegmentKind::Line { director },
-        (SegKind::Line, None | Some(SegmentDirections::Arc { .. })) => SegmentKind::Line {
-            director: mint_director(s.chord, UnitVec2::normalized(s.chord))?,
+    Ok(match &s.kind {
+        SegKind::Line => SegmentKind::Line {
+            director: match stored.director() {
+                Some(director) => director,
+                None => mint_director(s.chord, UnitVec2::normalized(s.chord))?,
+            },
         },
-        (SegKind::Arc(g), Some(SegmentDirections::Arc { start, end })) => arc(g, [start, end]),
-        (SegKind::Arc(g), None) => arc(g, minted_radials(g)?),
-        (SegKind::Arc(g), Some(SegmentDirections::Line(_))) => {
-            debug_assert!(
-                false,
-                "a construction records the directions of the segment it stores"
-            );
-            arc(g, minted_radials(g)?)
-        }
+        SegKind::Arc(g) => arc(
+            g,
+            match stored.radials() {
+                Some(radials) => radials,
+                None => [mint_radial(g.arc, s.a)?, mint_radial(g.arc, s.b)?],
+            },
+        ),
     })
 }
 
