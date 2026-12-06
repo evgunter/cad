@@ -1184,7 +1184,7 @@ not (
   (binary_id(sweep::all) & test(=a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on)) |
   (binary_id(sweep::all) & (test(=wedge_end_doors::a_box_over_the_cusp_line_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op) | test(=self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm) | test(=wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image) | test(=a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order))) |
   (binary_id(sweep::all) & (test(=a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it) | test(=a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses))) |
-  (binary_id(topo::all) & (test(=contact9_side_codes::a_sector_sliver_two_bands_deep_is_certified_in_every_pose_that_builds) | test(=a_seamless_pipe_cut_by_an_oblique_plane_measures::the_mitre_folded_back_through_the_wall_reads_violated))) |
+  (binary_id(topo::all) & test(=contact9_side_codes::a_sector_sliver_two_bands_deep_is_certified_in_every_pose_that_builds)) |
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::the_carvetail_fold_reads_violated_at_its_middle_station) | test(=self_intersection_proves_injectivity::a_flat_cone_on_its_base_is_never_told_it_crosses) | test(=self_intersection_proves_injectivity::a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses)))
 )
