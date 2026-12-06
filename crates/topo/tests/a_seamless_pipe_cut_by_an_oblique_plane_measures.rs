@@ -462,14 +462,9 @@ fn a_seamless_pipe_cut_by_an_oblique_plane_encloses_its_closed_form_at_interval(
 /// (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
 const BUDGET: usize = 65_536;
 
-/// A witness: two faces, the closest pair of on-face stations, and
-/// their distance.
+/// A witness: the distance of the closest pair of on-face stations.
 #[derive(Clone, Copy, Debug)]
 struct Witness {
-    a: topo::FaceKey,
-    b: topo::FaceKey,
-    /// The middle of the point's bracket.
-    pa: Point3<f64>,
     /// The upper end of the distance's bracket.
     d: f64,
 }
@@ -559,19 +554,13 @@ fn injectivity_on<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
         let (sa, sb) = (surface(fa), surface(fb));
         let (la, lb) = candidate.on_face_stations();
         let at = T::from_f64;
-        let mid = |x: T| 0.5 * (x.lo() + x.hi());
         let mut best: Option<(Witness, T)> = None;
         for &(au, av) in &la {
             let pa = sa.eval(at(au), at(av));
             for &(bu, bv) in &lb {
                 let d = (pa - sb.eval(at(bu), at(bv))).norm();
                 if best.is_none_or(|(w, _)| d.hi() < w.d) {
-                    let w = Witness {
-                        a: fa,
-                        b: fb,
-                        pa: pa.map(mid),
-                        d: d.hi(),
-                    };
+                    let w = Witness { d: d.hi() };
                     best = Some((w, d));
                 }
             }
@@ -952,19 +941,20 @@ fn a_mitre_between_two_cylinders_certifies_across_its_ellipse() {
     }
 }
 
-/// **The mitre folded back through the wall reads `Violated`.** The
-/// fold of [`mitred`], the wall against the band: they touch on the
-/// ellipse and cross along the second one, which runs into it. The
-/// witness is a coincidence of the two faces off the shared ellipse,
-/// where the two cells no longer touch and distance decides them: pinned
-/// at least `0.05` off it, against `0.58` measured at ε = 1e-9 and
-/// `0.115` at 1e-12 (nearer the point the cylinders touch) — a 2.3×
-/// margin at the smallest ε. Red if a departure
-/// certificate discharges a wall–band cell pair whose cells hold the
-/// crossing — a presentation that reads less than a face's part of its
-/// cell, or a certificate that ignores it.
+/// **The mitre folded back through the wall is refused on the two at
+/// their ellipse, and never holds.** The fold of [`mitred`], the wall
+/// against the band: they touch on the ellipse and cross along the
+/// second one, which runs into it. The two share the ellipse, so the
+/// cells about the crossing are read by distance only to clear them; the
+/// angle reading neither certifies nor convicts them, and the pair is
+/// refused `Uncertified { Departure }` at the ellipse (no reading points
+/// at the crossing yet: `work/embed/a-crossing-between-faces-that-share-an-edge-is-refused-without-a-witness.md`).
+/// Red if a departure certificate discharges a wall–band cell pair whose
+/// cells hold the crossing — a presentation that reads less than a
+/// face's part of its cell, or a certificate that ignores it: the fold
+/// then holds.
 #[test]
-fn the_mitre_folded_back_through_the_wall_reads_violated() {
+fn the_mitre_folded_back_through_the_wall_is_refused_at_its_ellipse() {
     use topo::clearance::BoundVerdict;
     let tol = Tol::witness();
     let f = Frame::at(FRAMES[0].0, FRAMES[0].1);
@@ -986,29 +976,31 @@ fn the_mitre_folded_back_through_the_wall_reads_violated() {
         &injectivity_of_a_sheet(&twin, "MixedDihedral", Some(twin_faces), true, BUDGET, tol),
     );
     println!("[curvedep] fold: {:?} {:?}", report.verdict, report.receipt);
-    match report.verdict {
-        BoundVerdict::Violated(w) => {
-            assert!(
-                faces.contains(&w.a) && faces.contains(&w.b) && w.a != w.b,
-                "the witness is the wall against the band: {w:?}"
-            );
-            assert!(
-                w.d <= 10.0 * tol.eps(),
-                "a coincidence, at the run's tolerance: {w:?}"
-            );
-            // The roof's plane holds the shared ellipse: a point that far
-            // off it is that far off the ellipse.
-            let Pose { z0, h, theta, .. } = POSES[0];
-            let (s, c) = theta.sin_cos();
-            let off = (w.pa.x * s + (w.pa.z - z0 - h) * c).abs();
-            assert!(
-                off >= 0.05,
-                "the witness is off the shared ellipse, where the cells no longer \
-                 touch: {off} from the roof's plane, {w:?}"
-            );
-        }
-        other => panic!("the band crosses the wall: {other:?} {:?}", report.receipt),
-    }
+    use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
+    let ellipse = body
+        .edges()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            let [a, b] = topo::edge_faces(&body, k);
+            a != b && faces.contains(&a) && faces.contains(&b)
+        })
+        .expect("the wall and the band share the ellipse");
+    let BoundVerdict::Refused(EngineRefusal::Uncertified {
+        a,
+        b,
+        shared: SharedCell::Edge(at),
+        arm: CertificateArm::Departure,
+    }) = report.verdict
+    else {
+        panic!(
+            "the band crosses the wall and is refused at Departure: {:?} {:?}",
+            report.verdict, report.receipt
+        )
+    };
+    assert!(
+        faces.contains(&a) && faces.contains(&b) && a != b && at == ellipse,
+        "refused on the wall and the band {faces:?} at the ellipse {ellipse:?}: {a:?} {b:?} {at:?}"
+    );
 }
 
 /// **The unit disk on the plane `z = 0` and what lies across its rim.**

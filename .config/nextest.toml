@@ -252,7 +252,7 @@ failure-output = "immediate-final"
 # The same rule, for an edit that hands a conic its sizes minted (GERM
 # S5, PR 8072), each row's own path unchanged; the hosted gate's reads
 # (42904d06da):
-#    0.99 s  topo::all a_seamless_pipe_cut_by_an_oblique_plane_measures::the_mitre_folded_back_through_the_wall_reads_violated
+#    0.99 s  topo::all a_seamless_pipe_cut_by_an_oblique_plane_measures::the_mitre_folded_back_through_the_wall_is_refused_at_its_ellipse
 #    0.30 s  topo::all props_sphere_cap_door::a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars
 #    0.26 s  geom-brep curve_pair::walk::tests::a_held_window_at_a_crease_reads_each_spans_own_half_tangent
 #    0.26 s  geom-brep curve_pair::walk::tests::a_held_window_reads_each_end_on_its_own_spans_side
@@ -943,7 +943,7 @@ not (
   (binary_id(sweep::all) & test(=contact_edge_must_carry::every_contact_edge_on_the_corpus_is_jet_determinate)) |
   (binary_id(sweep::all) & test(=contact_edge_must_carry::the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval)) |
   (binary_id(sweep::all) & test(=a_revolve_takes_a_profile_on_either_side_of_its_axis::a_profile_and_its_mirror_across_the_axis_revolve_alike)) |
-  (binary_id(topo::all) & test(=a_seamless_pipe_cut_by_an_oblique_plane_measures::the_mitre_folded_back_through_the_wall_reads_violated)) |
+  (binary_id(topo::all) & test(=a_seamless_pipe_cut_by_an_oblique_plane_measures::the_mitre_folded_back_through_the_wall_is_refused_at_its_ellipse)) |
   (binary_id(topo::all) & test(=props_sphere_cap_door::a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars)) |
   (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_at_a_crease_reads_each_spans_own_half_tangent)) |
   (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_reads_each_end_on_its_own_spans_side)) |
@@ -1297,6 +1297,9 @@ not (
   (binary_id(sweep::all) & test(=a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on)) |
   (binary_id(sweep::all) & (test(=wedge_end_doors::a_box_over_the_cusp_line_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op) | test(=self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm) | test(=wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image) | test(=a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order))) |
   (binary_id(sweep::all) & (test(=a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it) | test(=a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses))) |
+  (binary_id(topo::all) & test(=contact9_side_codes::a_sector_sliver_two_bands_deep_is_certified_in_every_pose_that_builds)) |
+  (binary_id(topo) & (test(=tongue_rows::at_f64::rows::the_control_tongue_is_never_told_it_crosses) | test(=tongue_rows::at_interval::rows::the_control_tongue_is_never_told_it_crosses) | test(=tongue_rows::at_f64::rows::a_face_through_its_neighbour_past_their_edge_is_never_embedded) | test(=tongue_rows::at_interval::rows::a_face_through_its_neighbour_past_their_edge_is_never_embedded) | test(=tongue_rows::at_f64::rows::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded) | test(=tongue_rows::at_interval::rows::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded) | test(=tongue_rows::at_f64::rows::a_dip_through_a_neighbour_past_their_edge_is_never_embedded) | test(=tongue_rows::at_interval::rows::a_dip_through_a_neighbour_past_their_edge_is_never_embedded))) |
+  (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::the_carvetail_fold_is_refused_at_its_seam_and_never_holds) | test(=self_intersection_proves_injectivity::a_flat_cone_on_its_base_is_never_told_it_crosses) | test(=self_intersection_proves_injectivity::a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
   (binary_id(sweep::all) & (test(=ring_carry_through_by_piece::interval_lane::a_polygonal_ring_decides_at_interval) | test(=review_m6_surgery_probes::p3_one_and_two_pip_ladders_and_tight_pair) | test(=review_s12_adv::probe_torus_union_is_never_silently_wrong) | test(=review_m6_5_pr2_sweep_probes::x4_disjoint_boolean_over_a_filleted_body_builds_past_the_plane_touches) | test(=review_m6_surgery_probes::p2_ring_touch_trio_through_the_front_door) | test(=ring_carry_through_by_piece::a_lens_ring_beside_a_hole_rim_builds_in_either_order) | test(=ring_carry_through_by_piece::a_concave_band_meters_a_polygonal_ring_off_the_stations) | test(=one_segment_loop::one_segment_circles_extrude_at_interval))) |

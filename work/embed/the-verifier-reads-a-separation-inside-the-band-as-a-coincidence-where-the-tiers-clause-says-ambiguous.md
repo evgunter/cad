@@ -152,7 +152,7 @@ trace first.
   main hold a verified crossing between faces that share a cell; under
   the prototype five of them read `Uncertified { Departure }` where
   main reads `Crosses`, and none reads `Embedded`:
-  `the_carvetail_fold_reads_violated_at_its_middle_station` and
+  `the_carvetail_fold_is_refused_at_its_seam_and_never_holds` and
   `a_base_tipped_through_a_cut_cones_wall_never_reads_embedded` (the
   faces share an edge), and three `a_flap_through_…` rows (the faces
   share one vertex only). The sweep's fast set took 36 to 50 s under

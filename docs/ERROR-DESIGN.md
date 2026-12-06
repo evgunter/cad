@@ -442,7 +442,10 @@ embedding. The proof covers M by the sweep's cells and calls two cells
 *touching* when they share a point of M. f is injective iff (1) on
 every touching pair, f is injective on their union, and (2) every
 non-touching pair has images at strictly positive distance. (2) is
-the interval distance test. (1) is a local certificate:
+the interval distance test, except between two faces that share an
+edge: there distance only clears, and a pair of their cells it does
+not clear is read by a certificate of (1), which puts their images
+apart off the cells the faces share. (1) is a local certificate:
 - a strongly monotone projection within one face;
 - departure to opposite sides across a shared edge or vertex;
 - second order where two faces, or a face's two edges, leave a shared
@@ -451,7 +454,7 @@ the interval distance test. (1) is a local certificate:
 A face on an analytic carrier is injective by its kind; a torus needs
 R > r decided first. A pair that is neither certified nor separated
 refuses typed. A non-touching pair at distance 0 is a violation, with
-a witness. The clearance question between two scopes is metric only:
+a witness, unless its faces share an edge: that pair is refused. The clearance question between two scopes is metric only:
 scopes that meet are at distance 0, with the witness named on the
 shared cell.
 

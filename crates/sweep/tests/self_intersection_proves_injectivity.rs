@@ -566,13 +566,18 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
         .expect("the carvetail lofts")
 }
 
-/// **The carvetail fold reads `Violated`, its witness at `v ≈ ½`.** In
-/// the [`carvetail`] loft the seam between walls 0 and 1
-/// passes through wedge 0 at `v = ½`, where wall 1 lies along wall 0
-/// and crosses it. The two walls share that seam, so the pair is the
-/// one the global drop never examined.
+/// **The carvetail fold is refused on its two walls at their seam, and
+/// never read as holding.** In the [`carvetail`] loft the seam between
+/// walls 0 and 1 passes through wedge 0 at `v = ½`, where wall 1 lies
+/// along wall 0 and crosses it. The two walls share that seam, so their
+/// cells are read by distance only to clear them; the crossing is
+/// neither cleared nor certified, and the angle reading refuses the pair
+/// `Uncertified` at the seam, at both scalars: at its departure, or at
+/// second order where tier 3 reads the seam an end (ε = 1e-6). No reading
+/// convicts it yet (`work/embed/` "a real crossing between faces that
+/// meet is refused without a witness").
 #[test]
-fn the_carvetail_fold_reads_violated_at_its_middle_station() {
+fn the_carvetail_fold_is_refused_at_its_seam_and_never_holds() {
     fn fold<T: Scalar>() -> (sweep::Lofted<T, Body<T>>, Vec<FaceKey>) {
         let lofted = carvetail::<T>();
         // Walls 0 and 1: the two whose boundary holds the seam over (2, 0).
@@ -607,16 +612,45 @@ fn the_carvetail_fold_reads_violated_at_its_middle_station() {
         &injective(&twin.body, Some(twin_walls), BUDGET),
     );
     println!("[selfx] fold: {:?} {:?}", report.verdict, report.receipt);
-    let BoundVerdict::Violated(w) = report.verdict else {
-        panic!("the fold crosses itself: {:?}", report.verdict)
+    let seam = lofted
+        .body
+        .edges()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            let [f, g] = topo::edge_faces(&lofted.body, k);
+            walls.contains(&f) && walls.contains(&g) && f != g
+        })
+        .expect("the two walls share the seam");
+    // The angle reading's arm is the seam's class: at ε = 1e-6 tier 3
+    // reads the seam an end, which only the second-order arm reads; at
+    // 1e-9 and 1e-12 a crease, read at its departure.
+    let arm = if tol().eps() >= 1e-7 {
+        CertificateArm::SecondOrder
+    } else {
+        CertificateArm::Departure
     };
-    assert!(walls.contains(&w.a) && walls.contains(&w.b), "{w:?}");
-    for p in [w.pa, w.pb] {
-        assert!(
-            (p.z - 0.5).abs() < 0.05,
-            "the witness is at the fold's station: {w:?}"
-        );
-    }
+    let BoundVerdict::Refused(EngineRefusal::Uncertified {
+        a,
+        b,
+        shared: SharedCell::Edge(at),
+        arm: read,
+    }) = report.verdict
+    else {
+        panic!(
+            "the fold is refused by the angle reading: {:?}",
+            report.verdict
+        )
+    };
+    assert_eq!(
+        read,
+        arm,
+        "the fold's refusal at ε = {:e} is its seam class's arm",
+        tol().eps()
+    );
+    assert!(
+        walls.contains(&a) && walls.contains(&b) && a != b && at == seam,
+        "the fold is refused on its two walls {walls:?} at their seam {seam:?}: {a:?} {b:?} {at:?}"
+    );
 }
 
 /// **A revolved ball holds**: a half disc revolved a full turn about
@@ -645,6 +679,60 @@ fn a_revolved_ball_holds_only_after_it_splits() {
     let report = injective(&lunes, None, BUDGET);
     assert_holds("the two lunes", &report, &lunes);
     assert!(report.receipt.splits > 0, "{:?}", report.receipt);
+}
+
+/// **A flat cone on its base disc is never told it crosses.** The
+/// triangle `(0,0) (1,0) (0,25ε)` revolved a full turn: the cone and
+/// the disc share the base circle and part at about `2.5e-8` rad all
+/// the way round, so beside the circle they stand inside the band of
+/// each other, `12.5·ε` apart at the middle of the run. As built it
+/// holds at its root. Turned about `(1, 2, 3)` by `0.9` and about
+/// `(3, −1, 2)` by `−1.3`, the walk reaches cells of the two faces off
+/// the circle that distance cannot clear; between faces that share an
+/// edge distance only clears, so those go to the angle reading, which
+/// refuses them on its budget, a known wrong refusal of a valid body
+/// (`work/embed/a-turned-flat-cone-on-its-base-is-refused-by-budget-where-as-built-it-holds.md`).
+/// Red if such a pair is read by distance again: the verifier then
+/// names a station pair `7e-10` apart as a crossing of a valid body.
+#[test]
+fn a_flat_cone_on_its_base_is_never_told_it_crosses() {
+    fn cone<T: Scalar>(turn: Option<([f64; 3], f64)>) -> Body<T> {
+        let place = turn.map_or_else(SketchPlane::xy, |(about, angle)| {
+            let m = sweep::test_support::turn_about([0.0; 3], about, angle);
+            SketchPlane::from_frame(geom_core::test_support::rigid(&m.map(T::from_f64), tol()))
+        });
+        let h = 25.0 * tol().eps();
+        let loops = [ProfileLoop::polygon(
+            [(0.0, 0.0), (1.0, 0.0), (0.0, h)].map(|(x, y)| Point2::new(x, y)),
+        )];
+        let profile = Profile::new(place, lifted::<T>(&loops))
+            .validate(tol())
+            .expect("the flat triangle is a profile");
+        revolve(&profile, axis_y(), Revolution::Full, tol())
+            .expect("the flat cone revolves")
+            .body
+            .into_body()
+    }
+    holds_at_both(
+        "the flat cone as built",
+        cone::<f64>(None),
+        cone::<Interval>(None),
+    );
+    for turn in [([1.0, 2.0, 3.0], 0.9), ([3.0, -1.0, 2.0], -1.3)] {
+        for (scalar, report) in [
+            ("f64", injective(&cone::<f64>(Some(turn)), None, BUDGET)),
+            (
+                "Interval",
+                injective(&cone::<Interval>(Some(turn)), None, BUDGET),
+            ),
+        ] {
+            assert!(
+                !matches!(report.verdict, BoundVerdict::Violated(_)),
+                "the flat cone turned by {turn:?} at {scalar} is never told it crosses: {:?}",
+                report.verdict
+            );
+        }
+    }
 }
 
 /// **A cone holds**: the triangle `(0,0) (1,0) (0,1)` revolved a full
@@ -2867,7 +2955,7 @@ fn a_closed_spine_reads_violated_top_against_bottom() {
 }
 
 /// **The carvetail loft reads `Violated` over the whole body**: the fold
-/// of [`the_carvetail_fold_reads_violated_at_its_middle_station`], every
+/// of [`the_carvetail_fold_is_refused_at_its_seam_and_never_holds`], every
 /// face asked. Wall 0 crosses wall 3.
 #[test]
 fn the_carvetail_loft_reads_violated_over_every_face() {
@@ -3169,7 +3257,8 @@ fn a_conical_and_a_toroidal_wall_hold_within_the_default_budget() {
 // ------------------------------------------- a face across its seam
 
 /// **A cylinder face across its chart's seam, pierced by a planar face
-/// it shares an edge with, never `Holds`.** The wall is the unit
+/// it shares an edge with, is refused on the two at that edge and never
+/// `Holds`.** The wall is the unit
 /// cylinder over `u ∈ [β, α + 2π]`, `β = 4`, `α = 0.2`, so its chart
 /// window crosses `u = 0`. A planar flap hangs off its `α` strut along
 /// the chord toward the ruling at `u = 5` and past it: the flap crosses
@@ -3182,7 +3271,12 @@ fn a_conical_and_a_toroidal_wall_hold_within_the_default_budget() {
 /// one left, presented the wall as the sliver `(0, α)` and certified the
 /// pair at its root — `Holds` over a body that crosses itself. The wall
 /// is presented on the one sheet of its own span a cell meets, and a
-/// cell that meets two is split, so the crossing is reached.
+/// cell that meets two is split, so the crossing is reached. The two
+/// share the strut, so the cells about the crossing are read by distance
+/// only to clear them; the angle reading neither certifies nor convicts
+/// them, and the pair is refused `Uncertified { Departure }` at the
+/// strut. Red too if such a pair is certified without being asked: it
+/// then `Holds`.
 #[test]
 fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
     fn pierced<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
@@ -3301,15 +3395,30 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
         "[selfx] the seam-crossing wall and its flap: {:?} {:?}",
         report.verdict, report.receipt
     );
+    let strut = body
+        .edges()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            let [f, g] = topo::edge_faces(&body, k);
+            (f, g) == (wall, flap) || (f, g) == (flap, wall)
+        })
+        .expect("the wall and the flap share the strut");
+    let BoundVerdict::Refused(EngineRefusal::Uncertified {
+        a,
+        b,
+        shared: SharedCell::Edge(at),
+        arm: CertificateArm::Departure,
+    }) = report.verdict
+    else {
+        panic!(
+            "the flap crosses the wall at u = 5 and is refused at Departure: {:?} {:?}",
+            report.verdict, report.receipt
+        )
+    };
     assert!(
-        !matches!(report.verdict, BoundVerdict::Holds),
-        "the flap crosses the wall at u = 5: {:?} {:?}",
-        report.verdict,
-        report.receipt
+        ((a, b) == (wall, flap) || (a, b) == (flap, wall)) && at == strut,
+        "refused on the wall {wall:?} and the flap {flap:?} at the strut {strut:?}: {a:?} {b:?} {at:?}"
     );
-    if let BoundVerdict::Violated(w) = &report.verdict {
-        assert!(w.d < 1e-9, "a coincidence: {w:?}");
-    }
 }
 
 // ------------------------------------------- a two-line corner in pieces
@@ -10257,17 +10366,22 @@ fn tipped_about<T: Scalar>(
 }
 
 /// **A base tipped up through a cut cone's wall is never read embedded,
-/// and is told the crossing.** [`THROUGH_BASE`]'s base piece turned
+/// and is refused on the base and the wall.** [`THROUGH_BASE`]'s base piece turned
 /// about the chord it shares with the cut cap, its rim side lifted: the
 /// lifted base stands outside the wall, which narrows upward, so the
 /// two faces cross beside the rim they share. That is a crossing INSIDE
 /// a touching pair whose two parts are stuck at different vertices (the
 /// wall at the two rim vertices, the base at one of its own), the pair
 /// [`a_cone_cut_out_through_its_base_holds_in_every_placement`] is no
-/// longer refused on at once. Going on with it splits it, and the
-/// crossing is found between those two faces. Tipped the other way the
-/// base leaves the wall below its rim and crosses nothing, and is not
-/// told a crossing; what it reads besides (it holds at both scalars once the
+/// longer refused on at once. Going on with it splits it. The base and
+/// the wall share the rim, so their cells are read by distance only to
+/// clear them; the crossing is neither cleared nor certified, and the
+/// lifted base is refused `Uncertified { Departure }` on the base and
+/// the wall at a cell they share, at both scalars. No reading convicts
+/// it yet (`work/embed/` "a real crossing between faces that meet is
+/// refused without a witness"). Tipped the other way the base leaves
+/// the wall below its rim and crosses nothing, and is not told a
+/// crossing; what it reads besides (it holds at both scalars once the
 /// wall's corner at the rim is read) is not pinned here.
 ///
 /// Red if a pair of parts stuck at different vertices is certified
@@ -10310,6 +10424,22 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
     }
     fn asked<T: Scalar>(scalar: &str, angle: f64) -> bool {
         let (body, base) = tipped::<T>(angle);
+        let wall = |f| matches!(surface(&body, f), Surface::Cone { .. });
+        // A cell the base and the wall share: their rim, or one of its ends.
+        let shared_by = |cell: SharedCell| {
+            body.edges().any(|(k, _)| {
+                let [f, g] = topo::edge_faces(&body, k);
+                let ends = body
+                    .edge_vertices(k)
+                    .map_or([None; 2], |(a, b)| [Some(a), Some(b)]);
+                ((f == base && wall(g)) || (g == base && wall(f)))
+                    && match cell {
+                        SharedCell::Edge(at) => at == k,
+                        SharedCell::Vertex(v) => ends.contains(&Some(v)),
+                        SharedCell::Face(_) => false,
+                    }
+            })
+        };
         let report = injective_on(&sheet(&body, "Certification"), None, BUDGET);
         println!(
             "[tipped] {scalar} by {angle}: {:?} {:?}",
@@ -10321,15 +10451,21 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
             report.receipt
         );
         match report.verdict {
-            BoundVerdict::Violated(w) => {
+            BoundVerdict::Violated(w) => panic!(
+                "{scalar}: by {angle}: told a crossing between {:?} and {:?} (the base is {base:?}); \
+                 the tipped base crosses only the wall, which shares the rim with it and is never \
+                 told a crossing: {w:?}",
+                w.a, w.b
+            ),
+            BoundVerdict::Refused(EngineRefusal::Uncertified {
+                a,
+                b,
+                shared,
+                arm: CertificateArm::Departure,
+            }) if (a == base && wall(b)) || (b == base && wall(a)) => {
                 assert!(
-                    angle < 0.0,
-                    "{scalar}: the base tipped down by {angle} crosses nothing: {w:?}"
-                );
-                let wall = |f| matches!(surface(&body, f), Surface::Cone { .. });
-                assert!(
-                    (w.a == base && wall(w.b)) || (w.b == base && wall(w.a)),
-                    "{scalar}: by {angle}: the crossing is the wall's against the base {base:?}: {w:?}"
+                    shared_by(shared),
+                    "{scalar}: by {angle}: refused at a cell the base and the wall share: {shared:?}"
                 );
                 true
             }
@@ -10344,7 +10480,7 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
         if angle < 0.0 && tol().eps() >= 1e-10 {
             assert_eq!(
                 told, [true; 2],
-                "lifted by {angle}: told the crossing at both scalars"
+                "lifted by {angle}: refused on the base and the wall at both scalars"
             );
         }
     }
