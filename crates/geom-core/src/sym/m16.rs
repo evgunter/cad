@@ -2355,6 +2355,8 @@ pub mod m28 {
         /// Per leaf: domain-op evaluations (total, argument not settled by
         /// the interval) and arm choices (total, not settled).
         static OPS: Cell<(u64, u64, u64, u64)> = const { Cell::new((0, 0, 0, 0)) };
+        /// Per leaf, by op: evaluations and those the interval leaves open.
+        static BYOP: RefCell<HashMap<String, (u64, u64)>> = RefCell::new(HashMap::new());
     }
 
     /// An op evaluated at the lane scalar: does its interval settle the
@@ -2379,6 +2381,12 @@ pub mod m28 {
             ),
             _ => return,
         };
+        BYOP.with(|m| {
+            let mut m = m.borrow_mut();
+            let e = m.entry(format!("{op:?}")).or_insert((0, 0));
+            e.0 += 1;
+            e.1 += u64::from(!settled);
+        });
         OPS.with(|c| {
             let (dt, du, at, au) = c.get();
             c.set(if dom {
@@ -2529,6 +2537,12 @@ pub mod m28 {
         let (n, t, m, r) = LEAF.with(|c| c.replace((0, 0, 0, 0)));
         let (an, at) = ALLNS.with(|c| c.replace((0, 0)));
         let (dt, du, art, aru) = OPS.with(|c| c.replace((0, 0, 0, 0)));
+        let byop = BYOP.with(|m| std::mem::take(&mut *m.borrow_mut()));
+        let byop: String = {
+            let mut v: Vec<_> = byop.into_iter().collect();
+            v.sort();
+            v.iter().map(|(k, (a, b))| format!("{k}:{a}/{b}")).collect::<Vec<_>>().join(",")
+        };
         let roots = ROOTS.with(|x| std::mem::take(&mut *x.borrow_mut()));
         let union = UNION.with(|x| std::mem::take(&mut *x.borrow_mut())).len();
         let memo = super::M22_MEMO.with(|x| x.borrow().len());
@@ -2536,7 +2550,7 @@ pub mod m28 {
         let (nodes, cap, forms, early, atoms) = SNAP.with(|c| c.replace((0, 0, 0, 0, 0)));
         let _ = writeln!(
             f.lock().unwrap(),
-            "L28\t{label}\t{dt_ms:.3}\t{verdict}\treads={n}\tread_ns={t}\tmisses={m}\treach_sum={r}\tdistinct_roots={}\tunion={union}\tmemo={memo}\tall_reads={an}\tall_ns={at}\tdom={dt}\tdom_open={du}\tarm={art}\tarm_open={aru}\tnodes={nodes}\tcap={cap}\tforms={forms}\tearly={early}\tatoms={atoms}\tnode_bytes={}\trss_kb={}",
+            "L28\t{label}\t{dt_ms:.3}\t{verdict}\treads={n}\tread_ns={t}\tmisses={m}\treach_sum={r}\tdistinct_roots={}\tunion={union}\tmemo={memo}\tall_reads={an}\tall_ns={at}\tdom={dt}\tdom_open={du}\tarm={art}\tarm_open={aru}\tnodes={nodes}\tcap={cap}\tforms={forms}\tearly={early}\tatoms={atoms}\tnode_bytes={}\trss_kb={}\tbyop={byop}",
             roots.len(),
             std::mem::size_of::<(SymId, super::super::SymNode)>(),
             crate::k_stats::probe_tally::rss_kb(),

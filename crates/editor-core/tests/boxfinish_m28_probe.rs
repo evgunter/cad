@@ -105,6 +105,12 @@ fn m28_drive() {
     .expect("the nominal builds");
     let secs = t0.elapsed().as_secs_f64();
     geom_core::sym::m16::m28::flush();
+    let mut why: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for l in v.refused() {
+        let r = format!("{:?}", l.reason);
+        *why.entry(r.chars().take(90).collect()).or_insert(0) += 1;
+    }
+    println!("M28REFUSED\t{why:?}");
     let rc = v.receipt();
     let acc = v.accounting();
     println!(
