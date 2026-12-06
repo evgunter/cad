@@ -180,6 +180,7 @@ fn verdict(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) 
         RowStatus::Unevaluated | RowStatus::Poisoned { .. } | RowStatus::Failed { .. } => {
             ui.label(toned(row.status.badge(), theme, row.tone()));
         }
+        RowStatus::NoResult => {}
     }
 }
 
