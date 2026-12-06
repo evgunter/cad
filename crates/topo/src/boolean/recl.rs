@@ -346,8 +346,19 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 Operand::B => (b_body, sb, sa),
             };
             let mut runs = false;
-            for (edge, dir, reach) in super::sectors::bound_reaches(body, own) {
-                if super::sectors::runs_into(other, (dir, reach), band)? {
+            let carried = own.carried.as_deref();
+            let curves = [
+                own.end_edge().then(|| carried.and_then(|c| c.end.clone())),
+                own.start_edge()
+                    .then(|| carried.and_then(|c| c.start.clone())),
+            ]
+            .into_iter()
+            .flatten();
+            for ((edge, dir, reach), curve) in super::sectors::bound_reaches(body, own)
+                .into_iter()
+                .zip(curves)
+            {
+                if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band)? {
                     runs = true;
                     fates.edges.push(super::fate::FateEdge {
                         holder: keeper,

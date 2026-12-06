@@ -261,8 +261,10 @@ fn review_curved() {
     // 3′ on `CensusUndecidable { MayOverlap }` (curved faces of two lumps
     // in reach), as it does at θ = −0.1.
     // Not on main: the small disc above, its arc crossing the boss's edge
-    // at the shared vertex at θ = 1e-4, and below at θ = −1e-4 (there
-    // beside main's `MayOverlap`), fails tier 3′ on the census's
+    // at the shared vertex at θ = ±1e-4 (the boss's long edge run within
+    // the band of the arc from the vertex at −1e-4, its crossing the
+    // vertex's), and below at θ = −1e-4 (there beside main's
+    // `MayOverlap`), fails tier 3′ on the census's
     // `curve_pair_span_past_reach_straddle`, its second root past the
     // edge on one stretch with the vertex
     // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
@@ -274,7 +276,8 @@ fn review_curved() {
             && b.ends_with(" census=none")
             && at_volume(b);
         let srec = b.contains("surviving record with an On code after srecledges");
-        let vertex = (b.starts_with("r=0.05 c=0.05 ") && b.contains(" θ=0.0001: "))
+        let vertex = (b.starts_with("r=0.05 c=0.05 ")
+            && (b.contains(" θ=0.0001: ") || b.contains(" θ=-0.0001: ")))
             || (b.starts_with("r=0.05 c=-0.05 ") && b.contains(" θ=-0.0001: "));
         let shared = vertex
             && (b.contains("∪") || b.contains("B ∖ A"))

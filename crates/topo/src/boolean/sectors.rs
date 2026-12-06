@@ -2461,13 +2461,26 @@ pub(super) fn faces_at<T: Decide>(
 /// the face where it stands past the bound toward `s`
 /// ([`geom_brep::parting`], decided at the shorter reach). A bound or an edge
 /// with no bend to read ([`bound_bend`]) reads no entry.
-pub(super) fn runs_into<T: Decide>(
+pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
-    (dir, reach): (Vec3<T>, BoundSupport<T>),
+    (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&EdgeSpan<T>>),
     band: Band,
 ) -> Result<bool, BooleanError> {
     let moot = DeclarationRead::Moot;
-    if !within_reaching(s, (dir, Some(reach.lever())), false, moot, band)? {
+    // An edge read past the vertex against both bounds' faces across
+    // ([`interior_side`]) is where it goes, its parting from a bound it
+    // leaves along included.
+    if let Some(curve) = curve {
+        let sides =
+            [Which::Start, Which::End].map(|which| interior_side(s, which, curve, moot, band));
+        if let [Ok(Some(a)), Ok(Some(b))] = sides
+            && a != Sign::Zero
+            && b != Sign::Zero
+        {
+            return Ok(a == Sign::Positive && b == Sign::Positive);
+        }
+    }
+    if !within_curve(s, (dir, Some(reach.lever()), curve), false, moot, band)? {
         return Ok(false);
     }
     for (bound, along, is_edge) in [
