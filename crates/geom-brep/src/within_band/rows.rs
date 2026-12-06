@@ -186,7 +186,7 @@ fn a_crossing_conic_is_ruled_out_at_the_measured_miss() {
 /// at `f64` and at `Interval`: no closed form reads it, so the reader's
 /// enclosure does, limb 2's composite on a ring of tube 0.06 about 5
 /// posed about the tube's core. Red under a composite posed about the
-/// torus's centre, whose bound stood 120 times the net's width there.
+/// torus's centre.
 #[test]
 fn a_thin_rings_villarceau_circle_lies_on_its_torus() {
     let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();

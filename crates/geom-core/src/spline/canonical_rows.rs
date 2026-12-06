@@ -123,7 +123,9 @@ mod tests {
     fn width(torus: CanonicalSurface<Interval>, points: [[f64; 3]; 3], pose: TorusPose) -> f64 {
         let row = |d: usize| points.map(|p| Interval::point(p[d])).to_vec();
         let w = vec![Interval::point(1.0); 3];
-        let (num, _) = torus.piece_rows([&row(0), &row(1), &row(2)], &w, pose).unwrap();
+        let (num, _) = torus
+            .piece_rows([&row(0), &row(1), &row(2)], &w, pose)
+            .unwrap();
         num.iter().map(|c| c.hi() - c.lo()).fold(0.0, f64::max)
     }
 
@@ -136,8 +138,20 @@ mod tests {
     #[test]
     fn each_torus_piece_is_posed_the_narrower_way() {
         let rows = [
-            (100.0, 0.1, [[100.05, 0.0, -0.05], [100.12, 0.01, 0.0], [100.05, 0.02, 0.05]]),
-            (1.0, 1.0, [[1e-3, 0.0, -1e-3], [2e-3, 1e-3, 0.0], [1e-3, 2e-3, 1e-3]]),
+            (
+                100.0,
+                0.1,
+                [
+                    [100.05, 0.0, -0.05],
+                    [100.12, 0.01, 0.0],
+                    [100.05, 0.02, 0.05],
+                ],
+            ),
+            (
+                1.0,
+                1.0,
+                [[1e-3, 0.0, -1e-3], [2e-3, 1e-3, 0.0], [1e-3, 2e-3, 1e-3]],
+            ),
         ];
         for (major, minor, points) in rows {
             let torus = CanonicalSurface::Torus {

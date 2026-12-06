@@ -2386,8 +2386,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //
     //    At 1e-12 the torus × spline section marches and the join mints
     //    its edge, whose at-rest certificate escalates on the leaf wall's
-    //    image of the arc (`Escalated { check: PlaneNurbsHullValue }`,
-    //    margin 4.96e-12)
+    //    image of the arc (`Escalated { check: PlaneNurbsHullValue }`)
     //    (`work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung.md`).
     crate::walls::join_wall(
         "lily",

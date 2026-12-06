@@ -20,10 +20,8 @@ use sweep::test_support::{brick, finished, revolved_about_y};
 /// operand in the box can make a carrier's coordinate box leave it.
 ///
 /// At ε = 1e-12 `intersect` refuses the cut first, limb 2's kernel limit
-/// on a spiric section: a bound of 2.3e-12 m over 113 m of it, under the
-/// carrier's own enclosure width of 3.9e-12 m, so the input's extent is
-/// the limit at that ε. This row shows the box's reading only at the
-/// other ε.
+/// on a spiric section over 113 m of it, so this row shows the box's
+/// reading only at the other ε.
 #[test]
 fn a_bar_cutting_a_large_torus_inside_the_box_builds() {
     let tol = Tol::witness();

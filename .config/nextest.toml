@@ -704,12 +704,14 @@ failure-output = "immediate-final"
 # bodies, at both scalars (a local debug run):
 #    3.36 s  sweep::all self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover
 # The within-band reader's rows at ε 1e-12: a thin ring's Villarceau
-# circle refusing at the kernel's limit, and limb 2 alone on the lying
-# carriers its closed forms are kept for (a local debug run):
+# circle read lying on its torus, and limb 2 alone on the lying
+# carriers its closed forms are kept for (timed before the rows were
+# turned around; a local debug run):
 #    1.29 s  geom-brep within_band::rows::a_thin_rings_villarceau_circle_lies_on_its_torus
 #    7.51 s  geom-brep within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses
-# A thin torus's Villarceau arc read to limb 2's kernel limit, the
-# coaxial circle certified beside it (a local debug run):
+# A thin torus's Villarceau arc and its coaxial circle certified through
+# limb 2's composite (timed before the row was turned around; a local
+# debug run):
 #    0.42 s  geom-brep::all closed_form_limb2::a_thin_torus_circle_certifies_through_its_composite
 # The vertex-free line kisses and their near and strip poses, every op in
 # both orders, each validated at tier 3 and 3′ (a local debug run, alone):
