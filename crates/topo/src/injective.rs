@@ -5377,32 +5377,6 @@ fn present_posed<'h>(
     let set = store
         .set
         .get_or_init(|| poses_of(piece, near_edges, near_vertices, band, store.face));
-    if uc_probe::on() && uc_probe::mutant() == 0 {
-        uc_probe::count("pp.calls");
-        if !set.unread.is_empty() {
-            uc_probe::count("pp.unread_nonempty");
-            let would = set.poses.iter().any(|p| {
-                let posed = Piece {
-                    face: piece.face,
-                    surface: &p.pose.surface,
-                    whole: false,
-                    boundary: &p.pose.boundary,
-                    u: p.x,
-                    v: p.y,
-                    local: &p.local,
-                    ball: p.ball,
-                };
-                present_chart_in(&posed, near_edges, near_vertices, band, true).is_ok()
-            });
-            if would {
-                uc_probe::count("pp.UNREAD_BUT_A_POSE_IN_REACH_PRESENTS");
-                uc_probe::note(format!(
-                    "pp unread {:?} yet a pose presents: cell {:?} {:?} near {near_edges:?} {near_vertices:?}",
-                    set.unread, piece.u, piece.v
-                ));
-            }
-        }
-    }
     if !set.unread.is_empty() {
         return Some(Err(Unpresented::Structural(Stuck::Vertices(
             set.unread.clone(),
@@ -7132,10 +7106,8 @@ fn unread_corners_m(
 ) -> Vec<VertexKey> {
     let b = piece.boundary;
     let ends = |i: usize| b.edges.get(i).map_or(Vec::new(), |e| e.ends.to_vec());
-    let mutant = uc_probe::mutant();
     let on_shared = |v: &VertexKey| {
-        near_vertices.contains(v)
-            || (mutant != 4 && near_edges.iter().any(|&i| ends(i).contains(v)))
+        near_vertices.contains(v) || near_edges.iter().any(|&i| ends(i).contains(v))
     };
     piece
         .local
