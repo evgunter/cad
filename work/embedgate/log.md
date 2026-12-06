@@ -36,3 +36,10 @@
   - `three_solids_on_one_line` ×11 witness two vertices about 2e-16 apart on different keys, and HELDRECORDS files its own P0 (the Boolean leaves near-coincident vertices unrecorded);
   - the figure-eight is ours (filed).
   PR 8628 is approve-with-fixes, in its fix pass.
+- 2026-12-06 (orchestrator): PR 8618's review says merge: no blocking findings. The reviewer's bowtie probe shows a tied vertex plus a crossing elsewhere still refuses, and both mutants go red (a miss refuses). Merged into `embedgate/gate` (7b839e7bc4). Like the carry, the row closes when the gate lands on main. Follow-up asked of the lane on `embedgate/point-key-ties-followup`:
+  - a pinched-assemble pin;
+  - the census-set explanation;
+  - one "tied" rule (clearance.rs and rest_facts.rs spell it two ways);
+  - PointTies built once per body;
+  - optionally, Window::named folded into PointTies.
+  The record-ties lane is told its base is now on the gate branch.
