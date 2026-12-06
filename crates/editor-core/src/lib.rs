@@ -131,7 +131,7 @@ pub use doc::{
 };
 pub use drive::{
     BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, DriveConfig, DriveRefusal,
-    FlipEvidence, LeafResults, MeasureAccounting, ParamBoxVerdict, ReasonClass, Receipt,
+    FlipEvidence, LeafResults, MeasureAccounting, MemoDial, ParamBoxVerdict, ReasonClass, Receipt,
     RefusalReason, RefusedLeaf, StructureFlip, Unsettled, drive,
 };
 pub use edit::{
@@ -142,6 +142,7 @@ pub use edit::{
     nearest_to_face, slot_admits,
 };
 pub use eval::measure::ObservedRefusal;
+pub use eval::store::NodeStoreSize;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
     Citing, ComputingTwist, ContentBits, ContentKey, DEFAULT_MEMBER_BUDGET, DirectionRefusal,
@@ -186,7 +187,7 @@ pub use mc::{
 };
 pub use measure::{
     ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, Claim, ClearanceBounds,
-    ClearanceSeat, MeasurePrimitive, MeasureVerb, UnevaluatedReason,
+    ClearanceSeat, MeasurePrimitive, MeasureReads, MeasureVerb, PairMeasure, UnevaluatedReason,
 };
 pub use meta::{MetaError, MetaInt, MetaValue, MetaVersionError, from_value, to_value};
 pub use mint::{Mint, MintId, Minted};
