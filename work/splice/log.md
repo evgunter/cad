@@ -2138,3 +2138,11 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **SHELL** appended the meet evidence from PR 8531 to P2 `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points`. Noted for whoever takes that row.
   - **PR 8161** is still open.
 - 2026-12-06 15:55Z — Lane C reported main's `demos/tour` broken by E0382 (`ProfileVertexRef` lost Copy). Main already carries the same one-line fix (`d74a746f47`), so nothing is needed from SPLICE beyond lane C merging main.
+- 2026-12-06 16:25Z — **Lane A: PR 8579 is open; the build of fork 2 (`d73acb6c38`) is held for a design call.**
+  - **Passing:** the fast set (10624/10624), `review_curved` at both ε, the crescent rows and the mirror.
+  - **`first_order_overlap`:** back on main's reading, with the same-sense crescent filed as P1 design.
+  - **Tilted sphere:** re-pinned.
+  - **The one red: `review_curved_plate`** (green on main). At θ=±1e-4 all six ops refuse with `odd number of surviving crossing records`.
+    - The cause: the pair whose bounds are both On (the hole's vertical edge collinear with the boss's) is skipped by the cut rule but still folded in by recl (`EdgeGerm::Folded`), which leaves three survivors.
+    - Bisected: with `rays_within` restored, the plate behaves as on main.
+  - **Sent back to both fork-2 designers (Opus) as round 2:** the cut rule's On case against recl's fold.
