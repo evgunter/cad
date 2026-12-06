@@ -159,8 +159,13 @@ fn scale(c: &FilletConstruction<f64>) -> f64 {
     s
 }
 
-fn on_loop(lp: &profile::ProfileLoop<f64>, centre: Point2<f64>, radius: f64, band: f64) -> bool {
-    lp.segments().iter().any(|s| match s {
+fn on_loop(
+    lp: &profile::ConstructedLoop<f64>,
+    centre: Point2<f64>,
+    radius: f64,
+    band: f64,
+) -> bool {
+    lp.segments().iter().any(|s| match s.segment() {
         Segment::Arc(a) => a.centre.distance(centre) < band && (a.radius - radius).abs() < band,
         Segment::Line => false,
     })
@@ -241,7 +246,7 @@ fn check(steps: &[Step<f64>], tol: Tol, out: &mut Vec<String>) -> (usize, usize,
                     }
                 }
                 if let Ok(lp) = &replayed
-                    && !on_loop(&lp.clone().into_loop(), centre, radius, band)
+                    && !on_loop(lp, centre, radius, band)
                 {
                     out.push(format!("FILLET NOT IN LOOP {c:?} prog={steps:?}"));
                 }
@@ -520,7 +525,7 @@ fn an_arc_fillet_a_later_step_completes_draws_its_fillet_circle() {
         panic!("the fillet circle: {c:?}")
     };
     assert!(
-        on_loop(&lp.clone().into_loop(), centre, radius, 1e-9),
+        on_loop(&lp, centre, radius, 1e-9),
         "and it is the loop's: {c:?}"
     );
 }
@@ -570,7 +575,7 @@ fn a_bare_fillet_draws_its_lines_and_its_fillet_circle() {
     };
     assert!(near(centre, 2.5, 0.5) && radius == 0.5, "{c:?}");
     assert!(
-        on_loop(&lp.clone().into_loop(), centre, radius, 1e-9),
+        on_loop(&lp, centre, radius, 1e-9),
         "and it is the loop's: {c:?}"
     );
 }

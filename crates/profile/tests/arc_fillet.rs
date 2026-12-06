@@ -31,7 +31,7 @@ use geom_core::{Arc2, Point2};
 use profile::path::{CornerReason, CornerWindow, PathNoCornerReason};
 use profile::{
     ArcSweep, Center, ConstructedLoop, ConstructedProfile, FILLET_NO_CORNER_RECOURSE,
-    FilletLegCarrier, NoCornerReason, Open, PathError, Profile, ProfileLoop, SketchPlane, Start,
+    FilletLegCarrier, NoCornerReason, Open, PathError, Profile, SketchPlane, Start,
 };
 use profile::{FilletLeg, OverrunLegs};
 
@@ -1309,12 +1309,12 @@ type PinnedCase<'a> = (&'a str, ConstructedLoop<f64>, &'a [VertexBits]);
 
 #[test]
 fn the_extracted_seam_reproduces_every_corner_class_bitwise() {
-    let dump = |lp: &ProfileLoop<f64>| -> Vec<VertexBits> {
+    let dump = |lp: &ConstructedLoop<f64>| -> Vec<VertexBits> {
         lp.vertices()
             .iter()
             .zip(lp.segments())
             .map(|(v, s)| {
-                let sweep = match s {
+                let sweep = match s.segment() {
                     profile::Segment::Line => 0,
                     profile::Segment::Arc(arc) => arc.sweep.to_bits(),
                 };
@@ -1409,7 +1409,7 @@ fn the_extracted_seam_reproduces_every_corner_class_bitwise() {
 
     for (name, lp, want) in &cases {
         assert_eq!(
-            &dump(&lp.clone().into_loop())[..],
+            &dump(lp)[..],
             *want,
             "{name}: the extracted seam moved a bit"
         );
