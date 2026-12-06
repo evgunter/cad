@@ -131,7 +131,7 @@ geom_brep::ended_by_write!(SectionVerdict);
 
 /// **What the section reading answered** where [`section_closed`] carries
 /// none of it ([`SectionVerdict::Value`]): the value
-/// ([`geom_brep::pair_section`]) built the pair's section, and this lane
+/// ([`geom_brep::pair_section()`]) built the pair's section, and this lane
 /// carries only the closed forms it lists.
 #[derive(Clone, Debug)]
 pub enum ValueAnswer {
@@ -805,7 +805,7 @@ fn nearest<T: Decide>(
 /// **The closed-form section** of the moved analytic surface `new` and
 /// the held analytic surface `held`, nearest the old carrier on
 /// `[t0, t1]` and running with it: the section value's
-/// ([`geom_brep::pair_section`]) where it builds the pair, read over
+/// ([`geom_brep::pair_section()`]) where it builds the pair, read over
 /// the ball about `region`, and the closed form `route`'s arm names
 /// where the value reads the pair elsewhere (two planes, a plane and a
 /// cone, a cone and a coaxial cylinder, sphere or torus, a plane and a
