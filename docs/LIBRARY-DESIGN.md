@@ -294,17 +294,17 @@ bindings crate).
 
   (a) **Where do exact 3-D path legs live?** RATIFIED: in the
   `profile`/PATHS layer as an OPEN-CHAIN vocabulary (the 2-D
-  algebra's junction discipline, minus closure), because the
-  document layer has already committed to "path = profile node" —
-  a second path type would fork the surface G1 unified. NURBS
-  legs stay VQ7-banked.
+  algebra's junction discipline, minus closure). The vocabulary
+  is shared with profiles and the kind is not: a document holds a
+  path as a `Path` (DESIGN [variables.kinds]), so no profile reader
+  meets an open loop. NURBS legs stay VQ7-banked.
 
   (b) **Where does chain→curve composition live?** RATIFIED: a
   `geom-curves` door (exact C¹ join of line/arc/nurbs legs into
   one curve — the §10.4 consumer's own vocabulary), which is
-  ALSO the discharge site for the banked SWEEP_FRONTIER: with
-  the door in place, `wire_sweep`'s refusal narrows from
-  everything to genuinely-unjoinable chains. This un-banking is
+  a library door. A document's sweep builds its planar path exactly,
+  leg by leg (DESIGN [variables.kinds]), so joining is not its
+  door. This un-banking is
   kernel-side work and needs the kernel program's concurrence
   (coordinate with the M8/ASM side; it is not a LIB unit to
   self-authorize).
