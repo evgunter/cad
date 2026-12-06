@@ -1672,6 +1672,9 @@ fn tied_apart(
 /// tie's by the corner it is presented at. A curve on another conic,
 /// even one tangent to the tie's edge at the vertex, is not read.
 fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
+    if tmp_mut("mconic") {
+        return true;
+    }
     let Zero::Curve(_, c) = &p.zero else {
         return true;
     };
@@ -1815,14 +1818,21 @@ fn tied_parted(
         return false;
     };
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
-    let level = is_zero((y.slope - x.slope) * tie.arm.length(), band);
+    let level = is_zero((y.slope - x.slope) * tie.arm.length(), band) || tmp_mut("mlevel");
     opening(&x, &y, toward, tie, band).is_some_and(|o| parts([o], &psi, Some(tie.arm), band))
         && level
         && x.bends.iter().all(|bx| {
             y.bends.iter().all(|by| {
                 definite_as(
                     SELF_INTERSECTION_SECOND_ORDER,
-                    Margin::sagitta((by - bx) * toward, tie.arm),
+                    Margin::sagitta(
+                        (by - bx) * toward * at(if tmp_mut("msag") { 1.05 } else { 1.0 }),
+                        if tmp_mut("marm") {
+                            Lever::of_consumed_extent(tie.arm.length() * at(1e3))
+                        } else {
+                            tie.arm
+                        },
+                    ),
                     band,
                 ) == Some(Sign::Positive)
             })
@@ -1863,18 +1873,34 @@ fn opening(
     if x.side != y.side {
         return None;
     }
-    let square = |t: &TiedSide| is_zero(t.off * tie.arm.length(), band);
+    if tmp_mut("msameoff") {
+        return None;
+    }
+    let square = |t: &TiedSide| is_zero(t.off * tie.arm.length(), band) || tmp_mut("mfr");
     if !(square(x) && square(y)) {
         return None;
     }
-    let fold = |t: &TiedSide| t.off.abs() * t.steep / t.sine;
+    let fold = |t: &TiedSide| {
+        if tmp_mut("mfold") {
+            at(0.0)
+        } else {
+            t.off.abs() * t.steep / t.sine
+        }
+    };
     let excess = (y.lean - x.lean) * toward - fold(x) - fold(y);
+    if tmp_mut("mside") {
+        return Some(excess.abs());
+    }
     (definite_as(
         SELF_INTERSECTION_DEPARTURE_SIDE,
         Margin::sign_of(excess),
         Band::enclosure_sign(),
     ) == Some(Sign::Positive))
-    .then_some(excess)
+    .then_some(if tmp_mut("mleanband") {
+        at(1.0)
+    } else {
+        excess
+    })
 }
 
 /// **A tied side's arms out of the vertex**: a corner's side is one, a
@@ -2004,12 +2030,15 @@ fn tied_curve(
     let Form::Harmonic { image, .. } = &c.form else {
         return None;
     };
-    if c.run.is_some() || !c.psi(psi).is_some_and(|x| is_zero(x, band)) {
+    if tmp_mut("mnocurve") {
+        return None;
+    }
+    if c.run.is_some() || !(tmp_mut("mpsi") || c.psi(psi).is_some_and(|x| is_zero(x, band))) {
         return None;
     }
     let place = image.place(c.t, q, tie.ray, band)?;
     let (lo, hi) = c.t;
-    let arms = if lo < place && place < hi {
+    let arms = if lo < place && place < hi && !tmp_mut("mhull") {
         Arms::Through((lo, place), (place, hi))
     } else {
         Arms::Corner(c.t)
@@ -2068,7 +2097,11 @@ fn tied_read(
 /// made unit — the cosine of the angle between them in that plane
 /// ([`TiedSide::lean`]).
 fn lean(f: Vec3<Interval>, tie: &Tie) -> Interval {
-    let h = square_to(tie.ray, f);
+    let h = if tmp_mut("mraw") {
+        f
+    } else {
+        square_to(tie.ray, f)
+    };
     h.dot(tie.parting_dir) / (h.norm() * tie.parting_dir.norm())
 }
 
@@ -6717,7 +6750,7 @@ impl Trig {
             }
             geom::mid_param(lo, hi)
         };
-        is_zero((self.point(at(t)) - q).norm(), band).then_some(t)
+        (tmp_mut("mplace") || is_zero((self.point(at(t)) - q).norm(), band)).then_some(t)
     }
 }
 
@@ -8847,16 +8880,22 @@ fn join_of(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<Corner> {
+    if tmp_mut("mjoin") {
+        return None;
+    }
     let e = b.edges.get(ei)?;
     let v = vertex_alone(near_edges, near_vertices)?;
-    let conic = matches!(e.arc, Some((Curve3::Circle(_) | Curve3::Ellipse(_), _)));
-    (e.ends == [v, v] && conic && join_smooth(surface, e, band)).then_some(Corner {
-        vertex: v,
-        read: ei,
-        other: ei,
-        on: OnShared::Alone,
-        lens: false,
-    })
+    let conic =
+        matches!(e.arc, Some((Curve3::Circle(_) | Curve3::Ellipse(_), _))) || tmp_mut("mjconic");
+    ((e.ends == [v, v] || tmp_mut("mends")) && conic && join_smooth(surface, e, band)).then_some(
+        Corner {
+            vertex: v,
+            read: ei,
+            other: ei,
+            on: OnShared::Alone,
+            lens: false,
+        },
+    )
 }
 
 /// **A closed edge's join is G1 to the band**: its one use's chart
@@ -8871,6 +8910,9 @@ fn join_of(
 /// its end then runs on as its start does, which [`join_of`]'s reading
 /// reads it as.
 fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
+    if tmp_mut("mg1") {
+        return true;
+    }
     let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref()) else {
         return false;
     };
@@ -8889,7 +8931,7 @@ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
     let (half, _) = jet(at(geom::mid_param(t0.lo(), t1.hi())));
     let chord = (half - p0).norm();
     let sine = d0.cross(d1).norm() / (d0.norm() * d1.norm());
-    d0.dot(d1).lo() > 0.0
+    (d0.dot(d1).lo() > 0.0 || tmp_mut("mopp"))
         && matches!(
             decide(SELF_INTERSECTION_CORNER, Margin::of(sine * chord), band),
             Ok(Sign::Zero)
@@ -46278,4 +46320,173 @@ mod crease_rows {
             "opposite sides"
         );
     }
+
+    /// **Review 2a's probes** (PR 8191 at `0d8f3fc5cd`). Not for merging.
+    mod review_probe_2a {
+        use super::*;
+
+        fn tilt(l: f64) -> Surface<Interval> {
+            plane(dir(l, -(1.0 - l * l).sqrt()))
+        }
+
+        fn sides(x: &Presented<'_>, y: &Presented<'_>, t: &Tie) -> (TiedSide, TiedSide) {
+            let psi = Psi::Linear {
+                n: t.ray.cross(t.parting_dir),
+                q: origin(),
+            };
+            (
+                tied_side(&psi, x, key(1), origin(), t, band()).unwrap(),
+                tied_side(&psi, y, key(1), origin(), t, band()).unwrap(),
+            )
+        }
+
+        fn mid(i: Interval) -> f64 {
+            0.5 * (i.lo() + i.hi())
+        }
+
+        fn dbg_parts(x: &TiedSide, y: &TiedSide, t: &Tie) {
+            let psi = Psi::Linear {
+                n: t.ray.cross(t.parting_dir),
+                q: origin(),
+            };
+            let o = opening(x, y, at(1.0), t, band());
+            let p = o.map(|o| parts([o], &psi, Some(t.arm), band()));
+            let level = is_zero((y.slope - x.slope) * t.arm.length(), band());
+            let bends: Vec<_> = x
+                .bends
+                .iter()
+                .flat_map(|bx| {
+                    y.bends.iter().map(move |by| {
+                        definite_as(
+                            SELF_INTERSECTION_SECOND_ORDER,
+                            Margin::sagitta(by - bx, t.arm),
+                            band(),
+                        )
+                    })
+                })
+                .collect();
+            eprintln!(
+                "  opening {o:?} parts {p:?} level {level} bends {bends:?} xside {:?} yside {:?} xoff {:?} yoff {:?}",
+                x.side, y.side, x.off, y.off
+            );
+        }
+
+        #[test]
+        fn band_numbers() {
+            let b = band();
+            eprintln!("zero {:e} esc {:e} K {}", b.zero(), b.escalate(), b.k());
+        }
+
+        /// The raw lean against the projected one, with the guard intact.
+        /// X: an unskewed corner on the ray, lean `0.5 − d`. Y: the unit
+        /// circle over `±0.01`, lean `0.5`, on a chart skewed `k = 10⁻⁶`
+        /// along the ray, so `|f·r̂|/|f| ≈ 10⁻⁶`; the tie's arm is half
+        /// the band's zero over that, so the guard reads `0.5·zero`. Y's raw
+        /// lean is its projected lean times `1/√(1+k²)`, `2.5·10⁻¹³` less.
+        /// `d` is set `1.25·10⁻¹³` past the head's threshold
+        /// `fold_y + esc/arm`: the head reads; with `mraw` the raw excess
+        /// falls `1.25·10⁻¹³` under it and refuses. Red under `mraw`.
+        fn mraw_pair(d_over: f64) -> (bool, f64, f64) {
+            let k = 1e-6;
+            let off = k / (1.0 + k * k).sqrt();
+            let a = 0.5 * band().zero() / off;
+            let t = tie(a, 1.0);
+            let ly = 0.5;
+            let sy = tilt(ly);
+            let y = skew(curve(&sy, 1.0, 1.0, 0.0), k);
+            // The fold off Y's own enclosures, and the threshold at the arm.
+            let sx0 = tilt(0.4);
+            let x0 = corner(&sx0);
+            let (_, ty) = sides(&x0, &y, &t);
+            let fold_y = (ty.off.abs() * ty.steep / ty.sine).hi();
+            let thr = band().escalate() / a;
+            let lx = ly - (fold_y + thr + d_over);
+            let sx = tilt(lx);
+            let x = corner(&sx);
+            let got = tied_parted(&x, &y, key(1), origin(), &t, Sign::Positive, band());
+            let (tx, ty) = sides(&x, &y, &t);
+            dbg_parts(&tx, &ty, &t);
+            let guard = mid(ty.off) * a / band().zero();
+            let raw_gap = ly - ly / (1.0 + k * k).sqrt();
+            eprintln!(
+                "d_over {d_over:e}: read {got}; guard/zero {guard:.3}; fold_y {fold_y:e}; thr {thr:e}; \
+                 proj excess - fold - thr = {:e}; raw gap {raw_gap:e}; lean x {:.17} y {:.17}",
+                mid(ty.lean - tx.lean) - fold_y - thr,
+                mid(tx.lean),
+                mid(ty.lean)
+            );
+            (got, guard, raw_gap)
+        }
+
+        #[test]
+        fn mraw_is_red_with_the_guard_intact() {
+            let (read, guard, _) = mraw_pair(1.25e-13);
+            assert!(guard < 1.0, "the guard holds");
+            assert!(read, "the head reads 1.25e-13 past its threshold");
+        }
+
+        #[test]
+        fn mraw_pair_threshold_control() {
+            assert!(
+                !mraw_pair(-1.25e-13).0,
+                "1.25e-13 under the threshold: refused"
+            );
+            assert!(!mraw_pair(-1e-9).0, "well under: refused");
+            assert!(mraw_pair(1e-9).0, "well past: read");
+        }
+
+        /// The fold's edge from outside: review 2a's version of the lane's
+        /// fold row, with the excess set off the fold read from Y's own
+        /// enclosures. `fold + 1.05·thr` reads; `fold + 0.95·thr` and
+        /// `0.95·fold` refuse. Red under `mfold` (the `0.95·thr` case reads).
+        fn fold_pair(fold_f: f64, thr_f: f64) -> bool {
+            let (zero, k_band) = (band().zero(), band().k());
+            let sigma = 1.2f64.tan() / (8.0 * k_band);
+            let ly = (1.0 - sigma * sigma).sqrt();
+            let sy = plane(dir(ly, -sigma));
+            let t = tie(1.0, 1.0);
+            fn y_of(s: &Surface<Interval>, zero: f64) -> Presented<'_> {
+                let mut y = skew(curve(s, 1.0, 1.0, 0.0), 0.5 * zero);
+                let Zero::Curve(_, c) = &mut y.zero else {
+                    unreachable!()
+                };
+                c.t = (-1.2, 1.2);
+                y
+            }
+            let sx0 = tilt(0.5);
+            let (_, ty) = sides(&corner(&sx0), &y_of(&sy, zero), &t);
+            let fold = (ty.off.abs() * ty.steep / ty.sine).hi();
+            let thr = band().escalate();
+            let lx = ly - (fold_f * fold + thr_f * thr);
+            let sx = tilt(lx);
+            let got = tied_parted(
+                &corner(&sx),
+                &y_of(&sy, zero),
+                key(1),
+                origin(),
+                &t,
+                Sign::Positive,
+                band(),
+            );
+            eprintln!(
+                "fold {fold:e} ({:.2} thr), lx {lx}: fold×{fold_f} + thr×{thr_f}: {got}",
+                fold / thr
+            );
+            got
+        }
+
+        #[test]
+        fn the_fold_edge_from_outside() {
+            assert!(fold_pair(1.0, 1.05), "past the fold and the band: read");
+            assert!(
+                !fold_pair(1.0, 0.95),
+                "past the fold, under the band: refused"
+            );
+            assert!(!fold_pair(0.95, 0.0), "inside the fold: refused");
+        }
+    }
+}
+
+fn tmp_mut(name: &str) -> bool {
+    std::env::var("TMP_MUT").is_ok_and(|m| m.split(',').any(|n| n == name))
 }
