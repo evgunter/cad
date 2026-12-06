@@ -2132,3 +2132,8 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - `a_boss_over_a_hole_by_pose` is a separate fork, the same-sense coplanar crescent;
     - the tilted-sphere typed refusal is right under the ratified C5 end rule (a run in the gray zone is decided neither way).
   - **No ratified text changes, so no `[ev]` PR.** Lane A is told to build it. The tilted-sphere refusal and the same-sense fork are reported to Ev in the PR body and in chat.
+- 2026-12-06 14:03Z — **Check-in.**
+  - **Lane A** is building fork 2 (`pair_search`'s cut rule). Its tip is unchanged at `7309964a8a`.
+  - **Lane C**: on PR 8540 the `[render]` run's scene-inputs job was cancelled. Lane C is timing the teapot document's evaluation locally.
+  - **SHELL** appended the meet evidence from PR 8531 to P2 `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points`. Noted for whoever takes that row.
+  - **PR 8161** is still open.
