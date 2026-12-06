@@ -556,14 +556,15 @@ pub(crate) struct Boundary {
     pub(crate) unmet: Option<[(f64, f64); 2]>,
     /// **The hull of every loop's lifted rows**, `[u, v]`, each loop's
     /// corners met as [`Self::extent`]'s are (its hull with none met
-    /// where a met corner's vertex is not known), read only on an axis
-    /// with no period. There it holds the face: off a singular set the
-    /// chart is a local diffeomorphism, so the face is a closed region of
-    /// its chart whose interior is open, and a chart coordinate takes its
-    /// extremes over the face on the face's boundary, every loop of it (a
-    /// band's two rims). `None` on a chart with a singular set (a sphere's
-    /// pole, a cone's apex, where one boundary point is a whole latitude
-    /// of the chart), or where a loop has no lift or a row's box or end
+    /// where a met corner's vertex is not known). [`face_extent`] reads it
+    /// only on an axis with no period, on a chart with no singular set.
+    /// There it holds the face: the chart is a local diffeomorphism, so
+    /// the face is a closed region of its chart whose interior is open,
+    /// and a chart coordinate takes its extremes over the face on the
+    /// face's boundary, every loop of it (a band's two rims). On a
+    /// singular set one boundary point is a whole latitude of the chart
+    /// (a sphere's pole, a cone's apex), and a polar cap reaches past its
+    /// one loop. `None` where a loop has no lift or a row's box or end
     /// does not certify.
     pub(crate) loops: Option<[(f64, f64); 2]>,
     /// The vertex of each corner `extent` was met at on a chart with a
@@ -3287,9 +3288,10 @@ enum Extent {
     Unknown,
     /// The outer loop wraps a periodic axis, so on that axis it bounds
     /// nothing: a band lies between it and a ring, a polar cap between
-    /// it and the pole. On an axis with no period the face lies within
-    /// every loop's hull ([`Boundary::loops`]), `[u, v]`; `None` on the
-    /// periodic axis and where that hull is not known.
+    /// it and the pole. On an axis with no period, on a chart with no
+    /// singular set, the face lies within every loop's hull
+    /// ([`Boundary::loops`]), `[u, v]`; `None` on the periodic axis, on a
+    /// chart with a singular set, and where that hull is not known.
     Wraps([Option<(f64, f64)>; 2]),
     /// The face's extent, `[u, v]`, read against its lines and nappe.
     Known([(f64, f64); 2]),
@@ -3344,7 +3346,8 @@ fn face_extent(
     };
     let periodic = periodic_axes(surface);
     if wraps(periodic, extent) {
-        let within = [0, 1].map(|k| b.loops.filter(|_| !periodic[k]).map(|h| h[k]));
+        let regular = geom_brep::chart_singularity::singular_points(surface).is_empty();
+        let within = [0, 1].map(|k| b.loops.filter(|_| regular && !periodic[k]).map(|h| h[k]));
         return if lines_within(surface, b, within) {
             Ok(Extent::Wraps(within))
         } else {
@@ -16161,6 +16164,186 @@ mod presentation_rows {
                 "complement's sheet, {what}"
             );
         }
+    }
+
+    /// **A cylinder band between its rims `v = 0` and `v = 1.1`**, its
+    /// outer loop the low rim, so its extent wraps `u` and says only
+    /// `v = 0`; `loops` is every loop's hull ([`Boundary::loops`]).
+    fn rimmed_band(loops: Option<[(f64, f64); 2]>) -> Boundary {
+        Boundary {
+            unmet: None,
+            loops,
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![
+                rim(1, [1, 1], Axis::V, 0.0, (0.0, 0.0), (TURN, 0.0)),
+                rim(2, [2, 2], Axis::V, 1.1, (TURN, 1.1), (0.0, 1.1)),
+            ],
+            vertices: BTreeMap::new(),
+            extent: Some([(0.0, TURN), (0.0, 0.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+    }
+
+    /// What [`sheets`] reads of `cell`: `None` for [`Sheets::Missed`].
+    fn sheet_of(
+        s: &Surface<Interval>,
+        b: &Boundary,
+        cell: ((f64, f64), (f64, f64)),
+    ) -> Result<Option<[Sheet; 2]>, ()> {
+        match sheets(s, b, cell, band()) {
+            Ok(Sheets::On(on)) => Ok(Some(on)),
+            Ok(Sheets::Missed) => Ok(None),
+            Err(_) => Err(()),
+        }
+    }
+
+    /// **A band's sheet on its axis with no period is its rims', though
+    /// its outer loop wraps the other**: a cell wholly below the low rim
+    /// holds none of it, and a cell reaching a rounding below the rim (a
+    /// cylinder window overhangs its rim so) is on the sheet `v` exactly
+    /// `[0, 1.1]`, `u` free. Red if a wrapping outer loop leaves `v` free
+    /// (the cell below reads on the band), or if only the outer loop is
+    /// read (`v` stops at the low rim and the band's cell misses).
+    #[test]
+    fn a_bands_sheet_is_its_rims_where_its_outer_loop_wraps() {
+        let s = cylinder();
+        let b = rimmed_band(Some([(0.0, TURN), (0.0, 1.1)]));
+        assert_eq!(
+            sheet_of(&s, &b, ((0.5, 1.0), (-0.5, -1e-3))),
+            Ok(None),
+            "a cell wholly below the rim"
+        );
+        assert_eq!(
+            sheet_of(
+                &s,
+                &b,
+                ((TURN, 1.25 * TURN), (-5.773159728050814e-15, 0.55))
+            ),
+            Ok(Some([Sheet::Free, Sheet::Within(0.0, 1.1)])),
+            "a cell a rounding past the rim"
+        );
+        assert_eq!(
+            sheet_of(&s, &rimmed_band(None), ((0.5, 1.0), (-0.5, -1e-3))),
+            Ok(Some([Sheet::Free; 2])),
+            "no hull of its loops: nothing is read of v"
+        );
+    }
+
+    /// **A line held on the axis with no period that contradicts every
+    /// loop's hull refuses, where the outer loop wraps**: the band's top
+    /// rim `v = 1.1` with the band below it lies past a hull that ends at
+    /// `v = 1/2`, so the hull is not the face's, in any cell. Red if the
+    /// line check is skipped for an extent that wraps.
+    #[test]
+    fn a_line_past_every_loops_hull_refuses_where_the_outer_loop_wraps() {
+        let s = cylinder();
+        let b = rimmed_band(Some([(0.0, TURN), (0.0, 0.5)]));
+        assert_eq!(sheet_of(&s, &b, ((0.5, 1.0), (0.1, 0.4))), Err(()));
+        assert_eq!(
+            chart_near(&s, &b, &all(2), &[], ((0.5, 1.0), (0.1, 0.4))),
+            Read::Structural
+        );
+    }
+
+    /// **A polar cap's or a cone's sheet is not clipped to its loops'
+    /// hull**: on a chart with a singular set the face reaches the
+    /// singular latitude past its one loop (a cap from its rim at
+    /// `v = 1/2` to the pole, a cone face from its rim at `v = 1` to the
+    /// apex), so a hull of its loops ending at the rim says nothing of
+    /// `v`. Red if it is read there (the cell between the rim and the
+    /// pole or apex then misses the face).
+    #[test]
+    fn a_singular_charts_sheet_is_not_clipped_to_its_loops() {
+        let frame = || {
+            geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            )
+        };
+        let sphere = Surface::Sphere {
+            frame: frame(),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        };
+        let cone = Surface::Cone {
+            frame: frame(),
+            half_angle: geom::HalfAngle::fixture(iv0(0.5)),
+        };
+        for (s, rim_v, cell_v, what) in [
+            (sphere, 0.5, (1.0, 1.5), "the cap toward the pole"),
+            (cone, 1.0, (0.2, 0.8), "the cone face toward the apex"),
+        ] {
+            let b = Boundary {
+                unmet: None,
+                loops: Some([(0.0, TURN), (rim_v, rim_v)]),
+                corners: Vec::new(),
+                sense: true,
+                edges: vec![rim(1, [1, 1], Axis::V, rim_v, (TURN, rim_v), (0.0, rim_v))],
+                vertices: BTreeMap::new(),
+                extent: Some([(0.0, TURN), (rim_v, rim_v)]),
+                outer: None,
+                facts: None,
+            }
+            .with_runs();
+            assert_eq!(
+                sheet_of(&s, &b, ((0.5, 1.0), cell_v)),
+                Ok(Some([Sheet::Free; 2])),
+                "{what}"
+            );
+        }
+    }
+
+    /// **The L-shaped plane face `[0, 2]×[0, 1/2] ∪ [0, 1]×[1/2, 1]`**,
+    /// its loop counter-clockwise; its extent `[0, 2]×[0, 1]` is known.
+    fn l_shape() -> Boundary {
+        Boundary {
+            unmet: None,
+            loops: None,
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![
+                rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (2.0, 0.0)),
+                rim(2, [2, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, 0.5)),
+                rim(3, [3, 4], Axis::V, 0.5, (2.0, 0.5), (1.0, 0.5)),
+                rim(4, [4, 5], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0)),
+                rim(5, [5, 6], Axis::V, 1.0, (1.0, 1.0), (0.0, 1.0)),
+                rim(6, [6, 1], Axis::U, 0.0, (0.0, 1.0), (0.0, 0.0)),
+            ],
+            vertices: BTreeMap::new(),
+            extent: Some([(0.0, 2.0), (0.0, 1.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+    }
+
+    /// **A cell overhanging a face's extent by a rounding is read vacuous
+    /// by the part of it the face can be in**: the L-shape's notch
+    /// `(1, 2)×(1/2, 1)`, its cell reaching `1e-12` past the extent's
+    /// `u = 2` and `v = 1`, lies past the notch's two lines, each of which
+    /// covers the notch's side and neither the cell's. The rectangle the
+    /// sheet clips the cell to is vacuous, the raw cell is not. Red if
+    /// [`vacuous`] reads the raw cell (the notch then reads `Local`).
+    #[test]
+    fn a_cell_past_the_extent_is_read_vacuous_by_its_clipped_rectangle() {
+        let s = floor();
+        let b = l_shape();
+        let overhang = 1e-12;
+        let cell = ((1.0, 2.0 + overhang), (0.5, 1.0 + overhang));
+        assert_eq!(chart_near(&s, &b, &[2, 3], &[], cell), Read::Vacuous);
+        let outside: Vec<(Side, Interval, usize)> =
+            vec![(Side::YHi, iv0(0.5), 2), (Side::XHi, iv0(1.0), 3)];
+        assert!(
+            vacuous(&b, &s, ((1.0, 2.0), (0.5, 1.0)), &outside, false),
+            "the clipped rectangle"
+        );
+        assert!(
+            !vacuous(&b, &s, cell, &outside, false),
+            "the raw cell, past both lines' edges"
+        );
     }
 
     /// **The face's own clips leaving an axis no width refuse**: a

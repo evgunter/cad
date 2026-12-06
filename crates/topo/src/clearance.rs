@@ -4330,8 +4330,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         // The outer loop's half-edges in the walk's order; `None` once a
         // ring has edges.
         let mut outer: Option<Vec<HalfEdgeKey>> = Some(Vec::new());
-        // The face's chart: its periodic axes, how its corners are met,
-        // and whether it has a singular set.
+        // The face's chart: its periodic axes and how its corners are met.
         let chart = f.surface().ok().map(|surface| {
             let singular = !geom_brep::chart_singularity::singular_points(surface).is_empty();
             let meet = if surface.spline_chart().is_some() {
@@ -4342,11 +4341,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 Meet::Recorded
             };
             let periodic = [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
-            (periodic, meet, singular)
+            (periodic, meet)
         });
-        let mut loops = chart
-            .filter(|&(.., singular)| !singular)
-            .map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
+        let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
         for (lk, members, role) in f.boundary_by_loop() {
             let mut cycle = false;
             for member in &members {
@@ -4390,7 +4387,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 };
                 // Read on an axis with no period only, so a loop that
                 // wraps the other is taken whole.
-                let each = chart.and_then(|(_, meet, _)| extent_of([false; 2], meet, lifted()));
+                let each = chart.and_then(|(_, meet)| extent_of([false; 2], meet, lifted()));
                 loops = loops.zip(each).map(|(all, h)| {
                     let read = if h.corners.iter().all(Option::is_some) {
                         h.met
@@ -4400,7 +4397,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     [0, 1].map(|k| (all[k].0.min(read[k].0), all[k].1.max(read[k].1)))
                 });
                 if role.is_outer() {
-                    let (periodic, meet, _) = chart?;
+                    let (periodic, meet) = chart?;
                     let hull = extent_of(periodic, meet, lifted());
                     out.extent = hull.as_ref().map(|h| h.met);
                     out.unmet = hull.as_ref().map(|h| h.unmet);
