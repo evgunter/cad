@@ -542,8 +542,9 @@ pub enum SlotId {
     /// structure-selecting slot (spec D3/A8).
     VDegree,
     /// A path sweep's heading: the direction in the profile's plane,
-    /// from the profile's x axis about its normal, that the path bends
-    /// toward (Angle), read as [`SlotId::AxisHeading`] is.
+    /// from the profile's x axis about its normal, of the path's left,
+    /// the side a counterclockwise turn bends toward (Angle), read as
+    /// [`SlotId::AxisHeading`] is.
     Heading,
     /// An OPERAND field (D10: an operand is a read): the slot holds a
     /// read of a variable of [`crate::OperandSlot::kind`]'s kind, written
@@ -1758,15 +1759,18 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// solid of a profile carried rigidly along a path, without
     /// turning about it. The path's start frame stands on the profile:
     /// its start at the profile's origin, its start tangent along the
-    /// profile's +z, and the side it bends toward along `heading`.
+    /// profile's +z, and its left (the side a counterclockwise turn
+    /// bends toward) along `heading`, so a clockwise turn bends away
+    /// from it.
     Sweep {
         /// The profile swept.
         profile: S::Read,
         /// The path it is carried along ([`crate::VarKind::Path`]).
         path: S::Read,
         /// The direction in the profile's plane, from its x axis about
-        /// its normal, that the path bends toward — Angle,
-        /// [`SlotId::Heading`]: `0` is along x and `turn/4` along y.
+        /// its normal, of the path's left: the side its counterclockwise
+        /// turns bend toward — Angle, [`SlotId::Heading`]: `0` is along
+        /// x and `turn/4` along y.
         heading: S,
     },
     /// Constant-radius rolling-ball fillets on a selection of one body's

@@ -858,9 +858,15 @@ fn head<'n, 's>(
     let (lead, segs) = match path {
         [] => return vec![text(format!("the {}", leaf.kind.noun()))],
         [seg] => return role(seg, leaf, by, cites),
-        // A sub-arc piece or joint of a loft entity, said before the
-        // whole it cuts.
-        [whole, part @ (RoleSeg::SubArc(_) | RoleSeg::SubArcJoint(_))] => {
+        // A sub-arc piece or joint of a loft entity, or a leg's piece
+        // or joint of a path sweep's, said before the whole it cuts.
+        [
+            whole,
+            part @ (RoleSeg::SubArc(_)
+            | RoleSeg::SubArcJoint(_)
+            | RoleSeg::Leg(_)
+            | RoleSeg::LegJoint(_)),
+        ] => {
             let mut items = role(part, leaf, by, cites);
             items.push(text(" "));
             items.extend(role(whole, leaf, by, cites));
@@ -983,6 +989,15 @@ fn role<'n, 's>(
             "the joint of sub-arcs {} and {} of",
             q,
             u64::from(*q) + 1
+        ))),
+        RoleSeg::Leg(k) => one(Sentence::from(format!(
+            "the sweep's leg {} of",
+            u64::from(*k) + 1
+        ))),
+        RoleSeg::LegJoint(k) => one(Sentence::from(format!(
+            "the joint of the sweep's legs {} and {} of",
+            k,
+            u64::from(*k) + 1
         ))),
         RoleSeg::Band(r) => one(sentence!("the band face over ", run(r, f, by))),
         RoleSeg::BandRim(v) => one(sentence!("the band rim over ", vertex(v, f, by))),

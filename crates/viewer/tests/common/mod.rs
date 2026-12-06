@@ -745,6 +745,22 @@ pub fn plane_inside(face: pncad::document::Operand, depth: f64) -> viewer::sessi
     }))))
 }
 
+/// **Every row of the session's graph built**: `Ok`, but a
+/// `new_space()`'s, which has no result to wear
+/// (`viewer::tree::RowStatus::NoResult`). `what` names the moment.
+pub fn assert_every_row_built(session: &DocSession, what: &str) {
+    use viewer::tree::RowStatus;
+    let doc = session.graph_doc();
+    for row in session.tree_rows() {
+        let want = if doc.node(row.id).is_some_and(viewer::graph::is_new_space) {
+            RowStatus::NoResult
+        } else {
+            RowStatus::Ok
+        };
+        assert_eq!(row.status, want, "{what}: {row:?}");
+    }
+}
+
 /// **One node's row out of a tree render.**
 ///
 /// Panics rather than answering `None`: every id these rows pass is

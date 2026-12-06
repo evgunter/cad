@@ -2,8 +2,8 @@
 id: a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner
 kind: issue
 title: At Interval a chart line through a reflex corner is enclosed about a hundred ulps wide, past the touch, so the cell beside the corner is cut by it and refused at every depth
-status: dispatched
-branch: embedchart/reflex-corner-few-ulps
+status: parked
+blocked_on: [a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier]
 opened: 2026-12-05
 priority: P1
 cost: M
@@ -124,3 +124,19 @@ meridian's plane,
 `work/embed/a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier.md`)
 may meet this row's `f64` reading where the seam's end cap lies in the
 meridian's plane.
+
+## Design ruling (2026-12-06, two Opus designers, converged)
+
+The cause is not the enclosure's width. A cell holding a reflex corner already has a designed reading: the carrier arm, which signs the partner by the reflex face's own surface equation (`sides_are_the_faces`' doc). For a torus it fails only because `implicit_of` has no Torus arm. `corner_cut` is a shortcut that cannot place a line known only to ~65 ulps, and no cut fixes that.
+
+- **Adopted:** a ring-torus arm in `implicit_of`, built under EMBED's row `a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier`. It adds no concession and no DESIGN.md change.
+- **Reach:** designer A's probe (`PROBE_TORUS`, `embedchart/design-interval-reflex-A` @ 9df12d3c0) turns 32 of this row's 32 refusals: all 30 coaxial and off-grid seam rows, plus both mirrored vertex-on-face rows. It also turns 2 mirrored bar rows, and row A's box edge goes from 8/78 to 0/78.
+- **The bar's other 8 Interval refusals are grid-off-line**, not this row's cause: a torus cell side lies ~1e-13 to 1e-12 past v = π/2, against an enclosure ~1.6e-14 wide. Re-pin them to that class when this row closes.
+- **Rejected:**
+  - Option 1, a touch at the enclosure's far bound: 0/42 alone. Recast in metres and landed with option 2 it reaches 32/42, but it is an eighth concession and reverses the posed touch's "no wider". It stays recorded as the fallback only if the carrier is never built.
+  - Option 2, the face-side open-side read: 0/42 alone.
+  - Option 3, cut at both bounds: no better than option 1.
+  - Option 4, an exact stored coordinate: contradicts DESIGN `[scalars]`, since a meridian has a closed form, and does not reach posed or intersection lines.
+  - Option 5, a named refusal: kept only for reflex faces with no carrier.
+
+Parked on the EMBED row. When it lands, re-measure this row's 32 and close it or re-scope it.
