@@ -1,11 +1,15 @@
 //! **What an operand seat reads its operand as**: every
-//! [`OperandSlot`] is one [`SeatClass`] — a body taken whole
-//! ([`SeatClass::Material`]), a shape the node is built from
-//! ([`SeatClass::Shape`]) or a position read off something
-//! ([`SeatClass::Reference`]).
+//! [`OperandSlot`] is one [`SeatClass`].
 //!
-//! The classes restate what DESIGN `[operations]` says each seat
-//! reads; they are a reading of the document, not a styling choice.
+//! The dividing line is DESIGN's. A construction BUILDS from its
+//! material and shape seats (`[operations.operators]`): a body taken
+//! whole ([`SeatClass::Material`]), or a profile, section or path
+//! ([`SeatClass::Shape`]). Every other seat is read for a position or
+//! an observation ([`SeatClass::Reference`], DESIGN `[operations]`,
+//! "Observed values"), and may read a whole body to do it, as a
+//! measure's and a clearance's references do. The classes are a
+//! reading of the document, not a styling choice.
+//!
 //! The picture's hiding rule reads [`SeatClass::Material`] alone
 //! (`crate::world`), and the recipe graph classes its arrows by them
 //! (`crate::graph`). They live in the viewer while it is their one
@@ -26,14 +30,19 @@ pub enum SeatClass {
     Material,
     /// A profile, a section or a path the node is built from.
     Shape,
-    /// A position read off something: a face, a frame, an axis, a
-    /// plane, a placement's side, direction, axis or target space, a
-    /// measure's or an assertion's references, the copy a pick reads.
+    /// A seat read for a position or an observation: a face, a
+    /// frame, an axis, a plane, a placement's side, direction, axis or
+    /// target space, a measure's or a clearance's references (a whole
+    /// body among them), and a traced face, whose carrier a profile
+    /// reads in closed form.
     Reference,
 }
 
 /// **The class of `seat`**. Exhaustive with no wildcard arm, so a seat
 /// added to [`OperandSlot`] does not compile until it is classed.
+/// [`OperandSlot::Input`] and [`OperandSlot::Of`] are no operand row's
+/// seat, so no read is classed through them; they are Reference
+/// because neither builds.
 #[must_use]
 pub const fn class(seat: OperandSlot) -> SeatClass {
     match seat {

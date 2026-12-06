@@ -12,23 +12,25 @@
 //! node an operand seat reaches ([`Doc::operand_reads`]), with the seat
 //! and its class ([`crate::seatclass`]), and one per node
 //! [`Doc::upstream`] schedules the reader after that no seat reaches,
-//! classed [`ArrowClass::Observed`] (an assertion reading a measure's
-//! value through a definition). A seat reading a space draws no arrow,
-//! since the scheduler has no edge for it, so the arrows' endpoint
-//! pairs are exactly the scheduler's edges: the graph cannot draw an
-//! edge evaluation does not have.
+//! classed [`ArrowClass::Observed`]: the reader's expressions read a
+//! measure's value, directly or through definitions. A seat reading a
+//! space draws no arrow, since the scheduler has no edge for it, so the
+//! arrows' endpoint pairs are exactly the scheduler's edges: the graph
+//! cannot draw an edge evaluation does not have.
 //!
-//! The cones are what a node reads, transitively ([`RecipeGraph::upstream`]),
-//! and what reads it, transitively ([`RecipeGraph::downstream`]): the
-//! nodes an edit to it recomputes. That is not what deleting it takes
-//! with it, which splices.
+//! The cones are transitive closures over the arrows, where
+//! [`Doc::upstream`] is one step: what a node reads
+//! ([`RecipeGraph::upstream_cone`]) and what reads it
+//! ([`RecipeGraph::downstream_cone`]), the nodes an edit to it
+//! recomputes. That is not what deleting it takes with it, which
+//! splices.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeSet, HashMap};
 
-use pncad::document::{Doc, Evaluation, Node, ProfileProgram, ReadIndex, RecipeNodeId};
+use pncad::document::{Doc, Evaluation, Node, ProfileProgram, RecipeNodeId};
 
 use crate::parts::PartFiles;
 use crate::relations::Seat;
@@ -67,8 +69,9 @@ pub enum ArrowRead {
         /// What the seat reads its operand as.
         class: SeatClass,
     },
-    /// The reader's expressions, through the definitions they read: an
-    /// edge the scheduler has that no operand seat accounts for.
+    /// The reader's expressions, which read a measure's value directly
+    /// or through definitions: an edge the scheduler has that no
+    /// operand seat accounts for.
     Observed,
 }
 
@@ -107,13 +110,13 @@ impl Arrow {
 #[derive(Clone, Debug)]
 pub struct RecipeGraph {
     boxes: Vec<GraphBox>,
-    /// Each box's incoming arrows, its seats' in field order and then
-    /// its observed ones in schedule order.
-    reads: BTreeMap<RecipeNodeId, Vec<Arrow>>,
-    /// The document's read index: the seat readers of each node.
-    index: ReadIndex,
-    /// The observed arrows, which the index does not hold.
-    observed: Vec<Arrow>,
+    /// Each box's position in `boxes`.
+    at: HashMap<RecipeNodeId, usize>,
+    /// Each box's incoming arrows, by position: its seats' in field
+    /// order, then its observed ones in schedule order.
+    reads: Vec<Vec<Arrow>>,
+    /// Each box's readers, by position, each once, in box order.
+    readers: Vec<Vec<RecipeNodeId>>,
 }
 
 impl RecipeGraph {
@@ -129,7 +132,7 @@ impl RecipeGraph {
         let index = doc.read_index();
         let unused: BTreeSet<RecipeNodeId> = doc.unused().operations.into_iter().collect();
         let mut boxes = Vec::new();
-        let mut reads = BTreeMap::new();
+        let mut reads = Vec::new();
         for id in doc.ids() {
             let Some(node) = doc.node(id).filter(|node| is_box(node)) else {
                 continue;
@@ -139,19 +142,26 @@ impl RecipeGraph {
                 cause: evaluation.and_then(|ev| tree::cause_row(id, ev)),
                 unused: unused.contains(&id),
             });
-            reads.insert(id, arrows_into(doc, id, node));
+            reads.push(arrows_into(doc, id, node));
         }
-        let observed = boxes
+        let at: HashMap<RecipeNodeId, usize> = boxes
             .iter()
-            .flat_map(|held| &reads[&held.id()])
-            .filter(|arrow: &&Arrow| arrow.read == ArrowRead::Observed)
-            .copied()
+            .enumerate()
+            .map(|(position, held)| (held.id(), position))
             .collect();
+        let mut readers: Vec<Vec<RecipeNodeId>> = vec![Vec::new(); boxes.len()];
+        for arrow in reads.iter().flatten() {
+            if let Some(&read) = at.get(&arrow.from)
+                && !readers[read].contains(&arrow.to)
+            {
+                readers[read].push(arrow.to);
+            }
+        }
         Self {
             boxes,
+            at,
             reads,
-            index,
-            observed,
+            readers,
         }
     }
 
@@ -164,55 +174,44 @@ impl RecipeGraph {
     /// The box of `id`, if it is one.
     #[must_use]
     pub fn node_box(&self, id: RecipeNodeId) -> Option<&GraphBox> {
-        self.boxes.iter().find(|held| held.id() == id)
+        self.at.get(&id).map(|&position| &self.boxes[position])
     }
 
     /// Every arrow, grouped by reader in box order.
     pub fn arrows(&self) -> impl Iterator<Item = &Arrow> {
-        self.boxes
-            .iter()
-            .flat_map(|held| self.reads_of(held.id()).iter())
+        self.reads.iter().flatten()
     }
 
     /// The arrows into `id`: what it reads.
     #[must_use]
     pub fn reads_of(&self, id: RecipeNodeId) -> &[Arrow] {
-        self.reads.get(&id).map_or(&[], Vec::as_slice)
+        self.at
+            .get(&id)
+            .map_or(&[], |&position| self.reads[position].as_slice())
+    }
+
+    /// The nodes reading `id`, one step: each once, in box order.
+    #[must_use]
+    pub fn readers_of(&self, id: RecipeNodeId) -> &[RecipeNodeId] {
+        self.at
+            .get(&id)
+            .map_or(&[], |&position| self.readers[position].as_slice())
     }
 
     /// **The nodes `id` reads, transitively**; empty for a node that is
     /// no box.
     #[must_use]
-    pub fn upstream(&self, id: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
+    pub fn upstream_cone(&self, id: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
         cone(id, |at| {
             self.reads_of(at).iter().map(|arrow| arrow.from).collect()
         })
     }
 
     /// **The nodes reading `id`, transitively**: what an edit to it
-    /// recomputes. The seat readers are the document's [`ReadIndex`]'s,
-    /// kept where the reader has an arrow from the node (a read of a
-    /// space has none); the observed readers are the observed arrows'.
+    /// recomputes. Empty for a node that is no box.
     #[must_use]
-    pub fn downstream(&self, id: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
-        cone(id, |at| {
-            let seats = self
-                .index
-                .read_by(at)
-                .iter()
-                .map(|&(reader, _)| reader)
-                .filter(|&reader| {
-                    self.reads_of(reader).iter().any(|arrow| {
-                        arrow.from == at && matches!(arrow.read, ArrowRead::Seat { .. })
-                    })
-                });
-            let observed = self
-                .observed
-                .iter()
-                .filter(|arrow| arrow.from == at && arrow.read == ArrowRead::Observed)
-                .map(|arrow| arrow.to);
-            seats.chain(observed).collect()
-        })
+    pub fn downstream_cone(&self, id: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
+        cone(id, |at| self.readers_of(at).to_vec())
     }
 }
 

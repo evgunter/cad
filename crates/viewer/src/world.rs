@@ -8,13 +8,13 @@
 //! (`∪ − ∩ ⊔`), as a one-input operation's input (through the
 //! selection a fillet, a chamfer or a shell reads, or the body a split
 //! or a mirror reads), or as a placement's source, wherever the copy
-//! lands. A read of one member of a family, or of one
-//! half of a split, takes over that body alone. A mate, a selection, a
-//! measure and an assertion read no body as a body, so none of them
-//! hides one. A `⊔` is drawn as its pieces: each operand it reads is
-//! drawn as itself, where it stands. Which readers have a value is the
-//! landed run's ([`RunStanding`]): a body some reader with no value reads
-//! is drawn, and is a **stand-in** for that reader
+//! lands. A read of one member of a family, or of one half of a split,
+//! takes over that body alone. A mate, a selection, a measure and an
+//! assertion read no body as a body, so none of them hides one. A `⊔`
+//! is drawn as its pieces: each operand it reads is drawn as itself,
+//! where it stands. Which readers have a value is the landed run's
+//! ([`RunStanding`]): a body some reader with no value reads is drawn,
+//! and is a **stand-in** for that reader
 //! ([`Picture::stands_in_for`]).
 //! What this derives is the picture only: the product stays the slot the
 //! document writes, and nothing here re-enters the model.

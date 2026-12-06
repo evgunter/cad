@@ -4,10 +4,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use pncad::document::{CancelToken, EvalOptions, evaluate};
 use pncad::document::{Node, ProfileProgram, RecipeNodeId};
-use viewer::graph::{Arrow, ArrowClass, ArrowRead, RecipeGraph};
+use pncad::geom_core::Tol;
+use viewer::graph::{Arrow, ArrowClass, ArrowRead, GraphBox, RecipeGraph};
 use viewer::parts::PartFiles;
 use viewer::seatclass::SeatClass;
+use viewer::test_support::{inserted, len};
 
 type Doc = pncad::document::Doc<ProfileProgram>;
 
@@ -23,6 +26,85 @@ fn scheduled(doc: &Doc) -> BTreeSet<(RecipeNodeId, RecipeNodeId)> {
         .into_iter()
         .flat_map(|id| doc.upstream(id).into_iter().map(move |at| (at, id)))
         .collect()
+}
+
+/// **The core property on one small document, at the gate**: the
+/// measured web's graph draws the scheduler's edges, its cones are
+/// their closures, and it draws every class of arrow: a placement's
+/// source, the profiles, the measure's walls and the assertion's read
+/// of the measure. The corpus row below is the same reading over every
+/// document, in the slow set.
+#[test]
+fn the_graph_is_the_schedulers_dag_on_the_measured_web() {
+    let d = crate::corpus::measured_web::document();
+    let graph = RecipeGraph::of(&d.doc, None, &PartFiles::default());
+    let edges = scheduled(&d.doc);
+    let mut bad: Vec<String> = arrows_disagree(&d.doc, &graph, &edges).collect();
+    bad.extend(cones_disagree(&graph, &edges).0);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    let classes: BTreeSet<ArrowClass> = graph.arrows().map(Arrow::class).collect();
+    assert_eq!(
+        classes.len(),
+        4,
+        "the measured web draws every class: {classes:?}"
+    );
+}
+
+/// **A run dresses the boxes and moves nothing**: over a document whose
+/// extrude fails, with a placement of it poisoned and a second extrude
+/// nothing reads, the graph under the run has the structure of the
+/// graph under no run; the failed box and the poisoned one both send
+/// the eye to the extrude, the healthy tip to nowhere; and only the tip
+/// is unused.
+///
+/// *Breaks if* the boxes are ordered or chosen by the run (its
+/// schedule, a canceled prefix), or `cause` and `unused` are not filled.
+#[test]
+fn a_run_dresses_the_boxes_and_moves_no_structure() {
+    let tol = Tol::witness();
+    let (doc, extrude, moved) = crate::common::broken_document(tol);
+    let profile = doc.upstream(extrude)[0];
+    let (doc, tip) = inserted(
+        &doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(0.008),
+        },
+        tol,
+    );
+    let ev = evaluate::<f64>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
+    let files = PartFiles::default();
+    let run = RecipeGraph::of(&doc, Some(&ev), &files);
+    assert_eq!(
+        structure(&run),
+        structure(&RecipeGraph::of(&doc, None, &files)),
+        "a run moves no box and no arrow"
+    );
+    let cause = |id| run.node_box(id).expect("a box").cause;
+    assert_eq!(
+        cause(extrude),
+        Some(extrude),
+        "the failed extrude is its own cause"
+    );
+    assert_eq!(
+        cause(moved),
+        Some(extrude),
+        "the poisoned copy sends the eye to the extrude"
+    );
+    assert_eq!(cause(tip), None, "the healthy tip has no cause");
+    let unused: Vec<RecipeNodeId> = run
+        .boxes()
+        .iter()
+        .filter(|held| held.unused)
+        .map(GraphBox::id)
+        .collect();
+    assert_eq!(unused, vec![tip], "the tip alone is used by nothing");
 }
 
 /// **The graph is the scheduler's DAG**, over the corpus, one graph
@@ -73,13 +155,10 @@ fn the_graph_is_the_schedulers_dag_over_the_corpus() {
 
 /// **The graph's structure**: its boxes in order and its arrows in
 /// order, each with its seat and class.
-fn structure(graph: &RecipeGraph) -> (Vec<RecipeNodeId>, Vec<(Arrow, ArrowClass)>) {
+fn structure(graph: &RecipeGraph) -> (Vec<RecipeNodeId>, Vec<Arrow>) {
     (
         graph.boxes().iter().map(|held| held.id()).collect(),
-        graph
-            .arrows()
-            .map(|arrow| (*arrow, arrow.class()))
-            .collect(),
+        graph.arrows().copied().collect(),
     )
 }
 
@@ -172,7 +251,7 @@ fn cones_disagree(
     }
     for held in graph.boxes() {
         let id = held.id();
-        let (up, down) = (graph.upstream(id), graph.downstream(id));
+        let (up, down) = (graph.upstream_cone(id), graph.downstream_cone(id));
         seen += down.len();
         if up != closure(id, &reads) {
             bad.push(format!("upstream of {id:?} {up:?}"));
