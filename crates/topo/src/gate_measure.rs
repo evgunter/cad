@@ -62,9 +62,16 @@ fn site() -> String {
             }
             let file = at.rsplit_once(':').map_or(at, |(f, _)| f);
             let file = file.rsplit_once(':').map_or(file, |(f, _)| f);
+            let relative = file.starts_with("./");
             let file = file.trim_start_matches("./");
-            out.push(format!("{file}@{name}"));
-            if out.len() == 2 {
+            if out.len() < 2 {
+                out.push(format!("{file}@{name}"));
+            }
+            if relative && std::env::var_os("CAD_GATE_DEMO").is_some() {
+                out.push(format!("DEMO {file}@{name}"));
+                break;
+            }
+            if out.len() == 2 && std::env::var_os("CAD_GATE_DEMO").is_none() {
                 break;
             }
         } else if let Some((_, n)) = l.split_once(": ") {
