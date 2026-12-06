@@ -3,7 +3,10 @@
 
 Usage: compare.py BASE_DIR AFTER_DIR [--list N] [--scale 1]
 """
-import json, sys, glob, collections
+import collections
+import glob
+import json
+import sys
 
 def load(d):
     rows = {}
@@ -11,12 +14,9 @@ def load(d):
     for f in glob.glob(d + "/*.jsonl"):
         for line in open(f):
             line = line.strip()
-            if not line:
+            if not line.startswith("{"):
                 continue
-            try:
-                r = json.loads(line)
-            except Exception:
-                continue
+            r = json.loads(line)
             k = (r["who"], r["body"], r["delta"], r["scale"], r["face"])
             v = (r["surface"], r["lane"], r["tris"], r["err"], r["at_rest"])
             if k in rows and rows[k] != v:
@@ -28,25 +28,30 @@ base, bc = load(sys.argv[1])
 after, ac = load(sys.argv[2])
 nlist = int(sys.argv[sys.argv.index("--list") + 1]) if "--list" in sys.argv else 0
 print(f"rows: base {len(base)} (conflicts {bc}), after {len(after)} (conflicts {ac})")
-only_b = [k for k in base if k not in after]
-only_a = [k for k in after if k not in base]
-print(f"keys only in base {len(only_b)}, only in after {len(only_a)}")
 
-# Dedup by body: a (body, delta, scale, face) seen under several tests is one face.
+# Joined by body: a (body, delta, scale, face) seen under several tests is
+# one face, and a row that moved to another test still meets its base row.
 def bodykey(k):
     return (k[1], k[2], k[3], k[4])
+
+
+after_by_body = {}
+for k, v in after.items():
+    after_by_body.setdefault(bodykey(k), v)
 
 tab = collections.defaultdict(lambda: collections.Counter())
 diffs = collections.defaultdict(list)
 seen = set()
-for k, (surf, lane, tris, err, rest) in base.items():
-    if k not in after:
-        continue
+unmatched = collections.Counter()
+for k, (surf, lane, tris, err, _rest) in base.items():
     bk = bodykey(k)
     if bk in seen:
         continue
     seen.add(bk)
-    s2, lane2, tris2, err2, rest2 = after[k]
+    if bk not in after_by_body:
+        unmatched[(k[0], lane)] += 1
+        continue
+    s2, lane2, tris2, err2, rest2 = after_by_body[bk]
     if surf == "Plane":
         cls = "plane"
     elif lane == "Curved":
@@ -78,6 +83,9 @@ for k, (surf, lane, tris, err, rest) in base.items():
             t["refusal_changed"] += 1
             diffs[key].append((k, lane, lane2, err, err2))
 
+print(f"base faces with no after row: {sum(unmatched.values())}")
+for (who, lane), n in unmatched.most_common(int(sys.argv[sys.argv.index("--unmatched") + 1]) if "--unmatched" in sys.argv else 0):
+    print(f"  {n} {lane} {who}")
 cols = ["faces", "equal", "fewer", "greater", "refused_now", "meshes_now", "same_refusal", "refusal_changed"]
 print("| scale | class | surface | " + " | ".join(cols) + " |")
 print("|---|---|---|" + "---|" * len(cols))
