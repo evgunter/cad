@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: E
-blocked_on: [a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing, the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same, an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door]
+blocked_on: [the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same, an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door]
 ---
 
 

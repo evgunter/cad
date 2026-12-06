@@ -26,11 +26,10 @@
 //! Each side of the current value is a row of intervals tiling it,
 //! nearest first; at the start, one per side, the side whole. A replay
 //! leaves an interval PROVEN (it certifies), DIFFERENT (decided
-//! definitely otherwise, with something named that flipped, on an
-//! interval that does not hold the current value), or undecided; a flip
-//! with no such ground is undecided for good ([`Unproven::FlipUnfounded`]); an undecided interval at the
-//! depth bound or the `f64` grid, or one the driver refused for good,
-//! is at its FLOOR. A side's answer is read off its FRONTIER, the first
+//! definitely otherwise, a decision named that turned, on an interval
+//! that does not hold the current value), or undecided; an undecided
+//! interval at the depth bound or the `f64` grid, or one the driver
+//! refused for good, is at its FLOOR. A side's answer is read off its FRONTIER, the first
 //! interval not proven, and its nearest DIFFERENT interval; the
 //! APPROACH is the interval just short of that difference.
 //!
@@ -310,18 +309,15 @@ impl ProvenDifferent {
     }
 
     /// Whether a node's standing changed, or the document builds on
-    /// another branch. `resolve::vdiff`'s `FlipSet` holds a node whose
-    /// standing differs beside one that turned, so membership there
-    /// cannot tell the two apart; this reads the standings.
+    /// another branch.
     #[must_use]
     pub fn kind(&self) -> DifferenceKind {
         self.evidence
-            .verdicts
-            .nodes
-            .iter()
-            .find(|(_, d)| d.old_status != d.new_status)
-            .map_or(DifferenceKind::BuildsDifferently, |(node, _)| {
-                DifferenceKind::StandingChange { node: *node }
+            .standings()
+            .keys()
+            .next()
+            .map_or(DifferenceKind::BuildsDifferently, |&node| {
+                DifferenceKind::StandingChange { node }
             })
     }
 }
@@ -355,17 +351,12 @@ pub enum Unproven {
     },
     /// The driver refused the frontier interval for good: a terminal
     /// sliver, an interval at [`RangeBudget::max_depth`] or the `f64`
-    /// grid ([`BudgetKind::Depth`], [`BudgetKind::Resolution`]), or a
+    /// grid ([`BudgetKind::Depth`], [`BudgetKind::Resolution`]), a
     /// node that does not read the ranged variable
-    /// ([`RefusalReason::ReadsNoVariable`]), which no budget moves: its
-    /// recourse is the node's own.
+    /// ([`RefusalReason::ReadsNoVariable`]), which no budget moves (its
+    /// recourse is the node's own), or a record that parted from the
+    /// witness's with no decision turned ([`RefusalReason::Parted`]).
     Floor(RefusalReason),
-    /// The driver refused the frontier interval as a flip that has no
-    /// ground: it names nothing that flipped (no verdict and no
-    /// structure differs), or the interval holds the current value,
-    /// whose build IS the witness's. Not a difference, and not ground
-    /// more replays decide: a defect of the leaf protocol to name.
-    FlipUnfounded,
 }
 
 impl NotDecided {
@@ -1072,12 +1063,10 @@ enum Ground {
     Proven,
     /// Replayed and proven not the witness's build.
     Different(Box<FlipEvidence>),
-    /// Undecided for good: a terminal sliver, or an interval at the
-    /// depth bound or the `f64` grid.
+    /// Undecided for good: a terminal sliver, an interval at the depth
+    /// bound or the `f64` grid, a parting, or a flip on the interval that
+    /// holds the current value.
     Floor(RefusalReason),
-    /// Refused as a flip with no ground ([`Unproven::FlipUnfounded`]):
-    /// undecided for good, and never a difference.
-    Unfounded,
 }
 
 /// One interval of a side: `near` is the end towards the current value.
@@ -1203,7 +1192,7 @@ impl Side {
         let scouting = different == self.cells.len()
             && self.cells.get(frontier).is_some_and(|c| match &c.ground {
                 Ground::Undecided(_) => !open(frontier, c.depth),
-                Ground::Floor(_) | Ground::Unfounded => true,
+                Ground::Floor(_) => true,
                 Ground::Unreached | Ground::Proven | Ground::Different(_) => false,
             });
         let scout = |at: usize, depth: u32| scouting && at > frontier && depth < STALL_LEVELS;
@@ -1264,7 +1253,6 @@ impl Side {
             match &frontier.ground {
                 Ground::Different(_) | Ground::Proven => None,
                 Ground::Floor(reason) => Some(Unproven::Floor(reason.clone())),
-                Ground::Unfounded => Some(Unproven::FlipUnfounded),
                 // An interval short of the nearest difference that is not
                 // replayed is work, so an unreached frontier with none
                 // left does not occur; it is priced as one that has.
@@ -1496,23 +1484,21 @@ fn next(sides: &[Side; 2]) -> Option<(usize, Work)> {
     best
 }
 
-/// **What a refusal the driver calls a flip makes of an interval.** A
-/// difference only where the flip has ground: evidence that names
-/// something, on an interval that does not hold the current value. An
+/// **What a refusal the driver calls a flip makes of an interval**: a
+/// difference, on an interval that does not hold the current value. An
 /// interval holding offset zero holds the witness's own value, so a
-/// named flip there is a defect upstream: it fails loud in a debug build
-/// and is undecided ground in any build, never a difference shown as
-/// fact.
+/// flip there is a defect upstream: it fails loud in a debug build and
+/// is ground undecided for good in any build, never a difference shown
+/// as fact.
 fn flip(cell: &Cell, flipped: Box<FlipEvidence>) -> Ground {
-    let named = !flipped.verdicts.nodes.is_empty() || !flipped.structure.is_empty();
     debug_assert!(
-        !named || cell.near != 0.0,
+        cell.near != 0.0,
         "an interval holding the current value was decided different: {flipped:?}"
     );
-    if named && cell.near != 0.0 {
-        Ground::Different(flipped)
+    if cell.near == 0.0 {
+        Ground::Floor(RefusalReason::FlipCrossing { flipped })
     } else {
-        Ground::Unfounded
+        Ground::Different(flipped)
     }
 }
 
@@ -1552,28 +1538,37 @@ const _: fn() = || {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::resolve::{FlipSet, NodeVerdictDelta, RunStatus};
+    use crate::drive::Turn;
+    use crate::resolve::{RunStatus, VerdictFlip};
+    use geom_core::Sign;
+    use geom_core::k_stats::Role;
     use std::collections::BTreeMap;
 
     fn node(n: u64) -> RecipeNodeId {
         RecipeNodeId::new(0, n)
     }
 
-    /// A flip evidence with the two node standings asked for.
+    /// A flip evidence naming one turned choice at a node with the two
+    /// standings asked for.
     fn evidence(old: RunStatus, new: RunStatus) -> Box<FlipEvidence> {
-        let mut nodes = BTreeMap::new();
-        nodes.insert(
-            node(7),
-            NodeVerdictDelta {
-                old_status: old,
-                new_status: new,
-                flip: None,
+        let standings = if old == new {
+            BTreeMap::new()
+        } else {
+            BTreeMap::from([(node(7), (old, new))])
+        };
+        Box::new(FlipEvidence::new(
+            Turn::Verdict {
+                node: node(7),
+                role: Role::Choice,
+                flip: VerdictFlip {
+                    predicate: "segment_gap",
+                    from: Sign::Negative,
+                    to: Sign::Positive,
+                },
             },
-        );
-        Box::new(FlipEvidence {
-            verdicts: FlipSet { nodes },
-            structure: Vec::new(),
-        })
+            Vec::new(),
+            standings,
+        ))
     }
 
     fn cell(near: f64, far: f64, ground: Ground) -> Cell {
@@ -1896,37 +1891,31 @@ mod tests {
         );
     }
 
-    /// **A flip that names nothing is not a difference**: the side
-    /// reads it as undecided ground under its own reason, which more
+    /// **A parted interval is not a difference**: the side reads it as
+    /// ground undecided for good under the driver's reason, which more
     /// replays do not move, and proves nothing past it.
     #[test]
-    fn a_flip_that_names_nothing_is_undecided_and_never_a_difference() {
-        let empty = Box::new(FlipEvidence {
-            verdicts: FlipSet {
-                nodes: BTreeMap::new(),
-            },
-            structure: Vec::new(),
-        });
-        for c in [
-            cell(0.0, 0.5, Ground::Unreached),
-            cell(0.5, 1.0, Ground::Unreached),
-        ] {
-            assert_eq!(flip(&c, empty.clone()), Ground::Unfounded, "at {}", c.near);
-        }
-        let named = evidence(RunStatus::Ok, RunStatus::Ok);
-        assert!(matches!(
-            flip(&cell(0.5, 1.0, Ground::Unreached), named),
-            Ground::Different(_)
-        ));
-        let side = row(vec![cell(0.0, 0.5, Ground::Unfounded)]).answer(4);
+    fn a_parted_interval_is_undecided_for_good_and_never_a_difference() {
+        let parted = RefusalReason::Parted {
+            node: node(7),
+            step: 3,
+        };
+        let side = row(vec![cell(0.0, 0.5, Ground::Floor(parted.clone()))]).answer(4);
         assert!(
             side.end().is_none(),
             "no difference, no seed's end: {side:?}"
         );
         assert_eq!(side.proven_to(), 0.0);
         let gap = side.not_decided().expect("undecided");
-        assert_eq!(*gap.reason(), Unproven::FlipUnfounded);
+        assert_eq!(*gap.reason(), Unproven::Floor(parted));
         assert!(!gap.more_time_helps());
+        assert!(matches!(
+            flip(
+                &cell(0.5, 1.0, Ground::Unreached),
+                evidence(RunStatus::Ok, RunStatus::Ok)
+            ),
+            Ground::Different(_)
+        ));
     }
 
     /// **A named flip on an interval holding the current value fails

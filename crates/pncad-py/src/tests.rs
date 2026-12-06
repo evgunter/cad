@@ -5742,6 +5742,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "budget",
             "flip_crossing",
             "infeasible",
+            "parted",
             "reads_no_variable",
             "sliver_terminal",
         ],
@@ -6326,7 +6327,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "unproven_tag",
-        values: &["flip_unfounded", "stalled", "unfinished"],
+        values: &["stalled", "unfinished"],
         delegates: &["refusal_reason_tag"],
     },
     TagEntry {

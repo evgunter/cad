@@ -49,3 +49,16 @@ or the driver reads the refusal's site and gate off the node's error.
 
 The row `an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect`
 pins today's answer (`Budget` at and below zero) and names this file.
+
+## On the parted gate (2026-12-06)
+
+Measured on `boxfinish/parted-gate` (the leaf protocol reads a failed
+node's record for a decision that turned), `riser(0.25, 0.3)` at a
+64-leaf budget, default ε: a leaf wholly below zero and out of the band
+is now `FlipCrossing`, naming `path_junction_turn` Positive to
+Negative at the profile, whose standing is Ok to Failed (the profile
+fails on that decision); a leaf that reaches zero, or the band about
+it, still spends the budget (`Budget(Depth)` at the depth bound). The
+row `m10_3_driver_interval::an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect`
+pins it. What is left of this row: the budget spent bisecting toward
+zero, where the axis sign is undecided. (BOXFINISH parted-gate lane)

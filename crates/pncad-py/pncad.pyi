@@ -3455,13 +3455,13 @@ class NotDecided:
     def reason(self) -> str:
         """Why the side is undecided at its frontier: `"unfinished"`
         (the search still had work here when it stopped), `"stalled"`
-        (halvings past the proof's last move decided nothing),
-        `"flip_unfounded"` (the replay refused as a flip that names
-        nothing, or at the current value: never a difference), or the
+        (halvings past the proof's last move decided nothing), or the
         driver's own reason for the frontier interval: `"budget"`,
         `"sliver_terminal"`, `"reads_no_variable"` (the deciding node
-        does not read the field, so no halving settles it),
-        `"bifurcation"` or `"infeasible"`."""
+        does not read the field, so no halving settles it), `"parted"`
+        (the replay's decisions part from the current build's with none
+        answered the other way), `"flip_crossing"` (a flip at the current
+        value: never a difference), `"bifurcation"` or `"infeasible"`."""
     @property
     def replays(self) -> Optional[int]:
         """The replays the search had taken, for `"unfinished"`: budget

@@ -2,11 +2,10 @@
 id: the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same
 kind: issue
 title: The f64 lane's and the box lane's decision logs differ at one point in a quarter of fully decided builds while the build is the same
-status: parked
+status: open
 opened: 2026-11-24
 priority: P1
 cost: M
-blocked_on: [a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing]
 ---
 
 
@@ -202,3 +201,37 @@ one lane logs and the other does not make). If it is not, each of the
 four untraced pairs of the corpus table wants its cause traced, then a
 unit each. Tracing them before the answer would be work for one of
 the two outcomes only. (BOXFINISH orchestrator)
+
+## Held by a test (the parted gate, 2026-12-06)
+
+`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`
+holds the rule E6 states (a drive's witness and its replay on the
+zero-width box at the nominal record alike): one test per corpus
+document, driven over its first continuous variable, at the drive's
+default lane (`Sym<Interval>`), each pinned to its first difference
+today, `(f64's entry, the box lane's)`. Red on any other difference
+and on a listed one that goes away. Measured on main `81dc0f23b`:
+
+| documents | `f64` logs | the box lane logs |
+|---|---|---|
+| `boss_union`, `die_pips`, `die_tool`, `die_composed` | `curve_carrier_gap` Positive (choice) | `curve_carrier_clear` Positive (choice) |
+| `die_fillet`, `die_composed_tour` | `chart_singularity_nearer` Zero (check) | `chart_singularity_at_vertex` Positive (check) |
+| `axis_projection` | `census_backstop_depth_toward` Positive | `census_backstop_depth_across` Zero |
+| `revolves_on_one_axis` | `curve_pair_walk_held_end` Zero | `curve_pair_pose_basin` Positive |
+| `vessel` | `props_sphere_circle_on` Zero (choice) | `session_box_reach` Positive (choice) |
+
+The first four pairs are this row's corpus table (PR 7716's review);
+`vessel`'s is new and untraced. `cup` parts too
+(`offset_chart_motion` Zero against `session_box_reach` Positive): that
+one is `work/green/main-red-the-seat-digests-the-memo-race-row-and-a-witness-premise-turned-after-7686.md`'s
+(PR 7974). `tube_arc`, `hollow_tube_elbow` and the other 27 documents
+record alike, as do the 49 other witnesses the box-lane suites drive,
+the range searches' 10 and the tour's 6 (an instrument in the drive,
+not committed). The suites' one other: the loft of
+`e6_drive_over_a_loft_at_interval`, whose `Skin` builds at `f64` and
+fails at the box scalar with no escalation
+(`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
+
+A parting at the nominal need not part a driven leaf: `boss_union`
+over a box of ±1e-15 m bisects instead, its box lane escalating first
+(256 leaves, every one `Budget`); the others were not driven. (BOXFINISH parted-gate lane)

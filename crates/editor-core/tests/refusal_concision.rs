@@ -964,6 +964,8 @@ fn as_the_viewer_shows_it(e: topo::BooleanError) -> String {
             site: Box::default(),
         },
         escalations: std::sync::Arc::new(Vec::new()),
+        verdicts: std::sync::Arc::default(),
+        marks: std::sync::Arc::default(),
         sym: std::sync::Arc::default(),
         keys: None,
     }

@@ -7169,7 +7169,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   of five whose payload could not be matched, while its siblings
 ///   carry a curated `HitTestError`, a prelude-curated
 ///   `TessellateError`, a `RecipeNodeId` and a `u32`.
-/// - **The analysis lane's INTERIOR residue** (`FlipEvidence`,
+/// - **The analysis lane's INTERIOR residue** (`FlipEvidence`, `Turn`,
 ///   `StructureFlip`, `AxisScalar`, `var_env_over`, `SeedScalar`,
 ///   `seed_env`, `std_deviation`, `sensitivities`,
 ///   `BindingViolation`; `ClearanceSeat`, which is how a clearance
@@ -7203,7 +7203,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 95] = [
+const NOT_CARRIED: [&str; 96] = [
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -7261,6 +7261,7 @@ const NOT_CARRIED: [&str; 95] = [
     "SummaryShift",
     "TieWitness",
     "Tombstone",
+    "Turn",
     "UpstreamCause",
     "VerdictFlip",
     "VerdictRow",

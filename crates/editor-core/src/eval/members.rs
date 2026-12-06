@@ -318,6 +318,8 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             node: id,
             kind,
             escalations: Arc::new(Vec::new()),
+            verdicts: std::sync::Arc::default(),
+            marks: std::sync::Arc::default(),
             sym: Arc::default(),
             keys: None,
         }),

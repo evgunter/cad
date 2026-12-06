@@ -68,6 +68,12 @@ pub use editor_core::drive::{
     DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS, DEFAULT_SYM_RETRY, SymbolicDials,
 };
 
+/// A drive's witness as each lane records it at the nominal: the test
+/// door E6's lane-parity rule is held by.
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use editor_core::test_support::lanes_at_the_nominal;
+
 /// The E4/E5 sensitivity and stackup report — the answer to "does this
 /// measurement hold over its tolerances", with its field types, because
 /// a report whose fields cannot be named is a report a consumer can
