@@ -214,8 +214,8 @@ type Lying = (&'static str, Curve3<f64>, Surface<f64>, (f64, f64));
 /// closed form is needed at `f64`, and those needed at `Interval`.
 type Needed = (
     (Vec3<f64>, f64, f64),
-    &'static [&'static str],
-    &'static [&'static str],
+    [&'static [&'static str]; 2],
+    [&'static [&'static str]; 2],
 );
 
 /// **Where a closed form reads `Lies` and the enclosure alone refuses**,
@@ -236,6 +236,28 @@ fn needed(o: Vec3<f64>, k: f64, thin: f64) -> Vec<Lying> {
         frame: fr(at(0.1, 0.2, 0.3), tilt, side),
     };
     vec![
+        (
+            "torus × outer equator",
+            Curve3::circle(
+                at(0.0, 0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(big + small),
+                Vec3::unit_x(),
+            ),
+            ring.clone(),
+            (0.0, TAU),
+        ),
+        (
+            "torus × inner equator",
+            Curve3::circle(
+                at(0.0, 0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(big - small),
+                Vec3::unit_x(),
+            ),
+            ring.clone(),
+            (0.0, TAU),
+        ),
         (
             "torus × coaxial",
             Curve3::circle(
@@ -289,92 +311,139 @@ fn needed(o: Vec3<f64>, k: f64, thin: f64) -> Vec<Lying> {
     ]
 }
 
-/// **The closed-form readings are needed where the enclosure alone
-/// refuses, and a torus's are not** (the retirement gate of the reader's
-/// first stage): at `ε` 1e-12, on each lying carrier a row names, limb
-/// 2's enclosure alone refuses at the kernel's limit (`f64`) or stalls
-/// (`Interval`), and the reader answers *within* through its closed
-/// form; on the rings' coaxial circles and meridians the enclosure
-/// alone answers at both scalars, its composite posed about the tube's
-/// core, so the reader keeps no closed form for a torus. A pair this row
-/// stops finding refused by the enclosure is one whose closed form no
-/// measured row keeps.
+/// **The closed-form readings are needed exactly where the enclosure
+/// alone refuses** (the retirement gate of the reader's first stage):
+/// at `ε` 1e-12, on each placement, the lying carriers whose limb 2
+/// enclosure alone refuses at the kernel's limit (`f64`) or stalls
+/// (`Interval`) while the reader answers *within* through a closed form
+/// are exactly those a row names as kept, and those neither reads are
+/// exactly those it names as neither, at each scalar. A closed form
+/// retires once no row keeps it; a row whose sets move goes red, either
+/// way. The torus's composite is posed per span
+/// (`geom_core::spline::compose::TorusPose`): its equators, read on
+/// quarter-turn spans, stay the closed forms'
+/// (`work/splice/the-torus-composite-on-a-long-span-is-anchored-far-from-its-points.md`).
 #[test]
 fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
     let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();
-    let thin = (Vec3::new(0.0, 0.0, 0.0), 5.0, 0.012);
-    let big = (Vec3::new(0.0, 0.0, 0.0), 200.0, 0.3);
-    let edge = (Vec3::new(900.0, -900.0, 900.0), 90.0, 0.3);
-    // Three kilometres out: at 500 m limb 2's enclosure alone came to
-    // certify the plane's circle at `Interval` with main at `ca6b6414cf`;
-    // here it still stalls, as do the spheres' at both scalars, and the
-    // reader answers each within (measured).
-    let edgeb = (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3);
-    let edget = (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005);
-    // (placement, the carriers needed at f64, those needed at Interval)
-    let rows: [Needed; 5] = [
-        (thin, &[], &[]),
+    let origin = Vec3::new(0.0, 0.0, 0.0);
+    const OUT: &str = "torus × outer equator";
+    const IN: &str = "torus × inner equator";
+    const SPHERE: &str = "sphere × tilted great circle";
+    const EQ: &[&str] = &[OUT, IN];
+    // (placement, [kept at f64, at Interval], [neither at f64, at Interval])
+    let rows: [Needed; 9] = [
+        ((origin, 5.0, 0.012), [&[], &[]], [&[], &[]]),
         (
-            big,
-            &["sphere × tilted great circle"],
-            &["sphere × tilted great circle"],
+            (origin, 200.0, 0.3),
+            [&[OUT, IN, SPHERE], &[OUT, IN, SPHERE]],
+            [&[], &[]],
         ),
-        (edge, &[], &[]),
         (
-            edgeb,
-            &["sphere × small circle", "sphere × tilted great circle"],
-            &[
-                "sphere × small circle",
-                "sphere × tilted great circle",
-                "plane × circle",
+            (Vec3::new(900.0, -900.0, 900.0), 90.0, 0.3),
+            [&[], &[]],
+            [&[], &[]],
+        ),
+        // Three kilometres out, the ring's meridian is under the
+        // carrier's own width there and above the band, and neither
+        // stage reads it; at `Interval` neither reads its outer equator.
+        (
+            (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3),
+            [
+                &[OUT, IN, "sphere × small circle", SPHERE],
+                &[IN, "sphere × small circle", SPHERE, "plane × circle"],
             ],
+            [&["torus × meridian"], &[OUT, "torus × meridian"]],
         ),
         (
-            edget,
-            &["sphere × tilted great circle"],
-            &["sphere × tilted great circle"],
+            (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005),
+            [&[SPHERE], &[SPHERE]],
+            [&[], &[]],
+        ),
+        (
+            (origin, 450.0, 1e-4),
+            [
+                &[OUT, IN, "sphere × small circle", SPHERE],
+                &[OUT, IN, "sphere × small circle", SPHERE],
+            ],
+            [&[], &[]],
+        ),
+        (
+            (origin, 90.0, 0.9),
+            [
+                &["torus × coaxial", "torus × meridian"],
+                &["torus × coaxial", "torus × meridian"],
+            ],
+            [&[], &[]],
+        ),
+        (
+            (Vec3::new(5000.0, -5000.0, 5000.0), 1000.0, 1e-5),
+            [
+                &[OUT, IN, "sphere × small circle", SPHERE, "plane × circle"],
+                &["sphere × small circle", SPHERE],
+            ],
+            [&[], &[OUT, IN, "plane × circle"]],
+        ),
+        (
+            (Vec3::new(2e4, 2e4, 0.0), 300.0, 1e-5),
+            [&[OUT, IN, SPHERE], &[SPHERE, "plane × circle"]],
+            [&[], EQ],
         ),
     ];
     let iv = <Interval as Real>::from_f64;
-    for ((o, k, thinness), at_f64, at_interval) in rows {
+    for ((o, k, thinness), kept, neither) in rows {
+        let mut found: [[Vec<&str>; 2]; 2] = Default::default();
         for (label, c, s, p) in needed(o, k, thinness) {
-            let tag = format!("{label} at {o:?}, radius {k}, tube {thinness}");
             let (ci, si, pi) = (
                 c.map_scalar(geom_core::lift::Embed),
                 s.map_scalar(geom_core::lift::Embed),
                 (iv(p.0), iv(p.1)),
             );
-            // The 450 m ring's meridian three kilometres out is read by
-            // neither: limb 2's bound there is under the carrier's own
-            // width and above the band.
-            if label.starts_with("torus") && !(label == "torus × meridian" && k == edgeb.1) {
-                for (at, alone) in [
-                    ("f64", enclosure(&c, p, &s, band)),
-                    ("Interval", enclosure(&ci, pi, &si, band)),
-                ] {
-                    assert_eq!(alone, Ok(()), "{at} {tag}: the enclosure alone");
+            let readings = [
+                (
+                    enclosure(&c, p, &s, band),
+                    read(&c, p, &s, Limb2Locus::Carrier, band),
+                ),
+                (
+                    enclosure(&ci, pi, &si, band),
+                    read(&ci, pi, &si, Limb2Locus::Carrier, band),
+                ),
+            ];
+            for (at, (alone, reader)) in readings.into_iter().enumerate() {
+                let limit = match at {
+                    0 => matches!(alone, Err(AnalyticRung3Refusal::KernelLimit { .. })),
+                    _ => matches!(alone, Err(AnalyticRung3Refusal::Stalled { .. })),
+                };
+                assert!(
+                    alone.is_ok() || limit,
+                    "{label} at {o:?}, radius {k}, tube {thinness}, scalar {at}: the enclosure alone {alone:?}"
+                );
+                match (limit, reader) {
+                    (false, got) => assert_eq!(
+                        got,
+                        Ok(BandReading::Within),
+                        "{label} at {o:?}, radius {k}: the reader where the enclosure answers"
+                    ),
+                    (true, Ok(BandReading::Within)) => found[0][at].push(label),
+                    (true, _) => found[1][at].push(label),
                 }
             }
-            if at_f64.contains(&label) {
-                let alone = enclosure(&c, p, &s, band);
-                assert!(
-                    matches!(alone, Err(AnalyticRung3Refusal::KernelLimit { .. })),
-                    "f64 {tag}: the enclosure alone, {alone:?}"
-                );
-                let got = read(&c, p, &s, Limb2Locus::Carrier, band);
-                assert_eq!(got, Ok(BandReading::Within), "f64 {tag}: the reader");
-            }
-            if at_interval.contains(&label) {
-                let alone = enclosure(&ci, pi, &si, band);
-                assert!(
-                    matches!(alone, Err(AnalyticRung3Refusal::Stalled { .. })),
-                    "Interval {tag}: the enclosure alone, {alone:?}"
-                );
-                let got = read(&ci, pi, &si, Limb2Locus::Carrier, band);
-                assert_eq!(got, Ok(BandReading::Within), "Interval {tag}: the reader");
-            }
+        }
+        for at in 0..2 {
+            let tag = format!("at {o:?}, radius {k}, tube {thinness}, scalar {at}");
+            assert_eq!(found[0][at], kept[at], "{tag}: kept by a closed form");
+            assert_eq!(found[1][at], neither[at], "{tag}: read by neither");
         }
     }
+    // The 450 m ring's meridian three kilometres out, read by neither:
+    // limb 2's bound there is under the carrier's own width.
+    let far = needed(Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3);
+    let (_, c, s, p) = far.iter().find(|row| row.0 == "torus × meridian").unwrap();
+    let alone = enclosure(c, *p, s, band);
+    assert!(
+        matches!(alone, Err(AnalyticRung3Refusal::KernelLimit { bound, width, .. }) if bound < width),
+        "the far meridian's bound is under its width: {alone:?}"
+    );
 }
 
 /// The reader's third stage alone: limb 2's enclosure on the carrier

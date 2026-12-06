@@ -439,8 +439,16 @@ fn pieces<T: Decide>(
         // The slope row `N′D − ND′` is the widest product the walk
         // forms, of degree `2d − 1` on a composite of degree `d`: past the
         // exact binomials no product weight is a constant.
+        let shadows = rows
+            .each_ref()
+            .map(|r| r.iter().map(|v| v.value_channel()).collect::<Vec<f64>>());
+        let pose = form.pose(
+            [&shadows[0], &shadows[1], &shadows[2]],
+            &shadows[3],
+            |v: T| v.value_channel(),
+        );
         let (num, den) = form
-            .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3])
+            .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3], pose)
             .filter(|(num, _)| {
                 2 * num.len().saturating_sub(1)
                     <= geom_core::spline::derivative::QUOTIENT_MAX_DEGREE + 1

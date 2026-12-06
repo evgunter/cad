@@ -495,7 +495,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
             .any(|(_, why)| matches!(why, PlaceWhy::Reach | PlaceWhy::End(_)))
             || walked.windows.iter().any(|(_, fault)| matches!(
                 fault,
-                MeetFault::Unsettled(Unsettled::Reach) | MeetFault::Touch(_)
+                MeetFault::Unsettled(Unsettled::Reach | Unsettled::Tangency) | MeetFault::Touch(_)
             )),
         "and a window refuses by the end's reading or the reach: {:?} {:?}",
         placed.refused,

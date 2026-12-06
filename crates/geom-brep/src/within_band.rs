@@ -8,10 +8,12 @@
 //! in order, and each stage proves only the side it answers:
 //!
 //! 1. **The closed-form shapes the kind pair can show**
-//!    ([`closed_form_lies`]): the first-harmonic constant of a conic
-//!    against a quadric, and a conic's offset from a plane it is parallel
-//!    to. Each is the one function the pose also reads for its other
-//!    classes; here it answers *within* alone.
+//!    ([`closed_form_lies`]): the coaxial
+//!    constant and the meridian deviation of a circle against a torus, the
+//!    first-harmonic constant of a conic against a quadric, and a conic's
+//!    offset from a plane it is parallel to. Each is the one function the
+//!    pose also reads for its other classes; here it answers *within*
+//!    alone.
 //! 2. **A measured miss at fixed points** ([`measured_miss`]): one
 //!    carrier point whose distance from the surface is decided past the
 //!    band's escalation `Kε` disproves "every point is within the band".
@@ -120,7 +122,7 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
 ) -> Result<BandReading, BandRefusal> {
     // Stage (a) takes no `locus`: the locus picks a cone's nappe, and the
-    // closed forms read a plane or a sphere only, each one sheet.
+    // closed forms read a plane, a torus or a sphere only, each one sheet.
     if closed_form_lies(&Span::new(carrier, params), surface, band) {
         return Ok(BandReading::Within);
     }
@@ -172,8 +174,9 @@ pub(crate) fn as_limb(
 
 /// **Stage 1: the closed-form shapes**:
 /// whether one of the closed-form shapes the kind pair can show reads
-/// the span on the surface — a conic's first harmonic against a quadric
-/// at a constant residual
+/// the span on the surface — a circle coaxial with a ring torus at a
+/// constant residual, or one of its meridians ([`pose::circle_torus_shape_as`]);
+/// a conic's first harmonic against a quadric at a constant residual
 /// ([`pose::harmonic_constant_as`]); a conic's offset from a plane it is parallel
 /// to ([`pose::plane_conic_offset_as`]). Each is the function the pose reads for
 /// its other classes. `false` hands on, whatever the shape read: this
@@ -194,6 +197,27 @@ fn closed_form_lies<T: Decide>(span: &Span<'_, T>, surface: &geom::Surface<T>, b
             ),
             Ok(Some(pose::Constant::Lies))
         ),
+        // A torus holds its ring (`geom::RingTorus`), so its shapes read
+        // against the ring with no convention to decide first.
+        geom::Surface::Torus { .. } => {
+            let &geom::Curve3::Circle(circle) = carrier else {
+                return false;
+            };
+            matches!(
+                pose::circle_torus_shape_as(
+                    (
+                        "within_band_torus_tilt",
+                        "within_band_torus_offset",
+                        "within_band_torus_constant",
+                        "within_band_meridian",
+                    ),
+                    &circle,
+                    surface,
+                    band,
+                ),
+                Ok(pose::CircleTorus::Coaxial(pose::Constant::Lies) | pose::CircleTorus::Meridian)
+            )
+        }
         // A conic against a quadric reads its first harmonic, through the
         // harmonic ladder where the conic's lane carries one. Limb 2
         // cannot stand in for it on a cylinder: at ε = 1e-12 it refuses
@@ -272,9 +296,14 @@ fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
     shares.into_iter().find_map(|k| {
         let t = t0 + (t1 - t0) * k;
         let q = lift(carrier.eval(t));
-        let (num, den) = chart
+        let at = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
+        let pose = chart
             .form
-            .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()])?;
+            .pose([&[at(q.x)], &[at(q.y)], &[at(q.z)]], &[1.0], at);
+        let (num, den) =
+            chart
+                .form
+                .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()], pose)?;
         let value = *num.first()? / *den.first()?;
         let floor = crate::pcurve_cache::projected::distance_floor(chart.meters, value, q);
         match decide_reported(
