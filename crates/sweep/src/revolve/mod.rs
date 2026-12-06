@@ -147,8 +147,8 @@
 //! unified recorder funnel `geom_core::k_stats::decide`.
 
 mod axis;
-mod chain;
 mod full;
+pub(crate) mod leg;
 mod partial;
 mod runs;
 mod surfaces;

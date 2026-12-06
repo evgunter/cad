@@ -122,3 +122,50 @@
   `graph-find-node` as one lane (`graph/cones-and-find`; single FULL,
   Opus 5.5). The second lane builds nothing locally: CI is its
   compiler, which keeps the shared laptop's disk and CPU flat.
+- 2026-12-06 — PR 8536 (`graph-cones-and-focus` + `graph-find-node`)
+  merged. Single FULL review: mergeable, no MAJOR. One fix pass:
+  - the variable readers now come from the drawn (landed) document;
+  - an arrow that skips the selected node is drawn plain in "Around
+    the selection", not hidden (G6: an arrow is one read);
+  - new rows for the arrow rule's edges, the toggle's refit, find's
+    wrap, and the marks against a plain border and dimmed boxes.
+
+  The lane never built locally (CI was its compiler); its clone is
+  reclaimed. PR 8538 (`graph-retire-the-features-pane`) is in review.
+- 2026-12-06 — PR 8538 (`graph-retire-the-features-pane`) merged: the
+  recipe graph replaces the feature tree. It had a single FULL review
+  (one MAJOR: on-screen pick prompts still said "in the tree") and one
+  fix pass, which:
+  - reworded the prompts and added a guard row;
+  - capped the graph share so Properties keeps its room at 1280×800,
+    and reverted the test-window workarounds;
+  - made follow-selection a least pan, not a centring;
+  - gave boxes AccessKit names and Tab reach;
+  - pointed a poisoned indicator at its cause;
+  - spelled row membership once.
+
+  The main row `the-viewer-has-no-graph-view-of-the-document` is closed.
+  The lane filed `graph-draws-no-space-node` (P1/M), now dispatched
+  (`graph/space-boxes`, single FULL, Opus 5.5, reusing the pane lane's
+  clone and target), and `rename-tree-to-nodes` (P3/E). The
+  orchestrator filed `the-graph-pane-starts-as-a-sliver` (P2/E).
+- 2026-12-06 — Design fork on PR 8567 (`graph-draws-no-space-node`).
+  The lane amended G6 to draw `new_space()` reads as Reference arrows.
+  Two Opus designers weighed it; one recommended (B), no space arrows,
+  and the other (C), every space read as its own arrow class. Each
+  adopted the other's position on reconciliation (a double swap again),
+  so the orchestrator ruled on the common core, which both final
+  answers contain:
+  - every node but the world is a box;
+  - no arrow for a space read, so G6's arrows stay exactly the
+    evaluation DAG and the cones keep their meaning;
+  - selecting a space marks its members (`Doc::node_space`), and
+    selecting a node marks its space;
+  - a space box wears no status.
+
+  The one residual, whether to also draw space reads as a
+  non-scheduled arrow class for composition at a glance, goes to Ev on
+  the PR. Both designers found, by reading, that `check_acyclic` skips
+  space reads; filed on DOCTAIL (P2/E). The PR was reviewed (single
+  FULL, mechanics): mergeable, no MAJOR; findings folded into the
+  rework.

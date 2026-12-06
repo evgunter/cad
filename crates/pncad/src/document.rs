@@ -48,7 +48,8 @@
 // `ProgramRefusal` rides with `EditError` by the `NodeRefusal` rule below:
 // it is `EditError::ProfileProgramRefused`'s payload, and nothing else
 // this crate carries answers in it, so without it a consumer can match
-// the variant and read its refusal only out of prose. `AttrKind` rides
+// the variant and read its refusal only out of prose; `PathFault` rides
+// with it as `ProgramRefusal::NotAPath`'s payload. `AttrKind` rides
 // for the same reason at the appearance arms — it is what
 // `EditError::{RebindAppearanceCollision, AppearanceNotSet}` name, and
 // which of the three display attributes collided is the whole of what
@@ -95,9 +96,9 @@
 // `AuthoredStep` is made of.
 pub use editor_core::{
     Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord,
-    LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, ProductReadFault,
-    ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue, StepId, StepIdFault,
-    Took, apply, apply_replayed, slot_admits,
+    LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, PathFault,
+    ProductReadFault, ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue,
+    StepId, StepIdFault, Took, apply, apply_replayed, slot_admits,
 };
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
 // what `Doc::read_index` answers: what a node reads, and what reads it.
@@ -365,7 +366,7 @@ pub use editor_core::{
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
     FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError,
     NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PoseValue,
-    PriorRefusal, SplitSide, Stop, Stopped, ValuePayload, evaluate,
+    PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // A dual evaluates bound to its build of record (DUAL-DESIGN DL3):
@@ -464,7 +465,10 @@ pub use editor_core::{
 // `Placed` — its mates and its values — built by the one pure
 // constructor `Placed::of` (each freedom the mates leave and no value
 // sets written the constant `0`), and `Placed::bundle` writes it
-// whole; `stand` is the identity bundle. `unobservable` reports each
+// whole; `stand` is the identity bundle. A `Mating` is a mate as a
+// gesture takes it (`Recording::constrain`, `Recording::place_mated`),
+// its orientation `None` where the gesture writes the one nearest where
+// the copy stands. `unobservable` reports each
 // number an evaluation shows moves nothing (`Unobservable`): a pose
 // move inside its pose's own symmetry, a spin value about a line its
 // copy is round about. `member_of` is A11's member vocabulary itself
@@ -500,7 +504,7 @@ pub use editor_core::LeverRefusal;
 pub use editor_core::mate::slides_across;
 pub use editor_core::{
     Composing, Constraint, ConstraintKind, Coord, FrameMove, Mate, MateFault, MateRef, MateSide,
-    Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal, Placed, Placing,
+    Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal, Placed, Placing,
     PoseRefusal, PoseSymmetry, ReachRefusal, SignedAxis, SlideAxes, SolvedPoses, Subgroup,
     SubgroupFamily, TargetAxis, UNPINNED_RECOURSE, Unobservable, Value, corner_frame,
     corner_frame_in, head_face, head_of, in_space, member_of, member_reading, moved_frame,
@@ -637,10 +641,14 @@ pub use topo::coincidence;
 // `ProgramStep::AlongTrace` say which crossing and which way
 // (`TraceCrossing`, `TracePassage`, `TraceSense`), and a resolution
 // that refuses says why (`ProgramResolveFault`, `TraceRefusal`,
-// `TraceStepFault`).
+// `TraceStepFault`). A resolution answers the kernel's loops beside
+// where each was written (`ResolvedProgram`, `WrittenAt`,
+// `LoopWrittenAt`; `WrittenAtFault` refuses a map built by hand), which
+// the step-edges door reads its records through.
 pub use editor_core::{
-    CanonicalSegment, DrawnOn, LoopProgram, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError,
-    StepArg, StepSegmentsError, TraceCrossing, TracePassage, TraceRefusal, TraceSense,
-    TraceStepFault, WrittenLoopFault, pen_fault, resolve_loops, resolve_written_loops,
+    CanonicalSegment, DrawnOn, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
+    RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
+    TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
+    pen_fault, resolve_loops, resolve_written_loops,
 };

@@ -64,7 +64,8 @@
 //! rim lift is exactly that. Passing the gate is not building: a second
 //! run meets the same corner and edge solves as the first, and an
 //! offset large enough to change the body's topology is not seen by
-//! them (`work/shell/axial-door-builds-a-strict-subset-when-the-caps-meeting-line-enters-the-tube.md`).
+//! them — [`meeting_lines_hold`] reads the one such change this door
+//! knows, before any corner is solved.
 //! A point `p` is read in axial coordinates
 //!
 //! ```text
@@ -280,14 +281,23 @@
 //!   plane — but the rim edge between two of them reads backwards, and
 //!   the window's forward decision refuses it at the door
 //!   (`offset_axial_edge_window`, measured on `sf2b_r1_probes::r1p2`).
-//!   That is a local symptom of a global fact, not a clearance meter:
-//!   an offset whose moved caps' meeting line enters the tube changes
-//!   the body's topology while every corner and edge still solves, and
-//!   the door returns a body with the operand's census that is a strict
-//!   subset of the offset (filed:
-//!   `work/shell/axial-door-builds-a-strict-subset-when-the-caps-meeting-line-enters-the-tube.md`).
-//!   `shell` does not reach that pose — a cavity moves its caps inward —
-//!   but a direct call does.
+//!   That is a local symptom of a global fact, not a clearance meter.
+//! - **It does not build a body whose topology the offset changes.** Two
+//!   moved planes parallel to the axis that share no edge meet in a line
+//!   no corner or edge reads; an offset that carries it into another
+//!   region of a coaxial cylinder, sphere or torus — the fat klein elbow
+//!   grown until its caps meet inside the tube, or a thin one grown
+//!   until they meet beyond it — gives the true offset a new edge and a
+//!   second region on each plane, and the door refuses it
+//!   ([`ReplaceFaceError::TogetherAxialMeetingLine`],
+//!   [`meeting_lines_hold`]) rather than return the operand's topology, a
+//!   strict subset. It reads only that pair against those walls: a cone
+//!   wall, a meeting locus with a plane normal to the axis or a curved
+//!   wall in it, a third plane's cut that differs between the poses, and
+//!   any other change of the body's global topology are not seen, and a
+//!   line is skipped only where a third plane proven to support the
+//!   operand cuts it away. `shell` does not reach the pose it reads — a
+//!   cavity moves its caps inward — but a direct call does.
 //!
 //! # Conditioning
 //!
@@ -621,6 +631,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         .map(|(i, (face, _))| (*face, i))
         .collect();
     let chart_of = |face: FaceKey| chart_row.get(face).map(|&i| &charts[i].1);
+    meeting_lines_hold(body, &scope, &charts, &frame, band)?;
 
     // ---- Decide: every moved cone/cap edge's section reads. ----
     let mut cone_sections: std::collections::BTreeMap<EdgeKey, ConeCapSection<T>> =
@@ -963,6 +974,258 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
     body.adopt(staged);
     Ok(joins)
+}
+
+/// **No moved planes' meeting line changes its region against a curved
+/// wall.** Two planes parallel to the axis that share no edge meet in a
+/// line parallel to it that is no edge's image, so no corner or edge
+/// solve reads it; yet where the offset carries that line across a
+/// coaxial cylinder, sphere or torus — the fat klein elbow's two moved
+/// caps meeting inside its grown tube — the true offset gains an edge
+/// along it and a second region on each plane, and a body built with
+/// the operand's topology is a strict subset of it. So each such line is
+/// read against each wall, in the operand and moved, and an offset that
+/// moves it into another region refuses typed
+/// ([`ReplaceFaceError::TogetherAxialMeetingLine`]).
+///
+/// **A wall's regions.** The line meets a surface of revolution at
+/// `ρ = ρ_L` whatever its azimuth, so where it stands against a wall is
+/// a profile fact: which interval of `ρ` between the wall's BOUNDARY
+/// RADII — the radii at which a line parallel to the axis touches the
+/// surface — holds `ρ_L`. A cylinder or a sphere centred on the axis has
+/// one, its radius (inside or outside); a torus has two, `R − r` and
+/// `R + r` (its hole, its tube, beyond it), so a line that crosses the
+/// whole tube in one offset changes region though it misses the tube in
+/// both poses. A cone has none: every line parallel to the axis crosses
+/// it. "The same side in both poses" is the same count of boundary radii
+/// below `ρ_L`, each decided as the length `ρ_L − ρ_b`; one in band in
+/// either pose refuses too. The read is the wall's whole surface rather
+/// than its face, which is the offset's own reading: the moved charts
+/// are the extended surfaces the result is cut from.
+///
+/// **A line a third plane cuts away is skipped**, where that is proven:
+/// the third plane parallel to the axis SUPPORTS the operand (the scope's
+/// cover reaches no further than it along its outward normal, decided),
+/// and the moved line stands definitely outside its moved material
+/// side. A plane that does not support the operand — a face of a notch
+/// in a non-convex section — proves nothing, since material can stand
+/// past its plane beyond its face; such a line is read.
+///
+/// What it cannot see: a cone wall, a meeting locus with a plane normal
+/// to the axis or with a curved wall in it, a cut that differs between
+/// the poses, and the station planes' slab (a crossing outside it still
+/// refuses).
+fn meeting_lines_hold<T: Decide>(
+    body: &Body<T>,
+    scope: &crate::offset_together::Scope,
+    charts: &[(FaceKey, MovedChart<T>)],
+    frame: &Frame<T>,
+    band: Band,
+) -> Result<(), ReplaceFaceError<T>> {
+    // One row per chart: a face of it, the chart, its operand
+    // constraint, and whether it moves.
+    let mut seen: SecondaryMap<SurfaceKey, ()> = SecondaryMap::new();
+    let mut rows: Vec<(FaceKey, &MovedChart<T>, Constraint<T>, bool)> = Vec::new();
+    for (face, c) in charts {
+        if seen.insert(c.old_key, ()).is_none() {
+            let old = classify(*face, &c.old, frame, band)?;
+            rows.push((*face, c, old, chart_moves(c.distance, band)?));
+        }
+    }
+    // Two charts sharing an edge meet along it, and the edge stage
+    // re-derives that line.
+    let mut adjacent: std::collections::BTreeSet<(SurfaceKey, SurfaceKey)> =
+        std::collections::BTreeSet::new();
+    for view in body.edge_views() {
+        if !scope.holds_edge(view.key()) {
+            continue;
+        }
+        let (fa, fb) = crate::readback::edge_sides_of(body, view.key(), view.record()).faces();
+        let (ka, kb) = (
+            body.proven_face(fa).record().surface,
+            body.proven_face(fb).record().surface,
+        );
+        adjacent.insert((ka.min(kb), ka.max(kb)));
+    }
+    // The planes parallel to the axis: each with its operand and moved
+    // `(m̂, c)`, whether it moves, its material side (`+1` where its
+    // stored normal points out of the material), and whether it is
+    // proven to support the operand.
+    let mut caps = Vec::new();
+    for &(face, c, old, moves) in &rows {
+        let (Constraint::AxisParallel { m: m0, c: c0 }, Constraint::AxisParallel { m, c: cn }) =
+            (old, c.constraint)
+        else {
+            continue;
+        };
+        let out = if body.proven_face(face).record().sense {
+            T::one()
+        } else {
+            -T::one()
+        };
+        let supports = match &frame.region.cover {
+            Some(cover) => matches!(
+                decide(
+                    "offset_axial_meeting_line_support",
+                    Margin::of(cover.support(m0 * out) - c0 * out),
+                    band,
+                )
+                .map_err(|source| ReplaceFaceError::Escalated { source })?,
+                Sign::Zero | Sign::Negative
+            ),
+            None => false,
+        };
+        caps.push((face, c, (m0, c0), (m, cn), moves, out, supports));
+    }
+    for (i, &(face_a, a, old_a, new_a, moves_a, ..)) in caps.iter().enumerate() {
+        for &(face_b, b, old_b, new_b, moves_b, ..) in &caps[i + 1..] {
+            if adjacent.contains(&(a.old_key.min(b.old_key), a.old_key.max(b.old_key))) {
+                continue;
+            }
+            // An offset moves a plane parallel to itself, so one reading
+            // of the pair serves both poses. Parallel over the scope's
+            // reach, the pair meets in no line inside it.
+            let pair = CapPair::of(old_a.0, old_b.0, frame);
+            match crate::validate::decide_levered(
+                (
+                    "offset_axial_meeting_line",
+                    "offset_axial_meeting_line_straddle",
+                ),
+                pair.sine.abs(),
+                frame.region.reach_from(frame.axis.origin),
+                band,
+            ) {
+                Ok(Sign::Positive) => {}
+                Ok(_) => continue,
+                Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+            }
+            let foot_old = pair.foot((old_a.1, old_b.1), frame);
+            let foot_new = pair.foot((new_a.1, new_b.1), frame);
+            let rho_of = |(alpha, beta): (T, T)| Vec3::new(alpha, beta, T::zero()).norm();
+            let (rho_old, rho_new) = (rho_of(foot_old), rho_of(foot_new));
+            let on_line = frame.axis.origin + pair.e1 * foot_new.0 + pair.e2 * foot_new.1;
+            let cutters = caps
+                .iter()
+                .filter(|&&(_, k, _, _, _, _, supports)| {
+                    supports && k.old_key != a.old_key && k.old_key != b.old_key
+                })
+                .map(|&(_, _, _, plane, _, out, _)| (plane, out));
+            if cut_away(on_line, cutters, band)? {
+                continue;
+            }
+            for &(wall, w, old_w, moves_w) in &rows {
+                let (Some(before), Some(after)) = (Reach::of(old_w), Reach::of(w.constraint))
+                else {
+                    continue;
+                };
+                if !(moves_a || moves_b || moves_w) {
+                    continue;
+                }
+                let crossed = match (before.region(rho_old, band)?, after.region(rho_new, band)?) {
+                    (Ok(was), Ok(now)) if was == now => continue,
+                    // The boundary nearest the moved line on the side it
+                    // came from.
+                    (Ok(was), Ok(now)) if was < now => now - 1,
+                    (Ok(_), Ok(now)) => now,
+                    (_, Err(grazed)) | (Err(grazed), Ok(_)) => grazed,
+                };
+                return Err(ReplaceFaceError::TogetherAxialMeetingLine {
+                    caps: [face_a, face_b],
+                    wall,
+                    clearance: after.past(rho_new, crossed),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether `point` stands definitely outside the material side of one of
+/// `planes`, each `(m̂, c)` with `+1` where `m̂` points out of the
+/// material.
+fn cut_away<T: Decide>(
+    point: Point3<T>,
+    planes: impl IntoIterator<Item = ((Vec3<T>, T), T)>,
+    band: Band,
+) -> Result<bool, ReplaceFaceError<T>> {
+    for ((m, c), out) in planes {
+        let past = (m.dot(vec_of(point)) - c) * out;
+        match decide("offset_axial_meeting_line_cut", Margin::of(past), band) {
+            Ok(Sign::Positive) => return Ok(true),
+            Ok(_) => {}
+            Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+        }
+    }
+    Ok(false)
+}
+
+/// A coaxial wall's profile as a line parallel to the axis reads it,
+/// at `ρ = ρ_L` whatever its station: a cylinder's line `ρ = r`, or a
+/// sphere's or torus's circle centred `ρ_c` off the axis (`0` for a
+/// sphere) of radius `r`.
+#[derive(Clone, Copy)]
+enum Reach<T: Real> {
+    Radius(T),
+    Circle { rho_c: T, r: T },
+}
+
+impl<T: Decide> Reach<T> {
+    /// The wall's reach, for a kind that has one: a cone has none, every
+    /// line parallel to the axis crossing it.
+    fn of(wall: Constraint<T>) -> Option<Self> {
+        match wall {
+            Constraint::Wall(r) => Some(Self::Radius(r)),
+            Constraint::Ball { r, .. } => Some(Self::Circle {
+                rho_c: T::zero(),
+                r,
+            }),
+            Constraint::Torus { major, minor, .. } => Some(Self::Circle {
+                rho_c: major,
+                r: minor,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The line at `rho`'s REGION, counted out from the axis across the
+    /// wall's boundaries — the radii where a line parallel to the axis
+    /// touches it: inside a cylinder `0` and outside `1`; a circle's
+    /// hole `0` (nearer the axis than its centre, off it), its disc `1`,
+    /// beyond it `2`. `Err(b)` names boundary `b` (a circle's `0` the
+    /// inner, `1` the outer) where the line reads in band against it.
+    fn region(self, rho: T, band: Band) -> Result<Result<usize, usize>, ReplaceFaceError<T>> {
+        let side = |x: T| {
+            decide("offset_axial_meeting_line_side", Margin::of(x), band)
+                .map_err(|source| ReplaceFaceError::Escalated { source })
+        };
+        Ok(match self {
+            Self::Radius(r) => match side(rho - r)? {
+                Sign::Negative => Ok(0),
+                Sign::Positive => Ok(1),
+                Sign::Zero => Err(0),
+            },
+            Self::Circle { rho_c, r } => {
+                let off = rho - rho_c;
+                match (side(off.abs() - r)?, side(off)?) {
+                    (Sign::Negative, _) => Ok(1),
+                    (Sign::Positive, Sign::Negative) => Ok(0),
+                    (Sign::Positive, Sign::Positive) => Ok(2),
+                    (_, Sign::Negative) => Err(0),
+                    (_, Sign::Positive | Sign::Zero) => Err(1),
+                }
+            }
+        })
+    }
+
+    /// How far the line at `rho` stands past boundary `b`, positive
+    /// farther from the axis: `ρ_L` less the boundary's radius.
+    fn past(self, rho: T, b: usize) -> T {
+        match self {
+            Self::Radius(r) => rho - r,
+            Self::Circle { rho_c, r } if b == 0 => rho - rho_c + r,
+            Self::Circle { rho_c, r } => rho - rho_c - r,
+        }
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -1793,20 +2056,11 @@ fn cap_pair_corner<T: Decide>(
     let (rho_old, h_old) = old;
     let ((m0, c0), (m1, c1)) = caps;
 
-    // The caps' meeting line, in the cross-section basis (e1, e2). The
-    // pair's transversality is the sine between their cross-section
-    // normals, levered by the corner's own arms exactly as the profile
-    // pairs' is: the solve divides by it, so it is decided first.
-    let mp0 = m0 - frame.axis.dir.get() * m0.dot(frame.axis.dir.get());
-    let mp1 = m1 - frame.axis.dir.get() * m1.dot(frame.axis.dir.get());
-    let (n0, n1) = (mp0.norm(), mp1.norm());
-    // The divisors are certified UPSTREAM, not here: `m0`/`m1` are unit
-    // meridian normals whose axial component `classify` decided Zero at
-    // `offset_axial_axis_parallel` (levered by the body's own extent), so
-    // each cross-section projection keeps norm ~1 — a certified
-    // distance from zero this division stands on, cited rather than
-    // re-decided (one derivation, the module's own law).
-    let sine = (mp0.cross(mp1) / (n0 * n1)).dot(frame.axis.dir.get());
+    // The caps' meeting line. The pair's transversality is levered by
+    // the corner's own arms exactly as the profile pairs' is: the solve
+    // divides by it, so it is decided first.
+    let pair = CapPair::of(m0, m1, frame);
+    let sine = pair.sine;
     // Only Positive goes on; the typed refusal on Zero claims the caps
     // parallel, which only the arm from above proves, so the sine is read
     // at both bounds and a disagreement is in band and escalates.
@@ -1827,12 +2081,8 @@ fn cap_pair_corner<T: Decide>(
             Err(source) => return Err(ReplaceFaceError::Escalated { source }),
         }
     }
-    let e1 = mp0 / n0;
-    let e2 = frame.axis.dir.get().cross(e1);
-    let rhs0 = c0 - m0.dot(vec_of(frame.axis.origin));
-    let rhs1 = c1 - m1.dot(vec_of(frame.axis.origin));
-    let alpha = rhs0 / n0;
-    let beta = (rhs1 - alpha * mp1.dot(e1)) / (n1 * sine);
+    let (alpha, beta) = pair.foot((c0, c1), frame);
+    let (e1, e2) = (pair.e1, pair.e2);
     let rho_line = Vec3::new(alpha, beta, T::zero()).norm();
     match decide("offset_axial_cap_line", Margin::of(rho_line), band) {
         // The caps still hold the axis: the pole arm's territory.
@@ -1926,6 +2176,55 @@ fn cap_pair_corner<T: Decide>(
         }
     }
     Ok(Some(p))
+}
+
+/// Two planes parallel to the axis, `m̂·x = c`, read in the axis's
+/// normal plane: each normal's projection off the axis, the
+/// cross-section basis `(e1, e2)` (`e1` along the first projection), and
+/// the SINE between the projections — the transversality of the line the
+/// planes meet in, a pure number for the caller to lever.
+///
+/// The divisors are certified UPSTREAM, not here: the normals are unit
+/// normals whose axial component `classify` decided Zero at
+/// `offset_axial_axis_parallel` (levered by the scope's own extent), so
+/// each projection keeps norm ~1 — a certified distance from zero these
+/// divisions stand on, cited rather than re-decided.
+struct CapPair<T: Real> {
+    m: (Vec3<T>, Vec3<T>),
+    n: (T, T),
+    e1: Vec3<T>,
+    e2: Vec3<T>,
+    /// The second projection along `e1`.
+    across: T,
+    sine: T,
+}
+
+impl<T: Real> CapPair<T> {
+    fn of(m0: Vec3<T>, m1: Vec3<T>, frame: &Frame<T>) -> Self {
+        let a = frame.axis.dir.get();
+        let mp0 = m0 - a * m0.dot(a);
+        let mp1 = m1 - a * m1.dot(a);
+        let (n0, n1) = (mp0.norm(), mp1.norm());
+        let e1 = mp0 / n0;
+        Self {
+            m: (m0, m1),
+            n: (n0, n1),
+            e1,
+            e2: a.cross(e1),
+            across: mp1.dot(e1),
+            sine: (mp0.cross(mp1) / (n0 * n1)).dot(a),
+        }
+    }
+
+    /// Where the planes at offsets `(c0, c1)` meet: the foot of their
+    /// line on the axis's normal plane, as `(α, β)` in `(e1, e2)`. The
+    /// caller has decided [`Self::sine`] nonzero: the foot divides by it.
+    fn foot(&self, (c0, c1): (T, T), frame: &Frame<T>) -> (T, T) {
+        let o = vec_of(frame.axis.origin);
+        let alpha = (c0 - self.m.0.dot(o)) / self.n.0;
+        let beta = (c1 - self.m.1.dot(o) - alpha * self.across) / (self.n.1 * self.sine);
+        (alpha, beta)
+    }
 }
 
 /// Two profile curves' TRANSVERSALITY — the sine of the angle at which

@@ -212,7 +212,7 @@
 //!   row bears on (`work/boxes/torus-box-window-does-not-bound-a-clockwise-face.md`,
 //!   latent while no door mints a clockwise torus face at rest). From inside, points known to lie on the body: each
 //!   edge's [`edge_cover`] read along the world axes (`Cover::box_in`)
-//!   from below through `geom_brep::edge_coordinate_reach_below`, which
+//!   from below through `geom_brep::edge_coordinate_along_below`, which
 //!   reads NO looseness (on a line the cover's box is its segment's, at
 //!   its ends, and on a circle arc its support along each axis is the
 //!   arc's own extreme, each hulled only with the edge's own end

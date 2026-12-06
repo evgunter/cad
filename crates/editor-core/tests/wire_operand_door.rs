@@ -90,6 +90,7 @@ fn wired() -> (
 ) {
     let doc = ProfileDoc::empty_derived("wire_operand_door", Tol::witness());
     let (doc, profile) = insert(doc, Node::Profile(desc(vec![square(0.0, 0.0, 1.0)])));
+    let (doc, path) = insert(doc, editor_core::test_support::straight_path(1.0));
     let (doc, body) = insert(
         doc,
         Node::Extrude {
@@ -299,9 +300,8 @@ fn wired() -> (
         Owes::EditDoor(VarKind::Body, SlotKind::Is(VarKind::Profile)),
         Node::Sweep {
             profile: body.into(),
-            path: profile.into(),
-            stations: Formula::count(3),
-            v_degree: Formula::count(1),
+            path: path.into(),
+            heading: ang(0.0),
         },
         body,
     );
