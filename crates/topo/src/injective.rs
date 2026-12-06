@@ -23503,6 +23503,20 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW-A PROBE: [`stops_by`] places no bound on how far beyond
+    /// the vertex's reading the other edge may lie on the far side; the
+    /// only bound is the callers' `on_vertex` (an ε concession).
+    #[test]
+    fn review_a_probe_far_side_gap_is_unbounded_in_stops_by() {
+        let s = floor();
+        let up = [iv0(0.0), iv0(1.0)];
+        let vc = Interval::from_bounds(-1e-17, 1e-17);
+        let line_at = |y: f64| quarter(segment(20, [3, 1], (0.0, y), (1.0, y)), Vec::new());
+        for y in [1e-9, 1e-6, 0.05] {
+            eprintln!("REVIEW-A far side y={y}: stops={}", stops_below(&s, &line_at(y), 0.0, up, vc, -0.1));
+        }
+    }
+
     /// **[`stops_by`]'s readings at their bounds**, on [`floor`], the
     /// vertex's reading `[−1e-17, 1e-17]` and the strip below it:
     ///
