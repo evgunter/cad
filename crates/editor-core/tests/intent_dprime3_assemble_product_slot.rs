@@ -1870,3 +1870,319 @@ fn a_census_row_is_cited_only_at_its_own_seat() {
         );
     }
 }
+
+/// Review probe (B): every `Decided(k)` resolves on its value's list to
+/// the census row of the seat that minted it, between the arrivals that
+/// decided it, across nestings, a fold, a copy, a family and the
+/// census products.
+#[test]
+fn probe_b_every_citation_names_its_row() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let (doc, seat, bolt, plate) = seat("probe-b-cites");
+    let (doc, nut) = beside(doc, plate, [0.6, 0.0, 0.2], 0.15, 0.3);
+    let (doc, c) = beside(doc, plate, [0.0, 0.0, 2.0], 0.05, 0.2);
+    // Flush with the plate's top and bottom: the plate's piece decides rows.
+    let (doc, t) = beside(doc, plate, [0.9, 0.9, 0.0], 0.2, 0.2);
+    let (doc, seat_nut) = assembled(doc, &[seat, nut]);
+    let (doc, nut_seat) = assembled(doc, &[nut, seat]);
+    let (doc, bn) = assembled(doc, &[bolt, nut]);
+    let (doc, p_bn) = assembled(doc, &[plate, bn]);
+    let (doc, seat_c) = assembled(doc, &[seat, c]);
+    let (doc, three) = assembled(doc, &[seat_nut, c]);
+    let (doc, fold) = put(
+        doc,
+        Node::Union {
+            members: spelled(&[seat, nut, c]),
+        },
+    );
+    let mut doc = doc;
+    let mut cut_of = BTreeMap::new();
+    for from in [seat, seat_nut, nut_seat, p_bn, seat_c, three] {
+        let (next, cut) = put(
+            doc,
+            Node::Subtract {
+                from: from.into(),
+                tool: t.into(),
+            },
+        );
+        doc = next;
+        cut_of.insert(from, cut);
+    }
+    let (doc, row) = {
+        let (doc, _, row) =
+            fixture::row(doc, seat_nut, ("k", 2), editor_core::TargetAxis::X, 10.0);
+        (doc, row)
+    };
+    let from = fixture::member_here(&doc, Operand::Node(row));
+    let (doc, each) = put(
+        doc,
+        Node::Subtract {
+            from,
+            tool: t.into(),
+        },
+    );
+    let doc = fixture::yielded(doc, each);
+    let ev = run(&doc, &EvalOptions::default());
+    let var = |n: RecipeNodeId| doc.output(n, 0).unwrap();
+    let set = |ns: &[RecipeNodeId]| ns.iter().map(|&n| var(n)).collect::<BTreeSet<VarId>>();
+    // node -> seat -> the reads the deciding census's row is between.
+    let mut expect: BTreeMap<RecipeNodeId, BTreeMap<&str, BTreeSet<VarId>>> = BTreeMap::new();
+    let both = |pairs: &[(&'static str, BTreeSet<VarId>)]| pairs.iter().cloned().collect();
+    expect.insert(seat, both(&[("bolt", set(&[bolt, plate]))]));
+    expect.insert(seat_nut, both(&[("nut", set(&[seat, nut]))]));
+    expect.insert(nut_seat, both(&[("nut", set(&[nut, seat]))]));
+    expect.insert(bn, both(&[]));
+    expect.insert(p_bn, both(&[("bolt", set(&[plate, bn])), ("nut", set(&[plate, bn]))]));
+    expect.insert(seat_c, both(&[]));
+    expect.insert(three, both(&[]));
+    expect.insert(cut_of[&seat], both(&[("bolt", set(&[bolt, plate]))]));
+    for from in [seat_nut, seat_c, three] {
+        let mut m = both(&[("bolt", set(&[bolt, plate]))]);
+        if from != seat_c {
+            m.insert("nut", set(&[seat, nut]));
+        }
+        expect.insert(cut_of[&from], m);
+    }
+    expect.insert(
+        cut_of[&nut_seat],
+        both(&[("bolt", set(&[bolt, plate])), ("nut", set(&[nut, seat]))]),
+    );
+    expect.insert(
+        cut_of[&p_bn],
+        both(&[("bolt", set(&[plate, bn])), ("nut", set(&[plate, bn]))]),
+    );
+    let at = |[x, y, _]: [f64; 3]| {
+        if (0.44..=0.76).contains(&x) && y.abs() <= 0.16 {
+            "nut"
+        } else if x.abs() <= 0.21 && y.abs() <= 0.21 {
+            "bolt"
+        } else {
+            "elsewhere"
+        }
+    };
+    let seat_of = |raw: &topo::Body<f64>, kind: topo::ContactKind| -> &'static str {
+        use topo::ContactKind as K;
+        let points: std::collections::HashMap<_, _> = raw.vertex_points().collect();
+        let point = |v| points[&v].to_array();
+        let face = |f| -> Vec<[f64; 3]> {
+            raw.vertex_points()
+                .filter(|&(v, _)| raw.faces_of_vertex(v).is_some_and(|fs| fs.contains(&f)))
+                .map(|(_, p)| p.to_array())
+                .collect()
+        };
+        let edge = |e| {
+            let (a, b) = raw.edge_vertices(e).unwrap();
+            vec![point(a), point(b)]
+        };
+        let extent = |ps: &[[f64; 3]]| -> f64 {
+            (0..3)
+                .map(|k| {
+                    let lo = ps.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
+                    let hi = ps.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max);
+                    hi - lo
+                })
+                .sum()
+        };
+        let (x, y) = match kind {
+            K::VertexVertex(a, _) | K::VertexEdge(a, _) | K::VertexFace(a, _) => {
+                (vec![point(a)], Vec::new())
+            }
+            K::EdgeEdge(a, b) => (edge(a), edge(b)),
+            K::EdgeFace(a, b) => (edge(a), face(b)),
+            K::FaceFace(a, b) => (face(a), face(b)),
+        };
+        let small = if y.is_empty() || extent(&x) <= extent(&y) {
+            x
+        } else {
+            y
+        };
+        let n = small.len() as f64;
+        at(small.iter().fold([0.0; 3], |c, p| {
+            [c[0] + p[0] / n, c[1] + p[1] / n, c[2] + p[2] / n]
+        }))
+    };
+    let inputs = |row: &editor_core::coincide::NamedCoincidence| -> BTreeSet<VarId> {
+        row.cells
+            .iter()
+            .filter_map(|c| match c {
+                editor_core::coincide::NamedCell::Entity { input, .. } => Some(*input),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut bad: Vec<String> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    let mut check_value = |label: String,
+                           value: &editor_core::NodeValue<f64>,
+                           want: Option<&BTreeMap<&str, BTreeSet<VarId>>>| {
+        let Some(Some(body)) = value.payload.one_body() else {
+            return;
+        };
+        let raw = body.body();
+        let records = value.carry.contacts(body.holding().records()).into_owned();
+        let listed = &value.coincidences;
+        let mut census_cited: BTreeMap<u32, usize> = BTreeMap::new();
+        let mut order: Vec<u32> = Vec::new();
+        for (record, kind) in records.rows().iter().zip(records.kinds()) {
+            for backing in record.cites.iter() {
+                let topo::Backing::Decided(k) = backing else {
+                    continue;
+                };
+                let Some(row) = listed.get(k as usize) else {
+                    bad.push(format!("{label}: cites {k} of {}", listed.len()));
+                    continue;
+                };
+                if row.site != topo::DecisionSite::CensusAtRest {
+                    continue;
+                }
+                *census_cited.entry(k).or_default() += 1;
+                order.push(k);
+                let s = seat_of(raw, kind);
+                let got = inputs(row);
+                match want.map(|w| w.get(s)) {
+                    Some(Some(w)) if *w == got => {}
+                    Some(w) => bad.push(format!(
+                        "{label}: row {k} at seat {s} is between {got:?}, want {w:?}"
+                    )),
+                    None => {}
+                }
+            }
+        }
+        let census_rows: Vec<usize> = listed
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.site == topo::DecisionSite::CensusAtRest)
+            .map(|(i, _)| i)
+            .collect();
+        seen.push(format!(
+            "{label}: {} rows, census rows at {census_rows:?}, cited {census_cited:?}, order {order:?}",
+            listed.len()
+        ));
+        if let Some(w) = want {
+            for (s, _) in w {
+                let hit = records.kinds().zip(records.rows()).any(|(kind, r)| {
+                    seat_of(raw, kind) == *s
+                        && r.cites.iter().any(|b| matches!(b, topo::Backing::Decided(k)
+                            if listed.get(k as usize).is_some_and(|row| row.site == topo::DecisionSite::CensusAtRest)))
+                });
+                if !hit {
+                    bad.push(format!("{label}: no census-cited record at seat {s}"));
+                }
+            }
+        }
+    };
+    for id in doc.ids() {
+        match ev.result(id) {
+            Some(editor_core::NodeResult::Ok(value)) => {
+                check_value(format!("{id:?}"), value, expect.get(&id))
+            }
+            Some(editor_core::NodeResult::Members(family)) => {
+                for (i, (_, member)) in family.members.members.iter().enumerate() {
+                    let want = (id == each).then(|| expect.get(&cut_of[&seat_nut])).flatten();
+                    check_value(format!("{id:?}[{i}]"), member, want);
+                }
+            }
+            _ => {}
+        }
+    }
+    let _ = (fold, row);
+    // The census products.
+    for g in editor_core::assemble_gathers(&doc, &ev, Tol::witness(), None) {
+        let Ok(product) = g.gather.as_ref() else {
+            bad.push(format!("gather {:?} refused", g.var));
+            continue;
+        };
+        let raw: &topo::Body<f64> = std::ops::Deref::deref(&product.body);
+        let records = product.contacts();
+        for (record, kind) in records.rows().iter().zip(records.kinds()) {
+            for backing in record.cites.iter() {
+                let topo::Backing::Decided(k) = backing else {
+                    continue;
+                };
+                let Some(row) = product.coincidences.get(k as usize) else {
+                    bad.push(format!("gather {:?}: cites {k} of {}", g.var, product.coincidences.len()));
+                    continue;
+                };
+                let between: BTreeSet<VarId> = [row.copies.0.var, row.copies.1.var].into();
+                seen.push(format!(
+                    "gather {:?}: row {k} {:?} seat {} between {between:?}",
+                    g.var,
+                    row.row.site,
+                    seat_of(raw, kind)
+                ));
+                if row.row.site != topo::DecisionSite::CensusAtRest {
+                    bad.push(format!("gather {:?}: row {k} is {:?}", g.var, row.row.site));
+                }
+                if inputs(&row.row) != between {
+                    bad.push(format!(
+                        "gather {:?}: row {k} named {:?} but between {between:?}",
+                        g.var,
+                        inputs(&row.row)
+                    ));
+                }
+            }
+        }
+    }
+    for s in &seen {
+        println!("{s}");
+    }
+    println!("vars: bolt {:?} plate {:?} nut {:?} seat {:?} bn {:?}", var(bolt), var(plate), var(nut), var(seat), var(bn));
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// Review probe (B), claim 4: the `unproven-coincidence` findings over
+/// world `⊔`s of several resting pairs, printed for a base/head diff.
+#[test]
+fn probe_b_unproven_counts() {
+    let report = |label: &str, doc: &ProfileDoc| {
+        let ev = run(doc, &EvalOptions::default());
+        let checks = editor_core::run_checks(
+            doc,
+            &ev,
+            &editor_core::ChecksConfig::default(),
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .expect("the checks run");
+        let mut lines: Vec<String> = checks
+            .findings
+            .iter()
+            .filter(|f| f.check == editor_core::CheckId::UnprovenCoincidence)
+            .map(|f| format!("{:?} {:?}", f.subject, f.evidence))
+            .collect();
+        lines.sort();
+        println!("PROBE4 {label}: {} unproven", lines.len());
+        for l in lines {
+            println!("PROBE4 {label}:   {l}");
+        }
+    };
+    for product in [true, false] {
+        let (flat, [p, b, n]) = seat_and_nut("probe-b-flat");
+        let (flat, top) = beside(flat, p, [0.6, 0.0, 0.5], 0.1, 0.2);
+        let (flat, top) = in_world(flat, top);
+        let (flat, four) = assembled(flat, &[p, b, n, top]);
+        let flat = set_product(&flat, product.then_some(Operand::Node(four)));
+        report(&format!("flat4 product={product}"), &flat);
+
+        let (nested, [p, b, n]) = seat_and_nut("probe-b-nested");
+        let (nested, inner) = assembled(nested, &[p, b]);
+        let (nested, outer) = assembled(nested, &[inner, n]);
+        let nested = set_product(&nested, product.then_some(Operand::Node(outer)));
+        report(&format!("nested product={product}"), &nested);
+
+        let (cut, [p, b, n]) = seat_and_nut("probe-b-cut");
+        let (cut, inner) = assembled(cut, &[p, b]);
+        let (cut, outer) = assembled(cut, &[inner, n]);
+        let (cut, t) = beside(cut, p, [0.9, 0.9, 0.0], 0.2, 0.2);
+        let (cut, t) = in_world(cut, t);
+        let (cut, minus) = put(
+            cut,
+            Node::Subtract {
+                from: outer.into(),
+                tool: t.into(),
+            },
+        );
+        let cut = set_product(&cut, product.then_some(Operand::Node(minus)));
+        report(&format!("cut product={product}"), &cut);
+    }
+}
