@@ -890,8 +890,10 @@ pub enum ProfileVertexRef {
 }
 
 /// A piece outside any block prints as it did before pieces carried a
-/// member, which the committed digests over printed names and
-/// resolutions read: the member only where it has one.
+/// member: the member only where it has one. Committed test digests
+/// read names and resolutions through this text
+/// (`tests/fixture/digest.rs` `named` and `canonical`, `m4_pr4_ci.rs`,
+/// `asm2b_multisolid.rs`).
 macro_rules! piece_debug {
     ($T:ident) => {
         impl core::fmt::Debug for $T {
@@ -1671,9 +1673,11 @@ pub enum RoleSeg {
     ConventionalVertex(NameRef),
 }
 
-/// **Where a member stands in its family** ([`RoleSeg::Member`]): each
-/// index the family reaches, outermost first, by its variable, at the
-/// member's value.
+/// **Where a member stands in its family** ([`RoleSeg::Member`]), or
+/// which member of each block enclosing a profile step drew a piece
+/// ([`ProfileEdgeRef::Piece`]): each index reached, outermost first, by
+/// its variable, at the member's value. Empty outside any family or
+/// block.
 pub type MemberAt = Vec<(VarId, u32)>;
 
 /// **The band face swept from the profile piece `piece`** on the
@@ -2025,7 +2029,9 @@ pub(crate) trait SegRewrite {
     /// nothing can.
     type Error;
 
-    /// A profile edge locator the segment carries directly.
+    /// A profile edge locator the segment carries directly. The walk
+    /// moves a piece's member through [`SegRewrite::index`] after this
+    /// answers, so an implementor leaves the member as it is.
     ///
     /// # Errors
     ///
@@ -2034,7 +2040,8 @@ pub(crate) trait SegRewrite {
         Ok(e)
     }
 
-    /// A profile vertex locator the segment carries directly.
+    /// A profile vertex locator the segment carries directly; its
+    /// member is moved after this answers, as [`SegRewrite::edge`]'s is.
     ///
     /// # Errors
     ///
@@ -2146,8 +2153,9 @@ struct Deep<'d, 's, W: SegRewrite> {
 }
 
 impl<'s, W: SegRewrite> Deep<'_, 's, W> {
-    /// A piece's member, each index through [`SegRewrite::index`] as a
-    /// [`RoleSeg::Member`]'s is.
+    /// **A member's indices through [`SegRewrite::index`]**, wherever a
+    /// name holds one: a [`RoleSeg::Member`]'s, and a piece's
+    /// ([`Self::edge`], [`Self::vertex`]).
     fn indices(&mut self, member: &mut MemberAt) -> Result<(), Stopped<'s, W::Error>> {
         for (index, _) in member {
             *index = self.w.index(*index).map_err(Stopped::Refused)?;
@@ -2477,10 +2485,11 @@ impl RoleSeg {
                 hole: *hole,
             },
             R::Member { at, of } => R::Member {
-                at: at
-                    .iter()
-                    .map(|&(index, value)| w.index(index).map(|index| (index, value)))
-                    .collect::<Result<_, _>>()?,
+                at: {
+                    let mut at = at.clone();
+                    w.indices(&mut at)?;
+                    at
+                },
                 of: rewrite_ref(of, w)?,
             },
         })
@@ -2980,6 +2989,59 @@ mod tests {
             })
             .collect();
         assert_eq!(corners.len(), 3, "and their starts are other corners");
+    }
+
+    /// **A rewrite moves a piece's member indices as it moves a
+    /// family member's**: every index id passes through
+    /// [`super::SegRewrite::index`], on an edge's member and on a
+    /// vertex's, and the values stay.
+    #[test]
+    fn a_rewrite_moves_a_pieces_member_indices() {
+        struct Shift;
+        impl super::SegRewrite for Shift {
+            type Error = core::convert::Infallible;
+            fn section(
+                &mut self,
+                s: crate::node::SectionId,
+            ) -> Result<crate::node::SectionId, Self::Error> {
+                Ok(s)
+            }
+            fn index(&mut self, index: crate::VarId) -> Result<crate::VarId, Self::Error> {
+                Ok(crate::VarId::new(index.0.ordinal() + 1, index.0.digest()))
+            }
+        }
+        let (from, to) = (crate::VarId::new(1, 9), crate::VarId::new(2, 9));
+        let piece = |at| ProfileEdgeRef::Piece {
+            step: StepId::new(0, 3),
+            role: PieceRole::Leg,
+            member: vec![(at, 4)],
+        };
+        let wall = |at| band(N, piece(at));
+        let corner = |at| band_rim(N, piece(at).start());
+        let Ok(moved) = wall(from).rewrite_path(&mut Shift);
+        assert_eq!(moved, wall(to), "an edge's member index moves");
+        let Ok(moved) = corner(from).rewrite_path(&mut Shift);
+        assert_eq!(moved, corner(to), "a vertex's member index moves");
+    }
+
+    /// **A piece prints its member only where it has one**, so a piece
+    /// outside any block prints the text the committed digests read.
+    #[test]
+    fn a_piece_prints_its_member_only_where_it_has_one() {
+        let piece = |member| ProfileEdgeRef::Piece {
+            step: StepId::new(0, 3),
+            role: PieceRole::RunOut,
+            member,
+        };
+        let bare = format!("{:?}", piece(Vec::new()));
+        assert!(!bare.contains("member"), "{bare}");
+        let held = format!("{:?}", piece(vec![(crate::VarId::new(1, 9), 2)]));
+        assert!(held.contains("member: ["), "{held}");
+        assert_eq!(
+            format!("{:?}", piece(Vec::new()).start()),
+            bare,
+            "a start prints as its piece"
+        );
     }
 
     /// **A name's piece steps are its own path's and every carried

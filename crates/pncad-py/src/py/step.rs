@@ -396,6 +396,7 @@ pub(crate) fn handle_err(py: Python<'_>, refusal: &d::StepHandleRefusal) -> PyEr
             Ok(role) => (None, None, role.into_any()),
             Err(failed) => return failed,
         },
+        d::StepHandleRefusal::MemberNotOne { loop_, .. } => (Some(*loop_), None, py.None()),
         d::StepHandleRefusal::Unminted | d::StepHandleRefusal::StepIds(_) => {
             (None, None, py.None())
         }
@@ -480,4 +481,30 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<StepRole>()?;
     m.add_class::<CarrierPieces>()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Piece, d, pf};
+    use pncad::select::ProfileEdgeRef;
+
+    /// **A piece one member of a block drew does not become a
+    /// `Piece`**, which has no member to carry it in; one outside any
+    /// block does.
+    #[test]
+    fn a_piece_with_a_member_is_refused() {
+        let piece = |member| ProfileEdgeRef::Piece {
+            step: d::StepId::new(0, 3),
+            role: pf::PieceRole::Leg,
+            member,
+        };
+        assert!(
+            Piece::of_edge(&piece(Vec::new())).is_ok(),
+            "outside any block, a Piece"
+        );
+        assert!(
+            Piece::of_edge(&piece(vec![(d::VarId::new(1, 9), 0)])).is_err(),
+            "a member's piece is refused"
+        );
+    }
 }

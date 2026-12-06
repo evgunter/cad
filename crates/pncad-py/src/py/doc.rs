@@ -1139,7 +1139,10 @@ impl Doc {
     /// current values draw it; a name on one they do not resolves
     /// `Vanished` until they do.
     ///
-    /// Raises what `Doc.step` raises.
+    /// Raises what `Doc.step` raises, `StepHandleError`
+    /// `member_not_one` where a block repeats the loop, and
+    /// `ValueError` for a piece a member of a block drew, which a
+    /// `Piece` does not name.
     #[pyo3(signature = (profile, r#loop, role))]
     fn piece(
         &self,
@@ -1166,8 +1169,10 @@ impl Doc {
     /// moves the segment — a value edit, a hole becoming the outer
     /// loop, a `set_program` that keeps the step.
     ///
-    /// Raises `ValueError` for a node that is not a profile, or whose
-    /// program does not replay and validate under the current values.
+    /// Raises `ValueError` for a node that is not a profile, whose
+    /// program does not replay and validate under the current values,
+    /// or one of whose pieces a member of a block drew, which a `Piece`
+    /// does not name.
     fn pieces(&self, profile: &NodeId) -> PyResult<Vec<Vec<super::step::Piece>>> {
         let program = profile_of(&self.inner, profile)?;
         let pieces = program

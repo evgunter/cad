@@ -1204,6 +1204,33 @@ mod tests {
         Detail::Open(at.iter().map(|pos| pos.to_vec()).collect())
     }
 
+    /// **A piece says its member only where it has one**: outside any
+    /// block nothing more, and one a block's member drew its member's
+    /// values first, a tuple for several.
+    #[test]
+    fn a_piece_says_its_member_only_where_it_has_one() {
+        let said = |member: crate::names::MemberAt| {
+            piece(
+                &ProfileEdgeRef::Piece {
+                    step: StepId::new(0, 1 << 16),
+                    role: PieceRole::Leg,
+                    member,
+                },
+                EXTRUDE,
+                Speaker::TAG,
+            )
+            .to_string()
+        };
+        let bare = said(Vec::new());
+        assert!(!bare.contains("member"), "no member said: {bare}");
+        let (i, j) = (crate::VarId::new(1, 9), crate::VarId::new(1, 10));
+        assert_eq!(said(vec![(i, 2)]), format!("member 2's {bare}"));
+        assert_eq!(
+            said(vec![(i, 2), (j, 0)]),
+            format!("member (2, 0)'s {bare}")
+        );
+    }
+
     /// **A crossing says its sense, and a meeting no edge passes
     /// through is a touch**: an edge meeting a face from outside or from
     /// inside, two edges touching each other's body from outside, and

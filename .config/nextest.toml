@@ -825,6 +825,13 @@ failure-output = "immediate-final"
 # An oblique cut through a wrapped keel's tip, checked against its closed form
 # (PR 7421's gate, hosted, alone):
 #    0.29 s  topo::all a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form
+# Four mate-solve and family reads whose files PR 8505 edited (a locator
+# now cloned where it was copied); timed alone by that PR's gate, scaled to
+# the median runner (fastest alone on a runner at 1.225x the median one):
+#    0.461 s  editor-core::all msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner (0.565 s alone)
+#    0.295 s  editor-core::all msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame (0.361 s alone)
+#    0.263 s  editor-core::all msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two (0.322 s alone)
+#    0.255 s  editor-core::all g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix (at the line)
 default-filter = """
 not (
   (binary_id(topo::all) & test(=a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form)) |
