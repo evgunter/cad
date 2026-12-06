@@ -11897,6 +11897,49 @@ impl PastVertex {
             rate.lo() > 0.0
         }
     }
+
+    /// The strip past the vertex's reading, from it to the end.
+    fn strip(self) -> (f64, f64) {
+        if self.high {
+            (self.vc.lo(), self.end)
+        } else {
+            (self.end, self.vc.hi())
+        }
+    }
+
+    /// **Whether an edge's column reading `x` lies certified off the
+    /// strip** ([`strip_empty`]), on every copy by whole turns that can
+    /// meet it where the column axis is `periodic`. A reading that does
+    /// not certify places nothing.
+    fn off_strip(self, x: Interval, periodic: bool) -> bool {
+        if !x.is_certified() {
+            return false;
+        }
+        if !periodic {
+            return !self.meets(x);
+        }
+        turn_ladder((x.lo(), x.hi()), self.strip())
+            .is_some_and(|ks| ks.into_iter().all(|k| !self.meets(x + turns(k))))
+    }
+
+    /// **Whether a plane's straight edge from the vertex is placed** for
+    /// [`corner_extreme`]'s (a): `step` its direction's component on the
+    /// column's reference, away from the vertex, and `ends` its two ends'
+    /// readings on it. An exact-zero step lies on a column line, its ends
+    /// within the vertex's reading; any other leaves away from the strip,
+    /// its ends nowhere past the reading. A step or an end that does not
+    /// certify places nothing.
+    fn places_line(self, step: Interval, (p, q): (Interval, Interval)) -> bool {
+        if !(step.is_certified() && p.is_certified() && q.is_certified()) {
+            return false;
+        }
+        let reading = hull(p, q);
+        if step.lo() == 0.0 && step.hi() == 0.0 {
+            self.within(reading)
+        } else {
+            self.leaves(step) && self.short_of(reading)
+        }
+    }
 }
 
 /// **A curve read alone through a corner stops at its vertex**: the
@@ -11977,7 +12020,9 @@ fn stops_by(
 ///   plane, a line whose direction's component on the column's
 ///   reference is an exact zero, its ends read within the reading), or,
 ///   a plane's line, leaves the vertex certified away from the strip,
-///   its ends read nowhere past the reading;
+///   its ends read nowhere past the reading ([`PastVertex::places_line`]);
+///   a held value, a direction or an end that does not certify places
+///   nothing;
 /// - (b) the curve leaves the vertex certified away from the strip;
 /// - (c) the corner is convex: `away` lies certified on `O`'s face side.
 ///   Off a plane `O`'s face side is read by [`face_side`] on the side
@@ -12011,23 +12056,18 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
         let dir = carrier.deriv(*t0);
         let d = [dir.dot(frame.u_ref()), dir.dot(frame.v_ref())];
         let step = d[column.index()] * at(end.away());
-        let along = step.lo() == 0.0 && step.hi() == 0.0;
         let on = |x: Point3<Interval>| (x - frame.origin()).dot(reference);
-        let (p, q) = (on(carrier.eval(*t0)), on(carrier.eval(*t1)));
-        let reading = Interval::from_bounds(p.lo().min(q.lo()), p.hi().max(q.hi()));
-        let placed = if along {
-            past.within(reading)
-        } else {
-            past.leaves(step) && past.short_of(reading)
-        };
-        if !placed {
+        if !past.places_line(step, (on(carrier.eval(*t0)), on(carrier.eval(*t1)))) {
             return false;
         }
         let tau = if u.plus { d } else { d.map(|x| -x) };
         let n = toward_face(tau, b.orientation());
         (n[0] * away[0] + n[1] * away[1]).lo() > 0.0
     } else {
-        let Some(iso) = u.iso.filter(|i| i.held == column && !i.full) else {
+        let Some(iso) = u
+            .iso
+            .filter(|i| i.held == column && !i.full && i.at.is_certified())
+        else {
             return false;
         };
         let held = if periodic(piece.surface, column) {
@@ -12058,11 +12098,6 @@ fn strip_empty(
 ) -> bool {
     let b = piece.boundary;
     let column = past.column;
-    let strip = if past.high {
-        (past.vc.lo(), past.end)
-    } else {
-        (past.end, past.vc.hi())
-    };
     local.edges.iter().all(|&i| {
         if i == ei || i == other {
             return true;
@@ -12077,14 +12112,7 @@ fn strip_empty(
             Surface::Plane { frame } => plane_reading(b, r, frame, column),
             _ => iso_reading(r, column),
         };
-        let Some(x) = reading else {
-            return false;
-        };
-        if !periodic(piece.surface, column) {
-            return !past.meets(x);
-        }
-        turn_ladder((x.lo(), x.hi()), strip)
-            .is_some_and(|ks| ks.into_iter().all(|k| !past.meets(x + turns(k))))
+        reading.is_some_and(|x| past.off_strip(x, periodic(piece.surface, column)))
     })
 }
 
@@ -12097,7 +12125,8 @@ fn analytic_seam(piece: &Piece<'_>, r: &Rim) -> bool {
 
 /// **A plane's edge read on a column axis of its frame** ([`strip_empty`]):
 /// the range of its cover along the axis's reference, from the frame's
-/// origin. `None` where the edge has no carrier or no cover.
+/// origin. `None` where the edge has no carrier or no cover, or the
+/// range does not certify ([`bounds`]).
 fn plane_reading(
     b: &Boundary,
     r: &Rim,
@@ -12113,7 +12142,7 @@ fn plane_reading(
     };
     let o = (frame.origin() - Point3::origin()).dot(reference);
     let (lo, hi) = cover.range_along(reference);
-    Some(Interval::from_bounds((lo - o).lo(), (hi - o).hi()))
+    bounds(lo - o, hi - o)
 }
 
 /// **An iso edge read on a column axis** ([`strip_empty`]): its held
@@ -23196,6 +23225,87 @@ mod presentation_rows {
         chart_curve(&s, e, &e.uses[0], band())
             .expect("the arc's chart curve")
             .on(Axis::V, at(0.0))
+    }
+
+    /// **The strip past a vertex is read off only by a reading that
+    /// certifies.** The vertex reads `[0, 0]` on the column axis, the
+    /// columns end at `1` on the high side, so the strip is `[0, 1]`. An
+    /// edge reading `[3, 3]` lies off it, on a plane and on every copy by
+    /// whole turns of a periodic axis that can meet it; the same reading
+    /// refused (`trv`), whose endpoints say the same, places nothing.
+    ///
+    /// Red if the reading's refusal is not asked: the refused reading
+    /// would clear the strip on its ordinary endpoints.
+    #[test]
+    fn a_strip_past_a_vertex_is_read_off_only_by_a_certified_reading() {
+        let past = PastVertex {
+            column: Axis::U,
+            high: true,
+            end: 1.0,
+            vc: at(0.0),
+        };
+        for periodic in [false, true] {
+            assert!(
+                past.off_strip(at(3.0), periodic),
+                "a certified reading past the end lies off the strip (periodic {periodic})"
+            );
+            assert!(
+                !past.off_strip(trv(3.0), periodic),
+                "a refused reading places nothing (periodic {periodic})"
+            );
+            assert!(
+                !past.off_strip(at(0.5), periodic),
+                "a reading on the strip does not lie off it (periodic {periodic})"
+            );
+        }
+    }
+
+    /// **A plane's straight edge is placed at the corner only on values
+    /// that certify.** The vertex reads `[0, 0]`, the strip on its high
+    /// side. An edge along a column line (an exact-zero step) whose ends
+    /// read `0` lies within the reading; one leaving at step `-1` whose
+    /// ends read `0` and `-2` lies short of it. Each is placed; the same
+    /// with the step or either end refused (`trv`) is not.
+    ///
+    /// Red if any of the three refusals is not asked: a refused step
+    /// reading `[0, 0]` would pass as an exact zero, and a refused end
+    /// would place the edge on its ordinary endpoints.
+    #[test]
+    fn a_planes_edge_is_placed_at_a_corner_only_on_certified_values() {
+        let past = PastVertex {
+            column: Axis::U,
+            high: true,
+            end: 1.0,
+            vc: at(0.0),
+        };
+        assert!(
+            past.places_line(at(0.0), (at(0.0), at(0.0))),
+            "a column line within the reading"
+        );
+        assert!(
+            !past.places_line(trv(0.0), (at(0.0), at(0.0))),
+            "a refused zero step"
+        );
+        assert!(
+            !past.places_line(at(0.0), (trv(0.0), at(0.0))),
+            "a refused first end"
+        );
+        assert!(
+            past.places_line(at(-1.0), (at(0.0), at(-2.0))),
+            "a line leaving short of the reading"
+        );
+        assert!(
+            !past.places_line(trv(-1.0), (at(0.0), at(-2.0))),
+            "a refused step leaving"
+        );
+        assert!(
+            !past.places_line(at(-1.0), (at(0.0), trv(-2.0))),
+            "a refused second end"
+        );
+        assert!(
+            !past.places_line(at(-1.0), (at(0.0), at(2.0))),
+            "an end past the reading"
+        );
     }
 
     /// **A curve read alone through a corner ends at the vertex by key
