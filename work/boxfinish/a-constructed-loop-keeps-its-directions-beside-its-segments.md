@@ -49,3 +49,17 @@ validation runs. DESIGN's `[unrepresentable]` asks that such a state
 not be constructible; a loop type that kept what its door decided
 beside its segments would have somewhere to hold "this leg has no
 arc" other than a NaN. Test-only today (P3).
+
+**Evidence from PR 8364's review (unit-vec2, 2026-12-05).** That PR
+made a table carry no directions, and holds it twice:
+`ConstructedLoop::into_loop` strips them (`ProfileLoop::without_directions`)
+and `canonicalize_loop` reads none under `Consistency::Decide`, while
+`ProfileLoop` can still hold them (its `directions` field, filled by
+`from_directed_chain`). `ProfileLoop::directions()` is public and
+answers all-`None` for every loop a user can hold as a table: only a
+`ConstructedLoop`'s inner loop (reached by `Deref` or `as_loop`)
+carries any. A constructed segment carrying its directions in the arm
+of its kind would retire both holds and the accessor. The
+`RecordedDirection::Kind` arm this row cites is gone: a constructed
+loop's directions-of-its-own-kind is a `debug_assert!` in
+`validate::build_loop_segs` (`seg::directions_match_kind`).

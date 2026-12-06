@@ -93,3 +93,32 @@ bisect agrees (probe run 45369489326, default ε): both pass at
 `9f15dcb96c` and `1883da3554`, and fail at `3547fe5764` (PR 7411) and at
 every later point probed, through `341d62e9a6`. They stay red and
 unheld, as this row decided.
+
+## 2026-12-06: filed a third time, and bisected again (BOXFINISH)
+
+GREEN's `main-red-ten-revalue-rows-and-the-lifted-fixed-box-are-red-at-the-default-eps-since-before-7686`
+(filed 12-05 by BOXFINISH's retry-rows lane, closed onto this row
+12-06) is the same ten rows and
+`m10_p_lift::at_sym_a_fixed_box_is_the_build`. A nine-build bisect on
+CI's profile lands on PR 7411 again (green at `1883da3554`, red at
+`3547fe5764`); its table is on that row. What it adds here:
+
+- **The fixed box and `plate_param` are one cause, measured:** the fixed
+  box's moved-margin count equals `plate_param`'s drifted count at every
+  build probed (702 at PR 7411, 662 from PR 7509, 678 at `128db74224`).
+- **The counts have grown since this row was filed** (`boss_union` 228
+  to 250, `cut_cylinder` 260 to 310, `die_chamfer` 322 to 446, chart 50
+  to 52), and `within_band_plane_offset` has joined the laundered sets
+  (at PR 7923 or PR 8040): every new reader of a plane offset at `Sym`
+  adds to it. None of those moves was bisected, since the failing
+  assertion is the one this row holds; a count left over after the fix
+  is a red of its own.
+- **A class (the cost of leaving a row red with nothing on it):** three
+  lanes of three programs have now met these rows red with no row they
+  could find, and two paid for a bisect. The nightly cannot show them
+  (GREEN: `the-nightlys-default-eps-full-suite-is-killed-at-its-budget-and-reports-nothing`).
+  Until the node shape is decided, the failure text of the `drifted`
+  assertion naming this row would end the re-filing; that is a line in
+  `revalue_corpus.rs` and `m10_p_lift.rs`, on SYM's and GREEN's ground.
+
+Signed: (BOXFINISH orchestrator)

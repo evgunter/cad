@@ -37,7 +37,7 @@ use geom_core::{
     UnitVec3, Vec2, Vec3,
 };
 use profile::test_support::bulge_loop;
-use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
+use profile::{ConstructedLoop, ConstructedProfile, Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::{
     ExtrudeSide, Extruded, Extrusion, Revolution, RevolveAxis, RevolvedKind, extrude, loft_body,
     revolve,
@@ -1124,7 +1124,7 @@ fn a_disc_on_a_turned_plane_refuses_at_check_3_over_the_box() {
 fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S>)) -> String {
     let q = boxed(0x9b0, c - half, c + half);
     let lp = profile::test_support::arc_verb_loop::<S>(verb, q, tol());
-    let profile = match Profile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
+    let profile = match ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
         Ok(profile) => profile,
         Err(e) => return format!("validation: {e:?}"),
     };
@@ -1140,6 +1140,122 @@ fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S
             }
         }
     }
+}
+
+/// **At a far pose a bulge arc read as a table validates and its door
+/// refuses typed**: a clockwise bulge of radius about `3e6` drawn `5e6`
+/// from the origin (`profile`'s
+/// `a_far_poses_table_validates_with_its_radials_minted`), read back as
+/// a table. Validation mints its radials from its points and passes it;
+/// the extrude's carrier-end check then reads the placed arc's end
+/// against its vertex at one rounding of a coordinate there, inside the
+/// band, and refuses typed
+/// (`work/boxfinish/a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses.md`).
+/// Measured at the default tolerance only.
+#[test]
+fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
+    if tol().eps().to_bits() != 1.0e-9_f64.to_bits() {
+        test_utils::vacuity::stood_down(
+            "a_far_poses_table_bulge_is_refused_typed_at_the_door",
+            "the far table's door, measured at the default tolerance only",
+        );
+        return;
+    }
+    let w = tol();
+    let p = |x: f64, y: f64| Point2::new(5.0e6 + 1.0e6 * x, 5.0e6 + 1.0e6 * y);
+    let lp: ProfileLoop<f64> = profile::Open
+        .at(p(0.0, 0.0))
+        .line_to(p(4.0, 0.0), w)
+        .unwrap()
+        .arc_to(
+            profile::Bulge {
+                p: p(4.0, 4.0),
+                b: -3.891_660_468_318_744_5e-1,
+            },
+            w,
+        )
+        .unwrap()
+        .line_to(p(0.0, 4.0), w)
+        .unwrap()
+        .line_to(profile::Start, w)
+        .unwrap()
+        .into();
+    let validated = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(w)
+        .expect("the far table validates");
+    let (side, depth) = (ExtrudeSide::Along, 1.0);
+    let got = extrude(&validated, Extrusion::Distance { depth, side }, w)
+        .map(|_| ())
+        .map_err(|e| format!("{e:?}"));
+    let refusal = got.expect_err("the door refuses the far arc's end");
+    assert!(
+        refusal.contains("EndpointEnd") && refusal.contains("carrier_endpoint_end"),
+        "{refusal}"
+    );
+}
+
+/// How far one arc verb's slab gets over a box when its loop is read as
+/// a TABLE (`into_loop`, then `Profile::new`): its directions given up and
+/// minted at validation from the box's points, where
+/// [`verb_slab_stage`] validates the loop as the verb constructed it.
+fn verb_table_stage(verb: &str, c: f64, half: f64) -> String {
+    let q = boxed(0x9b0, c - half, c + half);
+    let lp = profile::test_support::arc_verb_loop::<S>(verb, q, tol()).into_loop();
+    let profile = match Profile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
+        Ok(profile) => profile,
+        Err(e) => return format!("validation: {e:?}"),
+    };
+    let side = ExtrudeSide::Along;
+    let depth = lit(1.0);
+    match extrude(&profile, Extrusion::Distance { depth, side }, tol()) {
+        Err(e) => format!("door: {e:?}"),
+        Ok(slab) => match topo::take::<S>(&std::sync::Arc::new(slab.body), tol()) {
+            Err(e) => format!("finish: {e:?}"),
+            Ok(_) => "finished".to_owned(),
+        },
+    }
+}
+
+/// **The table route over a box, where it parts from the verbs' own**:
+/// the cells of [`VERB_SLABS`] whose stage a verb's loop read as a table
+/// reached differently once a table carried no directions (a table kept
+/// its verb's directions before, and each of these cells reached what
+/// the constructed route reaches now). Minted from points that share the
+/// box's parameter, a radial is the offset over its own length, a unit
+/// to the box and not through the tier, so the door's mapped-source and
+/// endpoint readings stop where the verb's radial passed; and the onto
+/// arc stops in validation's span reader, the `segment_direction`
+/// reading it stopped in being gone. The design is the ruling's (a
+/// table's directions are minted); this is its cost, as a row.
+#[test]
+fn an_arc_verbs_loop_read_as_a_table_over_a_box_reaches_its_pinned_stage() {
+    let pins: [(&str, f64, [&str; 2]); 4] = [
+        ("split circle", wide_box(), ["door", "EndpointStart"]),
+        ("bulge cw", vertex_box(), ["door", "EndpointEnd"]),
+        ("via cw", vertex_box(), ["door", "MappedSource"]),
+        ("onto", wide_box(), ["validation", "gate: LineSpan"]),
+    ];
+    let mut moved = Vec::new();
+    for (verb, half, [stage, word]) in pins {
+        let (_, c, _) = profile::test_support::ARC_VERBS
+            .into_iter()
+            .find(|(v, _, _)| *v == verb)
+            .expect("a listed verb");
+        let mut got = String::new();
+        in_session(|| got = verb_table_stage(verb, c, half));
+        let short: String = got.chars().take(200).collect();
+        println!("{verb} ±{half:e} as a table: {short}");
+        if !(got.starts_with(stage) && got.contains(word)) {
+            moved.push(format!(
+                "{verb} ±{half:e}: pinned {stage} {word:?}, got {short}"
+            ));
+        }
+    }
+    assert!(
+        moved.is_empty(),
+        "a verb's loop read as a table reaches a different stage over its box:\n{}",
+        moved.join("\n")
+    );
 }
 
 /// A box three orders past the band or wider: `1e-6`, and `1e3·ε` where
@@ -1172,11 +1288,7 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
         ["finished", ""],
         ["validation", "gate: LineSpan"],
     ),
-    (
-        "onto",
-        ["finished", ""],
-        ["validation", "gate: SegmentDirection"],
-    ),
+    ("onto", ["finished", ""], ["validation", "gate: LineSpan"]),
     ("sweep", ["finished", ""], ["validation", "gate: LineSpan"]),
     (
         "sweep cw",
@@ -1201,12 +1313,13 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
     (
         "radius",
         ["validation", "gate: ArcSpan"],
-        ["validation", "gate: ArcStartOnCarrier"],
+        ["validation", "gate: CarrierCirclesInternal"],
     ),
 ];
 
 /// **Each arc verb's slab over a box on the quantity that fixes its
-/// arc's radius.** Over a box validation decides, the door builds the
+/// arc's radius**, its loop validated as the verb constructed it. Over a
+/// box validation decides, the door builds the
 /// slab and its consumer finishes it: every cylinder wall's `u_ref` and
 /// every rim circle's is a unit through the tier (its squared length
 /// less one is the zero form, a theorem and not an enclosure inside the
@@ -1226,7 +1339,7 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
 /// and not through the tier), and every verb drawn beside a line stops
 /// in validation's span readers
 /// (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`),
-/// the onto arc in its first leg's direction.
+/// and the `Radius` arrival in its two circles' internal reading.
 ///
 /// Red under the circle verb storing `radius.abs()`
 /// (`profile::path::circle_loop`): the circle's door refuses over the
@@ -1291,7 +1404,11 @@ fn each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage() {
                     }
                     assert!(rims > 0, "{verb} has rim circles");
                     let members = members(c - half, c + half).map(|q| {
-                        slab_of(profile::test_support::arc_verb_loop::<f64>(verb, q, tol()))
+                        constructed_slab(profile::test_support::arc_verb_loop::<f64>(
+                            verb,
+                            q,
+                            tol(),
+                        ))
                     });
                     assert_holds_its_members(verb, slab, members, None);
                 });
@@ -1312,162 +1429,13 @@ fn each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage() {
     );
 }
 
-/// A unit slab of `lp` on the sketch plane `xy`.
-fn slab_of<T: Decide + topo::AtRestPolicy>(lp: ProfileLoop<T>) -> Extruded<T> {
-    slab(SketchPlane::xy(), lp, T::one())
-}
-
-/// **A table's written radial does not reach a wall's frame as written**
-/// (a fixture row: the table door, `RawLoop::new_directed`, is compiled
-/// for tests only, so no shipped build holds a written radial). A
-/// two-arc unit circle whose start radial is written too long by a part
-/// of ε: validation accepts it (`segment_direction` reads
-/// `‖c + r·d − p‖`, which bounds the stretch times the radius), and the
-/// extrude turns the wall's and the rims' frames onto it through
-/// `geom_core::RigidMotion::spun_onto`, which measures the frame it
-/// mints: one past its rounding it squares, and one too far off to
-/// square it poisons, which the door refuses typed at the carrier's
-/// start. At a stretch of `0.1·ε` and of `0.4·ε` the body either builds
-/// with every stored `u_ref` a unit to rounding (the default tolerance
-/// and tighter) or is refused at `EndpointStart` (at ε `1e-6`, where
-/// the stretch is `1e-7`).
-///
-/// Red when a written stretch reaches a stored frame (a frame door that
-/// takes a direction for a unit without measuring it).
-#[test]
-fn a_tables_stretched_radial_reaches_no_stored_frame() {
-    let half = geom_core::Arc2 {
-        centre: Point2::new(0.0, 0.0),
-        radius: 1.0,
-        sweep: core::f64::consts::PI,
-    };
-    for part in [0.1, 0.4] {
-        let stretch = part * tol().eps();
-        let lp: ProfileLoop<f64> = RawLoop::new_directed([
-            (
-                Point2::new(1.0, 0.0),
-                profile::Segment::Arc(half),
-                Some(profile::SegmentDirections::Arc {
-                    start: Vec2::new(1.0 + stretch, 0.0),
-                    end: Vec2::new(-1.0, 0.0),
-                }),
-            ),
-            (Point2::new(-1.0, 0.0), profile::Segment::Arc(half), None),
-        ]);
-        let profile = Profile::new(SketchPlane::xy(), vec![lp])
-            .validate(tol())
-            .expect("validation accepts a stretch inside its band");
-        let side = ExtrudeSide::Along;
-        let built = match extrude(&profile, Extrusion::Distance { depth: 1.0, side }, tol()) {
-            Ok(built) => built,
-            Err(refusal) => {
-                // Only at the coarse row, where the stretch is `1e-7`
-                // and past what the frame mint squares.
-                let refusal = format!("{refusal:?}");
-                assert!(
-                    tol().eps() > 1.0e-7 && refusal.contains("EndpointStart"),
-                    "a stretch of {stretch:e} at ε {:e} is refused only at the coarse \
-                     tolerance, at the carrier's start: {refusal}",
-                    tol().eps()
-                );
-                continue;
-            }
-        };
-        assert!(
-            tol().eps() < 1.0e-7,
-            "at ε {:e} a stretch of {stretch:e} is refused, not built",
-            tol().eps()
-        );
-        let body: &Body<f64> = &built.body;
-        let mut longest = 0.0_f64;
-        for (face, _) in body.faces() {
-            if let Surface::Cylinder { frame, .. } = body.face_surface(face).expect("a live face") {
-                longest = longest.max((frame.u_ref().norm() - 1.0).abs());
-            }
-        }
-        for (edge, _) in body.edges() {
-            let circle = body
-                .edge(edge)
-                .and_then(topo::EdgeView::certified)
-                .and_then(|c| c.carrier().as_circle());
-            if let Some(circle) = circle {
-                longest = longest.max((circle.frame().u_ref().norm() - 1.0).abs());
-            }
-        }
-        println!("stretch {stretch:e}, longest u_ref defect {longest:e}");
-        assert!(
-            longest <= 4.0 * f64::EPSILON,
-            "a stretch of {stretch:e} is squared out of every frame: {longest:e}"
-        );
-    }
-}
-
-/// **At an enclosure scalar a table's stretched radial is refused,
-/// typed.** The same table at `Interval` and at `Sym<Interval>`: the
-/// frame mint keeps an enclosure's bits, so a radial `0.1·ε` or `0.4·ε`
-/// too long gives a frame that is no rotation, poisoned, and the door
-/// refuses at the carrier's start (`EndpointStart`, an invalid margin).
-/// Unstretched it builds.
-///
-/// Red where a stretched radial builds a body at an enclosure scalar.
-#[test]
-fn a_tables_stretched_radial_is_refused_typed_at_the_enclosure_scalars() {
-    fn door<T: Decide + topo::AtRestPolicy>(stretch: f64) -> Result<(), String> {
-        let l = T::from_f64;
-        let half = geom_core::Arc2 {
-            centre: Point2::new(l(0.0), l(0.0)),
-            radius: l(1.0),
-            sweep: l(core::f64::consts::PI),
-        };
-        let lp: ProfileLoop<T> = RawLoop::new_directed([
-            (
-                Point2::new(l(1.0), l(0.0)),
-                profile::Segment::Arc(half),
-                Some(profile::SegmentDirections::Arc {
-                    start: Vec2::new(l(1.0 + stretch), l(0.0)),
-                    end: Vec2::new(l(-1.0), l(0.0)),
-                }),
-            ),
-            (
-                Point2::new(l(-1.0), l(0.0)),
-                profile::Segment::Arc(half),
-                None,
-            ),
-        ]);
-        let profile = Profile::new(SketchPlane::xy(), vec![lp])
-            .validate(tol())
-            .map_err(|e| format!("validation: {e:?}"))?;
-        let side = ExtrudeSide::Along;
-        extrude(
-            &profile,
-            Extrusion::Distance {
-                depth: l(1.0),
-                side,
-            },
-            tol(),
-        )
-        .map(|_| ())
-        .map_err(|e| format!("door: {e:?}"))
-    }
-    for part in [0.0, 0.1, 0.4] {
-        let stretch = part * tol().eps();
-        let mut at_sym = Ok(());
-        in_session(|| at_sym = door::<S>(stretch));
-        for (lane, got) in [
-            ("Interval", door::<Interval>(stretch)),
-            ("Sym<Interval>", at_sym),
-        ] {
-            if part == 0.0 {
-                assert_eq!(got, Ok(()), "{lane}: the unstretched table builds");
-            } else {
-                let refusal = got.expect_err("a stretched radial builds nowhere");
-                assert!(
-                    refusal.starts_with("door:") && refusal.contains("EndpointStart"),
-                    "{lane}, stretch {stretch:e}: {refusal}"
-                );
-            }
-        }
-    }
+/// A unit slab of the constructed loop `lp` on the sketch plane `xy`.
+fn constructed_slab(lp: ConstructedLoop<f64>) -> Extruded<f64> {
+    let profile = ConstructedProfile::new(SketchPlane::xy(), vec![lp])
+        .validate(tol())
+        .unwrap();
+    let (side, depth) = (ExtrudeSide::Along, 1.0);
+    extrude(&profile, Extrusion::Distance { depth, side }, tol()).expect("the slab extrudes")
 }
 
 /// A three-arc circle of radius `r` about the origin, its first vertex
