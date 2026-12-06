@@ -7847,7 +7847,7 @@ fn check_written_node<P: crate::ProfilePayload>(
     }
     let program = match node {
         Node::Profile(p) => Some(p.lattice()),
-        Node::Path(p) => Some(p.path_fault().and_then(|()| p.lattice())),
+        Node::Path(p) => Some(p.path_fault()),
         _ => None,
     };
     if let Some(program) = program {
@@ -9619,9 +9619,12 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
                 unreachable!("the probe was built as a profile or path node above")
             };
             // Then what the insert door asks.
-            let shaped = if path { rewritten.path_fault() } else { Ok(()) };
+            let shaped = if path {
+                rewritten.path_fault()
+            } else {
+                rewritten.lattice()
+            };
             shaped
-                .and_then(|()| rewritten.lattice())
                 .map_err(|refusal| EditError::ProfileProgramRefused {
                     node: doc.spoken(*node),
                     refusal: Box::new(refusal),

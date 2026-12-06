@@ -2558,7 +2558,7 @@ fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRe
     snapshot.nodes.iter().find_map(|(&id, node)| {
         let checked = match node {
             Node::Profile(program) => program.lattice(),
-            Node::Path(program) => program.path_fault().and_then(|()| program.lattice()),
+            Node::Path(program) => program.path_fault(),
             _ => return None,
         };
         checked.err().map(|refusal| (id, refusal))

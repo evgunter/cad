@@ -1028,13 +1028,17 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
         Ok(())
     }
     /// **Whether this program is a path's** ([`crate::Node::Path`]):
-    /// one chain, drawn on no frame. Asked by the edit and load doors
-    /// of a path node beside [`ProfilePayload::lattice`]; no value
-    /// moves it. A payload with no program has nothing to ask.
+    /// one chain, drawn on no frame, whose steps walk the lattice and
+    /// end open at a leg end. Asked by the edit and load doors of a path
+    /// node in place of [`ProfilePayload::lattice`], which asks a loop
+    /// to close; no value moves it. A payload with no program has
+    /// nothing to ask.
     ///
     /// # Errors
     ///
-    /// [`ProgramRefusal::NotAPath`].
+    /// [`ProgramRefusal::NotAPath`], or the lattice's
+    /// [`ProgramRefusal::Transition`] / [`ProgramRefusal::Order`] /
+    /// [`ProgramRefusal::Trace`] at a step the chain cannot take.
     fn path_fault(&self) -> Result<(), ProgramRefusal> {
         Ok(())
     }
@@ -3076,6 +3080,27 @@ impl ProfileProgram {
             .collect())
     }
 
+    /// **A path's one chain walks the lattice and ends at a leg end**:
+    /// the walk a profile's loop takes ([`ProfileProgram::loop_shape`]),
+    /// whose one end-of-program refusal is a path's end where the tip is
+    /// a leg end (`TipState::DirectedPoint`, the one tip
+    /// `profile::replay_open` ends), and a chain that closes is no path.
+    fn open_lattice(&self) -> Result<(), ProgramRefusal> {
+        let (shapes, written) = self.walk();
+        let (Some(shapes), Some(at)) = (shapes.first(), written.loops.first()) else {
+            unreachable!("a path's program is one chain, which lowers to one kernel loop")
+        };
+        match Self::loop_shape(shapes, at) {
+            Ok(_) => Err(ProgramRefusal::NotAPath(PathFault::CompleteLoop)),
+            Err(ProgramRefusal::Transition {
+                verb: None,
+                state: profile::TipState::DirectedPoint,
+                ..
+            }) => Ok(()),
+            Err(refusal) => Err(refusal),
+        }
+    }
+
     /// Every kernel loop's shape, in drawing order, and where each was
     /// written ([`ProfileProgram::walk`]).
     fn shape(&self) -> Result<(Vec<profile::ChainShape>, WrittenAt), ProgramRefusal> {
@@ -3572,7 +3597,7 @@ impl ProfilePayload for ProfileProgram {
     fn path_fault(&self) -> Result<(), ProgramRefusal> {
         let fault = match self.loops.as_slice() {
             _ if self.on.is_some() => PathFault::DrawnOn,
-            [LoopProgram::Chain(_)] => return Ok(()),
+            [LoopProgram::Chain(_)] => return self.open_lattice(),
             [_] => PathFault::CompleteLoop,
             loops => PathFault::LoopCount { loops: loops.len() },
         };
