@@ -1584,3 +1584,121 @@ fn a_pick_of_a_copy_whose_source_is_redefined_onto_a_union() {
         got.map(|_| ())
     );
 }
+
+/// **A cut or a meet over a `⊔` holding a seat decides the seat as it
+/// does over the seat alone**: `((bolt ⊔ plate) ⊔ c) − t`, `t` a pin
+/// through the plate clear of the bolt's foot, and `((bolt ⊔ plate) ⊔
+/// c) ∩ p`, `p` a post standing through the foot and up through `c`,
+/// in both orders of the outer `⊔`, each hold the record of the bolt
+/// standing on the plate that `(bolt ⊔ plate) − t` and `(bolt ⊔ plate)
+/// ∩ p` hold, and the census at the boolean's door reports the same
+/// row for it, between the bolt's piece and the plate's.
+///
+/// *Breaks if* the boolean refuses or panics where a piece's records
+/// cite the census it ran over that piece's pieces, or no census at its
+/// door reports the seat.
+#[test]
+fn a_boolean_over_a_nested_seat_decides_it_as_over_the_seat() {
+    let (doc, seat, bolt, plate) = seat("dprime3-nested-seat");
+    let (doc, c) = beside(doc, plate, [0.0, 0.0, 2.0], 0.05, 0.2);
+    let (doc, t) = beside(doc, plate, [0.7, 0.7, -0.5], 0.1, 2.0);
+    let (doc, p) = beside(doc, plate, [0.0, 0.0, 0.1], 0.1, 2.4);
+    let (doc, seat_c) = assembled(doc, &[seat, c]);
+    let (doc, c_seat) = assembled(doc, &[c, seat]);
+    let mut doc = doc;
+    let mut cuts = Vec::new();
+    let mut meets = Vec::new();
+    for from in [seat, seat_c, c_seat] {
+        let (next, cut) = put(
+            doc,
+            Node::Subtract {
+                from: from.into(),
+                tool: t.into(),
+            },
+        );
+        let (next, meet) = put(
+            next,
+            Node::Intersect {
+                members: spelled(&[from, p]),
+            },
+        );
+        doc = next;
+        cuts.push(cut);
+        meets.push(meet);
+    }
+    let ev = run(&doc, &EvalOptions::default());
+    let gathers = editor_core::assemble_gathers(&doc, &ev, Tol::witness(), None);
+    // Every row a census at `node`'s door reports, each cell's name
+    // read below the node that minted it.
+    let rows = |node: RecipeNodeId| -> Vec<editor_core::AtRestRow> {
+        let var = doc.output(node, 0).unwrap();
+        gathers
+            .iter()
+            .filter(|g| g.var == var)
+            .flat_map(|g| {
+                g.gather
+                    .as_ref()
+                    .unwrap_or_else(|e| panic!("{node:?}'s census runs: {e:?}"))
+                    .coincidences
+                    .clone()
+            })
+            .map(|mut row| {
+                for cell in &mut row.row.cells {
+                    if let editor_core::NamedCell::Entity { name, .. } = cell {
+                        assert_eq!(name.node, node, "the boolean names its cells");
+                        name.node = seat;
+                    }
+                }
+                row
+            })
+            .collect()
+    };
+    // The records `node`'s body holds, as its value cites them.
+    let records = |node: RecipeNodeId| {
+        let value = ev
+            .value(node)
+            .unwrap_or_else(|| panic!("{node:?} evaluates: {:?}", ev.result(node)));
+        let ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) = &value.payload
+        else {
+            panic!("{node:?} makes a body: {:?}", value.payload);
+        };
+        value.carry.contacts(body.holding().records()).len()
+    };
+    let reads = [bolt, plate].map(|n| doc.output(n, 0).unwrap());
+    for (op, nodes) in [("cut", &cuts), ("meet", &meets)] {
+        let [alone, nested @ ..] = &nodes[..] else {
+            unreachable!()
+        };
+        let seat_rows = rows(*alone);
+        assert!(
+            !seat_rows.is_empty(),
+            "{op}: the seat alone reports its seat"
+        );
+        for row in &seat_rows {
+            let between = [row.copies.0.var, row.copies.1.var];
+            assert!(
+                reads.iter().all(|r| between.contains(r)),
+                "{op}: each row is between the bolt's piece and the plate's"
+            );
+        }
+        let held = records(*alone);
+        assert!(held > 0, "{op}: the seat alone holds its seat");
+        for &node in nested {
+            assert_eq!(
+                solids(&body_of(&ev, node)),
+                3,
+                "{op}: the bolt, the plate and c"
+            );
+            assert_eq!(
+                records(node),
+                held,
+                "{op} {node:?}: holds the seat's records"
+            );
+            assert_eq!(
+                rows(node),
+                seat_rows,
+                "{op} {node:?}: reports the seat's row"
+            );
+        }
+    }
+}
