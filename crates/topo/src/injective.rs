@@ -23226,9 +23226,9 @@ mod presentation_rows {
     /// **The other edge is placed against the vertex's reading, not only
     /// aimed** ([`corner_extreme`]'s (a)): the line along the column, its
     /// end a band's gap off the arc's vertex `(1, 0)`, below it at
-    /// `v = −1e-10`. It meets the vertex within [`on_vertex`]'s band, so
+    /// `v = −ε/10`. It meets the vertex within [`on_vertex`]'s band, so
     /// the corner reads convex, but the strip below the vertex's reading
-    /// holds face points, `(0.99, −5e-11)` among them, above the line and
+    /// holds face points, `(0.99, −ε/20)` among them, above the line and
     /// inside the circle. Red if the stop is recorded.
     #[test]
     fn the_other_edge_off_the_vertex_by_a_band_gap_inside_the_strip_takes_the_stop_away() {
@@ -23236,7 +23236,8 @@ mod presentation_rows {
             edges: vec![0, 1],
             vertices: vec![vertex(1)],
         };
-        let d = 1e-10;
+        // A tenth of ε: within the vertex band at every ε row.
+        let d = 0.1 * geom_core::Tol::witness().eps();
         let b = quarter(segment(20, [3, 1], (0.0, -d), (1.0, -d)), Vec::new());
         let vc = quarter_vc(&b);
         let face_point = (0.99f64, -d / 2.0);
