@@ -238,6 +238,8 @@ pub use one_record::{DihedralAcross, SmoothAcross};
 pub(crate) mod one_region;
 pub mod pcurves;
 pub mod pieces;
+#[cfg(test)]
+mod point_key_ties;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;

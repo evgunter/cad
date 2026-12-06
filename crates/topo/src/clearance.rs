@@ -459,10 +459,11 @@ impl<'b, T: Decide + CertifiedBounds> Side<'b, T> {
         which: Which,
         at: Option<&RigidMotion<T>>,
     ) -> Result<Windows<'b, T>, EngineRefusal> {
+        let ties = PointTies::of(self.body);
         let of = self
             .faces
             .iter()
-            .map(|&k| window_of(self.body, k, which, at))
+            .map(|&k| window_tied(self.body, k, which, at, &ties))
             .collect::<Result<_, _>>()?;
         Ok(Windows { of, asked: None })
     }
@@ -586,6 +587,7 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                 w.face,
                 &w.boundary.edges,
                 &w.boundary.vertices,
+                &w.named,
             ));
         }
         self
@@ -3645,8 +3647,13 @@ struct Window<'b, T: Real> {
     /// classifying it would classify a place the body does not occupy.
     body: &'b Body<T>,
     /// The face's boundary, lifted: what the injectivity question reads
-    /// two faces' shared cells and a cell's local boundary off.
+    /// two faces' shared cells and a cell's local boundary off. Its
+    /// vertices are named by their point-key class ([`PointTies`]).
     boundary: Boundary,
+    /// **The face's own vertices behind each class name** its boundary
+    /// holds, where the class has more than one vertex in the solid: what
+    /// tier 3's facts, kept by the body's own keys, are looked up by.
+    named: Named,
     /// The face's poses, built once in the ask, when a cell is first read
     /// in one ([`injective::FacePoses`]).
     poses: injective::FacePoses,
@@ -3908,11 +3915,12 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 /// `newell_plane` (a swept segment, the sketch's `x` axis), read as
 /// stored. `refines` is the door that refuses a chart subdivision
 /// cannot narrow, whatever made it wide.
-fn window_of<'b, T: Decide + CertifiedBounds>(
+fn window_tied<'b, T: Decide + CertifiedBounds>(
     body: &'b Body<T>,
     face: FaceKey,
     side: Which,
     at: Option<&RigidMotion<T>>,
+    ties: &PointTies,
 ) -> Result<Window<'b, T>, EngineRefusal> {
     let unsupported = |carrier| {
         Err(EngineRefusal::Unsupported {
@@ -3927,7 +3935,7 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
     let Ok(stored) = f.surface() else {
         return unsupported("the pending face");
     };
-    let Some((cover, boundary)) = boundary_of(body, face) else {
+    let Some((cover, boundary, named)) = boundary_of(body, face, ties) else {
         return unsupported("a face whose boundary carries no sound enclosure");
     };
     // The boundary's range of `(x − origin)·dir`: the hull of each
@@ -4055,6 +4063,7 @@ fn window_of<'b, T: Decide + CertifiedBounds>(
         v,
         body,
         boundary,
+        named,
         poses: injective::FacePoses::default(),
     })
 }
@@ -4336,7 +4345,7 @@ pub(crate) fn posed_extents_holding(
     band: Band,
 ) -> Option<Vec<Option<bool>>> {
     let stored = body.face(face)?.surface().ok()?;
-    let (_, boundary) = boundary_of(body, face)?;
+    let (_, boundary, _) = boundary_of(body, face, &PointTies::of(body))?;
     let surface = certified_lift(|lift: Lift<'_, f64>| stored.map_scalar(lift.sealed()))?;
     let p = point.map(|x| Interval::from_bounds(x, x));
     Some(injective::posed_extents_holding(
@@ -4345,6 +4354,60 @@ pub(crate) fn posed_extents_holding(
         Point3::new(p[0], p[1], p[2]),
         band,
     ))
+}
+
+/// Each class name a face's boundary holds, and the face's own vertices
+/// behind it ([`Window::named`]).
+type Named = BTreeMap<VertexKey, BTreeSet<VertexKey>>;
+
+/// [`window_tied`] over the body's own [`PointTies`].
+#[cfg(test)]
+fn window_of<'b, T: Decide + CertifiedBounds>(
+    body: &'b Body<T>,
+    face: FaceKey,
+    side: Which,
+    at: Option<&RigidMotion<T>>,
+) -> Result<Window<'b, T>, EngineRefusal> {
+    window_tied(body, face, side, at, &PointTies::of(body))
+}
+
+/// **A solid's vertices on one point key, named as one**: each vertex
+/// that shares its point key with another vertex of its solid, mapped to
+/// the least of them. Two vertices an op knows to be one point share a
+/// point key ([topology.tiers]), and the injectivity question reads
+/// them as one shared vertex, so a face's lifted boundary names each
+/// vertex by its class ([`boundary_of`]). The classes are the body's
+/// own: no tie is inferred from where two vertices lie.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PointTies(BTreeMap<VertexKey, VertexKey>);
+
+impl PointTies {
+    pub(crate) fn of<T: Real>(body: &Body<T>) -> Self {
+        let mut on: BTreeMap<(crate::SolidKey, crate::PointKey), Vec<VertexKey>> = BTreeMap::new();
+        for (v, vertex) in body.vertices() {
+            if let Some(s) = crate::census::census_entity_solid(body, EntityId::Vertex(v)) {
+                on.entry((s, vertex.point)).or_default().push(v);
+            }
+        }
+        Self(
+            on.into_values()
+                .filter(|vs| vs.len() > 1)
+                .filter_map(|vs| Some((vs.iter().min().copied()?, vs)))
+                .flat_map(|(least, vs)| vs.into_iter().map(move |v| (v, least)))
+                .collect(),
+        )
+    }
+
+    /// The name `v`'s class is read by: `v` itself where it is alone on
+    /// its point key.
+    pub(crate) fn class(&self, v: VertexKey) -> VertexKey {
+        self.0.get(&v).copied().unwrap_or(v)
+    }
+
+    /// Whether `v` shares its point key with another vertex of its solid.
+    fn is_tied(&self, v: VertexKey) -> bool {
+        self.0.contains_key(&v)
+    }
 }
 
 /// The face's boundary region, and the boundary itself lifted.
@@ -4372,8 +4435,9 @@ pub(crate) fn posed_extents_holding(
 fn boundary_of<T: Decide + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
-) -> Option<(Cover<Interval>, Boundary)> {
-    certified_lift(|lift: Lift<'_, T>| -> Option<(Cover<Interval>, Boundary)> {
+    ties: &PointTies,
+) -> Option<(Cover<Interval>, Boundary, Named)> {
+    certified_lift(|lift: Lift<'_, T>| {
         let f = body.face(face)?;
         let point = |p: &Point3<T>| p.map(|x| lift.of(x));
         let mut pts: Vec<Point3<Interval>> = Vec::new();
@@ -4382,6 +4446,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             sense: f.sense(),
             ..Boundary::default()
         };
+        let mut named = Named::new();
         let mut halves: BTreeMap<EdgeKey, Vec<HalfEdgeKey>> = BTreeMap::new();
         let mut images: BTreeMap<HalfEdgeKey, Image> = BTreeMap::new();
         // Each half-edge's start vertex: the joint the chain enters it at.
@@ -4393,7 +4458,12 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let mut cycle = false;
             for member in &members {
                 let p = point(&body.member_point(member));
-                out.vertices.insert(member.vertex(), p);
+                let own = member.vertex();
+                let class = ties.class(own);
+                if ties.is_tied(own) {
+                    named.entry(class).or_default().insert(own);
+                }
+                out.vertices.insert(class, p);
                 pts.push(p);
                 if let BoundaryMember::Edge { edge, he, .. } = *member {
                     starts.insert(he, p);
@@ -4472,7 +4542,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let span = (lift.of(t0), lift.of(t1));
             let carrier = curve.carrier().map_scalar(lift.sealed()).with_span_memo();
             arcs.push(crate::cover::arc_cover(&carrier, span).ok()?);
-            let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek));
+            let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek)).map(|v| ties.class(v));
             let uses = hes
                 .iter()
                 .map(|he| {
@@ -4514,7 +4584,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 .collect()
         });
         let region = arcs.into_iter().fold(Cover::points(pts)?, Cover::hull);
-        Some((region, out))
+        Some((region, out, named))
     })
     .flatten()
 }
