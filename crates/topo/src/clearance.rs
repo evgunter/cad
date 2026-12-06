@@ -5061,7 +5061,7 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
 /// refuses, the cell's box.
 enum Hull {
     Net(Vec<Point3<Interval>>),
-    Chart(Cover<Interval>),
+    Chart(Box<Cover<Interval>>),
     Box(Point3<Interval>),
 }
 
@@ -5077,7 +5077,7 @@ impl Hull {
             None => surface
                 .cover_over(window(c.u), window(c.v))
                 .ok()
-                .map(Self::Chart),
+                .map(|cover| Self::Chart(Box::new(cover))),
             Some(net) => net.rect_net(c.u, c.v).map(Self::Net),
         };
         net.unwrap_or(Self::Box(c.enc))

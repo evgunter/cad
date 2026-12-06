@@ -774,6 +774,34 @@ impl<T: Real> Cover<T> {
         .then(|| Self::piece(Piece::HeldArc(HeldArc { ellipse, window })))
     }
 
+    /// **A cylinder's or a cone's chart rectangle**: the points
+    /// `origin + h(v)·axis + ρ(v)·(cos u·u_ref + sin u·v_ref)` of the
+    /// carrier on `frame`, `u` over `u`'s window and `v` between the two
+    /// ends `ends = [(h, ρ) at one, (h, ρ) at the other]`, `h` and `ρ`
+    /// affine in `v`, either sign of `ρ`. At each `u` the point moves
+    /// on a segment between the two iso-`v` arcs, so the rectangle is in
+    /// their hull: each arc on the carrier's frame moved along its own
+    /// axis to its height, of its signed radius, as [`Cover::arc`] holds
+    /// it. [`Cover::slab`] and [`Cover::frustum`] are the carrier's solid
+    /// over a whole turn; this is its surface over an azimuth window.
+    /// `None` for a datum that is not a finite number.
+    pub fn ruled(frame: &Frame<T>, ends: [(T, T); 2], u: ParamWindow<T>) -> Option<Self> {
+        let arc = |(height, radius): (T, T)| {
+            let frame = frame.translated(frame.axis() * height);
+            let piece = |window| {
+                Self::piece(Piece::Arc(Arc {
+                    frame,
+                    semi_u: radius,
+                    semi_v: radius,
+                    window,
+                }))
+            };
+            (finite_frame(&frame) && finite(&[radius]) && u.finite())
+                .then(|| piece(u).meet(piece(ParamWindow::new(T::zero(), T::tau()))))
+        };
+        Some(arc(ends[0])?.hull(arc(ends[1])?))
+    }
+
     /// **The whole circle** `core` names ([`Core`]): its turn's region,
     /// which does not depend on where its seam is. The one construction
     /// of a circle a reader holds by its centre, axis and radius; a

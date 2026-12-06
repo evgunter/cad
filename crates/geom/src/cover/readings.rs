@@ -70,14 +70,9 @@ impl<T: Real> Surface<T> {
     /// - A plane's rectangle is the parallelogram of its four corners
     ///   ([`Cover::points`]): `⟨S, e⟩` is affine in `(u, v)`, so its
     ///   range over the rectangle is at the corners.
-    /// - A cylinder's or a cone's is the hull of its two iso-`v` arcs at
-    ///   the window's ends ([`Cover::arc`], on the frame moved along its
-    ///   axis to the arc's height, of the arc's signed radius): with `g`
-    ///   the carrier's radial direction along `e` at `u`, the point at
-    ///   `(u, v)` reads `⟨S, e⟩ = A + a·h(v) + ρ(v)·g(u)`, `h` and `ρ`
-    ///   affine in `v`, so at each `u` it is greatest at an end of `v`,
-    ///   where the arc's support holds it. The cone's apex is an arc of
-    ///   radius zero.
+    /// - A cylinder's or a cone's is its ruled rectangle
+    ///   ([`Cover::ruled`]): the hull of its two iso-`v` arcs, the
+    ///   cone's apex an arc of radius zero.
     /// - A sphere's, a torus's or a spindle sheet's is its patch
     ///   ([`Cover::patch`]), whose support holds at either sign of the
     ///   radial factor: across a pole, or across a sheet's apex.
@@ -94,17 +89,8 @@ impl<T: Real> Surface<T> {
         let finite = |cover: Option<Cover<T>>| {
             cover.ok_or_else(|| Uncovered::new(entity, Unknown::NonFinite))
         };
-        // The iso-`v` arc at height `height` and signed radius `radius`.
-        let arc = |frame: &crate::Frame<T>, height: T, radius: T| {
-            Cover::arc(
-                &frame.translated(frame.axis() * height),
-                (radius, radius),
-                u,
-            )
-        };
         let ruled = |frame: &crate::Frame<T>, at: &dyn Fn(T) -> (T, T)| {
-            let ((h0, r0), (h1, r1)) = (at(v.lo), at(v.hi));
-            Some(arc(frame, h0, r0)?.hull(arc(frame, h1, r1)?))
+            Cover::ruled(frame, [at(v.lo), at(v.hi)], u)
         };
         match self {
             Surface::Plane { frame } => {
