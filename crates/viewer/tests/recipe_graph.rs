@@ -415,7 +415,7 @@ fn no_shown_words_send_the_reader_to_a_tree() {
 }
 
 /// **A node's row read alone is its row in the list**: for every node
-/// of a corpus document, `node_row` answers what `tree_rows` holds for
+/// of a measured plate, `node_row` answers what `tree_rows` holds for
 /// it (the world, which has no row, answering `None` in both), before
 /// a run lands and after.
 ///
@@ -427,21 +427,40 @@ fn no_shown_words_send_the_reader_to_a_tree() {
 fn a_nodes_row_read_alone_is_its_row_in_the_list() {
     use viewer::session::DocSession;
 
-    let d = corpus()
-        .find(|d| d.doc.ids().len() >= 4)
-        .expect("a corpus document of four nodes or more");
-    let ids = d.doc.ids();
-    let mut session = DocSession::inline(d.doc, Tol::witness());
+    use pncad::document::{MeasurePrimitive, SitedRef};
+    use pncad::prelude::StableName;
+    use pncad::select::{CapEnd, EntityKind, RoleSeg};
+
+    // The parametric plate and a measure across it: a profile, a
+    // variable-driven extrude and an observation, which `dress` reads
+    // a landed value into. (A corpus document costs seconds to land.)
+    let tol = Tol::witness();
+    let (mut doc, _, extrude) = crate::common::parametric_plate(tol);
+    let cap = |end| {
+        SitedRef::new(
+            extrude,
+            StableName {
+                kind: EntityKind::Face,
+                node: extrude,
+                path: vec![RoleSeg::Cap(end)],
+            },
+        )
+    };
+    crate::common::insert_into(
+        &mut doc,
+        Node::measure(&MeasurePrimitive::Distance {
+            a: cap(CapEnd::Start),
+            b: cap(CapEnd::End),
+        }),
+        tol,
+    );
+    let ids = doc.ids();
+    let mut session = DocSession::inline(doc, tol);
     let agree = |session: &DocSession, when: &str| {
         let rows = session.tree_rows();
         for &id in &ids {
             let listed = rows.iter().find(|row| row.id == id);
-            assert_eq!(
-                session.node_row(id).as_ref(),
-                listed,
-                "{}, {when}: {id:?}",
-                d.name
-            );
+            assert_eq!(session.node_row(id).as_ref(), listed, "{when}: {id:?}");
         }
     };
     agree(&session, "before a run lands");
