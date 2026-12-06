@@ -39,9 +39,29 @@ At `CAD_TOLERANCE_EPS=1e-12`, at `f64` both rows hold; at `Interval`:
 
 Neither pair is across the ellipse's arcs, and the kept runs are not
 short: the refusal is the departure's reading across a straight edge,
-at `Interval` at the finest ε. Not traced further. Both rows stand
-down at `Interval` below `ε = 10⁻¹¹` on exactly these exits, printed,
-citing this row.
+at `Interval` at the finest ε. Not traced further.
+
+**Main's reading** (2026-12-06; `extent.rs` at `origin/main` under the
+same rows, `ε = 1e-12`, `Interval`, four poses each):
+
+| body | main | the unit's head |
+|---|---|---|
+| seam corner, seams at `π/2 + 0.05` | `Embedded` | `Embedded` |
+| seam corner, seams at 1, above | `Uncertified { 2v1, 10v3, Edge(14v1), Departure }` | the same |
+| seam corner, seams at 1, below | `Uncertified { 3v1, 9v1, Edge(18v1), Departure }`, across the ellipse's arc | `Budget(Depth) { 5v1, 9v1 }`, mirrored `Uncertified { 5v1, 9v1, Edge(15v1), Departure }`: the cap's chord |
+| brick meet, on the grid | `Uncertified { 6v1, 7v5, Edge(17v3), Departure }`, across the arc | `Embedded` |
+| brick meet, off the grid | the same, across the arc | `Embedded`; turned and mirrored `Uncertified { 6v1, 11v5, Edge(22v1), Departure }`: the end plane's chord |
+
+No body main reads `Embedded` refuses on the unit's head. Where main
+refuses across the arc, the unit's head passes it and refuses across a
+straight chord behind it, which main does not reach.
+
+The two rows assert, at `Interval` below `ε = 10⁻¹¹`, each pose
+`Embedded` or refused across a straight chord
+(`split_section_rings::refused_across_a_straight_chord`: the departure
+arm across a line edge, or the depth floor on two faces whose shared
+edges are lines). Any other refusal, one across the arc among them, is
+red there.
 
 ## What a fix needs
 

@@ -1524,9 +1524,11 @@ fn a_split_across_a_ringed_wall_mints_each_segment_on_one_curve() {
 /// at `(cos 1, sin 1, ·)` is off the dyadic grid.
 ///
 /// At `Interval` below `ε = 10⁻¹¹` a cap and the section face refuse
-/// across their straight chord, another reading's, and the row stands
-/// down there on that exit, printed
-/// (`work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`).
+/// across their straight chord, as main refuses them, another reading's
+/// (`work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`):
+/// there the row asserts each pose `Embedded` or refused across a
+/// straight chord ([`refused_across_a_straight_chord`]), and any other
+/// refusal, one across the ellipse's arc among them, is red.
 ///
 /// Red, a cylinder wall against a section face across an arc split to
 /// the depth floor, if a station's distance from the ellipse is read
@@ -1568,21 +1570,15 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
                 let SplitPart::Body(half) = part else {
                     panic!("seams at {turn} {side}, at {scalar}: material on both sides");
                 };
+                let shape = half.clone().into_body();
                 for (pose, report) in crate::band_open_mixed_chain::door_in_every_pose(half) {
-                    let read = format!("{:?}", report.verdict);
-                    if scalar == "Interval"
+                    // At `Interval` below `ε = 10⁻¹¹` a cap and the section
+                    // face refuse across their straight chord, as on main.
+                    let chord = scalar == "Interval"
                         && tol().eps() < 1e-11
-                        && (read.contains("Budget { stop: Depth")
-                            || read.contains("arm: Departure"))
-                    {
-                        println!(
-                            "STOOD DOWN at ε {:e}, seams at {turn}, {side}, {pose}: {read} (work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md)",
-                            tol().eps()
-                        );
-                        continue;
-                    }
+                        && refused_across_a_straight_chord(&shape, &report.verdict);
                     assert!(
-                        matches!(report.verdict, Embedding::Embedded),
+                        matches!(report.verdict, Embedding::Embedded) || chord,
                         "seams at {turn}, {side}, {pose}, at {scalar}: {:?} {:?}",
                         report.verdict,
                         report.receipt
@@ -1685,4 +1681,42 @@ fn a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing
     }
     row::<f64>("f64");
     row::<geom_core::Interval>("Interval");
+}
+
+/// **Whether `verdict` refuses across a straight chord of `body`**: the
+/// departure arm across an edge whose carrier is a line, or the depth
+/// floor on two faces whose every shared edge is a line. The one refusal
+/// the seam corner's and the brick's rows stand down on, at `Interval`
+/// below `ε = 10⁻¹¹`
+/// (`work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`);
+/// a refusal across an ellipse's arc is not one.
+pub(crate) fn refused_across_a_straight_chord<T: geom_core::Real>(
+    body: &topo::Body<T>,
+    verdict: &topo::clearance::Embedding,
+) -> bool {
+    use topo::clearance::{CellBudget, CertificateArm, Embedding, EngineRefusal, SharedCell};
+    let line = |e| topo::query::edge_carrier_kind(body, e) == Some(geom::CurveKind::Line);
+    match verdict {
+        Embedding::Refused(EngineRefusal::Uncertified {
+            shared: SharedCell::Edge(e),
+            arm: CertificateArm::Departure,
+            ..
+        }) => line(*e),
+        Embedding::Refused(EngineRefusal::Budget {
+            stop: CellBudget::Depth { .. },
+            a,
+            b,
+        }) => {
+            let shared: Vec<_> = body
+                .edges()
+                .map(|(e, _)| e)
+                .filter(|&e| {
+                    let faces = topo::edge_faces(body, e);
+                    faces.contains(a) && faces.contains(b)
+                })
+                .collect();
+            !shared.is_empty() && shared.into_iter().all(line)
+        }
+        _ => false,
+    }
 }

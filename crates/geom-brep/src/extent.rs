@@ -3673,6 +3673,10 @@ mod tests {
     /// `π/2`, an upper bound of the true one. Shape 1, on
     /// `CAD_FUZZ_SEED`.
     ///
+    /// This is the one row that holds the gauge's tight UPPER side at
+    /// `f64`; [`a_strip_of_a_long_ellipse_runs_under_its_true_run`] holds
+    /// its tight lower side. Neither is covered by another row.
+    ///
     /// Red if `σ²` is read through `trace² − 4·det` (which cancels on a
     /// near circle: `5·10⁻⁹` over at `a/b − 1 = 10⁻⁸`) or as the mean
     /// less the root (which cancels on a thin ellipse).
@@ -3970,7 +3974,11 @@ mod tests {
     /// at `Interval`, against the face sampled on a grid.
     ///
     /// Red if a station reads past the face (a lever past the run), or
-    /// the run falls back to the mean circle's zero.
+    /// the run falls back to the mean circle's zero. This is the one row
+    /// that holds the gauge's tight LOWER side (the gauge ×0.9999999 is
+    /// red here alone);
+    /// [`the_gauges_sigma_is_the_least_semi_axis_on_a_near_circle_and_a_thin_ellipse`]
+    /// holds its tight upper side.
     #[test]
     fn a_strip_of_a_long_ellipse_runs_under_its_true_run() {
         let (a, b) = (1.0 / 1.4_f64.cos(), 1.0);

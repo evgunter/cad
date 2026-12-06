@@ -623,9 +623,12 @@ fn a_brick_through_a_steep_elliptic_end_builds_in_every_op() {
 /// ellipse's two semi-axes from its centre.
 ///
 /// At `Interval` below `ε = 10⁻¹¹` the end plane refuses against a
-/// brick face across its short straight chord, another reading's, and
-/// the row stands down there on that exit, printed
-/// (`work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`).
+/// brick face across its short straight chord in two poses, another
+/// reading's, where main refuses across the arc in every pose
+/// (`work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`):
+/// there the row asserts each pose `Embedded` or refused across a
+/// straight chord (`split_section_rings::refused_across_a_straight_chord`),
+/// and any other refusal, one across the arc among them, is red.
 ///
 /// Red, that face against the fillet cylinder split to the depth floor
 /// across the arc, if the face's run from the arc is read about the
@@ -682,20 +685,18 @@ fn within_a_brick_the_steep_end_plane_is_embedded_beside_its_arc_in_every_pose()
             .expect("a body")
             .body
             .clone();
+            let shape = built.clone().into_body();
             for (pose, report) in crate::band_open_mixed_chain::door_in_every_pose(built) {
-                let read = format!("{:?}", report.verdict);
-                if scalar == "Interval"
+                // At `Interval` below `ε = 10⁻¹¹` the end plane and a brick
+                // face refuse across their straight chord.
+                let chord = scalar == "Interval"
                     && tol().eps() < 1e-11
-                    && (read.contains("Budget { stop: Depth") || read.contains("arm: Departure"))
-                {
-                    println!(
-                        "STOOD DOWN at ε {:e}, {what}, {pose}: {read} (work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md)",
-                        tol().eps()
+                    && crate::split_section_rings::refused_across_a_straight_chord(
+                        &shape,
+                        &report.verdict,
                     );
-                    continue;
-                }
                 assert!(
-                    matches!(report.verdict, Embedding::Embedded),
+                    matches!(report.verdict, Embedding::Embedded) || chord,
                     "{what}, {pose}: {:?} {:?}",
                     report.verdict,
                     report.receipt
