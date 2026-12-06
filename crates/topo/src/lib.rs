@@ -1924,3 +1924,11 @@ pub use validate::{
 mod pending_face_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
+
+/// REVIEW PROBE (not for merging): whether the mutant `name` is on
+/// (`REVIEW_MUTANT=name`).
+#[doc(hidden)]
+pub fn review_mutant(name: &str) -> bool {
+    static M: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVIEW_MUTANT").ok()).as_deref() == Some(name)
+}

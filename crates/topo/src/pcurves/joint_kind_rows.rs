@@ -411,3 +411,70 @@ fn a_one_row_closed_loop_is_one_run() {
         (vec![JointKind::InRun], vec![vec![0]])
     );
 }
+
+// ---------------------------------------------------------------------
+// REVIEW PROBES (not for merging).
+
+/// One lift's joints handed to another lift of the same length.
+#[test]
+fn review_probe_foreign_joints_of_equal_length() {
+    let a = Lift::stated_for_tests(
+        vec![
+            row::<f64>(0.0, (0.0, 1.0)),
+            row::<f64>(0.0, (1.0, 2.0)),
+            column::<f64>(2.0, (0.0, 1.0)),
+        ],
+        None,
+    );
+    let b = Lift::stated_for_tests(
+        vec![
+            row::<f64>(0.0, (0.0, 1.0)),
+            column::<f64>(1.0, (0.0, 1.0)),
+            row::<f64>(1.0, (1.0, 0.0)),
+        ],
+        None,
+    );
+    let got: Vec<_> = b
+        .runs(&off(&a))
+        .unwrap()
+        .into_iter()
+        .map(|r| {
+            (
+                r.axis,
+                r.members.iter().map(|(i, l)| (*i, l.line.axis)).collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    eprintln!("REVIEW b.runs(a's joints): {got:?}; b's own: {:?}", runs(&b, &off(&b)));
+}
+
+/// Random axis sequences through `trim_rectangle`'s order check: any
+/// difference from main's order panics inside it.
+#[test]
+fn review_probe_trim_rectangle_order_is_mains() {
+    let mut seed = 0x9e3779b97f4a7c15u64;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    let mut asked = 0;
+    for _ in 0..4000 {
+        let n = 1 + (next() % 9) as usize;
+        let rows: Vec<_> = (0..n)
+            .map(|_| {
+                let v = (next() % 3) as f64;
+                if next() % 2 == 0 {
+                    row::<f64>(v, (0.0, 1.0))
+                } else {
+                    column::<f64>(v, (0.0, 1.0))
+                }
+            })
+            .collect();
+        let lift = Lift::stated_for_tests(rows, closed());
+        let _ = crate::props::review_trim_rectangle(&lift);
+        asked += 1;
+    }
+    eprintln!("REVIEW trim_rectangle asked on {asked} random loops, no order difference");
+}

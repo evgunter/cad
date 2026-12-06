@@ -10047,6 +10047,8 @@ mod at_rest_policy_tests {
 /// consumer). Key-free math stays in `geom_brep::props::quad`; this
 /// module owns everything that needs half-edges and vertex points.
 mod quad_lane;
+#[cfg(test)]
+pub(crate) use quad_lane::review_trim_rectangle;
 pub(crate) mod settle;
 pub(crate) use settle::RelOp;
 pub use settle::{

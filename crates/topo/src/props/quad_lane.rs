@@ -1503,6 +1503,27 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
     let axis = |i: usize| lines[i % n].line.axis;
     let back = (1..n).take_while(|&k| axis(n - k) == axis(0)).count();
     let start = if back + 1 >= n { 0 } else { n - back };
+    // REVIEW differential: main's order (its `Lift::runs`, grouped by axis,
+    // the last run before the first where they hold one axis) against this.
+    {
+        let mut runs: Vec<Vec<usize>> = Vec::new();
+        for i in 0..n {
+            match runs.last_mut() {
+                Some(run) if axis(run[0]) == axis(i) => run.push(i),
+                _ => runs.push(vec![i]),
+            }
+        }
+        if runs.len() > 1 && axis(runs[0][0]) == axis(runs[runs.len() - 1][0]) {
+            let last = runs.pop().unwrap_or_default();
+            runs[0].splice(0..0, last);
+        }
+        let mains: Vec<usize> = runs.into_iter().flatten().collect();
+        let heads: Vec<usize> = (start..n).chain(0..start).collect();
+        assert_eq!(mains, heads, "REVIEW: trim_rectangle's order is not main's");
+        if std::env::var_os("REVIEW_LOG").is_some() {
+            eprintln!("REVIEW trim_rectangle order checked n={n} start={start}");
+        }
+    }
     // Each piece's held value and rate, crossed into certification
     // arithmetic, and whether the lift moved it by a period.
     let piece = |i: usize, line: &geom_brep::HeldLine<T>| Piece {
@@ -3475,4 +3496,10 @@ mod tests {
             }
         }
     }
+}
+
+/// REVIEW PROBE door to `trim_rectangle`.
+#[cfg(test)]
+pub(crate) fn review_trim_rectangle(lift: &crate::pcurves::Lift<f64>) -> bool {
+    trim_rectangle(lift, &[]).is_ok()
 }

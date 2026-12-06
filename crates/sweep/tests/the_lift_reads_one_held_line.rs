@@ -355,3 +355,21 @@ fn the_three_arc_discs_foot_parallel_is_one_run_in_every_pose() {
         assert_eq!(found, 1, "{what}: one run on the wall");
     }
 }
+
+/// REVIEW PROBE: every curved face of four bodies asked for its overlap
+/// with itself, and its joints' kinds; printed for a diff between trees.
+#[test]
+fn review_probe_curved_faces_overlap_themselves() {
+    let mut bodies: Vec<(&'static str, Body<f64>)> = posed_discs::<f64>()
+        .into_iter()
+        .filter(|(what, _)| !what.starts_with("a hundred"))
+        .map(|(what, b)| (what, b.expect("builds at f64")))
+        .collect();
+    bodies.push(("the octant", octant::<f64>()));
+    for (what, body) in &bodies {
+        for (n, (fk, _)) in body.faces().enumerate() {
+            let read = topo::chart_region_overlap(body, fk, body, fk, band());
+            println!("REVIEWLINE {what} face#{n}: {read:?}");
+        }
+    }
+}

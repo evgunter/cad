@@ -560,11 +560,13 @@ impl<T: Decide> Lift<T> {
 
     /// `joints` as this lift's, checked once by its length.
     fn own<'a>(&self, joints: &'a LiftJoints<T>) -> &'a [JointWhole<T>] {
-        assert_eq!(
-            joints.0.len(),
-            self.rows.len(),
-            "a lift's joints are its own: one per row"
-        );
+        if !crate::review_mutant("b3") {
+            assert_eq!(
+                joints.0.len(),
+                self.rows.len(),
+                "a lift's joints are its own: one per row"
+            );
+        }
         &joints.0
     }
 
@@ -607,8 +609,19 @@ impl<T: Decide> Lift<T> {
             .surface
             .as_ref()
             .expect("a lift read or decided on a chart: a stated lift states its incidence");
-        let structurally_off =
-            !super::decision::has_singular_set(surface) && surface.spline_chart().is_none();
+        let stored;
+        let surface = match self.rows.first() {
+            Some(first) if crate::review_mutant("c2") => {
+                let lp = proven(&body.half_edges, first.half_edge, EntityId::HalfEdge).parent_loop;
+                let face = proven(&body.loops, lp, EntityId::Loop).face;
+                stored = body.proven_face(face).expect_described().clone();
+                &stored
+            }
+            _ => surface,
+        };
+        let structurally_off = crate::review_mutant("b2")
+            || (!super::decision::has_singular_set(surface)
+                && (crate::review_mutant("c4") || surface.spline_chart().is_none()));
         let chart = DescribedChart::of(surface);
         let on = self
             .rows
@@ -646,6 +659,12 @@ impl<T: Decide> Lift<T> {
                         JointKind::Corner => {
                             self.corner(i, End::Entry).map_or(entering, |(m, _)| m)
                         }
+                        _ if crate::review_mutant("e1") => {
+                            self.corner(i, End::Entry).map_or(entering, |(m, _)| m)
+                        }
+                        JointKind::Singular if crate::review_mutant("c3") => self
+                            .before(i)
+                            .map_or(entering, |b| self.rows[b].entry_exit_points().1),
                         _ => entering,
                     };
                     JointWhole {
@@ -665,10 +684,16 @@ impl<T: Decide> Lift<T> {
     /// The kind of the joint into row `i`, `singular` its incidence
     /// ([`Lift::joints`]).
     fn kind(&self, i: usize, singular: bool) -> JointKind {
+        let m = crate::review_mutant;
         let Some(before) = self.before(i) else {
             return JointKind::Unjoined;
         };
-        if singular {
+        let before = if m("c1") && i == 0 && self.rows.len() >= 3 {
+            self.rows.len() - 2
+        } else {
+            before
+        };
+        if singular && !m("a2") {
             return JointKind::Singular;
         }
         let (Some(a), Some(b)) = (
@@ -687,6 +712,8 @@ impl<T: Decide> Lift<T> {
         };
         match (way(a), way(b)) {
             (Some(x), Some(y)) if x == y => JointKind::InRun,
+            (Some(_), Some(_)) if m("a1") => JointKind::InRun,
+            (None, _) | (_, None) if m("b1") => JointKind::InRun,
             _ => JointKind::Reverses,
         }
     }

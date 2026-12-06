@@ -2700,7 +2700,11 @@ fn pcurve_entry<T: Decide + Bounds>(
         // Straight by variant: a row or a column of its chart.
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => on_line(),
         // A harmonic image on a coordinate line, as the lift reads it.
-        Pcurve::Harmonic { .. } if pcurve.coordinate_line().is_some() => on_line(),
+        Pcurve::Harmonic { .. }
+            if pcurve.coordinate_line().is_some() && !crate::review_mutant("a7") =>
+        {
+            on_line()
+        }
         // Straight iff each channel is (C6). An angle channel is, by
         // its kind: a phase and a winding's rate, with no trig terms.
         // A free channel is straight iff its trig coefficients are
