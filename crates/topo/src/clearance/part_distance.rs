@@ -387,7 +387,7 @@ fn by_placement<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
             .sum::<f64>()
             .sqrt();
         let top = hi(carrier_distance(surface, &mid)?) + spread;
-        if !(top < l) {
+        if top.partial_cmp(&l) != Some(core::cmp::Ordering::Less) {
             run = None;
             if !split(&mut pieces) {
                 return None;
@@ -406,7 +406,8 @@ fn by_placement<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
                     geom::mid_param(lo_signed(foot.uv.y), hi(foot.uv.y)),
                 );
                 let station = surface.point_jet(uv.0, uv.1).point;
-                if !(hi(separation(&mid, &station)) < l) {
+                if hi(separation(&mid, &station)).partial_cmp(&l) != Some(core::cmp::Ordering::Less)
+                {
                     return None;
                 }
                 match region.station(side_b, index, w, uv)? {
@@ -580,13 +581,16 @@ fn piece_of(
         // with the coefficients dotted first: an arc parallel to the plane
         // reads its height however long it is and in any pose.
         (geom::Surface::Plane { frame }, geom::Curve3::Circle(circle)) => {
+            use geom::Conic as _;
+            // Read off the circle at `θ = 0`: the height there is `A + B`,
+            // its first derivative `C`, its second `−B`.
             let n = frame.axis_unit().get();
-            let at = circle.frame();
-            let r = circle.radius();
+            let zero = Interval::from_f64(0.0);
+            let b = Interval::from_f64(0.0) - circle.second_derivative_at(zero).dot(n);
+            let c = circle.derivative_at(zero).dot(n);
+            let a = (circle.point_at(zero) - frame.origin()).dot(n) - b;
             let theta = Interval::from_bounds(t0, t1);
-            let height = (at.origin() - frame.origin()).dot(n)
-                + r * at.u_ref().dot(n) * theta.cos()
-                + r * at.v_ref().dot(n) * theta.sin();
+            let height = a + b * theta.cos() + c * theta.sin();
             let exact = if lo_signed(height) > 0.0 {
                 lo_signed(height)
             } else if hi(height) < 0.0 {
@@ -1132,7 +1136,7 @@ mod rows {
                     ("piece", piece_of(&icurve, (t0, t1), &lifted).floor),
                 ];
                 for (which, floor) in floors {
-                    if !(floor <= least + slack) {
+                    if floor.is_nan() || floor > least + slack {
                         wrong.push(format!(
                             "{name} piece {k}: {which} floor {floor:e} past the least {least:e}"
                         ));

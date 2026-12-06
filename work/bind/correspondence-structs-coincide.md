@@ -2,8 +2,8 @@
 id: correspondence-structs-coincide
 kind: unit
 title: BlendVerb and ShellVerb coincide field for field: the generic correspondence waits for its third instance
-status: dispatched
-branch: bind/typed-verb-records
+status: closed
+closed: 2026-12-06
 opened: 2026-09-08
 priority: P1
 cost: M
@@ -43,3 +43,5 @@ The unit:
 It closes DOCTAIL's `a-verb-door-hands-back-any-familys-record-and-the-reader-refuses-the-foreign-one` too.
 
 **Tier.** Single FULL review on Opus 5.5. The change is type-driven, so the compiler catches most of it, and it reverses mechanically; its correctness risk is a lost refusal or a lost record field.
+
+- 2026-12-06 — closed by PR 8486: every verb door returns its own typed record; `VerbRecord`, `read_record` and the single-instance correspondences (`PairVerb`, `SplitVerb`, `ShellVerb`) are gone. `BlendVerb`/`ProfileVerb { build, run, read }` remain where one lowering serves two verbs. Ev approved the V3 re-wording (his #1388 ratification) on the PR. Full Opus review; fix pass taken. (BIND orchestrator)

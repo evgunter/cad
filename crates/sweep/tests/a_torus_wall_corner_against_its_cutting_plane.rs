@@ -244,18 +244,25 @@ fn notched<T: Scalar + Real>(bar_first: bool) -> AtRestBody<T> {
     })
 }
 
-/// **The fat ring less its wide corner bar is embedded as built and on
-/// non-dyadic coordinates, at both scalars; turned, moved out or
-/// mirrored, and the bar less the ring in every pose, it refuses
-/// `Departure` on a plane against the torus.** The ring less the bar
-/// holds a torus run that turns about square at its vertex (a spiric and
-/// the next edge, meeting square on the tube), signed by the graph over
-/// a direction square to both faces' leaving directions (`injective`'s
-/// `square_to_both`); the census's spelling of this body is
-/// `germ_plane_torus_spiric`'s fat torus, B5′, `T ∖ P`. Red if the graph
-/// takes the shared edge's tangent there (the as-built and non-dyadic
-/// poses refuse), or if a pose's refusal moves off a pair holding a
-/// plane ([`waits_on_the_plane`]). The poses that refuse are filed
+/// **The fat ring less its wide corner bar is embedded in every pose but
+/// a hundred units out, at both scalars; there, and the bar less the ring
+/// in every pose, it refuses `Departure` on a plane against the torus.**
+/// The ring less the bar holds a torus run that turns about square at its
+/// vertex (a spiric and the next edge, meeting square on the tube),
+/// signed by the graph over a direction square to both faces' leaving
+/// directions (`injective`'s `square_to_both`); the census's spelling of
+/// this body is `germ_plane_torus_spiric`'s fat torus, B5′, `T ∖ P`. Each
+/// bar plane's corner there is its extreme across the spiric
+/// (`corner_extreme`), its other edge a line read within the vertex's
+/// reading. Red if the graph takes the shared edge's tangent there (the
+/// as-built and non-dyadic poses refuse), if that line is placed by its
+/// direction's exact zero (turned and mirrored refuse, the zero a
+/// rounding), if the graph's gradient norm is read per component (turned
+/// and mirrored refuse), or if a pose's refusal moves off a pair holding
+/// a plane ([`waits_on_the_plane`]). A hundred units out the line's
+/// vertex end, read on its carrier, reaches past the vertex's reading
+/// toward the strip, where only the vertex concession places it: refused
+/// at that corner by design. The bar less the ring is filed untraced
 /// (`work/embedchart/a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored.md`).
 #[test]
 fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
@@ -265,8 +272,7 @@ fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
         } else {
             "the ring less the bar"
         };
-        let holds =
-            |pose: &str| !bar_first && (pose == "as built" || pose == "on non-dyadic coordinates");
+        let holds = |pose: &str| !bar_first && pose != "a hundred units out";
         for (pose, body) in poses(&notched::<f64>(bar_first)) {
             let what = format!("{which} {pose} at f64");
             if holds(pose) {
@@ -285,5 +291,44 @@ fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
                 waits_on_the_plane(&what, &body);
             }
         }
+    }
+}
+
+/// **The tie bar's unions and its torus less the bar are embedded turned
+/// about a generic axis.** As built they refuse on a plane against the
+/// torus (`germ_plane_torus_frame`'s
+/// `the_tie_bars_unions_and_torus_difference_refuse_on_the_plane`): the
+/// bar side's end reads a few ulps past the curve's reading of their
+/// vertex. Turned, both readings widen, the side's ends read within the
+/// vertex's, and the side is placed by its face side (`injective`'s
+/// `corner_extreme`), with no reading of the vertex beside its own. Red
+/// if that placement reads the side's direction for an exact zero.
+#[test]
+fn the_tie_bar_turned_is_embedded() {
+    use crate::germ_plane_torus_frame::{SIX, donut, run};
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let tie = 3.2e-6;
+    if band.zero() < tie && tie < band.escalate() {
+        test_utils::vacuity::stood_down(
+            "the turned tie bar's verdicts",
+            "every op escalates the ranking at this ε, so no body is asked",
+        );
+        return;
+    }
+    let d = donut();
+    let (x, w) = (0.0053, 0.277);
+    let p = crate::common::operands::bar((x - w, x + w), (-w, w), (-2.0, 2.0));
+    for &(label, op, swap) in &SIX {
+        if !["T ∪ P", "P ∪ T", "T ∖ P"].contains(&label) {
+            continue;
+        }
+        let (a, b) = if swap { (&p, &d) } else { (&d, &p) };
+        let Ok(topo::BooleanResult::Body(r)) = run(op, a, b) else {
+            panic!("{label}: the op builds");
+        };
+        let (pose, body) = poses(&r.body).swap_remove(1);
+        let what = format!("the tie bar's {label} {pose}");
+        let v = verdict(&what, &body);
+        assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
     }
 }

@@ -112,8 +112,55 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
         }
     }
 
+    /// **Every row this output's records cite is one it lists**: each
+    /// body's records as the value cites them ([`super::Carry::contacts`];
+    /// a split's sides by their own carries) against
+    /// [`Self::coincidences`]. The door every value is built through
+    /// runs it, so a citation that names nothing is caught where it is
+    /// made.
+    ///
+    /// # Panics
+    ///
+    /// Where a record cites past the list: the op's or the evaluator's
+    /// defect.
+    pub(super) fn assert_cites_listed(&self) {
+        let bodies: Vec<(usize, &super::Framed<T>)> = match &self.payload {
+            ValuePayload::Split { above, below } => [above, below]
+                .into_iter()
+                .enumerate()
+                .filter_map(|(i, side)| match side {
+                    super::SplitSide::Body(body) => Some((i, body)),
+                    super::SplitSide::Empty => None,
+                })
+                .collect(),
+            payload => payload
+                .one_body()
+                .flatten()
+                .map(|body| (0, body))
+                .into_iter()
+                .collect(),
+        };
+        for (i, body) in bodies {
+            let held = body.holding().records();
+            if let Some(k) = self
+                .carry
+                .member(i)
+                .contacts(held)
+                .cites_past(self.coincidences.len())
+            {
+                unreachable!(
+                    "a value's record cites row {k}, though the value lists {} rows",
+                    self.coincidences.len()
+                );
+            }
+        }
+    }
+
     /// This output with coincidence rows already named.
-    fn with_coincidences(self, coincidences: Vec<crate::coincide::NamedCoincidence>) -> Self {
+    fn with_coincidences(
+        self,
+        coincidences: impl Into<Arc<[crate::coincide::NamedCoincidence]>>,
+    ) -> Self {
         Self {
             coincidences: coincidences.into(),
             ..self
@@ -353,10 +400,12 @@ impl<T: geom_core::Real> OpInput<'_, T> {
     }
 
     /// The profile's or path's program resolved at the nominal, for the
-    /// content key.
-    pub(crate) fn resolved_program(&self) -> Option<&[Vec<profile::Step<f64>>]> {
+    /// content key, with a profile's written-address map (a path's is
+    /// its one chain's, the identity).
+    pub(crate) fn resolved_program(&self) -> Option<KeyedProgram<'_>> {
         match self {
-            Self::Profile { resolved, .. } | Self::Path { resolved, .. } => Some(resolved),
+            Self::Profile { resolved, pre, .. } => Some((resolved, Some(&pre.written))),
+            Self::Path { resolved, .. } => Some((resolved, None)),
             Self::Assertion { .. } | Self::Clearance { .. } | Self::Other(_) => None,
         }
     }
@@ -586,8 +635,8 @@ where
                 .and_then(|out| twisted(out, id, env, tol))
         }
         Node::Sweep { profile, path, .. } => {
-            let (profile, path) = (at(O::Profile, *profile)?, at(O::Path, *path)?);
-            wire_sweep(profile, path, results).and_then(|out| twisted(out, id, env, tol))
+            let operands = (at(O::Profile, *profile)?, at(O::Path, *path)?);
+            wire_sweep(id, operands, results, vals, tol).and_then(|out| twisted(out, id, env, tol))
         }
         Node::Tube { window, .. } => {
             wire_tube(id, window, vals, tol).and_then(|out| twisted(out, id, env, tol))
@@ -612,7 +661,6 @@ where
             tol,
         ),
         Node::Shell { open, .. } => wire_shell(
-            &crate::verbs::shell::shell(),
             id,
             &select(doc, results, O::Open, *open, env.lane.params)?,
             (doc, results),
@@ -632,14 +680,7 @@ where
                 copy_reach(results, of, about, b).map(|r| r + distance_from(&tool_pose, about))
             };
             carries_datums(doc, unprojected, *tool, reach, false, tol)?;
-            wire_split(
-                &crate::verbs::split::split(),
-                id,
-                (target.read, of),
-                (posed, *tool),
-                (doc, results),
-                tol,
-            )
+            wire_split(id, (target.read, of), (posed, *tool), (doc, results), tol)
         }
         Node::Mirror { body, plane } => {
             let each = project_each(&[(O::Body, body.read)])?;
@@ -668,7 +709,6 @@ where
             )?
             .members;
             wire_subtract(
-                &crate::verbs::boolean::boolean(),
                 id,
                 (from.read, at(O::From, from.read)?, ra),
                 tools,
@@ -684,7 +724,6 @@ where
                 BooleanOp::Intersect
             };
             wire_combine(
-                &crate::verbs::boolean::boolean(),
                 (op, node, members),
                 id,
                 (unprojected, vals, env.lane.params),
@@ -1922,6 +1961,7 @@ pub(crate) fn prepare_profile(
             let (lp, record) = profile::replay_recording(steps, tol).map_err(|error| {
                 NodeErrorKind::ProfileReplay {
                     loop_: at.loop_(),
+                    member: Box::new(at.member().clone()),
                     error,
                 }
             })?;
@@ -1933,7 +1973,7 @@ pub(crate) fn prepare_profile(
         let replayed = profile::ConstructedProfile::new(plane, loops);
         let (validated_f64, canonical) = replayed
             .validate_recording(tol)
-            .map_err(NodeErrorKind::Profile)?;
+            .map_err(|error| validation_refusal(error, &resolved.written))?;
         Ok::<_, NodeErrorKind>((replay_records, validated_f64, canonical))
     });
     let decided = unpinned(recording.recorded());
@@ -1952,6 +1992,71 @@ pub(crate) fn prepare_profile(
         written: resolved.written.clone(),
         decided,
     })
+}
+
+/// A program's kernel loops resolved at the nominal, with a profile's
+/// written-address map: what the content key reads
+/// ([`OpInput::resolved_program`]).
+pub(crate) type KeyedProgram<'a> = (&'a [Vec<profile::Step<f64>>], Option<&'a crate::WrittenAt>);
+
+/// **Validation's refusal as the node's**: as it stands where every
+/// kernel loop is its written loop drawn once, and otherwise with the
+/// written address of each kernel loop it names
+/// ([`NodeErrorKind::RepeatedProfile`]).
+fn validation_refusal(error: profile::ProfileError, written: &crate::WrittenAt) -> NodeErrorKind {
+    if written.is_identity() {
+        return NodeErrorKind::Profile(error);
+    }
+    let at = kernel_loops_named(&error)
+        .into_iter()
+        .filter_map(|kernel| {
+            let at = written.loop_(kernel)?;
+            Some((
+                crate::program::program_index(kernel),
+                at.loop_(),
+                at.member().clone(),
+            ))
+        })
+        .collect();
+    NodeErrorKind::RepeatedProfile {
+        error: Box::new(error),
+        at,
+    }
+}
+
+/// The kernel loops `error` names, ascending.
+fn kernel_loops_named(error: &profile::ProfileError) -> Vec<usize> {
+    use profile::ProfileError as E;
+    let mut out: Vec<usize> = match error {
+        E::EmptyLoop { loop_index }
+        | E::TangentJointOutOfRange { loop_index, .. }
+        | E::TangentJointOnFullTurn { loop_index }
+        | E::SliverLoop { loop_index }
+        | E::NestingTooDeep { loop_index, .. } => vec![*loop_index],
+        E::RayCastingExhausted {
+            loop_index,
+            against_loop,
+        } => vec![*loop_index, *against_loop],
+        E::DegenerateSegment(at)
+        | E::NearFullArc(at)
+        | E::InconsistentArc { at, .. }
+        | E::ArcBelowSceneResolution { at, .. } => vec![at.loop_index],
+        E::NonSimple { first, second, .. }
+        | E::TangentialContact { first, second }
+        | E::TangencyContradicted { first, second, .. } => {
+            vec![first.loop_index, second.loop_index]
+        }
+        E::MultipleOuterLoops { outer_loops } => outer_loops.clone(),
+        E::Escalated { site, .. } => match site {
+            profile::EscalationSite::Segment(at) => vec![at.loop_index],
+            profile::EscalationSite::SegmentPair(a, b) => vec![a.loop_index, b.loop_index],
+            profile::EscalationSite::Loop { loop_index } => vec![*loop_index],
+        },
+        E::Band(_) | E::PlaneNotFinite | E::Structure(_) => Vec::new(),
+    };
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// **What a guided second pass decides at `f64` over the nominal**: the
@@ -1998,8 +2103,11 @@ pub(crate) fn prepare_path(
         unreachable!("a path's one chain lowers to one kernel loop")
     };
     let (replayed, recording) = geom_core::k_stats::detached(|| {
-        profile::replay_open_recording(steps, tol)
-            .map_err(|error| NodeErrorKind::ProfileReplay { loop_: 0, error })
+        profile::replay_open_recording(steps, tol).map_err(|error| NodeErrorKind::ProfileReplay {
+            loop_: 0,
+            member: Box::default(),
+            error,
+        })
     });
     let decided = unpinned(recording.recorded());
     geom_core::k_stats::splice(recording);
@@ -2049,6 +2157,7 @@ fn lane_replay_refusal<T: geom_core::Real>(
     // A refusal names the written step by the lane's own map.
     NodeErrorKind::ProfileLaneReplay {
         loop_: at.loop_(),
+        member: Box::new(at.member().clone()),
         step: at.written_point(error.step()) as usize,
         structure: match &error.kind {
             profile::ReplayErrorKind::Path(source) => match source.refusal() {
@@ -2095,7 +2204,7 @@ pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
     }
     profile::ConstructedProfile::new(plane, loops)
         .validate_guided(tol, &pre.structure.canonical)
-        .map_err(NodeErrorKind::Profile)
+        .map_err(|error| validation_refusal(error, &resolved.written))
 }
 
 fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::ProfileLane>(
@@ -2211,8 +2320,8 @@ fn edge_radii(program: &ProfileProgram, pre: &ProfilePre) -> Vec<Vec<Option<crat
 /// The body and the name table (profile refs in canonical numbering).
 /// The body stands in the profile's frame, `lift` along the profile's
 /// `z` where it is lifted ([`super::ProfileValue::lifted`]).
-fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPolicy, A>(
-    verb: &crate::verbs::sweep::ProfileVerb<T, A>,
+fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPolicy, A, P, R>(
+    verb: &crate::verbs::sweep::ProfileVerb<T, A, P, R>,
     args: A,
     id: RecipeNodeId,
     profile: RecipeNodeId,
@@ -2226,11 +2335,10 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
             _ => None,
         }
     })?;
-    let record = (verb.build)(args)
-        .run_profile(&vp.validated, tol)
-        .map_err(verb_refused)?;
+    let payload = (verb.build)(args);
+    let bundle = (verb.run)(&payload, &vp.validated, tol).map_err(verb_refused)?;
     // Eager N4 emission, BEFORE the structural handoff is taken apart.
-    let out = (verb.read)(id, record, &vp.pieces, verb.foreign_record)?;
+    let out = (verb.read)(id, bundle, &vp.pieces)?;
     let body = Arc::new(out.body);
     // A lifted sweep stands `by` along its profile's `z`, a placement
     // of its own, so it asks where it stands as a placed copy does.
@@ -2462,8 +2570,7 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
 ///
 /// Constant-radius rolling-ball fillets and equal-setback flat
 /// chamfers on a SELECTION of the target's edges. The correspondence
-/// supplies what differs: the size slot, which verb to build, and what
-/// to call a missing record.
+/// supplies what differs: the size slot and which verb to build.
 ///
 /// # Refusals
 ///
@@ -2477,9 +2584,7 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
 /// # Naming
 ///
 /// The emitter translates per-entity birth records into a FULL table,
-/// never matching geometry. `naming: None` is a kernel bug and refuses:
-/// an empty table would leave every downstream reference into this
-/// body silently unresolvable. The role vocabulary is SHARED by the two
+/// never matching geometry. The role vocabulary is SHARED by the two
 /// verbs; which node minted a strip tells a chamfer from a fillet
 /// (RECIPE-DOORS D3).
 #[allow(clippy::too_many_arguments)] // `verb` is the correspondence that makes this one function
@@ -2535,17 +2640,15 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             }
             other => verb_refused(other),
         })?;
-    // A blend's run produces the blend record by construction; another
-    // family here is a kernel bug, refused typed.
-    let naming = crate::verbs::read_record(out.record, verb.record, verb.foreign_record)?;
-    let Some(rec) = naming else {
-        unreachable!(
-            "{}, though the blend surgery is the record's only producer and always writes one",
-            verb.no_records
-        )
-    };
-    let table = (verb.emitter)(id, target, target_read, &target_table, &out.body, &rec)
-        .map_err(NodeErrorKind::Naming)?;
+    let table = names::name_blend(
+        id,
+        target,
+        target_read,
+        &target_table,
+        &out.body,
+        &out.record,
+    )
+    .map_err(NodeErrorKind::Naming)?;
     let inputs = crate::coincide::RowInputs {
         a: (target_read, &target_table),
         b: None,
@@ -2565,10 +2668,10 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     .recording(&out.coincidences, &inputs)
 }
 
-/// **The shell's lowering**, driven by the verb's correspondence
-/// ([`crate::verbs::shell`]): read the open faces in designation order,
-/// build the kernel verb, run it through the seat's shell door,
-/// emit names from the birth record under THIS node's id.
+/// **The shell's lowering**: read the open faces in designation order,
+/// build the kernel verb, run it through the seat's shell door, emit
+/// names from the birth record under THIS node's id. The thickness slot
+/// is the one its join names ([`crate::verbs::shell::SHELL_SLOTS`]).
 ///
 /// # Refusals
 ///
@@ -2583,11 +2686,9 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 ///
 /// # Naming
 ///
-/// The record is written by the doors as they act, so it is not an
-/// `Option`; the emitter translates every row.
-#[allow(clippy::too_many_arguments)] // the blend lowering's arguments, as `wire_blend`
+/// The record is written by the doors as they act; the emitter
+/// translates every row.
 fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
-    verb: &crate::verbs::shell::ShellVerb<T>,
     id: RecipeNodeId,
     open: &Selected<topo::FaceKey>,
     (_, results): (&crate::doc::Doc<ProfileProgram>, &Results<'_, T>),
@@ -2601,20 +2702,22 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .holding()
         .finished(tol)
         .map_err(NodeErrorKind::unfinished(target))?;
-    let thickness = slot_scalar(vals, verb.slots.size_slot);
+    let thickness = slot_scalar(vals, crate::verbs::shell::SHELL_SLOTS.size_slot);
     let target_table = read_table(value_as(results, target, super::family::BODY)?);
     // Designation order: the first designated face of a chart carries
     // its rim.
     let faces: Vec<topo::FaceKey> = open.ents.iter().map(|&(_, face)| face).collect();
-    let built = (verb.build)(faces, thickness);
+    let built = verbs::Shell {
+        thickness,
+        open: faces,
+    };
     // A scalar that may not certify has no shell door and refuses here
     // rather than at an unvalidated hollow.
     let door = <T as topo::AtRestPolicy>::shell_door()
         .ok_or(NodeErrorKind::ShellLaneUnsupported { scalar: T::NAME })?;
     let out = built.run_shell(&body, tol, door).map_err(verb_refused)?;
-    let naming = crate::verbs::read_record(out.record, verb.record, verb.foreign_record)?;
     let body = out.body;
-    let table = (verb.emitter)(id, target, target_read, &target_table, &body, &naming)
+    let table = names::name_shell(id, target, target_read, &target_table, &body, &out.record)
         .map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(
         ValuePayload::Body(super::Framed::in_frame(
@@ -3478,9 +3581,9 @@ fn wire_assertion<T: topo::AtRestPolicy + Decide>(
     ))
 }
 
-/// **The split's lowering**, driven by its correspondence
-/// ([`crate::verbs::split`]): one body and one POSE operand in, TWO
-/// sides out under one record, stamped in one index space.
+/// **The split's lowering**: one body and one POSE operand in, read as
+/// a parting plane ([`crate::verbs::split::plane_of`]), TWO sides out
+/// under one record, stamped in one index space.
 ///
 /// # Refusals
 ///
@@ -3490,7 +3593,6 @@ fn wire_assertion<T: topo::AtRestPolicy + Decide>(
 /// re-derives the plane. An operand record the carry onto the sides
 /// refuses is [`NodeErrorKind::ContactCarry`].
 fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
-    verb: &crate::verbs::split::SplitVerb<T>,
     id: RecipeNodeId,
     (target_read, target): (crate::VarId, RecipeNodeId),
     (tool, tool_read): (pose::Posed<T>, crate::pose::RoleRead<crate::VarId>),
@@ -3508,17 +3610,21 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .finished(tol)
         .map_err(NodeErrorKind::unfinished(target))?;
     let tool = &tool.read_into(operand.frame(), band(tol)?)?;
-    let plane = (verb.tool)(tool).unwrap_or_else(|| {
+    let plane = crate::verbs::split::plane_of(tool).unwrap_or_else(|| {
         unreachable!(
-            "the door admits {} alone at a split's tool, not {}",
-            verb.tool_expected,
+            "the door admits a {} alone at a split's tool, not {}",
+            super::phrase::PLANE_POSE,
             tool.kind()
         )
     });
-    let built = (verb.build)(plane);
-    let out = built.run_split(&body, tol).map_err(verb_refused)?;
-    let naming = crate::verbs::read_record(out.record, verb.record, verb.foreign_record)?;
-    let (above, below, coincidences) = (out.above, out.below, out.coincidences);
+    let verbs::SplitOut {
+        above,
+        below,
+        record: naming,
+        coincidences,
+    } = verbs::Split { plane }
+        .run_split(&body, tol)
+        .map_err(verb_refused)?;
     let side = |part: SplitPart<T>| match part {
         SplitPart::Body(b) => SplitSide::Body(super::Framed::in_frame(
             Arc::new(b),
@@ -3534,7 +3640,7 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     };
     let target_table = read_table(value_as(results, target, super::family::BODY)?);
     let (ab, bb) = (as_body(&above), as_body(&below));
-    let emitted = (verb.emitter)(
+    let emitted = names::name_split(
         id,
         ab.as_deref(),
         bb.as_deref(),
@@ -4575,7 +4681,6 @@ impl<T: Decide + topo::AtRestPolicy> MemberRead<T> {
 /// nothing the other tools' cuts made. A `from` that holds pieces is
 /// cut piece by piece ([`distribute`]).
 fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
-    verb: &crate::verbs::boolean::PairVerb<T>,
     id: RecipeNodeId,
     (from_read, from_at, results): (crate::VarId, RecipeNodeId, &Results<'_, T>),
     tools: Vec<MemberRead<T>>,
@@ -4607,14 +4712,7 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             // The tool taken in its own frame, once: read as it stands
             // wherever a cut computes in that frame.
             let body_b = tool.taken(tol)?;
-            subtract_from(
-                verb,
-                id,
-                (&from, body_a),
-                (&tool, &body_b),
-                boolean_sweep,
-                tol,
-            )
+            subtract_from(id, (&from, body_a), (&tool, &body_b), boolean_sweep, tol)
         }
         Err(tools) if tools.is_empty() => {
             let body = from.taken(tol)?;
@@ -4653,7 +4751,6 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             });
             let members = core::iter::once(first).chain(tools).collect();
             combine_members(
-                verb,
                 BooleanOp::Subtract,
                 id,
                 own_read(doc, id),
@@ -4670,7 +4767,6 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 /// in its space's coordinates, and reads the other into it
 /// ([`super::Framed::relative`]).
 fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
-    verb: &crate::verbs::boolean::PairVerb<T>,
     id: RecipeNodeId,
     (from, body_a): (&distribute::Operand<T>, Option<Arc<T::Finished>>),
     (b, body_b): (&distribute::Operand<T>, &Arc<T::Finished>),
@@ -4682,7 +4778,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .units()?
             .iter()
             .map(|unit| {
-                let out = subtract_from(verb, id, (unit, None), (b, body_b), boolean_sweep, tol)?;
+                let out = subtract_from(id, (unit, None), (b, body_b), boolean_sweep, tol)?;
                 Ok((unit.read, out))
             })
             .collect::<Result<Vec<_>, NodeErrorKind>>()?;
@@ -4704,47 +4800,48 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         out,
         a: read_a,
         b: read_b,
-    } = (verb.build)(BooleanOp::Subtract)
-        .run_pair(body_a_placed, body_b_placed, boolean_sweep, tol)
-        .map_err(|refusal| match refusal {
-            // A refused image names its operand, beside the one whose
-            // frame the subtract computes in.
-            verbs::VerbError::Placed { operand, findings } => {
-                let (input, into) = match operand {
-                    topo::Operand::A => (from.node, b.node),
-                    topo::Operand::B => (b.node, from.node),
-                };
-                NodeErrorKind::unfinished_in(input, Some(into))(findings)
+    } = verbs::Boolean {
+        op: BooleanOp::Subtract,
+    }
+    .run_pair(body_a_placed, body_b_placed, boolean_sweep, tol)
+    .map_err(|refusal| match refusal {
+        // A refused image names its operand, beside the one whose
+        // frame the subtract computes in.
+        verbs::VerbError::Placed { operand, findings } => {
+            let (input, into) = match operand {
+                topo::Operand::A => (from.node, b.node),
+                topo::Operand::B => (b.node, from.node),
+            };
+            NodeErrorKind::unfinished_in(input, Some(into))(findings)
+        }
+        // Its site in the two operands' names: the body kept is
+        // place 0, the tool place 1.
+        verbs::VerbError::Boolean(error) => {
+            use super::site::Side;
+            NodeErrorKind::Boolean {
+                site: super::Site::of(super::site::of_pair(
+                    &error,
+                    Side::of_input(from.read, 0, &from.table, &body_a),
+                    Side::of_input(b.read, 1, &b.table, body_b),
+                )),
+                error: Box::new(error),
             }
-            // Its site in the two operands' names: the body kept is
-            // place 0, the tool place 1.
-            verbs::VerbError::Boolean(error) => {
-                use super::site::Side;
-                NodeErrorKind::Boolean {
-                    site: super::Site::of(super::site::of_pair(
-                        &error,
-                        Side::of_input(from.read, 0, &from.table, &body_a),
-                        Side::of_input(b.read, 1, &b.table, body_b),
-                    )),
-                    error: Box::new(error),
-                }
-            }
-            refusal => verb_refused(refusal),
-        })?;
+        }
+        refusal => verb_refused(refusal),
+    })?;
     match out {
         verbs::PairOut::Empty => Ok(OpOut::empty()),
         verbs::PairOut::Out(out) => {
-            // Another record family from a boolean run is a kernel
-            // bug, refused typed.
-            let crate::verbs::boolean::BooleanRecord {
+            let verbs::BooleanRecord {
                 kind,
                 naming,
+                verdicts: _,
                 holdings,
-            } = crate::verbs::read_record(out.record, verb.record, verb.foreign_record)?;
+            } = out.record;
             // The names, against each operand where the result stands:
             // the pass compares the result's geometry with theirs.
             let emit = |body_a: &T::Finished, body_b: &T::Finished| {
-                (verb.emitter)(
+                names::name_boolean(
                     id,
                     BooleanOp::Subtract,
                     &out.body,
@@ -5019,7 +5116,6 @@ fn in_member_space(
 /// no member, since each one is fine.
 #[allow(clippy::too_many_arguments)] // one parameter per named input, as `wire_subtract`
 fn wire_combine<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
-    verb: &crate::verbs::boolean::PairVerb<T>,
     (op, node, bodies): (
         BooleanOp,
         &Node<ProfileProgram>,
@@ -5041,7 +5137,7 @@ fn wire_combine<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     if met_empty && op == BooleanOp::Intersect {
         return Ok(OpOut::empty());
     }
-    combine_members(verb, op, id, own_read(doc, id), members, boolean_sweep, tol)
+    combine_members(op, id, own_read(doc, id), members, boolean_sweep, tol)
 }
 
 /// The node's own read: the space a fold step's rows are read in.
@@ -5199,7 +5295,6 @@ struct MemberReads<T: topo::AtRestPolicy + Decide> {
 /// in turn, and what each intersect made is assembled. Every other
 /// combine folds its members ([`fold_members`]).
 fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
-    verb: &crate::verbs::boolean::PairVerb<T>,
     op: BooleanOp,
     id: RecipeNodeId,
     own_read: crate::VarId,
@@ -5212,7 +5307,7 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .enumerate()
         .find_map(|(i, m)| m.pieces.clone().map(|whole| (i, whole)));
     let Some((i, whole)) = held else {
-        return fold_members(verb, op, id, own_read, &members, boolean_sweep, tol);
+        return fold_members(op, id, own_read, &members, boolean_sweep, tol);
     };
     let outs = whole
         .units()?
@@ -5229,7 +5324,7 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 carry: unit.carry.clone(),
                 pieces: unit.carry.pieces.is_some().then(|| Arc::clone(&unit)),
             };
-            let out = combine_members(verb, op, id, own_read, replaced, boolean_sweep, tol)?;
+            let out = combine_members(op, id, own_read, replaced, boolean_sweep, tol)?;
             // A row names the piece's cells as the member's read spells
             // them, unless another member is read through the piece's
             // own read, whose cells a row could not tell apart.
@@ -5310,7 +5405,6 @@ fn images_apart<T: topo::AtRestPolicy + Decide + geom_core::Bounds>(
 /// The fold of a union's or an intersect's members ([`wire_combine`]), or of a
 /// subtract's body kept and its tools ([`wire_subtract`]).
 fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
-    verb: &crate::verbs::boolean::PairVerb<T>,
     op: BooleanOp,
     id: RecipeNodeId,
     own_read: crate::VarId,
@@ -5396,8 +5490,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         },
         taken,
     ) = {
-        let mut run = (verb.members)(nary);
-        run.apart = apart;
+        let run = verbs::Members { op: nary, apart };
         run.run_members(&placed, boolean_sweep, tol)
             .map_err(|(i, findings)| {
                 NodeErrorKind::unfinished_in(nodes[i], Some(frame_of))(findings)
@@ -5645,7 +5738,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         // Minted under THIS node's id, its two sides keyed by the fold's
         // own reads, which tell an intermediate row from a member's own
         // name when the chain is collapsed.
-        let emitted = (verb.emitter)(
+        let emitted = names::name_boolean(
             id,
             op,
             &out.body,
@@ -6122,6 +6215,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         named.push((read, table, bridges));
     }
     let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
+    let arrivals = Arrivals::of(&fused, &citing);
     // The graft of its members is its scalar's leaf
     // (`topo::AtRestPolicy::leaf_assembled`), as they are: finished at
     // `f64`, its census recording each touch between two members; tier
@@ -6132,12 +6226,18 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         findings,
     } = T::leaf_assembled(fused, tol)
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
+    // Its census's rows are the value's coincidences, numbered as the
+    // census numbered them, so a record it minted cites its row there.
+    let (census, reads) = arrivals.named(&fused, &table, rows);
+    let rows: Arc<[crate::coincide::NamedCoincidence]> =
+        census.iter().map(|row| row.row.clone()).collect();
     let fused = Arc::new(fused);
     let pieces = Arc::new(super::Pieces { by: id, pieces });
     Ok(OpOut::plain(
         ValuePayload::Body(super::Framed::in_frame_leaf(Arc::clone(&fused), frame)),
         table,
     )
+    .with_coincidences(rows)
     .carrying(super::Carry {
         citing: super::Citing::Own,
         cited_inputs: citing.into(),
@@ -6148,17 +6248,76 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         census: Some(Arc::new(crate::product::Census::new(
             id,
             Arc::clone(&pieces),
-            Some(crate::product::Decided {
-                body: super::Held::Leaf(fused),
-                rows,
+            Some(crate::product::Decided::new(
+                super::Held::Leaf(fused),
+                (census, reads),
                 findings,
-            }),
+            )),
         ))),
         censused: true,
         pieces: Some(pieces),
         findings: Arc::default(),
         members: None,
     }))
+}
+
+/// **Which arrival of a `⊔`'s graft each solid came by, and the read
+/// each arrival entered through**: what names its census's rows
+/// ([`crate::checks::at_rest::arrival_rows`]).
+pub(super) struct Arrivals {
+    of_solid: std::collections::BTreeMap<topo::SolidKey, u32>,
+    reads: Vec<crate::VarId>,
+}
+
+impl Arrivals {
+    /// The arrivals of `fused`, the `k`-th entering through `cited[k]`.
+    ///
+    /// # Panics
+    ///
+    /// Where an arrival entered through no read: an evaluator bug.
+    pub(super) fn of<T: topo::AtRestPolicy + Decide>(
+        fused: &topo::Assembled<T>,
+        cited: &[crate::coincide::CitedInput],
+    ) -> Self {
+        let reads = cited
+            .iter()
+            .map(|input| match input {
+                crate::coincide::CitedInput::Read(read) => *read,
+                crate::coincide::CitedInput::Part(_) => {
+                    unreachable!("a `⊔`'s arrival enters through a read of its own")
+                }
+            })
+            .collect();
+        let of_solid = fused
+            .body()
+            .solids()
+            .filter_map(|(solid, _)| Some((solid, fused.arrival_of(solid)?)))
+            .collect();
+        Self { of_solid, reads }
+    }
+
+    /// `rows`, decided over `body`, named in `table`, each with the two
+    /// arrivals it is between; and the read each arrival entered
+    /// through, in arrival order.
+    pub(super) fn named<T: geom_core::Real>(
+        self,
+        body: &topo::Body<T>,
+        table: &names::NameTable,
+        rows: Vec<topo::Coincidence>,
+    ) -> (Vec<crate::checks::at_rest::ArrivalRow>, Vec<crate::VarId>) {
+        let named = crate::checks::at_rest::arrival_rows(
+            body,
+            table,
+            &|solid| self.of_solid.get(&solid).copied(),
+            &|arrival| {
+                *self.reads.get(arrival as usize).unwrap_or_else(|| {
+                    unreachable!("arrival {arrival} of a `⊔` entered through no read")
+                })
+            },
+            rows,
+        );
+        (named, self.reads)
+    }
 }
 
 mod distribute;
@@ -6184,12 +6343,6 @@ fn turns_off<T: Decide>(
 // ---------------------------------------------------------------------
 // The definitional §10.3/§10.4 nodes
 // ---------------------------------------------------------------------
-
-/// The Sweep node's frontier — the ONE
-/// [`NodeErrorKind::CurvedSolidFrontier`] door, a constant so the
-/// acceptance rows assert the SAME text, which says why.
-pub(crate) const SWEEP_FRONTIER: &str = "a path sweep — the document reads its profile, its \
-     path and its heading, and building the swept solid from them is the next unit of work";
 
 /// **A loft section: the section operand's Profile value at `T`**, as
 /// an extrude reads its profile ([`wire_swept`]): the canonical form
@@ -6339,22 +6492,129 @@ fn path_value<T: topo::AtRestPolicy + Decide>(
     })
 }
 
-/// The Sweep node: ONE honest arm.
-///
-/// Every RECIPE door still runs first — the profile read as a profile
-/// ([`section_value`]) and the path as a path ([`path_value`]) —
-/// because a sweep of the wrong operand is a recipe error and must read
-/// as one. The body is not built: see [`SWEEP_FRONTIER`].
-fn wire_sweep<T: topo::AtRestPolicy + Decide>(
-    profile: RecipeNodeId,
-    path: RecipeNodeId,
+/// **The Sweep node**: the path's legs read in the profile's own
+/// coordinates ([`path_legs`]) and swept by the kernel's chain sweep
+/// (`sweep::path_sweep`) at the lane scalar, then named per leg
+/// (`names::name_path_sweep`). The body stands in the profile's frame,
+/// as an extrude's does.
+fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
+    id: RecipeNodeId,
+    (profile, path): (RecipeNodeId, RecipeNodeId),
     results: &Results<'_, T>,
+    vals: &SlotValues<T>,
+    tol: Tol,
 ) -> OpResult<T> {
-    section_value(results, profile)?;
-    path_value(results, path)?;
-    Err(NodeErrorKind::CurvedSolidFrontier {
-        what: SWEEP_FRONTIER,
-    })
+    let section = section_value(results, profile)?;
+    let chain = path_value(results, path)?;
+    let (legs, places) =
+        path_legs(&chain, heading(vals, SlotId::Heading)).map_err(NodeErrorKind::PathSweep)?;
+    let built = sweep::path_sweep::<T>(&section.validated, &legs, tol)
+        .map_err(|e| NodeErrorKind::PathSweep(path_refusal(e, &places)))?;
+    // Eager N4 emission, before the body is handed to its frame.
+    let table =
+        names::name_path_sweep(id, &built, &section.pieces).map_err(NodeErrorKind::Naming)?;
+    Ok(OpOut::plain(
+        ValuePayload::Body(section.framed(Arc::new(built.body), id, tol)?),
+        table,
+    ))
+}
+
+/// **The chain sweep's refusal placed on the author's path**: a refusal
+/// naming a leg is placed at the drawn leg or corner `places` holds for
+/// it, and one that finds the section not wholly outside a corner's bend
+/// (reaching across or touching its axis, or wholly inside the bend) is
+/// the corner's own refusal, whose recourse is a fillet.
+fn path_refusal(e: sweep::PathSweepError, places: &[super::PathPlace]) -> super::PathSweepRefusal {
+    use super::{PathPlace, PathSweepRefusal};
+    let place = e.leg().and_then(|k| places.get(k).copied());
+    let outside_the_bend = matches!(
+        e,
+        sweep::PathSweepError::Turn {
+            source: sweep::RevolveError::VertexCrossesAxis { .. },
+            ..
+        } | sweep::PathSweepError::TouchesAxis { .. }
+            | sweep::PathSweepError::TurnsBack { .. }
+    );
+    match place {
+        Some(PathPlace::CornerAfter { after }) if outside_the_bend => PathSweepRefusal::Corner {
+            after,
+            source: Arc::new(e),
+        },
+        place => PathSweepRefusal::Build {
+            place,
+            source: Arc::new(e),
+        },
+    }
+}
+
+/// **A path's legs in its sweep's section coordinates** (DESIGN
+/// `[variables.kinds]`, a path sweep), each with its place on the
+/// author's path. The path's start frame stands on the profile: its
+/// start at the origin, its start tangent along +z, and its left, the
+/// side a counterclockwise turn bends toward, along `heading`. So the
+/// path's plane holds +z and `heading`, and its normal is `heading`
+/// turned a quarter turn counterclockwise in the profile's plane: the
+/// direction of every turn's axis.
+///
+/// A line leg is carried by its length. An arc leg turns by its sweep
+/// about the axis through its centre, which stands `heading` times the
+/// centre's offset to the left of the leg's start; the offset is read
+/// off the leg's own chord and sweep, so no leg's reading carries
+/// another's rounding. A corner turns, by the turn from its arriving
+/// tangent to its leaving one, about the axis through the corner itself,
+/// and is a leg of the sweep's own. A cusp has no side to turn toward,
+/// and refuses.
+fn path_legs<T: Decide>(
+    chain: &profile::PlanarChain<T>,
+    heading: Vec2<T>,
+) -> Result<(Vec<sweep::PathLeg<T>>, Vec<super::PathPlace>), super::PathSweepRefusal> {
+    use super::PathPlace;
+    let left = |v: Vec2<T>| Vec2::new(T::zero() - v.y, v.x);
+    let axis = |origin: Point2<T>| RevolveAxis {
+        origin,
+        dir: left(heading),
+    };
+    let mut legs = Vec::new();
+    let mut places = Vec::new();
+    let joints = core::iter::once(None).chain(chain.joints().map(|j| Some(j.kind)));
+    for (drawn, (leg, joint)) in chain.legs().zip(joints).enumerate() {
+        match joint {
+            None | Some(profile::JointKind::Tangent) => {}
+            Some(profile::JointKind::Cusp) => {
+                return Err(super::PathSweepRefusal::Cusp { leg: drawn });
+            }
+            Some(kind @ profile::JointKind::Corner { .. }) => {
+                let Some((sin, cos)) = kind.turn() else {
+                    unreachable!("a corner's turn has a sine and a cosine")
+                };
+                legs.push(sweep::PathLeg::Turn {
+                    axis: axis(Point2::origin()),
+                    angle: geom::Azimuth::of(sin, cos).near(T::zero()),
+                });
+                places.push(PathPlace::CornerAfter { after: drawn - 1 });
+            }
+        }
+        match leg.segment {
+            profile::Segment::Line => legs.push(sweep::PathLeg::Line {
+                length: leg.length(),
+            }),
+            profile::Segment::Arc(arc) => {
+                // The start tangent is the chord's direction turned back
+                // by half the sweep; the centre's offset to its left is
+                // then the arc's signed radius.
+                let chord = leg.to - leg.from;
+                let (sin, cos) = (T::zero() - arc.sweep / T::from_f64(2.0)).sin_cos();
+                let start = Vec2::new(chord.x * cos - chord.y * sin, chord.x * sin + chord.y * cos);
+                let offset = (arc.centre - leg.from).dot(left(start)) / chord.norm();
+                legs.push(sweep::PathLeg::Turn {
+                    axis: axis(Point2::new(heading.x * offset, heading.y * offset)),
+                    angle: arc.sweep,
+                });
+            }
+        }
+        places.push(PathPlace::Leg { leg: drawn });
+    }
+    Ok((legs, places))
 }
 
 #[cfg(test)]

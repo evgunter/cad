@@ -484,8 +484,6 @@ fn the_corner_recourse_names_a_fully_requested_uniform_corner_that_builds() {
     .expect("the mitre builds");
     let third = mitred
         .naming
-        .as_ref()
-        .expect("births")
         .meridian_remnants
         .iter()
         .find(|(_, source)| *source == corner[2])
