@@ -1267,6 +1267,7 @@ fn a_moved_face_chart_refuses_in_a_frame_seat() {
             BodyRead::plain(Operand::from(body)),
             cap(body, end),
             &OnFace::nearest(),
+            Tol::witness(),
         )
     };
     let (top, bottom) = (chart_of(CapEnd::End), chart_of(CapEnd::Start));
