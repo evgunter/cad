@@ -3,8 +3,10 @@
 //! intended tangency is exact by construction, and every authored
 //! point lies on the final path, authored once** — the ratified design
 //! of `docs/PATHS-DESIGN.md` §§1–7, lowered to the existing v1 form
-//! ([`ProfileLoop`]: vertices and segments), carried with the joints it
-//! constructed tangent as a [`ConstructedLoop`].
+//! (vertices and segments, as a [`ProfileLoop`](crate::ProfileLoop)
+//! holds them), each segment with the directions its verb recorded and
+//! the loop with the joints it constructed tangent, as a
+//! [`ConstructedLoop`].
 //!
 //! # The binding lattice
 //!
@@ -66,7 +68,7 @@
 //! Elaboration is strictly forward, single pass, seam last
 //! (PATHS-DESIGN §5): each verb resolves its geometry from its own
 //! arguments plus already-bound state, in closed form (no iteration
-//! anywhere), and emits [`ProfileLoop`] vertices exactly as the
+//! anywhere), and emits [`ProfileLoop`](crate::ProfileLoop) vertices exactly as the
 //! equivalent raw vertex-and-bulge chain would — the line×line
 //! fillet trim geometry is literally shared code
 //! (`sugar::line_line_fillet_trims`), so the two doors emit
@@ -142,7 +144,7 @@
 //!
 //! NURBS legs (`nurbs_in_place`, `nurbs(curve)` and variants) are
 //! specified by PATHS-DESIGN §2 but have **no representation in the
-//! v1 lowering target** (a [`ProfileLoop`] is a chain of vertices and
+//! v1 lowering target** (a [`ProfileLoop`](crate::ProfileLoop) is a chain of vertices and
 //! line or circular-arc segments;
 //! this crate deliberately depends on `geom-core` only) — they arrive
 //! with the v2 profiles-as-programs representation (#104). There is no
@@ -5266,7 +5268,7 @@ impl<T: Decide> Core<T> {
 /// the module docs for the four states and the surface vocabulary.
 ///
 /// Values are moved through every verb (the chain is linear); closing
-/// verbs consume the path and return the lowered [`ProfileLoop`], so
+/// verbs consume the path and return the lowered loop ([`ClosedLoop`]), so
 /// use-after-close is ill-typed. `Clone` FORKS the chain: both forks
 /// are ordinary on-lattice values sharing the authored prefix, each
 /// continuable and closable independently (motif exploration); every
