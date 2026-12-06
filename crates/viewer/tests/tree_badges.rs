@@ -57,7 +57,7 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
                 message.as_deref(),
                 Some(
                     format!(
-                        "upstream failure at Extrude {} — that row carries the cause",
+                        "upstream failure at Extrude {} — its status says why",
                         test_utils::refusal::tag(extrude.0.digest())
                     )
                     .as_str()
@@ -635,9 +635,14 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         "the at-rest badge takes no verdict on a gather refusal; the tree's row carries it"
     );
 
-    // **The failure is loud in two places, and only two**: its own row,
-    // and the toolbar badge naming it as a link to that row. Every other
-    // surface the failure reached is quiet and points at that row.
+    // **The failure is loud at its own node and nowhere else**: its
+    // row's badge, the toolbar badge naming it as a link to the node,
+    // and, while the node is selected, the same badge at the head of
+    // its status (`pane::status::verdict`, which the tree's row borrows
+    // until the Features pane is retired). Its words are that status's
+    // alone (`a_failures_words_have_one_drawer`). Every other surface
+    // the failure reached is quiet and points at that node. What this
+    // test reaches headless is the tone of each row and of the badge.
     let failed: Vec<_> = rows
         .iter()
         .filter(|row| matches!(row.status, RowStatus::Failed { .. }))
@@ -678,10 +683,10 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     assert_eq!(
         viewer::frame::product_badge(session.product_fault(), doc),
         None,
-        "the product badge stays silent: the failed badge and the row carry it"
+        "the product badge stays silent: the failed badge and the node's status carry it"
     );
     // The held face waits on the refused shelf, said as the tree names
-    // it and linked to its row; the standing has no tone of its own, so
+    // it and linked to its node; the standing has no tone of its own, so
     // the Properties pane draws it quiet (`pane::properties`'
     // `verdict_tests`).
     let by = viewer::frame::landed_speaker(Some((doc, ev)));
@@ -1319,7 +1324,7 @@ fn a_placement_row_carries_its_constraints() {
 /// instance's id alone: the instance as the document speaks it.
 fn downstream_at(instance: pncad::document::RecipeNodeId) -> String {
     format!(
-        "upstream failure at InstantiatePart {} — that row carries the cause",
+        "upstream failure at InstantiatePart {} — its status says why",
         test_utils::refusal::tag(instance.0.digest())
     )
 }
@@ -1513,6 +1518,123 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
         viewer::frame::failed_badge(Some((doc, ev))),
         None,
         "the undo took the failure away, and the badge with it"
+    );
+}
+
+/// **A node's failure is put into words by one drawer**: the status
+/// section at the top of the Properties pane (GUI-DESIGN G4, G6).
+///
+/// A source census over the production code under `crates/viewer/src`
+/// of every way to reach a node's failure: destructuring a
+/// `RowStatus::Failed` (its words, carried refusals and site), and the
+/// kernel's error itself (`NodeResult::Failed`, `node_error`,
+/// `own_error`). Each file's count is admitted with what it does with
+/// what it reads, and only `pane/status.rs` draws it; a second drawer
+/// is a new site here. What it cannot see: a failure reached through a
+/// helper in another crate, and an error's words carried in a value
+/// that names none of these (a `Sentence` handed on already spoken).
+/// `pane::features`' `a_failure_is_said_once_in_its_status_and_the_tree_row_points`
+/// draws a failed row both ways.
+///
+/// **And the drawer is called from one place.** A second call into it
+/// says the words twice without reading anything new, so the census's
+/// other half counts the production calls (definitions aside) of
+/// `pane::status::status_ui` and of the method that hands it the
+/// selected node, `node_status_ui`: one each, the first from that
+/// method and the second from `properties_ui`. What this half cannot
+/// see: a single call site run more than once per frame (inside a loop,
+/// or a pane drawn twice), and a call through a function value or a
+/// macro; `app::properties_pane_tests`'
+/// `a_failure_is_said_once_in_the_whole_frame_and_the_failed_badge_leads_to_it`
+/// counts the words over a whole drawn frame.
+#[test]
+fn a_failures_words_have_one_drawer() {
+    /// `(file, count, what the file does with what it reads)`.
+    const ADMITTED: &[(&str, usize, &str)] = &[
+        (
+            "marks.rs",
+            2,
+            "`site` reads which failed node's site to light, and `say_unlit` writes why an \
+             entry lights nothing into the row the status draws; neither says the words",
+        ),
+        (
+            "pane/status.rs",
+            2,
+            "the one drawer: the failure's words, carried refusals and site, and its badge",
+        ),
+        (
+            "props.rs",
+            3,
+            "`MemberFault::node_error` is a slot fault's own method of the same name, speaking \
+             the refusal a family over unlistable indices gets; its slot row saying the node's \
+             words a second time is `work/chrome/a-family-slots-member-fault-repeats-the-nodes-\
+             failure-words-in-properties.md`",
+        ),
+        (
+            "session.rs",
+            3,
+            "`Current::node` and the tree rows' offers read the error's recourse, which the \
+             status draws; `contradicts_the_read` asks whether a part's refusal is the store's",
+        ),
+        (
+            "tree.rs",
+            7,
+            "the reading itself: builds the row's status from the run and asks which node a \
+             failure is",
+        ),
+    ];
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let sites = test_utils::source::production_sites(
+        &src,
+        &[
+            "RowStatus::Failed",
+            "NodeResult::Failed",
+            "node_error",
+            "own_error",
+        ],
+    );
+    let mut found: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for site in &sites {
+        let (file, _) = site.rsplit_once(':').expect("a site is file:line");
+        *found.entry(file.to_owned()).or_default() += 1;
+    }
+    let admitted: std::collections::BTreeMap<String, usize> = ADMITTED
+        .iter()
+        .map(|(file, count, _)| ((*file).to_owned(), *count))
+        .collect();
+    assert_eq!(
+        found, admitted,
+        "every production read of a node's failure is admitted by file, and only the \
+         status section draws its words. Sites: {sites:#?}"
+    );
+
+    let calls = |word: &str| -> Vec<String> {
+        test_utils::source::production_sites(&src, &[word])
+            .into_iter()
+            .filter(|site| {
+                let (file, line) = site.rsplit_once(':').expect("a site is file:line");
+                let line: usize = line.parse().expect("a line number");
+                let text = std::fs::read_to_string(src.join(file)).expect("a source file");
+                let spelled = text.lines().nth(line - 1).expect("the site's line");
+                !spelled.contains(&format!("fn {word}"))
+            })
+            .map(|site| {
+                site.rsplit_once(':')
+                    .expect("a site is file:line")
+                    .0
+                    .to_owned()
+            })
+            .collect()
+    };
+    assert_eq!(
+        calls("status_ui"),
+        ["pane/status.rs"],
+        "the drawer is called once, by the method that hands it the selected node"
+    );
+    assert_eq!(
+        calls("node_status_ui"),
+        ["pane/properties.rs"],
+        "and that method once, under the node's heading in Properties"
     );
 }
 

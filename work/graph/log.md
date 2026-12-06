@@ -75,3 +75,11 @@
   for edits to the code it covers; the fix here was a fast-set guard on
   one small fixture beside the corpus row. Lanes landing a slow corpus
   row should ship that pair.
+- 2026-12-05 — PR 8412 (`graph-status-in-properties`) merged on green
+  CI. It had a single FULL review on Opus 5.5, verdict mergeable with
+  no MAJOR. Seven points were fixed in one pass, which the
+  orchestrator read. Class finding, filed on CHROME's slate: a slot's
+  note in Properties repeats its node's failure words. Every
+  `SlotFault` arm got a disposition there; it is a design question
+  about slot notes. The doubling while the tree still stands goes when
+  the Features pane is retired.
