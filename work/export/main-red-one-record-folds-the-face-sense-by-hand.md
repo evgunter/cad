@@ -2,10 +2,11 @@
 id: main-red-one-record-folds-the-face-sense-by-hand
 kind: issue
 title: main red: face_normal's no_source_file_folds_the_bit_by_hand flags step-import one_record.rs's hand sense fold
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: E
+closed: 2026-12-05
 ---
 
 
@@ -26,3 +27,7 @@ red outside that PR's diff. The lane re-ran it on an `origin/main`
 worktree on 2026-11-23, and it was red there too, flagging the same
 `from_n` fold in `crates/step-import/src/one_record.rs`. A duplicate row
 filed on PR 7431's branch was withdrawn in favour of this one.
+
+## Closed
+
+2026-12-05: already fixed on main. CIW's PR (`ciw/census-text-pins`, logged 2026-11-23) made the join read `OutwardNormal::from_chart(from_n, face.sense).vec()` (`crates/step-import/src/one_record.rs:184`). The 12-05 nightly (run 47483587819) still reds `no_source_file_folds_the_bit_by_hand`, but on `crates/sweep/src/blend/battery.rs` and `crates/topo/src/injective.rs`, neither of them this track's. (EXPORT orchestrator)
