@@ -944,6 +944,9 @@ vocabulary! {
         Gap,
         /// The `Distance(a, b)`.
         Distance,
+        /// `solids(a)`, the count of a body's solids: `≥ 1` states that
+        /// the body exists.
+        Solids,
     }
 
     /// Every choice — the form's radio row.
@@ -959,6 +962,27 @@ impl AssertionMeasure {
             Self::Clearance => None,
             Self::Gap => Some(V::Gap),
             Self::Distance => Some(V::Distance),
+            Self::Solids => Some(V::Solids),
+        }
+    }
+
+    /// **How many seats this choice reads**: one body for a count of
+    /// solids, two for every other.
+    pub fn seats(self) -> usize {
+        match self {
+            Self::Solids => 1,
+            Self::Clearance | Self::Gap | Self::Distance => 2,
+        }
+    }
+
+    /// **The bound the form inserts**: contact (`0`, a length) for a
+    /// clearance or a measure between two seats, and existence (`1`, a
+    /// count) for a count of solids. Each is then a slot row of the
+    /// assertion.
+    pub fn at(self, contact: Formula) -> Formula {
+        match self {
+            Self::Solids => Formula::count(1),
+            Self::Clearance | Self::Gap | Self::Distance => contact,
         }
     }
 
@@ -969,15 +993,28 @@ impl AssertionMeasure {
     }
 
     /// **The claim this choice writes**, every bound at `at`: a
-    /// clearance in the shape `bound` chooses, or the measure related
-    /// to `at` as `bound` relates; `None` for a band over a measure's
-    /// value. The insert writes contact (`0`); each bound is then a
-    /// slot row of the assertion.
-    pub fn claim(self, bound: BoundChoice, at: Formula) -> Option<AssertedClaim> {
-        Some(match self.verb() {
-            None => AssertedClaim::Clearance(bound.bounds(at)),
-            Some(measure) => AssertedClaim::Value {
+    /// clearance in the shape `bound` chooses, a measure between the
+    /// two seats related to `at` as `bound` relates, or a count of the
+    /// first seat's solids so related; `None` for a band over a
+    /// measure's value. The insert writes contact (`0`), or existence
+    /// for a count ([`Self::at`]); each bound is then a slot row of the
+    /// assertion.
+    pub fn claim(self, bound: BoundChoice, at: Formula) -> Option<Asserting> {
+        use pncad::document::PairMeasure as P;
+        let between = |measure| {
+            Some(AssertedClaim::Value {
                 measure,
+                relation: bound.relation()?,
+                bound: at.clone(),
+            })
+        };
+        Some(match self {
+            Self::Clearance => {
+                Asserting::Between(AssertedClaim::Clearance(bound.bounds(at.clone())))
+            }
+            Self::Gap => Asserting::Between(between(P::Gap)?),
+            Self::Distance => Asserting::Between(between(P::Distance)?),
+            Self::Solids => Asserting::Solids {
                 relation: bound.relation()?,
                 bound: at,
             },
@@ -1207,12 +1244,17 @@ impl AssertionTool {
         ])
     }
 
-    /// **The one committed edit**: `claim` between the two seats.
+    /// **The one committed edit**: `claim` between the two seats, or a
+    /// count of solids over the first ([`SessionOp::AssertSolids`]).
+    /// A count reads the first seat alone: a second seat still held,
+    /// picked before the form chose a count, is not read, and stays
+    /// held for a measure between two seats chosen again.
     ///
     /// # Errors
     ///
-    /// [`SeatError::Empty`] naming the first seat still open.
-    pub fn op(&self, claim: AssertedClaim) -> Result<SessionOp, SeatError> {
+    /// [`SeatError::Empty`] naming the first seat still open that the
+    /// claim reads.
+    pub fn op(&self, claim: impl Into<Asserting>) -> Result<SessionOp, SeatError> {
         let seat = |i: usize| match &self.picks[i] {
             Some(AssertedPick::Body(node)) => Ok(AssertedSeat::Body(Operand::Node(node.id()))),
             Some(AssertedPick::Face(held)) => Ok(AssertedSeat::Face(held.face().clone())),
@@ -1221,11 +1263,42 @@ impl AssertionTool {
                 seat: asserted(i).0,
             }),
         };
-        Ok(SessionOp::AddAssertion {
-            a: seat(0)?,
-            b: seat(1)?,
-            claim,
+        Ok(match claim.into() {
+            Asserting::Solids { relation, bound } => SessionOp::AssertSolids {
+                of: seat(0)?,
+                relation,
+                bound,
+            },
+            Asserting::Between(claim) => SessionOp::AddAssertion {
+                a: seat(0)?,
+                b: seat(1)?,
+                claim,
+            },
         })
+    }
+}
+
+/// **What the assertion form commits** ([`AssertionMeasure::claim`]):
+/// a claim between its two seats, or a count of its first seat's
+/// solids, each the session op that reads that many seats.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Asserting {
+    /// A clearance or a measure between the two seats
+    /// ([`SessionOp::AddAssertion`]).
+    Between(AssertedClaim),
+    /// `solids(first seat)` related to the bound
+    /// ([`SessionOp::AssertSolids`]).
+    Solids {
+        /// How the count must relate to the bound.
+        relation: pncad::document::AssertionRelation,
+        /// The bound, a count.
+        bound: Formula,
+    },
+}
+
+impl From<AssertedClaim> for Asserting {
+    fn from(claim: AssertedClaim) -> Self {
+        Self::Between(claim)
     }
 }
 
@@ -1701,6 +1774,12 @@ pub enum StepClearFault {
         /// The node picked, as the landed document held it.
         input: SpokenNode,
     },
+    /// The input is ∅, the empty value: a body of no solids, with no
+    /// material to step a copy clear of.
+    Empty {
+        /// The node picked, as the landed document held it.
+        input: SpokenNode,
+    },
     /// The input reads a split's half that holds no material: the
     /// split's plane misses the body on that side.
     EmptyHalf {
@@ -1747,6 +1826,11 @@ impl StepClearFault {
                 f,
                 "{input}'s value is several bodies; a step clears ONE — project the one you \
                  mean first",
+                input = crate::tree::spelled(input)
+            ),
+            Self::Empty { input } => write!(
+                f,
+                "{input} is the empty value, which holds no material to step a copy clear of",
                 input = crate::tree::spelled(input)
             ),
             Self::EmptyHalf { input, half } => write!(
@@ -1813,6 +1897,7 @@ impl core::error::Error for StepClearFault {}
 /// # Errors
 ///
 /// [`StepClearFault::NoValue`], [`StepClearFault::NotOneBody`],
+/// [`StepClearFault::Empty`], [`StepClearFault::EmptyHalf`],
 /// [`StepClearFault::Unmeasured`], [`StepClearFault::NoExtent`].
 pub fn step_clear_of(
     doc: &Doc<ProfileProgram>,
@@ -1848,6 +1933,9 @@ pub fn step_clear_of(
                 _ => None,
             },
         },
+        None if value.payload.is_empty() => {
+            return Err(StepClearFault::Empty { input: spoken() });
+        }
         None => value.payload.one_body().flatten(),
     }
     .ok_or_else(|| StepClearFault::NotOneBody { input: spoken() })?;
@@ -1927,6 +2015,9 @@ impl StepClearFault {
                 held: held.respoken(doc),
             },
             Self::NotOneBody { input } => Self::NotOneBody {
+                input: again(input),
+            },
+            Self::Empty { input } => Self::Empty {
                 input: again(input),
             },
             Self::EmptyHalf { input, half } => Self::EmptyHalf {
