@@ -2297,6 +2297,58 @@ struct RunPair<T: Real> {
     fixed: bool,
 }
 
+/// **The middle of a piece's span, as a cut**: where both ends are held
+/// points, their middle taken in `f64` and entered as the constant it is,
+/// so a cut of a span whose halvings round still has point ends (a
+/// spline's piece over a window with a box end has no cover, and reads
+/// nothing); otherwise the middle at the scalar.
+fn cut_middle<T: SpanLocate>(t0: T, t1: T) -> T {
+    match (t0.point_value(), t1.point_value()) {
+        (Some(a), Some(b)) => T::from_f64(geom::mid_param(a, b)),
+        _ => geom::mid_param(t0, t1),
+    }
+}
+
+/// **A span as a near run cuts it**: on a periodic spline, moved by whole
+/// periods so it starts in the base turn, its ends entered as the
+/// constants they are, where the carrier's own reading of a far turn
+/// at a box scalar would give every piece box ends; any other span as
+/// it is.
+fn held_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> (T, T) {
+    let Curve3::Periodic(spline) = carrier else {
+        return (t0, t1);
+    };
+    let (Some(a), Some(b), Some(period), Some(lo)) = (
+        t0.point_value(),
+        t1.point_value(),
+        spline.period().point_value(),
+        spline.base_span_in().0.point_value(),
+    ) else {
+        return (t0, t1);
+    };
+    let turns = ((a - lo) / period).floor();
+    if turns == 0.0 || !turns.is_finite() {
+        return (t0, t1);
+    }
+    let shift = turns * period;
+    (T::from_f64(a - shift), T::from_f64(b - shift))
+}
+
+/// `span` in `2^halvings` pieces, each cut at its [`cut_middle`].
+fn cut_halved<T: SpanLocate>(span: (T, T), halvings: u32) -> Vec<(T, T)> {
+    let mut spans = vec![span];
+    for _ in 0..halvings {
+        spans = spans
+            .into_iter()
+            .flat_map(|(t0, t1)| {
+                let mid = cut_middle(t0, t1);
+                [(t0, mid), (mid, t1)]
+            })
+            .collect();
+    }
+    spans
+}
+
 /// The low end of `x`'s bracket, for ordering; poison reads lowest.
 fn key_lo<T: SpanLocate>(x: T) -> f64 {
     x.structure_bracket()
@@ -2390,7 +2442,7 @@ impl<T: SpanLocate> RunSide<T> {
     /// The piece of this side over `span`.
     fn piece(&self, (t0, t1): (T, T)) -> Option<RunPiece<T>> {
         let carrier = self.carrier.as_ref()?;
-        let mid = geom::mid_param(t0, t1);
+        let mid = cut_middle(t0, t1);
         let chord = if let Some(line) = carrier.as_line() {
             Chord::straight(carrier.eval(t0), carrier.eval(t1), line.dir)
         } else if let Some(circle) = &self.round {
@@ -2413,7 +2465,7 @@ impl<T: SpanLocate> RunSide<T> {
     /// times.
     fn start(&self, span: (T, T), halvings: u32) -> Vec<RunPiece<T>> {
         let halvings = if self.is_line() { 0 } else { halvings };
-        halved(span, halvings)
+        cut_halved(span, halvings)
             .into_iter()
             .filter_map(|s| self.piece(s))
             .collect()
@@ -2440,7 +2492,7 @@ impl<T: SpanLocate> RunPiece<T> {
     fn cuttable(&self) -> bool {
         self.length() > 0.0
             && self.span.is_some_and(|(t0, t1)| {
-                let mid = key_lo(geom::mid_param(t0, t1));
+                let mid = key_lo(cut_middle(t0, t1));
                 key_hi(t0) < mid && mid < key_lo(t1)
             })
     }
@@ -2458,6 +2510,7 @@ impl<T: SpanLocate> NearRun<T> {
         let halvings = start_halvings();
         let (side, from_pieces) = match from {
             RunFrom::Span(carrier, span) => {
+                let span = held_span(carrier, span);
                 let side = RunSide::of(Some(carrier), Some(span));
                 let pieces = side.start(span, halvings);
                 (side, pieces)
@@ -2474,6 +2527,7 @@ impl<T: SpanLocate> NearRun<T> {
         for (of, part) in strangers.iter().enumerate() {
             let (side, pieces) = match *part {
                 RunPart::Edge(carrier, span) => {
+                    let span = held_span(carrier, span);
                     let side = RunSide::of(Some(carrier), Some(span));
                     let pieces = side.start(span, halvings);
                     (side, pieces)
@@ -2568,7 +2622,7 @@ impl<T: SpanLocate> NearRun<T> {
         let Some((t0, t1)) = piece.span else {
             unreachable!("a cuttable piece has a span");
         };
-        let mid = geom::mid_param(t0, t1);
+        let mid = cut_middle(t0, t1);
         let halves = [(t0, mid), (mid, t1)].map(|s| side.piece(s));
         let [Some(lower), Some(upper)] = halves else {
             unreachable!("a piece with a span is of a side with a carrier");
@@ -4761,6 +4815,78 @@ mod tests {
             }
         }
         run.cuts()
+    }
+
+    /// **A near run's cuts stay held points at a box scalar**: a spline
+    /// stranger over a span whose halvings round (a wave's arc over
+    /// `(0.1, 0.7)`, 0.12 from a segment in its plane) and a periodic
+    /// one started off its base turn (a hoop's sixteenth from 5.25 and
+    /// from −2.75 turns, read from a point 0.1 inside it), each settled
+    /// at `f64` and at `Interval`: the box scalar's low end within half
+    /// of the point scalar's and never zero. Red where a cut's middle is
+    /// computed at the box scalar, so that every piece has box ends, its
+    /// cover is refused, and the run reads nothing.
+    #[test]
+    fn a_near_runs_cuts_stay_held_points_at_a_box_scalar() {
+        use geom_core::{Bounds as _, Interval};
+        let lift = geom_core::lift::Stated(Interval::from_f64);
+        let iv = |(a, b): (f64, f64)| (Interval::from_f64(a), Interval::from_f64(b));
+        let wave = wave(0.0);
+        let near = wave.eval(0.4);
+        let (line, line_span) = segment(
+            p(near.x - 0.5, near.y - 0.12, 0.0),
+            p(near.x + 0.5, near.y - 0.12, 0.0),
+        );
+        let span = (0.1, 0.7);
+        let f = settled(
+            NearRun::of(
+                RunFrom::Span(&line, line_span),
+                &[RunPart::Edge(&wave, span)],
+            )
+            .unwrap(),
+        )
+        .0;
+        let (bl, bw) = (line.map_scalar(lift), wave.map_scalar(lift));
+        let b = settled(
+            NearRun::of(
+                RunFrom::Span(&bl, iv(line_span)),
+                &[RunPart::Edge(&bw, iv(span))],
+            )
+            .unwrap(),
+        )
+        .0;
+        assert!(
+            f > 0.0 && b.lo() >= 0.5 * f && b.lo() <= f * (1.0 + 1e-9),
+            "a wave's arc over (0.1, 0.7): f64 {f:e}, Interval {b:?}"
+        );
+        let Curve3::Periodic(built) = hoop(0.0) else {
+            unreachable!("a hoop is periodic")
+        };
+        let turn = built.period();
+        let hoop = Curve3::Periodic(built);
+        let boxed = hoop.map_scalar(lift);
+        let at = p(0.9, 0.0, 0.0);
+        for start in [5.25, -2.75] {
+            let span = (start * turn, start * turn + turn / 16.0);
+            let f =
+                settled(NearRun::of(RunFrom::Point(at), &[RunPart::Edge(&hoop, span)]).unwrap()).0;
+            let b = settled(
+                NearRun::of(
+                    RunFrom::Point(boxed_point(at)),
+                    &[RunPart::Edge(&boxed, iv(span))],
+                )
+                .unwrap(),
+            )
+            .0;
+            assert!(
+                f > 0.0 && b.lo() >= 0.5 * f && b.lo() <= f * (1.0 + 1e-9),
+                "a hoop's sixteenth from {start} turns: f64 {f:e}, Interval {b:?}"
+            );
+        }
+    }
+
+    fn boxed_point(q: Point3<f64>) -> Point3<geom_core::Interval> {
+        q.map(geom_core::Interval::from_f64)
     }
 
     /// **A near run beside a stranger nearer than any piece's bulge rises

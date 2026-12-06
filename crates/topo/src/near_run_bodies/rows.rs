@@ -703,6 +703,9 @@ fn a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certif
 }
 
 /// **A control holds whole**: the L, the notch and the revolved notch
+/// (the revolved notch is refused on main by the walk's corner cut,
+/// `work/embedchart/a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents.md`,
+/// and this row is red with it until that lands)
 /// with the narrow end five bands clear are `Embedded` over every pair,
 /// as built, a hundred units out and at non-dyadic
 /// coordinates. Two of their walls are read by parts that pass beside a
