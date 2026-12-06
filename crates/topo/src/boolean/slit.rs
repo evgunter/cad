@@ -47,6 +47,15 @@
 //! a record puts on the face's corner: the two vertices' cones are one
 //! once the line parts.
 //!
+//! A ring or a slit puts the edge, its twin and their ends on the face's
+//! boundary, after the Boolean's carry placed its records: a vertex that
+//! rested on the face at an end's point rests on that end now. So every
+//! record naming such a face is read again once the parting is built,
+//! the face divided into itself and those cells, and lands on each pair
+//! whose interiors meet (`[topology.records]`'s carry), except a record
+//! naming a parted edge or a divided end, which its twin holds too, by
+//! hand ([`part_riders`]).
+//!
 //! Where it reads an edge whose material parts it and the parting is not
 //! built, the Boolean refuses ([`EdgeInFaceGap`]) rather than leave the
 //! one edge: an edge one of whose faces is tangent to the face leaves a
@@ -379,8 +388,10 @@ pub(super) struct Parted {
 /// both of the edge's faces leave the line into**, and returns the
 /// records that hold after it: the edge-on-face and vertex-on-face
 /// records the parting makes structure are dropped, a record of a joined
-/// end is its kept vertex's, and a record of the edge, or of an end it
-/// divides, is held by the twin too.
+/// end is its kept vertex's, a record of the edge, or of an end it
+/// divides, is held by the twin too, and any other record naming a face
+/// the parting rode in and did not divide is read again on it
+/// ([`reread_on_parted`]).
 ///
 /// An edge lies in a face `f` it does not bound where its carrier lies
 /// on `f`'s surface and an edge-on-face record names the pair, or `f`
@@ -559,7 +570,16 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
         body.movefac(shell)?;
     }
     let mut kept = ContactRecords::default();
-    for row in records.rows() {
+    // A face a parting rode in and did not divide holds the parted edge,
+    // its twin and their ends on its boundary now. The records naming it
+    // are read again there, beside the parting's own cells.
+    let rode: BTreeSet<FaceKey> = parted
+        .iter()
+        .filter(|p| p.divided.is_none())
+        .map(|p| p.face)
+        .collect();
+    let mut reread: Vec<(Contact, usize)> = Vec::new();
+    for (index, row) in records.rows().iter().enumerate() {
         let [x, y] = row.record.cells();
         let settle = |c: Cell| match c {
             Cell::Vertex(v) => Cell::Vertex(fused.survivor(v)),
@@ -596,6 +616,18 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
                 gap: EdgeInFaceGap::Recorded,
             });
         }
+        // A record naming a parting's own edge or divided end goes to its
+        // twin below, by hand, not through the re-read: one parting's
+        // cell on another's face is that path's
+        // (`work/heldrecords/the-parting-carries-its-twins-and-joined-ends-by-hand.md`).
+        if cells
+            .iter()
+            .any(|c| matches!(c, Cell::Face(f) if rode.contains(f)))
+            && !twins.iter().any(|&(of, ..)| cells.contains(&of))
+        {
+            reread.push((record, index));
+            continue;
+        }
         kept.push(Cited::new(record, row.cites.clone()));
         for &(of, twin, edge, face) in &twins {
             let Some(k) = cells.iter().position(|&c| c == of) else {
@@ -617,7 +649,90 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             kept.push(Cited::new(contact, row.cites.clone()));
         }
     }
+    for (record, cites) in reread_on_parted(body, &parted, &reread, band)? {
+        kept.push(Cited::new(record, records.rows()[cites].cites.clone()));
+    }
     Ok((parted, kept))
+}
+
+/// **The records naming a face a parting rode in, read again after it**
+/// (`[topology.records]`'s carry): the face is divided into itself and
+/// the cells the partings put on its boundary (each parted edge, its
+/// twin, their ends and the ends' copies), every other cell kept, and
+/// each record lands on every pair of images whose interiors meet. A
+/// vertex resting on the face at the point of a parted end lands on that
+/// end, the vertex pair. Each landing is returned with its record's
+/// index in `rows`.
+///
+/// # Errors
+///
+/// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
+/// record the carry refuses, a stale one among them;
+/// [`BooleanError::JoinDesync`] where a landing pairs two of the
+/// parting's own cells, which no record here names.
+fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    parted: &[Parted],
+    rows: &[(Contact, usize)],
+    band: Band,
+) -> Result<Vec<(Contact, usize)>, BooleanError> {
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut divisions: BTreeMap<FaceKey, BTreeSet<Cell>> = BTreeMap::new();
+    for p in parted.iter().filter(|p| p.divided.is_none()) {
+        let (start, end) = p.ends;
+        let copies = p.copies.iter().map(|&(copy, _)| Cell::Vertex(copy));
+        divisions.entry(p.face).or_default().extend(
+            [
+                Cell::Edge(p.kept),
+                Cell::Edge(p.minted),
+                Cell::Vertex(start),
+                Cell::Vertex(end),
+            ]
+            .into_iter()
+            .chain(copies),
+        );
+    }
+    let mut lineage = crate::Lineage::new();
+    for (face, minted) in divisions {
+        let division = crate::lineage::Division {
+            pieces: vec![Cell::Face(face)],
+            minted: minted.into_iter().collect(),
+            removed: Vec::new(),
+        };
+        lineage = lineage
+            .with(Cell::Face(face), crate::Fate::Divided(division))
+            .unwrap_or_else(|e| unreachable!("each face is stated once: {e:?}"));
+    }
+    let cells: Vec<[Cell; 2]> = rows.iter().map(|(record, _)| record.cells()).collect();
+    let landed = super::records::landings(
+        &cells,
+        &lineage,
+        (&[body], None),
+        &mut super::records::Confirms::new(1),
+        band,
+        T::region_lane(),
+        None,
+    )
+    .map_err(|refusal| {
+        let index = rows[refusal.record() as usize].1;
+        BooleanError::CarryRefused {
+            row: super::RefusedRow::PartingReread,
+            refusal: refusal.renumbered(super::reduce::index(index)),
+        }
+    })?;
+    landed
+        .into_iter()
+        .map(|l| {
+            if l.minted {
+                return Err(BooleanError::JoinDesync {
+                    what: "a record read on a parted face landed on two of the parting's cells",
+                });
+            }
+            Ok((l.pair, rows[l.row].1))
+        })
+        .collect()
 }
 
 /// One sliver the output stage merged away ([`merge_slivers`]).

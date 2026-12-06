@@ -2,7 +2,8 @@
 id: main-red-the-endpoint-census-reads-clearance-at-71-and-injective-at-294-and-95
 kind: issue
 title: Main red: certified_endpoint_census reads topo clearance.rs at (71, 20) and injective.rs at (294, 95) where the roster pins (65, 20) and (292, 99)
-status: open
+status: dispatched
+branch: embedchart/endpoint-census-repin
 opened: 2026-12-06
 priority: P1
 cost: E
