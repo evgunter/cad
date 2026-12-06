@@ -2772,6 +2772,9 @@ impl DocSession {
                 outcome
             }
             SessionOp::AcceptPartVersion { id } => self.accept_part_version(id),
+            SessionOp::SetBoundShape { node, shape } => {
+                self.commit_written(DocEdit::SetBoundShape { node, shape })
+            }
             SessionOp::SetLabel { node, label } => {
                 self.commit_written(DocEdit::SetLabel { node, label })
             }
@@ -5211,6 +5214,11 @@ impl DocSession {
             ),
             // The rename field's text, against the label the node has.
             DocEdit::SetLabel { node, label } => doc.label(*node) == label.as_ref(),
+            // The shape row's choice, against the shape the claim has.
+            DocEdit::SetBoundShape { node, shape } => matches!(
+                doc.node(*node),
+                Some(Node::Assertion(claim)) if claim.shape() == *shape
+            ),
             // Every other edit submits. The structure of the recipe and
             // the shape of the product: a node inserted, deleted,
             // re-parented or re-pointed has no standing value of its
