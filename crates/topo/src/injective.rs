@@ -6450,27 +6450,151 @@ fn present_plane<'a>(
         // where either of the corner's edges is.
         let vertex_shared =
             near_vertices.contains(&vtx) || near_edges.contains(&e1) || near_edges.contains(&e2);
-        // The ray into the face: the sum of the two edges' unit
-        // toward-face normals. It is never on the wrong side of an edge:
-        // at an interior angle `θ` its sine from either edge is
-        // `sin(θ/2)`, zero only at a spike (`θ = 0`) or a slit
-        // (`θ = 2π`), where the two normals are opposed and the ray has
-        // no direction. So this is a test that the corner is neither,
-        // levered at each edge's own length (a face's extent, not a
-        // cell's): the ray stands off each edge's line by more than the
-        // band over that edge, metres, at [`SELF_INTERSECTION_CORNER`].
-        // It only refuses. The decision is the corner's, the same in
-        // every cell holding both edges. A cell that holds the corner's
-        // vertex has no smaller cell holding that vertex without both
-        // edges, so there it is `Structural`, whatever the pair shares;
-        // a cell off the vertex may be split to one holding one edge,
-        // which is read alone, so there it is `Local`.
-        let (u1, u2) = (unit(n1), unit(n2));
-        let ray = [u1[0] + u2[0], u1[1] + u2[1]];
-        let ray_inside = |u: [Interval; 2], edge: [Interval; 2]| {
-            positive(lean(ray, u) * length(edge), SELF_INTERSECTION_CORNER)
+        // **The corner decided convex and acute**: each edge's far end in
+        // the open quadrant of the other edge and its toward-face normal,
+        // off the other's line on its face side and forward along it,
+        // each a distance in metres decided past the band at
+        // [`SELF_INTERSECTION_CORNER`]. The interior angle is then in
+        // `(0, π/2)`. These are the edges' own vectors' cross and dot
+        // products, which do not cancel at an acute corner. A corner not
+        // so decided (within the band of a spike or a right angle, or
+        // obtuse, or reflex) is the sector's below.
+        let in_quadrant = |e: [Interval; 2], n: [Interval; 2], w: [Interval; 2]| {
+            positive(lean(n, w), SELF_INTERSECTION_CORNER)
+                && positive(lean(e, w), SELF_INTERSECTION_CORNER)
         };
-        if !(ray_inside(u1, a) && ray_inside(u2, bv)) {
+        let acute = in_quadrant(a, n1, bv) && in_quadrant(bv, n2, a);
+        // The cell stays short of each edge's far end, measured along
+        // the edge: past it the face is bounded by what follows the edge,
+        // which this arm does not read, so nothing is presented there and
+        // nothing is vacuous. Asked of both edges before any piece is
+        // placed.
+        let short_of_the_far_end = |e: [Interval; 2]| {
+            let l = length(e);
+            let along = ((cell_u - o.x) * e[0] + (cell_v - o.y) * e[1]) / l;
+            positive(l - along, SELF_INTERSECTION_SPAN)
+        };
+        // A piece's zero: its edge where the pair shares it, else the
+        // vertex where the pair shares that, else none. An off-edge
+        // piece never takes the other's edge as a side: it holds none of
+        // it but the vertex. The edge runs over its coordinate, 0 at the
+        // vertex and 1 at its far end.
+        let zero = |e: usize, (v, w): (Interval, Interval)| {
+            move |hi: Interval| {
+                if near_edges.contains(&e) {
+                    Zero::Side(
+                        Side::YLo,
+                        Along::over(piece.surface, b, e, true, || {
+                            segment_params(v, w, (0.0, hi.hi()))
+                        }),
+                    )
+                } else if vertex_shared {
+                    Zero::Point(Side::XLo, Side::YLo, vtx)
+                } else {
+                    Zero::None
+                }
+            }
+        };
+        // **The quadrant on the corner's one shared edge**: at a corner
+        // decided convex and acute, ONE piece, the shared edge's vector
+        // `e` and its toward-face normal `n` (a quarter turn of it, so
+        // the frame is orthogonal, both axes `|e|` long) as the image of
+        // `[0, x] × [0, y]`, its zero the edge's side `y = 0`.
+        //
+        // - **A superset of the face's part of the cell.** That part is
+        //   the corner's sector, as for the two pieces below; the sector
+        //   lies in the quadrant, its other edge at an angle in
+        //   `(0, π/2)` from `e` towards `n`, so each of its points has
+        //   both coordinates non-negative, and no greater than the
+        //   cell's farthest orthogonal projection on that axis, `x` and
+        //   `y`.
+        // - **Its points past the other edge are off the face, and
+        //   signed with it.** They lie in the face's plane, on the face
+        //   side of the shared edge (`y ≥ 0`). Every separator signs a
+        //   presented piece by a reading over its whole rectangle: its
+        //   zero side's membership and the rate across it (the first
+        //   order arms, the carrier, a plane through the cell, the
+        //   graph, [`sign_on`]), or the second derivative across it
+        //   ([`curving`]); the headings and wedges that choose a plane
+        //   only choose a direction ([`planes_through`]). None reads the
+        //   face's boundary inside the rectangle, so whatever signs the
+        //   face's part signs these points by the same enclosure. The
+        //   readings that rest on a rectangle's points being the face's
+        //   own (a side read past the shared cell, [`partial_zero`]; a
+        //   side through a vertex, [`through_read`]; a tied side,
+        //   [`tied_side`]) read zeros this piece never carries.
+        // - **The sine across the zero side.** The `y` axis is the
+        //   edge's normal, so the rate a separator reads across the side
+        //   ([`Presented::leaving`]) is the face's sine off it. The
+        //   sector's `y` axis, the ray, runs half the corner's angle off
+        //   its edge and scales that sine by its sine.
+        // - **Only on one shared edge.** At a vertex the pair shares
+        //   alone, the plane through it is leaned off both corners' axes
+        //   ([`wedges_apart`]): a quadrant's are a quarter turn apart at
+        //   any angle, hiding the wedge, and two near-coincident corners
+        //   there would get no plane. With both edges shared no one side
+        //   is the zero. Both are the sector's.
+        let shared = match (near_edges.contains(&e1), near_edges.contains(&e2)) {
+            (true, false) => Some((e1, a, n1, (v1, w1))),
+            (false, true) => Some((e2, bv, n2, (v2, w2))),
+            _ => None,
+        };
+        if acute && let Some((e, ev, nv, on)) = shared {
+            if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
+                return Err(Unpresented::Local);
+            }
+            let len2 = ev[0].powi(2) + ev[1].powi(2);
+            let d = [cell_u - o.x, cell_v - o.y];
+            let x = (d[0] * ev[0] + d[1] * ev[1]) / len2;
+            let y = (d[0] * nv[0] + d[1] * nv[1]) / len2;
+            if !(x.is_certified() && y.is_certified()) {
+                return Err(Unpresented::Local);
+            }
+            if x.hi() <= 0.0 || y.hi() <= 0.0 {
+                return Ok(Presentation::Vacuous);
+            }
+            return Ok(Presentation::Of(Box::new(Presented {
+                surface: piece.surface,
+                map: Map::Affine {
+                    o: [o.x, o.y],
+                    a: ev,
+                    b: nv,
+                },
+                x: (0.0, x.hi()),
+                y: (0.0, y.hi()),
+                zero: zero(e, on)(x),
+                corner: false,
+                cache: Cache::default(),
+            })));
+        }
+        // The ray into the face, bisecting the corner: at a corner
+        // decided acute, the sum of the edges' unit directions; else the
+        // sum of their unit toward-face normals, which are opposed to
+        // within the angle at an acute corner and cancel there. It is
+        // never on the wrong side of an edge: at an interior angle `θ`
+        // its sine from either edge is `sin(θ/2)`, zero only at a spike
+        // (`θ = 0`) or a slit (`θ = 2π`), where it has no direction. So
+        // this is a test that the corner is neither, levered at each
+        // edge's own length (a face's extent, not a cell's): the ray
+        // stands off each edge's line by more than the band over that
+        // edge, metres, at [`SELF_INTERSECTION_CORNER`]. It only
+        // refuses. The decision is the corner's, the same in every cell
+        // holding both edges. A cell that holds the corner's vertex has
+        // no smaller cell holding that vertex without both edges, so
+        // there it is `Structural`, whatever the pair shares; a cell off
+        // the vertex may be split to one holding one edge, which is read
+        // alone, so there it is `Local`.
+        let ray = if acute {
+            let (t1, t2) = (unit(a), unit(bv));
+            [t1[0] + t2[0], t1[1] + t2[1]]
+        } else {
+            let (u1, u2) = (unit(n1), unit(n2));
+            [u1[0] + u2[0], u1[1] + u2[1]]
+        };
+        let ray_inside = |n: [Interval; 2], edge: [Interval; 2]| {
+            positive(lean(ray, unit(n)) * length(edge), SELF_INTERSECTION_CORNER)
+        };
+        if !(ray_inside(n1, a) && ray_inside(n2, bv)) {
             return Err(if piece.holds(vtx) {
                 Unpresented::Structural(Stuck::at(vtx))
             } else {
@@ -6478,16 +6602,6 @@ fn present_plane<'a>(
             });
         }
         let ray = unit(ray);
-        // The cell stays short of each edge's far end, measured along
-        // the edge: past it the face is bounded by what follows the edge,
-        // which this arm does not read, so nothing is presented there and
-        // nothing is vacuous. Asked of both edges before either piece is
-        // placed.
-        let short_of_the_far_end = |e: [Interval; 2]| {
-            let l = length(e);
-            let along = ((cell_u - o.x) * e[0] + (cell_v - o.y) * e[1]) / l;
-            positive(l - along, SELF_INTERSECTION_SPAN)
-        };
         if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
             return Err(Unpresented::Local);
         }
@@ -6495,18 +6609,32 @@ fn present_plane<'a>(
         // image of `[0, x] × [0, y]`; `None` where the cell lies wholly
         // off it. Its side along its edge, `x` measured parallel to the
         // ray, is asked short of the edge's far end before that too: the
-        // side is the edge's own points. The read above bounds the cell
-        // along the edge, which bounds `x` only where the piece is under
-        // a quarter turn (the ray leaning forward along the edge); at a
-        // reflex corner the ray leans back, a cell short of the far end
-        // on the face side reaches the edge's line, parallel to the ray,
-        // past it, and this is the only read that refuses it.
+        // side is the edge's own points.
+        //
+        // At an acute corner `x` and `y` are bounded by the cell's
+        // orthogonal projections on `e` and the ray: a point `α·e + β·r`
+        // of the cone, `α, β ≥ 0`, projects onto `e`'s unit at
+        // `α·|e| + β·(r·ê)`, no less than `α·|e|` as the ray is within a
+        // quarter turn of `e`, and onto `r`'s at no less than `β·|r|`.
+        // The oblique solve in the frame `(e, r)` divides by
+        // `sin(θ/2)·|e|²` and is wide there. Elsewhere it is the solve;
+        // at a reflex corner, where the ray leans back along the edge, a
+        // cell short of the far end on the face side reaches the edge's
+        // line, parallel to the ray, past it, and the solve's `x` is the
+        // only read that refuses it.
         let cone = |e: [Interval; 2],
                     zero: &dyn Fn(Interval) -> Zero|
          -> Result<Option<Presented<'a>>, Unpresented> {
             let l = length(e);
             let r = [ray[0] * l, ray[1] * l];
-            let (x, y) = coords(o, e, r, Point2::new(cell_u, cell_v));
+            let (x, y) = if acute {
+                let onto = |w: [Interval; 2]| {
+                    ((cell_u - o.x) * w[0] + (cell_v - o.y) * w[1]) / (length(w) * length(w))
+                };
+                (onto(e), onto(r))
+            } else {
+                coords(o, e, r, Point2::new(cell_u, cell_v))
+            };
             if !(x.is_certified() && y.is_certified()) {
                 return Err(Unpresented::Local);
             }
@@ -6529,27 +6657,6 @@ fn present_plane<'a>(
                 corner: false,
                 cache: Cache::default(),
             }))
-        };
-        // A piece's zero: its edge where the pair shares it, else the
-        // vertex where the pair shares that, else none. An off-edge
-        // piece never takes the other's edge as a side: it holds none of
-        // it but the vertex. The edge runs over its coordinate, 0 at the
-        // vertex and 1 at its far end.
-        let zero = |e: usize, (v, w): (Interval, Interval)| {
-            move |hi: Interval| {
-                if near_edges.contains(&e) {
-                    Zero::Side(
-                        Side::YLo,
-                        Along::over(piece.surface, b, e, true, || {
-                            segment_params(v, w, (0.0, hi.hi()))
-                        }),
-                    )
-                } else if vertex_shared {
-                    Zero::Point(Side::XLo, Side::YLo, vtx)
-                } else {
-                    Zero::None
-                }
-            }
         };
         let first = cone(a, &zero(e1, (v1, w1)))?;
         let second = cone(bv, &zero(e2, (v2, w2)))?;
