@@ -7261,9 +7261,12 @@ mod tests {
                 })
                 .collect::<Vec<String>>()
         };
-        // The reading one order down, a child module in its own file.
+        // The reading one order down, the two pictures, and the direction
+        // with its readings: child modules in their own files.
         let second = code_only(include_str!("link/second_order.rs"));
-        let second = &second[..];
+        let picture = code_only(include_str!("link/picture.rs"));
+        let dir = code_only(include_str!("link/dir.rs"));
+        let children = [&second[..], &picture[..], &dir[..]];
         let mut stray = Vec::new();
         for needle in [
             "Margin::",
@@ -7273,7 +7276,9 @@ mod tests {
             ".pairing(",
         ] {
             stray.extend(outside(touch, needle, &[]));
-            stray.extend(outside(second, needle, &[]));
+            for child in children {
+                stray.extend(outside(child, needle, &[]));
+            }
         }
         for needle in ["Margin::", "decide("] {
             stray.extend(outside(module, needle, &[&metric]));
@@ -7302,7 +7307,9 @@ mod tests {
         ] {
             stray.extend(outside(module, needle, &[]));
             stray.extend(outside(touch, needle, &[]));
-            stray.extend(outside(second, needle, &[]));
+            for child in children {
+                stray.extend(outside(child, needle, &[]));
+            }
         }
         // Structure, read only at these call sites, each where a candidate
         // is skipped or a branch hulled, never where a sign is decided.
@@ -7365,7 +7372,9 @@ mod tests {
         ] {
             stray.extend(outside(module, needle, &sites));
             stray.extend(outside(touch, needle, &[]));
-            stray.extend(outside(second, needle, &[]));
+            for child in children {
+                stray.extend(outside(child, needle, &[]));
+            }
         }
         for needle in [
             "Margin::",
