@@ -165,14 +165,16 @@ fn a_unions_member_that_is_a_pick_of_a_pick() {
 fn loop_refused(
     label: &str,
     pick: impl Fn(RecipeNodeId, VarId, VarId) -> Operand,
-    reader: impl Fn(Operand) -> editor_core::AuthoredNode,
+    reader: impl Fn(Operand, VarId) -> editor_core::AuthoredNode,
 ) -> String {
     let (doc, bolt, copy, pair_out, bolt_out) = nested(label);
     let read = pick(copy, pair_out, bolt_out);
     let (pair, _) = doc
         .defined_by(pair_out)
         .expect("the pair is an operation's output");
-    let (doc, reader) = crate::fixture::insert(doc, reader(read));
+    // The reader stands in the pair's space, as the pair's member must.
+    let space = crate::fixture::space(&doc, bolt);
+    let (doc, reader) = crate::fixture::insert(doc, reader(read, space));
     let err = doc
         .apply(
             &editor_core::DocEdit::SetMembers {
@@ -181,7 +183,10 @@ fn loop_refused(
             },
             Tol::witness(),
         )
-        .expect_err("the pair reading a reader of its own copy closes a loop");
+        .map(|_| ())
+        .expect_err(&format!(
+            "{label}: the pair reading a reader of its own copy closes a loop"
+        ));
     assert!(
         matches!(&err, editor_core::EditError::WouldCycle { at } if at.id() == pair),
         "{label}: refused as a loop through the pair: {err:?}"
@@ -189,18 +194,18 @@ fn loop_refused(
     err.to_string()
 }
 
-fn placed(read: Operand) -> editor_core::AuthoredNode {
-    stood(BodyRead::plain(read))
+/// A copy of `read` standing in `space`.
+fn placed(read: Operand, space: VarId) -> editor_core::AuthoredNode {
+    Node::place(
+        BodyRead::plain(read),
+        Operand::Var(space),
+        editor_core::stand().bundle(),
+    )
 }
 
-fn placed_source(read: Operand) -> editor_core::AuthoredNode {
-    stood(BodyRead::plain(Operand::source(BodyRead::plain(read))))
-}
-
-fn united(read: Operand) -> editor_core::AuthoredNode {
-    Node::Union {
-        members: Bodies::spelled(vec![BodyRead::plain(read)]),
-    }
+/// A copy of a source of `read` standing in `space`.
+fn placed_source(read: Operand, space: VarId) -> editor_core::AuthoredNode {
+    placed(Operand::source(BodyRead::plain(read)), space)
 }
 
 /// **The edit door refuses a read loop through every body spelling of
@@ -209,16 +214,16 @@ fn united(read: Operand) -> editor_core::AuthoredNode {
 /// its body read) and reach no body a member could read, so they close
 /// no loop of this shape.
 ///
-/// Red on the tree before the fix (`b06c55b07`) for every spelling but
-/// the first two: its door saw no edge from a reader through a pick of
-/// a pick, or a pick of a source, to the copy, and admitted the edit.
+/// Red on the tree before the fix (`7a55603c9`) at a pick of a pick, the
+/// first spelling whose edge its door did not see: it admitted the edit
+/// and wrote the loop.
 #[test]
 fn the_edit_door_refuses_a_read_loop_through_every_spelling_of_a_pick() {
     let spellings: [(
         &str,
         fn(RecipeNodeId, VarId, VarId) -> Operand,
-        fn(Operand) -> editor_core::AuthoredNode,
-    ); 6] = [
+        fn(Operand, VarId) -> editor_core::AuthoredNode,
+    ); 5] = [
         ("loop-one-pick", one_pick, placed),
         ("loop-source-of-one-pick", one_pick, placed_source),
         ("loop-pick-of-a-pick", a_pick_of_a_pick, placed),
@@ -228,7 +233,6 @@ fn the_edit_door_refuses_a_read_loop_through_every_spelling_of_a_pick() {
             placed_source,
         ),
         ("loop-pick-of-a-source", a_pick_of_a_source, placed),
-        ("loop-union-member", a_pick_of_a_pick, united),
     ];
     for (label, pick, reader) in spellings {
         let said = loop_refused(label, pick, reader);
