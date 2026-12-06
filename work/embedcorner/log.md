@@ -1838,3 +1838,14 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **8191 is review-complete.** It merges after 8188 (Ev's) and 8195. After 8195 lands, the lane merges main and re-runs the rows first.
 
 - 2026-12-06 17:15Z — **8188 is `dirty` against main; its lane re-merges.** Main took EMBEDCHART's PR 8469 (`65cbbeea8f`), which narrows `unsigned_against` and re-pins the plate row's half 0 at `Budget { Depth 40, 4v1, 7v1 }`. 8469 also added evidence to our lens P0: "a reading of this lens … would end the walk". The 8188 lane (session_013QoYWX3FXkVQdyX2JXofHb) merges main, lists its resolutions, and runs the plate row on the merge: does 8188's lens reading move half 0? If it does, it re-pins the row to 8188's reading without weakening it. Then CI, so that Ev's merge is clean. 8195 and 8191 follow 8188 as before.
+
+- 2026-12-06 18:00Z — **8188 is mergeable again** at `06f8064a0c`: it has merged main `3f9cda0bfb`, which carries EMBEDCHART's 8469.
+  - I accept the resolutions. On the plate row, half 1 (the lens) is Embedded ×4, where main pinned an Edge refusal. Half 0 keeps main's pin, `Budget{Depth 40, 4v1, 7v1}`: it has no lens, and its shape is our touch row.
+  - The lane closed its P1 plane-tangent-to-a-hole row as superseded by 8469.
+  - CI: kernel, corrupt input and mesh budget are green, and the cone-legs and plate reds are gone. Lint is red only on main's own `work.py lint` problem: PYDOOR's `python-authors-a-path-and-a-sweep` row is parked on a closed trigger. PYDOOR's open PR 8596 is the likely fix.
+  - I told Ev on 8188. 8195's lane now merges the new 8188 (stacking, not waiting); 8191's lane merges 8195 after.
+
+- 2026-12-06 18:31Z — **8195 is re-stacked on the new 8188**, head `be40acb1ef`, and CI run 47683546773 is all green.
+  - I accept the resolutions. On the plate row, 8188's half-0 Budget pin is taken, with 8195's alone-asks assertion kept. The nextest comment and the EMBED vertex-spelling row keep both sections.
+  - 573 topo rows and the bore-rim sweep rows pass.
+  - 8195 waits only on 8188 (Ev's merge). 8191's lane now merges `be40acb1ef` and re-runs its rows and the plate row: does the one vertex reading move half 0?
