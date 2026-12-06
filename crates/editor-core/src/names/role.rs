@@ -1896,6 +1896,7 @@ pub fn verbatim_edge<P>(node: &crate::node::Node<P>) -> Option<VerbatimEdge<'_>>
         // A datum's frame has no cells to name.
         Node::Datum { .. } => None,
         Node::Profile(_)
+        | Node::Path(_)
         | Node::Extrude { .. }
         | Node::Revolve { .. }
         | Node::Tube { .. }
