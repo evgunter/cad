@@ -1548,3 +1548,9 @@ Ev said go.
   - Cone×cone through an apex is now not served, typed: CIW's `germ_pose_gate` coaxial-cone row re-pinned.
   - The Elsewhere hand list is filed as P1 `the-elsewhere-pairs-are-spelled-three-times`.
   - The import routing logic is new since the review, so the same reviewer re-reviews the delta.
+
+## 2026-12-06 15:54Z — section re-review (PR 8527 at 386fac13)
+
+- The focused re-review confirms claims (a), (b), (c) and (e): the import mutants pin the Tangent hand-back and the parallel-plane arm, and the coaxial-cone re-pin is a narrowing.
+- MAJOR M-1, taken: the fix pass's end hint reads a whole turn on `param_near`'s tie, so about 9% of start/frame poses get span −2π (a reversed whole circle). It is not reachable end to end today, because imported and native carriers share the C5 frame. But the derived value is wrong and the row claims the case.
+- Sent back to the section lane: read a whole turn as a whole turn, add a pose-sweep row, and sweep the start in the span row. The reviewer approves once that lands.
