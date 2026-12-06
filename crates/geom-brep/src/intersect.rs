@@ -4379,3 +4379,142 @@ mod frame_seam_rows {
         );
     }
 }
+
+/// **The plane × plane door and the gate's sphere and plane arms read
+/// the pose**: the line two planes hold, placed at the first plane's
+/// origin's foot, two parallel planes holding none, a tilt in band
+/// escalating; and `route_pose` asking the closed forms rather than
+/// answering every pose served.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod plane_pair_rows {
+    use super::{
+        PlanePlaneSection, SectionError, Surface, plane_plane_section, route_pose,
+        sphere_sphere_section,
+    };
+    use crate::extent::Reach;
+    use geom::Curve3;
+    use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn plane(at: Point3<f64>, n: Vec3<f64>) -> Surface<f64> {
+        let u = n.cross(Vec3::new(0.3, 0.5, 0.7)).normalize();
+        Surface::Plane {
+            frame: geom::Frame::new(at, n, u),
+        }
+    }
+
+    fn sphere(at: Point3<f64>, r: f64) -> Surface<f64> {
+        Surface::Sphere {
+            frame: geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        }
+    }
+
+    /// A unit segment along `z` from the origin: its extent and its
+    /// region, the lever and reach the rows read at.
+    fn segment() -> Curve3<f64> {
+        Curve3::line(Point3::origin(), UnitVec3::exact_z())
+    }
+
+    /// A tilt read in band at the unit segment's extent: the geometric
+    /// mean of the band's edges.
+    fn in_band_tilt() -> f64 {
+        (band().zero() * band().escalate()).sqrt()
+    }
+
+    /// **Two planes cut in their line, placed at the first plane's
+    /// origin's foot; parallel planes hold none; a tilt in band
+    /// escalates.** The floor `z = 0` (origin `(2, 3, 0)`) against the
+    /// wall `x = 1`: the line along `y` through `(1, 3, 0)`. Red where the
+    /// line leaves either plane, is placed elsewhere, or a parallel or
+    /// in-band pair mints one.
+    #[test]
+    fn two_planes_cut_in_their_line_or_hold_none() {
+        let arm = crate::edge_extent_inf(&segment(), 0.0, 1.0);
+        let floor = plane(Point3::new(2.0, 3.0, 0.0), Vec3::unit_z());
+        let wall = plane(Point3::new(1.0, -4.0, 5.0), Vec3::unit_x());
+        let Ok(PlanePlaneSection::Line(Curve3::Line(line))) =
+            plane_plane_section(&floor, &wall, arm, band())
+        else {
+            panic!("two crossing planes hold a line")
+        };
+        let at = line.origin;
+        assert!(
+            (at - Point3::new(1.0, 3.0, 0.0)).norm() < 1e-15,
+            "the line stands at the floor's origin's foot, got {at:?}"
+        );
+        assert!(
+            line.dir.get().cross(Vec3::unit_y()).norm() < 1e-15,
+            "the line runs along y, got {:?}",
+            line.dir
+        );
+        let lifted = plane(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z());
+        assert!(
+            matches!(
+                plane_plane_section(&floor, &lifted, arm, band()),
+                Ok(PlanePlaneSection::Parallel)
+            ),
+            "parallel planes hold no line"
+        );
+        let t = in_band_tilt();
+        let tilted = plane(Point3::origin(), Vec3::new(t, 0.0, 1.0).normalize());
+        let got = plane_plane_section(&floor, &tilted, arm, band());
+        assert!(
+            matches!(&got, Err(SectionError::Escalated(d)) if d.predicate
+                == Some(crate::carrier_pose::POSE_PLANES_PARALLEL)),
+            "a tilt in band escalates on the pose's parallelism, got {got:?}"
+        );
+    }
+
+    /// **The gate reads the sphere and plane pairs' poses**: a sphere
+    /// pair whose external touch is in band, and a plane pair whose tilt
+    /// is, escalate at `route_pose` as the closed form does, and their
+    /// decided neighbours are served. Red against an arm that answers
+    /// every pose served.
+    #[test]
+    fn the_gate_reads_sphere_and_plane_poses() {
+        let reach = Reach::of_span(&segment(), (0.0, 1.0)).unwrap();
+        let unit = sphere(Point3::origin(), 1.0);
+        let touching = sphere(Point3::new(2.0 + in_band_tilt(), 0.0, 0.0), 1.0);
+        assert!(
+            matches!(
+                sphere_sphere_section(&unit, &touching, band()),
+                Err(SectionError::Escalated(_))
+            ),
+            "the touch is in band at the door"
+        );
+        for (what, a, b) in [
+            ("sphere, sphere", &unit, &touching),
+            ("sphere, sphere reversed", &touching, &unit),
+        ] {
+            let got = route_pose(a, b, &reach, band());
+            assert!(
+                matches!(got, Err(SectionError::Escalated(_))),
+                "{what}: in band at the gate, got {got:?}"
+            );
+        }
+        let crossing = sphere(Point3::new(1.0, 0.0, 0.0), 1.0);
+        assert!(
+            route_pose(&unit, &crossing, &reach, band()).is_ok_and(|r| r.implemented),
+            "a crossing sphere pair is served"
+        );
+        let floor = plane(Point3::origin(), Vec3::unit_z());
+        let lever = reach.ball().lever().length();
+        let t = in_band_tilt() / lever;
+        let tilted = plane(Point3::origin(), Vec3::new(t, 0.0, 1.0).normalize());
+        let got = route_pose(&floor, &tilted, &reach, band());
+        assert!(
+            matches!(got, Err(SectionError::Escalated(_))),
+            "a plane pair tilted in band escalates at the gate, got {got:?}"
+        );
+        let wall = plane(Point3::origin(), Vec3::unit_x());
+        assert!(
+            route_pose(&floor, &wall, &reach, band()).is_ok_and(|r| r.implemented),
+            "a crossing plane pair is served"
+        );
+    }
+}

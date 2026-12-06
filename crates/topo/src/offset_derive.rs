@@ -3,8 +3,8 @@
 //! [`crate::offset_surfaces_together`]).
 //!
 //! An edge between a moved surface and a distinct surface, held or
-//! moved, is their **section** ([`section_closed`] through the C5 table's closed
-//! forms, [`SectionLane`] for a plane against a spline wall), seeded by
+//! moved, is their **section** ([`section_closed`] through the section
+//! value's closed forms, [`SectionLane`] for a plane against a spline wall), seeded by
 //! the old carrier for branch and sense. A moved corner is a **root**
 //! of a surface meeting it along an edge meeting it ([`analytic_root`],
 //! [`SectionLane`]'s spline root): the corner lies on every surface

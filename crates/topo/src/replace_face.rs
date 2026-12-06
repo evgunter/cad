@@ -5489,8 +5489,8 @@ mod pose_reach_rows {
     /// as its march's, so `route_pose` answers the kind's arm
     /// implemented. Past the gate the offset door derives the moved
     /// edge's section in closed form only (`offset_derive::section_closed`),
-    /// which has no cylinder × torus arm: the general pose's edge is
-    /// refused there, by that door's own `Unsupported`, and no carrier is
+    /// reading the same section value: the general pose's section is the
+    /// march's, so the edge refuses as `GeneralRung` and no carrier is
     /// minted for it.
     #[test]
     fn a_general_cylinder_torus_pose_is_served() {
@@ -5539,9 +5539,7 @@ mod pose_reach_rows {
             assert!(
                 matches!(
                     derived,
-                    Ok(Err(
-                        crate::offset_derive::SectionVerdict::Unsupported { .. }
-                    ))
+                    Ok(Err(crate::offset_derive::SectionVerdict::GeneralRung))
                 ),
                 "({label}): the offset door's derivation past the gate, got {derived:?}"
             );
@@ -5551,10 +5549,10 @@ mod pose_reach_rows {
     /// **A cone × torus pose is served at the neighbour gate, coaxial
     /// or not**, since `route(Cone, Torus)` is implemented. Past the gate
     /// the offset door derives the coaxial pose's edge in closed form, a
-    /// crossing circle of `cone_torus_section`; an off-axis pose has no
-    /// closed form, and its refusal names none of the doors the offset
-    /// cannot reach. Red where a coaxial neighbour stops being derived,
-    /// or where the off-axis refusal sends the caller to the march.
+    /// crossing circle of `cone_torus_section`; an off-axis pose is the
+    /// section value's march, which the offset refuses as `GeneralRung`.
+    /// Red where a coaxial neighbour stops being derived, or where the
+    /// off-axis refusal is not the value's answer.
     #[test]
     fn a_cone_torus_neighbour_is_served_and_derived_coaxial_alone() {
         let cone = Surface::Cone {
@@ -5598,12 +5596,68 @@ mod pose_reach_rows {
         assert!(
             matches!(
                 &off,
-                Ok(Err(crate::offset_derive::SectionVerdict::Closed(
-                    geom_brep::SectionError::RoutesToGeneralRung { why, .. }
-                ))) if !why.contains("ssi")
+                Ok(Err(crate::offset_derive::SectionVerdict::GeneralRung))
             ),
-            "the off-axis edge refuses as no closed form, got {off:?}"
+            "the off-axis edge refuses as the march's, got {off:?}"
         );
+    }
+
+    /// **The offset lane reads the section value for a sphere pair and a
+    /// cylinder × sphere pair.** Two unit spheres about `(0, 0, ±½)` meet
+    /// in the radical circle on `z = 0`, radius `√¾`, which the lane
+    /// derives nearest an old edge beside it; a cylinder off the sphere's
+    /// axis cuts a section the value marches, which the lane refuses as
+    /// that answer (`GeneralRung`). Red where either pair is refused by a
+    /// kind list of the lane's own.
+    #[test]
+    fn the_offset_lane_reads_sphere_pairs_off_the_section_value() {
+        let sphere = |z: f64| Surface::Sphere {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let derive = |a: &Surface<f64>, b: &Surface<f64>, edge: &Curve3<f64>| {
+            crate::offset_derive::section_closed(
+                a,
+                b,
+                (edge, (0.0, 0.1)),
+                &span(edge, (0.0, 0.1)),
+                super::corner_arm(edge, 0.0, 0.1),
+                band(),
+            )
+        };
+        let beside = Curve3::line(
+            Point3::new(0.85, -0.05, 0.0),
+            geom_core::UnitVec3::exact_y(),
+        );
+        let (low, high) = (sphere(0.5), sphere(-0.5));
+        for (label, a, b) in [("low, high", &low, &high), ("high, low", &high, &low)] {
+            let got = derive(a, b, &beside);
+            assert!(
+                matches!(
+                    &got,
+                    Ok(Ok(Curve3::Circle(c)))
+                        if (c.radius() - 0.75_f64.sqrt()).abs() < 1e-12
+                            && c.frame().origin().z.abs() < 1e-12
+                ),
+                "({label}): the radical circle, got {got:?}"
+            );
+        }
+        let rod = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.3, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+        };
+        let unit = sphere(0.0);
+        let on_both = Curve3::line(Point3::new(0.8, -0.05, 0.6), geom_core::UnitVec3::exact_y());
+        for (label, a, b) in [("cyl, sphere", &rod, &unit), ("sphere, cyl", &unit, &rod)] {
+            let got = derive(a, b, &on_both);
+            assert!(
+                matches!(
+                    got,
+                    Ok(Err(crate::offset_derive::SectionVerdict::GeneralRung))
+                ),
+                "({label}): the off-axis section is the march's, got {got:?}"
+            );
+        }
     }
 
     #[test]
