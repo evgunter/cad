@@ -8650,7 +8650,9 @@ pub(crate) struct TangentLine<T: Real> {
     pub(crate) gap: MarginDiag,
 }
 
-/// [`TangentLine`] of `fa` on `a` and `fb` on `b`, their surfaces given.
+/// [`TangentLine`] of `fa` on `a` and `fb` on `b`, their surfaces given,
+/// the carriers read across `reach` ([`geom_brep::tangent_locus_of_faces`]),
+/// or across the ball enclosing both faces where it is `None`.
 ///
 /// # Errors
 ///
@@ -8660,11 +8662,17 @@ pub(crate) struct TangentLine<T: Real> {
 fn tangent_line<T: geom_brep::ScalarLanes>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
+    reach: Option<geom_brep::ExtentBall<T>>,
     band: Band,
 ) -> Result<Result<TangentLine<T>, geom_brep::TangentLocusError>, BooleanError> {
-    let reach = carrier_pair::pair_extent(a, fa, b, fb, band)
-        .map_err(unreadable_extent)?
-        .reach;
+    let reach = match reach {
+        Some(reach) => reach,
+        None => {
+            carrier_pair::pair_extent(a, fa, b, fb, band)
+                .map_err(unreadable_extent)?
+                .reach
+        }
+    };
     // Each face's padded reach along a direction, read in the frame it
     // aims, so a face that does not reach the locus settles an in-band
     // reading of the carriers.
@@ -8700,9 +8708,16 @@ pub(crate) enum RestTangent<T: Real> {
     Apart,
     /// The two carriers derive no closed-form tangent line
     /// ([`geom_brep::TangentLocusError::Unsupported`]) and no coaxial
-    /// circle ([`geom_brep::coaxial_tangent`]): the pair is outside the
-    /// locus lane.
-    NoLocus,
+    /// circle ([`geom_brep::coaxial_tangent`]), and no reading decided
+    /// them crossed ([`geom_brep::carriers_crossed`]). `skew`: they are two
+    /// cylinders whose axes are definitely not parallel
+    /// ([`geom_brep::Crossed::Skew`]), tangent, if anywhere, at one point
+    /// of the axes' common perpendicular, which the point-touch lane
+    /// reads; otherwise the pair is outside the locus lane.
+    NoLocus {
+        /// Two cylinders on skew axes.
+        skew: bool,
+    },
     /// The two carriers are definitely not tangent
     /// ([`geom_brep::TangentLocusError::NotTangent`]): what the census
     /// reads against a record ([`crate::ContactVerdict::NotTangent`]).
@@ -8744,17 +8759,37 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
 ) -> Result<RestTangent<T>, crate::contact::ContactRefusal> {
     use crate::contact::ContactRefusal;
     let ((sa, _), (sb, _)) = (record_face(body, fa), record_face(body, fb));
-    let line = tangent_line((body, fa, sa), (body, fb, sb), band).map_err(|e| {
-        // The line's reading was handed a face it could not read: a
-        // reading that failed, not a pair outside every lane.
-        ContactRefusal::NotCertifiable {
-            what: match e {
-                BooleanError::InvalidInput { what, .. } => what,
-                _ => "a face of the face-face record has no extent to read",
-            },
-            reach: crate::contact::ContactReach::Unread,
+    let read = |reach| {
+        tangent_line((body, fa, sa), (body, fb, sb), reach, band).map_err(|e| {
+            // The line's reading was handed a face it could not read: a
+            // reading that failed, not a pair outside every lane.
+            ContactRefusal::NotCertifiable {
+                what: match e {
+                    BooleanError::InvalidInput { what, .. } => what,
+                    _ => "a face of the face-face record has no extent to read",
+                },
+                reach: crate::contact::ContactReach::Unread,
+            }
+        })
+    };
+    let reach = common_reach(body, [fa, fb], band);
+    // Across both faces first, as the op reads them. A pair that reads
+    // no line there is read again where the record can stand, and that
+    // reading answers unless it too is outside the lane: a line, the
+    // pair not tangent, or in the band, which refuses.
+    let line = match (read(None)?, reach) {
+        (Err(unsupported @ geom_brep::TangentLocusError::Unsupported { .. }), Some(reach)) => {
+            let (again, log) = geom_core::k_stats::detached(|| read(Some(reach)));
+            match again? {
+                Err(geom_brep::TangentLocusError::Unsupported { .. }) => Err(unsupported),
+                read => {
+                    geom_core::k_stats::splice(log);
+                    read
+                }
+            }
         }
-    })?;
+        (line, _) => line,
+    };
     let line = match line {
         Ok(line) => line,
         Err(geom_brep::TangentLocusError::Escalated(diag)) => {
@@ -8766,7 +8801,10 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
             ));
         }
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
-            return coaxial_pair_at_rest(body, (fa, sa), (fb, sb), band);
+            return match coaxial_pair_at_rest(body, (fa, sa), (fb, sb), band)? {
+                RestTangent::NoLocus { skew: false } => Ok(crossed_at_rest((sa, sb), reach, band)),
+                read => Ok(read),
+            };
         }
     };
     let (t0, t1) = line.overlap;
@@ -8779,6 +8817,44 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
         carrier: line.carrier,
         overlap: line.overlap,
     })
+}
+
+/// **Where a face–face record's two faces can meet**: the ball holding
+/// what lies in both faces' covers ([`geom::cover::Cover::meet`]). Every
+/// point both faces share lies there, so a carrier reading levered across
+/// it is levered across every point the record can stand on: two faces
+/// that touch along a short line read as tangent there whatever else
+/// either face spans. `None` where a face has no cover, and the caller
+/// reads the ball enclosing both.
+fn common_reach<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    [fa, fb]: [FaceKey; 2],
+    band: Band,
+) -> Option<geom_brep::ExtentBall<T>> {
+    let a = crate::cover::face_cover(body, fa, band).ok()?;
+    let b = crate::cover::face_cover(body, fb, band).ok()?;
+    geom_brep::ExtentBall::of_cover(&a.meet(b)).readable()
+}
+
+/// [`tangent_pair_at_rest`] of a pair outside both the line and the
+/// coaxial circle: a plane across a cylinder's axis is tangent to it
+/// nowhere and the carriers cross, two cylinders on skew axes are read
+/// for a point touch, and any other pair is outside the lane.
+fn crossed_at_rest<T: geom_brep::ScalarLanes>(
+    (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
+    reach: Option<geom_brep::ExtentBall<T>>,
+    band: Band,
+) -> RestTangent<T> {
+    let Some(reach) = reach else {
+        return RestTangent::NoLocus { skew: false };
+    };
+    match geom_brep::carriers_crossed(sa, sb, reach, band) {
+        Some(geom_brep::Crossed::Tilted(by)) => {
+            RestTangent::NotTangent(crate::contact::ContactVerdict::NotTangent { apart: false, by })
+        }
+        Some(geom_brep::Crossed::Skew) => RestTangent::NoLocus { skew: true },
+        None => RestTangent::NoLocus { skew: false },
+    }
 }
 
 /// [`tangent_pair_at_rest`] of a pair outside the witness lane's line:
@@ -8800,7 +8876,7 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
             carrier: geom::Curve3::Circle(circle),
             overlap: crate::rim_wedge::Locus::<T>::period(),
         }),
-        Ok(None) => Ok(RestTangent::NoLocus),
+        Ok(None) => Ok(RestTangent::NoLocus { skew: false }),
         Err(geom_brep::SectionError::Escalated(diag)) => Err(ContactRefusal::Escalated { diag }),
         Err(_) => Err(ContactRefusal::NotCertifiable {
             what: "a face-face record's coaxial pose did not read",
@@ -8970,7 +9046,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     // 1. The witness locus.
     let mut parting = None;
     let (carrier, t0, t1, rimmed, located, overlap) =
-        match tangent_line((a, fa, &sa), (b, fb, &sb), band).map_err(Refused)? {
+        match tangent_line((a, fa, &sa), (b, fb, &sb), None, band).map_err(Refused)? {
             Ok(line) => {
                 if line.carrier.as_line().is_none() {
                     return Err(Refused(BooleanError::ClassificationInvariant {

@@ -128,3 +128,45 @@ the curve × face reading has no arm for (an unbuilt pair, a spline
 arm). Each was `Unread` and refused; a kind outside every lane is not
 a reading that ran, and refusing it would refuse a true record of that
 kind for good. Neither reviewer could construct a record at either.
+
+## 2026-12-06 — the kinds a suite reaches are read; what is still held
+
+`heldrecords/held-tangency` reads the kinds the pinned rows reach:
+
+- **The true record over the merged face** confirms. Where a face
+  pair's carriers read no line across both faces, the census reads them
+  again across what the two faces' covers meet (`boolean::common_reach`),
+  where every point the record can stand on lies, and takes that reading
+  where it decides: the 298-long neighbour does not lengthen the lever, so the tangency the fold step
+  decided over the pair's extent confirms over the merged face, and the
+  union is tier 3′
+  (`union_fold_face_face_touch::a_tangency_recorded_over_a_merged_face_confirms_at_tier_3_prime`).
+  This is neither of the row's options: it confirms at a shorter lever
+  than the minting door read, where `[ev]` PR 4951 has a record "read
+  where it is minted and carried by lineage". Which reading the census
+  owes here is a design fork, out for designers (PR 8476).
+- **A plane across a cylinder's axis** (a cap against a wall, in a
+  bore, in a notch, at a ruling's end) is tangent to it nowhere: the
+  lane's own tilt row decided nonzero (`geom_brep::carriers_crossed`)
+  contradicts the record.
+- **Two cylinders on skew axes** are read as a point touch on the axes'
+  common perpendicular (`census::point::skew_cylinders`): apart or
+  crossing there contradicts the record, a relative curvature in the band
+  escalates.
+- **An edge lying on a face's carrier** is stale where it is apart from
+  every edge of the face's boundary and a point of it is placed `Out`.
+
+The four "still held" rows of `sweep a_record_no_lane_reads` assert the
+refusals now. **Still held**, each with `ContactReach::NoLane` at its
+site, and each reachable by a caller's `Built::recording`: an edge
+lying in a face's carrier inside it (a curve touch, certified by the
+jet schedule along the edge, which the census has no lane for); two
+carriers outside the locus, its coaxial circle and the point lanes (a
+sphere against a cylinder off its axis, a cone, a torus off its
+coaxial circle, a spline); a kind outside the rest inventory; a pair
+outside the jet certificate's span-bound lane or with no span bounds,
+and a scalar with no certification lane; a trim the containment door
+does not read; a curve × face arm not built. A false record of the
+second kind is pinned held:
+`sweep a_record_no_lane_reads::a_ball_off_the_axis_of_a_bore_is_still_held_against_its_wall`.
+So `Bar::Tier3` on a held record stays, for these kinds only.
