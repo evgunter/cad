@@ -197,8 +197,8 @@ world's frame. The kind is the
 primitive: plane to plane rests, axis to axis is coaxial, frame to
 frame coincides, point to point is a ball, direction to direction is
 parallel. A plane, an axis or a direction mate holds its sense,
-written with no default: `Mate(on, to, sense=Sense.Opposed)` for two
-faces resting on each other, `Sense.Same` for two laid flush or two
+written with no default: `Mate(on, to, sense=MateSense.Opposed)` for two
+faces resting on each other, `MateSense.Same` for two laid flush or two
 axes running one way; a point or a frame mate holds none. A side of a
 sensed mate that reads its pose reversed by a flip refuses
 (`mate_reversed`), naming the sense to write.
@@ -262,7 +262,7 @@ from pncad import (
     Node,
     Placed,
     PoseDef,
-    Sense,
+    MateSense,
     ProductError,
     SegPat,
     SegTag,
@@ -341,7 +341,7 @@ def rest(placement, on, to, slides):
     set where on `to` it rests: two slides, and no spin. The bundle is
     written whole."""
     mate, *_ = stand.set_constraints(placement, [
-        Mate(PoseDef.plane(*on), PoseDef.plane(*to), sense=Sense.Opposed),
+        Mate(PoseDef.plane(*on), PoseDef.plane(*to), sense=MateSense.Opposed),
         MateValue(Coord.slide("x"), slides[0] * m),
         MateValue(Coord.slide("y"), slides[1] * m),
         MateValue(Coord.spin(), 0),
@@ -704,7 +704,7 @@ from pncad import (
     Node,
     Placed,
     PoseDef,
-    Sense,
+    MateSense,
     SegPat,
     SegTag,
     Selector,
@@ -747,7 +747,7 @@ def rest(doc, placement, on, to, slides):
     on `to` it rests, written whole as its bundle. `on` and `to` are
     (node, face name) pairs."""
     mate, *_ = doc.set_constraints(placement, [
-        Mate(PoseDef.plane(*on), PoseDef.plane(*to), sense=Sense.Opposed),
+        Mate(PoseDef.plane(*on), PoseDef.plane(*to), sense=MateSense.Opposed),
         MateValue(Coord.slide("x"), slides[0] * m),
         MateValue(Coord.slide("y"), slides[1] * m),
         MateValue(Coord.spin(), 0),
@@ -852,7 +852,7 @@ from pncad import (
     OVERCONSTRAINED_RECOURSE,
     Placed,
     PoseDef,
-    Sense,
+    MateSense,
     ProductError,
     SegPat,
     SegTag,
@@ -917,7 +917,7 @@ def post_under_shelf(doc, post_i, shelf_i, values=True):
     bundle = [Mate(
         PoseDef.plane(post_i, instance_cap(ev, post_i, CapEnd.End)),
         PoseDef.plane(shelf_i, instance_cap(ev, shelf_i, CapEnd.Start)),
-        sense=Sense.Opposed,
+        sense=MateSense.Opposed,
     )]
     if values:
         bundle += [MateValue(Coord.slide("x"), 0 * m),
@@ -967,11 +967,11 @@ def facing(node, normal):
     return PoseDef.plane(node, name)
 
 
-floor = Mate(facing(post_i, (0.0, 0.0, -1.0)), facing(base, (0.0, 0.0, 1.0)), sense=Sense.Opposed)
+floor = Mate(facing(post_i, (0.0, 0.0, -1.0)), facing(base, (0.0, 0.0, 1.0)), sense=MateSense.Opposed)
 try:
     doc.set_constraints(post_i, [
         floor,
-        Mate(facing(post_i, (-1.0, 0.0, 0.0)), facing(base, (1.0, 0.0, 0.0)), sense=Sense.Opposed),
+        Mate(facing(post_i, (-1.0, 0.0, 0.0)), facing(base, (1.0, 0.0, 0.0)), sense=MateSense.Opposed),
     ])
     raise AssertionError("expected a typed refusal")
 except EditError as refusal:
@@ -998,7 +998,7 @@ try:
     doc.set_constraints(post_i, [Mate(
         PoseDef.plane(post_i, edge),
         PoseDef.plane(shelf_i, instance_cap(ev, shelf_i, CapEnd.Start)),
-        sense=Sense.Opposed,
+        sense=MateSense.Opposed,
     )])
 except EditError as err:
     assert err.variant == "selection_name_kind"

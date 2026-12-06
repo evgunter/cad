@@ -500,6 +500,7 @@ fn witness(class: C, tol: Tol) -> K {
             mate: m(9),
             side: crate::MateSide::To,
             var: crate::VarId::new(0, 6),
+            both: false,
             write: crate::mate::MateSense::Opposed,
         }),
         C::SpaceMismatch => K::SpaceMismatch {

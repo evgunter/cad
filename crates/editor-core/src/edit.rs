@@ -8322,7 +8322,7 @@ impl Recording<'_, crate::ProfileProgram> {
             Some(k) => {
                 let ev = self.evaluated(opts, cancel);
                 let seated = seat::seat(self.doc(), &ev, placement, &identity, self.tol);
-                let orient = mates[k].orient.or(seated.as_ref().and_then(|s| s.orient));
+                let orient = mates[k].orient().or(seated.as_ref().and_then(|s| s.orient));
                 let Some(orient) = orient else {
                     let bundle = Placed::of(self.doc(), identity, Vec::new()).bundle();
                     return Err(self.seat_unread(
@@ -8402,7 +8402,7 @@ impl Recording<'_, crate::ProfileProgram> {
         let added = match added {
             Some(mating) => {
                 let candidate = mating.clone().oriented(crate::Orientation::IDENTITY);
-                if mating.orient.is_none()
+                if mating.orient().is_none()
                     && held_chart.is_none()
                     && pin::chart_mate(self.doc(), [&candidate]).is_some()
                 {
@@ -9030,6 +9030,25 @@ fn door<P: Clone + crate::ProfilePayload, T>(
             node: spoken_before_else_after(doc, &new, node),
             a: Box::new(new.spoken_var(a)),
             b: Box::new(new.spoken_var(b)),
+        });
+    }
+    // D10 `[placement.mates]`, on EVERY arm: a side of a sensed mate an
+    // edit leaves reading its own sense reversed refuses at the door —
+    // the mate's own write, or a rewrite of a pose it reads (a
+    // `DefineVar`, a re-pointed operand). A reversal the document before
+    // held already is evaluation's to refuse, so a document loaded
+    // holding one can still be repaired.
+    let held_reversed: Vec<crate::mate::MateRef> =
+        reversed_sides(doc).into_iter().map(|(at, _)| at).collect();
+    if let Some((at, fault)) = reversed_sides(&new)
+        .into_iter()
+        .find(|(at, _)| !held_reversed.contains(at))
+    {
+        let placement = at.placement;
+        return Err(EditError::MateRefused {
+            node: new.spoken(placement),
+            held: crate::spoken::held_by(&*fault, &new),
+            fault,
         });
     }
     // D10 `[repetition]`, on EVERY arm: a yield is a family to every
@@ -9709,6 +9728,25 @@ fn admit_written_constraint<P: Clone + crate::ProfilePayload>(
         // checks; its freedom is the bundle's to admit.
         crate::mate::ConstraintKind::Value(_) => Ok(()),
     }
+}
+
+/// **Every sensed mate in `doc` with a side reading its own sense
+/// reversed** ([`crate::mate::solve::admit_sides`]), each by its
+/// address, in node order.
+fn reversed_sides<P>(doc: &Doc<P>) -> Vec<(crate::mate::MateRef, Box<crate::mate::MateFault>)> {
+    doc.nodes
+        .iter()
+        .filter_map(|(&node, n)| Some((node, crate::mate::solve::bundle_of(n)?)))
+        .flat_map(|(node, bundle)| {
+            bundle.iter().filter_map(move |c| {
+                let mate = c.mate()?;
+                let at = crate::mate::MateRef::new(node, c.id);
+                crate::mate::solve::admit_sides(doc, at, mate)
+                    .err()
+                    .map(|fault| (at, fault))
+            })
+        })
+        .collect()
 }
 
 /// One edit written into `new` (a copy of `doc`), its maintenance

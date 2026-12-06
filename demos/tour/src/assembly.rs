@@ -83,7 +83,7 @@
 //!   measured on the world's axes, carried onto the mated direction by
 //!   the least turn from where the mate's orientation puts the copy's,
 //!   and the spin is the turn left about the target face's own outward
-//!   normal, whichever side the rest's flip is written on. A seat on an
+//!   normal, whatever the rest's sense. A seat on an
 //!   upward face writes a turn about the world's vertical as it is, and
 //!   a seat under a downward face writes it negated (`stand_doc`).
 //!

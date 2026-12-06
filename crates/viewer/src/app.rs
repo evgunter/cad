@@ -11850,8 +11850,8 @@ mod properties_pane_tests {
         let shown: Vec<String> = driven.quiet().into_iter().map(|(text, _)| text).collect();
         assert!(
             shown.iter().any(|t| t == "same")
-                && shown.iter().any(|t| t == "reversed")
-                && !shown.iter().any(|t| t == "opposed"),
+                && shown.iter().any(|t| t == "opposed")
+                && !shown.iter().any(|t| t == "reversed" || t == "flush"),
             "the direction's sense is named by its two values: {shown:?}"
         );
         let mated = |driven: &Driven| {

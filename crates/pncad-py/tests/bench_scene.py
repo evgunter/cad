@@ -68,7 +68,7 @@ from pncad import (
     SegPat,
     SegTag,
     Selector,
-    Sense,
+    MateSense,
     VarDecl,
     VarName,
     content_pin,
@@ -249,7 +249,7 @@ def rest(doc, placement, on, to, at):
     mate, *values = doc.set_constraints(
         placement,
         [
-            Mate(PoseDef.plane(*on), PoseDef.plane(*to), sense=Sense.Opposed),
+            Mate(PoseDef.plane(*on), PoseDef.plane(*to), sense=MateSense.Opposed),
             MateValue(Coord.slide("x"), at[0] * m),
             MateValue(Coord.slide("y"), at[1] * m),
             MateValue(Coord.spin(), 0),

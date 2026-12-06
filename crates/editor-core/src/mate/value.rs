@@ -116,8 +116,9 @@ enum Seat<T: geom_core::Real> {
 }
 
 /// **Whether `pose` reads the opposite sense of its own direction**: an
-/// odd count of flips along the poses it keeps, read plainly or through
-/// a role that keeps a sense (a plane's normal, an axis's direction),
+/// odd count of flips along the poses it keeps that reverse what it
+/// reads ([`crate::pose::RoleRead::flip_reverses`]: a plane's or axis's
+/// own flip, or a frame's under its y or z axis or its xy or zx plane),
 /// carried poses walked through. The one spin turns about the target's
 /// own direction, every flip along its definition undone, carried or
 /// not.
@@ -146,8 +147,10 @@ pub(crate) fn reversed_here<P>(
     odd_flips(doc, pose, false)
 }
 
-/// The flips along `pose`'s kept poses, odd: [`flipped`] where
-/// `through_carried`, [`reversed_here`] where not.
+/// The flips along `pose`'s kept poses that reverse what it reads, odd:
+/// [`flipped`] where `through_carried`, [`reversed_here`] where not. The
+/// read is carried down each kept pose ([`crate::pose::RoleRead::through_kept`]),
+/// so a plane read off a frame's xy plane counts the frame's flips.
 fn odd_flips<P>(
     doc: &crate::doc::Doc<P>,
     pose: crate::pose::RoleRead<crate::VarId>,
@@ -155,19 +158,16 @@ fn odd_flips<P>(
 ) -> bool {
     use crate::pose::PoseDef;
     let mut odd = false;
-    if !pose.keeps_sense() {
-        return false;
-    }
-    let mut at = pose.read;
-    while let Some(def) = doc.var(at).and_then(|v| v.def().pose()) {
+    let mut read = pose;
+    while let Some(reverses) = read.flip_reverses()
+        && let Some(def) = doc.var(read.read).and_then(|v| v.def().pose())
+    {
         if !through_carried && matches!(def, PoseDef::Carried { .. }) {
             break;
         }
-        odd ^= matches!(def, PoseDef::Flip { .. });
-        match def.kept() {
-            Some(kept) if kept.keeps_sense() => at = kept.read,
-            _ => break,
-        }
+        odd ^= reverses && matches!(def, PoseDef::Flip { .. });
+        let Some(kept) = def.kept() else { break };
+        read = read.through_kept(kept);
     }
     odd
 }

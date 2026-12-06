@@ -40,7 +40,7 @@
 
 use pncad::document::{
     ConstraintId, DocumentId, LeverRefusal, MateFault, MateRef, MateSense, MateSide, NoChartWhy,
-    Orientation, ReachRefusal, RecipeNodeId, VarKind,
+    Orientation, ReachRefusal, RecipeNodeId, VarId, VarKind,
 };
 
 use crate::tags::{lever_refusal_tag, node_error_tag};
@@ -99,6 +99,8 @@ pub struct MateFaultPayload<'a> {
     /// The sense to write, where a side of a sensed mate reads its own
     /// reversed.
     pub sense: Option<MateSense>,
+    /// The variable a reversed side of a sensed mate reads.
+    pub var: Option<VarId>,
 }
 
 impl<'a> MateFaultPayload<'a> {
@@ -108,7 +110,7 @@ impl<'a> MateFaultPayload<'a> {
     /// The destructuring is exhaustive with no `..`, so a field added
     /// to the record and not answered here fails to compile — the
     /// same alarm the match over [`MateFault`] is, one level in.
-    pub fn presence(&self) -> [(&'static str, bool); 19] {
+    pub fn presence(&self) -> [(&'static str, bool); 20] {
         let Self {
             mate,
             side,
@@ -129,6 +131,7 @@ impl<'a> MateFaultPayload<'a> {
             orient,
             write,
             sense,
+            var,
         } = self;
         [
             ("mate", mate.is_some()),
@@ -150,6 +153,7 @@ impl<'a> MateFaultPayload<'a> {
             ("orient", orient.is_some()),
             ("write", write.is_some()),
             ("sense", sense.is_some()),
+            ("var", var.is_some()),
         ]
     }
 
@@ -183,6 +187,7 @@ impl<'a> MateFaultPayload<'a> {
         orient: None,
         write: None,
         sense: None,
+        var: None,
     };
 }
 
@@ -225,14 +230,19 @@ pub fn mate_payload(fault: &MateFault) -> MateFaultPayload<'_> {
             on_kind: Some(*kind),
             ..none
         },
-        // A side reversed under a sensed mate, and the sense to write.
-        // The variable it reads is the kernel's prose's.
+        // A side reversed under a sensed mate, the variable it reads,
+        // and the sense to write.
         MateFault::Reversed {
-            mate, side, write, ..
+            mate,
+            side,
+            var,
+            write,
+            ..
         } => MateFaultPayload {
             mate: Some(*mate),
             side: Some(*side),
             sense: Some(*write),
+            var: Some(*var),
             ..none
         },
         // No lever could be formed. A reach not in hand names the

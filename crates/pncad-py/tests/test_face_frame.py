@@ -55,7 +55,7 @@ from pncad import (
     PoseDef,
     ReadbackError,
     Start,
-    Sense,
+    MateSense,
     SurfaceKind,
     TubeWindow,
     Workspace,
@@ -535,9 +535,9 @@ class TestSketchOnAnInstancesFace(unittest.TestCase):
 
 class TestARestSpinsOneWay(unittest.TestCase):
     """A unit plate rests on a floor plate at slides `(3, 4)` and a
-    spin of 0.5, a plane mate `Sense.Opposed`: the spin turns about the
+    spin of 0.5, a plane mate `MateSense.Opposed`: the spin turns about the
     target's own direction, counter-clockwise seen from `+z`. The same
-    contact spelled with a flip on either side, the mate `Sense.Same`,
+    contact spelled with a flip on either side, the mate `MateSense.Same`,
     refuses `mate_reversed`, naming the side and the sense to write: the
     mate holds the sense."""
 
@@ -569,7 +569,7 @@ class TestARestSpinsOneWay(unittest.TestCase):
         from `+z`: the copy's own corner `(1, 0, 0)` lands at
         `(3 + cos 0.5, 4 + sin 0.5)` on the floor's top, 0.2 up."""
         doc, copy, bottom, top = self.scene()
-        doc.set_constraints(copy, self.bundle(Mate(bottom, top, sense=Sense.Opposed)))
+        doc.set_constraints(copy, self.bundle(Mate(bottom, top, sense=MateSense.Opposed)))
         want = (3.0 + math.cos(self.SPIN), 4.0 + math.sin(self.SPIN), 0.2)
         corners = sorted(positions(evaluate(doc), copy))
         near = min(corners, key=lambda p: math.dist(p, want))
@@ -583,15 +583,18 @@ class TestARestSpinsOneWay(unittest.TestCase):
             with self.subTest(side=side):
                 doc, copy, bottom, top = self.scene()
                 if side == MateSide.On:
-                    mate = Mate(PoseDef.flip(bottom), top, sense=Sense.Same)
+                    mate = Mate(PoseDef.flip(bottom), top, sense=MateSense.Same)
                 else:
-                    mate = Mate(bottom, PoseDef.flip(top), sense=Sense.Same)
+                    mate = Mate(bottom, PoseDef.flip(top), sense=MateSense.Same)
                 with self.assertRaises(EditError) as caught:
                     doc.set_constraints(copy, self.bundle(mate))
                 fault = caught.exception.fault
                 self.assertEqual(fault.variant, "mate_reversed")
                 self.assertEqual(fault.side, side)
-                self.assertEqual(fault.sense, Sense.Opposed)
+                self.assertEqual(fault.sense, MateSense.Opposed)
+                # The variable the side reads reversed: the recourse's
+                # subject, carried on the payload.
+                self.assertIsNotNone(fault.var)
                 self.assertIn("write the sense opposed", str(fault))
 
 
@@ -632,8 +635,8 @@ class TestAMatesSenseIsWritten(unittest.TestCase):
         """Breaks if the sense a mate is written with is not the one it
         holds."""
         _, _, bottom, top = self.scene()
-        self.assertEqual(Mate(bottom, top, sense=Sense.Opposed).sense, Sense.Opposed)
-        self.assertEqual(Mate(bottom, top, sense=Sense.Same).sense, Sense.Same)
+        self.assertEqual(Mate(bottom, top, sense=MateSense.Opposed).sense, MateSense.Opposed)
+        self.assertEqual(Mate(bottom, top, sense=MateSense.Same).sense, MateSense.Same)
 
 
 class TestARestOnAWall(unittest.TestCase):
@@ -655,7 +658,7 @@ class TestARestOnAWall(unittest.TestCase):
             (face,) = [f for f in ev.all_faces(node) if outward(ev, node, f) == normal]
             return PoseDef.plane(node, face)
 
-        mate = Mate(facing(body, (-1.0, 0.0, 0.0)), facing(wall, (1.0, 0.0, 0.0)), sense=Sense.Opposed)
+        mate = Mate(facing(body, (-1.0, 0.0, 0.0)), facing(wall, (1.0, 0.0, 0.0)), sense=MateSense.Opposed)
         return doc, copy, mate
 
     def test_the_gesture_rests_the_plate_flush_on_the_wall(self):
@@ -704,7 +707,7 @@ class TestARestTurnedOver(unittest.TestCase):
             return PoseDef.plane(node, face)
 
         on, to = facing(body, (1.0, 0.0, 0.0)), facing(self.wall, (1.0, 0.0, 0.0))
-        return body, Mate(on, to, sense=Sense.Opposed, orient=orient)
+        return body, Mate(on, to, sense=MateSense.Opposed, orient=orient)
 
     def assert_turned_over_on_the_wall(self, doc, copy):
         self.assertIsNone(solve_document(doc).fault(copy))
@@ -794,9 +797,9 @@ class TestARestTurnedOver(unittest.TestCase):
         to = PoseDef.plane(torus, ev.all_faces(torus)[0])
         copy = doc.place(body, doc.world)
         with self.assertRaises(EditError) as caught:
-            doc.constrain(copy, Mate(on, to, sense=Sense.Opposed))
+            doc.constrain(copy, Mate(on, to, sense=MateSense.Opposed))
         self.assertEqual(caught.exception.variant, "seat_unread")
-        doc.constrain(copy, Mate(on, to, sense=Sense.Opposed, orient=Orientation.identity()))
+        doc.constrain(copy, Mate(on, to, sense=MateSense.Opposed, orient=Orientation.identity()))
         (held,) = [c for _, c in doc.bundle(copy) if isinstance(c, Mate)]
         self.assertEqual(held.orient, Orientation.identity())
 

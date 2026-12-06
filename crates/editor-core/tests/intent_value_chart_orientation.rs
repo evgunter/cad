@@ -477,6 +477,279 @@ fn a_standoff_runs_along_its_targets_own_direction() {
     }
 }
 
+/// **A frame's flip counts where a sensed side reads its reversed
+/// plane.** A frame's flip is a half-turn about its own x: read whole it
+/// is another frame, but read through its xy or zx plane it reverses
+/// that plane, so a rest on `(Flip F).xy` refuses `Reversed`, naming
+/// the sense to write, as a rest on a flipped plane does. Its yz plane,
+/// normal the kept x, is the unflipped frame's, and the door admits it.
+///
+/// *Breaks if* a flip reaches a sensed side through a frame's role
+/// uncounted, so the mate places the copy against the sense it holds.
+#[test]
+fn a_frames_flip_counts_through_a_plane_it_reverses() {
+    use editor_core::pose::{PoseRole, RoleRead};
+    let doc = ProfileDoc::empty(DocumentId::derive("value-chart-frame-flip"), Tol::witness());
+    let (doc, body) = block(doc, 1.0, 1.0, 1.0);
+    let (doc, _, slab) = fixture::floor(doc, Vec::new());
+    let (doc, placement) = insert(
+        doc,
+        fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
+    );
+    let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
+    let frame =
+        fixture::plane_on_frame(&doc, Operand::output(slab, 0), [0.0; 3], [0.0, 0.0, 1.0]).read;
+    let placed = |to| {
+        Placed {
+            mates: vec![fixture::opposed(bottom.clone(), to)],
+            values: vec![
+                (Coord::slide(TargetAxis::X), len(0.0)),
+                (Coord::slide(TargetAxis::Y), len(0.0)),
+                (Coord::SPIN, fixture::ang(0.0)),
+            ],
+        }
+        .bundle()
+    };
+    for role in [PoseRole::Xy, PoseRole::Zx] {
+        let fault = fixture::bundle_refusal(
+            &doc,
+            placement,
+            placed(RoleRead::through(fixture::flip(frame.clone()), role)),
+        );
+        assert!(
+            matches!(
+                fault,
+                MateFault::Reversed {
+                    side: editor_core::MateSide::To,
+                    both: false,
+                    write: editor_core::MateSense::Same,
+                    ..
+                }
+            ),
+            "{role:?} of the flipped frame refuses Reversed, naming the sense same: {fault:?}"
+        );
+    }
+    // The yz plane's normal is the frame's x, which its flip keeps.
+    let _ = fixture::write_bundle(
+        doc,
+        placement,
+        placed(RoleRead::through(fixture::flip(frame), PoseRole::Yz)),
+    );
+}
+
+/// **A flip on each side of a sensed mate sends the author round once.**
+/// Both sides read reversed: the two flips cancel, so the recourse reads
+/// both unflipped and keeps the sense the mate holds, rather than
+/// writing the other sense and refusing again on the other side.
+///
+/// *Breaks if* the recourse names one side and the other sense, so the
+/// mate written as it says refuses again.
+#[test]
+fn a_flip_on_each_side_keeps_the_sense() {
+    let doc = ProfileDoc::empty(
+        DocumentId::derive("value-chart-both-flipped"),
+        Tol::witness(),
+    );
+    let (doc, body) = block(doc, 1.0, 1.0, 1.0);
+    let (doc, floor, _) = fixture::floor(doc, Vec::new());
+    let (doc, placement) = insert(
+        doc,
+        fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
+    );
+    let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
+    let fault = fixture::bundle_refusal(
+        &doc,
+        placement,
+        Placed {
+            mates: vec![fixture::opposed(
+                fixture::flip(bottom),
+                fixture::flip(floor),
+            )],
+            values: vec![
+                (Coord::slide(TargetAxis::X), len(0.0)),
+                (Coord::slide(TargetAxis::Y), len(0.0)),
+                (Coord::SPIN, fixture::ang(0.0)),
+            ],
+        }
+        .bundle(),
+    );
+    assert!(
+        matches!(
+            fault,
+            MateFault::Reversed {
+                side: editor_core::MateSide::On,
+                both: true,
+                write: editor_core::MateSense::Opposed,
+                ..
+            }
+        ),
+        "both sides reversed: read both unflipped, keep the sense: {fault:?}"
+    );
+    assert!(
+        fault
+            .to_string()
+            .contains("read both unflipped, and keep the sense opposed"),
+        "{fault}"
+    );
+}
+
+/// **A side a load hands reversed under a sensed mate refuses, typed, at
+/// evaluation.** The load door does not walk a side's definition, so a
+/// document whose mate reads a flipped standoff loads; its placement
+/// refuses `Reversed` where its bundle folds, naming the `to` side and
+/// the sense to write. The document is written legal (the box resting
+/// opposed on a standoff, a split of the floor by a flipped plane) and
+/// the two reads swapped in its saved nodes.
+///
+/// *Breaks if* a reversed side reaches the fold and places the copy by
+/// the flipped plane, turned over against the sense the mate holds.
+#[test]
+fn a_side_a_load_hands_reversed_refuses_typed_at_evaluation() {
+    use editor_core::pose::{PoseRole, RoleRead};
+    use editor_core::{load, save};
+    fn swap(v: &mut serde_json::Value, a: &serde_json::Value, b: &serde_json::Value) -> usize {
+        if v == a {
+            *v = b.clone();
+            return 1;
+        }
+        if v == b {
+            *v = a.clone();
+            return 1;
+        }
+        match v {
+            serde_json::Value::Object(map) => map.values_mut().map(|x| swap(x, a, b)).sum(),
+            serde_json::Value::Array(items) => items.iter_mut().map(|x| swap(x, a, b)).sum(),
+            _ => 0,
+        }
+    }
+    let doc = ProfileDoc::empty(
+        DocumentId::derive("value-chart-reversed-load"),
+        Tol::witness(),
+    );
+    let (doc, body) = block(doc, 1.0, 1.0, 1.0);
+    let (doc, floor, slab) = fixture::floor(doc, Vec::new());
+    let (doc, placement) = insert(
+        doc,
+        fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
+    );
+    let slid = |pose: Operand, by: f64| {
+        Operand::Pose(Box::new(PoseDef::Slide {
+            pose: RoleRead::plain(pose.clone()),
+            along: RoleRead::through(pose, PoseRole::Normal),
+            by: len(by),
+        }))
+    };
+    let (doc, split) = insert(
+        doc,
+        Node::Split {
+            target: editor_core::BodyRead::plain(Operand::output(slab, 0)),
+            tool: RoleRead::plain(fixture::flip(slid(floor.clone(), -0.5))),
+        },
+    );
+    let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
+    let (doc, mates) = fixture::write_bundle(
+        doc,
+        placement,
+        Placed {
+            mates: vec![fixture::opposed(bottom, slid(floor, 0.5))],
+            values: vec![
+                (Coord::slide(TargetAxis::X), len(0.0)),
+                (Coord::slide(TargetAxis::Y), len(0.0)),
+                (Coord::SPIN, fixture::ang(0.0)),
+            ],
+        }
+        .bundle(),
+    );
+    let to = fixture::constraint(&doc, mates[0]).to.read;
+    let Some(Node::Split { tool, .. }) = doc.node(split) else {
+        panic!("the split is a split")
+    };
+    let flipped = tool.read;
+    let text = save(&doc, Tol::witness()).expect("saves");
+    let (header, body) = text.split_once('\n').expect("a header line");
+    let mut v: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
+    let swapped = swap(
+        &mut v["snapshot"]["nodes"],
+        &serde_json::to_value(to).expect("an id writes"),
+        &serde_json::to_value(flipped).expect("an id writes"),
+    );
+    assert_eq!(
+        swapped, 2,
+        "the mate's `to` and the split's tool, each read once"
+    );
+    let handed = format!(
+        "{header}\n{}",
+        serde_json::to_string_pretty(&v).expect("writes")
+    );
+    let loaded = load(&handed, Tol::witness()).expect("the load door does not walk a side");
+    match standing(&loaded, placement) {
+        Err(MateFault::Reversed {
+            side: editor_core::MateSide::To,
+            var,
+            both: false,
+            write: editor_core::MateSense::Same,
+            ..
+        }) => assert_eq!(var, flipped, "the fault names the variable the side reads"),
+        other => panic!("the fold refuses the reversed side typed, got {other:?}"),
+    }
+}
+
+/// **A document saved in a mate's older shape refuses at load, naming
+/// it.** A mate holding its orientation bare beside its poses
+/// (`{on, to, orient}`, before a mate held its sense) is no mate of
+/// this build: the load refuses `Unreadable`, naming the field, its
+/// recourse once.
+///
+/// *Breaks if* an older mate loads with a sense read off nothing, or
+/// with its orientation dropped.
+#[test]
+fn a_mate_in_its_older_shape_refuses_at_load_naming_it() {
+    use editor_core::{PersistError, REGENERATE_RECOURSE, load, save};
+    fn older(v: &mut serde_json::Value) -> usize {
+        match v {
+            serde_json::Value::Object(map) => {
+                let here = match map.remove("sensed") {
+                    Some(serde_json::Value::Object(mut sensed)) => {
+                        let orient = sensed
+                            .remove("orient")
+                            .expect("a sense holds its orientation");
+                        map.insert("orient".to_owned(), orient);
+                        1
+                    }
+                    Some(other) => panic!("a mate's sense is an object: {other}"),
+                    None => 0,
+                };
+                here + map.values_mut().map(older).sum::<usize>()
+            }
+            serde_json::Value::Array(items) => items.iter_mut().map(older).sum(),
+            _ => 0,
+        }
+    }
+    let (doc, _) = hung_doc(0.0, TargetAxis::Y, Orientation::IDENTITY);
+    let text = save(&doc, Tol::witness()).expect("saves");
+    let (header, body) = text.split_once('\n').expect("a header line");
+    let mut v: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
+    assert!(older(&mut v) > 0, "the save carries a sensed mate");
+    let text = format!(
+        "{header}\n{}",
+        serde_json::to_string_pretty(&v).expect("writes")
+    );
+    match load(&text, Tol::witness()) {
+        Err(err @ PersistError::Unreadable { .. }) => {
+            let msg = err.to_string();
+            assert_eq!(msg.matches(REGENERATE_RECOURSE).count(), 1, "{msg}");
+            let PersistError::Unreadable { detail, .. } = err else {
+                unreachable!()
+            };
+            assert!(
+                detail.contains("unknown field `orient`"),
+                "the refusal names the field: {detail}"
+            );
+        }
+        other => panic!("a mate in its older shape refuses unreadable, got {other:?}"),
+    }
+}
+
 /// **A document written before a mate carried its orientation refuses
 /// at load, naming it.** The hung boss's document saved, and every
 /// `orient` taken off its mates — the shape a build before the
@@ -764,7 +1037,7 @@ fn the_gesture_writes_the_orientation_the_pole_refusal_names() {
         other => panic!("the identity stands the box backwards: {other:?}"),
     };
     let unwritten = editor_core::Mating {
-        orient: None,
+        sensed: mate.sense().map(editor_core::SenseWritten::new),
         ..editor_core::Mating::from(mate)
     };
     let mut action = editor_core::Recording::start(&doc, Tol::witness());
@@ -832,7 +1105,7 @@ fn box_resting(
     let side = face(&doc, body, on, on_n);
     let mate = fixture::rest(head(side), head_at(w, wall_face));
     let unwritten = editor_core::Mating {
-        orient: None,
+        sensed: mate.sense().map(editor_core::SenseWritten::new),
         ..editor_core::Mating::from(mate)
     };
     (doc, placement, unwritten)

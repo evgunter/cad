@@ -1442,20 +1442,22 @@ pub(crate) fn held_as_kind<P>(
 ///
 /// # Errors
 ///
-/// [`MateFault::Reversed`], naming the first such side.
+/// [`MateFault::Reversed`], naming the first such side, whether the
+/// other is reversed too, and the sense to write.
 pub(crate) fn admit_sides<P>(
     doc: &Doc<P>,
     mate: MateRef,
     data: &super::Mate,
 ) -> Result<(), Box<MateFault>> {
     match super::reversed_side(doc, data) {
-        Some((side, write)) => Err(Box::new(MateFault::Reversed {
+        Some((side, both, write)) => Err(Box::new(MateFault::Reversed {
             mate,
             side,
             var: match side {
                 super::MateSide::On => data.on.read,
                 super::MateSide::To => data.to.read,
             },
+            both,
             write,
         })),
         None => Ok(()),

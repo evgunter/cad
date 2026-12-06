@@ -108,7 +108,7 @@ from pncad import (
     Node,
     Placed,
     PoseDef,
-    Sense,
+    MateSense,
     RoleRead,
     SegTag,
     CheckId,
@@ -559,7 +559,7 @@ class TestBenchStand(BenchWorkspace):
         # reads another copy pins nothing of this one.
         doc.apply(DocEdit.delete_node(upper))
         stranded = [m.variant for m in doc.last_maintenance]
-        elsewhere = Mate(PoseDef.plane(shelf_i, s_bottom), PoseDef.plane(shelf_i, s_bottom), sense=Sense.Same)
+        elsewhere = Mate(PoseDef.plane(shelf_i, s_bottom), PoseDef.plane(shelf_i, s_bottom), sense=MateSense.Same)
         with self.assertRaises(pncad.EditError) as caught:
             doc.set_constraints(post_b, [elsewhere, *zeros()])
         self.assertEqual(caught.exception.inner_variant, "mate_not_on_the_copy")
@@ -739,7 +739,7 @@ class TestAssemblyRefusals(BenchWorkspace):
                     Mate(
                         PoseDef.plane(shelf_i, s_bottom),
                         PoseDef.plane(post_a, a_top),
-                        sense=Sense.Opposed,
+                        sense=MateSense.Opposed,
                     )
                 ],
             )
@@ -769,8 +769,8 @@ class TestAssemblyRefusals(BenchWorkspace):
             doc.set_constraints(
                 shelf_i,
                 [
-                    Mate(PoseDef.plane(shelf_i, s_bottom), seat, sense=Sense.Opposed),
-                    Mate(PoseDef.plane(shelf_i, s_bottom), lower, sense=Sense.Opposed),
+                    Mate(PoseDef.plane(shelf_i, s_bottom), seat, sense=MateSense.Opposed),
+                    Mate(PoseDef.plane(shelf_i, s_bottom), lower, sense=MateSense.Opposed),
                 ],
             )
         fault = caught.exception.fault
@@ -801,7 +801,7 @@ class TestAssemblyRefusals(BenchWorkspace):
                     Mate(
                         PoseDef.plane(post_i, face),
                         PoseDef.plane(post_i, face),
-                        sense=Sense.Opposed,
+                        sense=MateSense.Opposed,
                     ),
                     *zeros(),
                 ],
@@ -837,7 +837,7 @@ class TestAssemblyRefusals(BenchWorkspace):
                 Mate(
                     PoseDef.plane(post_a, a_top),
                     PoseDef.plane(lifted, s_bottom),
-                    sense=Sense.Opposed,
+                    sense=MateSense.Opposed,
                 ),
                 *zeros(),
             ],
@@ -877,7 +877,7 @@ class TestAssemblyRefusals(BenchWorkspace):
                     Mate(
                         PoseDef.plane(post_i, top),
                         PoseDef.plane(dead, bottom),
-                        sense=Sense.Opposed,
+                        sense=MateSense.Opposed,
                     ),
                     *zeros(),
                 ],
@@ -901,16 +901,16 @@ class TestAssemblyRefusals(BenchWorkspace):
             return caught.exception.fault
 
         kinds = refused(
-            Mate(PoseDef.plane(post_i, top), PoseDef.axis(shelf_i, edge), sense=Sense.Same)
+            Mate(PoseDef.plane(post_i, top), PoseDef.axis(shelf_i, edge), sense=MateSense.Same)
         )
         self.assertEqual(kinds.variant, "mate_kinds_differ")
         self.assertEqual((kinds.on_kind, kinds.to_kind), ("plane", "axis"))
         self.assertEqual(kinds.mate.placement, post_i)
         elsewhere = refused(
-            Mate(PoseDef.plane(shelf_i, bottom), PoseDef.plane(shelf_i, bottom), sense=Sense.Same)
+            Mate(PoseDef.plane(shelf_i, bottom), PoseDef.plane(shelf_i, bottom), sense=MateSense.Same)
         )
         self.assertEqual(elsewhere.variant, "mate_not_on_the_copy")
-        seat = Mate(PoseDef.plane(post_i, top), PoseDef.plane(shelf_i, bottom), sense=Sense.Opposed)
+        seat = Mate(PoseDef.plane(post_i, top), PoseDef.plane(shelf_i, bottom), sense=MateSense.Opposed)
         fixed = refused(seat, *zeros(), MateValue(Coord.slide("z"), 0.1 * m))
         self.assertEqual(fixed.variant, "mate_overconstrained")
         self.assertEqual(fixed.placement, post_i)
@@ -933,7 +933,7 @@ class TestAssemblyRefusals(BenchWorkspace):
             doc.set_constraints(
                 post_i,
                 [
-                    Mate(PoseDef.plane(post_i, edge), PoseDef.plane(shelf_i, bottom), sense=Sense.Opposed),
+                    Mate(PoseDef.plane(post_i, edge), PoseDef.plane(shelf_i, bottom), sense=MateSense.Opposed),
                     *zeros(),
                 ],
             )
@@ -1090,8 +1090,8 @@ class TestMateFaultPayload(BenchWorkspace):
             doc.set_constraints(
                 post,
                 [
-                    Mate(facing(post, (0.0, 0.0, -1.0)), facing(floor, (0.0, 0.0, 1.0)), sense=Sense.Opposed),
-                    Mate(facing(post, (0.0, 0.0, 1.0)), facing(floor, (0.0, 0.0, 1.0)), sense=Sense.Same),
+                    Mate(facing(post, (0.0, 0.0, -1.0)), facing(floor, (0.0, 0.0, 1.0)), sense=MateSense.Opposed),
+                    Mate(facing(post, (0.0, 0.0, 1.0)), facing(floor, (0.0, 0.0, 1.0)), sense=MateSense.Same),
                 ],
             )
         fault = caught.exception.fault
@@ -1555,7 +1555,7 @@ class TestNestedAcrossTheSeam(BenchWorkspace):
                 Mate(
                     PoseDef.plane(shelf_i, s_bottom),
                     PoseDef.plane(post_a, a_top),
-                    sense=Sense.Opposed,
+                    sense=MateSense.Opposed,
                 ),
                 MateValue(Coord.slide("x"), slide[0] * m),
                 MateValue(Coord.slide("y"), slide[1] * m),
@@ -1605,7 +1605,7 @@ class TestAPoseFollowsItsFace(BenchWorkspace):
                 Mate(
                     PoseDef.plane(shelf_i, s_bottom),
                     PoseDef.plane(post_i, a_top),
-                    sense=Sense.Opposed,
+                    sense=MateSense.Opposed,
                 ),
                 *(
                     MateValue(Coord.slide(axis), by if isinstance(by, Formula) else by * m)

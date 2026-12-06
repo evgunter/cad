@@ -523,10 +523,11 @@ pub fn offset_role(kind: VarKind) -> Option<pose::PoseRole> {
 /// along the outward `role` of the pose the side is read off
 /// ([`face_pose`]: a face's own plane, a frame through its picks),
 /// never along the side's own `role`, so the offset runs out of the face
-/// however the side is spelled: a plain flip it carries stays outermost,
-/// and a slide written elsewhere (the API's `Slide(Flip P, ..)`) stays
-/// beneath, as written. The editor's slide is one layer: one `side`
-/// already carries ([`side_offset`]) is replaced, never stacked.
+/// however the side is spelled: a plain flip it carries (a frame turned
+/// over; a sensed mate's side carries none) stays outermost, and a slide
+/// written elsewhere (the API's slide along another read's direction)
+/// stays beneath, as written. The editor's slide is one layer: one
+/// `side` already carries ([`side_offset`]) is replaced, never stacked.
 #[must_use]
 pub fn offset_side(side: Operand, role: pose::PoseRole, by: Formula) -> Operand {
     fn wrap(side: Operand, role: pose::PoseRole, by: Formula) -> Operand {
@@ -717,7 +718,7 @@ pub fn senses(kind: VarKind) -> Option<[(&'static str, bool); 2]> {
     Some(match kind {
         VarKind::Plane => [("opposed", true), ("flush", false)],
         VarKind::Frame => [("same", false), ("turned over", true)],
-        _ => [("same", false), ("reversed", true)],
+        _ => [("same", false), ("opposed", true)],
     })
 }
 
@@ -960,6 +961,9 @@ struct LoadedMate {
     id: ConstraintId,
     orient: Orientation,
     flip: bool,
+    /// The side a frame's turn is toggled on: the one that held a plain
+    /// flip as written, `on` where it did, else `to`.
+    turns: MateSide,
 }
 
 impl MateRow {
@@ -978,28 +982,31 @@ impl MateRow {
     }
 
     /// **A row holding `mate` as written**, read in `doc`: its kind its
-    /// `on`'s, its sense the mate's, and a frame turned over where its
-    /// `to` is a plain flip as written.
+    /// `on`'s, its sense the mate's, and a frame turned over where one
+    /// of its sides, and not both, is a plain flip as written.
     fn written(
         doc: &Doc<ProfileProgram>,
         loaded: Option<ConstraintId>,
         mate: &Mate<Formula>,
     ) -> Self {
         let read = editor_core::mate::pin::side_kind(doc, &mate.on);
+        // A side a plain flip as written: a frame turned over.
+        let turned_as_written = |side: &RoleRead<Operand>| {
+            side.role.is_none()
+                && matches!(
+                    written_side(doc, &side.read),
+                    Operand::Pose(def) if matches!(
+                        *def,
+                        pose::PoseDef::Flip {
+                            pose: RoleRead { role: None, .. }
+                        }
+                    )
+                )
+        };
+        let on_turned = mate.sensed.is_none() && turned_as_written(&mate.on);
         let flip = match mate.sense() {
             Some(sense) => sense == MateSense::Opposed,
-            None => {
-                mate.to.role.is_none()
-                    && matches!(
-                        written_side(doc, &mate.to.read),
-                        Operand::Pose(def) if matches!(
-                            *def,
-                            pose::PoseDef::Flip {
-                                pose: RoleRead { role: None, .. }
-                            }
-                        )
-                    )
-            }
+            None => on_turned != turned_as_written(&mate.to),
         };
         let written = |side: &RoleRead<Operand>| MateSideDraft::Written {
             read: side.clone(),
@@ -1031,6 +1038,11 @@ impl MateRow {
                 id,
                 orient: mate.orient(),
                 flip,
+                turns: if on_turned {
+                    MateSide::On
+                } else {
+                    MateSide::To
+                },
             }),
         }
     }
@@ -3689,11 +3701,15 @@ impl PlacementEditor {
                     (true, Some(by), Some(role)) => offset_read(written, role, by.clone()),
                     _ => written,
                 };
-                // A frame turned over is a flip on its side; any other
+                // A frame turned over is a flip on its side, toggled on
+                // the side that held it as written, so a turn taken back
+                // takes that flip off rather than adding one; any other
                 // kind's sense is the mate's.
-                let read = match (side, row.loaded) {
-                    (MateSide::To, Some(loaded))
-                        if loaded.flip != row.flip && row.kind == VarKind::Frame =>
+                let read = match row.loaded {
+                    Some(loaded)
+                        if loaded.flip != row.flip
+                            && !holds_sense(row.kind)
+                            && side == loaded.turns =>
                     {
                         turned_over(read)
                     }
@@ -3721,7 +3737,7 @@ impl PlacementEditor {
                     (MateSide::To, Some(by), Some(role)) => offset_read(read, role, by.clone()),
                     _ => read,
                 };
-                let read = if side == MateSide::To && row.flip && row.kind == VarKind::Frame {
+                let read = if side == MateSide::To && row.flip && !holds_sense(row.kind) {
                     turned_over(read)
                 } else {
                     read
@@ -3733,7 +3749,7 @@ impl PlacementEditor {
                     .map(|own| (own, Vec::new()))
                     .ok_or(PlacementError::DatumKind { row: at });
             }
-            let flip = side == MateSide::To && row.flip && row.kind == VarKind::Frame;
+            let flip = side == MateSide::To && row.flip && !holds_sense(row.kind);
             let mut reads = Vec::new();
             let mut sites = Vec::new();
             for &seat in MateSeat::of(row.kind) {
@@ -4171,6 +4187,62 @@ mod side_tests {
             &through,
             "one slide, under the flip"
         );
+    }
+
+    /// **A frame turned over on either side reads turned, and its turn
+    /// toggles where it was written** (D10 `[placement.mates]`: a frame
+    /// turned over is a flip on its side): a plain flip on `on` alone is
+    /// a turn, as one on `to` alone is, one on each is none, and a
+    /// loaded row toggles the side that held it, so a turn taken back
+    /// takes that flip off rather than adding a second.
+    #[test]
+    fn a_frame_turned_on_either_side_reads_turned_and_toggles_there() {
+        let doc =
+            Doc::<ProfileProgram>::empty_derived("frame-turn", pncad::geom_core::Tol::witness());
+        let through = Operand::Pose(Box::new(pose::PoseDef::Through {
+            axis: RoleRead::plain(own()),
+            point: RoleRead::plain(own()),
+        }));
+        let id = ConstraintId(pncad::document::MintId::new(1, 1));
+        let mate = |on: Operand, to: Operand| Mate {
+            on: RoleRead::plain(on),
+            to: RoleRead::plain(to),
+            sensed: None,
+        };
+        for (what, on, to, flip, turns) in [
+            (
+                "on turned",
+                turned(through.clone()),
+                through.clone(),
+                true,
+                MateSide::On,
+            ),
+            (
+                "to turned",
+                through.clone(),
+                turned(through.clone()),
+                true,
+                MateSide::To,
+            ),
+            (
+                "both turned",
+                turned(through.clone()),
+                turned(through.clone()),
+                false,
+                MateSide::On,
+            ),
+            (
+                "neither",
+                through.clone(),
+                through.clone(),
+                false,
+                MateSide::To,
+            ),
+        ] {
+            let row = MateRow::written(&doc, Some(id), &mate(on, to));
+            assert_eq!(row.flip, flip, "{what}");
+            assert_eq!(row.loaded.map(|l| l.turns), Some(turns), "{what}");
+        }
     }
 
     /// A datum's xy plane offset reads back as the plane and its

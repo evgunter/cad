@@ -36,7 +36,7 @@ from pncad import (
     Node,
     Placed,
     PoseDef,
-    Sense,
+    MateSense,
     Workspace,
     evaluate,
     m,
@@ -306,8 +306,8 @@ class WorldPins(unittest.TestCase):
             doc.set_constraints(
                 post,
                 [
-                    Mate(facing(post, (0.0, 0.0, -1.0)), floor, sense=Sense.Opposed),
-                    Mate(facing(post, (-1.0, 0.0, 0.0)), wall_x, sense=Sense.Opposed),
+                    Mate(facing(post, (0.0, 0.0, -1.0)), floor, sense=MateSense.Opposed),
+                    Mate(facing(post, (-1.0, 0.0, 0.0)), wall_x, sense=MateSense.Opposed),
                 ],
             )
         fault = caught.exception.fault

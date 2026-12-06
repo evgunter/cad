@@ -2826,7 +2826,11 @@ class PoseDef:
     def flip(pose: _PoseRead) -> PoseDef:
         """The opposite sense of a direction, an axis, a plane or a
         frame. A flip of a flip is the pose it flips: the edit door
-        normalises it, and a point, which has no sense, refuses."""
+        normalises it, and a point, which has no sense, refuses. A plane,
+        axis or direction mate holds its own sense (`MateSense`), so a
+        flip on such a mate's side, or a frame's flip read through a
+        plane or axis it reverses, refuses `mate_reversed`; a frame
+        turned over is a flip on a frame mate's side."""
 
 class Formula:
     """A dimension-checked expression — the recipe's arithmetic, as a
@@ -6779,9 +6783,9 @@ class Mate:
     mate holds no number: what it leaves free is set by a `MateValue`,
     and a standoff is a slide of the target plane along its own normal.
 
-    `sense=` is the contact's `Sense`, held by a plane, an axis or a
-    direction mate and by no other: `Sense.Opposed` for two faces
-    resting against each other, `Sense.Same` for two laid flush, or two
+    `sense=` is the contact's `MateSense`, held by a plane, an axis or a
+    direction mate and by no other: `MateSense.Opposed` for two faces
+    resting against each other, `MateSense.Same` for two laid flush, or two
     axes or directions running one way. It has no default: a plane, axis
     or direction mate written without one, or a point or frame mate
     written with one, refuses `mate_unoriented`. A frame turned over is a
@@ -6808,7 +6812,7 @@ class Mate:
         on: _PoseRead,
         to: _PoseRead,
         *,
-        sense: Optional[Sense] = None,
+        sense: Optional[MateSense] = None,
         orient: Optional[Orientation] = None,
     ) -> None: ...
     @property
@@ -6820,7 +6824,7 @@ class Mate:
         """The pose the copy's is equated with: a `RoleRead` where it
         reads through a role."""
     @property
-    def sense(self) -> Optional[Sense]:
+    def sense(self) -> Optional[MateSense]:
         """The sense, as written: `None` where none is."""
     @property
     def orient(self) -> Optional[Orientation]:
@@ -6829,13 +6833,13 @@ class Mate:
         """BIT-exact: the same poses, the same sense and the same
         orientation, each unwritten or written alike."""
 
-class Sense:
+class MateSense:
     """A mate's sense: `Same`, the copy's plane, axis or direction the
     target's way, or `Opposed`, against it — two faces resting on each
     other are a plane mate `Opposed`."""
 
-    Same: Final[Sense]
-    Opposed: Final[Sense]
+    Same: Final[MateSense]
+    Opposed: Final[MateSense]
 
 _SignedAxis = Literal["+x", "-x", "+y", "-y", "+z", "-z"]
 
@@ -7107,9 +7111,14 @@ class MateFault:
     @property
     def write(self) -> Optional[Orientation]: ...
     @property
-    def sense(self) -> Optional[Sense]:
+    def sense(self) -> Optional[MateSense]:
         """The sense to write, where a side of the mate reads its plane,
         axis or direction reversed (`mate_reversed`)."""
+    @property
+    def var(self) -> Optional[Var]:
+        """The variable a reversed side reads (`mate_reversed`), the one
+        to read unflipped. A handle off the refusal: its `kind` is not
+        read, `None`."""
     @property
     def what(self) -> Optional[str]:
         """What a lever's unbounded face is, in its own words."""

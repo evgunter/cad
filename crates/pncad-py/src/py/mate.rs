@@ -72,9 +72,9 @@ impl MateSide {
 /// the target plane along its own normal. A mate declares no contact:
 /// where the copies it places touch is the at-rest census's to record.
 ///
-/// `sense` is the contact's `Sense`, held by a plane, an axis or a
-/// direction mate and by no other: `Sense.Opposed` for two faces
-/// resting against each other, `Sense.Same` for two laid flush, or two
+/// `sense` is the contact's `MateSense`, held by a plane, an axis or a
+/// direction mate and by no other: `MateSense.Opposed` for two faces
+/// resting against each other, `MateSense.Same` for two laid flush, or two
 /// axes or directions running one way. It has no default: a plane, axis
 /// or direction mate written without one, or a point or frame mate
 /// written with one, refuses `mate_unoriented`. A frame turned over is a
@@ -114,7 +114,7 @@ impl Mate {
     fn new(
         on: super::pose::PoseArg,
         to: super::pose::PoseArg,
-        sense: Option<Sense>,
+        sense: Option<MateSense>,
         orient: Option<Orientation>,
     ) -> PyResult<Self> {
         if sense.is_none() && orient.is_some() {
@@ -126,8 +126,10 @@ impl Mate {
         Ok(Self(d::Mating {
             on: on.read(),
             to: to.read(),
-            sense: sense.map(Sense::kernel),
-            orient: orient.map(|o| o.0),
+            sensed: sense.map(|sense| d::SenseWritten {
+                sense: sense.kernel(),
+                orient: orient.map(|o| o.0),
+            }),
         }))
     }
 
@@ -147,14 +149,14 @@ impl Mate {
 
     /// The sense, as written: `None` where none is.
     #[getter]
-    fn sense(&self) -> Option<Sense> {
-        self.0.sense.map(Sense::from_kernel)
+    fn sense(&self) -> Option<MateSense> {
+        self.0.sensed.map(|s| MateSense::from_kernel(s.sense))
     }
 
     /// The orientation, as written: `None` where none is.
     #[getter]
     fn orient(&self) -> Option<Orientation> {
-        self.0.orient.map(Orientation)
+        self.0.orient().map(Orientation)
     }
 
     /// BIT-exact equality: the same poses, the same sense and the same
@@ -168,11 +170,12 @@ impl Mate {
             "Mate(on={}, to={}, sense={}, orient={})",
             super::pose::side_repr(&self.0.on),
             super::pose::side_repr(&self.0.to),
+            self.0.sensed.map_or_else(
+                || "None".to_owned(),
+                |s| MateSense::from_kernel(s.sense).repr()
+            ),
             self.0
-                .sense
-                .map_or_else(|| "None".to_owned(), |s| Sense::from_kernel(s).repr()),
-            self.0
-                .orient
+                .orient()
                 .map_or_else(|| "None".to_owned(), |o| Orientation(o).__repr__())
         )
     }
@@ -187,12 +190,12 @@ impl Mate {
     missing_docs,
     reason = "each variant mirrors the documented `editor_core::MateSense` variant of the same name"
 )]
-pub(crate) enum Sense {
+pub(crate) enum MateSense {
     Same,
     Opposed,
 }
 
-impl Sense {
+impl MateSense {
     pub(crate) fn from_kernel(sense: d::MateSense) -> Self {
         match sense {
             d::MateSense::Same => Self::Same,
@@ -209,8 +212,8 @@ impl Sense {
 
     fn repr(self) -> String {
         match self {
-            Self::Same => "Sense.Same".to_owned(),
-            Self::Opposed => "Sense.Opposed".to_owned(),
+            Self::Same => "MateSense.Same".to_owned(),
+            Self::Opposed => "MateSense.Opposed".to_owned(),
         }
     }
 }
@@ -902,8 +905,16 @@ impl MateFault {
     /// axis or direction reversed (`mate_reversed`): the side read
     /// unflipped, the mate holds this one.
     #[getter]
-    fn sense(&self) -> Option<Sense> {
-        self.payload().sense.map(Sense::from_kernel)
+    fn sense(&self) -> Option<MateSense> {
+        self.payload().sense.map(MateSense::from_kernel)
+    }
+
+    /// The variable a reversed side reads (`mate_reversed`), the one
+    /// to read unflipped. A handle off the refusal: its `kind` is not
+    /// read, `None`.
+    #[getter]
+    fn var(&self) -> Option<super::doc::Var> {
+        self.payload().var.map(|id| super::doc::Var(id, None))
     }
 
     /// What a lever's unbounded face is, in its own words.
@@ -1236,7 +1247,7 @@ impl Maintenance {
 /// Register the mate surface on the module.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<MateSide>()?;
-    m.add_class::<Sense>()?;
+    m.add_class::<MateSense>()?;
     m.add_class::<Coord>()?;
     m.add_class::<MateValue>()?;
     m.add_class::<Orientation>()?;
