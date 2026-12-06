@@ -108,3 +108,57 @@ impl<S: Real> CanonicalSurface<S> {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::super::compose::{CanonicalSurface, TorusPose};
+    use crate::interval::Interval;
+    use crate::interval::certification::Certification;
+    use crate::real::Bounds;
+
+    /// The widest numerator coefficient of the torus's rows on the
+    /// quadratic Bézier piece through `points` (weights one), at
+    /// `Interval` with point data, posed `pose`: the rows' rounding.
+    fn width(torus: CanonicalSurface<Interval>, points: [[f64; 3]; 3], pose: TorusPose) -> f64 {
+        let row = |d: usize| points.map(|p| Interval::point(p[d])).to_vec();
+        let w = vec![Interval::point(1.0); 3];
+        let (num, _) = torus.piece_rows([&row(0), &row(1), &row(2)], &w, pose).unwrap();
+        num.iter().map(|c| c.hi() - c.lo()).fold(0.0, f64::max)
+    }
+
+    /// **Each piece is posed the narrower way.** On a ring of 100 by
+    /// 0.1, a piece across the tube by its outer equator is posed about
+    /// the core, whose rows round about `(R/r)²` finer there than the
+    /// centre's; on a horn of 1 by 1, a piece by its cusp is posed about
+    /// the centre, whose terms vanish there with the point while the
+    /// core's are of size `R⁴`. Red under a pose fixed either way.
+    #[test]
+    fn each_torus_piece_is_posed_the_narrower_way() {
+        let rows = [
+            (100.0, 0.1, [[100.05, 0.0, -0.05], [100.12, 0.01, 0.0], [100.05, 0.02, 0.05]]),
+            (1.0, 1.0, [[1e-3, 0.0, -1e-3], [2e-3, 1e-3, 0.0], [1e-3, 2e-3, 1e-3]]),
+        ];
+        for (major, minor, points) in rows {
+            let torus = CanonicalSurface::Torus {
+                major: Interval::point(major),
+                minor: Interval::point(minor),
+            };
+            let row = |d: usize| points.map(|p| p[d]);
+            let pose = torus.pose([&row(0), &row(1), &row(2)], &[1.0; 3], |x| x.lo());
+            let other = match pose {
+                TorusPose::Centre => {
+                    let q = points[1];
+                    let rho = (q[0].powi(2) + q[1].powi(2)).sqrt();
+                    TorusPose::Core([major * q[0] / rho, major * q[1] / rho])
+                }
+                TorusPose::Core(_) => TorusPose::Centre,
+            };
+            let (chosen, theirs) = (width(torus, points, pose), width(torus, points, other));
+            assert!(
+                chosen * 100.0 < theirs,
+                "R {major}, r {minor}: posed {pose:?}, width {chosen:e} against {theirs:e}"
+            );
+        }
+    }
+}

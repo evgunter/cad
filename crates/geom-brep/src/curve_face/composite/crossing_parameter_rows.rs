@@ -502,3 +502,70 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         walked.windows
     );
 }
+
+/// **A crossing's reach holds every point that reads ON, at `f64` and
+/// at `Interval`**: on rings thin and fat, a cubic leaving the outer
+/// equator at sines from `10⁻³` to `1` is walked at each scalar (at
+/// `Interval` every datum a point), and the stored crossing's reach in
+/// metres is no shorter than the farthest point along the edge from it
+/// whose `f64` residual reads ON, found by a scan of twenty thousand
+/// steps over three times the band over the sine about it. At `f64` the
+/// reach on the thin rings exceeds that stretch by a part in two
+/// thousand or less, with nothing padded (DESIGN `[simple.conditioned]`);
+/// on the fat rings at a sine of one by about `r²/2R²`. Red under a
+/// reach shorter than the stretch it bounds, which the band-over-the-sine
+/// window of
+/// [`on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine`]
+/// cannot see.
+#[test]
+fn a_crossings_reach_holds_every_point_that_reads_on() {
+    let point = |x: f64| Interval::from_bounds(x, x);
+    for (major, minor, sin) in [
+        (100.0, 0.1, 1e-3),
+        (100.0, 0.1, 1e-2),
+        (1.0, 0.9, 1e-1),
+        (1.0, 0.9, 1.0),
+        (1.0, 0.5, 1.0),
+    ] {
+        let tag = format!("R {major}, r {minor}, sine {sin}");
+        let (ring, net, len) = leaving_the_equator(major, minor, sin);
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(point)));
+        let fat_ring = ring.map_scalar(geom_core::lift::Stated(&point));
+        let span = Span::new(&carrier, (point(0.0), point(1.0)));
+        let walked = super::method(&span, &fat_ring, band());
+        let (&[root], &[reach]) = (&walked.roots[..], walked.reaches()) else {
+            panic!(
+                "{tag}: one crossing at Interval: {:?}, windows {:?}",
+                walked.roots, walked.windows
+            );
+        };
+        let (found, reach) = (root.lo(), reach.metres(ZERO));
+        // The farthest point along the edge from `found` whose `f64`
+        // residual reads ON, by a scan.
+        let farthest = |found: f64| {
+            let half = (3.0 * ZERO / sin / len).min(0.3);
+            let steps = 20_000;
+            (0..=steps)
+                .map(|i| {
+                    #[allow(clippy::cast_precision_loss)]
+                    let t = found - half + 2.0 * half * (i as f64 / steps as f64);
+                    t
+                })
+                .filter(|&t| (0.0..=1.0).contains(&t))
+                .filter(|&t| crate::implicit_residual(&ring, net.eval(t)).abs() <= ZERO)
+                .map(|t| (t - found).abs() * len)
+                .fold(0.0, f64::max)
+        };
+        let flat = read(&net, &ring, 1.0, (|t| t, |r| r.metres(ZERO)));
+        let flat_found = flat
+            .stored
+            .unwrap_or_else(|| panic!("{tag}: stored at f64"));
+        for (at, reach, found) in [("Interval", reach, found), ("f64", flat.reach, flat_found)] {
+            let farthest = farthest(found);
+            assert!(
+                farthest > 0.0 && reach >= farthest,
+                "{tag}, {at}: the reach {reach:e} m against the farthest point that reads ON, {farthest:e} m"
+            );
+        }
+    }
+}

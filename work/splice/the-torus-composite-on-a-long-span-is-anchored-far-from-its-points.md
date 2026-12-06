@@ -30,3 +30,5 @@ These bounds were 4e-8 to 1e-6 with the form about the centre. The top circles o
 
 **Not wanted.** Charging the anchor's distance, or loosening ε.
 
+**At `Interval` the ring walk's halving meets the same width.** On a 100 m by 1 cm ring, a cubic leaving the outer equator at a sine of `10⁻²` (`crossing_parameter_rows::leaving_the_equator`) is refused at `Interval` as a window over the span: `Touch(spline_composite_root_on)`, the stored point reading 5.3e-9 m off. The halving stops where the form's enclosure no longer proves a sign. Its bracket is then wider than the band over the sine, and its middle reads off. At `f64` the same crossing stands 0.0008 zero bands from the residual's root. On the 100 m by 0.1 m ring it is stored at `Interval` at both sines. The posed form's `C` rounds at about `u·R²` (its anchor's squares), and that width is what this row's anchor would also have to shrink. Not measured on main.
+
