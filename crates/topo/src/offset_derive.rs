@@ -66,8 +66,8 @@ pub enum SectionVerdict {
     /// pose, and no closed form serves it
     /// ([`geom_brep::ClosedDoor::Unclassified`]).
     Unclassified {
-        /// The pair, named.
-        pair: &'static str,
+        /// Which pair, named.
+        which: &'static str,
         /// Why, in the reading's words.
         why: &'static str,
     },
@@ -118,7 +118,7 @@ impl SectionVerdict {
                  carries only in closed form",
             ),
             Self::Value(ValueAnswer::Unminted(why)) => write!(f, "{why}"),
-            Self::Unclassified { pair, why } => write!(f, "{pair}: {why}"),
+            Self::Unclassified { which, why } => write!(f, "{which}: {why}"),
             Self::Unsupported { what } => f.write_str(what),
             Self::OpenConic { conic } => write!(
                 f,
@@ -804,7 +804,8 @@ fn nearest<T: Decide>(
 /// `[t0, t1]` and running with it: a closed form the section reading
 /// states, through the section value ([`geom_brep::pair_section()`], over
 /// the ball about `region`) or, where the value reads the pair elsewhere,
-/// the closed form `route`'s arm names. A section that is no closed
+/// through the door it names ([`geom_brep::ClosedDoor::read`], across the
+/// old edge, [`geom_brep::DoorReach::Edge`]). A section that is no closed
 /// form's refuses as [`SectionVerdict::Value`]. Plane × cylinder and cone
 /// × cylinder read their closed forms over `region` itself. Two planes'
 /// line is placed at the old carrier's middle.
@@ -896,8 +897,8 @@ fn closed_candidates<T: Decide>(
         band,
     )? {
         SectionRead::Built(section) => return Ok(listed(&section)),
-        SectionRead::Elsewhere(ClosedDoor::Unclassified { pair, why }) => {
-            return Ok(Err(SectionVerdict::Unclassified { pair, why }));
+        SectionRead::Elsewhere(ClosedDoor::Unclassified { which, why }) => {
+            return Ok(Err(SectionVerdict::Unclassified { which, why }));
         }
         SectionRead::Elsewhere(door) => door,
     };

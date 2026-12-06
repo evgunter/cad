@@ -400,7 +400,7 @@ impl<T: Decide> ConeRuledPose<T> {
                 Some((first, ruled, apex)) => (first, (ruled, apex)),
                 None => {
                     return Ok(ConeRead::Elsewhere(super::ClosedDoor::Unclassified {
-                        pair: "cone×cone",
+                        which: "cone×cone",
                         why: CONES_UNCLASSIFIED,
                     }));
                 }

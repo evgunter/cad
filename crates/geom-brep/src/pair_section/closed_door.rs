@@ -47,8 +47,8 @@ pub enum ClosedDoor<T: Real> {
     /// two cones through one apex or of one aperture on parallel axes, and
     /// the kind pairs with no section lane.
     Unclassified {
-        /// The pair, named.
-        pair: &'static str,
+        /// Which pair, named.
+        which: &'static str,
         /// Why.
         why: &'static str,
     },
@@ -160,8 +160,8 @@ impl<T: Decide> ClosedDoor<T> {
             Self::PlaneTorusClosed(pose) => pose
                 .closed_form()
                 .map(|section| ClosedSection::PlaneTorus(section.clone())),
-            &Self::Unclassified { pair, why } => {
-                Err(SectionError::RoutesToGeneralRung { pair, why })
+            &Self::Unclassified { which, why } => {
+                Err(SectionError::RoutesToGeneralRung { pair: which, why })
             }
         }
     }

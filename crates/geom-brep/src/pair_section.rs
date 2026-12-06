@@ -7,8 +7,9 @@
 //!
 //! [`pair_section`] reads two surfaces, over the operation's region and
 //! with the march door where the caller holds them, and answers either
-//! the section ([`SectionRead::Built`]) or that the kind pair is served
-//! elsewhere ([`SectionRead::Elsewhere`], with [`crate::route`]'s arm):
+//! the section ([`SectionRead::Built`]) or that the pair is read
+//! elsewhere ([`SectionRead::Elsewhere`], with the door that reads it,
+//! [`ClosedDoor`]):
 //! its match on kinds is exhaustive with no wildcard arm, so a kind added
 //! to [`SurfaceKind`] is a compile-time visit here as it is at `route`.
 //! With no march door it refuses a spline against an implicit surface
@@ -1574,8 +1575,8 @@ pub fn pair_section<T: Decide>(
         }
         Arm::PlanePlane => Ok(SectionRead::Elsewhere(ClosedDoor::PlanePlane)),
         Arm::PlaneCone(plane) => Ok(SectionRead::Elsewhere(ClosedDoor::PlaneCone { plane })),
-        Arm::Unlaned(pair) => Ok(SectionRead::Elsewhere(ClosedDoor::Unclassified {
-            pair,
+        Arm::Unlaned(which) => Ok(SectionRead::Elsewhere(ClosedDoor::Unclassified {
+            which,
             why: route(ka, kb).note,
         })),
     }

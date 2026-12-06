@@ -501,20 +501,21 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// admit what it cannot classify. `note` is then the guard's own text,
 /// or this function's statement where the arm's refusal carries none.
 ///
-/// Plane×plane, plane×cylinder, plane×sphere and sphere×sphere read
-/// their closed forms, which classify every pose they do not escalate
-/// (plane×plane's parallelism levered at the reach's ball); cylinder×sphere
+/// Plane×cylinder, plane×sphere and sphere×sphere read their closed
+/// forms, which classify every pose they do not escalate; cylinder×sphere
 /// and sphere×torus read their decided poses. Plane×NURBS with
 /// plane×Approx over its fit, and NURBS×NURBS with every Approx pairing
 /// over its fits, serve every pose: their section is read whole through
-/// the march door, which no pose decides ahead of. Cylinder×torus,
-/// torus×torus, cone×torus, cone×cone and cone×sphere read the section
-/// value ([`crate::pair_section()`]), which serves every pose its pose
-/// decision classifies, a general one through its march; one the value
-/// cannot account for is not served. A pose it reads elsewhere is served
-/// where a closed form serves it (a sphere on a cone's axis, through
-/// [`cone_sphere_section`]) and not served otherwise (two cones through
-/// one apex). Cone×cylinder reads its coaxial closed form
+/// the march door, which no pose decides ahead of. Every other pair with
+/// a cone or a torus side, plane×plane and every spindle pair read the
+/// section value ([`crate::pair_section()`]), which serves every pose its
+/// pose decision classifies, a general one through its march; one the
+/// value cannot account for is not served. A pose it reads elsewhere is
+/// read through the door it names ([`crate::ClosedDoor::read`], across
+/// [`crate::DoorReach::Region`]: plane×plane's parallelism levered at the
+/// reach's ball), served where that door classifies it and not served
+/// where it names none (two cones through one apex, a pair with no
+/// section lane). Cone×cylinder reads its coaxial closed form
 /// ([`cone_cylinder_section`]), so an oblique pose is not served here
 /// though the section value marches it
 /// (`work/sectcone/route-pose-reads-oblique-cone-cylinder-on-its-closed-form.md`);
