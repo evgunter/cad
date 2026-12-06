@@ -11197,7 +11197,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             body,
             carried,
             arrivals,
-            first_row,
         } = assembled;
         let (sign, facts) = geom_core::k_stats::checking(|| {
             kept_via(
@@ -11220,7 +11219,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             &carried,
             |records| crate::census::census_and_certify(&body, records, band, tol, Some(region)),
             &|solid| arrivals.get(&solid).copied(),
-            first_row,
         );
         let joined = arrivals
             .values()
@@ -11232,6 +11230,15 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // away is the bar ([`crate::census::RecordedAtRest::records`]).
         let mut records = carried;
         records.extend(recorded.records.rows().iter().cloned());
+        // The census numbers the rows it hands back from 0 and the
+        // arrivals' records cite their arrival, so every row a record
+        // cites is one of them.
+        if let Some(k) = records.cites_past(recorded.rows.len()) {
+            unreachable!(
+                "a `⊔`'s record cites row {k}, though its census returns {}",
+                recorded.rows.len()
+            );
+        }
         Ok(crate::finish::Censused {
             body: Self {
                 body,

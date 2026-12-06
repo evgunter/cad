@@ -128,7 +128,6 @@ impl Seat {
                     .unwrap_or_default()
             },
             &|s| groups.get(&s).copied(),
-            0,
         );
         assert!(recorded.findings.is_empty(), "{:?}", recorded.findings);
         recorded.records

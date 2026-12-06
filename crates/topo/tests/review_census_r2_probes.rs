@@ -43,7 +43,6 @@ fn read(body: &Body<f64>) -> (usize, Vec<String>, Vec<ValidationError>, usize, u
         &ContactRecords::default(),
         census(body),
         &|s| groups.get(&s).copied(),
-        0,
     );
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let flush =

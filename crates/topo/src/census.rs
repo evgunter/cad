@@ -12408,8 +12408,8 @@ pub(crate) const fn result_face(face: FaceKey) -> crate::RowCell {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RecordedAtRest {
     /// A record for each touch between two groups that no record
-    /// backed, each citing the rows of [`Self::rows`] that decided its
-    /// pair, numbered from the caller's `first_row`. They certify the
+    /// backed, each citing the row of [`Self::rows`] that decided its
+    /// pair, numbered from 0. They certify the
     /// body only beside empty [`Self::findings`]: a refusal leaves them
     /// as far as the census got.
     pub records: ContactRecords,
@@ -12461,7 +12461,6 @@ pub fn record_at_rest<T: Real>(
     contacts: &ContactRecords,
     mut census: impl FnMut(&ContactRecords) -> Vec<ValidationError>,
     group: &dyn Fn(crate::SolidKey) -> Option<u32>,
-    first_row: u32,
 ) -> RecordedAtRest {
     let groups = |x: crate::SolidKey, y: crate::SolidKey| -> Option<GroupPair> {
         let (gx, gy) = (group(x)?, group(y)?);
@@ -12472,7 +12471,7 @@ pub fn record_at_rest<T: Real>(
     let mut findings = Vec::new();
     let mut read = 0;
     for pass in 1..=RECORDING_PASSES {
-        let records = cite_minted(contacts, &minted, first_row);
+        let records = cite_minted(contacts, &minted);
         read = minted.len();
         findings = census(&records);
         let found = findings
@@ -12509,29 +12508,27 @@ pub fn record_at_rest<T: Real>(
     // after the census read them, so its touches are in no finding: read
     // the census once more over what is kept, and report what it finds.
     if minted.len() != read {
-        findings = census(&cite_minted(contacts, &minted, first_row));
+        findings = census(&cite_minted(contacts, &minted));
     }
     RecordedAtRest {
-        records: cite_minted(&ContactRecords::default(), &minted, first_row),
+        records: cite_minted(&ContactRecords::default(), &minted),
         rows: minted.into_iter().map(|(_, row, _)| row).collect(),
         findings,
     }
 }
 
-/// `contacts`, then each of `minted` citing its row, numbered from
-/// `first_row`.
+/// `contacts`, then each of `minted` citing its row, numbered from 0.
 fn cite_minted(
     contacts: &ContactRecords,
     minted: &[(GroupPair, crate::Coincidence, crate::Contact)],
-    first_row: u32,
 ) -> ContactRecords {
     let mut records = contacts.clone();
-    records.extend(minted.iter().zip(0u32..).map(|((_, _, contact), k)| {
-        let row = first_row
-            .checked_add(k)
-            .unwrap_or_else(|| unreachable!("a body's rows number fewer than u32"));
-        crate::Cited::new(*contact, crate::Cites::decided(row))
-    }));
+    records.extend(
+        minted
+            .iter()
+            .zip(0u32..)
+            .map(|((_, _, contact), row)| crate::Cited::new(*contact, crate::Cites::decided(row))),
+    );
     records
 }
 

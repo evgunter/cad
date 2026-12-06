@@ -1669,7 +1669,6 @@ mod tests {
                         .unwrap_or_default()
                 },
                 &|s| groups.get(&s).copied(),
-                0,
             );
             assert_eq!(
                 recorded.records.face_face().count(),
