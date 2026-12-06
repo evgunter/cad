@@ -1298,3 +1298,7 @@ mod tests {
         assert_eq!(cold, warm);
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod review_probe;
