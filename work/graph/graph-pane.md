@@ -2,12 +2,13 @@
 id: graph-pane
 kind: unit
 title: graph: the Recipe graph pane (boxes, status indicator, readout, placed badge; select, hover, follow)
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: H
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
+branch: graph/pane
 ---
 
 

@@ -94,3 +94,8 @@
   whose fixtures avoid the failing configuration by construction (Q3)
   hid the MAJOR. Write layout tests from adversarial shapes as well as
   intended ones.
+- 2026-12-05 — Dispatched `graph-pane` (`graph/pane`; review: dual,
+  two Opus 5.5 reviewers, because the pane is the user-facing surface
+  of a ratified design and it decides how selection, hover and the
+  label driver reach the graph, which later units build on). It builds
+  on PRs 8403 (model) and 8405 (layout), both merged.
