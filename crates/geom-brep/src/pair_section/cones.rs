@@ -206,11 +206,17 @@ pub struct ConeRuledPose<T: Real> {
 pub enum ConeRead<T: Real> {
     /// The pose.
     Pose(ConeRuledPose<T>),
-    /// Two cones through one apex (their shared rulings), on parallel
-    /// axes with one aperture (a plane conic), or a sphere on the cone's
-    /// axis (two circles): read where they were read before.
-    Elsewhere,
+    /// A sphere on the cone's axis (its circles,
+    /// [`super::ClosedDoor::ConeSphereCoaxial`]), or two cones through one
+    /// apex or on parallel axes with one aperture, which no reading
+    /// classifies ([`CONES_UNCLASSIFIED`]).
+    Elsewhere(super::ClosedDoor<T>),
 }
+
+/// Why two cones the section value reads elsewhere are not classified.
+pub const CONES_UNCLASSIFIED: &str = "two cones through one apex, or of one aperture on \
+                                      parallel axes, are classified by no reading of the \
+                                      section value";
 
 /// A cone's carrier read once: apex, unit axis, `(sin α, cos α)`.
 #[derive(Clone, Copy)]
@@ -368,6 +374,7 @@ impl<T: Decide> ConeRuledPose<T> {
         band: Band,
     ) -> Result<ConeRead<T>, SectionError> {
         let (one, two) = (carrier(a, region, band)?, carrier(b, region, band)?);
+        let coaxial = |cone| ConeRead::Elsewhere(super::ClosedDoor::ConeSphereCoaxial { cone });
         let mut tangent = None;
         let mut sphere = |cone, s: &Surface<T>| -> Result<_, SectionError> {
             match Self::against_sphere(cone, s, region, band)? {
@@ -381,17 +388,22 @@ impl<T: Decide> ConeRuledPose<T> {
         let (ruled_first, (ruled, apex)) = match (one, two) {
             (Some(cone), None) if matches!(b, Surface::Sphere { .. }) => match sphere(cone, b)? {
                 Some(read) => (true, read),
-                None => return Ok(ConeRead::Elsewhere),
+                None => return Ok(coaxial(super::PairSide::First)),
             },
             (None, Some(cone)) if matches!(a, Surface::Sphere { .. }) => match sphere(cone, a)? {
                 Some(read) => (false, read),
-                None => return Ok(ConeRead::Elsewhere),
+                None => return Ok(coaxial(super::PairSide::Second)),
             },
             (Some(cone), None) => (true, Self::against_wall(cone, b, region, band)?),
             (None, Some(cone)) => (false, Self::against_wall(cone, a, region, band)?),
             (Some(one), Some(two)) => match Self::against_cone(one, two, region, band)? {
                 Some((first, ruled, apex)) => (first, (ruled, apex)),
-                None => return Ok(ConeRead::Elsewhere),
+                None => {
+                    return Ok(ConeRead::Elsewhere(super::ClosedDoor::Unclassified {
+                        pair: "cone×cone",
+                        why: CONES_UNCLASSIFIED,
+                    }));
+                }
             },
             (None, None) => unreachable!("`decide` admits only pairs with a cone"),
         };

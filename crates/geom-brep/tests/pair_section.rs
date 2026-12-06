@@ -489,8 +489,8 @@ fn a_seated_loop_has_no_start() {
     }
 }
 
-/// **Every other kind pair is read elsewhere**, with `route`'s own arm,
-/// and `serves` says so; a plane against a torus is served, but its
+/// **Every other kind pair is read elsewhere**, through its door, and
+/// `serves` says so; a plane against a torus is served, but its
 /// axis-aligned poses are the closed form's, read elsewhere too.
 #[test]
 fn every_other_pair_is_read_elsewhere() {
@@ -518,9 +518,16 @@ fn every_other_pair_is_read_elsewhere() {
             b.kind()
         );
         match geom_brep::pair_section(a, b, None, None::<geom_core::NoLane>, band()) {
-            Ok(SectionRead::Elsewhere(route)) => {
-                assert_eq!(route, geom_brep::route(a.kind(), b.kind()));
-            }
+            Ok(SectionRead::Elsewhere(door)) => assert!(
+                matches!(
+                    (a.kind() == b.kind(), &door),
+                    (true, geom_brep::ClosedDoor::PlanePlane)
+                        | (false, geom_brep::ClosedDoor::PlaneTorusClosed(_))
+                ),
+                "{:?} × {:?}: the door, got {door:?}",
+                a.kind(),
+                b.kind()
+            ),
             other => panic!(
                 "{:?} × {:?}: read elsewhere, got {other:?}",
                 a.kind(),

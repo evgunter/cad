@@ -62,11 +62,14 @@ pub enum SectionVerdict {
     /// The section reading answered this, and this lane does not carry
     /// it.
     Value(ValueAnswer),
-    /// The section reading classifies no section of this kind pair in
-    /// this pose, and no closed form serves it.
+    /// The section reading classifies no section of this pair in this
+    /// pose, and no closed form serves it
+    /// ([`geom_brep::ClosedDoor::Unclassified`]).
     Unclassified {
-        /// The two kinds, in the order the section was asked of.
-        kinds: (geom::SurfaceKind, geom::SurfaceKind),
+        /// The pair, named.
+        pair: &'static str,
+        /// Why, in the reading's words.
+        why: &'static str,
     },
     /// The door does not derive this section, in its own words.
     Unsupported {
@@ -115,12 +118,7 @@ impl SectionVerdict {
                  carries only in closed form",
             ),
             Self::Value(ValueAnswer::Unminted(why)) => write!(f, "{why}"),
-            Self::Unclassified { kinds: (a, b) } => write!(
-                f,
-                "the section reading classifies no {}×{} section in this pose",
-                a.name(),
-                b.name()
-            ),
+            Self::Unclassified { pair, why } => write!(f, "{pair}: {why}"),
             Self::Unsupported { what } => f.write_str(what),
             Self::OpenConic { conic } => write!(
                 f,
@@ -851,16 +849,15 @@ fn closed_candidates<T: Decide>(
     band: Band,
 ) -> Result<Result<Vec<Curve3<T>>, SectionVerdict>, geom_brep::SectionError> {
     use geom_brep::intersect as c5;
-    use geom_brep::{HeldRead, SectionRead};
-    let plane_first = |a: &'_ Surface<T>| matches!(a, Surface::Plane { .. });
+    use geom_brep::{ClosedDoor, ClosedSection, SectionRead};
     // `region` is the old edge's, which the plane×cylinder and plane×cone
-    // arms read the pose over, as `route_pose` did. A line pair through a
-    // cone's apex is read again over the new edge's span once its ends
-    // are known (`replace_face`'s `pair_over_its_span`).
+    // arms read the pose over. A line pair through a cone's apex is read
+    // again over the new edge's span once its ends are known
+    // (`replace_face`'s `pair_over_its_span`).
     if let (Surface::Plane { .. }, Surface::Cylinder { .. })
     | (Surface::Cylinder { .. }, Surface::Plane { .. }) = (new, held)
     {
-        let (plane, cylinder) = if plane_first(new) {
+        let (plane, cylinder) = if matches!(new, Surface::Plane { .. }) {
             (new, held)
         } else {
             (held, new)
@@ -876,89 +873,79 @@ fn closed_candidates<T: Decide>(
             },
         );
     }
+    let lever = geom_brep::LeverBounds::Between {
+        below: extent,
+        above: geom_brep::edge_extent_sup(old, span.0, span.1),
+    };
     // A cone against a cylinder reads the coaxial closed form, as
     // `route_pose` does: the value builds every pose of that pair.
-    let cone_with = |cone, other| {
-        let between = geom_brep::LeverBounds::Between {
-            below: extent,
-            above: geom_brep::edge_extent_sup(old, span.0, span.1),
-        };
-        coaxial_with_cone(cone, other, between, band)
-    };
     match (new, held) {
-        (Surface::Cone { .. }, Surface::Cylinder { .. }) => return cone_with(new, held),
-        (Surface::Cylinder { .. }, Surface::Cone { .. }) => return cone_with(held, new),
+        (Surface::Cone { .. }, Surface::Cylinder { .. }) => {
+            return coaxial_cylinder(new, held, lever, band);
+        }
+        (Surface::Cylinder { .. }, Surface::Cone { .. }) => {
+            return coaxial_cylinder(held, new, lever, band);
+        }
         _ => {}
     }
-    let read = geom_brep::pair_section_held(
+    let door = match geom_brep::pair_section(
         new,
         held,
         Some(region.ball()),
         None::<geom_core::NoLane>,
         band,
-    )?;
-    match read {
-        HeldRead::Read(SectionRead::Built(section)) => return Ok(listed(&section)),
-        HeldRead::ClosedPlaneTorus(pose) => {
-            return Ok(match pose.closed_form()? {
-                c5::PlaneTorusSection::MeridianCircles { c1, c2 }
-                | c5::PlaneTorusSection::ConcentricCircles { c1, c2 }
-                | c5::PlaneTorusSection::SpiricOvals { s1: c1, s2: c2 } => {
-                    Ok(vec![c1.clone(), c2.clone()])
-                }
-                c5::PlaneTorusSection::TangentCircle(_) => Err(SectionVerdict::Tangent),
-                c5::PlaneTorusSection::Empty => Err(SectionVerdict::NoBranch),
-            });
+    )? {
+        SectionRead::Built(section) => return Ok(listed(&section)),
+        SectionRead::Elsewhere(ClosedDoor::Unclassified { pair, why }) => {
+            return Ok(Err(SectionVerdict::Unclassified { pair, why }));
         }
-        HeldRead::Read(SectionRead::Elsewhere(_)) => {}
-    }
-    // The pairs the value reads elsewhere, each through the closed form
-    // its `route` arm names; any other the value does not classify.
-    match (new, held) {
-        (Surface::Plane { .. }, Surface::Plane { .. }) => Ok(
-            match c5::plane_plane_section(new, held, extent, old.mid_point(span.0, span.1), band)? {
-                c5::PlanePlaneSection::Line(line) => Ok(vec![line]),
-                c5::PlanePlaneSection::Parallel => Err(SectionVerdict::Unsupported {
-                    what: "the two planes are parallel",
-                }),
-            },
-        ),
-        (Surface::Plane { .. }, Surface::Cone { .. })
-        | (Surface::Cone { .. }, Surface::Plane { .. }) => {
-            let (plane, cone) = if plane_first(new) {
-                (new, held)
-            } else {
-                (held, new)
-            };
-            Ok(match c5::plane_cone_section(plane, cone, region, band)? {
-                c5::PlaneConeSection::ApexLinePair { l1, l2 } => Ok(vec![l1, l2]),
-                c5::PlaneConeSection::AxisNormalCircle(c)
-                | c5::PlaneConeSection::TiltedEllipse(c) => Ok(vec![c]),
-                c5::PlaneConeSection::ApexTangentLine(_) => Err(SectionVerdict::Tangent),
-                c5::PlaneConeSection::ApexPoint(_) => Err(SectionVerdict::NoBranch),
-                c5::PlaneConeSection::OpenConic(section) => Err(SectionVerdict::OpenConic {
-                    conic: section.conic(),
-                }),
+        SectionRead::Elsewhere(door) => door,
+    };
+    let reach = geom_brep::DoorReach::Edge {
+        region,
+        lever,
+        at: old.mid_point(span.0, span.1),
+    };
+    Ok(match door.read(new, held, reach, band)? {
+        ClosedSection::PlanePlane(c5::PlanePlaneSection::Line(line)) => Ok(vec![line]),
+        ClosedSection::PlanePlane(c5::PlanePlaneSection::Parallel) => {
+            Err(SectionVerdict::Unsupported {
+                what: "the two planes are parallel",
             })
         }
-        (
-            Surface::Cone { .. },
-            Surface::Cylinder { .. } | Surface::Sphere { .. } | Surface::Torus { .. },
-        )
-        | (
-            Surface::Cylinder { .. } | Surface::Sphere { .. } | Surface::Torus { .. },
-            Surface::Cone { .. },
-        ) => {
-            if matches!(new, Surface::Cone { .. }) {
-                cone_with(new, held)
-            } else {
-                cone_with(held, new)
+        ClosedSection::PlaneCone(section) => match section {
+            c5::PlaneConeSection::ApexLinePair { l1, l2 } => Ok(vec![l1, l2]),
+            c5::PlaneConeSection::AxisNormalCircle(c) | c5::PlaneConeSection::TiltedEllipse(c) => {
+                Ok(vec![c])
+            }
+            c5::PlaneConeSection::ApexTangentLine(_) => Err(SectionVerdict::Tangent),
+            c5::PlaneConeSection::ApexPoint(_) => Err(SectionVerdict::NoBranch),
+            c5::PlaneConeSection::OpenConic(section) => Err(SectionVerdict::OpenConic {
+                conic: section.conic(),
+            }),
+        },
+        ClosedSection::ConeSphere(section) => match section {
+            c5::ConeSphereSection::CoaxialCircles(circles) => Ok(circles),
+            c5::ConeSphereSection::TangentCircle(_) => Err(SectionVerdict::Tangent),
+            c5::ConeSphereSection::Empty => Err(SectionVerdict::NoBranch),
+        },
+        ClosedSection::ConeTorus(section) => {
+            match (section.crossing.is_empty(), section.tangent.is_empty()) {
+                (false, true) => Ok(section.crossing),
+                (true, true) => Err(SectionVerdict::NoBranch),
+                // A tangency beside or instead of a crossing: the build's
+                // tangent lane reads which the edge is, not this one.
+                (_, false) => Err(SectionVerdict::Tangent),
             }
         }
-        _ => Ok(Err(SectionVerdict::Unclassified {
-            kinds: (new.kind(), held.kind()),
-        })),
-    }
+        ClosedSection::PlaneTorus(section) => match section {
+            c5::PlaneTorusSection::MeridianCircles { c1, c2 }
+            | c5::PlaneTorusSection::ConcentricCircles { c1, c2 }
+            | c5::PlaneTorusSection::SpiricOvals { s1: c1, s2: c2 } => Ok(vec![c1, c2]),
+            c5::PlaneTorusSection::TangentCircle(_) => Err(SectionVerdict::Tangent),
+            c5::PlaneTorusSection::Empty => Err(SectionVerdict::NoBranch),
+        },
+    })
 }
 
 /// **The carriers a built section lists**: every component a closed
@@ -1090,41 +1077,17 @@ pub fn section_near<T: Decide>(
     }
 }
 
-/// **The circles a cone's coaxial partner cuts it in**: each lane's own
-/// door reads which partner it is (the cylinder's answers the wrong lane
-/// for any other, and the sphere's and the torus's are asked in turn). A
-/// tangency is the verdict where the nearest circle the pair holds is a
-/// tangent one, a miss where it holds none.
-fn coaxial_with_cone<T: Decide>(
+/// The coaxial cone × cylinder section's circles: the closed form's,
+/// which refuses every other pose to the general rung.
+fn coaxial_cylinder<T: Decide>(
     cone: &Surface<T>,
-    other: &Surface<T>,
-    between: geom_brep::LeverBounds<T>,
+    cylinder: &Surface<T>,
+    lever: geom_brep::LeverBounds<T>,
     band: Band,
 ) -> Result<Result<Vec<Curve3<T>>, SectionVerdict>, geom_brep::SectionError> {
-    use geom_brep::SectionError::WrongLane;
-    use geom_brep::intersect as c5;
-    match c5::cone_cylinder_section(cone, other, between, band) {
-        Ok(c5::ConeCylinderSection::CoaxialCircles { c1, c2 }) => return Ok(Ok(vec![c1, c2])),
-        Err(WrongLane { .. }) => {}
-        Err(e) => return Err(e),
-    }
-    match c5::cone_sphere_section(cone, other, between, band) {
-        Ok(c5::ConeSphereSection::CoaxialCircles(circles)) => return Ok(Ok(circles)),
-        Ok(c5::ConeSphereSection::TangentCircle(_)) => return Ok(Err(SectionVerdict::Tangent)),
-        Ok(c5::ConeSphereSection::Empty) => return Ok(Err(SectionVerdict::NoBranch)),
-        Err(WrongLane { .. }) => {}
-        Err(e) => return Err(e),
-    }
-    let section = c5::cone_torus_section(cone, other, between, band)?;
-    Ok(
-        match (section.crossing.is_empty(), section.tangent.is_empty()) {
-            (false, true) => Ok(section.crossing),
-            (true, true) => Err(SectionVerdict::NoBranch),
-            // A tangency beside or instead of a crossing: the build's tangent
-            // lane reads which the edge is, not this one.
-            (_, false) => Err(SectionVerdict::Tangent),
-        },
-    )
+    let geom_brep::intersect::ConeCylinderSection::CoaxialCircles { c1, c2 } =
+        geom_brep::intersect::cone_cylinder_section(cone, cylinder, lever, band)?;
+    Ok(Ok(vec![c1, c2]))
 }
 
 /// **The root of `surface` along `carrier` nearest `seed`**, at `f64`:

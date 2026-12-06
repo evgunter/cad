@@ -580,42 +580,32 @@ pub fn route_pose<T: Decide>(
     };
     let (ka, kb) = (a.kind(), b.kind());
     let arm = route(ka, kb);
+    // The value's answer: its section, or the door it reads the pose
+    // through elsewhere.
+    let on_the_value =
+        || match crate::pair_section(a, b, Some(reach.ball()), None::<geom_core::NoLane>, band)? {
+            crate::SectionRead::Built(_) => Ok(()),
+            crate::SectionRead::Elsewhere(door) => door
+                .read(a, b, crate::DoorReach::Region(reach), band)
+                .map(drop),
+        };
     let verdict = match (ka, kb) {
-        (Plane, Plane) => {
-            let ball = reach.ball();
-            plane_plane_section(a, b, ball.lever(), ball.center(), band).map(drop)
-        }
         (Plane, Cylinder) => plane_cylinder_section(a, b, reach, band).map(drop),
         (Cylinder, Plane) => plane_cylinder_section(b, a, reach, band).map(drop),
         (Plane, Sphere) => plane_sphere_section(a, b, band).map(drop),
         (Sphere, Plane) => plane_sphere_section(b, a, band).map(drop),
         (Sphere, Sphere) => sphere_sphere_section(a, b, band).map(drop),
-        (Plane, Cone) => plane_cone_section(a, b, reach, band).map(drop),
-        (Cone, Plane) => plane_cone_section(b, a, reach, band).map(drop),
         (Plane, Torus) | (Torus, Plane) => torus_pose(crate::PlaneTorusPose::decide(a, b, band)),
         (Cone, Cylinder) => cone_cylinder_section(a, b, extent(), band).map(drop),
         (Cylinder, Cone) => cone_cylinder_section(b, a, extent(), band).map(drop),
-        // A pose the value reads elsewhere is a closed form's where one
-        // serves it (a sphere on the cone's axis), and no reading's else.
-        (Cone, Cone | Sphere) | (Sphere, Cone) => {
-            crate::pair_section(a, b, Some(reach.ball()), None::<geom_core::NoLane>, band).and_then(
-                |read| match read {
-                    crate::SectionRead::Built(_) => Ok(()),
-                    crate::SectionRead::Elsewhere(_) => match (ka, kb) {
-                        (Cone, Sphere) => cone_sphere_section(a, b, extent(), band).map(drop),
-                        (Sphere, Cone) => cone_sphere_section(b, a, extent(), band).map(drop),
-                        _ => Err(SectionError::RoutesToGeneralRung {
-                            pair: "cone×cone",
-                            why: CONES_UNCLASSIFIED,
-                        }),
-                    },
-                },
-            )
-        }
+        (Plane, Plane | Cone)
+        | (Cone, Plane | Cone | Sphere | Torus | Nurbs | Approx | Spindle)
+        | (Sphere | Torus | Nurbs | Approx, Cone)
+        | (Cylinder, Torus)
+        | (Torus, Cylinder | Torus)
+        | (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
+        | (Plane | Cylinder | Sphere | Torus | Nurbs | Approx, Spindle) => on_the_value(),
         (Sphere, Torus) | (Torus, Sphere) => torus_pose(crate::SphereTorusPose::decide(a, b, band)),
-        (Cylinder, Torus) | (Torus, Cylinder) | (Torus, Torus) | (Cone, Torus) | (Torus, Cone) => {
-            crate::pair_section(a, b, None, None::<geom_core::NoLane>, band).map(drop)
-        }
         (Cylinder, Sphere) | (Sphere, Cylinder) => {
             match crate::CylinderSpherePose::decide(a, b, band) {
                 Some(pose) => pose.map(drop).map_err(SectionError::from),
@@ -636,15 +626,8 @@ pub fn route_pose<T: Decide>(
             Ok(())
         }
         // Unimplemented at the kind level: `route`'s answer stands.
-        (Cylinder, Nurbs)
-        | (Torus, Nurbs)
-        | (Cone, Nurbs)
-        | (Sphere, Nurbs)
-        | (Nurbs, Cylinder | Cone | Sphere | Torus)
-        | (Approx, Cylinder | Cone | Sphere | Torus)
-        | (Cylinder | Cone | Sphere | Torus, Approx)
-        | (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
-        | (Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx, Spindle) => Ok(()),
+        (Cylinder | Sphere | Torus, Nurbs | Approx)
+        | (Nurbs | Approx, Cylinder | Sphere | Torus) => Ok(()),
     };
     let refused = |note| {
         Ok(PairRoute {
@@ -687,10 +670,6 @@ pub fn route_pose<T: Decide>(
         ) => Err(e),
     }
 }
-
-/// Why two cones the section value reads elsewhere are not served.
-const CONES_UNCLASSIFIED: &str = "two cones through one apex, or of one aperture on parallel \
-                                  axes, are classified by no reading of the section value";
 
 /// A torus pair's pose, decided ([`crate::pair_section::torus`]): any
 /// decided pose is classified, and its refusal is the value's.
