@@ -2881,6 +2881,7 @@ test_utils::f6_variants! {
         StrandedSpace,
         ProductOutsideWorld,
         ValueDropped,
+        ValueRemeasured,
         AnonymousVarRemoved,
         YieldRemoved,
         BoundDropped,
@@ -3007,6 +3008,17 @@ fn maintenance_display_says_what_the_edit_did() {
             vec![
                 "Place 000000000005's spin about x read #0:0000000000070000",
                 "this edit dropped the value",
+            ],
+        ),
+        (
+            Maintenance::ValueRemeasured {
+                placement: held(5, "Place"),
+                coord: editor_core::Coord::slide(editor_core::TargetAxis::Y),
+                by: editor_core::SpokenVar::new(editor_core::VarId::new(0, tagged(7)), None),
+            },
+            vec![
+                "Place 000000000005's slide along y read #0:0000000000070000",
+                "it measured the freedom again where the copy stands",
             ],
         ),
         (
@@ -3252,7 +3264,7 @@ test_utils::f6_variants! {
     /// in words a consumer can act on.
     const STEP_SEGMENTS_ERROR: StepSegmentsError =
         [NoSuchLoop, NoSuchStep, NoRecord, RecordShape, LoopOrder, RadiusNotAnArgument,
-         EmissionOffTheLoop, CarrierRecordsEmissions, SpanOffTheLoop];
+         EmissionOffTheLoop, CarrierRecordsEmissions, EmissionOffTheSteps, SpanOffTheLoop];
 }
 
 #[test]
@@ -3312,6 +3324,17 @@ fn step_segments_error_display_names_its_content_not_its_struct() {
                 "loop 0 is a carrier form, whose one radius is the whole boundary's \
                  and draws no segment of its own, and its record carries 3 radius \
                  emissions",
+            ],
+        ),
+        (
+            StepSegmentsError::EmissionOffTheSteps {
+                loop_: 1,
+                step: 7,
+                steps: 5,
+            },
+            vec![
+                "the record says step 7 of loop 1 drew a radius, and it records 5 steps \
+                 for that loop",
             ],
         ),
         (

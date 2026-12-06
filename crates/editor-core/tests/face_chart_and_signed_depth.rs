@@ -1267,6 +1267,7 @@ fn a_moved_face_chart_refuses_in_a_frame_seat() {
             BodyRead::plain(Operand::from(body)),
             cap(body, end),
             &OnFace::nearest(),
+            Tol::witness(),
         )
     };
     let (top, bottom) = (chart_of(CapEnd::End), chart_of(CapEnd::Start));
@@ -1589,9 +1590,11 @@ fn a_sweep_lifted_past_the_box_refuses_at_its_lift() {
         refused.node == tool
             && matches!(
                 &refused.kind,
-                NodeErrorKind::NotFinished { findings }
-                    if matches!(&findings[..], [topo::ValidationError::OutsideSessionBox { .. }])
+                NodeErrorKind::PastSessionBox {
+                    stood: editor_core::StoodBy::Lift,
+                    found: topo::BoxFinding::Outside(_),
+                }
             ),
-        "at its lift, with the session box's finding alone: {refused:?}"
+        "at its lift, with the session box's finding alone, naming the lift: {refused:?}"
     );
 }
