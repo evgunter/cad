@@ -229,8 +229,8 @@ fn both_sweeps_evaluate_in_one_document() {
 /// `cut_cylinder`, `boss_union` and `kitchen_sink` moved again when conic
 /// radii became minted sizes, on
 /// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
-/// `kitchen_sink` moved once more after that, on
-/// `work/formwords/kitchen-sinks-digest-moved-again-after-7938-and-is-pinned-unjudged.md`.
+/// `kitchen_sink`'s earlier pin was blessed without that move, on
+/// `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
 /// `die` is judged.
 ///
 /// `boss_union` moved again when an arc's carrier and wall frames turned
@@ -246,7 +246,7 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [
         ("die", 0xb452_9986_25d0_1cab),
         ("corner_table", 0x79a8_e5ee_1be4_a914),
-        // Pinned unjudged, with the two below (the rows above).
+        // This and the two below: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
         ("cut_cylinder", 0x99c1_525e_17a3_bba9),
         ("boss_union", 0x38bc_596c_0ed0_7f95),
         ("kitchen_sink", 0x1981_eade_2e8c_0957),

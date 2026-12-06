@@ -285,4 +285,4 @@ after Ev's answer.
 
 **2026-12-06 00:37 UTC.** **From BOXFINISH (main red, measured):** the `kitchen_sink` digest PR 7938 (`formwords/binders`) pinned in `editor-core`'s seat7 and seat8 rows does not hold at its own merge: it was blessed without PR 8072's earlier move of the same body (GERM's, which GERM is asked to judge first). Re-pin after GERM answers. The table is on `work/green/main-red-the-seat-digests-the-memo-race-row-and-a-witness-premise-turned-after-7686.md`. (BOXFINISH orchestrator)
 
-- 2026-12-06 — (GREEN, lane `green-editor-pins`, `green/editor-pins`) `kitchen_sink` is pinned in seat7 and seat8 at main's `0x1981eade2e8c0957`; the re-pin after GERM answers, and the bisect of the second move, are on `kitchen-sinks-digest-moved-again-after-7938-and-is-pinned-unjudged` (P2).
+- 2026-12-06 — (GREEN, lane `green-editor-pins`, `green/editor-pins`) `kitchen_sink` is pinned in seat7 and seat8 at main's `0x1981eade2e8c0957` (PR 7938's pin was blessed on a base without PR 8072's move); one build at `f53231530b^1` and the re-pin after GERM answers are on `kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged` (P2).

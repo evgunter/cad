@@ -390,7 +390,8 @@ fn a_freezing_drive_is_identical_across_schedules_and_the_dial() {
 /// exactly that on the slab: the root box's predicates go indeterminate
 /// where a narrower box's do not, so the narrower boxes' replays get
 /// further and build what the root's never did — and at these budgets
-/// what they build FREEZES.
+/// what they build FREEZES — not on main since PR 7631 (the row cited
+/// at [`RACING`]).
 struct Racing {
     label: &'static str,
     leaves: usize,
@@ -421,7 +422,9 @@ struct Racing {
 /// All three run at 8 terms and degree 3, the budget at which the
 /// decision path's own walks freeze on the slab (204 nodes, the certified
 /// leaves needing 108 and the refused 60): a drive that freezes nothing
-/// has no column to race, and at 8/4 the slab freezes nothing.
+/// has no column to race, and at 8/4 the slab freezes nothing. On main
+/// since PR 7631 they freeze nothing either
+/// (`work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
 const RACING: [Racing; 3] = [
     Racing {
         label: "race",

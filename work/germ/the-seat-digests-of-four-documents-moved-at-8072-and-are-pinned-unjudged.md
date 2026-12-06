@@ -4,7 +4,7 @@ kind: issue
 title: The seat4/7/8 digests of die_fillet, cut_cylinder, boss_union and kitchen_sink moved at PR 8072 and nobody has judged the bodies; they are pinned at main's reading
 status: open
 opened: 2026-12-05
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -22,9 +22,11 @@ Filed by GREEN's `green/editor-pins` lane. The fix row for `work/green/main-red-
 | seat7 | `boss_union` | `0x8d1bfa79663fe8f1` | `0x38bc596c0ed07f95` |
 | seat7, seat8 | `kitchen_sink` | `0x49e9cbfd747c40dd` | `0x1981eade2e8c0957` |
 
-`kitchen_sink`'s pinned value also carries a second move after PR 7938 (FORMWORDS', `work/formwords/kitchen-sinks-digest-moved-again-after-7938-and-is-pinned-unjudged.md`), so its 8072 value alone is not on main.
+`kitchen_sink`'s "was" is not main's value before PR 8072: `0x49e9cbfd747c40dd` is PR 7938's branch bless, and main read `0x0027ff7760b2466b` before PR 8072 (from PR 8435's review). Its pinned value carries PR 7938's family-feed change on top of PR 8072's body (FORMWORDS', `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`), so PR 8072's value alone was never on main.
 
-**Owed.** Say what PR 8072 changed in each of these bodies and whether the new body is right. If right, re-cut the constants with that sentence in the PR and strike the pin's naming of this row in the seat files' `Pinned, unjudged` paragraphs; if wrong, repair (a wrong body on a normal verb is P0). `die_fillet` and `boss_union` already carry older unjudged pins (`work/onecopy/the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged.md`, `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`).
+**Owed.** Say what PR 8072 changed in each of these bodies and whether the new body is right. If right, re-cut the constants with that sentence in the PR and strike the pin's naming of this row in the seat files' `Pinned, unjudged` paragraphs; if wrong, repair (a wrong body on a normal verb is P0). `die_fillet` and `boss_union` already carry older unjudged pins (`work/onecopy/the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged.md`, `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`). Banded P1 as those rows and `work/cleavetail/corner-tables-body-moved-at-5848-and-is-pinned-unjudged.md` are, for an unjudged body move.
+
+Also owed: did PR 8072 move `crates/step-export/tests/fixtures/filleted_die.step` too? PR 6533's row ties that STEP golden to `die_fillet`'s body, and `step-export`'s `committed_fixtures_are_byte_golden` was not probed here.
 
 Reproduce: `cargo nextest run -p editor-core -E 'test(/^seat[478]_.*committed_digests/)'` (or the probe: `gh workflow run probe.yml --ref <ref> -f package=editor-core -f filter='test(/^(seat4_verb_lowering|seat7_sweep_lowering|seat8_split_lowering)::/)' -f slow=true`) at `50f8bebdc0` and at `f969f55879`; each row prints its documents' digests.
 

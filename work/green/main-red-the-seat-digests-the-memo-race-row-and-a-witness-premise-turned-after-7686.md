@@ -107,9 +107,12 @@ fixed:
   `Pinned, unjudged` paragraph. Fix rows:
   `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`
   and
-  `work/formwords/kitchen-sinks-digest-moved-again-after-7938-and-is-pinned-unjudged.md`.
-- **The memo race row**: `pinned_red::row` at every ε on "race: the
-  drive must freeze and the memo must hold forms" and "frozen: 0 }".
+  `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
+- **The memo race row**: a drive that freezes nothing is listed and
+  skips its NEED-column guard, every lane comparison still runs on all
+  three drives, and the row ends asserting the list is empty;
+  `pinned_red::row` at every ε holds main's
+  `vacuous on ["race", "race (the second reviewer's)", "certifying"]`.
   Fix row:
   `work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`.
 - **The witness-premises point-replay row**: `pinned_red::row` at
