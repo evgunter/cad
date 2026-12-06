@@ -82,7 +82,7 @@ fn copies_out(name: &str, dual: &Evaluation<Dual64>, plain: &Evaluation<f64>) ->
             let differ = topo::copy_out::stored_differences(&copy, &own);
             assert!(
                 differ.is_empty(),
-                "{name} {id:?}/{slot}: the dual copy stores other numbers: {differ:?}"
+                "{name} {id:?}/{slot}: certificates included, the dual copy is not the plain body's own copy: {differ:?}"
             );
             let carried: Vec<_> = topo::copy_out::stored_differences(&own, p.body())
                 .into_iter()
@@ -90,7 +90,7 @@ fn copies_out(name: &str, dual: &Evaluation<Dual64>, plain: &Evaluation<f64>) ->
                 .collect();
             assert!(
                 carried.is_empty(),
-                "{name} {id:?}/{slot}: the plain copy differs past a certificate: {carried:?}"
+                "{name} {id:?}/{slot}: past its certificate-kind fields, the plain copy is not the plain body: {carried:?}"
             );
             topo::finish(topo::Built::of(copy), tol).unwrap_or_else(|e| {
                 panic!("{name} {id:?}/{slot}: the copy does not finish: {e:?}")
