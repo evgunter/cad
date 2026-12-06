@@ -39626,10 +39626,10 @@ mod posed_rows {
     /// is not monotone under a split, as a half-cell's ball is not inside
     /// its parent's: each `parent` below is clear of `T`, and its half
     /// `child` holds `T` and some of the face (halvings measured on this
-    /// face). Halving from the cell holding `E1` and `T` toward `T`, the
-    /// pair touching at those two vertices alone, every cell holding `T`
-    /// is stuck at `T`, down to the cell holding `T` alone, and so is each
-    /// such half. Red if the corner at `T` is typed only where `T` is the
+    /// face, the same at ε 1e-6, 1e-9 and 1e-12). Halving from the cell
+    /// holding `E1` and `T` toward `T`, the pair touching at those two
+    /// vertices alone, every cell holding `T` is stuck at `T`, down to the
+    /// cell holding `T` alone, and so is each such half. Red if the corner at `T` is typed only where `T` is the
     /// one shared vertex in reach.
     #[test]
     fn the_corner_at_t_is_stuck_down_a_halving_and_in_halves_reaching_t_anew() {
@@ -39686,8 +39686,8 @@ mod posed_rows {
                 ((1.08828125, 1.091015625), (0.925, 1.25)),
             ),
             (
-                ((0.2609375, 0.265625), (0.6, 1.25)),
-                ((0.26328125, 0.265625), (0.6, 1.25)),
+                ((0.7, 1.4), (1.00625, 1.046875)),
+                ((0.7, 1.4), (1.0265625, 1.046875)),
             ),
         ] {
             assert!(
