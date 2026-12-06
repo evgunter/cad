@@ -226,7 +226,7 @@ fn a_seed_on_a_section_radius_moves_the_lofted_wall() {
 }
 
 /// **A box over a section's width lofts the family it spans, never the
-/// nominal over the box.** At `Interval`, with `p` widened by ε/256,
+/// nominal over the box.** At `Sym<Interval>`, with `p` widened by ε/256,
 /// the lower section's value is
 /// wider than a point and the loft skins it in `T`. (At ε/16 a wall's
 /// pcurve residual encloses about 13 times the box's width and
@@ -237,20 +237,17 @@ fn a_seed_on_a_section_radius_moves_the_lofted_wall() {
 /// ends would fall outside it.
 #[test]
 fn a_box_over_a_section_width_lofts_the_family_it_spans() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Bounds;
     let (doc, loft) = square_loft_doc(0.5);
     let w = Tol::witness().get().eps / 256.0;
     let mut axes = BTreeMap::new();
     axes.insert(var(&doc), BoxAxis::Varying { lo: -w, hi: w });
-    let ev = editor_core::evaluate::<Interval>(
+    let ev = crate::fixture::run_over(
         &doc,
-        None,
-        &editor_core::CancelToken::new(),
         &EvalOptions {
             param_box: Some(Arc::new(ParamBox::from_axes(axes))),
             ..EvalOptions::default()
         },
-        Tol::witness(),
     );
     assert!(
         ev.node_error(loft).is_none(),

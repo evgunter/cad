@@ -1009,7 +1009,8 @@ fn idle_box(idle: editor_core::VarId, (lo, hi): (f64, f64)) -> ParamBox {
 }
 
 /// The dumbbell under `bound` beside `idle`, and its evaluation over a
-/// box of `idle`, as offsets from its nominal, over `prior`.
+/// box of `idle`, as offsets from its nominal, over `prior`, at
+/// `Sym<Interval>` in the caller's session.
 #[allow(clippy::type_complexity)]
 fn idle_boxes(
     bound: ClearanceBounds<f64>,
@@ -1018,12 +1019,14 @@ fn idle_boxes(
     editor_core::VarId,
     impl Fn(
         (f64, f64),
-        Option<&editor_core::Evaluation<geom_core::Interval>>,
-    ) -> editor_core::Evaluation<geom_core::Interval>,
+        Option<&editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>>,
+    ) -> editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>,
 ) {
     let (doc, assertion, idle) = idle_doc(bound);
     let over = move |span: (f64, f64),
-                     prior: Option<&editor_core::Evaluation<geom_core::Interval>>| {
+                     prior: Option<
+        &editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>,
+    >| {
         let opts = EvalOptions {
             param_box: Some(std::sync::Arc::new(idle_box(idle, span))),
             ..EvalOptions::default()
@@ -1044,14 +1047,19 @@ fn idle_boxes(
 /// first leaf's verdict, pair at `+0.15`, to the second.
 #[test]
 fn a_drives_store_serves_a_clearance_only_at_its_own_box() {
+    let table = crate::fixture::drive_table();
+    crate::fixture::on_table(&table, || store_body(&table));
+}
+
+fn store_body(table: &std::sync::Arc<geom_core::sym::DriveMemo>) {
     let tol = Tol::witness();
     let (doc, assertion, idle) = idle_doc(ClearanceBounds::AtLeast(0.5));
-    let store = editor_core::eval::testing::Store::<geom_core::Interval>::new(
+    let store = editor_core::eval::testing::Store::<geom_core::Sym<geom_core::Interval>>::new(
         &doc,
         &EvalOptions::default(),
-        None,
+        Some(table.token()),
     );
-    let point = |ev: &editor_core::Evaluation<geom_core::Interval>| {
+    let point = |ev: &editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>| {
         let report = report_of(ev, assertion);
         let ClearanceVerdict::Violated(w) = report.verdict() else {
             panic!("0.5 above a 0.4 gap is violated: {}", report.render());
@@ -1060,7 +1068,7 @@ fn a_drives_store_serves_a_clearance_only_at_its_own_box() {
     };
     let first = store.serve(&doc, &idle_box(idle, (0.1, 0.2)), tol);
     let second = store.serve(&doc, &idle_box(idle, (0.3, 0.4)), tol);
-    let fresh = editor_core::evaluate::<geom_core::Interval>(
+    let fresh = editor_core::evaluate::<geom_core::Sym<geom_core::Interval>>(
         &doc,
         None,
         &CancelToken::new(),
@@ -1092,15 +1100,19 @@ fn a_drives_store_serves_a_clearance_only_at_its_own_box() {
 /// another: the second run reports `+0.15`, no point of its box.
 #[test]
 fn a_clearance_over_a_prior_of_another_off_nominal_box_stands_at_its_own_midpoint() {
+    crate::fixture::in_session(prior_body);
+}
+
+fn prior_body() {
     let (assertion, idle, over) = idle_boxes(ClearanceBounds::AtLeast(0.5));
-    let point = |ev: &editor_core::Evaluation<geom_core::Interval>| {
+    let point = |ev: &editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>| {
         let report = report_of(ev, assertion);
         let ClearanceVerdict::Violated(w) = report.verdict() else {
             panic!("0.5 above a 0.4 gap is violated: {}", report.render());
         };
         w.param.offsets.clone()
     };
-    let key = |ev: &editor_core::Evaluation<geom_core::Interval>| {
+    let key = |ev: &editor_core::Evaluation<geom_core::Sym<geom_core::Interval>>| {
         ev.value(assertion).map(|v| v.content_key)
     };
     let prior = over((0.1, 0.2), None);
@@ -1144,6 +1156,10 @@ fn a_clearance_over_a_prior_of_another_off_nominal_box_stands_at_its_own_midpoin
 /// leaf of every box a prior is served across.
 #[test]
 fn a_holding_clearance_is_served_across_boxes_of_a_variable_no_body_reads() {
+    crate::fixture::in_session(holding_body);
+}
+
+fn holding_body() {
     let (assertion, _, over) = idle_boxes(ClearanceBounds::AtLeast(0.3));
     let prior = over((0.1, 0.2), None);
     let fresh = over((0.3, 0.4), None);

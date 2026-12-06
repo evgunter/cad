@@ -238,7 +238,7 @@ fn p4_thick_wall_bump_refuses_typed_with_numbers() {
     }
 }
 
-/// P5 — **the Interval lane's witness, through the document**: the
+/// P5 — **the box lane's witness, through the document**: the
 /// wall is a parameter widened into a genuine bracket (`lo() ≠ hi()`)
 /// by a parameter box, and the folded refusal reports the end each
 /// field declares — the needed clearance at its SUPREMUM, the refused
@@ -248,7 +248,6 @@ fn p4_thick_wall_bump_refuses_typed_with_numbers() {
 fn p5_the_interval_witness_reports_the_declared_end_of_a_widened_parameter() {
     use editor_core::analysis::{BoxAxis, ParamBox};
     use editor_core::{Dimension, Formula, FreeVar, UnitSym, VarName};
-    use geom_core::Interval;
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -291,13 +290,7 @@ fn p5_the_interval_witness_reports_the_declared_end_of_a_widened_parameter() {
         ..EvalOptions::default()
     };
     let refused = |doc: &ProfileDoc, node: RecipeNodeId| -> ShellError<f64> {
-        let mut ev = evaluate::<Interval>(
-            doc,
-            None,
-            &CancelToken::new(),
-            &widened(doc),
-            Tol::witness(),
-        );
+        let mut ev = fixture::run_over(doc, &widened(doc));
         match ev.nodes.remove(&node) {
             Some(NodeResult::Failed(e)) => match e.kind {
                 NodeErrorKind::Shell(inner) => *inner,

@@ -680,9 +680,9 @@ fn a_defined_variable_carries_its_inputs_enclosure() {
         vec![w],
         "only the free variable is an axis"
     );
-    let env = var_env_over::<Interval, _>(&doc, &boxed).expect("the box binds");
+    let env = var_env_over::<geom_core::Sym<Interval>, _>(&doc, &boxed).expect("the box binds");
     let span = |var| match env.bindings.get(&var) {
-        Some(ParamValue::Continuous { value, .. }) => (value.lo(), value.hi()),
+        Some(ParamValue::Continuous { value, .. }) => (value.value().lo(), value.value().hi()),
         other => panic!("{other:?}"),
     };
     let ((wl, wh), (hl, hh)) = (span(w), span(h));

@@ -38,8 +38,8 @@ fn toleranced(name: &'static str) -> DocEdit<ProfileProgram> {
     }
 }
 
-/// A tolerance narrow enough that the slab builds over its box at
-/// plain `Interval`, which sees through no identity.
+/// A tolerance narrow enough that the slab builds over its box with no
+/// identity seen through.
 fn half_width() -> f64 {
     Tol::witness().eps() / 64.0
 }
@@ -148,8 +148,11 @@ fn both_spellings<T: OwnRecord>(
 fn equal_numbers_under_two_expressions_are_one_key_at_a_number_and_two_at_a_symbol() {
     let [a, b] = both_spellings::<f64>(|_| EvalOptions::default());
     assert_eq!(a, b, "f64: the depth is a number, the same one");
-    let [a, b] = both_spellings::<Interval>(over_the_box);
-    assert_eq!(a, b, "Interval: the depth is an enclosure, the same one");
+    let [a, b] = both_spellings::<Interval>(|_| EvalOptions::default());
+    assert_eq!(
+        a, b,
+        "Interval at a point: the depth is one real, the same one"
+    );
 
     let [a, b] = both_spellings::<Sym<f64>>(|_| as_symbols());
     assert_ne!(a.0, b.0, "Sym<f64>: content key, two symbols");

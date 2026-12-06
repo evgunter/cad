@@ -15,7 +15,7 @@
 //!   reading the `f64` bits on its value channel.
 //! - **A2**: a parameter a bundle reads — a value's slide, a standoff,
 //!   a value's spin — moves the mated part in the run that binds it,
-//!   on a `Dual64` seed run by its tangent and on an `Interval` box run
+//!   on a `Dual64` seed run by its tangent and on a `Sym<Interval>` box run
 //!   by an enclosure: the bolt and its row (∂B/∂s = −2, ∂copy2/∂s = 0),
 //!   a standoff and a slid, spun seat.
 //! - **A4**: a seeded pass threaded an unseeded `Dual64` prior reuses no
@@ -46,6 +46,10 @@ use editor_core::{
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, head, insert, len, on_frame, scl, solve, step};
 use geom_core::{Dual64, Interval, Tol};
+
+/// The scalar a document is evaluated at over a parameter box of width
+/// (ERROR-DESIGN E1).
+type Boxed = geom_core::Sym<Interval>;
 
 // ---- Substrate ----
 
@@ -1086,7 +1090,7 @@ fn tangents_match(
 fn assert_encloses_corners(
     doc: &ProfileDoc,
     opts: &EvalOptions,
-    ev: &Evaluation<Interval>,
+    ev: &Evaluation<Boxed>,
     node: RecipeNodeId,
     (param, nominal): (VarName, f64),
     (lo, hi): (f64, f64),
@@ -1127,7 +1131,7 @@ fn narrow(w: f64) -> (f64, f64) {
 
 /// **The solve's own pose of `instance` over a box encloses its `f64`
 /// pose at both corners and the nominal** — read at the solve, through
-/// [`editor_core::mate::solve_document_at`] at `Interval` under the box,
+/// [`editor_core::mate::solve_document_at`] at `Sym<Interval>` under the box,
 /// and held to [`solve`] at `f64` on the document with the parameter
 /// bound at each sample. The solve is the evaluation, so its box is one
 /// the placement door admits ([`narrow`]). Returns the enclosure's
@@ -1142,19 +1146,21 @@ fn assert_pose_encloses_corners(
     what: &str,
 ) -> f64 {
     use geom_core::Bounds;
-    let poses = editor_core::mate::solve_document_at::<Interval>(
-        doc,
-        &boxed(doc, opts, param.clone(), lo, hi),
-        &editor_core::CancelToken::new(),
-        Tol::witness(),
-    );
+    let poses = crate::fixture::in_session(|| {
+        editor_core::mate::solve_document_at::<Boxed>(
+            doc,
+            &boxed(doc, opts, param.clone(), lo, hi),
+            &editor_core::CancelToken::new(),
+            Tol::witness(),
+        )
+    });
     assert!(
         poses.fault(instance).is_none(),
         "{what}: the solve over the box poses {instance:?}: {:?}",
         poses.fault(instance)
     );
     let map = poses.relative_map(instance).expect("posed over the box");
-    let entries = |m: &geom_core::Affine3<Interval>| {
+    let entries = |m: &geom_core::Affine3<Boxed>| {
         [m.linear.c0, m.linear.c1, m.linear.c2, m.translation]
             .into_iter()
             .flat_map(|c| [c.x, c.y, c.z])
@@ -1268,7 +1274,9 @@ fn a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner() {
         width >= 2.0 * (hi - lo),
         "the bolt's pose spans the box twice over: {width}"
     );
-    let ev = run_at::<Interval>(&b.doc, &boxed(&b.doc, &b.opts, spacing(), lo, hi), None);
+    let ev = crate::fixture::in_session(|| {
+        run_at::<Boxed>(&b.doc, &boxed(&b.doc, &b.opts, spacing(), lo, hi), None)
+    });
     assert!(
         ev.node_error(b.mate.placement).is_none(),
         "{:?}",
@@ -1300,11 +1308,13 @@ fn a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner() {
 #[test]
 fn a2_over_a_wide_box_the_bolt_builds_its_copy_unbuilt() {
     let b = bolted("msolve14-a2-wide");
-    let ev = run_at::<Interval>(
-        &b.doc,
-        &boxed(&b.doc, &b.opts, spacing(), -0.25, 0.25),
-        None,
-    );
+    let ev = crate::fixture::in_session(|| {
+        run_at::<Boxed>(
+            &b.doc,
+            &boxed(&b.doc, &b.opts, spacing(), -0.25, 0.25),
+            None,
+        )
+    });
     assert!(
         ev.node_error(b.bolt).is_none(),
         "the bolt builds over the box: {:?}",
@@ -1364,7 +1374,9 @@ fn a2_a_box_on_a_standoff_encloses_the_mated_part() {
         "the lifted box, at the solve",
     );
     assert!(width >= hi - lo, "the pose widens: {width}");
-    let ev = run_at::<Interval>(&l.doc, &boxed(&l.doc, &l.opts, gap(), lo, hi), None);
+    let ev = crate::fixture::in_session(|| {
+        run_at::<Boxed>(&l.doc, &boxed(&l.doc, &l.opts, gap(), lo, hi), None)
+    });
     assert!(
         ev.node_error(l.mate.placement).is_none(),
         "{:?}",
@@ -1511,7 +1523,9 @@ fn a2_a_box_on_a_value_encloses_the_mated_part() {
         (lo, hi),
         "the turned box, at the solve",
     );
-    let ev = run_at::<Interval>(&s.doc, &boxed(&s.doc, &s.opts, slide(), lo, hi), None);
+    let ev = crate::fixture::in_session(|| {
+        run_at::<Boxed>(&s.doc, &boxed(&s.doc, &s.opts, slide(), lo, hi), None)
+    });
     assert!(
         ev.node_error(s.mate.placement).is_none(),
         "{:?}",
@@ -1543,7 +1557,9 @@ fn a2_a_box_on_a_value_encloses_the_mated_part() {
 #[test]
 fn a2_a_wide_box_on_a_spin_is_no_rigidity_refusal() {
     let s = slid_bolt("msolve14-a2-spin-wide");
-    let ev = run_at::<Interval>(&s.doc, &boxed(&s.doc, &s.opts, spin(), -0.025, 0.025), None);
+    let ev = crate::fixture::in_session(|| {
+        run_at::<Boxed>(&s.doc, &boxed(&s.doc, &s.opts, spin(), -0.025, 0.025), None)
+    });
     for (what, node) in [("the placement", s.mate.placement), ("the bolt", s.bolt)] {
         let kind = ev.node_error(node).map(|e| &e.kind);
         assert!(
@@ -1589,12 +1605,14 @@ fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
     );
     let opts = p.opts();
     let (lo, hi) = narrow(0.05);
-    let poses = editor_core::mate::solve_document_at::<Interval>(
-        &doc,
-        &boxed(&doc, &opts, drift(), lo, hi),
-        &editor_core::CancelToken::new(),
-        Tol::witness(),
-    );
+    let poses = crate::fixture::in_session(|| {
+        editor_core::mate::solve_document_at::<Boxed>(
+            &doc,
+            &boxed(&doc, &opts, drift(), lo, hi),
+            &editor_core::CancelToken::new(),
+            Tol::witness(),
+        )
+    });
     assert!(poses.fault(bolt).is_none(), "{:?}", poses.fault(bolt));
     let map = poses
         .relative_map(mate.placement)
@@ -1651,17 +1669,19 @@ fn a_box_on_a_tilted_standoff_widens_the_map_by_the_box_alone() {
     );
     let opts = p.opts();
     let (lo, hi) = narrow(0.05);
-    let poses = editor_core::mate::solve_document_at::<Interval>(
-        &doc,
-        &boxed(&doc, &opts, gap(), lo, hi),
-        &editor_core::CancelToken::new(),
-        Tol::witness(),
-    );
+    let poses = crate::fixture::in_session(|| {
+        editor_core::mate::solve_document_at::<Boxed>(
+            &doc,
+            &boxed(&doc, &opts, gap(), lo, hi),
+            &editor_core::CancelToken::new(),
+            Tol::witness(),
+        )
+    });
     assert!(poses.fault(bolt).is_none(), "{:?}", poses.fault(bolt));
     let map = poses
         .relative_map(mate.placement)
         .expect("posed over the box");
-    let width = |e: Interval| e.hi() - e.lo();
+    let width = |e: Boxed| e.hi() - e.lo();
     let linear = [map.linear.c0, map.linear.c1, map.linear.c2]
         .into_iter()
         .flat_map(|c| [c.x, c.y, c.z])
@@ -1743,7 +1763,7 @@ fn overconstrained_or_escalates<T: topo::AtRestPolicy + geom_core::Decide>(
 /// ([`shaft`]): the bundle holds two bores, a rest and a third bore
 /// beside one another (past the door, as a doctored save leaves them),
 /// and the placement refuses it naming both bores — at `f64` and at
-/// `Interval` over a box on `rise` a fraction of ε wide; at `Dual64`
+/// `Sym<Interval>` over a box on `rise` a fraction of ε wide; at `Dual64`
 /// seeded on `rise` and on `idle` it is refused by that `f64` record
 /// (`NodeErrorKind::RecordRefused`), as every dual node the record
 /// refused is. The rule reads the families,
@@ -1779,11 +1799,13 @@ fn c2_a_shaft_in_two_coaxial_bores_is_overconstrained_in_every_lane() {
         .iter()
         .any(|(e, l, _)| e.to_bits() == eps.to_bits() && *l == label);
     let (lo, hi) = narrow(0.05);
-    let i = run_at::<Interval>(&s.doc, &boxed(&s.doc, &s.opts, rise(), lo, hi), None);
+    let i = crate::fixture::in_session(|| {
+        run_at::<Boxed>(&s.doc, &boxed(&s.doc, &s.opts, rise(), lo, hi), None)
+    });
     assert_eq!(
-        overconstrained_or_escalates(&i, &s, MarginKind::Enclosure, "Interval"),
+        overconstrained_or_escalates(&i, &s, MarginKind::Enclosure, "Sym<Interval>"),
         escalates,
-        "Interval escalates exactly where the corpus's escalations say"
+        "Sym<Interval> escalates exactly where the corpus's escalations say"
     );
 }
 
@@ -2286,7 +2308,9 @@ fn a5_certified_clearance_runs_over_a_seated_mate() {
     // leaf's own evaluation can: the bolt moves by −2 per unit of `s`,
     // so its enclosure holds the f64 builds' bolt at both corners, which
     // a bolt held at its nominal pose would not.
-    let ev = run_at::<Interval>(&b.doc, &boxed(&b.doc, &b.opts, spacing(), lo, hi), None);
+    let ev = crate::fixture::in_session(|| {
+        run_at::<Boxed>(&b.doc, &boxed(&b.doc, &b.opts, spacing(), lo, hi), None)
+    });
     assert_encloses_corners(
         &b.doc,
         &b.opts,

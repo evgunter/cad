@@ -297,16 +297,13 @@ fn moving_the_cylinders_radius_moves_the_boss_with_it() {
     );
 }
 
-/// **The wall moves with the radius, to first order and over a box**:
-/// its derivative by the radius is one at `Dual`, and at `Interval` over
-/// a box on the radius its height encloses the box. The value-typed
+/// **The wall moves with the radius, to first order**: its derivative
+/// by the radius is one at `Dual` (over a box,
+/// [`the_traced_wall_reads_the_radius_atom_at_sym`]). The value-typed
 /// boss's wall (stage 6 A) has derivative zero.
 #[test]
-fn the_traced_wall_moves_with_the_radius_at_dual_and_interval() {
-    use geom_core::{Bounds, Dual, Interval};
-    // A box narrow enough that every decision the boss's validation
-    // makes across it lands inside the band: the trace's root and its
-    // tangent widen it some hundredfold at `Interval`.
+fn the_traced_wall_moves_with_the_radius_at_dual() {
+    use geom_core::Dual;
     let width = Tol::witness().eps() / 4096.0;
     let scene = traced_boss(RADIUS, Some(width), boss_steps());
     let r = scene.doc.var_named("r").expect("the radius");
@@ -337,44 +334,6 @@ fn the_traced_wall_moves_with_the_radius_at_dual_and_interval() {
         wall.deriv,
         1.0,
         "the wall moves one for one with the radius",
-    );
-
-    let boxed = EvalOptions {
-        param_box: Some(std::sync::Arc::new(editor_core::analysis::ParamBox::of(
-            &editor_core::analysis::analyzed_box(
-                &scene.doc,
-                &editor_core::analysis::AnalysisPolicy::default(),
-            ),
-        ))),
-        ..EvalOptions::default()
-    };
-    let ev = evaluate::<Interval>(
-        &scene.doc,
-        None,
-        &CancelToken::new(),
-        &boxed,
-        Tol::witness(),
-    );
-    assert!(
-        ev.node_error(scene.boss).is_none(),
-        "the boss builds over the box: {:?}",
-        ev.node_error(scene.boss).map(|e| e.kind.to_string())
-    );
-    let wall = vertices(&ev, scene.boss)
-        .into_iter()
-        .map(|p| p[1])
-        .max_by(|a, b| a.hi().total_cmp(&b.hi()))
-        .expect("vertices");
-    assert!(
-        wall.lo() <= RADIUS - width * 0.99 && wall.hi() >= RADIUS + width * 0.99,
-        "the wall's height encloses the radius's box: {wall:?}"
-    );
-    // The enclosure is wider than the box (the root and the tangent
-    // widen it), and still inside the zero band, where the margin of
-    // the tangency it constructs is decided.
-    assert!(
-        wall.hi() - wall.lo() < Tol::witness().eps(),
-        "and inside the band: {wall:?}"
     );
 }
 

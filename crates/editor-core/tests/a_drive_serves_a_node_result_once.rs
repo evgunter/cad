@@ -534,9 +534,20 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
     let tol = Tol::witness();
     let (doc, cut) = a_door_and_its_reader(tol);
     let (root, half, _) = root_and_half(&doc);
-    let store = Store::<Interval>::new(&doc, &opts_over(&root), None);
-    let first = store.serve(&doc, &root, tol);
-    let log = |ev: &Evaluation<Interval>| {
+    let shared = table();
+    let in_session = |on: &Arc<DriveMemo>, run: &dyn Fn() -> Evaluation<Sym<Interval>>| {
+        with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            on,
+            run,
+        )
+        .0
+    };
+    let store = Store::<Sym<Interval>>::new(&doc, &opts_over(&root), Some(shared.token()));
+    let first = in_session(&shared, &|| store.serve(&doc, &root, tol));
+    let log = |ev: &Evaluation<Sym<Interval>>| {
         let v = ev.value(cut).unwrap_or_else(|| {
             let failed: Vec<String> = ev
                 .order
@@ -551,8 +562,10 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
         (v.verdicts.clone(), v.escalations.clone(), v.marks.clone())
     };
     assert!(!log(&first).0.is_empty(), "the cut decided");
-    let second = store.serve(&doc, &half, tol);
-    let fresh = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts_over(&half), tol);
+    let second = in_session(&shared, &|| store.serve(&doc, &half, tol));
+    let fresh = in_session(&table(), &|| {
+        evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&half), tol)
+    });
     assert!(
         second.reused > 0,
         "the second leaf was served what reads no h"

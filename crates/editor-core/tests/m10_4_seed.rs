@@ -581,7 +581,14 @@ fn seed_and_box_compose_exactly_at_dual_interval() {
         ..opts(&doc, Some("depth"))
     };
     let ev = run::<DualInterval>(&doc, None, &both);
-    let value = crate::fixture::reading(&doc, &ev, m).expect("the measured value reads");
+    let value = ev.reading(&doc, m).unwrap_or_else(|e| {
+        let failed: Vec<String> = ev
+            .order
+            .iter()
+            .filter_map(|id| ev.node_error(*id).map(|f| format!("{id:?}: {}", f.kind)))
+            .collect();
+        panic!("the measured value reads: {e:?} {failed:?}")
+    });
     // The value channel encloses the web over the box (0.2 + depth
     // over depth ∈ 0.1 ± 0.01); the tangent channel is the seed.
     assert!(value.value.lo() <= 0.29 && 0.31 <= value.value.hi());

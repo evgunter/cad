@@ -91,6 +91,62 @@ pub fn run(doc: &editor_core::ProfileDoc, o: &EvalOptions) -> Evaluation<f64> {
 }
 
 /// **`doc` evaluated over `prior`**: what the memo reuses by key.
+/// **`doc` over `box_` at `Sym<Interval>`**, inside a session at the
+/// shipped dials (`SymbolicDials::default()`): the scalar a document is
+/// evaluated at over a parameter box of width (ERROR-DESIGN E1).
+pub fn run_over(
+    doc: &editor_core::ProfileDoc,
+    o: &EvalOptions,
+) -> Evaluation<geom_core::Sym<geom_core::Interval>> {
+    in_session(|| evaluate(doc, None, &CancelToken::new(), o, Tol::witness()))
+}
+
+/// `f` inside a symbolic session at the shipped dials
+/// (`SymbolicDials::default()`).
+pub fn in_session<R>(f: impl FnOnce() -> R) -> R {
+    let dials = editor_core::drive::SymbolicDials::default();
+    geom_core::sym::with_session_retry(
+        geom_core::SymBudget {
+            max_terms: dials.max_terms,
+            max_degree: dials.max_degree,
+        },
+        dials.rules,
+        dials.retry,
+        f,
+    )
+    .0
+}
+
+/// **A drive's table at the shipped dials**: what a node store at
+/// `Sym<Interval>` is seated on ([`on_table`]).
+pub fn drive_table() -> std::sync::Arc<geom_core::sym::DriveMemo> {
+    let dials = editor_core::drive::SymbolicDials::default();
+    std::sync::Arc::new(geom_core::sym::DriveMemo::new(
+        geom_core::SymBudget {
+            max_terms: dials.max_terms,
+            max_degree: dials.max_degree,
+        },
+        dials.rules,
+    ))
+}
+
+/// `f` inside a symbolic session at the shipped dials on `table`, as a
+/// drive's leaf runs.
+pub fn on_table<R>(table: &std::sync::Arc<geom_core::sym::DriveMemo>, f: impl FnOnce() -> R) -> R {
+    let dials = editor_core::drive::SymbolicDials::default();
+    geom_core::sym::with_session_memo_retry(
+        geom_core::SymBudget {
+            max_terms: dials.max_terms,
+            max_degree: dials.max_degree,
+        },
+        dials.rules,
+        dials.retry,
+        table,
+        f,
+    )
+    .0
+}
+
 pub fn run_with_prior(doc: &editor_core::ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
     evaluate::<f64>(
         doc,

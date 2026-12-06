@@ -36,19 +36,20 @@
 //! switch's rows land (`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`).
 //!
 //! **What the wrapper adds, and what it does not** (ERROR-DESIGN E12).
-//! The numeric channel is `Interval`'s, verbatim and bit for bit —
-//! `Sym<T>` computes every operation at `T` and mints a DAG node beside
-//! it. One thing changes: a margin whose expression is identically zero
+//! The numeric channel is `Interval`'s — `Sym<T>` computes every
+//! operation at `T` and mints a DAG node beside it, except where a
+//! construction chose a closed spelling on the structural question's
+//! answer (E12). One thing changes: a margin whose expression is identically zero
 //! in the document's parameters decides `Zero` before any enclosure is
 //! consulted, at any box width. That is what lets a MACROSCOPIC box
 //! certify at all; before it, the certification identities' enclosures
 //! widened as `[0, c·w]` and a leaf went definite only below a fraction
-//! of ε. `DriveConfig::symbolic` is the dial, and
-//! [`crate::drive::SymbolicDials::off`] replays at plain `Interval` —
-//! the pre-E12 driver, reproduced rather than approximated. (The path is
-//! spelled in full because these module docs are merged with the OUTER
-//! doc comment on `pub mod drive;` in `lib.rs`, so rustdoc resolves
-//! their links in the crate root's scope rather than this module's.)
+//! of ε. [`crate::drive::DriveConfig::symbolic`] is the dial; with
+//! every symbolic rule off every decision falls to the numeric channel.
+//! (The path is spelled in full because these module docs are merged
+//! with the OUTER doc comment on `pub mod drive;` in `lib.rs`, so
+//! rustdoc resolves their links in the crate root's scope rather than
+//! this module's.)
 //!
 //! **The f64 witness pass is untouched**, deliberately: a point residual
 //! is tight, so it still catches a constructor that does not build what
@@ -227,9 +228,15 @@ impl MemoDial {
 ///
 /// # The defaults, and the argument for them
 ///
-/// `enabled` is ON, because a certifier that can only certify boxes
-/// narrower than its own ε is the state M10-3 pinned and E12 exists to
-/// leave; the tier off is the comparison lane, not the shipped one.
+/// Every leaf replays at `Sym<Interval>` (ERROR-DESIGN E1: over a
+/// parameter box a value is its expression); the dials say how much of
+/// the expression a decision may read. A budget of zero terms with
+/// [`geom_core::SymRules::none`] and [`geom_core::SymRetry::none`] is
+/// the pair with every symbolic rule off: every decision falls to the
+/// numeric channel, which is the baseline "what does the expression
+/// buy" is measured against. The structural question
+/// (`geom_core::Expression::proves_zero`) is not a decision and no dial
+/// reaches it (ERROR-DESIGN E12).
 ///
 /// [`DEFAULT_SYM_MAX_TERMS`] = 4096 and [`DEFAULT_SYM_MAX_DEGREE`] = 128
 /// are the FREEZING budget, and both were MEASURED on this kernel's own
@@ -260,10 +267,6 @@ impl MemoDial {
 /// the forms rather than to raise the dial. On curved geometry it
 /// freezes for a different reason — `i128` coefficient overflow, not the
 /// dials — and the unit's D6 carries that measurement.
-///
-/// `SymbolicDials::off()` reproduces the numeric-only replay bit for
-/// bit: no session is installed, no node is minted, and the verdict's
-/// serialization carries no symbolic line at all.
 ///
 /// # What the tier COSTS, measured
 ///
@@ -873,10 +876,7 @@ impl ParamBoxVerdict {
     /// are sets over the same nodes and they overlap.
     /// `SymCounts::frozen` argues both receipts' column.
     ///
-    /// All zero when the symbolic tier is off ([`SymbolicDials::off`]),
-    /// which is not a claim that nothing decided: with no session
-    /// installed there is nothing counting, and the verdict says so by
-    /// omitting the line rather than by reporting zeros as data.
+    /// All zero when the drive opened no leaf.
     pub fn decisions(&self) -> SymCounts {
         self.decisions
     }
@@ -902,8 +902,8 @@ impl ParamBoxVerdict {
     /// Shipped on the verdict because every consumer that REPLAYS a
     /// certified leaf — a stackup's content tie, a measure hull, a
     /// histogram row, an assertion read-back — has to replay it the way
-    /// the driver certified it. A leaf certified with the symbolic tier
-    /// on can carry a node that a numeric-only replay refuses, and a
+    /// the driver certified it. A leaf certified with the symbolic rules
+    /// on can carry a node that a replay with them off refuses, and a
     /// consumer that replayed at the wrong tier would report the
     /// verdict as "not of this build" rather than reading it.
     pub fn symbolic(&self) -> SymbolicDials {
@@ -951,11 +951,8 @@ impl ParamBoxVerdict {
                 render_reason(&leaf.reason)
             );
         }
-        // The symbolic tier's receipt, and ONLY when there is one: a
-        // drive with the tier off installs no session, counts nothing,
-        // and serializes exactly the text it serialized before E12 —
-        // which is what makes the tier-off differential a byte
-        // comparison rather than a filtered one.
+        // The symbolic tier's receipt, where the drive decided
+        // anything: a drive that opened no leaf counts nothing.
         if self.decisions != SymCounts::default() {
             let _ = write!(
                 s,
@@ -1769,14 +1766,12 @@ pub(crate) enum LeafVerdict {
 /// classify, answering the verdict beside the leaf's own E12 receipt.
 ///
 /// **Which scalar, and why the choice is here rather than inside**
-/// (E12). With the symbolic tier on, the replay runs at
-/// `Sym<Interval>` inside a fresh [`geom_core::sym::with_session`]: the
-/// numeric channel is `Interval`'s, verbatim and bit for bit, and the
-/// tier adds one thing — a margin whose expression is identically zero
-/// in the document's parameters decides `Zero` without consulting its
-/// enclosure. With the tier off the replay is the plain `Interval` one,
-/// which is why `SymbolicDials::off()` is a byte-exact reproduction of
-/// the pre-E12 driver rather than an approximation of it.
+/// (E12). The replay runs at `Sym<Interval>` inside a fresh session at
+/// the drive's dials ([`geom_core::sym::with_session_memo_retry`]): the
+/// numeric channel is `Interval`'s arithmetic, and the tier adds one
+/// thing — a margin whose expression is identically zero in the
+/// document's parameters decides `Zero` without consulting its
+/// enclosure.
 ///
 /// The session is per-CALL and thread-local, and under the parallel
 /// schedule each leaf runs wholly on one rayon thread. What a leaf
@@ -2805,7 +2800,8 @@ mod tests {
             lines.to_string(),
             format!(
                 "drive over 1 axis/axes: 0 certified, 4 refused (3 splits; receipt holds)\n  4 \
-                 leaf/leaves refused budget\n{budget_text}"
+                 leaf/leaves refused budget\n  0 of 447 decisions were proven zero by the \
+                 symbolic tier (0.0%); 0 form(s) frozen\n{budget_text}"
             ),
             "the drive's report"
         );
