@@ -2,7 +2,7 @@
 id: a-revolve-traced-tangent-has-no-axis-read-off-the-face
 kind: issue
 title: The trace statement's revolve arm has nothing to read: a revolve's axis is typed in the profile plane, and a sphere's centre needs a kind the door does not hold
-status: open
+status: parked
 opened: 2026-10-30
 priority: P3
 cost: M

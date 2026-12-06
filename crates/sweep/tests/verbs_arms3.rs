@@ -180,7 +180,7 @@ fn the_equator_takes_the_sphere_sphere_arm_at_zero_departure() {
     let req = BlendRequest {
         body: &source,
         edges: arcs.clone(),
-        size: 0.05,
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).unwrap_or_else(|e| panic!("the battery passes: {e:?}"));
     let arms: Vec<BlendArm> = verdict

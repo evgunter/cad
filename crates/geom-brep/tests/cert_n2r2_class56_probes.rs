@@ -114,7 +114,7 @@ fn n2r2_class6_certify_lanes_on_masquerade() {
             ends.0,
             ends.1,
             |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified(),
         );
@@ -137,7 +137,7 @@ fn n2r2_class6_certify_lanes_on_masquerade() {
             ends.0,
             ends.1,
             |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified(),
         );
@@ -159,7 +159,7 @@ fn n2r2_class6_certify_lanes_on_masquerade() {
             ends.0,
             ends.1,
             |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified(),
         );

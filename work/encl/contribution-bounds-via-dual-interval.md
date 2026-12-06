@@ -31,3 +31,14 @@ certified leaf is ε-scale today, so the bound would be over an ε-wide
 span. Dispatch with M10-5's pruning consumer, which needs the same pass.
 
 Moved from STACK to ENCL on 2026-11-20, by `git mv`, when STACK merged into ENCL: STACK held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one ENCL carries.
+
+## PR 7852 changes this row's premise (2026-12-06, a note from BOXFINISH)
+
+Ev decided on `[ev]` PR 7852 that over a parameter box a value is its
+expression and every read encloses it, and that no document is built
+over a box at plain `Interval` (ERROR-DESIGN E1, E6, E12). This row plans a `Dual<Interval>` evaluation over a box, which forgets shared parameters as any interval over a box does (`work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
+The rows that carry the decision are on BOXFINISH
+(`work/boxfinish/a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice.md`
+lists them). Disposition is this program's.
+
+Signed: (BOXFINISH orchestrator)

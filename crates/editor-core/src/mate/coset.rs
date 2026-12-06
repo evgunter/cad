@@ -526,6 +526,30 @@ impl Arm {
         geom_core::Lever::unsourced(self.0)
     }
 
+    /// **The session box's diameter, `times` over** (the geom-core
+    /// README, "Float rounding": the session box, where no geometry is in
+    /// hand): the farthest two of its points stand apart, `2√3·E`, read
+    /// from above as the box's reach about its own far corner
+    /// ([`geom_core::tolerance::session_box_reach_from`]). It is what a
+    /// verdict about a pose, which consumes no extent, is decided over,
+    /// wherever the pose stands: any point a reader reads of it is within
+    /// the diameter of any in-box line or point. A spin is levered twice,
+    /// since a half-turn doubles a tilt.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::of`].
+    ///
+    /// # Panics
+    ///
+    /// In a debug build, where `times` is below 1: a lever read from
+    /// above is never shortened.
+    pub fn over_the_session_box(times: f64) -> Result<Self, LeverRefusal> {
+        debug_assert!(times >= 1.0, "a lever from above, {times} times over");
+        let reach = geom_core::tolerance::session_box_reach_from;
+        Self::of(times * reach(reach(0.0)), 0.0)
+    }
+
     /// The longer of two arms, which is one of them.
     pub fn max(self, other: Self) -> Self {
         Self(self.0.max(other.0))
@@ -540,8 +564,7 @@ impl Arm {
     /// before its pole verdict and refuses such an arm
     /// (`mate::value::Chart::read_as`); a reader of a datum's chart asks
     /// it and decides nothing over such an arm, where the turn moves no
-    /// point it reads past the band (`mate::value::DatumChart::decided`);
-    /// the unobservability report asks it of its own lever.
+    /// point it reads past the band (`mate::value::DatumChart::decided`).
     ///
     /// # Errors
     ///
@@ -619,24 +642,6 @@ fn perpendicular<T: SolveScalar>(
             Sign::Positive | Sign::Negative => Some(cosine),
         },
     )
-}
-
-/// Predicate: a point lies on a line. The margin is its perpendicular
-/// offset — already a length, because the projector `d − u(d·u)` is
-/// the orthogonal one exactly when `u` is unit, which the witness
-/// carries.
-fn point_on_line<T: SolveScalar>(
-    p: Point3<T>,
-    origin: Point3<T>,
-    direction: UnitVec3<T>,
-    band: Band,
-) -> Result<bool, Indeterminate> {
-    let off = geom::Line {
-        origin,
-        dir: direction,
-    }
-    .offset(p);
-    Ok(decide("mate_axis_point_offset", Margin::norm3(off), band)? == Sign::Zero)
 }
 
 // ---- The intersection proper ----
@@ -801,17 +806,26 @@ pub(crate) fn directions_parallel<T: SolveScalar>(
     Ok(parallel(u, v, band, arm.lever())?.is_none())
 }
 
-/// **Whether `p` lies on the line through `origin` along `direction`**
-/// ([`point_on_line`]).
+/// **Whether a half-turn about the line through `origin` along
+/// `direction` leaves `p` where it stands**: a point `δ` off the line
+/// moves by up to `2δ` under a spin about it, so twice its offset is
+/// decided. The offset is a length as it stands: the projector
+/// `d − u(d·u)` is the orthogonal one exactly when `u` is unit, which
+/// the witness carries. Doubling it is exact.
 ///
 /// # Errors
 ///
 /// [`Indeterminate`] when the verdict lands in the band.
-pub(crate) fn on_the_line<T: SolveScalar>(
+pub(crate) fn spun_in_place<T: SolveScalar>(
     p: Point3<T>,
     origin: Point3<T>,
     direction: UnitVec3<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    point_on_line(p, origin, direction, band)
+    let off = geom::Line {
+        origin,
+        dir: direction,
+    }
+    .offset(p);
+    Ok(decide("mate_axis_point_offset", Margin::norm3(off + off), band)? == Sign::Zero)
 }

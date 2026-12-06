@@ -369,7 +369,7 @@ impl StoreRead {
             return false;
         }
         match fault {
-            ResolveFault::PinMismatch => self.standing(doc_ref) != Some(Standing::Behind),
+            ResolveFault::NotHeld => self.standing(doc_ref) != Some(Standing::Behind),
             ResolveFault::Unresolved => self.head(doc_ref.id).is_some(),
             ResolveFault::EpsilonSeam => false,
         }
@@ -471,7 +471,7 @@ impl PartCensus {
 ///
 /// Layer-3 state and nothing else — it never enters the document,
 /// never enters the history, and dies with the chooser (G1's
-/// transient-state rule, the mate tool's posture one size down).
+/// transient-state rule, the placement editor's posture one size down).
 #[derive(Debug)]
 pub struct PartChooser {
     /// The listing this chooser draws.

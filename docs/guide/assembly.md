@@ -47,17 +47,23 @@ does.
 A **`DocRef`** pairs them, and that pair is what a cross-document
 reference carries. The semantics are Cargo.lock's: editing the
 referenced document never silently retargets a reference to it. The
-store refuses the stale pin instead, and moving a pin is its own
+store keeps every version a save gives it, so a reference goes on
+resolving to the version it names, and moving a pin is its own
 recorded edit.
 
 A **`Workspace`** is where the documents live: a directory of
-`*.pncad` files, scanned by each file's `id:` header line and never
-its body. Its write side is deliberately small — `create` and
-`resave` for the refactorings, and `save_at` and
+`*.pncad` files, each a document's *head* (its current state), scanned
+by each file's `id:` header line and never its body, and a store
+beside them that keeps every version a head ever was and every
+version a head pins. Its write side is deliberately small — `create`
+and `resave` for the refactorings, and `save_at` and
 `save_as_new_document` for the two acts a save is — and there is no
-general mutation API. A save at a path KEEPS the document's identity
-and refuses typed rather than letting a copy claim it a second time;
-saving it as a NEW document mints a fresh id, an explicit fork.
+general mutation API. A save that writes over a head names the head
+it replaces (`replaces=`), so a save that another writer has
+overtaken refuses rather than silently overwriting it. A save at a
+path KEEPS the document's identity and refuses typed rather than
+letting a copy claim it a second time; saving it as a NEW document
+mints a fresh id, an explicit fork.
 
 ```python
 import tempfile
@@ -67,8 +73,8 @@ from pncad import (
     Doc,
     DocRef,
     Formula,
+    NOT_HELD_RECOURSE,
     Node,
-    PIN_MISMATCH_RECOURSE,
     Workspace,
     WorkspaceError,
     content_pin,
@@ -101,31 +107,47 @@ assert set(store.documents()) == {post.id, shelf.id}
 shelf_ref = DocRef(shelf.id, content_pin(shelf))
 assert store.resolve(shelf_ref).id == shelf.id
 
-# The shelf legitimately changes: same part, new content, new pin.
+# The shelf legitimately changes: same part, new content, new pin. The
+# save names the head it replaces — the version this script read.
 thicker = prism("bench-shelf", 0.9, 0.30, 0.08)
 assert thicker.id == shelf.id, "same seed, same part"
 assert content_pin(thicker) != content_pin(shelf)
-store.resave(thicker)
+store.resave(thicker, replaces=content_pin(shelf))
 
-# The old reference is not retargeted onto it. It refuses, naming
-# both versions — and the message ends on the recourse, because
-# accepting a new version is an edit you make, not one made for you.
+# The old reference is not retargeted onto it: the store kept the
+# version it names, and serves that.
+assert content_pin(store.resolve(shelf_ref)) == content_pin(shelf)
+
+# `current_pin` is the door that says what the head IS now: the version
+# a reference would move onto.
+assert store.current_pin(shelf.id) == content_pin(thicker)
+assert isinstance(store.current_pin(shelf.id), ContentPin)
+
+# A version no save ever wrote is not held. It refuses, naming the
+# version asked for and the head — and the message ends on the
+# recourse, because accepting another version is an edit you make, not
+# one made for you.
+unsaved = DocRef(shelf.id, content_pin(prism("bench-shelf", 0.9, 0.30, 0.12)))
 try:
-    store.resolve(shelf_ref)
+    store.resolve(unsaved)
     raise AssertionError("expected a typed refusal")
 except WorkspaceError as refusal:
-    assert refusal.variant == "pin_mismatch"
-    assert refusal.wanted == content_pin(shelf)
+    assert refusal.variant == "not_held"
+    assert refusal.wanted == unsaved.pin
     assert refusal.found == content_pin(thicker)
     # The recourse is IN the refusal, not in a doc: the library's own
     # sentence, which the message ends on.
-    assert PIN_MISMATCH_RECOURSE in str(refusal)
+    assert NOT_HELD_RECOURSE in str(refusal)
 
-# `current_pin` is the door that says what the new version IS —
-# `resolve` minus the expected pin, so there is nothing to disagree
-# with.
+# A save naming a head that has since moved refuses, and writes
+# nothing: another writer's save is never overwritten unread.
+try:
+    store.resave(shelf, replaces=content_pin(shelf))
+    raise AssertionError("expected a typed refusal")
+except WorkspaceError as refusal:
+    assert refusal.variant == "head_moved"
+    assert refusal.found == content_pin(thicker)
 assert store.current_pin(shelf.id) == content_pin(thicker)
-assert isinstance(store.current_pin(shelf.id), ContentPin)
 ```
 
 Read the split once and it explains most of this page. A reference
@@ -532,17 +554,18 @@ not softened here:
 
 > **A memo hit is served without re-running the seam's gates.** A
 > reused `InstantiatePart` node never asks the resolver, so the
-> availability refusals — `part_pin_mismatch`, `part_unresolved`,
+> availability refusals — `part_not_held`, `part_unresolved`,
 > `part_no_resolver` — are raised only for nodes that actually
 > re-resolve.
 
 What is served is what the document's own `DocRef` **pins**, certified
 by content key: never a different part, and not re-checked against the
-store. Both readings of that are true at once — against the store the
-value is stale, against the document it is exactly right — and the
-consequence is a workflow you will hit on your first day:
+store. A version never changes, so the served value is exactly what the
+document pins; what a run with a prior cannot tell you is whether the
+store you passed holds it:
 
 ```python
+import os
 import tempfile
 
 from pncad import (
@@ -582,24 +605,28 @@ before = evaluate(layout, resolver=store)
 assert (before.reused, before.recomputed) == (0, 1)
 pinned_volume = before.value(shelf_i).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume
 
-# Someone thickens the shelf and saves it. The assembly still pins
-# the version it was authored against.
-store.resave(prism("bench-shelf", 0.9, 0.30, 0.08))
+# Another folder holds a thicker shelf, its file copied in by hand,
+# past every store door: that folder's store never held the version
+# the layout pins.
+elsewhere = tempfile.mkdtemp()
+with open(os.path.join(elsewhere, "shelf.pncad"), "w") as file:
+    file.write(prism("bench-shelf", 0.9, 0.30, 0.08).save())
+copied = Workspace(elsewhere)
 
-# An evaluation that ASKS refuses the moved pin. This is the question
-# "does my document still resolve against the store as it stands?",
-# and the answer is no.
-fresh = evaluate(layout, resolver=store)
+# An evaluation that ASKS refuses the version not held. This is the
+# question "does my document resolve against this store?", and the
+# answer is no.
+fresh = evaluate(layout, resolver=copied)
 try:
     fresh.value(shelf_i)
     raise AssertionError("expected a typed refusal")
 except EvaluationError as refusal:
-    assert refusal.kind == "part_pin_mismatch"
+    assert refusal.kind == "part_not_held"
 
 # The SAME call with a prior does not refuse, because it never asks:
 # the node is a memo hit, and what it serves is the body the
 # document's own DocRef pins.
-memoized = evaluate(layout, resolver=store, prior=before)
+memoized = evaluate(layout, resolver=copied, prior=before)
 assert (memoized.reused, memoized.recomputed) == (1, 0)
 assert memoized.part_evaluations == 0, "the seam was not crossed"
 assert memoized.value(shelf_i).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume == pinned_volume
@@ -609,13 +636,13 @@ assert memoized.value(shelf_i).body().mass_properties(Settle.resolution(1e-6 * m
 assert evaluate(layout, prior=before).succeeded(shelf_i)
 ```
 
-So: **pass no prior when the question is whether the document still
-resolves against the store as it stands.** "A pin that moved refuses,
-and is never silently retargeted" holds for evaluations that cross the
-seam; a run that never asks does not re-assert it. Whether memo
-admission *should* know about resolver state is an open kernel-side
-question (issue #1185) — this page states the contract as it is rather
-than the one it might become.
+So: **pass no prior when the question is whether the document
+resolves against the store you pass.** "A pin the store does not hold
+refuses, and is never silently retargeted" holds for evaluations that
+cross the seam; a run that never asks does not re-assert it. Memo
+admission does not consult the store, by design: a version never
+changes, so a reused node serves exactly the content the document
+pins.
 
 ## 4. The solve and the gate: an assembly's validity story
 
@@ -1028,8 +1055,8 @@ the store's write side, not the refactoring's.
 They differ in one way that matters: `split` reads the store only
 for the copies it cuts, to read the geometry its instance is pinned
 over, and `inline` crosses the document seam **at the call**, under
-the full pin gate. A reference whose pinned version is not what the store holds
-refuses `part_pin_mismatch` rather than splicing the version on disk.
+the full pin gate. A reference whose pinned version the store does not
+hold refuses `part_not_held` rather than splicing another version.
 
 ```python
 import tempfile
@@ -1135,27 +1162,30 @@ except SplitError as refusal:
     assert refusal.variant == "part_id_collides"
     assert refusal.id == layout.id
 
-# Inline crosses the seam AT THIS CALL: the shelf moves on disk and
-# the stale pin refuses under the seam's own tag, rather than
-# splicing whatever the store now holds.
-store.resave(prism("bench-shelf", 0.9, 0.30, 0.08))
+# Inline crosses the seam AT THIS CALL: an instance of a shelf
+# version no save wrote refuses under the seam's own tag, rather than
+# splicing whatever the store holds.
+unsaved = DocRef(shelf.id, content_pin(prism("bench-shelf", 0.9, 0.30, 0.08)))
+early = Doc("bench-early")
+early_i = early.insert(Node.instantiate_part(unsaved, early.world))
 try:
-    inline(layout, shelf_i, store)
+    inline(early, early_i, store)
     raise AssertionError("expected a typed refusal")
 except InlineError as refusal:
-    assert refusal.variant == "part_pin_mismatch"
+    assert refusal.variant == "part_not_held"
 ```
 
 ### Accepting a new version, honestly
 
-A pin that moved refuses, everywhere. Accepting the new version is
+A pin never moves by itself: a reference whose part has a newer head
+goes on drawing the version it names. Accepting the new version is
 therefore its own recorded edit, and there are three doors, separated
 by *what each one reads and when*:
 
 | door | reads the store | what it gives you |
 |---|---|---|
 | `update_references(doc, id, new_pin)` | **never** | the edits moving every site of `id` onto `new_pin`, taken as given |
-| `Workspace.update_to_store(doc, id)` | **once, at the call** | the same edits, with the pin computed from disk — a snapshot, not a subscription |
+| `Workspace.update_to_store(doc, id)` | **once, at the call** | the same edits, with the pin of the document's head — a snapshot, not a subscription |
 | `mixed_pins(doc)` | never | the lint: every referenced id carrying more than one pin |
 
 The middle row is the one that bites if you skim it. The edits carry
@@ -1207,9 +1237,9 @@ first = doc.insert(Node.instantiate_part(DocRef(shelf.id, old_pin), doc.world))
 
 # The shelf is thickened on disk; a second instance is added at the
 # NEW version while the first still names the old one. That is a
-# staged migration, and it is a legal state.
+# staged migration, and it is a legal state: the store holds both.
 thicker = prism("bench-shelf", 0.9, 0.30, 0.08)
-store.resave(thicker)
+store.resave(thicker, replaces=old_pin)
 new_pin = content_pin(thicker)
 second = doc.insert(Node.instantiate_part(DocRef(shelf.id, new_pin), doc.world))
 

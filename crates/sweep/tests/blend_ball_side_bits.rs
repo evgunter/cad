@@ -207,7 +207,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
         let (ta, _) = m.trace(a, side_a).expect("a coaxial support traces");
         let (tb, _) = m.trace(b, side_b).expect("a coaxial support traces");
         let blend = minted_arm(
-            m.blend(ta, tb, RADIUS, Branch::Rim),
+            Ok::<_, ()>(m.blend(ta, tb, geom_core::Size::fixture(RADIUS), Branch::Rim)),
             geom_core::Tol::witness(),
         );
         let Surface::Torus { frame, ring, .. } = blend.surface else {
@@ -234,7 +234,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             let (ta, _) = m.trace(a, side).expect("traces");
             let (tb, _) = m.trace(b, side).expect("traces");
             minted_arm(
-                m.blend(ta, tb, RADIUS, Branch::Rim),
+                Ok::<_, ()>(m.blend(ta, tb, geom_core::Size::fixture(RADIUS), Branch::Rim)),
                 geom_core::Tol::witness(),
             )
         };
@@ -362,7 +362,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
             .blend(
                 ta,
                 tb,
-                RADIUS,
+                geom_core::Size::fixture(RADIUS),
                 Branch::Rim,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             )
@@ -410,7 +410,7 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             geom::stated_direction(tau),
             n,
             up,
-            0.1,
+            geom_core::Size::fixture(0.1),
             convexity,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
@@ -439,7 +439,7 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             geom_core::UnitVec3::checked(tau).map_scalar(iv),
             n_i,
             ivv(up),
-            iv(0.1),
+            geom_core::Size::fixture(iv(0.1)),
             convexity,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )

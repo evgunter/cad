@@ -249,7 +249,7 @@ fn predicate_four_reads_no_bands_across_a_period_cut() {
         let req = BlendRequest {
             body: &post,
             edges: rim.clone(),
-            size: Probe(0.1),
+            size: geom_core::Size::fixture(Probe(0.1)),
         };
         k_stats::start_recording();
         let verdict = run_battery_for(&req, band, kind).expect("the battery passes");

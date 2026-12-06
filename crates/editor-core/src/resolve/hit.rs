@@ -308,7 +308,7 @@ pub fn entity_name<T: topo::AtRestPolicy + Decide>(
     node: RecipeNodeId,
     entity: EntityRef,
 ) -> Result<&StableName, HitTestError> {
-    eval.usable(node)?;
+    eval.built(node)?;
     Ok(lookup(eval, node, entity)?)
 }
 

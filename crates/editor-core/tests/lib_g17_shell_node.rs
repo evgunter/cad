@@ -522,15 +522,18 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     let e = refusal(&doc, n);
     match &e {
         NodeErrorKind::Shell(inner) => match **inner {
-            ShellError::Thickness { thickness } => assert_eq!(thickness, -0.125),
+            ShellError::Thickness {
+                thickness,
+                refusal: topo::ThicknessRefusal::Size(geom_core::SizeRefusal::Negative { .. }),
+            } => assert_eq!(thickness, -0.125),
             ref other => panic!("expected the thickness gate, got {other:?}"),
         },
         other => panic!("expected the shell op's refusal, got {other:?}"),
     }
     assert_eq!(
         e.to_string(),
-        "the shell op refused: the wall thickness (-0.125 m) is not certifiably \
-         positive. Recourse: supply a positive thickness"
+        "the shell op refused: the wall thickness is no size: size -0.125 m is negative. \
+         Recourse: supply a positive thickness"
     );
 
     // (d) half a chart: an extruded circle drawn as two arcs wears one
