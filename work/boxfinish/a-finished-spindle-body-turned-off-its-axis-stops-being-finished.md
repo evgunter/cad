@@ -2,10 +2,12 @@
 id: a-finished-spindle-body-turned-off-its-axis-stops-being-finished
 kind: issue
 title: A finished spindle body turned rigidly stops being finished: tier 3 refuses the image with VolumeUncomputable or SheetApexReached
-status: open
+status: closed
 opened: 2026-11-21
 priority: P1
 cost: M
+closed: 2026-12-06
+pr: 8396
 ---
 
 Found by the r2 review of PR 7225 (`oneround/box-region`, NOTE 11) and reproduced by that PR's lane at its merge base and its head. Not that PR's: no session-box verdict is involved.
@@ -72,3 +74,14 @@ half-turn pair, and booleans and splits refuse spindles
   `a_finished_revolved_body_moved_rigidly_stays_finished.rs` (the
   seeded search, in the slow set). Both are red at `1abeb839d6` and
   green on main.
+
+## Closed
+
+Cured by PR 7414 (a full revolve's curved wall is one band, so no apex
+junction reads a half-turn across the branch cut). Pinned by
+`crates/sweep/tests/a_turned_spindle_body_stays_finished.rs`, the row's
+three bodies under its four turns, and by
+`crates/sweep/tests/a_finished_revolved_body_moved_rigidly_stays_finished.rs`,
+the seeded search in the slow set. Both are red at `1abeb839d6` and
+green on main. The frustum's partial-revolve refusal at home is re-homed
+to `work/ovoid/a-partial-revolve-of-a-spindle-capped-frustum-refuses-its-own-sheet-apex.md`.

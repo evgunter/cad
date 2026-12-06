@@ -15,6 +15,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_brep::certify::CertifyError;
+use geom_brep::edge_nurbs::AnalyticRung3Refusal;
 use geom_core::{Point2, Point3, RigidMotion, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::try_revolved_about_y_at;
@@ -59,7 +61,18 @@ fn a_finished_spindle_body_turned_rigidly_finishes_with_its_home_volume() {
         // the revolve door refuses it at home; that body has no row there.
         let body = match try_revolved_about_y_at(verts, Revolution::Full, tol) {
             Ok(body) => body,
-            Err(e) if format!("{e:?}").contains("KernelLimit") => {
+            Err(
+                e @ sweep::RevolveError::Op {
+                    source:
+                        topo::EulerOpError::DescriptionUncertified {
+                            error:
+                                CertifyError::AnalyticRung3(AnalyticRung3Refusal::KernelLimit {
+                                    ..
+                                }),
+                            ..
+                        },
+                },
+            ) => {
                 println!(
                     "SKIPPED at ε = {}: {name} does not revolve: {e:?}",
                     tol.eps()
