@@ -30,8 +30,9 @@ saw it and read it as one seed (GREEN's row
 closed by GREEN's `green/sweep-pins`).
 
 **Bisected** on first-parent merges of main with `probe.yml`, default ε:
-green at `3a83e08114` (PR 8043, run 47580139706), red at `641b6f38f1`
-(PR 7941, run 47581085514).
+the row passes at `3a83e08114` (PR 8043, run 47580139706, which is red
+on `review_curved` alone) and fails at `641b6f38f1` (PR 7941, run
+47581085514).
 
 **Not traced**: which finding the finish raises. PR 7941 adds check 12,
 which refuses faces the merge would join, and the equator- and
@@ -40,6 +41,10 @@ would make this the same class as
 `check-12-on-curved-pairs-refuses-hand-split-curved-fixtures-and-a-torus-lens`
 (closed): a hand-split curved fixture that the row reads as valid at rest.
 This row was missed there because it is reached only by the fuzzer's file.
+
+**Why P1**: the cause is not traced, and a tier-3 refusal of a sound
+body may be a wrong refusal. If it traces to the fixture (check 12
+refusing a hand-split ball, as intended), this drops to P3.
 
 ## Owed
 

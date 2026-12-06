@@ -485,10 +485,13 @@ fn a_small_tilted_seam_crosses_the_wall_on_the_quartic_arm() {
 /// sides' chords from them on the carried lane (SECTARMS stage 3b-i;
 /// before, the join had no arm for the pair and refused
 /// `CurvedBooleanUnsupported`). Every op builds in both orders, tiers 1
-/// to 3, its volume agreeing by inclusion and exclusion. The merge
-/// decides the two coaxial tori apart: its torus witness reads the
-/// faces' edge midpoints as well as their vertices, which all lie on
-/// circles both tori share.
+/// to 3, its volume agreeing by inclusion and exclusion. That agreement
+/// catches a dropped, doubled or mis-split face, not a classification
+/// swapped between the difference and the intersection, which keep the
+/// same faces of `B` inside `A`. Why the intersection builds was read off
+/// PR 7941's diff and not traced: its torus witness reads the faces'
+/// edge midpoints as well as their vertices, which all lie on circles
+/// both tori share.
 #[test]
 fn a_coaxial_seam_on_the_torus_is_placed_by_its_arc() {
     let tol = Tol::witness();

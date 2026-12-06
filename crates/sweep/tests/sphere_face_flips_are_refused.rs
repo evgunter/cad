@@ -5,7 +5,8 @@
 //! a boundary: a whole sphere is the volume checks' to read.
 //!
 //! A counterexample search (the PR 4573 flip review's harness, which
-//! found six of its 568 flips silent at one seed).
+//! found six of its 568 flips silent at one seed), and beside it a row on
+//! fixed fixtures: a split ball and a split double cover.
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 test_utils::gated_to![
@@ -185,9 +186,9 @@ fn every_sphere_face_flip_is_refused_and_named() {
 /// Fixed fixtures, so a row of their own beside the search.
 #[test]
 fn a_split_ball_and_a_split_double_cover_read_alike_at_tier_3_and_the_door() {
-    // Pinned red at every ε: the finish refuses the split
-    // ball, whose split faces the merge would join, and the raw door
-    // measures it
+    // Pinned red at every ε: the finish refuses the split ball and the
+    // raw door measures it. Bisected to PR 7941 (tier 3 checks maximal
+    // faces); which finding the finish raises is not traced
     // (`work/strut/the-split-ball-control-is-refused-at-rest-and-measured-by-the-raw-door.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
@@ -233,7 +234,7 @@ fn a_split_ball_and_a_split_double_cover_read_alike_at_tier_3_and_the_door_row()
                 topo::mass_properties(finished, tol, topo::test_support::pinned_resolution(tol))
                     .is_ok()
             }
-            // Raw door: the subject is the door's parity with tier 3, here over the double cover tier 3 refuses.
+            // Raw door: the subject is the door's parity with tier 3, over whichever body tier 3 refuses.
             Err(_) => topo::test_support::measure_unvalidated(
                 body,
                 tol,

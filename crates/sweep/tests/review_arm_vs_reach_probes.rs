@@ -250,7 +250,8 @@ fn review_curved() {
     );
 }
 
-/// The invariant `topo::boolean::sectors::germ_locus` refuses on.
+/// The invariant `topo::boolean::sectors::germ_locus` refuses on, copied
+/// from its `ClassificationInvariant` text in `sectors.rs`.
 const GERM_PLANE: &str =
     "a closed edge along a germ lies in the plane of the face the germ runs in";
 

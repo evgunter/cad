@@ -39,8 +39,9 @@ Not one seed: the failing body is the fixed split-ball control beside
 the search, which draws nothing from the seed. The nightlies of
 2026-12-03 to 12-05 show the same line at five seeds, at default ε and
 1e-6, and it passed on 2026-12-02's. Bisected to PR 7941 ("tier 3 checks
-maximal faces", first-parent merge `641b6f38f1`): probe runs 47580139706
-(green at `3a83e08114`) and 47581085514 (red at `641b6f38f1`).
+maximal faces", first-parent merge `641b6f38f1`): the row passes at
+`3a83e08114` (run 47580139706, which is red on `review_curved` alone)
+and fails at `641b6f38f1` (run 47581085514).
 
 GREEN (`green/sweep-pins`) moved the control into its own deterministic
 row,

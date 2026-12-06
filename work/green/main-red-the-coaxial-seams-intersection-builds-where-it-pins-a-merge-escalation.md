@@ -52,8 +52,9 @@ Filed by `embedchart/reflex-present` (EMBEDCHART), 2026-12-05.
 ## Closed
 
 Bisected to PR 7941 ("tier 3 checks maximal faces", first-parent merge
-`641b6f38f1`). With `probe.yml` at default ε it is green at `3a83e08114`
-(run 47580139706) and red at `641b6f38f1` (run 47581085514). That PR's
+`641b6f38f1`). With `probe.yml` at default ε this row passes at
+`3a83e08114` (run 47580139706, which is red on `review_curved` alone)
+and fails at `641b6f38f1` (run 47581085514). That PR's
 second fix pass made the torus pair's locality witness
 (`carrier_pair.rs`, `torus_pair_witnessed`) read each face's
 boundary-edge midpoints as well as its vertices. That is the
@@ -65,5 +66,10 @@ booleans build (its torus lens).
 Re-blessed by GREEN's `green/sweep-pins`. `A ∩ B` and `B ∩ A` now go
 through the row's own checks: they build, pass tiers 1 to 3, and have
 the inclusion–exclusion volume `va − vol(A − B)` to 1e-9 relative. That
-volume is read off a different op, so a wrong intersection would fail
-it. Measured on the branch: run 47582483059 (default ε) and run 47582485152 (1e-6).
+check is not independent of the intersection: `A − B` and `A ∩ B` keep
+the same faces of `B` inside `A`, so their volumes sum to `va` for any
+split. It catches a dropped, doubled or mis-split face, not a swapped
+classification. The union and `B − A` rows share that weakness. STRUT's
+P3 `the-coaxial-seam-rows-have-no-closed-form-volume` asks for an
+independent closed form. The mechanism was read off PR 7941's diff, not
+traced. Measured on the branch: run 47582483059 (default ε) and run 47582485152 (1e-6).

@@ -48,6 +48,8 @@ captured, so whether they built or refused `srecledges` was not read.
 included, default ε: green at `812856d81c` (PR 7987, run 47581732067),
 red at `12307984c5` (PR 7920, "splice: one end rule for every lane",
 run 47582306633). At 1e-6: green at `812856d81c` (run 47583410948), red at `12307984c5` (run 47582858137).
+The first-parent range `812856d81c..12307984c5` also holds #8030, #8031
+and #8034. They touch only `work/` and unrelated test files.
 
 **Not traced**: what in PR 7920 sends the reading to the germ's sector
 arm, and whether the defect is the sector reading's or the reduction's
@@ -68,3 +70,5 @@ Reproduce (on main before GREEN's pin):
 `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p sweep
 --ignore-default-filter -E 'test(=review_arm_vs_reach_probes::review_curved)'`,
 and again with no `CAD_TOLERANCE_EPS`. Each prints its `FAIL` lines.
+After GREEN's pin the legs are no longer printed as `FAIL`. Remove the
+pin, or add `--no-capture` and read the `ERR` lines.
