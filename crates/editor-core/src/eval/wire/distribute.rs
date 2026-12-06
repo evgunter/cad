@@ -199,9 +199,8 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
 /// it cited there: its rows renumbered onto the assembled rows and its
 /// inputs onto the assembled inputs ([`crate::eval::Citing::Each`]). A
 /// touch the door's census records between two pieces cites the
-/// census's row, numbered after every piece's row; those rows are the
-/// census's own ([`crate::product::Census`]) and are not among the
-/// value's coincidences. Nothing left is the typed empty result.
+/// census's row, which the value lists after every piece's row.
+/// Nothing left is the typed empty result.
 pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     id: RecipeNodeId,
     outs: Vec<(crate::VarId, OpOut<T>)>,
@@ -220,6 +219,8 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     let mut pieces: Vec<Piece<T>> = Vec::new();
     let mut coincidences: Vec<crate::coincide::NamedCoincidence> = Vec::new();
     let mut citing: Vec<crate::coincide::CitedInput> = Vec::new();
+    // The read each piece, one arrival of the graft, came by.
+    let mut arrived: Vec<crate::coincide::CitedInput> = Vec::new();
     // What each record the pieces carry in cites, in the graft's order.
     let mut cites: Vec<topo::Cites> = Vec::new();
     let mut kinds = Vec::new();
@@ -293,6 +294,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
             table: Arc::clone(&table),
             carry: out.carry.clone(),
         });
+        arrived.push(crate::coincide::CitedInput::Read(read));
         named.push((read, table, vec![Some(keys)]));
     }
     let kind = match kinds.as_slice() {
@@ -301,11 +303,8 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         _ => topo::BooleanResultKind::Assembly,
     };
     let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
-    // The census's rows are numbered after the pieces' own, so a record
-    // it mints names no piece's row.
-    let first_row =
-        names::narrow(coincidences.len(), names::Numbered::Row).map_err(NodeErrorKind::Naming)?;
-    let fused = T::finish_assembled(fused.numbering_from(first_row), tol)
+    let arrivals = super::Arrivals::of(&fused, &arrived);
+    let fused = T::finish_assembled(fused, tol)
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
     let topo::Censused {
         body: fused,
@@ -313,13 +312,26 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         findings,
     } = fused;
     // The records the census minted follow the carried ones on the
-    // body, citing as the gate wrote them.
-    cites.extend(
-        topo::FinishedBody::records(&fused)
-            .cites()
-            .skip(cites.len())
-            .cloned(),
-    );
+    // body, each citing its census row, which the value lists after
+    // every piece's.
+    let first = coincidences.len();
+    for minted in topo::FinishedBody::records(&fused)
+        .cites()
+        .skip(cites.len())
+    {
+        let recited = minted.try_map(|b| match b {
+            topo::Backing::Decided(k) => names::narrow(first + k as usize, names::Numbered::Row)
+                .map(|k| [topo::Backing::Decided(k)])
+                .map_err(NodeErrorKind::Naming),
+            topo::Backing::Carried { .. } => {
+                unreachable!("a record the census minted cites its own row")
+            }
+        })?;
+        cites.push(recited.unwrap_or_else(|| unreachable!("a renumbered citation names a row")));
+    }
+    let (census_rows, between) = arrivals.named(&fused, &table, rows);
+    coincidences.extend(census_rows);
+    let coincidences: Arc<[crate::coincide::NamedCoincidence]> = coincidences.into();
     let fused = Arc::new(fused);
     let pieces = Arc::new(Pieces { by: id, pieces });
     // What it made is the `⊔` of what each piece's boolean made, so the
@@ -328,11 +340,12 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     let census = Some(Arc::new(crate::product::Census::new(
         id,
         Arc::clone(&pieces),
-        Some(crate::product::Decided {
-            body: crate::eval::Held::Finished(Arc::clone(&fused)),
-            rows,
+        Some(crate::product::Decided::new(
+            crate::eval::Held::Finished(Arc::clone(&fused)),
+            (Arc::clone(&coincidences), first),
+            between,
             findings,
-        }),
+        )),
     )));
     Ok(OpOut::plain(
         ValuePayload::Boolean(BooleanValue::Body {

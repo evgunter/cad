@@ -1065,28 +1065,77 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
 
 /// **What a `⊔` door's finish decided over its graft**
 /// (`topo::AtRestPolicy::finish_assembled`): the body it finished, which
-/// holds the records, and the census's rows and findings.
+/// holds the records, the census's rows as the door's value lists them,
+/// and its findings.
 #[derive(Debug)]
 pub struct Decided<T: topo::AtRestPolicy + Decide> {
     /// The door's body.
     pub body: crate::eval::Held<T>,
-    /// The census's rows, which the body's new records cite.
-    pub rows: Vec<topo::Coincidence>,
+    /// The door's value's coincidences ([`crate::eval::NodeValue::coincidences`]),
+    /// whose rows from `from` on are the census's, in its order.
+    rows: Arc<[crate::coincide::NamedCoincidence]>,
+    from: usize,
+    /// The two arrivals each census row is between, the lesser first.
+    arrivals: Vec<(u32, u32)>,
     /// What the census reports and does not record.
     pub findings: Vec<ValidationError>,
 }
 
+/// **A door's census as its gather reads it**: the body its gate
+/// finished, the census's rows off the door's value, each with the two
+/// arrivals it is between, and its findings.
+pub(crate) struct DoorCensus<T: topo::AtRestPolicy + Decide> {
+    body: T::Finished,
+    rows: Vec<crate::checks::at_rest::ArrivalRow>,
+    findings: Vec<ValidationError>,
+}
+
 impl<T: topo::AtRestPolicy + Decide> Decided<T> {
-    /// This as the gate's own result over the finished body; `None`
-    /// where the body is a leaf no gate has finished (a box scalar's).
-    fn censused(&self) -> Option<topo::Censused<T>> {
+    /// What the door's finish decided over `body`: the census's rows
+    /// `rows[from..]` of the value's list, between `arrivals`, and
+    /// `findings`.
+    ///
+    /// # Panics
+    ///
+    /// Where `arrivals` does not name a pair for each census row: an
+    /// evaluator bug.
+    pub(crate) fn new(
+        body: crate::eval::Held<T>,
+        (rows, from): (Arc<[crate::coincide::NamedCoincidence]>, usize),
+        arrivals: Vec<(u32, u32)>,
+        findings: Vec<ValidationError>,
+    ) -> Self {
+        assert_eq!(
+            rows.len().checked_sub(from),
+            Some(arrivals.len()),
+            "a door's census names two arrivals for each row it lists"
+        );
+        Self {
+            body,
+            rows,
+            from,
+            arrivals,
+            findings,
+        }
+    }
+
+    /// This as its gather reads it; `None` where the body is a leaf no
+    /// gate has finished (a box scalar's).
+    fn censused(&self) -> Option<DoorCensus<T>> {
         let body = match &self.body {
             crate::eval::Held::Finished(body) => T::Finished::clone(body),
             crate::eval::Held::Leaf(leaf) => T::leaf_as_finished(leaf)?.clone(),
         };
-        Some(topo::Censused {
+        Some(DoorCensus {
             body,
-            rows: self.rows.clone(),
+            rows: self.rows[self.from..]
+                .iter()
+                .zip(&self.arrivals)
+                .map(|(row, &arrivals)| crate::checks::at_rest::ArrivalRow {
+                    arrivals,
+                    row: row.clone(),
+                })
+                .collect(),
             findings: self.findings.clone(),
         })
     }
@@ -1158,7 +1207,7 @@ fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     node: RecipeNodeId,
     pieces: &Arc<crate::eval::Pieces<T>>,
-    decided: Option<topo::Censused<T>>,
+    decided: Option<DoorCensus<T>>,
     tol: Tol,
 ) -> Result<Product<T>, ProductError> {
     #[cfg(debug_assertions)]
@@ -1476,7 +1525,7 @@ fn gather_sources<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
     sources: Vec<Source<T>>,
-    decided: Option<topo::Censused<T>>,
+    decided: Option<DoorCensus<T>>,
 ) -> Result<Product<T>, ProductError> {
     let (product, record) = geom_core::sym::apart(|| gather_into(doc, tol, sources, decided));
     product.map(|mut product| {
@@ -1489,7 +1538,7 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
     sources: Vec<Source<T>>,
-    decided: Option<topo::Censused<T>>,
+    decided: Option<DoorCensus<T>>,
 ) -> Result<Product<T>, ProductError> {
     // Pass 2: the graft, one call per SOURCE BODY, in list order. A
     // source holding N solids goes through as one call: the keyed graft
@@ -1544,24 +1593,25 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     // carried, so a product that is not a finished body refuses as that
     // before any naming collision is read. The census over this product
     // reads the finished body and pays the census alone.
-    let topo::Censused {
-        body: aggregate,
-        rows: recorded_rows,
-        findings: recorded_findings,
-    } = match decided {
+    let (aggregate, recorded_rows, recorded_findings) = match decided {
         // A door that finished this graft decided it: its body is these
         // bits under these keys (a graft is a function of its sources in
-        // their order), and the gather reads what its gate decided. The
-        // gather's own graft is what the keys below are read off, so the
-        // two are held to one arena here.
-        Some(decided) => {
+        // their order), and the gather reads what its gate decided, the
+        // rows as the door's value lists them, each arrival the copy at
+        // its place. The gather's own graft is what the keys below are
+        // read off, so the two are held to one arena here.
+        Some(DoorCensus {
+            body,
+            rows,
+            findings,
+        }) => {
             assert!(
-                same_keys(aggregate.body(), &decided.body),
+                same_keys(aggregate.body(), &body),
                 "a product's graft and the graft its `⊔` door finished mint the same keys: \
                  every name, record and census row below is keyed through the first \
                  onto the second"
             );
-            decided
+            (body, Recorded::Named(rows), findings)
         }
         // Each source's records rode the aggregate across the key bridge
         // its graft minted, each citing the source by its position among
@@ -1572,8 +1622,15 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         // reads and the door proves by its mate where one rests the
         // pair; the rest is what the at-rest check reports
         // ([`Product::census`]).
-        None => T::finish_assembled(aggregate, tol)
-            .map_err(|findings| ProductError::ProductInvalid { findings })?,
+        None => {
+            let topo::Censused {
+                body,
+                rows,
+                findings,
+            } = T::finish_assembled(aggregate, tol)
+                .map_err(|findings| ProductError::ProductInvalid { findings })?;
+            (body, Recorded::Kernel(rows), findings)
+        }
     };
     // Each graft is one arrival of the product's census.
     let groups: std::collections::BTreeMap<topo::SolidKey, u32> = grafted
@@ -1668,12 +1725,18 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             ..topo::FlushAtRest::default()
         },
     };
-    let coincidences = crate::checks::at_rest::copy_rows(
-        &aggregate,
-        &names,
-        &copies,
-        recorded_rows.into_iter().chain(flush.rows).collect(),
-    );
+    // The census's rows number from 0, so a record it minted cites its
+    // row of `coincidences`; the flush rows follow, which no record
+    // cites.
+    let mut coincidences = match recorded_rows {
+        Recorded::Named(rows) => crate::checks::at_rest::of_copies(&copies, rows),
+        Recorded::Kernel(rows) => {
+            crate::checks::at_rest::copy_rows(&aggregate, &names, &copies, rows)
+        }
+    };
+    coincidences.extend(crate::checks::at_rest::copy_rows(
+        &aggregate, &names, &copies, flush.rows,
+    ));
     let mut census = recorded_findings;
     census.extend(flush.findings);
     // A meeting inside one arrival a door already decided is that
@@ -1711,6 +1774,15 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         pieces: None,
         parts: 0,
     })
+}
+
+/// **The census rows a gather reads**: named off the door's value, or
+/// as its own finish decided them.
+enum Recorded {
+    /// A door's, off its value ([`Decided`]).
+    Named(Vec<crate::checks::at_rest::ArrivalRow>),
+    /// The gather's own finish's.
+    Kernel(Vec<topo::Coincidence>),
 }
 
 /// One body the gather will graft: the operation that contributed it,

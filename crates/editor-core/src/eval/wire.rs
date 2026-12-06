@@ -112,8 +112,55 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
         }
     }
 
+    /// **Every row this output's records cite is one it lists**: each
+    /// body's records as the value cites them ([`super::Carry::contacts`];
+    /// a split's sides by their own carries) against
+    /// [`Self::coincidences`]. The door every value is built through
+    /// runs it, so a citation that names nothing is caught where it is
+    /// made.
+    ///
+    /// # Panics
+    ///
+    /// Where a record cites past the list: the op's or the evaluator's
+    /// defect.
+    pub(super) fn assert_cites_listed(&self) {
+        let bodies: Vec<(usize, &super::Framed<T>)> = match &self.payload {
+            ValuePayload::Split { above, below } => [above, below]
+                .into_iter()
+                .enumerate()
+                .filter_map(|(i, side)| match side {
+                    super::SplitSide::Body(body) => Some((i, body)),
+                    super::SplitSide::Empty => None,
+                })
+                .collect(),
+            payload => payload
+                .one_body()
+                .flatten()
+                .map(|body| (0, body))
+                .into_iter()
+                .collect(),
+        };
+        for (i, body) in bodies {
+            let held = body.holding().records();
+            if let Some(k) = self
+                .carry
+                .member(i)
+                .contacts(held)
+                .cites_past(self.coincidences.len())
+            {
+                unreachable!(
+                    "a value's record cites row {k}, though the value lists {} rows",
+                    self.coincidences.len()
+                );
+            }
+        }
+    }
+
     /// This output with coincidence rows already named.
-    fn with_coincidences(self, coincidences: Vec<crate::coincide::NamedCoincidence>) -> Self {
+    fn with_coincidences(
+        self,
+        coincidences: impl Into<Arc<[crate::coincide::NamedCoincidence]>>,
+    ) -> Self {
         Self {
             coincidences: coincidences.into(),
             ..self
@@ -5963,6 +6010,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         named.push((read, table, bridges));
     }
     let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
+    let arrivals = Arrivals::of(&fused, &citing);
     // The graft of its members is its scalar's leaf
     // (`topo::AtRestPolicy::leaf_assembled`), as they are: finished at
     // `f64`, its census recording each touch between two members; tier
@@ -5973,12 +6021,17 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         findings,
     } = T::leaf_assembled(fused, tol)
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
+    // Its census's rows are the value's coincidences, numbered as the
+    // census numbered them, so a record it minted cites its row there.
+    let (rows, between) = arrivals.named(&fused, &table, rows);
+    let rows: Arc<[crate::coincide::NamedCoincidence]> = rows.into();
     let fused = Arc::new(fused);
     let pieces = Arc::new(super::Pieces { by: id, pieces });
     Ok(OpOut::plain(
         ValuePayload::Body(super::Framed::in_frame_leaf(Arc::clone(&fused), frame)),
         table,
     )
+    .with_coincidences(Arc::clone(&rows))
     .carrying(super::Carry {
         citing: super::Citing::Own,
         cited_inputs: citing.into(),
@@ -5989,17 +6042,78 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         census: Some(Arc::new(crate::product::Census::new(
             id,
             Arc::clone(&pieces),
-            Some(crate::product::Decided {
-                body: super::Held::Leaf(fused),
-                rows,
+            Some(crate::product::Decided::new(
+                super::Held::Leaf(fused),
+                (rows, 0),
+                between,
                 findings,
-            }),
+            )),
         ))),
         censused: true,
         pieces: Some(pieces),
         findings: Arc::default(),
         members: None,
     }))
+}
+
+/// **Which arrival of a `⊔`'s graft each solid came by, and the read
+/// each arrival entered through**: what names its census's rows
+/// ([`crate::checks::at_rest::arrival_rows`]).
+pub(super) struct Arrivals {
+    of_solid: std::collections::BTreeMap<topo::SolidKey, u32>,
+    reads: Vec<crate::VarId>,
+}
+
+impl Arrivals {
+    /// The arrivals of `fused`, the `k`-th entering through `cited[k]`.
+    ///
+    /// # Panics
+    ///
+    /// Where an arrival entered through no read: an evaluator bug.
+    pub(super) fn of<T: topo::AtRestPolicy + Decide>(
+        fused: &topo::Assembled<T>,
+        cited: &[crate::coincide::CitedInput],
+    ) -> Self {
+        let reads = cited
+            .iter()
+            .map(|input| match input {
+                crate::coincide::CitedInput::Read(read) => *read,
+                crate::coincide::CitedInput::Part(_) => {
+                    unreachable!("a `⊔`'s arrival enters through a read of its own")
+                }
+            })
+            .collect();
+        let of_solid = fused
+            .body()
+            .solids()
+            .filter_map(|(solid, _)| Some((solid, fused.arrival_of(solid)?)))
+            .collect();
+        Self { of_solid, reads }
+    }
+
+    /// `rows`, decided over `body`, named in `table`, and the two
+    /// arrivals each is between.
+    pub(super) fn named<T: geom_core::Real>(
+        &self,
+        body: &topo::Body<T>,
+        table: &names::NameTable,
+        rows: Vec<topo::Coincidence>,
+    ) -> (Vec<crate::coincide::NamedCoincidence>, Vec<(u32, u32)>) {
+        crate::checks::at_rest::arrival_rows(
+            body,
+            table,
+            &|solid| self.of_solid.get(&solid).copied(),
+            &|arrival| {
+                *self.reads.get(arrival as usize).unwrap_or_else(|| {
+                    unreachable!("arrival {arrival} of a `⊔` entered through no read")
+                })
+            },
+            rows,
+        )
+        .into_iter()
+        .map(|row| (row.row, row.arrivals))
+        .unzip()
+    }
 }
 
 mod distribute;

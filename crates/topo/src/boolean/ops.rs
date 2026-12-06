@@ -1382,7 +1382,12 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
     body.sweep_and_close();
-    let body = gate(finished, &Held::of((&contacts, &coincidences), decls), band, tol)?;
+    let body = gate(
+        finished,
+        &Held::of((&contacts, &coincidences), decls),
+        band,
+        tol,
+    )?;
     interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
     // The naming's face divisions: the cut-ins', then the join's.
@@ -8672,7 +8677,12 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             ));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
             let (parted, contacts) = super::slit::part_riders(&mut body, &contacts, band, tol)?;
-            let body = gate(body, &Held::of((&contacts, &coincidences), decls), band, tol)?;
+            let body = gate(
+                body,
+                &Held::of((&contacts, &coincidences), decls),
+                band,
+                tol,
+            )?;
             let FallbackFates {
                 substituted,
                 uncut,
@@ -9027,7 +9037,12 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         [&a_view, &b_view],
         band,
     )?;
-    let body = gate(body, &Held::of((&contacts, &coincidences), decls), band, tol)?;
+    let body = gate(
+        body,
+        &Held::of((&contacts, &coincidences), decls),
+        band,
+        tol,
+    )?;
     let own = |v: VertexKey| carved.contains(&v).then_some(v);
     let absent = |_: VertexKey| None;
     let kept: [super::discard::InResult<'_>; 2] = match kind {

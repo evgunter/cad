@@ -144,12 +144,9 @@ fn an_overlap_with_flush_sides_records_nothing_and_stays_loud() {
         ((0.0, 1.0), (0.0, 1.0), (0.5, 1.5)),
     );
     let groups = by_solid(&body);
-    let recorded = topo::record_at_rest(
-        &body,
-        &ContactRecords::default(),
-        census(&body),
-        &|s| groups.get(&s).copied(),
-    );
+    let recorded = topo::record_at_rest(&body, &ContactRecords::default(), census(&body), &|s| {
+        groups.get(&s).copied()
+    });
     assert!(
         recorded.records.is_empty() && recorded.rows.is_empty(),
         "{:?}",
@@ -175,12 +172,9 @@ fn stacked_blocks_certify_with_their_touches_recorded() {
         ((0.0, 1.0), (0.0, 1.0), (1.0, 2.0)),
     );
     let groups = by_solid(&body);
-    let recorded = topo::record_at_rest(
-        &body,
-        &ContactRecords::default(),
-        census(&body),
-        &|s| groups.get(&s).copied(),
-    );
+    let recorded = topo::record_at_rest(&body, &ContactRecords::default(), census(&body), &|s| {
+        groups.get(&s).copied()
+    });
     assert!(recorded.findings.is_empty(), "{:?}", recorded.findings);
     assert!(!recorded.records.is_empty());
 }
@@ -207,12 +201,9 @@ fn a_pierce_between_two_groups_stays_a_finding() {
     let mut body = post.body;
     topo::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
     let groups = by_solid(&body);
-    let recorded = topo::record_at_rest(
-        &body,
-        &ContactRecords::default(),
-        census(&body),
-        &|s| groups.get(&s).copied(),
-    );
+    let recorded = topo::record_at_rest(&body, &ContactRecords::default(), census(&body), &|s| {
+        groups.get(&s).copied()
+    });
     let pierces: Vec<(topo::Cell, topo::Cell)> = recorded
         .findings
         .iter()
@@ -238,12 +229,9 @@ fn a_pierce_between_two_groups_stays_a_finding() {
 /// (`AtRestPolicy::flush_at_rest`).
 fn at_rest(body: &Body<f64>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
     let groups = by_solid(body);
-    let recorded = topo::record_at_rest(
-        body,
-        &ContactRecords::default(),
-        census(body),
-        &|s| groups.get(&s).copied(),
-    );
+    let recorded = topo::record_at_rest(body, &ContactRecords::default(), census(body), &|s| {
+        groups.get(&s).copied()
+    });
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let flush =
         <f64 as topo::AtRestPolicy>::flush_at_rest(body, &|s| groups.get(&s).copied(), band);

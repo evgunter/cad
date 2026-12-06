@@ -1731,8 +1731,8 @@ impl Evaluation {
     }
 
     /// **The coincidences `node` decided from values** (D10), in
-    /// decision order, each with what the coincidence door decided
-    /// about it. A node with no value raises as [`Self::value`] does;
+    /// decision order, a `⊔`'s census's rows between its members among
+    /// them, each with what the coincidence door decided about it. A node with no value raises as [`Self::value`] does;
     /// a door the run's `cancel=` token stopped raises `ChecksError`
     /// `canceled`, as `run_checks` does.
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
