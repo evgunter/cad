@@ -5,6 +5,7 @@ title: A root joined to a span end by an in-band run, past the band's escalation
 status: closed
 opened: 2026-11-30
 closed: 2026-12-06
+pr: 8579
 ---
 
 

@@ -8,6 +8,7 @@ priority: P0
 cost: M
 refs: [main-red-review-curved-fails-six-pierces-on-a-germ-plane-classification-invariant, review-curved-accepts-an-invariant-refusal-at-any-pose, arm-readers-left-at-the-sector-arm-after-the-reach-reading]
 closed: 2026-12-06
+pr: 8579
 ---
 
 
