@@ -659,17 +659,25 @@ impl Facts {
             let run = run.certified();
             run.length().is_certified().then_some(run)
         };
+        // A tie's rows from this face, under the name its boundary holds
+        // the tie's edges by.
         let across = kept
             .record_ties()
             .edges
             .iter()
-            .flat_map(|tie| {
-                let name = tie.edges.iter().copied().min();
-                tie.across
+            .filter_map(|tie| {
+                let name = edges
                     .iter()
-                    .filter(move |((from, _), _)| *from == face)
-                    .filter_map(move |&((_, other), class)| Some(((name?, other), class)))
+                    .find(|e| own_edges(e.key).iter().any(|o| tie.edges.contains(o)))?
+                    .key;
+                Some(
+                    tie.across
+                        .iter()
+                        .filter(move |((from, _), _)| *from == face)
+                        .map(move |&((_, other), class)| ((name, other), class)),
+                )
             })
+            .flatten()
             .collect();
         Self {
             classes: edges

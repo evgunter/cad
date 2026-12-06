@@ -923,7 +923,17 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    of two edges overlapping along one line or one curve it reads their
    two material wedges as tier 3′ does, and refuses them overlapping or
    unread; a record of two edges crossing at a point is read for the
-   meeting alone. A record no census lane
+   meeting alone. Inside one solid a confirmed record and a shared
+   point key are ties, and the gate reads the sides at every one,
+   point keys included: each face's run from a tied vertex, and how
+   each face of two tied edges leaves their line from the side of each
+   face of the other. The embedding question reads each tie as shared,
+   from those facts, and examines everything else of both faces: two
+   vertices on one point key or tied by a record are one shared vertex,
+   and two line edges a record ties end to end are one shared edge.
+   A tie of any other kind refuses typed at the gate, naming its kind,
+   as a record held on its citation does (`SelfContactUnread`).
+   A record no census lane
    can read (the lane says so where it declines:
    `ContactReach::NoLane`) is held on its citation only where no
    reading decides its two cells apart; where the tangent locus reads
