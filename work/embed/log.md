@@ -1127,6 +1127,7 @@ PR 8394 at `fb804ea317`, marked ready. An ellipse's locus is read by its gauge a
 
 The two census reds on main that the report names were filed by others while it ran, so nothing is filed from it: `work/embedchart/main-red-the-endpoint-census-reads-clearance-at-71-and-injective-at-294-and-95.md` (BOXFINISH's note) and `work/green/main-red-the-flagged-census-reads-cone-pair-searchs-classify-as-a-ledger-site-citing-an-expression.md`.
 
+- 2026-12-06 — (GREEN, lane `green-editor-pins`, `green/editor-pins`) `witness_premises_rows`' point-replay row is pinned red at every ε on `vectors part on ["cup"]`; tracing what PR 7974 changed in the cup's witness vector is on `the-cups-witness-and-point-replay-vectors-part-since-7974` (P2).
 ## 2026-12-06 02:30Z: conic-run's review: approve with fixes, two majors taken, one exception ruled (EMBED orchestrator)
 
 One reviewer, FULL, on `fb804ea317`; probes on `embed/conic-run-review-220cec`. It ran its own fuzz (20,160 readings at `f64`, 24,192 at `Interval`), 18 mutant settings against the 39 `extent::` rows, and a kept-run probe over the author's three census tests: 8,388 kept runs, 2,203 rose, none fell, none over its 65-point sampled true run. The three `Interval` rows a sibling lane saw red on an earlier head are green on this one.
