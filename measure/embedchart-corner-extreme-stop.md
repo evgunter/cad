@@ -48,3 +48,7 @@ curved other edge, the generalization out of this unit), none fails
 G3's 6 asks (ask index in the door's order, the refusing pair, all
 `graph_run:advance` after, torus `Of` by the wedge reading against a
 plane `Of`): 44, 56 (3v1/5v3); 96, 108, 148, 160 (2v1/4v3).
+
+## Tour walk (release)
+
+Main `2bae561a9` against the fix head: 82 of 85 hold on both, every `WALK` line identical.
