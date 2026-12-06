@@ -218,6 +218,32 @@ pub fn part_to_face<T: geom_brep::ScalarLanes + CertifiedBounds + Decide>(
             piece_box(t)
         }
     };
+    let by_bound = std::env::var("M5_SPLIT").is_ok_and(|v| v == "bound");
+    // Placement by side of the trim (`M5_PLACE=side`): a plane face whose
+    // boundary arcs are all lines, as its chart polygon, read in f64.
+    let across = std::env::var("M5_SPLIT").is_ok_and(|v| v == "across");
+    let trim_poly: Option<Vec<((f64, f64), (f64, f64))>> = (matches!(surface, geom::Surface::Plane { .. })
+        && arcs.iter().all(|(c, _)| matches!(c, Curve3::Line(_))))
+    .then(|| {
+        let at = |a: f64, b: f64| f3(surface.eval(Interval::from_f64(a), Interval::from_f64(b)));
+        let o = at(0.0, 0.0);
+        let sub = |x: [f64; 3], y: [f64; 3]| [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
+        let (a, b) = (sub(at(1.0, 0.0), o), sub(at(0.0, 1.0), o));
+        let d = |x: [f64; 3], y: [f64; 3]| x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+        let (aa, ab, bb) = (d(a, a), d(a, b), d(b, b));
+        let det = aa * bb - ab * ab;
+        let uv = |q: [f64; 3]| {
+            let w = sub(q, o);
+            let (wa, wb) = (d(w, a), d(w, b));
+            ((wa * bb - wb * ab) / det, (wb * aa - wa * ab) / det)
+        };
+        arcs.iter()
+            .map(|(c, t)| (uv(f3(c.eval(Interval::from_f64(t.0)))), uv(f3(c.eval(Interval::from_f64(t.1))))))
+            .collect()
+    });
+    let side_poly = trim_poly
+        .clone()
+        .filter(|_| std::env::var("M5_PLACE").is_ok_and(|v| v == "side"));
     let mut memo: std::collections::BTreeMap<(u64, u64, u64, u64), CellRegion> =
         std::collections::BTreeMap::new();
     let (mut inside, mut outside, mut undecided) = (0, 0, 0);
@@ -226,9 +252,10 @@ pub fn part_to_face<T: geom_brep::ScalarLanes + CertifiedBounds + Decide>(
         if let Some(&r) = memo.get(&key) {
             return r;
         }
-        let r = match window.region {
-            super::Region::Whole => CellRegion::Inside,
-            super::Region::Trimmed => {
+        let r = match (window.region, &side_poly) {
+            (super::Region::Whole, _) => CellRegion::Inside,
+            (super::Region::Trimmed, Some(poly)) => side_region(poly, u, v),
+            (super::Region::Trimmed, None) => {
                 cell_region_lifted(body, face, (stored, surface, &boundary), u, v, band)
             }
         };
@@ -430,9 +457,40 @@ pub fn part_to_face<T: geom_brep::ScalarLanes + CertifiedBounds + Decide>(
                 Elem::Cell { u, v, depth } => {
                     let [u0, u1] = halves(u);
                     let [v0, v1] = halves(v);
-                    let by_u = diam(surface.rect_enclosure(u0, v)).max(diam(surface.rect_enclosure(u1, v)));
-                    let by_v = diam(surface.rect_enclosure(u, v0)).max(diam(surface.rect_enclosure(u, v1)));
-                    let kids = if by_u <= by_v { [(u0, v), (u1, v)] } else { [(u, v0), (u, v1)] };
+                    // Across a trim edge only where it is the one trim
+                    // edge the cell meets; else the wider halving.
+                    let nearest_trim = trim_poly.as_ref().filter(|_| across).and_then(|poly| {
+                        let met: Vec<_> = poly.iter().filter(|seg| segment_meets(seg, u, v)).collect();
+                        match met.as_slice() {
+                            [seg] => Some((seg.1 .0 - seg.0 .0, seg.1 .1 - seg.0 .1)),
+                            _ => None,
+                        }
+                    });
+                    let kids = if let Some((dx, dy)) = nearest_trim {
+                        // Across the nearest trim edge: a cell stays long
+                        // along it.
+                        if dy.abs() >= dx.abs() { [(u0, v), (u1, v)] } else { [(u, v0), (u, v1)] }
+                    } else if by_bound {
+                        // The axis whose halving raises the pair's bound
+                        // from below more (each half's bound, the lesser).
+                        let lo = |a: (f64, f64), b: (f64, f64)| separation(&pb, &surface.rect_enclosure(a, b)).lo();
+                        let by_u = lo(u0, v).min(lo(u1, v));
+                        let by_v = lo(u, v0).min(lo(u, v1));
+                        if by_u > by_v {
+                            [(u0, v), (u1, v)]
+                        } else if by_v > by_u {
+                            [(u, v0), (u, v1)]
+                        } else {
+                            // Neither raises it: the wider halving.
+                            let by_u = diam(surface.rect_enclosure(u0, v)).max(diam(surface.rect_enclosure(u1, v)));
+                            let by_v = diam(surface.rect_enclosure(u, v0)).max(diam(surface.rect_enclosure(u, v1)));
+                            if by_u <= by_v { [(u0, v), (u1, v)] } else { [(u, v0), (u, v1)] }
+                        }
+                    } else {
+                        let by_u = diam(surface.rect_enclosure(u0, v)).max(diam(surface.rect_enclosure(u1, v)));
+                        let by_v = diam(surface.rect_enclosure(u, v0)).max(diam(surface.rect_enclosure(u, v1)));
+                        if by_u <= by_v { [(u0, v), (u1, v)] } else { [(u, v0), (u, v1)] }
+                    };
                     for (cu, cv) in kids {
                         push(&mut heap, item.piece, item.piece_depth, Elem::Cell { u: cu, v: cv, depth: depth + 1 });
                     }
@@ -453,4 +511,47 @@ pub fn part_to_face<T: geom_brep::ScalarLanes + CertifiedBounds + Decide>(
     out.undecided = undecided;
     out.seconds = started.elapsed().as_secs_f64();
     Ok(out)
+}
+
+/// **A cell placed by side of the trim, in `f64`** (an estimate, not a
+/// certified reading): `Undecided` where an edge of the chart polygon
+/// meets the cell's rectangle, else `Inside` or `Outside` by the even-odd
+/// count at its centre.
+fn side_region(poly: &[((f64, f64), (f64, f64))], u: (f64, f64), v: (f64, f64)) -> CellRegion {
+    if poly.iter().any(|seg| segment_meets(seg, u, v)) {
+        return CellRegion::Undecided;
+    }
+    let (cx, cy) = (0.5 * (u.0 + u.1), 0.5 * (v.0 + v.1));
+    let mut odd = false;
+    for &((x0, y0), (x1, y1)) in poly {
+        if (y0 > cy) != (y1 > cy) && cx < x0 + (x1 - x0) * (cy - y0) / (y1 - y0) {
+            odd = !odd;
+        }
+    }
+    if odd { CellRegion::Inside } else { CellRegion::Outside }
+}
+
+/// Whether the chart segment meets the rectangle `u × v` (f64).
+fn segment_meets(seg: &((f64, f64), (f64, f64)), u: (f64, f64), v: (f64, f64)) -> bool {
+    let meets = |&((x0, y0), (x1, y1)): &((f64, f64), (f64, f64))| {
+        // Liang–Barsky clip of the segment to the rectangle.
+        let (dx, dy) = (x1 - x0, y1 - y0);
+        let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+        for (p, q) in [(-dx, x0 - u.0), (dx, u.1 - x0), (-dy, y0 - v.0), (dy, v.1 - y0)] {
+            if p == 0.0 {
+                if q < 0.0 {
+                    return false;
+                }
+            } else {
+                let r = q / p;
+                if p < 0.0 {
+                    t0 = t0.max(r);
+                } else {
+                    t1 = t1.min(r);
+                }
+            }
+        }
+        t0 <= t1
+    };
+    meets(seg)
 }

@@ -1139,6 +1139,55 @@ fn m5b_the_part_reader_is_read() {
             band,
         );
     }
+    if on("f3") {
+        // M5e: the fringe at 3 bands, a part 1 cm long, the notch's
+        // edge along the chart's axis.
+        let built = the_prism(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)], -1.0, 0.0);
+        let d = 3.0 * self::band();
+        report_part(
+            "(M5e) fringe 3 bands, 1 cm, the edge on the chart's axis",
+            &built.body,
+            crate::clearance::part_distance_probe::Part::Segment([1.0 + d, 1.495, 0.0], [1.0 + d, 1.505, 0.0]),
+            built.faces["top"],
+            band,
+        );
+    }
+    if on("fs") {
+        // M5e: the same, the notch's edge at 30° to the chart's axes
+        // (from (1, 1) along (sin 30°, cos 30°)); the part beside it.
+        let (s30, c30) = (0.5_f64, 0.75_f64.sqrt());
+        let built = the_prism(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0 + s30, 1.0 + c30), (0.0, 1.0 + c30)], -1.0, 0.0);
+        let d = 3.0 * self::band();
+        let m = [1.0 + 0.5 * s30 + d * c30, 1.0 + 0.5 * c30 - d * s30];
+        report_part(
+            "(M5e) fringe 3 bands, 1 cm, the edge at 30°",
+            &built.body,
+            crate::clearance::part_distance_probe::Part::Segment(
+                [m[0] - 0.005 * s30, m[1] - 0.005 * c30, 0.0],
+                [m[0] + 0.005 * s30, m[1] + 0.005 * c30, 0.0],
+            ),
+            built.faces["top"],
+            band,
+        );
+    }
+    if on("us") {
+        // M5e: the undercut with the face's edge at 30°: from (0, 1.5 µm)
+        // along (cos 30°, sin 30°) for 0.8; the part 3.5 µm past it on
+        // the outer side, 5e-9 up, 0.7 long.
+        let (s30, c30) = (0.5_f64, 0.75_f64.sqrt());
+        let e0 = [0.0, 1.5e-6];
+        let e1 = [0.8 * c30, 1.5e-6 + 0.8 * s30];
+        let built = the_prism(&[(0.0, -1.0), (2.0, -1.0), (2.0, 1.0), (e1[0], 1.0), (e1[0], e1[1]), (e0[0], e0[1])], -1.0, 0.0);
+        let n = [-s30 * 3.5e-6, c30 * 3.5e-6];
+        let at = |t: f64| [e0[0] + t * c30 + n[0], e0[1] + t * s30 + n[1], 5e-9];
+        report_part(
+            "(M5e) undercut, the edge at 30°",
+            &built.body,
+            crate::clearance::part_distance_probe::Part::Segment(at(0.05), at(0.75)),
+            built.faces["top"],
+            band,
+        );
+    }
     if on("d") {
         // M5d, synthetically: the rest of an edge of `B` past where it
         // first clears the band, read as a straight piece from 2 bands
