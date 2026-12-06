@@ -11869,12 +11869,12 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         body.solid_of_face(a).is_some() && body.solid_of_face(a) == body.solid_of_face(b);
     match crate::boolean::tangent_table_at_rest(&line, band) {
         TangentVerdict::Touch(_) => {}
-        TangentVerdict::Ruled(ruling) => errors.push(
-            match one_solid.then(|| sides_defect(a, b, at, ruling)) {
+        TangentVerdict::Ruled(ruling) => {
+            errors.push(match one_solid.then(|| sides_defect(a, b, at, ruling)) {
                 Some(Some(defect)) => defect,
                 _ => contradicted(ContactVerdict::Tangent(ruling)),
-            },
-        ),
+            })
+        }
         TangentVerdict::InBand(cause) => errors.push(ValidationError::CensusEscalated { cause }),
         TangentVerdict::NotCertifiable(why) => errors.push(pair_lane_refused(
             a,
