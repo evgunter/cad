@@ -208,7 +208,7 @@ fn a_face_on_no_body_is_refused_at_the_door() {
     assert!(
         matches!(
             &out.refusal,
-            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body }) if node.id() == profile
+            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body, each: None }) if node.id() == profile
         ),
         "{:?}",
         out.refusal
