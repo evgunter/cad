@@ -971,14 +971,61 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         if s.end_edge() {
             read_against.push((s.he, datum));
         }
-        let side = pierce_side(
-            s.end,
-            s.end_reach,
-            datum.normal,
-            datum.bend,
-            datum.lever.within(s.end_reach.lever().length()),
-            crate::link::metric::Reading::plain(band),
-        );
+        // An edge, or a divider's section of its face, leaving the vertex
+        // reads its side by where it goes past it
+        // ([`super::sectors::departure_code`]); a bound with no departure
+        // by its direction, charged, refusing where the charge ties it.
+        let departs = match (
+            on_wall[k].or(on_wall[(k + n - 1) % n]),
+            s.carried.as_deref(),
+        ) {
+            (None, Some(carried)) => match &carried.end {
+                Some(span) => {
+                    super::sectors::departure_code(span, pierced_surface, n_pierced, band)?
+                }
+                None => None,
+            },
+            _ => None,
+        };
+        let first = || {
+            pierce_side(
+                s.end,
+                s.end_reach,
+                datum.normal,
+                datum.bend,
+                datum.lever.within(s.end_reach.lever().length()),
+                crate::link::metric::Reading::plain(band),
+            )
+        };
+        let side = match departs {
+            // The side is the departure's; a first-order tie of the
+            // bound's direction with the face is kept, for the readers of
+            // the tangency.
+            Some(code) if code != SideCode::On => Ok((
+                code,
+                first()
+                    .ok()
+                    .and_then(|(_, on)| on)
+                    .filter(|on| on.by.at_first_order()),
+            )),
+            _ => pierce_side(
+                s.end,
+                s.end_reach,
+                datum.normal,
+                datum.bend,
+                datum.lever.within(s.end_reach.lever().length()),
+                crate::link::metric::Reading::plain(band),
+            )
+            .and_then(|(code, on)| match on {
+                Some(on) if !on.by.at_first_order() => {
+                    match geom_brep::recourse::Refused::of(on.decided, band) {
+                        Some(verdict) => Err(BooleanError::CurvedSectorSideUnsupported { verdict }),
+                        None => Ok((code, Some(on))),
+                    }
+                }
+                on => Ok((code, on)),
+            }),
+        };
         let (class, tie) = match side {
             Ok((code, on)) => (code, on.map(EntryTie::Tie)),
             Err(BooleanError::Escalated {
@@ -3655,7 +3702,7 @@ fn resolve_on_entries(entries: &mut [Entry], band: Band) -> Result<(), BooleanEr
 /// `crate::sector_face::resolve`, `pierced_normal` from the one door
 /// ([`crate::face_normal`]) — and the sign above reads them as such, so
 /// neither is multiplied again here.
-pub(super) fn pierce_germ_dir<T: Decide>(
+pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
     s: &super::sectors::BoolSector<T>,
     pierced_normal: geom_core::Vec3<T>,
     out: CutEnd,
@@ -4202,6 +4249,7 @@ mod tests {
         let l = (4.0 * radius * zero).sqrt();
         let tied = Vec3::new(l, 0.0, 0.5 * zero);
         let partner = [BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: z,
             end: tied.normalize(),
@@ -4293,6 +4341,7 @@ mod tests {
         let extent = geom_brep::edge_extent_inf(&arc, 0.0, span);
         let bend = ConicBend::of(&arc, arc.deriv(0.0), arc.deriv2(0.0), span);
         let partner = [BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: z,
             end: x,
@@ -4354,6 +4403,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let s = BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: x,
             end: y,
@@ -4429,6 +4479,7 @@ mod tests {
             .map(|k| {
                 let (end, start) = (rays[k], rays[(k + 1) % 3]);
                 BoolSector {
+                    carried: None,
                     he: HalfEdgeKey::from(key(first + k as u64)),
                     start: start.normalize(),
                     end: end.normalize(),
@@ -4471,6 +4522,7 @@ mod tests {
         let face = &corner[0];
         let d = face.middle() * 0.5 + face.tangent().vec() * (1.5 * zero);
         let own = [BoolSector {
+            carried: None,
             he: HalfEdgeKey::from(key(1)),
             start: Vec3::new(0.0, 0.0, -1.0),
             end: d.normalize(),
@@ -4538,6 +4590,7 @@ mod tests {
         let normal = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
         let d = Vec3::new(-1.0, 0.2, 1.5 * zero);
         let own = [BoolSector {
+            carried: None,
             he: HalfEdgeKey::from(key(1)),
             start: Vec3::new(0.0, -1.0, 0.0),
             end: d.normalize(),
@@ -4603,6 +4656,7 @@ mod tests {
         let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
         let o = Point3::new(0.0, 0.0, 0.0);
         let edge = |n: u64, d: Vec3<f64>| BoolSector {
+            carried: None,
             he: HalfEdgeKey::from(key(n)),
             start: Vec3::new(0.0, 0.0, 1.0),
             end: d.normalize(),
@@ -4726,6 +4780,7 @@ mod tests {
                     let [a, b] =
                         [rays[k], rays[(k + 1) % rays.len()]].map(|r| Vec3::new(r[0], r[1], r[2]));
                     BoolSector {
+                        carried: None,
                         he: HalfEdgeKey::default(),
                         start: b,
                         end: a,
@@ -4937,6 +4992,7 @@ mod tests {
                 far: o + d,
             };
             let s = BoolSector {
+                carried: None,
                 he: HalfEdgeKey::default(),
                 start,
                 end,

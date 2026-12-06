@@ -814,12 +814,15 @@ fn first_order_as<T: Decide>(
 ///
 /// # Why a definite first-order verdict is charged on a curved face
 ///
-/// The verdict is the bound's side NEAR THE VERTEX: a bound whose
-/// first-order departure `s = |d̂·n̂|` from the face's tangent plane
-/// is nonzero lies on that side of the face for every small enough
-/// distance, whatever the face's curvature and whatever the bound's
-/// own. What the charge asks is whether that side is RESOLVED at the
-/// band.
+/// A first-order verdict is the side of the bound's tangent ray. A side
+/// is the side of a stretch the band tells from the face: by the end
+/// rule a stretch that stays within the band of the face from the
+/// vertex is the vertex's meeting, so a side that holds only that near
+/// the vertex is no side. A bound with a curve behind it is read where
+/// it goes past the vertex, by its departure
+/// (`boolean::sectors::side_read`); for a bound read here the charge
+/// asks whether the tangent ray's side clears the band before the
+/// face's bend could bring it back.
 ///
 /// It reads the bound's tangent ray, not points of the bound. At
 /// distance `l` along the ray, the face departs its tangent plane by
@@ -2419,4 +2422,33 @@ mod tests {
             assert!(leaves > 50, "ε {:e}: {leaves} witnessed leaves", b.zero());
         }
     }
+}
+
+/// **A sector's bounds' curves and its face's carrier**
+/// (`boolean::sectors::BoolSector::carried`).
+#[derive(Clone, Debug)]
+pub(crate) struct BoundCarriers<T: geom_core::Real> {
+    /// The start bound's curve out of the base vertex: its edge, or a
+    /// divider's section of its face; `None` where it has neither.
+    pub start: Option<BoundCurve<T>>,
+    /// The end bound's curve.
+    pub end: Option<BoundCurve<T>>,
+    /// The face's carrier, where the face has a tangent plane at the
+    /// vertex.
+    pub face: Option<geom::Surface<T>>,
+    /// The base vertex's point.
+    pub at: Point3<T>,
+}
+
+/// **A curve out of a vertex, as its departure is read**: its carrier,
+/// its parameters, and the end at the vertex.
+#[derive(Clone, Debug)]
+pub(crate) struct BoundCurve<T: geom_core::Real> {
+    /// The carrier.
+    pub carrier: geom::Curve3<T>,
+    /// Its parameters.
+    pub params: (T, T),
+    /// The end at the vertex: `Start` where the bound's half-edge walks
+    /// `t₀ → t₁`.
+    pub from: geom_brep::curve_pair::SpanEnd,
 }

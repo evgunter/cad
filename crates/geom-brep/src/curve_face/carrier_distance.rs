@@ -18,6 +18,8 @@ use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::k_stats::{self, decide};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
+use crate::curve_pair::MeetFault;
+
 /// A carrier's reach ρ, the distance from it to its medial axis (module
 /// docs).
 #[derive(Clone, Copy, Debug)]
@@ -185,6 +187,178 @@ pub fn run_on_plane<T: Decide>(
     run_within(dist, MedialDistance::Unbounded, carrier, run, band)
 }
 
+/// A circle's centre, read through its readings: its point at `0`, back
+/// along its seam by its radius.
+fn circle_centre<T: Real>(circle: &geom::Circle<T>) -> Point3<T> {
+    use geom::Conic;
+    circle.point_at(T::zero()) - circle.u_ref() * circle.radius()
+}
+
+/// **A curve's wall in a plane with unit normal `n`**: the surface through
+/// it square to the plane, as a point's signed distance from it with the
+/// unit normal at its foot, and its reach. A line's is the plane through
+/// it holding `n`, its distance along `n × t` (`t` the line's direction);
+/// a circle's is the cylinder over it, its distance outward from its axis.
+/// `None` for any other curve.
+#[allow(clippy::type_complexity)]
+fn wall<T: Real>(
+    curve: &geom::Curve3<T>,
+    n: Vec3<T>,
+) -> Option<(
+    Box<dyn Fn(Point3<T>) -> Option<(T, Vec3<T>)> + '_>,
+    MedialDistance<T>,
+)> {
+    if let Some(line) = curve.as_line() {
+        let (origin, across) = (line.origin, n.cross(line.dir.get()).normalize());
+        return Some((
+            Box::new(move |q: Point3<T>| Some(((q - origin).dot(across), across))),
+            MedialDistance::Unbounded,
+        ));
+    }
+    let circle = curve.as_circle()?;
+    let (centre, axis, radius) = (
+        circle_centre(circle),
+        circle.axis_unit().get(),
+        circle.radius(),
+    );
+    Some((
+        Box::new(move |q: Point3<T>| {
+            let across = (q - centre).cross(axis);
+            Some((across.norm() - radius, axis.cross(across).normalize()))
+        }),
+        MedialDistance::Bounded(radius),
+    ))
+}
+
+/// **The side of a curve `bound`'s wall in the plane with normal `n` a
+/// span leaves its end `from` to** ([`wall`]): [`departure`]'s reading,
+/// the span's meetings with the bound read by
+/// [`crate::curve_pair::meet`] (end rule included) against `bound` over
+/// `window`, a stretch of it past every point the span reaches. `Above`
+/// is the wall's positive side: a line's left about `n`, a circle's
+/// outside. The span and the bound both lie in the plane.
+///
+/// # Errors
+///
+/// [`DepartureRefusal::Unread`] where `bound` has no wall or `meet`
+/// reads no answer; [`DepartureRefusal::InBand`] as [`departure`].
+pub fn departure_from_curve<T: crate::ScalarLanes>(
+    span: &crate::curve_pair::Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+    bound: (&geom::Curve3<T>, (T, T)),
+    n: Vec3<T>,
+    band: Band,
+) -> Result<Leaves, DepartureRefusal> {
+    use crate::curve_pair::{Hit, Span, SpanEnd, meet};
+    let Some((dist, rho)) = wall(bound.0, n) else {
+        return Err(DepartureRefusal::Unread);
+    };
+    let Ok(met) = meet(span, &Span::new(bound.0, bound.1), band) else {
+        return Err(DepartureRefusal::Unread);
+    };
+    let forward = from == SpanEnd::Start;
+    let (t0, t1) = span.params();
+    let (end, other) = if forward { (t0, t1) } else { (t1, t0) };
+    let next = met
+        .points
+        .iter()
+        .filter_map(|m| match m.on_a {
+            Hit::On { t, .. } => Some(t),
+            Hit::End(_) => None,
+        })
+        .reduce(|x, y| if forward { x.min(y) } else { x.max(y) });
+    let stop = next.unwrap_or(other);
+    let carrier = span.carrier();
+    let mut samples = Vec::with_capacity(2);
+    if next.is_none() {
+        samples.push(stop);
+    }
+    samples.push(geom::mid_param(end, stop));
+    let mut in_band = None;
+    for t in samples {
+        let Some((d, _)) = dist(carrier.eval(t)) else {
+            return Err(DepartureRefusal::Unread);
+        };
+        match decide("curve_face_departure", Margin::of(d), band) {
+            Ok(Sign::Positive) => return Ok(Leaves::Above),
+            Ok(Sign::Negative) => return Ok(Leaves::Below),
+            Ok(Sign::Zero) => {}
+            Err(diag) => in_band = in_band.or(Some(diag)),
+        }
+    }
+    if in_band.is_none() && run_within(dist, rho, carrier, (end, stop), band) {
+        return Ok(Leaves::On);
+    }
+    Err(DepartureRefusal::InBand(in_band))
+}
+
+/// **Whether every point of `carrier` over the parameters `run`, in
+/// either order, is decided on the curve `other`** (a line or a circle):
+/// the end rule's run for two curves (`curve_pair::meet`).
+///
+/// A point's distance from a curve has no bounded second derivative at
+/// the curve, so it is read as two distances that have one: from a plane
+/// `P` holding `other` and the run, and, within `P`, from `other`'s
+/// extrusion square to `P` (a plane through a line, the cylinder over a
+/// circle, whose reach is its radius). A point within `ζ/√2` of each lies
+/// within `ζ` of the curve, so each is certified ([`run_within`]) on the
+/// band narrowed by `√2`. `P` is a circle's own plane; for a line, the
+/// plane through it and a line run's direction, or a conic run's plane.
+/// `false` on any other curve, and where the band cannot be narrowed.
+pub fn run_on_curve<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    run: (T, T),
+    other: &geom::Curve3<T>,
+    band: Band,
+) -> bool {
+    let root_half = core::f64::consts::FRAC_1_SQRT_2;
+    let Ok(narrow) = Band::new(band.zero() * root_half, band.escalate() * root_half) else {
+        return false;
+    };
+    let plane = |origin: Point3<T>, normal: Vec3<T>| {
+        move |q: Point3<T>| Some(((q - origin).dot(normal), normal))
+    };
+    let on_plane = |origin: Point3<T>, normal: Vec3<T>| {
+        run_within(
+            plane(origin, normal),
+            MedialDistance::Unbounded,
+            carrier,
+            run,
+            narrow,
+        )
+    };
+    if let Some(circle) = other.as_circle() {
+        let (centre, n) = (circle_centre(circle), circle.axis_unit().get());
+        let Some((wall, rho)) = wall(other, n) else {
+            return false;
+        };
+        return on_plane(centre, n) && run_within(wall, rho, carrier, run, narrow);
+    }
+    let Some(line) = other.as_line() else {
+        return false;
+    };
+    let d = line.dir.get();
+    // `P`'s normal, square to the line: across the two lines, or a conic
+    // run's own plane normal with its part along the line taken off.
+    let n = match (carrier.as_line(), carrier.conic()) {
+        (Some(own), _) => d.cross(own.dir.get()),
+        (None, Some(conic)) => {
+            let axis = conic.axis_unit().get();
+            axis - d * axis.dot(d)
+        }
+        (None, None) => return false,
+    };
+    // A line run parallel to the line names no plane: not certified.
+    if !matches!(
+        decide("curve_face_end_run_plane", Margin::of(n.norm()), band),
+        Ok(Sign::Positive)
+    ) {
+        return false;
+    }
+    let n = n.normalize();
+    on_plane(line.origin, n) && on_plane(line.origin, d.cross(n).normalize())
+}
+
 /// **Whether every point of `carrier` over the parameters `run`, in
 /// either order, is decided within the band's zero of a surface**,
 /// `dist` a point's signed distance from it with the unit normal at its
@@ -253,4 +427,188 @@ pub fn run_within<T: Decide>(
         k_stats::splice_superseded(record);
     }
     on
+}
+
+/// **Which side of a surface a span leaves one of its ends to**
+/// ([`departure`]), by the surface's [`distance`]: along its normal, or
+/// against it, or on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Leaves {
+    /// Along the normal at the foot: `distance` positive.
+    Above,
+    /// Against it.
+    Below,
+    /// Within the band of the surface from the end to the next meeting.
+    On,
+}
+
+/// Why [`departure`] read no side.
+#[derive(Clone, Copy, Debug)]
+pub enum DepartureRefusal {
+    /// The surface has no [`distance`] here (a cone, a spline).
+    Unread,
+    /// The crossing reading refused: its leading window's why
+    /// ([`super::CrossRefusal::leading`]).
+    Cross(super::CrossWhy),
+    /// The stretch's middle reads in the band (with its diagnosis), or
+    /// within its zero where the stretch is not certified on the surface
+    /// (`None`).
+    InBand(Option<geom_core::Indeterminate>),
+}
+
+/// **The side of `surface` a span leaves its end `from` to, past that
+/// end's meeting**: the one reading of where an edge goes past a vertex
+/// it shares with a face.
+///
+/// The span is read against the surface by the crossing reading
+/// ([`super::cross()`]), end rule included. The end's meeting is its
+/// chord's or its run's ([`super::OnSpan::Joined`]); the stretch read is
+/// the span's from the far end of that run (or the end itself) to the
+/// next meeting along the span (or the other end). No meeting lies inside
+/// it, so the side is that of any point of it decided off the surface
+/// by its [`distance`] (`curve_face_departure`): its far end where that
+/// is the span's end and no meeting, else its middle. A span the pose
+/// reads lying on the surface leaves [`Leaves::On`], and so does a
+/// stretch read within the band's zero where the run reading certifies
+/// the whole of it on the surface.
+///
+/// # Errors
+///
+/// [`DepartureRefusal`].
+pub fn departure<T: crate::ScalarLanes>(
+    span: &crate::curve_pair::Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Result<Leaves, DepartureRefusal> {
+    use super::OnSpan;
+    use crate::curve_pair::SpanEnd;
+    if reach(surface).is_none() {
+        return Err(DepartureRefusal::Unread);
+    }
+    // A refusal's meetings are exact outside its windows: the stretch is
+    // read up to the nearest window, and refused only where the end's own
+    // meeting is not among them.
+    let (meetings, windows, refused) = match super::cross(span, surface, band) {
+        Ok(crossings) if matches!(crossings.pose, super::Pose::Lies) => return Ok(Leaves::On),
+        Ok(crossings) => (crossings.meetings, Vec::new(), None),
+        Err(refused) => {
+            let why = refused.leading().why;
+            (refused.found, refused.windows, Some(why))
+        }
+    };
+    let (t0, t1) = span.params();
+    let (t0, t1) = (t0.without_tangent(), t1.without_tangent());
+    let forward = from == SpanEnd::Start;
+    // Each meeting as the stretch of parameters it holds, ordered from
+    // `from`: its near and far parameter as the span is walked from there.
+    let mut held: Vec<(T::Value, T::Value, bool)> = meetings
+        .iter()
+        .map(|m| {
+            let (lo, hi) = match m.on_span {
+                OnSpan::Joined { run, .. } => run,
+                OnSpan::End(SpanEnd::Start) => (t0, t0),
+                OnSpan::End(SpanEnd::Stop) => (t1, t1),
+                OnSpan::Inside => (m.place.value(), m.place.value()),
+            };
+            let own = m.on_span.end() == Some(from);
+            if forward {
+                (lo, hi, own)
+            } else {
+                (hi, lo, own)
+            }
+        })
+        .collect();
+    if !forward {
+        held.reverse();
+    }
+    let (end, other) = if forward { (t0, t1) } else { (t1, t0) };
+    // The stretch: past the end's own meeting, to the next one.
+    let start = held
+        .iter()
+        .filter(|(_, _, own)| *own)
+        .map(|&(_, far, _)| far)
+        .last()
+        .unwrap_or(end);
+    // A tangency window at the end (the method could not tell a touch from
+    // a pair of roots there) holds an even number of crossings, each within
+    // the band of the end's point: it is the end's meeting, as a run within
+    // the band from the end is, and the stretch starts past it.
+    let mut windows = windows;
+    let mut start = start;
+    if let Some(why) = refused
+        && !held.iter().any(|&(_, _, own)| own)
+    {
+        let touch = matches!(
+            why,
+            super::CrossWhy::Method {
+                fault: MeetFault::Touch(_)
+                    | MeetFault::Unsettled(crate::roots::Unsettled::Tangency),
+                ..
+            }
+        );
+        let (carrier, end_point) = (
+            span.carrier().value_view(),
+            span.carrier().value_view().eval(end),
+        );
+        let at_end = windows.iter().position(|w| {
+            let near = if forward { w.window.0 } else { w.window.1 }.without_tangent();
+            matches!(
+                decide(
+                    "curve_face_departure",
+                    Margin::of((carrier.eval(near) - end_point).norm()),
+                    band
+                ),
+                Ok(Sign::Zero)
+            )
+        });
+        match at_end {
+            Some(k) if touch => {
+                let w = windows.remove(k).window;
+                start = if forward { w.1 } else { w.0 }.without_tangent();
+            }
+            _ => return Err(DepartureRefusal::Cross(why)),
+        }
+    }
+    let next = held
+        .iter()
+        .filter(|(_, _, own)| !*own)
+        .map(|&(near, _, _)| near)
+        .next();
+    let ends_free = next.is_none() && windows.is_empty();
+    let nearer = |a: T::Value, b: T::Value| if forward { a.min(b) } else { a.max(b) };
+    let stop = windows
+        .iter()
+        .map(|w| {
+            let (lo, hi) = (w.window.0.without_tangent(), w.window.1.without_tangent());
+            if forward { lo } else { hi }
+        })
+        .fold(next.unwrap_or(other), nearer);
+    let (carrier, on) = (span.carrier().value_view(), surface.value_view());
+    // No meeting lies inside the stretch, so a point of it decided off the
+    // surface gives its side: its far end where that is the span's other
+    // end and no meeting, the farthest from the surface it reaches there,
+    // then its middle.
+    let mid = geom::mid_param(start, stop);
+    let mut samples = Vec::with_capacity(2);
+    if ends_free {
+        samples.push(stop);
+    }
+    samples.push(mid);
+    let mut in_band = None;
+    for t in samples {
+        let Some((dist, _, _)) = distance(&on, carrier.eval(t)) else {
+            return Err(DepartureRefusal::Unread);
+        };
+        match decide("curve_face_departure", Margin::of(dist), band) {
+            Ok(Sign::Positive) => return Ok(Leaves::Above),
+            Ok(Sign::Negative) => return Ok(Leaves::Below),
+            Ok(Sign::Zero) => {}
+            Err(diag) => in_band = in_band.or(Some(diag)),
+        }
+    }
+    if in_band.is_none() && run_on(&on, &carrier, (start, stop), band) {
+        return Ok(Leaves::On);
+    }
+    Err(DepartureRefusal::InBand(in_band))
 }

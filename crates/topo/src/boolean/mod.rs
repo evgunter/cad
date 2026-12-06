@@ -358,7 +358,12 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
              cylinder wall's axis"
         }
         slit::RIDER_ON_CURVED => Coincide::EdgeOnCurvedFace.subject(),
+        // Where an edge leaving a shared vertex goes past it against a face
+        // of the other solid (`curve_face::carrier_distance::departure`), and
+        // which way the face's carrier faces there.
+        "curve_face_departure" | "bool_departure_sense" => Coincide::SectorSide.subject(),
         "bool_sector_within"
+        | "bool_sector_wall"
         | "bool_fan_side"
         | "bool_fan_nappe"
         | "bool_fans_coaxial"
@@ -475,7 +480,10 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // The end rule's run, read on the face's carrier
         // (`geom_brep::curve_face::carrier_distance::run_within`): whether
         // a crossing is its edge's end's.
-        "curve_face_end_run" | "curve_face_end_run_at" | "curve_face_end_run_off_axis" => {
+        "curve_face_end_run"
+        | "curve_face_end_run_at"
+        | "curve_face_end_run_off_axis"
+        | "curve_face_end_run_plane" => {
             CrossingDecision::OnEdge.subject()
         }
         "curve_carrier_gap"
@@ -3064,10 +3072,6 @@ pub enum LineUnread {
     /// other or to the face for its side of them to be placed: a sliver
     /// or a thin wedge, within the input tolerance.
     Unplaced,
-    /// A face's edge reads on one side of a face of the other operand
-    /// along its own extent and on the other at its point there: the two
-    /// stand within the input tolerance of each other near the line.
-    Contradicted,
     /// The other operand's faces about the line give no reference to read
     /// the face's side by: they are whole planes about it, or every arc
     /// to a reference decidedly meets the line, whatever the band
@@ -5521,7 +5525,7 @@ impl BooleanError {
             },
             Self::LineMaterialUnread { why, .. } => Ok(match why {
                 LineUnread::Along | LineUnread::NoReference => Refusal::Limit,
-                LineUnread::Unplaced | LineUnread::Contradicted => Refusal::InBand,
+                LineUnread::Unplaced => Refusal::InBand,
             }),
             Self::VertexReadTwice { in_band, .. } => Ok(if in_band.is_some() {
                 Refusal::InBand
@@ -6318,10 +6322,6 @@ impl BooleanError {
                     LineUnread::Unplaced => {
                         "the other solid's faces about it lie within ε_input of each other or \
                          of a face of the first"
-                    }
-                    LineUnread::Contradicted => {
-                        "a face's edge reads on one side of a face of the other solid along \
-                         itself and on the other at its end"
                     }
                     LineUnread::NoReference => {
                         "the other solid's faces about it give no direction to read that side \

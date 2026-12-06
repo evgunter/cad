@@ -1021,10 +1021,6 @@ pub(crate) enum Unsettled<T> {
     /// miss the sector ([`Cone::crossing`]). In band (row 1(b)): each
     /// arm is a band decision ([`Unsettled::refusal`]).
     Unplaced,
-    /// `q`'s side of the sector's plane was given, and the cone's own
-    /// reading decided another ([`Cone::reads_given`]). An abort: two
-    /// readings of one fact disagree (row 4).
-    Contradicted,
 }
 
 impl<T> Unsettled<T> {
@@ -1040,15 +1036,10 @@ impl<T> Unsettled<T> {
     /// with no catch-all arm, so an added variant states its standing
     /// here before it compiles.
     ///
-    /// # Errors
-    ///
-    /// [`Aborts`] for [`Unsettled::Contradicted`]: two readings of `q`'s
-    /// side disagree, which no later reading answers past.
-    pub(crate) const fn refusal(&self) -> Result<Refusal, Aborts> {
+    pub(crate) const fn refusal(&self) -> Refusal {
         match self {
-            Self::InBand(diag) => Ok(Refusal::Margin(*diag)),
-            Self::Zero(..) | Self::Slack | Self::Unplaced => Ok(Refusal::InBand),
-            Self::Contradicted => Err(Aborts),
+            Self::InBand(diag) => Refusal::Margin(*diag),
+            Self::Zero(..) | Self::Slack | Self::Unplaced => Refusal::InBand,
         }
     }
 }
@@ -1096,15 +1087,9 @@ impl<T: Decide> Unread<T> {
             Self::NoReference => Ok(Refusal::Limit),
             Self::ReferenceInBand => Ok(Refusal::InBand),
             Self::Side { why, .. } | Self::Place { why, .. } | Self::Arc { why, .. } => {
-                why.refusal()
+                Ok(why.refusal())
             }
         }
-    }
-
-    /// Whether the refusal is a given side the cone's own reading
-    /// decided against ([`Unsettled::Contradicted`]).
-    pub(crate) fn contradicted(&self) -> bool {
-        matches!(self.why(), Some(Unsettled::Contradicted))
     }
 
     /// The sector the refusing reading was of, where it was one's.
@@ -1130,7 +1115,7 @@ impl<T: Decide> Unread<T> {
         match self.why()? {
             Unsettled::InBand(why) => why.predicate,
             Unsettled::Zero(name, _) => Some(name),
-            Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
+            Unsettled::Slack | Unsettled::Unplaced => None,
         }
     }
 
@@ -1143,7 +1128,7 @@ impl<T: Decide> Unread<T> {
         match *self.why()? {
             Unsettled::InBand(why) => Some(why),
             Unsettled::Zero(name, d) => metric::zero_refused(name, d, band),
-            Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
+            Unsettled::Slack | Unsettled::Unplaced => None,
         }
     }
 }
@@ -1569,11 +1554,11 @@ fn turn_order<T: Decide>(
 /// piece's in-band refusal.
 fn turn_unread<T>(why: Unsettled<T>) -> Undecided<TouchUnread> {
     let kept = match why.refusal() {
-        Ok(Refusal::Margin(diag)) => Undecided::of(diag).map(|_| ()),
+        Refusal::Margin(diag) => Undecided::of(diag).map(|_| ()),
         // Band-dependent: a tighter band may part it.
-        Ok(Refusal::InBand | Refusal::Unsettled) => Undecided::InBand(()),
-        // A limit no tolerance moves, or an abort, stops the argmin.
-        Ok(Refusal::Limit) | Err(Aborts) => Undecided::Aborts(()),
+        Refusal::InBand | Refusal::Unsettled => Undecided::InBand(()),
+        // A limit no tolerance moves stops the argmin.
+        Refusal::Limit => Undecided::Aborts(()),
     };
     kept.map(|()| TouchUnread::PieceInBand)
 }
@@ -1963,7 +1948,7 @@ impl<T: Decide> Sector<T> {
                         Rung::Passes
                     }
                     Ok(Place::Outside) => Rung::Passes,
-                    Err(why) => Rung::refused(why, Unsettled::refusal, Err),
+                    Err(why) => Rung::refused(why, |why| Ok(why.refusal()), Err),
                 }
             },
         );
@@ -2271,13 +2256,13 @@ impl<T: Decide> Cone<T> {
     /// as that face's own reading decided it (positive in front of the
     /// face, zero on it), a reading of the whole bound `q` stands for,
     /// decided at its own door to the order the face's curvature needs
-    /// ([`crate::bound_side`]), on this reading. One rule takes it: where
-    /// the cone's own reading of `q`'s side of the sector's plane decided
-    /// the given sign, that sign; where it read Zero, in band, or
-    /// refused over the slack, the given sign, its crossing placed by
-    /// [`Cone::crossing`] at `q`'s distance from the plane taken on that
-    /// side; where it decided another sign, nothing
-    /// ([`Unsettled::Contradicted`]). Where the cone's own reading puts
+    /// ([`crate::bound_side`]), on this reading. One rule takes it: the
+    /// given sign, which reads the whole bound where the cone reads only
+    /// its point at the bound's reach. Where the cone's own reading of
+    /// `q`'s side of the sector's plane decided the given sign, that
+    /// sign stands as the cone's; anywhere else its crossing is placed by
+    /// [`Cone::crossing`] at `q`'s distance from the plane taken on the
+    /// given side. Where the cone's own reading puts
     /// `q` on a sector's plane strictly inside it, that sector's side was
     /// given and taken, and every other sector, given or not, is certified
     /// off `q` by the cone's own reading (its plane decided away from `q`,
@@ -2318,7 +2303,7 @@ impl<T: Decide> Cone<T> {
                 let (side, own) = match (given.iter().find(|&&(j, _)| j == k), read) {
                     (None, read) => (read, true),
                     (Some(&(_, side)), Ok(sign)) if sign == side => (Ok(side), true),
-                    (Some(&(_, side)), read @ (Ok(Sign::Zero) | Err(_))) => {
+                    (Some(&(_, side)), read) => {
                         let place = s.place(p, q, rd).ok();
                         let behind = match side {
                             Sign::Negative => Some(true),
@@ -2333,12 +2318,6 @@ impl<T: Decide> Cone<T> {
                         let against = self.against_on(k, q, Ok(side), rd)?;
                         let off = decided_off || place == Some(Place::Outside);
                         return Ok(((against, false), off));
-                    }
-                    (Some(_), Ok(_)) => {
-                        return Err(Unread::Side {
-                            sector: k,
-                            why: Unsettled::Contradicted,
-                        });
                     }
                 };
                 let against = self.against_on(k, q, side, rd)?;
@@ -6605,14 +6584,13 @@ mod tests {
     /// **A given side is taken where the cone's own reading did not decide
     /// against it**: a quarter of space behind a floor (`z = 0`) and a
     /// wall (`x = 0`), `q` far behind the wall and its side of the floor
-    /// given. Decided by the cone the same way, the cone's sign; decided
-    /// the other way (or given on the floor where the cone puts `q` off
-    /// it), refused `Contradicted`; in band, or decided by the band and
-    /// refused over a slack, the given side is taken, and the floor's
-    /// crossing is read on that side: given in front of the floor `q` is
-    /// out of the quarter, given behind it in.
+    /// given. The given side is taken wherever the cone's own reading
+    /// stands, decided either way, in band, or refused over a slack, and
+    /// the floor's crossing is read on that side: given in front of the
+    /// floor `q` is out of the quarter, given behind it in, given on it on
+    /// the floor.
     #[test]
-    fn a_given_side_is_taken_where_the_cones_reading_did_not_decide_against_it() {
+    fn a_given_side_is_taken_over_the_cones_own_reading() {
         let band = band();
         let r = 0.25;
         let cone = Cone::gathered(
@@ -6636,15 +6614,6 @@ mod tests {
         let read = |h: f64, given: Sign, rd: Reading<f64>| {
             cone.reads_given(p(-1.0, 0.3, h), &[(0, given)], rd)
         };
-        let contradicted = |got: Result<Material, Unread<f64>>| {
-            matches!(
-                got,
-                Err(Unread::Side {
-                    sector: 0,
-                    why: Unsettled::Contradicted
-                })
-            )
-        };
         assert_eq!(
             cone.reads_given(p(-1.0, 0.3, 0.5), &[], plain).ok(),
             Some(Material::Out),
@@ -6655,12 +6624,16 @@ mod tests {
             Some(Material::Out),
             "given as decided"
         );
-        for given in [Sign::Negative, Sign::Zero] {
-            assert!(
-                contradicted(read(0.5, given, plain)),
-                "given {given:?} against a decided side"
-            );
-        }
+        assert_eq!(
+            read(0.5, Sign::Negative, plain).ok(),
+            Some(Material::In),
+            "given behind against a decided side"
+        );
+        assert_eq!(
+            read(0.5, Sign::Zero, plain).ok(),
+            Some(Material::On(0)),
+            "given on the floor against a decided side"
+        );
         let in_band = 0.3 * band.zero();
         assert_eq!(
             cone.reads_given(p(-1.0, 0.3, in_band), &[], plain).ok(),
@@ -7451,16 +7424,15 @@ mod no_reference_rows {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod standing_rows {
-    use geom_brep::ladder::{Aborts, Refusal};
+    use geom_brep::ladder::Refusal;
     use geom_core::{Band, Indeterminate, MarginDiag, Point3, Vec3};
 
     use super::{Distance, Unread, Unsettled};
 
     #[test]
-    fn a_band_reading_is_in_band_and_a_contradiction_aborts() {
-        assert_eq!(Unsettled::<f64>::Unplaced.refusal(), Ok(Refusal::InBand));
-        assert_eq!(Unsettled::<f64>::Slack.refusal(), Ok(Refusal::InBand));
-        assert_eq!(Unsettled::<f64>::Contradicted.refusal(), Err(Aborts));
+    fn a_band_reading_is_in_band() {
+        assert_eq!(Unsettled::<f64>::Unplaced.refusal(), Refusal::InBand);
+        assert_eq!(Unsettled::<f64>::Slack.refusal(), Refusal::InBand);
         let arc = Unread::<f64>::Arc {
             sector: Some(1),
             why: Unsettled::Unplaced,
@@ -7473,7 +7445,7 @@ mod standing_rows {
         );
         let origin = Point3::new(0.0, 0.0, 0.0);
         let zero = Unsettled::Zero("t", Distance::of(origin, origin, Vec3::new(0.0, 0.0, 1.0)));
-        assert_eq!(zero.refusal(), Ok(Refusal::InBand));
+        assert_eq!(zero.refusal(), Refusal::InBand);
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a valid band"),
@@ -7482,7 +7454,7 @@ mod standing_rows {
         };
         assert_eq!(
             Unsettled::<f64>::InBand(diag).refusal(),
-            Ok(Refusal::Margin(diag))
+            Refusal::Margin(diag)
         );
     }
 }
@@ -7524,11 +7496,6 @@ mod turn_unread_rows {
             turn_unread::<f64>(Unsettled::Slack),
             Undecided::InBand(TouchUnread::PieceInBand),
             "the slack's reading is in band"
-        );
-        assert_eq!(
-            turn_unread::<f64>(Unsettled::Contradicted),
-            Undecided::Aborts(TouchUnread::PieceInBand),
-            "a contradiction aborts"
         );
     }
     /// **[`face_piece`]'s turn order keeps a poisoned side as an abort**

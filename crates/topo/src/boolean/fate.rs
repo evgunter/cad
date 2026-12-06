@@ -2497,6 +2497,7 @@ mod bisector_rows {
     fn sector(delta: f64) -> BoolSector<f64> {
         let (near, far) = (fixture_lever(0.01), fixture_lever(0.1));
         BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: Vec3::new(1.0, 0.0, 0.0),
             end: Vec3::new(-delta.cos(), delta.sin(), 0.0),

@@ -374,7 +374,7 @@ impl<T: geom_core::Real> Default for Hung<T> {
 /// [`BooleanError::ClassificationInvariant`] where a moved pair's own
 /// codes off the On bound differ from the record's, and the escalation
 /// of a code read in band.
-fn across_tangent<T: Decide>(
+fn across_tangent<T: geom_brep::ScalarLanes>(
     r: PairRecord,
     raw: &PairRecord,
     loci: (super::Locus, super::Locus),
@@ -2718,7 +2718,7 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
 /// levers its own: `pair_search` read the same tilt definite at the
 /// pair's shorter arm before it sent the pair down the crossing path, so
 /// a Zero or an in-band reading here is the kernel's, not the input's.
-fn germ_dir<T: Decide>(
+fn germ_dir<T: geom_brep::ScalarLanes>(
     (sa, codes_a): (&BoolSector<T>, (SideCode, SideCode)),
     (sb, codes_b): (&BoolSector<T>, (SideCode, SideCode)),
     read: DeclarationRead,
@@ -3316,6 +3316,7 @@ mod tests {
                         .is_none_or(|r| r.sa.0 == SideCode::Out);
                     let (start, end) = if up { plus } else { minus };
                     BoolSector {
+                        carried: None,
                         he,
                         start,
                         end,
@@ -3341,6 +3342,7 @@ mod tests {
                 let (start, end) = if up { plus } else { minus };
                 let last = secs[k - 1].clone();
                 secs.push(BoolSector {
+                    carried: None,
                     start,
                     end,
                     end_reach: crate::boolean::sectors::BoundSupport::straight_bisector(
@@ -3480,6 +3482,7 @@ mod tests {
         let bbody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let v3 = geom_core::Vec3::new;
         let sector = |body: &Body<f64>, he, start, end, normal: geom_core::Vec3<f64>| BoolSector {
+            carried: None,
             he,
             start,
             end,
@@ -3506,6 +3509,7 @@ mod tests {
             .collect();
         let last = a_secs[2].clone();
         a_secs.push(BoolSector {
+            carried: None,
             end_reach: crate::boolean::sectors::BoundSupport::straight_bisector(
                 geom_core::test_support::fixture_lever(1.0),
             ),
@@ -3619,6 +3623,7 @@ mod tests {
         let band = geom_core::Band::linear(Tol::witness()).unwrap();
         let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let sector = |end_reach| BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: x,
             end: y,
@@ -3993,6 +3998,7 @@ mod tests {
             let secs: Vec<BoolSector<f64>> = orbit
                 .iter()
                 .map(|&he| BoolSector {
+                    carried: None,
                     he,
                     start,
                     end,
@@ -4085,6 +4091,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let sector = |normal: Vec3<f64>| BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: x,
             end: y,
@@ -4228,6 +4235,7 @@ mod tests {
         use super::super::sectors::BoundSupport;
         let reach = || BoundSupport::Extent(geom_core::test_support::fixture_lever(1.0));
         vec![BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: Vec3::new(1.0, 0.0, 0.0),
             end: Vec3::new(0.0, 1.0, 0.0),
@@ -4476,6 +4484,7 @@ mod tests {
                     let (s1, c1) = phi1.to_radians().sin_cos();
                     let s30 = 30.0 * z / (lever * sp.min(s1));
                     let entry = BoolSector {
+                        carried: None,
                         he: HalfEdgeKey::default(),
                         start: Vec3::new(1.0, -1.0, 0.0),
                         end: Vec3::new(1.0, 1.0, 0.0),
@@ -4550,6 +4559,7 @@ mod tests {
             Vec3::new(t.cos(), t.sin(), 0.0)
         };
         let entry = BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: at(1.0),
             end: e,
@@ -4616,6 +4626,7 @@ mod tests {
             Vec3::new(t.cos(), t.sin(), 0.0)
         };
         let sector = |end: f64, end_reach, start: f64, start_reach| BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: at(start),
             end: at(end),
@@ -4844,6 +4855,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
         let sector = |end: Vec3<f64>, start: Vec3<f64>, normal: Vec3<f64>, face| BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start,
             end,
