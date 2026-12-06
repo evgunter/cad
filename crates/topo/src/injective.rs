@@ -41408,3 +41408,456 @@ mod lens_reading_rows {
         assert!(lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).is_none());
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod crease_rows {
+    //! The tied-vertex arm's curve side and its same-side case, over
+    //! hand-built pieces ([`tied_parted`], [`tied_curve`], [`opening`],
+    //! [`on_its_tie`]).
+    //!
+    //! The tie: ray `+x`, parting `+y`, so the arm's plane `ψ` is `z = 0`.
+    //! The first face is a plane's corner at the origin, its side along the
+    //! ray on `ψ` and its other side along `h_x`, square to the ray. The
+    //! second is a curve read through the vertex: a circle of radius `ρ` in
+    //! `z = 0`, tangent to the ray at the origin, bending toward `±y`, its
+    //! face leaving it along `h_y`. With `z < 0` in both directions the two
+    //! faces lie on one side of `ψ`, a crease, as the cap and the bore wall
+    //! at a plane touching a bore's rim. These are presentation fixtures:
+    //! a body crossing itself so is refused by tier 3 before the arm.
+    use super::margin_rows::{band, iv0, key};
+    use super::*;
+    use geom_core::test_support::fixture_lever;
+
+    fn v3(x: f64, y: f64, z: f64) -> Vec3<Interval> {
+        Vec3::new(iv0(x), iv0(y), iv0(z))
+    }
+
+    fn origin() -> Point3<Interval> {
+        Point3::new(iv0(0.0), iv0(0.0), iv0(0.0))
+    }
+
+    /// The plane through the origin, `(u, v) ↦ u·x̂ + v·h`.
+    fn plane(h: Vec3<Interval>) -> Surface<Interval> {
+        let x = v3(1.0, 0.0, 0.0);
+        Surface::Plane {
+            frame: geom::Frame::new(origin(), x.cross(h), x),
+        }
+    }
+
+    /// `(y, z)` made a unit direction square to the ray.
+    fn dir(y: f64, z: f64) -> Vec3<Interval> {
+        let n = y.hypot(z);
+        v3(0.0, y / n, z / n)
+    }
+
+    fn corner(s: &Surface<Interval>) -> Presented<'_> {
+        Presented {
+            surface: s,
+            map: Map::Chart,
+            x: (0.0, 0.01),
+            y: (0.0, 0.01),
+            zero: Zero::Point(Side::YLo, Side::XLo, key(1)),
+            corner: true,
+            cache: Cache::default(),
+        }
+    }
+
+    /// The circle of radius `rho` through the origin in `z = 0`, its
+    /// tangent there turned `tilt` from `+x` toward `+y`, bending toward
+    /// `bend`'s sign of `y`, read through the origin as the zero of a
+    /// face leaving it into `s`.
+    fn curve(s: &Surface<Interval>, rho: f64, bend: f64, tilt: f64) -> Presented<'_> {
+        let (c, sn) = (tilt.cos(), tilt.sin());
+        let tangent = v3(rho * c, rho * sn, 0.0);
+        let inward = v3(-rho * sn * bend, rho * c * bend, 0.0);
+        let image = Trig {
+            c: origin() + inward,
+            a: Vec3::new(iv0(0.0), iv0(0.0), iv0(0.0)) - inward,
+            b: tangent,
+        };
+        let chart = ChartCurve::harmonic_for_tests(Harmonic {
+            p0: [iv0(0.0); 2],
+            pa: [iv0(0.0); 2],
+            pb: [iv0(0.0); 2],
+            pl: [iv0(1.0), iv0(0.0)],
+        });
+        Presented {
+            surface: s,
+            map: Map::Chart,
+            x: (-0.01, 0.01),
+            y: (0.0, 0.01),
+            zero: Zero::Curve(
+                Side::YLo,
+                Box::new(Curved {
+                    form: Form::Harmonic {
+                        chart,
+                        image: Box::new(image),
+                    },
+                    t: (-0.01 / rho, 0.01 / rho),
+                    along: Along {
+                        edges: vec![key(2)],
+                        ..Along::default()
+                    },
+                    past: Some(key(1)),
+                    run: None,
+                }),
+            ),
+            corner: true,
+            cache: Cache::default(),
+        }
+    }
+
+    fn tie(arm: f64, parting: f64) -> Tie {
+        Tie {
+            edges: [key(1), key(2)],
+            ray: v3(1.0, 0.0, 0.0),
+            parting_dir: v3(0.0, parting, 0.0),
+            arm: fixture_lever(iv0(arm)),
+        }
+    }
+
+    /// The corner (leaving along `hx`) and the curve (radius `rho`,
+    /// bending toward `bend`, leaving along `hy`) read at the tie, the
+    /// parting `+y` scaled by `m` (`−1` mirrors the whole), the curve's
+    /// side first where `swap`.
+    #[allow(clippy::too_many_arguments)]
+    fn read(
+        hx: (f64, f64),
+        hy: (f64, f64),
+        rho: f64,
+        bend: f64,
+        tilt: f64,
+        arm: f64,
+        m: f64,
+        swap: bool,
+    ) -> bool {
+        let (sx, sy) = (plane(dir(hx.0 * m, hx.1)), plane(dir(hy.0 * m, hy.1)));
+        let (x, y) = (corner(&sx), curve(&sy, rho, bend * m, tilt * m));
+        let t = tie(arm, m);
+        let toward = if bend > 0.0 {
+            Sign::Positive
+        } else {
+            Sign::Negative
+        };
+        if swap {
+            tied_parted(&y, &x, key(1), origin(), &t, flip(toward), band())
+        } else {
+            tied_parted(&x, &y, key(1), origin(), &t, toward, band())
+        }
+    }
+
+    /// The cap and the wall at a plane touching a bore's rim: the cap
+    /// leaves `168.5°` from the parting, the wall `78.5°`.
+    const CAP: (f64, f64) = (-0.98, -0.199);
+    const WALL: (f64, f64) = (0.199, -0.98);
+
+    /// **The crease is read where the face standing past along the
+    /// parting leans further along it**: the wall's circle bends toward
+    /// `+y`, past the cap's line, and leans further along `+y`. Mirrored,
+    /// and read from either face. Red if the arm reads only faces on
+    /// opposite sides of `ψ`, or no curve through the vertex.
+    #[test]
+    fn a_crease_whose_further_face_leans_further_is_read_apart() {
+        for m in [1.0, -1.0] {
+            for swap in [false, true] {
+                assert!(
+                    read(CAP, WALL, 1.0, 1.0, 0.0, 1.0, m, swap),
+                    "mirror {m}, swap {swap}"
+                );
+            }
+        }
+    }
+
+    /// **A crease whose leans are the other way round crosses**: the same
+    /// sides with the two directions swapped, and the wall bent the other
+    /// way, toward the cap, with tier 3's parting turned to match. In both
+    /// the rays in the slice square to the ray meet at about `κs²` from
+    /// it, a self-intersection. Mirrored, and from either face. Red if the
+    /// same-side case's lean order is not decided.
+    #[test]
+    fn a_crease_whose_leans_cross_is_not_read_apart() {
+        for m in [1.0, -1.0] {
+            for swap in [false, true] {
+                assert!(
+                    !read(WALL, CAP, 1.0, 1.0, 0.0, 1.0, m, swap),
+                    "swapped leans: mirror {m}, swap {swap}"
+                );
+                assert!(
+                    !read(CAP, WALL, 1.0, -1.0, 0.0, 1.0, m, swap),
+                    "bent toward the cap: mirror {m}, swap {swap}"
+                );
+            }
+        }
+    }
+
+    /// **The curve's bend is decided past the band at the tie's arm**: a
+    /// circle of radius 1 whose sagitta at the arm is 1% under and 1% past
+    /// the band's escalation. Red if the bend over a curve through the
+    /// vertex is not levered at the tie's arm, or not strictly.
+    #[test]
+    fn a_curves_bend_one_band_apart_reads_by_its_true_sign() {
+        let arm = |f: f64| (2.0 * band().escalate() * f).sqrt();
+        assert!(
+            !read(CAP, WALL, 1.0, 1.0, 0.0, arm(0.99), 1.0, false),
+            "1% under"
+        );
+        assert!(
+            read(CAP, WALL, 1.0, 1.0, 0.0, arm(1.01), 1.0, false),
+            "1% past"
+        );
+    }
+
+    /// **The curve leaves the vertex along the ray**: the same circle, its
+    /// tangent turned `10⁻³` toward `+y`, which tier 3's tie says it is not.
+    /// Red if the curve's slope at the vertex is not read.
+    #[test]
+    fn a_curve_leaving_off_the_ray_is_not_read_apart() {
+        assert!(
+            !read(CAP, WALL, 1.0, 1.0, 1e-3, 1.0, 1.0, false),
+            "leaves off the ray"
+        );
+    }
+
+    /// **A curve with both its arms in the rectangle is read**, the arms'
+    /// control: the circle's parameters run across the vertex, so it is
+    /// read as two arms either side of its place at `q`. Each arm's
+    /// enclosure holds the bend over its own parameters; the hull of both
+    /// would hold it too, as this curve's run along the ray keeps one sign
+    /// across the vertex, so no row reds reading it whole: the split is
+    /// completeness, as for a side through the vertex.
+    #[test]
+    fn a_curve_is_read_on_both_its_arms() {
+        let s = plane(dir(WALL.0, WALL.1));
+        let x = plane(dir(CAP.0, CAP.1));
+        let cx = corner(&x);
+        let mut y = curve(&s, 1.0, 1.0, 0.0);
+        // The circle through the origin, its parameters running from the
+        // far side of the circle across the vertex: both arms in `R`.
+        let Zero::Curve(_, c) = &mut y.zero else {
+            unreachable!()
+        };
+        c.t = (-0.01, 0.01);
+        assert!(
+            tied_parted(
+                &cx,
+                &y,
+                key(1),
+                origin(),
+                &tie(1.0, 1.0),
+                Sign::Positive,
+                band()
+            ),
+            "both arms bend toward +y"
+        );
+    }
+
+    /// **The tie's edge lies on the curve's own conic**: a curve read past
+    /// the vertex along an arc of the circle whose other arc the tie is on
+    /// is the tie's side; a curve along a circle of another radius,
+    /// tangent to the tie's at the vertex (the lookalike), is not, and no
+    /// arm reads it. Red if the conic is not compared.
+    #[test]
+    fn a_curve_on_a_conic_tangent_to_the_ties_edge_is_not_its_tied_side() {
+        let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let circle = |r: f64, n: u64| Rim {
+            stated: None,
+            key: key(n),
+            arc: Some((
+                Curve3::circle(
+                    p(0.0, r, 0.0),
+                    v3(0.0, 0.0, 1.0),
+                    geom_core::Size::fixture(iv0(r)),
+                    v3(1.0, 0.0, 0.0),
+                ),
+                (iv0(0.0), iv0(1.0)),
+            )),
+            ends: [key(1), key(3)],
+            uses: Vec::new(),
+        };
+        let s = plane(dir(WALL.0, WALL.1));
+        let y = curve(&s, 1.0, 1.0, 0.0);
+        let t = tie(1.0, 1.0);
+        let local = Local {
+            edges: Vec::new(),
+            vertices: vec![key(1)],
+        };
+        let on = |rims: Vec<Rim>| {
+            let b = Boundary {
+                sense: true,
+                edges: rims,
+                vertices: BTreeMap::new(),
+                extent: None,
+                outer: None,
+                facts: None,
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.0, 1.0),
+                v: (0.0, 1.0),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            on_its_tie(&piece, &y, &t)
+        };
+        // The curve's edge is key 2; the tie's edges are keys 1 and 2.
+        assert!(on(vec![circle(1.0, 2)]), "the tie's own edge");
+        let mut other = tie(1.0, 1.0);
+        other.edges = [key(1), key(4)];
+        let on_other = |rims: Vec<Rim>| {
+            let b = Boundary {
+                sense: true,
+                edges: rims,
+                vertices: BTreeMap::new(),
+                extent: None,
+                outer: None,
+                facts: None,
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.0, 1.0),
+                v: (0.0, 1.0),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            on_its_tie(&piece, &y, &other)
+        };
+        assert!(
+            on_other(vec![circle(1.0, 2), circle(1.0, 4)]),
+            "the tie on the next arc of one circle"
+        );
+        assert!(
+            !on_other(vec![circle(1.0, 2), circle(2.0, 4)]),
+            "the tie on a circle of another radius, tangent at the vertex"
+        );
+    }
+
+    /// **The curve lies on `ψ`**: the same circle tilted `10⁻³` out of
+    /// `z = 0` about the ray. Red if the curve's membership of `ψ` is not
+    /// read.
+    #[test]
+    fn a_curve_off_the_plane_is_not_read_apart() {
+        let s = plane(dir(WALL.0, WALL.1));
+        let x = plane(dir(CAP.0, CAP.1));
+        let cx = corner(&x);
+        let mut y = curve(&s, 1.0, 1.0, 0.0);
+        let Zero::Curve(_, c) = &mut y.zero else {
+            unreachable!()
+        };
+        let Form::Harmonic { image, .. } = &mut c.form else {
+            unreachable!()
+        };
+        let lift =
+            |w: Vec3<Interval>| Vec3::new(w.x, w.y * at(1e-3f64.cos()), w.y * at(1e-3f64.sin()));
+        image.a = lift(image.a);
+        image.c = origin() + lift(image.c - origin());
+        assert!(
+            !tied_parted(
+                &cx,
+                &y,
+                key(1),
+                origin(),
+                &tie(1.0, 1.0),
+                Sign::Positive,
+                band()
+            ),
+            "tilted out of the plane"
+        );
+    }
+
+    /// **The curve passes the vertex**: the same circle moved `10⁻⁶` along
+    /// the parting, so its place on the ray is no point `q` at the band.
+    /// Red if the place found is not checked to be `q`.
+    #[test]
+    fn a_curve_missing_the_vertex_is_not_read_apart() {
+        let s = plane(dir(WALL.0, WALL.1));
+        let x = plane(dir(CAP.0, CAP.1));
+        let cx = corner(&x);
+        let mut y = curve(&s, 1.0, 1.0, 0.0);
+        let Zero::Curve(_, c) = &mut y.zero else {
+            unreachable!()
+        };
+        let Form::Harmonic { image, .. } = &mut c.form else {
+            unreachable!()
+        };
+        image.c = image.c + v3(0.0, 1e-6, 0.0);
+        assert!(
+            !tied_parted(
+                &cx,
+                &y,
+                key(1),
+                origin(),
+                &tie(1.0, 1.0),
+                Sign::Positive,
+                band()
+            ),
+            "off the vertex"
+        );
+    }
+
+    /// **A closed edge's join is read only where it is G1 to the band**: a
+    /// closed edge on a unit cylinder, `u = t`, `v = ½ + cos(t)/10`, over a
+    /// span a whole turn long and `δ` longer, so its tangents at its two
+    /// ends part by about `δ/10` over a chord of about 2. With `δ` far under
+    /// the band the join is read; at `10⁻³` it is not. Red if the join's
+    /// tangents are not compared.
+    #[test]
+    fn a_closed_edge_whose_join_is_not_smooth_is_not_read_through_it() {
+        let cyl = Surface::Cylinder {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        };
+        let rim = |delta: f64| Rim {
+            stated: None,
+            key: key(2),
+            arc: Some((
+                Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
+                (iv0(0.0), iv0(TURN + delta)),
+            )),
+            ends: [key(1), key(1)],
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: Some(ChartCurve::harmonic_for_tests(Harmonic {
+                    p0: [iv0(0.0), iv0(0.5)],
+                    pa: [iv0(0.0), iv0(0.1)],
+                    pb: [iv0(0.0); 2],
+                    pl: [iv0(1.0), iv0(0.0)],
+                })),
+            }],
+        };
+        assert!(join_smooth(&cyl, &rim(0.0), band()), "a whole turn: G1");
+        assert!(
+            !join_smooth(&cyl, &rim(1e-3), band()),
+            "a turn and 10⁻³: not G1"
+        );
+        let b = |delta: f64| Boundary {
+            sense: true,
+            edges: vec![rim(delta)],
+            vertices: BTreeMap::new(),
+            extent: None,
+            outer: None,
+            facts: None,
+        };
+        let read = |delta: f64| join_of(&cyl, &b(delta), 0, &[], &[key(1)], band()).is_some();
+        assert!(read(0.0), "the smooth join is a corner");
+        assert!(!read(1e-3), "the kinked join is none");
+    }
+
+    /// **Opposite sides still read**, the curve side's control: the wall
+    /// leaving `ψ` to `z > 0`, the cap to `z < 0`.
+    #[test]
+    fn a_curve_on_the_far_side_of_the_plane_is_read_apart() {
+        assert!(
+            read(CAP, (0.199, 0.98), 1.0, 1.0, 0.0, 1.0, 1.0, false),
+            "opposite sides"
+        );
+    }
+}
