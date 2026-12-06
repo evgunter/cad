@@ -66,7 +66,7 @@ same arm and kinds as the census, at these exits:
 | edge Sphere/Cylinder (7) | `a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_rod_crossing_the_cut_face_is_no_section_a_meridian_turns_off` | 40 | the sphere `Structural` at a vertex, the cylinder read by a projected NURBS curve | — |
 | edge Plane/Torus (6) | `lamina_annulus::a_second_ring_beside_a_ring_hosted_rim_is_metered_at_its_deepest_edge` | 40 | the plane `Local` in `curved_walls`, refined at every depth beside a tangent (`Seam`) circle | EMBEDCORNER |
 | vertex Sphere/Sphere (5) | `poles_inside_a_seam_region::the_side_cut_ball_flipped_whole_names_each_face_by_its_side_and_its_pole` | 40 | one sphere's cell at the pole is presented with the pole alone as its zero, the shared meridian at `u = 0` no side of it, and the meridians' plane reads it `None` (the other `At(Negative)`); the cell's `u` starts at `−5e-324`, and whether that is why the meridian is no side is untraced | — |
-| edge Cylinder/Sphere (9) | `spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis` | — | not read: past 737 s at dev profile | — |
+| edge Cylinder/Sphere (9) | `spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis` | 40 | across a shared projected-NURBS section edge (`Crease(Concave)`), both faces presented by a `Curve` zero; no plane or graph is offered (the edge is no line or conic) and neither carrier signs the other's cell (the first refusal; the test ran past 1,600 s at dev profile and was stopped) | — |
 
 Rows filed for the causes traced to a cell (each with its witness):
 
