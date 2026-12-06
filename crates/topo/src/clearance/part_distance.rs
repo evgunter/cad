@@ -769,39 +769,9 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
             return Read::Clear;
         }
         let Some((k, _)) = least else {
-                eprintln!(
-                    "PD undecided at 2: high {:?} least {:?} cuts {} live {} first floor {:e} kind {:?} part {:?}",
-                    high,
-                    live.iter().map(|p| p.low).fold(f64::INFINITY, f64::min),
-                    cuts,
-                    live.len(),
-                    first_floor,
-                    std::mem::discriminant(&w.surface),
-                    match at {
-                        PartAt::Edge(c, sp) =>
-                            (c.eval(sp.0).map(lo_signed), c.eval(sp.1).map(lo_signed)),
-                        PartAt::Point(p) => (p.map(lo_signed), p.map(lo_signed)),
-                    }
-                );
-            }
             return Read::Undecided;
         };
         if cuts >= RUN_CUTS {
-                eprintln!(
-                    "PD undecided at 1: high {:?} least {:?} cuts {} live {} first floor {:e} kind {:?} part {:?}",
-                    high,
-                    live.iter().map(|p| p.low).fold(f64::INFINITY, f64::min),
-                    cuts,
-                    live.len(),
-                    first_floor,
-                    std::mem::discriminant(&w.surface),
-                    match at {
-                        PartAt::Edge(c, sp) =>
-                            (c.eval(sp.0).map(lo_signed), c.eval(sp.1).map(lo_signed)),
-                        PartAt::Point(p) => (p.map(lo_signed), p.map(lo_signed)),
-                    }
-                );
-            }
             return Read::Undecided;
         }
         let pair = live.remove(k);
@@ -842,21 +812,6 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
         };
         if !cut {
             // At the floor of both: keep it read, cut nothing more.
-                eprintln!(
-                    "PD undecided at 0: high {:?} least {:?} cuts {} live {} first floor {:e} kind {:?} part {:?}",
-                    high,
-                    live.iter().map(|p| p.low).fold(f64::INFINITY, f64::min),
-                    cuts,
-                    live.len(),
-                    first_floor,
-                    std::mem::discriminant(&w.surface),
-                    match at {
-                        PartAt::Edge(c, sp) =>
-                            (c.eval(sp.0).map(lo_signed), c.eval(sp.1).map(lo_signed)),
-                        PartAt::Point(p) => (p.map(lo_signed), p.map(lo_signed)),
-                    }
-                );
-            }
             return Read::Undecided;
         }
         cuts += 1;
