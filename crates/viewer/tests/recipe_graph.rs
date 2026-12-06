@@ -254,6 +254,7 @@ fn a_space_is_a_box_marking_what_is_in_it() {
 /// *Breaks if* a space read draws an arrow from the construction whose
 /// own space it is.
 #[test]
+#[allow(clippy::panic)]
 fn a_read_of_a_constructions_own_space_draws_no_arrow() {
     use pncad::document::{BodyRead, Operand, stand};
     let tol = Tol::witness();

@@ -163,9 +163,7 @@ fn two_picks_one_choice_one_committed_edit() {
         "the values seat post_b",
     );
     // And every row still evaluates (the mate node included).
-    for row in session.tree_rows() {
-        assert_eq!(row.status, viewer::tree::RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&session, "every row");
 }
 
 #[test]
@@ -546,9 +544,7 @@ fn a_pattern_placed_pick_is_a_target_the_shelf_rests_on() {
         "the mate read copy 1's cap, not the master's: {:?}",
         cap.origin
     );
-    for row in session.tree_rows() {
-        assert_eq!(row.status, viewer::tree::RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&session, "every row");
 }
 
 /// **A9 — a pick on a pattern copy OVER A PLACEMENT is a target**, read
@@ -1139,9 +1135,7 @@ fn a_nested_copy_pick_is_a_target_and_seats() {
         common::solve(&session, doc, tol).fault(mate.placement)
     );
     assert_faces_rest(&session, &nested, &shelf_bottom, "a nested copy");
-    for row in session.tree_rows() {
-        assert_eq!(row.status, viewer::tree::RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&session, "every row");
 }
 
 /// **A pick on a read of a family's member is a target, and the shelf
@@ -1199,9 +1193,7 @@ fn a_part_over_a_pattern_pick_is_a_target_and_seats() {
         common::solve(&session, doc, tol).fault(mate.placement)
     );
     assert_faces_rest(&session, &picked, &shelf_bottom, "a read member");
-    for row in session.tree_rows() {
-        assert_eq!(row.status, viewer::tree::RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&session, "every row");
 }
 
 /// **The panel names a held pick's node by the landed label**, after a

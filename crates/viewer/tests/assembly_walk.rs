@@ -268,9 +268,7 @@ fn the_exit_demo_walk() {
         0,
         "no probe survives the mate"
     );
-    for row in session.tree_rows() {
-        assert_eq!(row.status, RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&session, "solved");
     // …and the at-rest badge landed with the evaluation: the
     // seat is recorded at the door and certified — the verification
     // does not die at the commit.
@@ -319,18 +317,7 @@ fn the_exit_demo_walk() {
             .iter()
             .any(|child| child.said.ends_with(": mate"))
     );
-    for row in &rows {
-        let space = reopened
-            .committed_doc()
-            .node(row.id)
-            .is_some_and(viewer::graph::is_new_space);
-        let want = if space {
-            RowStatus::NoResult
-        } else {
-            RowStatus::Ok
-        };
-        assert_eq!(row.status, want, "{row:?}");
-    }
+    common::assert_every_row_built(&reopened, "reopened");
     // The solved placement survives the round trip bit-for-bit at the
     // assertion tolerance: the mate is the document, the probe never
     // was.

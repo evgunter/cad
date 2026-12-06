@@ -1170,6 +1170,11 @@ mod tests {
         at(&drawn, &format!("{rows} nodes"));
         let name = label(&held.row);
         let spot = at(&drawn, &name);
+        let named = drawn
+            .iter()
+            .find(|l| l.text == name)
+            .expect("the space's name is painted")
+            .allocated;
         let glyphs: Vec<&str> = [
             RowStatus::Ok,
             failed(),
@@ -1184,7 +1189,9 @@ mod tests {
         .collect();
         assert!(
             !drawn.iter().any(|l| glyphs.contains(&l.text.as_str())
-                && (l.allocated.center().y - spot.y).abs() < 4.0),
+                && (l.allocated.center().y - spot.y).abs() < 4.0
+                && l.allocated.right() <= named.left()
+                && named.left() - l.allocated.left() < 60.0),
             "the space's box wears no indicator: {drawn:?}"
         );
         let mut view = GraphView::default();
