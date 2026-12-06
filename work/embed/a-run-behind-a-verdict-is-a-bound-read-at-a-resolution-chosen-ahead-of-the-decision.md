@@ -82,6 +82,15 @@ From both designers' closing statements (the rounds are in `log.md`,
 - Kernel cost, measured on the seam band, the tour's spring and the
   thread-invariance walk.
 
+- From the review of `embed/conic-run` (PR 8394, 2026-12-06), for the
+  unit that rebuilds the far side: `Locus::Pieces(Pieced,
+  Option<Gauge>)` holds "a gauge exactly when the carrier is an
+  ellipse" by `Locus::of` alone, and is to be a type that says so;
+  and that unit owes the body
+  `no-negative-body-row-reaches-a-run-read-twice-too-long` asks for,
+  which neither the author nor the reviewer could build against the
+  far run on main.
+
 ## How it is cut
 
 The near side lands first, in the unit on `embed/near-run`, which
