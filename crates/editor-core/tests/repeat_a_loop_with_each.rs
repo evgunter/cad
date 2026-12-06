@@ -201,6 +201,23 @@ fn a_block_of_holes_is_one_profile_holding_every_copy() {
     );
 }
 
+/// **The block saves and loads**: the loaded document writes the same
+/// text again and draws the same seven loops.
+/// Red if the block is lost or reshaped on the way through the file.
+#[test]
+fn a_block_saves_and_loads() {
+    let p = plate(6);
+    let text = editor_core::save(&p.doc, Tol::witness()).unwrap();
+    assert!(text.contains("\"Each\""), "the block is written as a block");
+    let loaded = editor_core::load(&text, Tol::witness()).expect("the block loads");
+    assert_eq!(
+        editor_core::save(&loaded, Tol::witness()).unwrap(),
+        text,
+        "and writes the same text"
+    );
+    assert_eq!(loops_of(&run(&loaded), p.profile), 7);
+}
+
 /// **A member past the count vanishes**: hole 5's wall, named at six,
 /// resolves `Vanished` once `n` is 4, and hole 3's still resolves. Red
 /// if a member's name re-points to another hole, or a dropped member
