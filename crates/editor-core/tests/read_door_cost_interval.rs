@@ -173,3 +173,86 @@ fn read_door_retrying_scales() {
         );
     }
 }
+
+/// R2's filleted bracket's drive at eight leaves over scales of `ε`.
+#[test]
+#[ignore = "instrument: prints the bracket's leaves by scale"]
+fn read_door_bracket_scales() {
+    let tol = Tol::witness();
+    for scale in [1.0e3, 3.0e3, 1.0e4, 3.0e4, 1.0e5, 3.0e5] {
+        let doc = crate::m10_7_r2_probes_interval::bracket(scale * tol.eps(), tol).0;
+        let v = drive(
+            &doc,
+            &analyzed_box(&doc, &AnalysisPolicy::default()),
+            &DriveConfig {
+                max_leaves: 8,
+                ..DriveConfig::default()
+            },
+            &editor_core::Stop::default(),
+            tol,
+        )
+        .expect("the bracket drives");
+        println!(
+            "BRACKET {scale:e}: certified {} refused {}",
+            v.certified().len(),
+            v.refused().len()
+        );
+    }
+}
+
+/// The corpus plate's `hole_r` seeds `[0, hi]`: what the level drive
+/// certifies under `docm9_range`'s cap (depth 12, 26 leaves).
+#[test]
+#[ignore = "instrument: prints the level drive's reach on the plate's hole radius"]
+fn read_door_plate_seeds() {
+    use editor_core::range::{RangeField, RangeSeed, derive};
+    let tol = Tol::witness();
+    let doc = crate::corpus::plate_param::document().doc;
+    let field = RangeField::Param(
+        doc.var_named(crate::corpus::plate_param::HOLE_R)
+            .expect("the fixture declares it"),
+    );
+    for hi in [32.0 * tol.eps(), 1.0e-6, 1.0e-4, 1.0e-2, 0.05, 0.1, 0.2] {
+        let derived = derive(&doc, &field, RangeSeed { lo: 0.0, hi }, tol).expect("admitted");
+        let analyzed = analyzed_box(&derived.doc, &AnalysisPolicy::default());
+        let v = drive(
+            &derived.doc,
+            &analyzed,
+            &DriveConfig {
+                max_depth: 12,
+                max_leaves: 26,
+                ..DriveConfig::default()
+            },
+            &editor_core::Stop::default(),
+            tol,
+        )
+        .expect("the plate builds");
+        println!(
+            "SEED {hi:e}: certified {} refused {}",
+            v.certified().len(),
+            v.refused().len()
+        );
+    }
+}
+
+/// The tilted cut at ± 0.4: every refused leaf with its whole reason.
+#[test]
+#[ignore = "instrument: prints the ± 0.4 cut's refusals"]
+fn read_door_cut_refusals() {
+    let doc = tilted_cut(0.5, 0.4);
+    let v = drive(
+        &doc,
+        &analyzed_box(&doc, &AnalysisPolicy::default()),
+        &DriveConfig {
+            max_leaves: 256,
+            ..DriveConfig::default()
+        },
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the cut's nominal builds");
+    for l in v.refused() {
+        let span: Vec<(f64, f64)> = l.box_.varying().map(|(_, lo, hi)| (lo, hi)).collect();
+        println!("REFUSED {span:?}: {:?}", l.reason);
+    }
+}

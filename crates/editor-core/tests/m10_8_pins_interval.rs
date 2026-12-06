@@ -70,7 +70,8 @@ fn m10_8_the_a0_set_is_a0_alone() {
 }
 
 /// **M10-8's set (A0 alone) is exactly the tier with the algebra off
-/// and the door shut.** "The algebra" is the early-walk dials
+/// and the door shut**, and with it the read door, which M10-8's tier
+/// did not have. "The algebra" is the early-walk dials
 /// `without_the_algebra` names — rules A/B per node, rule D, rule E,
 /// rule F, rule G and the decision read — and the census above asserts
 /// the WHOLE dial set by construction, so a ninth rule added to the
@@ -78,6 +79,7 @@ fn m10_8_the_a0_set_is_a0_alone() {
 fn a0_alone() -> SymRules {
     SymRules {
         registered: false,
+        read: false,
         ..SymRules::without_the_algebra()
     }
 }

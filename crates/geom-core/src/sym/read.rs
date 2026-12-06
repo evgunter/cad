@@ -48,6 +48,10 @@
 //!   exception the door declines: [`crate::Decide::free_identity`]'s
 //!   margin, whose number is a measured bound and not its expression's
 //!   value, carries a [`SymOp::Free`] variable, which has no enclosure.
+//!   An opaque value (a proposal admitted within the band of its point,
+//!   an iterate) and a hull (a function of its operands' enclosures)
+//!   are no expression of their reals: the first declines, the second
+//!   reads the hull of its operands' enclosures and nothing more.
 //!   Where the value is invalid, there is no value enclosure to meet,
 //!   and the expression's own reading is required to stay inside every
 //!   operation's domain at every member ([`Domain::Checked`]); where the
@@ -60,7 +64,7 @@
 use super::{IdMap, SESSION, Session, SymId, SymNode, SymOp, indet_param, plain_form, signed};
 use crate::interval::Interval;
 use crate::predicate::{Band, Decide, Decided, Indeterminate};
-use crate::real::{Bounds, CertifiedEnclosure, Real};
+use crate::real::{Bounds, Real};
 use std::sync::Arc;
 
 /// **What a margin of `Sym<Self>` speaks for at a decision**: the lane's
@@ -102,11 +106,6 @@ impl<T: LaneBox> LaneBox for super::Sym<T> {
     fn over_a_box(self) -> Option<Interval> {
         self.value.over_a_box()
     }
-}
-
-/// The ends of `x` where it is a certified enclosure.
-pub(super) fn bracket(x: Interval) -> Option<(f64, f64)> {
-    x.certified_bracket()
 }
 
 /// **What the leaf has read**: the moving parameters, in order, whether
@@ -614,16 +613,14 @@ fn node(
         }
         SymOp::Lit => fresh(iv(f64::from_bits(n.payload)), np),
         SymOp::Pi => fresh(<Interval as Real>::pi(), np),
-        // An opaque value is the enclosure it was minted with: its node
-        // carries it ([`SymNode::opaque`]), and one without declines.
-        SymOp::Opaque => {
-            let (lo, hi) = n.opaque_bracket()?;
-            fresh(Interval::from_bounds(lo, hi), np)
-        }
-        // The free variable of a limb identity is no value over the box,
-        // and the margin that holds it reads a measured bound, not its
-        // expression: no enclosure.
-        SymOp::Free => None,
+        // An opaque value has no expression: a proposal a check admitted
+        // (within the band of its point, not enclosed by it), a value
+        // found by iteration, a bracket another engine handed back. Its
+        // number is no enclosure of its real at every member, so the
+        // read declines. The free variable of a limb identity is no value
+        // over the box either, and the margin that holds it reads a
+        // measured bound, not its expression.
+        SymOp::Opaque | SymOp::Free => None,
         SymOp::Add | SymOp::Sub => {
             let (a, b) = (kid(0)?, kid(1)?);
             let s = if n.op == SymOp::Add { 1.0 } else { -1.0 };
@@ -781,11 +778,12 @@ fn node(
                 lin(&[(half, &a), (half, &b)], if min { -s } else { s }, nat, np)
             }
         }
-        // A hull of per-span readings: at each member the real is one of
-        // its two arms', so it lies between them.
+        // A hull is a function of its operands' enclosures, not of the
+        // reals they stand for: its real lies in the hull of the two,
+        // and nothing ties it to the parameters.
         SymOp::Hull => {
             let (a, b) = (kid(0)?, kid(1)?);
-            between(&a, &b, hull(a.v, b.v), np)
+            fresh(hull(a.v, b.v), np)
         }
         SymOp::Select => {
             let c = kid(0)?;
@@ -1103,21 +1101,19 @@ mod tests {
         assert!(out.is_err(), "no expression is read: {out:?}");
     }
 
-    /// **An opaque value carries its enclosure in its node**, so the read
-    /// is the same wherever the node is read from, and two opaque values
-    /// minted with different enclosures are two nodes.
+    /// **An opaque value declines**: `(x + o) − x − 1.5`, `o` an opaque
+    /// value over `[2, 3]`, reads `o` twice through nothing but its
+    /// number, which is no enclosure of its real over the box (a
+    /// proposal, an iterate): the value's undecided answer stands. Red
+    /// under a door that reads an opaque value's number as an enclosure.
     #[test]
-    fn an_opaque_value_carries_its_enclosure() {
-        let ((a, b, read), _) = shipped(|| {
+    fn an_opaque_value_declines() {
+        let (read, _) = shipped(|| {
             let x = param("x", 0.0, 1.0);
             let o = S::opaque(Interval::from_bounds(2.0, 3.0));
-            let p = S::opaque(Interval::from_bounds(2.0, 3.5));
-            // `(x + o) − x − 1.5`: the value reads x twice; the
-            // expression is `o − 1.5 ≥ 0.5`.
-            (o.node(), p.node(), decided((x + o) - x - lit(1.5)))
+            decided((x + o) - x - lit(1.5))
         });
-        assert_ne!(a, b);
-        assert_eq!(read.map(|d| d.sign), Ok(Sign::Positive));
+        assert!(read.is_err(), "{read:?}");
     }
 
     /// Whether the leaf's first-order memo holds `id`, under either rule.
@@ -1177,31 +1173,6 @@ mod tests {
             decided((x + lit(0.5)) - x - lit(0.25))
         });
         assert!(out.is_err(), "{out:?}");
-    }
-
-    /// **Only a lane over a box puts ends in an opaque node.** The same
-    /// mint at `Sym<f64>` and at `Sym<Dual<f64>>` keys its node by its
-    /// name alone, as before the door; at `Sym<Interval>` the name and
-    /// the minted enclosure. The indeterminate the forms read is the
-    /// name's in every lane, so a form is the same graph in each.
-    #[test]
-    fn only_a_lane_over_a_box_puts_ends_in_an_opaque_node() {
-        fn minted<T: Real>(value: T) -> SymNode {
-            let (node, _) = shipped(|| {
-                let id = Sym::opaque(value).node();
-                SESSION.with(|s| s.borrow().as_ref().and_then(|s| s.node_of(id)))
-            });
-            node.expect("the session holds the node it minted")
-        }
-        let point = minted(2.5_f64);
-        let dual = minted(crate::Dual::<f64>::from_f64(2.5));
-        let boxed = minted(Interval::from_bounds(2.0, 3.0));
-        assert_eq!(point.opaque_bracket(), None);
-        assert_eq!(point, dual, "the f64 and dual lanes mint one node");
-        assert_eq!(point.id(), SymNode::opaque(point.kids[0].0, point.payload, None).id());
-        assert_eq!(boxed.opaque_bracket(), Some((2.0, 3.0)));
-        assert_eq!(boxed.opaque_indet(), point.opaque_indet(), "one indeterminate");
-        assert_ne!(boxed.id(), point.id(), "the ends are in the box lane's key");
     }
 
     /// **Each method encloses the real at every member.** A table of

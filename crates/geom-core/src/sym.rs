@@ -1150,11 +1150,6 @@ impl SymId {
     }
 }
 
-/// The tag an opaque node's enclosure ends carry in their child slots
-/// ([`SymNode::opaque`]): the bit above an `f64`'s 64, so no end is the
-/// unrecorded slot, whatever its bits.
-const OPAQUE_END: u128 = 1 << 64;
-
 /// A 128-bit FNV-1a over the little-endian bytes of the words fed to it
 /// — a fixed, platform-independent mixer, which is what D9 asks of an
 /// identity that has to agree across builds.
@@ -1389,36 +1384,17 @@ impl SymNode {
         &self.kids[..self.op.arity()]
     }
 
-    /// An opaque value's node: its ordinal in the payload, its mint
-    /// scope's name in the first child slot, and, where its lane value
-    /// is an enclosure over the box ([`LaneBox`]), that enclosure's ends
-    /// in the other two. The slots hold no node: the op's arity is zero,
-    /// so [`Self::kids`], which is what a walk of a node's children
-    /// reads, is empty, and a reader of the raw slots reads them by an op
-    /// that has children.
-    ///
-    /// The ends are in the content key, so the node carries its
-    /// enclosure wherever it travels (a leaf's cache, the drive's table)
-    /// and one id names one enclosure. The name still separates two
-    /// opaque values with equal ends, and the indeterminate the form
-    /// reads is the name's alone ([`Self::opaque_indet`]).
-    fn opaque(scope: u128, ordinal: u64, bracket: Option<(f64, f64)>) -> Self {
-        let end = |x: f64| SymId(OPAQUE_END | u128::from(x.to_bits()));
-        let [lo, hi] = bracket.map_or([SymId::UNRECORDED; 2], |(lo, hi)| [end(lo), end(hi)]);
+    /// An opaque value's node: its ordinal in the payload and its mint
+    /// scope's name in the first child slot. The slot holds no node:
+    /// the op's arity is zero, so [`Self::kids`], which is what a walk
+    /// of a node's children reads, is empty, and a reader of the raw
+    /// slots reads them by an op that has children.
+    fn opaque(scope: u128, ordinal: u64) -> Self {
         SymNode {
             op: SymOp::Opaque,
             payload: ordinal,
-            kids: [SymId(scope), lo, hi],
+            kids: [SymId(scope), SymId::UNRECORDED, SymId::UNRECORDED],
         }
-    }
-
-    /// The enclosure an [`SymOp::Opaque`] node was minted with, where
-    /// its lane value is one over the box.
-    fn opaque_bracket(&self) -> Option<(f64, f64)> {
-        let end = |k: SymId| {
-            (k.0 & OPAQUE_END != 0).then(|| f64::from_bits(k.0 as u64))
-        };
-        Some((end(self.kids[1])?, end(self.kids[2])?))
     }
 
     /// The indeterminate an [`SymOp::Opaque`] node is.
@@ -5266,16 +5242,13 @@ impl<T> Sym<T> {
     /// why the name is the same under every schedule and in every
     /// replay (D9).
     #[must_use]
-    pub fn opaque(value: T) -> Self
-    where
-        T: LaneBox,
-    {
+    pub fn opaque(value: T) -> Self {
         let (scope, ordinal) = mint::take();
         #[cfg(feature = "sym-profile-testing")]
         profile::record_opaque(indet_opaque(scope, ordinal));
         Self {
             value,
-            node: intern(SymNode::opaque(scope, ordinal, value.over_a_box().and_then(read::bracket))),
+            node: intern(SymNode::opaque(scope, ordinal)),
         }
     }
 
