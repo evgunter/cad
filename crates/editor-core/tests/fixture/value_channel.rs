@@ -123,7 +123,7 @@ pub struct Digest {
     hash: u64,
     fed: usize,
     /// The tangent slot a dual feeds beside its value, or none.
-    slot: Option<geom_core::Slot>,
+    slot: Option<geom_core::TangentSlot>,
 }
 
 impl Digest {
@@ -396,7 +396,7 @@ pub fn value_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
 /// word of its own). At a scalar with no tangent it is the value feed.
 pub fn tangent_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
     ev: &Evaluation<T>,
-    slot: geom_core::Slot,
+    slot: geom_core::TangentSlot,
 ) -> Vec<(RecipeNodeId, u64, usize)> {
     ev.order
         .iter()

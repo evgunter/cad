@@ -584,7 +584,7 @@ where
 pub trait SeedScalar: geom_core::Real {
     /// `lifted` with a unit tangent in `slot`, or `None` when this
     /// scalar carries no tangent channel or no such slot.
-    fn seed(lifted: Self, slot: geom_core::Slot) -> Option<Self>;
+    fn seed(lifted: Self, slot: geom_core::TangentSlot) -> Option<Self>;
 
     /// How many slots this scalar's tangent has: zero for a scalar with
     /// no tangent channel.
@@ -595,7 +595,7 @@ pub trait SeedScalar: geom_core::Real {
 impl SeedScalar for f64 {
     const SLOTS: usize = 0;
 
-    fn seed(_lifted: Self, _slot: geom_core::Slot) -> Option<Self> {
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Option<Self> {
         None
     }
 }
@@ -606,7 +606,7 @@ impl SeedScalar for f64 {
 impl SeedScalar for geom_core::Probe {
     const SLOTS: usize = 0;
 
-    fn seed(_lifted: Self, _slot: geom_core::Slot) -> Option<Self> {
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Option<Self> {
         None
     }
 }
@@ -618,7 +618,7 @@ impl SeedScalar for geom_core::Probe {
 impl SeedScalar for geom_core::Interval {
     const SLOTS: usize = 0;
 
-    fn seed(_lifted: Self, _slot: geom_core::Slot) -> Option<Self> {
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Option<Self> {
         None
     }
 }
@@ -632,7 +632,7 @@ where
 {
     const SLOTS: usize = 0;
 
-    fn seed(_lifted: Self, _slot: geom_core::Slot) -> Option<Self> {
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Option<Self> {
         None
     }
 }
@@ -649,7 +649,7 @@ where
 {
     const SLOTS: usize = D::SLOTS;
 
-    fn seed(lifted: Self, slot: geom_core::Slot) -> Option<Self> {
+    fn seed(lifted: Self, slot: geom_core::TangentSlot) -> Option<Self> {
         geom_core::Dual::seeded(lifted.value, slot)
     }
 }
@@ -665,13 +665,13 @@ where
 /// slots is several evaluations, each seeded with a part of the list
 /// ([`Self::of`] over each chunk).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
-pub struct Seeding(Vec<(geom_core::Slot, VarId)>);
+pub struct Seeding(Vec<(geom_core::TangentSlot, VarId)>);
 
 impl Seeding {
     /// One parameter, in slot 0: a one-slot pass.
     #[must_use]
     pub fn one(var: VarId) -> Self {
-        Self(vec![(geom_core::Slot(0), var)])
+        Self(vec![(geom_core::TangentSlot(0), var)])
     }
 
     /// `params` in slots `0, 1, …` in the order given, or the first
@@ -682,12 +682,12 @@ impl Seeding {
     /// A parameter given twice: it would carry one derivative in two
     /// slots, which no reader could tell apart.
     pub fn of(params: impl IntoIterator<Item = VarId>) -> Result<Self, VarId> {
-        let mut pairs: Vec<(geom_core::Slot, VarId)> = Vec::new();
+        let mut pairs: Vec<(geom_core::TangentSlot, VarId)> = Vec::new();
         for (i, var) in params.into_iter().enumerate() {
             if pairs.iter().any(|&(_, v)| v == var) {
                 return Err(var);
             }
-            pairs.push((geom_core::Slot(i), var));
+            pairs.push((geom_core::TangentSlot(i), var));
         }
         Ok(Self(pairs))
     }
@@ -699,7 +699,7 @@ impl Seeding {
     }
 
     /// The (slot, parameter) pairs, in slot order.
-    pub fn pairs(&self) -> impl Iterator<Item = (geom_core::Slot, VarId)> + '_ {
+    pub fn pairs(&self) -> impl Iterator<Item = (geom_core::TangentSlot, VarId)> + '_ {
         self.0.iter().copied()
     }
 
@@ -708,7 +708,7 @@ impl Seeding {
     /// # Errors
     ///
     /// [`NotCarried`] when this seeding does not seed `var`.
-    pub fn slot_of(&self, var: VarId) -> Result<geom_core::Slot, NotCarried> {
+    pub fn slot_of(&self, var: VarId) -> Result<geom_core::TangentSlot, NotCarried> {
         self.0
             .iter()
             .find(|&&(_, v)| v == var)

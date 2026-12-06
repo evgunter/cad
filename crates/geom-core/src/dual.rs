@@ -255,7 +255,7 @@ impl<T: Real, D: Tangent<T>> Dual<T, D> {
 
     /// `value` seeded in `slot`: derivative one there and zero in every
     /// other slot, or `None` past the tangent's count.
-    pub fn seeded(value: T, slot: Slot) -> Option<Self> {
+    pub fn seeded(value: T, slot: TangentSlot) -> Option<Self> {
         Some(Self {
             value,
             deriv: D::unit(slot)?,
@@ -263,7 +263,7 @@ impl<T: Real, D: Tangent<T>> Dual<T, D> {
     }
 
     /// The derivative in `slot`, or `None` past the tangent's count.
-    pub fn slot(&self, slot: Slot) -> Option<T> {
+    pub fn slot(&self, slot: TangentSlot) -> Option<T> {
         self.deriv.slot(slot)
     }
 }
@@ -290,7 +290,7 @@ impl<T: Real> Dual<T> {
 /// states the parameter each slot carries; a slot means nothing without
 /// that statement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Slot(pub usize);
+pub struct TangentSlot(pub usize);
 
 mod sealed {
     pub trait Sealed<T> {}
@@ -310,10 +310,10 @@ pub trait Tangent<T>: sealed::Sealed<T> + Copy + core::fmt::Debug + Send + Sync 
     fn splat(x: T) -> Self;
 
     /// One in `slot` and zero in every other, or `None` past the count.
-    fn unit(slot: Slot) -> Option<Self>;
+    fn unit(slot: TangentSlot) -> Option<Self>;
 
     /// The derivative in `slot`, or `None` past the count.
-    fn slot(&self, slot: Slot) -> Option<T>;
+    fn slot(&self, slot: TangentSlot) -> Option<T>;
 
     /// `f` of every slot.
     fn map(self, f: impl FnMut(T) -> T) -> Self;
@@ -335,11 +335,11 @@ impl<T: Real> Tangent<T> for T {
         x
     }
 
-    fn unit(slot: Slot) -> Option<Self> {
+    fn unit(slot: TangentSlot) -> Option<Self> {
         (slot.0 == 0).then(T::one)
     }
 
-    fn slot(&self, slot: Slot) -> Option<T> {
+    fn slot(&self, slot: TangentSlot) -> Option<T> {
         (slot.0 == 0).then_some(*self)
     }
 
@@ -387,13 +387,13 @@ where
         Self([x; K])
     }
 
-    fn unit(slot: Slot) -> Option<Self> {
+    fn unit(slot: TangentSlot) -> Option<Self> {
         let mut s = [T::zero(); K];
         *s.get_mut(slot.0)? = T::one();
         Some(Self(s))
     }
 
-    fn slot(&self, slot: Slot) -> Option<T> {
+    fn slot(&self, slot: TangentSlot) -> Option<T> {
         self.0.get(slot.0).copied()
     }
 
@@ -2886,7 +2886,7 @@ mod tests {
     /// one-slot dual carrying slot `i`'s tangents, value and tangent bit
     /// for bit, through every formula and ON every kink.
     mod slots {
-        use super::super::{Compiled, Slot, SlotCount, Slots, Tangent};
+        use super::super::{Compiled, SlotCount, Slots, Tangent, TangentSlot};
         use super::*;
 
         /// Every operation as a function of three duals (unused
@@ -2946,7 +2946,7 @@ mod tests {
             let many = |j: usize| Dual::new(values[j], Slots(tangents[j]));
             for ((name, f1), (_, fk)) in ops::<T, T>().into_iter().zip(ops::<T, Slots<T, K>>()) {
                 let got = fk(many(0), many(1), many(2));
-                for slot in (0..K).map(Slot) {
+                for slot in (0..K).map(TangentSlot) {
                     let one = |j: usize| Dual::new(values[j], tangents[j][slot.0]);
                     let want = f1(one(0), one(1), one(2));
                     assert_eq!(
@@ -3068,13 +3068,13 @@ mod tests {
         /// one slot is `D = T`.
         #[test]
         fn a_seed_lands_in_its_slot_and_a_slot_past_the_count_is_none() {
-            let d = Dual::<f64, Slots<f64, 4>>::seeded(2.0, Slot(2)).unwrap();
-            let read: Vec<Option<f64>> = (0..5).map(|i| d.slot(Slot(i))).collect();
+            let d = Dual::<f64, Slots<f64, 4>>::seeded(2.0, TangentSlot(2)).unwrap();
+            let read: Vec<Option<f64>> = (0..5).map(|i| d.slot(TangentSlot(i))).collect();
             assert_eq!(read, [Some(0.0), Some(0.0), Some(1.0), Some(0.0), None]);
-            assert!(Dual::<f64, Slots<f64, 4>>::seeded(2.0, Slot(4)).is_none());
-            let one = Dual::<f64>::seeded(2.0, Slot(0)).unwrap();
+            assert!(Dual::<f64, Slots<f64, 4>>::seeded(2.0, TangentSlot(4)).is_none());
+            let one = Dual::<f64>::seeded(2.0, TangentSlot(0)).unwrap();
             assert_eq!((one.value, one.deriv), (2.0, 1.0));
-            assert!(Dual::<f64>::seeded(2.0, Slot(1)).is_none());
+            assert!(Dual::<f64>::seeded(2.0, TangentSlot(1)).is_none());
             assert_eq!(<f64 as Tangent<f64>>::SLOTS, 1);
             assert_eq!(<Slots<f64, 8> as Tangent<f64>>::SLOTS, 8);
         }

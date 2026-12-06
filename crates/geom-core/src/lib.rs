@@ -68,7 +68,7 @@ pub const GOLDEN_SECTION: f64 = 0.618_033_988_749_895;
 pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt};
 pub use certify_half::CertifyHalf;
 pub use constant::{Constant, Count, Lit};
-pub use dual::{Compiled, Dual, Dual64, DualInterval, Slot, SlotCount, Slots, Tangent};
+pub use dual::{Compiled, Dual, Dual64, DualInterval, SlotCount, Slots, Tangent, TangentSlot};
 pub use interval::Interval;
 #[cfg(feature = "probe")]
 pub use k_stats::{MarginSample, Probe, SampleOutcome};

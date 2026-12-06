@@ -16,7 +16,7 @@ use editor_core::{
     CancelToken, EvalOptions, Evaluation, FreeVar, ProfileDoc, Seeding, VarId, evaluate,
     evaluate_recorded,
 };
-use geom_core::{Dual, Dual64, Slot, Slots, Tol};
+use geom_core::{Dual, Dual64, Slots, TangentSlot, Tol};
 
 type Dual2 = Dual<f64, Slots<f64, 2>>;
 type Dual4 = Dual<f64, Slots<f64, 4>>;
@@ -71,7 +71,7 @@ fn slot_words<T>(ev: &Evaluation<T>, slot: usize) -> Vec<(editor_core::RecipeNod
 where
     T: topo::AtRestPolicy + geom_core::Decide + ValueChannelBits,
 {
-    tangent_digest_nodes(ev, Slot(slot))
+    tangent_digest_nodes(ev, TangentSlot(slot))
 }
 
 /// The corpus documents with at least `n` continuous parameters.
