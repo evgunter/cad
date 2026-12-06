@@ -134,6 +134,44 @@ pub(crate) struct KeptArrival<T: AtRestPolicy> {
     pub(crate) facts: crate::Tier3Facts<T>,
 }
 
+impl<T: AtRestPolicy> KeptArrival<T> {
+    /// **This verdict on its body's image under `iso`** ([`moved_kept`]),
+    /// `source` the body it is kept about, in its keys.
+    pub(crate) fn moved(
+        &self,
+        source: &Body<T>,
+        iso: &crate::Isometry<T>,
+    ) -> Result<Self, crate::TransformError> {
+        let (sign, facts) = moved_kept(&self.sign, &self.facts, source, iso)?;
+        Ok(Self { sign, facts })
+    }
+}
+
+/// **What tier 3 kept about a body, moved with it**: the one door every
+/// mover of a value holding kept verdicts moves them through
+/// ([`crate::AtRestBody::moved_by`], [`Replay::moved_by`],
+/// [`Assembled::graft_finished`]), so the verdict and the body it is about
+/// stand in one frame. Check 7's runs are read about points that move
+/// with the body ([`crate::props::KeptSign::moved`]); tier 3's facts move
+/// their directions and, under a reflection, swap each tie's sides to
+/// their mates on `source` ([`crate::Tier3Facts::moved`]), which keeps
+/// its keys through the mirror.
+///
+/// # Errors
+///
+/// [`crate::TransformError::Corrupt`] where, under a reflection, a kept
+/// tie's side has no mate on `source`.
+pub(crate) fn moved_kept<T: AtRestPolicy>(
+    sign: &crate::props::KeptSign<T>,
+    facts: &crate::Tier3Facts<T>,
+    source: &Body<T>,
+    iso: &crate::Isometry<T>,
+) -> Result<(crate::props::KeptSign<T>, crate::Tier3Facts<T>), crate::TransformError> {
+    let map = iso.to_affine();
+    let reflected = matches!(iso, crate::Isometry::Improper(_));
+    Ok((sign.moved(&map), facts.moved(source, &map, reflected)?))
+}
+
 impl<T: AtRestPolicy> fmt::Debug for KeptArrival<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("KeptArrival").finish_non_exhaustive()
@@ -345,11 +383,15 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         let (sign, facts) = match motion {
             None => ((*verdict.sign).clone(), (*verdict.facts).clone()),
             Some(motion) => {
-                let map = crate::Isometry::Proper(motion).to_affine();
-                let Ok(facts) = verdict.facts.moved(arrival, &map, false) else {
+                let Ok(moved) = moved_kept(
+                    &verdict.sign,
+                    &verdict.facts,
+                    arrival,
+                    &crate::Isometry::Proper(motion),
+                ) else {
                     unreachable!("facts move under a rigid motion without reading a mate")
                 };
-                (verdict.sign.moved(&map), facts)
+                moved
             }
         };
         kept.push(KeptArrival {
@@ -847,6 +889,35 @@ struct ReplayedAssembly<T: AtRestPolicy> {
     kept: Option<Vec<KeptArrival<T>>>,
 }
 
+impl<T: AtRestPolicy> ReplayedAssembly<T> {
+    /// **This, about `source`'s image under `iso`**: the arrival map and
+    /// the row numbering are keys and counts, which a move keeps; each
+    /// kept verdict moves with the body ([`KeptArrival::moved`]).
+    fn moved(
+        &self,
+        source: &Body<T>,
+        iso: &crate::Isometry<T>,
+    ) -> Result<Self, crate::TransformError> {
+        let Self {
+            arrivals,
+            first_row,
+            kept,
+        } = self;
+        Ok(Self {
+            arrivals: Arc::clone(arrivals),
+            first_row: *first_row,
+            kept: kept
+                .as_ref()
+                .map(|kept| {
+                    kept.iter()
+                        .map(|arrival| arrival.moved(source, iso))
+                        .collect()
+                })
+                .transpose()?,
+        })
+    }
+}
+
 impl<T: AtRestPolicy> fmt::Debug for Replay<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
@@ -988,11 +1059,23 @@ impl<T: AtRestPolicy> Replay<T> {
     /// [`MoveError::Map`] where the data map refuses ([`moved_body`]);
     /// [`MoveError::NotFinished`] holding the session box's finding.
     pub fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
-        let body = moved_and_asked(&self.body, iso, !T::TAKE_FINISHES, tol)?;
+        let Self {
+            body: source,
+            records,
+            assembled,
+        } = self;
+        let body = moved_and_asked(source, iso, !T::TAKE_FINISHES, tol)?;
+        // What a `⊔`'s replay keeps for its taker is about this body in
+        // this frame, so it moves with it ([`moved_kept`]).
+        let assembled = assembled
+            .as_ref()
+            .map(|assembled| assembled.moved(source, iso))
+            .transpose()
+            .map_err(MoveError::Map)?;
         Ok(Self {
             body,
-            records: self.records.clone(),
-            assembled: self.assembled.clone(),
+            records: records.clone(),
+            assembled,
         })
     }
 }

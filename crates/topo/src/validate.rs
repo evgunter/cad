@@ -11082,8 +11082,12 @@ impl Bar {
 /// (its finished type is [`crate::Replay`]). Nothing else can reach
 /// inside: the body is read through [`Deref`](core::ops::Deref) and
 /// never borrowed mutably, and [`AtRestBody::into_body`] hands it back
-/// only by giving up the verdict. So a kept verdict cannot be carried to
-/// any body other than the one it was derived on.
+/// only by giving up the verdict. So a kept verdict is carried only to
+/// the body it was derived on, to that body's image under an isometry
+/// (moved with it through `finish::moved_kept`, the one door every mover
+/// of a kept verdict goes through: this body's move, a `⊔` arrival's graft
+/// at its motion, and a `⊔` replay's move), and into a `⊔`'s graft beside
+/// other arrivals, re-keyed to the cells the graft minted for its own.
 ///
 /// The verdict needs no tolerance beside it: [`Tol`] is the run's one
 /// committed-ε witness, so the tolerance a later door is handed is the
@@ -11418,20 +11422,14 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         // Logged, at every scalar: the finish is carried, and nothing
         // else asks the image (`FinishedBody::MOVE_LOGS_ITS_ASK`).
         let body = crate::finish::moved_and_asked(&self.body, iso, true, tol)?;
+        let (sign, facts) = crate::finish::moved_kept(&self.sign, &self.facts, &self.body, iso)
+            .map_err(crate::MoveError::Map)?;
         Ok(Self {
             body,
             records: self.records.clone(),
             bar: self.bar,
-            sign: std::sync::Arc::new(self.sign.moved(&iso.to_affine())),
-            facts: std::sync::Arc::new(
-                self.facts
-                    .moved(
-                        &self.body,
-                        &iso.to_affine(),
-                        matches!(iso, crate::Isometry::Improper(_)),
-                    )
-                    .map_err(crate::MoveError::Map)?,
-            ),
+            sign: std::sync::Arc::new(sign),
+            facts: std::sync::Arc::new(facts),
             held: self.held.clone(),
         })
     }
