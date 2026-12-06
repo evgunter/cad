@@ -5291,6 +5291,7 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
         (Axis::U, cell.u)
     };
     injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
+        .filter(|_| std::env::var_os("TMP_MIDCUT").is_none())
         .filter(|&at| lo < at && at < hi)
         .unwrap_or_else(|| geom::mid_param(lo, hi))
 }
@@ -9738,5 +9739,35 @@ mod loop_hull_rows {
         let (_, b) = boundary_of(&drum, wall).expect("the wall still lifts");
         assert!(b.extent.is_some(), "the outer loop still lifts");
         assert_eq!(b.loops, [None; 2], "a ring with no lift");
+    }
+}
+
+/// MEASUREMENT ONLY.
+pub(crate) fn tmp_gate<T: Real + 'static>(body: &Body<T>, tol: geom_core::Tol, door: &str) {
+    use std::any::Any;
+    let Ok(band) = geom_core::Band::linear(tol) else { return };
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    let any: &dyn Any = body;
+    fn go<S: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes + geom_core::Decide + geom_core::Bounds>(
+        b: &Body<S>, tol: geom_core::Tol, band: Band, test: &str, door: &str, scalar: &str,
+    ) {
+        let Ok(g) = crate::geometric(b, tol) else {
+            eprintln!("TMPGATE test={test} door={door} {scalar} tier3-refused");
+            return;
+        };
+        for (solid, _) in b.solids() {
+            let faces = b.faces_of_solid(solid).unwrap_or_default();
+            if faces.is_empty() {
+                continue;
+            }
+            let t = std::time::Instant::now();
+            let r = embedded(&g, faces.clone(), band, Budgets { max_cell_depth: DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 1 << 16 });
+            eprintln!("TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} verdict={:?} ms={}", faces.len(), r.verdict, t.elapsed().as_millis());
+        }
+    }
+    if let Some(b) = any.downcast_ref::<Body<f64>>() {
+        go(b, tol, band, &test, door, "f64");
+    } else if let Some(b) = any.downcast_ref::<Body<geom_core::Interval>>() {
+        go(b, tol, band, &test, door, "Interval");
     }
 }
