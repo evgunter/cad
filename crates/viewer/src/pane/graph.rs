@@ -1347,13 +1347,7 @@ mod tests {
             vec![tip],
             "the premise: only the second extrude reads it"
         );
-        let mut selections: Vec<(
-            Selection,
-            BTreeSet<RecipeNodeId>,
-            BTreeSet<RecipeNodeId>,
-            BTreeSet<RecipeNodeId>,
-            Option<RecipeNodeId>,
-        )> = [profile, extrude, placed, tip, tip_placed]
+        let mut selections: Vec<_> = [profile, extrude, placed, tip, tip_placed]
             .into_iter()
             .map(|id| {
                 (
