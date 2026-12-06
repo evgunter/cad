@@ -19628,7 +19628,10 @@ mod presentation_rows {
         };
         let escalate = band().escalate();
         for times in [0.28, 0.36] {
-            assert!(certified(times * escalate), "δ at {times} of the escalation");
+            assert!(
+                certified(times * escalate),
+                "δ at {times} of the escalation"
+            );
         }
     }
 
