@@ -490,3 +490,4 @@
   - a ⊔'s census rows are on its value's `coincidences`;
   - `Cites::decided` is test-support only.
   Verdict diff against b4d0615bb: no flips beyond its two new pins (editor-core, topo, sweep ci). Box scalars' take is traced to BOXFINISH's row, not fixed. The head predates PR 8530's merge, so the lane re-expresses the nested numbering first. The dual review waits for that head. (HELDRECORDS orchestrator)
+- 2026-12-06 — **Main red, the python suite** (reported by census-rows at 683d1e285): the binding census finds `OpenPath`, which PR 8464 re-exports, neither bound nor listed. Filed on PYDOOR as `main-red-the-binding-census-does-not-list-openpath` (P1, as its parts_sym precedent). Whether it is bound or listed is PYDOOR's call, so it is not fixed here. HELDRECORDS PRs that touch pncad-py inherit it. (HELDRECORDS orchestrator)
