@@ -24940,14 +24940,15 @@ mod presentation_rows {
     /// ([`continues`]): a lower arc through both vertices on a circle
     /// centred `c` above the origin, kinked at both joins by about `2c`.
     /// Kinked by 0.2 the corner is typed unread at either vertex, at any
-    /// depth. Kinked by `2e-9`, within the band, the two lean by no decided
-    /// amount and are read as one run through the vertex ([`runs_through`]):
-    /// the upper arc, then the lower arc run on along, never the circle.
+    /// depth. Kinked by `2e-15`, within the band at every ε row, the two
+    /// lean by no decided amount and are read as one run through the
+    /// vertex ([`runs_through`]): the upper arc, then the lower arc run on
+    /// along, never the circle.
     /// Red if the joins are not read.
     #[test]
     fn two_shared_arcs_of_two_circles_are_not_read_as_one() {
         let s = floor();
-        for c in [0.1, 1e-9] {
+        for c in [0.1, 1e-15] {
             let r = (1.0 + c * c).sqrt();
             let lower = Curve3::circle(
                 Point3::new(iv0(0.0), iv0(c), iv0(0.0)),
