@@ -10357,9 +10357,11 @@ fn vertex_corner_in(
 /// is; whether the corner is read at all does. With the lean in chart
 /// units, a thin cylinder's quadrant opens to nearly a straight angle
 /// on the surface, or is not presented. `V` is the straight edge's
-/// chart point at it, moved by whole turns nearest the cell. `R` is the
-/// cell's affine hull widened to hold `V`, its chart footprint narrower
-/// than a turn on each periodic axis. Nothing in reach of it bounds the
+/// chart point at it, moved by whole turns nearest the cell. `R` is
+/// [`present_quadrant`]'s: the cell's affine hull widened to hold `V`,
+/// and across `V`'s line where the cell does not reach past it
+/// ([`past_line`]), its chart footprint narrower than a turn on each
+/// periodic axis. Nothing in reach of it bounds the
 /// face but the two edges, `V` the only vertex ([`only`]); no copy of
 /// the curve by whole turns but the one through `V` meets the footprint
 /// ([`copy_misses`]); `B` lies on the edge's face side; and the curve's
@@ -10744,9 +10746,10 @@ struct Leg {
 /// which differ only in how they choose `A` and `B` and decide which
 /// sector at `V` is the face, each before calling this.
 ///
-/// `R` is the cell's affine hull widened to hold `V`, its chart
-/// footprint narrower than a turn on each periodic axis. Nothing in
-/// reach of it bounds the face but `walls`, `V` the only vertex
+/// `R` is the cell's affine hull widened to hold `V`, and across `V`'s
+/// line on an axis the cell does not reach past it ([`past_line`]), its
+/// chart footprint narrower than a turn on each periodic axis. Nothing
+/// in reach of it bounds the face but `walls`, `V` the only vertex
 /// ([`reach_holds_only`]); no copy of a curved wall (`legs`) by whole
 /// turns but the one through `V` meets the footprint ([`copy_misses`]);
 /// both are load-bearing, each red without it in
@@ -10830,8 +10833,8 @@ fn quadrant<'a>(
     if !(cell[0].is_certified() && cell[1].is_certified()) {
         return Err(Unpresented::Local);
     }
-    let x = (cell[0].lo().min(0.0), cell[0].hi().max(0.0));
-    let y = (cell[1].lo().min(0.0), cell[1].hi().max(0.0));
+    let x = past_line(cell[0].lo().min(0.0), cell[0].hi().max(0.0));
+    let y = past_line(cell[1].lo().min(0.0), cell[1].hi().max(0.0));
     if !(x.1 > 0.0 && y.1 > 0.0) {
         return Err(Unpresented::Local);
     }
@@ -10851,10 +10854,13 @@ fn quadrant<'a>(
     }
     let footprint = ((fu.lo(), fu.hi()), (fv.lo(), fv.hi()));
     // The premise of a straight wall's copies ([`present_vertex_corner`]),
-    // where [`no_other_copy`] scans the copies themselves. No row reaches
-    // it alone: a cell a turn wide meets two copies of the face's extent
-    // and [`sheets`] refuses it first, and `R`'s footprint along a
-    // coordinate line's held axis is the hull of the cell and `V`.
+    // where [`no_other_copy`] scans the copies themselves. A cell a turn
+    // wide meets two copies of the face's extent and [`sheets`] refuses it
+    // first; mirrored ([`past_line`]), `R` is up to twice the cell's reach
+    // on an axis, so a cell over half a turn wide past `V`'s line reaches
+    // this. No row reaches it alone: in such a cell `R` holds more of the
+    // face's boundary than its corner, and [`reach_holds_only`] refuses
+    // too.
     if wraps(periodic, [footprint.0, footprint.1]) {
         return Err(Unpresented::Local);
     }
@@ -10899,6 +10905,35 @@ fn quadrant<'a>(
         corner: true,
         cache: Cache::default(),
     })))
+}
+
+/// **`R`'s range on one of [`quadrant`]'s axes**, from the hull `(lo, hi)`
+/// of the cell's range and `V`'s `0`: the hull, or, where the cell
+/// reaches `Q` on this axis no further than `V`'s line (`hi` is `0`), the
+/// hull with the cell's reach below `0` mirrored above it, `(lo, −lo)`.
+///
+/// There the hull's `R ∩ Q` has no width, which [`quadrant`] does not
+/// read, and the face's part of the cell is on the line (where the cell
+/// touches it) or empty (where it lies wholly past). A walk that cuts a
+/// cell on a face's coordinate-line edge (`clearance`'s `cut_at`) puts a
+/// corner at that edge's far end on the cells' common side, and every
+/// cell below the line is then of this shape, at every depth.
+///
+/// **Why the mirror is sound**: [`present_quadrant`]'s "why the face's
+/// part of the cell lies in `Q`" uses of `R` only that it is a rectangle
+/// holding the cell and `V` (so `R` off `Q` is connected and meets `V`)
+/// and that the reads are made over it. The mirrored `R` holds the
+/// cell, and every read is of it, so the face's part of the cell is in
+/// `R ∩ Q`; a separator signed over that superset is signed over the
+/// part, so the points it adds can cost a certificate, never part a
+/// pair that crosses. `−lo` is the cell's own reach past the line, so
+/// `R` at most doubles along the axis and narrows with the cell.
+///
+/// A cell that reaches `Q` by a rounding keeps its thin hull: `sign_on`
+/// departs a `Zero::Point` side at its arm, not its width
+/// (`a_node_sector_cell_reaching_its_quadrant_by_a_rounding_certifies`).
+fn past_line(lo: f64, hi: f64) -> (f64, f64) {
+    if hi > 0.0 { (lo, hi) } else { (lo, -lo) }
 }
 
 /// **Whether no piece of the chart curve `h` over `(t0, t1)`, moved `c`
@@ -29752,6 +29787,111 @@ mod presentation_rows {
         }
     }
 
+    /// **A line and curve's corner is its quadrant from a cell on the
+    /// far side of either of the quadrant's axes** ([`past_line`]): for
+    /// each convex corner of the ruling `u = 1` and the parallel `v = ½`
+    /// at `(1, ½)`, a cell whose side is the ruling, the face beyond it,
+    /// as a walk's cut at the ruling leaves it, and a cell short of the
+    /// parallel's level, past the quadrant's leaning axis. The face's part
+    /// of each lies on `Q`'s side or is empty, and each is presented by its
+    /// corner, its rectangle on the axis the cell does not reach into the
+    /// cell's own reach past the line: `A` is the ruling's unit direction
+    /// and `B` the parallel's leaning back by `λ = 1/16` along `A`, so the
+    /// cell `0.02` past the ruling reaches `0.02` on `y`, and the cell
+    /// short of the parallel, `v` from `0.01` to `0.04` off it and `u`
+    /// `0.02` either side, reaches `0.04 + λ·0.02 = 0.04125` on `x`. Red if
+    /// the hull is kept there (`Local` at both leans), or if the mirror's
+    /// reach is not the cell's.
+    #[test]
+    fn a_line_corner_is_its_quadrant_from_a_cell_past_either_axis() {
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let mut bad = Vec::new();
+        for (up, left, sense) in [
+            (true, true, true),
+            (false, false, true),
+            (true, false, false),
+            (false, true, false),
+        ] {
+            let b = vertex_quadrant(10, up, left, sense, None);
+            let beyond = if left { (1.0, 1.02) } else { (0.98, 1.0) };
+            let short = if up { (0.46, 0.49) } else { (0.51, 0.54) };
+            for (cell, mirrored_y, reach, what) in [
+                (
+                    (beyond, (0.48, 0.52)),
+                    true,
+                    0.02,
+                    "the ruling the cell's side",
+                ),
+                (
+                    ((0.98, 1.02), short),
+                    false,
+                    0.04125,
+                    "short of the parallel's level",
+                ),
+            ] {
+                let piece = quadrant_piece(&s, &b, &local, 1, cell);
+                let got = present_chart(&piece, &[], &[vertex(1)], band());
+                if !matches!(&got, Ok(Presentation::Of(q))
+                    if {
+                        let (m, other) = if mirrored_y { (q.y, q.x) } else { (q.x, q.y) };
+                        m.0 == 0.0 && (m.1 - reach).abs() < 1e-12 && other.0 == 0.0 && other.1 > 0.01
+                    } && matches!(q.zero, Zero::Point(Side::XLo, Side::YLo, v) if v == vertex(1)))
+                {
+                    bad.push(format!(
+                        "up {up}, left {left}, sense {sense}, {what}: {:?}",
+                        read(got)
+                    ));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "not presented by the corner: {bad:#?}");
+    }
+
+    /// **Two cylinder corners at a vertex they share alone certify from
+    /// a cell whose side is one's ruling** ([`certify_pair_in`],
+    /// [`past_line`]): the face above the parallel and left of the
+    /// ruling, in the cell right of the ruling that holds it only on its
+    /// side, against the diagonally opposite corner, as
+    /// [`two_cylinder_corners_at_a_vertex_alone_certify_only_where_their_quadrants_part`]
+    /// certifies them about the vertex. Red if the first is unpresented
+    /// there: the pair splits.
+    #[test]
+    fn two_cylinder_corners_certify_from_a_cell_whose_side_is_the_ruling() {
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let above = vertex_quadrant(10, true, true, true, None);
+        let across = vertex_quadrant(20, false, false, true, None);
+        let a = quadrant_piece(&s, &above, &local, 1, ((1.0, 1.02), (0.48, 0.52)));
+        let b = quadrant_piece(&s, &across, &local, 2, ((0.98, 1.02), (0.48, 0.52)));
+        let got = certify_pair(&a, &b, &near, band());
+        assert!(matches!(got, Outcome::Certified { .. }), "{got:?}");
+    }
+
+    /// **`R`'s range past `V`'s line is the cell's reach mirrored, and
+    /// any other range is the hull** ([`past_line`]): a hull whose top is
+    /// `0` (or `−0`) is mirrored to `(lo, −lo)`; one reaching past `0` by
+    /// any amount, a rounding among them, is kept. Red if the mirror's
+    /// low end is moved (`R` no longer holding the cell, which every read
+    /// of [`quadrant`] needs) or its reach is not the cell's.
+    #[test]
+    fn past_line_mirrors_the_cells_reach_and_keeps_any_other_hull() {
+        assert_eq!(past_line(-0.3, 0.0), (-0.3, 0.3), "touching the line");
+        assert_eq!(past_line(-0.3, -0.0), (-0.3, 0.3), "at −0");
+        assert_eq!(past_line(-0.3, 0.2), (-0.3, 0.2), "reaching past it");
+        assert_eq!(past_line(-0.3, 1e-15), (-0.3, 1e-15), "by a rounding");
+    }
+
     /// **An arc of a node's section ellipse on [`cylinder`]**: the plane
     /// `z = c + s·y`, `c = ½ − s·sin 1`, cuts it in
     /// `(cos t, sin t, c + s·sin t)`, the chart curve `u = t`,
@@ -29956,6 +30096,47 @@ mod presentation_rows {
             Read::Local,
             "a second curve bent out of the quadrant within the cell"
         );
+    }
+
+    /// **A node sector's cell reaching its quadrant by a rounding is
+    /// read thin and certifies** ([`quadrant`], [`past_line`]): each
+    /// sector in the cell diagonally off the node, whose corner is the
+    /// node, reaches `Q` past one axis by the rounding of the node's chart
+    /// point (`5.2e-16` for the right sector), so the hull is kept and its
+    /// `R ∩ Q` is that thin on the axis; against the opposite sector about
+    /// the node the pair certifies, `sign_on` departing the corner at its
+    /// arm. Red if a thin rectangle is refused or not departed.
+    #[test]
+    fn a_node_sector_cell_reaching_its_quadrant_by_a_rounding_certifies() {
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        for (first, second, cell) in [
+            (Sector::Right, Sector::Left, ((0.97, 1.0), (0.47, 0.5))),
+            (Sector::Top, Sector::Bottom, ((0.97, 1.0), (0.47, 0.5))),
+            (Sector::Left, Sector::Right, ((1.0, 1.03), (0.5, 0.53))),
+            (Sector::Bottom, Sector::Top, ((1.0, 1.03), (0.5, 0.53))),
+        ] {
+            let (bx, by) = (node_sector(10, first, true), node_sector(20, second, true));
+            let x = quadrant_piece(&s, &bx, &local, 1, cell);
+            let y = quadrant_piece(&s, &by, &local, 2, NODE_CELL);
+            let thin = read(present_chart(&x, &[], &[vertex(1)], band()));
+            assert!(
+                matches!(thin, Read::Of(p, q) if p.1.min(q.1) < 1e-14 && p.1.max(q.1) > 0.01),
+                "{first:?}: thin on one axis: {thin:?}"
+            );
+            let got = certify_pair(&x, &y, &near, band());
+            assert!(
+                matches!(got, Outcome::Certified { .. }),
+                "{first:?} against {second:?}: {got:?}"
+            );
+        }
     }
 
     /// **Two node sectors at a vertex they share alone**

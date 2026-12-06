@@ -124,9 +124,9 @@ fn add(session: &mut DocSession, op: SessionOp) -> RecipeNodeId {
 /// same picks does not.** The `Gap` is the measure and the assertion
 /// over its output, which is what `[assertions.quiet]` reads; a
 /// clearance claim is no value, so no row is quiet under it, whatever
-/// its bound. The tool writes the relation its bound choice names, and
-/// offers no `Gap` claim for a band; a `Gap ≥ 0`, a `Gap ≤ 0` and a
-/// `Distance = 0` between the walls leave the contact loud.
+/// its bound. The tool writes the relation it is handed; a `Gap ≥ 0`, a
+/// `Gap ≤ 0` and a `Distance = 0` between the walls leave the contact
+/// loud.
 ///
 /// The same `Gap`, its seats the references the contact's finding
 /// carries ([`AssertedSeat::Minted`]) rather than picks, quiets it too.
@@ -137,7 +137,8 @@ fn add(session: &mut DocSession, op: SessionOp) -> RecipeNodeId {
 /// written as anything but the reference the kernel minted.
 #[test]
 fn a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_does_not() {
-    use viewer::combine::{AssertionMeasure, AssertionTool, BoundChoice};
+    use AssertionRelation as R;
+    use viewer::combine::{AssertionMeasure, AssertionTool};
     let tol = Tol::witness();
     let (mut session, copies) = touching(tol);
     assert!(
@@ -149,17 +150,12 @@ fn a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_doe
         let face = wall(&session, copy);
         tool.seat_face(session.committed_doc(), face);
     }
-    let tool_op = |measure: AssertionMeasure, bound: BoundChoice| {
-        let claim = measure
-            .claim(bound, len(0.0))
-            .unwrap_or_else(|| panic!("{measure:?} {bound:?} is a claim"));
-        tool.op(claim).expect("both seats are held")
+    let tool_op = |measure: AssertionMeasure, relation: AssertionRelation| {
+        tool.op(measure.claim(relation, len(0.0)))
+            .expect("both seats are held")
     };
 
-    let clearance = add(
-        &mut session,
-        tool_op(AssertionMeasure::Clearance, BoundChoice::Equal),
-    );
+    let clearance = add(&mut session, tool_op(AssertionMeasure::Clearance, R::Equal));
     assert!(
         matches!(
             session.committed_doc().node(clearance),
@@ -173,12 +169,7 @@ fn a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_doe
         "a clearance claim quiets no coincidence"
     );
 
-    assert_eq!(
-        AssertionMeasure::Gap.claim(BoundChoice::Between, len(0.0)),
-        None,
-        "a band bounds no value"
-    );
-    for bound in [BoundChoice::AtLeast, BoundChoice::AtMost] {
+    for bound in [R::AtLeast, R::AtMost] {
         let outcome = session.perform(tool_op(AssertionMeasure::Gap, bound));
         assert!(
             outcome.refusal.is_none(),
@@ -190,7 +181,7 @@ fn a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_doe
             matches!(
                 session.committed_doc().node(made),
                 Some(Node::Assertion(Claim::Value { relation, .. }))
-                    if Some(*relation) == bound.relation()
+                    if *relation == bound
             ),
             "{bound:?}: the relation chosen"
         );
@@ -199,7 +190,7 @@ fn a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_doe
         let undone = session.perform(SessionOp::Undo);
         assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
     }
-    let distance = session.perform(tool_op(AssertionMeasure::Distance, BoundChoice::Equal));
+    let distance = session.perform(tool_op(AssertionMeasure::Distance, R::Equal));
     assert!(distance.refusal.is_none(), "{:?}", distance.refusal);
     session.pump();
     assert_eq!(
@@ -209,10 +200,7 @@ fn a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_doe
     );
     let undone = session.perform(SessionOp::Undo);
     assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
-    let gap = add(
-        &mut session,
-        tool_op(AssertionMeasure::Gap, BoundChoice::Equal),
-    );
+    let gap = add(&mut session, tool_op(AssertionMeasure::Gap, R::Equal));
     assert_eq!(
         contact(&session).quiet,
         Some(gap),
@@ -491,7 +479,7 @@ fn a_seat_the_measure_cannot_read_is_refused_in_the_kernels_words() {
 /// first seat.
 #[test]
 fn solids_over_one_block_asserts_that_it_exists() {
-    use viewer::combine::{AssertionMeasure, AssertionTool, BoundChoice};
+    use viewer::combine::{AssertionMeasure, AssertionTool};
     let tol = Tol::witness();
     let (mut session, copies) = touching(tol);
     let mut tool = AssertionTool::new();
@@ -503,9 +491,8 @@ fn solids_over_one_block_asserts_that_it_exists() {
         tool.seat_body(session.committed_doc(), copies[1]).is_none(),
         "the second seat is held too"
     );
-    let claim = AssertionMeasure::Solids
-        .claim(BoundChoice::AtLeast, AssertionMeasure::Solids.at(len(0.0)))
-        .expect("solids ≥ 1 is a claim");
+    let claim =
+        AssertionMeasure::Solids.claim(tool.relation(), AssertionMeasure::Solids.at(len(0.0)));
     let op = tool.op(claim).expect("the one seat it reads is held");
     assert!(
         matches!(

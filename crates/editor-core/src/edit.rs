@@ -697,6 +697,25 @@ pub enum DocEdit<P: crate::ProfilePayload> {
         /// The new label, `None` to clear it.
         label: Option<crate::Label>,
     },
+    /// **Write how an assertion bounds what it checks**
+    /// ([`crate::BoundShape`]). A value claim takes the shape's relation
+    /// and keeps its bound. A clearance is rewritten in the shape,
+    /// keeping each end both shapes hold
+    /// ([`crate::ClearanceBounds::reshaped`]): an end it gains is written
+    /// at contact, the constant `0`, and an end it drops goes with its
+    /// formula. Each named variable a dropped end read is reported
+    /// ([`Maintenance::BoundDropped`]); an anonymous one goes with its
+    /// reader (VR7).
+    ///
+    /// Refuses a node that is not live ([`EditError::UnknownNode`]), one
+    /// that is no assertion, and a band over a value
+    /// ([`EditError::BoundShape`]).
+    SetBoundShape {
+        /// The assertion.
+        node: RecipeNodeId,
+        /// The shape it is to have.
+        shape: crate::BoundShape,
+    },
     /// **Set or clear the product** (D10 `[operations]`): `Some` makes
     /// the body `product` reads the document's one product, `None`
     /// empties it. The read is a `Body` in the world; anything else
@@ -837,6 +856,7 @@ impl<P: crate::ProfilePayload> DocEdit<P> {
             | Self::SetAppearanceMeta { .. }
             | Self::ClearAppearanceMeta { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
             | Self::SetProduct { .. }
             | Self::SetYields { .. }
             | Self::UpdateReference { .. } => false,
@@ -3770,6 +3790,29 @@ pub enum EditError {
         /// ([`SpokenNode::label`], `None` for none).
         node: SpokenNode,
     },
+    /// A [`DocEdit::SetBoundShape`] its node cannot take.
+    BoundShape {
+        /// The node.
+        node: SpokenNode,
+        /// Why it cannot.
+        fault: BoundShapeFault,
+    },
+}
+
+/// **Why a node cannot take a bound shape** ([`EditError::BoundShape`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoundShapeFault {
+    /// The node is no assertion, so it bounds nothing.
+    NotAnAssertion,
+    /// A band, over a value: only a clearance's bounds have two ends.
+    BandOverValue,
+    /// The shape the claim already has. Refused rather than recorded,
+    /// so a log's shape edit always moved a shape
+    /// ([`EditError::LabelUnchanged`]'s twin).
+    Unchanged {
+        /// The shape it has.
+        shape: crate::BoundShape,
+    },
 }
 
 /// **The pairing predicate's finding, in this door's vocabulary.**
@@ -4100,7 +4143,8 @@ impl EditError {
                 constraint: _,
             }
             | Self::UpdateOnNonInstance { node }
-            | Self::PinUnchanged { node, pin: _ } => {
+            | Self::PinUnchanged { node, pin: _ }
+            | Self::BoundShape { node, fault: _ } => {
                 *node = node.respoken(doc);
             }
             Self::SlotVarKind {
@@ -5716,6 +5760,35 @@ impl EditError {
                 }
                 tail.recourse(f, format_args!("offer a label other than the one it has"))
             }
+            Self::BoundShape {
+                node,
+                fault: BoundShapeFault::NotAnAssertion,
+            } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    " is no assertion, so it bounds nothing"
+                )?;
+                tail.recourse(f, format_args!("aim the bound's shape at an assertion"))
+            }
+            Self::BoundShape {
+                node,
+                fault: BoundShapeFault::BandOverValue,
+            } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    " bounds one value, and only a clearance's bounds make a band"
+                )?;
+                tail.recourse(f, format_args!("bound it at least, at most or exactly"))
+            }
+            Self::BoundShape {
+                node,
+                fault: BoundShapeFault::Unchanged { shape },
+            } => {
+                say!(f, by.mention(node), "'s bound is already ", shape.words())?;
+                tail.recourse(f, format_args!("choose a shape it does not have"))
+            }
         }
     }
 }
@@ -5942,6 +6015,19 @@ pub enum Maintenance {
         /// entered.
         var: SpokenVar,
     },
+    /// **An end of a clearance's band that read named variables, which
+    /// this edit dropped** ([`DocEdit::SetBoundShape`]): the shape it
+    /// wrote holds no such end, so the end's formula went. Each variable
+    /// keeps its id and value; the assertion no longer reads it there.
+    BoundDropped {
+        /// The assertion, spoken from the document the edit entered.
+        assertion: SpokenNode,
+        /// The end that went.
+        end: crate::BoundEnd,
+        /// The named variables its formula read, spoken from the
+        /// document the edit entered, in id order.
+        reads: Vec<SpokenVar>,
+    },
 }
 
 impl Maintenance {
@@ -5973,7 +6059,8 @@ impl Maintenance {
             | Self::ProductOutsideWorld { .. }
             | Self::ValueDropped { .. }
             | Self::AnonymousVarRemoved { .. }
-            | Self::YieldRemoved { .. } => None,
+            | Self::YieldRemoved { .. }
+            | Self::BoundDropped { .. } => None,
         }
     }
 
@@ -6294,6 +6381,26 @@ impl crate::Say for Maintenance {
                 " no more: the edit removed it, or carried it where it reads none of the \
                  binder's indices"
             ),
+            Self::BoundDropped {
+                assertion,
+                end,
+                reads,
+            } => {
+                say!(
+                    f,
+                    by.mention(assertion),
+                    format_args!("'s {} bound read ", end.label())
+                )?;
+                for (i, var) in reads.iter().enumerate() {
+                    match i {
+                        0 => {}
+                        i if i + 1 == reads.len() => f.write_str(" and ")?,
+                        _ => f.write_str(", ")?,
+                    }
+                    say!(f, by.var(var))?;
+                }
+                f.write_str("; the shape written holds no such end, so this edit dropped the bound")
+            }
         }
     }
 }
@@ -6687,8 +6794,10 @@ pub struct Applied<P> {
     /// document the edit had just produced. A delete and a
     /// `SetProgram` report strands; a bundle written whole
     /// (`AddConstraint`, `RemoveConstraint(s)`) reports each value it
-    /// dropped ([`Maintenance::ValueDropped`]); no other edit reports
-    /// anything but the anonymous variables it retired.
+    /// dropped ([`Maintenance::ValueDropped`]); a `SetBoundShape`
+    /// reports each end it dropped that read a named variable
+    /// ([`Maintenance::BoundDropped`]); no other edit reports anything
+    /// but the anonymous variables it retired.
     ///
     /// The paragraph above is the contract — it is stated here in
     /// full because a consumer outside this crate cannot read
@@ -6819,7 +6928,8 @@ impl MaintenanceNet {
                 }
                 Maintenance::ValueDropped { .. }
                 | Maintenance::AnonymousVarRemoved { .. }
-                | Maintenance::YieldRemoved { .. } => true,
+                | Maintenance::YieldRemoved { .. }
+                | Maintenance::BoundDropped { .. } => true,
             })
             .collect()
     }
@@ -10460,6 +10570,17 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
                 outputs: Vec::new(),
             }
         }
+        DocEdit::SetBoundShape { node, shape } => {
+            let fresh = set_bound_shape(doc, new, reported, *node, *shape)?;
+            EditRecord {
+                minted: None,
+                minted_constraints: Vec::new(),
+                minted_var: None,
+                structural: true,
+                fresh,
+                outputs: Vec::new(),
+            }
+        }
         DocEdit::UpdateReference { node, new_pin } => {
             // Three refusals, each naming its own subject — an unknown
             // id and a live-but-wrong-kind node are different mistakes
@@ -10718,6 +10839,129 @@ fn set_slot<P: Clone + crate::ProfilePayload>(
     };
     *target = var;
     lowering.finish(new)
+}
+
+/// **The door of [`DocEdit::SetBoundShape`]**: `id`'s claim in `shape`.
+/// A clearance keeps the ends [`crate::ClearanceBounds::reshaped`]
+/// keeps; an end it gains is written at the constant `0`, and the high
+/// end `= c` gains as a band reads `c` again, each lowered as the slot
+/// door lowers a formula ([`Lowering::slot`]). Each end it drops that
+/// read a variable other than an anonymous one is reported
+/// ([`Maintenance::BoundDropped`]). The shape the claim already has is
+/// refused ([`BoundShapeFault::Unchanged`]).
+fn set_bound_shape<P: Clone + crate::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &mut Doc<P>,
+    reported: &mut Vec<Maintenance>,
+    id: RecipeNodeId,
+    shape: crate::BoundShape,
+) -> Result<Vec<VarId>, EditError> {
+    let spoken = doc.spoken(id);
+    let refused = |fault| EditError::BoundShape {
+        node: spoken.clone(),
+        fault,
+    };
+    let Some(held) = new.nodes.get_mut(&id) else {
+        return Err(EditError::UnknownNode {
+            id: SpokenNode::absent(id),
+        });
+    };
+    let Node::Assertion(claim) = held else {
+        return Err(refused(BoundShapeFault::NotAnAssertion));
+    };
+    if claim.shape() == shape {
+        return Err(refused(BoundShapeFault::Unchanged { shape }));
+    }
+    let bounds = match claim {
+        crate::measure::Claim::Value { relation, .. } => {
+            *relation = shape
+                .relation()
+                .ok_or_else(|| refused(BoundShapeFault::BandOverValue))?;
+            return Ok(Vec::new());
+        }
+        crate::measure::Claim::Clearance { bounds, .. } => bounds.clone(),
+    };
+    let (reshaped, dropped) = bounds.reshaped(shape);
+    for (end, var) in dropped {
+        let mut reads = Vec::new();
+        held_reads(doc, var, &mut reads);
+        if !reads.is_empty() {
+            reported.push(Maintenance::BoundDropped {
+                assertion: spoken.clone(),
+                end,
+                reads: reads.into_iter().map(|var| doc.spoken_var(var)).collect(),
+            });
+        }
+    }
+    let kept = |at: crate::BoundEnd| {
+        reshaped
+            .rows()
+            .into_iter()
+            .find_map(|(slot, end)| match end {
+                crate::ReshapedEnd::Kept(var) if slot == SlotId::ClearanceBound(at) => Some(*var),
+                _ => None,
+            })
+    };
+    let lowering = Lowering::none();
+    let mut written = Vec::new();
+    for (slot, end) in reshaped.rows() {
+        let formula = match end {
+            crate::ReshapedEnd::Kept(_) => continue,
+            crate::ReshapedEnd::Gained => Formula::zero(Dimension::Length),
+            crate::ReshapedEnd::Echo(at) => {
+                let Some(source) = kept(*at) else {
+                    unreachable!("an echo reads an end the reshape kept")
+                };
+                Formula::from(doc.written(&Expr::var(source, Dimension::Length)))
+            }
+        };
+        let var = lowering
+            .slot(new, &formula)
+            .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
+        written.push(var);
+    }
+    // `try_map` walks the ends low to high, as `rows` does.
+    let mut written = written.into_iter();
+    let Ok(bounds) = reshaped.try_map(|end| {
+        Ok::<_, core::convert::Infallible>(match end {
+            crate::ReshapedEnd::Kept(var) => *var,
+            crate::ReshapedEnd::Gained | crate::ReshapedEnd::Echo(_) => {
+                written.next().unwrap_or_else(|| {
+                    unreachable!("each end the reshape did not keep was written above")
+                })
+            }
+        })
+    });
+    let Some(Node::Assertion(crate::measure::Claim::Clearance { bounds: held, .. })) =
+        new.nodes.get_mut(&id)
+    else {
+        unreachable!("the clearance read above is still the node's claim");
+    };
+    *held = bounds;
+    lowering.finish(new)
+}
+
+/// **The variables `var` reads that outlive it**, into `out` in id
+/// order: `var` itself when it is named or a node's output, and
+/// otherwise, an anonymous variable being its reader's formula, what
+/// its definition reads.
+fn held_reads<P>(doc: &Doc<P>, var: VarId, out: &mut Vec<VarId>) {
+    let Some(held) = doc.var(var) else {
+        return;
+    };
+    if doc.var_name(var).is_some() || held.def().output().is_some() {
+        if let Err(at) = out.binary_search(&var) {
+            out.insert(at, var);
+        }
+        return;
+    }
+    if let Some(definition) = held.def().defined() {
+        let mut reads = Vec::new();
+        definition.var_reads(&mut reads);
+        for (read, _) in reads {
+            held_reads(doc, read, out);
+        }
+    }
 }
 
 impl<P: Clone + crate::ProfilePayload> Doc<P> {

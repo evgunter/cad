@@ -1122,6 +1122,9 @@ impl Maintenance {
             | d::Maintenance::StrandedSpace { node, .. }
             | d::Maintenance::ValueDropped {
                 placement: node, ..
+            }
+            | d::Maintenance::BoundDropped {
+                assertion: node, ..
             } => Some(NodeId(node.id())),
             d::Maintenance::StrandedSelection { readers, .. } => {
                 readers.first().map(|reader| NodeId(reader.id()))
@@ -1155,7 +1158,8 @@ impl Maintenance {
             | d::Maintenance::ProductOutsideWorld { .. }
             | d::Maintenance::ValueDropped { .. }
             | d::Maintenance::AnonymousVarRemoved { .. }
-            | d::Maintenance::YieldRemoved { .. } => Ok(None),
+            | d::Maintenance::YieldRemoved { .. }
+            | d::Maintenance::BoundDropped { .. } => Ok(None),
         }
     }
 
