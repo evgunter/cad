@@ -2048,3 +2048,15 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - The 25 look like dividers along a contact ruling reading On through their section instead of descending as a tie.
     - The lane traces one representative per class to a verdict: implementation defect, genuine in-band fact the jet guessed, or unclear. It fixes the small defects and re-runs.
     - Only the "jet guessed" list goes to Ev.
+- 2026-12-06 09:20Z — **Unit A's diagnosis round (`f25b90a9f2`) took the regressions from 47 to 4.** Each traced class was a defect of the implementation, not of the principle:
+  - `cross`'s tangency window at the end is the end's meeting;
+  - a departure keeps the bound's first-order tie for the readers of tangency itself;
+  - the vtxfac wiring.
+  - **The mirror pose** (c = +r, θ < 0: 12 legs at default ε, 24 at 1e-6) is the coplanar reading still on the jet: `within`, `first_order_overlap`, `crescent`, `rays_within`. Edge readers on the departure beside coplanar readers on the jet are two readings of one fact.
+  - **Orchestrator's call: the unit finishes the one reading.**
+    - It builds the curve-pair end-rule certificate that `a-root-joined-to-an-end-past-the-escalation-refuses-in-the-curve-pair-reader` asks for (that row joins the unit), and wires the coplanar readers through it.
+    - A wholesale `cross` refusal reads as no departure: the charged reading clears the band, or the boolean refuses typed.
+    - The Interval row is re-pinned to the earlier typed refusal.
+    - The tilted sphere is traced as a possible sampling defect.
+    - The mitred-rim row's pinned absence is re-expressed as what it protects.
+  - Nothing goes to Ev: no remaining entry is a body the jet guessed right.
