@@ -8050,7 +8050,7 @@ fn present_wall<'a>(
         .as_ref()
         .zip(vc)
         .filter(|&(th, vc)| {
-            let high = rising == (th.end == End::Finish);
+            let high = (rising == (th.end == End::Finish)) != mutant("wallhigh");
             let past = PastVertex {
                 column: Axis::V,
                 high,
@@ -11702,6 +11702,7 @@ fn graph_read(
             vc,
         };
         let away = [Axis::U, Axis::V].map(|axis| p.chart.rate(axis, at(th.t)) * at(th.end.away()));
+        let local = if mutant("ownlocal") { piece.local.clone() } else { local.clone() };
         stops_at_vertex(piece, ei, th, away, past, &local).then_some(th.corner.vertex)
     });
     Some(Ok(Graph {
@@ -11742,9 +11743,9 @@ impl PastVertex {
     /// the vertex's reading allowed.
     fn meets(self, x: Interval) -> bool {
         if self.high {
-            x.hi() > self.vc.lo() && x.lo() <= self.end
+            x.hi() > (if mutant("meets") { self.vc.hi() } else { self.vc.lo() }) && x.lo() <= self.end
         } else {
-            x.lo() < self.vc.hi() && x.hi() >= self.end
+            x.lo() < (if mutant("meets") { self.vc.lo() } else { self.vc.hi() }) && x.hi() >= self.end
         }
     }
 
@@ -11782,6 +11783,10 @@ impl PastVertex {
 /// trimming the zero there drops no point of the face. This is the
 /// certificate of [`sides_are_the_faces`]' convex corner, and needs no
 /// tolerance.
+fn mutant(m: &str) -> bool {
+    std::env::var("REVIEW_MUT").is_ok_and(|v| v == m)
+}
+
 fn stops_at_vertex(
     piece: &Piece<'_>,
     ei: usize,
@@ -11790,6 +11795,15 @@ fn stops_at_vertex(
     past: PastVertex,
     local: &Local,
 ) -> bool {
+    if mutant("dread") {
+        return !th.conic
+            && (past.at_reading()
+                || (strip_empty(piece, ei, th.corner.other, past, local)
+                    && corner_extreme(piece, th, away, past)));
+    }
+    if mutant("nod") {
+        return !th.conic && (past.at_reading() || corner_extreme(piece, th, away, past));
+    }
     !th.conic
         && strip_empty(piece, ei, th.corner.other, past, local)
         && (past.at_reading() || corner_extreme(piece, th, away, past))
@@ -11820,7 +11834,7 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
     let [u] = o.uses.as_slice() else {
         return false;
     };
-    if !past.leaves(away[column.index()]) {
+    if !mutant("b") && !past.leaves(away[column.index()]) {
         return false;
     }
     if let Surface::Plane { frame } = *piece.surface {
@@ -11834,17 +11848,17 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
         let d = [d3.dot(frame.u_ref()), d3.dot(frame.v_ref())];
         let step = d[column.index()] * at(end.away());
         let along = step.lo() == 0.0 && step.hi() == 0.0;
-        if !(along || past.leaves(step)) {
+        if !(along || (past.leaves(step) && !mutant("aaway")) || mutant("aplane")) {
             return false;
         }
         let tau = if u.plus { d } else { d.map(|x| -x) };
         let n = toward_face(tau, b.orientation());
-        (n[0] * away[0] + n[1] * away[1]).lo() > 0.0
+        mutant("cplane") || (n[0] * away[0] + n[1] * away[1]).lo() > 0.0
     } else {
         let Some(iso) = u.iso.filter(|i| i.held == column && !i.full) else {
             return false;
         };
-        face_side(u, iso, b.orientation()) == Some(if past.high { -1.0 } else { 1.0 })
+        mutant("coff") || face_side(u, iso, b.orientation()) == Some(if past.high { -1.0 } else { 1.0 })
     }
 }
 
@@ -11876,7 +11890,10 @@ fn strip_empty(
         let Some(r) = b.edges.get(i) else {
             return false;
         };
-        if !piece.whole && r.arc.is_some() && seam(r) {
+        if mutant("seamall") && seam(r) {
+            return true;
+        }
+        if !mutant("noseam") && !piece.whole && r.arc.is_some() && seam(r) {
             return true;
         }
         let reading = match *piece.surface {
@@ -11886,7 +11903,7 @@ fn strip_empty(
         let Some(x) = reading else {
             return false;
         };
-        if !periodic(piece.surface, column) {
+        if mutant("noturn") || !periodic(piece.surface, column) {
             return !past.meets(x);
         }
         turn_ladder((x.lo(), x.hi()), strip)
@@ -11912,6 +11929,7 @@ fn plane_reading(
     };
     let o = (frame.origin() - Point3::origin()).dot(reference);
     let (lo, hi) = cover.range_along(reference);
+    let o = if mutant("origin") { at(0.0) } else { o };
     Some(Interval::from_bounds((lo - o).lo(), (hi - o).hi()))
 }
 
@@ -33406,6 +33424,42 @@ mod presentation_rows {
                 stops,
                 "(d) a parallel {what}"
             );
+        }
+    }
+
+    /// REVIEW-A probe: (d) on a plane whose frame origin is off the
+    /// world origin; the shipped rows all use [`floor`], origin zero.
+    #[test]
+    fn review_a_plane_reading_is_read_from_the_frames_origin() {
+        let shifted = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(iv0(0.0), iv0(-1.0), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        };
+        let up = [iv0(0.0), iv0(1.0)];
+        let vc = Interval::from_bounds(1.0f64.next_down(), 1.0f64.next_up());
+        let ulp = vc.lo().next_down();
+        let along = |extra| quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), extra);
+        assert!(stops_below(&shifted, &along(Vec::new()), 0.0, up, vc, ulp), "control");
+        let across = along(vec![segment(30, [5, 6], (1.1, -0.5), (1.1, 0.5))]);
+        assert!(!stops_below(&shifted, &across, 0.0, up, vc, ulp), "an edge across the strip");
+    }
+
+    /// REVIEW-A probe: a reflex corner by a hair, the other edge leaving
+    /// `(1, 0)` up and a hair to the right of the arc's tangent.
+    #[test]
+    fn review_a_a_hair_reflex_corner_is_not_stopped() {
+        let s = floor();
+        let up = [iv0(0.0), iv0(1.0)];
+        let vc = Interval::from_bounds(-1e-17, 1e-17);
+        let h = 2f64.powi(-50);
+        for (what, x, want) in [("reflex", 1.0 + h, false), ("convex", 1.0 - h, true)] {
+            let b = quarter(segment(20, [3, 1], (x, 1.0), (1.0, 0.0)), Vec::new());
+            let got = stops_below(&s, &b, 0.0, up, vc, -0.1);
+            assert!(want || !got, "{what}: stopped");
+            eprintln!("{what}: {got}");
         }
     }
 
