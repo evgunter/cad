@@ -295,8 +295,8 @@ fn flush_rests_scenario<
 
     let corner = finished_brick::<T>((0.0, 1.0), (0.0, 1.0), (1.0, 3.0));
     // The join builds the corner-flush mate (the same frontier as the
-    // crosslap; `crosslap_rest.rs` holds the headline pins,
-    // `m5_s1_rest_zip.rs` the exact-volume row for this shape).
+    // crosslap; `stl/tests/crosslap_rest.rs` holds the headline pins,
+    // `stl/tests/m5_s1_rest_zip.rs` the exact-volume row for this shape).
     let glued = run_body(union as BoolOp<T>, &slab, &corner);
     assert!(
         glued.contacts().vertex_vertex().next().is_none()
