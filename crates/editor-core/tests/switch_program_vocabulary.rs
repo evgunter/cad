@@ -119,8 +119,8 @@ use std::collections::BTreeSet;
 
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::{
-    Dimension, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramResolveFault,
-    ProgramStep, ProgramTarget, SlotId, StepArg, VarEnv,
+    Formula, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramResolveFault, ProgramStep,
+    ProgramTarget, SlotId, StepArg, VarEnv,
 };
 use profile::{ArcMode, TargetKind, Verb};
 
@@ -350,10 +350,12 @@ fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
             LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2).unwrap(),
             LoopProgram::Chain(traced_steps()),
             LoopProgram::rectangle(5.0, 5.0, 1.0, 0.5).unwrap(),
-            // A block, over an index no document declares: the corpus
-            // is resolved outside one, where a block has no members.
+            // A block. Its index slot holds a literal count, which the
+            // door would refuse as no index; the corpus is never
+            // inserted, only lowered for its slots and spelling, and
+            // resolved without its block.
             LoopProgram::Each {
-                index: Formula::var(editor_core::VarId::new(0, 9_003), Dimension::Count),
+                index: Formula::count(2),
                 body: Box::new(LoopProgram::circle(7.0, 7.0, 0.25).unwrap()),
             },
         ],

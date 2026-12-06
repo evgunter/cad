@@ -896,9 +896,10 @@ fn a_body_not_reading_the_index_repeats_once_per_member() {
     let p = plate_of("repeat-fixed-body", 1, |_| {
         LoopProgram::circle(3.0, 3.0, HOLE).unwrap()
     });
+    // A read of an index is a free read of what its count reads.
     assert!(
-        p.doc.free_reads()[&p.profile].contains(&p.k),
-        "the profile reads its block's index: {:?}",
+        p.doc.free_reads()[&p.profile].contains(&p.n),
+        "the profile reads its block's index, and so its count: {:?}",
         p.doc.free_reads().get(&p.profile)
     );
     assert_eq!(loops_of(&run(&p.doc), p.profile), 2, "one copy at n = 1");
@@ -1010,13 +1011,23 @@ fn a_reshaping_reports_a_blocks_piece_it_takes() {
         .iter()
         .map(|(name, _)| name.clone())
         .find(|name| match name.path.as_slice() {
-            [RoleSeg::Lateral(run)] => run.pieces().iter().all(|piece| {
-                matches!(piece, ProfileEdgeRef::Piece { step: s, member, .. }
+            [RoleSeg::Lateral(run)] => {
+                run.pieces().iter().all(|piece| {
+                    matches!(piece, ProfileEdgeRef::Piece { step: s, member, .. }
                     if *s == step && member.as_slice() == [(p.k, 1)])
-            }),
+                }) && run.pieces().iter().any(|piece| {
+                    matches!(
+                        piece,
+                        ProfileEdgeRef::Piece {
+                            role: profile::PieceRole::Piece(2),
+                            ..
+                        }
+                    )
+                })
+            }
             _ => false,
         })
-        .expect("member 1's hole wall");
+        .expect("member 1's hole wall over its third arc");
     let body = p.doc.output(p.ext, 0).expect("the extrusion's body");
     let painted = fixture::step(
         p.doc.clone(),
