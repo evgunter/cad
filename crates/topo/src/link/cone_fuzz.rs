@@ -2179,10 +2179,13 @@ fn check_touched(what: &str, band: Band, rng: &mut Rng, family: &mut Family) -> 
         let disc = cone.inside(0).expect("the touched disc");
         // The given side is taken: the far point reads as its mirror
         // across the disc's plane, which the partner stands clear of.
-        let want = match union.class(mirror, rng) {
-            SideCode::In => Some(Material::In),
-            SideCode::Out => Some(Material::Out),
-            SideCode::On => None,
+        let class = union.class(mirror, rng);
+        let want = if class == side(-1.0) {
+            Some(Material::In)
+        } else if class == side(1.0) {
+            Some(Material::Out)
+        } else {
+            None
         };
         let got = cone.reads_tied(Point3::from_array(far), &[(disc, against)], band);
         if want.is_some() && got.as_ref().ok() != want.as_ref() {

@@ -2423,3 +2423,32 @@ mod tests {
         }
     }
 }
+
+/// **A sector's bounds' curves and its face's carrier**
+/// (`boolean::sectors::BoolSector::carried`).
+#[derive(Clone, Debug)]
+pub(crate) struct BoundCarriers<T: geom_core::Real> {
+    /// The start bound's curve out of the base vertex: its edge, or a
+    /// divider's section of its face; `None` where it has neither.
+    pub start: Option<BoundCurve<T>>,
+    /// The end bound's curve.
+    pub end: Option<BoundCurve<T>>,
+    /// The face's carrier, where the face has a tangent plane at the
+    /// vertex.
+    pub face: Option<geom::Surface<T>>,
+    /// The base vertex's point.
+    pub at: Point3<T>,
+}
+
+/// **A curve out of a vertex, as its departure is read**: its carrier,
+/// its parameters, and the end at the vertex.
+#[derive(Clone, Debug)]
+pub(crate) struct BoundCurve<T: geom_core::Real> {
+    /// The carrier.
+    pub carrier: geom::Curve3<T>,
+    /// Its parameters.
+    pub params: (T, T),
+    /// The end at the vertex: `Start` where the bound's half-edge walks
+    /// `t₀ → t₁`.
+    pub from: geom_brep::curve_pair::SpanEnd,
+}

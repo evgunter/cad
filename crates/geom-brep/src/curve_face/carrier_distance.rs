@@ -208,30 +208,26 @@ fn wall<T: Real>(
     Box<dyn Fn(Point3<T>) -> Option<(T, Vec3<T>)> + '_>,
     MedialDistance<T>,
 )> {
-    match curve {
-        geom::Curve3::Line(line) => {
-            let (origin, across) = (line.origin, n.cross(line.dir.get()).normalize());
-            Some((
-                Box::new(move |q: Point3<T>| Some(((q - origin).dot(across), across))),
-                MedialDistance::Unbounded,
-            ))
-        }
-        geom::Curve3::Circle(circle) => {
-            let (centre, axis, radius) = (
-                circle_centre(circle),
-                circle.axis_unit().get(),
-                circle.radius(),
-            );
-            Some((
-                Box::new(move |q: Point3<T>| {
-                    let across = (q - centre).cross(axis);
-                    Some((across.norm() - radius, axis.cross(across).normalize()))
-                }),
-                MedialDistance::Bounded(radius),
-            ))
-        }
-        _ => None,
+    if let Some(line) = curve.as_line() {
+        let (origin, across) = (line.origin, n.cross(line.dir.get()).normalize());
+        return Some((
+            Box::new(move |q: Point3<T>| Some(((q - origin).dot(across), across))),
+            MedialDistance::Unbounded,
+        ));
     }
+    let circle = curve.as_circle()?;
+    let (centre, axis, radius) = (
+        circle_centre(circle),
+        circle.axis_unit().get(),
+        circle.radius(),
+    );
+    Some((
+        Box::new(move |q: Point3<T>| {
+            let across = (q - centre).cross(axis);
+            Some((across.norm() - radius, axis.cross(across).normalize()))
+        }),
+        MedialDistance::Bounded(radius),
+    ))
 }
 
 /// **The side of a curve `bound`'s wall in the plane with normal `n` a
@@ -331,45 +327,36 @@ pub fn run_on_curve<T: Decide>(
             narrow,
         )
     };
-    match other {
-        geom::Curve3::Circle(circle) => {
-            let (centre, n, radius) = (
-                circle_centre(circle),
-                circle.axis_unit().get(),
-                circle.radius(),
-            );
-            let wall = move |q: Point3<T>| {
-                let across = (q - centre).cross(n);
-                let out = n.cross(across);
-                Some((across.norm() - radius, out.normalize()))
-            };
-            on_plane(centre, n)
-                && run_within(wall, MedialDistance::Bounded(radius), carrier, run, narrow)
-        }
-        geom::Curve3::Line(line) => {
-            let d = line.dir.get();
-            // `P`'s normal, square to the line: across the two lines, or a
-            // conic run's own plane normal with its part along the line
-            // taken off.
-            let square = |axis: Vec3<T>| axis - d * axis.dot(d);
-            let n = match carrier {
-                geom::Curve3::Line(own) => d.cross(own.dir.get()),
-                geom::Curve3::Circle(c) => square(c.axis_unit().get()),
-                geom::Curve3::Ellipse(e) => square(e.axis_unit().get()),
-                _ => return false,
-            };
-            // A line run parallel to the line names no plane: not certified.
-            if !matches!(
-                decide("curve_face_end_run_plane", Margin::of(n.norm()), band),
-                Ok(Sign::Positive)
-            ) {
-                return false;
-            }
-            let n = n.normalize();
-            on_plane(line.origin, n) && on_plane(line.origin, d.cross(n).normalize())
-        }
-        _ => false,
+    if let Some(circle) = other.as_circle() {
+        let (centre, n) = (circle_centre(circle), circle.axis_unit().get());
+        let Some((wall, rho)) = wall(other, n) else {
+            return false;
+        };
+        return on_plane(centre, n) && run_within(wall, rho, carrier, run, narrow);
     }
+    let Some(line) = other.as_line() else {
+        return false;
+    };
+    let d = line.dir.get();
+    // `P`'s normal, square to the line: across the two lines, or a conic
+    // run's own plane normal with its part along the line taken off.
+    let n = match (carrier.as_line(), carrier.conic()) {
+        (Some(own), _) => d.cross(own.dir.get()),
+        (None, Some(conic)) => {
+            let axis = conic.axis_unit().get();
+            axis - d * axis.dot(d)
+        }
+        (None, None) => return false,
+    };
+    // A line run parallel to the line names no plane: not certified.
+    if !matches!(
+        decide("curve_face_end_run_plane", Margin::of(n.norm()), band),
+        Ok(Sign::Positive)
+    ) {
+        return false;
+    }
+    let n = n.normalize();
+    on_plane(line.origin, n) && on_plane(line.origin, d.cross(n).normalize())
 }
 
 /// **Whether every point of `carrier` over the parameters `run`, in
