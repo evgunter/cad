@@ -15540,7 +15540,11 @@ fn edge_piece(
 /// under any one of them: a graph square to both that builds may still
 /// leave a face unsigned where the carrier's direction signs it (a
 /// torus's side spanning a wide arc of its meridian, square to `t` at
-/// the vertex only). Where `t·c′` is
+/// the vertex only). Each is read for its signs: on the tie bar as built
+/// neither signs the plane against the torus, and the three ops that
+/// meet it refuse (`germ_plane_torus_frame`'s
+/// `the_tie_bars_unions_and_torus_difference_refuse_on_the_plane`).
+/// Where `t·c′` is
 /// decided positive over the piece, the projected piece is the graph of
 /// `γ` over `s`, whichever `t` was chosen. It lists the edge: `ψ` vanishes on the
 /// carrier over the piece. A curved side on a conic edge, and a side
