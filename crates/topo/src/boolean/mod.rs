@@ -8589,7 +8589,9 @@ pub(crate) struct TangentLine<T: Real> {
     pub(crate) gap: MarginDiag,
 }
 
-/// [`TangentLine`] of `fa` on `a` and `fb` on `b`, their surfaces given.
+/// [`TangentLine`] of `fa` on `a` and `fb` on `b`, their surfaces given,
+/// the carriers read across `reach` ([`geom_brep::tangent_locus_of_faces`]),
+/// or across the ball enclosing both faces where it is `None`.
 ///
 /// # Errors
 ///
@@ -8599,11 +8601,17 @@ pub(crate) struct TangentLine<T: Real> {
 fn tangent_line<T: geom_brep::ScalarLanes>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),
     (b, fb, sb): (&Body<T>, FaceKey, &geom::Surface<T>),
+    reach: Option<geom_brep::ExtentBall<T>>,
     band: Band,
 ) -> Result<Result<TangentLine<T>, geom_brep::TangentLocusError>, BooleanError> {
-    let reach = carrier_pair::pair_extent(a, fa, b, fb, band)
-        .map_err(unreadable_extent)?
-        .reach;
+    let reach = match reach {
+        Some(reach) => reach,
+        None => {
+            carrier_pair::pair_extent(a, fa, b, fb, band)
+                .map_err(unreadable_extent)?
+                .reach
+        }
+    };
     // Each face's padded reach along a direction, read in the frame it
     // aims, so a face that does not reach the locus settles an in-band
     // reading of the carriers.
@@ -8638,10 +8646,16 @@ pub(crate) enum RestTangent<T: Real> {
     /// so their interiors do not meet along it.
     Apart,
     /// The two carriers derive no closed-form tangent line
-    /// ([`geom_brep::TangentLocusError::Unsupported`]) and no coaxial
-    /// circle ([`geom_brep::coaxial_tangent`]): the pair is outside the
-    /// locus lane.
+    /// ([`geom_brep::TangentLocusError::Unsupported`]), no coaxial
+    /// circle ([`geom_brep::coaxial_tangent`]), and are not two
+    /// carriers the lane decides crossed ([`geom_brep::carriers_crossed`]):
+    /// the pair is outside the locus lane.
     NoLocus,
+    /// Two cylinders whose axes are definitely not parallel
+    /// ([`geom_brep::Crossed::Skew`]): tangent, if anywhere, at one point
+    /// of the axes' common perpendicular, which the point-touch lane
+    /// reads.
+    Skew,
     /// The two carriers are definitely not tangent
     /// ([`geom_brep::TangentLocusError::NotTangent`]): what the census
     /// reads against a record ([`crate::ContactVerdict::NotTangent`]).
@@ -8683,7 +8697,8 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
 ) -> Result<RestTangent<T>, crate::contact::ContactRefusal> {
     use crate::contact::ContactRefusal;
     let ((sa, _), (sb, _)) = (record_face(body, fa), record_face(body, fb));
-    let line = tangent_line((body, fa, sa), (body, fb, sb), band).map_err(|e| {
+    let reach = common_reach(body, [fa, fb], band);
+    let line = tangent_line((body, fa, sa), (body, fb, sb), reach, band).map_err(|e| {
         // The line's reading was handed a face it could not read: a
         // reading that failed, not a pair outside every lane.
         ContactRefusal::NotCertifiable {
@@ -8705,7 +8720,10 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
             ));
         }
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
-            return coaxial_pair_at_rest(body, (fa, sa), (fb, sb), band);
+            return match coaxial_pair_at_rest(body, (fa, sa), (fb, sb), band)? {
+                RestTangent::NoLocus => crossed_at_rest((sa, sb), reach, band),
+                read => Ok(read),
+            };
         }
     };
     let (t0, t1) = line.overlap;
@@ -8718,6 +8736,56 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
         carrier: line.carrier,
         overlap: line.overlap,
     })
+}
+
+/// **Where a face–face record's two faces can meet**: the ball enclosing
+/// the common part of their world boxes ([`crate::census::face_reach`]),
+/// a coordinate whose two ranges miss each other collapsed to the middle
+/// of the gap. Every point of both faces lies in both boxes, so a
+/// carrier reading levered across this ball is levered across every
+/// point the record can stand on: two faces that touch along a short
+/// line read as tangent there whatever else either face spans. `None`
+/// where a face has no box, and the caller reads the ball enclosing both.
+fn common_reach<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    [fa, fb]: [FaceKey; 2],
+    band: Band,
+) -> Option<geom_brep::ExtentBall<T>> {
+    let (la, ha) = crate::census::face_reach(body, fa, band)?;
+    let (lb, hb) = crate::census::face_reach(body, fb, band)?;
+    let common = |(la, ha, lb, hb): (T, T, T, T)| {
+        let (lo, hi) = (la.max(lb), ha.min(hb));
+        let mid = geom::mid_param(lo, hi);
+        (lo.min(mid), hi.max(mid))
+    };
+    let (x, y, z) = (
+        common((la.x, ha.x, lb.x, hb.x)),
+        common((la.y, ha.y, lb.y, hb.y)),
+        common((la.z, ha.z, lb.z, hb.z)),
+    );
+    geom_brep::ExtentBall::of_box(Point3::new(x.0, y.0, z.0), Point3::new(x.1, y.1, z.1)).readable()
+}
+
+/// [`tangent_pair_at_rest`] of a pair outside both the line and the
+/// coaxial circle: a plane across a cylinder's axis is tangent to it
+/// nowhere and the carriers cross, two cylinders on skew axes are read
+/// for a point touch, and any other pair is outside the lane.
+fn crossed_at_rest<T: geom_brep::ScalarLanes>(
+    (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
+    reach: Option<geom_brep::ExtentBall<T>>,
+    band: Band,
+) -> Result<RestTangent<T>, crate::contact::ContactRefusal> {
+    let Some(reach) = reach else {
+        return Ok(RestTangent::NoLocus);
+    };
+    match geom_brep::carriers_crossed(sa, sb, reach, band) {
+        Ok(Some(geom_brep::Crossed::Tilted(by))) => Ok(RestTangent::NotTangent(
+            crate::contact::ContactVerdict::NotTangent { apart: false, by },
+        )),
+        Ok(Some(geom_brep::Crossed::Skew(_))) => Ok(RestTangent::Skew),
+        Ok(None) => Ok(RestTangent::NoLocus),
+        Err(diag) => Err(crate::contact::ContactRefusal::Escalated { diag }),
+    }
 }
 
 /// [`tangent_pair_at_rest`] of a pair outside the witness lane's line:
@@ -8909,7 +8977,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     // 1. The witness locus.
     let mut parting = None;
     let (carrier, t0, t1, rimmed, located, overlap) =
-        match tangent_line((a, fa, &sa), (b, fb, &sb), band).map_err(Refused)? {
+        match tangent_line((a, fa, &sa), (b, fb, &sb), None, band).map_err(Refused)? {
             Ok(line) => {
                 if line.carrier.as_line().is_none() {
                     return Err(Refused(BooleanError::ClassificationInvariant {

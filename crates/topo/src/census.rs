@@ -11621,9 +11621,10 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 /// - **Otherwise** the touch is read where the record holds a point of
 ///   the edge's interior: a conventional vertex, inside the face
 ///   ([`confirm_vertex_on_face`]'s two readings), or else the point
-///   touch of the two carriers ([`point::edge_face`]). A circle lying in
-///   a plane away from such a vertex is a curve touch, refused typed:
-///   the census builds no lane for it.
+///   touch of the two carriers ([`point::edge_face`]). An edge lying on
+///   the face's carrier away from such a vertex is read stale where it
+///   lies outside the face; anywhere else it is a curve touch, refused
+///   typed: the census builds no lane for it.
 fn confirm_edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -11728,7 +11729,12 @@ enum Reading {
 ///   line misses does not meet. Some station inside both reads the
 ///   table along it, sides included
 ///   ([`crate::boolean::tangent_table_at_rest`]), which confirms or
-///   contradicts the record. Refused typed where no line derives.
+///   contradicts the record. The carriers are read across the common
+///   part of the two faces' boxes, where the record can stand. A plane
+///   across a cylinder's axis is tangent to it nowhere, which
+///   contradicts the record; two cylinders on skew axes are read as a
+///   point touch ([`point::skew_cylinders`]). Refused typed where no
+///   line derives and neither of those reads.
 fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -11801,15 +11807,20 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             errors.push(contradicted(verdict));
             return;
         }
+        Ok(crate::boolean::RestTangent::Skew) => {
+            if point::skew_cylinders(body, a, b, band, errors) == point::Read::Stale {
+                errors.push(stale);
+            }
+            return;
+        }
         Ok(crate::boolean::RestTangent::NoLocus) => {
             errors.push(pair_lane_refused(
                 a,
                 b,
                 crate::contact::ContactRefusal::NotCertifiable {
                     what: "a face-face record on two carriers with no closed-form tangent locus \
-                           (the locus holds a plane along a cylinder's ruling, two parallel \
-                           cylinders and a coaxial pair tangent along a circle, and this pair is \
-                           none of them)",
+                           (the locus holds a plane and a cylinder, two cylinders and a coaxial \
+                           pair tangent along a circle, and this pair is none of them)",
                     reach: crate::contact::ContactReach::NoLane,
                 },
             ));

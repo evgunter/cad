@@ -438,15 +438,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 _ => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
-            Pose::Lies => {
-                errors.push(refused(
-                    subject,
-                    "an edge lying on a face's carrier away from a conventional vertex: the \
-                     census builds no curve-touch lane along an edge's carrier",
-                    crate::contact::ContactReach::NoLane,
-                ));
-                return Read::Pushed;
-            }
+            Pose::Lies => return lies_in_face(body, edge, face, band, errors),
             Pose::Through(_) => {
                 errors.push(refused(
                     subject,
@@ -492,6 +484,70 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
         },
         errors,
     )
+}
+
+/// **An edge lying on a face's carrier, read in the carrier for a
+/// gap**: the edge is connected and lies on the surface the face is a
+/// region of, so where it is apart from every edge of the face's boundary
+/// it lies wholly inside the face or wholly outside it, and one point of
+/// it placed `Out` puts it outside: the record is stale. Anywhere else
+/// the edge may lie in the face, a curve touch, which is certified by the
+/// jet schedule along the edge (`[topology.tiers]`), and the census has
+/// no such lane along an edge's own carrier: nothing is read of the touch
+/// ([`crate::contact::ContactReach::NoLane`]).
+fn lies_in_face<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    face: FaceKey,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Read {
+    use crate::separating::{Item, apart, face_axes, world_axes};
+    let mut axes = face_axes([(body, face)], band, None);
+    axes.extend(world_axes());
+    let boundary: Vec<EdgeKey> = body
+        .proven_face(face)
+        .boundary()
+        .filter_map(|member| match member {
+            crate::live::BoundaryMember::Edge { edge, .. } => Some(edge.key()),
+            crate::live::BoundaryMember::Isolated { .. } => None,
+        })
+        .collect();
+    let clear = boundary.iter().all(|&bound| {
+        apart(
+            (body, Item::Edge(edge)),
+            (body, Item::Edge(bound)),
+            &axes,
+            crate::boxes::sweep_pad(band),
+            band,
+        )
+    });
+    if clear {
+        let he = crate::live::proven(&body.edges, edge, EntityId::Edge).he_plus;
+        let p = crate::cover::edge_end_point(body, edge, he, "he_plus");
+        // A placement that does not read `Out` leaves the touch unread,
+        // whatever stopped it.
+        let out = matches!(
+            super::placed(
+                body,
+                face,
+                crate::held::Held::in_band(p),
+                band,
+                &mut Vec::new()
+            ),
+            Some(Some(FaceContainment::Out))
+        );
+        if out {
+            return Read::Stale;
+        }
+    }
+    errors.push(refused(
+        CensusSubject::Entity(EntityId::Edge(edge)),
+        "an edge lying on a face's carrier, not read outside the face: the census builds no \
+         curve-touch lane along an edge's carrier",
+        crate::contact::ContactReach::NoLane,
+    ));
+    Read::Pushed
 }
 
 /// [`edge_face`] for a row outside the census: whether the record read
@@ -563,6 +619,81 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
         },
         errors,
     ))
+}
+
+/// **Two cylinders on skew axes read as a point touch**: their normals
+/// are parallel only along the axes' common perpendicular, so they touch
+/// there or nowhere. Standing `r₁ + r₂` apart there, each lies outside
+/// the other at the point on the perpendicular `r₁` from the first axis,
+/// `κ_rel` at least `sin²φ / (r₁ + r₂)` for the angle `φ` between the
+/// axes; nearer, they cross (the thinner leaves the thicker along its own
+/// axis, an internal tangency included); farther, they are apart. The
+/// caller has read the axes definitely not parallel
+/// ([`geom_brep::Crossed::Skew`]). `None` where either face is not a
+/// cylinder.
+pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    a: FaceKey,
+    b: FaceKey,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Read {
+    let cylinder = |f: FaceKey| match body.face(f).and_then(|face| face.surface().ok()) {
+        Some(carrier @ &geom::Surface::Cylinder { frame, radius, .. }) => Some((
+            frame.origin(),
+            frame.axis_unit().get(),
+            radius.get(),
+            geom_brep::uniform_curvature_arm(carrier),
+        )),
+        _ => None,
+    };
+    let (Some((o1, a1, r1, arm1)), Some((o2, a2, r2, arm2))) = (cylinder(a), cylinder(b)) else {
+        unreachable!("census: a skew pair is read only on two cylinders")
+    };
+    let touch = skew_touch(((o1, a1, r1), (o2, a2, r2)), arm1.min(arm2), band, errors);
+    read(
+        touch,
+        |p, errors| {
+            super::in_both(
+                |errors| in_face(body, a, p, band, errors),
+                |errors| in_face(body, b, p, band, errors),
+                errors,
+            )
+        },
+        errors,
+    )
+}
+
+/// [`skew_cylinders`]' closed form: the touch point, apart, or `None`
+/// escalated (pushed).
+fn skew_touch<T: Decide>(
+    ((o1, a1, r1), (o2, a2, r2)): ((Point3<T>, Vec3<T>, T), (Point3<T>, Vec3<T>, T)),
+    arm: geom_core::Lever<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<Touch<T>> {
+    let w0 = o1 - o2;
+    let (c, d1, e) = (a1.dot(a2), a1.dot(w0), a2.dot(w0));
+    let sin2 = T::one() - c * c;
+    let (s, t) = ((c * e - d1) / sin2, (e - c * d1) / sin2);
+    let (f1, f2) = (o1 + a1 * s, o2 + a2 * t);
+    let (u, dist) = (f2 - f1).direction_and_length();
+    if decided_as("pm_census_point_centre", Margin::of(dist), band, errors)? != Sign::Positive {
+        return Some(Touch::Apart);
+    }
+    match decided_as(
+        "pm_census_point_gap",
+        Margin::of(dist - (r1 + r2)),
+        band,
+        errors,
+    )? {
+        Sign::Zero => {}
+        Sign::Positive | Sign::Negative => return Some(Touch::Apart),
+    }
+    if !separates(sin2 / (r1 + r2), arm, band, errors)? {
+        return Some(Touch::Apart);
+    }
+    Some(Touch::At(f1 + u * r1))
 }
 
 #[cfg(test)]

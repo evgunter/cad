@@ -335,6 +335,84 @@ fn closed_form_locus<T: Decide>(
     }
 }
 
+/// **Why the closed-form lane holds no line for two carriers it reads**,
+/// where the reason is a definite reading ([`carriers_crossed`]).
+#[derive(Clone, Copy, Debug)]
+pub enum Crossed {
+    /// A plane and a cylinder whose axis definitely leaves the plane's
+    /// direction space (`pc_axis_plane_parallel` decided nonzero): the
+    /// cylinder's normals are all square to its axis and the plane's is
+    /// not, so the two are tangent nowhere, and the plane meets every
+    /// ruling: the carriers cross.
+    Tilted(Decided),
+    /// Two cylinders whose axes are definitely not parallel
+    /// (`cc_axes_parallel` decided nonzero). Their normals are parallel
+    /// only along the axes' common perpendicular, so they touch, if
+    /// anywhere, at one point of it: the axes stand `r1 + r2` or
+    /// `|r1 − r2|` apart there.
+    Skew(Decided),
+}
+
+/// **The reading behind [`TangentLocusError::Unsupported`] for a plane
+/// and a cylinder or two cylinders**, at `reach`: the lane's own tilt
+/// or axes row, decided nonzero. `None` for any other kinds, or where the
+/// row reads Zero (the lane's own arm then reads the pair).
+///
+/// # Errors
+///
+/// The row in the sliver band.
+pub fn carriers_crossed<T: Decide>(
+    a: &geom::Surface<T>,
+    b: &geom::Surface<T>,
+    reach: ExtentBall<T>,
+    band: Band,
+) -> Result<Option<Crossed>, Indeterminate> {
+    let reach = &Reach::Ball(reach);
+    let nonzero = |d: Decided| (d.sign != Sign::Zero).then_some(d);
+    match (a, b) {
+        (
+            &Surface::Plane { frame: plane, .. },
+            &Surface::Cylinder {
+                frame: cylinder,
+                radius,
+                ..
+            },
+        )
+        | (
+            &Surface::Cylinder {
+                frame: cylinder,
+                radius,
+                ..
+            },
+            &Surface::Plane { frame: plane, .. },
+        ) => {
+            let pc = PlaneCylinder {
+                q: plane.origin(),
+                n: plane.axis(),
+                o: cylinder.origin(),
+                a: cylinder.axis_unit(),
+                r: radius.size(),
+            };
+            let frame = reach.ruled_pivot_lever(&pc);
+            Ok(nonzero(ruled_parallel(&frame, band)?).map(Crossed::Tilted))
+        }
+        (&Surface::Cylinder { frame: f1, .. }, &Surface::Cylinder { frame: f2, .. }) => {
+            let line = |f: geom::Frame<T>| geom::Line {
+                origin: f.origin(),
+                dir: f.axis_unit(),
+            };
+            Ok(nonzero(cylinder_axes_parallel_reported(
+                reach,
+                line(f1),
+                line(f2),
+                band,
+            )?)
+            .map(Crossed::Skew))
+        }
+        _ => Ok(None),
+    }
+}
+
 /// The plane×cylinder arm on `frame`: the tilt row, then the gap row.
 fn plane_cylinder_locus<T: Decide>(
     pc: &PlaneCylinder<T>,
