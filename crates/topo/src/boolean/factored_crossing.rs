@@ -787,8 +787,12 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
     let r = (cp.powi(2) + sp.powi(2)).sqrt();
     let far = r + (r - conic.belly_along(centre, normal));
     let lever = axis.cross(normal).norm() * T::from_f64(2.0);
-    match geom_core::k_stats::decide_reported(FACTORED_IN_BISECTOR, Margin::of(far * lever), band) {
-        Ok(d) if d.sign == Sign::Zero => {}
+    let lies = match geom_core::k_stats::decide_reported(
+        FACTORED_IN_BISECTOR,
+        Margin::of(far * lever),
+        band,
+    ) {
+        Ok(d) if d.sign == Sign::Zero => d.margin,
         // Past the band: the plane's pose read the conic within its zero band
         // `ζ` of the plane, so `far · lever ≤ 2ζ`, definitely past the
         // escalation threshold `K·ζ` only at a run's `K < 2`
@@ -805,7 +809,7 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
                 diag,
             });
         }
-    }
+    };
     if !super::parents_distinct_from(x, edge, y, face, band) {
         return Err(frontier());
     }
@@ -815,6 +819,7 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
         edge_key,
         ends: [(u, pu, None), (v, pv, None)],
         face,
+        lies,
         side: Coincide::VertexOnCurvedFace,
         band,
         tol,

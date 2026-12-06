@@ -318,7 +318,9 @@ fn a_straddle_with_no_interior_crossing_fails_loud() {
     };
     assert!(fails_loud(SpanVerdict::NoInterior));
     assert!(fails_loud(SpanVerdict::Miss));
-    assert!(fails_loud(SpanVerdict::LiesOn));
+    assert!(fails_loud(SpanVerdict::LiesOn(
+        geom_core::MarginDiag::value(0.0)
+    )));
     for quiet in [SpanVerdict::<f64>::OffFace, SpanVerdict::Elsewhere] {
         assert!(matches!(
             straddle_event(quiet, frontier, at_apex),

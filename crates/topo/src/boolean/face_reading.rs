@@ -68,8 +68,9 @@ use geom_brep::curve_face::BoundaryRefusal;
 
 /// **What the face reading made of `cross`'s answer** ([`face_crossings`]).
 pub(super) enum FaceCrossings<T: Real> {
-    /// The pose's `Lies`: the span lies on the carrier.
-    Lies,
+    /// The pose's `Lies`: the span lies on the carrier, decided by the
+    /// margin.
+    Lies(geom_core::MarginDiag),
     /// The pose's `Apart`: the span meets the carrier nowhere.
     Apart,
     /// Every window read off the face: the meetings in order, each
@@ -137,9 +138,9 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
 ) -> Result<FaceCrossings<T>, BooleanError> {
     let (pose, mut meetings, windows) = match answer {
         Ok(Crossings {
-            pose: Pose::Lies(_),
+            pose: Pose::Lies(margin),
             ..
-        }) => return Ok(FaceCrossings::Lies),
+        }) => return Ok(FaceCrossings::Lies(margin)),
         Ok(Crossings {
             pose: Pose::Apart, ..
         }) => return Ok(FaceCrossings::Apart),

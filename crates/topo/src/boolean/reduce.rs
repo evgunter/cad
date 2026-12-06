@@ -260,6 +260,10 @@ impl ContactAcc {
             }
         }
     }
+    /// The citations of the record of `pair`, where it is recorded.
+    fn cites_of(&self, pair: [(Operand, super::Cell); 2]) -> Option<&Cites> {
+        self.seen.get(&pair).map(|&i| self.records.cites_at(i))
+    }
     /// Whether `vertex` of `x_is` is recorded strictly inside `face` of
     /// the other operand.
     fn rests_in(&self, x_is: Operand, vertex: VertexKey, face: FaceKey) -> bool {
@@ -1278,7 +1282,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             // disagree, and neither is picked.
                             SpanVerdict::NoInterior
                             | SpanVerdict::Miss
-                            | SpanVerdict::LiesOn
+                            | SpanVerdict::LiesOn(_)
                             | SpanVerdict::Unsettled
                             | SpanVerdict::AtApex => {
                                 return Err(BooleanError::ClassificationInvariant {
@@ -1597,7 +1601,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // (`plane_refused` refuses where the face may hold a window).
                 Some(
                     SpanVerdict::Miss
-                    | SpanVerdict::LiesOn
+                    | SpanVerdict::LiesOn(_)
                     | SpanVerdict::Unsettled
                     | SpanVerdict::AtApex,
                 ) => {
@@ -3295,7 +3299,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // lying on the carrier.
             if covered && !on_carrier {
                 let (t0, t1) = curve.params();
-                if let Ok(SpanVerdict::LiesOn) = wall_crossing(
+                if let Ok(SpanVerdict::LiesOn(lies)) = wall_crossing(
                     y,
                     face,
                     x_is.other(),
@@ -3313,6 +3317,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         edge_key,
                         ends: [(u, pu, None), (v, pv, None)],
                         face,
+                        lies,
                         side: Coincide::VertexOnCoveredFace,
                         band,
                         tol,
@@ -3739,7 +3744,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // both CONTRADICT the endpoint
                 // rows that routed here, and a contradiction between
                 // two certified predicates keeps the door.
-                SpanVerdict::LiesOn | SpanVerdict::Miss | SpanVerdict::Unsettled => Err(frontier()),
+                SpanVerdict::LiesOn(_) | SpanVerdict::Miss | SpanVerdict::Unsettled => {
+                    Err(frontier())
+                }
                 SpanVerdict::AtApex => Err(at_apex()),
                 SpanVerdict::NoInterior | SpanVerdict::Elsewhere | SpanVerdict::OffFace => {
                     // UNDECLARED: the undeclared `NoInterior` rule
@@ -3878,13 +3885,14 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     let hv = vertex_on_curved_face(x_is, y, v, pv, face, m2, contacts, band, tol)?;
                     Placement::undeclared_no_interior([Some(hu), Some(hv)]).ok_or_else(frontier)
                 }
-                SpanVerdict::LiesOn if parents_distinct_from(x, edge, y, face, band) => {
+                SpanVerdict::LiesOn(lies) if parents_distinct_from(x, edge, y, face, band) => {
                     let arc = ArcOnCarrier {
                         x,
                         x_is,
                         edge_key,
                         ends: [(u, pu, Some(m1)), (v, pv, Some(m2))],
                         face,
+                        lies,
                         side: Coincide::VertexOnCurvedFace,
                         band,
                         tol,
@@ -3969,7 +3977,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 | SpanVerdict::Elsewhere
                 | SpanVerdict::Miss
                 | SpanVerdict::OffFace => Ok(CurvedEvent::None),
-                SpanVerdict::LiesOn | SpanVerdict::Unsettled => Err(frontier()),
+                SpanVerdict::LiesOn(_) | SpanVerdict::Unsettled => Err(frontier()),
                 SpanVerdict::AtApex => Err(at_apex()),
             }
         }
@@ -4035,7 +4043,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // verdict, levered by the selection's reach,
                 // because its pre-pass has put `q` definitely off
                 // the wall.)
-                SpanVerdict::LiesOn => Err(frontier()),
+                SpanVerdict::LiesOn(_) => Err(frontier()),
                 SpanVerdict::AtApex => Err(at_apex()),
                 // Covered, the edge lies in one closed side of
                 // the carrier, so a root set the lane cannot
@@ -4773,6 +4781,8 @@ struct ArcOnCarrier<'a, T: geom_core::Real> {
     /// margin that decided it on the carrier where one did.
     ends: [(VertexKey, Point3<T>, Option<MarginDiag>); 2],
     face: FaceKey,
+    /// The margin `cross` decided the arc's span lies on the carrier by.
+    lies: MarginDiag,
     /// The coincidence the caller refuses an end's in-band side as.
     side: Coincide,
     band: Band,
@@ -4851,6 +4861,7 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
         side,
         band,
         tol,
+        ..
     } = *arc;
     let lost = |what| BooleanError::ClassificationInvariant { what };
     let e = x
@@ -4904,7 +4915,10 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
     };
     if let Some((circle, round)) = circle {
         if boundary_meets_circle_only_at(y, face, round, &at_ends, band)? {
-            return Ok(interior_clear());
+            let mid = curve
+                .carrier()
+                .eval(geom::mid_param(curve.params().0, curve.params().1));
+            return lying_in_face(arc, y, contacts, placed, mid, interior_clear());
         }
         if let [(_, Some(wu)), (_, Some(wv))] = placed {
             let (dir, _) = curve.walk_tangents(
@@ -4944,7 +4958,12 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
                 on_edge,
                 node: None,
             }),
-            BoundaryCrossing::Clear => interior_clear(),
+            BoundaryCrossing::Clear => {
+                let mid = curve
+                    .carrier()
+                    .eval(geom::mid_param(curve.params().0, curve.params().1));
+                return lying_in_face(arc, y, contacts, placed, mid, interior_clear());
+            }
             BoundaryCrossing::Unread => None,
             // Where the caller's frontier door stands for `None`.
             BoundaryCrossing::Touch(diag) => {
@@ -4958,6 +4977,82 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
             }
         },
     )
+}
+
+/// **Records the arc [`lying_on`] read lying on `face`'s carrier where
+/// its interior lies in the face** (D1: an edge lying in a face is a
+/// pair whose interiors meet), citing the decision that put its span on
+/// the carrier (`arc.lies`) and the records that placed its ends. `event`
+/// is the reading once the arc's interior is certified clear of the
+/// face's boundary, so the interior lies wholly inside the face or
+/// wholly outside it: inside where an end is recorded strictly inside
+/// the face, outside where an end is placed off it, and otherwise (both
+/// ends paired with vertices of `y`) where `mid`, a point of the arc's
+/// interior, is placed inside the face. A midpoint the containment door
+/// cannot place keeps the door (`None`).
+///
+/// # Errors
+///
+/// The containment door's escalation.
+fn lying_in_face<T: Decide + crate::props::AtRestPolicy>(
+    arc: &ArcOnCarrier<'_, T>,
+    y: &Body<T>,
+    contacts: &mut ContactAcc,
+    placed: [(Placement, Option<VertexKey>); 2],
+    mid: Point3<T>,
+    event: Option<CurvedEvent<T>>,
+) -> Result<Option<CurvedEvent<T>>, BooleanError> {
+    if !matches!(event, Some(CurvedEvent::Lies { recorded: true, .. })) {
+        return Ok(event);
+    }
+    let (x_is, face) = (arc.x_is, arc.face);
+    let held = if placed
+        .iter()
+        .any(|p| matches!(p, (Placement::Recorded, None)))
+    {
+        true
+    } else if placed.iter().any(|(p, _)| *p == Placement::Elsewhere) {
+        false
+    } else {
+        let at = crate::held::Held::decided(mid, arc.lies);
+        match crate::contain::placement_on_carrier(y, face, at, arc.band)
+            .map_err(|e| esc(e, x_is.other(), face))?
+            .0
+        {
+            CurvedPlacement::Trim(Some(at)) => matches!(at, FaceContainment::In),
+            CurvedPlacement::Trim(None) | CurvedPlacement::OffCarrier => return Ok(None),
+        }
+    };
+    if held {
+        let ends: Vec<Cites> = arc
+            .ends
+            .iter()
+            .zip(placed)
+            .filter_map(|(&(w, _, _), (_, wy))| {
+                let pair = match (wy, x_is) {
+                    (None, _) => VfContact { vertex: w, face }.cells(x_is),
+                    (Some(wy), Operand::A) => VvContact { a: w, b: wy }.cells(),
+                    (Some(wy), Operand::B) => VvContact { a: wy, b: w }.cells(),
+                };
+                contacts.cites_of(pair).cloned()
+            })
+            .collect();
+        let decided = contacts.decide(PendingRow::on(
+            (x_is, super::Cell::Edge(arc.edge_key)),
+            (x_is.other(), super::Cell::Face(face)),
+            Some(arc.lies),
+        ));
+        let cites = ends.iter().fold(decided, |c, e| c.union(e));
+        contacts.ef(
+            x_is,
+            EfContact {
+                edge: arc.edge_key,
+                face,
+            },
+            cites,
+        );
+    }
+    Ok(event)
 }
 
 /// Whether `y` has a chain of circle arcs from `from` to `to`, the
@@ -5481,8 +5576,8 @@ pub(super) enum SpanVerdict<T: geom_core::Real> {
     /// The span LIES on the surface, the curve × face pose's `Lies`: a
     /// conic whose residual is a zero constant, a ruling of a wall or a
     /// generator of a cone ([`geom_brep::roots::Roots::On`]; in band it
-    /// escalates there).
-    LiesOn,
+    /// escalates there), decided by the margin.
+    LiesOn(MarginDiag),
     /// The span definitely misses the surface, the pose's `Apart`: a line
     /// parallel to a wall's axis off it included.
     Miss,
@@ -6057,7 +6152,7 @@ fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
     let planar = matches!(surface, geom::Surface::Plane { .. });
     let carrier = span.carrier();
     let meetings = match face_crossings((y, operand), face, surface, span, answer, &store, band)? {
-        FaceCrossings::Lies => return Ok(SpanVerdict::LiesOn),
+        FaceCrossings::Lies(margin) => return Ok(SpanVerdict::LiesOn(margin)),
         FaceCrossings::Apart => return Ok(SpanVerdict::Miss),
         FaceCrossings::Refused(window) => return refused(window.why),
         FaceCrossings::Unstored(why) => return unstored(why),
@@ -6618,7 +6713,7 @@ fn straddle_event<T: geom_core::Real>(
         // returned as `Err`) or `Unsettled`, which keeps the door below. So
         // this is a contradiction between certified predicates, which must
         // not be resolved by picking one.
-        SpanVerdict::NoInterior | SpanVerdict::Miss | SpanVerdict::LiesOn => {
+        SpanVerdict::NoInterior | SpanVerdict::Miss | SpanVerdict::LiesOn(_) => {
             Err(BooleanError::ClassificationInvariant {
                 what: "a span whose endpoints straddle a curved face's carrier was answered \
                        with no crossing strictly inside it and no window",

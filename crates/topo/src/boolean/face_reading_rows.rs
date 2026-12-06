@@ -597,7 +597,7 @@ fn an_end_touchs_arc_inside_the_span_is_read_against_the_face() {
                 .iter()
                 .any(|m| matches!(m, FaceMeeting::TouchOnFace(_))),
             FaceCrossings::Refused(_) => true,
-            FaceCrossings::Lies | FaceCrossings::Apart => false,
+            FaceCrossings::Lies(_) | FaceCrossings::Apart => false,
             FaceCrossings::Unstored(why) => panic!("a closed form is stored: {why:?}"),
         };
         assert!(
