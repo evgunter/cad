@@ -4018,7 +4018,9 @@ mod tests {
     #[test]
     fn the_tree_still_has_exactly_the_three_states_this_policy_pairs_with() {
         let non_ok = |status: &RowStatus| match status {
-            RowStatus::Ok => 0_usize,
+            // A row with no result carries no status, so no class is
+            // left to it.
+            RowStatus::Ok | RowStatus::NoResult => 0_usize,
             RowStatus::Failed { .. } | RowStatus::Poisoned { .. } | RowStatus::Unevaluated => 1,
         };
         let states: usize = [
@@ -4033,6 +4035,7 @@ mod tests {
                 message: None,
             },
             RowStatus::Unevaluated,
+            RowStatus::NoResult,
         ]
         .iter()
         .map(non_ok)

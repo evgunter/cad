@@ -115,7 +115,13 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// `Bodies`): a subtract's mint preimage spells its tool as a list, so
 /// every id minted at or after a subtract moved. Every row keeps its
 /// shape: a spelling change.
-const DIAGNOSIS_DIGEST: u64 = 0x23d1_ac0c_df96_1c8c;
+///
+/// **Re-pinned for a mate's sense** (a plane, axis or direction mate
+/// holds its `sensed`): the slid slab's placement spells its rest as an
+/// opposed plane mate, so the placement's mint preimage moved and every
+/// id minted at or after it. Every row keeps its shape: a spelling
+/// change.
+const DIAGNOSIS_DIGEST: u64 = 0xea2e_609d_b68e_adb7;
 
 #[test]
 fn diagnosis_corpus_is_golden() {

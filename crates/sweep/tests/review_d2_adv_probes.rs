@@ -137,7 +137,6 @@ fn realized_or_none(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Option<Body<
         op,
         &finished("operand A", a.clone(), Tol::witness()),
         &finished("operand B", b.clone(), Tol::witness()),
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )

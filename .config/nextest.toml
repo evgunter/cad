@@ -28,10 +28,15 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
+# The revolved notch in five poses at the door, three pairs and the whole (this box, opt 1, ε 1e-12, three tests at once):
+#   30.9 s  topo revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
+#   49.3 s  topo revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
 # The second-order arm's witnesses, each body asked at the door in the
 # program's four poses (this box, opt 1):
 #   14.2 s  sweep::all wedge_end_doors::a_box_over_the_cusp_line_answers_every_op
 #    0.29 s  sweep::all wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op
+#    1.6 s  sweep::all wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_off_the_grid_at_both_scalars (local dev, two grids at both scalars)
+#    2.6 s  sweep::all wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt (local dev, three bodies in six poses and three tilts)
 #            sweep::all wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image (a boolean, five motions and five tier 3 reads; untimed)
 #   12.1 s  sweep::all a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order (hosted, alone; the lens halves walk)
 #    3.4 s  sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it (local dev, five poses of six booleans)
@@ -769,6 +774,10 @@ failure-output = "immediate-final"
 #    9.3 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola
 #    6.4 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola
 #   11.7 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_depth_budget_by_an_outer_plane_and_the_cavitys_cone
+# The nearly domed vessel and its hollow at three shallow angles, in five
+# poses (this box, dev profile, opt-level 1):
+#    2.2 s   sweep::all a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64
+#    0.8 s   sweep::all a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_interval
 # Main's ruling-in-band-of-the-wall row: 48 booleans, the six of a tube
 # against a moved prism in two poses, each moved both ways, at two extents
 # (gate run 47047379296, alone on an EPYC 9V74 runner, the median speed
@@ -823,6 +832,18 @@ failure-output = "immediate-final"
 #    0.46 s  editor-core::all a_drive_serves_a_node_result_once::a_run_served_from_its_prior_counts_what_it_rests_on
 #    0.33 s  editor-core::all a_drive_serves_a_node_result_once::a_family_served_whole_carries_its_record
 #    0.24 s  editor-core::all a_drive_serves_a_node_result_once::a_doors_census_is_run_by_a_reader_in_every_leaf (at the line)
+# Old rows past the 0.25 s bar on the hosted gate of a PR that edits their
+# files (PR 8483, runner at 0.81x the median; scaled, alone):
+#    0.52 s  sweep::all ring_carry_through_by_piece::interval_lane::a_polygonal_ring_decides_at_interval
+#    0.44 s  sweep::all review_m6_surgery_probes::p3_one_and_two_pip_ladders_and_tight_pair
+#    0.34 s  sweep::all review_s12_adv::probe_torus_union_is_never_silently_wrong
+#    0.33 s  sweep::all review_m6_5_pr2_sweep_probes::x4_disjoint_boolean_over_a_filleted_body_builds_past_the_plane_touches
+#    0.33 s  sweep::all review_m6_surgery_probes::p2_ring_touch_trio_through_the_front_door
+#    0.30 s  sweep::all ring_carry_through_by_piece::a_lens_ring_beside_a_hole_rim_builds_in_either_order
+#    0.29 s  topo::all union_flush_onto_edge_contact::a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op
+#    0.28 s  sweep::all ring_carry_through_by_piece::a_concave_band_meters_a_polygonal_ring_off_the_stations
+#    0.26 s  topo::all a_vertex_read_by_two_sector_passes::an_edge_through_two_blocks_glued_faces_builds_at_rest
+#    0.25 s  sweep::all one_segment_loop::one_segment_circles_extrude_at_interval
 # The existence claim over one block of the touching scene, its count
 # evaluated in the landed pair; timed alone by the gate on PR 8454, which
 # edits its file (0.42 s alone on a runner at 1.225x the median one):
@@ -845,6 +866,7 @@ not (
   (binary_id(sweep::all) & (test(=review_3701_probes::a_joined_run_blends_as_one_edge_at_every_radius_it_does_unjoined) | test(=review_3701_probes::joined_bands_build_across_link_counts_and_by_corners) | test(=blend_junction_verdict::a_band_crossing_a_period_cut_carries_on_as_one_face) | test(=blend_junction_verdict::a_rim_on_one_support_pair_across_its_period_cuts_carves_whole) | test(=blend_recourse_followability::the_assembly_recourse_names_four_doors_that_all_carve) | test(=review_3701_probes::a_joint_anywhere_in_a_corners_reach_is_construction_state_and_builds_joined) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face) | test(=band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval))) |
   (binary_id(sweep) & test(=blend::reach::tests::the_sections_are_the_junctions_on_two_support_pairs)) |
   (binary_id(sweep::all) & (test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_depth_budget_by_an_outer_plane_and_the_cavitys_cone))) |
+  (binary_id(sweep::all) & (test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64) | test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_interval))) |
   (binary_id(geom-brep) & test(=extent::tests::a_pieced_locus_reads_each_stations_distance_as_its_covers_do)) |
   (binary_id(geom-brep) & test(=extent::locus_fuzz::a_pieced_locus_reads_random_stations_as_its_covers_do)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover)) |
@@ -871,6 +893,7 @@ not (
   (binary_id(topo) & test(=injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random)) |
   (binary_id(topo) & test(=clearance::lens_pencil_rows::the_curvature_is_read_from_below_at_any_angle_and_radius)) |
   (binary_id(topo) & test(=boolean::join::holding_rows::the_reverted_dome_holds_its_chords_with_the_normal_flipped)) |
+  (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose))) |
   (binary_id(topo) & (test(=boolean::carrier_touch::carrier_touch_rows::a_span_leaving_a_straight_edge_at_a_grazing_slope) | test(=boolean::carrier_touch::carrier_touch_rows::a_span_leaving_the_rim_is_off_the_face_at_interval))) |
   (binary_id(topo) & (test(=pcurves::staleness_posture::no_production_code_in_any_crate_calls_the_minting_pass) | test(=finish::tests::no_at_rest_policy_impl_writes_its_own_finish_or_leaf))) |
   (binary_id(sweep::all) & test(=completion_refuses_a_stale_row::a_fill_matches_the_whole_derivation)) |
@@ -1255,7 +1278,7 @@ not (
   (binary_id(editor-core::all) & (test(=a_symbolic_nodes_key_is_its_expression_and_its_number::a_nodes_values_with_no_expression_keep_their_names_whatever_was_minted_before) | test(=a_symbolic_nodes_key_is_its_expression_and_its_number::every_replay_of_one_document_has_one_key_per_node))) |
   (binary_id(viewer::all) & test(=tree_badges::read_by_is_the_inverse_of_reads_over_the_corpus)) |
   (binary_id(viewer::all) & test(=cascade_delete::a_saved_cascade_reopens_as_its_document)) |
-  (binary_id(editor-core::all) & (test(=emit_union_borders::a_bar_that_divides_no_tied_face_leaves_the_tie) | test(=emit_union_borders::a_t_junction_divides_in_three) | test(=emit_union_borders::a_wall_through_a_notch_apex_names_alike_in_every_order) | test(=emit_union_flush_names::a_cut_a_covered_face_meets_is_one_divider_in_every_order) | test(=emit_union_flush_names::a_member_of_two_touching_shells_names_each_shell_for_itself) | test(=emit_union_flush_names::the_zip_document_publishes_one_table_in_every_order) | test(=emit_union_rim_piece_ranks::a_member_face_another_holds_is_a_constituent_in_every_order) | test(=fix_pattern_mate_crossing::a_top_seated_on_a_family_member_is_proven_by_its_mate) | test(=intent_s5_b_interference::a_pin_pressed_into_a_bore_is_quiet_under_its_gap) | test(=intent_s5_c_at_rest_check::a_contact_is_quiet_under_its_gap_and_nothing_else) | test(=m10_5_r2_probes_interval::the_combs_internal_gaps_answer_at_three_bounds) | test(=m10_5_r2_probes_interval::the_leaf_fold_answers_the_same_question_over_a_real_drive) | test(=m4_pr3_names_interval::f64_and_interval_lanes_emit_identical_name_tables) | test(=msolve2_member_chain::a1c_three_levels_deep_seat) | test(=p2_split::a_kept_placement_of_a_piece_of_a_cut_copy_splits) | test(=parallel_node_map_interval::the_shape_report_is_the_serial_walks_at_one_and_four_threads) | test(=part_depth_bound::a_loop_closing_at_the_bound_is_named_as_a_loop_and_one_past_it_is_too_deep) | test(=r2_m10_6_probes_interval::report_key_tells_the_dials_that_move_a_report_apart) | test(=resolve_group_membership::tied_groups_that_resize_unequally_decline_in_every_member_order) | test(=union_member_orders_decide_alike::a_re_cited_record_cites_the_rows_its_steps_decided_in_every_member_order) | test(=union_member_orders_decide_alike::the_corpus_reaches_its_classes) | test(=value_chart_sweeps::a_plate_swept_at_a_few_stations_moves_its_hung_copy_continuously))) |
+  (binary_id(editor-core::all) & (test(=a_census_row_is_among_the_values_coincidences::a_cut_of_pieces_lists_its_census_rows_after_the_pieces) | test(=intent_dprime3_assemble_product_slot::a_nested_assemble_records_what_the_flat_one_records_once) | test(=emit_union_borders::a_bar_that_divides_no_tied_face_leaves_the_tie) | test(=emit_union_borders::a_t_junction_divides_in_three) | test(=emit_union_borders::a_wall_through_a_notch_apex_names_alike_in_every_order) | test(=emit_union_flush_names::a_cut_a_covered_face_meets_is_one_divider_in_every_order) | test(=emit_union_flush_names::a_member_of_two_touching_shells_names_each_shell_for_itself) | test(=emit_union_flush_names::the_zip_document_publishes_one_table_in_every_order) | test(=emit_union_rim_piece_ranks::a_member_face_another_holds_is_a_constituent_in_every_order) | test(=fix_pattern_mate_crossing::a_top_seated_on_a_family_member_is_proven_by_its_mate) | test(=intent_s5_b_interference::a_pin_pressed_into_a_bore_is_quiet_under_its_gap) | test(=intent_s5_c_at_rest_check::a_contact_is_quiet_under_its_gap_and_nothing_else) | test(=m10_5_r2_probes_interval::the_combs_internal_gaps_answer_at_three_bounds) | test(=m10_5_r2_probes_interval::the_leaf_fold_answers_the_same_question_over_a_real_drive) | test(=m4_pr3_names_interval::f64_and_interval_lanes_emit_identical_name_tables) | test(=msolve2_member_chain::a1c_three_levels_deep_seat) | test(=p2_split::a_kept_placement_of_a_piece_of_a_cut_copy_splits) | test(=parallel_node_map_interval::the_shape_report_is_the_serial_walks_at_one_and_four_threads) | test(=part_depth_bound::a_loop_closing_at_the_bound_is_named_as_a_loop_and_one_past_it_is_too_deep) | test(=r2_m10_6_probes_interval::report_key_tells_the_dials_that_move_a_report_apart) | test(=resolve_group_membership::tied_groups_that_resize_unequally_decline_in_every_member_order) | test(=union_member_orders_decide_alike::a_re_cited_record_cites_the_rows_its_steps_decided_in_every_member_order) | test(=union_member_orders_decide_alike::the_corpus_reaches_its_classes) | test(=value_chart_sweeps::a_plate_swept_at_a_few_stations_moves_its_hung_copy_continuously))) |
   (binary_id(geom-brep::all) & (test(=cone_incidence_fuzz::an_uncovered_perturbed_section_lies_within_the_sliver) | test(=periodic_chart_closure::torus_chains_of_arcs_off_centre_measure))) |
   (binary_id(geom-core::all) & test(=review_m5_pr7b_tensor::the_two_sided_pinch_on_the_adversarial_rational_fixture)) |
   (binary_id(geom::all) & test(=curves_piece_coverage_meter::a_stall_in_any_piece_refuses)) |
@@ -1279,10 +1302,12 @@ not (
   (binary_id(sweep::all) & (test(=a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices) | test(=a_tied_vertex_is_kept_as_a_fact::a_plane_touching_a_bore_rim_keeps_the_lens_ties))) |
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_envelope_dominates_where_no_circle_reaches)) |
   (binary_id(sweep::all) & test(=a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on)) |
-  (binary_id(sweep::all) & (test(=wedge_end_doors::a_box_over_the_cusp_line_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op) | test(=self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm) | test(=wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image) | test(=a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order))) |
+  (binary_id(sweep::all) & (test(=wedge_end_doors::a_box_over_the_cusp_line_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_off_the_grid_at_both_scalars) | test(=wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt) | test(=self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm) | test(=wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image) | test(=a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order))) |
   (binary_id(sweep::all) & (test(=a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it) | test(=a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
+  (binary_id(sweep::all) & (test(=ring_carry_through_by_piece::interval_lane::a_polygonal_ring_decides_at_interval) | test(=review_m6_surgery_probes::p3_one_and_two_pip_ladders_and_tight_pair) | test(=review_s12_adv::probe_torus_union_is_never_silently_wrong) | test(=review_m6_5_pr2_sweep_probes::x4_disjoint_boolean_over_a_filleted_body_builds_past_the_plane_touches) | test(=review_m6_surgery_probes::p2_ring_touch_trio_through_the_front_door) | test(=ring_carry_through_by_piece::a_lens_ring_beside_a_hole_rim_builds_in_either_order) | test(=ring_carry_through_by_piece::a_concave_band_meters_a_polygonal_ring_off_the_stations) | test(=one_segment_loop::one_segment_circles_extrude_at_interval))) |
+  (binary_id(topo::all) & (test(=union_flush_onto_edge_contact::a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op) | test(=a_vertex_read_by_two_sector_passes::an_edge_through_two_blocks_glued_faces_builds_at_rest))) |
   (binary_id(viewer::all) & test(=assertion_tool::solids_over_one_block_asserts_that_it_exists)) |
   (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat))) |
   (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix)))

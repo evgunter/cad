@@ -412,11 +412,9 @@ pub fn chart_mate<'a, P>(
     doc: &crate::doc::Doc<P>,
     mates: impl IntoIterator<Item = &'a Mate<Formula>>,
 ) -> Option<usize> {
-    mates.into_iter().position(|m| {
-        side_kind(doc, &m.on)
-            .and_then(crate::VarKind::symmetry)
-            .is_some_and(SubgroupFamily::fixes_one_direction)
-    })
+    mates
+        .into_iter()
+        .position(|m| side_kind(doc, &m.on).is_some_and(super::holds_sense))
 }
 
 /// **A copy standing where its body stands** (D10 `[placement.values]`:

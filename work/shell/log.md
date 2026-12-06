@@ -1555,3 +1555,9 @@ Ev said go.
 - MAJOR M-1, taken: the fix pass's end hint reads a whole turn on `param_near`'s tie, so about 9% of start/frame poses get span −2π (a reversed whole circle). It is not reachable end to end today, because imported and native carriers share the C5 frame. But the derived value is wrong and the row claims the case.
 - Sent back to the section lane: read a whole turn as a whole turn, add a pose-sweep row, and sweep the start in the span row. The reviewer approves once that lands.
 - 16:23Z: The section lane fixed M-1 at 204a8dc8 (quarter-point span walk, pose-sweep row, CI green). The reviewer has the delta for a focused check.
+
+## 2026-12-06 16:30Z — PR 8527 approved, merged
+
+- The focused re-check approved the quarter-point walk: 0 bad in 9,720 plans (six sweeps, both orientations), and both new rows go red under the old hint.
+- One NOTE is recorded in the row's Closed section: a heavily skewed old NURBS whole circle reads a zero span. It is unreachable, since analytic×analytic edges carry closed forms.
+- Seams were announced on IMPORTGATE's log (the `analytic_pair` rewrite) and CIW's (the `germ_pose_gate` re-pin).
