@@ -6430,6 +6430,7 @@ fn present_plane<'a>(
     // convex pieces, whatever its angle.
     let pieces = |e1: usize, e2: usize, vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
         if piece.local.vertices.iter().any(|&w| w != vtx) {
+            tmp_log(format!("pieces other vertex face={:?} {:?}", piece.face, piece.local.vertices));
             return Err(Unpresented::Local);
         }
         let TwoEdges {
@@ -6466,11 +6467,28 @@ fn present_plane<'a>(
         // a cell off the vertex may be split to one holding one edge,
         // which is read alone, so there it is `Local`.
         let (u1, u2) = (unit(n1), unit(n2));
-        let ray = [u1[0] + u2[0], u1[1] + u2[1]];
+        let mut ray = [u1[0] + u2[0], u1[1] + u2[1]];
+        // MEASUREMENT ONLY (TMP_RAY): at a corner whose edges are decided
+        // within a quarter turn of each other or of opposed, the bisector
+        // read off the edges' own directions, which do not cancel there.
+        if std::env::var_os("TMP_RAY").is_some() {
+            let (t1, t2) = (unit(a), unit(bv));
+            let cos = t1[0] * t2[0] + t1[1] * t2[1];
+            let s = [t1[0] + t2[0], t1[1] + t2[1]];
+            let side = t2[0] * n1[0] + t2[1] * n1[1];
+            if cos.lo() > 0.0 && (side.lo() > 0.0 || side.hi() < 0.0) {
+                ray = if side.lo() > 0.0 { s } else { [-s[0], -s[1]] };
+            }
+        }
         let ray_inside = |u: [Interval; 2], edge: [Interval; 2]| {
             positive(lean(ray, u) * length(edge), SELF_INTERSECTION_CORNER)
         };
         if !(ray_inside(u1, a) && ray_inside(u2, bv)) {
+            tmp_log(format!(
+                "present_plane spike/slit face={:?} vtx={vtx:?} holds={} o={o:?} to1={a:?} to2={bv:?} n1={n1:?} n2={n2:?} lean1*len={:?} lean2*len={:?} cell=({:?},{:?})",
+                piece.face, piece.holds(vtx),
+                lean(ray, u1) * length(a), lean(ray, u2) * length(bv), piece.u, piece.v
+            ));
             return Err(if piece.holds(vtx) {
                 Unpresented::Structural(Stuck::at(vtx))
             } else {
@@ -6478,6 +6496,21 @@ fn present_plane<'a>(
             });
         }
         let ray = unit(ray);
+        // MEASUREMENT ONLY (TMP_QUAD): a corner decided acute and convex
+        // lies in the quadrant of either edge and its toward-face normal,
+        // presented as one piece in that orthonormal frame.
+        let quad = std::env::var_os("TMP_QUAD").is_some().then(|| {
+            let dot = a[0] * bv[0] + a[1] * bv[1];
+            let s1 = bv[0] * n1[0] + bv[1] * n1[1];
+            let s2 = a[0] * n2[0] + a[1] * n2[1];
+            (dot.lo() > 0.0 && s1.lo() > 0.0 && s2.lo() > 0.0).then(|| {
+                if near_edges.contains(&e2) && !near_edges.contains(&e1) {
+                    (e2, bv, n2, (v2, w2))
+                } else {
+                    (e1, a, n1, (v1, w1))
+                }
+            })
+        }).flatten();
         // The cell stays short of each edge's far end, measured along
         // the edge: past it the face is bounded by what follows the edge,
         // which this arm does not read, so nothing is presented there and
@@ -6489,6 +6522,7 @@ fn present_plane<'a>(
             positive(l - along, SELF_INTERSECTION_SPAN)
         };
         if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
+            tmp_log(format!("pieces not short of far end face={:?}", piece.face));
             return Err(Unpresented::Local);
         }
         // One piece: the cone of an edge's vector `e` and the ray, as the
@@ -6506,11 +6540,33 @@ fn present_plane<'a>(
          -> Result<Option<Presented<'a>>, Unpresented> {
             let l = length(e);
             let r = [ray[0] * l, ray[1] * l];
-            let (x, y) = coords(o, e, r, Point2::new(cell_u, cell_v));
+            let (mut x, mut y) = coords(o, e, r, Point2::new(cell_u, cell_v));
+            // MEASUREMENT ONLY (TMP_RAY): a point `α·e + β·r` of the cone,
+            // `α, β ≥ 0`, projects onto `ê` at `α·|e| + β·(r·ê)`, no less
+            // than `α·|e|` where `r·ê ≥ 0`, so the cell's farthest
+            // projection bounds `α`; the same for `β` along `r̂`.
+            if std::env::var_os("TMP_RAY").is_some() {
+                let lr = length(r);
+                let (eh, rh) = (unit(e), unit(r));
+                let cross = eh[0] * rh[0] + eh[1] * rh[1];
+                if cross.lo() >= 0.0 {
+                    let far = |d: [Interval; 2]| ((cell_u - o.x) * d[0] + (cell_v - o.y) * d[1]).hi();
+                    let xa = Interval::from_bounds(far(eh), far(eh)) / l;
+                    let yb = Interval::from_bounds(far(rh), far(rh)) / lr;
+                    if xa.hi() < x.hi() {
+                        x = Interval::from_bounds(x.lo().min(xa.hi()), xa.hi());
+                    }
+                    if yb.hi() < y.hi() {
+                        y = Interval::from_bounds(y.lo().min(yb.hi()), yb.hi());
+                    }
+                }
+            }
             if !(x.is_certified() && y.is_certified()) {
+                tmp_log(format!("cone uncertified face={:?} x={x:?} y={y:?}", piece.face));
                 return Err(Unpresented::Local);
             }
             if !positive((at(1.0) - x) * l, SELF_INTERSECTION_SPAN) {
+                tmp_log(format!("cone past far end face={:?} x={x:?}", piece.face));
                 return Err(Unpresented::Local);
             }
             if x.hi() <= 0.0 || y.hi() <= 0.0 {
@@ -6551,6 +6607,34 @@ fn present_plane<'a>(
                 }
             }
         };
+        if let Some((e, ev, nv, on)) = quad {
+            let l = length(ev);
+            let (eh, nh) = (unit(ev), unit(nv));
+            let far = |d: [Interval; 2]| ((cell_u - o.x) * d[0] + (cell_v - o.y) * d[1]).hi();
+            let x = Interval::from_bounds(far(eh), far(eh)) / l;
+            let y = Interval::from_bounds(far(nh), far(nh)) / l;
+            if !positive((at(1.0) - x) * l, SELF_INTERSECTION_SPAN) {
+                tmp_log(format!("quad past far end face={:?} x={x:?}", piece.face));
+                return Err(Unpresented::Local);
+            }
+            if x.hi() <= 0.0 || y.hi() <= 0.0 {
+                return Ok(Presentation::Vacuous);
+            }
+            let z = zero(e, on)(x);
+            return Ok(Presentation::Of(Box::new(Presented {
+                surface: piece.surface,
+                map: Map::Affine {
+                    o: [o.x, o.y],
+                    a: ev,
+                    b: [nh[0] * l, nh[1] * l],
+                },
+                x: (0.0, x.hi()),
+                y: (0.0, y.hi()),
+                zero: z,
+                corner: false,
+                cache: Cache::default(),
+            })));
+        }
         let first = cone(a, &zero(e1, (v1, w1)))?;
         let second = cone(bv, &zero(e2, (v2, w2)))?;
         Ok(match (first, second) {
@@ -6563,6 +6647,10 @@ fn present_plane<'a>(
         let (r, s) = (b.edges.get(e)?, b.edges.get(f)?);
         r.ends.iter().find(|v| s.ends.contains(v)).copied()
     };
+    tmp_log(format!(
+        "present_plane face={:?} edges={edges:?} local.edges={:?} local.vertices={:?} near_edges={near_edges:?} near_vertices={near_vertices:?}",
+        piece.face, piece.local.edges, piece.local.vertices
+    ));
     match *edges.as_slice() {
         [e] => along(e),
         [e1, e2] => match meet(e1, e2) {
@@ -13813,6 +13901,14 @@ pub(crate) fn tmp_trace_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("TMP_TRACE").is_some())
 }
+thread_local! {
+    pub(crate) static TMP_LOG: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+pub(crate) fn tmp_log(s: String) {
+    if tmp_trace_on() {
+        TMP_LOG.with(|n| n.borrow_mut().push(s));
+    }
+}
 fn tmp_note(s: String) {
     if tmp_trace_on() {
         TMP_NOTE.with(|n| *n.borrow_mut() = s);
@@ -13845,6 +13941,7 @@ fn first_order(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     tmp_note("(first_order: exit not noted)".into());
+    TMP_LOG.with(|n| n.borrow_mut().clear());
     let shared = near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     // The departure reads tier 3's facts on both faces; a boundary lifted
     // with none (a bare side's window) has no reading here at any depth.
@@ -13871,6 +13968,7 @@ fn first_order(
     };
     let plane = |p: &Piece<'_>| matches!(p.surface, Surface::Plane { .. });
     if (walled(x, &ex) || walled(y, &ey)) && !plane(x) && !plane(y) {
+        tmp_note("EXIT walled".into());
         return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,
@@ -14007,6 +14105,12 @@ fn first_order(
                         });
                     }
                     Err(Held::Unread) => {
+                        if tmp_trace_on() {
+                            tmp_note(format!(
+                                "EXIT carrier-held-unread sep={:?} psi={psi:?} read={read:?} classes={classes:?} near={near:?}\n   piece={}\n   px={}\n   py={}",
+                                sep.face, tmp_pres(p), tmp_presn(&px), tmp_presn(&py)
+                            ));
+                        }
                         return Outcome::Refuse(EngineRefusal::Uncertified {
                             a: x.face,
                             b: y.face,
@@ -14040,6 +14144,7 @@ fn first_order(
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
         let Some(v) = lens(x, y, near, band) else {
+            tmp_note(format!("EXIT stuck-together-no-lens at_x={at_x:?} at_y={at_y:?}\n   px={}\n   py={}", tmp_presn(&px), tmp_presn(&py)));
             return Outcome::Refuse(EngineRefusal::Uncertified {
                 a: x.face,
                 b: y.face,

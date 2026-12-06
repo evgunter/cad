@@ -2533,6 +2533,7 @@ where
                                 near.as_ref().map(|n| &n.0),
                                 injective::TMP_NOTE.with(|n| n.borrow().clone())
                             );
+                            injective::TMP_LOG.with(|n| for l in n.borrow().iter() { eprintln!("  log: {l}") });
                         }
                         return self.refuse_below(r);
                     }
@@ -2570,6 +2571,7 @@ where
                                     near.as_ref().map(|n| &n.0),
                                     injective::TMP_NOTE.with(|n| n.borrow().clone())
                                 );
+                                injective::TMP_LOG.with(|n| for l in n.borrow().iter() { eprintln!("  log: {l}") });
                             }
                             return self.refuse_below(match stop {
                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
