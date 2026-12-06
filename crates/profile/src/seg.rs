@@ -77,7 +77,8 @@ pub(crate) struct ArcGeom<T: Real> {
     pub arc: Arc2<T>,
     /// Which carrier points the arc holds.
     pub span: ArcSpan<T>,
-    /// Which way the arc winds about its centre.
+    /// Which way the arc winds about its centre, read per scalar as
+    /// [`SegmentKind::Arc`]'s `turn` is.
     pub turn: ArcSweep,
 }
 
@@ -418,11 +419,11 @@ fn full_turn<T: Decide, E: From<ShapeIssue<T>>>(
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Err(ShapeIssue::DegenerateTurn { margin: m }.into()),
     }
-    let turn = match decide(Gate::FullTurnSense, reach, band).map_err(escalated)? {
-        Sign::Zero => return Err(ShapeIssue::DegenerateTurn { margin: m }.into()),
-        Sign::Positive => ArcSweep::Ccw,
-        Sign::Negative => ArcSweep::Cw,
+    let sense = decide(Gate::FullTurnSense, reach, band).map_err(escalated)?;
+    let Some(turn) = crate::sugar::turn_sense(sense) else {
+        return Err(ShapeIssue::DegenerateTurn { margin: m }.into());
     };
+    arc.debug_assert_turn(turn);
     check(arc)?;
     let kind = SegKind::Arc(ArcGeom {
         arc,
@@ -494,17 +495,12 @@ fn classify<T: Decide, E: From<ShapeIssue<T>>>(
     };
     let straightness =
         decide(Gate::SegmentStraightness, sagitta(bow, len), band).map_err(escalated)?;
-    // A stored arc whose straightness reads Zero is a line: the one
-    // place a classified arc's turn is read off a decision.
-    let turn = match straightness {
-        Sign::Positive => Some(ArcSweep::Ccw),
-        Sign::Negative => Some(ArcSweep::Cw),
-        Sign::Zero => None,
-    };
+    // A stored arc whose straightness reads Zero is a line.
+    let turn = crate::sugar::turn_sense(straightness);
     let kind = match (segment, turn) {
         (Segment::Line, _) | (Segment::Arc(..), None) => SegKind::Line,
         (Segment::Arc(arc), Some(turn)) => {
-            let span = arc.span(turn);
+            let span = arc.angle_swept(turn);
             check(arc)?;
             let apex = arc.apex(a, b);
             let span_chord = a.distance(apex);

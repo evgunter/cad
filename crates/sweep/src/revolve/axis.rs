@@ -254,7 +254,7 @@ fn radial_of<T: Real>(dir_sk: Vec2<T>) -> Vec2<T> {
 /// so it holds every point of its circle. The revolve's one reading of
 /// arc membership: the interior check ([`classify_segment`]) and the
 /// radial reach's interior extrema ([`RadialReach`]) both read it.
-pub(super) fn turn_past<T: Real>(
+pub(super) fn turn_past<T: geom_core::SpanLocate>(
     start: Point2<T>,
     arc: Arc2<T>,
     turn: ArcSweep,
@@ -268,7 +268,7 @@ pub(super) fn turn_past<T: Real>(
     let y = along * (from.x * toward.y - from.y * toward.x);
     let x = from.dot(toward);
     let to_point = T::pi() + (T::zero() - y).atan2(T::zero() - x);
-    to_point - arc.span(turn)
+    to_point - arc.angle_swept(turn)
 }
 
 impl<T: Real> AxisFrame<T> {
@@ -344,7 +344,7 @@ pub(super) struct RadialReach<T> {
     lo: T,
 }
 
-impl<T: Real> RadialReach<T> {
+impl<T: geom_core::SpanLocate> RadialReach<T> {
     /// The fold over `profile`, against `frame`.
     pub(super) fn of(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> Self {
         let e_r = frame.e_r();

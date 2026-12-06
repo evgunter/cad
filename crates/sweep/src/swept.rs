@@ -816,7 +816,7 @@ fn register_placed_carrier_ends<T: Real>(
 /// placement: `PlacedSegment` description, line or circle carrier per
 /// the crate docs' carrier conventions (arc axis = turn-signed plane
 /// normal, span |Δθ| from the segment's sweep and turn — see
-/// [`Arc2::span`]).
+/// [`Arc2::angle_swept`]).
 ///
 /// `place` and `normal` are the placement the segment is lowered
 /// through and its plane normal — the sketch placement for a base
@@ -828,7 +828,7 @@ fn register_placed_carrier_ends<T: Real>(
 /// carried through to the rigidity the arc arm states at its carrier's
 /// two ends ([`register_placed_carrier_ends`]) and used for nothing
 /// else here.
-pub(crate) fn placed_segment_spec<T: Real, S: SweptChord<T>>(
+pub(crate) fn placed_segment_spec<T: geom_core::SpanLocate, S: SweptChord<T>>(
     seg: &S,
     place: impl Into<Placing<T>>,
     q_from: Point3<T>,
@@ -853,7 +853,7 @@ pub(crate) fn placed_segment_spec<T: Real, S: SweptChord<T>>(
 /// plane's normal over and keeps the radial: its carrier is the fixed
 /// copy's frame, read off `radial` the same way, with its axis run back
 /// (`0 − w`, so the two axes are each other's negation bit for bit).
-pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
+pub(crate) fn placed_segment_spec_about<T: geom_core::SpanLocate, S: SweptChord<T>>(
     seg: &S,
     place: Placing<T>,
     centre: impl FnOnce(Point2<T>) -> Point3<T>,
@@ -911,7 +911,7 @@ pub(crate) fn placed_segment_spec_about<T: Real, S: SweptChord<T>>(
                     ))
                 }
             };
-            let param_end = arc.span(turn);
+            let param_end = arc.angle_swept(turn);
             // The carrier end, stated where it is guaranteed
             // (`register_placed_carrier_ends` carries the proof), about the
             // very carrier and span the spec carries.
@@ -2101,7 +2101,7 @@ mod tests {
     /// the chord `(0, 0) → (2, 0)`, lowered from the chord
     /// ([`Arc2::from_chord`], its radius signed by the turn) and through
     /// [`placed_segment_spec`] at the identity placement.
-    fn lowered<T: Real>(bulge: T, turn: ArcSweep) -> EdgeCurveSpec<T> {
+    fn lowered<T: geom_core::SpanLocate>(bulge: T, turn: ArcSweep) -> EdgeCurveSpec<T> {
         let lit = T::from_f64;
         let (a, b) = (
             Point2::new(lit(0.0), lit(0.0)),
@@ -2160,7 +2160,7 @@ mod tests {
     /// **The carrier's span meets the pushforward's as a THEOREM at a
     /// parameter bulge of either sign**, at `Sym<f64>` (a point) and at
     /// `Sym<Interval>` (a box that keeps the sign). The span is the
-    /// stored sweep signed by the decided turn ([`Arc2::span`]), so the
+    /// stored sweep signed by the decided turn ([`Arc2::angle_swept`]), so the
     /// carrier and the pushforward read the one `atan b` atom and rule D
     /// folds both. Spelled through `abs` (`|sweep|`), the carrier mints
     /// an atom related to `atan b` only through the sign of `b`, and the

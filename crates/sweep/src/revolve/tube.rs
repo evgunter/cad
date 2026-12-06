@@ -721,7 +721,7 @@ mod tests {
                     let SegmentKind::Arc { arc, turn: t, .. } = seg.kind.get() else {
                         panic!("a circle traversal is arcs");
                     };
-                    let span = arc.span(t);
+                    let span = arc.angle_swept(t);
                     assert_eq!(
                         span.to_bits(),
                         core::f64::consts::PI.to_bits(),

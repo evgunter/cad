@@ -607,11 +607,11 @@ pub(crate) struct WallSeg<T: Real> {
     /// normal — exactly the concave arcs. Exact stored structure, not
     /// a numeric decision: the profile's canonical winding is
     /// material-left (outers counterclockwise, holes clockwise), and
-    /// an arc's center lies left of its chord traversal iff its turn
-    /// is `Positive` — so material sits inside the carrier (chart
+    /// an arc's center lies left of its chord traversal iff it turns
+    /// counterclockwise — so material sits inside the carrier (chart
     /// normal outward = away from material, sense `true`) iff the
-    /// **canonical** turn is `Positive`, and outside it (concave —
-    /// chart normal into material, sense `false`) iff `Negative`.
+    /// **canonical** turn is `Ccw`, and outside it (concave — chart
+    /// normal into material, sense `false`) iff it is `Cw`.
     /// Concavity is a property of the 2-D region against the carrier
     /// circle alone, so the extrusion direction (the swept reversal)
     /// never enters. Line walls face outward by construction:

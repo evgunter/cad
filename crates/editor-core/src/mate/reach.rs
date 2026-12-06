@@ -272,7 +272,7 @@ pub(crate) fn loops_reach_from<T: Decide>(
                 Cover::arc(
                     &frame,
                     (arc.radius, arc.radius),
-                    ParamWindow::new(T::zero(), arc.span(turn)),
+                    ParamWindow::new(T::zero(), arc.angle_swept(turn)),
                 )
             }
             profile::SegmentKind::Line { .. } => Cover::segment(lift(s.start), lift(s.end)),

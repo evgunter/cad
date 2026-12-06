@@ -949,7 +949,14 @@ pub enum SegmentKind<T: Real> {
         /// The carrier (sketch coordinates) and the signed sweep Δθ from
         /// the segment's start to its end, positive counterclockwise.
         arc: Arc2<T>,
-        /// Which way the arc winds about its centre.
+        /// Which way the arc winds about its centre: the sense the
+        /// classifier decided off its sweep, one sense for the whole
+        /// value at every scalar. At `f64` it is the sweep's sign, at
+        /// `Dual` its value's; at an enclosure scalar (`Interval`) it is
+        /// the sign of every point of the box, because a sagitta that
+        /// straddles zero reads `Zero` and the segment is a line; at
+        /// `Sym` it is the sense its value channel decided, so the same
+        /// for every value the form stands for within that box.
         turn: ArcSweep,
         /// The unit radials, centre to vertex, at the start and at the
         /// end.
@@ -1262,7 +1269,8 @@ pub struct BlendArc<T: Real> {
     /// The carrier and the signed sweep from the segment's start to
     /// its end.
     pub arc: Arc2<T>,
-    /// Which way the arc winds about its centre.
+    /// Which way the arc winds about its centre, read per scalar as
+    /// [`SegmentKind::Arc`]'s `turn` is.
     pub turn: ArcSweep,
     /// The unit radials, centre to vertex, at the start and at the end.
     pub radials: [Vec2<T>; 2],
@@ -2711,7 +2719,7 @@ fn loop_orientation<T: Decide>(segs: &[Seg<T>], band: Band) -> Result<Sign, Esca
                 // spells a square the one way the rule names, not
                 // because this site was wide.
                 twice_area = twice_area + g.arc.radius.powi(2) * theta.less_sin();
-                perimeter = perimeter + g.arc.radius * theta.abs();
+                perimeter = perimeter + g.arc.radius * g.arc.angle_swept(g.turn);
             }
         }
     }

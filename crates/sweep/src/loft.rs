@@ -1182,7 +1182,7 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
             // (`segment_curve`) before this arc reached a wall, so a
             // sweep with no bracket here is the two disagreeing.
             let (lo, _) = arc
-                .span(turn)
+                .angle_swept(turn)
                 .structure_bracket()
                 .ok_or(LoftError::SectionStructure)?;
             let m = crate::skin::sub_arc_count(lo);
