@@ -99,11 +99,21 @@ from `embed/harmonic-corner`:
   certified zero this unit first added left it, filed whole on SCALAR
   (`a-structural-zero-is-read-off-an-intervals-bounds-with-its-decoration-unasked`).
 - **`chart_region`** reads the joint for every image on a coordinate
-  line (`pcurve_entry`, through `Lift::joint_point`'s meet).
-  VERTEXMOVE Two pinned verdicts turned, at 6 and at 10 periods: the
-  pole-slit row's face that refused `TouchingBoundary` on a seat corner
-  read ulps off `π` through the image's map now reads as its principal
-  twin.
+  line (`pcurve_entry`, through `Lift::joint_point`'s meet). Two pinned
+  verdicts turned, at 6 and at 10 periods: the pole-slit row's face
+  that refused `TouchingBoundary` on a seat corner read ulps off `π`
+  through the image's map now reads as its principal twin.
+- **Its vertices move** where an image's own end and the joint it is
+  passed differ, which nothing bounds, so no guard holds the figure. A
+  probe in `pcurve_entry` (the joint against the harmonic arm's own
+  value), over the topo, sweep, mesh and editor-core fast sets at the
+  default ε and the topo and sweep reader rows at 1e-6 and 1e-12, read
+  3348 vertices of built bodies in 34 tests; 746 moved, by at most
+  3.55e-15 (8 ulp: the pole-slit row's seat corner at 6 periods,
+  `0x400921fb54442d20` to `0x400921fb54442d18`, `π`) save one, a peg a
+  kilometre from the origin (`topo`
+  `mate5_cyl_eps_rung::a_far_peg_levers_its_tilt_from_its_own_origins`,
+  `u` from `1.2` to `1.1999999999345605`, 6.5e-11), whose verdict holds.
 
 The joint record (each joint decided once with its incidence, its kind,
 its point and both images' values) and the run breaks at a singular
@@ -111,4 +121,9 @@ joint and at a reversal stay on `embed/joint-lift` @ `42a1aecdf4` and
 travel with the certificate's half
 (`a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it`,
 "The lift's half is built and waits here"), the one reader of them.
-MOVEDLINE
+
+What else moved, against main `a0dccd2383`, `ci` profile: nothing.
+The topo reader rows at three ε, the sweep injectivity suite with its
+slow rows at three ε (its reds are main's, the same names on both), and
+the tour walk's 85 stops. `lift.rs` and `quad_lane.rs` have no diff, so
+the volume certificate was not re-read.
