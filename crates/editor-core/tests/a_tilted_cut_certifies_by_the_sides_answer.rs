@@ -124,20 +124,19 @@ fn routes(run: impl FnOnce()) -> Vec<usize> {
     at
 }
 
-/// **The tilted cut certifies whole at ±0.025 and ±0.05**, no leaf
-/// refused (a parted leaf is refused at once). Red where an attempt's
-/// steps reach the node's record: a leaf whose first aim is undecided
-/// and whose second answers then holds the second ray's steps where its
-/// witness holds the first's, and parts.
+/// **The tilted cut certifies whole at ±0.025 and ±0.05, on the side
+/// reader's answer**: no leaf refused (a parted leaf is refused at once),
+/// in 2 leaves (1 split) and 4 leaves (3 splits). A leaf whose first aim
+/// is undecided over its box and whose second answers certifies on the
+/// side read. Where an attempt's steps or escalations reach the node's
+/// record, that leaf bisects on the cast's escalation (4 leaves, 3
+/// splits and 8 leaves, 7 splits, before the reader door) or, with the
+/// escalation superseded, parts from its witness.
 #[test]
 fn a_tilted_cut_certifies_whole_over_its_box() {
-    for half in [0.025, 0.05] {
+    for (half, splits) in [(0.025, 1), (0.05, 3)] {
         let v = driven(half);
         let r = v.receipt();
-        println!(
-            "tilted cut ±{half}: certified {} refused {} splits {}",
-            r.certified, r.refused, r.splits
-        );
         assert!(
             v.refused().is_empty(),
             "±{half}: every leaf certifies, none parts or flips: {:?}",
@@ -146,7 +145,11 @@ fn a_tilted_cut_certifies_whole_over_its_box() {
                 .map(|l| (span(&l.box_), format!("{:?}", l.reason)))
                 .collect::<Vec<_>>()
         );
-        assert!(r.certified > 0, "±{half}: the box certifies");
+        assert_eq!(
+            (r.certified, r.splits),
+            (splits + 1, splits),
+            "±{half}: a leaf certifies on the side read, not on the ray that read it"
+        );
     }
 }
 
