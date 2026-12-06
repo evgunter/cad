@@ -1,0 +1,40 @@
+all runs 124 Σ F 2413477 G 1327802 C 245163 D 1176001 M 13020
+runs with n>=1: 29
+  n=1 F=   1484 G=    707 C=   292 D=    647  B∈[485,777] tangent∈[-130,162]  K4≤1133  left≤1840 right=2131 ratio≤0.86  a_pass_of_other_inputs_refuses_at_the_binding
+  n=2 F=  37372 G=  23624 C=  8298 D=   7454  B∈[5450,13748] tangent∈[-6294,2004]  K4≤13748  left≤37372 right=52280 ratio≤0.71  a_fillet_radius_sensitivity_matches_finite_differe
+  n=1 F=  11152 G=   9248 C=   361 D=   2055  B∈[1543,1904] tangent∈[151,512]  K4≤3591  left≤12839 right=13207 ratio≤0.97  the_analysis_lanes_read_a_round_gap_over_its_radiu
+  n=1 F=   9487 G=   7499 C=   405 D=   2060  B∈[1583,1988] tangent∈[72,477]  K4≤3491  left≤10990 right=11547 ratio≤0.95  the_dual_pass_reads_the_radius_where_a_cell_meets_
+  n=1 F=   9230 G=   7340 C=   393 D=   2037  B∈[1497,1890] tangent∈[147,540]  K4≤3657  left≤10997 right=11267 ratio≤0.98  the_dual_pass_reads_the_radius_where_a_cell_meets_
+  n=1 F=  12096 G=   9942 C=   410 D=   2298  B∈[1744,2154] tangent∈[144,554]  K4≤3960  left≤13902 right=14394 ratio≤0.97  the_dual_pass_reads_the_radius_where_a_cell_meets_
+  n=1 F=     22 G=      0 C=     0 D=     71  B∈[22,22] tangent∈[49,49]  K4≤218  left≤218 right=93 ratio≤2.34  a_defined_variable_carries_its_inputs_derivative_a
+  n=1 F=     55 G=      0 C=     0 D=     88  B∈[55,55] tangent∈[33,33]  K4≤187  left≤187 right=143 ratio≤1.31  stackup_and_monte_carlo_list_only_toleranced_varia
+  n=1 F=  14249 G=  11352 C=   767 D=   2868  B∈[2130,2897] tangent∈[-29,738]  K4≤5082  left≤16434 right=17117 ratio≤0.96  the_analysis_lanes_read_a_round_gap_over_its_radiu
+  n=1 F=   3296 G=   1963 C=   343 D=   4783  B∈[990,1333] tangent∈[3450,3793]  K4≤16162  left≤18125 right=8079 ratio≤2.24  the_traced_wall_moves_with_the_radius_at_dual_and_
+  n=2 F=     24 G=      0 C=     0 D=     49  B∈[24,24] tangent∈[25,25]  K4≤124  left≤124 right=122 ratio≤1.02  analysis_is_keyed_by_var_id
+  n=2 F=   3157 G=   1451 C=   634 D=   1518  B∈[1072,1706] tangent∈[-188,446]  K4≤2856  left≤4307 right=6193 ratio≤0.70  r1_a_real_tolerance_study_on_the_stepped_shaft
+  n=2 F=   5581 G=   3414 C=   482 D=   2345  B∈[1685,2167] tangent∈[178,660]  K4≤4325  left≤7739 right=10271 ratio≤0.75  m10_10_the_stackup_hulls_under_both_rule_sets
+  n=1 F=     22 G=      0 C=     0 D=     38  B∈[22,22] tangent∈[16,16]  K4≤86  left≤86 right=60 ratio≤1.43  r1_tangent_degraded_does_not_check_that_the_value_
+  n=1 F=     20 G=      0 C=     0 D=     39  B∈[20,20] tangent∈[19,19]  K4≤96  left≤96 right=59 ratio≤1.63  r1_the_abs_kink_reports_a_confident_one_sided_deri
+  n=1 F=     20 G=      0 C=     0 D=     82  B∈[20,20] tangent∈[62,62]  K4≤268  left≤268 right=102 ratio≤2.63  r1_worst_case_is_the_range_not_the_linearization_o
+  n=1 F=   7708 G=   6664 C=   236 D=   1357  B∈[808,1044] tangent∈[313,549]  K4≤3004  left≤9668 right=9065 ratio≤1.07  a_loft_section_dimension_seed_is_not_a_silent_zero
+  n=2 F=   3108 G=   1440 C=   609 D=   1443  B∈[1059,1668] tangent∈[-225,384]  K4≤2595  left≤4035 right=5994 ratio≤0.67  a_sqrt_zero_tangent_forfeits_every_parameter_and_a
+  n=3 F=     35 G=      0 C=     0 D=     67  B∈[35,35] tangent∈[32,32]  K4≤163  left≤163 right=236 ratio≤0.69  the_rss_sigma_of_every_distribution_form_derived_i
+  n=1 F=     22 G=      0 C=     0 D=     40  B∈[22,22] tangent∈[18,18]  K4≤94  left≤94 right=62 ratio≤1.52  where_the_linearization_says_zero_the_hull_still_e
+  n=2 F=   5324 G=   3103 C=   402 D=   2414  B∈[1819,2221] tangent∈[193,595]  K4≤4199  left≤7302 right=10152 ratio≤0.72  a_refusing_measure_is_a_per_entry_refusal_not_a_dr
+  n=1 F=   1822 G=    795 C=   298 D=   1127  B∈[729,1027] tangent∈[100,398]  K4≤2321  left≤3116 right=2949 ratio≤1.06  tangent_poison_forfeits_its_uses_and_never_refuses
+  n=1 F=     21 G=      0 C=     0 D=     37  B∈[21,21] tangent∈[16,16]  K4≤85  left≤85 right=58 ratio≤1.47  worst_case_is_the_hull_not_the_linearized_sum
+  n=1 F=   1816 G=    741 C=   313 D=   1120  B∈[762,1075] tangent∈[45,358]  K4≤2194  left≤2935 right=2936 ratio≤1.00  a_bound_straddled_within_the_band_reads_holds_whil
+  n=1 F=  73172 G=  56789 C=  3440 D=  16511  B∈[12943,16383] tangent∈[128,3568]  K4≤27215  left≤84004 right=89683 ratio≤0.94  the_guided_dual_pass_evaluates_the_build_paths_nod
+  n=2 F=   3192 G=   1438 C=   614 D=   1644  B∈[1140,1754] tangent∈[-110,504]  K4≤3156  left≤4594 right=6480 ratio≤0.71  the_bracket_walk_through_the_public_doors
+  n=3 F=   5258 G=   3137 C=   447 D=   2333  B∈[1674,2121] tangent∈[212,659]  K4≤4310  left≤7447 right=12257 ratio≤0.61  the_tours_stop_two_assertion_reads_holds_where_the
+  n=1 F=   2006 G=    808 C=   323 D=   1190  B∈[875,1198] tangent∈[-8,315]  K4≤2135  left≤2943 right=3196 ratio≤0.92  a_content_key_moves_exactly_when_the_report_does
+  n=1 F=  22062 G=  18125 C=   593 D=   4603  B∈[3344,3937] tangent∈[666,1259]  K4≤8380  left≤26505 right=26665 ratio≤0.99  a5_sensitivities_cross_a_seated_mate
+SUM left ≤ 288415 (with the other end of B: 256807)   right 316798   ratio ≤ 0.910 (0.811)
+worst run (2.627450980392157, 'm10_4_r1_probes_interval::r1_worst_case_is_the_range_not_the_linearization_on_a_cubic', '304876090', 1, 20, 0, 0, 82, 268, 102)
+
+all runs 2 Σ F 26976 G 11333 C 1391 D 18780 M 263
+runs with n>=1: 2
+  n=3 F=   5922 G=   3363 C=   472 D=   2600  B∈[2087,2559] tangent∈[41,513]  K4≤4139  left≤7502 right=13722 ratio≤0.55  main
+  n=3 F=  21054 G=   7970 C=   919 D=  16180  B∈[12165,13084] tangent∈[3096,4015]  K4≤28225  left≤36195 right=69594 ratio≤0.52  main
+SUM left ≤ 43697 (with the other end of B: 39524)   right 83316   ratio ≤ 0.524 (0.474)
+worst run (0.5467133070980906, 'main', '102714026', 3, 5922, 3363, 472, 2600, 7502, 13722)
