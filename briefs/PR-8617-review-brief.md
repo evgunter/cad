@@ -1,0 +1,49 @@
+You are a REVIEWER lane on a Rust B-rep CAD kernel (repository evgunter/cad), running in your own cloud session and container. You are NOT an orchestrator: `memories/orchestration-model.md` is not about you. You were dispatched by the TESSLANE orchestrator, session `session_01BJC3B1cF4p5C8uaoTcK91p`.
+
+Read `CLAUDE.md`, then `docs/prompts/reviewer-style-lane.md` IN FULL (the standing second half of every review; it binds you), then `memories/review-and-dependency-policy.md`, `memories/output-stability-as-justification.md` and `memories/refusal-text-is-not-cause.md`.
+
+This is a FULL review: explicit claims to falsify, alongside the style lane. The claims below are the dispatcher's hypotheses about the change; check them against the tree before you build on them. Correcting the dispatcher is this lane working, not a malfunction. The read under review was RULED by the dispatcher after two earlier readings of its own were measured wrong, so its premises deserve the same suspicion as the code.
+
+Do not fetch or read any branch under `analysis/`. Of pull request 8617 read the description and the check runs only, and read no other pull request's thread.
+
+## What to review
+
+Pull request evgunter/cad#8617, branch `tesslane/fold-read`, at the FROZEN HEAD `c8d0b607be4a5de4c0c12caea1771a5bab7cd2a6`: `git fetch origin tesslane/fold-read main && git checkout --detach c8d0b607be4a5de4c0c12caea1771a5bab7cd2a6`. The unit is `git diff origin/main...c8d0b607be4a5de4c0c12caea1771a5bab7cd2a6`: `crates/mesh/src/validate.rs`, `chart_table.rs`, `trimmed.rs`, `join.rs`, their rows, and the item `work/tesslane/the-fold-census-reads-its-normal-off-the-triangles-patch-on-a-thin-tube.md` (read all of it).
+
+Background, with the terms defined. `mesh::tessellate` meshes each face of a solid within δ, the chordal tolerance, and `crates/mesh/README.md` `[mesh.winding]` promises that a normal computed from a triangle's stored corners points the way its face does. The chart lane (`mesh::trimmed`) triangulates a face in its chart, then runs a fold census: each triangle whose winding reads against its face is a fold, cured by adding a point and re-triangulating, up to `MAX_FOLD_ROUNDS`, after which the face refuses `FoldedTriangle`. The join (`mesh::join`) holds each piece it makes to the same read. On main the census took the face's outward normal at the foot, on the whole carrier, of the triangle's flat centroid. On a torus whose tube is thinner than a chord's sag that foot is on the far side of the tube, so sound triangles read folded: the thin torus (radii 10 and 0.05) took 2.5 to 7.6 times the triangles and refused at δ 3.
+
+The read this unit makes, everywhere: **a triangle is folded iff its normal's dot with the face's outward normal is not strictly positive at ANY stored corner where the surface has a normal**, the outward normal taken at the corner's 3-D position (`geom_brep::implicit_outward_normal`). No chart centre, no flat foot, no uv. A sphere's pole is read (the normal is defined there); a cone's apex or a spindle's axis point is skipped by the caller's decision, not by a NaN; a triangle with no readable corner is folded; a dot of exactly zero is a fold.
+
+What the read is not: it is a condition at the vertices and does not bound the normal over the triangle's patch of the surface. The pull request says so, and names the evidence that decided between it and a read at the chart centre (release, the mesh suite with its slow set and `sweep`'s 66 meshing modules, per triangle, main's flat-foot read against the chart centre against the corners: 336 evaluations the chart centre flags and the corners do not, all beside a sphere's pole in `sweep`'s two `spheres_crossing_off_every_edge` rows; 484 thin-tube triangles main folded and the corners do not; 410 cone triangles beside an apex that main passed and the corners fold; and the ties of claim 5).
+
+## Claims to falsify
+
+1. **One read.** Every place that asks whether a triangle is wound against its face (the chart lane's census, the join's `held`, the ruled walk) makes this one read through one function, `validate::folded(surface, sense, normal, tri, singular)`; nothing still reads a flat foot, a chart centre, or a normal at a uv. Find a second read, or a caller that passes something other than the stored corner positions.
+2. **Nothing sound refuses, nothing that meshed refuses.** No body that meshes on main refuses, hangs or takes a fold budget's worth of rounds on the head; the thin torus meshes at the curved lane's count at every δ from 3 to 0.09 (the item's figure) and its mesh is sound. Build bodies of your own through the public doors (thin tubes, spindles and lemons, cones to and near the apex, sphere faces cut beside a pole, each at δ from far above the feature to far below) and compare main with the head.
+3. **Nothing folded passes.** Find a triangle the head emits whose winding is against its face in fact: a mesh from `tessellate` that is not outward (a signed volume of the wrong sign on a simple body, an inverted triangle against the surface normal sampled over the triangle's patch, admesh's count of flipped facets) where main refused or cured. The read is weakest where a triangle's corners agree and its interior does not: a triangle spanning more than a half turn of a tube or a cone, or one around a pole. Say what stops the lattice from laying such a triangle, or show one.
+4. **The singular corners.** A sphere pole corner is read; an apex or spindle-axis corner is skipped because the caller says it is singular, and a non-finite normal can never be compared and pass; a triangle whose every corner is skipped is folded. Is "skipped by the caller's decision" one decision with one home, or is the singular set recomputed per caller?
+5. **The tie.** A dot of exactly zero is a fold. The pull request's case: a pole and two corners exactly π apart (lattice columns at ±π/2) span a meridian plane, all three dots are exactly zero, and main read them by a flat foot's 2e-16, passing in one row and folding in another. Is zero-is-a-fold right there, is it deterministic (no row's green rests on a rounding), and does the cure mesh such a face at the production budget (`a_pole_triangle_through_the_axis_is_a_fold_the_cure_meshes` pins 1656 triangles: is a count that depends on the correction's schedule the right thing to pin)?
+6. **What moved, and whether the new value is right.** Every re-baselined row is listed with why (`reach_probes`' quarter-turn needle funnel [544, 420] → [554, 420]; `an_over_delta_first_guess_...`'s own-budget check from 2x to 1.25x steps; the join's fold fixture re-witnessed by search; `chart_table`'s `outward_points_off_the_axis_exactly_when_sense_is_set` retired). For each: is the new expectation right, or only new? The funnel takes ten more triangles because a corner "plainly faces away": derive one such triangle yourself and say whether it is folded in fact.
+7. **The rows can go red.** Mutants: the chart-centre read restored; the flat-foot read restored; `<=` for `<` at the tie; "all corners" for "any corner"; the pole skipped like an apex; an apex read like a pole; a NaN let through. Which rows go red under each, and is any mutant survived?
+8. **The docs say what the code does**, and no more: the function docs, the item, the pull request's text; `[mesh.winding]`'s page text is not edited by this unit (say if the read contradicts a sentence of it). The claim "a condition at the vertices, not a bound over the patch" is stated where the read lives, with its witness.
+9. **Anything not named above.** The claims are the dispatcher's guess at where the risk is.
+
+Style-lane emphasis: Q1 (this unit exists to make one read of three; check it did not leave or mint a fourth), Q3 (claim 7), Q4 (who cited the old read's premise, in prose as well as code: "the foot of the flat centroid", "the chart centroid", "the triangle's own patch").
+
+## How to work
+
+- This container is yours alone; build freely (`-p mesh`, and `-p sweep` for the two pole rows). Execute wherever a claim can be run: probes, mutants. Say in the report what you executed. Keep your target directory and scratch files outside the checkout. Watch the disk: it is a fixed allowance.
+- Foreground rule, both halves: never arm waiters or background chains and never end your turn with a job running; a job that could outlive a 600 s foreground call is launched detached (`setsid`) with output to a file and its PID recorded, then polled in the foreground.
+- **Send a MAJOR the moment it is demonstrated**, with the source that shows it, in a message of its own. Unit 6 of the program waits on this read: aim to report within about 90 minutes, and send a one-line progress note at 45.
+- Commit nothing, push nothing, open no pull request and post no GitHub comment. If you write a test worth keeping, give it in the report. `gh` porcelain is refused here; use `gh api` REST for the check runs.
+- **Your report does not name your model or vendor**, and neither does anything else you write. No email addresses or personal identifiers.
+
+## Report
+
+Send your report to the orchestrator with the `send_message` tool of the claude-code-remote server (load it with ToolSearch if it is deferred), `session_id` `session_01BJC3B1cF4p5C8uaoTcK91p`, then end your turn. The report, at most 120 lines:
+
+- **Verdict**, one of: APPROVE · APPROVE-WITH-FIXES · NOT-MERGEABLE-AS-IS · REJECT.
+- **Each claim**: held / falsified / corrected, with what you ran.
+- **Findings** as MAJOR / MINOR / NOTE, each with file and name (a line may ride along), each marked DEMONSTRATED (a red probe, a mutant gone red, a measured wrong value) or BY-INSPECTION.
+- **`## Style`**: per `reviewer-style-lane.md` §3, every finding with `sure` / `likely` / `unsure`, no proposed fixes, and the list of questions you actually exercised.
+- What you executed, and what you read only.
