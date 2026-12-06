@@ -1,0 +1,18 @@
+# Lane `heldrecords/census-rows` — P1, a join's census rows are among the value's coincidences
+
+Row: `work/heldrecords/is-a-row-a-joins-census-mints-among-the-values-coincidences.md` (P1, M), read in full. **Decided (2026-12-06, the orchestrator, on two designers who agreed after two rounds; DESIGN `[topology.records]` already names the census "the deciding operation", so no ratified decision changes):**
+
+1. **Kernel.** `Backing::Decided(k)` is row k of the rows the *same gate call* hands back beside the body: a boolean's coincidences, a join's `Censused::rows`. The census numbers its rows from 0. `Assembled::numbering_from` and `first_row` go; the kernel never stamps a caller's numbering into a body. Rows are NOT held on the body (a boolean's rows are spelled in its operands' keys, `RowCell::Input`, which a result body cannot re-key).
+2. **Editor.** A composite node renumbers each step's rows into its own list by the one mechanism it already has (`Citing::Each`, distribute's re-citation). A value's `coincidences` is the one home of every coincidence its evaluation decided, in the order its records cite them: a `⊔`'s census rows; a distribute's piece rows, then its census rows.
+3. **No citation names nothing.** `Cites::decided` stops being public (a test-support door, as `NotFinished::for_tests`; ~10 integration tests in editor-core and sweep construct it). Every gate that returns rows beside records asserts each `Decided` it mints is in range (kernel space), and the door that builds a value's carry checks every `Decided(k)` is below `coincidences.len()` (value space). Loud, at the site that makes it.
+4. **The `⊔`'s at-rest gather reads a node's census rows off the value** (`product.rs` `gather_into`, the `Some(decided)` arm; `door_rows`), instead of keeping a second, differently numbered copy; the only rows it makes itself are flush rows, which no record cites. This fixes the latent defect both designers found: at a distribute today the body's census records cite `Decided(first_row + k)` while `Product::coincidences` numbers from 0, so `Product::contacts`' doc is false there. Write a row that goes red on that mismatch on main.
+5. The coincidence door already proves `CensusAtRest` rows per row by `row.site` (`coincide/replay.rs`); confirm `at_rest_unbuilt` / `carrier_verdict` find the copies from the `⊔` node when the row arrives via the node's list, and that the at-rest check does not report a `⊔`'s census rows twice.
+6. The three `unreachable!`s in the union fold and distribute stay (a step citing past its own rows is a kernel defect); no new `NodeErrorKind`.
+7. Unchecked by the designers, yours to trace: the box-scalar path (`leaf_assembled` runs no census; `Replay::assembled()` carries `first_row`; a taker's gate mints rows that must land on the taker's list).
+8. `crates/topo/README.md`'s "A record cannot be built without one (D1 (ii))" may be re-worded to "…without one that names a row its door returns" in this PR (a wording that follows the change, not a second decision). Correct the row's premise ("published nowhere": they are published at the census product) in a dated section.
+
+Branch `heldrecords/census-rows` off `origin/main`; PR base `main`. Public surface changes: re-spell callers in every root (`scripts/doc-gate.sh --print-roots`), Python surface included (the listing gains census rows at a `⊔` node; update stubs and any test that counts rows).
+
+Review tier: dual (two Opus reviewers concurrently, Fable unavailable; no experiment row): it changes what a citation and a value's `coincidences` mean across kernel and editor, hard to change later.
+
+Standing rules: `briefs/common.md` on this branch.
