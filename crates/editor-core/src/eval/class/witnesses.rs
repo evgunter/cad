@@ -47,7 +47,7 @@ all_classes! {
     Motion,
     Skin,
     Loft,
-    CurvedSolidFrontier,
+    PathSweep,
     MissingInput,
     UnresolvedRead,
     SelectResolve,
@@ -264,9 +264,7 @@ fn witness(class: C, tol: Tol) -> K {
         )),
         C::Skin => K::Skin(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
         C::Loft => K::Loft(sweep::LoftError::Band(band_error())),
-        C::CurvedSolidFrontier => K::CurvedSolidFrontier {
-            what: "a sweep along a curved path",
-        },
+        C::PathSweep => K::PathSweep(crate::PathSweepRefusal::Cusp { leg: 1 }),
         C::MissingInput => K::MissingInput { input: n(3) },
         C::UnresolvedRead => K::UnresolvedRead {
             slot: crate::OperandSlot::Target,

@@ -1309,6 +1309,19 @@ pub enum RoleSeg {
     /// between those two walls, after `RimEdge` the cap vertex, and
     /// after `LoftSectionEdge` the interior section's vertex.
     SubArcJoint(u32),
+    /// **One leg's piece of a path sweep entity**, composed after the
+    /// extrude role that names the whole along the path:
+    /// `[Lateral(..), Leg(k)]` the wall leg `k` sweeps, and
+    /// `[LateralEdge(..), Leg(k)]` its strut. Legs count as the sweep
+    /// reads the path: its legs in order, a corner between two of them
+    /// a leg of its own. A wall that runs on across a joint is one face,
+    /// named by the first leg it is built on.
+    Leg(u32),
+    /// **A path sweep joint**, composed after the same heads as
+    /// [`RoleSeg::Leg`]: the joint into leg `k` from the leg before it.
+    /// After `Lateral` it is the ring edge between the two legs' walls,
+    /// after `LateralEdge` the ring vertex between their struts.
+    LegJoint(u32),
 
     // ---- Revolve (M2 band/pole/seam taxonomy) ----
     /// A wall (band) face swept from a run of profile pieces on one
@@ -1966,6 +1979,8 @@ macro_rules! inert_seg {
             | $crate::names::RoleSeg::SectionFace
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
+            | $crate::names::RoleSeg::Leg(_)
+            | $crate::names::RoleSeg::LegJoint(_)
     };
 }
 
@@ -2791,6 +2806,8 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::LoftSectionVertex(..)
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
+            | $crate::names::RoleSeg::Leg(_)
+            | $crate::names::RoleSeg::LegJoint(_)
             | $crate::names::RoleSeg::Band(_)
             | $crate::names::RoleSeg::BandRim(_)
             | $crate::names::RoleSeg::Meridian(..)
