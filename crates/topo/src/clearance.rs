@@ -9783,10 +9783,7 @@ mod lens_pencil_rows {
     fn a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it() {
         let (r, delta) = (1.3, eps() / 4.0);
         let done = node_lens(r, core::f64::consts::FRAC_PI_2, delta);
-        certified(
-            "moved by ε/4, at the run's band",
-            &ask(&done, r, band()),
-        );
+        certified("moved by ε/4, at the run's band", &ask(&done, r, band()));
         let wide = Band::new(2.3 * delta, 10.0 * delta).unwrap();
         certified("moved by ε/4, within 2.3δ", &ask(&done, r, wide));
         let past = Band::new(delta / 100.0, delta / 10.0).unwrap();
