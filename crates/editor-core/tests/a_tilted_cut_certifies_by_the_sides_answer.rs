@@ -165,13 +165,8 @@ fn members_of_a_leaf_answered_by_another_aim_build_the_witness_part() {
     let witness_key = v.witness_vector().key();
     let opts = EvalOptions::default();
     let witness_route = routes(|| {
-        let _: Evaluation<f64> = evaluate(
-            &nominal,
-            None,
-            &CancelToken::new(),
-            &opts,
-            Tol::witness(),
-        );
+        let _: Evaluation<f64> =
+            evaluate(&nominal, None, &CancelToken::new(), &opts, Tol::witness());
     });
     let mut rerouted = 0;
     for leaf in v.certified() {
@@ -180,13 +175,8 @@ fn members_of_a_leaf_answered_by_another_aim_build_the_witness_part() {
             ..EvalOptions::default()
         };
         let route = routes(|| {
-            let _: Evaluation<Interval> = evaluate(
-                &nominal,
-                None,
-                &CancelToken::new(),
-                &at_box,
-                Tol::witness(),
-            );
+            let _: Evaluation<Interval> =
+                evaluate(&nominal, None, &CancelToken::new(), &at_box, Tol::witness());
         });
         if route == witness_route {
             continue;

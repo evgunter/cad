@@ -614,7 +614,12 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: VolumeRefusal>(
         .map(Attempt::Face)
         .chain(core::iter::once(Attempt::Volume).filter(|_| !pair_kept.get()));
     let read = read_in_turn(SIDE, attempts, |attempt| {
-        let ended = |ending, report| Ok::<_, PointInSolidError>(Attempted { read: Err(ending), report });
+        let ended = |ending, report| {
+            Ok::<_, PointInSolidError>(Attempted {
+                read: Err(ending),
+                report,
+            })
+        };
         match attempt {
             Attempt::Face(at) => {
                 let (face, ref geo) = geos[at];
@@ -753,10 +758,7 @@ enum Attempt {
 /// attempt answers ([`SideUnread`]).
 enum Kept<V> {
     /// A ray that read a side, kept for where the door overrules it.
-    Read {
-        face: FaceKey,
-        aim: Option<String>,
-    },
+    Read { face: FaceKey, aim: Option<String> },
     /// The volume read a side, kept for where the door overrules it.
     VolumeRead,
     /// A ray that read in band on two faces that do not meet.
@@ -1521,7 +1523,10 @@ mod pre_filter_tests {
             [(SIDE, geom_core::Sign::Positive)],
             "the side read, once"
         );
-        assert!(log.escalations.is_empty() && log.marks.is_empty(), "{log:?}");
+        assert!(
+            log.escalations.is_empty() && log.marks.is_empty(),
+            "{log:?}"
+        );
     }
 
     /// **A sheet's two faces cancel on every aimed ray**: the faces of a

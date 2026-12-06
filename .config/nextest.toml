@@ -778,6 +778,10 @@ failure-output = "immediate-final"
 # (alone, interleaved: base 0.187, 0.182, 0.196 s; head 0.178, 0.187,
 # 0.178 s):
 #    0.27 s  mesh cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it
+# The tilted cut driven over its box at two half-widths, and its certified
+# leaves' members rebuilt (this box, opt 1, alone):
+#    1.39 s  editor-core::all a_tilted_cut_certifies_by_the_sides_answer::a_tilted_cut_certifies_whole_over_its_box
+#    1.22 s  editor-core::all a_tilted_cut_certifies_by_the_sides_answer::members_of_a_leaf_answered_by_another_aim_build_the_witness_part
 default-filter = """
 not (
   (binary_id(topo) & test(=face_normal::tests::no_caller_hands_the_pierce_door_a_reader)) |
@@ -1211,7 +1215,8 @@ not (
   (binary_id(sweep::all) & test(=a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on)) |
   (binary_id(sweep::all) & (test(=wedge_end_doors::a_box_over_the_cusp_line_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op) | test(=self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm) | test(=wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image) | test(=a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order))) |
   (binary_id(sweep::all) & (test(=a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it) | test(=a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses))) |
-  (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses)))
+  (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
+  (binary_id(editor-core::all) & (test(=a_tilted_cut_certifies_by_the_sides_answer::a_tilted_cut_certifies_whole_over_its_box) | test(=a_tilted_cut_certifies_by_the_sides_answer::members_of_a_leaf_answered_by_another_aim_build_the_witness_part)))
 )
 """
 

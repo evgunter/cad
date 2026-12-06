@@ -62,7 +62,10 @@ fn an_attempt_leaves_no_step_and_no_escalation_on_the_record() {
     assert_eq!(read, Ok(Ok(Sign::Negative)), "the second attempt answers");
     assert_eq!(names(&log), ["door_row_question"], "the answer, once");
     assert_eq!(log.verdicts[0].sign, Sign::Negative, "the answer as read");
-    assert!(log.escalations.is_empty(), "no attempt's escalation: {log:?}");
+    assert!(
+        log.escalations.is_empty(),
+        "no attempt's escalation: {log:?}"
+    );
     assert!(log.marks.is_empty(), "no attempt's mark: {log:?}");
 }
 
@@ -80,7 +83,10 @@ fn the_door_returns_the_sign_it_records() {
             panic!("a decided attempt answers at {margin}: {read:?}")
         };
         assert_eq!(log.verdicts.len(), 1, "one record at {margin}: {log:?}");
-        assert_eq!(log.verdicts[0].sign, sign, "returned as recorded at {margin}");
+        assert_eq!(
+            log.verdicts[0].sign, sign,
+            "returned as recorded at {margin}"
+        );
     }
 }
 
@@ -104,9 +110,16 @@ fn an_unanswered_question_records_one_escalation_named_for_it() {
         panic!("nothing answers: {read:?}")
     };
     assert_eq!(attempts.len(), 2, "every attempt was read");
-    assert_eq!(escalated(&log), ["door_row_question"], "one, the question's");
+    assert_eq!(
+        escalated(&log),
+        ["door_row_question"],
+        "one, the question's"
+    );
     assert!(log.verdicts.is_empty(), "no attempt's verdict: {log:?}");
-    assert_eq!(log.escalations[0].source, escalation, "returned as recorded");
+    assert_eq!(
+        log.escalations[0].source, escalation,
+        "returned as recorded"
+    );
     let first = decide("door_row_last", Margin::of(near), b).unwrap_err();
     assert_eq!(escalation.margin, first.margin, "the first ending's margin");
 }
@@ -129,11 +142,17 @@ fn the_questions_escalation_is_terminal_only_where_every_ending_is() {
     let Ok(Err(Unanswered::Escalated { escalation, .. })) = read(wholly) else {
         panic!("two terminal attempts answer nothing")
     };
-    assert!(escalation.terminal_sliver, "every ending terminal: terminal");
+    assert!(
+        escalation.terminal_sliver,
+        "every ending terminal: terminal"
+    );
     let Ok(Err(Unanswered::Escalated { escalation, .. })) = read(straddling) else {
         panic!("a terminal and a straddling attempt answer nothing")
     };
-    assert!(!escalation.terminal_sliver, "one refinable ending: refinable");
+    assert!(
+        !escalation.terminal_sliver,
+        "one refinable ending: refinable"
+    );
 }
 
 /// **No answer from an undecided reading, through the unlogged door

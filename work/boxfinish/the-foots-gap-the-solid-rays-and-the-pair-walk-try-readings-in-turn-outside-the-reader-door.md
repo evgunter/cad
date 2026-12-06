@@ -65,6 +65,21 @@ against this row, by file and function, in
   (F25: a room not definitely positive reads the spans charged). Neither
   is measured to part a leaf; each is the door's shape.
 
+**The crossing walk answers over its own in-band readings** (measured
+by the reader door's unit, not seen by the census's shapes). A ray
+that passes in band of an edge or a vertex records the escalation
+(`side_at_infinity_edge`, `_edge_span`, `_vertex`, `_order` under the
+aimed rows; the point-in-solid rows likewise) and is then read as
+meeting the edge, half a crossing per face (`[verdicts]`). Inside the
+side reader's door such a ray's answer is overruled, since its frame
+holds an escalation: on `shell_role_reader::a_needles_orientation_through_the_structural_doors`
+the end aims of the inside-out needles 10.5ε, 12ε and 15ε (and the
+turned 12ε and 15ε) no longer read `In`, and the needles refuse as
+`VolumeSignUnresolved`. Outside the door (the point-in-solid rays) the
+escalation stays on the node. Whether the walk should splice those
+readings superseded, since by `[verdicts]` the answer cannot depend on
+them, is the walk's to argue here.
+
 **What the census cannot see, and this row holds**: the Boolean's pair
 walk. Its route is taken on DECIDED comparisons of boxes (a pruning
 query handing on candidates, `k_stats::mark_candidates`), no undecided
