@@ -335,7 +335,8 @@ fn sphere_faces(body: &Body<f64>) -> Vec<FaceKey> {
 /// - moved by an infinite distance, the offset's radius is no size
 ///   (`Offset { RadiusBeyondRange }`);
 /// - the zone, moved by `1e306` or `MAX`, has no circle to meet its cap
-///   in: the section circle's mint refuses (`EdgeSection { Value(Refused(Size)) }`, the section value's refusal of its circle);
+///   in: the section circle's mint refuses, through the section value
+///   (`EdgeSection { Value(Refused(Size)) }`);
 /// - the dome, moved as far, solves its pole's points finite and past
 ///   the range apart, which the corner agreement reads first
 ///   (`VertexBeyondRange`), where it escalated on an infinite margin.
