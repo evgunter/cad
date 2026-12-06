@@ -42,18 +42,11 @@ fn the_volume_is_read(what: &str) -> bool {
 /// surface by sampled distance, and the body's volume enclosed
 /// (`reach_probes::geometry`), the last where [`the_volume_is_read`].
 fn every_op_meshes(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) {
-    every_op_meshes_but(what, a, b, &[]);
+    every_op_meshes_at(what, a, b, &SECTION_DELTAS);
 }
 
-/// [`every_op_meshes`], but the cells `(op, δ, ε)` of `pinned` refuse
-/// `UnresolvedWinding` at that ε, each pinned there and said loudly: a
-/// pinned cell that meshes is red.
-fn every_op_meshes_but(
-    what: &str,
-    a: &AtRestBody<f64>,
-    b: &AtRestBody<f64>,
-    pinned: &[(&str, f64, f64)],
-) {
+/// [`every_op_meshes`], at `deltas`.
+fn every_op_meshes_at(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, deltas: &[f64]) {
     let with_the_volume = the_volume_is_read(what);
     for (op, run) in six(a, b) {
         let built = run.unwrap_or_else(|e| panic!("{what}, {op}: the op builds, got {e:?}"));
@@ -61,29 +54,8 @@ fn every_op_meshes_but(
             .body()
             .unwrap_or_else(|| panic!("{what}, {op}: a body"))
             .body;
-        for delta in SECTION_DELTAS {
+        for &delta in deltas {
             let name = format!("{what}, {op}, δ = {delta:e}");
-            #[allow(clippy::float_cmp)]
-            if pinned.iter().any(|&(o, d, e)| {
-                o == op && d == delta && test_utils::kernel_limit::at_row(tol().eps(), &[e])
-            }) {
-                let refused = mesh::tessellate(body, delta, tol());
-                assert!(
-                    matches!(
-                        refused,
-                        Err(mesh::TessellateError::UnresolvedWinding { .. })
-                    ),
-                    "{name}: pinned to refuse UnresolvedWinding at this ε, got {:?}",
-                    refused.map(|m| m.positions.len())
-                );
-                test_utils::vacuity::stood_down(
-                    &name,
-                    "that this cell meshes: at this ε the join splits a side through the \
-                     ball's pole at a foot on the pole vertex itself \
-                     (work/tesslane/the-join-splits-a-side-through-a-pole-at-the-pole-vertex.md)",
-                );
-                continue;
-            }
             if with_the_volume {
                 assert_eq!(got(body, delta), Got::Meshed, "{name}");
                 continue;
@@ -154,18 +126,20 @@ fn rod_by_the_pole(gap: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
 }
 
 /// **A thin rod by a ball's pole**: its wall 0.01 short of the pole, the
-/// section 0.077 from the pole axis at its nearest. At ε `10⁻¹²` the
-/// ball less the rod at δ `2·10⁻²` refuses, pinned
-/// (`work/tesslane/the-join-splits-a-side-through-a-pole-at-the-pole-vertex.md`).
+/// section 0.077 from the pole axis at its nearest. At ε `10⁻¹²` it is
+/// read at three coarser δ too, `2·10⁻¹` to `7·10⁻²`: there, and at
+/// `2·10⁻²`, the ball's cap lays a side between two chord points across
+/// the pole axis whose foot is the pole vertex the cap holds, and the
+/// join splits it there (`join::landing`).
 #[test]
 fn a_thin_rod_by_a_balls_pole_meshes() {
     let (ball, rod) = rod_by_the_pole(1e-2);
-    every_op_meshes_but(
-        "the rod by the pole",
-        &ball,
-        &rod,
-        &[("A ∖ B", 2e-2, 1e-12)],
-    );
+    let deltas: &[f64] = if test_utils::kernel_limit::at_row(tol().eps(), &[1e-12]) {
+        &[2e-1, 1e-1, 7e-2, 2e-2, 5e-3, 1e-3, 2e-4]
+    } else {
+        &SECTION_DELTAS
+    };
+    every_op_meshes_at("the rod by the pole", &ball, &rod, deltas);
 }
 
 /// **A thin rod round a ball's pole**: the pole 0.05 inside the rod's
