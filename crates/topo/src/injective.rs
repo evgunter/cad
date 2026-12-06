@@ -4418,7 +4418,8 @@ fn present_chart_in<'a>(
         }
     }
     if !inside && !outside.is_empty() {
-        return if vacuous(b, piece.surface, cell, &outside, posed) {
+        let read = if std::env::var("PROBE_FIX").as_deref() == Ok("sheets") { (x, y) } else { cell };
+        return if vacuous(b, piece.surface, read, &outside, posed) {
             Ok(Presentation::Vacuous)
         } else {
             Err(Unpresented::Local)
