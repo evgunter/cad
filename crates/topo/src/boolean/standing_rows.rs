@@ -159,7 +159,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         why,
     };
     let section = |source| -> BooleanError { crate::JoinError::Section { face, source }.into() };
-    let more: [(&str, BooleanError, Result<Refusal, Aborts>); 14] = [
+    let more: [(&str, BooleanError, Result<Refusal, Aborts>); 13] = [
         (
             "a result no model represents, non-manifold",
             BooleanError::NonManifoldResult {
@@ -191,11 +191,6 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
                 ),
             }),
             Err(Aborts),
-        ),
-        (
-            "a line's faces read against each other within the tolerance",
-            line(LineUnread::Contradicted),
-            Ok(Refusal::InBand),
         ),
         (
             "a meeting in band of a cone's apex",

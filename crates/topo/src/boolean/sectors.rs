@@ -144,6 +144,8 @@ pub(crate) struct Carried<T: geom_core::Real> {
     /// The face's carrier, where the face has a tangent plane at the
     /// vertex.
     pub face: Option<geom::Surface<T>>,
+    /// The base vertex's point.
+    pub at: Point3<T>,
 }
 
 /// **An edge out of a vertex, as its departure is read**: its carrier,
@@ -159,40 +161,29 @@ pub(crate) struct EdgeSpan<T: geom_core::Real> {
     pub from: geom_brep::curve_pair::SpanEnd,
 }
 
-impl<T: geom_core::Real> BoolSector<T> {
+impl<T: Decide> BoolSector<T> {
     /// **The star's sectors, as the pair algebra reads them**: sector `k`
     /// between bound `k`, its end, and bound `k + 1`, its start. Each bound
     /// and the sector's lever are read through the star's seam
     /// ([`crate::star::Bound::support`], the sector's `seam`),
     /// which the bound-side unit retires.
-    pub(super) fn of_star(star: &Star<T>, body: &Body<T>) -> Vec<Self> {
+    pub(super) fn of_star(star: &Star<T>, body: &Body<T>, band: Band) -> Vec<Self> {
         let at = body.resolve_vertex_point(star.vertex, Proven);
-        let section = |bound: &crate::star::Bound<T>, face: FaceKey| {
-            let BoundSupport::Bisector { arm, bend: Some(k) } = bound.support() else {
+        let section = |bound: &crate::star::Bound<T>, (at_face, face): (StarFace<T>, FaceKey)| {
+            let (BoundSupport::Bisector { arm, .. }, StarFace::Tangent(normal)) =
+                (bound.support(), at_face)
+            else {
                 return None;
             };
-            let kind = body.face_surface(face).ok()?.kind();
-            if !matches!(kind, geom::SurfaceKind::Cylinder | geom::SurfaceKind::Sphere) {
-                return None;
-            }
-            let kappa = k.norm();
-            let radius = T::one() / kappa;
-            let u = -(k / kappa);
-            let dir = bound.dir.get();
-            let centre = at - u * radius;
-            #[allow(clippy::disallowed_methods)]
-            let carrier = geom::Curve3::circle(
-                centre,
-                u.cross(dir),
-                geom_core::Size::new(radius).ok()?,
-                u,
-            );
-            let sweep = (arm.length() / radius).min(T::from_f64(3.0));
-            Some(EdgeSpan {
-                carrier,
-                params: (T::zero(), sweep),
-                from: geom_brep::curve_pair::SpanEnd::Start,
-            })
+            let surface = body.face_surface(face).ok()?;
+            section_span(
+                surface,
+                at,
+                bound.dir.get(),
+                normal.vec(),
+                arm.length(),
+                band,
+            )
         };
         let span = |bound: &crate::star::Bound<T>| {
             if !bound.real() {
@@ -223,8 +214,9 @@ impl<T: geom_core::Real> BoolSector<T> {
                 };
                 Self {
                     carried: Some(std::sync::Arc::new(Carried {
-                        start: span(start).or_else(|| section(start, sector.face)),
-                        end: span(end).or_else(|| section(end, sector.face)),
+                        start: span(start).or_else(|| section(start, (sector.at, sector.face))),
+                        end: span(end).or_else(|| section(end, (sector.at, sector.face))),
+                        at,
                         face,
                     })),
                     he: end.he,
@@ -240,6 +232,88 @@ impl<T: geom_core::Real> BoolSector<T> {
             })
             .collect()
     }
+}
+
+/// **A divider's span on its face**: the face's section by the plane
+/// through `at` holding the divider `dir` and the face's normal `n`
+/// there, through the section doors (`geom_brep::intersect`'s plane ×
+/// sphere, cylinder and cone), from `at` along `dir` as far as the
+/// divider reaches (`reach`). `None` where the face is no sphere,
+/// cylinder or cone, its section is no carrier those doors mint (an
+/// open conic, a tangency) or they refuse: such a divider has no
+/// departure, and its side is the charged reading's ([`bound_code`]).
+fn section_span<T: Decide>(
+    surface: &geom::Surface<T>,
+    at: Point3<T>,
+    dir: Vec3<T>,
+    n: Vec3<T>,
+    reach: T,
+    band: Band,
+) -> Option<EdgeSpan<T>> {
+    use geom_brep::intersect::{
+        PlaneConeSection, PlaneCylinderSection, PlaneSite, PlaneSphereSection,
+    };
+    let plane = PlaneSite {
+        origin: at,
+        normal: dir.cross(n).normalize(),
+    };
+    let window = geom_brep::Reach::of_face(at, (-reach, reach), Lever::of_consumed_extent(reach));
+    let carrier = match surface.kind() {
+        geom::SurfaceKind::Sphere => {
+            match geom_brep::intersect::plane_sphere_section(&plane, surface, band).ok()? {
+                PlaneSphereSection::Circle(c) => c,
+                _ => return None,
+            }
+        }
+        geom::SurfaceKind::Cylinder => {
+            match geom_brep::intersect::plane_cylinder_section(&plane, surface, &window, band)
+                .ok()?
+            {
+                PlaneCylinderSection::Rim(c) | PlaneCylinderSection::TiltedEllipse(c) => c,
+                PlaneCylinderSection::ParallelLines { l1, l2 } => {
+                    let through = |l: &geom::Curve3<T>| {
+                        l.param_near(at, T::zero()).is_some_and(|t| {
+                            let off = (l.eval(t) - at).norm();
+                            matches!(
+                                decide("bool_departure_sense", Margin::of(off), band),
+                                Ok(Sign::Zero)
+                            )
+                        })
+                    };
+                    match (through(&l1), through(&l2)) {
+                        (true, false) => l1,
+                        (false, true) => l2,
+                        _ => return None,
+                    }
+                }
+                _ => return None,
+            }
+        }
+        geom::SurfaceKind::Cone => {
+            match geom_brep::intersect::plane_cone_section(&plane, surface, &window, band).ok()? {
+                PlaneConeSection::AxisNormalCircle(c) | PlaneConeSection::TiltedEllipse(c) => c,
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    let t = carrier.param_near(at, T::zero())?;
+    let tangent = carrier.deriv(t);
+    let speed = tangent.norm();
+    // Within a quarter turn on a closed section: the departure reads the
+    // stretch to its next meeting, which a divider's reach bounds.
+    let sweep = (reach / speed).min(T::from_f64(core::f64::consts::FRAC_PI_2));
+    let forward = decide("bool_departure_sense", Margin::of(tangent.dot(dir)), band).ok()?;
+    let (params, from) = match forward {
+        Sign::Positive => ((t, t + sweep), geom_brep::curve_pair::SpanEnd::Start),
+        Sign::Negative => ((t - sweep, t), geom_brep::curve_pair::SpanEnd::Stop),
+        Sign::Zero => return None,
+    };
+    Some(EdgeSpan {
+        carrier,
+        params,
+        from,
+    })
 }
 
 impl FaceShape {
@@ -386,7 +460,7 @@ pub(super) fn build_sectors<T: Decide>(
     let refused = |fault| star_fault(fault, operand, vertex, band);
     let mut star = Star::walk(body, vertex, tips, band).map_err(refused)?;
     star.refine(datums, band).map_err(refused)?;
-    Ok(BoolSector::of_star(&star, body))
+    Ok(BoolSector::of_star(&star, body, band))
 }
 
 /// **A vertex–vertex pair's sectors**: each vertex's star refined against
@@ -411,8 +485,8 @@ pub(super) fn pair_sectors<T: Decide>(
             .map_err(|fault| star_fault(fault, operand, vertex, band))?;
     }
     Ok([
-        BoolSector::of_star(&a, sites[0].0),
-        BoolSector::of_star(&b, sites[1].0),
+        BoolSector::of_star(&a, sites[0].0, band),
+        BoolSector::of_star(&b, sites[1].0, band),
     ])
 }
 
@@ -2701,25 +2775,112 @@ pub(super) enum Which {
     End,
 }
 
-/// **A bound's side code against another sector's face**: where the
-/// bound is an edge and the face has a carrier the departure reads, the
-/// side the edge leaves the vertex to past its meeting with the carrier
-/// ([`departure_code`]); else the bound's direction read against the
-/// face at the vertex ([`super::fan::face_side_code`]).
+/// **A bound's side code against another sector's face**
+/// ([`side_read`]'s code).
 pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
     band: Band,
 ) -> Result<SideCode, BooleanError> {
-    if let Some(code) = departure_side(s, which, other, band)? {
-        return Ok(code);
+    side_read(s, which, other, band).map(|read| read.code)
+}
+
+/// **A bound's side of another sector's face, the one reading every
+/// vertex-pair reader takes**: where the bound has a curve behind it (an
+/// edge, or a divider's section of its face) and the face a carrier the
+/// departure reads, the side the curve leaves the vertex to past its
+/// meeting with the carrier ([`departure_code`]), untied; a curve that
+/// leaves along the carrier, and a bound with no departure, by the
+/// bound's direction against the face's tangent plane, charged for the
+/// face's curvature ([`charged_read`]). A face at a cone's apex reads
+/// its fan ([`super::fan::face_side_code`]).
+pub(super) fn side_read<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    which: Which,
+    other: &BoolSector<T>,
+    band: Band,
+) -> Result<BoundRead, BooleanError> {
+    match departure_side(s, which, other, band)? {
+        Some(code) if code != SideCode::On => return Ok(BoundRead { code, tie: None }),
+        _ => {}
     }
     let (dir, reach) = match which {
         Which::Start => (s.start, s.start_reach),
         Which::End => (s.end, s.end_reach),
     };
-    super::fan::face_side_code(dir, reach, other, band)
+    match (other.at_vertex, other.carried.as_deref()) {
+        (StarFace::Tangent(normal), Some(carried)) => {
+            charged_read(dir, reach, other, normal, carried, Reading::plain(band))
+        }
+        (StarFace::Tangent(_), None) => bound_read(dir, reach, other.datum(), Reading::plain(band)),
+        (StarFace::Apex(_), _) => super::fan::face_side_code(dir, reach, other, band)
+            .map(|code| BoundRead { code, tie: None }),
+    }
+}
+
+/// **A bound's side where no departure reads it**: the bound's direction
+/// against the face's tangent plane, its first order charged for the
+/// face's curvature at the face's lever ([`PierceLever`], as the pierce
+/// lane reads it). A verdict the charge clears stands, and a first-order
+/// tie descends; a verdict the charge does not clear is refused
+/// ([`BooleanError::CurvedSectorSideUnsupported`]), never read one order
+/// down: what could bring the bound back is a curve, and a curve's side
+/// is its departure's.
+fn charged_read<T: Decide>(
+    dir: Vec3<T>,
+    reach: BoundSupport<T>,
+    other: &BoolSector<T>,
+    normal: OutwardNormal<T>,
+    carried: &Carried<T>,
+    rd: Reading<T>,
+) -> Result<BoundRead, BooleanError> {
+    let band = rd.band;
+    let lever = match (&carried.face, other.bend) {
+        (_, FaceBend::Plane) | (None, _) => NO_CURVATURE(),
+        (Some(surface), _) => PierceLever::of(surface, carried.at).within(reach.lever().length()),
+    };
+    let read = bound_read(
+        dir,
+        reach,
+        FaceDatum::of_face(normal, other.bend, lever),
+        rd,
+    )?;
+    match read.tie {
+        Some(tie) if !tie.on.by.at_first_order() => {
+            match geom_brep::recourse::Refused::of(tie.on.decided, band) {
+                Some(verdict) => Err(BooleanError::CurvedSectorSideUnsupported { verdict }),
+                None => Ok(read),
+            }
+        }
+        _ => Ok(read),
+    }
+}
+
+/// **Whether a bound with no departure has a side the charge clears**
+/// ([`charged_read`] on the reading `rd`): `Ok` where the face is no
+/// carried tangent plane, the charged reading stands, or it refuses for
+/// a reason the caller's own reading meets again; the charge's refusal
+/// where it ties a verdict the band decided. For a reader that keeps its
+/// own reading of the side and refuses with the departure's rule.
+pub(super) fn charge_clears<T: Decide>(
+    s: &BoolSector<T>,
+    which: Which,
+    other: &BoolSector<T>,
+    rd: Reading<T>,
+) -> Result<(), BooleanError> {
+    let (StarFace::Tangent(normal), Some(carried)) = (other.at_vertex, other.carried.as_deref())
+    else {
+        return Ok(());
+    };
+    let (dir, reach) = match which {
+        Which::Start => (s.start, s.start_reach),
+        Which::End => (s.end, s.end_reach),
+    };
+    match charged_read(dir, reach, other, normal, carried, rd) {
+        Err(refused @ BooleanError::CurvedSectorSideUnsupported { .. }) => Err(refused),
+        _ => Ok(()),
+    }
 }
 
 /// **A bound's departure against another sector's face**
@@ -2749,7 +2910,7 @@ pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
 /// side of the face's carrier the edge leaves to past its meeting with
 /// it, against the face's outward normal there. `None` where the
 /// carrier has no distance the departure reads.
-fn departure_code<T: geom_brep::ScalarLanes>(
+pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     edge: &EdgeSpan<T>,
     surface: &geom::Surface<T>,
     normal: OutwardNormal<T>,
@@ -2757,31 +2918,16 @@ fn departure_code<T: geom_brep::ScalarLanes>(
 ) -> Result<Option<SideCode>, BooleanError> {
     use geom_brep::curve_face::carrier_distance::{DepartureRefusal, Leaves, departure, distance};
     let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
+    let escalate =
+        |diag| BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag);
     let leaves = match departure(&span, edge.from, surface, band) {
         Ok(leaves) => leaves,
-        Err(DepartureRefusal::Unread) => return Ok(None),
-        Err(DepartureRefusal::InBand(Some(diag))) => {
-            return Err(BooleanError::coincidence(
-                Coincide::Sectors,
-                DeclarationRead::Moot,
-                diag,
-            ));
-        }
-        Err(DepartureRefusal::Cross(why)) => {
-            return Err(match why.diag() {
-                Some(diag) => {
-                    BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-                }
-                None => BooleanError::ClassificationInvariant {
-                    what: "DEPARTURE-TODO cross",
-                },
-            });
-        }
-        Err(DepartureRefusal::InBand(None)) => {
-            return Err(BooleanError::ClassificationInvariant {
-                what: "DEPARTURE-TODO zero",
-            });
-        }
+        Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
+        Err(DepartureRefusal::Cross(why)) => match why.diag() {
+            Some(diag) => return Err(escalate(diag)),
+            None => return Ok(None),
+        },
+        Err(DepartureRefusal::Unread | DepartureRefusal::InBand(None)) => return Ok(None),
     };
     let at = edge.carrier.eval(match edge.from {
         geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
@@ -2790,8 +2936,12 @@ fn departure_code<T: geom_brep::ScalarLanes>(
     let Some((_, _, along)) = distance(surface, at) else {
         return Ok(None);
     };
-    let sense = decide("bool_departure_sense", Margin::of(along.dot(normal.vec())), band)
-        .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))?;
+    let sense = decide(
+        "bool_departure_sense",
+        Margin::of(along.dot(normal.vec())),
+        band,
+    )
+    .map_err(escalate)?;
     let outward = match sense {
         Sign::Positive => true,
         Sign::Negative => false,

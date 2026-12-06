@@ -487,25 +487,19 @@ fn twins<T: geom_core::Real>(secs: &[BoolSector<T>], idx: usize) -> Vec<usize> {
 /// against the reference face through the one bound-side reading.
 /// Always computed fresh — post-15.10 record codes are resolutions,
 /// and reading them would hide the ON (coplanar test sector) case.
-fn flank_read<T: Decide>(
+fn flank_read<T: geom_brep::ScalarLanes>(
     own: &[BoolSector<T>],
     idx: usize,
     key_from_start: bool, // true: the noncoplanar bound is the START
     reference: &BoolSector<T>,
     band: Band,
 ) -> Result<super::sectors::BoundRead, BooleanError> {
-    let s = &own[idx];
-    let (bound, reach) = if key_from_start {
-        (s.start, s.start_reach)
+    let which = if key_from_start {
+        super::sectors::Which::Start
     } else {
-        (s.end, s.end_reach)
+        super::sectors::Which::End
     };
-    super::sectors::bound_read(
-        bound,
-        reach,
-        reference.datum(),
-        crate::link::metric::Reading::plain(band),
-    )
+    super::sectors::side_read(&own[idx], which, reference, band)
 }
 
 /// **A representative's side of a sheet's face in a line cone**
@@ -567,7 +561,7 @@ impl FlankKey {
 /// flanker, which meets the reference only along its bound
 /// (`the_stadium_answers_every_op`). The rule reads geometry alone: a
 /// declared tangency does not enable it.
-fn flank_keys<T: Decide>(
+fn flank_keys<T: geom_brep::ScalarLanes>(
     own: &[BoolSector<T>],
     (f_s, f_e): (usize, usize),
     reference: &BoolSector<T>,
@@ -1507,7 +1501,6 @@ fn line_unread_of<T: Decide>(
     use super::LineUnread;
     use crate::link::Unread;
     match cause {
-        _ if cause.contradicted() => Some(LineUnread::Contradicted),
         // No reference no band gives: a limit, not a sliver.
         Unread::NoReference => Some(LineUnread::NoReference),
         // A reference a tighter band may give: the faces too close.
@@ -1806,89 +1799,85 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                       which: super::sectors::Which,
                       (dir, reach): Rep<T>|
      -> Result<bool, BooleanError> {
-            let (own, other) = if own_is_a { (0, 1) } else { (1, 0) };
-            let (cone, from) = &cones[other];
-            // The representative's side of every face of the cone, read
-            // through the one bound-side reading on the cone's reading:
-            // a sheet's face as the edge-sector site reads a flanker
-            // against its reference, the held face as the touch reads it.
-            let rd = cone.reading(band);
-            let mut given = Vec::with_capacity(from.len());
-            let mut on = vec![None; from.len()];
-            for (k, sheet) in from.iter().enumerate() {
-                let side = match sheet {
-                    Sheet::Sector(oi) => {
-                        let sheet = &secs_of(other)[*oi];
-                        match super::sectors::departure_side(
-                            &secs_of(own)[own_idx],
-                            which,
-                            sheet,
-                            band,
-                        )? {
-                            Some(code) if code != SideCode::On => Some(code.plane_side()),
-                            _ => {
-                                let (side, read) = sheet_side((dir, reach), sheet, rd);
-                                on[k] = read;
-                                side
-                            }
+        let (own, other) = if own_is_a { (0, 1) } else { (1, 0) };
+        let (cone, from) = &cones[other];
+        // The representative's side of every face of the cone, read
+        // through the one bound-side reading on the cone's reading:
+        // a sheet's face as the edge-sector site reads a flanker
+        // against its reference, the held face as the touch reads it.
+        let rd = cone.reading(band);
+        let mut given = Vec::with_capacity(from.len());
+        let mut on = vec![None; from.len()];
+        for (k, sheet) in from.iter().enumerate() {
+            let side = match sheet {
+                Sheet::Sector(oi) => {
+                    let sheet = &secs_of(other)[*oi];
+                    let own_sec = &secs_of(own)[own_idx];
+                    match super::sectors::departure_side(own_sec, which, sheet, band)? {
+                        Some(code) if code != SideCode::On => Some(code.plane_side()),
+                        _ => {
+                            super::sectors::charge_clears(own_sec, which, sheet, rd)?;
+                            let (side, read) = sheet_side((dir, reach), sheet, rd);
+                            on[k] = read;
+                            side
                         }
                     }
-                    Sheet::Held(face) => face.datum.given(dir, reach, rd),
-                };
-                given.extend(side.map(|side| (k, side)));
-            }
-            // The refusal a cone's unread reading carries: the representative
-            // on a flank's plane, where in it in band, the two flanks' sense;
-            // its side of a face's plane, that side; the parity arc, the
-            // sectors' coincidence; the held face's side the cone decided
-            // against, that contradiction; no reference that any band gives,
-            // that limit; and where no gate's margin refused (a reference a
-            // tighter band may give, an unplaced crossing), the line's faces
-            // too close to place it.
-            let unread_of = |cause: crate::link::Unread<T>| {
-                use crate::link::Unread;
-                let sheet = cause.sector().map(|k| from[k]);
-                let escalation = cause.escalation_as(band);
-                if let Some(why) = line_unread_of(&cause, escalation.is_some()) {
-                    return unread(why);
                 }
-                match (cause, sheet, escalation) {
-                    (Unread::Place { .. }, Some(Sheet::Sector(oi)), Some(diag)) => {
-                        flank_sense(own, own_idx, oi, diag)
-                    }
-                    (Unread::Place { .. } | Unread::Side { .. }, _, Some(diag)) => {
-                        BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
-                    }
-                    (_, _, Some(diag)) => {
-                        BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-                    }
-                    (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
-                }
+                Sheet::Held(face) => face.datum.given(dir, reach, rd),
             };
-            match cone.reads_tied(reach.point(points[own], dir), &given, band) {
-                Ok(Material::In) => Ok(true),
-                Ok(Material::Out) => Ok(false),
-                Ok(Material::Boundary) => Err(unread(super::LineUnread::Along)),
-                Ok(Material::On(k)) => match from[k] {
-                    // The representative's own reading of the face is what
-                    // put it there. A sheet that reading decided off the
-                    // face at first order was given its nonzero side, and
-                    // the cone reads `On` only a sheet given Zero or given
-                    // nothing (`link::Cone::reads_given`: a given side the
-                    // cone agrees with is that side, one it decides against
-                    // is `Unsettled::Contradicted`).
-                    Sheet::Sector(oi) => match on[k] {
-                        Some(read) => coplanar(own, own_idx, oi, read.corner_on(band)),
-                        None => Err(BooleanError::ClassificationInvariant {
-                            what: "a line cone read a representative on a sheet its own \
-                                   reading decided it off at first order",
-                        }),
-                    },
-                    Sheet::Held(face) => Err(face.along(super::AlongFace::Flush)),
-                },
-                Err(cause) => Err(unread_of(cause)),
+            given.extend(side.map(|side| (k, side)));
+        }
+        // The refusal a cone's unread reading carries: the representative
+        // on a flank's plane, where in it in band, the two flanks' sense;
+        // its side of a face's plane, that side; the parity arc, the
+        // sectors' coincidence; the held face's side the cone decided
+        // against, that contradiction; no reference that any band gives,
+        // that limit; and where no gate's margin refused (a reference a
+        // tighter band may give, an unplaced crossing), the line's faces
+        // too close to place it.
+        let unread_of = |cause: crate::link::Unread<T>| {
+            use crate::link::Unread;
+            let sheet = cause.sector().map(|k| from[k]);
+            let escalation = cause.escalation_as(band);
+            if let Some(why) = line_unread_of(&cause, escalation.is_some()) {
+                return unread(why);
+            }
+            match (cause, sheet, escalation) {
+                (Unread::Place { .. }, Some(Sheet::Sector(oi)), Some(diag)) => {
+                    flank_sense(own, own_idx, oi, diag)
+                }
+                (Unread::Place { .. } | Unread::Side { .. }, _, Some(diag)) => {
+                    BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
+                }
+                (_, _, Some(diag)) => {
+                    BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
+                }
+                (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
             }
         };
+        match cone.reads_tied(reach.point(points[own], dir), &given, band) {
+            Ok(Material::In) => Ok(true),
+            Ok(Material::Out) => Ok(false),
+            Ok(Material::Boundary) => Err(unread(super::LineUnread::Along)),
+            Ok(Material::On(k)) => match from[k] {
+                // The representative's own reading of the face is what
+                // put it there. A sheet that reading decided off the
+                // face at first order was given its nonzero side, and
+                // the cone reads `On` only a sheet given Zero or given
+                // nothing (`link::Cone::reads_given` takes a given
+                // side).
+                Sheet::Sector(oi) => match on[k] {
+                    Some(read) => coplanar(own, own_idx, oi, read.corner_on(band)),
+                    None => Err(BooleanError::ClassificationInvariant {
+                        what: "a line cone read a representative on a sheet its own \
+                                   reading decided it off at first order",
+                    }),
+                },
+                Sheet::Held(face) => Err(face.along(super::AlongFace::Flush)),
+            },
+            Err(cause) => Err(unread_of(cause)),
+        }
+    };
     let (end, start) = (super::sectors::Which::End, super::sectors::Which::Start);
     let a_in = [
         membership(true, a_fl[0].0, end, a_fl[0].1)?,
@@ -2192,7 +2181,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
 
 /// Bisector-only graze (module docs): the wide sector is crossed iff
 /// its halves' outer keys transition.
-fn resolve_bisector_graze<T: Decide>(
+fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
     records: &[PairRecord],
     a_sectors: &[BoolSector<T>],
     b_sectors: &[BoolSector<T>],
@@ -2527,21 +2516,12 @@ mod tests {
             ),
             Some(LineUnread::Unplaced)
         );
-        // An escalated cause is the caller's coincidence, and a side the
-        // cone contradicted is that contradiction, escalated or not.
+        // An escalated cause is the caller's coincidence.
         let arc = Unread::<f64>::Arc {
             sector: None,
             why: crate::link::Unsettled::Unplaced,
         };
         assert_eq!(line_unread_of(&arc, true), None);
-        let contradicted = Unread::<f64>::Side {
-            sector: 0,
-            why: crate::link::Unsettled::Contradicted,
-        };
-        assert_eq!(
-            line_unread_of(&contradicted, true),
-            Some(LineUnread::Contradicted)
-        );
     }
 
     /// **A milliradian wedge's unread reading carries a cause** (review

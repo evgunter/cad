@@ -290,11 +290,13 @@ pub enum DepartureRefusal {
 /// ([`super::cross()`]), end rule included. The end's meeting is its
 /// chord's or its run's ([`super::OnSpan::Joined`]); the stretch read is
 /// the span's from the far end of that run (or the end itself) to the
-/// next meeting along the span (or the other end), and the side is that
-/// stretch's middle's [`distance`], decided (`curve_face_departure`). A
-/// span the pose reads lying on the surface leaves [`Leaves::On`], and
-/// so does a stretch whose middle reads within the band where the run
-/// reading certifies the whole stretch on the surface.
+/// next meeting along the span (or the other end). No meeting lies inside
+/// it, so the side is that of any point of it decided off the surface
+/// by its [`distance`] (`curve_face_departure`): its far end where that
+/// is the span's end and no meeting, else its middle. A span the pose
+/// reads lying on the surface leaves [`Leaves::On`], and so does a
+/// stretch read within the band's zero where the run reading certifies
+/// the whole of it on the surface.
 ///
 /// # Errors
 ///
@@ -331,7 +333,11 @@ pub fn departure<T: crate::ScalarLanes>(
                 OnSpan::Inside => (m.place.value(), m.place.value()),
             };
             let own = m.on_span.end() == Some(from);
-            if forward { (lo, hi, own) } else { (hi, lo, own) }
+            if forward {
+                (lo, hi, own)
+            } else {
+                (hi, lo, own)
+            }
         })
         .collect();
     if !forward {
@@ -345,22 +351,38 @@ pub fn departure<T: crate::ScalarLanes>(
         .map(|&(_, far, _)| far)
         .last()
         .unwrap_or(end);
-    let stop = held
+    let next = held
         .iter()
         .filter(|(_, _, own)| !*own)
         .map(|&(near, _, _)| near)
-        .next()
-        .unwrap_or(other);
+        .next();
+    let ends_free = next.is_none();
+    let stop = next.unwrap_or(other);
     let (carrier, on) = (span.carrier().value_view(), surface.value_view());
+    // No meeting lies inside the stretch, so a point of it decided off the
+    // surface gives its side: its far end where that is the span's other
+    // end and no meeting, the farthest from the surface it reaches there,
+    // then its middle.
     let mid = geom::mid_param(start, stop);
-    let Some((dist, _, _)) = distance(&on, carrier.eval(mid)) else {
-        return Err(DepartureRefusal::Unread);
-    };
-    match decide("curve_face_departure", Margin::of(dist), band) {
-        Ok(Sign::Positive) => Ok(Leaves::Above),
-        Ok(Sign::Negative) => Ok(Leaves::Below),
-        Ok(Sign::Zero) if run_on(&on, &carrier, (start, stop), band) => Ok(Leaves::On),
-        Ok(Sign::Zero) => Err(DepartureRefusal::InBand(None)),
-        Err(diag) => Err(DepartureRefusal::InBand(Some(diag))),
+    let mut samples = Vec::with_capacity(2);
+    if ends_free {
+        samples.push(stop);
     }
+    samples.push(mid);
+    let mut in_band = None;
+    for t in samples {
+        let Some((dist, _, _)) = distance(&on, carrier.eval(t)) else {
+            return Err(DepartureRefusal::Unread);
+        };
+        match decide("curve_face_departure", Margin::of(dist), band) {
+            Ok(Sign::Positive) => return Ok(Leaves::Above),
+            Ok(Sign::Negative) => return Ok(Leaves::Below),
+            Ok(Sign::Zero) => {}
+            Err(diag) => in_band = in_band.or(Some(diag)),
+        }
+    }
+    if in_band.is_none() && run_on(&on, &carrier, (start, stop), band) {
+        return Ok(Leaves::On);
+    }
+    Err(DepartureRefusal::InBand(in_band))
 }

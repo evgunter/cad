@@ -971,14 +971,42 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         if s.end_edge() {
             read_against.push((s.he, datum));
         }
-        let side = pierce_side(
-            s.end,
-            s.end_reach,
-            datum.normal,
-            datum.bend,
-            datum.lever.within(s.end_reach.lever().length()),
-            crate::link::metric::Reading::plain(band),
-        );
+        // An edge, or a divider's section of its face, leaving the vertex
+        // reads its side by where it goes past it
+        // ([`super::sectors::departure_code`]); a bound with no departure
+        // by its direction, charged, refusing where the charge ties it.
+        let departs = match (
+            on_wall[k].or(on_wall[(k + n - 1) % n]),
+            s.carried.as_deref(),
+        ) {
+            (None, Some(carried)) => match &carried.end {
+                Some(span) => {
+                    super::sectors::departure_code(span, pierced_surface, n_pierced, band)?
+                }
+                None => None,
+            },
+            _ => None,
+        };
+        let side = match departs {
+            Some(code) if code != SideCode::On => Ok((code, None)),
+            _ => pierce_side(
+                s.end,
+                s.end_reach,
+                datum.normal,
+                datum.bend,
+                datum.lever.within(s.end_reach.lever().length()),
+                crate::link::metric::Reading::plain(band),
+            )
+            .and_then(|(code, on)| match on {
+                Some(on) if !on.by.at_first_order() => {
+                    match geom_brep::recourse::Refused::of(on.decided, band) {
+                        Some(verdict) => Err(BooleanError::CurvedSectorSideUnsupported { verdict }),
+                        None => Ok((code, Some(on))),
+                    }
+                }
+                on => Ok((code, on)),
+            }),
+        };
         let (class, tie) = match side {
             Ok((code, on)) => (code, on.map(EntryTie::Tie)),
             Err(BooleanError::Escalated {
