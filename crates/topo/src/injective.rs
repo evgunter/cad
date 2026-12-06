@@ -1367,12 +1367,19 @@ fn bisector(hx: Vec3<f64>, hy: Vec3<f64>, t: Vec3<f64>) -> Option<Vec3<f64>> {
 
 /// PROBE (embed/no-run-gate-signs-probe): the variant, `NRG_S` 0, 1 or 2.
 fn nrg_s() -> u8 {
-    std::env::var("NRG_S").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
+    std::env::var("NRG_S")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
 }
 
 /// PROBE: under S1 and S2 a band at a lever site reads the enclosure's sign.
 fn nrg_band(band: Band) -> Band {
-    if nrg_s() >= 1 { Band::enclosure_sign() } else { band }
+    if nrg_s() >= 1 {
+        Band::enclosure_sign()
+    } else {
+        band
+    }
 }
 
 fn interval_sign_as(x: Interval, row: &'static str, band: Band) -> Option<Sign> {
@@ -1512,7 +1519,11 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
 fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> bool {
     let _ = (extent, band);
     matches!(
-        decide(SELF_INTERSECTION_SECOND_ORDER, Margin::sign_of(kappa), Band::enclosure_sign()),
+        decide(
+            SELF_INTERSECTION_SECOND_ORDER,
+            Margin::sign_of(kappa),
+            Band::enclosure_sign()
+        ),
         Ok(Sign::Positive | Sign::Negative)
     )
 }
@@ -1618,7 +1629,8 @@ fn end_parted(
         let along = p.zero.along(edge);
         let k = curving(psi, p, band);
         let ok = along && k.is_some_and(|k| curves_off(k, Some(extent), band));
-        if along && let Some(k) = k
+        if along
+            && let Some(k) = k
             && let Zero::Side(s, _) | Zero::Curve(s, _) = &p.zero
         {
             let s = *s;
@@ -1631,7 +1643,11 @@ fn end_parted(
                     Axis::V => fy,
                 } * at(s.into());
                 let img = p.image(bx, by);
-                (img, psi.value(img), psi.rate(img, f) / (psi.gradient_norm() * f.norm()))
+                (
+                    img,
+                    psi.value(img),
+                    psi.rate(img, f) / (psi.gradient_norm() * f.norm()),
+                )
             };
             let (img, val, rate) = at_t(span);
             let (_, v0, r0) = at_t((span.0, span.0));
@@ -1639,12 +1655,26 @@ fn end_parted(
             let mid = |x: Interval| geom::mid_param(x.lo(), x.hi());
             eprintln!(
                 "NRG-WHERE {} side {s:?} x {:?} y {:?} img ({:.3e},{:.3e},{:.3e}) psi {:?} rate [{:e},{:e}] end0 psi {:?} rate [{:e},{:e}] end1 psi {:?} rate [{:e},{:e}] kappa [{:e},{:e}] sign {ok}",
-                match &p.zero { Zero::Side(..) => "side", _ => "curve" },
-                p.x, p.y, mid(img.x), mid(img.y), mid(img.z),
-                val.map(|v| (v.lo(), v.hi())), rate.lo(), rate.hi(),
-                v0.map(|v| (v.lo(), v.hi())), r0.lo(), r0.hi(),
-                v1.map(|v| (v.lo(), v.hi())), r1.lo(), r1.hi(),
-                k.lo(), k.hi()
+                match &p.zero {
+                    Zero::Side(..) => "side",
+                    _ => "curve",
+                },
+                p.x,
+                p.y,
+                mid(img.x),
+                mid(img.y),
+                mid(img.z),
+                val.map(|v| (v.lo(), v.hi())),
+                rate.lo(),
+                rate.hi(),
+                v0.map(|v| (v.lo(), v.hi())),
+                r0.lo(),
+                r0.hi(),
+                v1.map(|v| (v.lo(), v.hi())),
+                r1.lo(),
+                r1.hi(),
+                k.lo(),
+                k.hi()
             );
         }
         if along && let Some(k) = k {
@@ -1662,7 +1692,13 @@ fn end_parted(
                 } * at(s.into());
                 (psi.rate(p.image(bx, by), f) / (psi.gradient_norm() * f.norm())).abs()
             });
-            let kmin = if k.lo() > 0.0 { k.lo() } else if k.hi() < 0.0 { -k.hi() } else { 0.0 };
+            let kmin = if k.lo() > 0.0 {
+                k.lo()
+            } else if k.hi() < 0.0 {
+                -k.hi()
+            } else {
+                0.0
+            };
             let levered = curves_off_levered(k, Some(extent), band);
             match rate {
                 Some(r) => eprintln!(
@@ -1671,11 +1707,18 @@ fn end_parted(
                     r.hi(),
                     r.hi() * r.hi() / (2.0 * kmin),
                     band.zero(),
-                    match &p.zero { Zero::Side(..) => "side", Zero::Curve(..) => "curve", _ => "other" },
+                    match &p.zero {
+                        Zero::Side(..) => "side",
+                        Zero::Curve(..) => "curve",
+                        _ => "other",
+                    },
                     p.x,
                     p.y
                 ),
-                None => eprintln!("NRG-DEPTH end S{} sign {ok} levered {levered} rate unread kmin {kmin:e}", nrg_s()),
+                None => eprintln!(
+                    "NRG-DEPTH end S{} sign {ok} levered {levered} rate unread kmin {kmin:e}",
+                    nrg_s()
+                ),
             }
         }
         ok
@@ -1725,7 +1768,10 @@ fn tied_apart(
         return false;
     };
     let got = tied_parted(qx, qy, v, q, tie, toward, band);
-    eprintln!("NRG-TIE reached tied_parted S{} vertex {v:?} -> {got}", nrg_s());
+    eprintln!(
+        "NRG-TIE reached tied_parted S{} vertex {v:?} -> {got}",
+        nrg_s()
+    );
     got
 }
 
@@ -3818,7 +3864,7 @@ fn sheets(
         match copies.as_slice() {
             [] => return Ok(Sheets::Missed),
             [one] => on[axis.index()] = Sheet::Copy(one.0, one.1),
-            _ => return Err(Unpresented::Local),
+            _ => return Err(nrg_local(line!())),
         }
     }
     Ok(Sheets::On(on))
@@ -4500,7 +4546,7 @@ fn present_chart_in<'a>(
     let mut beside: Vec<(Side, Interval, usize, bool)> = Vec::new();
     for &ei in &piece.local.edges {
         let Some(e) = b.edges.get(ei) else {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         };
         if e.arc.is_none() {
             if piece.whole {
@@ -4536,7 +4582,7 @@ fn present_chart_in<'a>(
                     }
                     // Every read below, and the merge's folds, see only a
                     // certified line.
-                    Err(Unplaced::Uncertified) => return Err(Unpresented::Local),
+                    Err(Unplaced::Uncertified) => return Err(nrg_local(line!())),
                 };
             let side = Side::of(iso.held, sigma > 0.0);
             // A cell past the line on its face side by no more than
@@ -4564,7 +4610,7 @@ fn present_chart_in<'a>(
         let along = held.other();
         let same = same_side(side, beside.iter().map(|&(s, _, e, _)| (s, e)));
         let Some(ranges) = line_ranges(b, lines, &same, held, Some(ei)) else {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         };
         if !meets(along.of((x, y)), &ranges, lines.periodic[along.index()]) {
             continue;
@@ -4578,7 +4624,7 @@ fn present_chart_in<'a>(
         return if vacuous(b, piece.surface, (x, y), &outside, posed) {
             Ok(Presentation::Vacuous)
         } else {
-            Err(Unpresented::Local)
+            Err(nrg_local(line!()))
         };
     }
     // Lines on one side are one line where they hold one common value,
@@ -4601,7 +4647,7 @@ fn present_chart_in<'a>(
             let joints = joints(b, lines, &edges, side.axis());
             let run = run_through(&joints, first.edges[0]);
             if !edges.iter().all(|e| run.contains(e)) {
-                return Err(Unpresented::Local);
+                return Err(nrg_local(line!()));
             }
         }
         let hull = Interval::from_bounds(
@@ -4682,7 +4728,7 @@ fn present_chart_in<'a>(
                     m.collapsed = Some(v);
                     m.ends_here = ends_on_collapse(piece.surface, b, v, point, band);
                 }
-                Some(_) => return Err(Unpresented::Local),
+                Some(_) => return Err(nrg_local(line!())),
                 None => merged.push(Clip {
                     collapsed: Some(v),
                     ends_here: ends_on_collapse(piece.surface, b, v, point, band),
@@ -4701,13 +4747,13 @@ fn present_chart_in<'a>(
     // `a_filleted_drum_certifies_across_its_fillet` pins.
     let no_width = |(lo, hi): (f64, f64)| hi - lo <= few_ulps(lo).max(few_ulps(hi));
     if !piece.whole && (no_width(x) || no_width(y)) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     // Every clip's side must be the edges' own, run on past its corners,
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
         let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         };
         for (c, open) in merged.iter_mut().zip(open) {
             c.open = open;
@@ -5488,7 +5534,7 @@ fn present_posed<'h>(
             return Some(Ok(read));
         }
     }
-    Some(Err(Unpresented::Local))
+    Some(Err(nrg_local(line!())))
 }
 
 /// **A coordinate line with a curved wall beside it** ([`present_chart_in`]):
@@ -5991,7 +6037,7 @@ fn zero_of(
         }
     };
     match zeros.as_slice() {
-        [] if touched => Err(Unpresented::Local),
+        [] if touched => Err(nrg_local(line!())),
         [] => Ok(match (points.as_slice(), loose.as_slice()) {
             ([one], _) => one.clone(),
             ([], [v]) => side_through(v).unwrap_or(Zero::None),
@@ -6001,7 +6047,7 @@ fn zero_of(
         [c, d] if c.side.axis() != d.side.axis() => {
             Ok(Zero::Corner((c.side, along(c)), (d.side, along(d))))
         }
-        _ => Err(Unpresented::Local),
+        _ => Err(nrg_local(line!())),
     }
 }
 
@@ -6125,7 +6171,7 @@ fn present_plane<'a>(
         let zero = if near_vertices.is_empty() {
             Zero::None
         } else {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         };
         return Ok(Presentation::Of(Box::new(Presented {
             surface: piece.surface,
@@ -6177,11 +6223,14 @@ fn present_plane<'a>(
     let lean = |n: [Interval; 2], w: [Interval; 2]| {
         (n[0] * w[0] + n[1] * w[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt()
     };
-    let positive =
-        |x: Interval, site: &'static str| {
-            let b = if site == SELF_INTERSECTION_CORNER { nrg_band(band) } else { band };
-            interval_sign_as(x, site, b) == Some(Sign::Positive)
+    let positive = |x: Interval, site: &'static str| {
+        let b = if site == SELF_INTERSECTION_CORNER {
+            nrg_band(band)
+        } else {
+            band
         };
+        interval_sign_as(x, site, b) == Some(Sign::Positive)
+    };
     // **The face's part of the cell where the face is convex there**: the
     // intersection of the half-planes of the line edges the cell holds,
     // read inside a parallelogram `R` two of whose sides lie on one edge
@@ -6224,7 +6273,7 @@ fn present_plane<'a>(
         let nf = toward_face([qf.x - pf.x, qf.y - pf.y], orientation);
         let base = lean(nf, [o.x - pf.x, o.y - pf.y]) + x * lean(nf, a);
         if !positive(base, SELF_INTERSECTION_CORNER) {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         // A height whose run along `x` is not decided bounds nothing: the
         // far side is then the cell's reach, which holds the face's part
@@ -6239,7 +6288,7 @@ fn present_plane<'a>(
     // One line edge `e` as `y = 0`, the face `y ≥ 0`.
     let along = |e: usize| -> Result<Presentation<'a>, Unpresented> {
         if !piece.local.vertices.is_empty() {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         let ((p, ta), (q, tb)) = segment(e)?;
         let a = [q.x - p.x, q.y - p.y];
@@ -6258,7 +6307,7 @@ fn present_plane<'a>(
         let len = len2.sqrt();
         let inside = (x * len).min((at(1.0) - x) * len);
         if !positive(inside, SELF_INTERSECTION_SPAN) {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         let zero = if near_edges.contains(&e) {
             Zero::Side(
@@ -6298,7 +6347,7 @@ fn present_plane<'a>(
     }
     let two_edges = |e1: usize, e2: usize, vtx: VertexKey| -> Result<TwoEdges, Unpresented> {
         let (Some(r1), Some(r2)) = (b.edges.get(e1), b.edges.get(e2)) else {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         };
         let ((p1, s1), (q1, f1)) = segment(e1)?;
         let ((p2, s2), (q2, f2)) = segment(e2)?;
@@ -6343,7 +6392,7 @@ fn present_plane<'a>(
      -> Result<Presentation<'a>, Unpresented> {
         let at_a_corner = |w: VertexKey| w == vtx || w == cap.1;
         if !piece.local.vertices.iter().all(|&w| at_a_corner(w)) {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         let TwoEdges {
             o,
@@ -6357,7 +6406,7 @@ fn present_plane<'a>(
         if !(positive(lean(n1, bv), SELF_INTERSECTION_CORNER)
             && positive(lean(n2, a), SELF_INTERSECTION_CORNER))
         {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         let det = a[0] * bv[1] - a[1] * bv[0];
         let d = [cell_u - o.x, cell_v - o.y];
@@ -6368,7 +6417,7 @@ fn present_plane<'a>(
         let (f, end) = cap;
         // A shared vertex at the far corner is on no zero side.
         if near_vertices.contains(&end) && !z2 {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         let capped_at = capped(f, (o, a, bv), iv((0.0, x.hi().max(0.0))))?;
         if x.hi() <= 0.0 || y.hi() <= 0.0 {
@@ -6376,7 +6425,7 @@ fn present_plane<'a>(
         }
         let la = (a[0].powi(2) + a[1].powi(2)).sqrt();
         if !positive((at(1.0) - x) * la, SELF_INTERSECTION_SPAN) {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         let top = capped_at.min(y.hi());
         // Each edge over its coordinate, 0 at the vertex and 1 at its
@@ -6419,7 +6468,7 @@ fn present_plane<'a>(
     // convex pieces, whatever its angle.
     let pieces = |e1: usize, e2: usize, vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
         if piece.local.vertices.iter().any(|&w| w != vtx) {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         let TwoEdges {
             o,
@@ -6478,7 +6527,7 @@ fn present_plane<'a>(
             positive(l - along, SELF_INTERSECTION_SPAN)
         };
         if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         // One piece: the cone of an edge's vector `e` and the ray, as the
         // image of `[0, x] × [0, y]`; `None` where the cell lies wholly
@@ -6497,10 +6546,10 @@ fn present_plane<'a>(
             let r = [ray[0] * l, ray[1] * l];
             let (x, y) = coords(o, e, r, Point2::new(cell_u, cell_v));
             if !(x.is_certified() && y.is_certified()) {
-                return Err(Unpresented::Local);
+                return Err(nrg_local(line!()));
             }
             if !positive((at(1.0) - x) * l, SELF_INTERSECTION_SPAN) {
-                return Err(Unpresented::Local);
+                return Err(nrg_local(line!()));
             }
             if x.hi() <= 0.0 || y.hi() <= 0.0 {
                 return Ok(None);
@@ -6556,7 +6605,7 @@ fn present_plane<'a>(
         [e] => along(e),
         [e1, e2] => match meet(e1, e2) {
             Some(vtx) => pieces(e1, e2, vtx),
-            None => Err(Unpresented::Local),
+            None => Err(nrg_local(line!())),
         },
         // An edge `m` with a neighbour at each end, the one of a sliver
         // triangle's three whose ends the cell holds: read at either of
@@ -6571,13 +6620,13 @@ fn present_plane<'a>(
             // Of a sliver triangle whose short side's ends are not both
             // in the cell, only the first such edge is read.
             let Some(&(m, (n1, v1), (n2, v2))) = ends.first() else {
-                return Err(Unpresented::Local);
+                return Err(nrg_local(line!()));
             };
             // Each corner decides its own convexity, so where the first
             // refuses locally the other is read. A structural refusal is
             // the edges' (an edge neither corner reads), the same from
             // either corner, and stands.
-            let mut last = Err(Unpresented::Local);
+            let mut last = Err(nrg_local(line!()));
             for ((n, v), cap) in [((n1, v1), (n2, v2)), ((n2, v2), (n1, v1))] {
                 if near_edges.contains(&cap.0) {
                     continue;
@@ -6589,7 +6638,7 @@ fn present_plane<'a>(
             }
             last
         }
-        _ => Err(Unpresented::Local),
+        _ => Err(nrg_local(line!())),
     }
 }
 
@@ -6980,7 +7029,7 @@ fn beside_wall<'a>(
             .ok_or(Unpresented::Local);
     }
     if walls.len() != 2 || !piece.local.vertices.is_empty() {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let mut order: Vec<usize> = walls
         .iter()
@@ -7131,7 +7180,7 @@ fn sharing(
 ) -> Result<bool, Unpresented> {
     let shared = near_edges.contains(&ei);
     if !shared && !near_vertices.is_empty() {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     Ok(shared)
 }
@@ -7173,7 +7222,7 @@ fn through_of(
         return Ok(None);
     };
     if e.ends[0] == e.ends[1] {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let end = End::of(e, c.vertex).ok_or(Unpresented::Local)?;
     let t = end.pick((t0, t1));
@@ -7192,7 +7241,7 @@ fn through_of(
     } else {
         let ext = (t1 - t0).min((TURN - (t1 - t0)) * 0.5);
         if ext.is_nan() || ext <= 0.0 {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         end.pick(((t0 - ext, t1), (t0, t1 + ext)))
     };
@@ -7328,7 +7377,7 @@ fn present_curved<'a>(
     };
     let chart = form.chart().clone();
     let Some((carrier, span)) = e.arc.as_ref() else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !(t1 - t0).is_finite() || t1 <= t0 {
@@ -7419,7 +7468,7 @@ fn present_curved<'a>(
             })
         });
         if runs_on && running.is_none() {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         let (shared, run) = match running {
             Some((along, run)) => (along, Some(run)),
@@ -7434,7 +7483,7 @@ fn present_curved<'a>(
             .filter(|th| (th.conic || run.is_some()) && th.corner.on != OnShared::Both)
             .map(|th| th.corner.vertex);
         if corner.is_some_and(|c| c.on == OnShared::Alone) && past.is_none() {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         let zero = if zeroed {
             Zero::Curve(
@@ -8113,7 +8162,7 @@ fn present_wall<'a>(
     };
     let w = image.wall;
     let Some((_, span)) = e.arc.as_ref() else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !(t1 - t0).is_finite() || t1 <= t0 {
@@ -8166,19 +8215,19 @@ fn present_wall<'a>(
     };
     let t = held(lift);
     if !Real::is_bounded(t) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     // Step 2: `R`, and nothing in it but the curve.
     let g = wrap(chart.on(Axis::U, t), geom::mid_param(cu.0, cu.1));
     if !Real::is_bounded(g) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     // `R`'s `u` range holds `g` and is narrower than a turn, so the
     // curve's copies a turn either side miss it. One axis, not [`wraps`]:
     // `R` is grown on `u` alone, its `v` range the cell's.
     let x = (cu.0.min(g.lo()), cu.1.max(g.hi()));
     if whole_turn(x.0, x.1) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let local = if x == piece.u && a == piece.v {
         piece.local.clone()
@@ -8191,7 +8240,7 @@ fn present_wall<'a>(
         through.as_ref().map(|th| th.corner.other),
         &local,
     ) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     // Step 3: the face's side.
     let rising = w.sigma > 0.0;
@@ -8204,7 +8253,7 @@ fn present_wall<'a>(
         // the columns', its point within `R`'s `u` range.
         let held = wrap(chart.on(Axis::U, at(th.t)), geom::mid_param(x.0, x.1));
         if !(t.lo() <= th.t && th.t <= t.hi() && within(held, x)) {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         let along = chart.on(Axis::V, at(th.t)) + turns(lift);
         // The other edge is a parallel ([`reading`]), so its direction
@@ -8225,7 +8274,7 @@ fn present_wall<'a>(
         ) {
             Some(Ok(())) => {}
             Some(Err(e)) => return Err(e),
-            None => return Err(Unpresented::Local),
+            None => return Err(nrg_local(line!())),
         }
     }
     // The wall stops at the vertex where `R` past its reading holds no
@@ -8331,19 +8380,19 @@ fn present_walls<'a>(
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
     let (Some(e), Some(o)) = (b.edges.get(c.read), b.edges.get(c.other)) else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let ([ue], [uo]) = (e.uses.as_slice(), o.uses.as_slice()) else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let (Some(we), Some(wo)) = (ce.wall(), co.wall()) else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let Some(image) = WallImage::of(piece.surface, we) else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let (Some((_, se)), Some((_, so))) = (e.arc.as_ref(), o.arc.as_ref()) else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let span = |s: &(Interval, Interval)| (s.0.lo(), s.1.hi());
     let ((e0, e1), (o0, o1)) = (span(se), span(so));
@@ -8373,7 +8422,7 @@ fn present_walls<'a>(
         widened(cell.1, vertex[1]),
     ));
     if !on_vertex(shifted(po, ko), vertex, speed, band) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let cu = widened(cell.0, vertex[0]);
     let a = widened(cell.1, vertex[1]);
@@ -8388,7 +8437,7 @@ fn present_walls<'a>(
         if start { t.hi() < hi } else { lo < t.lo() }
     };
     if !(short(tf_e, e_start, (e0, e1)) && short(tf_o, o_start, (o0, o1))) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let (t_e, t_o) = (hull(tf_e, at(te)), hull(tf_o, at(to)));
     // The run's `v` range, from `E`'s far end to `O`'s, moved a turn either
@@ -8401,7 +8450,7 @@ fn present_walls<'a>(
         (far_o, far_e)
     };
     if !((lo + turns(1.0)).lo() > a.1 && (hi - turns(1.0)).hi() < a.0) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     // Step 2: `R`, and nothing in it but the run.
     let reach = |chart: &ChartCurve, k: f64, t: Interval| {
@@ -8412,13 +8461,13 @@ fn present_walls<'a>(
         reach(&co, ko[0], t_o).ok_or(Unpresented::Local)?,
     );
     if !Real::is_bounded(g) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     // `A` is already narrower than a turn: each far end lies past it and
     // the run's `v` range a turn on misses it.
     let x = (cu.0.min(g.lo()), cu.1.max(g.hi()));
     if whole_turn(x.0, x.1) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let ball = Ball::holding(
         piece.surface.point_eval(m(x), m(a)),
@@ -8430,7 +8479,7 @@ fn present_walls<'a>(
         &[c.read, c.other],
         &[c.vertex],
     ) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     // Step 3: the face's side, which both edges' traversals name.
     let side = |w: &Wall, u: &Use| {
@@ -9199,8 +9248,9 @@ fn alone_run(
         let (Some(ce), Some(co)) = (chart(e), chart(o)) else {
             return false;
         };
-        curves_lean(s, b, v, [(e, &ce), (o, &co)])
-            .is_some_and(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, nrg_band(band)).is_none())
+        curves_lean(s, b, v, [(e, &ce), (o, &co)]).is_some_and(|lean| {
+            interval_sign_as(lean, SELF_INTERSECTION_CORNER, nrg_band(band)).is_none()
+        })
     };
     let opposed = away_product(e, o, v).is_some_and(|p| p.hi() < 0.0);
     charted && conic(e) && conic(o) && under_a_turn(o) && opposed && undecided()
@@ -9668,7 +9718,11 @@ fn leaving(
     }
     let side = if rising == above { 1.0 } else { -1.0 };
     let rate = (db * tau_a - da * tau_b) * at(side * scale);
-    let leaves = match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rate), nrg_band(band)) {
+    let leaves = match decide(
+        SELF_INTERSECTION_CORNER_DEPARTS,
+        Margin::of(rate),
+        nrg_band(band),
+    ) {
         Ok(Sign::Positive) => Leaves::Face,
         Ok(Sign::Negative) => Leaves::Reflex,
         _ => Leaves::Undecided,
@@ -9821,7 +9875,11 @@ fn leaves_curve(
         let (ha, hb) = (h.rate(a, t) * lift, h.rate(b, t) * lift);
         let on = column_advance(ha, band);
         let rise = (hb * tau_a - ha * tau_b) * at(side / tau);
-        match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), nrg_band(band)) {
+        match decide(
+            SELF_INTERSECTION_CORNER_DEPARTS,
+            Margin::of(rise),
+            nrg_band(band),
+        ) {
             Ok(Sign::Positive) => match on {
                 // The advance along the columns, one strict sign over
                 // the whole run.
@@ -9890,13 +9948,13 @@ fn line_onward(
     let near = column.of((l.near[0], l.near[1]));
     let share = ((exit - near) / (end - near)).hi();
     if !(passes && share.is_finite() && share >= 0.0) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let share = share.min(1.0);
     let across = other.of((l.far[0], l.far[1])) - other.of((l.near[0], l.near[1]));
     let reach = other.of((l.near[0], l.near[1])) + across * iv((0.0, share));
     if !Real::is_bounded(reach) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     Ok(Onward {
         reach,
@@ -9972,13 +10030,13 @@ fn curve_onward(
         .get(th.corner.other)
         .ok_or(Unpresented::Local)?;
     let [u] = o.uses.as_slice() else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let stored = chart_curve(surface, o, u, band).ok_or(Unpresented::Local)?;
     let (_, span) = o.arc.as_ref().ok_or(Unpresented::Local)?;
     let (t0, t1) = (span.0.lo(), span.1.hi());
     if !((t1 - t0).is_finite() && t0 < t1) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let end = End::of(o, th.corner.vertex).ok_or(Unpresented::Local)?;
     let tv = end.pick((t0, t1));
@@ -9991,7 +10049,7 @@ fn curve_onward(
         stored.in_frame(shifted([at(0.0); 2], k.map(|k| -k)), |w| w)
     };
     if !on_vertex(chart.at(at(tv)), vertex, speed, band) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let p = Pieces::of(&chart, column, (t0, t1), false);
     let mut all = runs(&p, surface, (a0, a1)).ok_or(Unpresented::Local)?;
@@ -10015,7 +10073,7 @@ fn curve_onward(
         match advance(&p, p.params(member), speed[column.index()], band) {
             Some(s) if s == wanted => {}
             Some(_) if i == 0 => return Err(Unpresented::Structural(Stuck::at(th.corner.vertex))),
-            _ => return Err(Unpresented::Local),
+            _ => return Err(nrg_local(line!())),
         }
     }
     let past = |t: f64| {
@@ -10030,13 +10088,13 @@ fn curve_onward(
     let out = match end {
         End::Start => {
             if !past(t.hi()) {
-                return Err(Unpresented::Local);
+                return Err(nrg_local(line!()));
             }
             halved((t.lo(), t.hi()), |m| !past(m)).1
         }
         End::Finish => {
             if !past(t.lo()) {
-                return Err(Unpresented::Local);
+                return Err(nrg_local(line!()));
             }
             halved((t.lo(), t.hi()), past).0
         }
@@ -10077,16 +10135,16 @@ fn present_line_corner<'a>(
     let b = piece.boundary;
     let surface = piece.surface;
     let (Some(e), Some(o)) = (b.edges.get(c.read), b.edges.get(c.other)) else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let [ue] = e.uses.as_slice() else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let Some(iso) = ue.iso else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     if iso.full {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let cell = (piece.u, piece.v);
     let (held, moving) = (iso.held, iso.held.other());
@@ -10147,7 +10205,7 @@ fn present_line_corner<'a>(
         // not.
         let (hx, hy) = hull_of((x, y), cell);
         if wraps(periodic_axes(surface), [hx, hy]) || !chart_regular(surface, hy) {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
         Ok((
             Presented {
@@ -10208,7 +10266,7 @@ fn present_line_corner<'a>(
         let on_face_side =
             |h: &ChartCurve, span| wall_past(h, span, periodic, (wx, wy), side, line);
         if !walls_read(piece, &beside, band, on_face_side) {
-            return Err(Unpresented::Local);
+            return Err(nrg_local(line!()));
         }
     }
     Ok(Presentation::Of(Box::new(Presented {
@@ -10248,17 +10306,17 @@ fn present_plane_corner<'a>(
     let b = piece.boundary;
     let surface = piece.surface;
     let &Surface::Plane { frame } = surface else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
     let (Some(e), Some(o)) = (b.edges.get(c.read), b.edges.get(c.other)) else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let ([ue], Some((_, span))) = (e.uses.as_slice(), o.arc.as_ref()) else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let Some((line, (t0, t1))) = e.arc.as_ref().filter(|(k, _)| !k.is_curved()) else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let chart = |w: Vec3<Interval>| [w.dot(u_ref), w.dot(v_ref)];
     let (p, q) = (
@@ -10282,7 +10340,7 @@ fn present_plane_corner<'a>(
     };
     let cell = lin([iv(piece.u) - p[0], iv(piece.v) - p[1]]);
     if !(cell[0].is_certified() && cell[1].is_certified()) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let vx = if vertex_first { 0.0 } else { 1.0 };
     let y = (cell[1].lo().min(0.0), cell[1].hi().max(0.0));
@@ -10341,7 +10399,7 @@ fn present_plane_corner<'a>(
         )
     };
     if !walls_read(piece, &beside, band, above) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     Ok(Presentation::Of(Box::new(Presented {
         surface,
@@ -10479,10 +10537,10 @@ fn present_vertex_corner<'a>(
     let b = piece.boundary;
     let surface = piece.surface;
     let (Some(e), Some(o)) = (b.edges.get(line), b.edges.get(other)) else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let ([ue], Some((end, tv, span))) = (e.uses.as_slice(), end_param(o, v)) else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let periodic = periodic_axes(surface);
     let (a, [near, _]) = straight(surface, e, v).ok_or(Unpresented::Local)?;
@@ -10532,7 +10590,7 @@ fn present_vertex_corner<'a>(
     match interval_sign_as(side, SELF_INTERSECTION_CORNER, nrg_band(band)) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
-        _ => return Err(Unpresented::Local),
+        _ => return Err(nrg_local(line!())),
     }
     present_quadrant(
         piece,
@@ -10730,10 +10788,10 @@ fn present_curves_corner<'a>(
     let (e, f) = (rim(0)?, rim(1)?);
     let ends = [e, f].map(|r| end_param(r, v));
     let [Some(first), Some(second)] = ends else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let [ue] = e.uses.as_slice() else {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     };
     let lean = curves_lean(
         piece.surface,
@@ -10753,7 +10811,7 @@ fn present_curves_corner<'a>(
     match interval_sign_as(lean * at(side), SELF_INTERSECTION_CORNER, nrg_band(band)) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
-        _ => return Err(Unpresented::Local),
+        _ => return Err(nrg_local(line!())),
     }
     let periodic = periodic_axes(surface);
     let cell_mid = [
@@ -10866,7 +10924,7 @@ fn present_quadrant<'a>(
     legs: &[Leg],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
-    let mut read = Err(Unpresented::Local);
+    let mut read = Err(nrg_local(line!()));
     for lean in LEANS {
         read = quadrant(piece, v, walls, vc, axes(lean), legs, band);
         if read.is_ok() {
@@ -10909,12 +10967,12 @@ fn quadrant<'a>(
     };
     let cell = lin([iv(piece.u) - vc[0], iv(piece.v) - vc[1]]);
     if !(cell[0].is_certified() && cell[1].is_certified()) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let x = (cell[0].lo().min(0.0), cell[0].hi().max(0.0));
     let y = (cell[1].lo().min(0.0), cell[1].hi().max(0.0));
     if !(x.1 > 0.0 && y.1 > 0.0) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let affine = Map::Affine { o: vc, a, b: bv };
     let reach = Presented {
@@ -10928,7 +10986,7 @@ fn quadrant<'a>(
     };
     let (fu, fv) = reach.chart(iv(x), iv(y));
     if !(fu.is_certified() && fv.is_certified()) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let footprint = ((fu.lo(), fu.hi()), (fv.lo(), fv.hi()));
     // The premise of a straight wall's copies ([`present_vertex_corner`]),
@@ -10937,7 +10995,7 @@ fn quadrant<'a>(
     // and [`sheets`] refuses it first, and `R`'s footprint along a
     // coordinate line's held axis is the hull of the cell and `V`.
     if wraps(periodic, [footprint.0, footprint.1]) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let mut framed = Vec::with_capacity(legs.len());
     for leg in legs {
@@ -10945,13 +11003,13 @@ fn quadrant<'a>(
         let curve_reach = reach_of(pieces_of(leg.span, PIECES).iter().map(|&t| leg.chart.at(t)));
         for c in copies(periodic, curve_reach, footprint).ok_or(Unpresented::Local)? {
             if c != kc && !copy_misses(&leg.chart, leg.span, c, footprint) {
-                return Err(Unpresented::Local);
+                return Err(nrg_local(line!()));
             }
         }
         framed.push(leg.chart.in_frame(shifted(vc, kc.map(|k| -k)), lin));
     }
     if !reach_holds_only(piece, &reach, walls, &[v], band) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let zero = at(0.0);
     for (leg, curve) in legs.iter().zip(&framed) {
@@ -11233,29 +11291,46 @@ fn leaves_line(
     let periodic = match reach.map {
         Map::Chart => chart_periodic,
         Map::Affine { .. } if copies_read || chart_periodic == [false; 2] => [false; 2],
-        Map::Affine { .. } => return Err(Unpresented::Local),
+        Map::Affine { .. } => return Err(nrg_local(line!())),
     };
     let (r, speed) = ((reach.x, reach.y), reach.speeds());
     let t_v = end.pick((t0, t1));
     let start = h.at(at(t_v));
     let k = turns_to(periodic, start, vertex);
     if !on_vertex(shifted(start, k), vertex, speed, band) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let lever = speed[held.index()];
     let away = end.away();
     let width = t1 - t0;
     if !(width.is_finite() && width > 0.0) {
-        return Err(Unpresented::Local);
+        return Err(nrg_local(line!()));
     }
     let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, |t, width| {
         let rise = h.rate(held, t) * at(sigma * away * width * lever);
-        decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), nrg_band(band)).ok()
+        let got = decide(
+            SELF_INTERSECTION_CORNER_DEPARTS,
+            Margin::of(rise),
+            nrg_band(band),
+        );
+        if std::env::var_os("NRG_AG").is_some() {
+            eprintln!(
+                "NRG-LL t [{:e},{:e}] width {width:e} rate [{:e},{:e}] rise [{:e},{:e}] -> {:?}",
+                t.lo(),
+                t.hi(),
+                h.rate(held, t).lo(),
+                h.rate(held, t).hi(),
+                rise.lo(),
+                rise.hi(),
+                got.as_ref().ok()
+            );
+        }
+        got.ok()
     });
     match walked {
         Walked::Holds => Ok(()),
         Walked::Reflex => Err(Unpresented::Structural(Stuck::at(corner))),
-        Walked::Unread => Err(Unpresented::Local),
+        Walked::Unread => Err(nrg_local(line!())),
     }
 }
 
@@ -13822,6 +13897,23 @@ fn first_order(
         (false, true) => Some(Which::Second),
         _ => None,
     };
+    if std::env::var_os("NRG_AG").is_some() {
+        let k = |r: &Result<Presentation<'_>, Unpresented>| match r {
+            Ok(p) => format!("Ok({})", p.pieces().len()),
+            Err(e) => format!("Err({e:?})"),
+        };
+        eprintln!(
+            "NRG-AG first_order {:?}/{:?} x u{:?} v{:?} y u{:?} v{:?} px {} py {}",
+            x.face,
+            y.face,
+            x.u,
+            x.v,
+            y.u,
+            y.v,
+            k(&px),
+            k(&py)
+        );
+    }
     let (Ok(px), Ok(py)) = (&px, &py) else {
         return Outcome::Split {
             arm: CertificateArm::Departure,
@@ -15585,7 +15677,11 @@ pub(crate) fn monotone(
     let p12 = (m12 + m21) * half;
     let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
     matches!(
-        decide(SELF_INTERSECTION_MONOTONE, Margin::of(least), nrg_band(band)),
+        decide(
+            SELF_INTERSECTION_MONOTONE,
+            Margin::of(least),
+            nrg_band(band)
+        ),
         Ok(Sign::Positive)
     )
 }
@@ -45049,4 +45145,12 @@ mod tied_rows {
             }
         }
     }
+}
+
+/// PROBE: a tagged local refusal.
+fn nrg_local(l: u32) -> Unpresented {
+    if std::env::var_os("NRG_AG").is_some() {
+        eprintln!("NRG-AG Local at line {l}");
+    }
+    Unpresented::Local
 }

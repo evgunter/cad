@@ -502,6 +502,27 @@ fn the_model_reads_the_box_corner_by_hand_and_every_witness() {
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 )
             });
+            // PROBE (PR 8533 measurement): the embedding door on the built body.
+            {
+                eprintln!("NRG-BEGIN {what} {order:?}");
+                let g = out.body.geometric();
+                let faces: Vec<_> = g.body().faces().map(|(k, _)| k).collect();
+                let rep = topo::clearance::embedded(
+                    &g,
+                    faces,
+                    geom_core::Band::linear(tol()).expect("band"),
+                    topo::clearance::Budgets {
+                        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 65_536,
+                    },
+                );
+                eprintln!(
+                    "NRG-DOOR S{} | {what} {order:?} | {:?} | {:?}",
+                    std::env::var("NRG_S").unwrap_or_default(),
+                    rep.verdict,
+                    rep.receipt
+                );
+            }
             assert_eq!(
                 non_trivalent(&out.body),
                 0,
