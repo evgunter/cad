@@ -5335,7 +5335,6 @@ prefix `budget/`; tag `(BUDGET orchestrator)`; ab_band `9700-9799`.
 | 77 | `three-kernel-files-sit-in-no-programs-paths` | bind | open | three live kernel files are in no program's paths: editor-core mc.rs, names/interrogate.rs, topo flush.rs |
 | 77 | `tools-assert-sweep-blind-spots-unscheduled` | budget | open | Two blind spots in the tools-wide cannot-fail assert sweep, and nothing schedules them |
 | 77 | `topo-tests-cube-door-roster-is-a-hand-written-partition-claim` | fixture | open | cube_doors_agree.rs's door roster is hand-written; a new builder in common joins it silently as nothing |
-| 77 | `topo-tests-notched-beams-fixture-is-verbatim-in-two-files` | fixture | open | The four-box notched_beams fixture is verbatim in crosslap_rest and m5_s1_rest_zip |
 | 77 | `topo-tests-self-declared-fixture-copies-census` | fixture | open | A prose census of self-declared fixture copies in crates/topo/tests |
 | 77 | `topo-tests-straddle-seat-hand-copies` | fixture | open | common::straddle_seat claims one shared builder and at least two suites hand-copy it, plus a five-way crossing-post profile |
 | 77 | `torus-sizing-reads-no-phi-window` | perf | open | torus sizing reads no per-face phi window: the sharp per-window bound is left on the table (<= sqrt((R+r)/R) columns, plus ~6% from the joint max) |
@@ -5491,7 +5490,6 @@ prefix `budget/`; tag `(BUDGET orchestrator)`; ab_band `9700-9799`.
 | 56 | `the-wasm-viewer-runs-the-door-inside-the-landing-pump` | coincide | open | On wasm the viewer's inline door seam runs the coincidence door inside the same pump that lands the evaluation |
 | 56 | `two-names-differing-only-in-an-unsaid-carry-node-read-alike` | doctail | open | Two names that differ only in a carry node the words never say read alike, even in full |
 | 55 | `a-composite-span-straddling-a-wall-knot-reads-the-neighbours-extension` | ssiarith | open | surface_curve_residual bounds a span whose window straddles a wall knot on each cell's polynomial extended over the whole span, so a break a foot offset carries off a knot costs subdivision rounds |
-| 55 | `a-discard-names-a-bordered-stretch-by-its-two-end-vertices` | refs | open | A discard names a bordered or held stretch by its two end vertices, so a stretch whose ends several result edges join is credited to all of them |
 | 55 | `a-pick-oracle-sweep-seed-draws-no-ray-that-hits-the-cube` | doctail | open | The pick-face exact-oracle sweep has seeds whose 120 rays all miss the cube, and its anti-vacuity assert fails red |
 | 55 | `a-split-joint-on-a-fitted-grade-row-has-no-reachable-non-identity-witness` | pcert | open | split_edge's joint between the children of a fitted-grade row decides a reset only on a u-degenerate spline chart, so no reachable fixture pins it |
 | 55 | `carrier-net-and-props-spiric-each-carry-a-taylor-jet` | pcert | open | carrier_net and props/spiric each carry an interval Taylor jet |
@@ -7584,7 +7582,6 @@ prefix `budget/`; tag `(BUDGET orchestrator)`; ab_band `9700-9799`.
 | 16 | `the-gating-corpus-reaches-no-collapsed-arm-gate` | quad | open | The gating corpus reaches no collapsed-arm gate: five of the eight predicates have zero rows, three have only positive |
 | 16 | `the-guard-that-decides-whether-a-preference-is-kept-has-no-test` | chrome | open | the guard and the badge that decide whether a preference is kept are unreachable from the suite, at any level |
 | 16 | `the-half-edge-of-a-faces-loop-leaving-a-vertex-is-hand-walked-in-nine-places` | topo | open | the half-edge of a face's loop leaving a vertex is hand-walked in nine places |
-| 16 | `the-half-edge-to-face-walk-is-spelled-per-test-file` | fixture | open | The half-edge to face walk is spelled once per test file across 91 sites in five crates' suites |
 | 16 | `the-in-plane-settle-reads-a-short-piece-by-its-midpoint-where-no-end-reads-at-a-corner` | parting | open | The in-plane settle reads a piece shorter than 2Kε by its midpoint, in band of its own ends, where no end reads at a corner |
 | 16 | `the-judgement-naming-fault-seam-refuses-other-tests-unions` | borders | open | The judgement-naming fault seam is one process-global Mutex, so under threaded cargo test it refuses other tests' unions |
 | 16 | `the-lane-free-rounding-bound-charges-a-thin-face-its-spread-squared` | honejoin | open | The lane-free rounding bound charges a thin face its spread squared |
