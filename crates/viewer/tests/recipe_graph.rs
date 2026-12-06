@@ -184,6 +184,7 @@ fn the_graph_is_the_schedulers_dag_over_the_corpus() {
 /// surface), its arrows disagree with `Doc::spaces_read`, or a space
 /// read draws as anything but a reference.
 #[test]
+#[allow(clippy::expect_used)]
 fn a_space_is_a_box_its_placements_read() {
     use pncad::document::{BodyRead, Operand, stand};
     let tol = Tol::witness();
