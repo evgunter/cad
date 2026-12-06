@@ -1828,3 +1828,13 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - B's note that the log lacks entries from 09:48Z is wrong: they are on main (PRs 8542, 8557, 8573).
   - **Fix-pass tier: the orchestrator's read of the delta**, since it changes only rows and text. If a code line in the certificate changes, the tier is reset.
   - **Class:** an ε-gated row can silently assert nothing at CI's ε. Both reviewers demonstrated it: the arm-end control was gated at half its excess, so at ε = 1e-9 it reads and is never asserted. A found a second (a row returning early at 1e-6). Whenever a row is gated on ε, the gate must be derived from the quantity the row pins, and its body must state what each ε asserts. The lane is auditing every gate in `crease_rows`.
+
+- 2026-12-06 16:10Z — **8191's round-3 fix pass, read by the orchestrator: passes.** Head `05673ce95c`. The delta from `ecb3abda32` changes only doc comments and `crease_rows`, so the census stands on `fe1584b839`'s reading.
+  - The ε gates are listed in the body. The arm-end control is now gated at its excess, and the skewed row's gate is gone: it moved to a unit arm.
+  - A's micrometre cell and B's bridge witness are now rows.
+  - `lean`'s doc derives the gap exactly. The concession now says the case is narrowed, not premised. The P3 row carries what dropping the guard takes with it.
+  - The seed is recorded on charttail's P2.
+  - CI on run 47668711555: kernel red only on the plate row (checked in the job log); app, corrupt input, lint and mesh budget green.
+  - **8191 is review-complete.** It merges after 8188 (Ev's) and 8195. After 8195 lands, the lane merges main and re-runs the rows first.
+
+- 2026-12-06 17:15Z — **8188 is `dirty` against main; its lane re-merges.** Main took EMBEDCHART's PR 8469 (`65cbbeea8f`), which narrows `unsigned_against` and re-pins the plate row's half 0 at `Budget { Depth 40, 4v1, 7v1 }`. 8469 also added evidence to our lens P0: "a reading of this lens … would end the walk". The 8188 lane (session_013QoYWX3FXkVQdyX2JXofHb) merges main, lists its resolutions, and runs the plate row on the merge: does 8188's lens reading move half 0? If it does, it re-pins the row to 8188's reading without weakening it. Then CI, so that Ev's merge is clean. 8195 and 8191 follow 8188 as before.

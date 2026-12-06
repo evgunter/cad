@@ -42,7 +42,6 @@ fn recorded(body: &Body<f64>) -> topo::RecordedAtRest {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
-        0,
     )
 }
 

@@ -687,22 +687,18 @@ pub(crate) fn flip<T: Decide>(
     value: PoseValue<T>,
     b: geom_core::predicate::Band,
 ) -> Result<PoseValue<T>, NodeErrorKind> {
-    Ok(match value {
-        PoseValue::Direction { dir } => PoseValue::Direction { dir: -dir },
-        PoseValue::Axis(line) => PoseValue::Axis(line.reversed()),
-        PoseValue::Plane { normal, offset } => PoseValue::Plane {
-            normal: -normal,
-            offset: -offset,
-        },
+    Ok(match value.sense_reversed() {
+        Ok(reversed) => reversed,
         // A half-turn about the frame's own x: `u` kept, `v` and the
         // normal reversed.
-        PoseValue::Frame(f) => PoseValue::Frame(
+        Err(PoseValue::Frame(f)) => PoseValue::Frame(
             frame_axes(f.origin(), f.u().get(), -f.v().get(), b)
                 .map_err(DirectionRefusal::node_error)?,
         ),
-        PoseValue::Point { .. } => {
+        Err(PoseValue::Point { .. }) => {
             unreachable!("the door admits no point at a flip: a point has no sense")
         }
+        Err(_) => unreachable!("a direction, an axis or a plane reverses"),
     })
 }
 

@@ -146,7 +146,11 @@ are exactly the edges evaluation schedules by, and the result DAG
 layout is a pure function of the recipe's structure, never of values
 or results, and is never stored. A box says which node it is, by its
 name and, where its value has a shape, by a picture of it, and wears
-a status. Which box a failure belongs to is one answer every surface
+a status where it has a result to wear; a `new_space()` has none. A
+space is read by name, which evaluation schedules nothing by, so no
+arrow leaves it: selecting a space marks the nodes in it, and
+selecting a node marks the space it is in, both derived from the
+recipe alone. Which box a failure belongs to is one answer every surface
 reads; it is wider than the DAG where a mate solve refuses across
 placements (GQ2). A failure is said in words once, in its node's
 status, which a click on the box's status opens with the node's

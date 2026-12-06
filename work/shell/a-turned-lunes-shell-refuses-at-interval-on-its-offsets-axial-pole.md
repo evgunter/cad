@@ -47,3 +47,17 @@ body shells at `Interval`. The cause is the payload above, not a trace.
 
 `a_two_arc_lune_turned_then_hollowed_holds` pins the refusal at this
 exit by its predicate's name, and is red the day the twin hollows.
+
+## 2026-12-06: a second witness, as built (EMBEDCHART, `embedchart/shallow-seam-vertex`)
+
+The nearly domed vessel (`shell_operands::nearly_domed_vessel(0.5, 0.6,
+gap)`, and its off-grid twin at `(0.55, 0.66)`), at gaps 1e-12, 5e-10
+and 2e-8, is refused by `topo::shell` at `t = 0.05` at `Interval`, AS
+BUILT (not turned):
+`Face { face: 2v1 (the sphere), error: Escalated { Indeterminate {
+Enclosure [0, inf], band (1e-9, 1e-8), predicate: "offset_axial_pole" } } }`.
+At `f64` it hollows and its hollow is embedded in five poses. Pinned in
+`a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_interval`,
+which asks to be completed with the hollow the day it builds. So the
+predicate refuses an unposed sphere too: the frame being an enclosure
+is not the whole of it.
