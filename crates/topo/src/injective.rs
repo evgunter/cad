@@ -1365,6 +1365,16 @@ fn bisector(hx: Vec3<f64>, hy: Vec3<f64>, t: Vec3<f64>) -> Option<Vec3<f64>> {
     }
 }
 
+/// PROBE (embed/no-run-gate-signs-probe): the variant, `NRG_S` 0, 1 or 2.
+fn nrg_s() -> u8 {
+    std::env::var("NRG_S").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
+/// PROBE: under S1 and S2 a band at a lever site reads the enclosure's sign.
+fn nrg_band(band: Band) -> Band {
+    if nrg_s() >= 1 { Band::enclosure_sign() } else { band }
+}
+
 fn interval_sign_as(x: Interval, row: &'static str, band: Band) -> Option<Sign> {
     definite_as(row, Margin::of(x), band)
 }
@@ -1500,6 +1510,15 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
 /// 3's run, never the cell's: the ball about a contact read at second
 /// order does not shrink with the cell.
 fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> bool {
+    let _ = (extent, band);
+    matches!(
+        decide(SELF_INTERSECTION_SECOND_ORDER, Margin::sign_of(kappa), Band::enclosure_sign()),
+        Ok(Sign::Positive | Sign::Negative)
+    )
+}
+
+#[allow(dead_code)]
+fn curves_off_levered(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> bool {
     let Some(extent) = extent else {
         return false;
     };
@@ -1561,9 +1580,7 @@ fn second_order_edge(
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> EndRead {
-    let Some(extent) = extent else {
-        return EndRead::Never;
-    };
+    let extent = extent.unwrap_or_else(|| Lever::of_consumed_extent(at(1.0)));
     let mut carried = false;
     for (sep, other) in [(x, py), (y, px)] {
         let Some(imp) = implicit_of(sep, band) else {
@@ -1598,8 +1615,70 @@ fn end_parted(
     band: Band,
 ) -> bool {
     every_piece(&other.pieces(), |p| {
-        p.zero.along(edge)
-            && curving(psi, p, band).is_some_and(|k| curves_off(k, Some(extent), band))
+        let along = p.zero.along(edge);
+        let k = curving(psi, p, band);
+        let ok = along && k.is_some_and(|k| curves_off(k, Some(extent), band));
+        if along && let Some(k) = k
+            && let Zero::Side(s, _) | Zero::Curve(s, _) = &p.zero
+        {
+            let s = *s;
+            let span = p.span(s);
+            let at_t = |t: (f64, f64)| {
+                let (bx, by) = p.side_box(s, t);
+                let (fx, fy, _) = p.jet_on(bx, by);
+                let f = match s.axis() {
+                    Axis::U => fx,
+                    Axis::V => fy,
+                } * at(s.into());
+                let img = p.image(bx, by);
+                (img, psi.value(img), psi.rate(img, f) / (psi.gradient_norm() * f.norm()))
+            };
+            let (img, val, rate) = at_t(span);
+            let (_, v0, r0) = at_t((span.0, span.0));
+            let (_, v1, r1) = at_t((span.1, span.1));
+            let mid = |x: Interval| geom::mid_param(x.lo(), x.hi());
+            eprintln!(
+                "NRG-WHERE {} side {s:?} x {:?} y {:?} img ({:.3e},{:.3e},{:.3e}) psi {:?} rate [{:e},{:e}] end0 psi {:?} rate [{:e},{:e}] end1 psi {:?} rate [{:e},{:e}] kappa [{:e},{:e}] sign {ok}",
+                match &p.zero { Zero::Side(..) => "side", _ => "curve" },
+                p.x, p.y, mid(img.x), mid(img.y), mid(img.z),
+                val.map(|v| (v.lo(), v.hi())), rate.lo(), rate.hi(),
+                v0.map(|v| (v.lo(), v.hi())), r0.lo(), r0.hi(),
+                v1.map(|v| (v.lo(), v.hi())), r1.lo(), r1.hi(),
+                k.lo(), k.hi()
+            );
+        }
+        if along && let Some(k) = k {
+            let side = match &p.zero {
+                Zero::Side(s, _) | Zero::Curve(s, _) => Some(*s),
+                _ => None,
+            };
+            // The rate across the contact, read on the zero side alone.
+            let rate = side.map(|s| {
+                let (bx, by) = p.side_box(s, p.span(s));
+                let (fx, fy, _) = p.jet_on(bx, by);
+                let f = match s.axis() {
+                    Axis::U => fx,
+                    Axis::V => fy,
+                } * at(s.into());
+                (psi.rate(p.image(bx, by), f) / (psi.gradient_norm() * f.norm())).abs()
+            });
+            let kmin = if k.lo() > 0.0 { k.lo() } else if k.hi() < 0.0 { -k.hi() } else { 0.0 };
+            let levered = curves_off_levered(k, Some(extent), band);
+            match rate {
+                Some(r) => eprintln!(
+                    "NRG-DEPTH end S{} sign {ok} levered {levered} rate_hi {:e} kmin {kmin:e} depth {:e} eps {:e} zero {} x {:?} y {:?}",
+                    nrg_s(),
+                    r.hi(),
+                    r.hi() * r.hi() / (2.0 * kmin),
+                    band.zero(),
+                    match &p.zero { Zero::Side(..) => "side", Zero::Curve(..) => "curve", _ => "other" },
+                    p.x,
+                    p.y
+                ),
+                None => eprintln!("NRG-DEPTH end S{} sign {ok} levered {levered} rate unread kmin {kmin:e}", nrg_s()),
+            }
+        }
+        ok
     })
 }
 
@@ -1645,7 +1724,9 @@ fn tied_apart(
     let Some(&q) = x.boundary.vertices.get(&v) else {
         return false;
     };
-    tied_parted(qx, qy, v, q, tie, toward, band)
+    let got = tied_parted(qx, qy, v, q, tie, toward, band);
+    eprintln!("NRG-TIE reached tied_parted S{} vertex {v:?} -> {got}", nrg_s());
+    got
 }
 
 /// **Two faces' pieces at a tied vertex, read apart under the plane of
@@ -1712,18 +1793,50 @@ fn tied_parted(
     };
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
     let level = is_zero((y.slope - x.slope) * tie.arm.length(), band);
-    x.side == flip(y.side)
-        && parts([x.sine, y.sine], &psi, Some(tie.arm), band)
-        && level
-        && x.bends.iter().all(|bx| {
-            y.bends.iter().all(|by| {
+    let s = nrg_s();
+    let opening = if s >= 1 {
+        definite_as(
+            SELF_INTERSECTION_DEPARTURE,
+            Margin::sign_of(x.sine + y.sine),
+            Band::enclosure_sign(),
+        ) == Some(Sign::Positive)
+    } else {
+        parts([x.sine, y.sine], &psi, Some(tie.arm), band)
+    };
+    let level = level || s >= 2;
+    let bent = x.bends.iter().all(|bx| {
+        y.bends.iter().all(|by| {
+            if s >= 1 {
+                definite_as(
+                    SELF_INTERSECTION_SECOND_ORDER,
+                    Margin::sign_of((by - bx) * toward),
+                    Band::enclosure_sign(),
+                ) == Some(Sign::Positive)
+            } else {
                 definite_as(
                     SELF_INTERSECTION_SECOND_ORDER,
                     Margin::sagitta((by - bx) * toward, tie.arm),
                     band,
                 ) == Some(Sign::Positive)
-            })
+            }
         })
+    });
+    let got = x.side == flip(y.side) && opening && level && bent;
+    {
+        let rate = (x.sine + y.sine).hi();
+        let kmin = x
+            .bends
+            .iter()
+            .flat_map(|bx| y.bends.iter().map(move |by| ((by - bx) * toward).lo()))
+            .fold(f64::INFINITY, f64::min);
+        eprintln!(
+            "NRG-DEPTH tie S{s} sides_ok {} opening {opening} level {level} bent {bent} -> {got} rate_hi {rate:e} kmin {kmin:e} depth {:e} eps {:e}",
+            x.side == flip(y.side),
+            rate * rate / (2.0 * kmin),
+            band.zero()
+        );
+    }
+    got
 }
 
 /// **A tied side's arms out of the vertex**: a corner's side is one, a
@@ -6065,7 +6178,10 @@ fn present_plane<'a>(
         (n[0] * w[0] + n[1] * w[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt()
     };
     let positive =
-        |x: Interval, site: &'static str| interval_sign_as(x, site, band) == Some(Sign::Positive);
+        |x: Interval, site: &'static str| {
+            let b = if site == SELF_INTERSECTION_CORNER { nrg_band(band) } else { band };
+            interval_sign_as(x, site, b) == Some(Sign::Positive)
+        };
     // **The face's part of the cell where the face is convex there**: the
     // intersection of the half-planes of the line edges the cell holds,
     // read inside a parallelogram `R` two of whose sides lie on one edge
@@ -9084,7 +9200,7 @@ fn alone_run(
             return false;
         };
         curves_lean(s, b, v, [(e, &ce), (o, &co)])
-            .is_some_and(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, band).is_none())
+            .is_some_and(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, nrg_band(band)).is_none())
     };
     let opposed = away_product(e, o, v).is_some_and(|p| p.hi() < 0.0);
     charted && conic(e) && conic(o) && under_a_turn(o) && opposed && undecided()
@@ -9378,7 +9494,7 @@ fn corner_lean(
     let (ce, co) = (chart(e)?, chart(o)?);
     let lean = curves_lean(s, b, v, [(e, &ce), (o, &co)])?;
     Some(
-        match interval_sign_as(lean, SELF_INTERSECTION_CORNER, band) {
+        match interval_sign_as(lean, SELF_INTERSECTION_CORNER, nrg_band(band)) {
             Some(_) => Lean::Decided,
             None => Lean::Undecided,
         },
@@ -9552,7 +9668,7 @@ fn leaving(
     }
     let side = if rising == above { 1.0 } else { -1.0 };
     let rate = (db * tau_a - da * tau_b) * at(side * scale);
-    let leaves = match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rate), band) {
+    let leaves = match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rate), nrg_band(band)) {
         Ok(Sign::Positive) => Leaves::Face,
         Ok(Sign::Negative) => Leaves::Reflex,
         _ => Leaves::Undecided,
@@ -9617,7 +9733,7 @@ fn toward(up: bool) -> Sign {
 /// corner's other edge runs across the columns, straight
 /// ([`line_advances`]) or a curve's piece.
 fn column_advance(rate: Interval, band: Band) -> Option<Sign> {
-    interval_sign_as(rate, SELF_INTERSECTION_COLUMN, band)
+    interval_sign_as(rate, SELF_INTERSECTION_COLUMN, nrg_band(band))
 }
 
 /// **A straight other edge advances along the column axis `toward` one
@@ -9705,7 +9821,7 @@ fn leaves_curve(
         let (ha, hb) = (h.rate(a, t) * lift, h.rate(b, t) * lift);
         let on = column_advance(ha, band);
         let rise = (hb * tau_a - ha * tau_b) * at(side / tau);
-        match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band) {
+        match decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), nrg_band(band)) {
             Ok(Sign::Positive) => match on {
                 // The advance along the columns, one strict sign over
                 // the whole run.
@@ -10413,7 +10529,7 @@ fn present_vertex_corner<'a>(
     let hull = Interval::from_bounds(LEANS[0], LEANS[LEANS.len() - 1]);
     let bv = lean_b(hull);
     let side = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
-    match interval_sign_as(side, SELF_INTERSECTION_CORNER, band) {
+    match interval_sign_as(side, SELF_INTERSECTION_CORNER, nrg_band(band)) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
         _ => return Err(Unpresented::Local),
@@ -10480,7 +10596,7 @@ fn curves_corner_in(
     };
     let (he, hf) = (harmonic(re)?, harmonic(rf)?);
     let lean = curves_lean(surface, b, v, [(re, &he), (rf, &hf)])?;
-    interval_sign_as(lean, SELF_INTERSECTION_CORNER, band)?;
+    interval_sign_as(lean, SELF_INTERSECTION_CORNER, nrg_band(band))?;
     Some(if re.key <= rf.key {
         (v, [e, f], [he, hf])
     } else {
@@ -10634,7 +10750,7 @@ fn present_curves_corner<'a>(
         -1.0
     };
     let side = b.orientation().to_interior(traversed);
-    match interval_sign_as(lean * at(side), SELF_INTERSECTION_CORNER, band) {
+    match interval_sign_as(lean * at(side), SELF_INTERSECTION_CORNER, nrg_band(band)) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
         _ => return Err(Unpresented::Local),
@@ -11134,7 +11250,7 @@ fn leaves_line(
     }
     let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, |t, width| {
         let rise = h.rate(held, t) * at(sigma * away * width * lever);
-        decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band).ok()
+        decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), nrg_band(band)).ok()
     });
     match walked {
         Walked::Holds => Ok(()),
@@ -12312,7 +12428,7 @@ fn halved((mut lo, mut hi): (f64, f64), low: impl Fn(f64) -> bool) -> (f64, f64)
 /// lever, so one lever serves every piece of a run.
 fn advance(p: &Pieces<'_>, t: Interval, lever: f64, band: Band) -> Option<Sign> {
     let rate = p.chart.rate(p.column, t) * at(t.hi() - t.lo()) * at(lever);
-    interval_sign_as(rate, SELF_INTERSECTION_COLUMN, band)
+    interval_sign_as(rate, SELF_INTERSECTION_COLUMN, nrg_band(band))
 }
 
 /// **The slices `R`'s reach on an axis is read in**: a curve's parameters
@@ -15469,7 +15585,7 @@ pub(crate) fn monotone(
     let p12 = (m12 + m21) * half;
     let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
     matches!(
-        decide(SELF_INTERSECTION_MONOTONE, Margin::of(least), band),
+        decide(SELF_INTERSECTION_MONOTONE, Margin::of(least), nrg_band(band)),
         Ok(Sign::Positive)
     )
 }
