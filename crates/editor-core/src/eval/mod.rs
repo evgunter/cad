@@ -6696,14 +6696,11 @@ where
                 band,
             };
             let nominal_traces = program.runs_from_the_pen().then_some(nominal_traces);
-            let resolved = match program.resolve_with(
-                op_env.lane.nominal,
-                nominal_traces.as_ref(),
-                doc,
-            ) {
-                Ok(r) => r,
-                Err(fault) => return fail(bracket, resolve_refusal(fault)),
-            };
+            let resolved =
+                match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
+                    Ok(r) => r,
+                    Err(fault) => return fail(bracket, resolve_refusal(fault)),
+                };
             let pre = match wire::prepare_profile(&resolved, &program.ids, tol) {
                 Ok(pre) => pre,
                 Err(kind) => return fail(bracket, kind),

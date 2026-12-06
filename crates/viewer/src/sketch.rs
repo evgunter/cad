@@ -295,9 +295,12 @@ impl HeldStep {
                 .iter()
                 .map(|step| Self(LoopProgram::Chain(vec![step.clone()])))
                 .collect(),
+            // A block is held whole until the editor writes one
+            // (`work/vseam/the-profile-editor-shows-and-writes-a-repeated-loop-or-run.md`).
             whole @ (LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
-            | LoopProgram::Rectangle { .. }) => vec![Self(whole.clone())],
+            | LoopProgram::Rectangle { .. }
+            | LoopProgram::Each { .. }) => vec![Self(whole.clone())],
         }
     }
 
@@ -313,7 +316,8 @@ impl HeldStep {
             Self(
                 whole @ (LoopProgram::Circle { .. }
                 | LoopProgram::CircleSplit { .. }
-                | LoopProgram::Rectangle { .. }),
+                | LoopProgram::Rectangle { .. }
+                | LoopProgram::Each { .. }),
             ),
         ] = rows
         {
@@ -325,7 +329,8 @@ impl HeldStep {
                 LoopProgram::Chain(steps) => chain.extend(steps.iter().cloned()),
                 LoopProgram::Circle { .. }
                 | LoopProgram::CircleSplit { .. }
-                | LoopProgram::Rectangle { .. } => {
+                | LoopProgram::Rectangle { .. }
+                | LoopProgram::Each { .. } => {
                     return Err(RecordedProgramError::CarrierInChain);
                 }
             }

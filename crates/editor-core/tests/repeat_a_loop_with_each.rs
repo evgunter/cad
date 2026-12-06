@@ -81,8 +81,12 @@ fn indexed(name: &str, count: i64) -> (ProfileDoc, VarId, VarId) {
     )
     .0;
     let n = doc.var_named("n").expect("declared");
-    let (doc, k) =
-        fixture::index_of(doc, "k", editor_core::Formula::var(n, Dimension::Count), None);
+    let (doc, k) = fixture::index_of(
+        doc,
+        "k",
+        editor_core::Formula::var(n, Dimension::Count),
+        None,
+    );
     (doc, n, k)
 }
 
@@ -140,12 +144,14 @@ fn hole_walls(ev: &Evaluation<f64>, p: &Plate) -> BTreeMap<u32, StableName> {
         .iter()
         .filter_map(|(name, _)| match name.path.as_slice() {
             [RoleSeg::Lateral(run)] => match run.pieces() {
-                [ProfileEdgeRef::Piece { step: s, member, .. }] if *s == step => {
-                    match member.as_slice() {
-                        [(index, value)] if *index == p.k => Some((*value, name.clone())),
-                        other => panic!("a hole's piece is keyed by k alone: {other:?}"),
-                    }
-                }
+                [
+                    ProfileEdgeRef::Piece {
+                        step: s, member, ..
+                    },
+                ] if *s == step => match member.as_slice() {
+                    [(index, value)] if *index == p.k => Some((*value, name.clone())),
+                    other => panic!("a hole's piece is keyed by k alone: {other:?}"),
+                },
                 _ => None,
             },
             _ => None,
@@ -174,9 +180,7 @@ fn a_block_of_holes_is_one_profile_holding_every_copy() {
     let p = plate(6);
     let ev = run(&p.doc);
     assert!(
-        ev.result(p.profile)
-            .and_then(NodeResult::members)
-            .is_none(),
+        ev.result(p.profile).and_then(NodeResult::members).is_none(),
         "the profile is not a family: {:?}",
         ev.result(p.profile)
     );
@@ -222,7 +226,10 @@ fn hole_fives_wall_vanishes_when_the_count_drops_to_four() {
     };
     assert_eq!(loops_of(&after, p.profile), 5, "the plate and four holes");
     assert!(
-        matches!(resolve(new, at, &walls[&3]).unwrap(), Resolution::Resolved(_)),
+        matches!(
+            resolve(new, at, &walls[&3]).unwrap(),
+            Resolution::Resolved(_)
+        ),
         "hole 3's wall resolves at four"
     );
     match resolve(new, at, &walls[&5]).unwrap() {
@@ -294,7 +301,11 @@ fn a_count_that_does_not_evaluate_refuses_naming_the_index() {
     )
     .0;
     let ev = run(&gone);
-    match ev.result(p.profile).and_then(|r| r.error()).map(|e| &e.kind) {
+    match ev
+        .result(p.profile)
+        .and_then(|r| r.error())
+        .map(|e| &e.kind)
+    {
         Some(NodeErrorKind::IndexCount { index, .. }) => {
             assert_eq!(*index, p.k, "the refusal names k");
         }
@@ -351,10 +362,7 @@ fn a_bolt_reading_the_same_index_is_a_family_on_the_holes() {
         let vertex = v.validated.loops()[0].vertices()[0];
         let k = f64::from(at[0]);
         let angle = k * std::f64::consts::TAU / 6.0;
-        let want = (
-            BOLT_CIRCLE * angle.cos() + HOLE,
-            BOLT_CIRCLE * angle.sin(),
-        );
+        let want = (BOLT_CIRCLE * angle.cos() + HOLE, BOLT_CIRCLE * angle.sin());
         assert!(
             (vertex.x - want.0).abs() < 1e-9 && (vertex.y - want.1).abs() < 1e-9,
             "bolt {k} starts at c({k}) + r: {vertex:?}, want {want:?}"
@@ -414,7 +422,11 @@ fn a_family_over_the_index_reads_every_hole_at_each_member() {
             continue;
         };
         if let [RoleSeg::Lateral(run)] = of.path.as_slice()
-            && let [ProfileEdgeRef::Piece { step: s, member, .. }] = run.pieces()
+            && let [
+                ProfileEdgeRef::Piece {
+                    step: s, member, ..
+                },
+            ] = run.pieces()
             && *s == step
             && let ([(_, outer)], [(_, hole)]) = (at.as_slice(), member.as_slice())
         {
@@ -644,7 +656,11 @@ fn the_block_lowers_to_flat_loops_its_map_agreeing_with_the_walk() {
     );
     let (_, walked) = program.walk();
     assert_eq!(walked.block(1), Some(p.k), "the walk knows the block");
-    assert_eq!(resolved.written.block(1), Some(p.k), "so does the resolution");
+    assert_eq!(
+        resolved.written.block(1),
+        Some(p.k),
+        "so does the resolution"
+    );
     for (kernel, at) in resolved.written.loops().iter().enumerate() {
         let walk = walked
             .kernel_loops(at.loop_())
@@ -659,7 +675,10 @@ fn the_block_lowers_to_flat_loops_its_map_agreeing_with_the_walk() {
         };
         assert_eq!(at.member(), &want, "kernel loop {kernel}'s member");
     }
-    assert!(!resolved.written.is_identity(), "a block's map is no identity");
+    assert!(
+        !resolved.written.is_identity(),
+        "a block's map is no identity"
+    );
 }
 
 /// **The key holds the map**: `each k { C1 } C2` and `C1 each k { C2 }`

@@ -766,7 +766,7 @@ test_utils::f6_variants! {
     /// census rows are checked against, so an arm with no row reds and
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
-        Expr, Profile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
+        Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, CurvedSolidFrontier, MissingInput, UnresolvedRead, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
@@ -1166,6 +1166,12 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             labelled: false,
         },
         NodeErrorKind::Profile(e) => one("ProfileError", e),
+        // The same `ProfileError` the `Profile/` rows weld arm by arm,
+        // in a program with a block: its own row adds where each kernel
+        // loop was written.
+        NodeErrorKind::RepeatedProfile { .. } => {
+            Forward::RenderedIn("crates/editor-core/tests/refusal_concision_chains.rs")
+        }
         NodeErrorKind::ProfileReplay { error, .. } => {
             let mut levels = vec![level("ReplayErrorKind", &error.kind)];
             match &error.kind {
@@ -1735,6 +1741,26 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
     use editor_core::{Dimension, SlotId};
     use payloads::*;
     vec![
+        row(
+            "RepeatedProfile",
+            NodeErrorKind::RepeatedProfile {
+                error: profile::ProfileError::NonSimple {
+                    first: profile::SegmentRef {
+                        loop_index: 0,
+                        segment_index: 1,
+                    },
+                    second: profile::SegmentRef {
+                        loop_index: 3,
+                        segment_index: 0,
+                    },
+                    kind: profile::ContactKind::Crossing,
+                },
+                at: vec![
+                    (0, 0, Vec::new()),
+                    (3, 1, vec![(editor_core::VarId::new(4, tagged(4)), 2)]),
+                ],
+            },
+        ),
         row(
             "ProfileLaneReplay(NoStructure)",
             NodeErrorKind::ProfileLaneReplay {

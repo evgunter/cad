@@ -1282,6 +1282,9 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
             Err(ProgramResolveFault::Trace(refusal)) => {
                 misplaced.push(format!("{} refuses at a trace: {refusal}", slot.label()))
             }
+            Err(ProgramResolveFault::Members { loop_, .. }) => {
+                misplaced.push(format!("{} refuses at loop {loop_}'s block", slot.label()))
+            }
             Ok(_) => misplaced.push(format!(
                 "{} resolved over an unbound parameter",
                 slot.label()

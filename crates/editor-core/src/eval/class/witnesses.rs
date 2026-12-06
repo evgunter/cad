@@ -31,6 +31,7 @@ macro_rules! all_classes {
 all_classes! {
     Expr,
     Profile,
+    RepeatedProfile,
     ProfileReplay,
     ProfileLaneReplay,
     Trace,

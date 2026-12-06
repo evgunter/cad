@@ -496,6 +496,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         // another document's node, which no one door here makes.
         K::Expr { .. }
         | K::Profile { .. }
+        | K::RepeatedProfile { .. }
         | K::ProfileReplay { .. }
         | K::ProfileLaneReplay { .. }
         | K::Trace { .. }
