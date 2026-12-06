@@ -9740,3 +9740,9 @@ mod loop_hull_rows {
         assert_eq!(b.loops, [None; 2], "a ring with no lift");
     }
 }
+
+/// The boundary part's distance to the other face, prototyped
+/// (measurement only).
+#[cfg(any(test, feature = "test-support"))]
+#[path = "part_distance_probe.rs"]
+pub mod part_distance_probe;

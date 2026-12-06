@@ -979,3 +979,181 @@ fn the_tongues_departure_is_read() {
     let got = crate::clearance::embedded(&geometric, vec![a, b], band, budgets());
     println!("tongue {SCALAR}: A,B {:?}", got.verdict);
 }
+
+/// The parts of `of`'s boundary that do not meet what `of` and `with`
+/// share (an edge with no vertex on a shared cell, a vertex off them).
+fn strangers_of(body: &Body<T>, of: FaceKey, with: FaceKey) -> Vec<(String, crate::clearance::part_distance_probe::Part)> {
+    use crate::clearance::part_distance_probe::Part;
+    use crate::live::BoundaryMember;
+    let members = |f: FaceKey| -> (BTreeSet<EdgeKey>, BTreeSet<VertexKey>) {
+        let (mut es, mut vs) = (BTreeSet::new(), BTreeSet::new());
+        for m in body.face(f).unwrap().boundary() {
+            match m {
+                BoundaryMember::Edge { edge, .. } => {
+                    es.insert(edge.key());
+                    let (a, b) = body.edge_vertices(edge.key()).unwrap();
+                    vs.insert(a);
+                    vs.insert(b);
+                }
+                BoundaryMember::Isolated { vertex, .. } => {
+                    vs.insert(vertex);
+                }
+            }
+        }
+        (es, vs)
+    };
+    let (ea, va) = members(of);
+    let (eb, vb) = members(with);
+    let shared: BTreeSet<EdgeKey> = ea.intersection(&eb).copied().collect();
+    let mut met: BTreeSet<VertexKey> = va.intersection(&vb).copied().collect();
+    for &e in &shared {
+        let (a, b) = body.edge_vertices(e).unwrap();
+        met.insert(a);
+        met.insert(b);
+    }
+    let mut out = Vec::new();
+    for &e in ea.difference(&shared) {
+        let (a, b) = body.edge_vertices(e).unwrap();
+        if !met.contains(&a) && !met.contains(&b) {
+            out.push((format!("{e:?}"), Part::Edge(e)));
+        }
+    }
+    for &v in va.difference(&met) {
+        out.push((format!("{v:?}"), Part::Vertex(v)));
+    }
+    out
+}
+
+/// Every part of `x` against `y` and of `y` against `x`, through the
+/// prototype reader, printed.
+fn read_parts(what: &str, built: &Built, x: &str, y: &str) {
+    let band = Band::linear(tol()).unwrap();
+    for (of, with) in [(x, y), (y, x)] {
+        let (fo, fw) = (built.faces[of], built.faces[with]);
+        for (name, part) in strangers_of(&built.body, fo, fw) {
+            report_part(&format!("{what} part {name} of {of} vs face {with}"), &built.body, part, fw, band);
+        }
+    }
+}
+
+fn report_part(what: &str, body: &Body<T>, part: crate::clearance::part_distance_probe::Part, face: FaceKey, band: Band) {
+    let floor = std::env::var("M5_FLOOR").map_or(60, |w| w.parse().unwrap());
+    let cap = std::env::var("M5_CAP").map_or(400_000, |w| w.parse().unwrap());
+    match crate::clearance::part_distance_probe::part_to_face(body, part, face, band, floor, cap) {
+        Ok(r) => println!(
+            "M5 {SCALAR} {what}: {} lower {:e} upper {:e} exhibit {:?} depth part {} face {} pairs {} cells in/out/undecided {}/{}/{} {:.3}s",
+            r.verdict, r.lower, r.upper, r.exhibit, r.depth_part, r.depth_face, r.pairs, r.inside, r.outside, r.undecided, r.seconds
+        ),
+        Err(e) => println!("M5 {SCALAR} {what}: no reading: {e}"),
+    }
+}
+
+
+/// A prism over the CCW polygon `poly` in `xy`, `z` from `z0` to `z1`;
+/// its top named `top`.
+fn the_prism(poly: &[(f64, f64)], z0: f64, z1: f64) -> Built {
+    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let n = poly.len();
+    let lo: Vec<&'static str> = (0..n).map(|i| leak(format!("l{i}"))).collect();
+    let up: Vec<&'static str> = (0..n).map(|i| leak(format!("u{i}"))).collect();
+    let mut corners = Vec::new();
+    for (i, &(x, y)) in poly.iter().enumerate() {
+        corners.push((lo[i], [x, y, z0]));
+        corners.push((up[i], [x, y, z1]));
+    }
+    let mut faces: Vec<(&'static str, &'static [&'static str])> = Vec::new();
+    let top: Vec<&'static str> = up.clone();
+    let bottom: Vec<&'static str> = lo.iter().rev().copied().collect();
+    faces.push(("top", Box::leak(top.into_boxed_slice())));
+    faces.push(("bottom", Box::leak(bottom.into_boxed_slice())));
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let side = vec![lo[i], lo[j], up[j], up[i]];
+        faces.push((leak(format!("side{i}")), Box::leak(side.into_boxed_slice())));
+    }
+    polyhedron(&corners, &faces, POSES[0])
+}
+
+/// A box `[x0,x1]×[y0,y1]×[z0,z1]` with its faces named.
+fn the_box(lo: P, hi: P) -> Built {
+    let [x0, y0, z0] = lo;
+    let [x1, y1, z1] = hi;
+    polyhedron(
+        &[
+            ("a", [x0, y0, z0]),
+            ("b", [x1, y0, z0]),
+            ("c", [x1, y1, z0]),
+            ("d", [x0, y1, z0]),
+            ("e", [x0, y0, z1]),
+            ("f", [x1, y0, z1]),
+            ("g", [x1, y1, z1]),
+            ("h", [x0, y1, z1]),
+        ],
+        &[
+            ("bottom", &["a", "d", "c", "b"]),
+            ("top", &["e", "f", "g", "h"]),
+            ("front", &["a", "b", "f", "e"]),
+            ("back", &["c", "d", "h", "g"]),
+            ("left", &["a", "e", "h", "d"]),
+            ("right", &["b", "c", "g", "f"]),
+        ],
+        POSES[0],
+    )
+}
+
+/// **M5b**: the prototype reader of a part's distance to the other face
+/// as trimmed, on the tongue (in band, its control, the clear tongue),
+/// the designers' undercut case and the fringe. Prints. Run with
+/// `cargo test -p topo --lib m5b_the_part_reader_is_read -- --ignored --nocapture`
+/// (`M5_FLOOR`, `M5_CAP`: the halvings and the pairs at most).
+#[test]
+#[ignore = "measurement: the near-locus probe's M5b"]
+fn m5b_the_part_reader_is_read() {
+    let only = std::env::var("M5_ONLY").unwrap_or_default();
+    let on = |k: &str| only.is_empty() || only.split(',').any(|o| o == k);
+    let band = Band::linear(tol()).unwrap();
+    if on("1") {
+        read_parts("(1) tongue h=0.5band", &the_tongue(0.5 * self::band(), 1e-2, 0.2, 1.5), "A", "B");
+    }
+    if on("2") {
+        let built = the_tongue(5.0 * self::band(), 1e-2, 0.2, 1.5);
+        read_parts("(2) control tongue", &built, "A", "B");
+        read_parts("(2) control tongue", &built, "B", "F");
+    }
+    if on("3") {
+        read_parts("(3) clear tongue y0=1e-3 xt=1", &the_tongue(5.0 * self::band(), 1e-3, 0.2, 1.0), "A", "B");
+    }
+    if on("4") {
+        // The top `z = 0` of an L-shaped prism: over `x` in `[0, 1]` it
+        // ends at `y = 1.5 µm`, past `x = 1` it runs on to `y = 1`, so
+        // the part is inside the face's window and outside its trim. The
+        // part hangs over `x` in `[0.1, 0.9]` at `y = 5 µm`, `5e-9` up:
+        // 5 µm from the line `y = z = 0` at a sine of 1e-3, its true gap
+        // to the face 3.5 µm.
+        let built = the_prism(&[(0.0, -1.0), (2.0, -1.0), (2.0, 1.0), (1.0, 1.0), (1.0, 1.5e-6), (0.0, 1.5e-6)], -1.0, 0.0);
+        report_part(
+            "(4) undercut part y=5um z=5e-9 vs top (its edge y=1.5um)",
+            &built.body,
+            crate::clearance::part_distance_probe::Part::Segment([0.1, 5e-6, 5e-9], [0.9, 5e-6, 5e-9]),
+            built.faces["top"],
+            band,
+        );
+    }
+    if on("5") {
+        // The fringe: the top of an L-shaped prism, its notch
+        // `[1, 2] × [1, 2]`; the part on the face's plane over the notch,
+        // `k` bands past the inner edge `x = 1`, inside the window.
+        let built = the_prism(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)], -1.0, 0.0);
+        let len: f64 = std::env::var("M5_FRINGE_LEN").map_or(0.8, |w| w.parse().unwrap());
+        for k in [0.5, 1.0, 1.5, 2.0, 3.0, 5.0] {
+            let d = k * self::band();
+            report_part(
+                &format!("(5) fringe {k} bands past the edge, part {len} long"),
+                &built.body,
+                crate::clearance::part_distance_probe::Part::Segment([1.0 + d, 1.5 - 0.5 * len, 0.0], [1.0 + d, 1.5 + 0.5 * len, 0.0]),
+                built.faces["top"],
+                band,
+            );
+        }
+    }
+}
