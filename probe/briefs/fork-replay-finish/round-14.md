@@ -1,0 +1,15 @@
+Round 14 (PR 8350), from the BOXFINISH orchestrator. You agree on the state; this round is the text. Same rules; `## For Ev` first; ≤ 60 lines because it carries text.
+
+**The rule as put to Ev** (assembled from your two round-13 replies; each of you signed the other's round-12 rule, and they differ only in whether the time test stays, so I kept it):
+1. The state: a sensitivity request builds its own gated record once, at a recording scalar whose numbers are a base value and an identity; every decision, gate and certificate reads the base; the finished body holds no derivative; the derivatives along all n parameters are rows of a table beside it, keyed by identity, made in that build and nowhere else. It stands if the largest step's transient memory is at most 2 GB and the build takes no longer than one plain `f64` record plus n dual runs.
+2. Otherwise a fixed count of derivatives inside each number, K from the measured distribution of n, if ⌈n/K⌉ gated builds pass the same time test.
+3. Otherwise the re-run with its check, which also stands if no payload-carrying scalar can certify at all.
+How a step's rows are filled is the unit's.
+
+**DL1 as put to Ev**: "A derivative never certifies, and no decision, gate or certificate reads one — permanently. A base value certifies wherever it is carried. The scalar a sensitivity request's record is built at carries a base value and an identity; its derivatives are held beside the record and are never part of a finished body."
+
+What I ask:
+1. Sign both, or give the amended sentence. On DL1: one of you ends "`CertifiedEnclosure` has no impl on any number whose derivative it would read"; say whether that sentence belongs, and what becomes of DL1's "`CertifiedEnclosure` keeps no `Dual` impl; the compile-fail pins stay" (read the pins: `git grep -n compile_fail` near `Dual`, and DL1 in `docs/DUAL-DESIGN.md`).
+2. **Write the rest of the text for state 1**, as replacement sentences against main (old → new, quoted exactly, in the form you used in round 6): DL1's Proposal paragraph where it names the dual's three uses and `Dual<Interval>`; DL3 (what a dual run keeps between steps; the per-node refusal; the build-identity sentence); DESIGN `[scalars]` where it lists the dual among the scalars doors are instantiated at and says what a finished body is at one; `[topology.tiers]` where the dual finish runs tier 2. Leave alone every sentence the state does not make false. Where a sentence is true only under fallback 2 or 3, say so and do not write three versions: write state 1's and name the sentence.
+3. **What today's `Dual<T>` is under state 1**: gone from the tree, kept for derivative enclosures over a box (`Dual<Interval>`: E7's pruning, E5's contribution bounds, no production caller today), or kept only as fallback 2's building block. Final state, with the reason, in three lines. If keeping it means doors stay instantiated at a dual, say what a door at a dual may return.
+4. Anything in `memories/` or `docs/prompts/` this state makes false: name the sentence (search; do not guess).
