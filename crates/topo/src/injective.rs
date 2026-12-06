@@ -580,9 +580,8 @@ pub(crate) struct Facts {
     /// names two tied edges as one ([`Self::owns`]), each keeps its own.
     classes: BTreeMap<EdgeKey, crate::EdgeClass>,
     /// **The face's own edges behind each name** its boundary holds for
-    /// two edges a record ties end to end; a name not here is the edge
-    /// itself.
-    owns: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
+    /// edges a record ties end to end.
+    owns: Owns<EdgeKey>,
     /// **How each face across a tie stands from this one's side**, by
     /// the tie's name and the other face: tier 3′'s class in place of
     /// tier 3's where the two faces share no edge of the tie
@@ -602,6 +601,11 @@ pub(crate) struct Facts {
     /// [`departure`] does with it is a fail-closed defence.
     ties: BTreeMap<VertexKey, Vec<Tie>>,
 }
+
+/// **The face's own cells behind each name its boundary holds** for a
+/// class of tied cells (`clearance::PointTies`); a name not here is the
+/// cell itself.
+pub(crate) type Owns<K> = BTreeMap<K, BTreeSet<K>>;
 
 /// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
 /// as the question reads it: the two edges leaving the vertex along one
@@ -637,10 +641,7 @@ impl Facts {
         face: FaceKey,
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
-        (named, owns): (
-            &BTreeMap<VertexKey, BTreeSet<VertexKey>>,
-            &BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
-        ),
+        (named, owns): (&Owns<VertexKey>, &Owns<EdgeKey>),
     ) -> Self {
         let rim = Boundary::rim(edges);
         let own_edges = |e: EdgeKey| -> Vec<EdgeKey> {

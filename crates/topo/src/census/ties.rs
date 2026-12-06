@@ -57,9 +57,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
             _ => None,
         })
         .collect();
-    // Two line edges a record ties end to end, with whether the second
-    // runs the other way, and the record's solid and cells.
-    let mut links: Vec<([EdgeKey; 2], bool, (crate::SolidKey, [crate::Cell; 2]))> = Vec::new();
+    let mut links: Vec<Link> = Vec::new();
     for (solid, record) in own {
         let unread = |kind| Some((solid, record.cells(), kind));
         let refused = if held {
@@ -72,7 +70,12 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                 }
                 ContactKind::EdgeEdge(a, b) => match end_to_end(body, (a, b), &pairs, band) {
                     Ok(reversed) => {
-                        links.push(([a, b], reversed, (solid, record.cells())));
+                        links.push(Link {
+                            edges: [a, b],
+                            reversed,
+                            solid,
+                            cells: record.cells(),
+                        });
                         None
                     }
                     Err(kind) => unread(kind),
@@ -91,13 +94,26 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
             Err(kind) => out.unread.extend(
                 links
                     .iter()
-                    .filter(|(edges, ..)| class.iter().any(|(e, _)| edges.contains(e)))
-                    .map(|&(_, _, (solid, cells))| (solid, cells, kind)),
+                    .filter(|l| class.iter().any(|(e, _)| l.edges.contains(e)))
+                    .map(|l| (l.solid, l.cells, kind)),
             ),
         }
     }
     out
 }
+
+/// Two line edges a record ties end to end, whether the second runs the
+/// other way, and the record's solid and cells.
+struct Link {
+    edges: [EdgeKey; 2],
+    reversed: bool,
+    solid: crate::SolidKey,
+    cells: [crate::Cell; 2],
+}
+
+/// One face of an edge at the line: the face, its outward normal there,
+/// and its sheet (its unit direction leaving the line).
+type Sheet<T> = (FaceKey, Vec3<T>, Vec3<T>);
 
 /// **Whether two line edges lie end to end on one segment**: each end of
 /// one is an end of the other, one vertex, one point key, or two vertices
@@ -141,9 +157,14 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
 /// **The edges the links tie into one segment**, each class with each
 /// edge's sense against its least edge (`true` where it runs the other
 /// way), the least first.
-fn edge_classes<S>(links: &[([EdgeKey; 2], bool, S)]) -> Vec<Vec<(EdgeKey, bool)>> {
+fn edge_classes(links: &[Link]) -> Vec<Vec<(EdgeKey, bool)>> {
     let mut classes: Vec<std::collections::BTreeMap<EdgeKey, bool>> = Vec::new();
-    for &([a, b], reversed, _) in links {
+    for &Link {
+        edges: [a, b],
+        reversed,
+        ..
+    } in links
+    {
         let find = |classes: &[std::collections::BTreeMap<EdgeKey, bool>], e| {
             classes.iter().position(|c| c.contains_key(&e))
         };
@@ -200,7 +221,7 @@ fn class_ties<T: crate::props::AtRestPolicy>(
         return Ok(Vec::new());
     };
     let at = first.p0.mid(first.p1);
-    let sheets = |g: &super::EdgeGeo<T>| -> Result<[(FaceKey, Vec3<T>, Vec3<T>); 2], UnreadTie> {
+    let sheets = |g: &super::EdgeGeo<T>| -> Result<[Sheet<T>; 2], UnreadTie> {
         let e = EdgeAt::line(g);
         let w = wedge(body, &e, at, band).map_err(|_| UnreadTie::EdgeSides)?;
         // Each sheet is its face's outward normal crossed with its half's
@@ -297,8 +318,7 @@ mod kind_rows {
     /// the gate does with a confirmed one.
     #[test]
     fn each_kind_inside_a_solid_is_read_or_refused_named() {
-        let body: Body<f64> =
-            crate::test_support::mapped_cube(|x, y, z| Point3::new(x, y, z), Tol::witness());
+        let body: Body<f64> = crate::test_support::mapped_cube(Point3::new, Tol::witness());
         let band = Band::linear(Tol::witness()).expect("the witness tolerance has a band");
         let at = |p: [f64; 3]| {
             body.vertex_points()
