@@ -1,0 +1,16 @@
+az 0.3 s 1 half 0, as built FaceKey(4v1)xFaceKey(7v1): Embedded
+az 0.3 s 1 half 0, turned FaceKey(4v1)xFaceKey(7v1): Embedded
+az 0.3 s 1 half 0, a hundred units out FaceKey(4v1)xFaceKey(7v1): Embedded
+az 0.3 s 1 half 0, mirrored FaceKey(4v1)xFaceKey(7v1): Embedded
+az 0.3 s -1 half 1, as built FaceKey(4v1)xFaceKey(1v9): Embedded
+az 0.3 s -1 half 1, turned FaceKey(4v1)xFaceKey(1v9): Embedded
+az 0.3 s -1 half 1, a hundred units out FaceKey(4v1)xFaceKey(1v9): Embedded
+az 0.3 s -1 half 1, mirrored FaceKey(4v1)xFaceKey(1v9): Embedded
+az 0 s 1 half 0, as built FaceKey(4v1)xFaceKey(3v1): Embedded
+az 0 s 1 half 0, turned FaceKey(4v1)xFaceKey(3v1): Embedded
+az 0 s 1 half 0, a hundred units out FaceKey(4v1)xFaceKey(3v1): Embedded
+az 0 s 1 half 0, mirrored FaceKey(4v1)xFaceKey(3v1): Embedded
+az 0 s -1 half 1, as built FaceKey(4v1)xFaceKey(1v9): Embedded
+az 0 s -1 half 1, turned FaceKey(4v1)xFaceKey(1v9): Embedded
+az 0 s -1 half 1, a hundred units out FaceKey(4v1)xFaceKey(1v9): Embedded
+az 0 s -1 half 1, mirrored FaceKey(4v1)xFaceKey(1v9): Embedded
