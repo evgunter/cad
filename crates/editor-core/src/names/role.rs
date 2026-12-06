@@ -897,7 +897,6 @@ macro_rules! piece_hash {
     ($T:ident) => {
         impl core::hash::Hash for $T {
             fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
-                use core::hash::Hash as _;
                 match self {
                     Self::Piece { step, role, member } => {
                         0isize.hash(state);
