@@ -211,12 +211,11 @@ pub use enters::{
     parting, parting_arm, parting_side, rise, tied_germ_turn,
 };
 pub use extent::{
-    BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
-    NEAR_RUN_START_HALVINGS, NearRun, PlacedReach, Reach, RunFrom, RunPart, SideLength, SpanPiece,
-    anchored_at, centre_line, cover_diameter, decide_at_lever, decide_at_lever_off,
-    decide_at_levers, edge_coordinate_along_below, edge_extent_inf, edge_extent_sup,
-    edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter, points_lever_from,
-    span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,
+    EdgeReach, ExtentBall, Forgets, LeverBounds, NEAR_RUN_START_HALVINGS, NearRun, PlacedReach,
+    Reach, RunFrom, RunPart, SideLength, anchored_at, cover_diameter, decide_at_lever,
+    decide_at_lever_off, decide_at_levers, edge_coordinate_along_below, edge_extent_inf,
+    edge_extent_sup, edge_reach_bounds, edges_extent_inf, points_diameter, points_lever_from,
+    span_reach_bounds, surface_anchored_at,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use extent::{NearRunState, SpanBrackets, with_near_run_start};
