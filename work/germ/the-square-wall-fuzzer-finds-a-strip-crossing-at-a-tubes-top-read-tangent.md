@@ -152,3 +152,5 @@ PR 8242 (ONEROUND, a diff that does not touch `section_cert`) drew `CAD_FUZZ_SEE
 (e, z0, rc) (52.73, -20.89, 3.835)`, tilt 0,
 `Degeneracy { tangent: 1.048, top: 2.96e-9 }`. The PR touches no
 section code.
+
+- 2026-12-06 — another seed, at ε 1e-12, from SPLICE's probe run 47621659616 on `splice/torus-composite-about-the-core`. It reproduces on main's own sources (measured locally with that branch's composite files reverted): `CAD_FUZZ_SEED=0xea3865411a2e46a3 CAD_FUZZ_EFFORT=1 CAD_TOLERANCE_EPS=1e-12` gives 2 mismatches, both a strip crossing at a tube circle's top read `Tangent("section_torus_square_wall_fold_half")`. The first is R 0.4298432799266983, r 0.32816285525475514, (e, z0, rc) (−0.32815799433610315, 0.2517791924804135, 0.12717846218889658), tilt 0, `Degeneracy { tangent: 0.0508, top: 1.05e-12 }`. The second is R 0.08135716562155763, r 0.04727786259921034, (e, z0, rc) (−0.055213247857413925, 0.03899764094808669, 0.09014969189334465), tilt 1.87e-14, `Degeneracy { tangent: 0.00387, top: 3.76e-13 }`.
