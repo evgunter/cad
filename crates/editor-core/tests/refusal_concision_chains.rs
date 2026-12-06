@@ -69,6 +69,9 @@ const KERNEL_KEYED: &[&str] = &[
     "Split/Finish/Desync(SectionLoops)",
     "Split/Finish/Desync(LoopNotACycle)",
     "Split/Finish/Desync(NoShell)",
+    "Split/Finish/Desync(CoincidentUnheld)",
+    "Split/Finish/Desync(CoincidentMerged)",
+    "Split/Finish/Desync(CoincidentOneCell)",
     "Split/Finish/Carve",
     "Split/Finish/LineageRow",
     "Split/Finish/TornComponent",
@@ -969,7 +972,7 @@ mod kernel {
         /// `JoinError`'s arms, for the rows of each engine that wraps it:
         /// `Split/Join/` and `Boolean/Join/`.
         pub(super) const JOIN_ERROR: JoinError = [
-            OrderEscalated, Escalated, DegenerateSection, CurvedSlitTrace, RingHoming,
+            OrderEscalated, Escalated, DegenerateSection, RingHoming,
             RingHomingAmbiguous, UnpairedLooseEnds, SingleSiteSectionLoop,
             SectionLoopMixed, SectionLoopUndecided, CutInvariant, Corrupt, LineageRow,
             Band, Euler, SectionEndEscalated, SectionUnresolved, Section, OpenConicChord,
@@ -989,7 +992,8 @@ mod kernel {
             Band, ConeCornerEscalated, ConeCornerUnread, WedgeEscalated, Undescribed,
             WholeBodySideEscalated,
             EdgeOnFacesEscalated, SmoothJoinRefuted, SectionWindingUndecided, KnifeEdge,
-            UnplacedHole, NestingContradiction, SlitUnplaced, SlitHoming, ResultInvalid,
+            UnplacedHole, NestingContradiction, ArcNotReadInPlane, SlitUnplaced, SlitHoming,
+            ResultInvalid,
             ResultNotAtRest, Carry, EdgeJoin, Merge,
         ];
     }
@@ -2649,7 +2653,6 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             ),
             ("Escalated", J::Escalated { face, diag: diag() }),
             ("DegenerateSection", J::DegenerateSection { face }),
-            ("CurvedSlitTrace", J::CurvedSlitTrace { face }),
             (
                 "RingHoming",
                 J::RingHoming(topo::PointInLoopError::RayExhausted {
@@ -2951,6 +2954,24 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             F::Desync(D::SolidsUnmerged { solids: 2 }),
         ),
         (
+            "Desync(CoincidentUnheld)",
+            F::Desync(D::CoincidentUnheld {
+                edges: [topo::EdgeKey::default(); 2],
+            }),
+        ),
+        (
+            "Desync(CoincidentMerged)",
+            F::Desync(D::CoincidentMerged {
+                edges: [topo::EdgeKey::default(); 2],
+            }),
+        ),
+        (
+            "Desync(CoincidentOneCell)",
+            F::Desync(D::CoincidentOneCell {
+                edges: [topo::EdgeKey::default(); 2],
+            }),
+        ),
+        (
             "Carve",
             F::Carve(topo::CarveError::KeptSharesEdge {
                 half_edge: topo::HalfEdgeKey::default(),
@@ -3075,6 +3096,12 @@ fn split() -> Vec<(String, NodeErrorKind)> {
         (
             "NestingContradiction",
             F::NestingContradiction { hole: face },
+        ),
+        (
+            "ArcNotReadInPlane",
+            F::ArcNotReadInPlane {
+                edge: EdgeKey::default(),
+            },
         ),
         (
             "SlitUnplaced",

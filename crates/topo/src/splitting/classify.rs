@@ -330,7 +330,10 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 /// Their verdicts are cached without re-measuring. Returns each piece a
 /// split minted with the edge it was split from, `(new edge,
 /// divided-from edge)` in mint order, each checked as it was minted
-/// ([`SplitReduceError::LineageRow`] where an earlier row names it).
+/// ([`SplitReduceError::LineageRow`] where an earlier row names it), and
+/// each edge the reading found lying in the plane with the margin that
+/// decided it (`Pose::Lies`), which the split's row of the edge carries
+/// (`super::edge_in_plane`).
 pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     plane: &SplitPlane<T>,
@@ -340,7 +343,14 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
         &SecondaryMap<VertexKey, ()>,
     ),
     tol: Tol,
-) -> Result<crate::lineage::SplitEdgeDivisions, SplitReduceError> {
+) -> Result<
+    (
+        crate::lineage::SplitEdgeDivisions,
+        BTreeMap<crate::entity::EdgeKey, geom_core::MarginDiag>,
+    ),
+    SplitReduceError,
+> {
+    let mut lies = BTreeMap::new();
     let mut pieces =
         crate::lineage::SplitEdgeDivisions::new(crate::lineage::LineageRows::EdgeDivisions(None));
     let band = geom_core::Band::linear(tol)?;
@@ -396,8 +406,11 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
         }
         let (roots, at_end) =
             match edge_roots(curve.carrier(), params, &surface, ends_recorded, band) {
-                Ok(None) => continue,
-                Ok(Some(found)) => found,
+                Ok(Err(margin)) => {
+                    lies.insert(edge_key, margin);
+                    continue;
+                }
+                Ok(Ok(found)) => found,
                 Err(fault) => return Err(refused(fault)),
             };
         // Sides decided opposite past the band: both offsets read off the
@@ -461,7 +474,7 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             target = created.new_edge;
         }
     }
-    Ok(pieces)
+    Ok((pieces, lies))
 }
 
 /// **A crossing the split stores**: a solved root as the table read it,
@@ -524,7 +537,7 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
 type EdgeRoots<T> = (Vec<geom_brep::curve_face::Place<T>>, bool);
 
 /// **An edge's meetings with the split plane** ([`insert_crossings`]):
-/// `None` where the carrier lies in the plane or is apart from it; else
+/// `Err` of the deciding margin where the carrier lies in the plane; else
 /// the parameters strictly inside the span, ascending, and whether a
 /// meeting sits at an end. With an end `recorded` on the plane, a
 /// placement window at an end (a root in band of it, or two roots in band
@@ -541,7 +554,7 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
     surface: &geom::Surface<T>,
     ends_recorded: (bool, bool),
     band: Band,
-) -> Result<Option<EdgeRoots<T>>, CrossWhy> {
+) -> Result<Result<EdgeRoots<T>, geom_core::MarginDiag>, CrossWhy> {
     let recorded = ends_recorded.0 || ends_recorded.1;
     let read = |meetings: Vec<geom_brep::curve_face::Meeting<T>>, at_end: bool| {
         let mut roots = Vec::new();
@@ -570,13 +583,13 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
                 OnSpan::End(_) | OnSpan::Joined { .. } => at_end = true,
             }
         }
-        Ok(Some((roots, at_end)))
+        Ok(Ok((roots, at_end)))
     };
     match cross(&Span::new(carrier, params), surface, band) {
         Ok(found) => match found.pose {
-            Pose::Lies => Ok(None),
+            Pose::Lies(margin) => Ok(Err(margin)),
             // No meeting: sides decided opposite across it contradict it.
-            Pose::Apart => Ok(Some((Vec::new(), false))),
+            Pose::Apart => Ok(Ok((Vec::new(), false))),
             Pose::Tangent(_) | Pose::Isolated(_) | Pose::Through(_) => read(found.meetings, false),
         },
         Err(refusal) => {
@@ -670,7 +683,7 @@ mod tests {
         let read = |recorded| super::edge_roots(&line, (0.0, 1.0), &plane, recorded, band);
         let own = read((true, false));
         assert!(
-            matches!(&own, Ok(Some((roots, true))) if roots.is_empty()),
+            matches!(&own, Ok(Ok((roots, true))) if roots.is_empty()),
             "the start's vertex recorded: {own:?}"
         );
         for recorded in [(false, true), (false, false)] {

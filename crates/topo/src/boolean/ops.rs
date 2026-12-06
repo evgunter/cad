@@ -1378,7 +1378,8 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     )?;
     coincidences.extend(join_rows(&class_zeros, &ledger, views, [a, b]));
     share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
-    let (parted, contacts) = super::slit::part_riders(&mut body, &contacts, band, tol)?;
+    let (parted, contacts) =
+        super::slit::part_riders(&mut body, &contacts, &mut coincidences, band, tol)?;
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
     body.sweep_and_close();
@@ -4883,7 +4884,6 @@ fn carried<T: Decide + AtRestPolicy>(
             &mut confirms,
             band,
             T::region_lane(),
-            None,
         )
         .map_err(|refusal| {
             // A carried record cites the operand's record it is; a ring
@@ -6274,7 +6274,6 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
         confirms,
         band,
         T::region_lane(),
-        None,
     )
     .map_err(refused)?;
     landed
@@ -8658,7 +8657,8 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 [a_pristine, b_pristine],
             ));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
-            let (parted, contacts) = super::slit::part_riders(&mut body, &contacts, band, tol)?;
+            let (parted, contacts) =
+                super::slit::part_riders(&mut body, &contacts, &mut coincidences, band, tol)?;
             let body = gate(body, &Held::of(&contacts, decls), band, tol)?;
             let FallbackFates {
                 substituted,

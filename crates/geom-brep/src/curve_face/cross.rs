@@ -1044,7 +1044,7 @@ pub fn cross<T: crate::ScalarLanes>(
     let fault = |readings| Walked::whole(params, MeetFault::Contradiction { readings });
     let desync = || Walked::whole(params, MeetFault::Desync);
     let walked = match pose {
-        Pose::Lies | Pose::Apart => {
+        Pose::Lies(_) | Pose::Apart => {
             return Ok(Crossings {
                 pose,
                 meetings: Vec::new(),

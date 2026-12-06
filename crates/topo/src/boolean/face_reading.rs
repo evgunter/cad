@@ -137,7 +137,8 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
 ) -> Result<FaceCrossings<T>, BooleanError> {
     let (pose, mut meetings, windows) = match answer {
         Ok(Crossings {
-            pose: Pose::Lies, ..
+            pose: Pose::Lies(_),
+            ..
         }) => return Ok(FaceCrossings::Lies),
         Ok(Crossings {
             pose: Pose::Apart, ..

@@ -1425,7 +1425,8 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     // endpoints through `vertex_on_face`, the interior left
                     // to the neighbour faces.
                     Ok(Crossings {
-                        pose: Pose::Lies, ..
+                        pose: Pose::Lies(_),
+                        ..
                     }) => {
                         let mut hit =
                             vertex_on_face(x_is, y, u, pu, face, None, contacts, band, tol)?;
@@ -6506,7 +6507,8 @@ fn covered_posture<T: Decide>(
             pose: Pose::Apart, ..
         }) => CoveredPosture::Sign(Sign::Positive),
         Ok(Crossings {
-            pose: Pose::Lies, ..
+            pose: Pose::Lies(_),
+            ..
         }) => CoveredPosture::Sign(Sign::Zero),
         Ok(Crossings {
             pose: Pose::Through(_),
