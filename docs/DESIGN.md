@@ -447,8 +447,10 @@ curve pairs.
   (containment of the true value is the interval contract). Its roles
   are the arithmetic every certified enclosure is computed in, the
   enclosure of one real at a point, and boxes in a chart's own
-  coordinates; a value over a parameter box is a `Sym<Interval>`,
-  read through its expression (ERROR-DESIGN E12).
+  coordinates over geometry fixed at a point of the parameters; over
+  a parameter box a chart cell's coordinates are read beside the
+  parameters, through the same door; a value over a parameter box is
+  a `Sym<Interval>`, read through its expression (ERROR-DESIGN E12).
 - **`Dual<Interval>` semantics**: *value-part delegation* — `Decide`
   classifies the value only, the derivative never influences a branch
   (tangent-space data does not decide base-space topology). Kink
