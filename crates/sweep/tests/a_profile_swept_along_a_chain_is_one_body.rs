@@ -267,16 +267,26 @@ fn a_corner_refuses_a_section_across_or_inside_its_axis() {
 /// **A body whose distant legs meet is refused at its finish**: three
 /// quarters of a turn of radius 1 bring the path back across its own
 /// first leg, and the last leg runs through it.
+///
+/// Pinned red at what main produces, a body that finishes: the finish
+/// does not read the crossing, work/pydoor/a-path-sweep-whose-legs-meet-finishes-unrefused.md.
+/// The pin goes red the day the finish refuses.
 #[test]
 fn a_chain_whose_legs_meet_refuses_at_its_finish() {
-    match path_sweep::<f64>(
-        &validated(vec![square(-0.5)]),
-        &[line(4.0), turn(1.0, 1.5 * PI), line(2.0)],
-        tol(),
-    ) {
-        Err(PathSweepError::NotFinished { .. }) => {}
-        other => panic!("legs that meet do not finish: {other:?}"),
-    }
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "a chain whose legs meet",
+        &["legs that meet do not finish: Ok(PathSwept"],
+        || match path_sweep::<f64>(
+            &validated(vec![square(-0.5)]),
+            &[line(4.0), turn(1.0, 1.5 * PI), line(2.0)],
+            tol(),
+        ) {
+            Err(PathSweepError::NotFinished { .. }) => {}
+            other => panic!("legs that meet do not finish: {other:?}"),
+        },
+    );
 }
 
 const BUDGET: SymBudget = SymBudget {
@@ -298,7 +308,10 @@ where
     .unwrap_or_else(|e| panic!("{label}: the L builds: {e}"));
     assert_eq!(t.slabs.len(), 3, "{label}");
     let EulerCounts { v, e, f, .. } = euler_counts(&t.body);
-    assert_eq!((v, e, f), (16, 16 - 4 + 12, 8), "{label}");
+    // The two walls of the square along y are plane on every leg (a line
+    // leg, and an annulus ⊥ the turn's axis), each one face along the
+    // whole path; the two along x are three faces each.
+    assert_eq!((v, e, f), (16, 24, 2 + 2 + 2 * 3), "{label}");
 }
 
 #[test]

@@ -29,10 +29,6 @@ pub(crate) struct TurnLeg<T: geom_core::Real> {
     r_max: T,
 }
 
-/// The name two consecutive turns' axes are decided one line under
-/// ([`TurnLeg::coaxial`]).
-pub(crate) const PATH_SWEEP_COAXIAL_TURNS: &str = "path_sweep_coaxial_turns";
-
 impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
     /// The turn by the signed `angle` about `axis`, in the section's own
     /// coordinates, of `profile` standing at `station`. Every loop is
@@ -82,7 +78,7 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
     /// axis line**: `next`'s axis point off this axis, and the sine
     /// between the two directions read at the profile's widest radius
     /// about this axis, together decided zero
-    /// ([`PATH_SWEEP_COAXIAL_TURNS`]). The section coordinates of a
+    /// (`path_sweep_coaxial_turns`). The section coordinates of a
     /// turn's axis are the same at both its ends, since the turn fixes
     /// its axis and carries the section, so the two axes are read where
     /// the legs were written.
@@ -94,7 +90,8 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
         let (a, b) = (&self.frame, &next.frame);
         let off = (b.origin_sk - a.origin_sk).perp_dot(a.dir_sk).abs();
         let tilt = a.dir_sk.perp_dot(b.dir_sk).abs() * self.r_max;
-        let decided = crate::swept::decide(PATH_SWEEP_COAXIAL_TURNS, Margin::of(off + tilt), band)?;
+        let decided =
+            crate::swept::decide("path_sweep_coaxial_turns", Margin::of(off + tilt), band)?;
         Ok(decided == Sign::Zero)
     }
 
