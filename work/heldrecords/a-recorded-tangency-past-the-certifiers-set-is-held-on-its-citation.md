@@ -133,11 +133,11 @@ kind for good. Neither reviewer could construct a record at either.
 
 `heldrecords/held-tangency` reads the kinds the pinned rows reach:
 
-- **The true record over the merged face** confirms. The census reads a
-  face pair's carriers across the common part of the two faces' boxes
-  (`boolean::common_reach`), where every point the record can stand on
-  lies, not across the ball enclosing both faces: the 298-long
-  neighbour does not lengthen the lever, so the tangency the fold step
+- **The true record over the merged face** confirms. Where a face
+  pair's carriers read no line across both faces, the census reads them
+  again across what the two faces' covers meet (`boolean::common_reach`),
+  where every point the record can stand on lies, and takes that reading
+  where it decides: the 298-long neighbour does not lengthen the lever, so the tangency the fold step
   decided over the pair's extent confirms over the merged face, and the
   union is tier 3′
   (`union_fold_face_face_touch::a_tangency_recorded_over_a_merged_face_confirms_at_tier_3_prime`).

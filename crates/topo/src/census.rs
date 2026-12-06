@@ -11729,8 +11729,9 @@ enum Reading {
 ///   line misses does not meet. Some station inside both reads the
 ///   table along it, sides included
 ///   ([`crate::boolean::tangent_table_at_rest`]), which confirms or
-///   contradicts the record. The carriers are read across the common
-///   part of the two faces' boxes, where the record can stand. A plane
+///   contradicts the record. A pair that reads no line across both faces
+///   is read again where the record can stand, what their covers share.
+///   A plane
 ///   across a cylinder's axis is tangent to it nowhere, which
 ///   contradicts the record; two cylinders on skew axes are read as a
 ///   point touch ([`point::skew_cylinders`]). Refused typed where no
