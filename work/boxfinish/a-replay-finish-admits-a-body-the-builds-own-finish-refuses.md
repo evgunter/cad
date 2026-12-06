@@ -209,3 +209,57 @@ Every round's brief and reply is on `boxfinish/briefs` under
   values, the derivatives kept in the first of the three places that
   holds) and DL1's sentence in the part that holds under the state and
   the first fallback. The state is called by the probe.
+
+## Rounds 19 and 20 (2026-12-06): the probe's interim calls the table out, and both hold Ev's sketch
+
+Briefs and replies: `probe/briefs/fork-replay-finish/round-19.md`,
+`round-20.md`, `{A,B}-round-19.md`, `{A,B}-round-20.md` on
+`boxfinish/briefs`; the probe's interim is `probe/briefs/M27-interim-2.md`.
+
+- **The interim (probe 3, measured unless marked).** The certifying
+  bounds require `Value = Self` (`CertifiedEnclosure`, `Certifies`), and
+  `Dual::Value = T`: a number carrying derivatives certifies by type
+  only if the derivatives are inside what the gate certifies. `Real:
+  Copy`, so only a fixed count K. A dual run costs 0.47 of a gated
+  `f64` build over 124 runs (the gate is 55% of an `f64` build). n, the
+  toleranced axes a request seeds, is 0 in 95 of 124 runs and at most
+  3 (3 on the tour's plate).
+- **Round 19.** Both: the state (a table beside the body) is out on
+  TIME, not on listing or type: its recording floor is at least 2.86
+  `f64` builds on counters alone, against a request's 1 + 0.47 n today
+  (2.41 at n = 3). Both: the first fallback's condition ("a payload
+  scalar can certify") was asked the wrong way. They split on the form.
+  A: certificates hold base numbers (`T::Value`), each certifying site
+  strips where it mints, and DL1 gains "a base certifies wherever it is
+  carried". B: the finish projects the body to its base scalar and runs
+  the base scalar's gate on that; the finished type is the certified
+  base body with the derivative-carrying body beside it; all eight
+  denials and DL1 stand.
+- **Round 20.** A withdrew its form: needing no body map is a cost,
+  not a property of the final state, and B's keeps certification closed
+  to a dual by type, applies "finished" to an `f64` body only (Ev's
+  ruling taken literally), and derives the second copy of the base at
+  one place. B held. One state.
+- **The state both hold.** One build at a scalar carrying a fixed
+  count K of derivatives inside each number (K = 4 covers every
+  document measured). Each finish, inner finishes included, takes the
+  body's base values out as a body at the base scalar and gates that
+  exactly as any base-scalar body. What is kept is the pair, made only
+  by the finish: the certified base body, and the derivative-carrying
+  body it was copied from, never itself finished. A door computes on
+  the carried body and leans on the base for its domain conditions.
+  DL1 stays as on main; DL3's "a Dual evaluation does not run certified
+  gates" becomes false and is re-worded in the text unit.
+- **What calls it (probe 3, re-ordered).** Whether a body's stored
+  numbers can be mapped `T → T::Value` in one place, generated or by
+  hand; a timed K = 4 build with its projection and base gate against
+  the summed baseline of documents with n ≥ 1. If either fails, what
+  stands is today's shape (a dual body between steps, bound to its
+  record, with round 3's guards): the signed last fallback's lift needs
+  the same body map. Certificate fields (item 6) stop mattering, since
+  the gate only ever sees base-scalar bodies.
+- **Ev (PR 8350, 2026-12-06 03:31Z)** asked what "fallback" meant, why
+  the tape was dropped, what each state looks like, why a compile-time
+  count comes up and which recomputes less. Answered on the PR from the
+  ground up, and the body rewritten around that answer; nothing new is
+  asked of Ev, and the DL1 question is withdrawn.
