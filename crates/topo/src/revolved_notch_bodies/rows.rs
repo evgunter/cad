@@ -11,6 +11,11 @@
 //! `B2–B1`. The cells past the cut hold `S` only along that ruling,
 //! up to `B1` at their corner, and hold none of it beside `B1`
 //! (`injective`'s `vacuous`).
+//!
+//! The builder ([`topology`], [`the_revolved_notch`]) is a copy of
+//! `crates/topo/src/near_run_bodies/rows.rs` on `embed/near-run`
+//! (`c96eff0be2`): fold the two when that lands
+//! (`work/embed/log.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::Body;
@@ -430,28 +435,37 @@ fn budgets() -> Budgets {
     }
 }
 
-/// The door's verdict over every face pair of `body`, and of the pair
-/// `back`, `S` that holds the arc `B2–B1`.
-fn read(body: &crate::AtRestBody<T>, faces: &BTreeMap<&'static str, FaceKey>) -> [Embedding; 2] {
+/// The door's verdict over `faces` of `body`, by name, every face where
+/// `faces` is empty.
+fn ask(
+    body: &crate::AtRestBody<T>,
+    faces: &BTreeMap<&'static str, FaceKey>,
+    of: &[&str],
+) -> Embedding {
     let band = Band::linear(tol()).unwrap();
-    let geometric = body.geometric();
-    let all: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
-    [all, vec![faces["back"], faces["S"]]]
-        .map(|faces| crate::clearance::embedded(&geometric, faces, band, budgets()).verdict)
+    let scope: Vec<FaceKey> = if of.is_empty() {
+        body.faces().map(|(k, _)| k).collect()
+    } else {
+        of.iter().map(|name| faces[name]).collect()
+    };
+    crate::clearance::embedded(&body.geometric(), scope, band, budgets()).verdict
 }
 
-/// The verdict over every face pair a pose is pinned to where it is not
-/// `Embedded`: the door's budget, `depth` (else the pair count), spent
-/// on the faces named.
-type Pinned = Option<(bool, [&'static str; 2])>;
+/// A pair a pose is pinned refusing on the walk's budget: `depth` (else
+/// the pair count), and the two faces.
+type Pin = (bool, [&'static str; 2]);
 
-/// A pose's body, named, with its faces by name and its pin.
+/// A pose's body, named, with its faces by name and its pins.
 type Asked = (
     String,
     crate::AtRestBody<T>,
     BTreeMap<&'static str, FaceKey>,
-    Pinned,
+    Vec<Pin>,
 );
+
+/// The pairs read alone in every pose: `back` against `S`, which hold
+/// the arc `B2–B1`, and the two pairs a pose may refuse on its budget.
+const PAIRS: [[&str; 2]; 3] = [["back", "S"], ["P", "T"], ["S", "P"]];
 
 /// **The revolved notch is embedded across the arc `B2–B1` in every
 /// pose**: as built, turned about a generic axis, a hundred units out,
@@ -461,32 +475,35 @@ type Asked = (
 /// corner and is read `Local`: its side's ruling stored a rounding short
 /// of the arc through `B1`, it splits beside `B1` to the depth floor
 /// (`Uncertified { Departure }` across `B2–B1`, a hundred units out at
-/// `f64`).
+/// `f64`, the one pose and scalar that reaches it).
 ///
-/// Pinned refusing over every pair, at an ε under `1e-6`, on the walk's
-/// budget between faces that share no edge, which a midpoint cut reads
-/// the same:
-/// - turned, at the depth floor between `P` and `T`, which stands five
-///   bands over it at `S`'s narrow rim
+/// Pinned refusing, each pair read alone, at an ε under `1e-6`, on the
+/// walk's budget between faces that share no edge or leave theirs at a
+/// sine of `5e-5`:
+/// - `P` against `T`, which stands five bands over it at `S`'s narrow
+///   rim, at the depth floor, turned and mirrored
 ///   (`work/embed/a-clear-plane-tongue-whose-faces-leave-a-shared-edge-at-a-sine-of-5e-5-is-refused-at-depth.md`);
-/// - mirrored, on the pair count between `S` and `P`, which leave their
-///   shared arc at a sine of `5e-5`
+/// - `S` against `P`, which leave their shared arc at a sine of `5e-5`,
+///   on the pair count, mirrored
 ///   (`work/embed/a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone.md`).
+///
+/// Each pair reads the same with the walk's cut at the midpoint; the
+/// whole body does not, as the cut's gain is another pair's.
 #[test]
 fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() {
     let tight = tol().eps() < 1e-7;
-    let pinned = |stop: Pinned| if tight { stop } else { None };
+    let pinned = |pins: Vec<Pin>| if tight { pins } else { Vec::new() };
     let mut bodies: Vec<Asked> = POSES
         .iter()
         .map(|pose| {
             let built = the_revolved_notch(clear(), *pose);
             let what = format!("the revolved notch {}, at {SCALAR}", pose.name);
             let body = crate::test_support::finished(&what, built.body, tol());
-            let stop = match pose.name {
-                "turned about a generic axis" => pinned(Some((true, ["P", "T"]))),
-                _ => None,
+            let pins = match pose.name {
+                "turned about a generic axis" => pinned(vec![(true, ["P", "T"])]),
+                _ => Vec::new(),
             };
-            (what, body, built.faces, stop)
+            (what, body, built.faces, pins)
         })
         .collect();
     let (_, as_built, faces, _) = &bodies[0];
@@ -504,28 +521,39 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
         format!("the revolved notch mirrored across a generic plane, at {SCALAR}"),
         mirrored,
         faces,
-        pinned(Some((false, ["S", "P"]))),
+        pinned(vec![(true, ["P", "T"]), (false, ["S", "P"])]),
     ));
-    for (what, body, faces, stop) in &bodies {
-        let [whole, pair] = read(body, faces);
-        assert!(
-            matches!(pair, Embedding::Embedded),
-            "{what}, back against S: {pair:?}"
-        );
-        match stop {
-            None => assert!(
-                matches!(whole, Embedding::Embedded),
-                "{what}, every pair: {whole:?}"
-            ),
-            Some((depth, [a, b])) => assert!(
-                matches!(
-                    whole,
-                    Embedding::Refused(EngineRefusal::Budget { stop, a: x, b: y })
-                        if matches!(stop, CellBudget::Depth { .. }) == *depth
-                            && [x, y] == [faces[a], faces[b]]
+    let refuses = |verdict: &Embedding, faces: &BTreeMap<&str, FaceKey>, (depth, [a, b]): Pin| {
+        matches!(
+            verdict,
+            Embedding::Refused(EngineRefusal::Budget { stop, a: x, b: y })
+                if matches!(stop, CellBudget::Depth { .. }) == depth
+                    && [*x, *y].contains(&faces[a])
+                    && [*x, *y].contains(&faces[b])
+        )
+    };
+    for (what, body, faces, pins) in &bodies {
+        for pair in PAIRS {
+            let verdict = ask(body, faces, &pair);
+            match pins.iter().find(|(_, p)| *p == pair) {
+                None => assert!(
+                    matches!(verdict, Embedding::Embedded),
+                    "{what}, {pair:?}: {verdict:?}"
                 ),
-                "{what}, every pair: pinned on its budget at {a}, {b}: {whole:?}"
-            ),
+                Some(&pin) => assert!(
+                    refuses(&verdict, faces, pin),
+                    "{what}, {pair:?}: pinned on its budget: {verdict:?}"
+                ),
+            }
         }
+        let whole = ask(body, faces, &[]);
+        assert!(
+            if pins.is_empty() {
+                matches!(whole, Embedding::Embedded)
+            } else {
+                pins.iter().any(|&pin| refuses(&whole, faces, pin))
+            },
+            "{what}, every pair: {whole:?}"
+        );
     }
 }

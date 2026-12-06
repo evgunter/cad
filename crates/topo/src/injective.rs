@@ -3838,20 +3838,26 @@ fn placed(
 /// placed by whole turns is rounded. **That is an ε concession**: a
 /// face that truly comes back in a gap that narrow goes unread.
 ///
-/// **The touching line's edges run on past a convex corner** ([`run_on`],
-/// [`convex`]): an edge that ends at a vertex it shares with a near line
-/// on the other axis, `across`, where the face is the quadrant the two
-/// lines cut, covers the side out to that line's far bound. The edge
-/// end's enclosure and the other line's are two of one vertex, which no
-/// cell narrows; between them the side is at the corner, beside the
-/// quadrant's outside, where the face has no point to come back into
-/// the cell.
+/// **The touching line's edges run on past the corners they end at**
+/// ([`run_on`]): an edge that ends at a vertex it shares, by key, with a
+/// near line on the other axis (`outside` or `beside`) covers the side on
+/// to that line's far bound, off its face side, the key reading
+/// [`sides_are_the_faces`] makes. The stretch is bounded by the shared
+/// key, not by a rounding. Nothing between the edge's end and the other
+/// line holds the face in the cell: a face coming into the cell past the
+/// corner brings a boundary edge across the cell's span with the cell on
+/// its face side, and such a cell is not asked here. No convexity is
+/// read: at a reflex vertex of two edges the touching edge leaves the
+/// vertex the way the run-on runs, so it covers only its own span, and at
+/// a vertex of more, the edge that could bring the face in spans the
+/// cell. [`run_on`] judges the joints on the touching line's run alone,
+/// which adds at most the hull of one key's two readings.
 fn vacuous(
     b: &Boundary,
     surface: &Surface<Interval>,
     rect: ((f64, f64), (f64, f64)),
     outside: &[(Side, Interval, usize)],
-    across: &[(Side, Interval, usize)],
+    beside: &[(Side, Interval, usize, bool)],
     posed: bool,
 ) -> bool {
     let lines = Lines::of(surface);
@@ -3880,11 +3886,12 @@ fn vacuous(
         let (held, axis) = (side.axis(), side.axis().other());
         let same = same_side(side, outside.iter().map(|&(s, _, e)| (s, e)));
         let c = Clip::line(side, line, run_through(&joints(b, lines, &same, held), ei));
-        let partners: Vec<Clip> = across
+        let partners: Vec<Clip> = outside
             .iter()
-            .filter(|&&(s, _, _)| s.axis() != held)
-            .map(|&(s, at, e)| Clip::line(s, at, vec![e]))
-            .filter(|d| convex(b, &c, d))
+            .copied()
+            .chain(beside.iter().map(|&(s, at, e, _)| (s, at, e)))
+            .filter(|&(s, _, _)| s.axis() != held)
+            .map(|(s, at, e)| Clip::line(s, at, vec![e]))
             .collect();
         touches
             && run_on(b, lines, &c, &partners)
@@ -4207,9 +4214,12 @@ fn corners(b: &Boundary, c: &Clip, d: &Clip) -> BTreeSet<VertexKey> {
 /// line's enclosure and the edge end's both hold: two enclosures of one
 /// point, which no cell narrows. Past the edge end's own enclosure is
 /// past the corner, on the other line's non-face side, where the face
-/// has no point to wrap round the end into. Read only by
-/// [`sides_are_the_faces`] and [`vacuous`], beside the checks that make
-/// that so.
+/// has no point to wrap round the end into. The corner is read by its
+/// key: the stretch run on is whatever lies between the edge end's
+/// reading and the line's, not a bound on their rounding. Read only by
+/// [`sides_are_the_faces`], beside the other line's coverage and
+/// [`convex`], and by [`vacuous`], beside the cell lying on no near
+/// line's face side: the checks that make that so.
 fn run_on(b: &Boundary, lines: Lines, c: &Clip, merged: &[Clip]) -> Option<Vec<Interval>> {
     let held = c.side.axis();
     let periodic = lines.periodic[held.other().index()];
@@ -4515,12 +4525,7 @@ fn present_chart_in<'a>(
         }
     }
     if !inside && !outside.is_empty() {
-        let across: Vec<(Side, Interval, usize)> = outside
-            .iter()
-            .copied()
-            .chain(beside.iter().map(|&(s, at, e, _)| (s, at, e)))
-            .collect();
-        return if vacuous(b, piece.surface, (x, y), &outside, &across, posed) {
+        return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed) {
             Ok(Presentation::Vacuous)
         } else {
             Err(Unpresented::Local)
@@ -16766,7 +16771,7 @@ mod presentation_rows {
             "the clipped rectangle"
         );
         assert!(
-            !vacuous(&b, &s, cell, &outside, &outside, false),
+            !vacuous(&b, &s, cell, &outside, &[], false),
             "the raw cell, past both lines' edges"
         );
     }

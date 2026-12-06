@@ -17,7 +17,10 @@ unmerged unit `embed/near-run` (`crates/topo/src/near_run_bodies/rows.rs`
 at `c96eff0be2`, the row `the_controls_are_embedded_whole`).
 
 **A valid body that main certified `Embedded` is refused on main.**
-`the_revolved_notch(clear(), [0.0; 3])` at `ε = 1e-9`, `f64`:
+`the_revolved_notch(clear(), [0.0; 3])` at `ε = 1e-9`, `f64`, on main
+to `14a2725533`; on `e0acee482` the same refusal is
+`the_revolved_notch(clear(), [100.0, -100.0, 100.0])` (a hundred units
+out) alone, and the body as built is `Embedded`:
 
     Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(2v1),
                           shared: Edge(EdgeKey(3v1)), arm: Departure })
@@ -169,6 +172,13 @@ Not settled:
 3. Run `cargo nextest run -p topo -E
    'test(/near_run_bodies::at_f64::rows::the_controls_are_embedded_whole/)'`.
 
+On `e0acee482` that row fails on its "a hundred units out" read, its
+as-built read passing. The witness is that one pose at `f64` alone (at
+`Interval`, and in the other poses, the edge's end and the extent agree
+within `few_ulps`), so a change of rounding anywhere in the lift loses
+it without a sign. `revolved_notch_bodies` (PR 8554) asks every pose at
+both scalars.
+
 Before PR 8072, `Size::fixture` does not exist: there the circle's
 radius is a bare `T`.
 
@@ -245,9 +255,10 @@ every depth from 9 to 40:
   range. It falls 4.9e-15 short at `B1`, so the cell is `Local`, at
   every depth, beside `back`'s cell at `B1`.
 
-**The fix is (b)**: `vacuous` runs the touching line's edges on past a
-convex corner to the other line's far bound ([`run_on`], the run-on
-`sides_are_the_faces` already reads), so the cell is `Vacuous`. The cut
+**The fix is (b)**: `vacuous` runs the touching line's edges on past
+the corner they end at, by its key, to the other line's far bound
+(`run_on`, the run-on `sides_are_the_faces` already reads), so the
+cell is `Vacuous`. The cut
 stays. It is where the defect starts: a cell past a convex corner whose
 side edge ends a rounding short of the other line holds none of the
 face however the walk reached it.
