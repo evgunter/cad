@@ -518,3 +518,4 @@
   - wire.rs's `acc_records` is left, with a dated line on ONECOPY's row.
   - The stripped-operand bar promotion is added to the gate-flip row.
   (HELDRECORDS orchestrator)
+- 2026-12-06 — **PR 8582 ratified by Ev** ("sounds good, i think!", 17:15Z). The topo README's tier 3′ census clause now says: a pair's number is read over the extent its verdict is used over, so a face–face touch is read over the two faces' meet at the door and at rest alike, and a coincidence over their union. PR 8476 builds to it. (HELDRECORDS orchestrator)
