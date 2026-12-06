@@ -108,8 +108,9 @@ where
     let mut shared: std::collections::HashMap<usize, geom::Surface<T::Value>> =
         std::collections::HashMap::new();
     let surfaces = rekeyed(&body.surfaces, |key, slot| {
-        let SurfaceSlot::Described(surface) = slot else {
-            return Ok(SurfaceSlot::Pending);
+        let surface = match slot {
+            SurfaceSlot::Described(surface) => surface,
+            SurfaceSlot::Pending => return Ok(SurfaceSlot::Pending),
         };
         let payload = match surface {
             geom::Surface::Nurbs(n) => Some(std::sync::Arc::as_ptr(n).cast::<()>() as usize),
