@@ -541,10 +541,11 @@ impl<T: CertifiedBounds> Windows<'_, T> {
 #[doc(hidden)]
 pub type WindowRect = (FaceKey, (f64, f64), (f64, f64));
 
-/// A face's hull of every loop, `(face, [u, v])` ([`Windows::loops`]).
+/// A face's hull of every loop on each axis with no period, `(face,
+/// [u, v])` ([`Windows::loops`]); `None` on a periodic axis.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
-pub type WindowLoops = (FaceKey, Option<[(f64, f64); 2]>);
+pub type WindowLoops = (FaceKey, [Option<(f64, f64)>; 2]);
 
 #[cfg(any(test, feature = "test-support"))]
 impl<T: Real> Windows<'_, T> {
@@ -588,8 +589,9 @@ impl<T: Real> Windows<'_, T> {
         self.of.iter().map(|w| (w.face, w.u, w.v)).collect()
     }
 
-    /// **Each window's hull of every loop of its face**, `[u, v]`
-    /// ([`injective::Boundary::loops`]), by face.
+    /// **Each window's hull of every loop of its face** on each axis
+    /// with no period, `[u, v]` ([`injective::Boundary::loops`]), by
+    /// face.
     #[doc(hidden)]
     pub fn loops(&self) -> Vec<WindowLoops> {
         self.of.iter().map(|w| (w.face, w.boundary.loops)).collect()
@@ -4433,7 +4435,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 }
             }
         }
-        out.loops = loops.filter(|h| h.iter().all(|(lo, hi)| lo <= hi));
+        if let (Some(hull), Some((periodic, _))) = (loops, chart) {
+            out.loops = [0, 1].map(|k| Some(hull[k]).filter(|(lo, hi)| !periodic[k] && lo <= hi));
+        }
         let edge_of: BTreeMap<HalfEdgeKey, EdgeKey> = halves
             .iter()
             .flat_map(|(&ek, hes)| hes.iter().map(move |&he| (he, ek)))
@@ -9717,7 +9721,7 @@ mod loop_hull_rows {
             .expect("the drum has a wall");
         let loops =
             |drum: &crate::Body<Interval>| boundary_of(drum, wall).expect("the wall lifts").1.loops;
-        assert_eq!(loops(&drum).map(|h| h[1]), Some((0.0, 2.0)), "both rims");
+        assert_eq!(loops(&drum), [None, Some((0.0, 2.0))], "both rims");
         let ring: Vec<_> = drum
             .face(wall)
             .unwrap()
@@ -9733,6 +9737,6 @@ mod loop_hull_rows {
         drum.drop_rows(ring);
         let (_, b) = boundary_of(&drum, wall).expect("the wall still lifts");
         assert!(b.extent.is_some(), "the outer loop still lifts");
-        assert_eq!(b.loops, None, "a ring with no lift");
+        assert_eq!(b.loops, [None; 2], "a ring with no lift");
     }
 }
