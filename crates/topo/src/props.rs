@@ -8692,9 +8692,9 @@ impl AtRestPolicy for f64 {
         stated: Option<&geom_brep::StatedImage<Self>>,
         locus: &[&geom_brep::LocusCertificate<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_attach(
+        { let t = geom_core::k_stats::probe_ops::certify_enter(); let r = crate::policy_lane::certifying_attach(
             spec, start, end, surfaces, reach, band, stated, locus,
-        )
+        ); geom_core::k_stats::probe_ops::certify_leave(t); r }
     }
 
     fn reattach_edge(
@@ -8706,7 +8706,7 @@ impl AtRestPolicy for f64 {
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_reattach(curve, start, end, surfaces, reach, band, stated)
+        { let t = geom_core::k_stats::probe_ops::certify_enter(); let r = crate::policy_lane::certifying_reattach(curve, start, end, surfaces, reach, band, stated); geom_core::k_stats::probe_ops::certify_leave(t); r }
     }
 
     type SplineFoot = geom_brep::SplineFoot<Self>;
@@ -8784,7 +8784,9 @@ impl AtRestPolicy for f64 {
         let built = crate::Built::completed(body, records);
         let counts = crate::probe_m23b::counts(&built.body);
         let t0 = std::time::Instant::now();
+        let was = geom_core::k_stats::probe_ops::set_in_gate(true);
         let r = crate::AtRestBody::validate(built, tol).map_err(crate::NotFinished::new);
+        geom_core::k_stats::probe_ops::set_in_gate(was);
         crate::probe_m23b::GATE_NS.fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
         crate::probe_m23b::log_f64(&counts, "finish", r.as_ref().err());
         r
@@ -8797,8 +8799,10 @@ impl AtRestPolicy for f64 {
         let assembled = assembled.into_assembled();
         let counts = crate::probe_m23b::counts(&assembled.body);
         let t0 = std::time::Instant::now();
+        let was = geom_core::k_stats::probe_ops::set_in_gate(true);
         let r = crate::AtRestBody::validate_assembled(assembled, tol)
             .map_err(crate::NotFinished::new);
+        geom_core::k_stats::probe_ops::set_in_gate(was);
         crate::probe_m23b::GATE_NS.fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
         crate::probe_m23b::log_f64(&counts, "assembled", r.as_ref().err());
         r
@@ -9537,7 +9541,7 @@ where
         _stated: Option<&geom_brep::StatedImage<Self>>,
         _locus: &[&geom_brep::LocusCertificate<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
-        crate::policy_lane::minting_attach(spec, surfaces, band)
+        let t = std::time::Instant::now(); let r = crate::policy_lane::minting_attach(spec, surfaces, band); crate::probe_m23b::DUAL_MINT_NS.fetch_add(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed); r
     }
 
     /// The mint, run again on the edge as it stands.
@@ -9550,7 +9554,7 @@ where
         band: Band,
         _stated: Option<&geom_brep::StatedImage<Self>>,
     ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
-        crate::policy_lane::minting_reattach(curve, surfaces, band)
+        let t = std::time::Instant::now(); let r = crate::policy_lane::minting_reattach(curve, surfaces, band); crate::probe_m23b::DUAL_MINT_NS.fetch_add(t.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed); r
     }
 
     type SplineFoot = geom_core::NoLane;

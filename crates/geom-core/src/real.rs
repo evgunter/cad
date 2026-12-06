@@ -2810,7 +2810,10 @@ impl Real for f64 {
     fn certified<D: crate::CertifyHalf<Self>>(
         half: D,
     ) -> Result<Self::Carries<D::Record>, D::Finding> {
-        half.run()
+        let t = crate::k_stats::probe_ops::certify_enter();
+        let r = half.run();
+        crate::k_stats::probe_ops::certify_leave(t);
+        r
     }
 
     type Admits<C: Clone + Debug + Send + Sync + 'static> = crate::real::Admission<C>;

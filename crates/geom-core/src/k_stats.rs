@@ -3374,6 +3374,29 @@ pub mod probe_ops {
             }
         }
     }
+    std::thread_local! {
+        static IN_GATE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+        static CERT_DEPTH: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+    }
+    /// ns spent in certify halves and edge certification OUTSIDE the gate.
+    pub static CERT_NS: AtomicU64 = AtomicU64::new(0);
+    pub fn set_in_gate(on: bool) -> bool {
+        IN_GATE.with(|g| g.replace(on))
+    }
+    pub fn certify_enter() -> Option<std::time::Instant> {
+        let d = CERT_DEPTH.with(|c| {
+            let v = c.get();
+            c.set(v + 1);
+            v
+        });
+        (d == 0 && !IN_GATE.with(core::cell::Cell::get)).then(std::time::Instant::now)
+    }
+    pub fn certify_leave(t: Option<std::time::Instant>) {
+        CERT_DEPTH.with(|c| c.set(c.get() - 1));
+        if let Some(t) = t {
+            CERT_NS.fetch_add(t.elapsed().as_nanos() as u64, Relaxed);
+        }
+    }
     pub fn snap() -> [u64; 11] {
         core::array::from_fn(|i| C[i].load(Relaxed))
     }

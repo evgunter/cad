@@ -414,15 +414,19 @@ pub(crate) fn q6_document(
     o.parallel = false;
     let cancel = super::CancelToken::new();
     let g0 = topo::probe_gate_ns();
+    let c0 = probe_ops::CERT_NS.load(core::sync::atomic::Ordering::Relaxed);
     let t = std::time::Instant::now();
     let ev_f = super::evaluate::<f64>(doc, None, &cancel, &o, tol);
     let us_f64 = t.elapsed().as_micros();
     let us_f64_gate = u128::from((topo::probe_gate_ns() - g0) / 1000);
+    let us_f64_cert = u128::from((probe_ops::CERT_NS.load(core::sync::atomic::Ordering::Relaxed) - c0) / 1000);
     let mut od = opts.clone();
     od.parallel = false;
+    let m0 = topo::probe_dual_mint_ns();
     let t = std::time::Instant::now();
     let ev_d = super::evaluate_recorded::<geom_core::Dual<f64>>(doc, None, &ev_f, &cancel, &od, tol);
     let us_dual = t.elapsed().as_micros();
+    let us_dual_mint = u128::from((topo::probe_dual_mint_ns() - m0) / 1000);
     let dual_failed = ev_d.nodes.values().filter(|r| matches!(r, NodeResult::Failed(_))).count();
     drop(ev_d);
     let free = doc.free_vars().count();
@@ -460,7 +464,7 @@ pub(crate) fn q6_document(
     lines.insert(
         0,
         format!(
-            "Q6_DOC\t{}\t{:?}\tnodes={}\tops={}\tstored_numbers={stored}\tf64_float_literals={stored_f64}\tus_f64={us_f64}\tus_f64_gate={us_f64_gate}\tus_dual={us_dual}\tdual_failed={dual_failed}\tfree_vars={free}\taxes={axes}\tus_probe_off={us_probe_off}\tus_probe_on={us_probe_on}",
+            "Q6_DOC\t{}\t{:?}\tnodes={}\tops={}\tstored_numbers={stored}\tf64_float_literals={stored_f64}\tus_f64={us_f64}\tus_f64_gate={us_f64_gate}\tus_f64_cert={us_f64_cert}\tus_dual={us_dual}\tus_dual_mint={us_dual_mint}\tdual_failed={dual_failed}\tfree_vars={free}\taxes={axes}\tus_probe_off={us_probe_off}\tus_probe_on={us_probe_on}",
             test_name(),
             doc.id(),
             ev_p.nodes.len(),

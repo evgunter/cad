@@ -107,3 +107,6 @@ pub(crate) fn log_f64(counts: &str, how: &str, err: Option<&crate::NotFinished>)
 
 /// PROBE M27 item 4: nanoseconds spent inside the f64 finish's gate.
 pub static GATE_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// PROBE M27: ns spent in a dual's edge mint (attach/reattach).
+pub static DUAL_MINT_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

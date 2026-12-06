@@ -242,6 +242,11 @@ pub mod props;
 mod probe_m23b;
 /// PROBE M27: ns spent in the f64 finish gate so far.
 #[must_use]
+pub fn probe_dual_mint_ns() -> u64 {
+    probe_m23b::DUAL_MINT_NS.load(std::sync::atomic::Ordering::Relaxed)
+}
+/// PROBE M27: ns in the f64 gate.
+#[must_use]
 pub fn probe_gate_ns() -> u64 {
     probe_m23b::GATE_NS.load(std::sync::atomic::Ordering::Relaxed)
 }
