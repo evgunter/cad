@@ -212,3 +212,5 @@ mod wild;
 mod wrap_tip_review_witnesses;
 
 test_utils::every_suite_file_is_aggregated!();
+#[path = "merge_flatten_import_probe.rs"]
+mod merge_flatten_import_probe;
