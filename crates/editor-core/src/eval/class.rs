@@ -99,6 +99,17 @@ pub enum NodeErrorClass {
     EmptyOperand,
     /// [`NodeErrorKind::NotFinished`].
     NotFinished,
+    /// [`NodeErrorKind::PastSessionBox`], stood by a placement.
+    PastSessionBoxPlacement,
+    /// [`NodeErrorKind::PastSessionBox`], stood by its profile's frame.
+    PastSessionBoxProfileFrame,
+    /// [`NodeErrorKind::PastSessionBox`], stood by a sweep's lift.
+    PastSessionBoxLift,
+    /// [`NodeErrorKind::PastSessionBox`], stood by a mirror's reflection.
+    PastSessionBoxReflection,
+    /// [`NodeErrorKind::PastSessionBox`], read into an operation's
+    /// computing frame.
+    PastSessionBoxComputingFrame,
     /// [`NodeErrorKind::UnfinishedLeaf`].
     UnfinishedLeaf,
     /// [`NodeErrorKind::MemberOutOfRange`].
@@ -255,6 +266,13 @@ impl NodeErrorKind {
             Self::WrongOperand { .. } => C::WrongOperand,
             Self::EmptyOperand { .. } => C::EmptyOperand,
             Self::NotFinished { .. } => C::NotFinished,
+            Self::PastSessionBox { stood, .. } => match stood {
+                super::StoodBy::Placement { .. } => C::PastSessionBoxPlacement,
+                super::StoodBy::ProfileFrame { .. } => C::PastSessionBoxProfileFrame,
+                super::StoodBy::Lift => C::PastSessionBoxLift,
+                super::StoodBy::Reflection => C::PastSessionBoxReflection,
+                super::StoodBy::ComputingFrame { .. } => C::PastSessionBoxComputingFrame,
+            },
             Self::UnfinishedLeaf { .. } => C::UnfinishedLeaf,
             Self::MemberOutOfRange { .. } => C::MemberOutOfRange,
             Self::MemberRefused { .. } => C::MemberRefused,

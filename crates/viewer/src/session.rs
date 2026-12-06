@@ -96,7 +96,6 @@ pub mod op;
 pub mod range;
 pub mod refuse;
 pub mod select;
-pub(crate) mod snap;
 
 pub use author::{BooleanSpec, EachMember, PartSelectSpec, PatternDirection, PatternRuleSpec};
 pub use delete::DeleteAffordance;
@@ -2070,6 +2069,17 @@ impl DocSession {
             }
             None => RecipeGraph::of(self.doc(), None, &PartFiles::Unscanned),
         }
+    }
+
+    /// **The document [`Self::recipe_graph`] is drawn from**: the landed
+    /// run's, or the shown document while nothing has landed. What the
+    /// graph reads of a document beside its boxes (a variable's readers)
+    /// is read here, so it agrees with the arrows drawn.
+    pub fn graph_doc(&self) -> &Doc<ProfileProgram> {
+        self.derived
+            .landed
+            .as_ref()
+            .map_or_else(|| self.doc(), |run| &run.doc)
     }
 
     /// **What a landed run's rows read beside the evaluation**: a
@@ -4166,6 +4176,7 @@ impl DocSession {
             body,
             name,
             &the_forms_chart(vec![traced.clone()]),
+            self.tol,
         );
         let half = TRACE_WINDOW_MARGIN * body_reach(ev, face.node, face.body).unwrap_or(1.0);
         pncad::trace::sketch_trace(

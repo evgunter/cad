@@ -1636,6 +1636,9 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // Said once per placement, with the edit's other dropped
         // values ([`maintenance_notices`]).
         Maintenance::ValueDropped { .. } => return None,
+        // The copy stands where it stood; the value it reads there is
+        // new, which nothing else says.
+        Maintenance::ValueRemeasured { .. } => Retold::Never,
         // An anonymous variable's removal is what rewriting or deleting
         // the slot it was written at means, and a typed value retires
         // one on almost every edit: one that carried no tolerance took
