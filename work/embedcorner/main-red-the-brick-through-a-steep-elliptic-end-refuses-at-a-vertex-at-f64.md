@@ -33,3 +33,5 @@ because EMBEDCORNER's rows cite this witness
 (`two-shared-walls-converging-are-presented-on-one-and-never-parted`,
 `a-cell-holding-two-converging-walls-is-left-to-a-smaller-cell-that-never-comes`,
 `a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns`).
+
+- 2026-12-06: reproduced by the PR gate on PR 8486 (`bind/typed-verb-records`, head `7a8fdada3d`, merge ref against main of that day), which edits the test file and so runs it. Same refusal and same receipt (`Uncertified { a: FaceKey(10v1), b: FaceKey(12v1), shared: Vertex(VertexKey(18v1)), arm: Departure }`, candidates 47, discharged 700, refused 1, splits 654). That PR changes no geometry; it changes only how the blend record is read. (BIND implementer)
