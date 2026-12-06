@@ -805,11 +805,12 @@ impl ProfilePartition {
             // piece after the start vertex.
             run.sort_unstable();
             self.walls.extend(crate::PieceRun::new(
-                run.into_iter().map(|k| drawn[k].0).collect(),
+                run.into_iter().map(|k| drawn[k].0.clone()).collect(),
             ));
             self.corners.insert(drawn[first].0.start());
         }
-        self.pieces.extend(drawn.iter().map(|&(piece, _)| piece));
+        self.pieces
+            .extend(drawn.iter().map(|(piece, _)| piece.clone()));
     }
 
     /// Whether this partition holds what `referent` denotes.
@@ -2532,6 +2533,7 @@ impl ProfileProgram {
                     .map(|p| crate::ProfileEdgeRef::Piece {
                         step: ids[p.step],
                         role: p.role,
+                        member: Vec::new(),
                     })
                     .zip(shape.continues)
                     .collect()

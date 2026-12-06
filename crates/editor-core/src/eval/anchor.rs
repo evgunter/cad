@@ -190,11 +190,15 @@ impl ProfilePieces {
                         steps.len()
                     )
                 };
-                refs.push(ProfileEdgeRef::Piece { step, role: p.role });
+                refs.push(ProfileEdgeRef::Piece {
+                    step,
+                    role: p.role,
+                    member: Vec::new(),
+                });
             }
             // `segment` and `vertex` answer below `anchor.len`, which is
             // `refs.len()`.
-            let piece = |program_segment: u32| refs[program_segment as usize];
+            let piece = |program_segment: u32| refs[program_segment as usize].clone();
             edges.push((0..anchor.len).map(|k| piece(anchor.segment(k))).collect());
             // Canonical vertex `v` is program vertex `anchor.vertex(v)`,
             // where the program segment of the same index starts.
@@ -275,6 +279,7 @@ impl ProfilePieces {
                         .map(|k| ProfileEdgeRef::Piece {
                             step: step(l, k),
                             role: PieceRole::Leg,
+                            member: Vec::new(),
                         })
                         .collect()
                 })
@@ -287,6 +292,7 @@ impl ProfilePieces {
                         .map(|k| ProfileVertexRef::Piece {
                             step: step(l, k),
                             role: PieceRole::Leg,
+                            member: Vec::new(),
                         })
                         .collect()
                 })
@@ -298,7 +304,7 @@ impl ProfilePieces {
     /// The locator of canonical segment `k` of canonical loop `l`.
     #[must_use]
     pub fn edge(&self, l: usize, k: usize) -> Option<ProfileEdgeRef> {
-        self.edges.get(l)?.get(k).copied()
+        self.edges.get(l)?.get(k).cloned()
     }
 
     /// **The run of canonical segments `run` of loop `l` as a wall's
@@ -323,7 +329,7 @@ impl ProfilePieces {
     /// The locator of canonical vertex `v` of canonical loop `l`.
     #[must_use]
     pub fn vertex(&self, l: usize, v: usize) -> Option<ProfileVertexRef> {
-        self.vertices.get(l)?.get(v).copied()
+        self.vertices.get(l)?.get(v).cloned()
     }
 
     /// **Whether the vertex `v` bounds a piece of `run`**: the start or

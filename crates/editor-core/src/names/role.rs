@@ -700,7 +700,8 @@ pub enum SectionCircle {
 /// never by its position.
 ///
 /// - [`ProfileEdgeRef::Piece`] names what an author drew: the piece
-///   `role` of the step minted `step`. No loop index and no segment
+///   `role` of the step minted `step`, as the member `member` of the
+///   blocks enclosing it drew it. No loop index and no segment
 ///   index enters it, so a value edit, an outer/hole swap, a sense
 ///   flip or a `SetProgram` that keeps the step cannot move it; a role
 ///   the current values do not draw, or a step a `SetProgram` dropped,
@@ -709,7 +710,7 @@ pub enum SectionCircle {
 ///   `role` of one circle of a section whose shape the minting node's
 ///   kind fixes (a tube's), so nothing can renumber it.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 #[serde(deny_unknown_fields)]
 pub enum ProfileEdgeRef {
@@ -720,6 +721,11 @@ pub enum ProfileEdgeRef {
         /// Which of the step's pieces.
         #[serde(with = "PieceRoleWire")]
         role: PieceRole,
+        /// Which member of each block enclosing the step drew it,
+        /// keyed as [`RoleSeg::Member`] is; empty outside any block,
+        /// and then absent from the wire.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        member: MemberAt,
     },
     /// Piece `role` of one circle of a kernel-built section.
     Section {
@@ -773,7 +779,7 @@ impl PieceRun {
     #[must_use]
     pub fn single(&self) -> Option<ProfileEdgeRef> {
         match self.0.as_slice() {
-            [one] => Some(*one),
+            [one] => Some(one.clone()),
             _ => None,
         }
     }
@@ -794,7 +800,10 @@ impl PieceRun {
         mut f: impl FnMut(ProfileEdgeRef) -> Result<ProfileEdgeRef, E>,
     ) -> Result<Self, E> {
         Ok(Self(
-            self.0.iter().map(|e| f(*e)).collect::<Result<_, _>>()?,
+            self.0
+                .iter()
+                .map(|e| f(e.clone()))
+                .collect::<Result<_, _>>()?,
         ))
     }
 }
@@ -858,7 +867,7 @@ impl<'de> serde::Deserialize<'de> for PieceRun {
 /// the same spelling starts, in authored order ([`ProfileEdgeRef`]'s
 /// two forms, read at the piece's start).
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 #[serde(deny_unknown_fields)]
 pub enum ProfileVertexRef {
@@ -869,6 +878,9 @@ pub enum ProfileVertexRef {
         /// Which of the step's pieces starts here.
         #[serde(with = "PieceRoleWire")]
         role: PieceRole,
+        /// The member, as [`ProfileEdgeRef::Piece`] holds it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        member: MemberAt,
     },
     /// Where piece `role` of one circle of a kernel-built section
     /// starts.
@@ -894,8 +906,8 @@ impl ProfileEdgeRef {
     /// The vertex where this piece starts.
     #[must_use]
     pub fn start(&self) -> ProfileVertexRef {
-        match *self {
-            Self::Piece { step, role } => ProfileVertexRef::Piece { step, role },
+        match self.clone() {
+            Self::Piece { step, role, member } => ProfileVertexRef::Piece { step, role, member },
             Self::Section { circle, role } => ProfileVertexRef::Section { circle, role },
         }
     }
@@ -913,8 +925,8 @@ impl ProfileVertexRef {
 
     /// The piece that starts here.
     pub(crate) fn piece(&self) -> ProfileEdgeRef {
-        match *self {
-            Self::Piece { step, role } => ProfileEdgeRef::Piece { step, role },
+        match self.clone() {
+            Self::Piece { step, role, member } => ProfileEdgeRef::Piece { step, role, member },
             Self::Section { circle, role } => ProfileEdgeRef::Section { circle, role },
         }
     }
@@ -940,7 +952,7 @@ impl Referent {
     /// The pieces it rests on: a corner, the piece that starts there.
     pub(crate) fn pieces(&self) -> Vec<ProfileEdgeRef> {
         match self {
-            Self::Piece(piece) => vec![*piece],
+            Self::Piece(piece) => vec![piece.clone()],
             Self::Wall(run) => run.pieces().to_vec(),
             Self::Corner(vertex) => vec![vertex.piece()],
         }
@@ -2109,6 +2121,15 @@ struct Deep<'d, 's, W: SegRewrite> {
 }
 
 impl<'s, W: SegRewrite> Deep<'_, 's, W> {
+    /// A piece's member, each index through [`SegRewrite::index`] as a
+    /// [`RoleSeg::Member`]'s is.
+    fn indices(&mut self, member: &mut MemberAt) -> Result<(), Stopped<'s, W::Error>> {
+        for (index, _) in member {
+            *index = self.w.index(*index).map_err(Stopped::Refused)?;
+        }
+        Ok(())
+    }
+
     /// `n` through the rewriter: `None` where it is kept.
     fn through_name(
         &mut self,
@@ -2150,11 +2171,19 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
     }
 
     fn edge(&mut self, e: ProfileEdgeRef) -> Result<ProfileEdgeRef, Stopped<'s, W::Error>> {
-        self.w.edge(e).map_err(Stopped::Refused)
+        let mut e = self.w.edge(e).map_err(Stopped::Refused)?;
+        if let ProfileEdgeRef::Piece { member, .. } = &mut e {
+            self.indices(member)?;
+        }
+        Ok(e)
     }
 
     fn vertex(&mut self, v: ProfileVertexRef) -> Result<ProfileVertexRef, Stopped<'s, W::Error>> {
-        self.w.vertex(v).map_err(Stopped::Refused)
+        let mut v = self.w.vertex(v).map_err(Stopped::Refused)?;
+        if let ProfileVertexRef::Piece { member, .. } = &mut v {
+            self.indices(member)?;
+        }
+        Ok(v)
     }
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Stopped<'s, W::Error>> {
@@ -2300,25 +2329,27 @@ impl RoleSeg {
             // The locators.
             R::Lateral(run) => R::Lateral(run.try_map(|e| w.edge(e))?),
             R::RimEdge(c, run) => R::RimEdge(*c, run.try_map(|e| w.edge(e))?),
-            R::LateralEdge(v) => R::LateralEdge(w.vertex(*v)?),
-            R::CapVertex(c, v) => R::CapVertex(*c, w.vertex(*v)?),
+            R::LateralEdge(v) => R::LateralEdge(w.vertex(v.clone())?),
+            R::CapVertex(c, v) => R::CapVertex(*c, w.vertex(v.clone())?),
             R::LoftWall(es) => R::LoftWall(
                 es.iter()
-                    .map(|&(s, e)| Ok((w.section(s)?, w.edge(e)?)))
+                    .map(|(s, e)| Ok((w.section(*s)?, w.edge(e.clone())?)))
                     .collect::<Result<_, Stopped<'s, W::Error>>>()?,
             ),
             R::LoftSeam(vs) => R::LoftSeam(
                 vs.iter()
-                    .map(|&(s, v)| Ok((w.section(s)?, w.vertex(v)?)))
+                    .map(|(s, v)| Ok((w.section(*s)?, w.vertex(v.clone())?)))
                     .collect::<Result<_, Stopped<'s, W::Error>>>()?,
             ),
-            R::LoftSectionEdge(s, e) => R::LoftSectionEdge(w.section(*s)?, w.edge(*e)?),
-            R::LoftSectionVertex(s, v) => R::LoftSectionVertex(w.section(*s)?, w.vertex(*v)?),
+            R::LoftSectionEdge(s, e) => R::LoftSectionEdge(w.section(*s)?, w.edge(e.clone())?),
+            R::LoftSectionVertex(s, v) => {
+                R::LoftSectionVertex(w.section(*s)?, w.vertex(v.clone())?)
+            }
             R::Band(run) => R::Band(run.try_map(|e| w.edge(e))?),
-            R::BandRim(v) => R::BandRim(w.vertex(*v)?),
+            R::BandRim(v) => R::BandRim(w.vertex(v.clone())?),
             R::Meridian(m, run) => R::Meridian(*m, run.try_map(|e| w.edge(e))?),
-            R::MeridianVertex(m, v) => R::MeridianVertex(*m, w.vertex(*v)?),
-            R::Pole(v) => R::Pole(w.vertex(*v)?),
+            R::MeridianVertex(m, v) => R::MeridianVertex(*m, w.vertex(v.clone())?),
+            R::Pole(v) => R::Pole(w.vertex(v.clone())?),
             R::AxisEdge(run) => R::AxisEdge(run.try_map(|e| w.edge(e))?),
             // The carried names.
             // BOTH halves: the read is a local id like the minting node,
@@ -2651,9 +2682,9 @@ impl RoleSeg {
             | R::CapVertex(_, v)
             | R::BandRim(v)
             | R::MeridianVertex(_, v)
-            | R::Pole(v) => vec![Referent::Corner(*v)],
-            R::LoftWall(es) => es.iter().map(|&(_, e)| Referent::Piece(e)).collect(),
-            R::LoftSectionEdge(_, e) => vec![Referent::Piece(*e)],
+            | R::Pole(v) => vec![Referent::Corner(v.clone())],
+            R::LoftWall(es) => es.iter().map(|(_, e)| Referent::Piece(e.clone())).collect(),
+            R::LoftSectionEdge(_, e) => vec![Referent::Piece(e.clone())],
             R::LoftSeam(vs) => vs.iter().map(|(_, v)| Referent::Piece(v.piece())).collect(),
             R::LoftSectionVertex(_, v) => vec![Referent::Piece(v.piece())],
             inert_seg!()
@@ -2784,6 +2815,7 @@ mod tests {
             ProfileEdgeRef::Piece {
                 step: StepId::new(0, 3),
                 role: PieceRole::RunOut,
+                member: Vec::new(),
             },
             ProfileEdgeRef::Section {
                 circle: SectionCircle::Bore,
@@ -2864,6 +2896,67 @@ mod tests {
         );
     }
 
+    /// **A piece's member rides the wire only where it has one**: a
+    /// piece outside any block writes the text a document saved before
+    /// members existed, and that text reads back as it; a member's
+    /// piece and its start round-trip with the member, and are other
+    /// pieces than the one outside any block, and than each other.
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn a_pieces_member_rides_the_wire_only_where_it_has_one() {
+        use std::collections::BTreeSet;
+        let piece = |member| ProfileEdgeRef::Piece {
+            step: StepId::new(0, 3),
+            role: PieceRole::RunOut,
+            member,
+        };
+        let saved = r#"{"Piece":{"step":"0:0000000000000003","role":"RunOut"}}"#;
+        let read: ProfileEdgeRef = serde_json::from_str(saved).expect("an old piece reads");
+        assert_eq!(read, piece(Vec::new()), "an old piece reads with no member");
+        assert_eq!(
+            serde_json::to_string(&piece(Vec::new())).expect("serializes"),
+            saved,
+            "a piece outside any block writes no member"
+        );
+        let index = crate::VarId::new(1, 9);
+        let members = [vec![(index, 0)], vec![(index, 1)]];
+        for at in &members {
+            let e = piece(at.clone());
+            let text = serde_json::to_string(&e).expect("serializes");
+            assert!(text.contains(r#""member":"#), "a member is written: {text}");
+            let back: ProfileEdgeRef = serde_json::from_str(&text).expect("reads back");
+            assert_eq!(back, e, "the member round-trips: {text}");
+            let v = e.start();
+            let back: super::ProfileVertexRef =
+                serde_json::from_str(&serde_json::to_string(&v).expect("serializes"))
+                    .expect("reads back");
+            assert_eq!(back, v, "the start keeps the member");
+            assert_eq!(back.piece(), e, "and is the piece's start");
+            let wall = band(N, e);
+            let back: StableName =
+                serde_json::from_str(&serde_json::to_string(&wall).expect("serializes"))
+                    .expect("reads back");
+            assert_eq!(back, wall, "a name round-trips with its piece's member");
+        }
+        let names: BTreeSet<StableName> = [Vec::new(), members[0].clone(), members[1].clone()]
+            .into_iter()
+            .map(|at| band(N, piece(at)))
+            .collect();
+        assert_eq!(
+            names.len(),
+            3,
+            "pieces that differ only in member are other names"
+        );
+        let corners: BTreeSet<_> = names
+            .iter()
+            .map(|n| match &n.path[..] {
+                [RoleSeg::Band(run)] => run.pieces()[0].start(),
+                _ => unreachable!("built as a band"),
+            })
+            .collect();
+        assert_eq!(corners.len(), 3, "and their starts are other corners");
+    }
+
     /// **A name's piece steps are its own path's and every carried
     /// name's**.
     #[test]
@@ -2875,6 +2968,7 @@ mod tests {
                 ProfileEdgeRef::Piece {
                     step: StepId::new(0, step),
                     role: PieceRole::Leg,
+                    member: Vec::new(),
                 }
                 .into(),
             )],
@@ -2907,6 +3001,7 @@ mod tests {
         let piece = |step: u64| ProfileEdgeRef::Piece {
             step: StepId::new(0, step),
             role: PieceRole::Leg,
+            member: Vec::new(),
         };
         let run = PieceRun::new(vec![piece(3), piece(4)]).expect("two pieces");
         let v = piece(4).start();

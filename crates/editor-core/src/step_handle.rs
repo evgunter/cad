@@ -453,7 +453,11 @@ impl ProfileProgram {
                 role,
             });
         }
-        Ok(ProfileEdgeRef::Piece { step, role })
+        Ok(ProfileEdgeRef::Piece {
+            step,
+            role,
+            member: Vec::new(),
+        })
     }
 }
 

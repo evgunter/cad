@@ -1633,6 +1633,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                             editor_core::ProfileEdgeRef::Piece {
                                 step: StepId::new(0, tagged(8)),
                                 role: editor_core::PieceRole::Leg,
+                                member: Vec::new(),
                             }
                             .into(),
                         )],
@@ -1885,6 +1886,7 @@ fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
             ProfileVertexRef::Piece {
                 step: StepId::new(0, tagged(1)),
                 role: editor_core::PieceRole::Leg,
+                member: Vec::new(),
             },
         )],
     };
@@ -1895,6 +1897,7 @@ fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
             ProfileEdgeRef::Piece {
                 step: StepId::new(0, tagged(step)),
                 role: editor_core::PieceRole::Leg,
+                member: Vec::new(),
             }
             .into(),
         )],
@@ -2631,6 +2634,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                             editor_core::ProfileVertexRef::Piece {
                                 step: StepId::new(0, tagged(0)),
                                 role: editor_core::PieceRole::Leg,
+                                member: Vec::new(),
                             },
                         )],
                     })
@@ -2702,6 +2706,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                     path: vec![RoleSeg::LateralEdge(editor_core::ProfileVertexRef::Piece {
                         step: StepId::new(0, tagged(2)),
                         role: editor_core::PieceRole::Leg,
+                        member: Vec::new(),
                     })],
                 }),
             },
@@ -3195,6 +3200,7 @@ fn a_step_id_fault_names_the_id_or_the_count() {
                         editor_core::ProfileEdgeRef::Piece {
                             step: StepId::new(0, tagged(9)),
                             role: editor_core::PieceRole::Leg,
+                            member: Vec::new(),
                         }
                         .into(),
                     )],

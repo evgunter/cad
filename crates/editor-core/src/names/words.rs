@@ -770,7 +770,7 @@ fn role_np(role: PieceRole) -> String {
 /// 0 step 2`).
 pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
     match e {
-        ProfileEdgeRef::Piece { step, role } => {
+        ProfileEdgeRef::Piece { step, role, member } => {
             let step = match by.step(*step) {
                 Some(at)
                     if feature == at.profile()
@@ -781,9 +781,14 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
                 Some(at) => sentence!(format_args!("{at} in "), by.node(at.profile())),
                 None => Sentence::from(format!("the profile step {step}")),
             };
-            match role {
+            let piece = match role {
                 PieceRole::Leg => step,
                 _ => sentence!(format_args!("{} of ", role_np(*role)), step),
+            };
+            if member.is_empty() {
+                piece
+            } else {
+                sentence!(format_args!("member {}'s ", member_values(member)), piece)
             }
         }
         ProfileEdgeRef::Section { circle, role } => Sentence::from(format!(
@@ -837,11 +842,7 @@ fn pieces(said: impl Iterator<Item = Sentence>) -> Sentence {
 }
 
 fn vertex(v: &ProfileVertexRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
-    let edge = match *v {
-        ProfileVertexRef::Piece { step, role } => ProfileEdgeRef::Piece { step, role },
-        ProfileVertexRef::Section { circle, role } => ProfileEdgeRef::Section { circle, role },
-    };
-    sentence!("the start of ", piece(&edge, feature, by))
+    sentence!("the start of ", piece(&v.piece(), feature, by))
 }
 
 /// The role the walk stopped at, in words, before its feature: one
@@ -1171,6 +1172,7 @@ mod tests {
         ProfileEdgeRef::Piece {
             step: StepId::new(0, step << 16),
             role: PieceRole::Leg,
+            member: Vec::new(),
         }
     }
 

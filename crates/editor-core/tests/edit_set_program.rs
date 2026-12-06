@@ -125,7 +125,14 @@ fn wall_of(doc: &editor_core::ProfileDoc, ext: RecipeNodeId, l: usize, k: usize)
 fn wall_by(ext: RecipeNodeId, step: StepId, role: PieceRole) -> StableName {
     fname(
         ext,
-        RoleSeg::Lateral(ProfileEdgeRef::Piece { step, role }.into()),
+        RoleSeg::Lateral(
+            ProfileEdgeRef::Piece {
+                step,
+                role,
+                member: Vec::new(),
+            }
+            .into(),
+        ),
     )
 }
 
@@ -1157,6 +1164,7 @@ fn every_step_id_fault_refuses_typed_at_the_load_door() {
     let unminted = ProfileEdgeRef::Piece {
         step: stray,
         role: PieceRole::Leg,
+        member: Vec::new(),
     };
     let compact = body.to_string();
     assert!(
@@ -1507,6 +1515,7 @@ fn a_circle_splits_phase_edit_moves_its_pieces_and_renames_none() {
         RoleSeg::LateralEdge(editor_core::ProfileVertexRef::Piece {
             step,
             role: PieceRole::Piece(0),
+            member: Vec::new(),
         }),
     );
     let doc = paint(&doc, &wall);
@@ -1761,7 +1770,11 @@ fn two_pieces_on_one_carrier_are_one_wall_named_by_both() {
     ]);
     let (doc, profile, ext) = extruded("vanish-one-segment", vec![chain]);
     let ids = ids_of(&doc, profile);
-    let piece = |step, role| ProfileEdgeRef::Piece { step, role };
+    let piece = |step, role| ProfileEdgeRef::Piece {
+        step,
+        role,
+        member: Vec::new(),
+    };
     let both = fname(
         ext,
         RoleSeg::Lateral(
@@ -2195,10 +2208,7 @@ impl Through {
 
     /// The wall over `piece` alone, and the edge at its start.
     fn wall_and_strut(self, node: RecipeNodeId, piece: ProfileEdgeRef) -> [StableName; 2] {
-        let ProfileEdgeRef::Piece { step, role } = piece else {
-            panic!("a program's piece: {piece:?}")
-        };
-        let vertex = editor_core::ProfileVertexRef::Piece { step, role };
+        let vertex = piece.start();
         match self {
             Self::Extrude => [
                 fname(node, RoleSeg::Lateral(piece.into())),
@@ -2234,7 +2244,14 @@ fn held_candidates(
     for (lp, ids) in p.loops.iter().zip(&p.ids) {
         for (roles, &step) in drawable_roles(lp).iter().zip(ids) {
             for &role in roles {
-                out.extend(through.wall_and_strut(ext, ProfileEdgeRef::Piece { step, role }));
+                out.extend(through.wall_and_strut(
+                    ext,
+                    ProfileEdgeRef::Piece {
+                        step,
+                        role,
+                        member: Vec::new(),
+                    },
+                ));
             }
         }
     }

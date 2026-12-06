@@ -1845,6 +1845,7 @@ pub(super) mod tests {
             let e = ProfileEdgeRef::Piece {
                 step,
                 role: PieceRole::Piece(2),
+                member: Vec::new(),
             };
             let e2 = ProfileEdgeRef::Section {
                 circle: SectionCircle::Bore,
@@ -1853,6 +1854,7 @@ pub(super) mod tests {
             let v = ProfileVertexRef::Piece {
                 step,
                 role: PieceRole::Leg,
+                member: Vec::new(),
             };
             vec![
                 R::OutputBody,
@@ -2378,6 +2380,7 @@ pub(super) mod tests {
                     ProfileEdgeRef::Piece {
                         step: StepId::new(0, 7),
                         role: PieceRole::Leg,
+                        member: Vec::new(),
                     }
                     .into(),
                 )],
@@ -2432,6 +2435,7 @@ pub(super) mod tests {
                     ProfileEdgeRef::Piece {
                         step: StepId::new(0, i as u64),
                         role: PieceRole::Leg,
+                        member: Vec::new(),
                     }
                     .into(),
                 )],
