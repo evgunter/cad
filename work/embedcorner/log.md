@@ -1740,3 +1740,19 @@ The 8191 lane merged 8195 (306707a9c6) and retargeted PR 8191's base to `embedco
 - **The route:** main comes in through the bottom of the stack. The 8188 lane (session_013QoYWX3FXkVQdyX2JXofHb) merges main and lists each non-trivial resolution for my read. Then 8195's lane merges 8188, and 8191's merges 8195.
 - **8188's merge** still waits on Ev: my merge call at 12-04 11:21Z was refused.
 - **Class finding:** an approved PR whose merge waits on a person drifts away from main while the program lands around it. The stack above it then pays for the drift.
+
+## 2026-12-06T00:42Z — brick P0: the bisect pins PR 8309's corner cut; ours, (A) ruled
+
+The lane (session_013QoYWVYGjM9J6XZPUQGULD, row record ab44bb124) bisected and traced it.
+- **Bisect:** PR 7634 and PR 8302 pass; PR 8309 (embedchart/grid-on-line) fails. A split of 8309 shows the cause is `clearance::cut_at` / `injective::corner_cut`, not 8309's whole-turn window.
+- **Trace:** the cut puts a cell side exactly along face 10's line edge 24v1, at a non-dyadic v = −0.85. Cells below it meet the face only along their own top side, at vertex 18.
+  - There `present_quadrant` → `quadrant` sees `y.1 == 0` and refuses Local at both leans. The pair splits to depth 40.
+- **Whose it is:** ours. 8309's cut is right; it exposes a quadrant reading that never handled a cell meeting Q only along a leg on its own side. Before 8309 such sides were dyadic, and there is no witness of the dyadic case.
+  - It is none of the three rows the P0 cites. Its nearest relative is the closed `a-vertex-alone-quadrant-…-has-no-width-to-depart-across`.
+- **Ruled:**
+  - (A): present a non-degenerate R that contains the face's part, with the soundness argument at the site. Both legs, both leans, and `h` from the cell.
+  - (B), the walk-level coverage argument: declined for now, because it changes `Vacuous`. Logged in the row.
+  - (C), declining the cut: declined.
+  - The lane also sweeps every reading with the same zero-width shape that non-dyadic cuts can now reach.
+- **Tier:** dual FULL. It is a new presentation that reads over a superset of the cell.
+- **Class finding:** a change that makes cell sides land on arbitrary coordinate lines, not only dyadic ones, exposes every reading that assumed a face edge never lies on a cell side. Hence the sweep.
