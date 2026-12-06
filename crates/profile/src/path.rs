@@ -398,6 +398,7 @@ use crate::{BuiltArc, ProfileLoop, Segment};
 pub(crate) mod arc_fillet;
 mod family;
 mod onto;
+mod open;
 pub mod order;
 pub mod program;
 pub mod shape;
@@ -414,6 +415,7 @@ pub use family::{
 /// are `Entry → Closed` transitions), so they are defined in
 /// [`program`]; this module is their public home.
 pub use onto::{ArcOnto, ArcOntoStart, OntoTarget};
+pub use open::{Joint, JointKind, Leg, LegShape, OpenPath, PlanarChain};
 pub use order::OrderFault;
 #[doc(inline)]
 pub use program::{circle, circle_split, rectangle};
@@ -3228,9 +3230,9 @@ pub struct Core<T: Real> {
     /// The joints the chain's constructors made tangent
     /// ([`ConstructedLoop::constructed_joints`]).
     tangent: Vec<usize>,
-    /// The declared cusps that reverse a straight leg, as vertex
-    /// indices: a straight run leaving one lies back over the leg.
-    cusps_on_lines: Vec<usize>,
+    /// The declared cusps, as vertex indices: each is one of `tangent`'s
+    /// joints, whose leaving segment reverses the leg arriving at it.
+    cusps: Vec<usize>,
     start_pos: Option<Point2<T>>,
     start_ang: Option<UnitVec2<T>>,
     first_seg: FirstSeg,
@@ -3307,7 +3309,7 @@ impl<T: Real> Core<T> {
         Self {
             verts: Vec::new(),
             tangent: Vec::new(),
-            cusps_on_lines: Vec::new(),
+            cusps: Vec::new(),
             start_pos: None,
             start_ang: None,
             first_seg: FirstSeg::NotYet,
@@ -3415,24 +3417,25 @@ impl<T: Real> Core<T> {
     /// holds only its seed, which is what `completed` below says and
     /// why it saturates. A step that ran while the chain grew from `a`
     /// to `b` vertices therefore produced `completed(a)..completed(b)`.
-    /// The CLOSING step produces one more — the seam segment, which
-    /// leaves the chain's last vertex and needs no vertex of its own —
-    /// so the final span ends at the vertex count itself.
+    /// The final span ends at the chain's segment count ([`Ends`]): a
+    /// CLOSING step produces one more segment than its vertices
+    /// complete, the seam segment, which leaves the chain's last vertex
+    /// and needs no vertex of its own.
     ///
     /// `completed` is monotone and `step_starts` is non-decreasing (a
     /// chain only grows), so `start <= end` holds for every span by
     /// construction; [`StepSpan::new`] asserts it rather than this
     /// clamping it back into range.
-    fn step_spans(&self) -> Vec<crate::structure::StepSpan> {
+    fn step_spans(&self, ends: Ends) -> Vec<crate::structure::StepSpan> {
         let completed = |verts: usize| verts.saturating_sub(1);
-        let closed = self.verts.len();
+        let last = ends.segments(self.verts.len());
         self.step_starts
             .iter()
             .enumerate()
             .map(|(j, &a)| {
                 let end = match self.step_starts.get(j + 1) {
                     Some(&b) => completed(b),
-                    None => closed,
+                    None => last,
                 };
                 crate::structure::StepSpan::new(completed(a), end)
             })
@@ -3645,22 +3648,19 @@ impl<T: Real> Core<T> {
         }
     }
 
-    /// Notes a declared cusp at the chain's last vertex when the leg it
-    /// ends is straight ([`Core::cusps_leave_on_arcs`]).
-    fn cusp_on_a_line(&mut self) {
-        if let Some(last) = self.verts.len().checked_sub(1)
-            && last > 0
-            && self.verts[last - 1].arc.is_none()
-        {
-            self.cusps_on_lines.push(last);
+    /// Notes a declared cusp at the chain's last vertex.
+    fn cusp_at_last(&mut self) {
+        if let Some(last) = self.verts.len().checked_sub(1) {
+            self.cusps.push(last);
         }
     }
 
     /// **A cusp on a straight leg leaves on an arc**: the line leaving
     /// it would lie back over the leg ([`PathError::CuspDoublesBackOverLeg`]).
     fn cusps_leave_on_arcs(&self) -> Result<(), PathError<T>> {
-        for &k in &self.cusps_on_lines {
-            if let Some(v) = self.verts.get(k)
+        for &k in &self.cusps {
+            if let Some([before, v]) = k.checked_sub(1).and_then(|j| self.verts.get(j..=k))
+                && before.arc.is_none()
                 && v.arc.is_none()
             {
                 return Err(PathError::CuspDoublesBackOverLeg { at: v.at });
@@ -3755,24 +3755,40 @@ impl<T: Real> Core<T> {
         }
     }
 
-    /// Finishes the loop, returning it PAIRED with the program that
-    /// produced it (see [`ClosedLoop`]): each vertex with the segment
-    /// its construction stored, every arc's proved endpoint facts
-    /// registered at the run's `tol` on the vertices the chain closed
-    /// with ([`BuiltArc::register`]).
-    fn finish(mut self, tol: Tol) -> ClosedLoop<T> {
-        let spans = self.step_spans();
+    /// **What closing a chain and ending it open share**: the stored
+    /// chain, each vertex with the segment its construction stored and
+    /// every arc's proved endpoint facts registered at the run's `tol`
+    /// ([`BuiltArc::register`]); the joints its constructors made
+    /// tangent, ascending; and the structure record. The program stays
+    /// in the core for the caller to move out.
+    fn lower(
+        &mut self,
+        ends: Ends,
+        tol: Tol,
+    ) -> (
+        Vec<crate::DirectedLink<T>>,
+        Vec<usize>,
+        crate::structure::ReplayStructure,
+    ) {
+        let spans = self.step_spans(ends);
         let radii = core::mem::take(&mut self.radii);
-        let pieces = self.segment_pieces();
+        let pieces = self.segment_pieces(ends);
         let structure = self.take_structure();
         let structure = structure.into_record(spans, radii, pieces);
         structure.check_role_lists(&self.program);
         let mut joints = core::mem::take(&mut self.tangent);
         joints.sort_unstable();
         joints.dedup();
+        (self.stored_chain(ends, Some(tol)), joints, structure)
+    }
+
+    /// Finishes the loop, returning it PAIRED with the program that
+    /// produced it (see [`ClosedLoop`]).
+    fn finish(mut self, tol: Tol) -> ClosedLoop<T> {
+        let (links, joints, structure) = self.lower(Ends::Closed, tol);
         ClosedLoop {
             loop_: ConstructedLoop {
-                loop_: ProfileLoop::from_directed_chain(self.stored_chain(Some(tol))),
+                loop_: ProfileLoop::from_directed_chain(links),
                 joints,
             },
             program: self.program,
@@ -3780,12 +3796,31 @@ impl<T: Real> Core<T> {
         }
     }
 
-    /// The chain as (vertex, stored segment, recorded directions)
-    /// triples, each arc's proved endpoint facts registered at `tol`
-    /// when there is one.
-    fn stored_chain(&self, tol: Option<Tol>) -> Vec<crate::DirectedLink<T>> {
-        let n = self.verts.len();
-        (0..n).map(|k| self.stored_segment(k, tol)).collect()
+    /// Finishes the chain OPEN at its last vertex, returning it paired
+    /// with the program that produced it (see [`OpenPath`]): its entry
+    /// pose is the entry vertex and the direction its first leg left
+    /// along.
+    fn finish_open(mut self, tol: Tol) -> Result<OpenPath<T>, PathError<T>> {
+        let heading = self.start_ang.ok_or(PathError::UnderdeterminedLeg {
+            site: "a chain ended open before any leg bound its entry direction",
+        })?;
+        let end = self.head()?;
+        let (links, joints, structure) = self.lower(Ends::Open, tol);
+        let chain = PlanarChain::of(heading, links, end, &joints, &self.cusps)?;
+        Ok(OpenPath {
+            chain,
+            program: self.program,
+            structure,
+        })
+    }
+
+    /// The chain's stored segments as (vertex, stored segment, recorded
+    /// directions) triples, each arc's proved endpoint facts registered
+    /// at `tol` when there is one.
+    fn stored_chain(&self, ends: Ends, tol: Option<Tol>) -> Vec<crate::DirectedLink<T>> {
+        (0..ends.segments(self.verts.len()))
+            .map(|k| self.stored_segment(k, tol))
+            .collect()
     }
 
     /// Vertex `k`, the segment leaving it and the directions its verb
@@ -3812,21 +3847,53 @@ impl<T: Real> Core<T> {
         }
     }
 
-    /// The piece every segment of the closed chain is, in segment
-    /// order. Every segment of a closed chain was set, and so was named
-    /// ([`Core::set_leaving`]); a segment that was not would
-    /// be an emission that bypassed the door.
-    fn segment_pieces(&self) -> Vec<crate::structure::Piece> {
-        (0..self.verts.len())
+    /// The piece every segment of the finished chain is, in segment
+    /// order. Every segment of a finished chain was set, and so was
+    /// named ([`Core::set_leaving`]); a segment that was not would be
+    /// an emission that bypassed the door.
+    fn segment_pieces(&self, ends: Ends) -> Vec<crate::structure::Piece> {
+        (0..ends.segments(self.verts.len()))
             .map(|k| {
                 self.pieces.get(k).copied().flatten().unwrap_or_else(|| {
                     unreachable!(
-                        "every segment of a closed chain is emitted through set_leaving, which \
+                        "every segment of a finished chain is emitted through set_leaving, which \
                          names it; segment {k} was not"
                     )
                 })
             })
             .collect()
+    }
+}
+
+/// **How a finished chain ends**: back at its entry vertex (a loop), or
+/// at its last vertex (a path). The one place the two lowerings differ
+/// in shape: which segments and which joints the chain has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ends {
+    /// The last vertex leaves on the closing segment, back to the entry.
+    Closed,
+    /// The last vertex leaves on nothing.
+    Open,
+}
+
+impl Ends {
+    /// How many segments a chain of `verts` vertices stores: segment
+    /// `k` leaves vertex `k`.
+    fn segments(self, verts: usize) -> usize {
+        match self {
+            Self::Closed => verts,
+            Self::Open => verts.saturating_sub(1),
+        }
+    }
+
+    /// Whether vertex `j` of a chain of `verts` vertices is a joint,
+    /// two segments meeting: every vertex of a loop, and every vertex
+    /// of a path but its two ends.
+    fn is_joint(self, j: usize, verts: usize) -> bool {
+        match self {
+            Self::Closed => j < verts,
+            Self::Open => j > 0 && j + 1 < verts,
+        }
     }
 }
 
@@ -4649,7 +4716,7 @@ impl<T: Decide> Core<T> {
     /// disagreement with a construction, so it is validation's and not
     /// this reading's. The skip below is that boundary, not an
     /// oversight.
-    fn fillets_carry_their_tangency(&self, tol: Tol) -> Result<(), PathError<T>> {
+    fn fillets_carry_their_tangency(&self, ends: Ends, tol: Tol) -> Result<(), PathError<T>> {
         let band = linear_band(tol)?;
         let closing = self.current_step()?;
         for &FilletArcRecord {
@@ -4658,7 +4725,7 @@ impl<T: Decide> Core<T> {
             bound_at,
         } in &self.fillet_arcs
         {
-            self.fillet_carries_its_tangency(leaving, radius, band)
+            self.fillet_carries_its_tangency(leaving, radius, ends, band)
                 .map_err(|refusal| {
                     PathError::deferred(bound_at, closing, Deferral::FilletStoredForm, refusal)
                 })?;
@@ -4672,6 +4739,7 @@ impl<T: Decide> Core<T> {
         &self,
         leaving: usize,
         radius: T,
+        ends: Ends,
         band: Band,
     ) -> Result<(), PathError<T>> {
         let n = self.verts.len();
@@ -4731,9 +4799,10 @@ impl<T: Decide> Core<T> {
         // Joint v is the junction between segment v − 1 and segment
         // v, so the arc's incoming joint is its own index and its
         // outgoing joint the next one — each checked only where the
-        // door declared it (see the reach, above).
+        // door declared it (see the reach, above). A path's two ends
+        // join nothing.
         for (joint, before) in [(leaving, true), (arc_seg % n, false)] {
-            if !self.tangent.contains(&joint) {
+            if !ends.is_joint(joint, n) || !self.tangent.contains(&joint) {
                 continue;
             }
             let other = if before {
@@ -4772,20 +4841,32 @@ impl<T: Decide> Core<T> {
         Ok(())
     }
 
-    /// Finishes the loop, after re-reading every fillet arc in it the
-    /// way validation will ([`Core::fillets_carry_their_tangency`]),
-    /// whose refusals name a fillet's own levers, and then reading every
-    /// arc back against what was authored ([`arc_reads_back`]): the
-    /// door's output is a loop whose fillet declarations the stored form
-    /// carries and whose arcs pass through their authored points, or it
-    /// is a refusal.
+    /// Finishes the loop once [`Core::checked`] passes it.
     fn build(self, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>> {
+        self.checked(Ends::Closed, tol)?;
+        Ok(self.finish(tol))
+    }
+
+    /// Finishes the chain open once [`Core::checked`] passes it.
+    fn build_open(self, tol: Tol) -> Result<OpenPath<T>, PathError<T>> {
+        self.checked(Ends::Open, tol)?;
+        self.finish_open(tol)
+    }
+
+    /// **What a chain is checked for before it leaves the door**, closed
+    /// or open: every fillet arc in it re-read the way validation will
+    /// ([`Core::fillets_carry_their_tangency`]), whose refusals name a
+    /// fillet's own levers, and then every arc read back against what
+    /// was authored ([`arc_reads_back`]). The door's output is a chain
+    /// whose fillet declarations the stored form carries and whose arcs
+    /// pass through their authored points, or it is a refusal.
+    fn checked(&self, ends: Ends, tol: Tol) -> Result<(), PathError<T>> {
         self.cusps_leave_on_arcs()?;
-        self.fillets_carry_their_tangency(tol)?;
+        self.fillets_carry_their_tangency(ends, tol)?;
         let band = linear_band(tol)?;
         let closing = self.current_step()?;
         let n = self.verts.len();
-        for (k, v) in self.verts.iter().enumerate() {
+        for (k, v) in self.verts.iter().enumerate().take(ends.segments(n)) {
             let start = v.at;
             if let Some(built) = v.arc {
                 let piece =
@@ -4794,7 +4875,7 @@ impl<T: Decide> Core<T> {
                         .copied()
                         .flatten()
                         .ok_or(PathError::UnderdeterminedLeg {
-                            site: "an arc segment of a closed chain that no emission named",
+                            site: "an arc segment of a finished chain that no emission named",
                         })?;
                 let verb = self.program.get(piece.step).map(Step::verb).ok_or(
                     PathError::UnderdeterminedLeg {
@@ -4807,7 +4888,7 @@ impl<T: Decide> Core<T> {
                     })?;
             }
         }
-        Ok(self.finish(tol))
+        Ok(())
     }
 
     /// Takes the opened fillet and its chain-side bookkeeping, which
@@ -5853,7 +5934,7 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
     fn cusp_kernel(mut self) -> PartialPath<T, HasPos<WithIncoming>, HasAng> {
         self.tip.ang = self.inherited(true);
         self.core.construct_last();
-        self.core.cusp_on_a_line();
+        self.core.cusp_at_last();
         in_state(self.core, self.tip)
     }
 
