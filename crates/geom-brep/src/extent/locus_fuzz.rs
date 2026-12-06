@@ -1,8 +1,10 @@
 //! **A pieced locus reads each station as its pieces' covers do**:
 //! over random carriers (ellipses held at their centre and on their arc,
-//! spiric ovals near and at the tube's self-touch, rational splines) and
-//! random spans (a whole turn, past it, across zero, a point, reversed),
-//! the run [`BoundaryStations::run_from_edge`] reads from one station is
+//! spiric ovals near and at the tube's self-touch, rational splines,
+//! periodic loops as built and run back), each read whole whatever the
+//! edge's span, so a span drawn on it (a whole turn, past it, across
+//! zero, a point, reversed) only places two of the stations, the run
+//! [`BoundaryStations::run_from_edge`] reads from one station is
 //! the one [`BoundaryStations::run_from_edge_by_covers`] reads against
 //! each piece's whole cover, bit for bit at `f64` and end for end, with
 //! the certification flag, at `Interval` from a point and from a box.
@@ -37,8 +39,8 @@ fn band() -> geom_core::Band {
 }
 
 /// A carrier of `kind` (an ellipse held at its centre, one held on its
-/// arc, a spiric oval, a rational spline) and a span on it, or `None`
-/// where the draw builds no carrier.
+/// arc, a spiric oval, a rational spline, a periodic loop) and a span
+/// on it, or `None` where the draw builds no carrier.
 fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
     let p = |r: &mut Rng, s: f64| Point3::new(r.range(-s, s), r.range(-s, s), r.range(-s, s));
     let v = |r: &mut Rng| Vec3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
@@ -94,7 +96,7 @@ fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
             .ok()
             .map(|c| (c, span))
         }
-        _ => {
+        3 => {
             let knots = geom_core::KnotVector::clamped(
                 vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0, 1.0],
                 3,
@@ -116,24 +118,52 @@ fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
                 .ok()
                 .map(|s| (Curve3::Nurbs(std::sync::Arc::new(s)), span))
         }
+        _ => {
+            // A star-shaped loop about the origin, its radius and height
+            // wandering, as built or run back.
+            let n = 6 + r.below(15);
+            let points: Vec<_> = (0..n)
+                .map(|i| {
+                    let a = core::f64::consts::TAU * (i as f64) / (n as f64);
+                    let radius = scale * r.range(0.5, 2.0);
+                    Point3::new(
+                        radius * a.cos(),
+                        radius * a.sin(),
+                        scale * r.range(-0.5, 0.5),
+                    )
+                })
+                .collect();
+            let built = geom::PeriodicNurbs3::interpolate(&points).ok()?;
+            let turns = built.period();
+            let spline = if r.unit() < 0.5 {
+                built.reversed()
+            } else {
+                built
+            };
+            let t = turns * r.range(-3.0, 3.0);
+            Some((
+                Curve3::Periodic(std::sync::Arc::new(spline)),
+                (t, t + turns * r.range(0.0, 1.0)),
+            ))
+        }
     }
 }
 
 #[test]
 fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
     let mut r = fuzz::start("extent_pieced_locus");
-    let trials = fuzz::scaled(12);
+    let trials = fuzz::scaled(15);
     // An enclosure's two ends, each `f64`'s bits, and whether it
     // certifies.
     let ends = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
-    let (mut built, mut compared, mut boxed) = ([0usize; 4], 0usize, 0usize);
+    let (mut built, mut compared, mut boxed) = ([0usize; 5], 0usize, 0usize);
     for trial in 0..trials {
-        let kind = trial % 4;
+        let kind = trial % 5;
         let Some((c, span)) = carrier(&mut r, kind) else {
             continue;
         };
         built[kind] += 1;
-        let far = [1e-6, 1.0, 100.0][trial / 4 % 3];
+        let far = [1e-6, 1.0, 100.0][trial / 5 % 3];
         let stations: Vec<Point3<f64>> = (0..6)
             .map(|_| Point3::new(r.range(-far, far), r.range(-far, far), r.range(-far, far)))
             .chain([c.eval(span.0), c.mid_point(span.0, span.1)])

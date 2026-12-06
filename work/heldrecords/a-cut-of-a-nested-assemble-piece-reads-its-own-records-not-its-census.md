@@ -2,10 +2,11 @@
 id: a-cut-of-a-nested-assemble-piece-reads-its-own-records-not-its-census
 kind: issue
 title: A boolean distributed over a ⊔ cuts each nested ⊔ piece with that piece's own records, not the touches its census kept
-status: open
+status: dispatched
 opened: 2026-10-29
 priority: P1
 cost: M
+branch: heldrecords/nested-cut
 refs: [5999, a-finished-body-holds-its-contact-records-at-every-door]
 ---
 
