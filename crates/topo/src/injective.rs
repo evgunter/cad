@@ -7226,7 +7226,12 @@ fn through_of(
     if e.ends[0] == e.ends[1] {
         // A closed edge has no end to read through but its own join
         // ([`join_of`]): read over the whole curve as a conic corner is.
-        if !(c.on == OnShared::Alone && !c.lens && c.read == c.other && !stops && whole_turn(t0, t1)) {
+        if !(c.on == OnShared::Alone
+            && !c.lens
+            && c.read == c.other
+            && !stops
+            && whole_turn(t0, t1))
+        {
             return Err(Unpresented::Local);
         }
         let half = TURN * (0.5 + 1.0 / 64.0);
