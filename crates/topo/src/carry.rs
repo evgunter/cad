@@ -243,6 +243,9 @@ fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
         at.sort_unstable();
         Some(at)
     };
+    // A loop added or lengthened also changes how the face meets itself
+    // (below); what this alone tells apart, the loops' roles and split
+    // over equal places, no door changes on a face it leaves today.
     x.boundary.sense == y.boundary.sense
         && x.boundary.loops == y.boundary.loops
         && sx.same_content_by(sy, same)
