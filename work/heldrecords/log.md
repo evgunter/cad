@@ -518,3 +518,11 @@
   - wire.rs's `acc_records` is left, with a dated line on ONECOPY's row.
   - The stripped-operand bar promotion is added to the gate-flip row.
   (HELDRECORDS orchestrator)
+- 2026-12-06 — **PR 8490 (census-rows) merged**, closing `is-a-row-a-joins-census-mints-among-the-values-coincidences`. Dual review: both APPROVE. The fix pass at eda9367a5 (`gate ok` green):
+  - the nested distribute's census re-cite is range-checked at its site;
+  - `product::Decided` holds `ArrivalRow`s, and `gather_into` asserts the arrival↔copy pairing (the count and each copy's read);
+  - the topo pin is specific (JoinDesync's `what`, and Ok on the pass half);
+  - a Python pin for `ev.coincidences(<⊔>)`;
+  - ASSEMBLY.md §A5 and the docs.
+  Evidence (hosted slow set, base 4840536970): refused→built none; built→refused only the square-search fuzz seed, red on the base and recorded on GREEN's row.
+  Filed P2: `a-cuts-census-row-names-its-cells-in-a-table-the-door-cannot-walk` and `a-census-row-is-known-by-its-site-in-door-rows-and-by-its-position-elsewhere`. (HELDRECORDS orchestrator)

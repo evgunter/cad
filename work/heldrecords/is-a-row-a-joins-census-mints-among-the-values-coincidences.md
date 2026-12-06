@@ -2,11 +2,11 @@
 id: is-a-row-a-joins-census-mints-among-the-values-coincidences
 kind: issue
 title: A record a join's census mints cites a row that is not among the value's coincidences: is it one of them?
-status: dispatched
+status: closed
+closed: 2026-12-06
 opened: 2026-11-23
 priority: P1
 cost: M
-branch: heldrecords/census-rows
 ---
 
 
