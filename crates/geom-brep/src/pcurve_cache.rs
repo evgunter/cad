@@ -1163,23 +1163,17 @@ impl<T: Real> ChartLine<T> {
     }
 }
 
-/// **The chart line an image lies on, and how it runs along it**
-/// ([`Pcurve::coordinate_line`], [`Pcurve::held_line`]): the
-/// [`ChartLine`] its held coordinate states,
-/// and the moving channel's rate along the image's own parameter where
-/// that channel has one.
+/// **The chart line an iso image lies on, and how it runs along it**
+/// ([`Pcurve::held_line`]): the image's own [`ChartLine`], and the moving
+/// channel's rate along the image's own parameter.
 #[derive(Clone, Copy, Debug)]
 pub struct HeldLine<T> {
     /// The line: the channel held fixed and the value it is held at.
     pub line: ChartLine<T>,
-    /// The moving channel's rate, its sign the way the image runs along
-    /// the line: an `IsoLine`'s rate, an `IsoArc`'s whole displacement
-    /// (its parameter increases with the carrier's), a harmonic angle's
-    /// windings as a slope ([`angle_rate`]), a harmonic free channel's
-    /// linear coefficient. `None` where the moving channel has `cos t` or
-    /// `sin t` terms: the image lies on the line and may turn back along
-    /// it, so it states no one way.
-    pub rate: Option<T>,
+    /// The moving channel's rate: an `IsoLine`'s rate, an `IsoArc`'s
+    /// whole displacement (its parameter increases with the carrier's).
+    /// Its sign is the way the image runs along the line.
+    pub rate: T,
 }
 
 impl<T: Real> Pcurve<T> {
@@ -1191,17 +1185,12 @@ impl<T: Real> Pcurve<T> {
     /// of every image that does, and this one filters it to the iso
     /// variants (a spline chart's rows).
     pub fn held_line(&self) -> Option<HeldLine<T>> {
-        match *self {
-            Pcurve::IsoLine { line, rate, .. } => Some(HeldLine {
-                line,
-                rate: Some(rate),
-            }),
-            Pcurve::IsoArc { line, gd, .. } => Some(HeldLine {
-                line,
-                rate: Some(gd),
-            }),
-            _ => None,
-        }
+        let (line, rate) = match *self {
+            Pcurve::IsoLine { line, rate, .. } => (line, rate),
+            Pcurve::IsoArc { line, gd, .. } => (line, gd),
+            _ => return None,
+        };
+        Some(HeldLine { line, rate })
     }
 
     /// **Whether the image's FORM is one no iso line of its chart takes**:
@@ -1687,20 +1676,15 @@ impl<T: SpanLocate> Pcurve<T> {
     /// the one definition of an image that holds one chart coordinate.
     /// An iso image's stored line ([`Pcurve::held_line`]), or a
     /// [`Pcurve::Harmonic`] one of whose channels is constant by
-    /// structure: an angle of no windings, or a free channel whose `cos`,
-    /// `sin` and linear coefficients are each zero by structure, the
-    /// plain constant zero (carrying nothing else at a wrapper scalar,
-    /// `SpanLocate::plain_constant`) and, at `Interval`, certified
-    /// ([`Real::is_uncertified`]: an uncertified `[0, 0]` encloses another
-    /// expression). The constant channel alone states the line; its held
-    /// coordinate evaluates to the held value bit for bit
-    /// (`c + 0·cos t + 0·sin t + 0·t`). `u` is read first, so an image
-    /// holding both is a column. `None` for every other image.
-    ///
-    /// The rate is a second reading ([`HeldLine::rate`]): an angle's
-    /// windings, a free channel's linear coefficient where it has no
-    /// `cos` or `sin` term, and `None` where it has one, an image that
-    /// lies on the line and may turn back along it.
+    /// structure (an angle of no windings, or a free channel whose
+    /// `cos`, `sin` and linear coefficients are each the plain constant
+    /// zero, carrying nothing else at a wrapper scalar, and certified at
+    /// `Interval`) while the
+    /// other moves linearly (an angle, whose rate is its windings', or a
+    /// free channel with no `cos` or `sin` term, whose rate is its
+    /// linear coefficient): the C5 table's rims, rulings and meridians.
+    /// `u` is read first, so an image holding both is a column. `None`
+    /// for every other image.
     pub fn coordinate_line(&self) -> Option<HeldLine<T>> {
         if let Some(held) = self.held_line() {
             return Some(held);
@@ -1708,6 +1692,11 @@ impl<T: SpanLocate> Pcurve<T> {
         let Pcurve::Harmonic { u, v } = *self else {
             return None;
         };
+        // Zero by structure: the scalar IS zero, carrying nothing else
+        // (`SpanLocate::plain_constant`), so a coefficient that moves with
+        // a parameter of the scalar is no zero; and a certified zero, since
+        // an uncertified `[0, 0]` encloses another expression
+        // (`Real::is_uncertified`; `plain_constant` reads the bounds alone).
         let zero = |x: T| x.plain_constant() == Some(0.0) && !x.is_uncertified();
         let constant = |ch: Channel<T>| match ch {
             Channel::Angle { phase, winding: 0 } => Some(phase),
@@ -1726,7 +1715,7 @@ impl<T: SpanLocate> Pcurve<T> {
         };
         Some(HeldLine {
             line,
-            rate: rate(moving),
+            rate: rate(moving)?,
         })
     }
 

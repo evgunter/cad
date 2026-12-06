@@ -1501,7 +1501,7 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
     // arithmetic, and whether the lift moved it by a period.
     let piece = |i: usize, line: &geom_brep::HeldLine<T>| Piece {
         value: Interval::from_certified(line.line.value),
-        rate: line.rate.map(Interval::from_certified),
+        rate: Interval::from_certified(line.rate),
         moved: lift.rows()[i].lift != crate::joint::Deck::IDENTITY,
     };
     // A run splits where its held value steps: two lines on one axis,
@@ -1585,7 +1585,7 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
 /// whether the lift moved its image by a period.
 struct Piece {
     value: Interval,
-    rate: Option<Interval>,
+    rate: Interval,
     moved: bool,
 }
 
@@ -1641,17 +1641,11 @@ fn exact_value(x: Interval, moved: bool) -> Result<f64, PropsError> {
 
 /// The way a piece runs along its line ([`geom_brep::HeldLine::rate`] in
 /// chain order), decided by the rate's certified bracket lying wholly on
-/// one side of zero; a line with no rate states no way.
-fn way_along(x: Option<Interval>) -> Result<Way, PropsError> {
-    if let Some(x) = x
-        && x.is_certified()
-        && x.lo() > 0.0
-    {
+/// one side of zero.
+fn way_along(x: Interval) -> Result<Way, PropsError> {
+    if x.is_certified() && x.lo() > 0.0 {
         Ok(Way::WithChannel)
-    } else if let Some(x) = x
-        && x.is_certified()
-        && x.hi() < 0.0
-    {
+    } else if x.is_certified() && x.hi() < 0.0 {
         Ok(Way::AgainstChannel)
     } else {
         Err(PropsError::QuadratureUnsupported {

@@ -97,7 +97,7 @@ fn an_image_no_mint_held_to_a_line_holds_none() {
     let held = still.held_line().expect("an iso image holds its line");
     assert_eq!(
         (held.line.axis, held.line.value, held.rate),
-        (ChartAxis::U, 0.5, Some(0.0)),
+        (ChartAxis::U, 0.5, 0.0),
         "an iso image with a zero rate holds the line it stores"
     );
 }
@@ -108,13 +108,13 @@ fn an_image_no_mint_held_to_a_line_holds_none() {
 /// row `v = c` at the angle's rate, a ruling (`u` an angle of no
 /// windings, `v` linear) the column at the phase, at its linear rate.
 /// A channel is constant only where its `cos`, `sin` and linear terms are
-/// each the point zero, so a ruling's linear channel holds nothing; a
-/// constant channel beside one moving by a sinusoid states its line with
-/// no rate. Every iso image's line is its stored one.
+/// each the point zero, and the other must move linearly, so a ruling's
+/// linear channel holds nothing and a sinusoid (a tilted section's) is no
+/// line. Every iso image's line is its stored one.
 ///
 /// Red under a reading that takes a free channel with a linear term as
-/// constant (the ruling reads as the row its `v` starts on), or one that
-/// states a rate for a moving channel with a `cos` term.
+/// constant (the ruling reads as the row its `v` starts on), or one
+/// whose moving channel has a `cos` term.
 #[test]
 fn a_harmonic_holds_a_coordinate_line_only_by_structure() {
     use geom_brep::Channel;
@@ -122,7 +122,7 @@ fn a_harmonic_holds_a_coordinate_line_only_by_structure() {
         let c = |x: f64| T::from_f64(x);
         let line = |p: &Pcurve<T>| {
             p.coordinate_line()
-                .map(|h| (h.line.axis, point(h.line.value), h.rate.and_then(point)))
+                .map(|h| (h.line.axis, point(h.line.value), point(h.rate)))
         };
         let rim = Pcurve::Harmonic {
             u: Channel::Angle {
@@ -176,10 +176,9 @@ fn a_harmonic_holds_a_coordinate_line_only_by_structure() {
                 l: T::zero(),
             },
         };
-        assert_eq!(
-            line(&section),
-            Some((ChartAxis::U, Some(0.5), None)),
-            "{scalar}: beside a channel moving by a sinusoid, the line has no rate"
+        assert!(
+            line(&section).is_none(),
+            "{scalar}: a channel moving by a sinusoid runs no coordinate line"
         );
         let iso = Pcurve::iso_row(c(0.75), (c(0.0), c(1.0)), (c(0.0), c(1.0)));
         assert_eq!(
@@ -544,22 +543,19 @@ fn a_period_moved_seam_column_is_its_other_end() {
     }
 }
 
-/// **A harmonic image with a constant channel holds a line, and states a
-/// rate only where its moving channel has one** ([`Pcurve::coordinate_line`]):
+/// **A coordinate line's zero is certified** ([`Pcurve::coordinate_line`]):
 /// an angle of no windings beside a sliding channel is a column, a
-/// constant free channel beside a turning angle is a row, and a constant
-/// channel beside a channel with a `cos t` term is a line with no rate
-/// (each rate read by its sign: at `Interval` a winding's slope is
-/// `τ/τ`, an enclosure of `1` with width).
+/// constant free channel beside a turning angle is a row (each rate read
+/// by its sign: at `Interval` a winding's slope is `τ/τ`, an enclosure of
+/// `1` with width), and a constant channel beside one with a `cos t` term
+/// is no line.
 /// A free channel whose coefficients are a rounding off zero holds no
 /// line, and neither does one whose zero is an `Interval` `[0, 0]` that
 /// is not certified: that is the enclosure of another expression.
 ///
-/// Red under a `coordinate_line` that reads iso images alone ("a ruling"),
-/// under one that folds the rate into the line ("a line with no rate"),
-/// and under a zero that reads past the decoration ("not certified").
+/// Red under a zero that reads past the decoration ("not certified").
 #[test]
-fn a_harmonic_image_with_a_constant_channel_holds_its_line() {
+fn a_coordinate_lines_structural_zero_is_certified() {
     use geom_brep::Channel;
     fn at<T: Decide + Bounds>(scalar: &str) {
         let f = T::from_f64;
@@ -574,21 +570,19 @@ fn a_harmonic_image_with_a_constant_channel_holds_its_line() {
                 (
                     h.line.axis,
                     [h.line.value.lo(), h.line.value.hi()],
-                    h.rate.map(|r| {
-                        if r.lo() > 0.0 {
-                            1
-                        } else if r.hi() < 0.0 {
-                            -1
-                        } else {
-                            0
-                        }
-                    }),
+                    if h.rate.lo() > 0.0 {
+                        1
+                    } else if h.rate.hi() < 0.0 {
+                        -1
+                    } else {
+                        0
+                    },
                 )
             })
         };
         assert_eq!(
             read(Channel::fixed_angle(f(0.5)), slide(0.25, 0.0, 2.0)),
-            Some((ChartAxis::U, [0.5, 0.5], Some(1))),
+            Some((ChartAxis::U, [0.5, 0.5], 1)),
             "{scalar}: a ruling is the column it holds, sliding"
         );
         assert_eq!(
@@ -599,13 +593,13 @@ fn a_harmonic_image_with_a_constant_channel_holds_its_line() {
                 },
                 Channel::constant(f(0.75))
             ),
-            Some((ChartAxis::V, [0.75, 0.75], Some(-1))),
+            Some((ChartAxis::V, [0.75, 0.75], -1)),
             "{scalar}: a rim is the row it holds, turning"
         );
         assert_eq!(
             read(Channel::fixed_angle(f(0.5)), slide(0.25, 0.125, 0.0)),
-            Some((ChartAxis::U, [0.5, 0.5], None)),
-            "{scalar}: a line with no rate where the moving channel has a cosine"
+            None,
+            "{scalar}: no line where the moving channel has a cosine"
         );
         assert_eq!(
             read(

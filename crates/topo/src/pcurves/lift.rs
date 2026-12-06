@@ -290,7 +290,7 @@ impl<T: Decide> LiftedRow<T> {
     pub fn coordinate_line(&self) -> Option<HeldLine<T>> {
         let line = self.pcurve.coordinate_line()?;
         Some(HeldLine {
-            rate: line.rate.map(|rate| if self.plus { rate } else { -rate }),
+            rate: if self.plus { line.rate } else { -line.rate },
             ..line
         })
     }
@@ -625,11 +625,9 @@ impl<T: Decide> Lift<T> {
             return JointKind::Corner;
         }
         let way = |line: HeldLine<T>| {
-            line.rate.and_then(|rate| {
-                geom_core::k_stats::prove("lift_run_way", Margin::of(rate))
-                    .ok()
-                    .filter(|sign| *sign != Sign::Zero)
-            })
+            geom_core::k_stats::prove("lift_run_way", Margin::of(line.rate))
+                .ok()
+                .filter(|sign| *sign != Sign::Zero)
         };
         match (way(a), way(b)) {
             (Some(x), Some(y)) if x == y => JointKind::InRun,
