@@ -162,10 +162,9 @@ A canonical position is not a name. Profile-entity names
 its step's minted id and its role in that step's fixed list
 (`crates/editor-core/src/names/README.md`, "N1, the profile pieces") —
 which the replay records per segment (`ReplayStructure::pieces`), so no
-value edit, loop-role change or sense flip moves a name. Each segment
-is recorded for the step that owns its drawing, handed to the emission
-as a value and never read off pending state (the names README, N1,
-"belongs to the step that owns its drawing").
+value edit, loop-role change or sense flip moves a name. Which piece a
+segment is comes from the value-free walk's schedule, and the replay only
+fills it (the names README, N1, "One namer: the walk's schedule").
 `eval/anchor.rs` reads each loop's reversal as a `LoopAnchor` off the f64
 validation's own record (`CanonicalStructure`), and pairs each
 canonical segment and vertex with its piece (`ProfilePieces`). A step

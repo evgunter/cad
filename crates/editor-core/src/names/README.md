@@ -249,10 +249,18 @@ walls"):
   resolves the corner. Its role is on that step's list, and its member is
   the one that step was drawn at. Nothing a step leaves pending for whatever
   comes next, and no geometric reading, decides which piece a segment is.
-  The replay carries this as an argument, not as state it reads: every
-  emission and every refusal is handed its owning step explicitly, with no
-  default, and a fillet's pending record holds the fillet's own step for
-  its run in and arc.
+- **One namer: the walk's schedule.** The value-free walk of the written
+  steps decides a profile's pieces, their owners, their order, and the step
+  at which each is filled. A fillet's run in and arc are filled at the step
+  that resolves the corner, and an `arc_onto` leg at its director, each
+  still owned by its authoring step. A seam fillet's close also retrims the
+  first piece's start. The replay folds over the written steps and fills
+  exactly the pieces scheduled for each, computing each one's geometry, or
+  that it is not drawn. It decides nothing about which piece it is, so
+  agreement with the walk holds by construction. The edges a step drew
+  are the pieces it owns: a fillet step's are its run in and arc, wherever
+  they are filled. A refusal is still filed by its recourse
+  (`PathError::deferred`).
 - **The locator.** `ProfileEdgeRef::Piece { step, role, member }` names the
   piece that role of that step drew, as the member `member` of the blocks
   enclosing the step drew it. `member` is keyed as a family's
