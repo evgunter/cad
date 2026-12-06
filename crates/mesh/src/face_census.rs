@@ -131,7 +131,13 @@ pub(crate) fn enter(body: &Body<f64>, chordal: f64, tol: Tol) -> Option<Ctx> {
         SCALED.with(|s| {
             s.set(Some(Ctx { scale, ..ctx }));
         });
-        let _ = crate::tessellate::tessellate(body, chordal * scale, tol);
+        // Off the books: the budget meter and the K funnel record
+        // nothing of the extra runs.
+        let _ = crate::budget::unarmed(|| {
+            geom_core::k_stats::detached(|| {
+                crate::tessellate::tessellate(body, chordal * scale, tol)
+            })
+        });
     }
     SCALED.with(|s| s.set(None));
     NESTED.with(|n| n.set(false));
