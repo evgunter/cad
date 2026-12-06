@@ -220,6 +220,23 @@ pub(crate) fn on_frame<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     )))
 }
 
+/// **The datum a frame read is**, where it reads one datum's frame
+/// plainly: the datum whose placement stands what is drawn on it.
+/// `None` for a face's chart or a frame built from poses.
+pub(crate) fn frame_datum(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    read: VarId,
+) -> Option<crate::RecipeNodeId> {
+    match doc.var(read).map(crate::Var::def) {
+        Some(VarDef::Output { node, port: 0 })
+            if matches!(doc.node(*node), Some(Node::Datum { .. })) =>
+        {
+            Some(*node)
+        }
+        _ => None,
+    }
+}
+
 /// **The datums' charts `read` holds** (D10 `[placement.datums]`), for
 /// the reader that carries it to decide: those of each datum it reads,
 /// plainly, through a role or inside a definition, each once

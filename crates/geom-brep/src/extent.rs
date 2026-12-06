@@ -874,6 +874,28 @@ pub fn edge_coordinate_reach_below<T: SpanLocate>(
     }
 }
 
+/// **An edge's farthest coordinate along each of `alongs`, bounded from
+/// below**: [`edge_coordinate_reach_below`] toward each face of the
+/// session box, each `along` that face's signed coordinate (`p.x`,
+/// `-p.x`, …), read off one sampling. Where the cover is the edge's own
+/// the box's corner is exact (a signed coordinate is largest at one of
+/// its two corners); otherwise the samples' largest. Never below zero.
+pub fn edge_coordinate_along_below<T: SpanLocate, const N: usize>(
+    carrier: &Curve3<T>,
+    span: (T, T),
+    world_box: Option<(Point3<T>, Point3<T>)>,
+    alongs: [&dyn Fn(Point3<T>) -> T; N],
+) -> [T; N] {
+    match world_box.filter(|_| cover_is_exact(carrier)) {
+        Some((lo, hi)) => alongs.map(|along| T::zero().max(along(lo)).max(along(hi))),
+        None => schedule(carrier, span, EXTENT_PIECES)
+            .into_iter()
+            .fold([T::zero(); N], |far, x| {
+                core::array::from_fn(|i| far[i].max(alongs[i](x)))
+            }),
+    }
+}
+
 /// **A lever known exactly, or only between two bounds.** A reading
 /// that acts on every sign and is levered at a length known only from
 /// both sides is read at each bound, and decides only where the two

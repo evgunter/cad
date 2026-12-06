@@ -150,7 +150,7 @@ pub use eval::{
     FamilyPlace, FamilyResult, Framed, Held, NamingKey, NaryAt, NodeError, NodeErrorClass,
     NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, NotNamed, PartFault, Piece,
     Pieces, PoseValue, ProfileLane, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand,
-    SplitSide, Stop, Stopped, ValuePayload, evaluate, traced_faces,
+    SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate, traced_faces,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,

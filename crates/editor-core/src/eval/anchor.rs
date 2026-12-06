@@ -393,6 +393,10 @@ pub struct ProfileValue<T: geom_core::Real> {
     /// ([`crate::DrawnOn`]): a sweep of it is built in the profile's own
     /// coordinates and stands in that frame of its space.
     pub(crate) frame: Option<DrawnFrame<T>>,
+    /// The datum that frame is, where it reads one plainly
+    /// (`wire::pose::frame_datum`): what a box refusal of a sweep standing
+    /// in it names.
+    pub(crate) frame_datum: Option<crate::RecipeNodeId>,
 }
 
 /// The frame a profile is drawn on ([`super::wire::trace::DrawnFrame`]).
@@ -443,8 +447,11 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> ProfileValue<T> {
         match &self.frame {
             Some(drawn) => {
                 let reach = swept_reach(&body, geom_core::Point3::<T>::origin(), sweep, tol)?;
+                let stood = super::StoodBy::ProfileFrame {
+                    datum: self.frame_datum,
+                };
                 super::Framed::in_frame_leaf(body, drawn.carry(reach, tol)?)
-                    .asked_where_it_stands(tol)
+                    .asked_where_it_stands(stood, tol)
             }
             None => Ok(super::Framed::own_leaf(body)),
         }

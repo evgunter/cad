@@ -784,10 +784,12 @@ fn the_one_box_refusal(doc: &ProfileDoc, ev: &Evaluation<f64>) -> RecipeNodeId {
     assert!(
         matches!(
             &refused.kind,
-            editor_core::NodeErrorKind::NotFinished { findings }
-                if matches!(&findings[..], [topo::ValidationError::OutsideSessionBox { .. }])
+            editor_core::NodeErrorKind::PastSessionBox {
+                stood: editor_core::StoodBy::Placement { placement },
+                found: topo::BoxFinding::Outside(_),
+            } if *placement == refused.node
         ),
-        "with the session box's finding alone: {refused:?}"
+        "with the session box's finding alone, naming its placement: {refused:?}"
     );
     refused.node
 }
@@ -920,9 +922,11 @@ fn two_far_copies_refuse_each_at_its_placement() {
         assert!(
             matches!(
                 ev.node_error(copy).map(|e| (e.node, &e.kind)),
-                Some((node, editor_core::NodeErrorKind::NotFinished { findings }))
-                    if node == copy
-                        && matches!(&findings[..], [topo::ValidationError::OutsideSessionBox { .. }])
+                Some((node, editor_core::NodeErrorKind::PastSessionBox {
+                    stood: editor_core::StoodBy::Placement { placement },
+                    found: topo::BoxFinding::Outside(_),
+                }))
+                    if node == copy && *placement == copy
             ),
             "the copy refuses at its own placement: {:?}",
             ev.node_error(copy)
