@@ -463,7 +463,7 @@ impl<'b, T: Decide + CertifiedBounds> Side<'b, T> {
         let of = self
             .faces
             .iter()
-            .map(|&k| window_tied(self.body, k, which, at, &ties))
+            .map(|&k| window_of(self.body, k, which, at, &ties))
             .collect::<Result<_, _>>()?;
         Ok(Windows { of, asked: None })
     }
@@ -3915,7 +3915,7 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 /// `newell_plane` (a swept segment, the sketch's `x` axis), read as
 /// stored. `refines` is the door that refuses a chart subdivision
 /// cannot narrow, whatever made it wide.
-fn window_tied<'b, T: Decide + CertifiedBounds>(
+fn window_of<'b, T: Decide + CertifiedBounds>(
     body: &'b Body<T>,
     face: FaceKey,
     side: Which,
@@ -4359,17 +4359,6 @@ pub(crate) fn posed_extents_holding(
 /// Each class name a face's boundary holds, and the face's own vertices
 /// behind it ([`Window::named`]).
 type Named = BTreeMap<VertexKey, BTreeSet<VertexKey>>;
-
-/// [`window_tied`] over the body's own [`PointTies`].
-#[cfg(test)]
-fn window_of<'b, T: Decide + CertifiedBounds>(
-    body: &'b Body<T>,
-    face: FaceKey,
-    side: Which,
-    at: Option<&RigidMotion<T>>,
-) -> Result<Window<'b, T>, EngineRefusal> {
-    window_tied(body, face, side, at, &PointTies::of(body))
-}
 
 /// **A solid's vertices on one point key, named as one**: each vertex
 /// that shares its point key with another vertex of its solid, mapped to
@@ -7232,7 +7221,14 @@ mod cone_window {
     fn a_cone_window_ends_at_the_face_unless_the_face_holds_the_apex() {
         let (mut body, face) = crate::boxes::tests::cone_wall(ALPHA, 0.0, 1.0, 0.5, 1.0);
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
-        let w = window_of(&body, face, Which::First, None).unwrap();
+        let w = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         assert!(
             (w.v.0 - slant(0.5)).abs() < 1e-12 && (w.v.1 - slant(1.0)).abs() < 1e-12,
             "the wall's window ends at its rims, short of the apex: {:?}",
@@ -7258,7 +7254,14 @@ mod cone_window {
             winding.deck.u.abs() == 1,
             "the cap's circle winds once about the axis: {winding:?}"
         );
-        let w = window_of(&body, face, Which::First, None).unwrap();
+        let w = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         assert!(
             w.v.0 <= 0.0 && slant(1.0) <= w.v.1,
             "the cap's window runs from the apex it holds to its rim: {:?}",
@@ -7273,7 +7276,14 @@ mod cone_window {
         for he in cycle {
             let (mut body, face) = cone_cap(1.0);
             body.detach_joint(he);
-            let w = window_of(&body, face, Which::First, None).unwrap();
+            let w = window_of(
+                &body,
+                face,
+                Which::First,
+                None,
+                &crate::clearance::PointTies::of(&body),
+            )
+            .unwrap();
             assert!(
                 w.v.0 <= 0.0,
                 "the cap missing its joint into {he:?} still reaches the apex: {:?}",
@@ -7362,8 +7372,14 @@ mod rational_window {
             ("a wide quartic over three spans", 1.5, 2, &[0.3, 0.7][..]),
         ] {
             let (body, face, arc) = hyperbola_cap(s0, raise, insert);
-            let w = window_of(&body, face, Which::First, None)
-                .unwrap_or_else(|e| panic!("{what}: the cap has a window, got {e:?}"));
+            let w = window_of(
+                &body,
+                face,
+                Which::First,
+                None,
+                &crate::clearance::PointTies::of(&body),
+            )
+            .unwrap_or_else(|e| panic!("{what}: the cap has a window, got {e:?}"));
             let top = D / ALPHA.tan() * s0.cosh() + D;
             let net = arc.control().iter().map(|p| (p.y, p.z));
             let (lo, hi) = net.fold(((0.0f64, top), (0.0f64, top)), |(lo, hi), (y, z)| {
@@ -7427,7 +7443,14 @@ mod rational_window {
                 Point3::new(D, 0.0, top * s0.cosh() + D),
             ),
         );
-        let w = window_of(&body, face, Which::First, None).unwrap();
+        let w = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         let reach = D * s0.sinh();
         assert!(
             w.u.1 < 0.5 * reach,
@@ -7453,7 +7476,14 @@ mod rational_window {
     #[test]
     fn a_half_disc_reads_its_circles_own_bounds_as_its_window() {
         let (body, face) = crate::boxes::tests::arc_sector(0.5, core::f64::consts::PI);
-        let w = window_of(&body, face, Which::First, None).unwrap();
+        let w = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         assert_eq!(
             [w.u.0, w.u.1, w.v.1].map(f64::to_bits),
             [-0.5f64, 0.5, 0.5].map(f64::to_bits),
@@ -7757,7 +7787,14 @@ mod trv_rows {
                 faces(body)
                     .into_iter()
                     .find(|&f| {
-                        window_of(body, f, Which::First, None).is_ok_and(|w| {
+                        window_of(
+                            body,
+                            f,
+                            Which::First,
+                            None,
+                            &crate::clearance::PointTies::of(body),
+                        )
+                        .is_ok_and(|w| {
                             let p = w.surface.eval(
                                 Interval::from_f64(geom::mid_param(w.u.0, w.u.1)),
                                 Interval::from_f64(geom::mid_param(w.v.0, w.v.1)),
@@ -7767,8 +7804,22 @@ mod trv_rows {
                     })
                     .expect("the facing face")
             };
-            let wa = window_of(&self.a, facing(&self.a, 1.0), Which::First, None).unwrap();
-            let wb = window_of(&self.b, facing(&self.b, 2.0), Which::Second, None).unwrap();
+            let wa = window_of(
+                &self.a,
+                facing(&self.a, 1.0),
+                Which::First,
+                None,
+                &crate::clearance::PointTies::of(&self.a),
+            )
+            .unwrap();
+            let wb = window_of(
+                &self.b,
+                facing(&self.b, 2.0),
+                Which::Second,
+                None,
+                &crate::clearance::PointTies::of(&self.b),
+            )
+            .unwrap();
             (wa, wb)
         }
     }
@@ -8121,7 +8172,8 @@ mod support_rows {
         ) -> super::Window<'_, Interval> {
             body.faces()
                 .find_map(|(f, _)| {
-                    let w = window_of(body, f, which, None).ok()?;
+                    let w = window_of(body, f, which, None, &crate::clearance::PointTies::of(body))
+                        .ok()?;
                     let p = w.surface.eval(
                         Interval::from_bounds(w.u.0, w.u.0),
                         Interval::from_bounds(w.v.0, w.v.0),
@@ -8230,7 +8282,16 @@ mod depth_rows {
         let padded_gap = 1.001 - 1.0 - pads;
         let read = |b: CylFrame| {
             let (body, fa, fb) = walls(CylFrame::canonical(1.0), b);
-            let window = |f| window_of(&body, f, Which::First, None).expect("a wall has a window");
+            let window = |f| {
+                window_of(
+                    &body,
+                    f,
+                    Which::First,
+                    None,
+                    &crate::clearance::PointTies::of(&body),
+                )
+                .expect("a wall has a window")
+            };
             let (wa, wb) = (window(fa), window(fb));
             let pair = CellPair {
                 a: Cell::of(&wa),
@@ -8410,8 +8471,20 @@ mod depth_rows {
                 continue;
             };
             let (Ok(wa), Ok(wb)) = (
-                window_of(&ba, ka, Which::First, None),
-                window_of(&bb, kb, Which::Second, None),
+                window_of(
+                    &ba,
+                    ka,
+                    Which::First,
+                    None,
+                    &crate::clearance::PointTies::of(&ba),
+                ),
+                window_of(
+                    &bb,
+                    kb,
+                    Which::Second,
+                    None,
+                    &crate::clearance::PointTies::of(&bb),
+                ),
             ) else {
                 continue;
             };
@@ -8487,8 +8560,22 @@ mod depth_rows {
             inner.faces().all(|(k, _)| k != fb),
             "the first body has no face of the second wall's key"
         );
-        let wa = window_of(&inner, fa, Which::First, None).expect("a wall has a window");
-        let wb = window_of(&outer, fb, Which::Second, None).expect("a wall has a window");
+        let wa = window_of(
+            &inner,
+            fa,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&inner),
+        )
+        .expect("a wall has a window");
+        let wb = window_of(
+            &outer,
+            fb,
+            Which::Second,
+            None,
+            &crate::clearance::PointTies::of(&outer),
+        )
+        .expect("a wall has a window");
         let at = Interval::from_f64;
         for (x, y) in [(&wa, &wb), (&wb, &wa)] {
             assert!(
@@ -8840,8 +8927,22 @@ mod depth_rows {
                       ma: Option<RigidMotion<f64>>,
                       b: &(Body<f64>, FaceKey),
                       mb: Option<RigidMotion<f64>>| {
-            let wa = window_of(&a.0, a.1, Which::First, ma.as_ref()).unwrap();
-            let wb = window_of(&b.0, b.1, Which::Second, mb.as_ref()).unwrap();
+            let wa = window_of(
+                &a.0,
+                a.1,
+                Which::First,
+                ma.as_ref(),
+                &crate::clearance::PointTies::of(&a.0),
+            )
+            .unwrap();
+            let wb = window_of(
+                &b.0,
+                b.1,
+                Which::Second,
+                mb.as_ref(),
+                &crate::clearance::PointTies::of(&b.0),
+            )
+            .unwrap();
             let at = |x: &Window<'_, f64>, y: &Window<'_, f64>| {
                 parted_in_depth(
                     x,
@@ -8913,8 +9014,22 @@ mod depth_rows {
             crate::boxes::tests::torus_wall(o, z, x, 2.0, minor, (0.1, 3.0), (-3.0, 3.0))
         };
         let (inner, outer_moved) = (torus(0.425, 0.2, None), torus(0.45, 0.0, Some(&m)));
-        let wa = window_of(&inner.0, inner.1, Which::First, Some(&m)).unwrap();
-        let wb = window_of(&outer_moved.0, outer_moved.1, Which::Second, None).unwrap();
+        let wa = window_of(
+            &inner.0,
+            inner.1,
+            Which::First,
+            Some(&m),
+            &crate::clearance::PointTies::of(&inner.0),
+        )
+        .unwrap();
+        let wb = window_of(
+            &outer_moved.0,
+            outer_moved.1,
+            Which::Second,
+            None,
+            &crate::clearance::PointTies::of(&outer_moved.0),
+        )
+        .unwrap();
         let at = |p: &Window<'_, f64>, q: &Window<'_, f64>| {
             parted_in_depth(
                 p,
@@ -8966,7 +9081,14 @@ mod seated_windows {
             }
         };
         let (body, face) = patch(false);
-        let w = super::window_of(&body, face, Which::First, None).unwrap();
+        let w = super::window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         let near = |(lo, hi): (f64, f64), (a, b): (f64, f64)| {
             lo <= a && b <= hi && a - lo < 1e-9 && hi - b < 1e-9
         };
@@ -8977,7 +9099,14 @@ mod seated_windows {
             w.v
         );
         let (body, face) = patch(true);
-        let w = super::window_of(&body, face, Which::First, None).unwrap();
+        let w = super::window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         assert_eq!(
             (w.u, w.v),
             (crate::injective::full_turn(), crate::injective::full_turn()),
@@ -9010,7 +9139,14 @@ mod seated_windows {
                     } else {
                         body.clone()
                     };
-                    let w = super::window_of(&b, face, Which::First, None).unwrap();
+                    let w = super::window_of(
+                        &b,
+                        face,
+                        Which::First,
+                        None,
+                        &crate::clearance::PointTies::of(&b),
+                    )
+                    .unwrap();
                     if is_patch {
                         let k = |lo: f64, a: f64| ((a - lo) / turn).round() * turn;
                         let span = |(lo, hi): (f64, f64), (a, b): (f64, f64)| {
@@ -9052,7 +9188,14 @@ mod seated_windows {
                 } else {
                     body.clone()
                 };
-                let w = super::window_of(&b, face, Which::First, None).unwrap();
+                let w = super::window_of(
+                    &b,
+                    face,
+                    Which::First,
+                    None,
+                    &crate::clearance::PointTies::of(&b),
+                )
+                .unwrap();
                 assert_eq!(
                     w.u,
                     crate::injective::full_turn(),
@@ -9114,7 +9257,14 @@ mod seated_windows {
                             let face = cyl_wall_sheet(&mut body, frame, us, vs, tol);
                             set_sheet_sense(&mut body, face, sense, tol);
                             let body = if rev { body.revert().unwrap() } else { body };
-                            let w = super::window_of(&body, face, Which::First, None).unwrap();
+                            let w = super::window_of(
+                                &body,
+                                face,
+                                Which::First,
+                                None,
+                                &crate::clearance::PointTies::of(&body),
+                            )
+                            .unwrap();
                             assert!(
                                 w.u.1 - w.u.0 < us.1 - us.0 + 1e-9,
                                 "{what}: the window ends where the face does: {:?}",
@@ -9151,7 +9301,14 @@ mod seated_windows {
                 for (face, _) in drum.faces() {
                     if let Ok(geom::Surface::Cylinder { .. }) = drum.proven_face(face).surface() {
                         walls += 1;
-                        let w = super::window_of(&drum, face, Which::First, None).unwrap();
+                        let w = super::window_of(
+                            &drum,
+                            face,
+                            Which::First,
+                            None,
+                            &crate::clearance::PointTies::of(&drum),
+                        )
+                        .unwrap();
                         assert_eq!(
                             w.u,
                             crate::injective::full_turn(),
@@ -9342,7 +9499,14 @@ mod seated_windows {
         let cell_u = (1.88, 1.98);
         let cell_v = (-0.05, 0.05);
         let region = |placed: (&crate::Body<f64>, crate::FaceKey), motion| {
-            let w = super::window_of(placed.0, placed.1, Which::First, motion).unwrap();
+            let w = super::window_of(
+                placed.0,
+                placed.1,
+                Which::First,
+                motion,
+                &super::PointTies::of(placed.0),
+            )
+            .unwrap();
             let cell = super::Cell::on(&w.surface, cell_u, cell_v);
             super::RegionMemo::at(band).ask(false, 0, &w, cell)
         };
