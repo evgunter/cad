@@ -52,3 +52,13 @@ Verbatim beside this file (`-A-r2.md`, `-B-r2.md`, `-C-r2.md`). Tokens as the ha
 Dispatched to: A, B, C, concurrently, one identical message (the label and the two file paths apart). Shown: the other two designers' round-2 reports, and ONE assembled draft (`-draft-passage.md` beside this file): six points taken as agreed, one draft of the DESIGN text, two marked choices ([REFUSE] R1/R2; [DEPTH] D1/D2), the sentence of principle, and the tier-3 tie question set outside the fork. Asked: agree or correct each point; sign or amend the text; choose on each marked choice; a final complete `For Ev`. Told not to move in order to converge.
 
 Also sent to the measuring lane at the same time: a probe of the proposed depth distance at every end and tie read (how many reads pass on sign and would fail depth ≤ ε).
+
+### Closing-round reports (all in by 09:26Z; recorded 2026-12-06T09:23Z)
+
+Verbatim beside this file (`-A-final.md`, `-B-final.md`, `-C-final.md`). Tokens after the closing round: A 236,562; B 236,159; C 300,264.
+
+All three: the six points agreed; (T1) signed; **[REFUSE] R1** (A moved off its round-2 position on an argument of its own: a point read beside a simple zero of the curvature is tiny but signed, so those cells split to the stop under either text; B and C held); **[DEPTH] D1** (all three: the edge's own offset is the stored edge's residual, already allowed everywhere; D2 spends it twice). Three one-designer amendments: A, one phrase of (T1) ("leaves there" for "leaves undecided there", a change of meaning); C, a parenthesis in R1 (the point test, for both readings); C, (T2) widened so a distance may also be decided past the band (`Departs::Clear`).
+
+## Last round (dispatched 2026-12-06T09:23Z)
+
+Dispatched to: A, B, C, concurrently, one identical message. Shown: `-last-round.md` beside this file (the three amendments, each with its author's argument; for the third, what `Departs::Clear`'s doc says on main and three choices P1/P2/P3) and the three finals. Asked: accept, reject or indifferent on each; replaced `For Ev` sentences if any.
