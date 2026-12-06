@@ -2,12 +2,13 @@
 id: a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice
 kind: issue
 title: Over a box a read encloses the value's expression: the read door, signs first, with its cost measured as part of what it shows
-status: open
+status: dispatched
 opened: 2026-11-28
 priority: P1
 cost: H
 refs: [real-margin-dependency-widening, a-margin-whose-form-is-a-nonzero-constant-escalates-over-a-box]
 pr: 7852
+branch: boxfinish/read-door
 ---
 
 
@@ -302,3 +303,9 @@ and the rows parked here before.
 **Beside it, not waiting:**
 `a-document-can-still-be-built-over-a-parameter-box-at-plain-interval`
 (the expression-off lane goes, after its differential).
+
+**Dispatched 2026-12-06 00:58 UTC**: an Opus 5.5 implementer on
+`boxfinish/read-door` (brief `probe/briefs/read-door.md` on
+`boxfinish/briefs`). Letter H. Tier: dual review (every certified leaf
+reads through this door, and a wrong enclosure certifies a wrong
+leaf).
