@@ -158,8 +158,8 @@
 //! validates and its volume is wrong. A box-based curved gate is not the
 //! answer — a shelled tube's concentric walls overlap boxes by
 //! construction. What closes it is E7's self-intersection question,
-//! asked of the whole moved clone through the verdict door, every face
-//! pair across its shells, before the void door grafts it
+//! asked of each solid's moved clone through the verdict door, every
+//! face pair across that solid's shells, before the void door grafts it
 //! ([`cavity_embedded`]): a crossing refuses
 //! [`ShellError::CavityCrosses`] with its witness, and a cavity the
 //! engine cannot certify refuses [`ShellError::CavityUncertified`]. The
@@ -514,9 +514,9 @@ pub enum ShellError<T: Real> {
         thickness: T,
     },
     /// **The cavity crosses itself.** Where the shell asks
-    /// ([`CavityGate`]), the moved clone is asked E7's self-intersection
-    /// question before it is inserted ([`cavity_embedded`]), and two of
-    /// its points that are
+    /// ([`CavityGate`]), each solid's moved clone is asked E7's
+    /// self-intersection question before it is inserted
+    /// ([`cavity_embedded`]), and two of its points that are
     /// not one point of its boundary were found coincident: somewhere
     /// the material is thinner than the two walls, on any carrier and
     /// at any angle. [`ShellError::WallClearance`] and
@@ -1864,7 +1864,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     moved_walls_cross(&cavity, &partition, thickness, band)?;
 
     // ---- Decide: the cavity is embedded. ----
-    cavity_embedded(&cavity, tol, band)?;
+    cavity_embedded(&cavity, &partition, tol, band)?;
 
     // ---- The evidence: the construction's own decides, carried. ----
     //
@@ -4576,9 +4576,14 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// verified crossing refuses [`ShellError::CavityCrosses`] with its
 /// witness, and a refusal of the question
 /// [`ShellError::CavityUncertified`]; the gate never passes a cavity it
-/// did not certify. It asks where [`CavityGate::at`] says it does. Faces
-/// of different solids are read too: their cavities are eroded apart,
-/// so a pair of them is never touching and is decided by distance.
+/// did not certify. It asks where [`CavityGate::at`] says it does.
+///
+/// **Each solid's cavity is asked alone, against its own walls.** The
+/// shell of an assembly is each piece's shell, so the question is one
+/// per operand solid, over that solid's faces only: two pieces whose
+/// interiors overlap have cavities that overlap the same way, and a
+/// cavity wall where the pieces already overlapped is the operand's own
+/// overlap, not a crossing the shell made.
 ///
 /// The question takes tier 3's facts, and the cavity is not finished, so
 /// tier 3's local battery is run over it here ([`crate::geometric`]). A
@@ -4586,6 +4591,7 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// findings: the assembled body holds these faces and would not finish.
 fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     cavity: &Body<T>,
+    partition: &crate::offset_together::Scope,
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
@@ -4597,25 +4603,44 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     let geometric = crate::geometric(cavity, tol).map_err(|findings| ShellError::NotValid {
         findings: crate::NotFinished::new(findings),
     })?;
-    let faces = cavity.faces().map(|(k, _)| k).collect();
+    let mut per_solid: Vec<(SolidKey, Vec<FaceKey>)> = Vec::new();
+    for (face, _) in cavity.faces() {
+        let Some(solid) = partition.solid_of(face) else {
+            unreachable!(
+                "{face:?} of the cavity is an operand face, and the whole-body partition \
+                 walked every operand face"
+            )
+        };
+        match per_solid.iter_mut().find(|(s, _)| *s == solid) {
+            Some((_, faces)) => faces.push(face),
+            None => per_solid.push((solid, vec![face])),
+        }
+    }
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: CAVITY_MAX_CELL_PAIRS,
     };
-    match embedded(&geometric, faces, band, budgets).verdict {
-        Embedding::Embedded => Ok(()),
-        Embedding::Crosses(Crossing {
-            faces: (face, other),
-            stations,
-            distance,
-        }) => Err(ShellError::CavityCrosses {
-            face,
-            other,
-            stations,
-            distance,
-        }),
-        Embedding::Refused(refusal) => Err(ShellError::CavityUncertified { refusal }),
+    for (_, faces) in per_solid {
+        match embedded(&geometric, faces, band, budgets).verdict {
+            Embedding::Embedded => {}
+            Embedding::Crosses(Crossing {
+                faces: (face, other),
+                stations,
+                distance,
+            }) => {
+                return Err(ShellError::CavityCrosses {
+                    face,
+                    other,
+                    stations,
+                    distance,
+                });
+            }
+            Embedding::Refused(refusal) => {
+                return Err(ShellError::CavityUncertified { refusal });
+            }
+        }
     }
+    Ok(())
 }
 
 /// **Whether the shell asks its cavity the verdict door at a scalar.**

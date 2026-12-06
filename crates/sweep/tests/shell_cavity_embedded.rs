@@ -210,6 +210,38 @@ fn a_void_dilated_through_the_curved_wall_refuses_with_a_witness() {
     );
 }
 
+/// **A piece of an overlapping assembly whose cavity crosses its OWN
+/// wall still refuses, on its own faces.** A brick through the
+/// vessel-with-void's wall, assembled first, then the vessel: the two
+/// pieces' interiors overlap, and the shell of the `⊔` is each piece's,
+/// so the brick's cavity is clear and the vessel's crosses itself as it
+/// does alone. The witness is the vessel-alone witness, carried through
+/// the graft: red on a gate that refuses on a pair straddling the two
+/// pieces, or that stops reading a piece's cavity against itself.
+#[test]
+fn a_cavity_crossing_its_own_piece_in_an_overlapping_assembly_refuses() {
+    let vessel: Body<Interval> = vessel_with_void();
+    let alone = coaxial_crossing("the vessel alone", &vessel, shell(vessel.clone(), 0.1));
+    let brick: Body<Interval> = brick((0.5, 1.5), (0.7, 1.3), (-0.3, 0.3), tol());
+    let mut join = topo::Assembled::<Interval>::new();
+    join.graft_finished(&finished("the brick", brick, tol()), None, tol())
+        .expect("the brick grafts");
+    let keys = join
+        .graft_finished(&finished("the vessel", vessel, tol()), None, tol())
+        .expect("the vessel grafts");
+    let joined = topo::finish_assembled(join, tol()).expect("the ⊔ finishes");
+    let got = crossing(
+        "the ⊔",
+        topo::shell(&joined.body, Interval::from_f64(0.1), tol()),
+    );
+    let mut got = [got.0, got.1];
+    let carried = |f: FaceKey| keys.face(f).expect("a vessel face is grafted");
+    let mut want = [carried(alone.0), carried(alone.1)];
+    got.sort();
+    want.sort();
+    assert_eq!(got, want, "the witness is the vessel's own pair");
+}
+
 /// **The planar dumbbell's curved twin** — bulge −0.2 narrows the neck
 /// to 0.2 at `x = 2.5`, and two walls of 0.15 need 0.3 — refuses at
 /// `Interval` in the general offset door before the cavity is built, an
