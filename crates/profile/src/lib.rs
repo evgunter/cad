@@ -239,63 +239,188 @@ pub enum Segment<T: Real> {
     Arc(Arc2<T>),
 }
 
-/// **The unit directions a segment's construction made**: a line's
-/// director, from its start to its end, or an arc's radial at each end,
-/// from its centre to that vertex, as a constructed loop carries them
-/// into validation; a validated segment holds them in the arms of its
-/// [`SegmentKind`]. Each is a [`UnitVec2`], so a unit by the maker that
-/// made it.
+/// **A segment as its construction built it**: its kind, with the
+/// unit directions the construction recorded held in that kind's arm,
+/// as a [`ConstructedLoop`] carries them into validation; a validated
+/// segment holds them in the arms of its [`SegmentKind`]. Each is a
+/// [`UnitVec2`], a unit by the maker that made it.
 ///
-/// Only a construction records them: a loop read as a table
-/// ([`Profile::validate`]) carries none, and has them decided once, at
-/// validate, from its vertices.
+/// `None` is "this construction recorded none": validation decides it
+/// from the points, as it decides every direction of a table.
+///
+/// Readable, not writable into a loop: a loop of these is minted only
+/// by the lattice's closings, and nothing outside this crate takes one
+/// in.
+///
+/// ```compile_fail,E0451
+/// use profile::{ConstructedLoop, ConstructedSegment};
+/// let _ = ConstructedLoop::<f64> {
+///     vertices: Vec::new(),
+///     segments: vec![ConstructedSegment::Line { director: None }],
+///     joints: Vec::new(),
+/// };
+/// ```
+///
+/// A line's segment holds no radials, and no direction is held apart
+/// from its segment:
+///
+/// ```compile_fail,E0559
+/// use geom_core::UnitVec2;
+/// use profile::ConstructedSegment;
+/// let _ = ConstructedSegment::<f64>::Line {
+///     radials: Some([UnitVec2::exact_x(), UnitVec2::exact_y()]),
+/// };
+/// ```
+///
+/// ```compile_fail,E0308
+/// use geom_core::UnitVec2;
+/// use profile::ConstructedSegment;
+/// let _: ConstructedSegment<f64> = UnitVec2::exact_x();
+/// ```
 #[derive(Clone, Copy, Debug)]
-pub enum SegmentDirections<T: Real> {
-    /// A line's unit director, start to end.
-    Line(UnitVec2<T>),
-    /// An arc's unit radials, centre to vertex.
+pub enum ConstructedSegment<T: Real> {
+    /// A straight segment, with the unit director, start to end, its
+    /// verb drew it along.
+    Line {
+        /// The director.
+        director: Option<UnitVec2<T>>,
+    },
+    /// A circular arc ([`Segment::Arc`]), with its unit radials, centre
+    /// to vertex, at the start and at the end.
     Arc {
-        /// At the start vertex.
-        start: UnitVec2<T>,
-        /// At the end vertex.
-        end: UnitVec2<T>,
+        /// The carrier and signed sweep.
+        arc: Arc2<T>,
+        /// The radials.
+        radials: Option<[UnitVec2<T>; 2]>,
     },
 }
 
-/// One link of a stored chain: a vertex, the segment leaving it and the
-/// directions that segment's construction made.
-pub(crate) type DirectedLink<T> = (Point2<T>, Segment<T>, Option<SegmentDirections<T>>);
-
-impl<T: Real> SegmentDirections<T> {
-    /// The same directions' value channel at `f64`
-    /// ([`UnitVec2::value_channel`]).
+impl<T: Real> ConstructedSegment<T> {
+    /// The segment as a table stores it: its kind and carrier.
     #[must_use]
-    pub fn value_channel(self) -> SegmentDirections<f64>
-    where
-        T: geom_core::spline::SpanLocate,
-    {
+    pub fn segment(self) -> Segment<T> {
         match self {
-            Self::Line(d) => SegmentDirections::Line(d.value_channel()),
-            Self::Arc { start, end } => SegmentDirections::Arc {
-                start: start.value_channel(),
-                end: end.value_channel(),
-            },
+            Self::Line { .. } => Segment::Line,
+            Self::Arc { arc, .. } => Segment::Arc(arc),
         }
     }
 
-    /// The same segment traversed the other way: a director negated, an
-    /// arc's two radials swapped. Nothing turns, so reversal is an
-    /// involution bit for bit.
+    /// The same segment traversed the other way: a line's director
+    /// negated; an arc reversed ([`Arc2::reversed`]) with its two
+    /// radials swapped. Nothing turns, so reversal is an involution bit
+    /// for bit.
     #[must_use]
     pub fn reversed(self) -> Self {
         match self {
-            Self::Line(d) => Self::Line(-d),
-            Self::Arc { start, end } => Self::Arc {
-                start: end,
-                end: start,
+            Self::Line { director } => Self::Line {
+                director: director.map(|d| -d),
+            },
+            Self::Arc { arc, radials } => Self::Arc {
+                arc: arc.reversed(),
+                radials: radials.map(|[start, end]| [end, start]),
             },
         }
     }
+
+    /// The same segment's value channel at `f64`: the carrier through
+    /// [`SpanLocate::value_channel`], each direction through the
+    /// witness's own read down ([`UnitVec2::value_channel`]).
+    #[must_use]
+    pub fn value_channel(self) -> ConstructedSegment<f64>
+    where
+        T: SpanLocate,
+    {
+        match self {
+            Self::Line { director } => ConstructedSegment::Line {
+                director: director.map(UnitVec2::value_channel),
+            },
+            Self::Arc { arc, radials } => ConstructedSegment::Arc {
+                arc: arc.map(SpanLocate::value_channel),
+                radials: radials.map(|r| r.map(UnitVec2::value_channel)),
+            },
+        }
+    }
+}
+
+/// **A link of a loop's chain**: a vertex and the segment leaving it,
+/// as either kind of loop stores it (`S` a [`Segment`] or a
+/// [`ConstructedSegment`]).
+pub(crate) type Link<T, S> = (Point2<T>, S);
+
+/// **A segment as a loop stores it**, read the one way validation and
+/// reversal read either kind of loop: a table's [`Segment`] records no
+/// direction; a [`ConstructedSegment`] records those of its own kind.
+pub(crate) trait StoredSegment<T: Real>: Copy {
+    /// The kind and carrier.
+    fn segment(self) -> Segment<T>;
+    /// The same segment traversed the other way.
+    fn retraced(self) -> Self;
+    /// The director its construction recorded, where it is a line that
+    /// recorded one.
+    fn director(self) -> Option<UnitVec2<T>>;
+    /// The radials its construction recorded, where it is an arc that
+    /// recorded them.
+    fn radials(self) -> Option<[UnitVec2<T>; 2]>;
+}
+
+impl<T: Real> StoredSegment<T> for Segment<T> {
+    fn segment(self) -> Segment<T> {
+        self
+    }
+
+    fn retraced(self) -> Self {
+        match self {
+            Self::Line => Self::Line,
+            Self::Arc(arc) => Self::Arc(arc.reversed()),
+        }
+    }
+
+    fn director(self) -> Option<UnitVec2<T>> {
+        None
+    }
+
+    fn radials(self) -> Option<[UnitVec2<T>; 2]> {
+        None
+    }
+}
+
+impl<T: Real> StoredSegment<T> for ConstructedSegment<T> {
+    fn segment(self) -> Segment<T> {
+        Self::segment(self)
+    }
+
+    fn retraced(self) -> Self {
+        self.reversed()
+    }
+
+    fn director(self) -> Option<UnitVec2<T>> {
+        match self {
+            Self::Line { director } => director,
+            Self::Arc { .. } => None,
+        }
+    }
+
+    fn radials(self) -> Option<[UnitVec2<T>; 2]> {
+        match self {
+            Self::Line { .. } => None,
+            Self::Arc { radials, .. } => radials,
+        }
+    }
+}
+
+/// **The reversed chain**, the reindexing both kinds of loop (and
+/// validation's orientation) reverse by: it visits `v0, v(n−1), …, v1`,
+/// and its segment `k` retraces segment `(n−k−1) mod n`
+/// ([`StoredSegment::retraced`]). A validated loop's traversal writes
+/// the same relabelling in the sweep (`sweep::swept::swept_segments`).
+pub(crate) fn retraced_chain<T: Real, S: StoredSegment<T>>(
+    vertices: &[Point2<T>],
+    segments: &[S],
+) -> (Vec<Point2<T>>, Vec<S>) {
+    let n = vertices.len();
+    (0..n)
+        .map(|k| (vertices[(n - k) % n], segments[(n - k - 1) % n].retraced()))
+        .unzip()
 }
 
 /// **The bulge mode's lowering rule**: the canonical segment that the
@@ -475,9 +600,9 @@ impl<T: Real> BuiltArc<T> {
     /// that the centre plus the stored radius along each is its vertex
     /// at every value of its inputs. A construction that holds its
     /// endpoints only to a decision has no radials to give, so asking
-    /// for one is a kernel defect, refused here, live in release.
+    /// for one is a kernel defect (a bug check, `[failure.taxonomy]`).
     pub(crate) fn radial(self, radials: [UnitVec2<T>; 2]) -> Self {
-        assert_eq!(
+        debug_assert_eq!(
             self.facts,
             Facts::Registered,
             "an arc records radials only where its construction proves its endpoint facts"
@@ -488,11 +613,37 @@ impl<T: Real> BuiltArc<T> {
         }
     }
 
-    /// The directions this arc records: its radials, where its
-    /// construction holds them.
-    pub(crate) fn directions(&self) -> Option<SegmentDirections<T>> {
-        self.radials
-            .map(|[start, end]| SegmentDirections::Arc { start, end })
+    /// The same arc traversed the other way, from its end to its start:
+    /// the carrier kept and the sweep negated, the authored sense
+    /// reversed, and the radials swapped. Its facts are the arc's, so
+    /// the radials stay where they were proved.
+    pub(crate) fn reversed(self) -> Self {
+        Self {
+            arc: Arc2 {
+                sweep: -self.arc.sweep,
+                ..self.arc
+            },
+            sense: self.sense.map(ArcSweep::reversed),
+            radials: self.radials.map(|[start, end]| [end, start]),
+            ..self
+        }
+    }
+
+    /// The same arc, authored as a bulge.
+    pub(crate) fn authored_as_bulge(self) -> Self {
+        Self {
+            bulge_authored: true,
+            ..self
+        }
+    }
+
+    /// The arc as a constructed loop stores it, with the radials its
+    /// construction holds.
+    pub(crate) fn constructed(&self) -> ConstructedSegment<T> {
+        ConstructedSegment::Arc {
+            arc: self.arc,
+            radials: self.radials,
+        }
     }
 
     /// The same arc, authored through `q`.
@@ -567,10 +718,11 @@ fn is_exact_zero<T: Real>(b: T) -> bool {
 ///
 /// - **the authoring door** — the [`path`] lattice's emission layer.
 ///   It classifies every junction as the chain is written, lowers each
-///   segment in its authored mode, and
-///   hands the crate's private constructor (`ProfileLoop::from_chain`)
-///   the (vertex, segment) chain. The only door on the presented
-///   surface.
+///   segment in its authored mode, and closes into a
+///   [`ConstructedLoop`]; giving that loop's provenance up
+///   ([`ConstructedLoop::into_loop`]) hands the crate's private
+///   constructor (`ProfileLoop::from_chain`) its (vertex, segment)
+///   chain. The only door on the presented surface.
 /// - **the materialization door** — [`ProfileLoop::map_scalar`]: a
 ///   table that already exists, read at another scalar. It authors
 ///   nothing; there is no table it can make that did not exist a moment
@@ -645,9 +797,6 @@ pub struct ProfileLoop<T: Real> {
     vertices: Vec<Point2<T>>,
     /// The canonical segments, segment `k` leaving vertex `k`.
     segments: Vec<Segment<T>>,
-    /// The directions segment `k`'s construction made, where it made
-    /// them ([`SegmentDirections`]).
-    directions: Vec<Option<SegmentDirections<T>>>,
 }
 
 /// Spells the raw door at a given VISIBILITY, so that the trait ITEM's
@@ -797,69 +946,15 @@ impl<T: Real> ProfileLoop<T> {
         )
     }
 
-    /// **The same loop at its `f64` value channel, its directions
-    /// kept**: the positions and carriers through
-    /// [`SpanLocate::value_channel`], and each recorded direction through
-    /// the witness's own read down ([`SegmentDirections::value_channel`]).
-    /// The constructed loop's crossing ([`ConstructedLoop::value_channel`]).
-    pub(crate) fn value_channel(&self) -> ProfileLoop<f64>
-    where
-        T: SpanLocate,
-    {
-        let at = SpanLocate::value_channel;
-        ProfileLoop::from_directed_chain(
-            self.vertices
-                .iter()
-                .zip(&self.segments)
-                .zip(&self.directions)
-                .map(|((pos, segment), directions)| {
-                    let segment = match *segment {
-                        Segment::Line => Segment::Line,
-                        Segment::Arc(arc) => Segment::Arc(arc.map(at)),
-                    };
-                    (
-                        pos.map(at),
-                        segment,
-                        directions.map(SegmentDirections::value_channel),
-                    )
-                }),
-        )
-    }
-
-    /// The same chain, giving up the directions its construction
-    /// recorded: a table's ([`ConstructedLoop::into_loop`]).
-    pub(crate) fn without_directions(self) -> Self {
-        let n = self.vertices.len();
-        Self {
-            directions: vec![None; n],
-            ..self
-        }
-    }
-
     /// **The constructor** every `ProfileLoop` comes out of: a chain of
     /// (vertex, canonical segment) pairs stored verbatim, segment `k`
-    /// leaving vertex `k`. The emission layer, the fixture doors,
-    /// [`Self::map_scalar`], [`Self::reversed`] and the lift's
-    /// re-seaming all build through it; none of them derives a segment
-    /// from its vertices here.
-    pub(crate) fn from_chain(chain: impl IntoIterator<Item = (Point2<T>, Segment<T>)>) -> Self {
-        Self::from_directed_chain(chain.into_iter().map(|(p, s)| (p, s, None)))
-    }
-
-    /// [`Self::from_chain`] with the directions each segment's
-    /// construction made, where it made them.
-    pub(crate) fn from_directed_chain(chain: impl IntoIterator<Item = DirectedLink<T>>) -> Self {
-        let (mut vertices, mut segments, mut directions) = (Vec::new(), Vec::new(), Vec::new());
-        for (p, s, d) in chain {
-            vertices.push(p);
-            segments.push(s);
-            directions.push(d);
-        }
-        Self {
-            vertices,
-            segments,
-            directions,
-        }
+    /// leaving vertex `k`. [`ConstructedLoop::into_loop`], the fixture
+    /// doors, [`Self::map_scalar`] and the lift's re-seaming all build
+    /// through it; none of them derives a segment from its vertices
+    /// here.
+    pub(crate) fn from_chain(chain: impl IntoIterator<Item = Link<T, Segment<T>>>) -> Self {
+        let (vertices, segments) = chain.into_iter().unzip();
+        Self { vertices, segments }
     }
 }
 
@@ -880,13 +975,6 @@ impl<T: Real> ProfileLoop<T> {
         &self.segments
     }
 
-    /// The directions each segment's construction made
-    /// ([`SegmentDirections`]), `None` where the loop holds only its
-    /// points for that segment: every segment of a table.
-    pub fn directions(&self) -> &[Option<SegmentDirections<T>>] {
-        &self.directions
-    }
-
     /// The reversed chain: the same locus traversed the other way.
     ///
     /// Reindexing: the reversed chain visits `v0, v(n−1), v(n−2), …,
@@ -902,20 +990,8 @@ impl<T: Real> ProfileLoop<T> {
     /// ([`reversed_joint`]).
     #[must_use]
     pub fn reversed(&self) -> Self {
-        let n = self.vertices.len();
-        if n == 0 {
-            return self.clone();
-        }
-        let chain = (0..n).map(|k| {
-            let retraced = (n - k - 1) % n;
-            let segment = match self.segments[retraced] {
-                Segment::Line => Segment::Line,
-                Segment::Arc(arc) => Segment::Arc(arc.reversed()),
-            };
-            let directions = self.directions[retraced].map(SegmentDirections::reversed);
-            (self.vertices[(n - k) % n], segment, directions)
-        });
-        Self::from_directed_chain(chain)
+        let (vertices, segments) = retraced_chain(&self.vertices, &self.segments);
+        Self { vertices, segments }
     }
 }
 

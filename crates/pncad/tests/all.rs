@@ -1164,7 +1164,11 @@ fn the_polygon_door_emits_the_raw_vertex_table() {
     assert_eq!(got.len(), want.len(), "one vertex per authored point");
     for (i, (g, pos)) in got.iter().zip(&want).enumerate() {
         assert_eq!((g.x, g.y), (pos.x, pos.y), "vertex {i}");
-        assert_eq!(format!("{:?}", loop_.segments()[i]), "Line", "segment {i}");
+        assert_eq!(
+            format!("{:?}", loop_.segments()[i].segment()),
+            "Line",
+            "segment {i}"
+        );
     }
     assert!(
         loop_.constructed_joints().is_empty(),
@@ -2475,9 +2479,8 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
         pncad::document::resolve_written_loops(std::slice::from_ref(&lifted), Tol::witness())
             .expect("literal arguments resolve")
             .remove(0);
-    let replayed = pncad::profile::replay(&steps, Tol::witness())
-        .expect("the lifted program replays")
-        .into_loop();
+    let replayed =
+        pncad::profile::replay(&steps, Tol::witness()).expect("the lifted program replays");
     assert_eq!(replayed.vertices().len(), authored.loop_.vertices().len());
     for (got, want) in replayed.vertices().iter().zip(authored.loop_.vertices()) {
         assert_eq!(got.x.to_bits(), want.x.to_bits());

@@ -32,7 +32,7 @@ use geom_core::{
 };
 
 use crate::validate::{ArcCheck, SegmentKind};
-use crate::{Segment, SegmentDirections};
+use crate::{Segment, StoredSegment};
 
 /// The left normal: `v` rotated +90° counterclockwise, (−y, x).
 pub(crate) fn perp<T: Real>(v: Vec2<T>) -> Vec2<T> {
@@ -318,21 +318,48 @@ pub(crate) fn build_seg<T: Decide>(
     }
 }
 
+/// **A classified segment with the segment it was read off**, as the
+/// loop stores it (a table's [`Segment`], or a [`crate::ConstructedSegment`]
+/// with the directions its construction recorded): the one value
+/// [`validated_kind`] reads, so a classification is never read beside
+/// another segment's record.
+pub(crate) struct Classified<T: Real, S> {
+    /// The classification.
+    pub seg: Seg<T>,
+    /// The segment as stored.
+    pub stored: S,
+}
+
 /// Builds and classifies segment `k` of the loop `vertices` /
 /// `segments` ([`build_seg`] with the loop's arity in hand): a loop of
 /// one vertex holding an arc is D1's full turn ([`crate::is_full_turn`]),
 /// read by [`full_turn`]; every other segment runs from vertex `k` to
 /// vertex `k + 1 (mod n)` through [`build_seg`] — a one-vertex LINE
 /// included, whose zero chord `vertex_separation` refuses.
-pub(crate) fn build_loop_seg<T: Decide>(
+pub(crate) fn build_loop_seg<T: Decide, S: StoredSegment<T>>(
     vertices: &[Point2<T>],
-    segments: &[Segment<T>],
+    segments: &[S],
+    k: usize,
+    consistency: Consistency,
+    band: Band,
+) -> Result<Classified<T, S>, SegIssue<T>> {
+    let stored = segments[k];
+    Ok(Classified {
+        seg: classify_loop_seg(vertices, segments, k, consistency, band)?,
+        stored,
+    })
+}
+
+/// [`build_loop_seg`]'s classification.
+fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
+    vertices: &[Point2<T>],
+    segments: &[S],
     k: usize,
     consistency: Consistency,
     band: Band,
 ) -> Result<Seg<T>, SegIssue<T>> {
     let a = vertices[k];
-    match segments[k] {
+    match segments[k].segment() {
         Segment::Arc(arc) if crate::is_full_turn(segments) => match consistency {
             Consistency::Decide => full_turn(a, arc, band, |arc| {
                 check_carrier(arc, a, a, band)?;
@@ -348,10 +375,10 @@ pub(crate) fn build_loop_seg<T: Decide>(
                 full_turn(a, arc, band, |_| Ok(())).map_err(SegIssue::Shape)
             }
         },
-        _ => build_seg(
+        segment => build_seg(
             a,
             vertices[(k + 1) % vertices.len()],
-            segments[k],
+            segment,
             consistency,
             band,
         ),
@@ -668,19 +695,6 @@ fn check_carrier<T: Decide>(
     Ok(())
 }
 
-/// Whether recorded directions are of the stored segment's kind, which
-/// a constructed segment owes by its construction.
-pub(crate) fn directions_match_kind<T: Real>(
-    stored: Segment<T>,
-    recorded: SegmentDirections<T>,
-) -> bool {
-    matches!(
-        (stored, recorded),
-        (Segment::Line, SegmentDirections::Line(_))
-            | (Segment::Arc(_), SegmentDirections::Arc { .. })
-    )
-}
-
 /// **A direction minted from the vector `w`**: the axis it lies along
 /// where one component's expression is proved zero
 /// ([`geom_core::Expression::proves_zero`], ERROR-DESIGN E12's
@@ -777,38 +791,35 @@ pub(crate) fn literal_sign<T: Decide>(x: T) -> Option<geom_core::ArcSweep> {
 }
 
 /// **A validated segment's kind, with the directions it records**: the
-/// ones its construction recorded, `recorded`, where they are of the
-/// kind `s` reads as; otherwise (a table, which records none) decided
-/// here, once, from what the segment holds: a line's chord over its
-/// length (under the `vertex_separation` decision already taken), an
-/// arc's centre-to-vertex offsets over their own lengths. An arc that
-/// reads as a line keeps no carrier, and its recorded radials go with
-/// it. A construction records each segment's own kind, so an arc
-/// recorded with a line's director is no input this sees.
-pub(crate) fn validated_kind<T: Decide>(
-    s: &Seg<T>,
-    recorded: Option<SegmentDirections<T>>,
+/// ones the segment `c` was read off recorded for the kind it reads
+/// as, where it recorded them; otherwise (a table records none) decided here, once, from
+/// what the segment holds: a line's chord over its length (under the
+/// `vertex_separation` decision already taken), an arc's
+/// centre-to-vertex offsets over their own lengths. An arc that reads
+/// as a line keeps no carrier, and its recorded radials go with it.
+pub(crate) fn validated_kind<T: Decide, S: StoredSegment<T>>(
+    c: &Classified<T, S>,
 ) -> Result<SegmentKind<T>, AxisUnsigned<T>> {
+    let (s, stored) = (&c.seg, c.stored);
     let arc = |g: &ArcGeom<T>, radials| SegmentKind::Arc {
         arc: g.arc,
         turn: g.turn,
         radials,
     };
-    let minted_radials = |g: &ArcGeom<T>| Ok([mint_radial(g.arc, s.a)?, mint_radial(g.arc, s.b)?]);
-    Ok(match (&s.kind, recorded) {
-        (SegKind::Line, Some(SegmentDirections::Line(director))) => SegmentKind::Line { director },
-        (SegKind::Line, None | Some(SegmentDirections::Arc { .. })) => SegmentKind::Line {
-            director: mint_director(s.chord, UnitVec2::normalized(s.chord))?,
+    Ok(match &s.kind {
+        SegKind::Line => SegmentKind::Line {
+            director: match stored.director() {
+                Some(director) => director,
+                None => mint_director(s.chord, UnitVec2::normalized(s.chord))?,
+            },
         },
-        (SegKind::Arc(g), Some(SegmentDirections::Arc { start, end })) => arc(g, [start, end]),
-        (SegKind::Arc(g), None) => arc(g, minted_radials(g)?),
-        (SegKind::Arc(g), Some(SegmentDirections::Line(_))) => {
-            debug_assert!(
-                false,
-                "a construction records the directions of the segment it stores"
-            );
-            arc(g, minted_radials(g)?)
-        }
+        SegKind::Arc(g) => arc(
+            g,
+            match stored.radials() {
+                Some(radials) => radials,
+                None => [mint_radial(g.arc, s.a)?, mint_radial(g.arc, s.b)?],
+            },
+        ),
     })
 }
 

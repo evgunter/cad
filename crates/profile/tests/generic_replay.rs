@@ -72,7 +72,10 @@ fn the_corpus_replays_at_dual_with_bit_identical_values() {
                 "row {i} vertex {k}: y value channel"
             );
             let mut tangents = vec![("x", b.x.deriv), ("y", b.y.deriv)];
-            match (base.segments()[k], dual.segments()[k]) {
+            match (
+                base.clone().into_loop().segments()[k],
+                dual.clone().into_loop().segments()[k],
+            ) {
                 (profile::Segment::Line, profile::Segment::Line) => {}
                 (profile::Segment::Arc(f), profile::Segment::Arc(d)) => {
                     for (what, f, d) in [
@@ -137,7 +140,7 @@ fn the_corpus_replays_at_interval_and_encloses_the_f64_lane() {
         for (k, (a, b)) in base.vertices().iter().zip(iv.vertices()).enumerate() {
             let mut channels = vec![("x", a.x, b.x), ("y", a.y, b.y)];
             if let (profile::Segment::Arc(f), profile::Segment::Arc(e)) =
-                (base.segments()[k], iv.segments()[k])
+                (base.segments()[k].segment(), iv.segments()[k].segment())
             {
                 channels.push(("sweep", f.sweep, e.sweep));
             }
@@ -389,7 +392,7 @@ fn the_anchor_coincident_corner_reduces_to_input_width_at_interval() {
             let mut channels = vec![("x", v.x, true), ("y", v.y, true)];
             // The sweep is an ANGLE — dimensionless, so it does not
             // scale and is measured against 1, not against `scale`.
-            if let profile::Segment::Arc(arc) = iv.segments()[k] {
+            if let profile::Segment::Arc(arc) = iv.clone().into_loop().segments()[k] {
                 channels.push(("sweep", arc.sweep, false));
             }
             for (what, enc, is_length) in channels {

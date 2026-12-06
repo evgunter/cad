@@ -654,7 +654,7 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
             let verts: Vec<String> = lp
                 .vertices()
                 .iter()
-                .zip(lp.segments())
+                .zip(lp.clone().into_loop().segments())
                 .map(|(v, s)| {
                     let arc = match s {
                         profile::Segment::Line => String::new(),

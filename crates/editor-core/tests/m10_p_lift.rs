@@ -239,7 +239,6 @@ fn a_dual_seed_on_a_profile_parameter_now_carries_a_tangent() {
         let lp = profile::replay_guided(steps, &records[li], Tol::witness())
             .expect("the seeded elaboration keeps the nominal structure");
         seen_tangent |= lp
-            .as_loop()
             .vertices()
             .iter()
             .any(|v| v.x.deriv != 0.0 || v.y.deriv != 0.0);

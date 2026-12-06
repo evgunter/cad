@@ -18,8 +18,8 @@ use geom_core::{
 };
 use profile::test_support::arc_verb_loop;
 use profile::{
-    ArcSweep, ConstructedLoop, ConstructedProfile, Gate, Open, Profile, ProfileError, ProfileLoop,
-    Segment, SegmentDirections, SketchPlane, Start, ValidatedProfile,
+    ArcSweep, ConstructedLoop, ConstructedProfile, ConstructedSegment, Gate, Open, Profile,
+    ProfileError, ProfileLoop, Segment, SketchPlane, Start, ValidatedProfile,
 };
 
 fn tol() -> Tol {
@@ -69,10 +69,14 @@ fn param(name: &str, c: f64, h: f64) -> Lane {
     )
 }
 
-fn radials<T: Real>(d: SegmentDirections<T>) -> (Vec2<T>, Vec2<T>) {
-    match d {
-        SegmentDirections::Arc { start, end } => (start.get(), end.get()),
-        SegmentDirections::Line(_) => panic!("an arc's directions are radials"),
+/// A constructed arc's recorded radials.
+fn radials<T: Real>(s: ConstructedSegment<T>) -> (Vec2<T>, Vec2<T>) {
+    match s {
+        ConstructedSegment::Arc {
+            radials: Some([start, end]),
+            ..
+        } => (start.get(), end.get()),
+        _ => panic!("an arc that records its radials: {s:?}"),
     }
 }
 
@@ -95,10 +99,11 @@ fn line_director<T: Real>(k: profile::SegmentKind<T>) -> Vec2<T> {
     }
 }
 
-fn director<T: Real>(d: SegmentDirections<T>) -> Vec2<T> {
-    match d {
-        SegmentDirections::Line(d) => d.get(),
-        SegmentDirections::Arc { .. } => panic!("a line's direction is its director"),
+/// A constructed line's recorded director.
+fn director<T: Real>(s: ConstructedSegment<T>) -> Vec2<T> {
+    match s {
+        ConstructedSegment::Line { director: Some(d) } => d.get(),
+        _ => panic!("a line that records its director: {s:?}"),
     }
 }
 
@@ -197,18 +202,15 @@ fn a_reversed_loop_swaps_its_radials_and_negates_its_directors() {
     // exactly.
     let lp = profile::rectangle(Point2::new(0.5, 0.5), 1.0, 1.0, tol())
         .unwrap()
-        .loop_
-        .as_loop()
-        .clone();
+        .loop_;
     let rev = lp.reversed();
-    for (k, d) in rev.directions().iter().enumerate() {
-        let d = director(d.expect("recorded"));
-        let o = director(lp.directions()[(4 - k - 1) % 4].expect("recorded"));
+    for (k, &d) in rev.segments().iter().enumerate() {
+        let (d, o) = (director(d), director(lp.segments()[(4 - k - 1) % 4]));
         assert_eq!(bits(d), bits(-o), "reversed director {k}");
     }
     let back = rev.reversed();
-    for (k, d) in back.directions().iter().enumerate() {
-        let (d, o) = (director(d.unwrap()), director(lp.directions()[k].unwrap()));
+    for (k, &d) in back.segments().iter().enumerate() {
+        let (d, o) = (director(d), director(lp.segments()[k]));
         assert_eq!(bits(d), bits(o), "reversed twice is the identity: {k}");
     }
 }
@@ -475,10 +477,6 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
         ),
     ];
     for (what, lp) in f64_loops {
-        assert!(
-            lp.directions().iter().all(Option::is_none),
-            "{what} read back as a table carries no directions"
-        );
         if let Err(e) = table(lp) {
             panic!("{what} read back as a table: {e:?}");
         }
@@ -557,8 +555,7 @@ fn a_tables_arcs_radials_are_minted_and_the_constructed_door_keeps_the_verbs() {
             .line_to(Start, t)
             .unwrap()
     };
-    let recorded = built().loop_.as_loop().directions()[1].expect("the tangent arc records");
-    let (vs, ve) = radials(recorded);
+    let (vs, ve) = radials(built().loop_.segments()[1]);
     let constructed = validated(vec![built().loop_]);
     let table = Profile::new(SketchPlane::xy(), vec![built().into()])
         .validate(t)
@@ -631,11 +628,13 @@ fn a_hop_along_an_axis_mints_its_director_with_no_width() {
 type Rec = Option<Vec<u64>>;
 
 /// One recorded direction's bits, for an exact comparison.
-fn recorded_bits(d: Option<SegmentDirections<f64>>) -> Rec {
-    d.map(|d| match d {
-        SegmentDirections::Line(v) => bits(v.get()).to_vec(),
-        SegmentDirections::Arc { start, end } => [bits(start.get()), bits(end.get())].concat(),
-    })
+fn recorded_bits(s: ConstructedSegment<f64>) -> Rec {
+    match s {
+        ConstructedSegment::Line { director } => director.map(|v| bits(v.get()).to_vec()),
+        ConstructedSegment::Arc { radials, .. } => {
+            radials.map(|[start, end]| [bits(start.get()), bits(end.get())].concat())
+        }
+    }
 }
 
 fn arc_rec(start: Vec2<f64>, end: Vec2<f64>) -> Rec {
@@ -653,9 +652,9 @@ fn hop(a: (f64, f64), b: (f64, f64)) -> Rec {
 }
 
 /// `lp`'s recorded directions are `want`, bit for bit, `None` included.
-fn records(lp: &ProfileLoop<f64>, want: &[Rec], what: &str) {
-    let got: Vec<_> = lp.directions().iter().map(|&d| recorded_bits(d)).collect();
-    assert_eq!(got, want, "{what}: {:?}", lp.directions());
+fn records(lp: &ConstructedLoop<f64>, want: &[Rec], what: &str) {
+    let got: Vec<_> = lp.segments().iter().map(|&s| recorded_bits(s)).collect();
+    assert_eq!(got, want, "{what}: {:?}", lp.segments());
 }
 
 /// **What each verb records on its loop**, before validation reads it:
@@ -671,7 +670,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
     let x = |x: f64, y: f64| Vec2::new(x, y);
     let circle = profile::circle(Point2::new(0.3, 0.2), 0.05, tol()).unwrap();
     records(
-        &circle.loop_.as_loop().clone(),
+        &circle.loop_,
         &[
             arc_rec(x(1.0, 0.0), x(-1.0, 0.0)),
             arc_rec(x(-1.0, 0.0), x(1.0, 0.0)),
@@ -685,7 +684,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         x(c, s)
     };
     records(
-        &split.loop_.as_loop().clone(),
+        &split.loop_,
         &[
             arc_rec(unit(0), unit(1)),
             arc_rec(unit(1), unit(2)),
@@ -695,7 +694,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
     );
     let rect = profile::rectangle(Point2::new(1.0, 0.0), 2.0, 1.0, tol()).unwrap();
     records(
-        &rect.loop_.as_loop().clone(),
+        &rect.loop_,
         &[
             line_rec(1.0, 0.0),
             line_rec(0.0, 1.0),
@@ -719,7 +718,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .line_to(Start, tol())
         .unwrap();
     records(
-        &legs.loop_.as_loop().clone(),
+        &legs.loop_,
         &[
             line_rec(1.0, 0.0),
             None,
@@ -747,7 +746,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
             .line_to(Start, tol())
             .unwrap();
         records(
-            &lp.loop_.as_loop().clone(),
+            &lp.loop_,
             &[
                 hop((0.0, 0.0), (4.0, 0.0)),
                 lowered(bulge),
@@ -769,7 +768,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .line_to(Start, tol())
         .unwrap();
     records(
-        &via.loop_.as_loop().clone(),
+        &via.loop_,
         &[
             hop((0.0, 0.0), (4.0, 0.0)),
             lowered(profile::bulge_from_via(a, q, b)),
@@ -797,7 +796,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .line_to(Start, tol())
         .unwrap();
     records(
-        &center.loop_.as_loop().clone(),
+        &center.loop_,
         &[
             hop((0.0, 0.0), (4.0, 0.0)),
             None,
@@ -820,7 +819,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .line_to(Start, tol())
         .unwrap();
     records(
-        &tangent.loop_.as_loop().clone(),
+        &tangent.loop_,
         &[
             hop((0.0, 0.0), (2.0, 0.0)),
             arc_rec(x(0.0, -1.0), x(1.0, -0.0)),
@@ -846,16 +845,14 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .unwrap()
         .toward(-1.0, 0.0, tol())
         .unwrap()
-        .loop_
-        .as_loop()
-        .clone();
-    assert_eq!(recorded_bits(b_loop.directions()[0]), line_rec(0.0, 1.0));
+        .loop_;
+    assert_eq!(recorded_bits(b_loop.segments()[0]), line_rec(0.0, 1.0));
     let n = b_loop.vertices().len();
     for k in 1..n {
-        let Segment::Arc(arc) = b_loop.segments()[k] else {
+        let Segment::Arc(arc) = b_loop.segments()[k].segment() else {
             panic!("the B's segment {k} is an arc");
         };
-        let (rs, re) = radials(b_loop.directions()[k].expect("an onto/tangent arc records"));
+        let (rs, re) = radials(b_loop.segments()[k]);
         let ends = [b_loop.vertices()[k], b_loop.vertices()[(k + 1) % n]];
         for (v, r) in ends.into_iter().zip([rs, re]) {
             let want = (v - arc.centre) / arc.radius;
@@ -898,11 +895,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .unwrap()
         .to(Start, t)
         .unwrap();
-    records(
-        &rounded.loop_.as_loop().clone(),
-        &vec![None; 8],
-        "the rounded square",
-    );
+    records(&rounded.loop_, &vec![None; 8], "the rounded square");
     let side = Open
         .arc_fillet(
             profile::Center {
@@ -925,7 +918,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .line_to(Start, t)
         .unwrap();
     records(
-        &side.loop_.as_loop().clone(),
+        &side.loop_,
         &[
             None,
             None,
@@ -1521,15 +1514,19 @@ fn each_arc_verbs_stored_arc_is_exact_over_a_box() {
         with_session_rules(budget, rules, || {
             let authored = param("q", c, h);
             let lp = arc_verb_loop::<Lane>(verb, authored, tol());
-            let members: Vec<ProfileLoop<f64>> = [c - h, c, c + h]
+            let members: Vec<ConstructedLoop<f64>> = [c - h, c, c + h]
                 .into_iter()
-                .map(|q| arc_verb_loop::<f64>(verb, q, tol()).as_loop().clone())
+                .map(|q| arc_verb_loop::<f64>(verb, q, tol()))
                 .collect();
             let n = lp.vertices().len();
             let zero = |m: Lane| m.sign_within(band).map(|d| d.sign).ok() == Some(Sign::Zero);
             let (mut arcs, mut authored_radii) = (0, 0);
             for k in 0..n {
-                let Segment::Arc(arc) = lp.segments()[k] else {
+                let ConstructedSegment::Arc {
+                    arc,
+                    radials: recorded,
+                } = lp.segments()[k]
+                else {
                     continue;
                 };
                 arcs += 1;
@@ -1551,11 +1548,7 @@ fn each_arc_verbs_stored_arc_is_exact_over_a_box() {
                         );
                     }
                 }
-                let recorded = lp.directions()[k].map(|d| match d {
-                    SegmentDirections::Arc { start, end } => (start, end),
-                    SegmentDirections::Line(_) => panic!("an arc's directions are radials"),
-                });
-                if let Some((start, end)) = recorded {
+                if let Some([start, end]) = recorded {
                     let mut widest = 0.0_f64;
                     for (v, d, at) in [(ends[0], start, "start"), (ends[1], end, "end")] {
                         let miss = arc.on_radial(d) - v;
@@ -1588,7 +1581,7 @@ fn each_arc_verbs_stored_arc_is_exact_over_a_box() {
                     );
                 }
                 for (q, member) in members.iter().enumerate() {
-                    let Segment::Arc(m) = member.segments()[k] else {
+                    let Segment::Arc(m) = member.segments()[k].segment() else {
                         panic!("{verb} member {q} segment {k} is an arc");
                     };
                     let mut pairs = vec![
@@ -1597,9 +1590,14 @@ fn each_arc_verbs_stored_arc_is_exact_over_a_box() {
                         (m.radius, arc.radius, "radius"),
                         (m.sweep, arc.sweep, "sweep"),
                     ];
-                    if let (Some((s, e)), Some((bs, be))) =
-                        (member.directions()[k].map(radials), recorded)
+                    if let (
+                        ConstructedSegment::Arc {
+                            radials: Some(_), ..
+                        },
+                        Some([bs, be]),
+                    ) = (member.segments()[k], recorded)
                     {
+                        let (s, e) = radials(member.segments()[k]);
                         let (bs, be) = (bs.get(), be.get());
                         pairs.extend([
                             (s.x, bs.x, "start radial x"),
@@ -1861,7 +1859,7 @@ fn a_bulge_of_zero_records_the_hops_minted_director() {
         .line_to(Start, tol())
         .unwrap();
     records(
-        &lp.loop_.as_loop().clone(),
+        &lp.loop_,
         &[
             hop((0.0, 0.0), (4.0, 0.0)),
             hop((4.0, 0.0), (4.0, 4.0)),
@@ -1896,4 +1894,122 @@ fn a_bulge_of_zero_records_the_hops_minted_director() {
         });
         assert_eq!(side, AXIS_UP, "{kind:?}");
     }
+}
+
+/// A value's enclosure as bits, `lo` and `hi`: the exact comparison at
+/// any scalar (a point's two are its one value).
+fn enclosure_bits<T: Bounds>(v: Vec2<T>) -> [u64; 4] {
+    [v.x.lo(), v.x.hi(), v.y.lo(), v.y.hi()].map(f64::to_bits)
+}
+
+/// A clockwise loop that records a direction on every segment: three
+/// hops' directors (two oblique, one along the axis back to the start)
+/// and a bulge arc's radials (its lowering's).
+fn clockwise<T: Decide>(l: impl Fn(f64) -> T) -> ConstructedLoop<T> {
+    let p = |x: f64, y: f64| Point2::new(l(x), l(y));
+    let t = tol();
+    Open.at(p(0.0, 0.0))
+        .line_to(p(0.3, 2.0), t)
+        .unwrap()
+        .line_to(p(2.0, 2.4), t)
+        .unwrap()
+        .arc_to(
+            profile::Bulge {
+                p: p(2.0, 0.0),
+                b: l(0.2),
+            },
+            t,
+        )
+        .unwrap()
+        .line_to(Start, t)
+        .unwrap()
+        .loop_
+}
+
+/// **A reversed constructed loop validates to the reversed loop's
+/// kinds**: `c` is authored clockwise, so `c.reversed()` is an outer
+/// loop validation keeps as it is, and each validated segment `k` runs
+/// from `c`'s vertex `n − k` to its vertex `n − k − 1` and holds what `c`
+/// recorded on segment `n − k − 1`, turned by hand here (an arc's
+/// carrier kept and its sweep negated, a director negated, the radials
+/// swapped), bit for bit, at `f64` and over a box at `Sym<Interval>`. A reversal that turned a
+/// segment and not its directions validates to the unturned ones.
+#[test]
+fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
+    fn check<T: Decide + Bounds>(c: &ConstructedLoop<T>, what: &str) {
+        let n = c.vertices().len();
+        let (mut directors, mut arcs) = (0, 0);
+        let canonical = validated(vec![c.reversed()]);
+        let got = canonical.loops()[0].segments();
+        assert_eq!(got.len(), n, "{what}: the segment count");
+        let point = |p: Point2<T>| enclosure_bits(Vec2::new(p.x, p.y));
+        for (k, s) in got.iter().enumerate() {
+            assert_eq!(
+                (point(s.start), point(s.end)),
+                (
+                    point(c.vertices()[(n - k) % n]),
+                    point(c.vertices()[(n - k - 1) % n])
+                ),
+                "{what} segment {k}: the vertices retraced"
+            );
+            match (c.segments()[(n - k - 1) % n], s.kind) {
+                (
+                    ConstructedSegment::Line { director: Some(d) },
+                    profile::SegmentKind::Line { director },
+                ) => {
+                    directors += 1;
+                    assert_eq!(
+                        enclosure_bits(director.get()),
+                        enclosure_bits((-d).get()),
+                        "{what} segment {k}: the director negated"
+                    );
+                }
+                (
+                    ConstructedSegment::Line { director: None },
+                    profile::SegmentKind::Line { .. },
+                ) => {}
+                (
+                    ConstructedSegment::Arc {
+                        arc: recorded,
+                        radials: Some([start, end]),
+                    },
+                    profile::SegmentKind::Arc { arc, radials, .. },
+                ) => {
+                    arcs += 1;
+                    let carrier = |a: Arc2<T>| {
+                        [a.centre.x, a.centre.y, a.radius, a.sweep]
+                            .map(|v| [v.lo().to_bits(), v.hi().to_bits()])
+                    };
+                    assert_eq!(
+                        carrier(arc),
+                        carrier(Arc2 {
+                            sweep: -recorded.sweep,
+                            ..recorded
+                        }),
+                        "{what} segment {k}: the arc's carrier kept, its sweep negated"
+                    );
+                    assert_eq!(
+                        radials.map(|r| enclosure_bits(r.get())),
+                        [end, start].map(|r| enclosure_bits(r.get())),
+                        "{what} segment {k}: the radials swapped"
+                    );
+                }
+                (recorded, kind) => {
+                    panic!("{what} segment {k}: {recorded:?} validated as {kind:?}")
+                }
+            }
+        }
+        assert_eq!((directors, arcs), (3, 1), "{what}: each kind recorded");
+    }
+    check(&clockwise(|x| x), "f64");
+    in_session(|| {
+        let named = core::cell::Cell::new(0);
+        check(
+            &clockwise(|x| {
+                named.set(named.get() + 1);
+                param(&format!("v{}", named.get()), x, small())
+            }),
+            "Sym<Interval>",
+        );
+    });
 }

@@ -138,9 +138,9 @@ use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, Step, Target};
 use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
 use super::{
-    Core, FirstSeg, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED, PartialPath,
-    PathError, PendingMeta, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
-    leg_end_tip, linear_band, seam_joint,
+    Core, Emitted, Flavor, HasAng, HasPos, Incoming, Leaving, NoAng, NoPos, Open, PAIRED,
+    PartialPath, PathError, PendingMeta, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming,
+    in_state, leg_end_tip, linear_band, seam_joint,
 };
 
 // ------------------------------------------------------------------
@@ -291,7 +291,7 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
         // The authored arrival arc is the fillet's run out, whichever
         // step lowers it.
         core.claim(meta.bound_at, crate::structure::PieceRole::RunOut);
-        core.push_arc(anchor, arc)?;
+        core.push(anchor, Emitted::ArcLeg(Leaving::Arc(arc)))?;
         let chord = (anchor - head).norm_squared().sqrt();
         leg_end_tip(anchor, dir, radius.min(chord))
     } else {
@@ -390,7 +390,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             core.record_radius(meta.bound_at, crate::structure::RadiusRole::Carrier2)?;
         }
         core.claim(meta.bound_at, crate::structure::PieceRole::RunOut);
-        core.close_leaving(Some(arc), FirstSeg::Arc)?;
+        core.close_leaving(Emitted::ArcLeg(Leaving::Arc(arc)))?;
         let chord = (start_pos - head).norm_squared().sqrt();
         seam_joint(
             core,
@@ -410,7 +410,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         // carrier and says nothing about what was stored.
         let leaving = core.resolving(meta.bound_at, true, |core| {
             let leaving = core.record_fillet_arc(trims.arc.radius, meta.bound_at)?;
-            core.close_leaving(Some(trims.fillet().decided()), FirstSeg::Arc)?;
+            core.close_leaving(Emitted::ArcLeg(Leaving::Arc(trims.fillet().decided())))?;
             Ok(leaving)
         })?;
         debug_assert_eq!(leaving, core.verts.len() - 1, "{PAIRED}");
@@ -1522,9 +1522,11 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
             self.core
                 .record_radius(step, crate::structure::RadiusRole::Carrier)?;
         }
-        self.core.push_arc(
+        self.core.push(
             leg.end,
-            crate::BuiltArc::new(leg.arc, crate::Facts::Registered).sensed(leg.winding),
+            Emitted::ArcLeg(Leaving::Arc(
+                crate::BuiltArc::new(leg.arc, crate::Facts::Registered).sensed(leg.winding),
+            )),
         )?;
         let arm = leg.arc.radius.min(leg.chord);
         Ok(in_state(self.core, leg_end_tip(leg.end, leg.end_dir, arm)))

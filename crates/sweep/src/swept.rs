@@ -373,9 +373,9 @@ impl<T: Real> Traversed<T> {
     /// reversed run's start radial is the last member's end radial, so
     /// it misses the run's carrier at its start by up to the cosurface
     /// margin, and a line run's director is the first member's,
-    /// negated. (`profile::ProfileLoop::reversed` reverses segment by
-    /// segment, never a run, so its directions are each segment's own,
-    /// negated or swapped exactly.)
+    /// negated. (`profile::ConstructedSegment::reversed` reverses segment
+    /// by segment, never a run, so a constructed loop's directions are
+    /// each segment's own, negated or swapped exactly.)
     pub(crate) fn reversed(self) -> Self {
         Self::backward(self.0)
     }
@@ -598,7 +598,9 @@ impl<T: Real> SweptSeg<T> {
 /// relabelling only: the carrier class is carried through, never
 /// re-decided from scalar data. Swept segment `j` retraces canonical
 /// segment `n − 1 − j`, and swept vertex `j` is canonical vertex
-/// `(n − j) mod n`.
+/// `(n − j) mod n`: the relabelling `profile` reverses its own loops by
+/// (its crate-private `retraced_chain`), written here over a validated
+/// loop's segments.
 ///
 /// **The qualifier is not a hedge.** `revolve::tube` has no validated
 /// loop — it stores the caller's radii instead of reconstructing them
@@ -1828,18 +1830,18 @@ mod tests {
                     // chain under test is the lowering's registrations
                     // and the sweep's, and validation is not in it.
                     let lp = closed.loop_;
-                    let profile::Segment::Arc(arc) = lp.segments()[0] else {
-                        panic!("the first segment is the authored arc");
-                    };
-                    let Some(profile::SegmentDirections::Arc { start, end }) = lp.directions()[0]
+                    let profile::ConstructedSegment::Arc {
+                        arc,
+                        radials: Some(radials),
+                    } = lp.segments()[0]
                     else {
-                        panic!("a bulge leg of a definite sign records its radials");
+                        panic!("the first segment is the authored arc, recording its radials");
                     };
                     let (a, e) = (lp.vertices()[0], lp.vertices()[1]);
                     let kind = SegmentKind::Arc {
                         arc,
                         turn: ArcSweep::Cw,
-                        radials: [start, end],
+                        radials,
                     };
                     (a, e, kind)
                 }
@@ -1862,7 +1864,7 @@ mod tests {
                         .expect("the arc authors at f64")
                         .line_to(Start, tol)
                         .expect("the seam closes at f64");
-                    let profile::Segment::Arc(arc) = closed.loop_.segments()[0] else {
+                    let profile::Segment::Arc(arc) = closed.loop_.segments()[0].segment() else {
                         panic!("the first segment is the authored arc");
                     };
                     let (a, e) = (a.map(lit), e.map(lit));

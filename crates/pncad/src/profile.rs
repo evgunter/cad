@@ -106,8 +106,8 @@ pub use ::profile::{
 // types a caller must be able to name.
 pub use ::profile::{
     ArcCheck, BlendArc, ContactKind, DecidedJoint, EscalationSite, FilletLeg, FilletLegCarrier,
-    JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError, SegmentDirections,
-    SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
+    JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError, SegmentKind, SegmentRef,
+    ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
 };
 // The gate an escalation carries (`ProfileError::Escalated`,
 // `PathError::Escalated`, a guided refusal's; its ending kind is
@@ -125,12 +125,13 @@ pub use ::profile::{ArcRead, EscalatedAt, Gate};
 // has half a door. The record types are also the driver's input: a
 // bisecting lane records at f64 and replays guided at its own scalar
 // through exactly these two functions, and validates what the guided
-// replay built as a `ConstructedProfile` of its `ConstructedLoop`s.
+// replay built as a `ConstructedProfile` of its `ConstructedLoop`s,
+// whose segments (`ConstructedSegment`) it reads back.
 pub use ::profile::{
-    CIRCLE_PIECES, CanonicalStructure, ConstructedLoop, ConstructedProfile, CornerGate, Decision,
-    DecisionValue, FilletDecision, LoopCanonical, Piece, PieceRole, ProfileStructure,
-    RECTANGLE_PIECES, RadiusEmission, RadiusRole, ReplayStructure, RoleList, SegmentShape,
-    StepSpan, StructureRefusal, StructureRefusalKind, carrier_pieces, replay_guided,
+    CIRCLE_PIECES, CanonicalStructure, ConstructedLoop, ConstructedProfile, ConstructedSegment,
+    CornerGate, Decision, DecisionValue, FilletDecision, LoopCanonical, Piece, PieceRole,
+    ProfileStructure, RECTANGLE_PIECES, RadiusEmission, RadiusRole, ReplayStructure, RoleList,
+    SegmentShape, StepSpan, StructureRefusal, StructureRefusalKind, carrier_pieces, replay_guided,
     replay_recording, structure,
 };
 

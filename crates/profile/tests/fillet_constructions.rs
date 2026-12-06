@@ -159,8 +159,13 @@ fn scale(c: &FilletConstruction<f64>) -> f64 {
     s
 }
 
-fn on_loop(lp: &profile::ProfileLoop<f64>, centre: Point2<f64>, radius: f64, band: f64) -> bool {
-    lp.segments().iter().any(|s| match s {
+fn on_loop(
+    lp: &profile::ConstructedLoop<f64>,
+    centre: Point2<f64>,
+    radius: f64,
+    band: f64,
+) -> bool {
+    lp.segments().iter().any(|s| match s.segment() {
         Segment::Arc(a) => a.centre.distance(centre) < band && (a.radius - radius).abs() < band,
         Segment::Line => false,
     })

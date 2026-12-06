@@ -175,7 +175,6 @@
 //! coordinates at once. At the interval scalar an enclosure straddling
 //! the hairline escalates honestly.
 
-use core::borrow::Borrow;
 use core::fmt;
 
 use crate::gate::{Escalation, Gate, decide, prove};
@@ -217,7 +216,9 @@ use crate::seg::{
 use crate::structure::{
     CanonicalStructure, Decision, DecisionValue, LoopCanonical, SegmentShape, StructureRefusal,
 };
-use crate::{ConstructedLoop, Profile, ProfileLoop, SketchPlane};
+use crate::{
+    ConstructedLoop, ConstructedSegment, Profile, ProfileLoop, Segment, SketchPlane, StoredSegment,
+};
 
 /// Identifies a segment of the *input* profile: `segment_index` k is the
 /// segment from vertex k to vertex k+1 (mod n) of loop `loop_index`, in
@@ -1531,20 +1532,41 @@ impl<T: Decide> Profile<T> {
     }
 }
 
-/// A loop as validation reads it: the table, and the joints its
-/// constructors made tangent — none for a table, whatever built it.
-trait LoopInput<T: Real>: Borrow<ProfileLoop<T>> {
+/// A loop as validation reads it: its vertices, its segments as it
+/// stores them ([`StoredSegment`]: a table's record no direction), and
+/// the joints its constructors made tangent — none for a table.
+trait LoopInput<T: Real> {
+    /// How the loop stores a segment.
+    type Stored: StoredSegment<T>;
+    /// The vertices, in traversal order.
+    fn vertices(&self) -> &[Point2<T>];
+    /// The segments, segment `k` leaving vertex `k`.
+    fn stored(&self) -> &[Self::Stored];
     /// The joints the loop's constructors made tangent.
     fn constructed_joints(&self) -> &[usize];
 }
 
 impl<T: Real> LoopInput<T> for ProfileLoop<T> {
+    type Stored = Segment<T>;
+    fn vertices(&self) -> &[Point2<T>] {
+        &self.vertices
+    }
+    fn stored(&self) -> &[Segment<T>] {
+        &self.segments
+    }
     fn constructed_joints(&self) -> &[usize] {
         &[]
     }
 }
 
 impl<T: Real> LoopInput<T> for ConstructedLoop<T> {
+    type Stored = ConstructedSegment<T>;
+    fn vertices(&self) -> &[Point2<T>] {
+        ConstructedLoop::vertices(self)
+    }
+    fn stored(&self) -> &[ConstructedSegment<T>] {
+        ConstructedLoop::segments(self)
+    }
     fn constructed_joints(&self) -> &[usize] {
         ConstructedLoop::constructed_joints(self)
     }
@@ -1578,7 +1600,7 @@ fn plane_is_finite<T: Real>(plane: &SketchPlane<T>) -> bool {
 }
 
 /// The validation of `loops` on `plane` ([`Profile::validate`]'s body),
-/// over any loop that reads as a [`ProfileLoop`]: a table, or a
+/// over either kind of loop (`LoopInput`): a table, or a
 /// [`ConstructedLoop`] whose provenance its caller carries.
 fn validate_loops<T: Decide, L: LoopInput<T>>(
     plane: SketchPlane<T>,
@@ -1605,21 +1627,26 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
         // classification.
         let mut loop_segs: Vec<Vec<Seg<T>>> = Vec::with_capacity(loops_in.len());
         for (li, input) in loops_in.iter().enumerate() {
-            let lp: &ProfileLoop<T> = input.borrow();
-            loop_segs.push(build_loop_segs(lp, li, consistency, band)?);
+            loop_segs.push(build_loop_segs(
+                input.vertices(),
+                input.stored(),
+                li,
+                consistency,
+                band,
+            )?);
             // Constructed joints must name vertices of their loop.
             // Checked after the loop's structural pass so
             // arity/degeneracy refusals keep their established
             // precedence.
             let constructed = input.constructed_joints();
-            if let Some(&joint) = constructed.iter().find(|&&j| j >= lp.vertices.len()) {
+            if let Some(&joint) = constructed.iter().find(|&&j| j >= input.vertices().len()) {
                 return Err(ProfileError::TangentJointOutOfRange {
                     loop_index: li,
                     joint,
-                    count: lp.vertices.len(),
+                    count: input.vertices().len(),
                 });
             }
-            if is_full_turn(&lp.segments) && !constructed.is_empty() {
+            if is_full_turn(input.stored()) && !constructed.is_empty() {
                 return Err(ProfileError::TangentJointOnFullTurn { loop_index: li });
             }
         }
@@ -1665,16 +1692,17 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
         // a lane scalar can be asked.
         let mut rep: Vec<Point2<T>> = Vec::with_capacity(loops_in.len());
         let mut rep_index: Vec<usize> = Vec::with_capacity(loops_in.len());
-        for (li, lp) in loops_in.iter().map(Borrow::borrow).enumerate() {
+        for (li, input) in loops_in.iter().enumerate() {
+            let vertices = input.vertices();
             let idx = match guide.loop_at(li) {
                 Some(rec) => rec.representative,
-                None => lex_min_index(&lp.vertices, li)?,
+                None => lex_min_index(vertices, li)?,
             };
             // A recorded index out of range describes another program.
-            let Some(v) = lp.vertices.get(idx) else {
+            let Some(v) = vertices.get(idx) else {
                 return Err(ProfileError::Structure(StructureRefusal::out_of_range(
                     idx,
-                    lp.vertices.len(),
+                    vertices.len(),
                 )));
             };
             rep.push(*v);
@@ -1761,7 +1789,7 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
 
         // 5: canonicalize each loop; assemble outer-first.
         let mut canonical: Vec<Option<ValidatedLoop<T>>> = (0..n).map(|_| None).collect();
-        for (li, lp) in loops_in.iter().map(Borrow::borrow).enumerate() {
+        for (li, input) in loops_in.iter().enumerate() {
             let role = if li == outer_index {
                 LoopRole::Outer
             } else {
@@ -1777,7 +1805,8 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
                 )));
             }
             let (validated, shapes) = canonicalize_loop(
-                lp,
+                input.vertices(),
+                input.stored(),
                 &loop_segs[li],
                 &input_joints[li],
                 role,
@@ -1991,13 +2020,14 @@ impl CanonGuide {
 /// Arity check + segment construction for one input loop. One vertex
 /// is enough: D1's full turn is one segment at one vertex
 /// ([`seg::build_loop_seg`]).
-pub(crate) fn build_loop_segs<T: Decide>(
-    lp: &ProfileLoop<T>,
+pub(crate) fn build_loop_segs<T: Decide, S: StoredSegment<T>>(
+    vertices: &[Point2<T>],
+    segments: &[S],
     loop_index: usize,
     consistency: Consistency,
     band: Band,
 ) -> Result<Vec<Seg<T>>, ProfileError> {
-    let n = lp.vertices.len();
+    let n = vertices.len();
     if n == 0 {
         return Err(ProfileError::EmptyLoop { loop_index });
     }
@@ -2012,18 +2042,11 @@ pub(crate) fn build_loop_segs<T: Decide>(
                 ProfileError::escalated(EscalationSite::Segment(at), source)
             })
         };
-        let s = build_loop_seg(&lp.vertices, &lp.segments, k, consistency, band).map_err(refuse)?;
-        // A table carries no directions, and a constructed segment's
-        // are its construction's, of its own kind.
-        if consistency == Consistency::ByConstruction
-            && let Some(recorded) = lp.directions()[k]
-        {
-            debug_assert!(
-                seg::directions_match_kind(lp.segments[k], recorded),
-                "a construction records the directions of the segment it stores"
-            );
-        }
-        segs.push(s);
+        segs.push(
+            build_loop_seg(vertices, segments, k, consistency, band)
+                .map_err(refuse)?
+                .seg,
+        );
     }
     Ok(segs)
 }
@@ -2161,7 +2184,13 @@ pub(crate) fn table_tangent_joints<T: Decide>(
     tol: Tol,
 ) -> Result<Vec<usize>, ProfileError> {
     let band = Band::linear(tol).map_err(ProfileError::Band)?;
-    let segs = build_loop_segs(lp, loop_index, Consistency::Decide, band)?;
+    let segs = build_loop_segs(
+        &lp.vertices,
+        &lp.segments,
+        loop_index,
+        Consistency::Decide,
+        band,
+    )?;
     Ok(judge_joints(&[], &segs, loop_index, band)?.tangent)
 }
 
@@ -2360,8 +2389,9 @@ fn lex_min_index<T: Decide>(
 /// a thin loop of width w has 2A/P ≈ w.
 #[allow(clippy::too_many_arguments)] // one call site; the arguments are
 // the loop's own validation results, not a configuration surface.
-fn canonicalize_loop<T: Decide>(
-    lp: &ProfileLoop<T>,
+fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
+    vertices: &[Point2<T>],
+    stored: &[S],
     segs: &[Seg<T>],
     joints: &JointVerdicts,
     role: LoopRole,
@@ -2391,15 +2421,12 @@ fn canonicalize_loop<T: Decide>(
     // The canonical start is the authored vertex 0, which `reversed()`
     // keeps in place: no rotation runs, so the oriented chain IS the
     // canonical one.
-    let chain = if reversed { lp.reversed() } else { lp.clone() };
-    let n = chain.vertices.len();
-    // A table carries no directions: whatever its loop holds, each is
-    // decided here from its vertices.
-    let made = match consistency {
-        Consistency::ByConstruction => chain.directions().to_vec(),
-        Consistency::Decide => vec![None; n],
+    let (vertices, chain) = if reversed {
+        crate::retraced_chain(vertices, stored)
+    } else {
+        (vertices.to_vec(), stored.to_vec())
     };
-    let (vertices, stored) = (chain.vertices, chain.segments);
+    let n = vertices.len();
     // The joints `judge_joints` decided on the INPUT chain, carried to
     // the canonical one by the reindexing `reversed()` applies (joint
     // j ↦ (n − j) mod n). Whether a joint is tangent, and whether it
@@ -2437,7 +2464,7 @@ fn canonicalize_loop<T: Decide>(
     let mut segments = Vec::with_capacity(n);
     let mut shapes = Vec::with_capacity(n);
     for k in 0..n {
-        let s = build_loop_seg(&vertices, &stored, k, consistency, band).map_err(|issue| {
+        let c = build_loop_seg(&vertices, &chain, k, consistency, band).map_err(|issue| {
             let at = SegmentRef {
                 loop_index,
                 segment_index: k,
@@ -2463,6 +2490,7 @@ fn canonicalize_loop<T: Decide>(
         // structure the lane is watching change under it. Read off the
         // classification before the directions are minted, so a flipped
         // shape refuses without the mint's readings.
+        let s = &c.seg;
         let shape = match &s.kind {
             seg::SegKind::Line => SegmentShape::Line,
             seg::SegKind::Arc(g) => SegmentShape::Arc { turn: g.turn },
@@ -2483,7 +2511,7 @@ fn canonicalize_loop<T: Decide>(
                 None => StructureRefusal::shape(rec.segments.len(), n),
             }));
         }
-        let kind = seg::validated_kind(&s, made.get(k).copied().flatten()).map_err(|unsigned| {
+        let kind = seg::validated_kind(&c).map_err(|unsigned| {
             ProfileError::escalated(
                 EscalationSite::Segment(SegmentRef {
                     loop_index,

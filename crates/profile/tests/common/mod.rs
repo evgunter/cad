@@ -554,7 +554,12 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
     let reach = tol.k() * tol.eps();
     let pieces = &closed.structure.pieces;
     let verts = closed.loop_.vertices();
-    let segs = closed.loop_.segments();
+    let segs: Vec<_> = closed
+        .loop_
+        .segments()
+        .iter()
+        .map(|s| s.segment())
+        .collect();
     let n = verts.len();
     for (k, p) in pieces.iter().enumerate() {
         // The incoming and arrival carriers per fillet verb: `None` is
@@ -675,7 +680,7 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
                 let (a, e, bulge) = (
                     verts[k],
                     verts[(k + 1) % n],
-                    quarter_tan(&closed.loop_.segments()[k]),
+                    quarter_tan(&closed.loop_.segments()[k].segment()),
                 );
                 let mid = apex(a, e, bulge);
                 let quarter = bulge / (1.0 + (1.0 + bulge * bulge).sqrt());
@@ -768,8 +773,8 @@ pub fn assert_bit_identical(lowered: &ConstructedLoop<f64>, replayed: &Construct
         assert_eq!(a.x.to_bits(), b.x.to_bits(), "vertex {i} x");
         assert_eq!(a.y.to_bits(), b.y.to_bits(), "vertex {i} y");
         assert_eq!(
-            segment_bits(&lowered.segments()[i]),
-            segment_bits(&replayed.segments()[i]),
+            segment_bits(&lowered.segments()[i].segment()),
+            segment_bits(&replayed.segments()[i].segment()),
             "segment {i}"
         );
     }
