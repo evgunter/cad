@@ -1678,8 +1678,7 @@ impl<T: SpanLocate> Pcurve<T> {
     /// [`Pcurve::Harmonic`] one of whose channels is constant by
     /// structure (an angle of no windings, or a free channel whose
     /// `cos`, `sin` and linear coefficients are each the plain constant
-    /// zero, carrying nothing else at a wrapper scalar, and certified at
-    /// `Interval`) while the
+    /// zero, carrying nothing else at a wrapper scalar) while the
     /// other moves linearly (an angle, whose rate is its windings', or a
     /// free channel with no `cos` or `sin` term, whose rate is its
     /// linear coefficient): the C5 table's rims, rulings and meridians.
@@ -1694,10 +1693,8 @@ impl<T: SpanLocate> Pcurve<T> {
         };
         // Zero by structure: the scalar IS zero, carrying nothing else
         // (`SpanLocate::plain_constant`), so a coefficient that moves with
-        // a parameter of the scalar is no zero; and a certified zero, since
-        // an uncertified `[0, 0]` encloses another expression
-        // (`Real::is_uncertified`; `plain_constant` reads the bounds alone).
-        let zero = |x: T| x.plain_constant() == Some(0.0) && !x.is_uncertified();
+        // a parameter of the scalar is no zero.
+        let zero = |x: T| x.plain_constant() == Some(0.0);
         let constant = |ch: Channel<T>| match ch {
             Channel::Angle { phase, winding: 0 } => Some(phase),
             Channel::Free { c, a, b, l } if zero(a) && zero(b) && zero(l) => Some(c),

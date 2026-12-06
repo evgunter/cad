@@ -1,18 +1,19 @@
 //! **What a joint of a lift is, and where its runs break**
-//! ([`Lift::joint`], [`JointKind`], [`Lift::runs`]): a run goes on only
-//! across a joint in a run, two images of one line running one way off
-//! the singular set; it breaks at a corner, a reversal, a joint on the
-//! singular set, an image that holds no line, and where no image arrives
-//! (an open run's first row, the closure of a loop that winds). A harmonic
-//! image with a constant channel holds a line, so its corners meet. The
-//! whole joint's enclosure holds its point and both images' own values.
-//! The loops are stated ([`Lift::stated_for_tests`]) over a span whose
-//! ends are computed, so at `Interval` an image's own end has width.
+//! ([`Lift::joints`], [`JointKind`], [`Lift::runs`]): a run goes on only
+//! across a joint in a run, two images on one axis both shown running one
+//! way, off the singular set; it breaks at a corner, a reversal or a way
+//! not shown, a joint on the singular set, an image that holds no line, and
+//! where no image arrives (an open run's first row, the closure of a loop
+//! that winds). A harmonic image with a constant channel holds a line, so
+//! its corners meet, and a joint's point follows its kind. The loops are
+//! stated ([`Lift::stated_for_tests`]) over a span whose ends are
+//! computed, so at `Interval` an image's own end has width; one row reads
+//! a body with a pole.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::float_cmp)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use super::{JointKind, Lift, LiftedRow, SingularJoints};
+use super::{JointKind, Lift, LiftJoints, LiftedRow};
 use crate::joint::{Deck, Winding};
 use geom_brep::{Channel, Pcurve};
 use geom_core::{Bounds, Decide, Interval, Point2, Real};
@@ -63,14 +64,14 @@ fn closed() -> Option<Winding> {
     })
 }
 
-/// No joint on a singular set.
-fn off(n: usize) -> SingularJoints {
-    SingularJoints::stated_for_tests(vec![false; n])
+/// The lift's joints with no joint on a singular set.
+pub(crate) fn off<T: Decide>(lift: &Lift<T>) -> LiftJoints<T> {
+    lift.joints_stated_for_tests(&vec![false; lift.rows().len()])
 }
 
 /// Each run's rows, in chain order.
-fn runs<T: Decide>(lift: &Lift<T>, singular: &SingularJoints) -> Vec<Vec<usize>> {
-    lift.runs(singular)
+fn runs<T: Decide>(lift: &Lift<T>, joints: &LiftJoints<T>) -> Vec<Vec<usize>> {
+    lift.runs(joints)
         .unwrap()
         .into_iter()
         .map(|run| run.members.into_iter().map(|(i, _)| i).collect())
@@ -78,10 +79,8 @@ fn runs<T: Decide>(lift: &Lift<T>, singular: &SingularJoints) -> Vec<Vec<usize>>
 }
 
 /// Each joint's kind, in chain order.
-fn kinds<T: Decide>(lift: &Lift<T>, singular: &SingularJoints) -> Vec<JointKind> {
-    (0..lift.rows().len())
-        .map(|i| lift.joint(i, singular).kind)
-        .collect()
+fn kinds<T: Decide>(joints: &LiftJoints<T>) -> Vec<JointKind> {
+    joints.as_slice().iter().map(|j| j.kind).collect()
 }
 
 /// **Two meridians meeting at a pole are two runs**, even where they run
@@ -96,7 +95,7 @@ fn kinds<T: Decide>(lift: &Lift<T>, singular: &SingularJoints) -> Vec<JointKind>
 #[test]
 fn two_meridians_meeting_at_a_pole_are_two_runs() {
     fn at<T: Decide>(scalar: &str) {
-        let pole = SingularJoints::stated_for_tests(vec![false, true]);
+        let pole_at = [false, true];
         let straight = Lift::stated_for_tests(
             vec![
                 column::<T>(PI, (1.0, -FRAC_PI_2)),
@@ -105,7 +104,10 @@ fn two_meridians_meeting_at_a_pole_are_two_runs() {
             None,
         );
         assert_eq!(
-            (kinds(&straight, &pole), runs(&straight, &pole)),
+            {
+                let j = straight.joints_stated_for_tests(&pole_at);
+                (kinds(&j), runs(&straight, &j))
+            },
             (
                 vec![JointKind::Unjoined, JointKind::Singular],
                 vec![vec![0], vec![1]]
@@ -120,9 +122,9 @@ fn two_meridians_meeting_at_a_pole_are_two_runs() {
             ],
             closed(),
         );
-        let at_pole = SingularJoints::stated_for_tests(vec![false, true, false]);
+        let at_pole = lune.joints_stated_for_tests(&[false, true, false]);
         assert_eq!(
-            (kinds(&lune, &at_pole), runs(&lune, &at_pole)),
+            (kinds(&at_pole), runs(&lune, &at_pole)),
             (
                 vec![JointKind::Corner, JointKind::Singular, JointKind::Corner],
                 vec![vec![0], vec![1], vec![2]]
@@ -152,7 +154,7 @@ fn two_rows_running_opposite_ways_are_two_runs() {
             None,
         );
         assert_eq!(
-            (kinds(&lift, &off(4)), runs(&lift, &off(4))),
+            (kinds(&off(&lift)), runs(&lift, &off(&lift))),
             (
                 vec![
                     JointKind::Unjoined,
@@ -199,13 +201,13 @@ fn a_loop_that_winds_joins_no_run_at_its_closure() {
             }),
         );
         assert_eq!(
-            (kinds(&winds, &off(5))[0], runs(&winds, &off(5)).len()),
+            (kinds(&off(&winds))[0], runs(&winds, &off(&winds)).len()),
             (JointKind::Unjoined, 5),
             "{scalar}: a loop that winds is five runs"
         );
         let closes = Lift::stated_for_tests(rows(), closed());
         assert_eq!(
-            runs(&closes, &off(5)),
+            runs(&closes, &off(&closes)),
             vec![vec![4, 0], vec![1], vec![2], vec![3]],
             "{scalar}: a loop that closes joins its last run and its first"
         );
@@ -242,20 +244,20 @@ fn a_harmonic_row_meets_a_harmonic_column_at_the_meet() {
             ],
             closed(),
         );
-        let singular = off(4);
+        let joints = off(&lift);
         assert_eq!(
-            kinds(&lift, &singular),
+            kinds(&joints),
             vec![JointKind::Corner; 4],
             "{scalar}: every joint is a corner"
         );
-        let meet = lift.joint(1, &singular).point;
+        let meet = joints.as_slice()[1].point;
         let want = Point2::new(f(0.5 + 1.9), f(0.0));
         assert!(
             meet.x.same_value(want.x) && meet.y.same_value(want.y),
             "{scalar}: the corner is the meet of the column's u and the row's v: {meet:?}"
         );
         assert_eq!(
-            runs(&lift, &singular),
+            runs(&lift, &joints),
             vec![vec![0], vec![1], vec![2], vec![3]],
             "{scalar}: four sides"
         );
@@ -264,66 +266,146 @@ fn a_harmonic_row_meets_a_harmonic_column_at_the_meet() {
     at::<Interval>("Interval");
 }
 
-/// **The whole joint's enclosure holds its point and both images' own
-/// values, and is the point where the three are one**: at the cut of a
-/// row whose two pieces' maps round apart, the enclosure holds the
-/// arriving piece's exit as well as the entering one's entry; at a corner
-/// of exact rows over the literal span `(0, 1)`, all three are the
-/// corner's bits and so is the enclosure.
+/// **A way not shown breaks the run, and whether it is shown is read at
+/// the image's own scalar**: a row whose rate is zero reads `Reverses`
+/// against its neighbour at both scalars; at `Interval` so does one whose
+/// rate is an uncertified `[1, 1]` (its sign proves nothing). A row whose
+/// rate is `0.3 − (0.1 + 0.2)` is shown negative at `f64`
+/// (`−5.6e−17`) and not at `Interval`, whose enclosure holds zero, so the
+/// same stated loop reads `InRun` at one scalar and `Reverses` at the
+/// other.
 ///
-/// Red under an enclosure that drops a point ("holds the arriving").
+/// Red under a kind that reads an unshown way as running on ("zero
+/// rate").
 #[test]
-fn a_joints_enclosure_holds_its_point_and_both_values() {
-    let contains = |e: Point2<Interval>, p: Point2<Interval>| {
-        e.x.lo() <= p.x.lo() && p.x.hi() <= e.x.hi() && e.y.lo() <= p.y.lo() && p.y.hi() <= e.y.hi()
-    };
-    let lift = Lift::stated_for_tests(
-        vec![
-            row::<Interval>(0.0, (0.0, 1.0 / 3.0)),
-            row::<Interval>(0.0, (1.0 / 3.0 + 1e-15, 1.0)),
-            column::<Interval>(1.0, (0.0, 1.0)),
-        ],
-        None,
-    );
-    let singular = off(3);
-    let cut = lift.joint(1, &singular);
-    assert_eq!(cut.kind, JointKind::InRun, "a cut");
-    let e = cut.enclosure();
-    for (what, p) in [
-        ("point", cut.point),
-        ("entering", cut.entering),
-        ("arriving", cut.arriving.unwrap()),
-    ] {
-        assert!(
-            contains(e, p),
-            "the cut's enclosure holds the {what}: {e:?} {p:?}"
-        );
+fn a_way_not_shown_breaks_the_run_at_its_own_scalar() {
+    fn with_rate<T: Decide>(rate: T) -> LiftedRow<T> {
+        LiftedRow::stated_for_tests(
+            Pcurve::IsoLine {
+                line: geom_brep::ChartLine::row(T::zero()),
+                at0: T::one(),
+                rate,
+            },
+            span(),
+            true,
+        )
     }
-    let exact = |pcurve: Pcurve<Interval>| {
-        LiftedRow::stated_for_tests(pcurve, (Interval::zero(), Interval::one()), true)
-    };
+    // The neighbour runs the way the rate would read if it were shown, so
+    // only an unshown way can break the run.
+    fn at<T: Decide>(rate: T, neighbour: (f64, f64)) -> JointKind {
+        let lift = Lift::stated_for_tests(vec![row::<T>(0.0, neighbour), with_rate(rate)], None);
+        kinds(&off(&lift))[1]
+    }
+    let (forward, backward) = ((0.5, 1.0), (1.0, 0.5));
+    assert_eq!(
+        at::<f64>(0.0, forward),
+        JointKind::Reverses,
+        "f64: zero rate"
+    );
+    assert_eq!(
+        at::<Interval>(Interval::zero(), forward),
+        JointKind::Reverses,
+        "Interval: zero rate"
+    );
+    let uncertified_one =
+        Interval::from_bounds(-1.0, 1.0).sqrt() * Interval::zero() + Interval::one();
+    assert!(
+        uncertified_one.lo() == 1.0
+            && uncertified_one.hi() == 1.0
+            && !uncertified_one.is_certified(),
+        "the witness is an uncertified [1, 1]"
+    );
+    assert_eq!(
+        at::<Interval>(uncertified_one, forward),
+        JointKind::Reverses,
+        "Interval: an uncertified rate shows no way"
+    );
+    let tiny = |f: fn(f64) -> f64| f(0.3) - (f(0.1) + f(0.2));
+    assert_eq!(
+        at::<f64>(tiny(|x| x), backward),
+        JointKind::InRun,
+        "f64: a rate a rounding below zero is shown negative"
+    );
     let i = Interval::from_f64;
-    let square = Lift::stated_for_tests(
+    assert_eq!(
+        at::<Interval>(i(0.3) - (i(0.1) + i(0.2)), backward),
+        JointKind::Reverses,
+        "Interval: the same rate's enclosure holds zero"
+    );
+}
+
+/// **A body's pole is read on the singular set**: the slit cap's loop
+/// through its sphere's pole, read off the body at the band, has a joint
+/// `Singular` there; [`Lift::joints`] decides it, no reader states it.
+///
+/// Red under `Lift::joints` answering every joint off on a chart that
+/// has a singular set ("pole").
+#[test]
+fn a_caps_pole_joint_reads_singular() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let (body, cap, _) = super::pole_slit_tests::slit_cap_below(0.0).unwrap();
+    let outer = body.proven_face(cap).outer().0;
+    let lift = Lift::read(&body, outer).unwrap();
+    let joints = lift.joints(&body, band).unwrap();
+    assert!(
+        kinds(&joints).contains(&JointKind::Singular),
+        "pole: {:?}",
+        kinds(&joints)
+    );
+}
+
+/// **A lift's joints are its own**: [`Lift::runs`] refuses another lift's
+/// by their count.
+#[test]
+#[should_panic(expected = "a lift's joints are its own")]
+fn another_lifts_joints_are_refused() {
+    let one = Lift::stated_for_tests(vec![row::<f64>(0.0, (0.0, 1.0))], None);
+    let three = Lift::stated_for_tests(
         vec![
-            exact(Pcurve::iso_row(i(0.0), (i(0.0), i(1.0)), (i(0.0), i(1.0)))),
-            exact(Pcurve::iso_column(
-                i(1.0),
-                (i(0.0), i(1.0)),
-                (i(0.0), i(1.0)),
-            )),
+            row::<f64>(0.0, (0.0, 1.0)),
+            column::<f64>(1.0, (0.0, 1.0)),
+            row::<f64>(1.0, (1.0, 0.0)),
         ],
         None,
     );
-    let corner = square.joint(1, &off(2));
-    assert_eq!(corner.kind, JointKind::Corner);
-    let bits = |p: Point2<Interval>| [p.x.lo(), p.x.hi(), p.y.lo(), p.y.hi()].map(f64::to_bits);
+    let _ = one.runs(&off(&three));
+}
+
+/// **A joint's point follows its kind**: where a column meets a row on
+/// the singular set the joint is `Singular` and its point is the
+/// entering image's own value, not the meet of the two lines; the same
+/// loop off the set has the meet.
+///
+/// Red under a point read off the lines whatever the kind ("singular
+/// point").
+#[test]
+fn a_singular_joints_point_is_the_entering_value() {
+    let lift = Lift::stated_for_tests(
+        vec![column::<f64>(1.0, (0.3, 0.0)), row::<f64>(0.0, (1.0, 2.0))],
+        None,
+    );
+    let on = lift.joints_stated_for_tests(&[false, true]);
+    let joint = on.as_slice()[1];
+    assert_eq!(joint.kind, JointKind::Singular);
     assert_eq!(
-        [
-            bits(corner.enclosure()),
-            bits(corner.entering),
-            bits(corner.arriving.unwrap())
-        ],
-        [bits(corner.point); 3],
-        "where the three are one, the enclosure is the point"
+        (joint.point.x.to_bits(), joint.point.y.to_bits()),
+        (joint.entering.x.to_bits(), joint.entering.y.to_bits()),
+        "singular point: the entering value"
+    );
+    let off_set = off(&lift).as_slice()[1];
+    assert_eq!(off_set.kind, JointKind::Corner);
+    assert_eq!((off_set.point.x, off_set.point.y), (1.0, 0.0), "the meet");
+}
+
+/// **A one-row loop that closes in its chart joins its row to itself**:
+/// the joint into its row is from that row, one axis, one way, so it
+/// reads `InRun` and the loop is one run.
+#[test]
+fn a_one_row_closed_loop_is_one_run() {
+    let lift = Lift::stated_for_tests(vec![row::<f64>(0.0, (0.0, 1.0))], closed());
+    let joints = off(&lift);
+    assert_eq!(
+        (kinds(&joints), runs(&lift, &joints)),
+        (vec![JointKind::InRun], vec![vec![0]])
     );
 }

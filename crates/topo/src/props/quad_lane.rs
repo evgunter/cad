@@ -1134,7 +1134,7 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     {
         return trimmed_face(body, payload, outer, hes, band, window, centre, accept);
     }
-    let patch = rectangle_patch(body, payload, outer, hes, band, centre)?;
+    let patch = rectangle_patch(body, payload, outer, hes, centre)?;
     let net = patch.net(payload)?;
     let out = quad::nurbs_patch_face_rounds::<T>(
         &net,
@@ -1172,7 +1172,7 @@ fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     {
         return Ok(None);
     }
-    let patch = rectangle_patch(body, payload, outer, hes, band, centre)?;
+    let patch = rectangle_patch(body, payload, outer, hes, centre)?;
     let net = patch.net(payload)?;
     let mut out = quad::nurbs_patch_face_cells::<T>(
         &net,
@@ -1225,7 +1225,6 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
     outer: &[LoopEdge<T>],
     hes: &[HalfEdgeKey],
-    band: Band,
     centre: Option<Point3<Interval>>,
 ) -> Result<RectanglePatch, PropsError> {
     let mut envelopes = std::collections::HashMap::with_capacity(hes.len());
@@ -1303,20 +1302,12 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
                     .map(|value| (side, value))
             })
             .collect();
-    let singular =
-        lift.singular_joints(body, band)
-            .map_err(|_| PropsError::QuadratureUnsupported {
-                what: "a NURBS-face joint's incidence on a collapsed side of its chart is \
-                   undecided at the band — the rectangle certificate reads its loop's \
-                   runs, which break on the singular set",
-            })?;
-    let TrimRectangle { rect, turn, jumps } = trim_rectangle(&lift, &singular, &collapsed)?;
+    let TrimRectangle { rect, turn, jumps } = trim_rectangle(&lift, &collapsed)?;
     let envelopes: Vec<f64> = lift.iter().map(|row| envelopes[&row.half_edge]).collect();
     let (sup_u, sup_v) = payload.stretch_sup();
     let mag = |x: T| Interval::from_certified(x).mag();
     boundary_defect += joint_defect(
         &lift,
-        &singular,
         (mag(sup_u.get()), mag(sup_v.get())),
         &envelopes,
         &jumps,
@@ -1449,11 +1440,13 @@ impl TrimRectangle {
 }
 
 /// **The rectangle a NURBS face's trim states**, read off its loop's
-/// lift ([`crate::pcurves::Lift::runs`]): the loop is a whole loop that
-/// closes in its chart; it is images that lie on a row or a column of the
-/// chart and nothing else; grouped into runs on one held axis there are
-/// exactly four; every piece of a run holds one value, a single number,
-/// and runs the same way along it, a decided sign; and the four sides walk
+/// lift: the loop is a whole loop that closes in its chart; it is images
+/// that lie on a row or a column of the chart and nothing else
+/// ([`geom_brep::Pcurve::coordinate_line`]); grouped by axis and exact held
+/// value, in chain order, there are exactly four sides (the grouping is
+/// this reader's own and asks no incidence, so it does not read
+/// [`crate::pcurves::Lift::runs`]); every piece of a side runs the same
+/// way along it, a decided sign; and the four sides walk
 /// a rectangle ([`TrimRectangle::walked`]). The rectangle is the four held
 /// values, its corners the meets of consecutive sides
 /// ([`crate::pcurves::Lift::joint_point`]), read by comparisons alone, so
@@ -1472,7 +1465,6 @@ impl TrimRectangle {
 /// side's two corners.
 fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
     lift: &crate::pcurves::Lift<T>,
-    singular: &crate::pcurves::SingularJoints,
     collapsed: &[(geom_brep::ChartSide, f64)],
 ) -> Result<TrimRectangle, PropsError> {
     let refuse = |what| PropsError::QuadratureUnsupported { what };
@@ -1491,12 +1483,26 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
         }
         Some(_) => {}
     }
-    let runs = lift.runs(singular).map_err(|_| {
-        refuse(
-            "a NURBS-face pcurve is not an iso image — a trimmed NURBS region's \
-             quadrature is the cut-loft unit's",
-        )
-    })?;
+    // Each row's coordinate line, in chain order from the first row of the
+    // side the closure joint runs through (so that side is read whole):
+    // the trim's sides are its rows grouped by axis and exact held value
+    // below, which is this reader's one grouping. It asks no incidence: a
+    // step between two lines of one axis is read off the values, as a
+    // collapsed side of the net.
+    let lines = lift
+        .iter()
+        .map(|row| row.coordinate_line())
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| {
+            refuse(
+                "a NURBS-face pcurve is not an iso image — a trimmed NURBS region's \
+                 quadrature is the cut-loft unit's",
+            )
+        })?;
+    let n = lines.len();
+    let axis = |i: usize| lines[i % n].line.axis;
+    let back = (1..n).take_while(|&k| axis(n - k) == axis(0)).count();
+    let start = if back + 1 >= n { 0 } else { n - back };
     // Each piece's held value and rate, crossed into certification
     // arithmetic, and whether the lift moved it by a period.
     let piece = |i: usize, line: &geom_brep::HeldLine<T>| Piece {
@@ -1510,20 +1516,21 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
     // held at the domain's end the run before it reaches, and it runs
     // from that run's line to the next.
     let mut held: Vec<(geom_brep::ChartAxis, Vec<Piece>, usize)> = Vec::new();
-    for run in &runs {
-        for &(i, line) in &run.members {
+    for i in (start..n).chain(0..start) {
+        let line = lines[i];
+        {
             let p = piece(i, &line);
             let value = exact_value(p.value, p.moved)?;
             match held.last_mut() {
                 Some((axis, pieces, _))
-                    if *axis == run.axis
+                    if *axis == line.line.axis
                         && pieces
                             .last()
                             .is_some_and(|q| exact_value(q.value, q.moved).ok() == Some(value)) =>
                 {
                     pieces.push(p);
                 }
-                _ => held.push((run.axis, vec![p], i)),
+                _ => held.push((line.line.axis, vec![p], i)),
             }
         }
     }
@@ -1671,7 +1678,6 @@ fn way_along(x: Interval) -> Result<Way, PropsError> {
 /// most `ε·(ε + 2e₋) + ε·(ε + 2e₊)`.
 fn joint_defect<T: Decide + Bounds + CertifiedEnclosure>(
     lift: &crate::pcurves::Lift<T>,
-    singular: &crate::pcurves::SingularJoints,
     (sup_u, sup_v): (f64, f64),
     envelopes: &[f64],
     jumps: &[(usize, Side)],
@@ -1682,13 +1688,10 @@ fn joint_defect<T: Decide + Bounds + CertifiedEnclosure>(
     let mut defect = Interval::zero();
     for i in 0..n {
         let before = (i + n - 1) % n;
-        let joint = lift.joint(i, singular);
-        let Some(exit) = joint.arriving else {
-            unreachable!(
-                "joint_defect: a rectangle's loop closes in its chart, so every joint has an arriving image"
-            )
-        };
-        let entry = joint.entering;
+        let (exit, entry) = (
+            lift.rows()[before].entry_exit_points().1,
+            lift.rows()[i].entry_exit_points().0,
+        );
         // Off the collapsed side a joint walks, each end against its own
         // corner of that side: the meet of the side with the end's line,
         // which differs from the end only in the side's channel.
@@ -1711,7 +1714,10 @@ fn joint_defect<T: Decide + Bounds + CertifiedEnclosure>(
                 value,
                 ..
             }) => Point2::new(iv(p.x), Interval::point(value)),
-            None => Point2::new(iv(joint.point.x), iv(joint.point.y)),
+            None => {
+                let m = lift.joint_point(i);
+                Point2::new(iv(m.x), iv(m.y))
+            }
         };
         let (a, b) = (reach(exit, at(exit)), reach(entry, at(entry)));
         let (e0, e1) = (
@@ -2009,11 +2015,6 @@ pub(super) fn lift_carrier<T: geom_core::CertifiedBounds>(c: &Curve3<T>) -> Curv
 
 #[cfg(test)]
 mod tests {
-    /// No joint of a stated lift on a singular set.
-    pub(crate) fn off(n: usize) -> crate::pcurves::SingularJoints {
-        crate::pcurves::SingularJoints::stated_for_tests(vec![false; n])
-    }
-
     /// **The spiric arm's builder refuses what its terms cannot read**
     /// ([`super::spiric_wall_edge`]), each guard alone: a chart that is
     /// not a torus, a carrier that is no spiric, a carrier's or an image's
@@ -2926,14 +2927,7 @@ mod tests {
                 rows: Vec<LiftedRow<Self>>,
                 collapsed: &[(geom_brep::ChartSide, f64)],
             ) -> Result<TrimRectangle, PropsError> {
-                {
-                    let n = rows.len();
-                    trim_rectangle(
-                        &Lift::stated_for_tests(rows, closed()),
-                        &crate::props::quad_lane::tests::off(n),
-                        collapsed,
-                    )
-                }
+                trim_rectangle(&Lift::stated_for_tests(rows, closed()), collapsed)
             }
         }
 
@@ -2942,14 +2936,7 @@ mod tests {
                 rows: Vec<LiftedRow<Self>>,
                 collapsed: &[(geom_brep::ChartSide, f64)],
             ) -> Result<TrimRectangle, PropsError> {
-                {
-                    let n = rows.len();
-                    trim_rectangle(
-                        &Lift::stated_for_tests(rows, closed()),
-                        &crate::props::quad_lane::tests::off(n),
-                        collapsed,
-                    )
-                }
+                trim_rectangle(&Lift::stated_for_tests(rows, closed()), collapsed)
             }
         }
 
@@ -3025,25 +3012,14 @@ mod tests {
             rows.splice(0..1, [first_short, second]);
             let lift = Lift::stated_for_tests(rows, closed());
             assert_eq!(
-                trim_rectangle(
-                    &lift,
-                    &crate::props::quad_lane::tests::off(lift.rows().len()),
-                    &[]
-                )
-                .unwrap(),
+                trim_rectangle(&lift, &[]).unwrap(),
                 TrimRectangle {
                     rect: rect(0.0, 1.0, 0.0, 1.0),
                     turn: Turn::CounterClockwise,
                     jumps: Vec::new(),
                 }
             );
-            let pad = joint_defect(
-                &lift,
-                &crate::props::quad_lane::tests::off(lift.rows().len()),
-                (2.0, 2.0),
-                &[0.0; 5],
-                &[],
-            );
+            let pad = joint_defect(&lift, (2.0, 2.0), &[0.0; 5], &[]);
             assert!(
                 pad > 0.0 && pad < 1e-29,
                 "the cut's gap is its enclosure's width, squared: {pad:e}"
@@ -3057,38 +3033,17 @@ mod tests {
         #[test]
         fn a_corner_adds_its_gap_to_the_pad() {
             let lift = Lift::stated_for_tests(polygon::<f64>(&SQUARE), closed());
-            assert_eq!(
-                joint_defect(
-                    &lift,
-                    &crate::props::quad_lane::tests::off(lift.rows().len()),
-                    (2.0, 3.0),
-                    &[1e-3; 4],
-                    &[]
-                ),
-                0.0
-            );
+            assert_eq!(joint_defect(&lift, (2.0, 3.0), &[1e-3; 4], &[]), 0.0);
             let mut short = polygon::<f64>(&SQUARE);
             short[0] = from_to((0.0, 0.0), (0.75, 0.0));
             let lift = Lift::stated_for_tests(short, closed());
             assert_eq!(
-                trim_rectangle(
-                    &lift,
-                    &crate::props::quad_lane::tests::off(lift.rows().len()),
-                    &[]
-                )
-                .unwrap()
-                .rect,
+                trim_rectangle(&lift, &[]).unwrap().rect,
                 rect(0.0, 1.0, 0.0, 1.0)
             );
             // The bottom's end stands 0.25 short of `(1, 0)`: a reach of
             // 0.5 at `sup |S_u| = 2`, swept against its envelope.
-            let pad = joint_defect(
-                &lift,
-                &crate::props::quad_lane::tests::off(lift.rows().len()),
-                (2.0, 3.0),
-                &[1e-3; 4],
-                &[],
-            );
+            let pad = joint_defect(&lift, (2.0, 3.0), &[1e-3; 4], &[]);
             assert!((pad - 0.5 * (0.5 + 2e-3)).abs() < 1e-12, "{pad}");
         }
 
@@ -3103,23 +3058,11 @@ mod tests {
             rows[1] = from_to((1.0, 0.25), (1.0, 1.0));
             let lift = Lift::stated_for_tests(rows, closed());
             assert_eq!(
-                trim_rectangle(
-                    &lift,
-                    &crate::props::quad_lane::tests::off(lift.rows().len()),
-                    &[]
-                )
-                .unwrap()
-                .rect,
+                trim_rectangle(&lift, &[]).unwrap().rect,
                 rect(0.0, 1.0, 0.0, 1.0)
             );
             let e = [1e-3, 2e-3, 1e-3, 1e-3];
-            let pad = joint_defect(
-                &lift,
-                &crate::props::quad_lane::tests::off(lift.rows().len()),
-                (2.0, 3.0),
-                &e,
-                &[],
-            );
+            let pad = joint_defect(&lift, (2.0, 3.0), &e, &[]);
             let want = 0.75 * (0.75 + 2.0 * 2e-3);
             assert!((pad - want).abs() < 1e-12, "{pad} against {want}");
         }
@@ -3330,11 +3273,7 @@ mod tests {
         /// compose to one period.
         #[test]
         fn a_loop_that_does_not_close_in_its_chart_refuses_saying_how() {
-            let says = |lift: Lift<f64>, text: &str| match trim_rectangle(
-                &lift,
-                &crate::props::quad_lane::tests::off(lift.rows().len()),
-                &[],
-            ) {
+            let says = |lift: Lift<f64>, text: &str| match trim_rectangle(&lift, &[]) {
                 Err(PropsError::QuadratureUnsupported { what }) if what.contains(text) => {}
                 other => panic!("refused saying {text:?}: {other:?}"),
             };
@@ -3381,14 +3320,7 @@ mod tests {
             for delta in [f64::EPSILON / 2.0, tol.eps() / 20.0] {
                 let perimeter = 2.0 * 2.0 * (1.0 - delta) + 2.0 * 3.0;
                 let lift = Lift::stated_for_tests(trim::<f64>(delta), closed());
-                let pad = perimeter * e
-                    + joint_defect(
-                        &lift,
-                        &crate::props::quad_lane::tests::off(lift.rows().len()),
-                        (2.0, 3.0),
-                        &[e; 4],
-                        &[],
-                    );
+                let pad = perimeter * e + joint_defect(&lift, (2.0, 3.0), &[e; 4], &[]);
                 for (scalar, r) in [
                     ("f64", read::<f64>(trim(delta)).unwrap()),
                     ("Interval", read::<Interval>(trim(delta)).unwrap()),

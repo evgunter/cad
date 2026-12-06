@@ -607,18 +607,6 @@ pub trait Real:
     /// the diagnostic; this method never replaces one.
     fn is_poison(self) -> bool;
 
-    /// **Did the value's expression leave its domain somewhere?** At the
-    /// interval scalar, whether its decoration is below `Def`
-    /// ([`crate::Interval::is_certified`]): some operand went outside its
-    /// domain and the backend clamped, so the enclosure is of another
-    /// expression than the one asked for. A point scalar carries no
-    /// decoration and answers `false`; the dual and symbolic scalars ask
-    /// their value channel. A fact about the representation, as
-    /// [`Self::is_poison`] is, for a reader of STRUCTURE (a coefficient
-    /// read as a zero by structure, `geom_brep::Pcurve::coordinate_line`);
-    /// a margin is still read through `Decide`. Declared, never defaulted: a new scalar states its own.
-    fn is_uncertified(self) -> bool;
-
     /// **Is every value this scalar carries a finite number?** At a
     /// point scalar, whether the value is finite (`x − x` is not the
     /// poison, [`is_finite_length`]); at the interval scalar, whether
@@ -2965,11 +2953,6 @@ impl Real for f64 {
     /// `f64`'s one poison value is NaN.
     fn is_poison(self) -> bool {
         self.is_nan()
-    }
-
-    /// A point carries no decoration.
-    fn is_uncertified(self) -> bool {
-        false
     }
 
     /// A point: the value is a finite number.

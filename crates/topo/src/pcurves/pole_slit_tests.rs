@@ -1402,7 +1402,12 @@ fn a_split_of_an_edge_stated_periods_off_is_the_mints_and_closes() {
 /// - `loop_windings` reads both faces of the cylinder patch 5, 6
 ///   and 10 periods below as it reads the twin's;
 /// - `chart_region_overlap` of each face against the twin's reads what
-///   the twin's face reads against itself;
+///   the twin's face reads against itself. Before the region reader took
+///   a harmonic corner as the meet of its two held values, the other
+///   face 6 and 10 periods below refused `TouchingBoundary`: its stated
+///   end `π − 6τ` (and `π − 10τ`) rounds as written, so the seat's corner
+///   read through the image's map sat ulps off `π` (4 ulp at 6) and the
+///   two loops' walls were no longer exactly collinear;
 /// - the slit cap's loop through the pole reads singular at 3 and 10
 ///   periods as at zero.
 #[test]

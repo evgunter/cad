@@ -4,7 +4,7 @@
 use geom::Surface;
 use geom_brep::{ChartAxis, ChartImage, ChartLine, HeldLine, Pcurve, PcurveCertifyError};
 use geom_core::predicate::{Band, Indeterminate, Margin, Sign};
-use geom_core::{Decide, Interval, Point2, Real};
+use geom_core::{Decide, Point2, Real};
 
 use super::{
     ChartPeriods, DerivedRow, DescribedChart, PinMiss, WalkFail, WalkItem, edge_record, entry_exit,
@@ -333,43 +333,23 @@ pub struct NotHeld {
     pub row: usize,
 }
 
-/// **Which joints of a lift lie on its chart's singular set**: entry `i`
-/// for the joint into row `i`. Made only by [`Lift::singular_joints`],
-/// which answers the empty set structurally on a chart that has no
-/// singular set and decides each joint's vertex at the caller's band
-/// otherwise, so no reader can state "none" of a chart that has one. A
-/// lift states no incidence: [`Lift::read`] has no band, and the
-/// element at a joint records its turn, not that it was one.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SingularJoints(Vec<bool>);
-
-impl SingularJoints {
-    /// A set a suite states for a lift it states
-    /// ([`Lift::stated_for_tests`]), whose rows are on no body.
-    #[cfg(test)]
-    pub(crate) fn stated_for_tests(on: Vec<bool>) -> Self {
-        Self(on)
-    }
-
-    /// Whether the joint into row `i` is on the singular set.
-    fn on(&self, i: usize) -> bool {
-        self.0[i]
-    }
-}
-
-/// **What a joint of a lift is** ([`Lift::joint`]), read off the two
-/// images' variants and lines and the joint's incidence, never off a
-/// value: the one decision [`Lift::runs`] groups by.
+/// **What a joint of a lift is** ([`Lift::joints`]), read off the two
+/// images' variants and lines, the joint's incidence on the chart's
+/// singular set, and, between two images on one axis, the proved sign
+/// of each image's rate: the one decision [`Lift::runs`] groups by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JointKind {
-    /// Two images of one line, running one way, off the singular set: a
-    /// cut inside a run. The only kind [`Lift::runs`] joins across.
+    /// Two images on one axis, both rates shown one way, off the singular
+    /// set: the run goes on. The axis is compared, never the held value,
+    /// so two images of one line a rounding apart are one run. A one-row
+    /// loop that closes in its chart joins its row to itself here.
     InRun,
     /// A row of the chart meeting a column: the joint's point is the meet
     /// of their two held values.
     Corner,
-    /// Two images holding one axis whose way along it reverses, or is not
-    /// shown for either: the run breaks here.
+    /// Two images on one axis whose way along it reverses, or where
+    /// either image's way is not shown (its rate's sign not proved: a
+    /// zero rate, an enclosure about zero): the run breaks here.
     Reverses,
     /// On the chart's singular set (a pole, an apex, a collapsed side of
     /// a net): the chain runs along the singular latitude from the
@@ -382,13 +362,16 @@ pub enum JointKind {
     Unjoined,
 }
 
-/// **A joint of a lift, whole** ([`Lift::joint`]): its point
-/// ([`Lift::joint_point`]), the arriving and the entering image's own
-/// values there through their maps, and what it is.
+/// **A joint of a lift, whole** ([`Lift::joints`]): its point, the
+/// arriving and the entering image's own values there through their maps,
+/// and what it is.
 #[derive(Clone, Copy, Debug)]
-pub struct Joint<T: Real> {
-    /// The joint's chart point: the meet at a [`JointKind::Corner`], the
-    /// entering image's own value everywhere else.
+pub struct JointWhole<T: Real> {
+    /// The joint's chart point, read off its kind: at a
+    /// [`JointKind::Corner`] the meet of the two held values, everywhere
+    /// else the entering image's own value. (A reader at `f64` that asks
+    /// no incidence reads [`Lift::joint_point`], which meets a row and a
+    /// column wherever they meet.)
     pub point: Point2<T>,
     /// The arriving image's value where the chain leaves it; `None` at a
     /// [`JointKind::Unjoined`] joint.
@@ -399,20 +382,18 @@ pub struct Joint<T: Real> {
     pub kind: JointKind,
 }
 
-impl Joint<Interval> {
-    /// **The joint as one enclosure**: the hull, channel by channel, of
-    /// its point and both images' own values there, the one reading of a
-    /// joint a reader in enclosures holds, so it never has two readings
-    /// of one joint to compare. A point scalar has no such reading: its
-    /// readers take [`Joint::point`].
+/// **Every joint of one lift, each decided once** ([`Lift::joints`]):
+/// entry `i` the joint into row `i`. Made only by [`Lift::joints`], which
+/// decides the incidence itself, so no reader states it; [`Lift::runs`]
+/// checks it is this lift's by its length.
+#[derive(Clone, Debug)]
+pub struct LiftJoints<T: Real>(Vec<JointWhole<T>>);
+
+impl<T: Real> LiftJoints<T> {
+    /// The joints, in chain order.
     #[must_use]
-    pub fn enclosure(&self) -> Point2<Interval> {
-        let hull = |a: Point2<Interval>, b: Point2<Interval>| {
-            let h = geom_core::spline::SpanLocate::enclosure_hull;
-            Point2::new(h(a.x, b.x), h(a.y, b.y))
-        };
-        let near = hull(self.point, self.entering);
-        self.arriving.map_or(near, |p| hull(near, p))
+    pub fn as_slice(&self) -> &[JointWhole<T>] {
+        &self.0
     }
 }
 
@@ -454,6 +435,10 @@ pub struct Lift<T: Real> {
     /// The chain's joints composed once around, for a whole loop; `None`
     /// for an open run, which has no closure joint.
     winding: Option<Winding>,
+    /// The chart the rows were lifted on: the face's stored surface for
+    /// [`Lift::read`], the caller's for [`Lift::decided`]; `None` for a
+    /// lift a suite states. What [`Lift::joints`] decides incidence on.
+    surface: Option<Surface<T>>,
 }
 
 impl<T: Real> Lift<T> {
@@ -464,7 +449,11 @@ impl<T: Real> Lift<T> {
     /// winding), and a chain whose consecutive images need not meet.
     #[cfg(test)]
     pub(crate) fn stated_for_tests(rows: Vec<LiftedRow<T>>, winding: Option<Winding>) -> Self {
-        Self { rows, winding }
+        Self {
+            rows,
+            winding,
+            surface: None,
+        }
     }
 
     /// The chain's rows, in order.
@@ -533,12 +522,13 @@ impl<T: Real> Lift<T> {
 
 impl<T: Decide> Lift<T> {
     /// **The chain grouped into its runs** ([`HeldRun`]): maximal runs of
-    /// consecutive rows joined [`JointKind::InRun`] ([`Lift::joint`]), in
-    /// chain order, so a run breaks at every other kind of joint and the
-    /// runs and the kinds are one decision. A loop that closes in its
-    /// chart is a cycle, so its last run and its first are one where the
-    /// joint into the first row is in a run; a loop that winds a period and
-    /// an open run join nothing at their closure.
+    /// consecutive rows joined [`JointKind::InRun`] (`joints`, this
+    /// lift's, each decided once by [`Lift::joints`]), in chain order, so
+    /// a run breaks at every other kind of joint and the runs and the
+    /// kinds are one decision. A loop that closes in its chart is a cycle,
+    /// so its last run and its first are one where the joint into the
+    /// first row is in a run; a loop that winds a period and an open run
+    /// join nothing at their closure.
     ///
     /// # Errors
     ///
@@ -546,12 +536,13 @@ impl<T: Decide> Lift<T> {
     ///
     /// # Panics
     ///
-    /// Where `singular` is another lift's: its length is not this one's.
-    pub fn runs(&self, singular: &SingularJoints) -> Result<Vec<HeldRun<T>>, NotHeld> {
+    /// Where `joints` is not one per row of this lift (another lift's).
+    pub fn runs(&self, joints: &LiftJoints<T>) -> Result<Vec<HeldRun<T>>, NotHeld> {
+        let joints = self.own(joints);
         let mut runs: Vec<HeldRun<T>> = Vec::new();
         for (row, lifted) in self.rows.iter().enumerate() {
             let line = lifted.coordinate_line().ok_or(NotHeld { row })?;
-            let joined = row > 0 && self.kind(row, singular) == JointKind::InRun;
+            let joined = row > 0 && joints[row].kind == JointKind::InRun;
             match runs.last_mut() {
                 Some(run) if joined => run.members.push((row, line)),
                 _ => runs.push(HeldRun {
@@ -560,59 +551,124 @@ impl<T: Decide> Lift<T> {
                 }),
             }
         }
-        if runs.len() > 1 && self.kind(0, singular) == JointKind::InRun {
+        if runs.len() > 1 && joints.first().is_some_and(|j| j.kind == JointKind::InRun) {
             let last = runs.pop().map(|run| run.members).unwrap_or_default();
             runs[0].members.splice(0..0, last);
         }
         Ok(runs)
     }
 
-    /// **The joint into row `i`, whole** ([`Joint`]): its point
-    /// ([`Lift::joint_point`]), the arriving image's own value where the
-    /// chain leaves it and the entering image's where the chain enters it,
-    /// and its kind, read off the two images' lines and `singular`, the
-    /// joints' incidence:
+    /// `joints` as this lift's, checked once by its length.
+    fn own<'a>(&self, joints: &'a LiftJoints<T>) -> &'a [JointWhole<T>] {
+        assert_eq!(
+            joints.0.len(),
+            self.rows.len(),
+            "a lift's joints are its own: one per row"
+        );
+        &joints.0
+    }
+
+    /// **Every joint of the lift, whole and decided once** ([`LiftJoints`],
+    /// [`JointWhole`]): for the joint into each row, its kind, its point
+    /// (read off the kind) and both images' own values there. The kind of
+    /// the joint into row `i`, in this order:
     ///
     /// - [`JointKind::Unjoined`] where no image arrives in the chart (an
     ///   open run's first row, the closure joint of a loop that winds);
-    /// - else [`JointKind::Singular`] where the joint is on the singular
-    ///   set;
+    /// - else [`JointKind::Singular`] where the joint's vertex is on the
+    ///   chart's singular set, decided at `band` by the walk's own reading
+    ///   ([`singular_at`](super::decision::singular_at)) on the chart the
+    ///   lift was lifted on, which the walk reads every joint by, so a
+    ///   joint the walk decided as a turn at `band` reads on it here;
     /// - else [`JointKind::Unheld`] where either image holds no line;
     /// - else [`JointKind::Corner`] where one holds a row and the other a
     ///   column;
     /// - else, both on one axis, [`JointKind::InRun`] where both rates are
-    ///   shown one way ([`k_stats::prove`](geom_core::k_stats::prove) of
-    ///   each, `lift_run_way`), and [`JointKind::Reverses`] otherwise.
+    ///   proved one sign ([`k_stats::prove`](geom_core::k_stats::prove)
+    ///   of each, `lift_run_way`), and [`JointKind::Reverses`] otherwise.
+    ///   The proof is of each rate at its scalar, so one image can read a
+    ///   way at `f64` (a rate of `1e-300`) and none at `Interval`.
+    ///
+    /// On a chart with no singular set and no spline net (a plane, a
+    /// cylinder, a ring torus) no incidence is read and `band` is unused:
+    /// the walk's reading answers off there by construction.
+    ///
+    /// # Errors
+    ///
+    /// [`Indeterminate`] where a joint's incidence is undecided at `band`.
     ///
     /// # Panics
     ///
-    /// Where `i` is not a row of the chain, or `singular` is another
-    /// lift's.
-    #[must_use]
-    pub fn joint(&self, i: usize, singular: &SingularJoints) -> Joint<T> {
-        let kind = self.kind(i, singular);
-        Joint {
-            point: self.joint_point(i),
-            arriving: (kind != JointKind::Unjoined)
-                .then(|| self.before(i))
-                .flatten()
-                .map(|before| self.rows[before].entry_exit_points().1),
-            entering: self.rows[i].entry_exit_points().0,
-            kind,
-        }
+    /// Where a row's half-edge or its vertex does not resolve in `body`, or
+    /// the lift was stated by a suite (it has no chart).
+    pub fn joints(&self, body: &Body<T>, band: Band) -> Result<LiftJoints<T>, Indeterminate> {
+        use super::decision::Singular;
+        let surface = self
+            .surface
+            .as_ref()
+            .expect("a lift read or decided on a chart: a stated lift states its incidence");
+        let structurally_off =
+            !super::decision::has_singular_set(surface) && surface.spline_chart().is_none();
+        let chart = DescribedChart::of(surface);
+        let on = self
+            .rows
+            .iter()
+            .map(|row| {
+                if structurally_off {
+                    return Ok(false);
+                }
+                match super::decision::singular_at(chart, entry_vertex(body, row.half_edge), band) {
+                    Singular::Off => Ok(false),
+                    Singular::On(_) | Singular::Sides(_) | Singular::Collapsed => Ok(true),
+                    Singular::Undecided(cause) | Singular::SideUndecided(cause) => Err(cause),
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(self.joints_on(&on))
     }
 
-    /// The kind of the joint into row `i` ([`Lift::joint`]).
-    fn kind(&self, i: usize, singular: &SingularJoints) -> JointKind {
-        assert_eq!(
-            singular.0.len(),
-            self.rows.len(),
-            "a lift's singular joints are its own: one per row"
-        );
+    /// [`Lift::joints`] with the incidence a suite states, for a lift it
+    /// states ([`Lift::stated_for_tests`]).
+    #[cfg(test)]
+    pub(crate) fn joints_stated_for_tests(&self, on: &[bool]) -> LiftJoints<T> {
+        assert_eq!(on.len(), self.rows.len(), "one incidence per row");
+        self.joints_on(on)
+    }
+
+    /// Every joint, its incidence `on` (one per row).
+    fn joints_on(&self, on: &[bool]) -> LiftJoints<T> {
+        LiftJoints(
+            (0..self.rows.len())
+                .map(|i| {
+                    let kind = self.kind(i, on[i]);
+                    let entering = self.rows[i].entry_exit_points().0;
+                    let point = match kind {
+                        JointKind::Corner => {
+                            self.corner(i, End::Entry).map_or(entering, |(m, _)| m)
+                        }
+                        _ => entering,
+                    };
+                    JointWhole {
+                        point,
+                        arriving: (kind != JointKind::Unjoined)
+                            .then(|| self.before(i))
+                            .flatten()
+                            .map(|before| self.rows[before].entry_exit_points().1),
+                        entering,
+                        kind,
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    /// The kind of the joint into row `i`, `singular` its incidence
+    /// ([`Lift::joints`]).
+    fn kind(&self, i: usize, singular: bool) -> JointKind {
         let Some(before) = self.before(i) else {
             return JointKind::Unjoined;
         };
-        if singular.on(i) {
+        if singular {
             return JointKind::Singular;
         }
         let (Some(a), Some(b)) = (
@@ -633,52 +689,6 @@ impl<T: Decide> Lift<T> {
             (Some(x), Some(y)) if x == y => JointKind::InRun,
             _ => JointKind::Reverses,
         }
-    }
-
-    /// **Which of the lift's joints lie on its chart's singular set**
-    /// ([`SingularJoints`]): none, deciding nothing, on a chart with no
-    /// singular set (a plane, a cylinder, a ring torus, a net with no
-    /// collapsed side); otherwise each joint's vertex, the entry vertex of
-    /// the row it leads into, decided on the set at `band` by the walk's
-    /// own reading (`singular_at`), so a joint the mint decided as a turn
-    /// reads on it here at the mint's band.
-    ///
-    /// # Errors
-    ///
-    /// [`Indeterminate`] where a joint's incidence is undecided at `band`.
-    ///
-    /// # Panics
-    ///
-    /// Where a row's half-edge, its loop, its face or its vertex does not
-    /// resolve in `body`, or the face's chart is pending: a lift is read
-    /// off a body whose rows its own chart stores.
-    pub fn singular_joints(
-        &self,
-        body: &Body<T>,
-        band: Band,
-    ) -> Result<SingularJoints, Indeterminate> {
-        use super::decision::Singular;
-        let Some(first) = self.rows.first() else {
-            return Ok(SingularJoints(Vec::new()));
-        };
-        let r#loop = proven(&body.half_edges, first.half_edge, EntityId::HalfEdge).parent_loop;
-        let face = proven(&body.loops, r#loop, EntityId::Loop).face;
-        let surface = body.proven_face(face).expect_described();
-        if !super::decision::has_singular_set(surface) {
-            return Ok(SingularJoints(vec![false; self.rows.len()]));
-        }
-        let chart = DescribedChart::of(surface);
-        self.rows
-            .iter()
-            .map(|row| {
-                match super::decision::singular_at(chart, entry_vertex(body, row.half_edge), band) {
-                    Singular::Off => Ok(false),
-                    Singular::On(_) | Singular::Sides(_) | Singular::Collapsed => Ok(true),
-                    Singular::Undecided(cause) | Singular::SideUndecided(cause) => Err(cause),
-                }
-            })
-            .collect::<Result<Vec<_>, _>>()
-            .map(SingularJoints)
     }
 
     /// **The chart point of the joint into row `i`**, from the row before
@@ -707,7 +717,7 @@ impl<T: Decide> Lift<T> {
     /// spelling ([`Lift::corner`]), which this, [`Lift::exit_point`] and
     /// [`Lift::stored_corners`] each read; a reader that wants the joint
     /// whole, with both images' own values and its kind, reads
-    /// [`Lift::joint`]. A face's chart extent
+    /// [`Lift::joints`]. A face's chart extent
     /// (`clearance::extent_of`) meets a corner of its own, where a held
     /// line meets any row moving monotonically on it: the overlap of the
     /// two rows' end enclosures.
@@ -1014,6 +1024,7 @@ impl<T: Decide> Lift<T> {
         Ok(Self {
             rows,
             winding: Some(Winding::of(elements)),
+            surface: surface.cloned(),
         })
     }
 
@@ -1124,7 +1135,11 @@ impl<T: Decide> Lift<T> {
                 plus: is_plus(body, half_edge),
             });
         }
-        Ok(Self { rows, winding })
+        Ok(Self {
+            rows,
+            winding,
+            surface: Some(surface.clone()),
+        })
     }
 }
 

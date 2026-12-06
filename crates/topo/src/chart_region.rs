@@ -2695,14 +2695,12 @@ fn pcurve_entry<T: Decide + Bounds>(
     joint: Option<Point2<T>>,
 ) -> Result<Point2<T>, &'static str> {
     use geom_brep::Pcurve;
-    if pcurve.coordinate_line().is_some() {
-        return Ok(joint.unwrap_or_else(|| pcurve.eval(if forward { t0 } else { t1 })));
-    }
+    let on_line = || Ok(joint.unwrap_or_else(|| pcurve.eval(if forward { t0 } else { t1 })));
     match pcurve {
-        // Every iso image holds its line with a rate: read above.
-        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
-            unreachable!("pcurve_entry: an iso image holds its line, read above")
-        }
+        // Straight by variant: a row or a column of its chart.
+        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => on_line(),
+        // A harmonic image on a coordinate line, as the lift reads it.
+        Pcurve::Harmonic { .. } if pcurve.coordinate_line().is_some() => on_line(),
         // Straight iff each channel is (C6). An angle channel is, by
         // its kind: a phase and a winding's rate, with no trig terms.
         // A free channel is straight iff its trig coefficients are

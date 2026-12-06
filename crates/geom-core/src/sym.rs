@@ -5724,10 +5724,6 @@ impl<T: Real> Real for Sym<T> {
         self.value.is_poison()
     }
 
-    fn is_uncertified(self) -> bool {
-        self.value.is_uncertified()
-    }
-
     fn is_bounded(self) -> bool {
         self.value.is_bounded()
     }
