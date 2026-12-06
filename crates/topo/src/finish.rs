@@ -927,7 +927,7 @@ impl<T: AtRestPolicy> Replay<T> {
             assembled: Some(ReplayedAssembly {
                 arrivals,
                 first_row,
-                kept: kept.filter(|_| std::env::var("RG_MUT").as_deref() != Ok("replaydrops")),
+                kept,
             }),
         })
     }

@@ -39,9 +39,6 @@ fn finishes() -> Vec<(&'static str, u64)> {
 fn the_corpus_runs_its_pinned_count_of_finishes() {
     let per_document = finishes();
     let total: u64 = per_document.iter().map(|(_, n)| n).sum();
-    if std::env::var("RG_PRINT").is_ok() {
-        eprintln!("RG_PRINT {total}: {per_document:?}");
-    }
     assert_eq!(
         total, PINNED,
         "the corpus ran {total} finishes, pinned {PINNED}: {per_document:?}"

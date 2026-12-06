@@ -11167,14 +11167,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         let quad = kept.first().and_then(|arrival| arrival.sign.read_at().2);
         let mut facts = crate::Tier3Facts::default();
         let mut parts = Vec::with_capacity(kept.len());
-        let rg_mut = std::env::var("RG_MUT").unwrap_or_default();
-        for (at, arrival) in kept.into_iter().enumerate() {
-            if !(rg_mut == "droprun" && at > 0) {
-                parts.push(arrival.sign.of(body));
-            }
-            if !(rg_mut == "dropfacts" && at > 0) {
-                facts.absorb(arrival.facts);
-            }
+        for arrival in kept {
+            parts.push(arrival.sign.of(body));
+            facts.absorb(arrival.facts);
         }
         let sign =
             crate::props::SignCertificate::assembled(body, band, tol, quad, parts).into_parts();
@@ -11208,9 +11203,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // finished (at the run's one tolerance, the gate's) the graft's
         // tier 3 is theirs: carried, none of it derived again. Otherwise
         // it is derived.
-        let rg_mut = std::env::var("RG_MUT").unwrap_or_default();
         let carried_verdict = kept
-            .filter(|_| rg_mut != "derive" && !(rg_mut == "lane" && !T::TAKE_FINISHES))
             .filter(|kept| !kept.is_empty())
             .map(|kept| Self::carried(&body, band, tol, kept));
         let (sign, facts) = match carried_verdict {

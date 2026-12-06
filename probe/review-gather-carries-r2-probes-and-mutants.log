@@ -1,0 +1,178 @@
+##### LIB
+R2 the moved leaf's vertices span z (0.5, 0.5099999999999999)
+R2 the taken body's vertices span z (0.5, 0.5099999999999999)
+R2 its kept certificate's reference points have z [0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01]
+R2 the derived certificate's reference points have z [0.5099999999999999, 0.5099999999999999, 0.5099999999999999, 0.5099999999999999, 0.5099999999999999, 0.5099999999999999, 0.5099999999999999, 0.5099999999999999, 0.5099999999999999, 0.5099999999999999, 0.5099999999999999, 0.5099999999999999]
+R2 facts rendered alike: false
+thread 'review_gather_r2_probe::r2_a_moved_gather_leafs_carried_certificate_is_not_moved' (3124) panicked at crates/topo/src/review_gather_r2_probe.rs:50:5:
+test review_gather_r2_probe::r2_a_moved_gather_leafs_carried_certificate_is_not_moved ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3911 filtered out; finished in 0.30s
+##### TOPO PROBES
+test review_gather_carries_r2::r2_a_mirrored_gather_leaf_is_taken_at_f64_and_interval ... R2 mirrored: f64 logs 1757 verdicts {"bool_ring_run_winding": 12, "carrier_endpoint_end": 24, "carrier_endpoint_start": 24, "carrier_on_surface_1": 216, "carrier_on_surface_2": 216, "dihedral_arm": 336, "dihedral_sign": 168, "dihedral_wedge": 336, "interval_span_forward": 24, "pcurve_line_chart_incident": 48, "pcurve_point_chart_incident": 48, "plane_eq_parallel": 24, "positive_volume_exact": 2, "session_box_reach": 1, "side_at_infinity_advance": 4, "side_at_infinity_denom": 12, "side_at_infinity_edge": 24, "side_at_infinity_order": 4, "side_at_infinity_vertex": 16, "side_read": 2, "tied_vertex_ray": 48, "tied_vertex_sense": 48, "within_band": 48, "witness_at_mid_parameter": 24, "witness_on_surface_1": 24, "witness_on_surface_2": 24}
+R2 mirrored: Interval logs 312 verdicts {"pm_census_ee_parallel": 48, "pm_census_ee_span": 168, "pm_census_ef_residual": 96}
+R2 mirrored: the Interval image finished from values: Ok(())
+R2 mirrored: same vector at both lanes: false
+test review_gather_carries_r2::r2_a_moved_gather_leaf_is_taken_at_f64_and_interval ... R2 moved: f64 logs 1757 verdicts {"bool_ring_run_winding": 12, "carrier_endpoint_end": 24, "carrier_endpoint_start": 24, "carrier_on_surface_1": 216, "carrier_on_surface_2": 216, "dihedral_arm": 336, "dihedral_sign": 168, "dihedral_wedge": 336, "interval_span_forward": 24, "pcurve_line_chart_incident": 48, "pcurve_point_chart_incident": 48, "plane_eq_parallel": 24, "positive_volume_exact": 2, "session_box_reach": 1, "side_at_infinity_advance": 4, "side_at_infinity_denom": 12, "side_at_infinity_edge": 24, "side_at_infinity_order": 4, "side_at_infinity_vertex": 16, "side_read": 2, "tied_vertex_ray": 48, "tied_vertex_sense": 48, "within_band": 48, "witness_at_mid_parameter": 24, "witness_on_surface_1": 24, "witness_on_surface_2": 24}
+R2 moved: Interval logs 312 verdicts {"pm_census_ee_parallel": 48, "pm_census_ee_span": 168, "pm_census_ef_residual": 96}
+R2 moved: the Interval image finished from values: Ok(())
+R2 moved: same vector at both lanes: false
+test review_gather_carries_r2::r2_an_unmoved_gather_leaf_is_taken_alike_at_f64_and_interval ... R2 unmoved: f64 312 verdicts {"pm_census_ee_parallel": 48, "pm_census_ee_span": 168, "pm_census_ef_residual": 96}; Interval 312 {"pm_census_ee_parallel": 48, "pm_census_ee_span": 168, "pm_census_ef_residual": 96}
+test review_gather_carries_r2::r2_no_public_door_carries_over_a_body_no_gate_read ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1335 filtered out; finished in 0.12s
+##### TOPO RG_MUT=none
+test a_gather_carries_its_finished_members_verdicts::a_gather_names_an_arrival_past_the_box ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_logs_the_same_verdicts_at_every_lane ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_under_a_boxed_turn_finishes_at_interval_where_a_finish_from_values_refuses ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_of_a_gather_is_what_a_finish_derives ... ok
+test a_gather_carries_its_finished_members_verdicts::a_move_refuses_an_image_whose_reach_is_not_a_number ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_under_a_symbolic_turn_finishes_and_measures_its_members_volume ... ok
+test a_gather_carries_its_finished_members_verdicts::the_gate_carries_only_where_every_arrival_came_finished ... ok
+test a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1331 filtered out; finished in 0.35s
+##### TOPO RG_MUT=derive
+test a_gather_carries_its_finished_members_verdicts::a_gather_names_an_arrival_past_the_box ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_logs_the_same_verdicts_at_every_lane ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_of_a_gather_is_what_a_finish_derives ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_under_a_boxed_turn_finishes_at_interval_where_a_finish_from_values_refuses ... FAILED
+test a_gather_carries_its_finished_members_verdicts::a_move_refuses_an_image_whose_reach_is_not_a_number ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_under_a_symbolic_turn_finishes_and_measures_its_members_volume ... FAILED
+test a_gather_carries_its_finished_members_verdicts::the_gate_carries_only_where_every_arrival_came_finished ... FAILED
+test a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives ... ok
+thread 'a_gather_carries_its_finished_members_verdicts::a_gather_under_a_boxed_turn_finishes_at_interval_where_a_finish_from_values_refuses' (3408) panicked at crates/topo/tests/a_gather_carries_its_finished_members_verdicts.rs:87:10:
+thread 'a_gather_carries_its_finished_members_verdicts::a_gather_under_a_symbolic_turn_finishes_and_measures_its_members_volume' (3409) panicked at crates/topo/tests/a_gather_carries_its_finished_members_verdicts.rs:125:18:
+thread 'a_gather_carries_its_finished_members_verdicts::the_gate_carries_only_where_every_arrival_came_finished' (3419) panicked at crates/topo/tests/a_gather_carries_its_finished_members_verdicts.rs:408:5:
+test result: FAILED. 5 passed; 3 failed; 0 ignored; 0 measured; 1331 filtered out; finished in 0.76s
+##### TOPO RG_MUT=droprun
+test a_gather_carries_its_finished_members_verdicts::a_gather_names_an_arrival_past_the_box ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_logs_the_same_verdicts_at_every_lane ... FAILED
+test a_gather_carries_its_finished_members_verdicts::a_gather_of_a_gather_is_what_a_finish_derives ... FAILED
+test a_gather_carries_its_finished_members_verdicts::a_gather_under_a_boxed_turn_finishes_at_interval_where_a_finish_from_values_refuses ... FAILED
+test a_gather_carries_its_finished_members_verdicts::a_move_refuses_an_image_whose_reach_is_not_a_number ... ok
+test a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives ... FAILED
+test a_gather_carries_its_finished_members_verdicts::the_gate_carries_only_where_every_arrival_came_finished ... FAILED
+test a_gather_carries_its_finished_members_verdicts::a_gather_under_a_symbolic_turn_finishes_and_measures_its_members_volume ... FAILED
+thread 'a_gather_carries_its_finished_members_verdicts::a_gather_logs_the_same_verdicts_at_every_lane' (3430) panicked at crates/topo/src/props.rs:2497:9:
+thread 'a_gather_carries_its_finished_members_verdicts::a_gather_of_a_gather_is_what_a_finish_derives' (3436) panicked at crates/topo/src/props.rs:2497:9:
+thread 'a_gather_carries_its_finished_members_verdicts::a_gather_under_a_boxed_turn_finishes_at_interval_where_a_finish_from_values_refuses' (3437) panicked at crates/topo/src/props.rs:2497:9:
+thread 'a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives' (3440) panicked at crates/topo/src/props.rs:2497:9:
+thread 'a_gather_carries_its_finished_members_verdicts::the_gate_carries_only_where_every_arrival_came_finished' (3441) panicked at crates/topo/src/props.rs:2497:9:
+thread 'a_gather_carries_its_finished_members_verdicts::a_gather_under_a_symbolic_turn_finishes_and_measures_its_members_volume' (3438) panicked at crates/topo/src/props.rs:2497:9:
+test result: FAILED. 2 passed; 6 failed; 0 ignored; 0 measured; 1331 filtered out; finished in 0.31s
+##### TOPO RG_MUT=dropfacts
+test a_gather_carries_its_finished_members_verdicts::a_gather_names_an_arrival_past_the_box ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_logs_the_same_verdicts_at_every_lane ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_under_a_boxed_turn_finishes_at_interval_where_a_finish_from_values_refuses ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_of_a_gather_is_what_a_finish_derives ... FAILED
+test a_gather_carries_its_finished_members_verdicts::a_move_refuses_an_image_whose_reach_is_not_a_number ... ok
+test a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives ... FAILED
+test a_gather_carries_its_finished_members_verdicts::the_gate_carries_only_where_every_arrival_came_finished ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_under_a_symbolic_turn_finishes_and_measures_its_members_volume ... ok
+thread 'a_gather_carries_its_finished_members_verdicts::a_gather_of_a_gather_is_what_a_finish_derives' (3458) panicked at crates/topo/tests/a_gather_carries_its_finished_members_verdicts.rs:277:5:
+thread 'a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives' (3462) panicked at crates/topo/tests/a_gather_carries_its_finished_members_verdicts.rs:277:5:
+test result: FAILED. 6 passed; 2 failed; 0 ignored; 0 measured; 1331 filtered out; finished in 0.22s
+##### TOPO RG_MUT=lane
+test a_gather_carries_its_finished_members_verdicts::a_gather_names_an_arrival_past_the_box ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_of_a_gather_is_what_a_finish_derives ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_under_a_boxed_turn_finishes_at_interval_where_a_finish_from_values_refuses ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_logs_the_same_verdicts_at_every_lane ... FAILED
+test a_gather_carries_its_finished_members_verdicts::a_move_refuses_an_image_whose_reach_is_not_a_number ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_under_a_symbolic_turn_finishes_and_measures_its_members_volume ... ok
+test a_gather_carries_its_finished_members_verdicts::the_gate_carries_only_where_every_arrival_came_finished ... FAILED
+test a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives ... ok
+thread 'a_gather_carries_its_finished_members_verdicts::a_gather_logs_the_same_verdicts_at_every_lane' (3474) panicked at crates/topo/tests/a_gather_carries_its_finished_members_verdicts.rs:389:5:
+thread 'a_gather_carries_its_finished_members_verdicts::the_gate_carries_only_where_every_arrival_came_finished' (3485) panicked at crates/topo/tests/a_gather_carries_its_finished_members_verdicts.rs:408:5:
+test result: FAILED. 6 passed; 2 failed; 0 ignored; 0 measured; 1331 filtered out; finished in 0.64s
+##### TOPO RG_MUT=replaydrops
+test a_gather_carries_its_finished_members_verdicts::a_gather_names_an_arrival_past_the_box ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_logs_the_same_verdicts_at_every_lane ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_under_a_boxed_turn_finishes_at_interval_where_a_finish_from_values_refuses ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_of_a_gather_is_what_a_finish_derives ... ok
+test a_gather_carries_its_finished_members_verdicts::a_move_refuses_an_image_whose_reach_is_not_a_number ... ok
+test a_gather_carries_its_finished_members_verdicts::a_gather_under_a_symbolic_turn_finishes_and_measures_its_members_volume ... ok
+test a_gather_carries_its_finished_members_verdicts::the_gate_carries_only_where_every_arrival_came_finished ... ok
+test a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1331 filtered out; finished in 0.37s
+##### EDITOR RG_MUT=none
+test a_gather_carries_its_finished_members::a_cut_of_a_gather_of_finished_members_carries_at_interval ... ok
+test a_gather_carries_its_finished_members::a_gather_of_finished_members_logs_one_vector_at_every_lane ... ok
+test a_gather_carries_its_finished_members::a_product_of_sweeps_is_finished_whole_while_their_leaves_are_not_finished ... ok
+test a_gather_carries_its_finished_members::a_products_body_measures_through_its_members_kept_certificates ... ok
+test a_gather_carries_its_finished_members::at_interval_the_census_between_carried_members_reads_undecided_in_one_place_and_apart ... ok
+test a_gather_carries_its_finished_members::rg2_a_mirror_of_a_gather_of_finished_members_at_f64_and_interval ... ok
+test a_gather_carries_its_finished_members::two_copies_in_one_place_are_found_overlapping_at_f64 ... ok
+test a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 3490 filtered out; finished in 0.65s
+##### EDITOR RG_MUT=derive
+test a_gather_carries_its_finished_members::a_gather_of_finished_members_logs_one_vector_at_every_lane ... ok
+test a_gather_carries_its_finished_members::a_cut_of_a_gather_of_finished_members_carries_at_interval ... FAILED
+test a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars ... FAILED
+test a_gather_carries_its_finished_members::a_product_of_sweeps_is_finished_whole_while_their_leaves_are_not_finished ... ok
+test a_gather_carries_its_finished_members::a_products_body_measures_through_its_members_kept_certificates ... ok
+test a_gather_carries_its_finished_members::at_interval_the_census_between_carried_members_reads_undecided_in_one_place_and_apart ... FAILED
+test a_gather_carries_its_finished_members::two_copies_in_one_place_are_found_overlapping_at_f64 ... ok
+test a_gather_carries_its_finished_members::rg2_a_mirror_of_a_gather_of_finished_members_at_f64_and_interval ... ok
+thread 'a_gather_carries_its_finished_members::a_cut_of_a_gather_of_finished_members_carries_at_interval' (4318) panicked at crates/editor-core/tests/a_gather_carries_its_finished_members.rs:293:5:
+thread 'a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars' (4324) panicked at crates/editor-core/tests/a_gather_carries_its_finished_members.rs:177:10:
+thread 'a_gather_carries_its_finished_members::at_interval_the_census_between_carried_members_reads_undecided_in_one_place_and_apart' (4327) panicked at crates/editor-core/tests/a_gather_carries_its_finished_members.rs:373:33:
+test result: FAILED. 5 passed; 3 failed; 0 ignored; 0 measured; 3490 filtered out; finished in 0.46s
+##### EDITOR RG_MUT=droprun
+test a_gather_carries_its_finished_members::a_gather_of_finished_members_logs_one_vector_at_every_lane ... FAILED
+test a_gather_carries_its_finished_members::a_cut_of_a_gather_of_finished_members_carries_at_interval ... FAILED
+test a_gather_carries_its_finished_members::a_product_of_sweeps_is_finished_whole_while_their_leaves_are_not_finished ... ok
+test a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars ... FAILED
+test a_gather_carries_its_finished_members::a_products_body_measures_through_its_members_kept_certificates ... FAILED
+test a_gather_carries_its_finished_members::rg2_a_mirror_of_a_gather_of_finished_members_at_f64_and_interval ... FAILED
+test a_gather_carries_its_finished_members::at_interval_the_census_between_carried_members_reads_undecided_in_one_place_and_apart ... FAILED
+test a_gather_carries_its_finished_members::two_copies_in_one_place_are_found_overlapping_at_f64 ... FAILED
+thread 'a_gather_carries_its_finished_members::a_gather_of_finished_members_logs_one_vector_at_every_lane' (4341) panicked at crates/topo/src/props.rs:2497:9:
+thread 'a_gather_carries_its_finished_members::a_cut_of_a_gather_of_finished_members_carries_at_interval' (4340) panicked at crates/topo/src/props.rs:2497:9:
+thread 'a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars' (4346) panicked at crates/topo/src/props.rs:2497:9:
+thread 'a_gather_carries_its_finished_members::a_products_body_measures_through_its_members_kept_certificates' (4348) panicked at crates/topo/src/props.rs:2497:9:
+thread 'a_gather_carries_its_finished_members::rg2_a_mirror_of_a_gather_of_finished_members_at_f64_and_interval' (4350) panicked at crates/topo/src/props.rs:2497:9:
+thread 'a_gather_carries_its_finished_members::at_interval_the_census_between_carried_members_reads_undecided_in_one_place_and_apart' (4349) panicked at crates/topo/src/props.rs:2497:9:
+thread 'a_gather_carries_its_finished_members::two_copies_in_one_place_are_found_overlapping_at_f64' (4351) panicked at crates/topo/src/props.rs:2497:9:
+test result: FAILED. 1 passed; 7 failed; 0 ignored; 0 measured; 3490 filtered out; finished in 0.43s
+##### EDITOR RG_MUT=dropfacts
+test a_gather_carries_its_finished_members::a_gather_of_finished_members_logs_one_vector_at_every_lane ... ok
+test a_gather_carries_its_finished_members::a_cut_of_a_gather_of_finished_members_carries_at_interval ... ok
+test a_gather_carries_its_finished_members::a_product_of_sweeps_is_finished_whole_while_their_leaves_are_not_finished ... ok
+test a_gather_carries_its_finished_members::a_products_body_measures_through_its_members_kept_certificates ... ok
+test a_gather_carries_its_finished_members::at_interval_the_census_between_carried_members_reads_undecided_in_one_place_and_apart ... ok
+test a_gather_carries_its_finished_members::rg2_a_mirror_of_a_gather_of_finished_members_at_f64_and_interval ... ok
+test a_gather_carries_its_finished_members::two_copies_in_one_place_are_found_overlapping_at_f64 ... ok
+test a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 3490 filtered out; finished in 0.62s
+##### EDITOR RG_MUT=lane
+test a_gather_carries_its_finished_members::a_cut_of_a_gather_of_finished_members_carries_at_interval ... ok
+test a_gather_carries_its_finished_members::a_gather_of_finished_members_logs_one_vector_at_every_lane ... FAILED
+test a_gather_carries_its_finished_members::a_product_of_sweeps_is_finished_whole_while_their_leaves_are_not_finished ... ok
+test a_gather_carries_its_finished_members::a_products_body_measures_through_its_members_kept_certificates ... ok
+test a_gather_carries_its_finished_members::at_interval_the_census_between_carried_members_reads_undecided_in_one_place_and_apart ... ok
+test a_gather_carries_its_finished_members::rg2_a_mirror_of_a_gather_of_finished_members_at_f64_and_interval ... ok
+test a_gather_carries_its_finished_members::two_copies_in_one_place_are_found_overlapping_at_f64 ... ok
+test a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars ... ok
+thread 'a_gather_carries_its_finished_members::a_gather_of_finished_members_logs_one_vector_at_every_lane' (4385) panicked at crates/editor-core/tests/a_gather_carries_its_finished_members.rs:262:5:
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 3490 filtered out; finished in 0.66s
+##### EDITOR RG_MUT=replaydrops
+test a_gather_carries_its_finished_members::a_cut_of_a_gather_of_finished_members_carries_at_interval ... ok
+test a_gather_carries_its_finished_members::a_gather_of_finished_members_logs_one_vector_at_every_lane ... FAILED
+test a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars ... FAILED
+test a_gather_carries_its_finished_members::a_product_of_sweeps_is_finished_whole_while_their_leaves_are_not_finished ... ok
+test a_gather_carries_its_finished_members::a_products_body_measures_through_its_members_kept_certificates ... ok
+test a_gather_carries_its_finished_members::rg2_a_mirror_of_a_gather_of_finished_members_at_f64_and_interval ... ok
+test a_gather_carries_its_finished_members::at_interval_the_census_between_carried_members_reads_undecided_in_one_place_and_apart ... ok
+test a_gather_carries_its_finished_members::two_copies_in_one_place_are_found_overlapping_at_f64 ... ok
+thread 'a_gather_carries_its_finished_members::a_gather_of_finished_members_logs_one_vector_at_every_lane' (4407) panicked at crates/editor-core/tests/a_gather_carries_its_finished_members.rs:262:5:
+thread 'a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars' (4412) panicked at crates/editor-core/tests/a_gather_carries_its_finished_members.rs:177:10:
+test result: FAILED. 6 passed; 2 failed; 0 ignored; 0 measured; 3490 filtered out; finished in 0.42s
+##### CORPUS head
+test corpus_finish_count::the_corpus_runs_its_pinned_count_of_finishes has been running for over 60 seconds
+RG_PRINT 369: [("die", 71), ("corner_table", 18), ("heat_sink", 36), ("crossing_slots", 10), ("nested_islands_105", 7), ("nested_islands_106_depth1", 7), ("nested_islands_106_depth2", 9), ("declared_tangency", 3), ("kitchen_sink", 13), ("cut_cylinder", 6), ("measured_web", 4), ("boss_union", 3), ("die_fillet", 2), ("die_chamfer", 2), ("die_pips", 6), ("heat_sink_fins", 5), ("die_tool", 21), ("face_sketch", 3), ("part_select", 5), ("symmetric_plate", 6), ("loft_prism", 2), ("die_composed", 8), ("die_composed_tour", 73), ("plate_param", 3), ("kiss_carry", 10), ("tube_ring", 2), ("tube_arc", 2), ("hollow_tube_elbow", 2), ("hollow_tube_ring", 2), ("reshaped_rod", 4), ("pin_in_bore", 5), ("axis_projection", 5), ("blocks_on_one_floor", 8), ("revolves_on_one_axis", 6)]
+test corpus_finish_count::the_corpus_runs_its_pinned_count_of_finishes ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3497 filtered out; finished in 67.84s
+##### CORPUS derive
+test corpus_finish_count::the_corpus_runs_its_pinned_count_of_finishes has been running for over 60 seconds
+RG_PRINT 391: [("die", 72), ("corner_table", 19), ("heat_sink", 36), ("crossing_slots", 11), ("nested_islands_105", 8), ("nested_islands_106_depth1", 8), ("nested_islands_106_depth2", 10), ("declared_tangency", 3), ("kitchen_sink", 13), ("cut_cylinder", 7), ("measured_web", 4), ("boss_union", 4), ("die_fillet", 3), ("die_chamfer", 3), ("die_pips", 7), ("heat_sink_fins", 6), ("die_tool", 22), ("face_sketch", 4), ("part_select", 5), ("symmetric_plate", 7), ("loft_prism", 2), ("die_composed", 9), ("die_composed_tour", 74), ("plate_param", 4), ("kiss_carry", 11), ("tube_ring", 2), ("tube_arc", 2), ("hollow_tube_elbow", 2), ("hollow_tube_ring", 2), ("reshaped_rod", 5), ("pin_in_bore", 5), ("axis_projection", 6), ("blocks_on_one_floor", 8), ("revolves_on_one_axis", 7)]
+test corpus_finish_count::the_corpus_runs_its_pinned_count_of_finishes ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3497 filtered out; finished in 67.93s
+##### DONE
