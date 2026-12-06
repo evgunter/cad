@@ -151,6 +151,7 @@ impl Revolved {
         let leg = editor_core::ProfileEdgeRef::Piece {
             step: program.ids[0][k],
             role: editor_core::PieceRole::Leg,
+            member: Vec::new(),
         };
         crate::fixture::fname(self.revolve, editor_core::RoleSeg::Band(leg.into()))
     }
