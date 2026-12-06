@@ -2796,7 +2796,7 @@ pub fn assert_full_revolve_rim(arcs: &[EdgeKey], name: &str) {
 
 /// **A bare arm's record, minted as the battery mints it**: predicate 3
 /// run on its own spine and ball at `tol`'s band, then the one
-/// post-battery mint ([`Regulated::mint`]) on its token. For rows that
+/// post-battery mint ([`crate::blend::arms::Regulated::mint`]) on its token. For rows that
 /// read a bare arm's band as an entity.
 ///
 /// # Panics
