@@ -613,3 +613,137 @@ fn a_dip_through_a_neighbour_past_their_edge_is_never_embedded() {
         }
     }
 }
+
+// ------------------------------------------------------------------
+// Reviewer delta probe (embed/wedge-clears-review-1a7fe8-delta): what
+// every setting and pose the three rows skip does, at this ε.
+fn delta_probe_one(
+    what: String,
+    read: bool,
+    want_embedded: Option<bool>,
+    build: impl Fn() -> Built + std::panic::UnwindSafe,
+) -> bool {
+    let got = std::panic::catch_unwind(move || {
+        let built = build();
+        let Ok(geometric) = crate::geometric(&built.body, tol()) else {
+            return "TIER3".to_string();
+        };
+        let pair = vec![built.faces["A"], built.faces["B"]];
+        let r = crate::clearance::embedded(&geometric, pair, Band::linear(tol()).unwrap(), budgets());
+        match r.verdict {
+            Embedding::Embedded => "EMBEDDED".to_string(),
+            Embedding::Crosses(_) => "CROSSES".to_string(),
+            Embedding::Refused(_) => "REFUSED".to_string(),
+        }
+    });
+    let word = match got {
+        Ok(w) => w,
+        Err(p) => {
+            let text = p
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| p.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_default();
+            let why = ["newell_plane_residual", "dihedral_wedge"]
+                .into_iter()
+                .find(|k| text.contains(k))
+                .map_or_else(
+                    || {
+                        let mut t = text.clone();
+                        t.truncate(160);
+                        format!("OTHER: {t}")
+                    },
+                    str::to_owned,
+                );
+            format!("NOBUILD({why})")
+        }
+    };
+    let ok = match (word.as_str(), want_embedded) {
+        ("EMBEDDED", Some(true)) | ("REFUSED", Some(false) | None) => true,
+        (w, _) if w.starts_with("NOBUILD") => true,
+        _ => false,
+    };
+    println!(
+        "[delta skip] {SCALAR} eps={:e} {} {what}: {word}{}",
+        tol().eps(),
+        if read { "READ" } else { "SKIPPED" },
+        if ok { "" } else { "  <<< NOT WHAT THE ROW WOULD ASSERT" }
+    );
+    ok
+}
+
+#[test]
+fn delta_probe_what_the_skipped_settings_do() {
+    let eps = tol().eps();
+    let turned_read = !(SCALAR == "Interval" && eps < 1e-10);
+    let mut bad = 0;
+    for (t, y0) in [(1e-3, 1e-2), (0.1, 0.1), (0.5, 0.2)] {
+        for xt in [1.05, 1.5, 2.5] {
+            for (i, &(name, pose)) in POSES.iter().enumerate() {
+                let read = read_at_this_eps(t) && (i == 0 || turned_read);
+                let ok = delta_probe_one(
+                    format!("through t={t} y0={y0} xt={xt} {name}"),
+                    read,
+                    None,
+                    move || the_split_wall_tongue(t, y0, -2.0 * y0, 1.2 * y0, -0.6 * y0, xt, pose),
+                );
+                bad += usize::from(!ok);
+            }
+        }
+    }
+    for (t, y0) in [(1e-3, 1e-2), (0.1, 0.1), (1e-5, 0.2)] {
+        for gap in [0.5, 9.0, 11.0, 50.0] {
+            for xt in [1.05, 1.5] {
+                for (i, &(name, pose)) in POSES.iter().enumerate() {
+                    let read = read_at_this_eps(t) && (i == 0 || turned_read);
+                    let ye = gap * eps / t;
+                    let ya = 1.2 * y0.max(ye);
+                    let ok = delta_probe_one(
+                        format!("corner t={t} y0={y0} gap={gap} xt={xt} {name}"),
+                        read,
+                        Some(gap > 10.0),
+                        move || the_split_wall_tongue(t, y0, ye, ya, 1.2 * ya, xt, pose),
+                    );
+                    bad += usize::from(!ok);
+                }
+            }
+        }
+    }
+    for (t, y0, d, g) in [
+        (5e-5, 1e-2, 5e-2, 5e-2),
+        (5e-5, 1e-2, 1e-3, 2e-2),
+        (1e-2, 1e-2, 5e-2, 5e-2),
+        (1e-2, 1e-2, 1e-3, 2e-2),
+        (1e-2, 1e-3, 1e-3, 2e-3),
+        (0.5, 1e-2, 5e-2, 5e-2),
+        (0.5, 1e-2, 1e-3, 2e-2),
+        (0.5, 1e-3, 1e-3, 2e-3),
+    ] {
+        for (i, &(name, pose)) in POSES.iter().enumerate() {
+            let read = read_at_this_eps(t) && !(eps >= 1e-7 && d < 1e-2) && (i == 0 || turned_read);
+            let ok = delta_probe_one(
+                format!("dip t={t} y0={y0} d={d} g={g} {name}"),
+                read,
+                None,
+                move || the_dipped_tongue(t, y0, d, g, pose),
+            );
+            bad += usize::from(!ok);
+        }
+    }
+    assert_eq!(bad, 0, "{SCALAR}: settings whose verdict is not what the row would assert");
+}
+
+#[test]
+fn delta_probe_the_control_tongues_pairs() {
+    let built = the_tongue(5.0 * band(), 1e-2, 0.2, 1.5);
+    let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the tongue");
+    for (a, b) in [("A", "G"), ("B", "G"), ("B", "F"), ("A", "B"), ("A", "F"), ("F", "G")] {
+        let r = crate::clearance::embedded(
+            &geometric,
+            vec![built.faces[a], built.faces[b]],
+            Band::linear(tol()).unwrap(),
+            budgets(),
+        );
+        println!("[delta tongue] {SCALAR} {a},{b}: {:?} splits {}", r.verdict, r.receipt.splits);
+    }
+}
