@@ -2796,7 +2796,7 @@ pub fn assert_full_revolve_rim(arcs: &[EdgeKey], name: &str) {
 
 /// **A bare arm's record, minted as the battery mints it**: predicate 3
 /// run on its own spine and ball at `tol`'s band, then the one
-/// post-battery mint ([`ArmRecord::mint`]) on its token. For rows that
+/// post-battery mint ([`crate::blend::arms::Regulated::mint`]) on its token. For rows that
 /// read a bare arm's band as an entity.
 ///
 /// # Panics
@@ -2810,18 +2810,39 @@ pub fn minted_arm<E: core::fmt::Debug>(
 ) -> crate::blend::EdgeBlend<f64> {
     let record = record.unwrap_or_else(|e| panic!("the arm states its record, got {e:?}"));
     let band = Band::linear(tol).expect("the run's band");
-    let token = match record.band.ball() {
-        Some(ball) => crate::blend::battery::spine_regularity(
-            record.band.spine(),
-            ball,
-            (EdgeKey::default(), band),
-        )
-        .unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e}")),
-        None => None,
-    };
-    record
-        .mint(token, band)
+    regulated(record, band)
+        .mint(band)
         .unwrap_or_else(|e| panic!("the band mints, got {e:?}"))
+}
+
+/// **`record` as predicate 3 decides it on `band`**
+/// ([`ArmRecord::regulated`]): a rolling ball's band asked
+/// [`crate::blend::battery::spine_regularity`] on its own spine and ball,
+/// any other band asked nothing.
+///
+/// # Panics
+///
+/// Where predicate 3 refuses the spine.
+#[must_use]
+pub fn regulated(record: ArmRecord<f64>, band: Band) -> crate::blend::arms::Regulated<f64> {
+    let decided = if record.band.ball().is_some() {
+        crate::blend::battery::regulate(
+            record,
+            (EdgeKey::default(), band),
+            |radius| {
+                crate::blend::battery::spine_regularity(
+                    crate::blend::arms::Spine::Straight,
+                    radius,
+                    (EdgeKey::default(), band),
+                )
+                .map(|_| ())
+            },
+            |miss, ball| crate::blend::battery::spine_miss(miss, ball, (EdgeKey::default(), band)),
+        )
+    } else {
+        crate::blend::battery::ruled(record, EdgeKey::default())
+    };
+    decided.unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e}"))
 }
 
 /// **[`minted_arm`] as a method**: a bare arm's record minted as the
