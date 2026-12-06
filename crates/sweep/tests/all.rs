@@ -1491,6 +1491,8 @@ mod a_frame_within_its_rounding_is_kept_and_one_beyond_it_refuses;
 mod a_mirrored_body_is_its_image;
 #[path = "a_moved_body_keeps_its_verdict.rs"]
 mod a_moved_body_keeps_its_verdict;
+#[path = "a_moved_gather_moves_what_its_arrivals_kept.rs"]
+mod a_moved_gather_moves_what_its_arrivals_kept;
 #[path = "a_near_right_angle_drum_pair.rs"]
 mod a_near_right_angle_drum_pair;
 #[path = "a_revolved_wall_arc_join_reads_its_reach.rs"]
