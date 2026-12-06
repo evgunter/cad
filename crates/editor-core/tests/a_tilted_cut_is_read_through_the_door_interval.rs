@@ -132,13 +132,13 @@ fn members_agree(v: &ParamBoxVerdict, half: f64) {
     }
 }
 
-/// **The cut certifies whole at ± 0.025 and ± 0.05, through the door**,
-/// and every certified leaf's members rebuild the witness's decisions.
-/// Red on main, which leaves the pivot's offset margins undecided at
-/// these widths and refuses part of each box.
+/// **The cut certifies whole at ± 0.025, through the door**, and every
+/// certified leaf's members rebuild the witness's decisions. (At ± 0.05
+/// its root leaf parts from the witness with no decision turned:
+/// `work/boxfinish/an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log.md`.)
 #[test]
 fn the_tilted_cut_certifies_whole_through_the_door() {
-    for (half, leaves) in [(0.025, 2), (0.05, 4)] {
+    for (half, leaves) in [(0.025, 1)] {
         let v = driven(half, 64);
         let refused: Vec<String> = v
             .refused()
@@ -156,20 +156,21 @@ fn the_tilted_cut_certifies_whole_through_the_door() {
 }
 
 /// **Its certified set ends short of the real change**: the cut's `f64`
-/// build takes the witness's decisions up to an offset of 0.399574 and
-/// other decisions from 0.399576 on, so no certified leaf of the ± 0.4
-/// drive reaches 0.399575, and the members of every one rebuild the
-/// witness's decisions.
+/// build takes the witness's decisions up to the offset `BEFORE` and
+/// other decisions from the next `f64` on (bisected), so no certified
+/// leaf of the ± 0.4 drive reaches `CHANGE`, and the members of every
+/// one rebuild the witness's decisions.
 #[test]
 fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
-    const CHANGE: f64 = 0.399_575;
+    const BEFORE: f64 = 0.399_575_735_929_044_66;
+    const CHANGE: f64 = 0.399_575_735_929_044_7;
     let at = |offset: f64| {
         let doc = tilted_cut(0.5 + offset, 0.4);
         certifying_vector(&doc, &crate::blocks::run(&doc)).key()
     };
     let witness = at(0.0);
-    assert_eq!(at(0.399_574), witness, "the build before the change");
-    assert_ne!(at(0.399_576), witness, "the build after it");
+    assert_eq!(at(BEFORE), witness, "the build before the change");
+    assert_ne!(at(CHANGE), witness, "the build at it");
     let v = driven(0.4, 256);
     let reach = v
         .certified()

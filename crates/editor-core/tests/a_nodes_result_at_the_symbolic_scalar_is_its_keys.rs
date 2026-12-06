@@ -261,10 +261,11 @@ fn driven(
 #[test]
 fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without() {
     let tol = Tol::witness();
-    // The pad past the box it certifies whole, so the drive splits; its
-    // leaves are the costliest here, so three of them.
+    // The pad past the box it certifies whole, so the drive splits (at
+    // 1e4·ε the read door certifies it whole); its leaves are the
+    // costliest here, so three of them.
     for (label, doc, max_leaves) in [
-        ("retrying", retrying(1.0e4, tol), 3),
+        ("retrying", retrying(3.0e4, tol), 3),
         ("registering", registering(tol), 8),
     ] {
         let reference = driven(&doc, max_leaves, false, editor_core::MemoDial::Table, tol);

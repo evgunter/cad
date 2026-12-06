@@ -102,8 +102,8 @@ fn read_door_cost() {
     }
 }
 
-/// The door's instrument since the last call, per leaf of nothing: the
-/// decisions by path (count, µs each) and the door's methods.
+// The door's instrument since the last call: the decisions by path // TALLY
+// (count, µs each) and the door's methods. // TALLY
 fn tally() -> String { // TALLY
     let t = geom_core::sym::read_tally::take(); // TALLY
     let paths: Vec<String> = t // TALLY
@@ -118,3 +118,58 @@ fn tally() -> String { // TALLY
         .collect(); // TALLY
     format!("paths [{}]; door first-order {:?} form {:?} unsettled {:?}; zero-width {:?}; reach [{}]", paths.join(", "), t.first_order, t.form, t.declined, t.zero_width, reach.join("; ")) // TALLY
 } // TALLY
+
+/// Where the tilted cut's `f64` build changes its decisions between
+/// offsets 0.399574 and 0.399576, bisected to the `f64`.
+#[test]
+#[ignore = "instrument: prints the tilted cut's real change"]
+fn read_door_cut_change() {
+    let key = |offset: f64| {
+        let doc = tilted_cut(0.5 + offset, 0.4);
+        editor_core::drive::certifying_vector(&doc, &crate::blocks::run(&doc)).key()
+    };
+    let witness = key(0.0);
+    let (mut lo, mut hi) = (0.399_574, 0.399_576);
+    assert_eq!(key(lo), witness);
+    assert_ne!(key(hi), witness);
+    while hi.next_down() > lo {
+        let mid = 0.5 * (lo + hi);
+        if mid <= lo || mid >= hi {
+            break;
+        }
+        if key(mid) == witness {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    println!("CHANGE between {lo:?} and {hi:?}");
+}
+
+/// The retrying pad's drive at three leaves over scales of `ε`: how many
+/// leaves and how many retried decisions.
+#[test]
+#[ignore = "instrument: prints the retrying pad's leaves by scale"]
+fn read_door_retrying_scales() {
+    let tol = Tol::witness();
+    for scale in [1.0e4, 2.0e4, 3.0e4, 5.0e4, 7.0e4, 9.0e4] {
+        let doc = crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0;
+        let v = drive(
+            &doc,
+            &analyzed_box(&doc, &AnalysisPolicy::default()),
+            &DriveConfig {
+                max_leaves: 3,
+                ..DriveConfig::default()
+            },
+            &editor_core::Stop::default(),
+            tol,
+        )
+        .expect("the pad drives");
+        println!(
+            "SCALE {scale:e}: certified {} refused {} retried {}",
+            v.certified().len(),
+            v.refused().len(),
+            v.decisions().retried
+        );
+    }
+}

@@ -1179,6 +1179,31 @@ mod tests {
         assert!(out.is_err(), "{out:?}");
     }
 
+    /// **Only a lane over a box puts ends in an opaque node.** The same
+    /// mint at `Sym<f64>` and at `Sym<Dual<f64>>` keys its node by its
+    /// name alone, as before the door; at `Sym<Interval>` the name and
+    /// the minted enclosure. The indeterminate the forms read is the
+    /// name's in every lane, so a form is the same graph in each.
+    #[test]
+    fn only_a_lane_over_a_box_puts_ends_in_an_opaque_node() {
+        fn minted<T: Real>(value: T) -> SymNode {
+            let (node, _) = shipped(|| {
+                let id = Sym::opaque(value).node();
+                SESSION.with(|s| s.borrow().as_ref().and_then(|s| s.node_of(id)))
+            });
+            node.expect("the session holds the node it minted")
+        }
+        let point = minted(2.5_f64);
+        let dual = minted(crate::Dual::<f64>::from_f64(2.5));
+        let boxed = minted(Interval::from_bounds(2.0, 3.0));
+        assert_eq!(point.opaque_bracket(), None);
+        assert_eq!(point, dual, "the f64 and dual lanes mint one node");
+        assert_eq!(point.id(), SymNode::opaque(point.kids[0].0, point.payload, None).id());
+        assert_eq!(boxed.opaque_bracket(), Some((2.0, 3.0)));
+        assert_eq!(boxed.opaque_indet(), point.opaque_indet(), "one indeterminate");
+        assert_ne!(boxed.id(), point.id(), "the ends are in the box lane's key");
+    }
+
     /// **Each method encloses the real at every member.** A table of
     /// expressions over boxes, each read at a grid of members (the box's
     /// corners and interior points, every parameter at a point), whose
