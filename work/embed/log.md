@@ -1240,3 +1240,9 @@ The sign-off is still Ev's to give.
 **wedge-clears (PR 8359) is out of draft and its concurrent pair is reviewing the frozen head `82b76ba8de`** (letter H, dual; brief `embed/w3-briefs` `briefs/review-wedge-clears.md`). Since its report the lane read the two tongue bodies on its head. The control tongue (valid; main: `Crosses`): the unit removes the conviction, and the body then refuses `Uncertified { Departure }` on another pair, a refusal main has too behind the conviction. So the conviction half of the P0 row closes with the unit and a valid body is still refused, which is the locus question's ground. The clear tongue's pair (main: `Budget { Depth 40 }`): `Embedded` on the head at every measured setting but one, by the routing alone. I wrote the PR's body from the lane's reports.
 
 **Main's reds on that lane's box:** 30 sweep rows red on its base, each re-run alone in the gate's profile: all 30 fail alone, so they are main's. 29 are named by a row already (most on GREEN's slate). The one that was not is filed: `main-red-the-two-tipped-cones-cost-guard-row-reads-embedded` (P2, cost E): a cost guard on a refusal whose body now holds.
+
+## 2026-12-06 06:38Z: the ellipse cover's near reading dispatched
+
+`an-ellipse-arcs-cover-reads-zero-near-distance-anywhere-between-its-semi-axes` (P1, M) goes to an implementer on `embed/cover-gauge`, off main. It was held while the unit that wrote the gauge was in review; that unit landed (PR 8394), and nothing the open question to Ev (PR 8452) decides touches a curve's cover. Tier: single FULL review, letter M (reason in the row). Coupled lane: `embed/near-run` reads `Gauge::distance_below` and the cover's near reading; the brief keeps that surface.
+
+Also filed: `one-face-against-itself-across-its-seam-is-still-read-by-distance` (P2, unmeasured), the third hit of PR 8359's class sweep, which that unit did not take.
