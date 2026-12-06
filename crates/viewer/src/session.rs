@@ -5484,7 +5484,7 @@ impl DocSession {
                 .node_space(*placement)
                 .and_then(|space| doc.defined_by(space))
                 .map(|(space, _)| space)
-                .filter(|&space| matches!(doc.node(space), Some(Node::Space)))
+                .filter(|&space| doc.node(space).is_some_and(crate::graph::is_new_space))
                 .filter(|&space| self.minted_together(space, *placement)),
             ProductDoor::Add(_) | ProductDoor::Place(_) => None,
         };

@@ -320,7 +320,16 @@ fn the_exit_demo_walk() {
             .any(|child| child.said.ends_with(": mate"))
     );
     for row in &rows {
-        assert_eq!(row.status, RowStatus::Ok, "{row:?}");
+        let space = reopened
+            .committed_doc()
+            .node(row.id)
+            .is_some_and(viewer::graph::is_new_space);
+        let want = if space {
+            RowStatus::NoResult
+        } else {
+            RowStatus::Ok
+        };
+        assert_eq!(row.status, want, "{row:?}");
     }
     // The solved placement survives the round trip bit-for-bit at the
     // assertion tolerance: the mate is the document, the probe never

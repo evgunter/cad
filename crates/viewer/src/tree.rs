@@ -197,6 +197,10 @@ pub enum RowStatus {
     /// The node has no entry in this evaluation: past a cancelation's
     /// completed prefix, or never scheduled.
     Unevaluated,
+    /// **The node has no result to wear**: a `new_space()`
+    /// ([`crate::graph::is_new_space`]), which defines a space, holds
+    /// nothing and is never evaluated, under a run or before one.
+    NoResult,
 }
 
 impl RowStatus {
@@ -208,6 +212,7 @@ impl RowStatus {
             Self::Failed { .. } => "FAILED",
             Self::Poisoned { .. } => "POISONED",
             Self::Unevaluated => "—",
+            Self::NoResult => "no result",
         }
     }
 
@@ -231,7 +236,7 @@ impl RowStatus {
     /// every row's badge including `ok`.
     pub fn tone(&self) -> Tone {
         match self {
-            Self::Ok | Self::Unevaluated | Self::Poisoned { .. } => Tone::Advisory,
+            Self::Ok | Self::Unevaluated | Self::NoResult | Self::Poisoned { .. } => Tone::Advisory,
             Self::Failed { .. } => Tone::Actionable,
         }
     }
@@ -1149,7 +1154,7 @@ pub(crate) fn row(
             None,
             evaluation.and_then(|ev| readout_of(doc, id, node, ev)),
         ),
-        RowStatus::Poisoned { .. } | RowStatus::Unevaluated => (None, None),
+        RowStatus::Poisoned { .. } | RowStatus::Unevaluated | RowStatus::NoResult => (None, None),
     };
     TreeRow {
         id,
@@ -1428,10 +1433,8 @@ fn status_of(
     evaluation: Option<&Evaluation<f64>>,
     files: &PartFiles,
 ) -> RowStatus {
-    // A space holds nothing to compute and nothing refuses it: a run is
-    // over it as soon as there is one.
-    if evaluation.is_some() && doc.node(id).is_some_and(Node::is_space) {
-        return RowStatus::Ok;
+    if doc.node(id).is_some_and(crate::graph::is_new_space) {
+        return RowStatus::NoResult;
     }
     match standing(id, evaluation) {
         Standing::Unevaluated => RowStatus::Unevaluated,
@@ -1913,8 +1916,10 @@ fn downstream_of_mate(id: RecipeNodeId, error: &NodeError) -> Option<Standing<'s
 ///   is as old as the crate and its history settles nothing;
 ///   `review_gui3_r2::a_document_with_no_result_yet_reads_unevaluated_and_reports_no_faults`
 ///   is the reading held executably.
+/// - [`RowStatus::NoResult`] is not a fault: a `new_space()` has no
+///   result to be bad.
 /// - [`RowStatus::Ok`] is not a fault, and needs no reason beyond
-///   that: it is the state the other three are named against.
+///   that: it is the state the others are named against.
 ///
 /// **A different axis from [`RowStatus::tone`]**, which is why it is a
 /// second reading and not a call to that one: `tone` asks what a
@@ -1926,7 +1931,7 @@ fn downstream_of_mate(id: RecipeNodeId, error: &NodeError) -> Option<Standing<'s
 pub fn has_faults(rows: &[TreeRow]) -> bool {
     rows.iter().any(|row| match row.status {
         RowStatus::Failed { .. } | RowStatus::Poisoned { .. } => true,
-        RowStatus::Unevaluated => false,
+        RowStatus::Unevaluated | RowStatus::NoResult => false,
         RowStatus::Ok => false,
     })
 }

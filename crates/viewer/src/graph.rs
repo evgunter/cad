@@ -6,7 +6,8 @@
 //! sends the eye to ([`crate::tree::cause_row`]), its readout and its
 //! placed badge, and whether nothing uses it ([`Doc::unused`]). Every
 //! node with a row is a box ([`tree::has_row`]): every node but the
-//! world, a `new_space()` included.
+//! world, a `new_space()` included, which has no result and so wears
+//! no status.
 //!
 //! An arrow is one read, from the node read to its reader: one per
 //! node an operand seat reaches ([`Doc::operand_reads`]), with the seat
@@ -14,14 +15,12 @@
 //! [`Doc::upstream`] schedules the reader after that no seat reaches,
 //! classed [`ArrowClass::Observed`]: the reader's expressions read a
 //! measure's value, directly or through definitions. A seat reading a
-//! space ([`Doc::spaces_read`]) draws its arrow from a `new_space()`'s
-//! box, through the seat's own class, a reference; a read of the
-//! world's space or of a construction's own draws none. So the arrows'
-//! endpoint pairs are the scheduler's edges and the reads of the
-//! `new_space()` boxes. A `new_space()` reads nothing, so its arrows
-//! leave a source and close no cycle the scheduler's edges do not.
+//! space draws no arrow, since the scheduler has no edge for it, so the
+//! arrows' endpoint pairs are exactly the scheduler's edges: the graph
+//! cannot draw an edge evaluation does not have.
 //!
-//! The cones are transitive closures over the arrows: what a node reads
+//! The cones are transitive closures over the arrows, where
+//! [`Doc::upstream`] is one step: what a node reads
 //! ([`RecipeGraph::upstream_cone`]) and what reads it
 //! ([`RecipeGraph::downstream_cone`]), the nodes an edit to it
 //! recomputes. That is not what deleting it takes with it, which
@@ -29,10 +28,16 @@
 //! box and its two cones, or for a selected variable the boxes reading
 //! it ([`Doc::var_readers`]) and their downstream cones.
 //!
+//! A space is read by name, so no arrow leaves a `new_space()`'s box.
+//! Its membership is marked instead ([`Cone::Space`]), from the recipe
+//! alone ([`Doc::spaces`]): a selected `new_space()` marks every box
+//! whose body is in it, and a selected box marks the `new_space()` it
+//! is in.
+//!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 use pncad::document::{Doc, Evaluation, Node, ProfileProgram, RecipeNodeId};
 
@@ -179,6 +184,10 @@ pub struct RecipeGraph {
     reads: Vec<Vec<Arrow>>,
     /// Each box's readers, by position, each once, in box order.
     readers: Vec<Vec<RecipeNodeId>>,
+    /// Each box in a `new_space()`, with that space's box.
+    space_of: HashMap<RecipeNodeId, RecipeNodeId>,
+    /// Each `new_space()`'s box, with the boxes in it, in box order.
+    members: HashMap<RecipeNodeId, Vec<RecipeNodeId>>,
 }
 
 impl RecipeGraph {
@@ -220,11 +229,27 @@ impl RecipeGraph {
                 readers[read].push(arrow.to);
             }
         }
+        let mut space_of = HashMap::new();
+        let mut members: HashMap<RecipeNodeId, Vec<RecipeNodeId>> = HashMap::new();
+        let spaces = doc.spaces();
+        for held in &boxes {
+            let space = spaces
+                .get(&held.id())
+                .and_then(|&var| doc.defined_by(var))
+                .map(|(definer, _)| definer)
+                .filter(|&definer| doc.node(definer).is_some_and(is_new_space));
+            if let Some(space) = space {
+                space_of.insert(held.id(), space);
+                members.entry(space).or_default().push(held.id());
+            }
+        }
         Self {
             boxes,
             at,
             reads,
             readers,
+            space_of,
+            members,
         }
     }
 
@@ -261,6 +286,20 @@ impl RecipeGraph {
             .map_or(&[], |&position| self.readers[position].as_slice())
     }
 
+    /// **The `new_space()` the box of `id` is in**, its box; `None` for
+    /// a box in the world, in a construction's own space or in none.
+    #[must_use]
+    pub fn space_of(&self, id: RecipeNodeId) -> Option<RecipeNodeId> {
+        self.space_of.get(&id).copied()
+    }
+
+    /// **The boxes in the `new_space()` whose box is `space`**, in box
+    /// order; empty for any other box.
+    #[must_use]
+    pub fn members_of(&self, space: RecipeNodeId) -> &[RecipeNodeId] {
+        self.members.get(&space).map_or(&[], Vec::as_slice)
+    }
+
     /// **Each box's row, to dress**: the session's rows for the same run
     /// carry what the session reads beside the evaluation
     /// (`DocSession::recipe_graph`).
@@ -277,8 +316,8 @@ impl RecipeGraph {
     /// # Panics
     ///
     /// On an arrow from a node that is no box, which [`Self::of`] never
-    /// builds: every arrow's source is a node the scheduler orders or a
-    /// `new_space()`, and the world draws no arrow.
+    /// builds: every arrow's source is a node the scheduler orders, and
+    /// the world and the space definers are no operation's read.
     #[must_use]
     pub fn layout_input(&self) -> LayoutInput {
         let mut arrows = Vec::new();
@@ -323,8 +362,10 @@ impl RecipeGraph {
         cone(id, |at| self.readers_of(at).to_vec())
     }
 
-    /// **What the graph marks around the box of `id`**: its two cones.
-    /// Nothing for a node that is no box.
+    /// **What the graph marks around the box of `id`**: its two cones,
+    /// and its space's membership: the boxes in it, for a
+    /// `new_space()`, or the `new_space()` it is in. Nothing for a node
+    /// that is no box.
     #[must_use]
     pub fn around_node(&self, id: RecipeNodeId) -> Around {
         if self.node_box(id).is_none() {
@@ -336,6 +377,12 @@ impl RecipeGraph {
             upstream: self.upstream_cone(id),
             downstream: self.downstream_cone(id),
             readers: BTreeSet::new(),
+            space: self
+                .members_of(id)
+                .iter()
+                .copied()
+                .chain(self.space_of(id))
+                .collect(),
         }
     }
 
@@ -359,6 +406,7 @@ impl RecipeGraph {
             upstream: BTreeSet::new(),
             downstream,
             readers,
+            space: BTreeSet::new(),
         }
     }
 }
@@ -373,6 +421,9 @@ pub enum Cone {
     Downstream,
     /// A box reading the selected variable.
     Reader,
+    /// A box in the selected `new_space()`, or the `new_space()` the
+    /// selected box is in: a membership, which no arrow draws.
+    Space,
 }
 
 /// **The selection's neighbourhood on the graph**: the selected box
@@ -393,6 +444,9 @@ pub struct Around {
     pub downstream: BTreeSet<RecipeNodeId>,
     /// The boxes reading the selected variable.
     pub readers: BTreeSet<RecipeNodeId>,
+    /// The boxes in the selected `new_space()`, or the `new_space()`
+    /// the selected box is in.
+    pub space: BTreeSet<RecipeNodeId>,
 }
 
 impl Around {
@@ -406,6 +460,8 @@ impl Around {
             Some(Cone::Reader)
         } else if self.downstream.contains(&id) {
             Some(Cone::Downstream)
+        } else if self.space.contains(&id) {
+            Some(Cone::Space)
         } else {
             None
         }
@@ -439,6 +495,15 @@ impl Around {
             _ => None,
         }
     }
+}
+
+/// **Whether `node` is a `new_space()`**: the one space a person
+/// authors, and the one that is a box with no result. Not
+/// [`Node::is_space`], which holds of the world too; a construction's
+/// own space is no node of its own.
+#[must_use]
+pub fn is_new_space(node: &Node<ProfileProgram>) -> bool {
+    matches!(node, Node::Space)
 }
 
 /// **Every glyph [`kind_glyph`] answers.** The chrome draws only glyphs
@@ -482,31 +547,28 @@ pub fn kind_glyph(node: &Node<ProfileProgram>) -> &'static str {
 }
 
 /// **The arrows into `id`**: one per node each of its operand seats
-/// reaches, in field order, a space seat's only from a `new_space()`,
-/// then one per node [`Doc::upstream`] has that no seat reaches,
-/// observed.
+/// reaches but a space's, in field order, then one per node
+/// [`Doc::upstream`] has that no seat reaches, observed.
 fn arrows_into(
     doc: &Doc<ProfileProgram>,
     id: RecipeNodeId,
     node: &Node<ProfileProgram>,
 ) -> Vec<Arrow> {
-    let spaces: BTreeMap<_, _> = doc.spaces_read(node).into_iter().collect();
+    let spaces: BTreeSet<_> = doc
+        .spaces_read(node)
+        .into_iter()
+        .map(|(slot, _)| slot)
+        .collect();
     let mut arrows: Vec<Arrow> = doc
         .operand_reads(id)
         .into_iter()
+        .filter(|read| !spaces.contains(&read.seat))
         .flat_map(|read| {
             let read_at = ArrowRead::Seat {
                 seat: Seat::of(node, read.seat),
                 class: seatclass::class(read.seat),
             };
-            let reaches = match spaces.get(&read.seat) {
-                Some(&definer) => matches!(doc.node(definer), Some(Node::Space))
-                    .then_some(definer)
-                    .into_iter()
-                    .collect(),
-                None => read.reaches,
-            };
-            reaches.into_iter().map(move |from| Arrow {
+            read.reaches.into_iter().map(move |from| Arrow {
                 from,
                 to: id,
                 read: read_at,
@@ -580,6 +642,7 @@ mod tests {
             upstream: BTreeSet::from([profile]),
             downstream: BTreeSet::from([placed]),
             readers: BTreeSet::new(),
+            space: BTreeSet::new(),
         };
         assert_eq!(
             node.cone_of_arrow(&arrow(profile, extrude)),
@@ -600,6 +663,7 @@ mod tests {
             upstream: BTreeSet::new(),
             downstream: BTreeSet::from([placed]),
             readers: BTreeSet::from([extrude, tip]),
+            space: BTreeSet::new(),
         };
         assert_eq!(
             var.cone_of_arrow(&arrow(extrude, tip)),
