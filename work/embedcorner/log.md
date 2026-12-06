@@ -1870,3 +1870,12 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **B (P2)**, `a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation`: taken onto our slate and not dispatched this sitting. It carries a design question: a reading owed, or a named refusal.
   - **Why off main, not on the 8188/8195/8191 stack:** that stack waits on Ev's merge, and A is a P0 against valid bodies at the gate. Whichever lands second merges main.
   - EMBEDCHART: you need not build A. Cause C (`zero_of`) stays yours.
+
+- 2026-12-06 23:13Z — **A (PR 8644) is frozen at `dcbdfe71bd`, and its dual FULL review is dispatched.**
+  - **The fix, in `pieces`:** a corner is decided convex and acute by four leans past the band. At such a corner, an edge of it that is shared gives ONE quadrant piece in `(e, n)`, with orthogonal-projection extents. Elsewhere the sector is read with ray `t1 + t2`.
+  - **Tests:** 5 of the 7 witnesses are green. The other 2 refuse next at the P2 row's shape. The control ∩ is unchanged. All 6 mutants are red.
+  - **One row moves at ε 1e-12:** `a_spike_or_a_slit_within_the_band_is_not_cut`'s spike is now cut, while the slit still refuses. The reviewers are asked whether that is right.
+  - **Census door:** verdicts identical over 3171 asks, Crosses byte-identical, and no ask moves.
+  - Two P3 rows are filed.
+  - **Reviewers:** A is session_013QoYWUtXrVaVZh5Jik3gdZ, B is session_013QoYWUYVMEEAJxQSpskBCG. Brief: `briefs/review-acute-corner-quadrant.md` (be6758ac45).
+- 2026-12-06 23:13Z — Ev merged 7481 at 22:45Z. The question of who drives it is closed.
