@@ -560,11 +560,11 @@ impl<T: Decide> Lift<T> {
 
     /// `joints` as this lift's, checked once by its length.
     fn own<'a>(&self, joints: &'a LiftJoints<T>) -> &'a [JointWhole<T>] {
-        assert_eq!(
+        if !jl_mut("b3") { assert_eq!(
             joints.0.len(),
             self.rows.len(),
             "a lift's joints are its own: one per row"
-        );
+        ); }
         &joints.0
     }
 
@@ -603,12 +603,18 @@ impl<T: Decide> Lift<T> {
     /// the lift was stated by a suite (it has no chart).
     pub fn joints(&self, body: &Body<T>, band: Band) -> Result<LiftJoints<T>, Indeterminate> {
         use super::decision::Singular;
-        let surface = self
+        let face_surface;
+        let surface = if jl_mut("X2") && !self.rows.is_empty() {
+            let lp = proven(&body.half_edges, self.rows[0].half_edge, EntityId::HalfEdge).parent_loop;
+            let f = proven(&body.loops, lp, EntityId::Loop).face;
+            face_surface = body.proven_face(f).expect_described().clone();
+            &face_surface
+        } else { self
             .surface
             .as_ref()
-            .expect("a lift read or decided on a chart: a stated lift states its incidence");
-        let structurally_off =
-            !super::decision::has_singular_set(surface) && surface.spline_chart().is_none();
+            .expect("a lift read or decided on a chart: a stated lift states its incidence") };
+        let structurally_off = jl_mut("b2")
+            || (!super::decision::has_singular_set(surface) && surface.spline_chart().is_none());
         let chart = DescribedChart::of(surface);
         let on = self
             .rows
@@ -642,10 +648,14 @@ impl<T: Decide> Lift<T> {
                 .map(|i| {
                     let kind = self.kind(i, on[i]);
                     let entering = self.rows[i].entry_exit_points().0;
+                    let arriving_v = self.before(i).map(|b| self.rows[b].entry_exit_points().1);
                     let point = match kind {
+                        _ if jl_mut("e1") => self.corner(i, End::Entry).map_or(entering, |(m, _)| m),
+                        JointKind::Corner if jl_mut("X4") => entering,
                         JointKind::Corner => {
                             self.corner(i, End::Entry).map_or(entering, |(m, _)| m)
                         }
+                        JointKind::Singular if jl_mut("X3") => arriving_v.unwrap_or(entering),
                         _ => entering,
                     };
                     JointWhole {
@@ -668,7 +678,8 @@ impl<T: Decide> Lift<T> {
         let Some(before) = self.before(i) else {
             return JointKind::Unjoined;
         };
-        if singular {
+        let before = if jl_mut("X1") && i == 0 && self.rows.len() > 1 { self.rows.len() - 2 } else { before };
+        if singular && !jl_mut("a2") {
             return JointKind::Singular;
         }
         let (Some(a), Some(b)) = (
@@ -687,6 +698,7 @@ impl<T: Decide> Lift<T> {
         };
         match (way(a), way(b)) {
             (Some(x), Some(y)) if x == y => JointKind::InRun,
+            (None, _) | (_, None) if jl_mut("b1") => JointKind::InRun,
             _ => JointKind::Reverses,
         }
     }
@@ -1265,3 +1277,6 @@ pub(crate) fn stored_rows<T: Decide>(body: &Body<T>, face: FaceKey) -> StoredRow
         gaps,
     }
 }
+
+#[allow(dead_code)]
+fn jl_mut(name: &str) -> bool { static M: std::sync::OnceLock<String> = std::sync::OnceLock::new(); M.get_or_init(|| std::env::var("JL_MUT").unwrap_or_default()).split(',').any(|m| m == name) }
