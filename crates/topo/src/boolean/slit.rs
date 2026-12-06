@@ -56,6 +56,13 @@
 //! naming a parted edge or a divided end, which its twin holds too, by
 //! hand ([`part_riders`]).
 //!
+//! A line's two coincident edges are recorded, an edge–edge record
+//! (Ev, PR 5967 decision 2) citing what the parting consumes: the
+//! records of the line or its ends on the face, and of a joined end on
+//! the vertex it joins ([`consumed`]). A line's residual on the plane is
+//! affine, so its ends' placements decide it; where no record holds
+//! them the parting refuses ([`EdgeInFaceGap::Unbacked`]).
+//!
 //! Where it reads an edge whose material parts it and the parting is not
 //! built, the Boolean refuses ([`EdgeInFaceGap`]) rather than leave the
 //! one edge: an edge one of whose faces is tangent to the face leaves a
@@ -159,7 +166,7 @@ use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
 use crate::Cell;
 use crate::body::Body;
 use crate::boolean::records::{Contact, ContactKind, ContactPairError, ContactRecords};
-use crate::coincidence::Cited;
+use crate::coincidence::{Cited, Cites};
 use crate::contain::ContainError;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite, MevSite};
@@ -244,6 +251,11 @@ pub enum EdgeInFaceGap {
     /// resting on the edge, lie at one point along the edge, which
     /// [`divide`] would divide it at once.
     AtACrossing,
+    /// No record the operation holds puts the line or its ends in the
+    /// face, or an end on the vertex of the face's loops it joins, so the
+    /// edge–edge record of its two copies would cite no decision
+    /// ([`consumed`]).
+    Unbacked,
     /// An end of the edge touches the face's boundary inside one of its
     /// edges.
     EndOnBoundary,
@@ -340,6 +352,10 @@ impl EdgeInFaceGap {
             }
             Self::EndOnBoundary => "an end of the edge touches the inside of an edge of the face",
             Self::Pocket => "both ends of the edge lie on one hole of the face",
+            Self::Unbacked => {
+                "no record puts the edge or its ends in the face, so the record of its two \
+                 coincident edges would cite no decision"
+            }
             Self::Recorded => "a contact record names the face the parting would divide",
             Self::Crossed => "the edge's faces leave the line on opposite sides of the face",
             Self::TwinIncident => {
@@ -431,6 +447,9 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     // edge and the face it ran past: each is joined by a parting.
     let mut crossings: Vec<(VertexKey, EdgeKey, FaceKey)> = Vec::new();
     let mut fused = Fusions::new(LineageRows::Fusions);
+    // Each line's two coincident edges a parting made, and what backs
+    // them.
+    let mut coincident: Vec<(EdgeKey, EdgeKey, Cites)> = Vec::new();
     // Read again after each parting: a parting that divides a face
     // gives one of its pieces a new key, which a later edge lying in
     // that piece is read against. A record naming a divided face refuses
@@ -525,7 +544,15 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
                 _ => return Err(refused(EdgeInFaceGap::Shared)),
             }
         }
+        // A line's two coincident edges are recorded (Ev, PR 5967
+        // decision 2), citing what put the line in the face: the records
+        // the parting consumes, of the edge or an end on the face and of
+        // a joined end on the vertex of the face's loops it joins. A
+        // line's residual on a plane is affine, so its ends decide it.
+        let cites = consumed(&records, edge, [start, end], face, &joined)
+            .ok_or_else(|| refused(EdgeInFaceGap::Unbacked))?;
         let p = part(body, edge, face, &joined, tol)?;
+        coincident.push((p.parted.kept, p.parted.minted, cites));
         fused.extend(&p.parted.fused)?;
         let (kept_start, kept_end) = p.parted.ends;
         // A record's cells are in canonical order, the lesser first.
@@ -649,10 +676,54 @@ pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
             kept.push(Cited::new(contact, row.cites.clone()));
         }
     }
+    for (a, b, cites) in coincident {
+        let contact = Contact::new(body, Cell::Edge(a), Cell::Edge(b)).map_err(|_| {
+            BooleanError::JoinDesync {
+                what: "a line's two coincident edges a parting made are one cell, or incident",
+            }
+        })?;
+        kept.push(Cited::new(contact, cites));
+    }
     for (record, cites) in reread_on_parted(body, &parted, &reread, band)? {
         kept.push(Cited::new(record, records.rows()[cites].cites.clone()));
     }
     Ok((parted, kept))
+}
+
+/// **What the parting of line `edge` in `face` consumes**: every
+/// decision cited by a record of the edge or one of its ends `ends` on
+/// `face`, or of an end on the vertex of `face`'s loops it is joined to
+/// (`joined`, as `(end, vertex)`). The parting makes the edge and its
+/// ends cells of `face`'s boundary, so those records become structure,
+/// and the edge–edge record of its two copies holds what they held.
+/// `None` where no such record is held.
+fn consumed(
+    records: &ContactRecords,
+    edge: EdgeKey,
+    ends: [VertexKey; 2],
+    face: FaceKey,
+    joined: &[(VertexKey, VertexKey)],
+) -> Option<Cites> {
+    let on_face = |c: Cell| match c {
+        Cell::Edge(e) => e == edge,
+        Cell::Vertex(v) => ends.contains(&v),
+        Cell::Face(_) => false,
+    };
+    let names = |[x, y]: [Cell; 2]| {
+        (y == Cell::Face(face) && on_face(x))
+            || (x == Cell::Face(face) && on_face(y))
+            || joined.iter().any(|&(end, w)| {
+                let pair = [Cell::Vertex(end), Cell::Vertex(w)];
+                [x, y] == pair || [y, x] == pair
+            })
+    };
+    Cites::of(
+        records
+            .rows()
+            .iter()
+            .filter(|r| names(r.record.cells()))
+            .flat_map(|r| r.cites.iter()),
+    )
 }
 
 /// **The records naming a face a parting rode in, read again after it**
