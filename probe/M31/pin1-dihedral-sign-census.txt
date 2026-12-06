@@ -1,0 +1,138 @@
+P6 PIN 1 BLOCKED dihedral_sign DAG nodes 651 lits 9 opaque(distinct) 0 opaque(tree) 0 ops {"Add": 249, "Atan": 1, "Cos": 6, "Inv": 4, "Lit": 9, "Max": 8, "Min": 2, "Mul": 279, "Neg": 4, "Param": 2, "Powi": 29, "Sin": 6, "Sqrt": 4, "Sub": 48}
+  VarName("joint_1"): distinct Param nodes 1, tree occurrences 170260
+  VarName("joint_2"): distinct Param nodes 1, tree occurrences 170100
+  BT
+    <geom_core::predicate::Margin<geom_core::sym::Sym<geom_core::interval::Interval>>>::sign_within @ crates/geom-core/src/predicate.rs:1183:24
+    classify_quoting<geom_core::sym::Sym<geom_core::interval::Interval>, (), geom_core::k_stats::classify::{closure_env#0}<g @ crates/geom-core/src/k_stats.rs:504:26
+    classify<geom_core::sym::Sym<geom_core::interval::Interval>, ()> @ crates/geom-core/src/k_stats.rs:481:5
+    classify_gated_reported<geom_core::sym::Sym<geom_core::interval::Interval>, (), geom_core::predicate::NonzeroSign> @ crates/geom-core/src/k_stats.rs:794:19
+    decide_nonzero_reported<geom_core::sym::Sym<geom_core::interval::Interval>, ()> @ crates/geom-core/src/k_stats.rs:1271:5
+    decide_nonzero_reported<geom_core::sym::Sym<geom_core::interval::Interval>, ()> @ crates/geom-brep/src/dihedral.rs:324:5
+    convexity<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/geom-brep/src/dihedral.rs:592:9
+    {closure#0}<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/geom-brep/src/edge_wedge.rs:403:59
+    recorded_as<core::result::Result<(geom_brep::dihedral::Convexity, geom_core::predicate::MarginDiag), geom_brep::dihedral @ crates/geom-core/src/k_stats.rs:342:25
+    {closure#1}<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/geom-brep/src/edge_wedge.rs:403:36
+    fold<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/geom-brep/src/edge_wedge.rs:408:10
+    {closure#0}<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/topo/src/edge_wedge.rs:94:28
+    verdict_of<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/topo/src/edge_wedge.rs:94:10
+    edge_wedge_at<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/topo/src/edge_wedge.rs:129:10
+    tier3_local_checks_marked<geom_core::sym::Sym<geom_core::interval::Interval>, geom_brep::offset_fit_lane::OffsetFitLane< @ crates/topo/src/validate.rs:8083:33
+    structural_via<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/topo/src/validate.rs:6804:33
+    {closure#0}<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/topo/src/validate.rs:11173:17
+    with_role<core::result::Result<(topo::props::KeptSign<geom_core::sym::Sym<geom_core::interval::Interval>>, topo::rest_fa @ crates/geom-core/src/k_stats.rs:332:5
+    validate<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/topo/src/validate.rs:11171:29
+    finish_completed<geom_core::interval::Interval> @ crates/topo/src/props.rs:9517:9
+    leaf_completed<geom_core::interval::Interval> @ crates/topo/src/props.rs:9590:24
+    leaf<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/topo/src/props.rs:8601:38
+    moved_by<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/topo/src/finish.rs:1297:17
+    moved_by<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/editor-core/src/eval/framed.rs:215:53
+    moved<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/editor-core/src/eval/framed.rs:228:14
+    body_in_space<geom_core::sym::Sym<geom_core::interval::Interval>> @ crates/pncad/src/export.rs:243:14
+    {closure#1} @ ./src/probe6.rs:160:29
+    with_session_in<(), demo_tour::probe6::sym_part::{closure_env#1}> @ crates/geom-core/src/sym.rs:3471:15
+    with_session_rules<(), demo_tour::probe6::sym_part::{closure_env#1}> @ crates/geom-core/src/sym.rs:3351:5
+    sym_part @ ./src/probe6.rs:92:9
+    run @ ./src/probe6.rs:69:9
+    cli @ ./src/lib.rs:1040:9
+    __libc_start_call_main @ ./csu/../sysdeps/nptl/libc_start_call_main.h:58:16
+    __libc_start_main_impl @ ./csu/../csu/libc-start.c:360:3
+  sizes [FormSize { num: (4, 5), den: (1, 3) }, FormSize { num: (1, 1), den: (1, 0) }]
+  PLAIN (54445178707350159372354900760041·2^-126·min(1·sqrt(1·max(1·max(1·max(…), -54445178707350159372354900760041·2^-125·cos(…)·sin(…)^2 + -54445178707350159372354900760041·2^-125·cos(…)·cos(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2·sin(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2·cos(…)^2 + 54445178707350159372354900760041·2^-126·sin(…)^2 + 54445178707350159372354900760041·2^-126·sin(…)^2·sin(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2·sin(…)^2), 54445178707350159372354900760041·2^-125·cos(2·atan(…))·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-125·cos(2·atan(…))·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·cos(2·atan(…))^2·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·cos(2·atan(…))^2·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2·sin(2·atan(…))^2 + 54445178707350159372354900760041·2^-126·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2·sin(2·atan(…))^2)), 1·min(7378697629483821·2^-63, 9007199254740991·2^971))·sin(1·atan(1))^2·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·min(1·sqrt(1·max(1·max(1·max(…), -54445178707350159372354900760041·2^-125·cos(…)·sin(…)^2 + -54445178707350159372354900760041·2^-125·cos(…)·cos(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2·sin(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2·cos(…)^2 + 54445178707350159372354900760041·2^-126·sin(…)^2 + 54445178707350159372354900760041·2^-126·sin(…)^2·sin(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2·sin(…)^2), 54445178707350159372354900760041·2^-125·cos(2·atan(…))·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-125·cos(2·atan(…))·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·cos(2·atan(…))^2·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·cos(2·atan(…))^2·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2·sin(2·atan(…))^2 + 54445178707350159372354900760041·2^-126·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2·sin(2·atan(…))^2)), 1·min(7378697629483821·2^-63, 9007199254740991·2^971))·sin(1·atan(1))^2·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·min(1·sqrt(1·max(1·max(1·max(…), -54445178707350159372354900760041·2^-125·cos(…)·sin(…)^2 + -54445178707350159372354900760041·2^-125·cos(…)·cos(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2·sin(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2·cos(…)^2 + 54445178707350159372354900760041·2^-126·sin(…)^2 + 54445178707350159372354900760041·2^-126·sin(…)^2·sin(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2·sin(…)^2), 54445178707350159372354900760041·2^-125·cos(2·atan(…))·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-125·cos(2·atan(…))·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·cos(2·atan(…))^2·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·cos(2·atan(…))^2·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2·sin(2·atan(…))^2 + 54445178707350159372354900760041·2^-126·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2·sin(2·atan(…))^2)), 1·min(7378697629483821·2^-63, 9007199254740991·2^971))·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2·cos(1·atan(1))^2 + 54445178707350159372354900760041·2^-126·min(1·sqrt(1·max(1·max(1·max(…), -54445178707350159372354900760041·2^-125·cos(…)·sin(…)^2 + -54445178707350159372354900760041·2^-125·cos(…)·cos(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2·sin(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2·cos(…)^2 + 54445178707350159372354900760041·2^-126·sin(…)^2 + 54445178707350159372354900760041·2^-126·sin(…)^2·sin(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2 + 54445178707350159372354900760041·2^-126·cos(…)^2·sin(…)^2), 54445178707350159372354900760041·2^-125·cos(2·atan(…))·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-125·cos(2·atan(…))·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·cos(2·atan(…))^2·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·cos(2·atan(…))^2·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2·sin(2·atan(…))^2 + 54445178707350159372354900760041·2^-126·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2·sin(2·atan(…))^2)), 1·min(7378697629483821·2^-63, 9007199254740991·2^971))·cos(1·atan(1))^2·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2) / (7378697629483821·2^-63·sqrt(1)·sqrt(54445178707350159372354900760041·2^-126·sin(1·atan(1))^2·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·sin(1·atan(1))^2·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2·cos(1·atan(1))^2 + 54445178707350159372354900760041·2^-126·cos(1·atan(1))^2·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2)·sqrt((54445178707350159372354900760041·2^-126·sin(1·atan(1))^2·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·sin(1·atan(1))^2·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2 + 54445178707350159372354900760041·2^-126·sin(1·VarName("joint_2") + 1·VarName("joint_1"))^2·cos(1·atan(1))^2 + 54445178707350159372354900760041·2^-126·cos(1·atan(1))^2·cos(1·VarName("joint_2") + 1·VarName("joint_1"))^2) / (54445178707350159372354900760041·2^-126)))
+  EARLY 1·min(7378697629483821·2^-63, 9007199254740991·2^971)
+  EXPLAIN
+Mul #7d2c4341: num (1, 1) den (1, 0)
+  = 1·min(7378697629483821·2^-63, 9007199254740991·2^971)
+  Add #decf6d5a: num (1, 0) den (1, 0)
+    = 1
+    Add #ce6bf005: num (1, 0) den (1, 0)
+      = 1
+      Mul #f04c5497: num (2, 1) den (1, 0)
+        = 1·2^-1 + 1·2^-1·sin(2·VarName("joint_2") + 2·VarName("joint_1"))
+        Sub #bfdb5d66: num (2, 1) den (1, 1)
+          = (-1·sin(1·VarName("joint_2") + 1·VarName("joint_1")) + -1·cos(1·VarName("joint_2") + 1·VarName("joint_1"))) / (1·sqrt(2))
+          Mul #79e028ad: num (2, 1) den (1, 1)
+            = (-1·sin(1·VarName("joint_2") + 1·VarName("joint_1")) + -1·cos(1·VarName("joint_2") + 1·VarName("joint_1"))) / (1·sqrt(2))
+            Mul #92536ebf: num (2, 1) den (1, 1)
+              = (1·sin(1·VarName("joint_2") + 1·VarName("joint_1")) + 1·cos(1·VarName("joint_2") + 1·VarName("joint_1"))) / (1·sqrt(2))
+            Mul #a1fd328a: num (1, 0) den (1, 0)
+              = -1
+          Mul #c93dc714: num (0, 0) den (1, 0)
+            = 0
+            Mul #4bc147b9: num (0, 0) den (1, 0)
+              = 0
+            Mul #d36bd84a: num (0, 0) den (1, 0)
+              = 0
+        Mul #d7a41cd8: num (2, 1) den (1, 1)
+          = (-1·sin(1·VarName("joint_2") + 1·VarName("joint_1")) + -1·cos(1·VarName("joint_2") + 1·VarName("joint_1"))) / (1·sqrt(2))
+          Mul #e4a4efe8: num (2, 1) den (1, 1)
+            = (-7378697629483821·2^-63·sin(1·VarName("joint_2") + 1·VarName("joint_1")) + -7378697629483821·2^-63·cos(1·VarName("joint_2") + 1·VarName("joint_1"))) / (1·sqrt(2))
+            Add #8a363f0d: num (2, 1) den (1, 1)
+              = (-1·sin(1·VarName("joint_2") + 1·VarName("joint_1")) + -1·cos(1·VarName("joint_2") + 1·VarName("joint_1"))) / (1·sqrt(2))
+            Lit 0.0008 #4ab9bb01: num (1, 0) den (1, 0)
+              = 7378697629483821·2^-63
+          Inv #52bab0e0: num (1, 0) den (1, 0)
+            = 1/7378697629483821·2^63
+            Sqrt #b16776f6: num (1, 0) den (1, 0)
+              = 7378697629483821·2^-63
+      Mul #f0aff8ba: num (2, 1) den (1, 0)
+        = 1·2^-1 + -1·2^-1·sin(2·VarName("joint_2") + 2·VarName("joint_1"))
+        Sub #87231e2e: num (2, 1) den (1, 1)
+          = (-1·sin(1·VarName("joint_2") + 1·VarName("joint_1")) + 1·cos(1·VarName("joint_2") + 1·VarName("joint_1"))) / (1·sqrt(2))
+          Mul #1ebf773d: num (0, 0) den (1, 0)
+            = 0
+            Mul #e478779c: num (0, 0) den (1, 0)
+              = 0
+          Mul #7b25cff9: num (2, 1) den (1, 1)
+            = (1·sin(1·VarName("joint_2") + 1·VarName("joint_1")) + -1·cos(1·VarName("joint_2") + 1·VarName("joint_1"))) / (1·sqrt(2))
+            Mul #9ce44881: num (2, 1) den (1, 1)
+              = (-1·sin(1·VarName("joint_2") + 1·VarName("joint_1")) + 1·cos(1·VarName("joint_2") + 1·VarName("joint_1"))) / (1·sqrt(2))
+        Mul #8889403a: num (2, 1) den (1, 1)
+          = (-1·sin(1·VarName("joint_2") + 1·VarName("joint_1")) + 1·cos(1·VarName("joint_2") + 1·VarName("joint_1"))) / (1·sqrt(2))
+          Mul #6e4b60ce: num (2, 1) den (1, 1)
+            = (-7378697629483821·2^-63·sin(1·VarName("joint_2") + 1·VarName("joint_1")) + 7378697629483821·2^-63·cos(1·VarName("joint_2") + 1·VarName("joint_1"))) / (1·sqrt(2))
+            Add #992f8f1e: num (2, 1) den (1, 1)
+              = (-1·sin(1·VarName("joint_2") + 1·VarName("joint_1")) + 1·cos(1·VarName("joint_2") + 1·VarName("joint_1"))) / (1·sqrt(2))
+    Mul #223f14af: num (0, 0) den (1, 0)
+      = 0
+      Sub #1d6f4d7b: num (0, 0) den (1, 0)
+        = 0
+        Mul #97753c8d: num (0, 0) den (1, 0)
+          = 0
+        Mul #25518bac: num (0, 0) den (1, 0)
+          = 0
+      Mul #0aef993f: num (0, 0) den (1, 0)
+        = 0
+        Mul #3d774cfb: num (0, 0) den (1, 0)
+          = 0
+          Add #4857f82f: num (0, 0) den (1, 0)
+            = 0
+            Mul #75d8a80a: num (0, 0) den (1, 0)
+              = 0
+            Mul #15abc7cd: num (0, 0) den (1, 0)
+              = 0
+  Min #56f85386: num (1, 1) den (1, 0)
+    = 1·min(7378697629483821·2^-63, 9007199254740991·2^971)
+    Sqrt #662069e9: num (1, 1) den (1, 0)
+      = 1·2^-63·sqrt(449172724335638796375183857560786)
+      Max #1fa48834: num (1, 0) den (1, 0)
+        = 224586362167819398187591928780393·2^-125
+        Max #5e21e2d8: num (1, 0) den (1, 0)
+          = 224586362167819398187591928780393·2^-125
+          Max #475bcbf9: num (1, 0) den (1, 0)
+            = 224586362167819398187591928780393·2^-125
+            Max #1e88affa: num (1, 0) den (1, 0)
+              = 224586362167819398187591928780393·2^-125
+            Add #15893b9d: num (1, 0) den (1, 0)
+              = 54445178707350159372354900760041·2^-125
+          Add #2817afdb: num (1, 0) den (1, 0)
+            = 54445178707350159372354900760041·2^-125
+            Add #2f11d653: num (1, 0) den (1, 0)
+              = 54445178707350159372354900760041·2^-125
+            Powi ^2 #c6fecd08: num (0, 0) den (1, 0)
+              = 0
+    Min #92e99b73: num (1, 1) den (1, 0)
+      = 1·min(7378697629483821·2^-63, 9007199254740991·2^971)
+      Lit 179769313486231570000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 #d52b62d7: num (1, 0) den (1, 0)
+        = 9007199254740991·2^971
+
+P6 PIN 1 BLOCKED dihedral_sign (census 17574 bytes)

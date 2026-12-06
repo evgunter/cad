@@ -1,0 +1,220 @@
+P6 links 4 pins 5
+P6 JOINT VarName("joint_1") digest 0x3da0c3a822ef260e nominal 0 offsets [-0.029999769927033827, 0.029999769927033827]
+P6 JOINT VarName("joint_2") digest 0x6a9952d42a6fe9b9 nominal 0 offsets [-0.029999769927033827, 0.029999769927033827]
+P6 JOINT VarName("joint_3") digest 0xfe006e7874182781 nominal 0 offsets [-0.029999769927033827, 0.029999769927033827]
+P6 JOINT VarName("joint_4") digest 0x4b3f45843396632b nominal 0 offsets [-0.029999769927033827, 0.029999769927033827]
+P6 SYM evaluate 38.57 s
+P6 PIN 0 node 3f60f0f90fc1 held Leaf
+P6 PIN 0 map origin x (0.0, 0.0) y (0.0, 0.0) z (0.0, 0.0)
+P6 PIN 0 map u (0.9995500406501143, 1.0) (-0.02999527023305378, 0.02999527023305378) (0.0, 0.0) | v (-0.02999527023305378, 0.02999527023305378) (0.9995500406501143, 1.0) (0.0, 0.0) | w (0.0, 0.0) (0.0, 0.0) (0.9995500406501143, 1.0004499593498857)
+P6 PIN 0 map widths origin 0.000e0 0.000e0 u 4.500e-4 5.999e-2 v 5.999e-2 4.500e-4
+P6 PIN 0 held vertices' max width 0.000e0
+P6 PIN 0 move 1.72 s decisions {("bool_ring_run_winding", "Definite(Positive)"): 2, ("bool_wall_turn_true", "Definite(Positive)"): 16, ("carrier_endpoint_end", "Symbolic"): 6, ("carrier_endpoint_start", "Symbolic"): 6, ("carrier_matches_mapped_source", "Symbolic"): 18, ("carrier_on_surface_1", "Symbolic"): 36, ("carrier_on_surface_2", "Symbolic"): 36, ("curve_carrier_clear", "Definite(Positive)"): 80, ("curve_face_pose_axis_parallel", "Definite(Positive)"): 8, ("curve_face_pose_disc", "Definite(Positive)"): 8, ("dihedral_arm", "Definite(Positive)"): 56, ("dihedral_sign", "Definite(Positive)"): 28, ("dihedral_wedge", "Definite(Positive)"): 56, ("interval_span_forward", "Definite(Positive)"): 6, ("interval_span_winding", "Definite(Positive)"): 4, ("pcurve_chart_cut_side", "Definite(Negative)"): 4, ("pcurve_chart_cut_side", "Definite(Positive)"): 4, ("pcurve_chart_orientation", "Definite(Positive)"): 4, ("pcurve_chart_placement", "Definite(Negative)"): 8, ("pcurve_chart_placement", "Definite(Positive)"): 8, ("pcurve_chart_radial_moving", "Definite(Positive)"): 4, ("pcurve_chart_radial_moving", "Symbolic"): 4, ("pcurve_closed_bound", "Symbolic"): 2, ("pcurve_cylinder_chart_incident", "Symbolic"): 4, ("pcurve_envelope", "Symbolic"): 8, ("pcurve_interval_forward", "Definite(Positive)"): 8, ("pcurve_line_chart_incident", "Symbolic"): 6, ("pcurve_loop_branch", "Definite(Negative)"): 9, ("pcurve_loop_branch", "Definite(Positive)"): 8, ("pcurve_plane_chart_incident", "Symbolic"): 4, ("pcurve_point_chart_incident", "Symbolic"): 4, ("pcurve_row_interval", "Symbolic"): 16, ("pm_census_curved_speed_floor", "Definite(Positive)"): 24, ("pm_census_curved_speed_hi", "Definite(Positive)"): 24, ("props_chart_area_side", "Definite(Positive)"): 2, ("props_chart_axis_inside", "Definite(Positive)"): 4, ("props_chart_junction_closed", "Symbolic"): 16, ("props_chart_loop_turns", "Definite(Positive)"): 4, ("props_chart_loop_whole", "Symbolic"): 4, ("props_circle_axis_class", "Definite(Positiv
+P6 PIN 0 BLOCKED within_band_noise (census 2221 bytes)
+P6 PIN 0 BLOCKED within_band_noise (census 2231 bytes)
+P6 PIN 0 BLOCKED within_band_noise (census 2690 bytes)
+P6 PIN 0 BLOCKED within_band_noise (census 2700 bytes)
+P6 PIN 0 BLOCKED side_at_infinity_winding (census 292157 bytes)
+P6 PIN 0 BLOCKED side_at_infinity_winding (census 292093 bytes)
+P6 PIN 0 BLOCKED side_at_infinity_winding (census 291595 bytes)
+P6 PIN 0 BLOCKED side_at_infinity_winding (census 291603 bytes)
+P6 PIN 0 BLOCKED side_at_infinity_winding (census 30623 bytes)
+P6 PIN 0 BLOCKED side_at_infinity_winding (census 30643 bytes)
+P6 PIN 0 DS #227 outcome Definite(Positive) enclosure Some((0.000732936875457127, 0.0008731992646782784))
+P6 PIN 0 DS #228 outcome Definite(Positive) enclosure Some((0.0007075716539033519, 0.0009045018609987117))
+P6 PIN 0 DS #229 outcome Definite(Positive) enclosure Some((0.0007329368754571262, 0.0008731992646782794))
+P6 PIN 0 DS #230 outcome Definite(Positive) enclosure Some((0.0007964040403320387, 0.0008028846045052215))
+P6 PIN 0 DS #231 outcome Definite(Positive) enclosure Some((0.0007329368754571252, 0.0008731992646782807))
+P6 PIN 0 DS #232 outcome Definite(Positive) enclosure Some((0.0007075716539033494, 0.000904501860998715))
+P6 PIN 0 DS #233 outcome Definite(Positive) enclosure Some((0.0007329368754571239, 0.0008731992646782821))
+P6 PIN 0 DS #249 outcome Definite(Positive) enclosure Some((0.000732936875457127, 0.0008731992646782784))
+P6 PIN 0 DS #250 outcome Definite(Positive) enclosure Some((0.0007075716539033519, 0.0009045018609987117))
+P6 PIN 0 DS #251 outcome Definite(Positive) enclosure Some((0.0007329368754571262, 0.0008731992646782794))
+P6 PIN 0 DS #252 outcome Definite(Positive) enclosure Some((0.0007964040403320387, 0.0008028846045052215))
+P6 PIN 0 DS #253 outcome Definite(Positive) enclosure Some((0.0007329368754571252, 0.0008731992646782807))
+P6 PIN 0 DS #254 outcome Definite(Positive) enclosure Some((0.0007075716539033494, 0.000904501860998715))
+P6 PIN 0 DS #255 outcome Definite(Positive) enclosure Some((0.0007329368754571239, 0.0008731992646782821))
+P6 PIN 0 DS #271 outcome Definite(Positive) enclosure Some((0.0007329297602135514, 0.0008731992646782784))
+P6 PIN 0 DS #272 outcome Definite(Positive) enclosure Some((0.0007075649007281357, 0.0009045018609987117))
+P6 PIN 0 DS #273 outcome Definite(Positive) enclosure Some((0.0007329297645548001, 0.0008731992646782794))
+P6 PIN 0 DS #274 outcome Definite(Positive) enclosure Some((0.0007963959800798365, 0.0008028846045052215))
+P6 PIN 0 DS #275 outcome Definite(Positive) enclosure Some((0.0007329297645547992, 0.0008731992646782807))
+P6 PIN 0 DS #276 outcome Definite(Positive) enclosure Some((0.0007075649007281332, 0.000904501860998715))
+P6 PIN 0 DS #277 outcome Definite(Positive) enclosure Some((0.000732929760213548, 0.0008731992646782821))
+P6 PIN 0 DS #293 outcome Definite(Positive) enclosure Some((0.0007329297602135514, 0.0008731992646782784))
+P6 PIN 0 DS #294 outcome Definite(Positive) enclosure Some((0.0007075649007281357, 0.0009045018609987117))
+P6 PIN 0 DS #295 outcome Definite(Positive) enclosure Some((0.0007329297645548001, 0.0008731992646782794))
+P6 PIN 0 DS #296 outcome Definite(Positive) enclosure Some((0.0007963959800798365, 0.0008028846045052215))
+P6 PIN 0 DS #297 outcome Definite(Positive) enclosure Some((0.0007329297645547992, 0.0008731992646782807))
+P6 PIN 0 DS #298 outcome Definite(Positive) enclosure Some((0.0007075649007281332, 0.000904501860998715))
+P6 PIN 0 DS #299 outcome Definite(Positive) enclosure Some((0.000732929760213548, 0.0008731992646782821))
+P6 PIN 0 TAKEN-THEN-MOVED take ok move ok in 0.002 s decisions {("session_box_reach", "Definite(Positive)"): 1}
+P6 PIN 0 body_in_space OK
+P6 PIN 1 node f69875771061 held Leaf
+P6 PIN 1 map origin x (0.01199460048780137, 0.012) y (-0.0003599432427966454, 0.0003599432427966454) z (0.0, 0.0)
+P6 PIN 1 map u (0.9982005675272917, 1.0) (-0.059963547161520164, 0.059963547161520164) (0.0, 0.0) | v (-0.059963547161520164, 0.059963547161520164) (0.9982005675272917, 1.0) (0.0, 0.0) | w (0.0, 0.0) (0.0, 0.0) (0.9982005675272917, 1.0017994324727086)
+P6 PIN 1 map widths origin 5.400e-6 7.199e-4 u 1.799e-3 1.199e-1 v 1.199e-1 1.799e-3
+P6 PIN 1 held vertices' max width 0.000e0
+P6 PIN 1 move 0.44 s decisions {("bool_ring_run_winding", "Definite(Positive)"): 2, ("carrier_endpoint_end", "Symbolic"): 6, ("carrier_endpoint_start", "Symbolic"): 6, ("carrier_matches_mapped_source", "Symbolic"): 18, ("carrier_on_surface_1", "Symbolic"): 36, ("carrier_on_surface_2", "Symbolic"): 36, ("dihedral_arm", "Definite(Positive)"): 56, ("dihedral_sign", "Definite(Positive)"): 4, ("dihedral_sign", "Indeterminate"): 4, ("dihedral_wedge", "Definite(Positive)"): 56, ("interval_span_forward", "Definite(Positive)"): 6, ("interval_span_winding", "Definite(Positive)"): 4, ("pcurve_chart_cut_side", "Definite(Negative)"): 4, ("pcurve_chart_cut_side", "Definite(Positive)"): 4, ("pcurve_chart_orientation", "Definite(Positive)"): 4, ("pcurve_chart_placement", "Definite(Negative)"): 8, ("pcurve_chart_placement", "Definite(Positive)"): 8, ("pcurve_chart_radial_moving", "Definite(Positive)"): 4, ("pcurve_chart_radial_moving", "Symbolic"): 4, ("pcurve_closed_bound", "Symbolic"): 2, ("pcurve_cylinder_chart_incident", "Symbolic"): 4, ("pcurve_envelope", "Symbolic"): 8, ("pcurve_interval_forward", "Definite(Positive)"): 8, ("pcurve_line_chart_incident", "Symbolic"): 6, ("pcurve_loop_branch", "Definite(Negative)"): 9, ("pcurve_loop_branch", "Definite(Positive)"): 8, ("pcurve_plane_chart_incident", "Symbolic"): 4, ("pcurve_point_chart_incident", "Symbolic"): 4, ("pcurve_row_interval", "Symbolic"): 16, ("props_chart_axis_inside", "Definite(Positive)"): 2, ("props_chart_junction_closed", "NumericZero"): 8, ("props_chart_junction_closed", "Symbolic"): 8, ("props_chart_loop_turns", "Indeterminate"): 2, ("props_circle_axis_class", "Definite(Positive)"): 4, ("props_cylinder_circle_off_axis", "Symbolic"): 4, ("props_cylinder_circle_tilt", "Symbolic"): 4, ("props_meridian_axial", "Symbolic"): 4, ("props_meridian_on_surface", "Symbolic"): 4, ("props_rim_axis_parallel", "Symbolic"): 4, ("props_rim_center_on_axis", "Symbolic"): 4, ("props_rim_fit", "Symbolic"): 4, ("props_rim_span_forward"
+P6 PIN 1 BLOCKED within_band_noise (census 2290 bytes)
+P6 PIN 1 BLOCKED within_band_noise (census 2300 bytes)
+P6 PIN 1 BLOCKED within_band_noise (census 2759 bytes)
+P6 PIN 1 BLOCKED within_band_noise (census 2769 bytes)
+P6 PIN 1 BLOCKED dihedral_sign DAG nodes 651 lits 9 opaque(distinct) 0 opaque(tree) 0 ops {"Add": 249, "Atan": 1, "Cos": 6, "Inv": 4, "Lit": 9, "Max": 8, "Min": 2, "Mul": 279, "Neg": 4, "Param": 2, "Powi": 29, "Sin": 6, "Sqrt": 4, "Sub": 48}
+Mul #7d2c4341: num (1, 1) den (1, 0)
+
+P6 PIN 1 BLOCKED dihedral_sign (census 17574 bytes)
+P6 PIN 1 BLOCKED dihedral_sign (census 18293 bytes)
+P6 PIN 1 BLOCKED dihedral_sign (census 18289 bytes)
+P6 PIN 1 BLOCKED props_chart_loop_turns (census 3793 bytes)
+P6 PIN 1 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 1 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 1 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 1 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 1 BLOCKED props_chart_loop_turns (census 3793 bytes)
+P6 PIN 1 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 1 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 1 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 1 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 1 DS #227 outcome Definite(Positive) enclosure Some((0.00013499442036509784, 0.00140436422351091))
+P6 PIN 1 DS #228 outcome Indeterminate enclosure Some((-5.2521146686578534e-5, 0.0023549604018814068))
+P6 PIN 1 DS #244 outcome Definite(Positive) enclosure Some((0.00013499442036509784, 0.00140436422351091))
+P6 PIN 1 DS #245 outcome Indeterminate enclosure Some((-5.2521146686578534e-5, 0.0023549604018814068))
+P6 PIN 1 DS #261 outcome Definite(Positive) enclosure Some((0.00013497207508279867, 0.00140436422351091))
+P6 PIN 1 DS #262 outcome Indeterminate enclosure Some((-5.253000579033263e-5, 0.0023549604018814068))
+P6 PIN 1 DS #278 outcome Definite(Positive) enclosure Some((0.00013497207508279867, 0.00140436422351091))
+P6 PIN 1 DS #279 outcome Indeterminate enclosure Some((-5.253000579033263e-5, 0.0023549604018814068))
+P6 PIN 1 TAKEN-THEN-MOVED take ok move ok in 0.002 s decisions {("session_box_reach", "Definite(Positive)"): 1}
+P6 PIN 1 body_in_space REFUSED NotFinished(NotFinished { findings: [SliverDihedral { edge: EdgeKey(1v1), check: Sign, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.2521146686578534e-5, hi: 0.0023549604018814068, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_sign") } }, SliverDihedral { edge: EdgeKey(2v1), check: Sign, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.2521146686578534e-5, hi: 0.0023549604018814068, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_sign") } }, SliverDihedral { edge: EdgeKey(5v1), check: Sign, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.253000579033263e-5, hi: 0.0023549604018814068, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_sign") } }, SliverDihedral { edge: EdgeKey(6v1), check: Sign, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: -5.253000579033263e-5, hi: 0.0023549604018814068, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_sign") } }] })
+P6 PIN 1 EDGE EdgeKey(1v1) plus-face [FaceKey(3v1) sense true Ok("Cylinder")] minus-face [FaceKey(2v1) sense true Ok("Plane")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(2v1), SurfaceKey(3v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 1 EDGE EdgeKey(2v1) plus-face [FaceKey(4v1) sense true Ok("Cylinder")] minus-face [FaceKey(2v1) sense true Ok("Plane")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(2v1), SurfaceKey(3v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 1 EDGE EdgeKey(3v1) plus-face [FaceKey(4v1) sense true Ok("Cylinder")] minus-face [FaceKey(3v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Chart(ChartCurve { surface: SurfaceKey(3v1), pcurve: Harmonic { u: Angle { phase: Sym { value: 
+P6 PIN 1 EDGE EdgeKey(4v1) plus-face [FaceKey(3v1) sense true Ok("Cylinder")] minus-face [FaceKey(4v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Chart(ChartCurve { surface: SurfaceKey(3v1), pcurve: Harmonic { u: Angle { phase: Sym { value: 
+P6 PIN 1 EDGE EdgeKey(5v1) plus-face [FaceKey(1v1) sense true Ok("Plane")] minus-face [FaceKey(3v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(3v1), SurfaceKey(4v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 1 EDGE EdgeKey(6v1) plus-face [FaceKey(1v1) sense true Ok("Plane")] minus-face [FaceKey(4v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(3v1), SurfaceKey(4v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 2 node 5e2e17a1aa85 held Leaf
+P6 PIN 2 map origin x (0.023973007298128863, 0.024) y (-0.0010795058087348878, 0.0010795058087348878) z (0.0, 0.0)
+P6 PIN 2 map u (0.9959527950476298, 1.0) (-0.08987786177259136, 0.08987786177259136) (0.0, 0.0) | v (-0.08987786177259136, 0.08987786177259136) (0.9959527950476298, 1.0) (0.0, 0.0) | w (0.0, 0.0) (0.0, 0.0) (0.9959527950476298, 1.0040472049523703)
+P6 PIN 2 map widths origin 2.699e-5 2.159e-3 u 4.047e-3 1.798e-1 v 1.798e-1 4.047e-3
+P6 PIN 2 held vertices' max width 0.000e0
+P6 PIN 2 move 0.13 s decisions {("bool_ring_run_winding", "Definite(Positive)"): 2, ("carrier_endpoint_end", "Symbolic"): 6, ("carrier_endpoint_start", "Symbolic"): 6, ("carrier_matches_mapped_source", "Symbolic"): 18, ("carrier_on_surface_1", "Symbolic"): 20, ("carrier_on_surface_2", "Symbolic"): 20, ("dihedral_arm", "Definite(Positive)"): 32, ("dihedral_wedge", "Definite(Positive)"): 24, ("dihedral_wedge", "Invalid"): 8, ("interval_span_forward", "Definite(Positive)"): 6, ("interval_span_winding", "Definite(Positive)"): 4, ("pcurve_chart_cut_side", "Definite(Negative)"): 2, ("pcurve_chart_cut_side", "Definite(Positive)"): 2, ("pcurve_chart_cut_side", "Indeterminate"): 4, ("pcurve_chart_orientation", "Definite(Positive)"): 4, ("pcurve_chart_placement", "Definite(Negative)"): 6, ("pcurve_chart_placement", "Definite(Positive)"): 6, ("pcurve_chart_placement", "Indeterminate"): 2, ("pcurve_chart_radial_moving", "Definite(Positive)"): 4, ("pcurve_chart_radial_moving", "Symbolic"): 4, ("pcurve_closed_bound", "Symbolic"): 2, ("pcurve_cylinder_chart_incident", "Symbolic"): 4, ("pcurve_envelope", "Indeterminate"): 2, ("pcurve_envelope", "Symbolic"): 6, ("pcurve_envelope_term", "Indeterminate"): 2, ("pcurve_envelope_term", "Symbolic"): 10, ("pcurve_interval_forward", "Definite(Positive)"): 8, ("pcurve_line_chart_incident", "Symbolic"): 6, ("pcurve_loop_branch", "Definite(Negative)"): 9, ("pcurve_loop_branch", "Definite(Positive)"): 8, ("pcurve_plane_chart_incident", "Symbolic"): 4, ("pcurve_point_chart_incident", "Symbolic"): 4, ("pcurve_row_interval", "Symbolic"): 16, ("props_chart_axis_inside", "Definite(Positive)"): 2, ("props_chart_junction_closed", "Invalid"): 2, ("props_chart_junction_closed", "NumericZero"): 8, ("props_circle_axis_class", "Definite(Positive)"): 4, ("props_cylinder_circle_off_axis", "Symbolic"): 4, ("props_cylinder_circle_tilt", "Symbolic"): 4, ("props_meridian_axial", "Symbolic"): 4, ("props_meridian_on_surface", "Symbolic"): 4, ("props_rim_axis_paral
+P6 PIN 2 BLOCKED dihedral_wedge DAG nodes 612 lits 8 opaque(distinct) 0 opaque(tree) 0 ops {"Add": 241, "Atan": 1, "Cos": 6, "Inv": 2, "Lit": 8, "Max": 8, "Min": 2, "Mul": 252, "Neg": 3, "Param": 3, "Powi": 29, "Sin": 6, "Sqrt": 4, "Sub": 47}
+Mul #d36422f4: num (1, 1) den (1, 0)
+
+P6 PIN 2 BLOCKED dihedral_wedge (census 7414 bytes)
+P6 PIN 2 BLOCKED dihedral_wedge (census 7864 bytes)
+P6 PIN 2 BLOCKED dihedral_wedge (census 7876 bytes)
+P6 PIN 2 BLOCKED dihedral_wedge (census 6900 bytes)
+P6 PIN 2 BLOCKED dihedral_wedge (census 7412 bytes)
+P6 PIN 2 BLOCKED dihedral_wedge (census 7866 bytes)
+P6 PIN 2 BLOCKED dihedral_wedge (census 7874 bytes)
+P6 PIN 2 BLOCKED props_chart_junction_closed (census 2078 bytes)
+P6 PIN 2 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 2 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 2 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 2 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 2 BLOCKED props_chart_junction_closed (census 2088 bytes)
+P6 PIN 2 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 2 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 2 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 2 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 2 BLOCKED pcurve_chart_cut_side (census 6949 bytes)
+P6 PIN 2 BLOCKED pcurve_chart_placement (census 11271 bytes)
+P6 PIN 2 BLOCKED pcurve_envelope (census 4603 bytes)
+P6 PIN 2 BLOCKED pcurve_envelope_term (census 4174 bytes)
+P6 PIN 2 BLOCKED pcurve_chart_cut_side (census 6953 bytes)
+P6 PIN 2 BLOCKED pcurve_chart_cut_side (census 6953 bytes)
+P6 PIN 2 BLOCKED pcurve_chart_cut_side (census 6949 bytes)
+P6 PIN 2 BLOCKED pcurve_chart_placement (census 11271 bytes)
+P6 PIN 2 BLOCKED pcurve_envelope (census 4603 bytes)
+P6 PIN 2 BLOCKED pcurve_envelope_term (census 4174 bytes)
+P6 PIN 2 TAKEN-THEN-MOVED take ok move ok in 0.002 s decisions {("session_box_reach", "Definite(Positive)"): 1}
+P6 PIN 2 body_in_space REFUSED NotFinished(NotFinished { findings: [EdgeCertification { edge: EdgeKey(1v1), error: Escalated { check: TangentPlanes, sample: 4, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } } }, EdgeCertification { edge: EdgeKey(2v1), error: Escalated { check: TangentPlanes, sample: 4, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } } }, EdgeCertification { edge: EdgeKey(5v1), error: Escalated { check: TangentPlanes, sample: 4, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } } }, EdgeCertification { edge: EdgeKey(6v1), error: Escalated { check: TangentPlanes, sample: 4, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } } }, SliverDihedral { edge: EdgeKey(1v1), check: Dihedral, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }, SliverDihedral { edge: EdgeKey(2v1), check: Dihedral, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }, SliverDihedral { edge: EdgeKey(5v1), check: Dihedral, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }, SliverDihedral { edge: EdgeKey(6v1), check: Dihedral, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(6v1), error: Escalated { 
+P6 PIN 2 EDGE EdgeKey(1v1) plus-face [FaceKey(3v1) sense true Ok("Cylinder")] minus-face [FaceKey(2v1) sense true Ok("Plane")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(2v1), SurfaceKey(3v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 2 EDGE EdgeKey(2v1) plus-face [FaceKey(4v1) sense true Ok("Cylinder")] minus-face [FaceKey(2v1) sense true Ok("Plane")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(2v1), SurfaceKey(3v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 2 EDGE EdgeKey(3v1) plus-face [FaceKey(4v1) sense true Ok("Cylinder")] minus-face [FaceKey(3v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Chart(ChartCurve { surface: SurfaceKey(3v1), pcurve: Harmonic { u: Angle { phase: Sym { value: 
+P6 PIN 2 EDGE EdgeKey(4v1) plus-face [FaceKey(3v1) sense true Ok("Cylinder")] minus-face [FaceKey(4v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Chart(ChartCurve { surface: SurfaceKey(3v1), pcurve: Harmonic { u: Angle { phase: Sym { value: 
+P6 PIN 2 EDGE EdgeKey(5v1) plus-face [FaceKey(1v1) sense true Ok("Plane")] minus-face [FaceKey(3v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(3v1), SurfaceKey(4v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 2 EDGE EdgeKey(6v1) plus-face [FaceKey(1v1) sense true Ok("Plane")] minus-face [FaceKey(4v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(3v1), SurfaceKey(4v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 3 node 6fbe6e1f8f02 held Leaf
+P6 PIN 3 map origin x (0.03592444083870041, 0.03600000000000001) y (-0.0021580401500059846, 0.0021580401500059846) z (0.0, 0.0)
+P6 PIN 3 map u (0.9928087460236159, 1.0) (-0.11971129361515799, 0.11971129361515799) (0.0, 0.0) | v (-0.11971129361515799, 0.11971129361515799) (0.9928087460236159, 1.0) (0.0, 0.0) | w (0.0, 0.0) (0.0, 0.0) (0.9928087460236159, 1.007191253976384)
+P6 PIN 3 map widths origin 7.556e-5 4.316e-3 u 7.191e-3 2.394e-1 v 2.394e-1 7.191e-3
+P6 PIN 3 held vertices' max width 0.000e0
+P6 PIN 3 move 0.13 s decisions {("bool_ring_run_winding", "Indeterminate"): 2, ("carrier_endpoint_end", "Symbolic"): 6, ("carrier_endpoint_start", "Symbolic"): 6, ("carrier_matches_mapped_source", "Symbolic"): 18, ("carrier_on_surface_1", "Symbolic"): 20, ("carrier_on_surface_2", "Symbolic"): 20, ("dihedral_arm", "Definite(Positive)"): 32, ("dihedral_wedge", "Definite(Positive)"): 24, ("dihedral_wedge", "Invalid"): 8, ("interval_span_forward", "Definite(Positive)"): 6, ("interval_span_winding", "Definite(Positive)"): 4, ("pcurve_chart_cut_side", "Definite(Negative)"): 2, ("pcurve_chart_cut_side", "Definite(Positive)"): 2, ("pcurve_chart_cut_side", "Indeterminate"): 4, ("pcurve_chart_orientation", "Definite(Positive)"): 4, ("pcurve_chart_placement", "Definite(Negative)"): 6, ("pcurve_chart_placement", "Definite(Positive)"): 6, ("pcurve_chart_placement", "Indeterminate"): 2, ("pcurve_chart_radial_moving", "Definite(Positive)"): 4, ("pcurve_chart_radial_moving", "Symbolic"): 4, ("pcurve_closed_bound", "Symbolic"): 2, ("pcurve_cylinder_chart_incident", "Symbolic"): 4, ("pcurve_envelope", "Indeterminate"): 2, ("pcurve_envelope", "Symbolic"): 6, ("pcurve_envelope_term", "Indeterminate"): 2, ("pcurve_envelope_term", "Symbolic"): 10, ("pcurve_interval_forward", "Definite(Positive)"): 8, ("pcurve_line_chart_incident", "Symbolic"): 6, ("pcurve_loop_branch", "Definite(Negative)"): 9, ("pcurve_loop_branch", "Definite(Positive)"): 8, ("pcurve_plane_chart_incident", "Symbolic"): 4, ("pcurve_point_chart_incident", "Symbolic"): 4, ("pcurve_row_interval", "Symbolic"): 16, ("props_chart_axis_inside", "Definite(Positive)"): 2, ("props_chart_junction_closed", "Invalid"): 2, ("props_chart_junction_closed", "NumericZero"): 8, ("props_circle_axis_class", "Definite(Positive)"): 4, ("props_cylinder_circle_off_axis", "Symbolic"): 4, ("props_cylinder_circle_tilt", "Symbolic"): 4, ("props_meridian_axial", "Symbolic"): 4, ("props_meridian_on_surface", "Symbolic"): 4, ("props_rim_axis_parallel",
+P6 PIN 3 BLOCKED dihedral_wedge DAG nodes 621 lits 8 opaque(distinct) 0 opaque(tree) 0 ops {"Add": 245, "Atan": 1, "Cos": 7, "Inv": 2, "Lit": 8, "Max": 8, "Min": 2, "Mul": 254, "Neg": 3, "Param": 4, "Powi": 29, "Sin": 7, "Sqrt": 4, "Sub": 47}
+Mul #08335355: num (1, 1) den (1, 0)
+
+P6 PIN 3 BLOCKED dihedral_wedge (census 8027 bytes)
+P6 PIN 3 BLOCKED dihedral_wedge (census 8477 bytes)
+P6 PIN 3 BLOCKED dihedral_wedge (census 8489 bytes)
+P6 PIN 3 BLOCKED dihedral_wedge (census 7457 bytes)
+P6 PIN 3 BLOCKED dihedral_wedge (census 8025 bytes)
+P6 PIN 3 BLOCKED dihedral_wedge (census 8479 bytes)
+P6 PIN 3 BLOCKED dihedral_wedge (census 8487 bytes)
+P6 PIN 3 BLOCKED bool_ring_run_winding (census 33402 bytes)
+P6 PIN 3 BLOCKED bool_ring_run_winding (census 33428 bytes)
+P6 PIN 3 BLOCKED props_chart_junction_closed (census 2195 bytes)
+P6 PIN 3 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 3 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 3 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 3 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 3 BLOCKED props_chart_junction_closed (census 2205 bytes)
+P6 PIN 3 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 3 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 3 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 3 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 3 BLOCKED pcurve_chart_cut_side (census 8044 bytes)
+P6 PIN 3 BLOCKED pcurve_chart_placement (census 12614 bytes)
+P6 PIN 3 BLOCKED pcurve_envelope (census 4818 bytes)
+P6 PIN 3 BLOCKED pcurve_envelope_term (census 4581 bytes)
+P6 PIN 3 BLOCKED pcurve_chart_cut_side (census 8048 bytes)
+P6 PIN 3 BLOCKED pcurve_chart_cut_side (census 8048 bytes)
+P6 PIN 3 BLOCKED pcurve_chart_cut_side (census 8044 bytes)
+P6 PIN 3 BLOCKED pcurve_chart_placement (census 12614 bytes)
+P6 PIN 3 BLOCKED pcurve_envelope (census 4818 bytes)
+P6 PIN 3 BLOCKED pcurve_envelope_term (census 4581 bytes)
+P6 PIN 3 TAKEN-THEN-MOVED take ok move ok in 0.002 s decisions {("session_box_reach", "Definite(Positive)"): 1}
+P6 PIN 3 body_in_space REFUSED NotFinished(NotFinished { findings: [EdgeCertification { edge: EdgeKey(1v1), error: Escalated { check: TangentPlanes, sample: 4, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } } }, EdgeCertification { edge: EdgeKey(2v1), error: Escalated { check: TangentPlanes, sample: 4, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } } }, EdgeCertification { edge: EdgeKey(5v1), error: Escalated { check: TangentPlanes, sample: 4, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } } }, EdgeCertification { edge: EdgeKey(6v1), error: Escalated { check: TangentPlanes, sample: 4, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } } }, SliverDihedral { edge: EdgeKey(1v1), check: Dihedral, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }, SliverDihedral { edge: EdgeKey(2v1), check: Dihedral, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }, SliverDihedral { edge: EdgeKey(5v1), check: Dihedral, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }, SliverDihedral { edge: EdgeKey(6v1), check: Dihedral, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(6v1), error: Escalated { 
+P6 PIN 3 EDGE EdgeKey(1v1) plus-face [FaceKey(3v1) sense true Ok("Cylinder")] minus-face [FaceKey(2v1) sense true Ok("Plane")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(2v1), SurfaceKey(3v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 3 EDGE EdgeKey(2v1) plus-face [FaceKey(4v1) sense true Ok("Cylinder")] minus-face [FaceKey(2v1) sense true Ok("Plane")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(2v1), SurfaceKey(3v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 3 EDGE EdgeKey(3v1) plus-face [FaceKey(4v1) sense true Ok("Cylinder")] minus-face [FaceKey(3v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Chart(ChartCurve { surface: SurfaceKey(3v1), pcurve: Harmonic { u: Angle { phase: Sym { value: 
+P6 PIN 3 EDGE EdgeKey(4v1) plus-face [FaceKey(3v1) sense true Ok("Cylinder")] minus-face [FaceKey(4v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Chart(ChartCurve { surface: SurfaceKey(3v1), pcurve: Harmonic { u: Angle { phase: Sym { value: 
+P6 PIN 3 EDGE EdgeKey(5v1) plus-face [FaceKey(1v1) sense true Ok("Plane")] minus-face [FaceKey(3v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(3v1), SurfaceKey(4v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 3 EDGE EdgeKey(6v1) plus-face [FaceKey(1v1) sense true Ok("Plane")] minus-face [FaceKey(4v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(3v1), SurfaceKey(4v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 4 node b4ebaf7e954d held Leaf
+P6 PIN 4 map origin x (0.03592444083870041, 0.03600000000000001) y (-0.0021580401500059846, 0.0021580401500059846) z (0.0, 0.0)
+P6 PIN 4 map u (0.9928087460236159, 1.0) (-0.11971129361515799, 0.11971129361515799) (0.0, 0.0) | v (-0.11971129361515799, 0.11971129361515799) (0.9928087460236159, 1.0) (0.0, 0.0) | w (0.0, 0.0) (0.0, 0.0) (0.9928087460236159, 1.007191253976384)
+P6 PIN 4 map widths origin 7.556e-5 4.316e-3 u 7.191e-3 2.394e-1 v 2.394e-1 7.191e-3
+P6 PIN 4 held vertices' max width 3.469e-18
+P6 PIN 4 move 0.10 s decisions {("bool_ring_run_winding", "Indeterminate"): 2, ("carrier_endpoint_end", "Symbolic"): 6, ("carrier_endpoint_start", "Symbolic"): 6, ("carrier_matches_mapped_source", "Symbolic"): 18, ("carrier_on_surface_1", "Symbolic"): 20, ("carrier_on_surface_2", "Symbolic"): 20, ("dihedral_arm", "Definite(Positive)"): 32, ("dihedral_wedge", "Definite(Positive)"): 24, ("dihedral_wedge", "Invalid"): 8, ("interval_span_forward", "Definite(Positive)"): 6, ("interval_span_winding", "Definite(Positive)"): 4, ("pcurve_chart_cut_side", "Definite(Negative)"): 2, ("pcurve_chart_cut_side", "Definite(Positive)"): 2, ("pcurve_chart_orientation", "Definite(Positive)"): 4, ("pcurve_chart_placement", "Definite(Negative)"): 8, ("pcurve_chart_placement", "Definite(Positive)"): 8, ("pcurve_chart_radial_moving", "Definite(Positive)"): 4, ("pcurve_chart_radial_moving", "Symbolic"): 4, ("pcurve_closed_bound", "Symbolic"): 2, ("pcurve_cylinder_chart_incident", "Symbolic"): 4, ("pcurve_envelope", "Definite(Positive)"): 2, ("pcurve_envelope", "Symbolic"): 6, ("pcurve_envelope_term", "Definite(Positive)"): 2, ("pcurve_envelope_term", "Symbolic"): 10, ("pcurve_interval_forward", "Definite(Positive)"): 8, ("pcurve_line_chart_incident", "Symbolic"): 6, ("pcurve_loop_branch", "Definite(Negative)"): 9, ("pcurve_loop_branch", "Definite(Positive)"): 8, ("pcurve_plane_chart_incident", "Symbolic"): 4, ("pcurve_point_chart_incident", "Symbolic"): 4, ("pcurve_row_interval", "Symbolic"): 16, ("props_chart_axis_inside", "Definite(Positive)"): 2, ("props_chart_junction_closed", "Invalid"): 2, ("props_chart_junction_closed", "NumericZero"): 8, ("props_circle_axis_class", "Definite(Positive)"): 4, ("props_cylinder_circle_off_axis", "Symbolic"): 4, ("props_cylinder_circle_tilt", "Symbolic"): 4, ("props_meridian_axial", "Symbolic"): 4, ("props_meridian_on_surface", "Symbolic"): 4, ("props_rim_axis_parallel", "Symbolic"): 4, ("props_rim_center_on_axis", "Symbolic"): 4, ("props_rim_fit", "Symb
+P6 PIN 4 BLOCKED dihedral_wedge DAG nodes 623 lits 8 opaque(distinct) 0 opaque(tree) 0 ops {"Add": 245, "Atan": 1, "Cos": 7, "Inv": 2, "Lit": 8, "Max": 8, "Min": 2, "Mul": 256, "Neg": 3, "Param": 4, "Powi": 29, "Sin": 7, "Sqrt": 4, "Sub": 47}
+Mul #6093a7a2: num (1, 1) den (1, 0)
+
+P6 PIN 4 BLOCKED dihedral_wedge (census 8027 bytes)
+P6 PIN 4 BLOCKED dihedral_wedge (census 8477 bytes)
+P6 PIN 4 BLOCKED dihedral_wedge (census 8489 bytes)
+P6 PIN 4 BLOCKED dihedral_wedge (census 7457 bytes)
+P6 PIN 4 BLOCKED dihedral_wedge (census 8025 bytes)
+P6 PIN 4 BLOCKED dihedral_wedge (census 8479 bytes)
+P6 PIN 4 BLOCKED dihedral_wedge (census 8487 bytes)
+P6 PIN 4 BLOCKED bool_ring_run_winding (census 33402 bytes)
+P6 PIN 4 BLOCKED bool_ring_run_winding (census 33428 bytes)
+P6 PIN 4 BLOCKED props_chart_junction_closed (census 2195 bytes)
+P6 PIN 4 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 4 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 4 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 4 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 4 BLOCKED props_chart_junction_closed (census 2205 bytes)
+P6 PIN 4 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 4 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 4 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 4 BLOCKED props_chart_junction_closed (census 266 bytes)
+P6 PIN 4 TAKEN-THEN-MOVED take ok move ok in 0.002 s decisions {("session_box_reach", "Definite(Positive)"): 1}
+P6 PIN 4 body_in_space REFUSED NotFinished(NotFinished { findings: [EdgeCertification { edge: EdgeKey(1v1), error: Escalated { check: TangentPlanes, sample: 4, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } } }, EdgeCertification { edge: EdgeKey(2v1), error: Escalated { check: TangentPlanes, sample: 4, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } } }, EdgeCertification { edge: EdgeKey(5v1), error: Escalated { check: TangentPlanes, sample: 4, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } } }, EdgeCertification { edge: EdgeKey(6v1), error: Escalated { check: TangentPlanes, sample: 4, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } } }, SliverDihedral { edge: EdgeKey(1v1), check: Dihedral, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }, SliverDihedral { edge: EdgeKey(2v1), check: Dihedral, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }, SliverDihedral { edge: EdgeKey(5v1), check: Dihedral, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }, SliverDihedral { edge: EdgeKey(6v1), check: Dihedral, cause: Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(7v1), error: ResidualExce
+P6 PIN 4 EDGE EdgeKey(1v1) plus-face [FaceKey(3v1) sense true Ok("Cylinder")] minus-face [FaceKey(2v1) sense true Ok("Plane")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(2v1), SurfaceKey(3v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 4 EDGE EdgeKey(2v1) plus-face [FaceKey(4v1) sense true Ok("Cylinder")] minus-face [FaceKey(2v1) sense true Ok("Plane")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(2v1), SurfaceKey(3v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 4 EDGE EdgeKey(3v1) plus-face [FaceKey(4v1) sense true Ok("Cylinder")] minus-face [FaceKey(3v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Chart(ChartCurve { surface: SurfaceKey(3v1), pcurve: Harmonic { u: Angle { phase: Sym { value: 
+P6 PIN 4 EDGE EdgeKey(4v1) plus-face [FaceKey(3v1) sense true Ok("Cylinder")] minus-face [FaceKey(4v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Chart(ChartCurve { surface: SurfaceKey(3v1), pcurve: Harmonic { u: Angle { phase: Sym { value: 
+P6 PIN 4 EDGE EdgeKey(5v1) plus-face [FaceKey(1v1) sense true Ok("Plane")] minus-face [FaceKey(3v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(3v1), SurfaceKey(4v1)}, selector: Witness(Point3 { x: Sym { va
+P6 PIN 4 EDGE EdgeKey(6v1) plus-face [FaceKey(1v1) sense true Ok("Plane")] minus-face [FaceKey(4v1) sense true Ok("Cylinder")] curve EdgeCurve { description: Intersection { pair: {SurfaceKey(3v1), SurfaceKey(4v1)}, selector: Witness(Point3 { x: Sym { va
