@@ -21536,6 +21536,7 @@ mod two_carrier_records {
                     }
                     Ok(crate::boolean::RestTangent::Apart) => "Apart".to_owned(),
                     Ok(crate::boolean::RestTangent::NoLocus) => "NoLocus".to_owned(),
+                    Ok(crate::boolean::RestTangent::Skew) => "Skew".to_owned(),
                     Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
                         format!("NotTangent {verdict:?}")
                     }

@@ -664,10 +664,13 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
     )
 }
 
+/// A cylinder's axis, a point and a unit direction, and its radius.
+type Axis<T> = (Point3<T>, Vec3<T>, T);
+
 /// [`skew_cylinders`]' closed form: the touch point, apart, or `None`
 /// escalated (pushed).
 fn skew_touch<T: Decide>(
-    ((o1, a1, r1), (o2, a2, r2)): ((Point3<T>, Vec3<T>, T), (Point3<T>, Vec3<T>, T)),
+    ((o1, a1, r1), (o2, a2, r2)): (Axis<T>, Axis<T>),
     arm: geom_core::Lever<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
