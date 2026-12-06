@@ -18,6 +18,8 @@ use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::k_stats::{self, decide};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
+use crate::curve_pair::MeetFault;
+
 /// A carrier's reach ρ, the distance from it to its medial axis (module
 /// docs).
 #[derive(Clone, Copy, Debug)]
@@ -312,18 +314,23 @@ pub fn departure<T: crate::ScalarLanes>(
     if reach(surface).is_none() {
         return Err(DepartureRefusal::Unread);
     }
-    let crossings = super::cross(span, surface, band)
-        .map_err(|refused| DepartureRefusal::Cross(refused.leading().why))?;
-    if matches!(crossings.pose, super::Pose::Lies) {
-        return Ok(Leaves::On);
-    }
+    // A refusal's meetings are exact outside its windows: the stretch is
+    // read up to the nearest window, and refused only where the end's own
+    // meeting is not among them.
+    let (meetings, windows, refused) = match super::cross(span, surface, band) {
+        Ok(crossings) if matches!(crossings.pose, super::Pose::Lies) => return Ok(Leaves::On),
+        Ok(crossings) => (crossings.meetings, Vec::new(), None),
+        Err(refused) => {
+            let why = refused.leading().why;
+            (refused.found, refused.windows, Some(why))
+        }
+    };
     let (t0, t1) = span.params();
     let (t0, t1) = (t0.without_tangent(), t1.without_tangent());
     let forward = from == SpanEnd::Start;
     // Each meeting as the stretch of parameters it holds, ordered from
     // `from`: its near and far parameter as the span is walked from there.
-    let mut held: Vec<(T::Value, T::Value, bool)> = crossings
-        .meetings
+    let mut held: Vec<(T::Value, T::Value, bool)> = meetings
         .iter()
         .map(|m| {
             let (lo, hi) = match m.on_span {
@@ -351,13 +358,60 @@ pub fn departure<T: crate::ScalarLanes>(
         .map(|&(_, far, _)| far)
         .last()
         .unwrap_or(end);
+    // A tangency window at the end (the method could not tell a touch from
+    // a pair of roots there) holds an even number of crossings, each within
+    // the band of the end's point: it is the end's meeting, as a run within
+    // the band from the end is, and the stretch starts past it.
+    let mut windows = windows;
+    let mut start = start;
+    if let Some(why) = refused
+        && !held.iter().any(|&(_, _, own)| own)
+    {
+        let touch = matches!(
+            why,
+            super::CrossWhy::Method {
+                fault: MeetFault::Touch(_)
+                    | MeetFault::Unsettled(crate::roots::Unsettled::Tangency),
+                ..
+            }
+        );
+        let (carrier, end_point) = (
+            span.carrier().value_view(),
+            span.carrier().value_view().eval(end),
+        );
+        let at_end = windows.iter().position(|w| {
+            let near = if forward { w.window.0 } else { w.window.1 }.without_tangent();
+            matches!(
+                decide(
+                    "curve_face_departure",
+                    Margin::of((carrier.eval(near) - end_point).norm()),
+                    band
+                ),
+                Ok(Sign::Zero)
+            )
+        });
+        match at_end {
+            Some(k) if touch => {
+                let w = windows.remove(k).window;
+                start = if forward { w.1 } else { w.0 }.without_tangent();
+            }
+            _ => return Err(DepartureRefusal::Cross(why)),
+        }
+    }
     let next = held
         .iter()
         .filter(|(_, _, own)| !*own)
         .map(|&(near, _, _)| near)
         .next();
-    let ends_free = next.is_none();
-    let stop = next.unwrap_or(other);
+    let ends_free = next.is_none() && windows.is_empty();
+    let nearer = |a: T::Value, b: T::Value| if forward { a.min(b) } else { a.max(b) };
+    let stop = windows
+        .iter()
+        .map(|w| {
+            let (lo, hi) = (w.window.0.without_tangent(), w.window.1.without_tangent());
+            if forward { lo } else { hi }
+        })
+        .fold(next.unwrap_or(other), nearer);
     let (carrier, on) = (span.carrier().value_view(), surface.value_view());
     // No meeting lies inside the stretch, so a point of it decided off the
     // surface gives its side: its far end where that is the span's other
