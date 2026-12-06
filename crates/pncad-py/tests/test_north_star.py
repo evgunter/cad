@@ -2175,7 +2175,7 @@ class TestCrosslapExploded(unittest.TestCase):
     it is what makes it the scene's own statement.
 
     The scene's oracle, per beam: BEAM_VOL - NOTCH_VOL = 0.9375,
-    exactly (crates/topo/tests/crosslap_rest.rs asserts equality)."""
+    exactly (crates/stl/tests/crosslap_rest.rs asserts equality)."""
 
     def test_the_lift_is_a_placement_and_preserves_the_beam(self):
         doc = Doc()
@@ -3944,9 +3944,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # missing ARM behind a bound name. `union` is the n-ary fold
         # over a member LIST, `set_members` the edit that rewrites
         # one, and `bind_v_degree_param` the third door naming a
-        # structural slot. `Stations` is the fourth such slot and has
-        # no door: its only node is the sweep, which has no
-        # constructor to aim an edit at. The positive forms are
+        # structural slot. The positive forms are
         # `tests/test_union.py` and `TestTheVDegreeParamBinding`
         # above.
         #
@@ -4013,6 +4011,12 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # `tests/test_slot_edits.py`, and `TestCup`'s live rebuild is
         # what the continuous door bought a scene that had to
         # re-author a document to move a wall.
+        #
+        # `set_bound_shape` JOINED it when an assertion's bound shape
+        # became a row on the requirement: the edit that rewrites how a
+        # claim bounds, keeping the ends both shapes hold. The positive
+        # form is `TestTheClearanceRequirement` in
+        # `tests/test_measures.py`.
         self.assertEqual(
             sorted(n for n in dir(DocEdit) if not n.startswith("_")),
             [
@@ -4021,6 +4025,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "delete_node", "delete_var",
                 "insert_node", "rebind", "remove_constraint",
                 "rename_var",
+                "set_bound_shape",
                 "set_constraints", "set_label", "set_loft_sections",
                 "set_members",
                 "set_param", "set_program",

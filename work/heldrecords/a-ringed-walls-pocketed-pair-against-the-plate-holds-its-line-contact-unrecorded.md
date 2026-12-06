@@ -47,3 +47,29 @@ typed for now. Held, this ask would refuse typed. Unheld, it reads a
 crossing.
 
 Moved from `work/contacthold/` to `work/heldrecords/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live. Its test's `joined` helper drops the union's records, and `AtRestBody` holds none yet: re-measure it on `a-finished-body-holds-its-contact-records-at-every-door` (PR 7124) and make it that unit's pin or close it as covered.
+
+## 2026-12-06 — re-measured: not dropped downstream; the join never records the line
+
+Re-measured on `heldrecords/records-on-operand` (PR 8483). The test's
+`joined` returns the union's finished body, which holds its records,
+and the pocketing `subtract` and the plate's `union` read each
+operand's records off it, so no op after the join drops a record here.
+But the join records no line. At turns 0.5 and 1.0 the rod ∪ square
+pair holds two records, the ruling's ends: an edge–edge crossing of the
+square's ruling edge (z 0.44..1.81) with the rod's bottom rim at z 0.5,
+and a vertex–face record of the square's top corner (z 1.81) on the
+rod's wall. The pocketed pair holds the same two. Each result against
+the plate holds only the vertex–face record (the plate takes the lower
+crossing). Above the plate the square's ruling edge, z 1..1.81, is an
+edge of two of the square's planes lying in the rod's cylinder wall,
+and no record backs that line contact at any stage.
+
+Tier 3′ reads it as nothing: the census searches the body for no
+meeting its records do not state
+(`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`),
+which is why the row's crossing no longer shows. The test now pins
+what is held (one record, the ruling's top end on the rod's wall),
+which goes red under PR 8483's review mutant (subtract dropping A's
+records); it does not pin the line. Remaining owed here: the union that
+joins the rod and the square along the ruling records the edge lying
+in the wall (edge–face), or the row is ruled out of scope.

@@ -89,6 +89,7 @@ from pncad import (
     MeridianEnd,
     Node,
     PoseDef,
+    MateSense,
     NodeId,
     NodePick,
     NodePickError,
@@ -610,13 +611,16 @@ after_edit: list[Maintenance] = doc.last_maintenance
 
 # The authored mate: two poses of one kind, each read off geometry,
 # and the values that set what the mates leave free.
-floor: PoseDef = PoseDef.flip(PoseDef.plane(plate, "c-name"))
-mate: Mate = Mate(PoseDef.plane(instance, "a-name"), floor)
+floor: PoseDef = PoseDef.plane(plate, "c-name")
+mate: Mate = Mate(PoseDef.plane(instance, "a-name"), floor, sense=MateSense.Opposed)
 between: Mate = Mate(
-    PoseDef.plane(instance, "a-name"), PoseDef.flip(PoseDef.plane(sideways, "b-name"))
+    PoseDef.plane(instance, "a-name"),
+    PoseDef.plane(sideways, "b-name"),
+    sense=MateSense.Opposed,
 )
 mate_on: PoseDef | RoleRead = mate.on
 mate_to: PoseDef | RoleRead = mate.to
+mate_sense: MateSense | None = mate.sense
 pinned_on: DocEdit = DocEdit.add_constraint(instance, mate)
 placer: Node = Node.place(
     sideways, doc.world, [mate, MateValue(Coord.slide("x"), 0.1 * m)]
@@ -901,14 +905,21 @@ symbol: str | None = declared.unit
 table: dict[VarName, FreeVar] = doc.params
 
 # Authoring a measurement. The verb vocabulary is a value class over
-# its two references — each a node or a member read `xs[i]`, and a
-# name, the body and face `PoseDef.plane` reads a mate side's face by —
-# and its arithmetic is an ordinary formula over the measures' outputs.
+# its references — two for a distance, a gap or an angle, each a node
+# or a member read `xs[i]`, and a name, the body and face
+# `PoseDef.plane` reads a mate side's face by; one body for a count of
+# solids — and its arithmetic is an ordinary formula over the measures'
+# outputs.
 reach: MeasurePrimitive = MeasurePrimitive.distance((upright, cap_name), (upright, cap_name))
 which_verb: str = reach.verb
-which_pair: tuple[
-    tuple[NodeId | IndexedRead, str] | PoseDef | Var, tuple[NodeId | IndexedRead, str] | PoseDef | Var
-] = reach.refs
+which_refs: (
+    tuple[
+        tuple[NodeId | IndexedRead, str] | PoseDef | Var,
+        tuple[NodeId | IndexedRead, str] | PoseDef | Var,
+    ]
+    | tuple[NodeId | Var | IndexedRead]
+) = reach.refs
+exists: MeasurePrimitive = MeasurePrimitive.solids(upright)
 measured_kind: str = reach.dimension
 recorded: Measured = doc.measure([reach])
 spans: list[NodeId] = recorded.measures

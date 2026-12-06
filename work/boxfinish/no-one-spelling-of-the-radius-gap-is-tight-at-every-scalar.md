@@ -2,9 +2,12 @@
 id: no-one-spelling-of-the-radius-gap-is-tight-at-every-scalar
 kind: issue
 title: No single generic spelling of the radius gap is tight at f64, Interval and Sym at once: the product form is wider at Interval by (1+ρ)/(1−ρ), and is not a number where the radius's box reaches zero
-status: open
+status: parked
 opened: 2026-11-28
 design: true
+blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
+priority: P2
+cost: M
 ---
 
 
@@ -86,3 +89,12 @@ spellings are one real wherever `s ≠ 0`).
   tightens to a factor of one.
 - The far lens, the 5,040-document differential and the zero-form rows
   stay as they are.
+
+## Parked on the read door (2026-12-06)
+
+ERROR-DESIGN E12 (Ev, PR 7852): over a box a read encloses the
+value's expression, and no site is re-spelled for the box's sake. This
+row schedules a re-spelling, so it waits for the door and is re-judged
+with it: whether the defect is still there with the door on, and
+whether what remains is the door's or the site's
+(`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).

@@ -66,3 +66,22 @@ turn taken between two directions that are the same direction at every
 member is also a spelling question in its own right (why is an angle
 asked of a zero vector); whoever builds the read door says whether the
 junction should ask it.
+
+## Measured with validity read from the expression (M22e2, 2026-12-05)
+
+Probe 2, `probe/M22e2-REPORT.md` on `boxfinish/probe-2` at
+`29e54a7f00`; the widened plate, 256 leaves, the side reader's casts
+off the record. Every `props_chart_junction_closed` ask is
+`MarginDiag(Invalid)` (476, 1,012 and 639 across the runs): a margin
+that is not a number, not one of the wrong width. Reading signs from
+the expression (the first-order reading) removes `dihedral_sign` and
+leaves the junction, `loop_turns` and `loop_whole` as Budget: the
+three-parameter box stays at 25 % certified. Reading the invalid
+margin from its expression as well closes all of them: no Budget leaf
+anywhere, the three-parameter box whole at ±0.05 in 14 leaves (160)
+and at ±0.1 in 116 (25 % in 256 today), pairs in 3 to 15 leaves (16
+to 100); 1,275 `f64` member rebuilds at centres and corners all equal
+the nominal's decisions. What then bisects is `positive_volume_exact`
+(111) and `carrier_endpoint_start` (4). Not measured: which
+sub-expression is invalid; whether it is face 7v1. (BOXFINISH
+orchestrator)

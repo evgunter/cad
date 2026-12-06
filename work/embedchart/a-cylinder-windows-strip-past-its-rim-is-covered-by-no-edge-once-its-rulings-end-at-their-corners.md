@@ -2,7 +2,9 @@
 id: a-cylinder-windows-strip-past-its-rim-is-covered-by-no-edge-once-its-rulings-end-at-their-corners
 kind: issue
 title: A cylinder face's window reaches a rounding past its rim, and once its rulings end at their corners exactly no edge covers that strip, so a cell there is not read vacuous
-status: open
+status: closed
+closed: 2026-12-06
+pr: 8424
 opened: 2026-12-05
 priority: P1
 cost: M
@@ -79,3 +81,66 @@ for the images, the curve's span and the extent alike, or argue each
 reader's choice. PR 8328 tried the extent reading the same lift points
 and reverted it: on this face the extent wraps, so the sheet leaves `v`
 free whatever the extent reads.
+
+## Design (2026-12-06, two designers, converged)
+
+Probed on `embedchart/design-cylinder-strip-A` (`PROBE_LOOPS`,
+`PROBE_RECT`) and `embedchart/design-cylinder-strip-B` (`PROBE_STRIP`,
+`PROBE_FIX`).
+
+**Premise, corrected.** The cell's top side is not the hole's arc at
+v = 0.55; it is the window's halving point 0.5499999999999976, because
+the window's low end is −5.77e-15, a rounding past the rim. Cylinder
+windows overhang their rim by 1e-16 to 1.4e-14 in every non-dyadic
+pose; main certified this cell only because two roundings agreed.
+
+**The window stays as it is.** It is the clearance's 3-D superset of
+the face, read by the pair subdivision as well as the presentation. A
+window taken from chart rows is a superset only under the joint
+concession, and widened by the certificate slack (as the cylinder's u
+is in `bounded_chart_window`) the strip comes back wider. The overhang
+is ruled out by the presentation's extent, not by the window.
+
+**One unit, two parts, landing together** (the clip alone moves
+nothing, since `vacuous` reads the unclipped cell):
+
+1. `sheets` (`injective.rs`): on an axis that is not periodic, on a
+   chart with no singular set, the face's extent is the hull of every
+   loop's lifted rows with corners met (`extent_of` per loop,
+   unioned), even when another axis wraps. `Extent::Wraps` stops being
+   all-or-nothing; its doc and `Boundary.extent`'s are corrected for
+   the axis with no period. Every loop, not only the outer one: a band
+   has two rims.
+2. `vacuous` reads the rectangle clipped to the sheet, not the raw
+   cell (the `vacuous(b, piece.surface, cell, …)` call in
+   `present_chart_in`).
+
+Pins: the ×1.1 pose is `Embedded` (the refusal pin flips back); a row
+where the wall's sheet reads v exactly [0, 1.1]; a row where the
+clipped rectangle is vacuous and the raw cell is not. Both designers'
+targeted suites move nothing else.
+
+Not built: `vacuous` running a side's cover past a corner (candidate
+3), or accepting a partial cover: both hide the rounding. Later and
+optional: fold `PeriodicChartWindow`'s u into the same hull, and align
+`Use::curve` with the corner reading.
+
+## Closed (2026-12-06, PR 8424)
+
+Built as designed.
+- `Boundary::loops` is new: the met hull of every loop, on the axis with no period only. It is built in `clearance::boundary_of` and logged in EMBEDWALK's log.
+- `Extent::Wraps` carries it, gated by `chart_has_no_singular_set`.
+- `sheets` clips that axis, and `vacuous` reads the clipped rectangle.
+- The window is unchanged.
+
+Soundness: v is a projection on the chart domain, an open map, so its extremes over a compact face lie on the loops' images. The ε-concession list names both new readers.
+
+Results:
+- The collar ×1.1 pose is Embedded, as are ×1.3, 0.7 and 3, as built and turned, at f64 and Interval.
+- Every loop and the unlifted-loop guard are pinned on a seamless drum.
+- The tour walk is identical to main (82/85).
+
+Filed by the PR:
+- `a-plane-tangent-to-a-hole-refuses-departure-at-its-plate-and-cutter-vertex-on-main` (P1, in progress)
+- `a-wrapping-face-whose-outer-hull-is-dropped-leaves-its-axis-with-no-period-free` (P3)
+- `a-chart-with-a-singular-set-gets-no-every-loop-hull-though-its-face-holds-no-singular-point` (P3)

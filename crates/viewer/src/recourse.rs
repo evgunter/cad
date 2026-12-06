@@ -35,7 +35,7 @@
 use pncad::document::{
     CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, LeverRefusal, MateFault,
     NodeErrorKind, OpposedPair, ParseError, ProductError, ProductErrorKind, RecipeNodeId,
-    ResolveFault, Speaker, VarName, pose,
+    ResolveFault, Speaker, StoodBy, VarName, pose,
 };
 use pncad::workspace::WorkspaceError;
 
@@ -118,6 +118,18 @@ pub enum Unoffered {
     /// The tolerance: no door of this viewer edits it, and a session's
     /// ε is fixed when it is opened.
     Tolerance,
+    /// The frame a sweep's profile is drawn on, where that frame is no
+    /// one datum's (a face's chart, a frame built from poses): edited on
+    /// the profile's node.
+    ProfileFrame,
+    /// A sweep's lift along its profile's `z`: edited on the sweep's
+    /// node.
+    Lift,
+    /// A mirror's plane: edited on the mirror's node.
+    Reflection,
+    /// Copies too far apart to combine in one operation: no one value
+    /// brings them together, and no frame is chosen that would.
+    FarApart,
 }
 
 impl Unoffered {
@@ -128,6 +140,12 @@ impl Unoffered {
                 "this viewer cannot change the tolerance: a session's tolerance is fixed when \
                  the document is opened"
             }
+            // The kernel's own recourse for each, one spelling for the
+            // refusal's sentence and these words.
+            Self::ProfileFrame => StoodBy::ProfileFrame { datum: None }.recourse(),
+            Self::Lift => StoodBy::Lift.recourse(),
+            Self::Reflection => StoodBy::Reflection.recourse(),
+            Self::FarApart => StoodBy::ComputingFrame { operands: None }.recourse(),
         }
     }
 }
@@ -235,6 +253,11 @@ pub const ADD_TO_THE_PRODUCT: &str = "Add to the product";
 /// updated version\" edit"), which the control's label begins with, so
 /// the failure and the control name one act.
 pub const ACCEPT_UPDATED_VERSION: &str = "Accept updated version";
+
+/// **The label of the control that writes a creation once per member**
+/// of the family its seat for one body was handed
+/// ([`SessionOp::EachMember`]), which the refusal's own words name.
+pub const EACH_MEMBER: &str = "Each member";
 
 /// The label of the control that re-evaluates after a cancel.
 pub const REEVALUATE: &str = "Re-evaluate";
@@ -392,10 +415,30 @@ fn lever_act(refusal: &LeverRefusal) -> NodeAct {
     }
 }
 
+/// **The act a box refusal's recourse names**: the placement editor on
+/// the placement or the datum that stood the body there, words naming
+/// any other value that did.
+fn stood_act(stood: StoodBy) -> NodeAct {
+    match stood {
+        StoodBy::Placement { placement }
+        | StoodBy::ProfileFrame {
+            datum: Some(placement),
+        } => NodeAct::EditPlacement(placement),
+        StoodBy::ProfileFrame { datum: None } => NodeAct::Unoffered(Unoffered::ProfileFrame),
+        StoodBy::Lift => NodeAct::Unoffered(Unoffered::Lift),
+        StoodBy::Reflection => NodeAct::Unoffered(Unoffered::Reflection),
+        StoodBy::ComputingFrame { .. } => NodeAct::Unoffered(Unoffered::FarApart),
+    }
+}
+
 /// **The act `kind`'s recourse names.**
 fn node_act(kind: &NodeErrorKind) -> NodeAct {
     use NodeErrorKind as K;
     match kind {
+        K::PastSessionBox { stood, .. } => stood_act(*stood),
+        // A member's refusal offers what its own refusal offers: a
+        // pattern's member the box refused, the pattern's placement.
+        K::MemberRefused { source, .. } => node_act(source),
         // The accept is offered off the reference's standing
         // ([`standing_offers`]), which a pin that no longer holds is
         // behind in.
@@ -438,6 +481,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
             | MateFault::NoChart { .. }
             | MateFault::Backwards { .. }
             | MateFault::Unoriented { .. }
+            | MateFault::Reversed { .. }
             | MateFault::SideUnevaluated { .. }
             | MateFault::ReadUnevaluated { .. } => NodeAct::None,
         },
@@ -468,7 +512,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::Motion { .. }
         | K::Skin { .. }
         | K::Loft { .. }
-        | K::CurvedSolidFrontier { .. }
+        | K::PathSweep { .. }
         | K::MissingInput { .. }
         | K::UnresolvedRead { .. }
         | K::SelectResolve { .. }
@@ -478,12 +522,9 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::RecordMispaired { .. }
         | K::WrongOperand { .. }
         | K::EmptyOperand { .. }
-        | K::EmptyMember { .. }
         | K::NotFinished { .. }
         | K::UnfinishedLeaf { .. }
-        | K::EmptyHalf { .. }
         | K::MemberOutOfRange { .. }
-        | K::MemberRefused { .. }
         | K::TwoBinders { .. }
         | K::YieldsNothing { .. }
         | K::IndexCount { .. }
@@ -575,7 +616,9 @@ fn accept(part: DocumentId, files: &PartFiles) -> Offer {
 }
 
 /// **A refused batch's offers**: the two saves a save that would give
-/// the document a second file in one folder offers, drawn; the variable
+/// the document a second file in one folder offers, and the creation
+/// once per member a seat for one body handed a family offers, drawn;
+/// the variable
 /// an expression named and no document declares, and the placement
 /// editor a door's held target change opens, heard.
 fn refusal_offers(refusal: &Refusal) -> Offers {
@@ -589,6 +632,12 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
             let choice = AnywayChoice::new(*act, path.clone());
             Offers::drawn(vec![Offer::commit(choice.label(), choice.save_anyway())])
         }
+        Refusal::WrongNodeKind {
+            each: Some(each), ..
+        } => Offers::drawn(vec![Offer::commit(
+            EACH_MEMBER,
+            SessionOp::EachMember((**each).clone()),
+        )]),
         Refusal::TargetHeld {
             placement, target, ..
         } => Offers {
@@ -605,7 +654,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::OfferIsNamed(_)
         | Refusal::ConstantRefused { .. }
         | Refusal::EmptyName
-        | Refusal::WrongNodeKind { .. }
+        | Refusal::WrongNodeKind { each: None, .. }
         | Refusal::NotABodyRead { .. }
         | Refusal::PickedMember { .. }
         | Refusal::StepClear(_)
@@ -924,8 +973,89 @@ mod tests {
                         );
                     }
                 }
+                // A placement, or the datum a profile is drawn on, that
+                // stood a body past the box: the placement editor on it,
+                // and through a pattern's member, the pattern's.
+                C::PastSessionBoxPlacement | C::PastSessionBoxProfileFrame => {
+                    let NodeErrorKind::PastSessionBox {
+                        stood:
+                            StoodBy::Placement { placement }
+                            | StoodBy::ProfileFrame {
+                                datum: Some(placement),
+                            },
+                        ..
+                    } = &kind
+                    else {
+                        panic!("{class:?}: the witness names a placement: {kind:?}")
+                    };
+                    let edits = |made: &[Offer]| {
+                        matches!(made, [Offer::Lead(Lead::EditPlacement { placement: at, label })]
+                            if at == placement && label == EDIT_THE_PLACEMENT)
+                    };
+                    assert!(edits(&made), "{class:?}: the placement editor: {made:?}");
+                    let member = NodeErrorKind::MemberRefused {
+                        at: Vec::new(),
+                        source: Box::new(kind.clone()),
+                    };
+                    assert!(
+                        edits(&node_offers(&member)),
+                        "{class:?} at a pattern's member: the pattern's placement: {:?}",
+                        node_offers(&member)
+                    );
+                }
+                C::PastSessionBoxLift => {
+                    assert_eq!(made, [Offer::Unoffered(Unoffered::Lift)], "{class:?}");
+                    // A frame on no one datum (a face's chart, a frame
+                    // built from poses): its words, no control.
+                    let NodeErrorKind::PastSessionBox { found, .. } = &kind else {
+                        panic!("{class:?}: the witness is a box refusal: {kind:?}")
+                    };
+                    let on_a_face = NodeErrorKind::PastSessionBox {
+                        stood: StoodBy::ProfileFrame { datum: None },
+                        found: found.clone(),
+                    };
+                    assert_eq!(
+                        node_offers(&on_a_face),
+                        [Offer::Unoffered(Unoffered::ProfileFrame)],
+                        "a profile frame on a face"
+                    );
+                    assert_eq!(
+                        Unoffered::Lift.words(),
+                        StoodBy::Lift.recourse(),
+                        "the viewer's words are the kernel's recourse"
+                    );
+                    assert!(
+                        format!("{kind}").contains(StoodBy::Lift.recourse()),
+                        "the refusal states the same recourse: {kind}"
+                    );
+                }
+                C::PastSessionBoxReflection => {
+                    assert_eq!(made, [Offer::Unoffered(Unoffered::Reflection)], "{class:?}");
+                }
+                // Copies too far apart: words, no control, and nothing
+                // that says the origin.
+                C::PastSessionBoxComputingFrame => {
+                    assert_eq!(made, [Offer::Unoffered(Unoffered::FarApart)], "{class:?}");
+                    let said = format!("{} {kind}", Unoffered::FarApart.words());
+                    assert!(
+                        !said.contains("origin"),
+                        "{class:?}: the copies are too far apart, not too far out: {said}"
+                    );
+                }
                 _ => assert!(made.is_empty(), "{class:?} offers nothing: {made:?}"),
             }
+            // A pattern's member refused for this class offers what the
+            // class offers: a member's mate fault, say, leads to the
+            // pattern's placement, as a box refusal at the member does.
+            let member = NodeErrorKind::MemberRefused {
+                at: Vec::new(),
+                source: Box::new(kind.clone()),
+            };
+            assert_eq!(
+                node_offers(&member),
+                made,
+                "{class:?} at a pattern's member offers what its source does"
+            );
             assert_eq!(
                 node_words(&kind),
                 made.iter()

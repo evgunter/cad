@@ -10,10 +10,10 @@
 //! - **Two operand inputs** (`a`, `b`), each a node whose evaluated
 //!   body AND name table the lowering reads — the arity the kernel
 //!   kernel door takes (`verbs::Boolean::run_pair`).
-//! - **The kernel inputs** (`BooleanInputs`): each operand's own
-//!   contact records, already in arena keys; a union's or an
-//!   intersect's, each member's records and rank (`MemberInputs`), for
-//!   the kernel's n-ary door (`verbs::Members::run_members`).
+//! - **The kernel inputs**: none beyond the op; each operand's and
+//!   member's contact records are its own, read off its finished body at
+//!   the kernel door, and a member's rank comes with its body to the
+//!   n-ary door (`verbs::Members::run_members`).
 //! - **The contact-record carry**: the surviving contacts come back
 //!   in the verb's record channel and the lowering carries them into
 //!   the boolean VALUE (`BooleanValue::Body { contacts, .. }`), the
@@ -32,9 +32,7 @@
 //! a future verb never has to open it.
 
 use geom_core::{Decide, Tol};
-use topo::{
-    Body, BooleanInputs, BooleanNaming, BooleanOp, BooleanResultKind, MemberInputs, NaryOp,
-};
+use topo::{Body, BooleanNaming, BooleanOp, BooleanResultKind, NaryOp};
 use verbs::{Boolean, Members, VerbRecord};
 
 use crate::names::{self, NamingError};
@@ -59,13 +57,12 @@ pub(crate) type PairEmitter<T> = fn(
 /// [`verbs::Boolean`] and its result into a name table. Adding a field here is
 /// how a pair verb declares something the lowering must know.
 pub(crate) struct PairVerb<T: topo::AtRestPolicy + Decide> {
-    /// **Op selector + kernel inputs → the kernel verb.** The one
-    /// place a document's op selector and its lowered inputs become a
-    /// [`verbs::Boolean`] payload, per instance.
-    pub(crate) build: fn(BooleanOp, BooleanInputs) -> Boolean,
-    /// **Operation + each member's inputs → the kernel's n-ary verb**,
-    /// the union's and the intersect's over their members.
-    pub(crate) members: fn(NaryOp, Vec<MemberInputs>) -> Members,
+    /// **Op selector → the kernel verb.** The one place a document's
+    /// op selector becomes a [`verbs::Boolean`] payload, per instance.
+    pub(crate) build: fn(BooleanOp) -> Boolean,
+    /// **Operation → the kernel's n-ary verb**, the union's and the
+    /// intersect's over their members.
+    pub(crate) members: fn(NaryOp) -> Members,
     /// This verb's naming emitter.
     pub(crate) emitter: PairEmitter<T>,
     /// **This family's arm of the closed record channel**, as a
@@ -94,18 +91,14 @@ pub(crate) struct BooleanRecord {
 
 /// The boolean's kernel payload. A named function rather than a
 /// closure so it can be a plain `fn` pointer in the struct above.
-fn build_boolean(op: BooleanOp, inputs: BooleanInputs) -> Boolean {
-    Boolean {
-        op,
-        inputs: Box::new(inputs),
-    }
+fn build_boolean(op: BooleanOp) -> Boolean {
+    Boolean { op }
 }
 
 /// The n-ary kernel payload.
-fn build_members(op: NaryOp, members: Vec<MemberInputs>) -> Members {
+fn build_members(op: NaryOp) -> Members {
     Members {
         op,
-        members,
         apart: topo::Apart::default(),
     }
 }
@@ -160,7 +153,7 @@ mod tests {
     #[test]
     fn the_correspondence_builds_the_boolean() {
         for op in [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract] {
-            let v: Boolean = (boolean::<f64>().build)(op, BooleanInputs::default());
+            let v: Boolean = (boolean::<f64>().build)(op);
             assert_eq!(
                 v.kind(),
                 VerbKind::Boolean(op),
@@ -168,7 +161,7 @@ mod tests {
             );
         }
         for op in [NaryOp::Union, NaryOp::Intersect] {
-            let v = (boolean::<f64>().members)(op, Vec::new());
+            let v = (boolean::<f64>().members)(op);
             assert_eq!(
                 v.kind(),
                 VerbKind::Boolean(op.op()),

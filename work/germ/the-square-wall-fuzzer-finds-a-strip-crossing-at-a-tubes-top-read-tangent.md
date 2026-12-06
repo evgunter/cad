@@ -144,3 +144,15 @@ PR 8242 (ONEROUND, a diff that does not touch `section_cert`) drew `CAD_FUZZ_SEE
 **And one more (2026-12-05, the same lane).** PR 8242's run 47481288209 hit `CAD_FUZZ_SEED=0x5f3383bbbd80cb24 CAD_FUZZ_EFFORT=1`, 1 mismatch of this class (`R 0.0731, r 0.0632, (e, z0, rc) (-0.0759, -0.0607, 0.00377)`, tilt 0); the same mismatch comes out on the base `10905a9713`.
 
 **And another (2026-12-05, ONEROUND orchestrator).** PR 8242's run 47514639332 (slow set, step 15) hit `CAD_FUZZ_SEED=0xbaf115afcd1ba365`, 1 mismatch, read from the hosted log by the unit's reviewer; the lane reports the same on its base `7202169fe5`.
+
+**Another seed (2026-11-29, PR 7850's hosted `test (kernel)` at
+`4d12ed1d3c`).** `CAD_FUZZ_SEED=0x5e3f95d0c08de646 CAD_FUZZ_EFFORT=1`:
+1 mismatch, a strip crossing at a tube circle's top read
+`Tangent("section_torus_square_wall_fold_half")`: `R 50.26, r 23.82,
+(e, z0, rc) (52.73, -20.89, 3.835)`, tilt 0,
+`Degeneracy { tangent: 1.048, top: 2.96e-9 }`. The PR touches no
+section code.
+
+**Another seed (2026-12-06, HELDRECORDS' `stack-land` lane, PR 7421's evidence run).** `CAD_FUZZ_SEED=0xf6389b4afc23bd89 CAD_FUZZ_EFFORT=1` at the default ε gives 2 mismatches, both a strip crossing at a tube circle's top read `Tangent("section_torus_square_wall_fold_half")` (`R 8.004, r 1.735, top 7.8e-10`; `R 61.00, r 53.90, top 1.37e-9`). The same seed fails identically on main `1fbb4577f2` (a local replay).
+
+- 2026-12-06 — another seed, at ε 1e-12, from SPLICE's probe run 47621659616 on `splice/torus-composite-about-the-core`. It reproduces on main's own sources (measured locally with that branch's composite files reverted): `CAD_FUZZ_SEED=0xea3865411a2e46a3 CAD_FUZZ_EFFORT=1 CAD_TOLERANCE_EPS=1e-12` gives 2 mismatches, both a strip crossing at a tube circle's top read `Tangent("section_torus_square_wall_fold_half")`. The first is R 0.4298432799266983, r 0.32816285525475514, (e, z0, rc) (−0.32815799433610315, 0.2517791924804135, 0.12717846218889658), tilt 0, `Degeneracy { tangent: 0.0508, top: 1.05e-12 }`. The second is R 0.08135716562155763, r 0.04727786259921034, (e, z0, rc) (−0.055213247857413925, 0.03899764094808669, 0.09014969189334465), tilt 1.87e-14, `Degeneracy { tangent: 0.00387, top: 3.76e-13 }`.

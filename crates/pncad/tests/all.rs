@@ -6114,7 +6114,9 @@ fn asm_r2a_mated_assembly(
         Mate {
             on: plane(ids[1]).into(),
             to: plane(ids[0]).into(),
-            orient: pncad::document::Orientation::IDENTITY,
+            sensed: Some(pncad::document::Sensed::new(
+                pncad::document::MateSense::Same,
+            )),
         },
         values,
     );
@@ -9520,8 +9522,10 @@ fn a_far_turned_copy_refuses_at_its_placement_and_exports_nothing() {
     assert!(
         matches!(
             &refused.kind,
-            pncad::document::NodeErrorKind::NotFinished { findings }
-                if matches!(&findings[..], [pncad::topo::ValidationError::OutsideSessionBox { .. }])
+            pncad::document::NodeErrorKind::PastSessionBox {
+                stood: pncad::document::StoodBy::Placement { placement: at },
+                found: pncad::topo::BoxFinding::Outside(_),
+            } if *at == placement
         ),
         "at its placement, with the session box's finding alone: {:?}",
         refused.kind
