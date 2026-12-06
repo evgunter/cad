@@ -83,3 +83,19 @@
   `SlotFault` arm got a disposition there; it is a design question
   about slot notes. The doubling while the tree still stands goes when
   the Features pane is retired.
+- 2026-12-05 — PR 8405 (`graph-layered-layout`) merged. First FULL
+  review on Opus 5.5 found a MAJOR: the "straight chain" promise held
+  only for the shapes its test built, because a reference read could
+  bend the chain. The fix pass made solid placement come first across
+  the whole layer. A delta review by the same reviewer found it
+  mergeable, with two MINORs fixed by the orchestrator: the doc's
+  overclaim, and the random test trimmed to 8 cases to stay under the
+  fast-set bar. Filed the solid-lane residue (P3). Class note: a test
+  whose fixtures avoid the failing configuration by construction (Q3)
+  hid the MAJOR. Write layout tests from adversarial shapes as well as
+  intended ones.
+- 2026-12-05 — Dispatched `graph-pane` (`graph/pane`; review: dual,
+  two Opus 5.5 reviewers, because the pane is the user-facing surface
+  of a ratified design and it decides how selection, hover and the
+  label driver reach the graph, which later units build on). It builds
+  on PRs 8403 (model) and 8405 (layout), both merged.
