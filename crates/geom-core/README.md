@@ -211,15 +211,16 @@ reads on, this curve serves, never that it is the true root or the true
 image. Where the value has a closed form it is
 not proposed: it stays in `T`. At `Sym` an admitted value is an opaque
 unknown and claims nothing. The admitting doors are bounded `Certifies`
-(DL5.3), so a dual cannot reach them, and with the evaluators' private
-step for a place they are the only callers of `Real::from_computed`.
-A stored crossing parameter's door has a dual side beside the admit
-door: at a dual it keeps the base value's bits and adds the tangent of
-the equation the root solves (`dt/dp = −(∂F/∂p)/F′(t)`, or
-`−J⁻¹·∂R/∂p` against a chart), and runs no check, since the base build
-made the finding (DL5.3). A dual reaches that side, never the admit
-door; where the lift is not built, that side refuses as not
-implemented.
+(DL5.3), so no number carrying a derivative reaches them, and with the
+evaluators' private step for a place they are the only callers of
+`Real::from_computed`. A stored crossing parameter's door has a dual
+side beside the admit door: at a dual the base scalar's admit door
+runs on the value channel, in the same build, and the dual side keeps
+the admitted value's bits and adds the tangent of the equation the
+root solves (`dt/dp = −(∂F/∂p)/F′(t)`, or `−J⁻¹·∂R/∂p` against a
+chart); the dual side makes no finding of its own (DL5.3). A dual's
+value reaches the admit door and its tangent never does; where the
+lift is not built, the dual side refuses as not implemented.
 
 Nothing is decided from an admitted proposal beyond what its check
 bounded. Another candidate the same check would admit could have been
@@ -260,19 +261,20 @@ read's verdict ends in:
 
 - **A certificate the body holds, or a finding** (the build refuses).
   This is certification. It is closed to a dual by type, on its
-  interior as well as at its doors, and on the dual's value as well as
-  its tangent: the finding is the base evaluation's (DL3), and a dual
-  pass does not make it again.
+  interior as well as at its doors: no number carrying a derivative
+  enters it. In a dual build a finding is made by the base scalar's
+  own code, on the base body a finish copies out or, at a door, on the
+  value channel (DL3); the dual makes none.
 - **A selection** (a side, a sign, a count, which of two constructions
-  is built). This is a decision, and a dual takes the one its base
-  build took, on its value alone (DL1, DL3). A selection is piecewise
+  is built). This is a decision, and a dual takes it on its value
+  alone (DL1). A selection is piecewise
   constant in the inputs, so it has no tangent to get wrong. Code a
   dual reaches through its value view returns a selection and nothing
   else, by its return type: no `T` comes back, since a number solved on
   the value and re-entered as a `T` would claim a zero tangent. A
   selection reached through the value view may rest on certifying
   arithmetic at the value scalar: it holds no certificate, and its
-  refusal is the base build's.
+  refusal refuses the build.
 
 A certificate's verdict never selects a construction: its refusal is a
 finding, or the gap of its lane. A door that both builds and certifies

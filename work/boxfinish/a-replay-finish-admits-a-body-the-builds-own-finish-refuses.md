@@ -263,3 +263,90 @@ Briefs and replies: `probe/briefs/fork-replay-finish/round-19.md`,
   count comes up and which recomputes less. Answered on the PR from the
   ground up, and the body rewritten around that answer; nothing new is
   asked of Ev, and the DL1 question is withdrawn.
+
+## Rounds 21 to 28 (2026-12-06): the probe answers, the words are signed, and two things my own sweep found
+
+Every brief and reply is under `probe/briefs/fork-replay-finish/` on
+`boxfinish/briefs`.
+
+- **The probe (M27).** A body's stored numbers map to their base
+  values by generated code, with one exception (an edge's own
+  certificate, which the copied-out edge re-earns at the gate). The
+  cost bound, in both cases, over the 29 corpus runs with a parameter:
+  with no plain build in hand, the new arrangement is at most 0.78 of
+  today's request (0.46 on the tour's plate); with a plain build in
+  hand it is about 2.2 times today's (273 ms against 123 ms; 1.2 plain
+  builds against 0.54), because the copied-out base is gated though
+  the caller's build already holds a gated body. No production caller
+  hands a plain build today: `sensitivities` has none outside tests,
+  and the tour's three `stackup()` calls pass none. A dual build's base
+  body is the plain build's body bit for bit over 6,175 bodies, so in
+  that case the second gate re-derives what the caller holds; reusing
+  it is the pairing by comparison that Ev designed away, and both
+  designers hold that a request reuses no plain build.
+- **Ev (PR 8350, 04:52Z and 05:39Z).** Bodies without derivatives stay
+  (they are the plain build). Told that a request with a plain build
+  in hand could cost more than today, about 1.1 to 1.5 plain builds:
+  "that seems pretty reasonable even if it does come out on the slower
+  side".
+- **Rounds 21 to 24: one text.** Time leaves the rule as a condition:
+  the cost is measured with the unit and reported. The designers
+  crossed twice on wording (each signing the other's last text), so
+  round 23 fixed one text as the base by a drawn byte (126) and round
+  24 handed both one merged text. Settled against the tree on the way:
+  only "a count fixed when the kernel is compiled" is ratified (one
+  compiled count or several is the unit's); no certificate is copied
+  from the dual body (each is earned at the base, or read from a
+  finished base operand where its support is bit-identical); the pair
+  can be a door's operand; an edge that fails certification is refused
+  at its node's finish; DL5.3's sentences naming a separate base
+  evaluation move; a request reads an evaluation built at a dual and
+  builds one otherwise. Two sentences were found false on reading
+  their source and replaced (a certificate list nobody could show
+  complete; a "poison" sentence that was not E9's). In place of a
+  cost threshold in the rule, the orchestrator undertakes: a measured
+  cost worse than the 1.1 to 1.5 plain builds Ev was told goes back to
+  Ev before the unit merges.
+- **Round 25: the state had a hole.** Found by the orchestrator's
+  sweep of the design pages for "base build", and confirmed by both
+  designers independently: a base-scalar build admits a proposed
+  number (a searched crossing) at its door, by a check its finish does
+  not repeat, and a dual's storing side runs no check because another
+  build made the finding. With one build it would be made nowhere.
+  Traced by both: the edge certificate at attach, fitted pcurve rows,
+  the offset fit's certificate and the census are repeated by the base
+  finish; the shell, the offset fit, the marches, a measure's
+  quadrature and a spline face's stored crossing refuse at a dual; the
+  admission is the one found that is neither.
+- **Round 26: the repair, signed by both.** In a dual build every
+  finding the base scalar's build makes is made once, by the base
+  scalar's own code on base-scalar data, in the same build: at a
+  finish on the body copied out, at a door on the value channel the
+  door holds; where that cannot be run, the door refuses at a dual. No
+  number carrying a derivative enters checking code. It rewords DL5.3's
+  "on the dual's value as well as its tangent" (commit `3d72a7fb212`,
+  PR 7719), so Ev is asked. Checked by the orchestrator:
+  `Real::certified` has one caller outside `Sym`'s forwarding
+  (`row_at_rest`, a finish's pcurve pass); `decide_admit`'s callers
+  are the storing door's admitting side and the spline-face box admit.
+- **Rounds 27 and 28: ERROR-DESIGN ratifies the opposite.** Also from
+  the orchestrator's sweep: E4 ("one seed per parameter … n
+  independent passes"; "Not in v1: reverse mode; vector-forward") and
+  E11 item 4 ("No reverse-mode AD, no vector-forward duals"). Several
+  slots per number is vector-forward. Both designers: it is reversed.
+  One: as a performance choice, since the state holds at one slot with
+  n gated builds, about a plain build each. The other: several slots
+  are what lets one build be both the gated body and the source of
+  every derivative. Both are true of the text; the merged words state
+  the fact and Ev is told both halves. E5's `nominal` and E1's "dual
+  passes" are re-worded with them. A grep of ERROR-DESIGN for "pass",
+  "seed", "f64 build", "f64 run" and "base build" finds nothing else.
+- **For the unit's row.** A census of every per-scalar door whose dual
+  side does less than its certifying side (the probe is taking it);
+  whether a `Proposal` and a `Span` at a dual can be handed to the
+  base side on the value channel, since otherwise every searched
+  crossing refuses at a dual until that is built, a regression against
+  today; `Bounded::Lifted` loses its maker; `stackup.rs`'s chamber
+  verdict is tied to a separate `f64` evaluation and must re-bind;
+  `sensitivities` loses `of_record`; the cost measured against both of
+  today's cases, with the undertaking above.
