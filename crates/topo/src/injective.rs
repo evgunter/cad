@@ -5236,14 +5236,54 @@ fn poses_of<'f>(
             boundary: &p.boundary,
         })
         .collect();
-    let unread = unread_corners(
-        piece,
-        &chart_walls(piece),
-        &poses,
-        near_edges,
-        near_vertices,
-        band,
-    );
+    let in_reach: Vec<Chart<'_>> = charted
+        .iter()
+        .map(|p| Chart {
+            surface: &p.surface,
+            boundary: &p.boundary,
+        })
+        .collect();
+    let mutant = uc_probe::mutant();
+    let asked: &[Chart<'_>] = match mutant {
+        3 => &[],
+        5 => &in_reach,
+        _ => &poses,
+    };
+    let walls = chart_walls(piece);
+    let mut unread = unread_corners(piece, &walls, asked, near_edges, near_vertices, band);
+    if mutant == 1
+        && piece
+            .local
+            .vertices
+            .iter()
+            .filter(|v| near_vertices.contains(v))
+            .count()
+            != 1
+    {
+        unread.clear();
+    }
+    if uc_probe::on() && mutant == 0 {
+        uc_probe::count("po.calls");
+        if !unread.is_empty() {
+            uc_probe::count("po.head_nonempty");
+        }
+        let ask = |ps: &[Chart<'_>], mode: u8| {
+            unread_corners_m(piece, &walls, ps, near_edges, near_vertices, band, mode)
+        };
+        if ask(&in_reach, 0) != unread {
+            uc_probe::count("po.REACH_ONLY_DIFF");
+            uc_probe::note(format!("reach-only differs: cell {:?} {:?} near {near_edges:?} {near_vertices:?} every {unread:?}", piece.u, piece.v));
+        }
+        if ask(&poses, 6) != unread {
+            uc_probe::count("po.NO_OWN_CHART_DIFF");
+        }
+        if ask(&poses, 7) != unread {
+            uc_probe::count("po.NO_POLE_RULE_DIFF");
+        }
+        if ask(&poses, 8) != unread {
+            uc_probe::count("po.POINT_POLE_RULE_DIFF");
+        }
+    }
     let image = piece.surface.rect_enclosure(piece.u, piece.v);
     let mut unplaced = false;
     let mut out = Vec::new();
@@ -6931,6 +6971,78 @@ fn near_at<'v>(
     (at_v, shared_v)
 }
 
+/// REVIEW PROBE (not for merge): counters, notes and a runtime mutant switch.
+pub(crate) mod uc_probe {
+    use std::collections::BTreeMap;
+    use std::sync::{Mutex, OnceLock};
+    static COUNTS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+    static NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    fn dir() -> Option<&'static str> {
+        static D: OnceLock<Option<String>> = OnceLock::new();
+        D.get_or_init(|| std::env::var("UC_PROBE_DIR").ok()).as_deref()
+    }
+    pub(crate) fn on() -> bool {
+        dir().is_some()
+    }
+    pub(crate) fn mutant() -> u8 {
+        static M: OnceLock<u8> = OnceLock::new();
+        *M.get_or_init(|| {
+            std::env::var("UC_MUTANT")
+                .ok()
+                .and_then(|x| x.parse().ok())
+                .unwrap_or(0)
+        })
+    }
+    struct Guard(String);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            dump(&self.0);
+        }
+    }
+    thread_local! {
+        static G: Guard = Guard(std::thread::current().name().unwrap_or("?").to_string());
+    }
+    pub(crate) fn count(k: &str) {
+        if !on() {
+            return;
+        }
+        G.with(|_| {});
+        *COUNTS.lock().unwrap().entry(k.to_string()).or_default() += 1;
+    }
+    pub(crate) fn note(s: String) {
+        if !on() {
+            return;
+        }
+        let mut n = NOTES.lock().unwrap();
+        if n.len() < 40 {
+            n.push(s);
+        }
+    }
+    fn dump(name: &str) {
+        let Some(d) = dir() else { return };
+        let mut out = format!("thread\t{name}\n");
+        for (k, v) in COUNTS.lock().unwrap().iter() {
+            out.push_str(&format!("count\t{k}\t{v}\n"));
+        }
+        for n in NOTES.lock().unwrap().iter() {
+            out.push_str(&format!("note\t{n}\n"));
+        }
+        let _ = std::fs::write(format!("{d}/{}.txt", std::process::id()), out);
+    }
+    pub(crate) fn kind(s: &super::Surface<super::Interval>) -> &'static str {
+        match s {
+            super::Surface::Plane { .. } => "plane",
+            super::Surface::Nurbs(_) => "nurbs",
+            super::Surface::Cylinder { .. } => "cylinder",
+            super::Surface::Cone { .. } => "cone",
+            super::Surface::Sphere { .. } => "sphere",
+            super::Surface::Torus { .. } => "torus",
+            super::Surface::Spindle { .. } => "spindle",
+            super::Surface::Approx(_) => "approx",
+        }
+    }
+}
+
 /// **The walls of a cell on a chart**: the edges of its local boundary
 /// that bound the face there, each an arc and no seam.
 fn chart_walls(piece: &Piece<'_>) -> Vec<usize> {
@@ -6992,6 +7104,23 @@ fn unread_corners(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Vec<VertexKey> {
+    unread_corners_m(piece, walls, poses, near_edges, near_vertices, band, uc_probe::mutant())
+}
+
+/// REVIEW PROBE: `unread_corners` under a mutant `mode` (0 none; 2 `any`
+/// for `all` over the poses; 6 the own chart not asked where poses are;
+/// 7 the pole rule removed; 8 the pole read off the vertex's point, the
+/// first fix's `places`; 9 the pole rule asks ALL walls be meridians).
+#[allow(clippy::too_many_arguments)]
+fn unread_corners_m(
+    piece: &Piece<'_>,
+    walls: &[usize],
+    poses: &[Chart<'_>],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+    mode: u8,
+) -> Vec<VertexKey> {
     let b = piece.boundary;
     let ends = |i: usize| b.edges.get(i).map_or(Vec::new(), |e| e.ends.to_vec());
     let on_shared = |v: &VertexKey| {
@@ -7016,10 +7145,29 @@ fn unread_corners(
             on_shared(&v)
                 && at_v.len() > 1
                 && at_v.iter().any(curved)
-                && !reads(piece.surface, b, piece.whole)
-                && poses
-                    .iter()
-                    .all(|p| at_its_pole(p.boundary, &at_v) || !reads(p.surface, p.boundary, false))
+                && ((mode == 6 && !poses.is_empty()) || !reads(piece.surface, b, piece.whole))
+                && {
+                    let pole = |p: &Chart<'_>| match mode {
+                        7 => false,
+                        8 => match p.surface {
+                            Surface::Sphere { frame, .. } => p
+                                .boundary
+                                .vertices
+                                .get(&v)
+                                .is_none_or(|&q| frame.azimuth(q).about_middle().is_none()),
+                            _ => false,
+                        },
+                        9 => at_its_pole(p.boundary, &at_v) && lines(p.boundary, &at_v),
+                        _ => at_its_pole(p.boundary, &at_v),
+                    };
+                    let unread_in =
+                        |p: &Chart<'_>| pole(p) || !reads(p.surface, p.boundary, false);
+                    if mode == 2 && !poses.is_empty() {
+                        !reads(piece.surface, b, piece.whole) && poses.iter().any(unread_in)
+                    } else {
+                        poses.iter().all(unread_in)
+                    }
+                }
         })
         .collect()
 }
@@ -39098,6 +39246,13 @@ mod posed_rows {
     //! chart about each circle's own axis ([`present_posed`]).
     use super::*;
     use geom_core::Tol;
+
+    mod uc_review {
+        use super::*;
+        include!("uc_review_common.rs");
+        include!("uc_review_focus.rs");
+        include!("uc_review_delta2.rs");
+    }
 
     /// The caps' planes `x = A` and `y = A`.
     const A: f64 = 0.25;
