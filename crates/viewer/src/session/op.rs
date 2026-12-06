@@ -482,6 +482,20 @@ pub enum SessionOp {
         /// On, or off.
         on: bool,
     },
+    /// **Stand the picture before `node`, or again at the document's
+    /// end** (`None`): a DISPLAY operation as [`SessionOp::SetBodyOn`]
+    /// is ([`crate::display::DisplayState::set_before`]). The picture
+    /// drawn and picked is then the one the document drew before
+    /// `node` ([`crate::world::Picture::before`]): what `node` and its
+    /// readers took over shown, their own drawings hidden. The re-pick
+    /// tool stands it so while it is open on one of `node`'s reads, so
+    /// a pick names what stands upstream of `node`
+    /// ([`crate::combine::RepickTool`]). Refused for a node the
+    /// document does not hold.
+    ShowBefore {
+        /// The node, or `None` for the document's end.
+        node: Option<RecipeNodeId>,
+    },
     /// Hide or show a space, every body drawn in it: a DISPLAY operation
     /// as [`SessionOp::SetBodyOn`] is
     /// ([`crate::display::DisplayState::set_space_hidden`]).
@@ -1221,6 +1235,28 @@ pub enum SessionOp {
         /// The shape it is to have.
         shape: pncad::document::BoundShape,
     },
+    /// **Re-pick what a live node reads at one operand slot** — the
+    /// re-pick tool's one committed action (`crate::combine::RepickTool`):
+    /// one `DocEdit::SetParam` with a read, the slot door (DM6,
+    /// `crates/editor-core/REFERENCES.md`), so one undo step. The pick is
+    /// read as the tool inserting the node reads it ([`Repicked`]): a
+    /// split's plane as [`SessionOp::AddSplit`] reads its plane, a
+    /// fillet's edges as [`SessionOp::AddFillet`] reads its edges.
+    ///
+    /// A body seat of the wrong kind refuses [`Refusal::WrongNodeKind`],
+    /// as at the insert; the door refuses the rest in its own words: a
+    /// read of the wrong kind (`EditError::SlotVarKind`), in another
+    /// space (`EditError::SpaceMismatch`), or that would cycle
+    /// (`EditError::WouldCycle`). A plane read through a frame's role
+    /// is a frame where the slot door writes it, so it refuses by kind.
+    Repick {
+        /// The node whose read is re-picked.
+        node: RecipeNodeId,
+        /// The slot.
+        slot: pncad::document::OperandSlot,
+        /// What it reads from now on.
+        pick: Repicked,
+    },
     /// **Say what the document makes** (D10 `[operations]`): its
     /// product set to the one body of `bodies`, or to a `⊔` of them in
     /// the order given, inserted in the same action; to nothing where
@@ -1574,6 +1610,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
             | Self::PreviewFreeMove { .. }
@@ -1584,6 +1621,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. }
@@ -1652,6 +1690,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
@@ -1683,6 +1722,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. }
@@ -1870,6 +1910,7 @@ impl SessionOp {
             | Self::Overwrite(_)
             | Self::SaveAnyway(SaveAct::Save | SaveAct::Overwrite, _)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginGesture { .. }
             | Self::BeginVariableGesture { .. }
@@ -1927,6 +1968,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. } => false,
@@ -2021,6 +2063,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
             | Self::PreviewFreeMove { .. }
@@ -2074,6 +2117,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. } => true,
@@ -2157,6 +2201,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
             | Self::PreviewFreeMove { .. }
@@ -2167,6 +2212,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. } => false,
@@ -2203,6 +2249,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
             | Self::PreviewFreeMove { .. }
@@ -2256,6 +2303,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. } => false,
@@ -2274,6 +2322,29 @@ pub enum ToolPlane {
     /// A plane read as written: a `Plane` variable, or a frame's
     /// coordinate plane read through its role.
     Read(pncad::document::pose::RoleRead<Operand>),
+}
+
+/// **What a re-pick writes into its slot** ([`SessionOp::Repick`]), as
+/// the tool that inserts the node holds it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Repicked {
+    /// A body or a profile, as a seat reads it: a family's member at
+    /// its indices (`xs[i]`), which the commit writes with the read.
+    Read(pncad::document::BodyRead<Formula>),
+    /// A plane, read as a split's or a mirror's is ([`ToolPlane`]).
+    Plane(ToolPlane),
+    /// A face, or a body read whole, read as an assertion's seat is
+    /// ([`AssertedSeat`]); the face a profile is drawn on is read as its
+    /// chart, a face it traces on the body it was picked on.
+    Seat(AssertedSeat),
+    /// Entities picked on one body, by name: a blend's edges, a shell's
+    /// open faces, read as their insert reads them.
+    Entities {
+        /// The node the entities were picked on.
+        target: RecipeNodeId,
+        /// The entities, by name.
+        names: Vec<StableName>,
+    },
 }
 
 /// **One seat of an assertion** ([`SessionOp::AddAssertion`]).

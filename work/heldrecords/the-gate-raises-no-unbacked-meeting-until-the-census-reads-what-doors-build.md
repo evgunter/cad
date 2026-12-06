@@ -87,3 +87,7 @@ this row; when the gate is flipped, that call refuses
 `UnrecordedContact`, and until then it rests on every door spelling
 what it hands (`Built::of` is greppable) and on the mutants in PR
 7124's body.
+
+## 2026-12-06 — a dropped record passes the Boolean's gate (PR 8487's review)
+
+PR 8487's reviewer showed, under a mutant that drops every record `part_riders`' re-read lands, a Boolean result missing three real contact records (a vertex on the top at the lying end, the lying edge in the top, an apex resting on the top away from the slit) passing `boolean::ops::gate` and returning `BooleanResult::Body`; only tier 3′ (`validate_pseudomanifold`) reported them `UnrecordedContact`. README tier 3 (iii): such a contact inside one op's result is that op's defect, refused typed. This is the flip's population, not a new class: until the gate raises an unbacked meeting, a carry that drops a record is caught only by a row that asserts 3′. Probe: `heldrecords/review-zip-stale-dbec14` @ `71f05b9b7`, mutant M5.

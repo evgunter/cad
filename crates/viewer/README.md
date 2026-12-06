@@ -2428,8 +2428,8 @@ add-variable form and the selection's own buttons (re-point,
   selects the split. Nothing is staged before it: the split's own
   evaluation, read on its tree row, says whether a side is empty.
   After the insert the plane is the split's `OperandSlot::Tool`, which
-  only the operand slot door (`DocEdit::SetParam` with a read)
-  re-points; no row of the viewer writes it.
+  the re-pick tool re-points (below), as it does the mirror's
+  `OperandSlot::Plane`.
 - **Pattern.** The form asks for the body, the rule (linear or
   circular) and the output (instances or fused). The insert writes the
   defaults the code owns (`combine::PATTERN_COUNT` and the rest beside
@@ -2475,6 +2475,71 @@ it against the list are gone with the hand-written list they existed to
 check. `ALL` stays `pub`: the suites that read it are integration
 tests, which see only this crate's public surface, and a suite-local
 copy would be the hand-written list again with nothing forcing it.
+
+### The re-pick tool writes a live node's operand slot
+
+A node's operand slots are written after its insert by the **re-pick
+tool** (`ToolKind::Repick`, `combine::RepickTool`). Its door is the
+Properties pane's reads rows: each `Seat::Operand` row whose slot the
+tool covers carries a `Re-pick tool…` button, which opens the tool
+aimed at that node and slot (`Tools::open_repick`); it has no button
+of its own in the palette, and `Tools::open` by kind opens nothing for
+it, because a re-pick with no slot has nothing to aim at. The tool
+holds its pick the way the seated tools hold theirs
+(`combine::Repicking`, chosen by the slot):
+
+- a body or profile seat (`Target`, `Body`, `From`; `Profile`,
+  `Section`, `Path`) holds one `Seats` seat;
+- a plane (`Tool`, `Plane`) holds a `PlaneSeat`, the plane half of the
+  mirror's and the split's `PlaneSeats`: a face read as its plane, or a
+  `Plane` variable;
+- a face reference (`Frame`, `Traced`, `Cleared`, `Measured`) holds a
+  face pick and the body it was picked on; `Frame` is written as the
+  chart the profile form lays on a face;
+- an edge set (`Selection`) holds a `BlendTool`, a face list (`Open`) a
+  `ShellTool`.
+
+**While it is open the picture stands before its node.** A split, a
+mirror, a blend or a shell takes over what read its input, so at the
+document's end every face or edge a person can click on that body is
+the node's own result, downstream of it, and a re-pick onto one would
+be refused as a cycle. The application's batch follows the open tool
+with `SessionOp::ShowBefore`, a display operation
+(`display::DisplayState::set_before`): the picture drawn and picked is
+then `world::Picture::before` the node — `Picture::of` with the node
+and every node reading it (`world::at_and_after`) left out, as readers
+and as drawings — so the bodies they took over are drawn with the
+covers that picture gives them, their own drawings are not, and a pick
+names only what stands upstream of the node. The node stood before is
+part of the picture's key (`world::Shown::before`), which
+`world::Picture::showing` draws from and the pick index is built
+on. Closing the tool stands the picture at
+the document's end again, and a node an undo takes away stands it there
+too (`DisplayState::prune`) and closes the tool
+(`combine::RepickEvent::NodeGone`).
+
+It commits one `SessionOp::Repick`, which the session lowers against
+the document it enters (`DocSession::repicked`, through the same
+`require_read`, `tool_plane`, `asserted` and selection doors the
+inserts use) into one `DocEdit::SetParam` with a `SlotValue::Read` on
+`SlotId::Operand` — one undo step. A member of a family (`xs[i]`) is
+gated as the subtract's `from` is, and its indices are written beside
+the read as the seat's own Count slots (`DocEdit::SetStructuralParam`
+on `SlotId::Index`), in the same step. A refused pick is the door's own
+refusal. A boolean's members and cuts are `DocEdit::SetMembers`'s, and
+a `Place`'s seats, its `Source` among them, the placement editor's; the
+tool is not offered on those rows. Its cursor rule is the open tool's,
+not its kind's: `Tools::pick_kinds` asks the held pick (faces for a
+plane or a reference, edges for a selection, any for a seat). The slot
+door writes a read with no role, so it cannot write a frame's `xy` at a
+plane slot (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`);
+a plane picked as a variable or a datum whole is dry-run through the
+door at the pick (`pncad::document::apply` of `combine::repick_write`,
+the write the session commits), and one the door refuses is declined
+in its own words (`combine::RepickEvent::Refused`; for a frame,
+`EditError::SlotVarKind`) rather than held for a commit that could
+only be refused. Once the door writes a read's role, the same dry run
+admits the frame.
 
 ### The boolean tool takes N picks, or two seats
 
@@ -2764,12 +2829,16 @@ rule.
 The **value rows** are derived, never held: exactly the freedoms the
 live mates leave, by the kernel's rule (`Placed::freedoms`), the slides
 those the copy's geometry leaves (`editor_core::mate::slides_left_along`).
-Each is prefilled where the copy stands snapped onto the mates
-(`session/snap.rs`): the mate fixing a direction turns the copy's mated
-direction the least way onto the target's and moves its mated point the
-shortest way onto the target's plane or line, a point mate beside it
-carries the point onto the target's, and the orientation written is the
-one nearest the snapped turn. The numbers are read back where the snap
+Each is prefilled where the copy stands seated on the mates
+(`editor_core::mate::seat`, the step `Recording::constrain` and
+`Recording::place_mated` read too): the mate fixing a direction turns
+the copy's mated direction the least way onto the target's and moves
+its mated point the shortest way onto the target's plane or line, a
+point mate beside it carries the point onto the target's, and the
+orientation written is the one nearest where that least turn stands
+the copy, or where the least turn is undetermined (the copy's direction
+within the band of the target's reversed) the one a refusal at its pole
+names (`seat::seated`). The numbers are read back where the seat
 stands the copy through the chart that will place it
 (`editor_core::mate::read_back`). A number the person typed on a
 surviving freedom is kept, and so is a loaded value reading a named

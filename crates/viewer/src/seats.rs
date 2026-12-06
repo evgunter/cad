@@ -167,6 +167,13 @@ vocabulary! {
         /// The body a shell hollows, held by the shell tool beside the
         /// faces it opens rather than in a [`Seats`].
         ShelledBody,
+        /// The profile a live node's profile, section or path is
+        /// re-picked onto (`crate::combine::RepickTool`).
+        Profile,
+        /// The body a live node's reference is re-picked onto: a
+        /// clearance's or a measure's, which reads a body whole as well
+        /// as one face (`crate::combine::RepickTool`).
+        Referenced,
     }
 
     /// Every seat, so a sweep over the vocabulary cannot silently
@@ -194,7 +201,7 @@ impl Seat {
     pub fn wants(self) -> NodeKindWanted {
         match self {
             Self::PartInstance => NodeKindWanted::Instances,
-            Self::LoftSection => NodeKindWanted::Profile,
+            Self::LoftSection | Self::Profile => NodeKindWanted::Profile,
             Self::Member
             | Self::SubtractFrom
             | Self::SubtractTool
@@ -203,7 +210,8 @@ impl Seat {
             | Self::MirrorBody
             | Self::AssertedFirst
             | Self::AssertedSecond
-            | Self::ShelledBody => NodeKindWanted::Body,
+            | Self::ShelledBody
+            | Self::Referenced => NodeKindWanted::Body,
         }
     }
 
@@ -221,7 +229,9 @@ impl Seat {
             | Self::AssertedFirst
             | Self::AssertedSecond
             | Self::LoftSection
-            | Self::ShelledBody => false,
+            | Self::ShelledBody
+            | Self::Profile
+            | Self::Referenced => false,
         }
     }
 
@@ -239,7 +249,9 @@ impl Seat {
             | Self::AssertedFirst
             | Self::AssertedSecond
             | Self::LoftSection
-            | Self::ShelledBody => false,
+            | Self::ShelledBody
+            | Self::Profile
+            | Self::Referenced => false,
         }
     }
 
@@ -257,6 +269,8 @@ impl Seat {
             Self::AssertedSecond => FaceRole::AssertedSecond.name(),
             Self::LoftSection => "loft section",
             Self::ShelledBody => "shelled body",
+            Self::Profile => "profile",
+            Self::Referenced => "referenced body",
         }
     }
 }
@@ -272,6 +286,10 @@ pub enum FaceRole {
     AssertedFirst,
     /// Its second seat, held as a face.
     AssertedSecond,
+    /// The face a live node's reference is re-picked onto: a face a
+    /// profile traces, a clearance's or a measure's
+    /// (`crate::combine::RepickTool`).
+    Referenced,
 }
 
 impl FaceRole {
@@ -281,6 +299,7 @@ impl FaceRole {
             Self::DrawnOn => "face to draw on",
             Self::AssertedFirst => "first seat",
             Self::AssertedSecond => "second seat",
+            Self::Referenced => "referenced face",
         }
     }
 }

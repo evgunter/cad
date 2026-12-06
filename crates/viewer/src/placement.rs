@@ -67,7 +67,7 @@
 //! face as the face moves. The **value
 //! rows** are derived, never held: exactly the freedoms the live mates
 //! leave, by the kernel's own rule ([`Placed::freedoms`]), each prefilled
-//! where the copy stands snapped onto the mates (`session/snap.rs`), its
+//! where the copy stands seated on the mates ([`editor_core::mate::seat`]), its
 //! number read back through the chart that will place it
 //! ([`editor_core::mate::read_back`]). A number the person typed on a
 //! freedom that survives is kept, and so is a value loaded from the
@@ -75,7 +75,8 @@
 //! fixing a direction — the chart it is read on — still reads as loaded,
 //! whose slides are then the loaded ones. Only a constant (a number, or
 //! the anonymous variable a typed field mints) whose chart changed is
-//! measured again. A loaded turn whose freedom goes is carried onto the
+//! measured again ([`editor_core::mate::seat::keeps_as_written`], the
+//! rule [`pncad::document::Recording::constrain`] keeps). A loaded turn whose freedom goes is carried onto the
 //! new freedom's turn only where the kernel states the two one rotation
 //! about one line ([`editor_core::mate::spin_as_chain_turn`]), with its
 //! sign and the exact quarter turns between their zeros, so `pa` on the
@@ -126,6 +127,8 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use editor_core::mate::pin::chart_mate;
+use editor_core::mate::seat::{self, written_constant};
 use pncad::document::pose::RoleRead;
 use pncad::document::say;
 use pncad::document::{
@@ -1156,7 +1159,7 @@ pub enum ValueFrom {
     Loaded(ConstraintId),
     /// The person, in this draft.
     Typed,
-    /// Where the copy stands, snapped onto the mates.
+    /// Where the copy stands, seated on the mates.
     Measured,
     /// Nowhere: the mates' poses do not evaluate where the copy stands,
     /// so the freedom reads no number, and the bundle holds the kernel's
@@ -2077,35 +2080,6 @@ fn picked_read(
     Some(Operand::select(body, names))
 }
 
-/// **Whether the value `id` of `placement`'s bundle is a number**: the
-/// anonymous variable a typed field mints ([`Doc::is_typed_value`]), or
-/// a constant as written (the `0` a bundle door fills in). A value
-/// reading a named variable or an expression is the person's, and no
-/// snap writes over it.
-fn written_constant(doc: &Doc<ProfileProgram>, placement: RecipeNodeId, id: ConstraintId) -> bool {
-    let Some(constraints) = doc.node(placement).and_then(Node::bundle) else {
-        return false;
-    };
-    constraints
-        .iter()
-        .find(|c| c.id == id)
-        .and_then(|c| c.value())
-        .is_some_and(|v| {
-            let written = doc.written(&pncad::document::Expr::var(v.by, v.coord.dimension()));
-            doc.is_typed_value(v.by) || written.is_zero() || written.literal_value().is_some()
-        })
-}
-
-/// A length or an angle as the value that writes it: the constant `0`
-/// where it is zero; `None` for a number no literal holds.
-pub(crate) fn number(by: f64, dim: Dimension) -> Option<Formula> {
-    if by == 0.0 {
-        Some(Formula::zero(dim))
-    } else {
-        Formula::literal(by, dim).ok()
-    }
-}
-
 /// **The loaded turn carried onto the turn freedom `coord`**, where the
 /// kernel states the two one rotation about one line
 /// ([`editor_core::mate::spin_as_chain_turn`]): the spin about a loaded
@@ -2113,7 +2087,7 @@ pub(crate) fn number(by: f64, dim: Dimension) -> Option<Formula> {
 /// onto the new chart's spin. The value is written `s·v + q·¼`, `s` the
 /// sign and `q` the exact quarter turns between the two freedoms' zeros;
 /// onto a chart, only where the loaded chain's other turns are the
-/// chart's own, exactly, so the copy stands where the snap stands it.
+/// chart's own, exactly, so the copy stands where the seat stands it.
 /// `None` where no loaded value carries; a constant never does, it is
 /// measured again.
 ///
@@ -2129,7 +2103,7 @@ fn carried_turn(
     coords: &[Coord],
     loaded: &[(ConstraintId, &Value<Formula>)],
     landed: &[ConstraintId],
-    snap: Option<&crate::session::snap::DraftSnap>,
+    seated: Option<&seat::Seat>,
     placement: RecipeNodeId,
     base_chart: Option<ConstraintId>,
     orient: Option<Orientation>,
@@ -2143,20 +2117,13 @@ fn carried_turn(
             let (id, v) = loaded
                 .iter()
                 .find(|(id, v)| v.coord == Coord::SPIN && free(id, v))?;
-            let turn = crate::session::snap::loaded_chain_turn(
-                doc,
-                ev,
-                placement,
-                base_chart?,
-                coords,
-                tol,
-            )?;
+            let turn = seat::loaded_chain_turn(doc, ev, placement, base_chart?, coords, tol)?;
             (turn.axis == axis).then_some((*id, *v, turn, false))?
         }
         // A loaded chain's last turn onto the new chart's spin.
         Coord::Spin(None) => {
             let chain: Vec<Coord> = loaded.iter().map(|(_, v)| v.coord.clone()).collect();
-            let turn = snap?.chain_turn(orient, &chain)?;
+            let turn = seated?.chain_turn(orient, &chain)?;
             let (id, v) = loaded
                 .iter()
                 .find(|(id, v)| v.coord == Coord::Spin(Some(turn.axis)) && free(id, v))?;
@@ -2351,13 +2318,6 @@ impl core::fmt::Display for TypedValueError {
 }
 
 impl core::error::Error for TypedValueError {}
-
-/// Whether a mate of `kind` fixes one direction — the chart's mate, by
-/// the kernel's family rule ([`pncad::document::SubgroupFamily::fixes_one_direction`]).
-fn fixes_one_direction(kind: VarKind) -> bool {
-    kind.symmetry()
-        .is_some_and(pncad::document::SubgroupFamily::fixes_one_direction)
-}
 
 impl PlacementEditor {
     /// An editor holding nothing: the first pick opens it.
@@ -3888,7 +3848,7 @@ impl PlacementEditor {
     /// **The editor's bundle, derived from the draft** against the landed
     /// pair `doc`, `ev`: each live row's mate, and the value rows on the
     /// freedoms they leave — typed, loaded, or measured where the copy
-    /// stands snapped onto the mates (module docs).
+    /// stands seated on the mates (module docs).
     ///
     /// # Errors
     ///
@@ -3930,25 +3890,24 @@ impl PlacementEditor {
         // The chart: the first live mate fixing a direction. While it is
         // the bundle's own, as loaded, its orientation, its slides and its
         // values keep their meaning; otherwise its orientation is the
-        // snap's, and its constants are measured again.
-        let chart = live
+        // seat's, and its constants are measured again.
+        let chart = chart_mate(doc, mates.iter().map(|m| &m.mate));
+        let base_mates: Vec<(ConstraintId, &Mate<Formula>)> = base
             .iter()
-            .position(|(_, row)| fixes_one_direction(row.kind));
-        let base_chart = base.iter().find_map(|c| {
-            let mate = c.mate()?;
-            editor_core::mate::pin::side_kind(doc, &mate.on)
-                .filter(|&kind| fixes_one_direction(kind))
-                .map(|_| c.id)
-        });
+            .filter_map(|c| c.mate().map(|m| (c.id, m)))
+            .collect();
+        let base_chart =
+            chart_mate(doc, base_mates.iter().map(|&(_, m)| m)).map(|k| base_mates[k].0);
         let chart_kept = match chart {
             Some(k) => live[k].1.as_loaded() && live[k].1.loaded() == base_chart,
             None => base_chart.is_none(),
         };
         let placement = draft.door.placement;
         let written: Vec<Mate<Formula>> = mates.iter().map(|m| m.mate.clone()).collect();
-        let snap =
-            crate::session::snap::draft_snap(doc, ev, placement, &draft.target, &written, tol);
-        if let (Some(k), Some(orient)) = (chart, snap.as_ref().and_then(|s| s.orient))
+        let seated = seat::seat_after(doc, ev, placement, &written, tol, |run| {
+            crate::session::retarget(run, placement, &draft.target)
+        });
+        if let (Some(k), Some(orient)) = (chart, seated.as_ref().and_then(|s| s.orient))
             && !chart_kept
         {
             mates[k].mate.orient = orient;
@@ -3963,7 +3922,9 @@ impl PlacementEditor {
         let along = if chart.is_some() && chart_kept {
             Some(loaded_slides())
         } else {
-            snap.as_ref().and_then(|s| s.along)
+            seated
+                .as_ref()
+                .and_then(|s| s.along(chart.map(|k| written[k].orient)))
         };
         // A loaded freedom that names its direction stays itself while
         // the mates leave it ([`Placed::freedoms_keeping`]).
@@ -3972,9 +3933,9 @@ impl PlacementEditor {
             .filter_map(|c| c.value().map(|v| v.coord.clone()))
             .collect();
         let coords = Placed::freedoms_keeping(doc, &written, along, &loaded_coords);
-        let measured = snap.as_ref().map_or_else(
+        let measured = seated.as_ref().map_or_else(
             || vec![None; coords.len()],
-            |snap| snap.read(chart.map(|k| written[k].orient), &coords, tol),
+            |seated| seated.read(chart.map(|k| written[k].orient), &coords, tol),
         );
         // Every value the draft held, typed or loaded: each lands on a
         // freedom the mates leave, or is said dropped.
@@ -3997,7 +3958,7 @@ impl PlacementEditor {
                 .iter()
                 .find(|(id, v)| v.coord == *coord && !landed.contains(id));
             if let Some(&(id, v)) = same
-                && (chart_kept || measured.is_none() || !written_constant(doc, placement, id))
+                && (measured.is_none() || seat::keeps_as_written(doc, placement, id, chart_kept))
             {
                 landed.push(id);
                 values.push(ValueRow {
@@ -4036,7 +3997,7 @@ impl PlacementEditor {
                 &coords,
                 &loaded,
                 &landed,
-                snap.as_ref(),
+                seated.as_ref(),
                 placement,
                 base_chart,
                 chart.map(|k| written[k].orient),
@@ -4053,9 +4014,11 @@ impl PlacementEditor {
             }
             values.push(ValueRow {
                 coord: coord.clone(),
-                by: number(by, coord.dimension()).ok_or_else(|| PlacementError::Unwritable {
-                    coord: coord.clone(),
-                    by,
+                by: seat::number(by, coord.dimension()).ok_or_else(|| {
+                    PlacementError::Unwritable {
+                        coord: coord.clone(),
+                        by,
+                    }
                 })?,
                 from: ValueFrom::Measured,
             });

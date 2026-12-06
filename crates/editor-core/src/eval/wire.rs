@@ -307,7 +307,7 @@ pub(crate) enum ProfileForm<T: geom_core::Real> {
     FirstPass(profile::ValidatedProfile<T>),
     /// Every other lane replays the program, resolved at the lane
     /// scalar, guided by the first pass's records.
-    Lane(Vec<Vec<profile::Step<T>>>),
+    Lane(crate::ResolvedProgram<T>),
 }
 
 impl<T: geom_core::Real> OpInput<'_, T> {
@@ -335,7 +335,7 @@ impl<T: geom_core::Real> OpInput<'_, T> {
             Self::Profile {
                 form: ProfileForm::Lane(resolved),
                 ..
-            } => Some(resolved),
+            } => Some(resolved.loops.as_slice()),
             Self::Profile {
                 form: ProfileForm::FirstPass(_),
                 ..
@@ -383,7 +383,11 @@ where
             frame,
             ..
         } => {
-            let value = wire_profile(id, program, pre, form, frame.clone(), tol)?;
+            let datum = program
+                .on
+                .as_ref()
+                .and_then(|on| pose::frame_datum(doc, on.frame));
+            let value = wire_profile(id, program, pre, form, (frame.clone(), datum), tol)?;
             let rows = crate::coincide::name_junctions(id, &value.validated, &value.pieces);
             return Ok(
                 OpOut::plain(ValuePayload::Profile(value), names::empty()).with_coincidences(rows)
@@ -1240,7 +1244,7 @@ fn copy_of<T: topo::AtRestPolicy + Decide>(
     cites: &crate::coincide::CitedInput,
     tol: Tol,
 ) -> OpResult<T> {
-    let copy = place(source, map, tol)?;
+    let copy = place(source, map, id, tol)?;
     let table = names::name_copy(id, table, &[copy.body()]).map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(ValuePayload::Body(copy), table)
         .carrying(carry.copied(super::carry::Stands::placed(map), cites)?))
@@ -1249,16 +1253,17 @@ fn copy_of<T: topo::AtRestPolicy + Decide>(
 /// **A rigid placement of `body`**: its body shared, its frame moved by
 /// `map`, and the session box asked of where the copy stands
 /// ([`super::Framed::asked_where_it_stands`]): the door that places a
-/// copy asks its placement. `None` is the identity bundle's placement by
-/// no map: the value itself.
+/// copy asks its placement, `placement`. `None` is the identity bundle's
+/// placement by no map: the value itself.
 ///
 /// # Errors
 ///
 /// [`NodeErrorKind::Motion`] where the composed frame overflows;
-/// [`NodeErrorKind::NotFinished`] where the copy stands past the box.
+/// [`NodeErrorKind::PastSessionBox`] where the copy stands past the box.
 fn place<T: topo::AtRestPolicy + Decide>(
     body: &super::Framed<T>,
     map: Option<&RigidMotion<T>>,
+    placement: RecipeNodeId,
     tol: Tol,
 ) -> Result<super::Framed<T>, NodeErrorKind> {
     match map {
@@ -1266,7 +1271,7 @@ fn place<T: topo::AtRestPolicy + Decide>(
         Some(map) => body
             .moved(map)
             .map_err(NodeErrorKind::Motion)?
-            .asked_where_it_stands(tol),
+            .asked_where_it_stands(super::StoodBy::Placement { placement }, tol),
     }
 }
 
@@ -1830,17 +1835,23 @@ fn loop_coordinates(n: usize) -> Result<core::ops::Range<u32>, NodeErrorKind> {
 /// ([`ProfilePre::decided`]). VQ6: replay and
 /// validation run under the same tolerance the evaluation pins.
 pub(crate) fn prepare_profile(
-    resolved: &[Vec<profile::Step<f64>>],
+    resolved: &crate::ResolvedProgram<f64>,
     ids: &[Vec<crate::node::StepId>],
     tol: Tol,
 ) -> Result<ProfilePre, NodeErrorKind> {
     let plane = profile::SketchPlane::xy();
     let (elaborated, recording) = geom_core::k_stats::detached(|| {
-        let mut loops = Vec::with_capacity(resolved.len());
-        let mut replay_records = Vec::with_capacity(resolved.len());
-        for (li, steps) in loop_coordinates(resolved.len())?.zip(resolved) {
-            let (lp, record) = profile::replay_recording(steps, tol)
-                .map_err(|error| NodeErrorKind::ProfileReplay { loop_: li, error })?;
+        let mut loops = Vec::with_capacity(resolved.loops.len());
+        let mut replay_records = Vec::with_capacity(resolved.loops.len());
+        // The kernel's loops are numbered as names number loops.
+        loop_coordinates(resolved.loops.len())?;
+        for (steps, at) in resolved.loops.iter().zip(resolved.written.loops()) {
+            let (lp, record) = profile::replay_recording(steps, tol).map_err(|error| {
+                NodeErrorKind::ProfileReplay {
+                    loop_: at.loop_(),
+                    error,
+                }
+            })?;
             loops.push(lp);
             replay_records.push(record);
         }
@@ -1880,7 +1891,7 @@ pub(crate) fn prepare_profile(
     geom_core::k_stats::splice(recording);
     let (replay_records, validated_f64, canonical) = elaborated?;
     let naming = anchor::validated_naming(&canonical);
-    let pieces = super::ProfilePieces::publish(&naming, &replay_records, ids);
+    let pieces = super::ProfilePieces::publish(&naming, &replay_records, &resolved.written, ids);
     Ok(ProfilePre {
         validated_f64,
         naming,
@@ -1889,6 +1900,7 @@ pub(crate) fn prepare_profile(
             replay: replay_records,
             canonical,
         },
+        written: resolved.written.clone(),
         decided,
     })
 }
@@ -1907,24 +1919,26 @@ pub(crate) fn prepare_profile(
 /// and the canonical permutation they hang off is pinned by the record,
 /// so `T`-valued geometry changes no name.
 pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
-    resolved: &[Vec<profile::Step<T>>],
+    resolved: &crate::ResolvedProgram<T>,
     plane: profile::SketchPlane<T>,
     pre: &ProfilePre,
     tol: Tol,
 ) -> Result<profile::ValidatedProfile<T>, NodeErrorKind> {
-    let mut loops = Vec::with_capacity(resolved.len());
-    for (li, steps) in loop_coordinates(resolved.len())?.zip(resolved) {
+    let kernel_loops = resolved.loops.iter().zip(resolved.written.loops());
+    let mut loops = Vec::with_capacity(resolved.loops.len());
+    for (li, (steps, at)) in loop_coordinates(resolved.loops.len())?.zip(kernel_loops) {
         let Some(record) = pre.structure.replay.get(li as usize) else {
             unreachable!(
-                "the f64 pass recorded {} loops and the lane resolves loop {li}: both resolve \
-                 the one program, one entry per loop",
+                "the f64 pass recorded {} loops and the lane resolves kernel loop {li}: both \
+                 lower the one program the one way, one entry per kernel loop",
                 pre.structure.replay.len()
             )
         };
+        // A refusal names the written step by the lane's own map.
         let lp = profile::replay_guided(steps, record, tol).map_err(|error| {
             NodeErrorKind::ProfileLaneReplay {
-                loop_: li,
-                step: error.step(),
+                loop_: at.loop_(),
+                step: at.written_point(error.step()) as usize,
                 structure: match &error.kind {
                     profile::ReplayErrorKind::Path(source) => match source.refusal() {
                         profile::PathError::Structure(r) => Some(r.clone()),
@@ -1946,7 +1960,7 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
     program: &ProfileProgram,
     pre: &ProfilePre,
     form: &ProfileForm<T>,
-    frame: Option<trace::OnFrame<T>>,
+    (frame, frame_datum): (Option<trace::OnFrame<T>>, Option<RecipeNodeId>),
     tol: Tol,
 ) -> Result<Arc<ProfileValue<T>>, NodeErrorKind> {
     let plane = profile::SketchPlane::xy();
@@ -1971,9 +1985,11 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
     Ok(Arc::new(ProfileValue {
         validated,
         naming: pre.naming.clone(),
+        written: pre.written.clone(),
         pieces: pre.pieces.clone(),
         edge_radii: edge_radii(program, pre),
         frame,
+        frame_datum,
     }))
 }
 
@@ -1994,16 +2010,23 @@ fn edge_radii(program: &ProfileProgram, pre: &ProfilePre) -> Vec<Vec<Option<crat
         .iter()
         .enumerate()
         .map(|(canonical_loop, anchor)| {
+            let kernel = anchor.kernel_loop as usize;
+            let Some(at) = pre.written.loop_(kernel) else {
+                unreachable!(
+                    "the anchor names kernel loop {kernel} and the pre-pass's map has {} \
+                     loops, though both were made from one resolution",
+                    pre.written.loops().len()
+                )
+            };
             let by_program_segment = program
-                .segment_radii(&pre.structure, anchor.program_loop)
+                .kernel_segment_radii(&pre.structure, kernel, at)
                 .unwrap_or_else(|e| {
                     unreachable!(
                         "this profile's structure record was minted from this one \
                          program by one pre-pass, so the record \
                          describes THIS program — its steps, its segments and its \
-                         radius arguments. Program loop {} is answered from a record \
-                         that does not: {e}",
-                        anchor.program_loop
+                         radius arguments. Kernel loop {kernel} is answered from a record \
+                         that does not: {e}"
                     )
                 });
             (0..anchor.len)
@@ -2070,7 +2093,9 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
     // of its own, so it asks where it stands as a placed copy does.
     let framed = match lift {
         None => vp.framed(body, id, tol)?,
-        Some(by) => vp.lifted(body, by, id, tol)?.asked_where_it_stands(tol)?,
+        Some(by) => vp
+            .lifted(body, by, id, tol)?
+            .asked_where_it_stands(super::StoodBy::Lift, tol)?,
     };
     Ok(OpOut::plain(ValuePayload::Body(framed), out.table))
 }
@@ -3473,7 +3498,9 @@ fn wire_mirror<T: Decide + topo::AtRestPolicy>(
         .moved_by(&topo::Isometry::Improper(reflection), tol)
         .map_err(|refused| match refused {
             topo::MoveError::Map(error) => NodeErrorKind::Mirror(error),
-            topo::MoveError::NotFinished(findings) => NodeErrorKind::NotFinished { findings },
+            topo::MoveError::NotFinished(findings) => {
+                NodeErrorKind::stood(super::StoodBy::Reflection)(findings)
+            }
         })?;
     let value = value_as(results, source, super::family::BODY)?;
     let table = read_table(value)
@@ -3485,7 +3512,8 @@ fn wire_mirror<T: Decide + topo::AtRestPolicy>(
         // reflection can carry past its source's reach: the result asks
         // where it stands.
         ValuePayload::Body(
-            super::Framed::held(image, body.frame().clone()).asked_where_it_stands(tol)?,
+            super::Framed::held(image, body.frame().clone())
+                .asked_where_it_stands(super::StoodBy::Reflection, tol)?,
         ),
         Arc::new(table),
     )
