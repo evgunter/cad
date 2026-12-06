@@ -2,10 +2,11 @@
 id: a-cut-by-a-rod-tangent-from-inside-records-its-material-crescent-as-a-tangent-contact
 kind: issue
 title: A cut by a rod tangent to a face from inside records the material crescent as a tangent contact, which the gate now refuses as contradicted
-status: open
+status: dispatched
 opened: 2026-11-18
 priority: P1
 cost: M
+branch: heldrecords/crescent
 ---
 
 

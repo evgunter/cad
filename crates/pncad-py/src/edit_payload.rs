@@ -285,6 +285,11 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             node: Some(node.id()),
             ..none
         },
+        // The fault rides `inner_variant`.
+        EditError::BoundShape { node, fault: _ } => EditPayload {
+            node: Some(node.id()),
+            ..none
+        },
         // The nested refusals: `inner_variant` names the arm and the
         // fields inside it stay on that type's own door.
         EditError::ProfileProgramRefused { node, refusal: _ }
