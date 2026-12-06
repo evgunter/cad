@@ -344,72 +344,72 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         }
         .map(PathPlace::of),
         K::Expr { .. }
-            | K::Profile(_)
-            | K::ProfileReplay { .. }
-            | K::ProfileLaneReplay { .. }
-            | K::Trace(_)
-            | K::Extrude(_)
-            | K::Revolve(_)
-            | K::Tube(_)
-            | K::Split(_)
-            | K::ContactCarry { .. }
-            | K::Blend { .. }
-            | K::Boolean { .. }
-            | K::Transform(_)
-            | K::Mirror(_)
-            | K::Motion(_)
-            | K::Skin(_)
-            | K::Loft(_)
-            | K::MissingInput { .. }
-            | K::ToleranceConflict { .. }
-            | K::ParamBox { .. }
-            | K::Seed { .. }
-            | K::RecordRefused
-            | K::RecordMispaired(_)
-            | K::WrongOperand { .. }
-            | K::NoSuchPiece { .. }
-            | K::PieceShape { .. }
-            | K::UnresolvedRead { .. }
-            | K::SelectResolve { .. }
-            | K::EmptyOperand { .. }
-            | K::NotFinished { .. }
-            | K::PastSessionBox { .. }
-            | K::UnfinishedLeaf { .. }
-            | K::MemberOutOfRange { .. }
-            | K::MemberRefused { .. }
-            | K::TwoBinders { .. }
-            | K::YieldsNothing { .. }
-            | K::IndexCount { .. }
-            | K::IndexCountOutOfRange { .. }
-            | K::DegenerateDirection { .. }
-            | K::NonFiniteDirection { .. }
-            | K::UnderflowedDirection { .. }
-            | K::Band(_)
-            | K::MissingSlot { .. }
-            | K::Escalated { .. }
-            | K::MeasureEscalated { .. }
-            | K::PlacementAxisEscalated { .. }
-            | K::PoseDirectionEscalated { .. }
-            | K::PoseRead { .. }
-            | K::PoseDegenerate { .. }
-            | K::PoseScalar { .. }
-            | K::CountOutOfRange { .. }
-            | K::UnschedulableCycle
-            | K::Naming(_)
-            | K::FoldStep { .. }
-            | K::Shell(_)
-            | K::ShellLaneUnsupported { .. }
-            | K::WitnessBifurcation(_)
-            | K::Part { .. }
-            | K::Mate(_)
-            | K::CrossingUnverified { .. }
-            | K::SpaceMismatch { .. }
-            | K::MeasureRefUnreadable { .. }
-            | K::MeasureNonFinite { .. }
-            | K::MeasureNotParallel { .. }
-            | K::MeasureUnsupported(_)
-            | K::PayloadExpr { .. }
-            | K::AssertionDimension { .. } => None,
+        | K::Profile(_)
+        | K::ProfileReplay { .. }
+        | K::ProfileLaneReplay { .. }
+        | K::Trace(_)
+        | K::Extrude(_)
+        | K::Revolve(_)
+        | K::Tube(_)
+        | K::Split(_)
+        | K::ContactCarry { .. }
+        | K::Blend { .. }
+        | K::Boolean { .. }
+        | K::Transform(_)
+        | K::Mirror(_)
+        | K::Motion(_)
+        | K::Skin(_)
+        | K::Loft(_)
+        | K::MissingInput { .. }
+        | K::ToleranceConflict { .. }
+        | K::ParamBox { .. }
+        | K::Seed { .. }
+        | K::RecordRefused
+        | K::RecordMispaired(_)
+        | K::WrongOperand { .. }
+        | K::NoSuchPiece { .. }
+        | K::PieceShape { .. }
+        | K::UnresolvedRead { .. }
+        | K::SelectResolve { .. }
+        | K::EmptyOperand { .. }
+        | K::NotFinished { .. }
+        | K::PastSessionBox { .. }
+        | K::UnfinishedLeaf { .. }
+        | K::MemberOutOfRange { .. }
+        | K::MemberRefused { .. }
+        | K::TwoBinders { .. }
+        | K::YieldsNothing { .. }
+        | K::IndexCount { .. }
+        | K::IndexCountOutOfRange { .. }
+        | K::DegenerateDirection { .. }
+        | K::NonFiniteDirection { .. }
+        | K::UnderflowedDirection { .. }
+        | K::Band(_)
+        | K::MissingSlot { .. }
+        | K::Escalated { .. }
+        | K::MeasureEscalated { .. }
+        | K::PlacementAxisEscalated { .. }
+        | K::PoseDirectionEscalated { .. }
+        | K::PoseRead { .. }
+        | K::PoseDegenerate { .. }
+        | K::PoseScalar { .. }
+        | K::CountOutOfRange { .. }
+        | K::UnschedulableCycle
+        | K::Naming(_)
+        | K::FoldStep { .. }
+        | K::Shell(_)
+        | K::ShellLaneUnsupported { .. }
+        | K::WitnessBifurcation(_)
+        | K::Part { .. }
+        | K::Mate(_)
+        | K::CrossingUnverified { .. }
+        | K::SpaceMismatch { .. }
+        | K::MeasureRefUnreadable { .. }
+        | K::MeasureNonFinite { .. }
+        | K::MeasureNotParallel { .. }
+        | K::MeasureUnsupported(_)
+        | K::PayloadExpr { .. }
+        | K::AssertionDimension { .. } => None,
     }
 }
 
