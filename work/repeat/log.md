@@ -28,3 +28,27 @@ Python door), parked on the units here.
 ## 2026-12-05 — first sitting (the misc orchestrator: OFFER, META and REPEAT)
 
 Picked up; `active`. Units 1 (`profile-readers-read-kernel-steps-through-the-written-address-map`) and 2 (`a-profile-piece-name-carries-its-member`) dispatched concurrently, as the plan allows (they meet at `ProfilePieces::publish`; whichever lands second merges). Implementers on Opus 5.5. Review tiers as the rows set them: unit 1 single FULL, unit 2 single STYLE, both on Opus 5.5 because Fable is unavailable this sitting (Ev, in chat: "run everything on opus"); no second-reviewer experiment draw is made, by the same instruction. The box is a shared, weak laptop, so lanes verify on hosted CI and build locally only for a tight loop.
+- 2026-12-06 — **Unit 2 lands (PR 8505).** Implementer Opus 5.5. It merged unit 1 and writes the member from the map. Single STYLE review on Opus 5.5 at 0bd714bc found no MAJOR.
+  - Fix pass:
+    - `piece` reads its loop's one member, or refuses `MemberNotOne`;
+    - one `MemberAt` feed and one rewrite;
+    - tests for the non-empty branches;
+    - timing lines for four tests moved to the slow set;
+    - filed PYDOOR's `a-python-piece-cannot-carry-a-member`;
+    - evidence added to GREEN's `Debug`-digest class row.
+  - `gate ok` was green at 6b8098f8. The persist-ground notice went to `@ orchestrators` on the PR.
+  - Unit 3 (`a-profiles-loop-list-repeats-a-loop-with-each`) is now unblocked.
+
+- 2026-12-06: unit 3 (`a-profiles-loop-list-repeats-a-loop-with-each`) closed, PR 8576.
+  - Dual FULL review on two Opus 5.5 reviewers. The one MAJOR was the routing of validation refusals to the written loop and member, now fixed and tested end to end. `gate ok` was green at f21433da.
+  - Its implementer opened PYDOOR's `python-authors-a-path-and-a-sweep`, whose trigger had closed, to clear `work.py lint`, which was red on main.
+  - Ev questioned the run check on `[ev]` PR 8561. It now compares only what the walk's refusals read, and decides grammar only.
+  - Ev's follow-up ("suspicious of this information flow existing at all") went to two designers. They agreed on `[ev]` PR 8600: retire the fillet run-out's takeover of the next leg's name, so a segment is named by the step that draws it.
+  - Ev answered "looks good", and asked for structure that makes the flow hard to represent, since it has crept back at least 3 times. That is round 2 with the same designers.
+  - Unit 4 (runs) waits on 8561 and 8600.
+
+- 2026-12-06: `[ev]` PR 8600, the one-namer rule. Ev replied "the diff looks good, i think", leaning to designer A on spans (a step's edges are the pieces it owns).
+  - The orchestrator's merge was blocked by a permission check, so the merge is left to Ev.
+  - Filed the five-unit build: `a-fillet-takes-no-legs-segment` → `the-walk-emits-a-per-step-schedule-of-pieces` → `the-replay-fills-the-walks-schedule` → `a-steps-edges-are-the-pieces-it-owns`, plus `no-test-compares-two-namers`. Unit 1 is parked on PR 8600.
+  - Filed Ev's suggestion as a design issue: `a-plain-fillet-might-give-way-to-fused-fillet-verbs`.
+  - Unit 4 (runs) is re-parked on 8561 and `a-steps-edges-are-the-pieces-it-owns`.

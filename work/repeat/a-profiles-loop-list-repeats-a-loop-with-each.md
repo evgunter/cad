@@ -2,12 +2,14 @@
 id: a-profiles-loop-list-repeats-a-loop-with-each
 kind: unit
 title: A profile's loop list repeats a loop with each k { loop }, one profile holding every copy
-status: parked
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: [a-profile-piece-name-carries-its-member]
+pr: 8576
+branch: repeat/a-profiles-loop-list-repeats-a-loop-with-each
+closed: 2026-12-06
 ---
 
 
@@ -170,3 +172,17 @@ a read of `k` outside the braces, in a profile that has them, refuses".
 - Review: **dual**. It is the first vocabulary of the build. It touches
   reach, naming, persistence and the doors, and the whole-seat rule is
   the kind of thing one reviewer misses. Difficulty **H**.
+
+## Closed
+
+2026-12-06, PR 8576. `each k { loop }` in a profile's loop list lowers to one flat loop per member. `WrittenAt` maps each kernel loop to its written loop and member, and piece names carry `member: [(k, m)]`.
+- **Reach:** the block's index is a structural slot (`StepArg::Index`), so the read censuses, VR7, split and inline see it. Only the braces drop it from the reach. A deleted index fails at evaluation as `IndexCount`.
+- **Count of zero:** draws no loop, per the designers' answer on `[ev]` PR 8561.
+- **Validation:** validation refusals inside a block program name the written loop and member (`RepeatedProfile`), from both the plain and the guided pass.
+- **Retired:** `MemberNotOne` into `StepHandleRefusal::Repeated`.
+- **Review:** dual FULL on two Opus 5.5 reviewers (Fable unavailable). One MAJOR, the validation routing, fixed in the fix pass with an end-to-end test. Class findings:
+  - non-exhaustive matches are invisible to an exhaustive-match sweep;
+  - readers that resolve with no document failed silently on a block, and now fail loudly or read through `pieces_listed`.
+- **Filed:**
+  - `a-block-over-an-outer-index-keeps-its-inner-index` (REPEAT);
+  - evidence on PYDOOR's `a-python-piece-cannot-carry-a-member`.

@@ -46,8 +46,7 @@ enum Kind {
 /// faces/edges/vertices, its closed-form volume and its tier-3′ verdict.
 ///
 /// A result 3′ refuses is refused by an operand's own contacts along its
-/// pinch line, which a kernel op called without `BooleanInputs` records
-/// does not carry into its result. A pinch line whose ends the union
+/// pinch line. A pinch line whose ends the union
 /// that made it put on shared point keys reads as structure, and
 /// passes ([`keyed_pinch`]): the shared ends are ratified on PR 4793,
 /// whose records are the lint's evidence, not the census's.

@@ -1112,6 +1112,7 @@ fn leaves_along_a_trace(
     let crate::names::ProfileEdgeRef::Piece {
         step,
         role: profile::PieceRole::Leg,
+        ..
     } = piece
     else {
         return None;
@@ -1121,7 +1122,9 @@ fn leaves_along_a_trace(
         .iter()
         .enumerate()
         .find_map(|(l, ids)| ids.iter().position(|s| s == step).map(|i| (l, i)))?;
-    let LoopProgram::Chain(steps) = program.loops.get(loop_)? else {
+    // A block's steps are its body's, drawn once per member alike.
+    let lp = program.loops.get(loop_)?;
+    let LoopProgram::Chain(steps) = lp.block().map_or(lp, |(_, body)| body) else {
         return None;
     };
     // The two steps drawn before it, read where the kernel draws them
@@ -1179,7 +1182,7 @@ fn constructions<P: crate::ProfilePayload>(
                 tol,
             )),
             NamedCell::Piece { profile, piece } => Ok(Construction {
-                origin: Origin::Piece(*profile, *piece),
+                origin: Origin::Piece(*profile, piece.clone()),
                 maps: Vec::new(),
             }),
         })
@@ -1342,9 +1345,10 @@ fn lies_on<P: crate::ProfilePayload>(
             else {
                 return false;
             };
+            // Its blocks' members are the document's to list.
             program
-                .pieces(&doc.var_env::<f64>(), tol)
-                .is_ok_and(|pieces| pieces.bounds(run, v))
+                .pieces_listed(&doc.var_env::<f64>(), tol, doc)
+                .is_some_and(|pieces| pieces.bounds(run, v))
         };
     on_face(cell_name, face_name, &bounds)
 }
@@ -1784,7 +1788,7 @@ pub(crate) fn name_junctions<T: geom_core::Real>(
     for (loop_index, lp) in validated.loops().iter().enumerate() {
         let n = lp.segments().len();
         let piece = |segment: usize| -> NamedCell {
-            let Some(&piece) = pieces
+            let Some(piece) = pieces
                 .edges
                 .get(loop_index)
                 .and_then(|edges| edges.get(segment))
@@ -1795,7 +1799,10 @@ pub(crate) fn name_junctions<T: geom_core::Real>(
                      are built from one program by one pass"
                 )
             };
-            NamedCell::Piece { profile, piece }
+            NamedCell::Piece {
+                profile,
+                piece: piece.clone(),
+            }
         };
         for decided in lp.decided_joints() {
             let joint = decided.joint;

@@ -126,7 +126,6 @@ use pncad::analysis::{
     AnalysisPolicyError, BudgetKind, DifferenceKind, DriveRefusal, McRefusal, MeasureUnavailable,
     ParamBoxError, RangeRefusal, RefusalReason, SeedError, Unproven,
 };
-use pncad::document::LabelFault;
 use pncad::document::{
     AtRestEvidence, AttrKind, Axis3, BoundEnd, CheckEvidence, ChecksError, Coord, DimensionError,
     Distribution, DistributionFault, DistributionField, EditError, EvalError, FlattenError,
@@ -136,6 +135,7 @@ use pncad::document::{
     ResolveFault, SectionIdFault, ShellClassifyError, SlotId, SnapshotError, SplitError,
     StepHandleRefusal, StepIdFault, TargetAxis, Unlocalized, UpdateError,
 };
+use pncad::document::{LabelFault, PathFault, PathPlace, PathSweepRefusal};
 use pncad::geom_core::{BandError, BandField, FrameError, FrameInput};
 use pncad::mesh::TessellateError;
 use pncad::profile::{
@@ -154,7 +154,8 @@ use pncad::step_import::{
 };
 use pncad::sweep::blend::{BlendError, UnbuiltEnd};
 use pncad::sweep::{
-    ExtrudeError, LoftError, ProfileRefusal, RevolveError, SegmentError, SkinError, TubeError,
+    ExtrudeError, LoftError, PathSweepError, ProfileRefusal, RevolveError, SegmentError, SkinError,
+    TubeError,
 };
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
@@ -520,7 +521,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::TubeWindowEnd => "tube_window_end",
         SlotId::TubeWall => "tube_wall",
         SlotId::VDegree => "v_degree",
-        SlotId::Stations => "stations",
+        SlotId::Heading => "heading",
         SlotId::Profile { .. } => "program",
         SlotId::Operand(operand) => operand_slot_tag(operand),
         SlotId::Index { .. } => "index",
@@ -715,6 +716,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::PinUnchanged { .. } => "pin_unchanged",
         EditError::LabelUnchanged { .. } => "label_unchanged",
         EditError::BoundShape { .. } => "bound_shape",
+        EditError::SeatUnread { .. } => "seat_unread",
         // The solve's own per-mate admission, met at the door: the
         // word is the door's, the fault's word rides `inner_variant`.
         EditError::MateRefused { .. } => "mate_refused",
@@ -963,6 +965,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
     match class {
         C::Expr => "expr",
         C::Profile => "profile",
+        C::RepeatedProfile => "repeated_profile",
         C::ProfileReplay => "profile_replay",
         C::ProfileLaneReplay => "profile_lane_replay",
         C::Trace => "trace",
@@ -989,7 +992,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::Motion => "motion",
         C::Skin => "skin",
         C::Loft => "loft",
-        C::CurvedSolidFrontier => "curved_solid_frontier",
+        C::PathSweep => "path_sweep",
         C::MissingInput => "missing_input",
         C::MeasureRefUnreadable => "measure_ref_unreadable",
         C::MeasureUnsupported => "measure_unsupported",
@@ -1021,6 +1024,13 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::SelectResolve => "select_resolve",
         C::EmptyOperand => "empty_operand",
         C::NotFinished => "not_finished",
+        // A door that moved a body stood it past the session box: which
+        // door, so a caller knows what to edit.
+        C::PastSessionBoxPlacement => "past_session_box_placement",
+        C::PastSessionBoxProfileFrame => "past_session_box_profile_frame",
+        C::PastSessionBoxLift => "past_session_box_lift",
+        C::PastSessionBoxReflection => "past_session_box_reflection",
+        C::PastSessionBoxComputingFrame => "past_session_box_computing_frame",
         C::UnfinishedLeaf => "unfinished_leaf",
         C::DegenerateDirection => "degenerate_direction",
         C::NonFiniteDirection => "non_finite_direction",
@@ -1083,6 +1093,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::MateNoChart => "mate_no_chart",
         C::MateBackwards => "mate_backwards",
         C::MateUnoriented => "mate_unoriented",
+        C::MateReversed => "mate_reversed",
         C::CrossingUnverified => "crossing_unverified",
         // A node reading two spaces: its reads, or a placement's mate
         // outside its target.
@@ -1130,6 +1141,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
     match kind {
         NodeErrorKind::Expr { source, .. } => Some(eval_error_tag(source)),
         NodeErrorKind::Profile(inner) => Some(profile_error_tag(inner)),
+        NodeErrorKind::RepeatedProfile { error, .. } => Some(profile_error_tag(error)),
         NodeErrorKind::ProfileReplay { error, .. } => Some(replay_error_tag(&error.kind)),
         // The lane's own geometry refusing carries no record, and
         // `None` says so rather than naming a decision nothing
@@ -1152,7 +1164,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::Motion(inner) => Some(rigid_motion_error_tag(inner)),
         NodeErrorKind::Skin(inner) => Some(skin_error_tag(inner)),
         NodeErrorKind::Loft(inner) => Some(loft_error_tag(inner)),
-        NodeErrorKind::CurvedSolidFrontier { .. } => None,
+        NodeErrorKind::PathSweep(inner) => Some(path_sweep_refusal_tag(inner)),
         NodeErrorKind::MissingInput { .. } => None,
         NodeErrorKind::ToleranceConflict { .. } => None,
         NodeErrorKind::ParamBox { source } => Some(param_box_error_tag(source)),
@@ -1165,6 +1177,9 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::SelectResolve { error, .. } => Some(resolve_error_tag(error)),
         NodeErrorKind::EmptyOperand { .. } => None,
         NodeErrorKind::NotFinished { .. } => None,
+        // Which door stood it is the class; the finding crosses in the
+        // message.
+        NodeErrorKind::PastSessionBox { .. } => None,
         NodeErrorKind::UnfinishedLeaf { .. } => None,
         NodeErrorKind::MemberOutOfRange { .. } => None,
         // The member's own refusal crosses in the message.
@@ -1360,6 +1375,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::UpdateOnNonInstance { .. } => None,
         EditError::PinUnchanged { .. } => None,
         EditError::LabelUnchanged { .. } => None,
+        EditError::SeatUnread { .. } => None,
         EditError::BoundShape { fault, .. } => Some(match fault {
             pncad::document::BoundShapeFault::NotAnAssertion => "not_an_assertion",
             pncad::document::BoundShapeFault::BandOverValue => "band_over_value",
@@ -1826,6 +1842,56 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
     }
 }
 
+/// The stable tag for a path sweep's refusal — the inner arm of
+/// [`NodeErrorKind::PathSweep`]: the document's own two (a cusp, a
+/// section not wholly outside a corner's bend), or the chain sweep's.
+pub fn path_sweep_refusal_tag(err: &PathSweepRefusal) -> &'static str {
+    match err {
+        PathSweepRefusal::Cusp { .. } => "cusp",
+        PathSweepRefusal::Corner { .. } => "corner",
+        PathSweepRefusal::Build { source, .. } => path_sweep_error_tag(source),
+    }
+}
+
+/// The stable tag for where along its path a path sweep refused —
+/// `PathPlace.variant`: a drawn leg, or the corner after one.
+pub fn path_place_tag(place: &PathPlace) -> &'static str {
+    match place {
+        PathPlace::Leg { .. } => "leg",
+        PathPlace::CornerAfter { .. } => "corner_after",
+    }
+}
+
+/// The stable tag for the chain sweep's refusal (`sweep::path_sweep`),
+/// the `Build` arm of [`path_sweep_refusal_tag`]. A turn whose section
+/// reaches across its axis is `crosses_axis`; a turn's other refusals
+/// are `turn`, its message carrying the revolve's own.
+pub fn path_sweep_error_tag(err: &PathSweepError) -> &'static str {
+    match err {
+        PathSweepError::Band(_) => "band",
+        PathSweepError::EmptyProfile => "empty_profile",
+        PathSweepError::NoLegs => "no_legs",
+        PathSweepError::Section { .. } => "section",
+        PathSweepError::Line { .. } => "line",
+        PathSweepError::Turn {
+            source: RevolveError::VertexCrossesAxis { .. },
+            ..
+        } => "crosses_axis",
+        PathSweepError::Turn { .. } => "turn",
+        PathSweepError::TurnsBack { .. } => "turns_back",
+        PathSweepError::TouchesAxis { .. } => "touches_axis",
+        PathSweepError::NotPlanar { .. } => "not_planar",
+        PathSweepError::PlanarUndecided { .. } => "planar_undecided",
+        PathSweepError::CoaxialUndecided { .. } => "coaxial_undecided",
+        PathSweepError::FullTurnLoop { .. } => "full_turn_loop",
+        PathSweepError::JointUnstated { .. } => "joint_unstated",
+        PathSweepError::SliverRim { .. } => "sliver_rim",
+        PathSweepError::SmoothJoinRefuted { .. } => "smooth_join_refuted",
+        PathSweepError::NotFinished { .. } => "not_finished",
+        PathSweepError::Op { .. } => "op",
+    }
+}
+
 /// The stable tag for a classification band that could not be formed
 /// — the inner arm of [`NodeErrorKind::Band`], and the arm a dozen
 /// op refusals carry under their own `band` word one level down.
@@ -2010,6 +2076,27 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::Unminted => "unminted",
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
+        ProgramRefusal::Unlisted { .. } => "unlisted",
+        ProgramRefusal::NestedBlock { .. } => "nested_block",
+        ProgramRefusal::NotAnIndex { .. } => "not_an_index",
+        ProgramRefusal::StrayIndexRead { .. } => "stray_index_read",
+        ProgramRefusal::NotAPath(_) => "not_a_path",
+    }
+}
+
+/// The stable tag for why a program is not a path's — the payload of
+/// [`program_refusal_tag`]'s `not_a_path` arm, published on
+/// `EditError.path_fault`: a count of loops other than one, a
+/// complete-loop form, a chain that closes, a lattice refusal spoken
+/// as a path's, a program drawn on a frame, or a block.
+pub fn path_fault_tag(fault: &PathFault) -> &'static str {
+    match fault {
+        PathFault::LoopCount { .. } => "loop_count",
+        PathFault::CompleteLoop => "complete_loop",
+        PathFault::Closes => "closes",
+        PathFault::Lattice { .. } => "lattice",
+        PathFault::DrawnOn => "drawn_on",
+        PathFault::Block => "block",
     }
 }
 
@@ -3554,6 +3641,7 @@ pub fn maintenance_tag(maintenance: &Maintenance) -> &'static str {
         Maintenance::StrandedSpace { .. } => "stranded_space",
         Maintenance::ProductOutsideWorld { .. } => "product_outside_world",
         Maintenance::ValueDropped { .. } => "value_dropped",
+        Maintenance::ValueRemeasured { .. } => "value_remeasured",
         Maintenance::AnonymousVarRemoved { .. } => "anonymous_var_removed",
         Maintenance::YieldRemoved { .. } => "yield_removed",
         Maintenance::BoundDropped { .. } => "bound_dropped",
@@ -3607,6 +3695,7 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::Unminted => "unminted",
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
+        StepHandleRefusal::Repeated { .. } => "repeated_loop",
     }
 }
 

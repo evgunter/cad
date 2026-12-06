@@ -344,7 +344,6 @@ fn boolean_products_carry_no_scaffold_at_rest() {
         BooleanOp::Subtract,
         &plate,
         &tall,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -366,7 +365,6 @@ fn boolean_products_carry_no_scaffold_at_rest() {
         BooleanOp::Union,
         &plate,
         &boss,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )

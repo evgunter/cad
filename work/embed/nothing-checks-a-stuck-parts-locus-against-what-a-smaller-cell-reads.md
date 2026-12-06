@@ -76,9 +76,10 @@ SURVIVES every row. `a_face_stuck_in_its_chart_and_in_its_poses_is_stuck_where_b
 calls `stuck_in_both` directly, so it pins the combination and not
 that `present` uses it.
 
-No fixture was built, by the lane or the reviewer. `present_posed` only
-ever types `Stuck::at(v)` (the one shared vertex in reach whose corner
-no chart reads), so a fixture needs a sphere face whose STORED chart
+No fixture was built, by the lane or the reviewer. `present_posed`
+types `Stuck::Vertices` only (the vertices of the cell on the shared
+cell at which no chart of the face reads the corner, `unread_corners`,
+any number of them since PR 8404), so a fixture needs a sphere face whose STORED chart
 types `Edge(e)` in a cell (a shared curve no presentation reads, or a
 line with no place) while a pose types an unread corner at a vertex
 off `e`, where the two have no common part and the answer is `Local`,

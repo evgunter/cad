@@ -281,10 +281,10 @@ fn a_shared_wall_carve_records_every_birth_and_every_death_once() {
 /// every direction `test_support::assert_naming_totality` walks — the
 /// one home of the walk, which this suite used to spell inline. The
 /// end-to-end drive of these records through `editor-core`'s
-/// `emit_fillet` on an annulus body is
+/// `emit_blend` on an annulus body is
 /// `editor-core/tests/blend5_rim_support.rs`.
 fn partition_check(src: &Body<f64>, out: &Filleted<f64>, requested: &[EdgeKey]) {
-    let rec = out.naming.as_ref().expect("the surgery keeps its records");
+    let rec = &out.naming;
     assert!(
         rec.blends.is_empty() && rec.corners.is_empty() && rec.trims.is_empty(),
         "a rim-only request fills the rim channels only"
@@ -350,7 +350,7 @@ fn a_seam_two_bands_split_is_named_after_its_source_by_every_row() {
 /// Check every seam `out` split against the rows naming it, and return
 /// how many MATE seams two bands split.
 fn twice_split_seams(src: &Body<f64>, out: &Filleted<f64>) -> usize {
-    let rec = out.naming.as_ref().expect("the surgery keeps its records");
+    let rec = &out.naming;
     let mut seams: Vec<EdgeKey> = rec
         .meridian_splits
         .iter()
@@ -518,7 +518,7 @@ fn every_band_crossing_names_the_seam_its_foot_split() {
 }
 
 fn foot_touches_its_seams_remnant(out: &Filleted<f64>) {
-    let rec = out.naming.as_ref().expect("the surgery keeps its records");
+    let rec = &out.naming;
     let ends = |e: EdgeKey| -> [topo::VertexKey; 2] {
         let (s, t) = out.body.edge_vertices(e).expect("a remnant survives");
         [s, t]

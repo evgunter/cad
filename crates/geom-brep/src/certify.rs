@@ -2949,20 +2949,17 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         crate::offset_meters::chart_arm(&chart.map_scalar(point), p.map(point), point(reach))
     }
 
-    /// The steps the storing door moves a line's candidate toward a spline
-    /// chart before its check ([`Self::admit_stored`]): each squares the
-    /// offset over the chart's curvature radius, so two reach the band from
-    /// its escalation on any chart the line's search reads, and the rest
-    /// are margin.
-    const CHART_STEPS: usize = 4;
-
     /// **The storing door's admitting side**
     /// ([`crate::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2): the
     /// proposal's candidate (its bracket's middle; at an enclosure scalar
     /// one number for the whole family) entered in `T`, and its check run
     /// there. Against an analytic face the check is the surface's residual
     /// at the carrier's point, decided within the band's zero; against a
-    /// spline chart, the point's distance from its foot on the chart.
+    /// spline chart, the point's distance from its foot on the chart. A
+    /// conic's bisected root and a line's crossing of a spline chart are
+    /// admitted only inside the bracket their search proved holds the
+    /// crossing, and the reach each is admitted with is that bracket's
+    /// length (the door's module docs).
     ///
     /// # Errors
     ///
@@ -2973,94 +2970,102 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         surface: &Surface<T>,
         band: Band,
     ) -> Result<(T, crate::curve_face::Bounded<T>), crate::curve_face::StoreRefusal> {
-        use crate::curve_face::{Bounded, Door, StoreRefusal};
-        use geom_core::solved::{Checked, Unstated, decide_admit};
+        use crate::curve_face::{Bounded, Door, Held, StoreRefusal};
+        use geom_core::solved::{Checked, decide_admit};
         let iterate = found.iterate();
         let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
         let carrier = span.carrier();
-        let residual =
-            |at: T| geom_core::Margin::of(crate::implicit_residual(surface, carrier.eval(at)));
+        let door = found.door();
         // What the check bounds along the carrier is the searched door's
         // own statement, read up to a number the door can refuse on, and
-        // the admitted value leaves with the reach the door made of it. A
-        // searched door that states none is admitted beside `Unstated`:
-        // no number stands in for a bound it does not have.
-        let on_residual = |row| {
-            match found.along() {
-                Some(along) => decide_admit(row, candidate, band, |at: T| Checked {
-                    residual: residual(at),
-                    reach: along.metres(band.zero()),
-                    witness: (),
+        // the admitted value leaves with the reach the door made of it.
+        let along = found.along();
+        let reach = along.metres(band.zero());
+        // The least and greatest parameter the search's bracket holds.
+        let bracket = {
+            let (lo, hi) = along.over();
+            (lo.lo(), hi.hi())
+        };
+        // No parameter outside the bracket is a candidate of this root.
+        let inside = || {
+            if bracket.0 <= candidate && candidate <= bracket.1 {
+                Ok(())
+            } else {
+                Err(StoreRefusal::OutsideBracket {
+                    door,
+                    candidate,
+                    bracket,
                 })
-                .map(|(t, ())| {
-                    let (t, reach) = t.into_parts();
-                    (t, Bounded::Admitted(reach))
-                }),
-                None => decide_admit(row, candidate, band, |at: T| Checked {
-                    residual: residual(at),
-                    reach: Unstated,
-                    witness: (),
-                })
-                .map(|(t, ())| (t.into_parts().0, Bounded::Unstated(found.door()))),
             }
+        };
+        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
+        let on_residual = |row| {
+            decide_admit(row, candidate, band, |at: T| Checked {
+                residual: geom_core::Margin::of(residual(at)),
+                reach,
+                witness: (),
+            })
+            .map(|(t, ())| {
+                let (t, reach) = t.into_parts();
+                (t, Bounded::Admitted(reach))
+            })
             .map_err(StoreRefusal::Unadmitted)
         };
-        match found.door() {
+        match (door, found.held()) {
             // Each door's own row for its root's point: the composite's is
             // its search's; a bisected conic's and a line's on a spline
             // face are the stored check's, named for the door.
-            Door::SplineComposite => on_residual("spline_composite_root_on"),
-            Door::ConicQuadric | Door::ConicTorus => on_residual("conic_stored_root_on"),
-            Door::SplineFace => {
+            (Door::SplineComposite, Held::Stretch(..)) => on_residual("spline_composite_root_on"),
+            (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
+                inside()?;
+                // The sign change the bisection closed on, read again at
+                // the bracket's two ends: the residual the walk bisected,
+                // at the carrier's point, on the sign alone.
+                let side = |at: f64| crate::implicit_residual(surface, carrier.eval_at(at));
+                let sides = side(bracket.0) * side(bracket.1);
+                match geom_core::k_stats::prove(
+                    "conic_stored_root_bracket",
+                    geom_core::Margin::sign_of(sides),
+                ) {
+                    Ok(geom_core::Sign::Negative | geom_core::Sign::Zero) => {}
+                    Ok(geom_core::Sign::Positive) => return Err(StoreRefusal::Unbracketed(None)),
+                    Err(diag) => return Err(StoreRefusal::Unbracketed(Some(diag))),
+                }
+                on_residual("conic_stored_root_on")
+            }
+            (Door::SplineFace, Held::Advance(_)) => {
+                inside()?;
                 let chart = surface.spline_chart().ok_or(StoreRefusal::Desync)?;
                 let lane = Self::certified();
                 let row = "spline_face_stored_root_on";
-                // The cell the line's search closed on is as long as the
-                // band's escalation along the line, so its middle need not
-                // read ON. The candidate is moved toward the chart first, a
-                // search step ahead of the check and never a substitute
-                // for it: the moved candidate is the one checked. With
-                // `w` the point's offset from its foot, the chart's tangent
-                // plane at the foot is met a step `|w|²/(w·d)` back along
-                // the line. A step that leaves the bracket the
-                // search proved is not taken, so the stored parameter
-                // stays where every reader placed the proposal.
-                let (lo, hi) = found.iterate_bracket();
-                let (lo, hi) = (lo.lo(), hi.hi());
-                let mid = |x: T| geom::bracket_mid((x.lo(), x.hi()));
-                // The carrier's direction where the search closed.
-                let along = carrier.deriv(iterate);
-                let moved = |at: f64| {
-                    let p = carrier.eval_at(at);
-                    let foot = lane.surface_foot(chart, p).ok()?;
-                    let w = p - foot.foot;
-                    let next = at - mid(w.dot(w)) / mid(w.dot(along));
-                    (lo..=hi).contains(&next).then_some(next)
-                };
-                let candidate = (0..Self::CHART_STEPS)
-                    .try_fold(candidate, |at, _| moved(at).ok_or(at))
-                    .unwrap_or_else(|at| at);
                 let (t, foot) = decide_admit(row, candidate, band, |at: T| {
                     let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at)) {
                         Ok(foot) => (geom_core::Margin::of(foot.distance), true),
                         Err(_) => (geom_core::Margin::of(T::zero()), false),
                     };
-                    // The line's search states no reach for its cell.
                     Checked {
                         residual,
-                        reach: Unstated,
+                        reach,
                         witness,
                     }
                 })
                 .map_err(StoreRefusal::Unadmitted)?;
-                foot.then_some((t.into_parts().0, Bounded::Unstated(Door::SplineFace)))
+                let (t, reach) = t.into_parts();
+                foot.then_some((t, Bounded::Admitted(reach)))
                     .ok_or(StoreRefusal::NoFoot)
             }
-            Door::PlaneCrossing
-            | Door::LineRoots
-            | Door::SpiricPlane
-            | Door::Spiric
-            | Door::Sheet => Err(StoreRefusal::Desync),
+            (
+                Door::SplineComposite
+                | Door::ConicQuadric
+                | Door::ConicTorus
+                | Door::SplineFace
+                | Door::PlaneCrossing
+                | Door::LineRoots
+                | Door::SpiricPlane
+                | Door::Spiric
+                | Door::Sheet,
+                _,
+            ) => Err(StoreRefusal::Desync),
         }
     }
 
