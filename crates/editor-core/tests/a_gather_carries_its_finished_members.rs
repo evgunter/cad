@@ -382,3 +382,50 @@ fn at_interval_the_census_between_carried_members_reads_undecided_in_one_place_a
         );
     }
 }
+
+/// Reviewer probe (round 2): a mirror of a `⊔` of finished members, then
+/// its taker, at `f64` and at `Interval` on the nominal. A mirror moves
+/// what its source holds (`Held::moved_by`): at `f64` the leaf is
+/// finished again on its image; at a box scalar the replay's move keeps
+/// its arrivals' verdicts as they were and its taker's gate carries them.
+#[test]
+fn rg2_a_mirror_of_a_gather_of_finished_members_at_f64_and_interval() {
+    let tol = Tol::witness();
+    let (doc, gather) = product(true, -0.03);
+    let plane = fixture::plane_on(&doc, gather, [0.1, 0.0, 0.0], [-1.0, 0.0, 0.0]);
+    let (doc, mirror) = fixture::insert(
+        doc,
+        Node::Mirror {
+            body: editor_core::Operand::output(gather, 0).into(),
+            plane,
+        },
+    );
+    macro_rules! logged {
+        ($t:ty) => {{
+            let ev: Evaluation<$t> = evaluate(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+            if let Some(e) = ev.node_error(mirror) {
+                eprintln!("RG2 {} mirror refuses: {:?}", stringify!($t), e.kind);
+            }
+            let mut log = ev.value(mirror).map(|v| v.verdicts.to_vec()).unwrap_or_default();
+            let at_node = log.len();
+            let body = held(&ev, mirror);
+            let kind = if matches!(body, Held::Leaf(_)) { "leaf" } else { "finished" };
+            let bracket = geom_core::k_stats::Bracket::open();
+            let taken = body.finished(tol).map(|_| ());
+            let took = bracket.finish().verdicts;
+            let mut tally = std::collections::BTreeMap::new();
+            for v in &took {
+                *tally.entry(v.predicate).or_insert(0usize) += 1;
+            }
+            eprintln!(
+                "RG2 {}: the mirror holds a {kind}; its node logs {at_node}; its taker ({taken:?}) logs {}: {tally:?}",
+                stringify!($t),
+                took.len()
+            );
+            log.extend(took);
+            log
+        }};
+    }
+    let (point, boxed) = (logged!(f64), logged!(Interval));
+    eprintln!("RG2 one vector at both lanes: {}", point == boxed);
+}

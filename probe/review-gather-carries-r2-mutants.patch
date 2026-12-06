@@ -1,0 +1,59 @@
+diff --git a/crates/editor-core/tests/corpus_finish_count.rs b/crates/editor-core/tests/corpus_finish_count.rs
+index 4a35c6778de..6574faacd7e 100644
+--- a/crates/editor-core/tests/corpus_finish_count.rs
++++ b/crates/editor-core/tests/corpus_finish_count.rs
+@@ -39,6 +39,9 @@ fn finishes() -> Vec<(&'static str, u64)> {
+ fn the_corpus_runs_its_pinned_count_of_finishes() {
+     let per_document = finishes();
+     let total: u64 = per_document.iter().map(|(_, n)| n).sum();
++    if std::env::var("RG_PRINT").is_ok() {
++        eprintln!("RG_PRINT {total}: {per_document:?}");
++    }
+     assert_eq!(
+         total, PINNED,
+         "the corpus ran {total} finishes, pinned {PINNED}: {per_document:?}"
+diff --git a/crates/topo/src/finish.rs b/crates/topo/src/finish.rs
+index 1859251b629..c063bfa37b8 100644
+--- a/crates/topo/src/finish.rs
++++ b/crates/topo/src/finish.rs
+@@ -927,7 +927,7 @@ impl<T: AtRestPolicy> Replay<T> {
+             assembled: Some(ReplayedAssembly {
+                 arrivals,
+                 first_row,
+-                kept,
++                kept: kept.filter(|_| std::env::var("RG_MUT").as_deref() != Ok("replaydrops")),
+             }),
+         })
+     }
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index 454a79f242e..c7b78f46849 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -11167,9 +11167,14 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+         let quad = kept.first().and_then(|arrival| arrival.sign.read_at().2);
+         let mut facts = crate::Tier3Facts::default();
+         let mut parts = Vec::with_capacity(kept.len());
+-        for arrival in kept {
+-            parts.push(arrival.sign.of(body));
+-            facts.absorb(arrival.facts);
++        let rg_mut = std::env::var("RG_MUT").unwrap_or_default();
++        for (at, arrival) in kept.into_iter().enumerate() {
++            if !(rg_mut == "droprun" && at > 0) {
++                parts.push(arrival.sign.of(body));
++            }
++            if !(rg_mut == "dropfacts" && at > 0) {
++                facts.absorb(arrival.facts);
++            }
+         }
+         let sign =
+             crate::props::SignCertificate::assembled(body, band, tol, quad, parts).into_parts();
+@@ -11203,7 +11208,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+         // finished (at the run's one tolerance, the gate's) the graft's
+         // tier 3 is theirs: carried, none of it derived again. Otherwise
+         // it is derived.
++        let rg_mut = std::env::var("RG_MUT").unwrap_or_default();
+         let carried_verdict = kept
++            .filter(|_| rg_mut != "derive" && !(rg_mut == "lane" && !T::TAKE_FINISHES))
+             .filter(|kept| !kept.is_empty())
+             .map(|kept| Self::carried(&body, band, tol, kept));
+         let (sign, facts) = match carried_verdict {
