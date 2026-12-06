@@ -1606,6 +1606,17 @@ impl ViewerApp {
             frame::tool_status(self.line_tool, open),
         );
         self.line_tool = open;
+        // **The picture stands before the node the re-pick tool is open
+        // on**, and at the document's end otherwise: a pick on the
+        // drawn picture then names only what stands upstream of the
+        // node whose read it re-points (`world::Picture::before`).
+        // Followed here, first in the batch, so the tool opening or
+        // closing — by its button, a commit, a node undone away — is
+        // what moves it, and nothing else need remember to.
+        let before = self.tools.repick().map(crate::combine::RepickTool::node);
+        if self.session.display().before() != before {
+            ops.insert(0, SessionOp::ShowBefore { node: before });
+        }
         let offered = core::mem::take(&mut self.offered);
         if ops.is_empty() && offered.is_empty() && notices.is_empty() && !self.drafts.has_dropped()
         {
@@ -7474,6 +7485,36 @@ mod properties_pane_tests {
             opened,
             ToolKind::ALL.map(Some),
             "what each kind's button opened, one entry per kind visited"
+        );
+    }
+
+    /// **The picture stands before the node the re-pick tool is open
+    /// on, and at the document's end again once it closes**: the
+    /// frame's batch follows the open tool (`SessionOp::ShowBefore`), so
+    /// a pick on the drawn picture names only what stands upstream of
+    /// the node whose read it re-points.
+    #[test]
+    fn the_picture_stands_before_the_node_a_re_pick_is_open_on() {
+        use crate::tools::ToolKind;
+        let mut driven = Driven::with(Vec::new());
+        driven
+            .app
+            .perform_batch(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        driven.frame(Vec::new());
+        driven.click(&ToolKind::Repick.button());
+        assert_eq!(driven.app.tools.open_kind(), Some(ToolKind::Repick));
+        driven.frame(Vec::new());
+        assert_eq!(
+            driven.app.session.display().before(),
+            Some(extrude()),
+            "the picture stands before the extrude"
+        );
+        driven.app.tools.close();
+        driven.frame(Vec::new());
+        assert_eq!(
+            driven.app.session.display().before(),
+            None,
+            "and at the end again once the tool is closed"
         );
     }
 

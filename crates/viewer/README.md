@@ -2425,26 +2425,49 @@ holds its pick the way the seated tools hold theirs
 - a body or profile seat (`Target`, `Body`, `From`; `Profile`,
   `Section`, `Path`) holds one `Seats` seat;
 - a plane (`Tool`, `Plane`) holds a `PlaneSeat`, the plane half of the
-  mirror's and the split's `PlaneSeats`: a face read as its plane, a
-  `Plane` variable, or a datum read as its frame;
+  mirror's and the split's `PlaneSeats`: a face read as its plane, or a
+  `Plane` variable;
 - a face reference (`Frame`, `Traced`, `Cleared`, `Measured`) holds a
   face pick and the body it was picked on; `Frame` is written as the
   chart the profile form lays on a face;
 - an edge set (`Selection`) holds a `BlendTool`, a face list (`Open`) a
   `ShellTool`.
 
+**While it is open the picture stands before its node.** A split, a
+mirror, a blend or a shell takes over what read its input, so at the
+document's end every face or edge a person can click on that body is
+the node's own result, downstream of it, and a re-pick onto one would
+be refused as a cycle. The application's batch follows the open tool
+with `SessionOp::ShowBefore`, a display operation
+(`display::DisplayState::set_before`): the picture drawn and picked is
+then `world::Picture::before` the node — `Picture::of` with the node
+and every node reading it (`world::at_and_after`) left out, as readers
+and as drawings — so the bodies they took over are shown, their own
+drawings hidden, and a pick names only what stands upstream of the
+node. The pick index's key carries those shows
+(`DocSession::picture_shown`). Closing the tool stands the picture at
+the document's end again, and a node an undo takes away stands it there
+too (`DisplayState::prune`) and closes the tool
+(`combine::RepickEvent::NodeGone`).
+
 It commits one `SessionOp::Repick`, which the session lowers against
 the document it enters (`DocSession::repicked`, through the same
 `require_read`, `tool_plane`, `asserted` and selection doors the
 inserts use) into one `DocEdit::SetParam` with a `SlotValue::Read` on
-`SlotId::Operand` — one undo step. A refused pick is the door's own
-refusal. A boolean's members and cuts are `DocEdit::SetMembers`'s, a
-placement's seats the placement editor's, and a profile's source its
-source field's; the tool is not offered on those rows. Its cursor rule
-is the open tool's, not its kind's: `Tools::pick_kinds` asks the held
-pick (faces and datums for a plane, edges for a selection, any for a
-seat). The slot door clears a seat's role, so a plane re-picked onto a
-frame's `xy` is refused by kind rather than written.
+`SlotId::Operand` — one undo step. A member of a family (`xs[i]`) is
+gated as the subtract's `from` is, and its indices are written beside
+the read as the seat's own Count slots (`DocEdit::SetStructuralParam`
+on `SlotId::Index`), in the same step. A refused pick is the door's own
+refusal. A boolean's members and cuts are `DocEdit::SetMembers`'s, and
+a `Place`'s seats, its `Source` among them, the placement editor's; the
+tool is not offered on those rows. Its cursor rule is the open tool's,
+not its kind's: `Tools::pick_kinds` asks the held pick (faces for a
+plane or a reference, edges for a selection, any for a seat). The slot
+door writes a read with no role, so it cannot write a frame's `xy` at a
+plane slot (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`);
+the tool declines a frame variable or a datum there at the pick, in the
+door's words (`combine::RepickEvent::Refused`, `EditError::SlotVarKind`),
+rather than hold a commit that could only be refused.
 
 ### The boolean tool takes N picks, or two seats
 

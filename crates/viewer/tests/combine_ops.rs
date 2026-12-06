@@ -779,22 +779,27 @@ fn l_block_and_walls(
     (session, block, [y_wall, x_wall])
 }
 
-/// **A live split's plane re-picks onto another face, and the cut
-/// moves, in one undo step** (`crates/viewer/README.md`, "The seated
-/// tools whose values have a home"). The L block split along its inner
-/// wall at `y = 10 mm`; the re-pick tool, opened on the split's tool
-/// slot, takes the inner wall at `x = 10 mm` as the split tool takes a
-/// plane, and its commit is one `SetParam` with the read: the cut moves
-/// to that wall (30 × 10 above, 20 × 10 below). One undo puts the cut
-/// back on the first wall, and one redo moves it again.
+/// **A live split's plane re-picks onto another face picked after the
+/// insert, and the cut moves, in one undo step** (`crates/viewer/README.md`,
+/// "The re-pick tool writes a live node's operand slot"). The L block
+/// split along its inner wall at `y = 10 mm`. As drawn at the document's
+/// end the wall at `x = 10 mm` is a face of the split's own fragment, a
+/// pick of which the door would refuse as a cycle; with the re-pick tool
+/// open on the split's tool slot the picture stands before the split
+/// (`SessionOp::ShowBefore`), and the same ray meets the block's wall,
+/// which the tool takes as the split tool takes a plane. Its commit is
+/// one `SetParam` with the read: the cut moves to that wall (30 × 10
+/// above, 20 × 10 below). One undo puts the cut back, one redo moves it
+/// again.
 ///
-/// *Breaks if* the re-pick tool stops holding a face as the plane, its
-/// commit writes anything but the split's tool slot, or the write takes
-/// more than one history step.
+/// *Breaks if* the picture does not stand before the node while the
+/// tool is open, the tool stops holding a face as the plane, its commit
+/// writes anything but the split's tool slot, or the write takes more
+/// than one history step.
 #[test]
 fn a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step() {
     let tol = Tol::witness();
-    let (mut session, block, [y_wall, x_wall]) = l_block_and_walls(tol);
+    let (mut session, block, [y_wall, _]) = l_block_and_walls(tol);
     let split = session_insert(
         &mut session,
         SessionOp::AddSplit {
@@ -812,12 +817,24 @@ fn a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step() {
         at(inserted, cut_on_y),
         "inserted on the wall at y = 10 mm: {inserted:?}"
     );
+    let x_ray = common::along_x(-1.0, 0.015, 0.5 * L_HEIGHT);
+    let drawn = common::displayed_face_at(&session, &common::plate_index(&session), &x_ray);
+    assert_ne!(
+        drawn.node, block,
+        "at the document's end the wall is drawn on what the split made"
+    );
 
-    let repick =
-        viewer::combine::RepickTool::aimed(session.committed_doc(), split, OperandSlot::Tool)
-            .expect("a split's plane re-picks");
     let mut tools = Tools::new();
-    tools.open_repick(repick);
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(session.committed_doc(), split, OperandSlot::Tool)
+            .expect("a split's plane re-picks"),
+    );
+    common::stand_as_the_tool_does(&mut session, &tools);
+    let x_wall = common::displayed_face_at(&session, &common::plate_index(&session), &x_ray);
+    assert_eq!(
+        x_wall.node, block,
+        "standing before the split, the wall is the block's"
+    );
     let declined = tools.feed(
         session.committed_doc(),
         Err(viewer::pickcache::NotIndexed::Absent),
@@ -853,6 +870,8 @@ fn a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step() {
         outcome.committed
     );
     assert_eq!(session.history().len(), steps + 1, "one history step");
+    tools.close();
+    common::stand_as_the_tool_does(&mut session, &tools);
     let moved = split_volumes(&mut session, split, tol);
     assert!(
         at(moved, cut_on_x),
@@ -889,6 +908,30 @@ fn a_refused_re_pick_says_the_doors_refusal_and_records_nothing() {
             plane,
         },
     );
+    let steps = session.history().len();
+    // A face of what the split made, as the picture draws it at the
+    // document's end, reads the split itself: the door refuses the
+    // cycle, which is why the tool stands the picture before the node.
+    session.pump();
+    let drawn = common::displayed_face_at(
+        &session,
+        &common::plate_index(&session),
+        &common::down_at(0.0, 0.0),
+    );
+    let refused = session.perform(SessionOp::Repick {
+        node: split,
+        slot: OperandSlot::Tool,
+        pick: viewer::session::Repicked::Plane(viewer::session::ToolPlane::Face(drawn)),
+    });
+    assert!(
+        matches!(
+            refused.refusal.as_ref(),
+            Some(Refusal::Edit(error)) if matches!(**error, EditError::WouldCycle { .. })
+        ),
+        "a face of the split's own result: {:?}",
+        refused.refusal
+    );
+    assert_eq!(session.history().len(), steps, "a refusal records nothing");
     let other = common::xy_box_in(&mut session, A);
     let profile = common::rectangle_in(&mut session, 0.01, 0.01);
     let steps = session.history().len();
@@ -908,7 +951,7 @@ fn a_refused_re_pick_says_the_doors_refusal_and_records_nothing() {
     let refused = session.perform(SessionOp::Repick {
         node: split,
         slot: OperandSlot::Target,
-        pick: viewer::session::Repicked::Read(profile.into()),
+        pick: viewer::session::Repicked::Read(BodyRead::plain(Operand::from(profile))),
     });
     assert!(
         matches!(
@@ -920,6 +963,70 @@ fn a_refused_re_pick_says_the_doors_refusal_and_records_nothing() {
         refused.refusal
     );
     assert_eq!(session.history().len(), steps, "a refusal records nothing");
+}
+
+/// **A plane slot declines a frame's `xy` at the pick, in the door's
+/// words**: the slot door writes a read with no role, so a datum's
+/// frame at a split's plane would be refused by kind
+/// (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`).
+/// The re-pick tool narrows its cursor to faces, and a datum fed to it
+/// whole is declined with that refusal, `EditError::SlotVarKind`,
+/// holding nothing.
+#[test]
+fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
+    let repick = a_split_plane_repick();
+    let mut tools = Tools::new();
+    tools.open_repick(repick.clone());
+    assert_eq!(
+        tools.pick_kinds(),
+        viewer::pickindex::PickKinds::FacesOnly,
+        "a face is what lands at a plane slot"
+    );
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let block = common::xy_box_in(&mut session, A);
+    let plane = common::cut_across(&session, block, 0.005);
+    let split = session_insert(
+        &mut session,
+        SessionOp::AddSplit {
+            target: block.into(),
+            plane,
+        },
+    );
+    let datum = session_insert(
+        &mut session,
+        SessionOp::AddDatum {
+            space: pncad::document::VarId::WORLD,
+        },
+    );
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(session.committed_doc(), split, OperandSlot::Tool)
+            .expect("a split's plane re-picks"),
+    );
+    let notices = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(Selection::Node(datum))],
+    );
+    let [viewer::tools::ToolNotice::Repick(viewer::combine::RepickEvent::Refused(refusal))] =
+        &notices[..]
+    else {
+        panic!("one notice, the door's refusal: {notices:?}")
+    };
+    assert!(
+        matches!(
+            **refusal,
+            EditError::SlotVarKind {
+                found: pncad::document::VarKind::Frame,
+                ..
+            }
+        ),
+        "{refusal:?}"
+    );
+    assert!(
+        tools.repick().expect("still open").op().is_err(),
+        "nothing is held"
+    );
 }
 
 /// **A row's default spacing is the clearing step rounded up to a round
@@ -3055,7 +3162,9 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
             Seat::Profile => SessionOp::Repick {
                 node: extrude,
                 slot: OperandSlot::Profile,
-                pick: viewer::session::Repicked::Read(filled(Seat::Profile).into()),
+                pick: viewer::session::Repicked::Read(BodyRead::plain(Operand::from(filled(
+                    Seat::Profile,
+                )))),
             },
             Seat::Referenced => SessionOp::Repick {
                 node: clearance,
@@ -3348,6 +3457,7 @@ fn a_lost_picks_notice_names_the_node_as_the_seat_line_does() {
 /// different tool authors — or one no tool does — closes nothing.
 #[test]
 fn a_tool_closes_on_its_own_committed_edit() {
+    let repick = a_split_plane_repick();
     let edits = [
         (
             ToolKind::Boolean,
@@ -3376,11 +3486,24 @@ fn a_tool_closes_on_its_own_committed_edit() {
                 },
             },
         ),
+        // The re-pick tool opens aimed at a slot (`open_kind`), and its
+        // edit is the re-pick of that slot.
+        (
+            ToolKind::Repick,
+            SessionOp::Repick {
+                node: repick.node(),
+                slot: repick.slot(),
+                pick: viewer::session::Repicked::Plane(viewer::session::ToolPlane::Face(end_cap(
+                    RecipeNodeId::new(0, tagged(1)),
+                ))),
+            },
+        ),
     ];
     let mut tools = Tools::new();
     for (author, op) in &edits {
         for open in ToolKind::ALL {
-            tools.open(open);
+            open_kind(&mut tools, open, &repick);
+            assert_eq!(tools.open_kind(), Some(open), "{open:?} is open");
             assert_eq!(
                 tools.commits_open_tool(op),
                 open == *author,
@@ -3407,7 +3530,7 @@ fn a_tool_closes_on_its_own_committed_edit() {
         SessionOp::Undo,
     ] {
         for open in ToolKind::ALL {
-            tools.open(open);
+            open_kind(&mut tools, open, &repick);
             assert!(!tools.commits_open_tool(&op), "{op:?} with {open:?} open");
         }
     }
@@ -3839,9 +3962,9 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             ToolKind::Loft => PickKinds::Any,
             // It opens faces, and its body is theirs or a tree pick.
             ToolKind::Shell => PickKinds::FacesOnly,
-            // Its slot's: a split's plane is a face or a datum, as the
-            // split tool's is.
-            ToolKind::Repick => PickKinds::FacesAndDatums,
+            // Its slot's: a split's plane is a face, a datum's frame
+            // being what the slot door cannot write.
+            ToolKind::Repick => PickKinds::FacesOnly,
         };
         assert_eq!(tools.pick_kinds(), want, "{kind:?}");
     }
@@ -5349,5 +5472,115 @@ fn a_transform_of_a_pattern_seats_where_evaluation_takes_it() {
         eval.result(made).and_then(NodeResult::error).is_none(),
         "the union of the family evaluates: {:?}",
         eval.result(made).and_then(NodeResult::error)
+    );
+}
+
+/// **A subtraction's kept body re-picks onto another member of a
+/// family, and the member's index is written with it**: box `B` stands
+/// inside member 1 of a pattern alone, and `pattern[0] − B` keeps all of
+/// member 0. The re-pick tool, opened on the subtraction's `from`, takes
+/// member 1 where the picture stands before the subtraction; its commit
+/// writes the read and the seat's index in one step, and the result is
+/// member 1 less `B`.
+///
+/// *Breaks if* the re-pick drops the member's index (the seat would go
+/// on reading member 0), or writes it in a second history step.
+#[test]
+fn a_subtractions_kept_body_re_picks_onto_another_member_at_its_index() {
+    let tol = Tol::witness();
+    let (one, small) = (A[0] * A[1] * A[2], B[0] * B[1] * B[2]);
+    let (mut session, pattern, inner) = pattern_and_box_inside_member_one(tol);
+    let cut = session_insert(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec: BooleanSpec::Subtract {
+                from: member(pattern, 0),
+                tool: vec![inner.into()],
+            },
+        },
+    );
+    assert_volume(&mut session, cut, one, tol);
+
+    let mut tools = Tools::new();
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(session.committed_doc(), cut, OperandSlot::From)
+            .expect("a subtraction's kept body re-picks"),
+    );
+    common::stand_as_the_tool_does(&mut session, &tools);
+    // Clear of `B`'s footprint, so the ray meets member 1's top.
+    let pick = picked_from_above(&session, A[0] * 2.0 - 0.015, 0.0);
+    let declined = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(pick)],
+    );
+    assert!(declined.is_empty(), "{declined:?}");
+    let op = tools
+        .repick()
+        .expect("the re-pick tool is open")
+        .op()
+        .expect("a member is held");
+    assert!(
+        matches!(
+            &op,
+            SessionOp::Repick {
+                pick: viewer::session::Repicked::Read(read),
+                ..
+            } if *read == member(pattern, 1)
+        ),
+        "the member the ray met, by its index: {op:?}"
+    );
+    let steps = session.history().len();
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert_eq!(session.history().len(), steps + 1, "one history step");
+    assert_volume(&mut session, cut, one - small, tol);
+}
+
+/// **A re-pick whose node is undone away closes, and says so**: the
+/// tool open on a split's plane, the split undone. The survival step
+/// closes the tool with `RepickEvent::NodeGone`, said in the panel's
+/// words, rather than leaving a commit open that could only be refused;
+/// the picture the tool stood before the split stands at the end again.
+#[test]
+fn a_re_pick_whose_node_is_undone_away_closes_and_says_so() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let block = common::xy_box_in(&mut session, A);
+    let plane = common::cut_across(&session, block, 0.005);
+    let split = session_insert(
+        &mut session,
+        SessionOp::AddSplit {
+            target: block.into(),
+            plane,
+        },
+    );
+    let mut tools = Tools::new();
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(session.committed_doc(), split, OperandSlot::Tool)
+            .expect("a split's plane re-picks"),
+    );
+    common::stand_as_the_tool_does(&mut session, &tools);
+    assert_eq!(session.display().before(), Some(split));
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    session.pump();
+    assert_eq!(
+        session.display().before(),
+        None,
+        "a picture before a node gone stands at the end"
+    );
+    let notices = tools.reconcile(session.committed_doc(), session.landed_pair());
+    assert_eq!(tools.open_kind(), None, "the tool closed");
+    let [viewer::tools::ToolNotice::Repick(viewer::combine::RepickEvent::NodeGone { node, .. })] =
+        &notices[..]
+    else {
+        panic!("one notice, the node gone: {notices:?}")
+    };
+    assert_eq!(node.id(), split);
+    let said = notices[0].to_string();
+    assert!(
+        said.contains("is gone, so its tool has nothing to re-pick: the re-pick tool closed"),
+        "{said}"
     );
 }

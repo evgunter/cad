@@ -459,6 +459,21 @@ pub enum HeldPlane {
     },
 }
 
+/// **A held face's survival**, the one rule every tool that holds a face
+/// asks of the landed pair: `None` while the face still resolves, else
+/// the resolution machinery's verdict, which the drop says
+/// ([`PlaneEvent::PlaneLost`], [`AssertionEvent::FaceLost`],
+/// [`RepickEvent::FaceLost`]).
+fn lost_face(
+    doc: &Doc<ProfileProgram>,
+    eval: &Evaluation<f64>,
+    held: &HeldPick,
+) -> Option<Box<pncad::select::Resolution>> {
+    let face = held.face();
+    let verdict = crate::tree::pick_resolution(doc, eval, face.node, face.body, &face.name);
+    (!crate::session::select::resolves(&verdict)).then(|| Box::new(verdict))
+}
+
 /// **One plane, held as a pick**: a face read as its plane, or a plane
 /// variable the document defines — what [`PlaneSeats`] holds beside its
 /// body seat, and what the re-pick tool holds at a live split's or
@@ -570,17 +585,14 @@ impl PlaneSeat {
         // line never said.
         match self.plane.take()? {
             HeldPlane::Face(plane) => {
-                let face = plane.face();
-                let verdict =
-                    crate::tree::pick_resolution(doc, eval, face.node, face.body, &face.name);
-                if crate::session::select::resolves(&verdict) {
+                let Some(resolution) = lost_face(doc, eval, &plane) else {
                     self.plane = Some(HeldPlane::Face(plane));
                     return None;
-                }
+                };
                 Some(PlaneEvent::PlaneLost {
                     role,
                     plane,
-                    resolution: Box::new(verdict),
+                    resolution,
                 })
             }
             HeldPlane::Defined { var, through } => {
@@ -1006,8 +1018,9 @@ impl Repicking {
             O::Open => Some(Self::Faces(crate::shelltool::ShellTool::default())),
             // `SetMembers` writes a boolean's list whole.
             O::Member(_) | O::Members | O::Cut(_) | O::Cuts => None,
-            // The placement editor writes a placement's bundle and its
-            // target, and a source's body field its source.
+            // The placement editor writes a placement's bundle, and its
+            // source (`Source`, the body a `Place` places) by its
+            // re-target.
             O::Side { .. } | O::Along { .. } | O::About { .. } | O::Space | O::Source => None,
             // No node's operand rows hold these.
             O::Input | O::Of | O::Axis | O::Face => None,
@@ -1050,8 +1063,8 @@ impl RepickTool {
         &self.held
     }
 
-    /// **What the cursor may pick**: a plane's faces and datums, a
-    /// reference's faces, a set's edges or faces, and a seat's bodies
+    /// **What the cursor may pick**: a plane's faces, a reference's
+    /// faces, a set's edges or faces, and a seat's bodies
     /// through a face or an edge — or, for a profile, the bare cursor's
     /// rule, which alone picks a profile's drawn outline
     /// (`crate::tools::ToolKind::pick_kinds`).
@@ -1060,8 +1073,11 @@ impl RepickTool {
         match &self.held {
             Repicking::Seat(seats) if seats.role(0) == Seat::Profile => PickKinds::Any,
             Repicking::Seat(_) => PickKinds::FacesAndEdges,
-            Repicking::Plane(_) => PickKinds::FacesAndDatums,
-            Repicking::Reference { .. } | Repicking::Faces(_) => PickKinds::FacesOnly,
+            // A face: a datum's plane is its frame's `xy`, which the
+            // slot door cannot write ([`Self::feed`]).
+            Repicking::Plane(_) | Repicking::Reference { .. } | Repicking::Faces(_) => {
+                PickKinds::FacesOnly
+            }
             Repicking::Edges(_) => PickKinds::EdgesOnly,
         }
     }
@@ -1084,7 +1100,37 @@ impl RepickTool {
                 }
                 None
             }
-            Repicking::Plane(plane) => plane.feed(doc, selection).map(RepickEvent::Plane),
+            Repicking::Plane(plane) => {
+                // A frame's `xy` plane, picked as a frame variable or a
+                // datum whole, is what the slot door cannot write: it
+                // writes the read with no role, so reads the frame as
+                // itself and refuses it by kind
+                // (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`).
+                // It is declined at the pick in the door's words rather
+                // than held for a commit that could only be refused.
+                let frame = match selection {
+                    Selection::Variable(var)
+                        if doc.var(*var).map(pncad::document::Var::kind)
+                            == Some(VarKind::Frame) =>
+                    {
+                        Some(*var)
+                    }
+                    Selection::Node(node) => crate::tools::datum_frame(doc, *node),
+                    _ => None,
+                };
+                match frame {
+                    Some(frame) => Some(RepickEvent::Refused(Box::new(
+                        pncad::document::EditError::SlotVarKind {
+                            var: Box::new(doc.spoken_var(frame)),
+                            node: self.node.clone(),
+                            slot: pncad::document::SlotId::Operand(self.slot),
+                            found: VarKind::Frame,
+                            expected: self.slot.kind(),
+                        },
+                    ))),
+                    None => plane.feed(doc, selection).map(RepickEvent::Plane),
+                }
+            }
             Repicking::Reference { face, body, .. } => {
                 match selection {
                     Selection::Face(picked) => {
@@ -1127,14 +1173,24 @@ impl RepickTool {
         matches!(&self.held, Repicking::Seat(seats) if seats.awaits_half(0))
     }
 
-    /// **The survival step**: a held node the document no longer holds,
-    /// a held face or edge the landed pair no longer resolves, each
-    /// dropped and said, as the inserting tool drops it.
+    /// **The survival step**: the node re-picked gone from `doc`, which
+    /// closes the tool ([`RepickEvent::NodeGone`]); else a held node the
+    /// document no longer holds, a held face or edge the landed pair no
+    /// longer resolves, each dropped and said, as the inserting tool
+    /// drops it.
     pub fn reconcile(
         &mut self,
         doc: &Doc<ProfileProgram>,
         landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
     ) -> Vec<RepickEvent> {
+        // The node whose read is re-picked is gone (an undo took it): no
+        // commit could land, so the tool has nothing left to hold.
+        if doc.node(self.node.id()).is_none() {
+            return vec![RepickEvent::NodeGone {
+                node: self.node.clone(),
+                slot: self.slot,
+            }];
+        }
         match &mut self.held {
             Repicking::Seat(seats) => seats
                 .reconcile(doc)
@@ -1152,19 +1208,15 @@ impl RepickTool {
                     .into_iter()
                     .map(RepickEvent::Seat)
                     .collect();
-                if let (Some((landed_doc, eval)), Some(held)) = (landed, face.as_ref()) {
-                    let at = held.face();
-                    let verdict =
-                        crate::tree::pick_resolution(landed_doc, eval, at.node, at.body, &at.name);
-                    if !crate::session::select::resolves(&verdict)
-                        && let Some(face) = face.take()
-                    {
-                        events.push(RepickEvent::FaceLost {
-                            role: *role,
-                            face,
-                            resolution: Box::new(verdict),
-                        });
-                    }
+                if let (Some((landed_doc, eval)), Some(held)) = (landed, face.as_ref())
+                    && let Some(resolution) = lost_face(landed_doc, eval, held)
+                    && let Some(face) = face.take()
+                {
+                    events.push(RepickEvent::FaceLost {
+                        role: *role,
+                        face,
+                        resolution,
+                    });
                 }
                 events
             }
@@ -1244,7 +1296,7 @@ impl RepickTool {
     /// ([`SeatError::Empty`]).
     pub fn op(&self) -> Result<SessionOp, SeatError> {
         let pick = match &self.held {
-            Repicking::Seat(seats) => Repicked::Read(seats.require_read(0)?),
+            Repicking::Seat(seats) => Repicked::Read(seats.require_body_read(0)?),
             Repicking::Plane(plane) => Repicked::Plane(plane.tool_plane()?),
             Repicking::Reference { role, face, body } => Repicked::Seat(match face {
                 Some(held) => AssertedSeat::Face(held.face().clone()),
@@ -1276,9 +1328,23 @@ impl RepickTool {
 }
 
 /// A typed event of the re-pick tool the chrome renders: a pick it
-/// dropped, or one it declined — the event of the holder that took it.
+/// dropped, or one it declined — the event of the holder that took it —
+/// or the node it was opened on gone, which closes it.
 #[derive(Debug)]
 pub enum RepickEvent {
+    /// The node whose read the tool re-picks is gone from the document:
+    /// the tool closes ([`crate::tools::Tools::reconcile`]).
+    NodeGone {
+        /// The node, as the document last spoke it.
+        node: SpokenNode,
+        /// The slot the tool was open on.
+        slot: pncad::document::OperandSlot,
+    },
+    /// A pick the slot door would refuse, declined at the pick in the
+    /// door's own words: a frame's `xy` plane at a plane slot, which the
+    /// door reads with no role and so as a frame
+    /// (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`).
+    Refused(Box<pncad::document::EditError>),
     /// A held body or profile left the document.
     Seat(SeatEvent),
     /// The held plane was dropped, or a variable that is no plane
@@ -1303,6 +1369,15 @@ pub enum RepickEvent {
 impl Say for RepickEvent {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
+            Self::NodeGone { node, slot } => say!(
+                f,
+                by.mention(node),
+                format_args!(
+                    " is gone, so its {} has nothing to re-pick: the re-pick tool closed",
+                    slot.label()
+                )
+            ),
+            Self::Refused(refusal) => refusal.say(f, by),
             Self::Seat(event) => event.say(f, by),
             Self::Plane(event) => event.say(f, by),
             Self::FaceLost { role, face, .. } => {
@@ -1645,18 +1720,16 @@ impl AssertionTool {
             let Some(AssertedPick::Face(held)) = pick else {
                 continue;
             };
-            let face = held.face();
-            let verdict = crate::tree::pick_resolution(doc, eval, face.node, face.body, &face.name);
-            if crate::session::select::resolves(&verdict) {
+            let Some(resolution) = lost_face(doc, eval, held) else {
                 continue;
-            }
+            };
             let Some(AssertedPick::Face(face)) = pick.take() else {
                 unreachable!("the seat was just read as a face")
             };
             events.push(AssertionEvent::FaceLost {
                 role,
                 face,
-                resolution: Box::new(verdict),
+                resolution,
             });
         }
         self.settle();

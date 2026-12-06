@@ -333,6 +333,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::SaveAsNewDocument(_)
         | SessionOp::SaveAnyway(..)
         | SessionOp::SetBodyOn { .. }
+        | SessionOp::ShowBefore { .. }
         | SessionOp::SetSpaceHidden { .. }
         | SessionOp::BeginFreeMove { .. }
         | SessionOp::PreviewFreeMove { .. }
@@ -1394,12 +1395,17 @@ impl Tools {
                     .map(ToolNotice::Shell)
                     .collect();
             }
+            // The node it was opened on gone, the tool closes: no
+            // commit of it could land.
             OpenTool::Repick(tool) => {
-                return tool
-                    .reconcile(doc, landed)
-                    .into_iter()
-                    .map(ToolNotice::Repick)
-                    .collect();
+                let events = tool.reconcile(doc, landed);
+                if events
+                    .iter()
+                    .any(|event| matches!(event, crate::combine::RepickEvent::NodeGone { .. }))
+                {
+                    self.open = None;
+                }
+                return events.into_iter().map(ToolNotice::Repick).collect();
             }
         };
         dropped

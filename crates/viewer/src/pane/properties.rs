@@ -104,8 +104,11 @@ impl ViewerBehavior<'_> {
                     node,
                     self.session.part_files(),
                 );
-                let committed = self.session.committed_doc();
-                let aim = |slot| crate::combine::RepickTool::aimed(committed, node, slot);
+                // Aimed over the document the rows are drawn from, so a
+                // row offers the button exactly where it shows the read;
+                // a value gesture's scratch shares the committed graph,
+                // whose door the commit enters.
+                let aim = |slot| crate::combine::RepickTool::aimed(doc, node, slot);
                 let repick =
                     relation_rows(ui, doc, Direction::Reads, &related.reads, self.ops, aim);
                 relation_rows(

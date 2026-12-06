@@ -101,6 +101,14 @@ impl Drawn {
     pub fn of_node(&self, node: RecipeNodeId) -> bool {
         self.node == node || self.within.contains(&node)
     }
+
+    /// Whether this is a drawing of the body of some node of `nodes`
+    /// ([`Drawn::of_node`]).
+    pub fn of_any(&self, nodes: &BTreeSet<RecipeNodeId>) -> bool {
+        core::iter::once(&self.node)
+            .chain(&self.within)
+            .any(|node| nodes.contains(node))
+    }
 }
 
 /// **What `var`, read as a body by `reader` with the indices `at`,
@@ -388,13 +396,33 @@ pub struct Picture {
 impl Picture {
     /// The picture `doc` draws, its readers' values `standing`'s.
     pub fn of(doc: &Doc<ProfileProgram>, standing: &RunStanding) -> Self {
+        Self::without(doc, standing, &BTreeSet::new())
+    }
+
+    /// **The picture `doc` drew before `node`**: [`Picture::of`] with
+    /// `node` and every node that reads it ([`at_and_after`]) left out,
+    /// as readers and as drawings both — what the document showed
+    /// before `node` took over what it reads. A pick on it names only
+    /// what stands upstream of `node`, which is what a re-pick of one
+    /// of `node`'s reads may name ([`crate::combine::RepickTool`]).
+    pub fn before(doc: &Doc<ProfileProgram>, standing: &RunStanding, node: RecipeNodeId) -> Self {
+        Self::without(doc, standing, &at_and_after(doc, node))
+    }
+
+    /// [`Picture::of`] over the document less `left_out`: those nodes
+    /// neither take a body nor are drawn.
+    fn without(
+        doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
+        left_out: &BTreeSet<RecipeNodeId>,
+    ) -> Self {
         // Per node: `None` where some read with a value takes it whole,
         // else the bodies such reads take alone; and the same of the
         // reads with no value, which give back what they read.
         let mut taken: BTreeMap<RecipeNodeId, Option<BTreeSet<u32>>> = BTreeMap::new();
         let mut freed: BTreeMap<RecipeNodeId, Option<BTreeSet<u32>>> = BTreeMap::new();
         let mut stand_ins = Vec::new();
-        for id in doc.ids() {
+        for id in doc.ids().into_iter().filter(|id| !left_out.contains(id)) {
             let valued = !standing.lacks(id);
             for (at, covers) in takes(doc, id) {
                 let into = if valued { &mut taken } else { &mut freed };
@@ -414,7 +442,7 @@ impl Picture {
         }
         let mut drawn = Vec::new();
         for id in doc.ids() {
-            if !doc.node(id).is_some_and(builds_a_body) {
+            if left_out.contains(&id) || !doc.node(id).is_some_and(builds_a_body) {
                 continue;
             }
             let kept = match (taken.get(&id), freed.get(&id)) {
@@ -439,7 +467,8 @@ impl Picture {
             };
             pieces(doc, standing, id, kept, &mut Vec::new(), &mut drawn);
         }
-        let product = product_of(doc, standing);
+        let mut product = product_of(doc, standing);
+        product.retain(|piece| !piece.of_any(left_out));
         let mut picture = Self {
             drawn,
             product: Vec::new(),
@@ -604,6 +633,38 @@ fn pieces(
             covers,
             within: within.clone(),
         });
+    }
+}
+
+/// **`node` and every node that reads it**, directly or through
+/// another ([`Doc::upstream`]: reading is the only dependency) — what
+/// [`Picture::before`] leaves out. Empty for a node `doc` does not
+/// hold.
+pub fn at_and_after(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
+    let mut after = BTreeSet::new();
+    if doc.node(node).is_none() {
+        return after;
+    }
+    after.insert(node);
+    let reads: Vec<(RecipeNodeId, Vec<RecipeNodeId>)> = doc
+        .ids()
+        .into_iter()
+        .map(|id| (id, doc.upstream(id)))
+        .collect();
+    // To a fixpoint: a node reads one already in the set. The document
+    // is acyclic, so each pass adds a node or ends the walk.
+    loop {
+        let grew = reads
+            .iter()
+            .filter(|(id, upstream)| {
+                !after.contains(id) && upstream.iter().any(|read| after.contains(read))
+            })
+            .map(|(id, _)| *id)
+            .collect::<Vec<_>>();
+        if grew.is_empty() {
+            return after;
+        }
+        after.extend(grew);
     }
 }
 

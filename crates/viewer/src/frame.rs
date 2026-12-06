@@ -793,6 +793,11 @@ pub fn acts(op: &SessionOp) -> bool {
         // folder a question; it does nothing to the document, so the
         // last complaint still stands.
         SessionOp::ReadFolder => false,
+        // The picture standing before a node follows the re-pick tool
+        // being open (`app::ViewerApp`'s sync); opening the tool was
+        // the act, and closing it after a refusal must not wipe the
+        // refusal it closed on.
+        SessionOp::ShowBefore { .. } => false,
         SessionOp::Select(_)
         | SessionOp::Follow(_)
         | SessionOp::DeleteNode { .. }
@@ -2368,7 +2373,10 @@ pub fn tool_notice(
         // Each holder's event, retold as its own tool's is.
         ToolNotice::Repick(event) => match event {
             crate::combine::RepickEvent::Seat(SeatEvent::PickLost { .. })
-            | crate::combine::RepickEvent::FaceLost { .. } => Retold::Never,
+            | crate::combine::RepickEvent::FaceLost { .. }
+            | crate::combine::RepickEvent::NodeGone { .. } => Retold::Never,
+            // A declined pick: the same pick says it again.
+            crate::combine::RepickEvent::Refused(_) => Retold::Again,
             crate::combine::RepickEvent::Plane(event) => plane_retold(event),
             crate::combine::RepickEvent::Blend(event) => blend_retold(event),
             crate::combine::RepickEvent::Shell(event) => shell_retold(event),

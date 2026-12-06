@@ -482,6 +482,20 @@ pub enum SessionOp {
         /// On, or off.
         on: bool,
     },
+    /// **Stand the picture before `node`, or again at the document's
+    /// end** (`None`): a DISPLAY operation as [`SessionOp::SetBodyOn`]
+    /// is ([`crate::display::DisplayState::set_before`]). The picture
+    /// drawn and picked is then the one the document drew before
+    /// `node` ([`crate::world::Picture::before`]): what `node` and its
+    /// readers took over shown, their own drawings hidden. The re-pick
+    /// tool stands it so while it is open on one of `node`'s reads, so
+    /// a pick names what stands upstream of `node`
+    /// ([`crate::combine::RepickTool`]). Refused for a node the
+    /// document does not hold.
+    ShowBefore {
+        /// The node, or `None` for the document's end.
+        node: Option<RecipeNodeId>,
+    },
     /// Hide or show a space, every body drawn in it: a DISPLAY operation
     /// as [`SessionOp::SetBodyOn`] is
     /// ([`crate::display::DisplayState::set_space_hidden`]).
@@ -1596,6 +1610,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
             | Self::PreviewFreeMove { .. }
@@ -1675,6 +1690,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
@@ -1894,6 +1910,7 @@ impl SessionOp {
             | Self::Overwrite(_)
             | Self::SaveAnyway(SaveAct::Save | SaveAct::Overwrite, _)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginGesture { .. }
             | Self::BeginVariableGesture { .. }
@@ -2046,6 +2063,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
             | Self::PreviewFreeMove { .. }
@@ -2183,6 +2201,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
             | Self::PreviewFreeMove { .. }
@@ -2230,6 +2249,7 @@ impl SessionOp {
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(..)
             | Self::SetBodyOn { .. }
+            | Self::ShowBefore { .. }
             | Self::SetSpaceHidden { .. }
             | Self::BeginFreeMove { .. }
             | Self::PreviewFreeMove { .. }
@@ -2308,8 +2328,9 @@ pub enum ToolPlane {
 /// the tool that inserts the node holds it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Repicked {
-    /// A body or a profile, as a seat reads it.
-    Read(Operand),
+    /// A body or a profile, as a seat reads it: a family's member at
+    /// its indices (`xs[i]`), which the commit writes with the read.
+    Read(pncad::document::BodyRead<Formula>),
     /// A plane, read as a split's or a mirror's is ([`ToolPlane`]).
     Plane(ToolPlane),
     /// A face, or a body read whole, read as an assertion's seat is

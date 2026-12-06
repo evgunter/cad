@@ -665,21 +665,25 @@ fn a_body_mirrored_across_another_bodys_face_reads_that_faces_plane() {
     );
 }
 
-/// **A live mirror's plane re-picks onto another face, and the image
-/// moves**: the block mirrored across its `−x` wall, then its mirror's
-/// plane slot re-picked onto its `+x` wall through the re-pick tool,
-/// which takes a face as the mirror tool takes its plane. The commit is
-/// one `SetParam` with the read, and the image stands across
-/// `x = +20 mm` from then on.
+/// **A live mirror's plane re-picks onto another face picked after the
+/// insert, and the image moves**: the block mirrored across its `−x`
+/// wall. As drawn at the document's end, the `+x` wall is the symmetric
+/// part's; with the re-pick tool open on the mirror's plane slot the
+/// picture stands before the mirror (`SessionOp::ShowBefore`), and the
+/// same ray meets the block's own `+x` wall, which the tool takes as
+/// the mirror tool takes its plane. The commit is one `SetParam` with
+/// the read, one history step, and the image stands across `x = +20 mm`
+/// from then on.
 ///
-/// *Breaks if* the re-pick stops writing the mirror's plane slot, or
-/// writes it as anything but the picked face's plane.
+/// *Breaks if* the picture does not stand before the mirror while the
+/// tool is open, the re-pick stops writing the mirror's plane slot, or
+/// writes it as anything but the picked face's plane, or in more than
+/// one step.
 #[test]
 fn a_live_mirrors_plane_re_picks_onto_another_face() {
     let tol = Tol::witness();
     let (mut session, block) = unplaced_block(tol);
     let near = face_toward(&session, 1.0);
-    let far = face_toward(&session, -1.0);
     let op = mirror_op(&mirror_tool_picking(&session, &[near]));
     let (image, _) = mirror_in(&mut session, op);
     let source = corners(&mut session, block);
@@ -687,6 +691,11 @@ fn a_live_mirrors_plane_re_picks_onto_another_face() {
     assert!(
         same_points(&inserted, &reflected(&source, -HALF_X)),
         "inserted across x = −20 mm: {inserted:?}"
+    );
+    assert_ne!(
+        face_toward(&session, -1.0).node,
+        block,
+        "at the document's end the far wall is drawn on what the mirror made"
     );
 
     let mut tools = Tools::new();
@@ -697,6 +706,12 @@ fn a_live_mirrors_plane_re_picks_onto_another_face() {
             pncad::document::OperandSlot::Plane,
         )
         .expect("a mirror's plane re-picks"),
+    );
+    common::stand_as_the_tool_does(&mut session, &tools);
+    let far = face_toward(&session, -1.0);
+    assert_eq!(
+        far.node, block,
+        "standing before the mirror, the wall is the block's"
     );
     let declined = tools.feed(
         session.committed_doc(),
@@ -712,6 +727,7 @@ fn a_live_mirrors_plane_re_picks_onto_another_face() {
         .expect("the re-pick tool is open")
         .op()
         .expect("a plane is held");
+    let steps = session.history().len();
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert!(
@@ -726,6 +742,7 @@ fn a_live_mirrors_plane_re_picks_onto_another_face() {
         "one write of the mirror's plane slot: {:?}",
         outcome.committed
     );
+    assert_eq!(session.history().len(), steps + 1, "one history step");
     let moved = corners(&mut session, image);
     assert!(
         same_points(&moved, &reflected(&source, HALF_X)),

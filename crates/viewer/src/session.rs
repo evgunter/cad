@@ -2646,6 +2646,12 @@ impl DocSession {
                     Err(fault) => OpOutcome::refused(Refusal::Display(fault)),
                 }
             }
+            SessionOp::ShowBefore { node } => {
+                match self.display.set_before(self.history.doc(), node) {
+                    Ok(()) => OpOutcome::default(),
+                    Err(fault) => OpOutcome::refused(Refusal::Display(fault)),
+                }
+            }
             SessionOp::SetSpaceHidden { space, hidden } => {
                 match self
                     .display
@@ -2776,12 +2782,30 @@ impl DocSession {
                 self.commit_written(DocEdit::SetBoundShape { node, shape })
             }
             SessionOp::Repick { node, slot, pick } => match self.repicked(slot, pick) {
-                Ok(read) => self.commit_written(DocEdit::SetParam {
-                    node,
-                    slot: SlotId::Operand(slot),
-                    value: pncad::document::SlotValue::Read(read),
-                    fresh: Vec::new(),
-                }),
+                Ok(read) => {
+                    let set = DocEdit::SetParam {
+                        node,
+                        slot: SlotId::Operand(slot),
+                        value: pncad::document::SlotValue::Read(read.read),
+                        fresh: Vec::new(),
+                    };
+                    if read.at.is_empty() {
+                        self.commit_written(set)
+                    } else {
+                        // A member's indices are the seat's own Count
+                        // slots, which the read's write keeps: each is
+                        // written beside it, in the one step.
+                        let indices = read.at.into_iter().enumerate().map(|(k, expr)| {
+                            DocEdit::SetStructuralParam {
+                                node,
+                                slot: SlotId::Index { seat: slot, k },
+                                expr,
+                                fresh: Vec::new(),
+                            }
+                        });
+                        self.commit_action(core::iter::once(set).chain(indices).collect())
+                    }
+                }
                 Err(refusal) => OpOutcome::refused(refusal),
             },
             SessionOp::SetLabel { node, label } => {
@@ -2936,8 +2960,18 @@ impl DocSession {
             run.doc.as_ref(),
             &run.evaluation,
             self.tol,
-            self.display.shown(),
+            self.picture_shown()?,
         ))
+    }
+
+    /// **What the landed picture shows beyond its default**, which the
+    /// pick index's key carries: the toggles' shows, and the bodies the
+    /// picture standing before a node draws
+    /// ([`crate::display::DisplayState::picture_shown`]), read over the
+    /// landed run. `None` before anything lands.
+    pub fn picture_shown(&self) -> Option<crate::world::Shown> {
+        let run = self.derived.landed.as_ref()?;
+        Some(self.display.picture_shown(run.doc.as_ref(), &run.standing))
     }
 
     /// **What the display budget is handed to price `requested` on**,
@@ -4408,7 +4442,12 @@ impl DocSession {
     /// pick ([`pick_read`]), any other reference as an assertion seat
     /// ([`Self::asserted`]); a set of entities as the blend's and the
     /// shell's insert reads it ([`picked_selection`]).
-    fn repicked(&self, slot: OperandSlot, pick: Repicked) -> Result<Operand, Refusal> {
+    fn repicked(
+        &self,
+        slot: OperandSlot,
+        pick: Repicked,
+    ) -> Result<pncad::document::BodyRead<Formula>, Refusal> {
+        let plain = |read: Result<Operand, Refusal>| read.map(pncad::document::BodyRead::plain);
         let doc = self.committed_doc();
         let picked = |node: RecipeNodeId| Refusal::PickedMember {
             node: doc.spoken(node),
@@ -4416,31 +4455,37 @@ impl DocSession {
         match pick {
             Repicked::Read(read) => match slot.kind() {
                 pncad::document::SlotKind::Is(pncad::document::VarKind::Profile) => {
-                    self.require_read(&read, NodeKindWanted::Profile)?;
+                    self.require_read(&read.read, NodeKindWanted::Profile)?;
+                    Ok(read)
+                }
+                // A member read (`xs[i]`) is gated on its read being a
+                // family, as the subtract's insert gates its `from`.
+                _ if read.is_indexed() => {
+                    self.require_read(&read.read, NodeKindWanted::Instances)?;
                     Ok(read)
                 }
                 _ => {
-                    let read = as_body(doc, read);
+                    let read = as_body(doc, read.read);
                     self.require_read(&read, NodeKindWanted::Body)?;
-                    Ok(read)
+                    plain(Ok(read))
                 }
             },
-            Repicked::Plane(plane) => Ok(self.tool_plane(&plane)?.read),
+            Repicked::Plane(plane) => plain(Ok(self.tool_plane(&plane)?.read)),
             Repicked::Seat(AssertedSeat::Face(face)) if slot == OperandSlot::Frame => {
                 let (body, name) =
                     picked_body(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node))?;
-                Ok(pncad::document::chart_on_face(
+                plain(Ok(pncad::document::chart_on_face(
                     doc,
                     self.evaluation(),
                     body,
                     name,
                     &the_forms_chart(Vec::new()),
-                ))
+                )))
             }
             Repicked::Seat(AssertedSeat::Face(face)) if matches!(slot, OperandSlot::Traced(_)) => {
-                pick_read(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node))
+                plain(pick_read(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node)))
             }
-            Repicked::Seat(seat) => self.asserted(seat),
+            Repicked::Seat(seat) => plain(self.asserted(seat)),
             Repicked::Entities { target, names } => {
                 let read = as_body(doc, target.into());
                 if !admits_read(doc, &read, NodeKindWanted::Instances) {
@@ -4448,7 +4493,7 @@ impl DocSession {
                 }
                 let (body, names) = picked_selection(doc, self.evaluation(), read, names)
                     .ok_or_else(|| picked(target))?;
-                Ok(Operand::select(body, names))
+                plain(Ok(Operand::select(body, names)))
             }
         }
     }
