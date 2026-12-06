@@ -194,6 +194,13 @@ fn loop_refused(
     err.to_string()
 }
 
+/// A read through a pick of the copy, by the pair's and the bolt's
+/// outputs.
+type Spelling = fn(RecipeNodeId, VarId, VarId) -> Operand;
+
+/// A body node reading `read`, standing in `space`.
+type Reader = fn(Operand, VarId) -> editor_core::AuthoredNode;
+
 /// A copy of `read` standing in `space`.
 fn placed(read: Operand, space: VarId) -> editor_core::AuthoredNode {
     Node::place(
@@ -219,11 +226,7 @@ fn placed_source(read: Operand, space: VarId) -> editor_core::AuthoredNode {
 /// and wrote the loop.
 #[test]
 fn the_edit_door_refuses_a_read_loop_through_every_spelling_of_a_pick() {
-    let spellings: [(
-        &str,
-        fn(RecipeNodeId, VarId, VarId) -> Operand,
-        fn(Operand, VarId) -> editor_core::AuthoredNode,
-    ); 5] = [
+    let spellings: [(&str, Spelling, Reader); 5] = [
         ("loop-one-pick", one_pick, placed),
         ("loop-source-of-one-pick", one_pick, placed_source),
         ("loop-pick-of-a-pick", a_pick_of_a_pick, placed),
