@@ -19,3 +19,12 @@ The check exists because a dual step recomputes the step's intermediate values. 
 - Say what a count cannot see (operations inside libm or the interval backend; arithmetic done on plain `f64` outside the generic scalar, with examples by name).
 
 Report Q6 with the rest, or first if it is ready first: both designers are waiting on it.
+
+## Third addendum (to Q6): what the two designers will decide the tape on
+
+Both designers now say the inside of a step (a dual re-run with a check, or a push through a tape) is decided by numbers, and have stated thresholds before seeing any. Give them what the thresholds read:
+- per step kind and for the largest step of each document: operations executed, and the step's output body's stored numbers (their ratio is one threshold: tape ≤ 10× the output body);
+- bytes per recorded operation as you would count it (operation code, operand references, local partials), and the tape's bytes for the largest single step and for the whole build of the largest tour document (the other threshold: ≤ 2 GB);
+- time: the plain `f64` build against the build with the counter on (a floor for recording), and today's ONE dual run of the same document (so that "one recorded build plus n pushes against n dual runs" can be estimated; mark it estimated);
+- whether `Probe` runs the whole gated build today, escalation included, and what it logs;
+- how many stored numbers of an `f64` body come from concrete-`f64` code that no generic scalar passes through (the offset fit is said to be one such module): by name, with what a dual does there today.
