@@ -40,13 +40,14 @@
 //!   [`PlaneUnitTarget`] admits, each with its sentence: to `f64` the
 //!   direction itself; to `Interval` the enclosure of `v/|v|`, the unit
 //!   nearest the stored one ([`Real::enclose_unit`]), which holds a unit
-//!   though the stored numbers are one only to rounding; to `Dual<f64>`
-//!   the stored numbers as a constant jet, a unit in value to rounding
-//!   and not as a form (its `x² + y² − 1` reads numeric there, and no
-//!   shipped reader asks it). No other target compiles: a lane over an
-//!   enclosure (`Sym<Interval>`, `Dual<Interval>`) has no read of an
-//!   `f64` direction, and a lift there mints the direction again from
-//!   the lifted points.
+//!   though the stored numbers are one only to rounding; to `Dual<T>`
+//!   the crossing to `T` as a constant jet, its tangent zero: a unit in
+//!   value as `T`'s crossing is (at `Dual<f64>` to rounding, at
+//!   `Dual<Interval>` an enclosure), and not as a form (its
+//!   `x² + y² − 1` reads numeric there, and no shipped reader asks it).
+//!   No other target compiles: a symbolic lane (`Sym<f64>`,
+//!   `Sym<Interval>`) has no read of an `f64` direction, and a lift
+//!   there mints the direction again from the lifted points.
 //! - **Down to `f64`** ([`UnitVec2::value_channel`]): each component's
 //!   point, NaN where it has none.
 //!
@@ -239,32 +240,33 @@ impl<T: Real> UnitVec2<T> {
 }
 
 mod sealed {
-    pub trait Sealed {}
-    impl Sealed for f64 {}
-    impl Sealed for super::Interval {}
-    impl Sealed for super::Dual<f64> {}
+    /// The token only this crate can name, so only this crate can
+    /// implement [`super::PlaneUnitTarget`].
+    #[derive(Clone, Copy, Debug)]
+    pub struct Token;
 }
 
 /// **A scalar an `f64` plane direction crosses into**, each with its
-/// sentence ([module docs](self), "Crossing scalars"). Sealed: the
-/// implementations below are the list.
-pub trait PlaneUnitTarget: Real + sealed::Sealed {
+/// sentence ([module docs](self), "Crossing scalars"). Sealed: its one
+/// method takes a token no other crate can name, so the implementations
+/// below are the list.
+pub trait PlaneUnitTarget: Real {
     /// The stored `f64` unit `v` at this scalar, as the module docs say
     /// for this target.
     #[doc(hidden)]
-    fn unit_from_f64(v: Vec2<f64>) -> Vec2<Self>;
+    fn unit_from_f64(v: Vec2<f64>, _: sealed::Token) -> Vec2<Self>;
 }
 
 /// The direction itself.
 impl PlaneUnitTarget for f64 {
-    fn unit_from_f64(v: Vec2<f64>) -> Vec2<Self> {
+    fn unit_from_f64(v: Vec2<f64>, _: sealed::Token) -> Vec2<Self> {
         v
     }
 }
 
 /// The enclosure of `v/|v|` ([`Real::enclose_unit`]).
 impl PlaneUnitTarget for Interval {
-    fn unit_from_f64(v: Vec2<f64>) -> Vec2<Self> {
+    fn unit_from_f64(v: Vec2<f64>, _: sealed::Token) -> Vec2<Self> {
         let at = |x: f64| Interval::from_f64(x);
         let [x, y, _] = Interval::enclose_unit([at(v.x), at(v.y), Interval::zero()])
             .unwrap_or([Interval::from_f64(f64::NAN); 3]);
@@ -272,10 +274,11 @@ impl PlaneUnitTarget for Interval {
     }
 }
 
-/// The stored numbers as a constant jet: a unit in value to rounding.
-impl PlaneUnitTarget for Dual<f64> {
-    fn unit_from_f64(v: Vec2<f64>) -> Vec2<Self> {
-        Vec2::new(Dual::new(v.x, 0.0), Dual::new(v.y, 0.0))
+/// The crossing to `T` as a constant jet: its tangent zero.
+impl<T: PlaneUnitTarget + crate::dual::KinkJacobian> PlaneUnitTarget for Dual<T> {
+    fn unit_from_f64(v: Vec2<f64>, token: sealed::Token) -> Vec2<Self> {
+        let Vec2 { x, y } = T::unit_from_f64(v, token);
+        Vec2::new(Dual::new(x, T::zero()), Dual::new(y, T::zero()))
     }
 }
 
@@ -284,7 +287,7 @@ impl UnitVec2<f64> {
     /// each admitted target ("Crossing scalars").
     #[must_use]
     pub fn lifted<U: PlaneUnitTarget>(self) -> UnitVec2<U> {
-        UnitVec2(U::unit_from_f64(self.0))
+        UnitVec2(U::unit_from_f64(self.0, sealed::Token))
     }
 }
 

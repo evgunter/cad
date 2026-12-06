@@ -845,8 +845,7 @@ pub struct ValidatedSegment<T: Real> {
 impl ValidatedSegment<f64> {
     /// The `f64` segment embedded at `U`: the endpoints and an arc's
     /// carrier and sweep through `from_f64`, each recorded direction
-    /// crossing as the witness does ([`UnitVec2::map_scalar`]: carried
-    /// within a kind, enclosed from `f64` to `Interval`), and the
+    /// crossing as the witness does ([`UnitVec2::lifted`]), and the
     /// classification and turn carried. See
     /// [`ValidatedProfile::lift_onto`].
     fn lift<U: geom_core::PlaneUnitTarget>(self) -> ValidatedSegment<U> {
