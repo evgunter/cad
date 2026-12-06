@@ -928,6 +928,7 @@ fn the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves() {
         (&wall, &brick),
         &decls,
         (&super::ops::Descendants::default(), &graft),
+        band(),
     );
 }
 
