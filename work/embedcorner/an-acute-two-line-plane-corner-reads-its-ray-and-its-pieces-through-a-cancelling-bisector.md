@@ -2,10 +2,11 @@
 id: an-acute-two-line-plane-corner-reads-its-ray-and-its-pieces-through-a-cancelling-bisector
 kind: issue
 title: An acute two-line corner of a plane face is read through a bisector that cancels: Structural at its vertex, Local along its edges, and a sine levered off the edge by half the angle
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P0
 cost: M
+branch: embedcorner/acute-corner-quadrant
 ---
 
 
