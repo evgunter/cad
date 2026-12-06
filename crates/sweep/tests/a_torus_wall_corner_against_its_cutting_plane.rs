@@ -244,18 +244,25 @@ fn notched<T: Scalar + Real>(bar_first: bool) -> AtRestBody<T> {
     })
 }
 
-/// **The fat ring less its wide corner bar is embedded as built and on
-/// non-dyadic coordinates, at both scalars; turned, moved out or
-/// mirrored, and the bar less the ring in every pose, it refuses
-/// `Departure` on a plane against the torus.** The ring less the bar
-/// holds a torus run that turns about square at its vertex (a spiric and
-/// the next edge, meeting square on the tube), signed by the graph over
-/// a direction square to both faces' leaving directions (`injective`'s
-/// `square_to_both`); the census's spelling of this body is
-/// `germ_plane_torus_spiric`'s fat torus, B5′, `T ∖ P`. Red if the graph
-/// takes the shared edge's tangent there (the as-built and non-dyadic
-/// poses refuse), or if a pose's refusal moves off a pair holding a
-/// plane ([`waits_on_the_plane`]). The poses that refuse are filed
+/// **The fat ring less its wide corner bar is embedded in every pose but
+/// a hundred units out, at both scalars; there, and the bar less the ring
+/// in every pose, it refuses `Departure` on a plane against the torus.**
+/// The ring less the bar holds a torus run that turns about square at its
+/// vertex (a spiric and the next edge, meeting square on the tube),
+/// signed by the graph over a direction square to both faces' leaving
+/// directions (`injective`'s `square_to_both`); the census's spelling of
+/// this body is `germ_plane_torus_spiric`'s fat torus, B5′, `T ∖ P`. Each
+/// bar plane's corner there is its extreme across the spiric
+/// (`corner_extreme`), its other edge a line read within the vertex's
+/// reading. Red if the graph takes the shared edge's tangent there (the
+/// as-built and non-dyadic poses refuse), if that line is placed by its
+/// direction's exact zero (turned and mirrored refuse, the zero a
+/// rounding), if the graph's gradient norm is read per component (turned
+/// and mirrored refuse), or if a pose's refusal moves off a pair holding
+/// a plane ([`waits_on_the_plane`]). A hundred units out the line's
+/// vertex end, read on its carrier, reaches past the vertex's reading
+/// toward the strip, where only the vertex concession places it: refused
+/// at that corner by design. The bar less the ring is filed untraced
 /// (`work/embedchart/a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored.md`).
 #[test]
 fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
@@ -265,8 +272,7 @@ fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
         } else {
             "the ring less the bar"
         };
-        let holds =
-            |pose: &str| !bar_first && (pose == "as built" || pose == "on non-dyadic coordinates");
+        let holds = |pose: &str| !bar_first && pose != "a hundred units out";
         for (pose, body) in poses(&notched::<f64>(bar_first)) {
             let what = format!("{which} {pose} at f64");
             if holds(pose) {
