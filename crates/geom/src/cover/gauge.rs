@@ -5,6 +5,12 @@ use geom_core::{Point3, Real, Vec3};
 
 use super::gram_top;
 
+/// REVIEW PROBE ONLY: the mutant the env var `REVIEW_MUTANT` names, read once.
+pub(crate) fn review_mutant() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVIEW_MUTANT").unwrap_or_default())
+}
+
 /// **The semi-axes of the ellipse `cos t·x + sin t·y`**, greatest first:
 /// the longest and shortest `|cos t·x + sin t·y|`, the roots of the two
 /// eigenvalues of the Gram matrix of `x` and `y`. The greatest is
@@ -25,6 +31,16 @@ use super::gram_top;
 pub(crate) fn semi_axes<T: Real>(x: Vec3<T>, y: Vec3<T>) -> (T, T) {
     let top = gram_top(x.norm_squared(), y.norm_squared(), x.dot(y));
     let low = x.cross(y).norm() / top.max(T::from_f64(f64::MIN_POSITIVE));
+    let (xx, yy, xy) = (x.norm_squared(), y.norm_squared(), x.dot(y));
+    let low = match review_mutant() {
+        "gram_low" => {
+            let half = T::from_f64(0.5);
+            ((xx + yy) * half - (((xx - yy) * half).powi(2) + xy.powi(2)).sqrt())
+                .max(T::zero())
+                .sqrt()
+        }
+        _ => low,
+    };
     (top, low)
 }
 
@@ -76,6 +92,7 @@ pub(crate) struct EllipseGauge<T: Real> {
     /// How far past `|p − at|` the ellipse can lie: `|A| + |B|` from the
     /// centre, zero from a point of it.
     reach: T,
+    review_arc: bool,
     a: Vec3<T>,
     b: Vec3<T>,
     /// `A × B`, and its squared length, the Gram determinant.
@@ -98,7 +115,17 @@ impl<T: Real> EllipseGauge<T> {
     /// read from its point `x` at `θ`.
     pub(crate) fn through(x: Point3<T>, theta: T, a: Vec3<T>, b: Vec3<T>) -> Self {
         let (sin, cos) = theta.sin_cos();
-        Self::read_from(x, (cos, sin), T::zero(), a, b)
+        match review_mutant() {
+            "neg_phase" => Self::read_from(x, (-cos, -sin), T::zero(), a, b),
+            "swap_phase" => Self::read_from(x, (sin, cos), T::zero(), a, b),
+            "k_phase" => Self::read_from(x, (cos, sin), cos.powi(2) + sin.powi(2) - T::one(), a, b),
+            // the cap taken as from the centre (|p − c| with no reach) though the base is a point of the arc
+            "cap_centre" => Self {
+                review_arc: true,
+                ..Self::read_from(x, (cos, sin), T::zero(), a, b)
+            },
+            _ => Self::read_from(x, (cos, sin), T::zero(), a, b),
+        }
     }
 
     fn read_from(at: Point3<T>, phase: (T, T), k: T, a: Vec3<T>, b: Vec3<T>) -> Self {
@@ -108,11 +135,12 @@ impl<T: Real> EllipseGauge<T> {
             phase,
             k,
             reach: T::zero(),
+            review_arc: false,
             a,
             b,
             normal,
             det: normal.norm_squared(),
-            sigma: semi_axes(a, b).1,
+            sigma: if review_mutant() == "sigma_max" { semi_axes(a, b).0 } else { semi_axes(a, b).1 },
         }
     }
 
@@ -137,7 +165,7 @@ impl<T: Real> EllipseGauge<T> {
         // divides by a stand-in kept positive, so at a box scalar the
         // hull of the two keeps its decoration.
         let det = self.det;
-        let held = det.max(T::from_f64(f64::MIN_POSITIVE));
+        let held = if review_mutant() == "no_standin" { det } else { det.max(T::from_f64(f64::MIN_POSITIVE)) };
         let (w, n) = (p - self.at, self.normal);
         let (ds, dt, h) = (
             w.cross(self.b).dot(n) / held,
@@ -147,8 +175,26 @@ impl<T: Real> EllipseGauge<T> {
         let (s0, t0) = self.phase;
         let g = ((s0 + ds).powi(2) + (t0 + dt).powi(2)).sqrt();
         let lift = self.k + (s0 * ds + t0 * dt) * T::from_f64(2.0) + ds.powi(2) + dt.powi(2);
-        let across = self.sigma * lift.abs() / (g + T::one());
-        det.select_le_zero(T::zero(), (h.powi(2) + across.powi(2)).sqrt())
-            .min(w.norm() + self.reach)
+        let across = match review_mutant() {
+            "plain" => self.sigma * (T::zero() - lift) / (g + T::one()),
+            "plain_h0" => self.sigma * (T::zero() - lift) / (g + T::one()) + h * T::zero(),
+            _ => self.sigma * lift.abs() / (g + T::one()),
+        };
+        let read = det.select_le_zero(T::zero(), (h.powi(2) + across.powi(2)).sqrt());
+        let read = match review_mutant() {
+            "over_tiny" => (read - T::from_f64(1e-8)).select_le_zero(read * T::from_f64(1.1), read),
+            "over_1pct" => read * T::from_f64(1.01),
+            "over_1pct_small" => (read - T::from_f64(1e-5)).select_le_zero(read * T::from_f64(1.01), read),
+            _ => read,
+        };
+        match review_mutant() {
+            "no_cap" => read,
+            // the cap from the centre's distance where the base is a point of the ellipse
+            "cap_centre" if self.review_arc => {
+                let c = self.at - self.a * self.phase.0 - self.b * self.phase.1;
+                read.min((p - c).norm())
+            }
+            _ => read.min(w.norm() + self.reach),
+        }
     }
 }

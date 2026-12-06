@@ -1242,6 +1242,14 @@ impl<T: Real> Ellipse<T> {
     /// [`Conic::point_at`] reads every point from: perpendicular by
     /// construction, and no centre is derived.
     pub(crate) fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
+        if crate::cover::review_mutant() == "swap_semi" {
+            return EllipseGauge::through(
+                self.point_at(theta),
+                theta,
+                self.at.u_ref() * self.semi_v.get(),
+                self.at.v_ref() * self.semi_u.get(),
+            );
+        }
         EllipseGauge::through(
             self.point_at(theta),
             theta,

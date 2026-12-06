@@ -873,3 +873,64 @@ fn minor_vertex_offset(e: &Ellipse<f64>, site: Point3<f64>) -> f64 {
         + along(anchor.y, u.y, v.y, site.y) * v.y
         + along(anchor.z, u.z, v.z, site.z) * v.z
 }
+
+/// REVIEW PROBE F2 (delta): the thin far arc-held ellipse's reading
+/// against the double-double truth, signed, in ulps of b and of the scale.
+#[test]
+fn review_probe_f2_thin_far_arc_held_signed() {
+    let (n, u) = (Vec3::new(1.0, 2.0, 2.0) / 3.0, Vec3::new(2.0, 1.0, -2.0) / 3.0);
+    for o in [Point3::new(0.0, 0.0, 0.0), Point3::new(30.0, -20.0, 10.0), Point3::new(3.0e4, -2.0e4, 1.0e4), Point3::new(3.0e6, -2.0e6, 1.0e6)] {
+        for (a, b) in [(20.0, 2e-8), (20.0, 2e-5), (1.0, 0.5)] {
+            let (e, ie, oval) = ellipse(o, n, u, (a, b), true);
+            let (Curve3::Ellipse(el), Curve3::Ellipse(iel)) = (&e, &ie) else { unreachable!() };
+            let (mut worst, mut iworst, mut wsig) = (f64::NEG_INFINITY, f64::NEG_INFINITY, 0.0f64);
+            for th in [0.0, 1.0, 1.5707963267948966, 3.0, 4.7, 6.0] {
+                for k in [0.5, 0.25, 0.9, 0.999999] {
+                    let site = oval.c + oval.b * k;
+                    let truth = minor_vertex_offset(el, site);
+                    let g = el.gauge_at(th);
+                    wsig = wsig.max((g.sigma() / b - 1.0).abs());
+                    worst = worst.max(g.distance_below(site) - truth);
+                    iworst = iworst.max(iel.gauge_at(iv(th)).distance_below(ipt(site)).lo() - truth);
+                }
+            }
+            let scale = (o - Point3::origin()).norm() + a;
+            println!("PROBE-F2 |o|={:.1e} a={a:e} b={b:e}: |sigma/b-1| {:.2e}; f64 read-truth worst {:+.3e} = {:+.2} ulps of the scale, {:+.3e} of b; Interval lo-truth worst {:+.3e}",
+                (o - Point3::origin()).norm(), wsig, worst, worst / (f64::EPSILON * 0.5 * scale), worst / b, iworst);
+        }
+    }
+}
+
+/// REVIEW PROBE H (delta): every low end the cover and the gauge read over
+/// a pinned fuzz population, printed, to diff a run with the cap against one without.
+#[test]
+fn review_probe_h_low_ends() {
+    let mut rng = fuzz::start("review::cap_low_ends");
+    let mut lowered = 0usize;
+    for case in 0..600 {
+        let a = rng.log_uniform(0.05, 20.0);
+        let b = match case % 3 { 0 => a / (1.0 + rng.log_uniform(1e-12, 1e-3)), 1 => a * rng.log_uniform(1e-9, 1e-2), _ => a * rng.range(0.2, 1.0) };
+        let o = Point3::new(rng.range(-50.0, 50.0), rng.range(-50.0, 50.0), rng.range(-50.0, 50.0));
+        let n = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), 1.3).normalize();
+        let u = Vec3::new(1.1, rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)).normalize();
+        let on_arc = rng.below(2) == 0;
+        let (e, ie, oval) = ellipse(o, n, u, (a, b), on_arc);
+        let lo = rng.range(-TAU, TAU);
+        let window = (lo, lo + rng.log_uniform(1e-3, 3.0 * TAU));
+        let lean = rng.range(0.0, TAU);
+        let r = 1.0 + rng.range(-1.0, 1.0) * rng.log_uniform(1e-9, 1.0);
+        let p = oval.c + oval.a * (r * lean.cos()) + oval.b * (r * lean.sin()) + oval.a.cross(oval.b).normalize() * (a * rng.range(-1.0, 1.0) * rng.log_uniform(1e-9, 1.0));
+        let pad = rng.log_uniform(1e-12, 1e-2);
+        let boxed = Point3::new(Interval::from_bounds(p.x - pad, p.x + pad), Interval::from_bounds(p.y - pad, p.y + pad), Interval::from_bounds(p.z - pad, p.z + pad));
+        let (cover, pieces) = nears(&e, window, p);
+        let (icover, ipieces) = nears(&ie, (iv(window.0), iv(window.1)), ipt(p));
+        let (bcover, bpieces) = nears(&ie, (iv(window.0), iv(window.1)), boxed);
+        let to_arc = oval.distance(p, window);
+        let slack = 1e-12 * (a + (p - oval.c).norm() + (oval.c - Point3::origin()).norm());
+        for x in [cover, pieces, icover.lo(), ipieces.lo()] {
+            if x > to_arc + slack { lowered += 1; println!("PROBE-H OVER case {case}: {x:e} past {to_arc:e}"); }
+        }
+        println!("LOW {case} {:e} {:e} {:e} {:e} {:e} {:e} hi {:e} {:e}", cover, pieces, icover.lo(), ipieces.lo(), bcover.lo(), bpieces.lo(), icover.hi(), bcover.hi());
+    }
+    println!("PROBE-H over-reads: {lowered}");
+}

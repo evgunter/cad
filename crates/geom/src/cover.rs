@@ -42,7 +42,7 @@ use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
 
 mod gauge;
 mod readings;
-pub(crate) use gauge::{EllipseGauge, semi_axes};
+pub(crate) use gauge::{EllipseGauge, review_mutant, semi_axes};
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
 #[cfg(test)]
 mod tests;
@@ -1853,7 +1853,11 @@ impl<T: Real> Arc<T> {
                     w,
                     off_axis: (x.powi(2) + y.powi(2)).sqrt(),
                     h,
-                    gauge: self.gauge().distance_below(*at),
+                    gauge: if gauge::review_mutant() == "no_centre" {
+                        T::zero()
+                    } else {
+                        self.gauge().distance_below(*at)
+                    },
                 }
             }
             Site::Line(line) => {
@@ -2039,6 +2043,19 @@ impl<T: Real> HeldArc<T> {
 
     /// The ellipse's gauge, read from the window's middle.
     fn gauge(&self) -> EllipseGauge<T> {
+        match gauge::review_mutant() {
+            "derived_centre" => {
+                let (x0, x1) = (
+                    self.ellipse.point_at(T::zero()),
+                    self.ellipse.point_at(T::pi()),
+                );
+                let c = x0.mid(x1);
+                let q = self.ellipse.point_at(T::pi() * T::from_f64(0.5));
+                return EllipseGauge::new(c, x0 - c, q - c);
+            }
+            "base_lo" => return self.ellipse.gauge_at(self.window.lo),
+            _ => {}
+        }
         self.ellipse
             .gauge_at(crate::mid_param(self.window.lo, self.window.hi))
     }
