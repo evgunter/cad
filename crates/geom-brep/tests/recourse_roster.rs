@@ -129,6 +129,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("apart_in_order_as"),
     NameCarrier::Call("agreed"),
     NameCarrier::Call("settle_at_bounds"),
+    NameCarrier::Call("settle_at_sides"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),
     NameCarrier::Call("span_incidence_as"),
