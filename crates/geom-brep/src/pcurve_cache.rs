@@ -1691,6 +1691,9 @@ impl<T: SpanLocate> Pcurve<T> {
         let Pcurve::Harmonic { u, v } = *self else {
             return None;
         };
+        if std::env::var("REVIEW_MUTANT").as_deref() == Ok("a5") {
+            return None;
+        }
         // Zero by structure: the scalar IS zero, carrying nothing else
         // (`SpanLocate::plain_constant`), so a coefficient that moves with
         // a parameter of the scalar is no zero.

@@ -507,8 +507,8 @@ impl<T: Decide> Lift<T> {
     #[must_use]
     pub fn joint_point(&self, i: usize) -> Point2<T> {
         match self.corner(i, End::Entry) {
-            Some((meet, _)) => meet,
-            None => self.rows[i].entry_exit_points().0,
+            Some((meet, _)) if !(std::env::var("REVIEW_MUTANT").as_deref() == Ok("x4")) => meet,
+            _ => self.rows[i].entry_exit_points().0,
         }
     }
 
