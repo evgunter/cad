@@ -211,6 +211,8 @@ pub enum NodeErrorClass {
     MateBackwards,
     /// [`NodeErrorKind::Mate`] carrying [`MateFault::Unoriented`].
     MateUnoriented,
+    /// [`NodeErrorKind::Mate`] carrying [`MateFault::Reversed`].
+    MateReversed,
     /// [`NodeErrorKind::SpaceMismatch`].
     SpaceMismatch,
     /// [`NodeErrorKind::CrossingUnverified`].
@@ -352,6 +354,7 @@ impl NodeErrorClass {
             MateFault::NoChart { .. } => Self::MateNoChart,
             MateFault::Backwards { .. } => Self::MateBackwards,
             MateFault::Unoriented { .. } => Self::MateUnoriented,
+            MateFault::Reversed { .. } => Self::MateReversed,
         }
     }
 }

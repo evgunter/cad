@@ -1348,7 +1348,14 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// **The coincidences the node's op decided from values**
     /// ([`crate::coincide`]), in decision order, each cell named in the
     /// table of the input the decision read, so a row survives a later
-    /// merge or split of its cells. A function of the evaluation, as
+    /// merge or split of its cells. The one home of every row its
+    /// evaluation decided, and of every row its records cite
+    /// ([`topo::Backing::Decided`]`(k)` is row `k`): a `⊔`'s census
+    /// rows, each cell named by the read its member entered through; a
+    /// cut of a `⊔`'s pieces lists each piece's rows, then its census's.
+    /// At a family it is each member's own: a member's records cite its
+    /// own list, and the family's ([`FamilyResult::coincidences`]) is
+    /// the members' lists one after another. A function of the evaluation, as
     /// the verdicts are, so no content key reads it; it rides the value
     /// with the names it is spelled in.
     pub coincidences: Arc<[crate::coincide::NamedCoincidence]>,
@@ -1463,6 +1470,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
     /// no log, no key and no space, which a placement's fold reads its
     /// own copy before placement through and drops.
     pub(crate) fn scratch(out: wire::OpOut<T>) -> Self {
+        out.assert_cites_listed();
         Self {
             payload: out.payload,
             outputs: out.outputs.into(),
@@ -7006,21 +7014,24 @@ where
     let escalations = Arc::new(recorded.escalations);
     match op {
         Ok(out) => NodeStep {
-            result: NodeResult::Ok(NodeValue {
-                payload: out.payload,
-                outputs: out.outputs.into(),
-                carry: out.carry,
-                coincidences: out.coincidences,
-                motion: out.motion,
-                family: None,
-                projected_from: None,
-                verdicts: Arc::new(recorded.verdicts),
-                escalations,
-                marks: Arc::new(recorded.marks),
-                witness: WitnessSlot {},
-                content_key,
-                naming_key,
-                sym: Arc::default(),
+            result: NodeResult::Ok({
+                out.assert_cites_listed();
+                NodeValue {
+                    payload: out.payload,
+                    outputs: out.outputs.into(),
+                    carry: out.carry,
+                    coincidences: out.coincidences,
+                    motion: out.motion,
+                    family: None,
+                    projected_from: None,
+                    verdicts: Arc::new(recorded.verdicts),
+                    escalations,
+                    marks: Arc::new(recorded.marks),
+                    witness: WitnessSlot {},
+                    content_key,
+                    naming_key,
+                    sym: Arc::default(),
+                }
             }),
             reused: false,
         },
@@ -7137,6 +7148,9 @@ mod tag {
         /// Keys are process-internal and never persisted, so a bump
         /// costs one whole-memo invalidation and no migration.
         format {
+            /// v26: a mate writes whether it holds a sense, and a plane,
+            /// axis or direction mate its sense before its orientation; a
+            /// point or a frame mate writes no orientation.
             /// v25: a read's upstream key is the key of the value the
             /// read sees (`wire::seen_reads`): the member its index
             /// picks, or the family where it takes it whole, where it
@@ -7187,7 +7201,7 @@ mod tag {
             /// operation. v9: an extrude writes its side. v8: a mate
             /// frame writes its arm word before its payload, and a mate
             /// writes the parts its face frames resolve against.)
-            VERSION = 25,
+            VERSION = 26,
         }
         /// The first word of every naming key: the naming-key domain,
         /// which keeps a naming key's stream apart from a content key's.
@@ -7300,6 +7314,11 @@ mod tag {
             SLIDE = 9,
             SLIDE_ALONG = 10,
             SPIN_ABOUT = 11,
+        }
+        /// A mate's sense ([`crate::mate::MateSense`]).
+        sense {
+            SAME = 1,
+            OPPOSED = 2,
         }
         /// Where an orientation puts one of the copy's axes
         /// ([`crate::mate::SignedAxis`]), written for its `x` and its
@@ -8762,8 +8781,18 @@ fn feed_bundle(
         match &c.kind {
             crate::mate::ConstraintKind::Mate(mate) => {
                 h.write_tag(tag::constraint_kind::MATE);
-                for word in orientation_words(mate.orient) {
-                    h.write_tag(word);
+                match mate.sensed {
+                    None => h.write_tag(tag::presence::ABSENT),
+                    Some(sensed) => {
+                        h.write_tag(tag::presence::PRESENT);
+                        h.write_tag(match sensed.sense {
+                            crate::mate::MateSense::Same => tag::sense::SAME,
+                            crate::mate::MateSense::Opposed => tag::sense::OPPOSED,
+                        });
+                        for word in orientation_words(sensed.orient) {
+                            h.write_tag(word);
+                        }
+                    }
                 }
             }
             crate::mate::ConstraintKind::Value(value) => {
@@ -9792,7 +9821,7 @@ mod bundle_key {
             Mate {
                 on: ON.into(),
                 to: to.into(),
-                orient: crate::Orientation::IDENTITY,
+                sensed: None,
             },
         )
     }
@@ -9827,6 +9856,33 @@ mod bundle_key {
         for (i, a) in keys.iter().enumerate() {
             for b in &keys[i + 1..] {
                 assert_ne!(a, b, "each value keys distinctly");
+            }
+        }
+    }
+
+    /// A mate's sense keys: holding none, same and opposed are three
+    /// placements of one copy.
+    #[test]
+    fn a_mates_sense_moves_the_key() {
+        use crate::mate::{MateSense, Sensed};
+        let sensed = |sensed| {
+            key(&[Constraint::of_mate(
+                id(10),
+                Mate {
+                    on: ON.into(),
+                    to: TO.into(),
+                    sensed,
+                },
+            )])
+        };
+        let keys = [
+            sensed(None),
+            sensed(Some(Sensed::new(MateSense::Same))),
+            sensed(Some(Sensed::new(MateSense::Opposed))),
+        ];
+        for (i, a) in keys.iter().enumerate() {
+            for b in &keys[i + 1..] {
+                assert_ne!(a, b, "each sense keys distinctly");
             }
         }
     }

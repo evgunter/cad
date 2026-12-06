@@ -453,7 +453,8 @@ pub use editor_core::{
 // Mates: a placement's constraints (`Constraint`, addressed by a
 // `MateRef`), each a `Mate` of two poses of one kind — `on` read off
 // the copy's geometry, `to` a pose of the space the placement places
-// into, with the `Orientation` a mate fixing a direction carries — or
+// into, with the `MateSense` and the `Orientation` a mate fixing a
+// direction holds (`Sensed`) — or
 // a `Value` setting one freedom (`Coord`: a slide along one of the
 // target space's axes as `TargetAxis` names it, the spin about the
 // target's own direction, or a spin about an axis of a chain), which names no
@@ -468,8 +469,8 @@ pub use editor_core::{
 // sets written the constant `0`), and `Placed::bundle` writes it
 // whole; `stand` is the identity bundle. A `Mating` is a mate as a
 // gesture takes it (`Recording::constrain`, `Recording::place_mated`),
-// its orientation `None` where the gesture writes the one nearest where
-// the copy stands. `unobservable` reports each
+// its sense written, and its orientation `None` where the gesture writes
+// the one nearest where the copy stands. `unobservable` reports each
 // number an evaluation shows moves nothing (`Unobservable`): a pose
 // move inside its pose's own symmetry, a spin value about a line its
 // copy is round about. `member_of` is A11's member vocabulary itself
@@ -504,12 +505,12 @@ pub use editor_core::LeverRefusal;
 /// direction is written across ([`crate::pattern::linear_pattern`]).
 pub use editor_core::mate::slides_across;
 pub use editor_core::{
-    Composing, Constraint, ConstraintKind, Coord, FrameMove, Mate, MateFault, MateRef, MateSide,
-    Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal, Placed, Placing,
-    PoseRefusal, PoseSymmetry, ReachRefusal, SignedAxis, SlideAxes, SolvedPoses, Subgroup,
-    SubgroupFamily, TargetAxis, UNPINNED_RECOURSE, Unobservable, Value, corner_frame,
-    corner_frame_in, head_face, head_of, in_space, member_of, member_reading, moved_frame,
-    relative_freedom_components, solve_document, stand, unobservable,
+    Composing, Constraint, ConstraintKind, Coord, FrameMove, Mate, MateFault, MateRef, MateSense,
+    MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal,
+    Placed, Placing, PoseRefusal, PoseSymmetry, ReachRefusal, SenseWritten, Sensed, SignedAxis,
+    SlideAxes, SolvedPoses, Subgroup, SubgroupFamily, TargetAxis, UNPINNED_RECOURSE, Unobservable,
+    Value, corner_frame, corner_frame_in, head_face, head_of, in_space, member_of, member_reading,
+    moved_frame, relative_freedom_components, solve_document, stand, unobservable,
 };
 
 // **What the at-rest check reports** (A5): the census each `⊔` runs

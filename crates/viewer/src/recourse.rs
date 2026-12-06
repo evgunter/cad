@@ -481,6 +481,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
             | MateFault::NoChart { .. }
             | MateFault::Backwards { .. }
             | MateFault::Unoriented { .. }
+            | MateFault::Reversed { .. }
             | MateFault::SideUnevaluated { .. }
             | MateFault::ReadUnevaluated { .. } => NodeAct::None,
         },
