@@ -2833,7 +2833,7 @@ mod tests {
     fn band_mints_the_hand_spelled_face() {
         for e in edges() {
             assert_eq!(
-                band(N, e),
+                band(N, e.clone()),
                 StableName {
                     kind: EntityKind::Face,
                     node: N,
@@ -2982,7 +2982,8 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![StepId::new(0, 4)]
         );
-        let section = band(N, edges()[1]);
+        let [_, section] = edges();
+        let section = band(N, section);
         assert!(
             section.spelled_outside(&|_| false).steps.is_empty(),
             "a section has no step"
@@ -3007,7 +3008,7 @@ mod tests {
         let v = piece(4).start();
         let section = crate::node::SectionId::new(0, 2);
         let wall = Referent::Wall(run.clone());
-        let corner = Referent::Corner(v);
+        let corner = Referent::Corner(v.clone());
         let rows: Vec<(RoleSeg, Vec<Referent>)> = vec![
             (RoleSeg::Lateral(run.clone()), vec![wall.clone()]),
             (
@@ -3017,11 +3018,17 @@ mod tests {
             (RoleSeg::Band(run.clone()), vec![wall.clone()]),
             (RoleSeg::Meridian(M::Start, run.clone()), vec![wall.clone()]),
             (RoleSeg::AxisEdge(run.clone()), vec![wall.clone()]),
-            (RoleSeg::LateralEdge(v), vec![corner.clone()]),
-            (RoleSeg::CapVertex(CapEnd::Start, v), vec![corner.clone()]),
-            (RoleSeg::BandRim(v), vec![corner.clone()]),
-            (RoleSeg::MeridianVertex(M::End, v), vec![corner.clone()]),
-            (RoleSeg::Pole(v), vec![corner]),
+            (RoleSeg::LateralEdge(v.clone()), vec![corner.clone()]),
+            (
+                RoleSeg::CapVertex(CapEnd::Start, v.clone()),
+                vec![corner.clone()],
+            ),
+            (RoleSeg::BandRim(v.clone()), vec![corner.clone()]),
+            (
+                RoleSeg::MeridianVertex(M::End, v.clone()),
+                vec![corner.clone()],
+            ),
+            (RoleSeg::Pole(v.clone()), vec![corner]),
             (
                 RoleSeg::LoftWall(vec![(section, piece(3))]),
                 vec![Referent::Piece(piece(3))],
@@ -3031,11 +3038,11 @@ mod tests {
                 vec![Referent::Piece(piece(3))],
             ),
             (
-                RoleSeg::LoftSeam(vec![(section, v)]),
+                RoleSeg::LoftSeam(vec![(section, v.clone())]),
                 vec![Referent::Piece(piece(4))],
             ),
             (
-                RoleSeg::LoftSectionVertex(section, v),
+                RoleSeg::LoftSectionVertex(section, v.clone()),
                 vec![Referent::Piece(piece(4))],
             ),
             (RoleSeg::OutputBody, vec![]),

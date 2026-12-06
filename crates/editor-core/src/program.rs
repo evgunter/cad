@@ -4037,3 +4037,48 @@ impl LoopProgram<Formula> {
         })
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod partition_tests {
+    use super::{ProfilePayload, ProfileProgram};
+    use crate::names::{ProfileEdgeRef, Referent};
+
+    /// **A partition holds a piece only with its member**: the piece a
+    /// structure draws outside any block, given a member, is another
+    /// piece, and neither it nor its start is one the partition holds.
+    #[test]
+    fn a_partition_holds_a_piece_only_with_its_member() {
+        let mut program = ProfileProgram {
+            loops: vec![super::LoopProgram::rectangle(0.0, 0.0, 2.0, 1.0).expect("a rectangle")],
+            ids: Vec::new(),
+            on: None,
+        };
+        program
+            .mint_step_ids(&mut crate::Mint::empty())
+            .expect("a fresh program mints");
+        let partition = program.partition().expect("a rectangle draws");
+        let Some(ProfileEdgeRef::Piece { step, role, member }) =
+            partition.pieces().iter().next().cloned()
+        else {
+            panic!("a rectangle draws authored pieces")
+        };
+        assert!(member.is_empty(), "outside any block, no member");
+        let drawn = ProfileEdgeRef::Piece { step, role, member };
+        assert!(partition.denotes(&Referent::Piece(drawn.clone())));
+        assert!(partition.denotes(&Referent::Corner(drawn.start())));
+        let other = ProfileEdgeRef::Piece {
+            step,
+            role,
+            member: vec![(crate::VarId::new(1, 9), 0)],
+        };
+        assert!(
+            !partition.denotes(&Referent::Piece(other.clone())),
+            "a member's piece is not the piece outside the block"
+        );
+        assert!(
+            !partition.denotes(&Referent::Corner(other.start())),
+            "nor its start the corner"
+        );
+    }
+}

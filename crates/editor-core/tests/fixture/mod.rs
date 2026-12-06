@@ -3647,7 +3647,7 @@ pub fn prism_edges(doc: &editor_core::ProfileDoc, node: RecipeNodeId, n: u32) ->
     let mut out = Vec::new();
     for seg in 0..n as usize {
         let e = piece(doc, node, 0, seg);
-        out.push(rim_edge(node, CapEnd::Start, e));
+        out.push(rim_edge(node, CapEnd::Start, e.clone()));
         out.push(rim_edge(node, CapEnd::End, e));
         out.push(ename(node, RoleSeg::LateralEdge(vpiece(doc, node, 0, seg))));
     }

@@ -385,7 +385,7 @@ fn a_fillet_on_a_crease_survives_a_leg_inserted_before_it() {
             EntityKind::Edge,
             fillet,
             RoleSeg::EndArc {
-                vertex: NameRef::new(fixture::cap_vertex(r.rod, end, vertex)),
+                vertex: NameRef::new(fixture::cap_vertex(r.rod, end, vertex.clone())),
                 edge: NameRef::new(crease.clone()),
             },
         );
@@ -1598,7 +1598,7 @@ fn an_outer_and_hole_swap_moves_no_name() {
         fixture::pieces(&doc, fixture::swept(&doc, ext)),
         fixture::pieces(&applied.doc, fixture::swept(&applied.doc, ext)),
     );
-    let set = |l: &[ProfileEdgeRef]| l.iter().copied().collect::<std::collections::BTreeSet<_>>();
+    let set = |l: &[ProfileEdgeRef]| l.iter().cloned().collect::<std::collections::BTreeSet<_>>();
     assert_eq!(
         (set(&after.edges[0]), set(&after.edges[1])),
         (set(&before.edges[1]), set(&before.edges[0])),
@@ -2960,11 +2960,11 @@ fn both_sweeps_of_a_profile_name_by_its_pieces() {
     let piece = fixture::piece(&doc, profile, 0, 2);
     assert_eq!(
         wall_of(&doc, a, 0, 2),
-        fname(a, RoleSeg::Lateral(piece.into()))
+        fname(a, RoleSeg::Lateral(piece.clone().into()))
     );
     assert_eq!(
         wall_of(&doc, b, 0, 2),
-        fname(b, RoleSeg::Lateral(piece.into()))
+        fname(b, RoleSeg::Lateral(piece.clone().into()))
     );
     let applied = set_value(&doc, "p", 0.75);
     assert_eq!(
@@ -2975,7 +2975,7 @@ fn both_sweeps_of_a_profile_name_by_its_pieces() {
         let side = corners_of(
             &applied.doc,
             ext,
-            &fname(ext, RoleSeg::Lateral(piece.into())),
+            &fname(ext, RoleSeg::Lateral(piece.clone().into())),
         );
         assert!(
             has_corner3(&side, (2.0, 2.0, 0.0)) && has_corner3(&side, (0.0, 2.0, 0.0)),

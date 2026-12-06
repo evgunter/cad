@@ -6463,7 +6463,7 @@ mod remap_moves_the_step {
         };
         assert_eq!(
             remap_name(
-                &wall(2, section),
+                &wall(2, section.clone()),
                 &nodes,
                 &steps,
                 &SectionMap::new(),
@@ -6615,7 +6615,7 @@ mod remap_keeps_a_parts_section {
             kind: EntityKind::Face,
             node,
             path: vec![RoleSeg::LoftWall(
-                sections.into_iter().map(|s| (s, edge)).collect(),
+                sections.into_iter().map(|s| (s, edge.clone())).collect(),
             )],
         }
     }

@@ -579,7 +579,7 @@ fn a_bundle_of_two_targets_refuses() {
             editor_core::EntityKind::Vertex,
             at,
             body,
-            RoleSeg::CapVertex(CapEnd::Start, corner),
+            RoleSeg::CapVertex(CapEnd::Start, corner.clone()),
         )))
     };
     let normal = |at| {
@@ -638,7 +638,7 @@ fn a_slide_beside_a_ball_refuses_as_having_no_chart() {
             editor_core::EntityKind::Vertex,
             at,
             body,
-            RoleSeg::CapVertex(CapEnd::Start, corner),
+            RoleSeg::CapVertex(CapEnd::Start, corner.clone()),
         )))
     };
     let normal = |at| {
