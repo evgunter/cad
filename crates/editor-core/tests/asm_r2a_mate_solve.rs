@@ -32,9 +32,7 @@ use editor_core::{
     product, relative_freedom_components, save,
 };
 use fixture::resolver::{PartName, PartStore, in_part, with_resolver};
-use fixture::{
-    ang, head, insert, len, on_frame, plane, point_of, rest, run, solve, square, step,
-};
+use fixture::{ang, head, insert, len, on_frame, plane, point_of, rest, run, solve, square, step};
 use geom_core::Tol;
 
 // ---- Substrate ----
@@ -1191,7 +1189,10 @@ fn a_sense_on_a_point_mate_refuses_at_the_door() {
             Tol::witness(),
         )
     };
-    assert!(write(ball.clone()).is_ok(), "a point mate holding no sense is admitted");
+    assert!(
+        write(ball.clone()).is_ok(),
+        "a point mate holding no sense is admitted"
+    );
     let mut oriented = ball;
     oriented.sensed = Some(editor_core::Sensed {
         sense: editor_core::Sense::Same,

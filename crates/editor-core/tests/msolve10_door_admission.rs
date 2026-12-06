@@ -448,7 +448,10 @@ fn a3_a_doctored_snapshot_whose_mate_is_not_on_its_copy_refuses_at_load() {
         }
         other => panic!("the load door refuses the swapped mate: {other:?}"),
     }
-    let swapped_mate = fixture::opposed(fixture::plane(cap(ids[0], body, CapEnd::End)), fixture::plane(cap(ids[1], body, CapEnd::Start)));
+    let swapped_mate = fixture::opposed(
+        fixture::plane(cap(ids[0], body, CapEnd::End)),
+        fixture::plane(cap(ids[1], body, CapEnd::Start)),
+    );
     let (named, door) = at_the_door_of(&doc, ids[1], swapped_mate).expect_err("refused");
     assert_eq!(named, ids[1]);
     assert!(

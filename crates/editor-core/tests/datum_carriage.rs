@@ -16,8 +16,8 @@ use crate::fixture::{self, ang, len};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CapEnd, Coord, DrawnOn, Evaluation, LoopProgram, Mate, MateFault, Node, NodeErrorKind,
-    NodeResult, Operand, Orientation, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, Sense, Sensed,
-    SignedAxis, TargetAxis, VarId,
+    NodeResult, Operand, Orientation, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, Sense,
+    Sensed, SignedAxis, TargetAxis, VarId,
 };
 use geom_core::Tol;
 
@@ -81,7 +81,10 @@ fn datum_on(
     let mate = Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
         to: fixture::plane(cap).into(),
-        sensed: Some(Sensed { sense: Sense::Same, orient }),
+        sensed: Some(Sensed {
+            sense: Sense::Same,
+            orient,
+        }),
     };
     let (doc, _) = fixture::mated(doc, datum, mate, &[]);
     (doc, datum)
@@ -313,7 +316,10 @@ fn cube_on_oriented(
     let mate = Mate {
         on: fixture::plane(start).into(),
         to,
-        sensed: Some(Sensed { sense: Sense::Opposed, orient }),
+        sensed: Some(Sensed {
+            sense: Sense::Opposed,
+            orient,
+        }),
     };
     let (doc, _) = fixture::mated(doc, placement, mate, &[]);
     (doc, placement)
@@ -1640,7 +1646,10 @@ fn a_turn_past_the_rounding_reach_refuses_as_its_lever_naming_no_orientation() {
         let mate = Mate {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
             to: fixture::plane(cap).into(),
-            sensed: Some(Sensed { sense: Sense::Same, orient }),
+            sensed: Some(Sensed {
+                sense: Sense::Same,
+                orient,
+            }),
         };
         let (doc, _) = fixture::mated(
             doc,

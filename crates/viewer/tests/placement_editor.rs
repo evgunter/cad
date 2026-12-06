@@ -1528,9 +1528,9 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
         let (pb, pa) = (p(&before), p(&after));
         let dxy = (pa[0] - pb[0]).abs().max((pa[1] - pb[1]).abs());
         let orient = match session.committed_doc().node(bench.post_b) {
-            Some(Node::InstantiatePart { constraints, .. }) => {
-                constraints.iter().find_map(|c| c.mate().map(|m| m.orient))
-            }
+            Some(Node::InstantiatePart { constraints, .. }) => constraints
+                .iter()
+                .find_map(|c| c.mate().map(|m| m.orient())),
             _ => None,
         };
         println!("snap z={zt} x={xt}: orient {orient:?} turn err {dcol:e} point xy err {dxy:e}");

@@ -25,7 +25,7 @@ use editor_core::{
 };
 use fixture::resolver::with_resolver;
 use fixture::round_trip::{composed, same_up_to_ids};
-use fixture::{could_look, flip, head, insert, insert_pinned, len, plane, rest, run, solve, step};
+use fixture::{could_look, head, insert, insert_pinned, len, plane, rest, run, solve, step};
 use geom_core::Tol;
 
 // ---- substrate ----

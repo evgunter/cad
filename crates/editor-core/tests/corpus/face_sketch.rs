@@ -76,7 +76,10 @@ pub fn document() -> CorpusDoc {
     )));
     r.constrain(
         placed,
-        crate::fixture::opposed(plane(cap(boss, CapEnd::Start)), plane(cap(cube, CapEnd::End))),
+        crate::fixture::opposed(
+            plane(cap(boss, CapEnd::Start)),
+            plane(cap(cube, CapEnd::End)),
+        ),
         vec![
             (
                 Coord::slide(TargetAxis::X),

@@ -1835,9 +1835,7 @@ pub fn authored(
             editor_core::ConstraintKind::Mate(editor_core::Mate {
                 on: editor_core::Operand::Var(m.on.read).into(),
                 to: editor_core::Operand::Var(m.to.read).into(),
-                sensed: m
-                    .sensed
-                    .map(|s| editor_core::Sensed::new(s.sense)),
+                sensed: m.sensed.map(|s| editor_core::Sensed::new(s.sense)),
             })
         }
         editor_core::ConstraintKind::Value(v) => {

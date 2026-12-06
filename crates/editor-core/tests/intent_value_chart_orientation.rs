@@ -461,11 +461,8 @@ fn a_standoff_runs_along_its_targets_own_direction() {
         ("the slid top flipped", fixture::flip(slid(floor.clone()))),
         ("the flipped top slid", slid(fixture::flip(floor.clone()))),
     ] {
-        let fault = fixture::bundle_refusal(
-            &doc,
-            placement,
-            placed(fixture::same(bottom.clone(), to)),
-        );
+        let fault =
+            fixture::bundle_refusal(&doc, placement, placed(fixture::same(bottom.clone(), to)));
         assert!(
             matches!(
                 fault,

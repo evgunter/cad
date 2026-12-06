@@ -638,11 +638,14 @@ fn the_edit_door_holds_a_side_read_through_a_named_pose() {
         )
         .expect("the pose is named")
         .doc;
-    let mate = fixture::opposed(fixture::plane(fixture::head(in_part(
+    let mate = fixture::opposed(
+        fixture::plane(fixture::head(in_part(
             top,
             top_body,
             editor_core::CapEnd::Start,
-        ))), Operand::Var(q));
+        ))),
+        Operand::Var(q),
+    );
     let refused = doc.apply(
         &DocEdit::AddConstraint {
             placement: top,

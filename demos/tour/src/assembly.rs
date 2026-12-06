@@ -105,7 +105,7 @@ use pncad::document::{
     Advisory, BodyRead, CancelToken, CheckEvidence, CheckId, ChecksConfig, Constraint, Coord,
     Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeValue,
     FreeVar, LoopProgram, Mate, MateFault, MateRef, Node, OVERCONSTRAINED_RECOURSE, Operand,
-    Orientation, PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Severity,
+    PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sense, Sensed, Severity,
     SitedFace, Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply, content_pin,
     evaluate, flatten, inline, load, mixed_pins, parse_formula, product_named, product_recorded,
     run_checks, run_checks_on, save, solve_document, split, stand,
@@ -236,13 +236,6 @@ fn plane(instance: RecipeNodeId, local: &StableName) -> Operand {
     }))
 }
 
-/// `pose`, its sense reversed.
-fn flipped(pose: Operand) -> Operand {
-    Operand::Pose(Box::new(PoseDef::Flip {
-        pose: RoleRead::plain(pose),
-    }))
-}
-
 /// `plane` slid along its own normal by `by` metres — a standoff.
 fn standoff(plane: Operand, by: f64) -> Operand {
     Operand::Pose(Box::new(PoseDef::Slide {
@@ -253,13 +246,13 @@ fn standoff(plane: Operand, by: f64) -> Operand {
 }
 
 /// A face of the copy resting against a face of what it joins: the
-/// copy's plane equated with the other's FLIPPED, so the two outward
-/// normals face each other. `on` reads the copy the mate places.
+/// copy's plane and the other's, OPPOSED, so the two outward normals
+/// face each other. `on` reads the copy the mate places.
 fn rest(on: Operand, against: Operand) -> Mate<Formula> {
     Mate {
         on: on.into(),
-        to: flipped(against).into(),
-        orient: Orientation::IDENTITY,
+        to: against.into(),
+        sensed: Some(Sensed::new(Sense::Opposed)),
     }
 }
 
