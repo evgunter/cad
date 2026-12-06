@@ -87,3 +87,45 @@ the leaf certifies"). `point_in_loop`'s arms join the readers above.
 Not measured: which function prunes; whether the body is identical
 across the first kind's threshold (it is inferred); the same poses on
 main without the prototype. (BOXFINISH orchestrator)
+
+## A fifth reader: the pose router's parallel screen (pose-rate, 2026-12-06)
+
+`curve_pair/pose.rs` `route` reads the parallel margin
+(`curve_pair_pose_parallel`), then the projections' gap, then the tilt.
+It acts only on a Positive parallel reading; every other outcome goes
+on to the gap and the tilt. A parallel reading in band therefore leaves
+its escalation on the log even where the gap or the tilt then decides
+the route. Any continuous margin crosses the band at some angle when the
+offset is zero, so no pad removes this. It is a sequence of sufficient
+readings tried in turn, which is this row's shape.
+
+It does not go through the door as it stands on `boxfinish/reader-door`
+(`k_stats::read_in_turn`):
+- The door answers a `Sign`, while the router's answer is a four-way
+  route (Parallel, Apart, Crossing, Level, the last two carrying a
+  candidate). The door would need an answer that is the route itself,
+  recorded whole.
+- The tilt has to be an attempt too. Otherwise an unanswered
+  parallel-then-gap pair records the question's one escalation at the
+  very place the tilt answers.
+
+**Measured** (instrument on `boxfinish/pose-rate`, PR 8458's head with
+the division-free margin and a `2e` pad; `--profile ci`; the parallel
+escalations at the head, with main's count beside them, and what
+decided the route after):
+
+| suite | head (main) | decided later: Crossing / Apart / Level | route refused anyway |
+|---|---|---|---|
+| `geom-brep` | 717 (725) | 526 / 15 / 13 | 163 |
+| `topo` | 207 (338) | 93 / 36 / 2 | 76 |
+| `editor-core` | 20 (640) | 0 | 20 (the two `asm_r2b_assembly` in-band rows, by design) |
+
+- Angles: mostly about 0° (near-parallel pairs whose offset is in band;
+  665 of `geom-brep`'s come from `curve_face::window_fuzz`).
+- Also 26°, 10°, 13°, 17°, 6°, 9° and 3° in `topo`, inside the head's
+  in-band zone (`rise` between `1/2K` and `½`).
+- Also 20 at about 90° in `topo`: near-square pairs a metre or more
+  apart, which the head newly leaves in band and the gap then reads
+  Apart (PR 8458's body).
+- In all, 724 of the 944 were decided by a later read of the same
+  router.
