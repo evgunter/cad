@@ -334,7 +334,8 @@ mod tests {
     /// **Exhausting the budget leaves no piece larger than the last one
     /// cut, and a total near the least.** The loose near-pole profile at
     /// `d = 10⁻⁹`, step `10⁻³`, whose least partition takes some 58,000
-    /// asks, searched with 2¹⁰. Every piece the search asked and left open
+    /// asks, searched with 2¹⁰, which it spends and does not overspend.
+    /// Every piece the search asked and left open
     /// (not cut, not a leaf by its count or its floor) asks no more than
     /// the last piece it cut, each count read as the search reads it, at
     /// most half its piece's; and the total is within a twentieth of the
@@ -354,7 +355,11 @@ mod tests {
             p
         };
         let capped = search(0.0, 1.0, 1 << 10, &mut ask);
-        assert!(capped.asks + 2 > 1 << 10, "the budget runs out");
+        assert!(
+            capped.asks + 2 > 1 << 10 && capped.asks <= 1 << 10,
+            "the budget runs out, and is not overspent: {} asks",
+            capped.asks
+        );
         let read = |a: f64, b: f64| asked.get(&(a.to_bits(), b.to_bits())).copied();
         // Each asked piece as the search reads it (at most half its
         // piece), split into the pieces it cut and those it left open.
@@ -422,7 +427,11 @@ mod tests {
         // searched on its own.
         let least = 1000.0 + search(0.5, 1.0, 1 << 20, &mut near_pole(())).total;
         let capped = search(0.0, 1.0, 1 << 10, &mut profile(Box::new(near_pole(()))));
-        assert!(capped.asks + 2 > 1 << 10, "the budget runs out");
+        assert!(
+            capped.asks + 2 > 1 << 10 && capped.asks <= 1 << 10,
+            "the budget runs out, and is not overspent: {} asks",
+            capped.asks
+        );
         assert!(
             capped.total <= 1.05 * least,
             "capped {} against the least {least}",
