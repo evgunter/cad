@@ -809,8 +809,9 @@ failure-output = "immediate-final"
 #    0.33 s  editor-core::all a_drive_serves_a_node_result_once::a_family_served_whole_carries_its_record
 #    0.24 s  editor-core::all a_drive_serves_a_node_result_once::a_doors_census_is_run_by_a_reader_in_every_leaf (at the line)
 # A reversed constructed loop validated at f64 and over a box at
-# Sym<Interval> (this box, opt 1, alone, three runs):
-#    0.30 s  profile::all recorded_directions::a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds
+# Sym<Interval>, reading its vertices, arc and directions (this box, opt 1,
+# alone):
+#    0.35 s  profile::all recorded_directions::a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds
 # The existence claim over one block of the touching scene, its count
 # evaluated in the landed pair; timed alone by the gate on PR 8454, which
 # edits its file (0.42 s alone on a runner at 1.225x the median one):

@@ -102,6 +102,8 @@ mod bool12_probes;
 #[path = "bool12_r1_probes.rs"]
 mod bool12_r1_probes;
 
+#[path = "a_reversed_constructed_loop_keeps_its_joints.rs"]
+mod a_reversed_constructed_loop_keeps_its_joints;
 #[path = "bool12r2_probes.rs"]
 mod bool12r2_probes;
 #[path = "bool8_r1_probes.rs"]
@@ -158,8 +160,6 @@ mod r1_bool11_review_probes;
 mod r2_bool11_review_probes;
 #[path = "r2_bool9_review_probes.rs"]
 mod r2_bool9_review_probes;
-#[path = "a_reversed_constructed_loop_keeps_its_joints.rs"]
-mod a_reversed_constructed_loop_keeps_its_joints;
 #[path = "raw_door_census.rs"]
 mod raw_door_census;
 #[path = "recorded_directions.rs"]

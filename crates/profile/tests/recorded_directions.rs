@@ -1928,10 +1928,11 @@ fn clockwise<T: Decide>(l: impl Fn(f64) -> T) -> ConstructedLoop<T> {
 
 /// **A reversed constructed loop validates to the reversed loop's
 /// kinds**: `c` is authored clockwise, so `c.reversed()` is an outer
-/// loop validation keeps as it is, and each validated segment `k` holds
-/// the directions `c` recorded on segment `n − k − 1`, turned by hand
-/// here (a director negated, the radials swapped), bit for bit, at
-/// `f64` and over a box at `Sym<Interval>`. A reversal that turned a
+/// loop validation keeps as it is, and each validated segment `k` runs
+/// from `c`'s vertex `n − k` to its vertex `n − k − 1` and holds what `c`
+/// recorded on segment `n − k − 1`, turned by hand here (an arc's
+/// carrier kept and its sweep negated, a director negated, the radials
+/// swapped), bit for bit, at `f64` and over a box at `Sym<Interval>`. A reversal that turned a
 /// segment and not its directions validates to the unturned ones.
 #[test]
 fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
@@ -1941,7 +1942,16 @@ fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
         let canonical = validated(vec![c.reversed()]);
         let got = canonical.loops()[0].segments();
         assert_eq!(got.len(), n, "{what}: the segment count");
+        let point = |p: Point2<T>| enclosure_bits(Vec2::new(p.x, p.y));
         for (k, s) in got.iter().enumerate() {
+            assert_eq!(
+                (point(s.start), point(s.end)),
+                (
+                    point(c.vertices()[(n - k) % n]),
+                    point(c.vertices()[(n - k - 1) % n])
+                ),
+                "{what} segment {k}: the vertices retraced"
+            );
             match (c.segments()[(n - k - 1) % n], s.kind) {
                 (
                     ConstructedSegment::Line { director: Some(d) },
@@ -1960,12 +1970,24 @@ fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
                 ) => {}
                 (
                     ConstructedSegment::Arc {
+                        arc: recorded,
                         radials: Some([start, end]),
-                        ..
                     },
-                    profile::SegmentKind::Arc { radials, .. },
+                    profile::SegmentKind::Arc { arc, radials, .. },
                 ) => {
                     arcs += 1;
+                    let carrier = |a: Arc2<T>| {
+                        [a.centre.x, a.centre.y, a.radius, a.sweep]
+                            .map(|v| [v.lo().to_bits(), v.hi().to_bits()])
+                    };
+                    assert_eq!(
+                        carrier(arc),
+                        carrier(Arc2 {
+                            sweep: -recorded.sweep,
+                            ..recorded
+                        }),
+                        "{what} segment {k}: the arc's carrier kept, its sweep negated"
+                    );
                     assert_eq!(
                         radials.map(|r| enclosure_bits(r.get())),
                         [end, start].map(|r| enclosure_bits(r.get())),
