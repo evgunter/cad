@@ -594,23 +594,23 @@ impl Settle {
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct MassMeasurement {
-    /// The volume and area enclosures.
-    #[pyo3(get)]
-    enclosure: MassProperties,
     measured: topo::MassMeasurement<f64>,
 }
 
 impl From<topo::MassMeasurement<f64>> for MassMeasurement {
     fn from(measured: topo::MassMeasurement<f64>) -> Self {
-        Self {
-            enclosure: measured.enclosure.into(),
-            measured,
-        }
+        Self { measured }
     }
 }
 
 #[pymethods]
 impl MassMeasurement {
+    /// The volume and area enclosures.
+    #[getter]
+    fn enclosure(&self) -> MassProperties {
+        self.measured.enclosure.into()
+    }
+
     /// Why the measurement stopped, as `topo::Stop::word` spells it.
     #[getter]
     fn stop(&self) -> &'static str {
@@ -646,7 +646,7 @@ impl MassMeasurement {
         let word = |w: &str| PyString::new(py, w).unbind().into_any();
         self.measured
             .met()
-            .map(|_| self.enclosure)
+            .map(MassProperties::from)
             .map_err(|unmet| {
                 typed_err(
                     py,
@@ -664,8 +664,8 @@ impl MassMeasurement {
         format!(
             "MassMeasurement(stop={}, volume={} ± {} m^3)",
             self.measured.stop.word(),
-            self.enclosure.volume,
-            self.enclosure.volume_pad
+            self.measured.enclosure.volume,
+            self.measured.enclosure.volume_pad
         )
     }
 }

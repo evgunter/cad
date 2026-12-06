@@ -2478,23 +2478,29 @@ impl Doc {
             .map(|id| Var::of(&self.inner, id))
     }
 
-    /// **The variable port `port` of `node` defines** (`Doc::output`):
-    /// an operation's output, which lives exactly as long as its node.
+    /// **The variable port `port` of `node` defines** (`Doc::output`),
+    /// or with no `port` its first (`Doc::first_output`): an
+    /// operation's output, which lives exactly as long as its node.
     /// `None` for a node the document does not hold; a port the live
     /// node's signature does not have raises `ValueError`.
-    #[pyo3(signature = (node, port = 0))]
-    fn output(&self, node: &NodeId, port: u8) -> PyResult<Option<Var>> {
+    #[pyo3(signature = (node, port = None))]
+    fn output(&self, node: &NodeId, port: Option<u8>) -> PyResult<Option<Var>> {
         let Some(signature) = self.inner.signature(node.0) else {
             return Ok(None);
         };
-        match self.inner.output(node.0, port) {
+        let found = match port {
+            Some(port) => self.inner.output(node.0, port),
+            None => self.inner.first_output(node.0),
+        };
+        match found {
             Some(var) => Ok(Some(Var::of(&self.inner, var))),
             None => Err(pyo3::exceptions::PyValueError::new_err(format!(
-                "{} defines {} port(s), so it has no port {port}",
+                "{} defines {} port(s), so it has no {}",
                 pncad::document::sentence!(
                     pncad::document::Speaker::TAG.mention(&self.inner.spoken(node.0))
                 ),
-                signature.len()
+                signature.len(),
+                port.map_or_else(|| "first port".to_owned(), |port| format!("port {port}"))
             ))),
         }
     }

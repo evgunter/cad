@@ -62,5 +62,17 @@ and the viewer cannot reach it. None is a mechanical move, because each needs a 
   - `RangeField::read` mints `VarId::new(0, 0)` inside a `NotAContinuousParam` refusal for an
     unknown name.
 
+- **`py/measure.rs` `sited` and `MeasurePrimitive.solids`**: these choose how a family member's
+  body is read. `(xs[i], name)` becomes `Operand::select(..)` / `Operand::source(..)` /
+  `SitedRef::new`, and a plain body becomes `at.read()`. That is the binding deciding the
+  operand shape for a cell. Owed: a pncad constructor such as `Operand::cell(at, name)` that
+  states it once.
+
+**The invented `VarId::new(0, 0)` is one class across two rows.** This row's
+`RangeField::read` (`py/range.rs`) and
+`certread/pncad-py-reads-an-analyzed-box-axis-by-name-and-mints-a-fake-var` (`py/analysis.rs`
+`sample_offset`) both make up an id because a kernel door keys by `VarId` and the caller holds a
+name. Fix them together: each kernel door gains a by-name read, or a refusal that names the name.
+
 What fixing it is: one pncad door per gesture, each called by `pncad-py` in place of the
 composition. Move the site in the same PR that adds the door.

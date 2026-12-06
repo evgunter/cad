@@ -123,18 +123,12 @@ Three things to expect, all treated at length in the guide:
 
 ## Where the code behind a door lives
 
-Every door here calls `pncad`, and does nothing else (Ev, PR 5742).
-The binding converts arguments, projects refusals into exceptions,
-maps tags to words and changes representation. It does not choose a
-default, assemble a pose, `Mate` or `Node` beyond what the caller
-wrote, apply a convention, or stitch several `pncad` calls into a
-gesture. Each of those goes into `pncad`, or the crate beneath it that
-owns the concept, as one door that Python, the viewer and a Rust
-caller all reach. Where a door is missing, add it there and call it
-from here. A default belongs in the kernel's constructor or `Default`,
-not in a `#[pyo3(signature = ...)]` value. A docstring teaches the
-`pncad` door that holds a convention; it does not teach the convention
-in its place.
+> "the python facade should never have code that's not just calling
+> the rust facade" (Ev, PR 5742, 2026-10-26)
+
+`signature_defaults::no_door_defaults_a_value_the_kernel_owns` fails
+when a door's `#[pyo3(signature = ...)]` writes a default other than
+`None`.
 
 ## Documentation
 

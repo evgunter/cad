@@ -362,7 +362,8 @@ impl CarriedInterference {
     fn __repr__(&self) -> String {
         format!(
             "CarriedInterference(of={}, loud={})",
-            self.route.of, self.finding.loud
+            self.route.of,
+            self.finding.loud()
         )
     }
 }
@@ -471,8 +472,8 @@ pub(crate) struct InterferenceFinding {
     b: (Var, u32),
     faces: Option<Vec<FaceSite>>,
     unlocalized: Option<&'static str>,
-    quiet_by: Option<NodeId>,
-    loud: bool,
+    /// The kernel's finding, which `quiet_by` and `loud` read.
+    finding: d::InterferenceFinding,
     quiet_at: Vec<(Var, u32)>,
     quieting: Option<(FaceSite, FaceSite)>,
     quieting_references: Option<(super::checks::QuietingRef, super::checks::QuietingRef)>,
@@ -519,8 +520,7 @@ impl InterferenceFinding {
             b: copy(&finding.b),
             faces,
             unlocalized,
-            quiet_by: finding.quiet.map(NodeId),
-            loud: finding.is_loud(),
+            finding: finding.clone(),
             quiet_at: finding
                 .quiet_at
                 .iter()
@@ -591,7 +591,7 @@ impl InterferenceFinding {
     /// The assertion that quiets it, or `None` when it is loud.
     #[getter]
     fn quiet_by(&self) -> Option<NodeId> {
-        self.quiet_by
+        self.finding.quiet.map(NodeId)
     }
 
     /// The member of `quiet_by`'s family that quiets it, each index and
@@ -605,7 +605,7 @@ impl InterferenceFinding {
     /// Whether no assertion quiets it.
     #[getter]
     fn loud(&self) -> bool {
-        self.loud
+        self.finding.is_loud()
     }
 
     /// The two faces a `gap` that would quiet it is written over, outer

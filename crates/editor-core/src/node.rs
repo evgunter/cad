@@ -157,7 +157,7 @@ impl ConstraintId {
     /// **The `i`-th id of a bundle as written**: the id an authored
     /// bundle holds until the edit writing it mints its own, so a value
     /// names a mate written beside it by the mate's placeholder
-    /// ([`crate::mate::pin::Placed::bundle`]). Digest zero, which no
+    /// ([`crate::mate::Constraint::numbered`]). Digest zero, which no
     /// mint draws.
     #[must_use]
     pub const fn placeholder(i: u32) -> Self {

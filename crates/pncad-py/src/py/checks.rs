@@ -217,8 +217,7 @@ pub(crate) struct ChecksConfig(pub(crate) d::ChecksConfig);
 
 #[pymethods]
 impl ChecksConfig {
-    /// The DS6 defaults are the no-argument form: every resident at
-    /// `Warn`, nothing expected, nothing refused.
+    /// A knob not given is the kernel's `ChecksConfig::default()`'s.
     ///
     /// `expected_components` is a list of `(placement, output_ix,
     /// expected)` triples — the connectedness resident's
@@ -915,7 +914,7 @@ impl CarriedCoincidence {
         format!(
             "CarriedCoincidence(of={}, loud={})",
             self.0.route.of,
-            self.0.finding.quiet.is_none()
+            self.0.finding.is_loud()
         )
     }
 }

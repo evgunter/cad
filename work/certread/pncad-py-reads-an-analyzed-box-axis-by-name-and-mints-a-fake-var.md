@@ -20,5 +20,10 @@ In `crates/pncad-py/src/py/analysis.rs`:
   the axis's. The kernel's `Distribution` carries no dimension, so this check exists only in
   Python. Related row: `pydoor/doc-param-edit-doors-drop-the-python-dimension`.
 
+**One class with a PYDOOR site.** `pydoor/pncad-py-composes-document-gestures-pncad-does-not-offer`
+lists `py/range.rs` `RangeField::read`, which makes up `VarId::new(0, 0)` inside a
+`NotAContinuousParam` refusal for an unknown name. Same cause: a kernel door keys by `VarId` and
+the caller holds a name. Fix them together.
+
 What fixing it is: a by-name axis read on the analyzed box, a `sample_offset` that takes a name,
 and typed offsets in the distribution constructors. `pncad-py` then calls them.

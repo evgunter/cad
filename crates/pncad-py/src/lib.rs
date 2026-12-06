@@ -74,6 +74,8 @@ mod py;
 #[cfg(test)]
 mod prose_census;
 #[cfg(test)]
+mod signature_defaults;
+#[cfg(test)]
 mod surface_census;
 #[cfg(test)]
 mod tests;

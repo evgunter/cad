@@ -632,8 +632,7 @@ impl SceneMesh {
         }
         let triangles: usize = parts
             .iter()
-            .flat_map(|part| part.mesh.patches.iter())
-            .map(|p| p.triangles.len())
+            .map(|part| pncad::mesh::validate::triangle_count(&part.mesh))
             .sum();
         if triangles == 0 {
             return Err(SceneError::EmptyMesh);
@@ -1400,7 +1399,7 @@ pub fn fit_delta(
     fit_from_probes(requested, |delta| {
         let mesh = tessellate(body, delta, tol)?;
         Ok(Probe {
-            triangles: triangle_count(&mesh),
+            triangles: pncad::mesh::validate::triangle_count(&mesh),
             extent: extent(&mesh),
         })
     })
@@ -1561,11 +1560,6 @@ fn answer(requested: DisplayTolerance, reading: Reading) -> Result<FittedDelta, 
         largest_probe: reading.largest,
         stop: reading.stop,
     })
-}
-
-/// The triangles a tessellation carries.
-fn triangle_count(mesh: &Mesh) -> usize {
-    mesh.patches.iter().map(|patch| patch.triangles.len()).sum()
 }
 
 /// How far apart a mesh's points are: the diagonal of their bounding

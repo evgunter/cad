@@ -51,7 +51,8 @@ fn at(py: Python<'_>, arg: d::StepArg, value: &SlotArg) -> PyResult<d::Formula> 
 impl TraceTarget {
     /// The `nth` (from 1) crossing where the piece enters, or leaves,
     /// the material of traced face `face` (its place in the profile's
-    /// `faces`); with no `nth`, the first.
+    /// `faces`); with no `nth`, the kernel's
+    /// `TraceCrossing::first`.
     #[staticmethod]
     #[pyo3(signature = (face, passage, nth = None))]
     fn on_trace(face: u32, passage: &str, nth: Option<u32>) -> PyResult<Self> {
