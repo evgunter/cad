@@ -5,7 +5,7 @@ title: a plane's chart image of a point (d·u_ref, d·v_ref) is written out at f
 status: open
 opened: 2026-12-06
 priority: P3
-cost: S
+cost: E
 ---
 
 

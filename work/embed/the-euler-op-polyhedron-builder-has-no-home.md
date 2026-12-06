@@ -5,7 +5,7 @@ title: the Euler-op polyhedron builder (named corners and face cycles to a plana
 status: open
 opened: 2026-12-06
 priority: P3
-cost: S
+cost: E
 ---
 
 
