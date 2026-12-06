@@ -37,3 +37,19 @@ Each designer was resumed and shown the other two's first reports (files beside 
 **Agreed after round two (on the final state):** order up first, the run as fallback on every chart, nothing new in tier 3, the sibling row a different question. Tokens in total so far: A 193,930; B 201,544; C 289,752 (first report 261,048).
 
 **All three made the state conditional on the measurement** and named the same switch: if the run alone presents the corner on the cylinder's chart AND the pair certifies in both fillet orders, each moves to run-only with the order-up reading filed; if the run presents but the pair stays unsigned while the second-order numbers decide, the agreed state stands; if neither certifies, no state is chosen before the next refusal is traced. Reconciliation is held open for that result.
+
+## Round three (dispatched 2026-12-06T19:46Z after the measurement; all in by 2026-12-06T19:46Z)
+
+Each designer was resumed and shown the measurement lane's four messages verbatim (`-measurement.md`) and the other two's round-two reports, and asked five things (`/root/embed-design/round3-msg.txt`: the final state; the fallback's scope; the order of the two readings; the words for Ev in short sentences; the unit). Reports: `-A-r3.md`, `-B-r3.md`, `-C-r3.md`.
+
+| label | moved? | round three |
+|---|---|---|
+| A | on scope only | Core as round two. "The run on every chart, the table gone" leaves this fork for EMBEDCHART's row (result 1: the run does not present the witness even with the table off; result 2b: the order-up reading alone certifies the pair). Read the two pins: the run's region is the face's in both (likely, not measured). Order-up first. A ten-sentence paragraph. |
+| B | on scope only | Same. Withdraws its round-one clause (it named the sibling and gave a recourse). Order-up first: the line reading leaves the zero on the shared edge, so the partner's surface signs the pair. A nine-sentence paragraph; no recourse named. |
+| C | on scope only | Same. Adds: result 1 is a limit for EMBEDCHART's row (the run admits no far end of the shared edge in its rectangle); the two pins are a pin problem, not a soundness problem; each of the three re-pinned rows needs a bend-away twin that stays the run. An eleven-sentence paragraph. |
+
+**All three agree on the final state.** Order-up first at a straight-angle corner (the bend's sign over the piece at the vertex; the dip within ε); bend toward the face reads from the shared edge; bend away or undecided reads as one run where that reading exists, else unread; nothing new in tier 3; the run on curved charts is EMBEDCHART's row; the sibling row is a different question; words added to `[topology.tiers]`, for Ev.
+
+Tokens in total: A 216,973; B 224,642; C to be read from the harness when its round-three notification arrives.
+
+**Closing round:** one assembled draft (`-draft-passage.md`) to all three, to sign or amend.
