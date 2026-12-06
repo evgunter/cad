@@ -2,11 +2,13 @@
 id: a-profile-piece-name-carries-its-member
 kind: unit
 title: A profile piece's name carries its member, empty outside a block
-status: open
+status: review
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: a-loop-cannot-repeat-inside-a-profile
+pr: 8505
+branch: repeat/a-profile-piece-name-carries-its-member
 ---
 
 
