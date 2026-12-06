@@ -2069,3 +2069,15 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
 - 2026-12-06 09:45Z — **PR 8520's dual review dispatched**, concurrently on frozen `38314b59` with identical FULL briefs (8 claims plus the style lane).
   - R1 is `session_01BJC3B34Y9MhuxZftHsqH3s` and R2 is `session_01BJC3B3gUs7kG2ANvtEQnAJ`, both Opus 5.5.
   - Outage rule 12 applies: no draw and no row.
+- 2026-12-06 10:05Z — **PR 8520 R1** (`session_01BJC3B34Y9MhuxZftHsqH3s`, Opus 5.5, frozen `38314b59`): **NOT-MERGEABLE-AS-IS**, MAJOR 1 / MINOR 2.
+  - **M1, DEMONSTRATED.** Retiring the within-band torus closed forms makes ε 1e-12 refuse, where main answers `Within`, on equators of a 450 m ring at every r/R, on a fat ring's top circle and meridian, and at 3 and 20 km. The retirement gate's rows used only the top circle and one meridian (Q3).
+  - **Held:** the identity, the soundness of the choice, and the divisor as an upper bound (200k random boxes). No short reach was constructed.
+  - **MINOR:** `chosen_point` is not needed (k can be posed from q's own value, and the choice is a comparison: DL5.1); the PR overstates its u·R conditioning on quarter-arc spans.
+  - **Style:** the anchor rule is written twice and already drifted (middle index d/2 against (d+1)/2), among others.
+  - Awaiting R2.
+- 2026-12-06 10:15Z — **Unit A (`78837aad2c`).** The curve-pair end-rule certificate is built and kept (`carrier_distance::run_on_curve`, `curve_pair::joined_to_ends`), and the pinned row turns around.
+  - **The coplanar wiring.** Curve × curve sides and a germ ray borrowing a bound's curve broke `review_curved` broadly, and were backed out.
+  - **Orchestrator's call: option (i), already in a designer's first report.**
+    - A bound's side within the shared plane is the departure from the face across that bound.
+    - A germ ray's curve is its two faces' section, from the sanctioned door, as for dividers.
+    - If that only moves the contradiction again, the question goes to Ev with the trace.
