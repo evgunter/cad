@@ -1142,6 +1142,122 @@ fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S
     }
 }
 
+/// **At a far pose a bulge arc read as a table validates and its door
+/// refuses typed**: a clockwise bulge of radius about `3e6` drawn `5e6`
+/// from the origin (`profile`'s
+/// `a_far_poses_table_validates_with_its_radials_minted`), read back as
+/// a table. Validation mints its radials from its points and passes it;
+/// the extrude's carrier-end check then reads the placed arc's end
+/// against its vertex at one rounding of a coordinate there, inside the
+/// band, and refuses typed
+/// (`work/boxfinish/a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses.md`).
+/// Measured at the default tolerance only.
+#[test]
+fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
+    if tol().eps().to_bits() != 1.0e-9_f64.to_bits() {
+        test_utils::vacuity::stood_down(
+            "a_far_poses_table_bulge_is_refused_typed_at_the_door",
+            "the far table's door, measured at the default tolerance only",
+        );
+        return;
+    }
+    let w = tol();
+    let p = |x: f64, y: f64| Point2::new(5.0e6 + 1.0e6 * x, 5.0e6 + 1.0e6 * y);
+    let lp: ProfileLoop<f64> = profile::Open
+        .at(p(0.0, 0.0))
+        .line_to(p(4.0, 0.0), w)
+        .unwrap()
+        .arc_to(
+            profile::Bulge {
+                p: p(4.0, 4.0),
+                b: -3.891_660_468_318_744_5e-1,
+            },
+            w,
+        )
+        .unwrap()
+        .line_to(p(0.0, 4.0), w)
+        .unwrap()
+        .line_to(profile::Start, w)
+        .unwrap()
+        .into();
+    let validated = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(w)
+        .expect("the far table validates");
+    let (side, depth) = (ExtrudeSide::Along, 1.0);
+    let got = extrude(&validated, Extrusion::Distance { depth, side }, w)
+        .map(|_| ())
+        .map_err(|e| format!("{e:?}"));
+    let refusal = got.expect_err("the door refuses the far arc's end");
+    assert!(
+        refusal.contains("EndpointEnd") && refusal.contains("carrier_endpoint_end"),
+        "{refusal}"
+    );
+}
+
+/// How far one arc verb's slab gets over a box when its loop is read as
+/// a TABLE (`into_loop`, then `Profile::new`): its directions given up and
+/// minted at validation from the box's points, where
+/// [`verb_slab_stage`] validates the loop as the verb constructed it.
+fn verb_table_stage(verb: &str, c: f64, half: f64) -> String {
+    let q = boxed(0x9b0, c - half, c + half);
+    let lp = profile::test_support::arc_verb_loop::<S>(verb, q, tol()).into_loop();
+    let profile = match Profile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
+        Ok(profile) => profile,
+        Err(e) => return format!("validation: {e:?}"),
+    };
+    let side = ExtrudeSide::Along;
+    let depth = lit(1.0);
+    match extrude(&profile, Extrusion::Distance { depth, side }, tol()) {
+        Err(e) => format!("door: {e:?}"),
+        Ok(slab) => match topo::take::<S>(&std::sync::Arc::new(slab.body), tol()) {
+            Err(e) => format!("finish: {e:?}"),
+            Ok(_) => "finished".to_owned(),
+        },
+    }
+}
+
+/// **The table route over a box, where it parts from the verbs' own**:
+/// the cells of [`VERB_SLABS`] whose stage a verb's loop read as a table
+/// reached differently once a table carried no directions (a table kept
+/// its verb's directions before, and each of these cells reached what
+/// the constructed route reaches now). Minted from points that share the
+/// box's parameter, a radial is the offset over its own length, a unit
+/// to the box and not through the tier, so the door's mapped-source and
+/// endpoint readings stop where the verb's radial passed; and the onto
+/// arc stops in validation's span reader, the `segment_direction`
+/// reading it stopped in being gone. The design is the ruling's (a
+/// table's directions are minted); this is its cost, as a row.
+#[test]
+fn an_arc_verbs_loop_read_as_a_table_over_a_box_reaches_its_pinned_stage() {
+    let pins: [(&str, f64, [&str; 2]); 4] = [
+        ("split circle", wide_box(), ["door", "EndpointStart"]),
+        ("bulge cw", vertex_box(), ["door", "EndpointEnd"]),
+        ("via cw", vertex_box(), ["door", "MappedSource"]),
+        ("onto", wide_box(), ["validation", "gate: LineSpan"]),
+    ];
+    let mut moved = Vec::new();
+    for (verb, half, [stage, word]) in pins {
+        let (_, c, _) = profile::test_support::ARC_VERBS
+            .into_iter()
+            .find(|(v, _, _)| *v == verb)
+            .expect("a listed verb");
+        let mut got = String::new();
+        in_session(|| got = verb_table_stage(verb, c, half));
+        let short: String = got.chars().take(200).collect();
+        println!("{verb} ±{half:e} as a table: {short}");
+        if !(got.starts_with(stage) && got.contains(word)) {
+            moved.push(format!(
+                "{verb} ±{half:e}: pinned {stage} {word:?}, got {short}"
+            ));
+        }
+    }
+    assert!(
+        moved.is_empty(),
+        "a verb's loop read as a table reaches a different stage over its box:\n{}",
+        moved.join("\n")
+    );
+}
+
 /// A box three orders past the band or wider: `1e-6`, and `1e3·ε` where
 /// that is wider.
 fn wide_box() -> f64 {

@@ -807,7 +807,7 @@ pub(crate) fn validated_kind<T: Decide>(
         (SegKind::Arc(g), Some(SegmentDirections::Line(_))) => {
             debug_assert!(
                 false,
-                "an arc recorded with a line's director is refused upstream"
+                "a construction records the directions of the segment it stores"
             );
             arc(g, minted_radials(g)?)
         }

@@ -219,3 +219,10 @@ changes what a director IS (a `UnitVec2`), this one adds the signed
 length beside it and moves every reader onto the pair. They are
 coupled, so they go in order: this unit is cut from that unit's branch
 once its implementation is up, and does not wait for its merge.
+
+**One line from PR 8364's review (2026-12-05):** a line's recorded
+director has no reader outside `profile` (the sweep reads a line's
+chord, `swept::sketch_chord`, never its director), so the profile
+README's "the mint is the one place that divides the difference of two
+vertices by its length" is not true of lines: the sweep divides the
+chord again.

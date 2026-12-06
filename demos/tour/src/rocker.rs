@@ -264,7 +264,7 @@ fn keyhole<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
 }
 
 /// The plate's profile loops, each the handle by which the scene reads
-/// its own loop back. `Profile::validate` keeps holes in input order
+/// its own loop back. Validation keeps holes in input order
 /// and `Extruded::walls` follows the validated loops, so the place a
 /// loop is handed to the profile ([`PlateLoop::ALL`]) is its place in
 /// both; it is written once, here, and read only through
@@ -572,7 +572,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 (boss blend), arc x line (boss exit), line x arc (hub return), and arc x \
                 arc at the eye slot's rounded tip; then a keyhole whose two convex \
                 disc/slot creases are filleted on the solid",
-        ops: "PATHS fillet doors on line/arc carriers -> Profile::validate \
+        ops: "PATHS fillet doors on line/arc carriers -> validated \
               -> extrude(Distance) -> query (Line, Cylinder|Plane) on the keyhole's \
               struts -> fillet_edges, genus 2",
         delta: 5e-3,

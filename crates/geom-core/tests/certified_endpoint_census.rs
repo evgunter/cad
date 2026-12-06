@@ -723,7 +723,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          and `enclose_deep` hands back `None` for a refused bracket \
          (`is_certified().then_some`), so every bracket read there certifies by construction",
     ),
-    ("crates/geom-core/src/test_support.rs", 2, 2, ""),
+    (
+        "crates/geom-core/src/test_support.rs",
+        8,
+        2,
+        "the 6 that do not ask are `box_holds_a_unit`'s: a test's exact reading of where an \
+         interval box lies against the unit circle, which reads the box's ends as numbers \
+         and certifies nothing",
+    ),
     ("crates/geom/src/azimuth.rs", 3, 3, ""),
     (
         "crates/geom/src/curves/nurbs.rs",

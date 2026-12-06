@@ -2874,7 +2874,7 @@ mod directed {
         pub(super) fn reversed(self) -> Self {
             Self {
                 anchor: self.anchor,
-                dir: self.dir.reversed(),
+                dir: -self.dir,
             }
         }
     }
@@ -4092,7 +4092,7 @@ fn onto_arc_geom<T: Decide>(
     p: Point2<T>,
     tol: Tol,
 ) -> Result<(TangentArcGeom<T>, UnitVec2<T>), PathError<T>> {
-    let back = tangent_arc_geom(p, arrival.reversed(), at, tol)?;
+    let back = tangent_arc_geom(p, -arrival, at, tol)?;
     let arc = back.arc.map(|built| BuiltArc {
         arc: Arc2 {
             sweep: -built.arc.sweep,
@@ -4108,7 +4108,7 @@ fn onto_arc_geom<T: Decide>(
         carrier: back.carrier,
         chord: back.chord,
     };
-    Ok((geom, back.end_ang.reversed()))
+    Ok((geom, -back.end_ang))
 }
 
 /// The tip's record of a leg's carrier, read off the stored arc (none
@@ -5829,7 +5829,7 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
         let inc = pos.incoming?;
         let run = inc.run_from(pos.at);
         Some(if reversed {
-            Bound::inherited(inc.ang.reversed(), run.reversed())
+            Bound::inherited(-inc.ang, run.reversed())
         } else {
             Bound::inherited(inc.ang, run)
         })
@@ -6800,7 +6800,7 @@ mod tests {
         for u in cases {
             let incoming = UnitVec2::normalized(u);
             let u = incoming.get();
-            let reversed = incoming.reversed();
+            let reversed = -incoming;
             assert_eq!(
                 reversed.get().x.to_bits(),
                 (-u.x).to_bits(),
@@ -6821,11 +6821,9 @@ mod tests {
         }
     }
 
-    /// **Each producing door stores a unit ray** — the half of
-    /// [`UnitVec2::from_unit`]'s contract a test can reach. It does NOT prove
-    /// the contract holds for every caller: nothing here can see a new
-    /// caller appear, which is what the constructor's privacy and its
-    /// doc are for.
+    /// **Each producing door stores a unit ray**: the directions the
+    /// path's doors make, each through a [`UnitVec2`] maker, read at
+    /// written-down inputs.
     ///
     /// The two deciding doors are walked refusal and success: each
     /// classifies its own length through the funnel under its own name
@@ -6983,9 +6981,9 @@ mod tests {
     /// both doors reported SUCCESS:
     ///
     /// - `unit_from_components(1e200, 0.0, witness)` →
-    ///   `Ok(UnitVec2 { unit: (0, 0), ang: 0 })`;
+    ///   a director `(0, 0)`;
     /// - `carrier_tangent((1e200, 0), origin, Ccw, band)` →
-    ///   `Ok(UnitVec2 { unit: (-0, 0), ang: π })` — an angle asserted over
+    ///   a tangent `(-0, 0)` — a direction asserted over
     ///   a ray of nothing. This door had never been executed at the
     ///   overflow end before this row.
     ///

@@ -1987,7 +1987,9 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
 /// [`loft_body`]'s at `f64` short of its finish, and the assembly's at
 /// `T`.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn f64_body_held_as_points<T: Decide + topo::AtRestPolicy>(
+pub(crate) fn f64_body_held_as_points<
+    T: Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget,
+>(
     sections: &[Section<profile::ProfileLoop<f64>>],
     places: &[SketchPlane<f64>],
     v_degree: usize,
