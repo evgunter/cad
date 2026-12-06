@@ -3323,7 +3323,9 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
 /// The world's `⊔`
 /// records the union's base, which the union mints from the two, on the
 /// floor's top at rest, and the carrier verdict proves it: the base and
-/// the floor's top are one plane by their stored carriers.
+/// the floor's top are one plane by their stored carriers. That row is
+/// the `⊔`'s own, listed on its value after the union's, and its
+/// at-rest row.
 ///
 /// Red if either scene's rows change in kind, site or proof, or a row
 /// is proven in one order of the union's members and not in the other.
@@ -3333,6 +3335,8 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
     let (_, lines) = door_lines(&cd);
     let flush = "SameOriented PlaneLadder unproven/Numeric/OneConstruction";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
+    // The world `⊔`'s census row, on its value, read off the copies.
+    let census = "SameOpposite CensusAtRest CarrierVerdict";
     assert_eq!(
         lines,
         [
@@ -3345,6 +3349,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
             on,
             on,
             on,
+            census,
         ]
     );
     let ev = run(&cd.doc);
@@ -3375,6 +3380,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
             on,
             on,
             on,
+            census,
         ],
         "the members exchanged: the abutting pair's recorded residual fits the budget"
     );
@@ -3389,11 +3395,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
             )
         })
         .collect();
-    assert_eq!(
-        at_rest,
-        ["SameOpposite CensusAtRest CarrierVerdict"],
-        "the union rests on the floor"
-    );
+    assert_eq!(at_rest, [census], "the union rests on the floor");
 }
 
 /// **Two revolves reading one pair of axis variables glue unproven, one
