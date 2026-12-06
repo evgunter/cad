@@ -2210,3 +2210,5 @@ re-pinned the two lines. **Please check these dispositions:**
   - **Assertions:** genus 1 is asserted in `wall_probes`. The gallery pins the unproven-coincidence count: 40 at 1e-6 and 1e-9 (32 spout loft seams × belly sphere, 8 handle section circle × revolve-seam meridian, each read twice) and 0 at 1e-12.
   - **Prose:** re-cut to what holds. The render timeout comment now cites runs 47614673529 / 47669448276 / 47645373908.
   - Lane C was asked for the state sync (merge main, lint, rows) as the last commit before the merge.
+- 2026-12-06 21:17Z — **PR 8579's 19:38 reviewers never started (orchestrator's error).** I gave `source_revision` a short SHA, and both sessions failed at init with `ref_not_found`. That lost 1h40m. Both were archived and re-dispatched on the branch name, with the prompt checking out the full frozen SHA: R1 `session_01BJC3B2et6k44wnP55EFDNj`, R2 `session_01BJC3B5KFEQjugFqmPubFBu`. The lesson: a session's `source_revision` takes a branch name or a full SHA, never a short one.
+- 2026-12-06 21:17Z — **PR 8540:** lane C pushed the state sync (`bcc0e46f11`, main merged in). Its gate is pending.
