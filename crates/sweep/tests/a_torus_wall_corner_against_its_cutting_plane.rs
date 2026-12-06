@@ -244,17 +244,6 @@ fn notched<T: Scalar + Real>(bar_first: bool) -> AtRestBody<T> {
     })
 }
 
-/// `v` refuses `Departure` on a pair of a plane and a torus face of `body`.
-fn refuses_on_the_plane<T: Real>(what: &str, body: &Body<T>, v: Embedding) {
-    let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = v else {
-        panic!("{what}: refuses uncertified: {v:?}")
-    };
-    assert_eq!(arm, CertificateArm::Departure, "{what}");
-    let mut kinds = [kind(body, a), kind(body, b)];
-    kinds.sort_unstable();
-    assert_eq!(kinds, ["plane", "torus"], "{what}");
-}
-
 /// **The fat ring less its wide corner bar is embedded as built and on
 /// non-dyadic coordinates, at both scalars; turned, moved out or
 /// mirrored, and the bar less the ring in every pose, it refuses
@@ -265,8 +254,8 @@ fn refuses_on_the_plane<T: Real>(what: &str, body: &Body<T>, v: Embedding) {
 /// `square_to_both`); the census's spelling of this body is
 /// `germ_plane_torus_spiric`'s fat torus, B5′, `T ∖ P`. Red if the graph
 /// takes the shared edge's tangent there (the as-built and non-dyadic
-/// poses refuse), or if a pose's refusal moves off a plane against the
-/// torus. The poses that refuse are filed
+/// poses refuse), or if a pose's refusal moves off a pair holding a
+/// plane ([`waits_on_the_plane`]). The poses that refuse are filed
 /// (`work/embedchart/a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored.md`).
 #[test]
 fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
@@ -280,20 +269,20 @@ fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
             |pose: &str| !bar_first && (pose == "as built" || pose == "on non-dyadic coordinates");
         for (pose, body) in poses(&notched::<f64>(bar_first)) {
             let what = format!("{which} {pose} at f64");
-            let v = verdict(&what, &body);
             if holds(pose) {
+                let v = verdict(&what, &body);
                 assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
             } else {
-                refuses_on_the_plane(&what, &body, v);
+                waits_on_the_plane(&what, &body);
             }
         }
         for (pose, body) in poses(&notched::<Interval>(bar_first)) {
             let what = format!("{which} {pose} at Interval");
-            let v = verdict(&what, &body);
             if holds(pose) {
+                let v = verdict(&what, &body);
                 assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
             } else {
-                refuses_on_the_plane(&what, &body, v);
+                waits_on_the_plane(&what, &body);
             }
         }
     }

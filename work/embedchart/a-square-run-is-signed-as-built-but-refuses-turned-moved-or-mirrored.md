@@ -32,18 +32,25 @@ fat torus, `P ∖ T`) refuses too, before and after square to both; the
 fat bar's six moved asks are `T ∖ P` on three spellings, each asked
 twice.
 
-## Not yet traced: trace first
+## Where the stops go (review B of PR 8450, correlated, not causally traced)
 
-The pose dependence is untraced; trace each refusing pose's pair to
-its exit (the census door and the departure trace) before proposing
-anything. One hypothesis, which can explain at most the turned pose:
-the corner-extreme stop's (a) on a plane needs the other edge's
-direction to have an exactly zero component on the column's reference,
-and a frame turned off the world's axes reads it only as an enclosure
-of zero, so no stop is recorded. It does not explain the other two:
-mirroring negates the components exactly, and a translation leaves the
-direction's components as they were, so the mirrored and the
-hundred-units-out poses probably exit somewhere else. The bar less the
-ring, refusing even as built, may exit elsewhere again (the sharp-notch
+Review B probed the corner-extreme stop's decisions (`REVB_CE`, on
+`embedchart/square-run-t-review-B` @ ae614c1c5) on the ring less the
+bar at f64, against the as-built pose. Two sites:
+
+- **Turned and mirrored**: 360 stops each are withdrawn at
+  `corner_extreme`'s exact-zero `along` test on a plane: the other
+  edge's direction component on the column's reference reads `≈ ±4e-16`,
+  not an exact zero, so (a) fails.
+- **A hundred units out**: 449 stops are withdrawn at `short_of`: the
+  other edge's end reads `1.1e-14` past `vc` toward the strip
+  (`reading.hi 0.30000000000001137 > vc.hi 0.3`). That is the strip-side
+  miss at a hundred times the scale, which the design keeps refused
+  (two readings of one vertex, one only through the vertex concession).
+
+These withdrawn stops correlate with the refusals; that they cause them
+is not traced. **Trace first**: follow each refusing pose's pair to its
+exit (the census door and the departure trace) before deciding. The
+bar less the ring, refusing even as built, is untraced; the sharp-notch
 row `a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation`
-holds the census's twelve left at `graph_run`).
+holds the census's twelve left at `graph_run`.
