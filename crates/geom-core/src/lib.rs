@@ -114,3 +114,11 @@ pub use tolerance::{
     ToleranceReport,
 };
 pub use value_view::{OverScalar, ValueView};
+
+/// REVIEW PROBE (not for merging): whether the mutant `name` is on
+/// (`REVIEW_MUTANT=name`).
+#[doc(hidden)]
+pub fn review_mutant(name: &str) -> bool {
+    static M: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVIEW_MUTANT").ok()).as_deref() == Some(name)
+}

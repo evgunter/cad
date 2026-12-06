@@ -5725,7 +5725,7 @@ impl<T: Real> Real for Sym<T> {
     }
 
     fn is_uncertified(self) -> bool {
-        self.value.is_uncertified()
+        !crate::review_mutant("b6") && self.value.is_uncertified()
     }
 
     fn is_bounded(self) -> bool {

@@ -1689,6 +1689,9 @@ fn joint_defect<T: Decide + Bounds + CertifiedEnclosure>(
             )
         };
         let entry = joint.entering;
+        if std::env::var_os("REVIEW_LOG").is_some() {
+            eprintln!("REVIEW joint_defect joint {i}/{n} kind {:?}", joint.kind);
+        }
         // Off the collapsed side a joint walks, each end against its own
         // corner of that side: the meet of the side with the end's line,
         // which differs from the end only in the side's channel.
@@ -2997,6 +3000,55 @@ mod tests {
                 Turn::CounterClockwise,
                 "each traversed backward"
             );
+        }
+
+        /// REVIEW PROBE: the bottom side cut in two, the loop starting at
+        /// the cut, so the cut is the closure joint.
+        #[test]
+        fn review_probe_a_cut_at_the_closure() {
+            both(|read| {
+                let r = read(vec![(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)]);
+                eprintln!("REVIEW cut at closure: {r:?}");
+                assert_eq!(r.unwrap().rect, rect(0.0, 1.0, 0.0, 1.0));
+            });
+        }
+
+        /// REVIEW PROBE: the collapsed-side triangle from each start, with
+        /// the pole joint flagged singular as a body's reading would, against
+        /// the same rows with none flagged.
+        #[test]
+        fn review_probe_collapsed_side_with_the_pole_flagged() {
+            use geom_brep::{ChartAxis, ChartEnd, ChartSide};
+            let three = || {
+                vec![
+                    from_to::<f64>((0.0, 0.0), (1.0, 0.0)),
+                    from_to((1.0, 0.0), (1.0, 1.0)),
+                    from_to((1.0, 1.0), (0.0, 1.0)),
+                ]
+            };
+            let side = [(
+                ChartSide {
+                    fixed: ChartAxis::U,
+                    end: ChartEnd::Low,
+                },
+                0.0,
+            )];
+            for start in 0..3 {
+                let mut rows = three();
+                rows.rotate_left(start);
+                // The pole joint is the one into the bottom row (row 0 of `three`).
+                let mut flags = vec![false; 3];
+                flags[(3 - start) % 3] = true;
+                let lift = Lift::stated_for_tests(rows, closed());
+                let flagged = trim_rectangle(
+                    &lift,
+                    &crate::pcurves::SingularJoints::stated_for_tests(flags),
+                    &side,
+                );
+                let unflagged = trim_rectangle(&lift, &crate::props::quad_lane::tests::off(3), &side);
+                eprintln!("REVIEW collapsed start {start}: flagged {flagged:?} unflagged {unflagged:?}");
+                assert_eq!(flagged.unwrap(), unflagged.unwrap(), "start {start}");
+            }
         }
 
         /// A sub-rectangle bounded by lines at values no chart edge has,

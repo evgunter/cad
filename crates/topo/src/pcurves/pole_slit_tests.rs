@@ -1598,3 +1598,31 @@ fn a_pole_turn_stored_as_another_is_loud() {
         );
     }
 }
+
+/// REVIEW PROBE: each face's overlap against the twin's at each period
+/// count, and the two bodies' vertices against each other.
+#[test]
+fn review_probe_pole_slit_overlaps() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let twin = cylinder_patch_below(0.0).unwrap();
+    let faces: Vec<FaceKey> = twin.faces().map(|(f, _)| f).collect();
+    for periods in [0.0, 5.0, 6.0, 10.0] {
+        let body = cylinder_patch_below(periods).unwrap();
+        let overlaps: Vec<_> = faces
+            .iter()
+            .map(|&f| crate::chart_region_overlap(&body, f, &twin, f, band))
+            .collect();
+        let mut worst = 0.0f64;
+        for ((_, a), (_, b)) in body.vertex_points().zip(twin.vertex_points()) {
+            let d = a - b;
+            worst = worst.max(d.x.abs()).max(d.y.abs()).max(d.z.abs());
+        }
+        let same_surfaces = faces.iter().all(|&f| {
+            format!("{:?}", body.proven_face(f).surface().unwrap())
+                == format!("{:?}", twin.proven_face(f).surface().unwrap())
+        });
+        eprintln!(
+            "REVIEW pole-slit {periods} periods: overlaps {overlaps:?}; vertices off the twin's by at most {worst:e}; same surfaces {same_surfaces}"
+        );
+    }
+}

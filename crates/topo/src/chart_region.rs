@@ -2695,7 +2695,14 @@ fn pcurve_entry<T: Decide + Bounds>(
     joint: Option<Point2<T>>,
 ) -> Result<Point2<T>, &'static str> {
     use geom_brep::Pcurve;
-    if pcurve.coordinate_line().is_some() {
+    if geom_core::review_mutant("b7") {
+        if let Some(j) = joint {
+            return Ok(j);
+        }
+    }
+    if pcurve.coordinate_line().is_some()
+        && !(geom_core::review_mutant("a7") && matches!(pcurve, Pcurve::Harmonic { .. }))
+    {
         return Ok(joint.unwrap_or_else(|| pcurve.eval(if forward { t0 } else { t1 })));
     }
     match pcurve {

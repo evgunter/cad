@@ -673,3 +673,71 @@ fn a_dual_linear_term_that_moves_with_the_parameter_is_not_held() {
         held.map(|h| (h.line.axis, h.line.value.value))
     );
 }
+
+/// REVIEW PROBE: at `Dual<Interval>`, a coefficient whose value is a
+/// certified `[0, 0]` and whose derivative is an uncertified `[0, 0]`.
+#[test]
+fn review_probe_a_dual_zero_with_an_uncertified_derivative() {
+    use geom_brep::Channel;
+    use geom_core::Dual;
+    let k = |x: f64| Dual::constant(Interval::from_f64(x));
+    let uncertified = Interval::from_bounds(-1.0, 0.0).sqrt();
+    assert!(uncertified.lo() == 0.0 && uncertified.hi() == 0.0 && !uncertified.is_certified());
+    let moving = Dual::new(Interval::zero(), uncertified);
+    eprintln!(
+        "REVIEW Dual<Interval> zero, derivative uncertified [0,0]: plain_constant {:?} is_uncertified {}",
+        geom_core::spline::SpanLocate::plain_constant(moving),
+        Real::is_uncertified(moving)
+    );
+    let image = Pcurve::<Dual<Interval>>::Harmonic {
+        u: Channel::Angle {
+            phase: k(0.5),
+            winding: 1,
+        },
+        v: Channel::Free {
+            c: k(0.75),
+            a: moving,
+            b: k(0.0),
+            l: k(0.0),
+        },
+    };
+    eprintln!(
+        "REVIEW Dual<Interval> image with that coefficient holds a line: {}",
+        image.coordinate_line().is_some()
+    );
+    // And the value channel's own uncertified zero, for comparison.
+    let value_side = Dual::new(uncertified, Interval::zero());
+    let image = Pcurve::<Dual<Interval>>::Harmonic {
+        u: Channel::Angle {
+            phase: k(0.5),
+            winding: 1,
+        },
+        v: Channel::Free {
+            c: k(0.75),
+            a: value_side,
+            b: k(0.0),
+            l: k(0.0),
+        },
+    };
+    eprintln!(
+        "REVIEW Dual<Interval> image whose coefficient's VALUE is the uncertified zero holds a line: {}",
+        image.coordinate_line().is_some()
+    );
+    // An uncertified held value and an uncertified rate are not asked.
+    let image = Pcurve::<Interval>::Harmonic {
+        u: Channel::Angle {
+            phase: Interval::from_f64(0.5),
+            winding: 1,
+        },
+        v: Channel::Free {
+            c: Interval::from_f64(0.75) + uncertified,
+            a: Interval::zero(),
+            b: Interval::zero(),
+            l: Interval::zero(),
+        },
+    };
+    eprintln!(
+        "REVIEW Interval image whose HELD VALUE is uncertified holds a line: {:?}",
+        image.coordinate_line().map(|h| (h.line.value.lo(), h.line.value.is_certified()))
+    );
+}

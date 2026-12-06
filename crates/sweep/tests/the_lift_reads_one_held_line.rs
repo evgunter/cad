@@ -381,3 +381,56 @@ fn the_three_arc_discs_foot_parallel_is_one_run_in_every_pose() {
         assert_eq!(found, 1, "{what}: one run on the wall");
     }
 }
+
+/// REVIEW PROBE: which poses of the disc build at each scalar, and each
+/// body's corners by chart kind and joint kinds.
+#[test]
+fn review_probe_poses_and_kinds() {
+    fn at<T: Scalar>(scalar: &str) {
+        let mut bodies: Vec<(&'static str, Result<Body<T>, String>)> = posed_discs::<T>();
+        bodies.push(("the octant", Ok(octant::<T>())));
+        for (what, body) in bodies {
+            let body = match body {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("REVIEW {scalar} {what}: DOES NOT BUILD: {}", &e[..e.len().min(160)]);
+                    continue;
+                }
+            };
+            let mut count: std::collections::BTreeMap<String, usize> = Default::default();
+            for (_, kind, lift) in curved_lifts(&body) {
+                let singular = lift.singular_joints(&body, band()).expect("decided");
+                for i in 0..lift.rows().len() {
+                    *count
+                        .entry(format!("{kind}/{:?}", lift.joint(i, &singular).kind))
+                        .or_default() += 1;
+                }
+            }
+            eprintln!("REVIEW {scalar} {what}: {count:?}");
+        }
+    }
+    at::<f64>("f64");
+    at::<geom_core::Interval>("Interval");
+}
+
+/// REVIEW PROBE: the octant's sphere loop asked for its singular joints
+/// at a band its equator vertices' distance from the pole (√2) lies in.
+#[test]
+fn review_probe_a_joint_in_the_band_of_a_pole() {
+    let body = octant::<f64>();
+    for (_, kind, lift) in curved_lifts(&body) {
+        if kind != "sphere" {
+            continue;
+        }
+        let wide = Band::new(0.5, 5.0).unwrap();
+        eprintln!(
+            "REVIEW octant sphere loop at a band holding sqrt 2: {:?}",
+            lift.singular_joints(&body, wide)
+        );
+        let past = Band::new(2.0, 20.0).unwrap();
+        eprintln!(
+            "REVIEW octant sphere loop at a band whose zero holds sqrt 2: {:?}",
+            lift.singular_joints(&body, past)
+        );
+    }
+}

@@ -327,3 +327,119 @@ fn a_joints_enclosure_holds_its_point_and_both_values() {
         "where the three are one, the enclosure is the point"
     );
 }
+
+// ---------------------------------------------------------------------
+// REVIEW PROBES (not for merging).
+
+#[test]
+fn review_probe_small_loops() {
+    fn at<T: Decide>(scalar: &str) {
+        let one = Lift::stated_for_tests(vec![row::<T>(0.0, (0.0, 1.0))], closed());
+        eprintln!(
+            "REVIEW {scalar} one image, closed: kinds {:?} runs {:?}",
+            kinds(&one, &off(1)),
+            runs(&one, &off(1))
+        );
+        let one_open = Lift::stated_for_tests(vec![row::<T>(0.0, (0.0, 1.0))], None);
+        eprintln!(
+            "REVIEW {scalar} one image, open: kinds {:?} runs {:?}",
+            kinds(&one_open, &off(1)),
+            runs(&one_open, &off(1))
+        );
+        let two = Lift::stated_for_tests(
+            vec![row::<T>(0.0, (0.0, 1.0)), row::<T>(0.0, (1.0, 0.0))],
+            closed(),
+        );
+        eprintln!(
+            "REVIEW {scalar} two images there and back, closed: kinds {:?} runs {:?}",
+            kinds(&two, &off(2)),
+            runs(&two, &off(2))
+        );
+        let two_same = Lift::stated_for_tests(
+            vec![row::<T>(0.0, (0.0, 1.0)), row::<T>(0.0, (1.0, 2.0))],
+            closed(),
+        );
+        eprintln!(
+            "REVIEW {scalar} two images one way, stated closed: kinds {:?} runs {:?}",
+            kinds(&two_same, &off(2)),
+            runs(&two_same, &off(2))
+        );
+        let still = Lift::stated_for_tests(
+            vec![
+                row::<T>(0.0, (0.0, 1.0)),
+                row::<T>(0.0, (1.0, 1.0)),
+                row::<T>(0.0, (1.0, 2.0)),
+            ],
+            None,
+        );
+        eprintln!(
+            "REVIEW {scalar} a row of zero rate between two one way: kinds {:?} runs {:?}",
+            kinds(&still, &off(3)),
+            runs(&still, &off(3))
+        );
+        // A column, then a row whose own entry is off the column's line,
+        // the joint flagged singular.
+        let cross = Lift::stated_for_tests(
+            vec![column::<T>(1.0, (0.0, 1.0)), row::<T>(1.0, (0.875, 0.0))],
+            None,
+        );
+        let flagged = SingularJoints::stated_for_tests(vec![false, true]);
+        let j = cross.joint(1, &flagged);
+        eprintln!(
+            "REVIEW {scalar} singular joint, a column into a row: kind {:?} point {:?} entering {:?}",
+            j.kind, j.point, j.entering
+        );
+    }
+    at::<f64>("f64");
+    at::<Interval>("Interval");
+}
+
+#[test]
+fn review_probe_interval_rates() {
+    use geom_brep::ChartLine;
+    let i = Interval::from_f64;
+    let iso = |rate: Interval| {
+        LiftedRow::stated_for_tests(
+            Pcurve::IsoLine {
+                line: ChartLine::row(i(0.0)),
+                at0: i(0.0),
+                rate,
+            },
+            span::<Interval>(),
+            true,
+        )
+    };
+    let straddle = Interval::from_bounds(-1e-3, 1e-3);
+    let uncertified = i(1.0) + Interval::from_bounds(-1.0, 0.0).sqrt();
+    eprintln!(
+        "REVIEW uncertified rate: [{}, {}] certified {}",
+        uncertified.lo(),
+        uncertified.hi(),
+        uncertified.is_certified()
+    );
+    for (what, rate) in [("straddling", straddle), ("uncertified [1,1]", uncertified)] {
+        let lift = Lift::stated_for_tests(vec![iso(i(1.0)), iso(rate)], None);
+        eprintln!(
+            "REVIEW Interval a row after a row whose rate is {what}: kinds {:?} runs {:?}",
+            kinds(&lift, &off(2)),
+            runs(&lift, &off(2))
+        );
+    }
+}
+
+#[test]
+#[should_panic(expected = "one per row")]
+fn review_probe_another_lifts_set_of_another_length_panics() {
+    let lift = Lift::<f64>::stated_for_tests(
+        vec![row(0.0, (0.0, 1.0)), row(0.0, (1.0, 2.0))],
+        None,
+    );
+    let _ = lift.runs(&off(3));
+}
+
+#[test]
+fn review_probe_a_one_row_lift_takes_any_set_through_runs() {
+    let lift = Lift::<f64>::stated_for_tests(vec![row(0.0, (0.0, 1.0))], None);
+    let got = lift.runs(&off(7)).map(|r| r.len());
+    eprintln!("REVIEW one row, a set of seven, through runs: {got:?}");
+}

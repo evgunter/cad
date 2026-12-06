@@ -411,7 +411,14 @@ impl Joint<Interval> {
             let h = geom_core::spline::SpanLocate::enclosure_hull;
             Point2::new(h(a.x, b.x), h(a.y, b.y))
         };
-        let near = hull(self.point, self.entering);
+        let near = if geom_core::review_mutant("b5") {
+            self.point
+        } else {
+            hull(self.point, self.entering)
+        };
+        if geom_core::review_mutant("a4") {
+            return near;
+        }
         self.arriving.map_or(near, |p| hull(near, p))
     }
 }
@@ -604,15 +611,22 @@ impl<T: Decide> Lift<T> {
 
     /// The kind of the joint into row `i` ([`Lift::joint`]).
     fn kind(&self, i: usize, singular: &SingularJoints) -> JointKind {
-        assert_eq!(
-            singular.0.len(),
-            self.rows.len(),
-            "a lift's singular joints are its own: one per row"
-        );
-        let Some(before) = self.before(i) else {
-            return JointKind::Unjoined;
+        if !geom_core::review_mutant("b3") {
+            assert_eq!(
+                singular.0.len(),
+                self.rows.len(),
+                "a lift's singular joints are its own: one per row"
+            );
+        }
+        let m = geom_core::review_mutant;
+        let before = match self.before(i) {
+            Some(b) => b,
+            None if (m("b4") || (m("a3") && self.winding.is_some())) && !self.rows.is_empty() => {
+                self.rows.len() - 1
+            }
+            None => return JointKind::Unjoined,
         };
-        if singular.on(i) {
+        if singular.0.get(i).copied().unwrap_or(false) && !m("a2") {
             return JointKind::Singular;
         }
         let (Some(a), Some(b)) = (
@@ -631,6 +645,8 @@ impl<T: Decide> Lift<T> {
         };
         match (way(a), way(b)) {
             (Some(x), Some(y)) if x == y => JointKind::InRun,
+            (Some(_), Some(_)) if m("a1") => JointKind::InRun,
+            (None, _) | (_, None) if m("b1") => JointKind::InRun,
             _ => JointKind::Reverses,
         }
     }
@@ -664,7 +680,7 @@ impl<T: Decide> Lift<T> {
         let r#loop = proven(&body.half_edges, first.half_edge, EntityId::HalfEdge).parent_loop;
         let face = proven(&body.loops, r#loop, EntityId::Loop).face;
         let surface = body.proven_face(face).expect_described();
-        if !super::decision::has_singular_set(surface) {
+        if !super::decision::has_singular_set(surface) || geom_core::review_mutant("b2") {
             return Ok(SingularJoints(vec![false; self.rows.len()]));
         }
         let chart = DescribedChart::of(surface);
