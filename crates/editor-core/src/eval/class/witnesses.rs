@@ -219,6 +219,7 @@ fn witness(class: C, tol: Tol) -> K {
         },
         C::ProfileReplay => K::ProfileReplay {
             loop_: 0,
+            member: Vec::new(),
             error: profile::ReplayError::new(
                 2,
                 profile::ReplayErrorKind::Transition {
@@ -229,6 +230,7 @@ fn witness(class: C, tol: Tol) -> K {
         },
         C::ProfileLaneReplay => K::ProfileLaneReplay {
             loop_: 0,
+            member: Vec::new(),
             step: 2,
             structure: None,
         },

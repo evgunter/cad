@@ -119,8 +119,8 @@ use std::collections::BTreeSet;
 
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::{
-    Formula, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramResolveFault, ProgramStep,
-    ProgramTarget, SlotId, StepArg, VarEnv,
+    Dimension, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramResolveFault,
+    ProgramStep, ProgramTarget, SlotId, StepArg, VarEnv,
 };
 use profile::{ArcMode, TargetKind, Verb};
 
@@ -353,7 +353,7 @@ fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
             // A block, over an index no document declares: the corpus
             // is resolved outside one, where a block has no members.
             LoopProgram::Each {
-                index: editor_core::VarId::new(0, 9_003),
+                index: Formula::var(editor_core::VarId::new(0, 9_003), Dimension::Count),
                 body: Box::new(LoopProgram::circle(7.0, 7.0, 0.25).unwrap()),
             },
         ],
@@ -1083,10 +1083,10 @@ fn literal_count(program: &ProfileProgram) -> usize {
         match v {
             serde_json::Value::Object(map) => {
                 for (key, value) in map {
-                    // A split circle's piece count, a trace target's
-                    // face and crossing count, and a block's index are
-                    // structural fields, not slots.
-                    if !matches!(key.as_str(), "n" | "face" | "nth" | "index") {
+                    // A split circle's piece count and a trace target's
+                    // face and crossing count are structural fields, not
+                    // slots.
+                    if !matches!(key.as_str(), "n" | "face" | "nth") {
                         walk(value, out);
                     }
                 }
@@ -1282,9 +1282,10 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
             Err(ProgramResolveFault::Trace(refusal)) => {
                 misplaced.push(format!("{} refuses at a trace: {refusal}", slot.label()))
             }
-            Err(ProgramResolveFault::Members { loop_, .. }) => {
-                misplaced.push(format!("{} refuses at loop {loop_}'s block", slot.label()))
-            }
+            Err(
+                ProgramResolveFault::Members { loop_, .. }
+                | ProgramResolveFault::Unlisted { loop_, .. },
+            ) => misplaced.push(format!("{} refuses at loop {loop_}'s block", slot.label())),
             Ok(_) => misplaced.push(format!(
                 "{} resolved over an unbound parameter",
                 slot.label()

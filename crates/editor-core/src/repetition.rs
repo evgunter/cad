@@ -663,26 +663,23 @@ impl<P: crate::ProfilePayload> Doc<P> {
     }
 }
 
-/// **A seat handed a yield where it takes one body, refused** (D10
-/// `[repetition]`): what every edit's door diffs before and after
-/// ([`Doc::family_read_faults`]), so an edit that makes a read a family
-/// at a one-body seat (a redefinition, a new yield) refuses by kind. A
-/// source is no such reader: it is what it reads, and its readers are
-/// asked instead.
 impl<P: crate::ProfilePayload> Doc<P> {
     /// **The first fault of `program`'s blocks in this document**
     /// (`docs/PATHS-DESIGN.md` §2 *Composition*): a block over a
     /// variable that is no index the document declares, then a read
     /// outside a block's braces that reaches its index — a step's
     /// argument in another loop, or a read the profile is drawn on.
-    /// The edit door and the load door each ask it.
+    /// The load door asks it of each profile, and the edit door of
+    /// each once any edit is written.
     pub(crate) fn block_fault(&self, program: &P) -> Option<crate::ProgramRefusal> {
         let blocks = program.blocks();
         if blocks.is_empty() {
             return None;
         }
+        // A deleted index is no refusal here: it leaves the block
+        // unresolved at evaluation, as it leaves every other reader.
         for &(loop_, index) in &blocks {
-            if self.var(index).and_then(|v| v.def().index()).is_none() {
+            if self.var(index).is_some_and(|v| v.def().index().is_none()) {
                 return Some(crate::ProgramRefusal::NotAnIndex { loop_, var: index });
             }
         }
@@ -713,6 +710,12 @@ impl<P: crate::ProfilePayload> Doc<P> {
     }
 }
 
+/// **A seat handed a yield where it takes one body, refused** (D10
+/// `[repetition]`): what every edit's door diffs before and after
+/// ([`Doc::family_read_faults`]), so an edit that makes a read a family
+/// at a one-body seat (a redefinition, a new yield) refuses by kind. A
+/// source is no such reader: it is what it reads, and its readers are
+/// asked instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum FamilyReadFault {
     /// An operation's seat.

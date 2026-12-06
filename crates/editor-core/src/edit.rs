@@ -7847,8 +7847,9 @@ enum Writes {
 /// - the variable every slot and payload expression reads, a measure's
 ///   reference indices, and an assertion's bound against the dimension
 ///   of the measure it reads ([`check_node_slots`]);
-/// - a profile program's lattice of verbs, and its blocks in the
-///   document (`Doc::block_fault`).
+/// - a profile program's lattice of verbs (its blocks in the document
+///   are asked once the edit is written, on every arm,
+///   `Doc::block_fault`).
 ///
 /// Nothing here reads a value (`[recipe.doors]`): what a value moves
 /// is evaluation's to judge. Acyclicity is the document's, asked once
@@ -7900,10 +7901,7 @@ fn check_written_node<P: crate::ProfilePayload>(
         });
     }
     let program = match node {
-        Node::Profile(p) => Some(
-            p.lattice()
-                .and_then(|()| new.block_fault(p).map_or(Ok(()), Err)),
-        ),
+        Node::Profile(p) => Some(p.lattice()),
         Node::Path(p) => Some(p.path_fault()),
         _ => None,
     };
@@ -10025,9 +10023,7 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
             let shaped = if path {
                 rewritten.path_fault()
             } else {
-                rewritten
-                    .lattice()
-                    .and_then(|()| new.block_fault(rewritten).map_or(Ok(()), Err))
+                rewritten.lattice()
             };
             shaped.map_err(|refusal| EditError::ProfileProgramRefused {
                 node: doc.spoken(*node),

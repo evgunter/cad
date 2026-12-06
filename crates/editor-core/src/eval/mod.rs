@@ -657,6 +657,30 @@ pub enum NodeStanding {
     },
 }
 
+/// **A block member's place in a loop refusal**: ` at member m` for the
+/// one member of a block a refusal names ([`crate::LoopProgram::Each`]),
+/// and nothing outside any block.
+struct AtMember<'a>(&'a crate::names::MemberAt);
+
+impl core::fmt::Display for AtMember<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.0.as_slice() {
+            [] => Ok(()),
+            [(_, value)] => write!(f, " at member {value}"),
+            several => {
+                f.write_str(" at member (")?;
+                for (i, (_, value)) in several.iter().enumerate() {
+                    if i > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "{value}")?;
+                }
+                f.write_str(")")
+            }
+        }
+    }
+}
+
 impl NodeStanding {
     /// The node the standing is of.
     #[must_use]
@@ -2103,6 +2127,9 @@ pub enum NodeErrorKind {
     ProfileReplay {
         /// The refusing loop (program order).
         loop_: u32,
+        /// The member of the block it is that refused
+        /// ([`crate::LoopProgram::Each`]); empty outside any block.
+        member: crate::names::MemberAt,
         /// The driver's refusal, unaltered.
         error: profile::ReplayError<f64>,
     },
@@ -2119,6 +2146,9 @@ pub enum NodeErrorKind {
     ProfileLaneReplay {
         /// The refusing loop (program order).
         loop_: u32,
+        /// The member of the block it is that refused
+        /// ([`crate::LoopProgram::Each`]); empty outside any block.
+        member: crate::names::MemberAt,
         /// The step it refused at.
         step: usize,
         /// The consumed decision, when the wall was the record.
@@ -2844,42 +2874,54 @@ impl crate::spoken::Say for NodeErrorKind {
             }
             Self::Profile(e) => write!(f, "the replayed profile failed validation: {e}"),
             Self::RepeatedProfile { error, at } => {
-                write!(
-                    f,
-                    "the replayed profile failed validation: {error}, counting loops as drawn"
-                )?;
+                write!(f, "the replayed profile failed validation: {error}")?;
+                if !at.is_empty() {
+                    f.write_str(", counting loops as drawn")?;
+                }
                 for (i, (kernel, loop_, member)) in at.iter().enumerate() {
                     let lead = if i == 0 { ", where" } else { "," };
-                    write!(f, "{lead} loop {kernel} is written loop {loop_}")?;
-                    if let [(_, value)] = member.as_slice() {
-                        write!(f, " at member {value}")?;
-                    }
+                    write!(
+                        f,
+                        "{lead} loop {kernel} is written loop {loop_}{}",
+                        AtMember(member)
+                    )?;
                 }
                 Ok(())
             }
             Self::ProfileLaneReplay {
                 loop_,
+                member,
                 step,
                 structure,
             } => match structure {
                 Some(r) => write!(
                     f,
-                    "profile loop {loop_}'s lane elaboration refused at step {step}: {r}"
+                    "profile loop {loop_}{}'s lane elaboration refused at step {step}: {r}",
+                    AtMember(member)
                 ),
                 None => write!(
                     f,
-                    "profile loop {loop_}'s lane elaboration refused at step {step} on its \
+                    "profile loop {loop_}{}'s lane elaboration refused at step {step} on its \
                      own geometry under this binding (the f64 pass is the one whose \
                      refusals carry numbers). {}",
+                    AtMember(member),
                     crate::sentence::Recourse(
                         "narrow the parameter box until the profile builds across it, or move \
                          the nominal off this binding"
                     )
                 ),
             },
-            Self::ProfileReplay { loop_, error } => match error.vocabulary() {
+            Self::ProfileReplay {
+                loop_,
+                member,
+                error,
+            } => match error.vocabulary() {
                 profile::Vocabulary::Path => write!(f, "the path refused at {error}"),
-                _ => write!(f, "profile loop {loop_} refused at {error}"),
+                _ => write!(
+                    f,
+                    "profile loop {loop_}{} refused at {error}",
+                    AtMember(member)
+                ),
             },
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
             Self::Mate(fault) => say!(f, "the mate solve refused: ", Said(&**fault, by)),
@@ -6172,6 +6214,9 @@ fn resolve_refusal(fault: crate::program::ProgramResolveFault) -> NodeErrorKind 
         crate::program::ProgramResolveFault::Trace(refusal) => NodeErrorKind::Trace(refusal),
         // A block's count, refused as every reader's of its index is.
         crate::program::ProgramResolveFault::Members { fault, .. } => fault.node_error(),
+        crate::program::ProgramResolveFault::Unlisted { .. } => {
+            unreachable!("an evaluation lists a block's members from its document")
+        }
     }
 }
 

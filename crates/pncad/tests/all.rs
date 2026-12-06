@@ -7205,7 +7205,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 97] = [
+const NOT_CARRIED: [&str; 96] = [
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -7313,7 +7313,6 @@ const NOT_CARRIED: [&str; 97] = [
     // evaluation hands it the document, and a modeller writes the
     // block (`LoopProgram::Each`, carried) and never lists members.
     "BlockMembers",
-    "NoDocument",
 ];
 
 /// Every name a `pub use` statement of `src` introduces, restricted

@@ -101,7 +101,7 @@ fn plate(count: i64) -> Plate {
             loops: vec![
                 LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
                 LoopProgram::Each {
-                    index: k,
+                    index: editor_core::Formula::var(k, Dimension::Count),
                     body: Box::new(body),
                 },
             ],
@@ -360,18 +360,25 @@ fn a_bolt_reading_the_same_index_is_a_family_on_the_holes() {
         .and_then(NodeResult::members)
         .expect("the bolt is a family");
     assert_eq!(members.members.len(), 6, "one bolt per member");
-    // Every hole's vertices, off the plate's value.
-    let holes: Vec<Vec<geom_core::Point2<f64>>> = match &ev.value(p.profile).unwrap().payload {
-        ValuePayload::Profile(v) => v
-            .validated
-            .loops()
-            .iter()
-            .filter(|lp| lp.role() == profile::LoopRole::Hole)
-            .map(|lp| lp.vertices().to_vec())
-            .collect(),
-        other => panic!("a profile, got {}", other.kind_name()),
-    };
-    assert_eq!(holes.len(), 6, "six holes");
+    // Each hole's vertices, keyed by the member its pieces name.
+    let holes: BTreeMap<u32, Vec<geom_core::Point2<f64>>> =
+        match &ev.value(p.profile).unwrap().payload {
+            ValuePayload::Profile(v) => v
+                .pieces
+                .edges
+                .iter()
+                .zip(v.validated.loops())
+                .filter_map(|(pieces, lp)| match pieces.first()? {
+                    ProfileEdgeRef::Piece { member, .. } => match member.as_slice() {
+                        [(index, value)] if *index == p.k => Some((*value, lp.vertices().to_vec())),
+                        _ => None,
+                    },
+                    ProfileEdgeRef::Section { .. } => None,
+                })
+                .collect(),
+            other => panic!("a profile, got {}", other.kind_name()),
+        };
+    assert_eq!(holes.len(), 6, "six holes, one per member: {holes:?}");
     let near = |a: &geom_core::Point2<f64>, b: &geom_core::Point2<f64>| {
         (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9
     };
@@ -388,11 +395,10 @@ fn a_bolt_reading_the_same_index_is_a_family_on_the_holes() {
                 .all(|p| ((p.x - c.0).hypot(p.y - c.1) - HOLE).abs() < 1e-9),
             "bolt {k} is the circle of radius r about c({k}): {bolt:?}"
         );
+        let hole = &holes[&at[0]];
         assert!(
-            holes
-                .iter()
-                .any(|hole| bolt.iter().all(|p| hole.iter().any(|h| near(h, p)))),
-            "bolt {k} sits on a hole: {bolt:?} among {holes:?}"
+            bolt.iter().all(|p| hole.iter().any(|h| near(h, p))),
+            "bolt {k} sits on hole {k}: {bolt:?} against {hole:?}"
         );
     }
     let zero = fixture::step(
@@ -557,7 +563,7 @@ fn a_frame_reaching_the_index_refuses_as_a_stray_read() {
                 loops: vec![
                     LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
                     LoopProgram::Each {
-                        index: k,
+                        index: editor_core::Formula::var(k, Dimension::Count),
                         body: Box::new(body),
                     },
                 ],
@@ -631,9 +637,9 @@ fn a_block_inside_a_block_refuses_at_the_door() {
                 loops: vec![
                     LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
                     LoopProgram::Each {
-                        index: k,
+                        index: editor_core::Formula::var(k, Dimension::Count),
                         body: Box::new(LoopProgram::Each {
-                            index: k,
+                            index: editor_core::Formula::var(k, Dimension::Count),
                             body: Box::new(body),
                         }),
                     },
@@ -666,7 +672,7 @@ fn a_path_holding_a_block_refuses_at_the_door() {
         &DocEdit::InsertNode {
             node: Box::new(Node::Path(ProfileProgram {
                 loops: vec![LoopProgram::Each {
-                    index: k,
+                    index: editor_core::Formula::var(k, Dimension::Count),
                     body: Box::new(body),
                 }],
                 ids: Vec::new(),
@@ -688,9 +694,12 @@ fn a_path_holding_a_block_refuses_at_the_door() {
 
 /// **The lowering is flat, and the two lowerings agree**: the plate
 /// resolves to seven ordinary loops, kernel loops 1..6 written loop 1
-/// at members 0..5, each drawing the step the value-free walk draws for
-/// written loop 1. Red if the resolution and the walk disagree on a
-/// kernel loop's written step, or a member is misnumbered.
+/// at members 0..5, each drawing the step shapes, from the written
+/// steps, the value-free walk draws for written loop 1's one
+/// representative (empty member, read as any member). Red if the
+/// resolution and the walk disagree on a kernel loop's written loop,
+/// written steps or drawn shapes, if the walk draws a block more than
+/// once or with a member, or a member is misnumbered.
 #[test]
 fn the_block_lowers_to_flat_loops_its_map_agreeing_with_the_walk() {
     let p = plate(6);
@@ -707,20 +716,37 @@ fn the_block_lowers_to_flat_loops_its_map_agreeing_with_the_walk() {
             .all(|steps| matches!(steps.as_slice(), [profile::Step::Circle { .. }])),
         "each copy is an ordinary circle"
     );
-    let (_, walked) = program.walk();
+    let (shapes, walked) = program.walk();
     assert_eq!(walked.block(1), Some(p.k), "the walk knows the block");
+    let representatives: Vec<(u32, &[(VarId, u32)])> = walked
+        .loops()
+        .iter()
+        .map(|w| (w.loop_(), w.member().as_slice()))
+        .collect();
+    assert_eq!(
+        representatives,
+        vec![(0, &[][..]), (1, &[][..])],
+        "the walk draws each written loop once, under no member"
+    );
     assert_eq!(
         resolved.written.block(1),
         Some(p.k),
         "so does the resolution"
     );
     for (kernel, at) in resolved.written.loops().iter().enumerate() {
-        let walk = walked
+        let (representative, walk) = walked
             .kernel_loops(at.loop_())
             .next()
-            .map(|(_, w)| w)
             .expect("the walk draws every written loop");
         assert_eq!(at.steps(), walk.steps(), "kernel loop {kernel}'s steps");
+        let drawn: Vec<editor_core::StepShape> = resolved.loops[kernel]
+            .iter()
+            .map(editor_core::shape_of_recorded)
+            .collect();
+        assert_eq!(
+            drawn, shapes[representative],
+            "kernel loop {kernel} draws its representative's shapes"
+        );
         let want: Vec<(VarId, u32)> = if kernel == 0 {
             Vec::new()
         } else {
@@ -744,7 +770,7 @@ fn two_programs_drawing_alike_from_different_blocks_key_apart() {
     let c1 = LoopProgram::circle(-2.0, 0.0, HOLE).unwrap();
     let c2 = LoopProgram::circle(2.0, 0.0, HOLE).unwrap();
     let each = |lp: &LoopProgram<editor_core::Formula>| LoopProgram::Each {
-        index: k,
+        index: editor_core::Formula::var(k, Dimension::Count),
         body: Box::new(lp.clone()),
     };
     let (doc, profile) = insert(
@@ -784,4 +810,256 @@ fn two_programs_drawing_alike_from_different_blocks_key_apart() {
             .content_key
     };
     assert_ne!(key(&doc), key(&swapped), "the map moves the key");
+}
+
+/// A plate whose block draws `body` (built over the document's `k`)
+/// once per member, `n = count`, extruded 1.
+fn plate_of(
+    name: &str,
+    count: i64,
+    body: impl FnOnce(&ProfileDoc) -> LoopProgram<editor_core::Formula>,
+) -> Plate {
+    let (doc, n, k) = indexed(name, count);
+    let body = body(&doc);
+    let (doc, profile) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![
+                LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
+                LoopProgram::Each {
+                    index: editor_core::Formula::var(k, Dimension::Count),
+                    body: Box::new(body),
+                },
+            ],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, ext) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+        },
+    );
+    Plate {
+        doc,
+        n,
+        k,
+        profile,
+        ext,
+    }
+}
+
+/// **A validation refusal names the written loop and member each
+/// kernel loop it cites is**: two holes of radius 1.5 two apart
+/// overlap, and the profile refuses as `RepeatedProfile`, every loop it
+/// cites past the square written loop 1 at its member. Red if the
+/// refusal is the bare kernel one, or a cited loop is mismapped.
+#[test]
+fn a_validation_refusal_names_each_loops_written_loop_and_member() {
+    let p = plate_of("repeat-overlap", 2, |doc| LoopProgram::Circle {
+        centre: centre(doc),
+        radius: len(1.5),
+    });
+    let ev = run(&p.doc);
+    let Some(NodeResult::Failed(err)) = ev.result(p.profile) else {
+        panic!("overlapping holes refuse: {:?}", ev.result(p.profile))
+    };
+    let NodeErrorKind::RepeatedProfile { at, .. } = &err.kind else {
+        panic!("refused as a repeated profile: {:?}", err.kind)
+    };
+    assert!(!at.is_empty(), "the refusal cites the holes: {at:?}");
+    for (kernel, loop_, member) in at {
+        assert!(*kernel >= 1, "a hole is cited, not the square: {at:?}");
+        assert_eq!(*loop_, 1, "kernel loop {kernel} is written loop 1");
+        assert_eq!(
+            member,
+            &vec![(p.k, kernel - 1)],
+            "kernel loop {kernel} is member {}",
+            kernel - 1
+        );
+    }
+    let said = err.kind.to_string();
+    assert!(
+        said.contains("is written loop 1 at member"),
+        "the sentence says it: {said}"
+    );
+}
+
+/// **A body that does not read `k` still repeats `n` times**: the
+/// index is the block's read, so the profile reads `k` and a count of
+/// one draws one copy and zero none. Red if the block's index is no
+/// read the document's census sees.
+#[test]
+fn a_body_not_reading_the_index_repeats_once_per_member() {
+    let p = plate_of("repeat-fixed-body", 1, |_| {
+        LoopProgram::circle(3.0, 3.0, HOLE).unwrap()
+    });
+    assert!(
+        p.doc.free_reads()[&p.profile].contains(&p.k),
+        "the profile reads its block's index: {:?}",
+        p.doc.free_reads().get(&p.profile)
+    );
+    assert_eq!(loops_of(&run(&p.doc), p.profile), 2, "one copy at n = 1");
+    let zero = fixture::step(
+        p.doc.clone(),
+        DocEdit::SetVarValue {
+            var: editor_core::VarRef::Id(p.n),
+            value: FreeValue::Count(0),
+        },
+    )
+    .0;
+    assert_eq!(loops_of(&run(&zero), p.profile), 1, "none at n = 0");
+}
+
+/// **Deleting the index leaves the block unresolved at evaluation**,
+/// as it leaves every other reader of it: the edit is admitted, and
+/// the profile refuses naming the index whose count did not evaluate.
+/// Red if the delete is refused, or the profile panics or draws.
+#[test]
+fn deleting_the_index_leaves_the_block_unresolved() {
+    let p = plate_of("repeat-deleted-index", 3, |_| {
+        LoopProgram::circle(3.0, 3.0, HOLE).unwrap()
+    });
+    let doc = fixture::step(
+        p.doc.clone(),
+        DocEdit::DeleteVar {
+            var: editor_core::VarRef::Id(p.k),
+        },
+    )
+    .0;
+    let ev = run(&doc);
+    match ev.result(p.profile) {
+        Some(NodeResult::Failed(err)) => match &err.kind {
+            NodeErrorKind::IndexCount { index, .. } => assert_eq!(*index, p.k),
+            other => panic!("refused naming the index: {other:?}"),
+        },
+        other => panic!("the block is unresolved: {other:?}"),
+    }
+}
+
+/// **A block over a variable that is no index refuses at the door**,
+/// naming it. Red if it is admitted.
+#[test]
+fn a_block_over_no_index_refuses_at_the_door() {
+    let (doc, n, _) = indexed("repeat-not-an-index", 2);
+    let refused = editor_core::apply(
+        &doc,
+        &DocEdit::InsertNode {
+            node: Box::new(Node::Profile(ProfileProgram {
+                loops: vec![
+                    LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
+                    LoopProgram::Each {
+                        index: editor_core::Formula::var(n, Dimension::Count),
+                        body: Box::new(LoopProgram::circle(3.0, 3.0, HOLE).unwrap()),
+                    },
+                ],
+                ids: Vec::new(),
+                on: None,
+            })),
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .expect_err("a block over no index refuses");
+    match refused {
+        EditError::ProfileProgramRefused { refusal, .. } => {
+            assert_eq!(*refusal, ProgramRefusal::NotAnIndex { loop_: 1, var: n })
+        }
+        other => panic!("refused as the program's: {other:?}"),
+    }
+}
+
+/// **A handle names no piece of a block**: the hole's step asked for
+/// its piece refuses `Repeated`, naming the loop and the index. Red if
+/// it answers a piece with no member.
+#[test]
+fn a_handle_on_a_block_is_refused_as_repeated() {
+    let p = plate(3);
+    let Some(Node::Profile(program)) = p.doc.node(p.profile) else {
+        panic!("a profile")
+    };
+    let h = editor_core::AuthoredStep::of_program(&program.loops[1], 0).unwrap();
+    assert_eq!(
+        program.piece(1, &h, profile::PieceRole::Piece(0)),
+        Err(editor_core::StepHandleRefusal::Repeated {
+            loop_: 1,
+            index: p.k
+        })
+    );
+}
+
+/// **A reshaping reports a block's piece it takes**: a paint on member
+/// 1's hole wall, the block's split cut from three arcs to two with
+/// its step kept, strands — the wall's third arc is drawn no more, at
+/// any member. Red if a held name keyed by its member is read against
+/// the value-free partition with the member left on.
+#[test]
+fn a_reshaping_reports_a_blocks_piece_it_takes() {
+    let split = |doc: &ProfileDoc, n: u32| LoopProgram::CircleSplit {
+        centre: centre(doc),
+        radius: len(HOLE),
+        n,
+        phase: editor_core::Formula::zero(Dimension::Angle),
+    };
+    let p = plate_of("repeat-reshaped", 3, |doc| split(doc, 3));
+    let step = hole_step(&p);
+    let ev = run(&p.doc);
+    let wall = fixture::table(&ev, p.ext)
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| match name.path.as_slice() {
+            [RoleSeg::Lateral(run)] => run.pieces().iter().all(|piece| {
+                matches!(piece, ProfileEdgeRef::Piece { step: s, member, .. }
+                    if *s == step && member.as_slice() == [(p.k, 1)])
+            }),
+            _ => false,
+        })
+        .expect("member 1's hole wall");
+    let body = p.doc.output(p.ext, 0).expect("the extrusion's body");
+    let painted = fixture::step(
+        p.doc.clone(),
+        DocEdit::SetAppearance {
+            body,
+            name: wall.clone(),
+            attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(200, 30, 30)),
+        },
+    )
+    .0;
+    let Some(Node::Profile(program)) = painted.node(p.profile) else {
+        panic!("a profile")
+    };
+    let applied = editor_core::apply(
+        &painted,
+        &DocEdit::SetProgram {
+            node: p.profile,
+            loops: vec![
+                LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
+                LoopProgram::Each {
+                    index: editor_core::Formula::var(p.k, Dimension::Count),
+                    body: Box::new(split(&painted, 2)),
+                },
+            ],
+            ids: program.kept_in_place(),
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .expect("the reshaping is admitted");
+    let strands: Vec<_> = fixture::without_anonymous(&applied.maintenance)
+        .into_iter()
+        .filter(|m| matches!(m, editor_core::Maintenance::StrandedAppearance { .. }))
+        .collect();
+    assert!(
+        matches!(
+            strands.as_slice(),
+            [editor_core::Maintenance::StrandedAppearance {
+                took: editor_core::Took::Piece,
+                ..
+            }]
+        ),
+        "the paint on member 1's wall strands, its piece taken: {:?}",
+        applied.maintenance
+    );
 }

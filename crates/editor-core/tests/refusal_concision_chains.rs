@@ -1767,6 +1767,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             "ProfileLaneReplay(NoStructure)",
             NodeErrorKind::ProfileLaneReplay {
                 loop_: 0,
+                member: Vec::new(),
                 step: 2,
                 structure: None,
             },
@@ -5005,12 +5006,22 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             )
         })
         .chain([("ProfileReplay/Transition".to_owned(), transition)])
-        .map(|(n, error)| (n, NodeErrorKind::ProfileReplay { loop_: 0, error }))
+        .map(|(n, error)| {
+            (
+                n,
+                NodeErrorKind::ProfileReplay {
+                    loop_: 0,
+                    member: Vec::new(),
+                    error,
+                },
+            )
+        })
         .chain([
             row(
                 "ProfileLaneReplay/Flipped",
                 NodeErrorKind::ProfileLaneReplay {
                     loop_: 0,
+                    member: Vec::new(),
                     step: 2,
                     structure: Some(structure_refusal()),
                 },
@@ -5019,6 +5030,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 "ProfileLaneReplay/Indeterminate",
                 NodeErrorKind::ProfileLaneReplay {
                     loop_: 0,
+                    member: Vec::new(),
                     step: 2,
                     structure: Some(structure_refusal_indeterminate()),
                 },
