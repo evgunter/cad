@@ -9700,7 +9700,9 @@ pub(crate) fn tmp_gate<
             },
         );
         eprintln!(
-            "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} verdict={:?} receipt={:?} ms={}",
+            "TMPGATE test={test} ask=[{}|{}] door={door} {scalar} solid={solid:?} faces={} verdict={:?} receipt={:?} ms={}",
+            std::env::var("TMP_ASK_POSE").unwrap_or_default(),
+            std::env::var("TMP_ASK_OP").unwrap_or_default(),
             faces.len(),
             r.verdict,
             r.receipt,
