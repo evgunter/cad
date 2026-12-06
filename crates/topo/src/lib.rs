@@ -404,20 +404,20 @@ pub mod test_support {
     }
 
     /// **Every pair of line edges of `body` on one segment by structure
-    /// that `records` holds no edge–edge record of**: two distinct line
-    /// edges on the same two point keys
-    /// (`census::shared_segments`). Tier 3′ passes such a pair on its
-    /// shared bounds today (`census::ee_collinear_lane`), an exemption
-    /// that comes out once the doors record the coincident edges they
-    /// mint (Ev, PR 5967 decisions 2 and 3); a door that does leaves
-    /// none.
+    /// that no pair of `recorded` names**: two distinct line edges on
+    /// the same two point keys (`census::shared_segments`), against the
+    /// edge–edge records a body holds (`ContactRecords::edge_edge`).
+    /// Tier 3′ passes such a pair on its shared bounds today
+    /// (`census::ee_collinear_lane`), an exemption that comes out once
+    /// the doors record the coincident edges they mint (Ev, PR 5967
+    /// decisions 2 and 3); a door that does leaves none.
     #[must_use]
     pub fn unrecorded_shared_segments<T: Real>(
         body: &Body<T>,
-        records: &crate::ContactRecords,
+        recorded: impl IntoIterator<Item = (crate::EdgeKey, crate::EdgeKey)>,
     ) -> Vec<[crate::EdgeKey; 2]> {
-        let held: std::collections::BTreeSet<[crate::EdgeKey; 2]> = records
-            .edge_edge()
+        let held: std::collections::BTreeSet<[crate::EdgeKey; 2]> = recorded
+            .into_iter()
             .flat_map(|(a, b)| [[a, b], [b, a]])
             .collect();
         crate::census::shared_segments(body)

@@ -403,11 +403,12 @@ pub(super) struct Parted {
 /// **Parts every edge of `body` lying in one of its faces whose material
 /// both of the edge's faces leave the line into**, and returns the
 /// records that hold after it: the edge-on-face and vertex-on-face
-/// records the parting makes structure are dropped, a record of a joined
-/// end is its kept vertex's, a record of the edge, or of an end it
-/// divides, is held by the twin too, and any other record naming a face
-/// the parting rode in and did not divide is read again on it
-/// ([`reread_on_parted`]).
+/// records the parting makes structure are dropped, and the edge and
+/// its twin, two coincident lines, are recorded edge–edge, citing what
+/// those records cited ([`consumed`]); a record of a joined end is its
+/// kept vertex's, a record of the edge, or of an end it divides, is held
+/// by the twin too, and any other record naming a face the parting rode
+/// in and did not divide is read again on it ([`reread_on_parted`]).
 ///
 /// An edge lies in a face `f` it does not bound where its carrier lies
 /// on `f`'s surface and an edge-on-face record names the pair, or `f`
@@ -422,8 +423,9 @@ pub(super) struct Parted {
 ///
 /// [`BooleanError::Escalated`] where a reading is in band;
 /// [`BooleanError::EdgeInFace`] where the parting is not built
-/// ([`EdgeInFaceGap`]); the Euler operators', the splits' and the
-/// re-description's refusals.
+/// ([`EdgeInFaceGap`]); [`BooleanError::JoinDesync`] where the twin and
+/// the edge are not two cells a record can pair; the Euler operators',
+/// the splits' and the re-description's refusals.
 pub(super) fn part_riders<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     contacts: &ContactRecords,

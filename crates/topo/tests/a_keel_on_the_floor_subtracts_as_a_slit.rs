@@ -310,7 +310,7 @@ fn keel_recorded(b: &Body<f64>, records: &ContactRecords, keel: &[EdgeKey], what
         "{what}: records {kinds:?}, not the keel's {keel:?} edge–edge"
     );
     assert_eq!(
-        topo::test_support::unrecorded_shared_segments(b, records),
+        topo::test_support::unrecorded_shared_segments(b, records.edge_edge()),
         Vec::<[EdgeKey; 2]>::new(),
         "{what}: lines on one segment no record holds"
     );
@@ -801,7 +801,7 @@ fn a_partner_flush_beside_the_keel_unions_with_the_slit_at_tier_three() {
                 "{what}: volume {v}, closed form {want}"
             );
             assert_eq!(
-                topo::test_support::unrecorded_shared_segments(b, r.contacts()),
+                topo::test_support::unrecorded_shared_segments(b, r.contacts().edge_edge()),
                 Vec::<[EdgeKey; 2]>::new(),
                 "{what}: lines on one segment no record holds"
             );

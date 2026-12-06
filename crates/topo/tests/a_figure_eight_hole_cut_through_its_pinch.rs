@@ -122,7 +122,7 @@ fn a_figure_eight_hole_cut_through_its_pinch_keeps_each_lobe_on_its_side() {
         let r = r.body().unwrap_or_else(|| panic!("{what}: empty"));
         let body = &r.body;
         assert_eq!(
-            topo::test_support::unrecorded_shared_segments(body, r.contacts()),
+            topo::test_support::unrecorded_shared_segments(body, r.contacts().edge_edge()),
             Vec::<[topo::EdgeKey; 2]>::new(),
             "{what}: lines on one segment no record holds"
         );
