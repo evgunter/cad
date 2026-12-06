@@ -24,3 +24,10 @@ Posed census, moved (all Refused Departure → Embedded):
 The new placement never refuses a stop the old one placed (`SRP_NEWSTOP`
 on the tie bar: 0 of 6186 `new=false`). Per-ask files in
 `measure/square-run-poses/`.
+
+## Re-measure at 3eaca84ef (gradient norm met with the per-component one, clamped, refused where uncertified)
+
+Posed census (90): identical to the first after-run, 42 / 48. Census door:
+fat bar 191 / 74, tie bar 7 / 3, every ask identical to before. Body rows
+(`the_fat_rings…`, the lens, the pierced ring; both scalars, five poses):
+pass. Tour walk (release): 82 / 85, every WALK line identical to before.
