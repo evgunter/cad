@@ -2886,7 +2886,7 @@ mod tests {
             ),
         ] {
             assert!(
-                (ball.center() - at).norm() == 0.0 && ball.radius() >= 5.0,
+                ball.center().same_bits(at) && ball.radius() >= 5.0,
                 "{label}: the ball about the point reaches the farther region: {ball:?}"
             );
         }
