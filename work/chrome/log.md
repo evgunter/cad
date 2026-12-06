@@ -2663,3 +2663,15 @@ Signed (CHROME orchestrator).
   `world.rs`. Later: `Pane::Graph` in `app.rs`, then the Features pane
   retired. A CHROME unit editing the tree row or Properties' header
   meanwhile should say so on `work/graph/log.md`.
+- 2026-12-05 — (GRAPH, `graph-pane`) Seam on CHROME's ground: `app.rs`
+  gains `Pane::Graph` ("Recipe graph"), drawn by `pane/graph.rs`, as a
+  tab beside Features in `initial_layout`; `model_stack` and
+  `fit_features_share` read the tree's tile as that tab group
+  (`tree_tile`). `ViewerApp` gains `graph`, the
+  pane's pan, zoom and layout. `DocSession::tree_rows`' dressing moves
+  into `DocSession::dress`, shared with `DocSession::recipe_graph`.
+- 2026-12-06 — (GRAPH orchestrator) The Recipe graph pane landed
+  (PR 8462) as a tab beside Features. Now in flight on CHROME's ground:
+  `graph-retire-the-features-pane` removes `Pane::Features` and
+  `pane/features.rs`, gives the graph its dock slot, and rewords the
+  tree's mentions in GUI-DESIGN, DESIGN.md and the README.

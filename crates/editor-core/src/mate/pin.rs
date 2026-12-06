@@ -209,19 +209,12 @@ impl Placed {
     /// ([`crate::node::ConstraintId::placeholder`]).
     #[must_use]
     pub fn bundle(self) -> Vec<super::Constraint<Formula>> {
-        use crate::node::ConstraintId;
         let mates = self.mates.into_iter().map(super::ConstraintKind::Mate);
         let values = self
             .values
             .into_iter()
             .map(|(coord, by)| super::ConstraintKind::Value(super::Value { coord, by }));
-        (1..)
-            .zip(mates.chain(values))
-            .map(|(i, kind)| super::Constraint {
-                id: ConstraintId::placeholder(i),
-                kind,
-            })
-            .collect()
+        super::Constraint::numbered(mates.chain(values))
     }
 
     /// **The edit that writes this bundle onto `placement`** in place of

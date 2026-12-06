@@ -106,8 +106,8 @@ use geom::Curve3;
 use geom::Surface;
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource, WedgeRefusal};
 use geom_core::{
-    Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Tol,
-    UnitVec3Error, Vec3,
+    ArcSweep, Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
+    Sign, Tol, UnitVec3Error, Vec3,
 };
 use profile::{SegmentKind, ValidatedLoop, ValidatedProfile};
 use topo::construction::{FaceSurface, MefSite, MevCreated, MevSite};
@@ -607,11 +607,11 @@ pub(crate) struct WallSeg<T: Real> {
     /// normal — exactly the concave arcs. Exact stored structure, not
     /// a numeric decision: the profile's canonical winding is
     /// material-left (outers counterclockwise, holes clockwise), and
-    /// an arc's center lies left of its chord traversal iff its turn
-    /// is `Positive` — so material sits inside the carrier (chart
+    /// an arc's center lies left of its chord traversal iff it turns
+    /// counterclockwise — so material sits inside the carrier (chart
     /// normal outward = away from material, sense `true`) iff the
-    /// **canonical** turn is `Positive`, and outside it (concave —
-    /// chart normal into material, sense `false`) iff `Negative`.
+    /// **canonical** turn is `Ccw`, and outside it (concave — chart
+    /// normal into material, sense `false`) iff it is `Cw`.
     /// Concavity is a property of the 2-D region against the carrier
     /// circle alone, so the extrusion direction (the swept reversal)
     /// never enters. Line walls face outward by construction:
@@ -1427,13 +1427,12 @@ fn side_surface<T: Decide>(
             // the drift and identical inputs replay identical bits.
             let c_world = place.point(arc.centre);
             // The sketch frame turned onto the arc's start radial, its
-            // normal the turn-signed plane normal ([`swept::turn_negates`]'s sign,
-            // the frame run back): rigid by construction.
+            // normal the turn-signed plane normal (a clockwise turn's frame
+            // run back): rigid by construction.
             let turned = place.frame_onto(sketch_direction(&segs[j]));
-            let turned = if swept::turn_negates(turn) {
-                turned.reversed_as_difference()
-            } else {
-                turned
+            let turned = match turn {
+                ArcSweep::Cw => turned.reversed_as_difference(),
+                ArcSweep::Ccw => turned,
             };
             // The wall comes to exist here: its radius is the arc's,
             // which the profile's gate decided positive on this band.
