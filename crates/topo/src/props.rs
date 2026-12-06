@@ -848,6 +848,7 @@ fn deciding_walk<T: AtRestPolicy>(
         let read = match step(round.props().enclosure()) {
             settle::Step::Settled(_) => match round.interval_volume() {
                 Some(Ok((volume, area))) if volume.is_certified() && area.is_certified() => {
+                    geom_core::m29::cross_bracket("topo/src/props.rs:L6 deciding_walk volume", volume.lo(), volume.hi());
                     step(VolumeEnclosure {
                         volume_lo: T::from_computed(volume.lo()),
                         volume_hi: T::from_computed(volume.hi()),
@@ -6333,6 +6334,7 @@ impl<T: Real> FaceRun<T> {
                 };
             }
             None => {
+                geom_core::m29::cross_bracket("topo/src/props.rs:L7 mid_pad fold", carry.lo(), carry.hi());
                 let (mid, pad) = quad_lane::mid_pad(carry);
                 c.flux = c.flux + T::from_computed(mid);
                 c.flux_pad += pad;
@@ -6349,6 +6351,7 @@ fn quadrature_contribution<T: Real>(
     flux: Interval,
     area: Interval,
 ) -> (FaceContribution<T>, f64, f64) {
+    geom_core::m29::cross_bracket("topo/src/props.rs:L7 quadrature_contribution flux", flux.lo(), flux.hi());
     let (fc, fp) = quad_lane::mid_pad(flux);
     let (ac, ap) = quad_lane::mid_pad(area);
     let at = FaceContribution {
@@ -7538,7 +7541,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
             cut_face_rounds: quad_lane::cut_face_rounds::<T>,
             cut_face_cells: quad_lane::cut_face_cells::<T>,
             closed_form: quad_lane::closed_form::<T>,
-            lift: Interval::from_certified::<T>,
+            lift: (|x_m29: T| Interval::from_certified(x_m29)),
             lift_carrier: quad_lane::lift_carrier::<T>,
             material_sign: quad_lane::material_sign::<T>,
         }

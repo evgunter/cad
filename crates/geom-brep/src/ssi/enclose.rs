@@ -510,7 +510,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
 /// the two differ by under an ulp of `sin α`, below every enclosure's
 /// own width, so it is held by its spelling, not by a test.
 fn cone_angle<T: CertifiedBounds>(half_angle: T) -> (Interval, Interval) {
-    crate::implicit::cone_sin_cos(half_angle, Interval::from_certified)
+    crate::implicit::cone_sin_cos(half_angle, (|x_m29| Interval::from_certified(x_m29)))
 }
 
 /// A cone's parts over a box: `h = q·â` and `w = q − âh` of
@@ -1458,7 +1458,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                 let idx = row + j;
                 let cw = (*bui * *bvj) * Interval::from_certified(weights[idx]);
                 let pt = control[idx];
-                let p = [pt.x, pt.y, pt.z].map(Interval::from_certified);
+                let p = [pt.x, pt.y, pt.z].map((|x_m29| Interval::from_certified(x_m29)));
                 for c in 0..3 {
                     at[c] = at[c] + cw * p[c];
                     about[c] = about[c] + cw * (p[c] - o[c]);

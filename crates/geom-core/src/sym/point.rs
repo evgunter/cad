@@ -935,3 +935,47 @@ mod tests {
         assert!(report.zeros.is_empty(), "{report:?}");
     }
 }
+
+/// M29 probe: whether `id`'s graph reaches a parameter whose bracket has
+/// width (`m29::PARAM`), else an opaque, hull, free or unknown node
+/// (`m29::OPAQUE`), else neither (`m29::ROUNDING`).
+pub(crate) fn m29_class(id: SymId) -> usize {
+    let key = (id.0 as u64) ^ ((id.0 >> 64) as u64);
+    if let Some(k) = crate::m29::memo_get(key) {
+        return k;
+    }
+    let k = SESSION.with(|s| {
+        let Ok(slot) = s.try_borrow() else {
+            return crate::m29::NOSESSION;
+        };
+        let Some(sess) = slot.as_ref() else {
+            return crate::m29::NOSESSION;
+        };
+        let mut seen = std::collections::HashSet::new();
+        let mut stack = vec![id];
+        let mut opaque = false;
+        while let Some(at) = stack.pop() {
+            if !seen.insert(at) {
+                continue;
+            }
+            let Some(n) = sess.node_of(at) else {
+                opaque = true;
+                continue;
+            };
+            match n.op {
+                SymOp::Param => {
+                    if let Some(&(lo, hi)) = sess.params.get(&indet_param(n.payload))
+                        && hi > lo
+                    {
+                        return crate::m29::PARAM;
+                    }
+                }
+                SymOp::Opaque | SymOp::Hull | SymOp::Free => opaque = true,
+                _ => stack.extend(n.kids().iter().copied()),
+            }
+        }
+        if opaque { crate::m29::OPAQUE } else { crate::m29::ROUNDING }
+    });
+    crate::m29::memo_put(key, k);
+    k
+}

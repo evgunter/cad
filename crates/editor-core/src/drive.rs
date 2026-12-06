@@ -1543,6 +1543,14 @@ pub(crate) fn drive_scheduled(
     if root.varying().next().is_none() {
         return Err(DriveRefusal::NothingVaries);
     }
+    if geom_core::m29::on() {
+        let n = M29_DRIVES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = std::thread::current().name().unwrap_or("?").to_string();
+        if let Ok(mut g) = M29_DRIVE.lock() {
+            *g = format!("{name}|d{n}");
+        }
+        M29_MEMBER_LEAVES.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
 
     let witness = witness_build(doc, analyzed, None, stop, tol)?;
     let witness_vector = Arc::new(certifying_vector(doc, &witness));
@@ -1749,6 +1757,15 @@ pub(crate) fn drive_scheduled(
         decisions.frozen = memo.table.frozen();
     }
     let accounting = account(analyzed, &root, &certified, &refused);
+    if geom_core::m29::on() {
+        let label = M29_DRIVE.lock().map(|g| g.clone()).unwrap_or_default();
+        geom_core::m29::emit(&format!(
+            "DRIVE\t{label}\tcertified={}\trefused={}\tsplits={splits}\tsymbolic={}",
+            certified.len(),
+            refused.len(),
+            config.symbolic.enabled
+        ));
+    }
     Ok(ParamBoxVerdict {
         certified,
         refused,
@@ -1843,6 +1860,126 @@ pub(crate) enum LeafVerdict {
 // satisfy a count.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn classify(
+    doc: &Doc<ProfileProgram>,
+    box_: &ParamBox,
+    witness: &Evaluation<f64>,
+    witness_vector: &VerdictVector,
+    witness_key: VerdictVectorKey,
+    symbolic: SymbolicDials,
+    memo: &DriveMemos,
+    resolver: Option<&Arc<dyn crate::part::PartResolver>>,
+    stop: &crate::Stop,
+    tol: Tol,
+) -> Result<(LeafVerdict, SymCounts, Rests), crate::Stopped> {
+    if !geom_core::m29::on() {
+        return classify_inner(
+            doc, box_, witness, witness_vector, witness_key, symbolic, memo, resolver, stop, tol,
+        );
+    }
+    let t0 = std::time::Instant::now();
+    geom_core::m29::begin(geom_core::m29::Mode::Leaf);
+    let out = classify_inner(
+        doc, box_, witness, witness_vector, witness_key, symbolic, memo, resolver, stop, tol,
+    );
+    let tally = geom_core::m29::end();
+    let ms = t0.elapsed().as_secs_f64() * 1e3;
+    m29_leaf(doc, box_, &out, &tally, ms, resolver, stop, tol);
+    out
+}
+
+/// M29 probe: one leaf's line, and its members' where it crossed a lift
+/// at a parameter's width and did not certify.
+#[allow(clippy::too_many_arguments)]
+fn m29_leaf(
+    doc: &Doc<ProfileProgram>,
+    box_: &ParamBox,
+    out: &Result<(LeafVerdict, SymCounts, Rests), crate::Stopped>,
+    tally: &geom_core::m29::Tally,
+    ms: f64,
+    resolver: Option<&Arc<dyn crate::part::PartResolver>>,
+    stop: &crate::Stop,
+    tol: Tol,
+) {
+    let label = M29_DRIVE.lock().map(|g| g.clone()).unwrap_or_default();
+    let verdict = match out {
+        Err(_) => "STOPPED".to_string(),
+        Ok((LeafVerdict::Certified(_), ..)) => "CERTIFIED".to_string(),
+        Ok((LeafVerdict::Refused(r), ..)) => {
+            let r = format!("{r:?}");
+            format!("REFUSED {}", r.chars().take(160).collect::<String>().replace('\t', " "))
+        }
+        Ok((LeafVerdict::Bisect { deciding, .. }, ..)) => {
+            format!("BISECT {:?}", doc.spoken(*deciding))
+        }
+    };
+    let (c, u, i) = geom_core::m29::render(tally);
+    geom_core::m29::emit(&format!(
+        "LEAF\t{label}\t{}\t{ms:.1}\t{verdict}\tX:{c}\tU:{u}\tI:{i}\tF:{}\tP:{}",
+        render_box(box_),
+        tally.first.unwrap_or(""),
+        geom_core::m29::render_pairs(tally)
+    ));
+    let certified = matches!(out, Ok((LeafVerdict::Certified(_), ..)));
+    let wide = tally
+        .crossings
+        .values()
+        .any(|v| v[geom_core::m29::PARAM] > 0);
+    if certified || !wide || out.is_err() {
+        return;
+    }
+    let budget: usize = std::env::var("M29_MEMBERS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(40);
+    let used = M29_MEMBER_LEAVES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if used >= budget {
+        geom_core::m29::emit(&format!("MEMBERS\t{label}\t{}\tSKIPPED budget", render_box(box_)));
+        return;
+    }
+    let varying: Vec<(VarId, f64, f64)> = box_.varying().collect();
+    let d = varying.len();
+    let mut points: Vec<Vec<f64>> = vec![varying.iter().map(|&(_, lo, hi)| 0.5 * (lo + hi)).collect()];
+    let corners = if d <= 3 { 1usize << d } else { 8 };
+    for k in 0..corners {
+        points.push(
+            varying
+                .iter()
+                .enumerate()
+                .map(|(j, &(_, lo, hi))| if (k >> (j % 64)) & 1 == 1 { hi } else { lo })
+                .collect(),
+        );
+    }
+    for (m, at) in points.iter().enumerate() {
+        let mut axes = box_.axes().clone();
+        for (&(var, ..), &x) in varying.iter().zip(at) {
+            axes.insert(var, crate::BoxAxis::Varying { lo: x, hi: x });
+        }
+        let member = ParamBox::from_axes_in(axes, box_.order());
+        let opts = EvalOptions {
+            param_box: Some(Arc::new(member)),
+            ..leaf_options(resolver, stop)
+        };
+        geom_core::m29::begin(geom_core::m29::Mode::Member);
+        let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
+        let mt = geom_core::m29::end();
+        let builds = first_unusable(doc, &ev).map_or("BUILDS".to_string(), |(n, _)| format!("UNUSABLE {n:?}"));
+        let (c, u, i) = geom_core::m29::render(&mt);
+        geom_core::m29::emit(&format!(
+            "MEMBER\t{label}\t{}\t{m}\t{}\t{builds}\tX:{c}\tU:{u}\tI:{i}\tS:{}",
+            render_box(box_),
+            at.iter().map(|x| format!("{x:e}")).collect::<Vec<_>>().join(","),
+            geom_core::m29::render_signs(&mt)
+        ));
+    }
+}
+
+/// M29 probe: the drive the leaves are of.
+pub(crate) static M29_DRIVE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+static M29_MEMBER_LEAVES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static M29_DRIVES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[allow(clippy::too_many_arguments)]
+fn classify_inner(
     doc: &Doc<ProfileProgram>,
     box_: &ParamBox,
     witness: &Evaluation<f64>,
@@ -2220,9 +2357,10 @@ impl Undecided {
 /// of the node — its FIRST escalation speaks — or `None` for an empty
 /// log, which leaves the node to read (2).
 fn log_read(escalations: &[geom_core::k_stats::Escalation]) -> Option<Undecided> {
-    escalations
-        .first()
-        .map(|first| indeterminate(&first.source))
+    escalations.first().map(|first| {
+        geom_core::m29::note_first(first.source.predicate);
+        indeterminate(&first.source)
+    })
 }
 
 /// What one escalation makes of its node: a terminal sliver when its

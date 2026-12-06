@@ -308,15 +308,15 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
     )]
     fn of(carrier: &'a SpanCarrier<'a, T>) -> Option<Self> {
         let (sheet, carrier) = (carrier.sheet.as_ref(), carrier.curve);
-        let p = |p: Point3<T>| [p.x, p.y, p.z].map(Interval::from_certified);
-        let v = |v: Vec3<T>| [v.x, v.y, v.z].map(Interval::from_certified);
+        let p = |p: Point3<T>| [p.x, p.y, p.z].map((|x_m29| Interval::from_certified(x_m29)));
+        let v = |v: Vec3<T>| [v.x, v.y, v.z].map((|x_m29| Interval::from_certified(x_m29)));
         let path = match *carrier {
             Curve3::Line(geom::Line { origin, dir }) => Self::Line {
                 o: p(origin),
                 d: v(dir.get()),
             },
             Curve3::Circle(_) | Curve3::Ellipse(_) => {
-                let lifted = carrier.map_scalar(geom_core::lift::Certified);
+                let lifted = carrier.map_scalar(geom_core::lift::Tagged(geom_core::lift::Certified, "geom-brep/src/curve_face/spline_face.rs:319"));
                 let conic = lifted.conic()?;
                 let (e1, e2) = conic.semi_axis_vectors();
                 let at = |v: Vec3<Interval>| [v.x, v.y, v.z];
@@ -1076,7 +1076,7 @@ fn cuts<T: CertifiedBounds>(
     let creases: Vec<Interval> = knots
         .crease_values()
         .into_iter()
-        .map(Interval::from_certified)
+        .map((|x_m29| Interval::from_certified(x_m29)))
         .collect();
     if !(lo.is_certified() && hi.is_certified() && creases.iter().all(|k| k.is_certified())) {
         return Err(SplineFaceRefusal::Unread(

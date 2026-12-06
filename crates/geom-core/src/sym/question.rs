@@ -67,6 +67,14 @@ impl crate::real::Expression for SymId {
     fn proves_zero(self) -> Option<ProvedZero> {
         asked(self, BUDGET, RETRY).then(ProvedZero::by_the_tier)
     }
+
+    fn m29_class(self) -> usize {
+        super::point::m29_class(self)
+    }
+
+    fn m29_node(self) -> Option<u128> {
+        Some(self.0)
+    }
 }
 
 /// Whether the ladder proves `id` zero in a fresh ask at `budget` and

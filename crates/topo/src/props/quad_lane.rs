@@ -121,7 +121,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
             edges
                 .iter()
                 .map(|e| LoopEdge {
-                    carrier: e.carrier.map_scalar(geom_core::lift::Certified),
+                    carrier: e.carrier.map_scalar(geom_core::lift::Tagged(geom_core::lift::Certified, "topo/src/props/quad_lane.rs:124")),
                     carrier_id: e.carrier_id,
                     t0: Interval::from_certified(e.t0),
                     t1: Interval::from_certified(e.t1),
@@ -157,7 +157,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     if let Some(((flux, area), from)) = quadrature {
         return about_centre(flux, area, from);
     }
-    let surface = surface.map_scalar(geom_core::lift::Certified);
+    let surface = surface.map_scalar(geom_core::lift::Tagged(geom_core::lift::Certified, "topo/src/props/quad_lane.rs:160"));
     if let Surface::Plane { frame, .. } = surface {
         let normal = frame.axis();
         return Ok((planar_face_about(&loops, normal, centre)?, true));
@@ -584,7 +584,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     loops: &[super::FlatLoop<T>],
     centre: Option<Point3<Interval>>,
 ) -> Result<quad::RotationalFaceQ, PropsError> {
-    let iv = Interval::from_certified;
+    let iv = (|x_m29| Interval::from_certified(x_m29));
     let (origin, chart) = match surface {
         Surface::Cylinder { frame, radius, .. } => {
             let origin = frame.origin();
@@ -629,7 +629,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     };
     let lift = |p: Point3<T>| Point3::new(iv(p.x), iv(p.y), iv(p.z));
     let lifted_edge = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(geom_core::lift::Certified),
+        carrier: e.carrier.map_scalar(geom_core::lift::Tagged(geom_core::lift::Certified, "topo/src/props/quad_lane.rs:632")),
         carrier_id: e.carrier_id,
         t0: iv(e.t0),
         t1: iv(e.t1),
@@ -929,7 +929,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
 ) -> Result<LaneRun, PropsError> {
     let centre = centre.unwrap_or_else(Point3::origin);
     let lift = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(geom_core::lift::Certified),
+        carrier: e.carrier.map_scalar(geom_core::lift::Tagged(geom_core::lift::Certified, "topo/src/props/quad_lane.rs:932")),
         carrier_id: e.carrier_id,
         t0: Interval::from_certified(e.t0),
         t1: Interval::from_certified(e.t1),
@@ -937,7 +937,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
         start: e.start,
         end: e.end,
     };
-    let iv = Interval::from_certified;
+    let iv = (|x_m29| Interval::from_certified(x_m29));
     let face = match surface {
         Surface::Plane { .. } => {
             let loops: Vec<Vec<LoopEdge<Interval>>> = loops
@@ -964,7 +964,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
             let axis = geom_core::Vec3::new(iv(axis.x), iv(axis.y), iv(axis.z));
             let axis = axis / (axis.x.sqr() + axis.y.sqr() + axis.z.sqr()).sqrt();
             let (sin_a, _) =
-                geom_brep::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
+                geom_brep::implicit::cone_sin_cos(half_angle.get(), (|x_m29| Interval::from_certified(x_m29)));
             let face = cap_about(&loops, apex, apex - centre)?;
             return spiric::cone_cap_rounds::<T>(&face, (rv(axis), sin_a), band, window, accept);
         }
@@ -1665,7 +1665,7 @@ fn joint_defect<T: Decide + Bounds + CertifiedEnclosure>(
     envelopes: &[f64],
     jumps: &[(usize, Side)],
 ) -> f64 {
-    let iv = Interval::from_certified;
+    let iv = (|x_m29| Interval::from_certified(x_m29));
     let (su, sv) = (Interval::point(sup_u), Interval::point(sup_v));
     let n = lift.rows().len();
     let mut defect = Interval::zero();
@@ -1993,7 +1993,7 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
 /// through its certified enclosure ([`geom_core::lift::Certified`]), the
 /// sealed lift a spiric's ring crosses with.
 pub(super) fn lift_carrier<T: geom_core::CertifiedBounds>(c: &Curve3<T>) -> Curve3<Interval> {
-    c.map_scalar(geom_core::lift::Certified)
+    c.map_scalar(geom_core::lift::Tagged(geom_core::lift::Certified, "topo/src/props/quad_lane.rs:1996"))
 }
 
 #[cfg(test)]
@@ -2312,7 +2312,7 @@ mod tests {
             let lift = |e: &LoopEdge<f64>| {
                 LoopEdge::hand_built(
                     e.carrier
-                        .map_scalar(geom_core::lift::Stated(Interval::from_certified)),
+                        .map_scalar(geom_core::lift::Stated((|x_m29| Interval::from_certified(x_m29)))),
                     iv(e.t0),
                     iv(e.t1),
                     e.forward,

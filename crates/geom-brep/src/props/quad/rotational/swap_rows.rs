@@ -220,7 +220,7 @@ fn channel_vector_area(chart: Chart, e: &TrimEdgeQ) -> Vec3<f64> {
 /// envelope times its certified length bound.
 fn ribbon_of(n: &NurbsCurve3<f64>, env: f64) -> f64 {
     let speed = n
-        .map_scalar(Interval::from_certified)
+        .map_scalar((|x_m29| Interval::from_certified(x_m29)))
         .speed_upper_bound()
         .to_meters(pt(1.0));
     (pt(env) * speed).hi()
@@ -230,7 +230,7 @@ fn ribbon_of(n: &NurbsCurve3<f64>, env: f64) -> f64 {
 /// the curved rims' rule: the term the lane reads a swapped rational
 /// carrier's `A⃗` by.
 fn carrier_term(chart: Chart, n: &NurbsCurve3<f64>, forward: bool) -> RationalEdgeQ {
-    let iv = Interval::from_certified;
+    let iv = (|x_m29| Interval::from_certified(x_m29));
     rational_edge_q(
         &n.map_scalar(iv),
         pt(0.0),

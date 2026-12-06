@@ -187,7 +187,7 @@ fn twin_net(
 /// [`Parts::ByTurn`] reads it in.
 fn by_turn(carrier: &Curve3<f64>, surface: &Surface<f64>) -> Vec<usize> {
     let (net, _, form) = twin_net(carrier, surface);
-    let net = net.map_scalar(geom_core::Interval::from_certified::<geom_core::Interval>);
+    let net = net.map_scalar((|x_m29: geom_core::Interval| geom_core::Interval::from_certified(x_m29)));
     let Curve3::Nurbs(n) = carrier else {
         panic!("the rows' carriers are nets")
     };

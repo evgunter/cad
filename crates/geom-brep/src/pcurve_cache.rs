@@ -3693,7 +3693,7 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
     cuts: &[f64],
 ) -> Result<projected::ProjectedHull, PcurveCertifyError> {
     use projected::{PieceHull, ProjectedHull};
-    let cross = geom_core::Interval::from_certified;
+    let cross = (|x_m29| geom_core::Interval::from_certified(x_m29));
     let refuse = |why| PcurveCertifyError::ImageMismatch {
         image: PcurveKind::Projected,
         why,
@@ -3892,7 +3892,7 @@ fn twin_span_hulls<T: geom_core::CertifiedBounds>(
     parts: Parts,
     cuts: &[f64],
 ) -> Result<Vec<projected::SpanHull>, PcurveCertifyError> {
-    let cross = geom_core::Interval::from_certified;
+    let cross = (|x_m29| geom_core::Interval::from_certified(x_m29));
     let Some(meters) = projected::Meters::of(twin, locus, cross) else {
         return Err(PcurveCertifyError::UnsupportedChart { chart: twin.kind() });
     };
@@ -3932,7 +3932,7 @@ fn twin_span_hulls<T: geom_core::CertifiedBounds>(
     // composite does (`certified_coords`), and the knots and weights on
     // their value channel: crossing the net first and reading the
     // channel here makes the memo's input all that they read.
-    let twin_net = twin_net.map_scalar(geom_core::Interval::from_certified::<geom_core::Interval>);
+    let twin_net = twin_net.map_scalar((|x_m29: geom_core::Interval| geom_core::Interval::from_certified(x_m29)));
     let (knots, weights) = (twin_net.knots_f64_interim(), twin_net.weights_f64_interim());
     let input = span_memo::Input {
         twin_net: &twin_net,
@@ -5261,7 +5261,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
                         )
                     })
             };
-            let chart = surface.map_scalar(geom_core::lift::Certified);
+            let chart = surface.map_scalar(geom_core::lift::Tagged(geom_core::lift::Certified, "geom-brep/src/pcurve_cache.rs:5264"));
             held = patch::patch(
                 class,
                 &chart,
@@ -17555,7 +17555,7 @@ mod limb2_memo_rows {
             "a certified control's decoration is crossed away, and reads the same bits"
         );
         // Each input changed alone, asked of the memo directly.
-        let cross = |n: NurbsCurve3<Interval>| n.map_scalar(Interval::from_certified);
+        let cross = |n: NurbsCurve3<Interval>| n.map_scalar((|x_m29| Interval::from_certified(x_m29)));
         let radius = def(1.25);
         let form = CanonicalSurface::Cylinder { radius };
         let meters = Meters::Cylinder { radius };

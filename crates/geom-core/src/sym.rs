@@ -5637,7 +5637,9 @@ impl<T: Real> Real for Sym<T> {
     }
 
     /// The lane scalar's.
+    #[track_caller]
     fn told_reading(&self) -> crate::told::Reading {
+        crate::m29::pair_read(core::panic::Location::caller(), self.node.0, "told");
         self.value.told_reading()
     }
 
@@ -5720,11 +5722,15 @@ impl<T: Real> Real for Sym<T> {
         self.unary(self.value.abs(), SymOp::Abs, 0)
     }
 
+    #[track_caller]
     fn is_poison(self) -> bool {
+        crate::m29::pair_read(core::panic::Location::caller(), self.node.0, "poison");
         self.value.is_poison()
     }
 
+    #[track_caller]
     fn is_bounded(self) -> bool {
+        crate::m29::pair_read(core::panic::Location::caller(), self.node.0, "bounded");
         self.value.is_bounded()
     }
 
@@ -5830,11 +5836,15 @@ impl<T: Real> Real for Sym<T> {
 /// The bracket is the value channel's, verbatim: the DAG carries no
 /// numbers of its own and is never read here.
 impl<T: Bounds> Bounds for Sym<T> {
+    #[track_caller]
     fn lo(self) -> f64 {
+        crate::m29::pair_read(core::panic::Location::caller(), self.node.0, "lo");
         Bounds::lo(self.value)
     }
 
+    #[track_caller]
     fn hi(self) -> f64 {
+        crate::m29::pair_read(core::panic::Location::caller(), self.node.0, "hi");
         Bounds::hi(self.value)
     }
 }
@@ -5843,7 +5853,9 @@ impl<T: Bounds> Bounds for Sym<T> {
 /// whole box is a question about the numeric channel, and the symbolic
 /// tier neither widens nor narrows the answer.
 impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
+    #[track_caller]
     fn certified_bracket(self) -> Option<(f64, f64)> {
+        crate::m29::pair_read(core::panic::Location::caller(), self.node.0, "bracket");
         self.value.certified_bracket()
     }
 

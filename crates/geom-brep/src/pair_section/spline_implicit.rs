@@ -459,7 +459,7 @@ impl SplineImplicitPose<f64> {
 /// a unit, so the height is the dot along it.
 fn stored_height(plane: &geom::Frame<f64>, foot: Point3<f64>) -> Interval {
     let (o, [_, _, m]) = crate::ssi::residual::certified_frame(plane);
-    let a = foot.map(Interval::from_certified);
+    let a = foot.map((|x_m29| Interval::from_certified(x_m29)));
     (a.x - o.x) * m.x + (a.y - o.y) * m.y + (a.z - o.z) * m.z
 }
 

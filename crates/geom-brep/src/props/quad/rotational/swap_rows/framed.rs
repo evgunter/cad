@@ -425,7 +425,7 @@ fn projected_integrals_hold_high_precision_truths() {
             w,
         );
         let q = rational_edge_q_split(
-            &n.map_scalar(Interval::from_certified),
+            &n.map_scalar((|x_m29| Interval::from_certified(x_m29))),
             (pt(0.0), pt(1.0)),
             true,
             Point3::new(pt(0.0), pt(0.0), pt(0.0)),
@@ -562,7 +562,7 @@ fn frame_section(segments: usize, ts: (f64, f64)) -> ProjectedEdgeQ {
     };
     let n = section_net(chart, (2.0, 0.9), (-2.8, 2.8), segments);
     let q = rational_edge_q_split(
-        &n.map_scalar(Interval::from_certified),
+        &n.map_scalar((|x_m29| Interval::from_certified(x_m29))),
         (pt(ts.0), pt(ts.1)),
         true,
         Point3::new(pt(0.0), pt(0.0), pt(0.0)),

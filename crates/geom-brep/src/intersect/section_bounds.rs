@@ -359,7 +359,7 @@ impl Quadric {
             } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 let (sin_a, cos_a) =
-                    crate::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
+                    crate::implicit::cone_sin_cos(half_angle.get(), (|x_m29| Interval::from_certified(x_m29)));
                 Self::Cone {
                     apex: point(apex),
                     axis: unit(axis),
@@ -790,7 +790,7 @@ fn witness<T: CertifiedBounds>(carrier: &NurbsCurve3<T>, params: (T, T)) -> Opti
     if !(lo < hi) {
         return None;
     }
-    let lifted = carrier.map_scalar(Interval::from_certified);
+    let lifted = carrier.map_scalar((|x_m29| Interval::from_certified(x_m29)));
     let p = lifted.eval(Interval::point(geom::mid_param(lo, hi)));
     [p.x, p.y, p.z]
         .iter()

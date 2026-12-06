@@ -272,7 +272,7 @@ fn measured_miss<T: Decide + Bounds + CertifiedEnclosure>(
 ) -> Option<MarginDiag> {
     let twin = crate::pcurve_cache::limb2_twin(surface);
     let chart =
-        crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| x.is_certified())
+        crate::curve_face::composite::chart(&twin, (|x_m29| Interval::from_certified(x_m29)), |x| x.is_certified())
             .ok()?;
     let lift = |p: geom_core::Point3<T>| {
         let at = geom_core::Point3::new(

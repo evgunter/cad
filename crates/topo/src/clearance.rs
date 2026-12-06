@@ -2567,7 +2567,7 @@ where
         // split has made (`depth` counts the splits above a pair).
         let root = pair.depth == 0;
         let support = |c: Interval| {
-            (root && parted_in_depth(x, y, c, band, Interval::from_certified))
+            (root && parted_in_depth(x, y, c, band, (|x_m29| Interval::from_certified(x_m29))))
                 || separated_by_support(pair, x, y, c, band)
         };
         if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
@@ -4070,6 +4070,7 @@ mod lift {
         lift: impl FnOnce(Lift<'_, T>) -> X,
     ) -> Option<X> {
         let refused = core::cell::Cell::new(false);
+        let _m29 = geom_core::m29::scope("topo/src/clearance.rs:certified_lift");
         let lifted = lift(Lift(
             CertifiedNoting::new(&refused),
             core::marker::PhantomData,
@@ -8005,7 +8006,7 @@ mod depth_rows {
         let in_band = 0.5 * (band.zero() + band.escalate());
         let at = Interval::from_f64;
         let apart = |wa: &Window<'_, f64>, wb: &Window<'_, f64>, c: f64| {
-            parted_in_depth(wa, wb, at(c), band, Interval::from_certified)
+            parted_in_depth(wa, wb, at(c), band, (|x_m29| Interval::from_certified(x_m29)))
         };
         // The gap the reading takes its bound off, as `depth_gap`
         // computes it: the walls' radii apart, less both faces' pads.
@@ -8221,8 +8222,8 @@ mod depth_rows {
                 .flat_map(|p| pb.iter().map(move |q| (*p - *q).norm()))
                 .fold(f64::INFINITY, f64::min);
             let apart = |c: f64| {
-                parted_in_depth(&wa, &wb, at(c), band, Interval::from_certified)
-                    || parted_in_depth(&wb, &wa, at(c), band, Interval::from_certified)
+                parted_in_depth(&wa, &wb, at(c), band, (|x_m29| Interval::from_certified(x_m29)))
+                    || parted_in_depth(&wb, &wa, at(c), band, (|x_m29| Interval::from_certified(x_m29)))
             };
             let zero = apart(0.0);
             parted += usize::from(zero);
@@ -8277,7 +8278,7 @@ mod depth_rows {
         let at = Interval::from_f64;
         for (x, y) in [(&wa, &wb), (&wb, &wa)] {
             assert!(
-                parted_in_depth(x, y, at(0.0), band(), Interval::from_certified),
+                parted_in_depth(x, y, at(0.0), band(), (|x_m29| Interval::from_certified(x_m29))),
                 "walls 0.001 apart, each in its own body"
             );
         }
@@ -8389,7 +8390,7 @@ mod depth_rows {
                             y,
                             Interval::from_f64(0.0),
                             band(),
-                            Interval::from_certified,
+                            (|x_m29| Interval::from_certified(x_m29)),
                         )
                     };
                     (apart(&wa.of[0], &wb.of[0]), apart(&wb.of[0], &wa.of[0]))
@@ -8633,7 +8634,7 @@ mod depth_rows {
                     y,
                     Interval::from_f64(0.0),
                     band(),
-                    Interval::from_certified,
+                    (|x_m29| Interval::from_certified(x_m29)),
                 )
             };
             (at(&wa, &wb), at(&wb, &wa))
@@ -8706,7 +8707,7 @@ mod depth_rows {
                 q,
                 Interval::from_f64(0.0),
                 band(),
-                Interval::from_certified,
+                (|x_m29| Interval::from_certified(x_m29)),
             )
         };
         assert_eq!(

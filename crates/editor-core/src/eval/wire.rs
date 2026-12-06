@@ -458,7 +458,10 @@ where
             let ends: Vec<geom_core::Interval> = payload
                 .values
                 .iter()
-                .map(|v| geom_core::Interval::from_bounds(v.lo(), v.hi()))
+                .map(|v| {
+                    geom_core::m29::cross_named("editor-core/src/eval/wire.rs:461 clearance bound", *v);
+                    geom_core::Interval::from_bounds(v.lo(), v.hi())
+                })
                 .collect();
             wire_clearance(
                 doc,

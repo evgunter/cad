@@ -2564,7 +2564,7 @@ pub(crate) fn line_plane_ends<T: geom_core::CertifiedBounds>(
     params: (T, T),
     operand: &Surface<T>,
 ) -> Option<[(geom_core::Interval, geom_core::Interval); 2]> {
-    let lift = geom_core::Interval::from_certified;
+    let lift = (|x_m29| geom_core::Interval::from_certified(x_m29));
     let vec = |v: geom_core::Vec3<T>| geom_core::Vec3::new(lift(v.x), lift(v.y), lift(v.z));
     match (carrier, operand) {
         (

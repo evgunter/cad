@@ -160,10 +160,10 @@ fn extent_along<T: Real>(
 fn lifted<T: Bounds>(carrier: &Curve3<T>) -> Option<Curve3<Interval>> {
     Some(match carrier {
         Curve3::Circle(c) => {
-            Curve3::Circle(c.map_scalar(|at| at.map_scalar(lift), &geom_core::lift::Bracket))
+            Curve3::Circle(c.map_scalar(|at| at.map_scalar(lift), &geom_core::lift::Tagged(geom_core::lift::Bracket, "geom/src/curves/boxes.rs:163")))
         }
         Curve3::Ellipse(e) => {
-            Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(lift), &geom_core::lift::Bracket))
+            Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(lift), &geom_core::lift::Tagged(geom_core::lift::Bracket, "geom/src/curves/boxes.rs:166")))
         }
         _ => return None,
     })

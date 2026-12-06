@@ -79,7 +79,9 @@ pub struct Bracket;
 impl sealed::Sealed for Bracket {}
 
 impl<T: Bounds> Lift<T, Interval> for Bracket {
+    #[track_caller]
     fn of(&self, x: T) -> Interval {
+        crate::m29::cross(core::panic::Location::caller(), x);
         Interval::from_bounds(x.lo(), x.hi())
     }
 }
@@ -255,5 +257,19 @@ mod tests {
         let y = Bracket.of(x);
         assert_eq!((y.lo(), y.hi()), (0.25, 2.0));
         assert_eq!(Size::new(0.5_f64).unwrap().lifted(&Bracket).get().hi(), 0.5);
+    }
+}
+
+/// M29 probe: a lift that tags the crossings it makes with its site
+/// (`crate::m29::scope`), and is otherwise the lift it wraps.
+#[derive(Clone, Copy, Debug)]
+pub struct Tagged<L>(pub L, pub &'static str);
+
+impl<L: sealed::Sealed> sealed::Sealed for Tagged<L> {}
+
+impl<T, U, L: Lift<T, U>> Lift<T, U> for Tagged<L> {
+    fn of(&self, x: T) -> U {
+        let _scope = crate::m29::scope(self.1);
+        self.0.of(x)
     }
 }

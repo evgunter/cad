@@ -306,7 +306,7 @@ fn torus_face(
                 pt(env),
                 pt,
             )?));
-            let iv = Interval::from_certified;
+            let iv = (|x_m29| Interval::from_certified(x_m29));
             rationals.push(
                 rational_edge_q(
                     &n.map_scalar(iv),

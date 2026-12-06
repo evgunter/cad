@@ -661,8 +661,8 @@ impl Facts {
                         .filter_map(|t| {
                             Some(Tie {
                                 edges: t.edges(),
-                                ray: t.ray().map(Interval::from_certified),
-                                parting_dir: t.parting_dir().map(Interval::from_certified),
+                                ray: t.ray().map((|x_m29| Interval::from_certified(x_m29))),
+                                parting_dir: t.parting_dir().map((|x_m29| Interval::from_certified(x_m29))),
                                 arm: lever(t.arm())?,
                             })
                         })

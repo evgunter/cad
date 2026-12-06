@@ -119,7 +119,7 @@ pub fn cell_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
         face,
         (
             stored,
-            &stored.map_scalar(geom_core::lift::Certified),
+            &stored.map_scalar(geom_core::lift::Tagged(geom_core::lift::Certified, "topo/src/cell_region.rs:122")),
             &lift_boundary(body, face),
         ),
         u,
@@ -361,7 +361,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
     let on_face = |he| body.face_of_linked(he) == face;
     for member in f.boundary() {
         stops.push(BoundaryStop::Vertex(
-            body.member_point(&member).map(Interval::from_certified),
+            body.member_point(&member).map((|x_m29| Interval::from_certified(x_m29))),
         ));
         let BoundaryMember::Edge { edge: e, .. } = member else {
             continue;
@@ -376,7 +376,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         };
         let (t0, t1) = curve.params();
         stops.push(BoundaryStop::Arc(Box::new((
-            curve.carrier().map_scalar(geom_core::lift::Certified),
+            curve.carrier().map_scalar(geom_core::lift::Tagged(geom_core::lift::Certified, "topo/src/cell_region.rs:379")),
             (Interval::from_certified(t0), Interval::from_certified(t1)),
         ))));
     }

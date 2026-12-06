@@ -2574,6 +2574,17 @@ pub trait Expression: Copy + Debug + Send + Sync + 'static + expression_seal::Se
     /// assert!(!asks(0.0_f64));
     /// ```
     fn proves_zero(self) -> Option<ProvedZero>;
+
+    /// M29 probe: where this expression's width comes from
+    /// (`crate::m29`'s classes).
+    fn m29_class(self) -> usize {
+        crate::m29::NOEXPR
+    }
+
+    /// M29 probe: the node's id, where the expression is a node.
+    fn m29_node(self) -> Option<u128> {
+        None
+    }
 }
 
 pub(crate) mod expression_seal {

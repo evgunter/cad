@@ -2026,7 +2026,7 @@ fn patch_holds(
     b: geom_core::Band,
 ) -> usize {
     use geom_core::Bounds;
-    let lifted = chart.map_scalar(geom_core::lift::Certified);
+    let lifted = chart.map_scalar(geom_core::lift::Tagged(geom_core::lift::Certified, "geom-brep/src/pcurve_cache/closed_image_rows.rs:2029"));
     let (ku, kv, _, coords) =
         super::patch::patch(super::patch::PatchClass::Enclosed, &lifted, (u, v), b)
             .unwrap_or_else(|e| panic!("{:?} over {u:?} {v:?}: {e:?}", chart.kind()));
@@ -2289,8 +2289,8 @@ fn enclosed_miss(
     n: u32,
 ) -> f64 {
     use geom_core::Bounds;
-    let s = surface.map_scalar(geom_core::lift::Certified);
-    let c = carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified));
+    let s = surface.map_scalar(geom_core::lift::Tagged(geom_core::lift::Certified, "geom-brep/src/pcurve_cache/closed_image_rows.rs:2292"));
+    let c = carrier.map_scalar(geom_core::lift::Stated((|x_m29| Interval::from_certified(x_m29))));
     let i = lift::<Interval>(image);
     (0..=n)
         .map(|k| {
@@ -2318,8 +2318,8 @@ fn mint_refusals(
         lift::<Interval>(image),
         Interval::from_certified(t0),
         Interval::from_certified(t1),
-        &carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified)),
-        &surface.map_scalar(geom_core::lift::Certified),
+        &carrier.map_scalar(geom_core::lift::Stated((|x_m29| Interval::from_certified(x_m29)))),
+        &surface.map_scalar(geom_core::lift::Tagged(geom_core::lift::Certified, "geom-brep/src/pcurve_cache/closed_image_rows.rs:2322")),
         band(),
     );
     let mut out = Vec::new();

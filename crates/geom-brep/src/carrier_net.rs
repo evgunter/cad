@@ -118,17 +118,17 @@ fn lift_p<T: CertifiedBounds>(p: Point3<T>) -> Vec3<Interval> {
     reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
 fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> Option<Harmonic> {
-    let i = Interval::from_certified;
+    let i = (|x_m29| Interval::from_certified(x_m29));
     let pt = |p: Point3<T>| frame.map_or(lift_p(p), |f| f.point(lift_p(p)));
     let vc = |v: Vec3<Interval>| frame.map_or(v, |f| f.vector(v));
     match carrier {
         Curve3::Circle(_) | Curve3::Ellipse(_) => {
             let lifted = match carrier {
                 Curve3::Circle(c) => {
-                    Curve3::Circle(c.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Certified))
+                    Curve3::Circle(c.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Tagged(geom_core::lift::Certified, "geom-brep/src/carrier_net.rs:128")))
                 }
                 Curve3::Ellipse(e) => Curve3::Ellipse(
-                    e.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Certified),
+                    e.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Tagged(geom_core::lift::Certified, "geom-brep/src/carrier_net.rs:131")),
                 ),
                 _ => return None,
             };

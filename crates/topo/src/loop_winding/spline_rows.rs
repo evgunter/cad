@@ -57,7 +57,7 @@ fn quarter(r: f64) -> Curve3<f64> {
 /// `carrier`'s arc `(t0, t1)` lifted to the interval scalar.
 fn lifted(carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> (Curve3<Interval>, (Interval, Interval)) {
     (
-        carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified)),
+        carrier.map_scalar(geom_core::lift::Stated((|x_m29| Interval::from_certified(x_m29)))),
         (Interval::from_certified(t0), Interval::from_certified(t1)),
     )
 }
@@ -489,7 +489,7 @@ fn weight_lens(delta: f64) -> [Curve3<f64>; 2] {
 /// The lens's margin at `pieces` per span, at the interval scalar.
 fn lens_margin([out, back]: &[Curve3<f64>; 2], pieces: usize) -> Margin<Interval> {
     let span = (0.0, 1.0);
-    let point = |p: Point3<f64>| p.map(Interval::from_certified);
+    let point = |p: Point3<f64>| p.map((|x_m29| Interval::from_certified(x_m29)));
     let term = |c: &Curve3<f64>, forward| {
         let (c, span) = lifted(c, span);
         SegmentQ::of((&c, span), forward)
@@ -504,7 +504,7 @@ fn lens_margin([out, back]: &[Curve3<f64>; 2], pieces: usize) -> Margin<Interval
         p,
         None,
         false,
-        Vec3::<f64>::unit_z().map(Interval::from_certified),
+        Vec3::<f64>::unit_z().map((|x_m29| Interval::from_certified(x_m29))),
     );
     Margin::over_lever(area, perimeter)
 }

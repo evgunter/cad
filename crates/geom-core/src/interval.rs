@@ -318,7 +318,9 @@ impl Interval {
     /// spelling mints a fresh `Com`/`Dac` with no claim about the
     /// computation behind it.
     #[must_use]
+    #[track_caller]
     pub fn from_certified<T: CertifiedBounds>(x: T) -> Self {
+        crate::m29::cross(core::panic::Location::caller(), x);
         let cap = if x.certified_bracket().is_some() {
             Decoration::Def
         } else {

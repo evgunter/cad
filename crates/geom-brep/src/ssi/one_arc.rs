@@ -421,7 +421,7 @@ fn side_readers<'p, T: CertifiedBounds>(
         let (knots, row, weights) = super::boundary::side_row_parts(boxes.surface(), side);
         let control: Vec<[Interval; 3]> = row
             .iter()
-            .map(|c| [c.x, c.y, c.z].map(Interval::from_certified))
+            .map(|c| [c.x, c.y, c.z].map((|x_m29| Interval::from_certified(x_m29))))
             .collect();
         SectionReader::implicit_enclosed(&knots, &control, &weights, partner.0)
     })
