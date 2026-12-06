@@ -2,10 +2,11 @@
 id: a-run-turning-square-at-its-vertex-is-signed-by-no-separator
 kind: issue
 title: A torus run that turns about a right angle at its vertex (a spiric wall and the parallel it meets reflex) is presented, and signed by no separator: graph_run's next edge does not advance along the shared spiric's tangent
-status: open
+status: dispatched
 opened: 2026-12-02
 priority: P1
 cost: M
+branch: embedchart/square-run-t
 ---
 
 
