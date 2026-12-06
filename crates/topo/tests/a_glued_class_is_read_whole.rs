@@ -38,7 +38,10 @@ fn offsets(y0: f64, slopes: impl IntoIterator<Item = f64>) -> Vec<f64> {
 /// `t·delta` and back through a level crest, which stands `delta·t²` ε
 /// off the end strips' plane, interior to the wall.
 fn bump(t: usize, delta: f64) -> Vec<f64> {
-    let up: Vec<f64> = (1..=t).chain((1..t).rev()).map(|k| delta * k as f64).collect();
+    let up: Vec<f64> = (1..=t)
+        .chain((1..t).rev())
+        .map(|k| delta * k as f64)
+        .collect();
     let mut y = offsets(
         0.0,
         core::iter::once(0.0)
@@ -71,7 +74,10 @@ fn dome(t: usize, delta: f64) -> Vec<f64> {
 /// more per strip, so the far end stands `delta·t(t+1)/2` ε off the
 /// first strip's plane.
 fn half_dome(t: usize, delta: f64) -> Vec<f64> {
-    offsets(0.0, core::iter::once(0.0).chain((1..=t).map(|k| -delta * k as f64)))
+    offsets(
+        0.0,
+        core::iter::once(0.0).chain((1..=t).map(|k| -delta * k as f64)),
+    )
 }
 
 /// A prism over `z ∈ [0, 1]` whose front wall runs through `(i, y[i]·ε)`
@@ -104,7 +110,11 @@ fn refused(y: &[f64], first: usize) -> (ClassUnheld, String, Vec<FaceKey>) {
     let err = body
         .merge_coplanar_faces(tol())
         .expect_err("no record the wall wears holds every cell it moves");
-    assert_eq!(body.faces().count(), before, "a refusal leaves the body as found");
+    assert_eq!(
+        body.faces().count(),
+        before,
+        "a refusal leaves the body as found"
+    );
     let text = err.to_string();
     let MergeCoplanarError::ClassUnheld { refusal } = err else {
         panic!("the class reading refuses, typed: {text}");
@@ -169,7 +179,10 @@ fn a_bump_in_band_refuses_typed_naming_its_crest() {
         matches!(refusal.reading, ClassReading::InBand(_)),
         "the crest stands in band: {text}"
     );
-    assert_eq!(refusal.kept, strips[0], "the arena-first strip's record: {text}");
+    assert_eq!(
+        refusal.kept, strips[0],
+        "the arena-first strip's record: {text}"
+    );
     assert!(
         (off_in_eps(&refusal) - 1.6).abs() < 1e-6
             && matches!(refusal.cell, topo::EntityId::Vertex(_)),
@@ -225,7 +238,11 @@ fn a_half_dome_keeps_the_first_record_that_holds_it() {
         .iter()
         .find(|g| g.kept == strips[0] || g.absorbed.contains(&strips[0]))
         .expect("the wall is a group");
-    assert_eq!(1 + group.absorbed.len(), strips.len(), "the wall is one face");
+    assert_eq!(
+        1 + group.absorbed.len(),
+        strips.len(),
+        "the wall is one face"
+    );
     assert_eq!(
         body.get_face(group.kept).unwrap().surface,
         second,

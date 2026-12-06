@@ -1338,7 +1338,8 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     let mut vertex_merges = desc.vertex_merges();
     let mut cone_splits = cones.splits().clone();
-    let glued_pairs = OneRecordTokens::of_result(op, &body, (a, b), decls, (&desc, &fin.graft), band)?;
+    let glued_pairs =
+        OneRecordTokens::of_result(op, &body, (a, b), decls, (&desc, &fin.graft), band)?;
     let mut discarded = [BTreeSet::new(), BTreeSet::new()];
     // A substituted fragment leaves the result as a discard does.
     for (operand, face) in fin

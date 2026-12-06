@@ -330,10 +330,7 @@ fn worst_cell<T: Decide>(
     }
     let first = *faces.iter().next()?;
     if !geom_brep::is_analytic(surface) {
-        return Some((
-            EntityId::Face(first),
-            ClassReading::Unread(surface.kind()),
-        ));
+        return Some((EntityId::Face(first), ClassReading::Unread(surface.kind())));
     }
     let mut worst: Option<(EntityId, ClassReading)> = None;
     let mut read = |cell: EntityId, p: geom_core::Point3<T>| {
@@ -357,7 +354,9 @@ fn worst_cell<T: Decide>(
             let v = member.vertex();
             if seen.insert(v) {
                 let point = crate::readback::vertex_point(body, v).unwrap_or_else(|miss| {
-                    unreachable!("the class reading: {f:?}'s loop holds {v:?}, which reads {miss:?}")
+                    unreachable!(
+                        "the class reading: {f:?}'s loop holds {v:?}, which reads {miss:?}"
+                    )
                 });
                 read(EntityId::Vertex(v), point);
             }
@@ -450,7 +449,10 @@ pub(crate) fn mint<T: Decide>(
         });
         return Err(refusal);
     };
-    let worn: Vec<(usize, bool)> = holding.iter().map(|&i| (i, class[i].worn_outside)).collect();
+    let worn: Vec<(usize, bool)> = holding
+        .iter()
+        .map(|&i| (i, class[i].worn_outside))
+        .collect();
     let kept = &class[kept_of(&worn, first_holding)];
     let retired = class
         .iter()
@@ -695,8 +697,8 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
             })
             .collect();
         let band = Band::linear(tol).map_err(EulerOpError::Band)?;
-        let Some(token) = mint(self, &class, band)
-            .map_err(|refusal| EulerOpError::ClassUnheld { refusal })?
+        let Some(token) =
+            mint(self, &class, band).map_err(|refusal| EulerOpError::ClassUnheld { refusal })?
         else {
             return Ok(None);
         };

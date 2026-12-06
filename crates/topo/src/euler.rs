@@ -1916,9 +1916,9 @@ pub(crate) fn every_euler_op_error_once()
             refusal: crate::one_record::ClassUnheld {
                 kept: fc,
                 cell: EntityId::Vertex(vk),
-                reading: crate::one_record::ClassReading::Definite(
-                    geom_core::MarginDiag::value(5e-8),
-                ),
+                reading: crate::one_record::ClassReading::Definite(geom_core::MarginDiag::value(
+                    5e-8,
+                )),
             },
         },
         EulerOpError::NotMovedEdge {
