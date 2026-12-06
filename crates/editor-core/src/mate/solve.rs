@@ -85,8 +85,8 @@ pub trait SolveScalar: Decide {
     /// reads off the copy's turn about the target's direction. A box
     /// scalar and a scalar recording its expression read the angle
     /// window's read (`box_atan2`), whose one jump is that window's cut
-    /// at a generic angle. `f64` and `Probe` read the platform's `atan2`,
-    /// the one the nominal solve has always read. A dual reads its value
+    /// at a generic angle. `f64` and `Probe` read `Real`'s `atan2`, the
+    /// pinned `libm`, with its cut at `π`. A dual reads its value
     /// channel's lane, so its value is that lane's and its tangent is the
     /// dual's own.
     fn solve_atan2(y: Self, x: Self) -> Self;
@@ -172,10 +172,9 @@ impl SolveScalar for f64 {
         self
     }
 
-    /// The platform's `atan2`, not `Real`'s (MSOLVE's
-    /// `the-mate-solve-reads-the-platform-atan2`).
+    /// `Real`'s `atan2`, the pinned `libm` (D9).
     fn solve_atan2(y: f64, x: f64) -> f64 {
-        f64::atan2(y, x)
+        Real::atan2(y, x)
     }
 }
 
@@ -192,7 +191,7 @@ impl SolveScalar for geom_core::Probe {
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
-        geom_core::Probe(f64::atan2(y.0, x.0))
+        geom_core::Probe(Real::atan2(y.0, x.0))
     }
 }
 

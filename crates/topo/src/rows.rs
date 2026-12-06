@@ -250,11 +250,16 @@ pub(crate) struct WedgeNames {
     turn: &'static str,
     /// Whether a wedge of no turn is straight or a cusp.
     straight: &'static str,
-    /// Where a sign read at both bounds of its lever straddles the band
-    /// ([`decide_agreed`](crate::validate::decide_agreed)). Recorded only where a departure is
-    /// [`Departure::Between`](crate::validate::Departure::Between); a caller that hands exact departures alone
-    /// names a row that never records, and says so at its site.
+    /// Where a sign read at both bounds of its arm straddles the band
+    /// ([`geom_brep::decide_at_lever`]). Recorded only where an arm is
+    /// known from both sides; a caller whose reaches are all exact names
+    /// a row that never records, and says so at its site.
     straddle: &'static str,
+    /// A direction's side of a bound it leaves along, one order down
+    /// ([`geom_brep::parting`]); recorded only where both carry a bend.
+    bend: &'static str,
+    /// [`Self::bend`]'s straddle.
+    bend_straddle: &'static str,
 }
 
 impl WedgeNames {
@@ -288,15 +293,29 @@ impl WedgeNames {
         self.straddle
     }
 
+    /// The `bend` row.
+    #[must_use]
+    pub(crate) const fn bend(&self) -> &'static str {
+        self.bend
+    }
+
+    /// The `bend_straddle` row.
+    #[must_use]
+    pub(crate) const fn bend_straddle(&self) -> &'static str {
+        self.bend_straddle
+    }
+
     /// Every row the bundle names, for the roster.
     #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 5] {
+    pub(crate) const fn names(&self) -> [&'static str; 7] {
         [
             self.after_leaving,
             self.before_arriving,
             self.turn,
             self.straight,
             self.straddle,
+            self.bend,
+            self.bend_straddle,
         ]
     }
 }
@@ -613,6 +632,8 @@ geom_core::row_registry! {
         turn: "split_cone_corner_turn",
         straight: "split_cone_corner_straight",
         straddle: "split_cone_corner_straddle",
+        bend: "split_cone_corner_bend",
+        bend_straddle: "split_cone_corner_bend_straddle",
     };
 
     /// The census's overlap-corner reading (`census::corners_meet`).
@@ -622,6 +643,8 @@ geom_core::row_registry! {
         turn: "pm_census_overlap_corner_turn",
         straight: "pm_census_overlap_corner_straight",
         straddle: "pm_census_overlap_corner_straddle",
+        bend: "pm_census_overlap_corner_bend",
+        bend_straddle: "pm_census_overlap_corner_bend_straddle",
     };
 
     /// The census's line-wedge reading (`census::strictly_inside`): tier 3's
@@ -636,6 +659,19 @@ geom_core::row_registry! {
         turn: "pm_census_wedge_turn",
         straight: "pm_census_wedge_straight",
         straddle: "pm_census_wedge_straddle",
+        bend: "pm_census_wedge_bend",
+        bend_straddle: "pm_census_wedge_bend_straddle",
+    };
+
+    /// The cut's fate corners (`boolean::fate`, `boolean::overlap`).
+    pub(crate) const FATE_CORNER: WedgeNames = WedgeNames {
+        after_leaving: "bool_fate_corner_after_leaving",
+        before_arriving: "bool_fate_corner_before_arriving",
+        turn: "bool_fate_corner_turn",
+        straight: "bool_fate_corner_straight",
+        straddle: "bool_fate_corner_side_straddle",
+        bend: "bool_fate_corner_bend",
+        bend_straddle: "bool_fate_corner_bend_straddle",
     };
 
     /// Tier 3's pinch-corner reading (`validate::wedge_holds_tied`).
@@ -645,6 +681,8 @@ geom_core::row_registry! {
         turn: "pinch_corner_turn",
         straight: "pinch_corner_straight",
         straddle: "pinch_corner_straddle",
+        bend: "pinch_corner_bend",
+        bend_straddle: "pinch_corner_bend_straddle",
     };
 
     // ------------------------------------------------- rays through a solid

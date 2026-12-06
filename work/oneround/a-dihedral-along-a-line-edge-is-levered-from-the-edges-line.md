@@ -1,0 +1,20 @@
+---
+id: a-dihedral-along-a-line-edge-is-levered-from-the-edges-line
+kind: unit
+title: A definite sign of a datum that turns about a known line is levered from that line: the line site with the curve read, and PR 7619's text
+status: parked
+opened: 2026-12-05
+priority: P1
+cost: H
+blocked_on: [8239]
+refs: [7619, 7262]
+---
+
+
+Step 2 of the build Ev approved on PR 7619 (2026-11-24; the order is in the closed row `a-turns-lever-is-read-from-below-for-every-caller`, "Ev's answer"). Step 1 landed with PR 7262 on 2026-12-05: every levered reading the turn-lever doors feed is decided against both bounds through one door. It changed no README text and moved no verdict at finite bounds.
+
+**Wanted.** (B) of that answer: a definite sign of a datum that turns about a known line is levered from that line, a dihedral along a line edge from the edge's line. The line site and the curve read land together, with the README text of `oneround/ev-lever-two-sided` (PR 7619's branch), which merges with the code that makes it true. Step 3 (curved edges, the joint turn) stays open behind it, with the parked row `a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray`.
+
+**Why it waits on PR 8239.** Since step 1 was specified, Ev approved what a definite sign over an extent is (PR 7948) and its three claim types by name (PR 8214), and the types' shape in code is with Ev (PR 8239: two doors in `geom_brep::claim`, every other deciding door answering a `Sign`). A sign levered from a known line is a claim about a known point's stand-off under that design, so this unit is cut with the definite-sign units (the scoping on the row `a-definite-sign-over-a-face-is-levered-past-its-displacement-arm`), once PR 8239 is answered, and builds on the first of them. Built before that, it would mint the sign through a door the next unit removes.
+
+**What step 1 left for it** (from its reviews): the strip on a body at the dihedral wedge (both reviews of PR 7262, on the definite-sign row); the two doors that read a bound from below off a boundary not yet on its face (`two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face`); the two edge reaches and both-bounds doors now on main beside `oneround/sector-departure`'s (`two-both-bounds-doors-and-two-edge-reaches-are-in-flight-on-two-units`).

@@ -185,10 +185,7 @@ fn every_reachable_chamfer_refusal_speaks_as_the_chamfer() {
     // Invalid input, checked at the door: a nonpositive setback.
     let nonpositive = chamfer_edges(&sweep::test_support::at_rest(&body, t), &edges[..1], 0.0, t)
         .expect_err("a zero setback has no band to build");
-    assert!(matches!(
-        nonpositive.error,
-        BlendError::NonpositiveSize { .. }
-    ));
+    assert!(matches!(nonpositive.error, BlendError::Size { .. }));
     assert_speaks_as_the_chamfer(&nonpositive, "nonpositive-size");
 
     // Invalid input: a repeated edge.

@@ -395,7 +395,7 @@ fn carrier_form(
             continue;
         };
         let (centre, radius) = (arc.centre, arc.radius);
-        let phase = (a.y - centre.y).atan2(a.x - centre.x);
+        let phase = geom_core::Real::atan2(a.y - centre.y, a.x - centre.x);
         let want = rotated(loop_, tangent, r);
         let mut candidates = Vec::with_capacity(2);
         if n == 2 {

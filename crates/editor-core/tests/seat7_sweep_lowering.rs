@@ -246,7 +246,10 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
         // Holds PR 7354's move unjudged; SECTCONE owes the judgement
         // (`work/green/main-red-eleven-editor-core-and-sweep-rows-moved-on-main-after-c390e1f9.md`).
         ("boss_union", 0x8d1b_fa79_663f_e8f1),
-        ("kitchen_sink", 0x0027_ff77_60b2_466b),
+        // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
+        // its `Instances` value fed `instances` (every per-member node is
+        // `NodeResult::Members`); fed `instances` instead, the old pin holds.
+        ("kitchen_sink", 0x49e9_cbfd_747c_40dd),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {

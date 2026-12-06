@@ -152,8 +152,11 @@ fn the_split_documents_evaluate_to_their_committed_digests() {
         // Re-cut: PR 7299 places the x = -0.5 seam's split vertex at cross's root, z one ulp up onto the rounded crossing.
         ("cut_cylinder", 0x578d_6718_4b8b_6b9f_u64),
         // Re-cut: PR 7471's along-edge chord keeps the edge's own description, so the cut box's rim lines name the surface record their edges carried in.
-        ("part_select", 0x93b9_dff5_cd18_00d3),
-        ("kitchen_sink", 0x0027_ff77_60b2_466b),
+        // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
+        // its `Instances` value fed `instances` (every per-member node is
+        // `NodeResult::Members`); fed `instances` instead, the old pin holds.
+        ("part_select", 0x543d_2465_e40b_2739),
+        ("kitchen_sink", 0x49e9_cbfd_747c_40dd),
     ] {
         assert!(SPLIT_DOCUMENTS.contains(&name));
         let doc = corpus::documents()
@@ -367,15 +370,19 @@ fn a_read_of_a_half_reads_the_two_sided_value_by_role() {
     else {
         panic!("the split's below side is a body");
     };
-    let read = match ev.value(below).map(|v| &v.payload) {
-        Some(ValuePayload::Body(body)) => body,
-        Some(ValuePayload::Instances(copies)) => {
+    let copies;
+    let read = match ev.result(below) {
+        Some(NodeResult::Members(_)) => {
+            copies = fixture::gathered(&ev, below);
             let [Some(read)] = &copies[..] else {
                 panic!("one copy of the half: {}", copies.len());
             };
             read
         }
-        _ => panic!("the present half is read: {:?}", ev.result(below).is_some()),
+        _ => match ev.value(below).map(|v| &v.payload) {
+            Some(ValuePayload::Body(body)) => body,
+            _ => panic!("the present half is read: {:?}", ev.result(below).is_some()),
+        },
     };
     assert_eq!(
         (

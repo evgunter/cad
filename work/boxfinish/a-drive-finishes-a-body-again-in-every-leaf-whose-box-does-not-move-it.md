@@ -2,11 +2,10 @@
 id: a-drive-finishes-a-body-again-in-every-leaf-whose-box-does-not-move-it
 kind: issue
 title: A drive builds and finishes a body again in every leaf, though the leaf's box moves none of its inputs: a third of the tour's leaf time
-status: parked
+status: open
 opened: 2026-11-22
 priority: P1
 cost: H
-blocked_on: [a-drive-keeps-no-node-result-from-one-leaf-to-the-next]
 ---
 
 
@@ -231,3 +230,13 @@ four units, this row parked on them: the split rule
 the key (`a-nodes-content-key-at-the-symbolic-scalar-hashes-the-number-and-not-the-expression`),
 the session's state (`a-nodes-result-at-the-symbolic-scalar-reads-per-replay-session-state`)
 and the store (`a-drive-keeps-no-node-result-from-one-leaf-to-the-next`).
+
+## Un-parked (2026-12-05): the node store landed (PR 7850)
+
+A drive now serves a node result an earlier leaf holds: on the tour's
+512-leaf study 2,496 of 11,253 node runs are built and the drive takes
+8.0 s against 48.9 s. With the store, the weighed design of fork-log
+row 302 is built whole. What this row owes before it closes is its own
+measurement taken again on main: what a drive still pays per leaf, and
+whether any of it is a finish repeated where the box does not move the
+body.

@@ -1299,8 +1299,8 @@ impl<T: Real> Curve3<T> {
                     (D::Center, Point(center)),
                     (D::Axis, Direction(axis)),
                     (D::URef, Direction(u_ref)),
-                    (D::MajorRadius, Scalar(major_radius)),
-                    (D::MinorRadius, Scalar(minor_radius)),
+                    (D::MajorRadius, Held(major_radius)),
+                    (D::MinorRadius, Held(minor_radius)),
                     (D::Offset, Scalar(offset)),
                 ])
             }

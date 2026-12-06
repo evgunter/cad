@@ -260,7 +260,7 @@ fn carve_and_check(source: &AtRestBody<f64>, side: &Side, what: &str) {
         &BlendRequest {
             body: source,
             edges: edges.clone(),
-            size: R,
+            size: geom_core::Size::fixture(R),
         },
         Band::linear(tol()).unwrap(),
     )

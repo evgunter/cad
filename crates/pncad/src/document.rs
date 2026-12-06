@@ -309,8 +309,9 @@ pub use editor_core::DocParamField;
 // REFUSAL is the detect/declare protocol's trigger, and
 // `NodeError`/`NodeErrorKind` were unreachable without the result
 // enum that carries them. `FamilyResult` is `NodeResult::Members`' payload,
-// a family of members that is no one value, and `Whole` a member's view
-// of its family (`NodeValue::family`).
+// a family of members, which is no one value; `FamilyBodies` is the family
+// of bodies a port of it yields (`FamilyResult::bodies`), one
+// `FamilyPlace` per member.
 // `PoseValue`'s direction fields are `geom_core::UnitVec3`, reached
 // through the re-exported `geom_core` crate rather than curated here:
 // a consumer cannot read a pose's normal, or build a pose at all,
@@ -333,6 +334,8 @@ pub use editor_core::DocParamField;
 // it is the one payload every pairing door carries (DI3; which doors
 // those are is `editor-core`'s `ASSEMBLY.md` A2a), which is why it is
 // spelled for the QUESTION rather than for any one door.
+// `HeldVersion` rides with `Evaluation` by the same rule: it is
+// `Evaluation::held_version`'s answer.
 // `NodeStanding` rides with `Evaluation` by the same rule: it is
 // `Evaluation::usable`'s refusal and the payload every door that
 // needs a node's value refuses with, so a consumer can match those
@@ -356,9 +359,9 @@ pub use editor_core::DocParamField;
 pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, ComputingTwist,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
-    FamilyResult, Framed, Held, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeResult, NodeStanding, NodeValue, PoseValue, PriorRefusal, SplitSide, Stop, Stopped,
-    ValuePayload, Whole, evaluate,
+    FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError,
+    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PoseValue,
+    PriorRefusal, SplitSide, Stop, Stopped, ValuePayload, evaluate,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // A dual evaluates bound to its build of record (DUAL-DESIGN DL3):
@@ -427,11 +430,6 @@ pub use editor_core::{
 // that operation; a release build carries no counter at all.
 #[cfg(debug_assertions)]
 pub use editor_core::gathers_on_this_thread;
-// The evaluator's witness beside it, debug-only too: how many families
-// of halves this thread has gathered, read as a difference across the
-// evaluation that owes one gather per node.
-#[cfg(debug_assertions)]
-pub use editor_core::halves_gathered_on_this_thread;
 
 // Instantiated parts. `Frame` is the rigid motion a placement solves
 // to;

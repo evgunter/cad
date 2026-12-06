@@ -43,3 +43,11 @@ lands (PR 7140).
 With PR 7948's text (a tilt times a lever alone proves no definite sign) a
 reader that takes a definite sign at this arm is a second question for the same
 unit: list which of the 21 do.
+
+## Found again, by `formwords/unobservable-over-the-box` (PR 8017, 2026-12-02)
+
+Filed a second time as `lever-session-box-is-the-boxs-half-width-not-a-bound-on-a-distance-in-it`, closed as this row's duplicate on 2026-12-04; what it adds:
+
+- Two arbitrary points in the box stand up to `2√3·E` apart, so where a verdict's extent is two in-box points the door understates by up to `2√3`, not `√3`.
+- The box lever is spelled four ways, each by hand: `Lever::session_box()` (`E`); `session_box_reach_from(d)` (`√3·E + d` from above, read by `mate::value::selection_reach`); `Arm::over_the_session_box(times)` (`times` × the diameter, `editor-core/src/mate/coset.rs`, which reads the diameter as `session_box_reach_from` about the box's own far corner); and the test row `a_selected_charts_pole_band_is_levered_at_the_session_boxs_reach` in `mate/value.rs`, which spells its arm `session_box_reach_from(offset) + offset` by hand and not through the door the code it tests reads. One door, or one module holding each reading with the verdicts it serves, leaves one place to change.
+- Its site list (non-test code, by grep): `editor-core/src/mate/value.rs` (`read_back`'s chart), `mate/turn.rs` (two), `geom-core/src/linalg/rigid_motion.rs`, `sweep/src/skin.rs`, `pncad/examples/sweep_start_frame_and_roll.rs` (four).

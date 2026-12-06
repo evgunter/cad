@@ -4,6 +4,7 @@ mod analysis;
 mod assembly;
 pub(crate) mod checks;
 pub(crate) mod doc;
+mod each;
 mod expr;
 mod mate;
 mod measure;
@@ -304,11 +305,13 @@ pyo3::create_exception!(
      `path`, `id`, `first`, `second`, `wanted`, `found` — each \
      present on every arm and `None` where that arm does not carry \
      it.\n\n\
-     The arm the store exists to make loud is `pin_mismatch`: a \
-     reference names a VERSION, so a document that changed under one \
-     refuses with `wanted` and `found` rather than resolving to the \
-     new content. `pncad.PIN_MISMATCH_RECOURSE` is the recourse \
-     sentence its message ends on."
+     The arm the store exists to make loud is `not_held`: a reference \
+     names a VERSION, and a store that never held that version refuses \
+     with `wanted`, and the document's head as `path` and `found`, \
+     rather than resolving to other content. \
+     `pncad.NOT_HELD_RECOURSE` is the recourse sentence its message \
+     ends on. A save whose head another writer moved refuses \
+     `head_moved`, ending on `pncad.HEAD_MOVED_RECOURSE`."
 );
 pyo3::create_exception!(
     pncad,
@@ -358,9 +361,10 @@ pyo3::create_exception!(
      `part_epsilon`), `None` where inapplicable.\n\n\
      Inline crosses the SAME document seam evaluation does, so a \
      reference that will not resolve refuses under the seam's own \
-     tags — `part_pin_mismatch`, `part_epsilon_seam`, \
+     tags — `part_not_held`, `part_epsilon_seam`, \
      `part_unresolved` — the ones `EvaluationError.kind` already \
-     speaks. A stale pin is refused here, never silently retargeted."
+     speaks. A pin the store does not hold is refused here, never \
+     silently retargeted."
 );
 pyo3::create_exception!(
     pncad,
@@ -943,6 +947,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     mate::register(m)?;
     assembly::register(m)?;
     refactor::register(m)?;
+    each::register(m)?;
     checks::register(m)?;
     mesh::register(m)?;
     value::register(m)?;

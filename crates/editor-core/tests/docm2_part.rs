@@ -123,10 +123,8 @@ fn sides(
 
 /// The members read straight off the family's value.
 fn instances(ev: &Evaluation<f64>, pattern: RecipeNodeId) -> Vec<Arc<topo::AtRestBody<f64>>> {
-    let ValuePayload::Instances(v) = &ev.value(pattern).expect("the pattern").payload else {
-        panic!("a family of bodies");
-    };
-    crate::fixture::every_body(v)
+    let v = crate::fixture::gathered(ev, pattern);
+    crate::fixture::every_body(&v)
         .into_iter()
         .map(|b| Arc::clone(b.holding().arc()))
         .collect()
@@ -585,7 +583,7 @@ fn a4_every_refusal_is_typed() {
     .expect("an index's count edit")
     .doc;
     let ev = eval_after(&lowered, Some(&ev));
-    assert!(ev.value(pat).is_some(), "the family is Ok at two");
+    assert!(ev.built(pat).is_ok(), "the family is Ok at two");
     assert!(
         matches!(
             error_of(&ev, live),

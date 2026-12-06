@@ -486,22 +486,22 @@ pub fn body_of<T: Decide + topo::AtRestPolicy>(ev: &Evaluation<T>, id: RecipeNod
 }
 
 /// The single body a read holds: its output's body
-/// ([`ValuePayload::output_body`]), a split's port that half, where it
-/// stands in its space.
+/// ([`Evaluation::read_body`] at 0), a split's port that half, a
+/// family's member 0, where it stands in its space.
 pub fn read_body<T: Decide + topo::AtRestPolicy>(
     ev: &Evaluation<T>,
     doc: &ProfileDoc,
     read: editor_core::VarId,
 ) -> Body<T> {
-    let (node, port) = doc
-        .var(read)
-        .and_then(|var| var.def().output())
-        .expect("a read of a live output");
+    assert!(
+        doc.var(read).and_then(|var| var.def().output()).is_some(),
+        "a read of a live output"
+    );
+    // A family's read holds its members' bodies, member 0 at body 0
+    // (`Evaluation::read_body`, through the one door).
     crate::fixture::in_space(
-        ev.value(node)
-            .expect("node evaluated to a value")
-            .payload
-            .output_body(u32::from(port))
+        ev.read_body(read, 0)
+            .unwrap_or_else(|standing| panic!("node evaluated: {standing}"))
             .unwrap_or_else(|e| panic!("the read holds one body: {e}")),
     )
 }

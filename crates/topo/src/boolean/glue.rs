@@ -28,6 +28,7 @@ use std::collections::BTreeSet;
 
 use geom_core::{Band, Bounds, Decide};
 
+use super::PairVerdict;
 use super::section_table::SectionTable;
 use super::{
     BooleanError, DeclarationRead, Glue, GluedPair, Operand, PairUnread, TangencyFailure,
@@ -36,7 +37,6 @@ use super::{
 use crate::body::Body;
 use crate::boxes;
 use crate::entity::FaceKey;
-use geom_brep::{CarrierRelation, CarrierVerdict};
 
 /// **The first-written operand**, A: an n-ary operation folds its
 /// members in list order, each step's accumulation its operand A. Where
@@ -209,7 +209,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         face == glued
             || matches!(
                 carrier_pair_decided(body, face, body, glued, band),
-                Ok(Ok(CarrierVerdict::One { .. }))
+                Ok(Ok(PairVerdict::One(_)))
             )
             || crate::rim_wedge::face_boundary_arcs(body, face)
                 .into_iter()
@@ -224,7 +224,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                     face == glued
                         || matches!(
                             carrier_pair_decided(body, face, body, glued, band),
-                            Ok(Ok(CarrierVerdict::One { .. }))
+                            Ok(Ok(PairVerdict::One(_)))
                         )
                 })
             });
@@ -344,11 +344,11 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             continue;
         }
         match carrier_pair_decided(a, fa, b, fb, band) {
-            Ok(Ok(CarrierVerdict::One { relation, margin })) => {
-                ones.push((found.len(), fa, fb, relation, margin));
+            Ok(Ok(PairVerdict::One(verdict))) => {
+                ones.push((found.len(), fa, fb, verdict));
                 found.push(None);
             }
-            Ok(Ok(CarrierVerdict::Apart(_) | CarrierVerdict::TwoKinds))
+            Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
             | Err(PairUnread::OutsideInventory) => found.push(
                 distinct(a, fa, b, fb, band)?
                     .filter(|glue| !unglued(fa, fb, glue))
@@ -366,24 +366,22 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     // alone; read again over the decided faces and the closure where it
     // moves more. Apart, in band or Distinct: left to the stage that meets
     // the pair (module doc).
-    let verdict = |census: &GlueCensus, (fa, fb), first| {
-        let verdict =
-            if census.moved.len() == 1 && census.moved.contains(&census.decided_face((fa, fb))) {
-                Some(first)
-            } else {
-                match super::carrier_pair::carrier_pair_decided_over(
-                    a,
-                    fa,
-                    b,
-                    fb,
-                    (census.moving(), &census.moved),
-                    band,
-                ) {
-                    Ok(Ok(CarrierVerdict::One { relation, margin })) => Some((relation, margin)),
-                    _ => None,
-                }
-            };
-        verdict.filter(|&(relation, _)| relation != CarrierRelation::Distinct)
+    let verdict = |census: &GlueCensus, (fa, fb), first: &super::SameCarrier<T>| {
+        if census.moved.len() == 1 && census.moved.contains(&census.decided_face((fa, fb))) {
+            Some(first.clone())
+        } else {
+            match super::carrier_pair::carrier_pair_decided_over(
+                a,
+                fa,
+                b,
+                fb,
+                (census.moving(), &census.moved),
+                band,
+            ) {
+                Ok(Ok(read)) => read.one(),
+                _ => None,
+            }
+        }
     };
     let declared_faces = decls.one_carrier_faces();
     let mut live = ones;
@@ -394,11 +392,11 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             decided[1].insert(fb);
         }
         let read: Vec<_> = live
-            .iter()
-            .map(|&(slot, fa, fb, relation, margin)| {
+            .into_iter()
+            .map(|(slot, fa, fb, first)| {
                 let census = GlueCensus::of((a, fa), (b, fb), &decided, None);
-                let verdict = verdict(&census, (fa, fb), (relation, margin));
-                ((slot, fa, fb, relation, margin), census.kept, verdict)
+                let verdict = verdict(&census, (fa, fb), &first);
+                ((slot, fa, fb, first), census.kept, verdict)
             })
             .collect();
         if read.iter().all(|(_, _, verdict)| verdict.is_some()) {
@@ -411,8 +409,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             .collect();
     };
     for ((slot, fa, fb, ..), kept, verdict) in glued {
-        found[slot] = verdict
-            .and_then(|(relation, margin)| GluedPair::one_carrier(fa, fb, relation, margin, kept));
+        found[slot] = verdict.map(|read| GluedPair::one_carrier(fa, fb, read, kept));
     }
     let found: Vec<GluedPair<T>> = found.into_iter().flatten().collect();
     if found.is_empty() {

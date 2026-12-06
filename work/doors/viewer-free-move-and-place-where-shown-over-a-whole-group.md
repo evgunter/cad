@@ -2,10 +2,11 @@
 id: viewer-free-move-and-place-where-shown-over-a-whole-group
 kind: issue
 title: viewer: widen G3's free-move probe to a whole group, draw an unplaced group where last shown, and add a one-edit 'place where shown'
-status: open
+status: closed
 opened: 2026-10-03
 priority: P1
 cost: M
+closed: 2026-12-04
 ---
 
 
@@ -19,3 +20,7 @@ Filed by the PLACE orchestrator as P3 of `docs/doc-ledger/edit-placement-spec.md
 - The kernel side exists: `SetOffset`, `SetGauge`, `Promote`, `Fold`, and `Evaluation::unplaced_groups` in document order.
 
 Related: `work/offer/viewer-free-move-decides-rigidity-by-its-own-predicate.md`, the free-move rigidity predicate. It should read `topo::check_rigid`, the one predicate the kernel's doors use.
+
+## Closed (2026-12-04)
+
+Its premise was retired before it was dispatched. The kernel side it lists (`SetOffset`, `SetGauge`, `Promote`, `Fold`, `Evaluation::unplaced_groups`) was removed by the intent refactor's stage 3 (`e16557648c`, 2026-10-16; `docs/INTENT-STAGE3-SPEC.md`: an unplaced group becomes copies placed against each other, a loose space). The free-move over a whole space and the draw where last shown are delivered by the space-keyed display frame (DI5; `display.rs`'s `FrameKey`, pruned when the key stops naming a picture). The "place where shown" gesture is not on main and is undesigned: it moved to `place-where-shown-has-no-gesture` (P3, design). Found by the DOORS lane `doors-group-move`, which wrote no code.
