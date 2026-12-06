@@ -8,6 +8,7 @@ priority: P1
 cost: M
 branch: boxfinish/parted-gate
 closed: 2026-12-06
+pr: 8455
 ---
 
 
