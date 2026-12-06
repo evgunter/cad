@@ -81,6 +81,7 @@ use crate::evalseam::{
 };
 use crate::g1;
 use crate::generation::Generation;
+use crate::graph::RecipeGraph;
 use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
 use crate::parts::{self, PartFiles};
@@ -95,7 +96,6 @@ pub mod op;
 pub mod range;
 pub mod refuse;
 pub mod select;
-pub(crate) mod snap;
 
 pub use author::{BooleanSpec, EachMember, PartSelectSpec, PatternDirection, PatternRuleSpec};
 pub use delete::DeleteAffordance;
@@ -2046,66 +2046,98 @@ impl DocSession {
         match &self.derived.landed {
             Some(run) => {
                 let mut rows = tree::rows(&run.doc, Some(&run.evaluation), self.part_files());
-                // A clearance row reads what the certifying scalar said
-                // of this landing, or that it is still saying it.
-                for row in &mut rows {
-                    let Some(tree::Readout::Clearance(cleared)) = &mut row.readout else {
-                        continue;
-                    };
-                    match &run.clearances {
-                        Clearances::None => {}
-                        Clearances::Certifying => cleared.answer = tree::Certified::Certifying,
-                        Clearances::Stopped => cleared.answer = tree::Certified::Stopped,
-                        Clearances::OutOfBudget(sentence) => {
-                            cleared.answer = tree::Certified::OutOfBudget {
-                                sentence: sentence.clone(),
-                            };
-                        }
-                        Clearances::Settled(answers) => {
-                            if let Some(answer) = answers.iter().find(|a| a.assertion == row.id) {
-                                cleared.answer = tree::Certified::Answered(answer.answer.clone());
-                            }
-                        }
-                    }
-                }
-                // An offer acts on the COMMITTED document, so it is read
-                // only off a run of that document: one read off an older
-                // run could be the edit that run is still answering.
-                // Words answer the failure, not the document, so they are
-                // read off any run.
-                //
-                // A reference's standing is the same: it says what the
-                // read holds against the run's document, read off any
-                // run, and what it offers is read only off a current one.
-                let current = self.current();
-                for row in &mut rows {
-                    row.offers = match current.and_then(|current| current.node(row.id)) {
-                        Some(ran) => {
-                            crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn
-                        }
-                        None => tree::own_error(row.id, &run.evaluation)
-                            .map(|error| crate::recourse::node_words(&error.kind))
-                            .into_iter()
-                            .flatten()
-                            .map(crate::recourse::Offer::Unoffered)
-                            .collect(),
-                    };
-                    let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(row.id) else {
-                        continue;
-                    };
-                    row.standing = self.store.standing(doc_ref);
-                    if let (Some(current), Some(standing)) = (current, row.standing) {
-                        row.offers.extend(crate::recourse::standing_offers(
-                            current, doc_ref.id, standing,
-                        ));
-                    }
-                }
+                self.dress(run, rows.iter_mut());
                 rows
             }
             // Nothing has landed: the shown document with no
             // evaluation, which renders every row `Unevaluated`, and
             // no scan of the directory, which names a part as unread.
             None => tree::rows(self.doc(), None, &PartFiles::Unscanned),
+        }
+    }
+
+    /// **The recipe graph of the shown document** ([`RecipeGraph`]),
+    /// each box wearing the row the feature tree draws for its node
+    /// ([`Self::tree_rows`]): the landed pair's, or the shown document
+    /// unevaluated while nothing has landed.
+    pub fn recipe_graph(&self) -> RecipeGraph {
+        match &self.derived.landed {
+            Some(run) => {
+                let mut graph = RecipeGraph::of(&run.doc, Some(&run.evaluation), self.part_files());
+                self.dress(run, graph.rows_mut());
+                graph
+            }
+            None => RecipeGraph::of(self.doc(), None, &PartFiles::Unscanned),
+        }
+    }
+
+    /// **The document [`Self::recipe_graph`] is drawn from**: the landed
+    /// run's, or the shown document while nothing has landed. What the
+    /// graph reads of a document beside its boxes (a variable's readers)
+    /// is read here, so it agrees with the arrows drawn.
+    pub fn graph_doc(&self) -> &Doc<ProfileProgram> {
+        self.derived
+            .landed
+            .as_ref()
+            .map_or_else(|| self.doc(), |run| &run.doc)
+    }
+
+    /// **What a landed run's rows read beside the evaluation**: a
+    /// clearance's certified answer, the acts a row offers and an
+    /// instance's standing.
+    fn dress<'r>(&self, run: &LandedRun, rows: impl Iterator<Item = &'r mut TreeRow>) {
+        let mut rows: Vec<&mut TreeRow> = rows.collect();
+        // A clearance row reads what the certifying scalar said
+        // of this landing, or that it is still saying it.
+        for row in &mut rows {
+            let Some(tree::Readout::Clearance(cleared)) = &mut row.readout else {
+                continue;
+            };
+            match &run.clearances {
+                Clearances::None => {}
+                Clearances::Certifying => cleared.answer = tree::Certified::Certifying,
+                Clearances::Stopped => cleared.answer = tree::Certified::Stopped,
+                Clearances::OutOfBudget(sentence) => {
+                    cleared.answer = tree::Certified::OutOfBudget {
+                        sentence: sentence.clone(),
+                    };
+                }
+                Clearances::Settled(answers) => {
+                    if let Some(answer) = answers.iter().find(|a| a.assertion == row.id) {
+                        cleared.answer = tree::Certified::Answered(answer.answer.clone());
+                    }
+                }
+            }
+        }
+        // An offer acts on the COMMITTED document, so it is read
+        // only off a run of that document: one read off an older
+        // run could be the edit that run is still answering.
+        // Words answer the failure, not the document, so they are
+        // read off any run.
+        //
+        // A reference's standing is the same: it says what the
+        // read holds against the run's document, read off any
+        // run, and what it offers is read only off a current one.
+        let current = self.current();
+        for row in &mut rows {
+            row.offers = match current.and_then(|current| current.node(row.id)) {
+                Some(ran) => crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn,
+                None => tree::own_error(row.id, &run.evaluation)
+                    .map(|error| crate::recourse::node_words(&error.kind))
+                    .into_iter()
+                    .flatten()
+                    .map(crate::recourse::Offer::Unoffered)
+                    .collect(),
+            };
+            let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(row.id) else {
+                continue;
+            };
+            row.standing = self.store.standing(doc_ref);
+            if let (Some(current), Some(standing)) = (current, row.standing) {
+                row.offers.extend(crate::recourse::standing_offers(
+                    current, doc_ref.id, standing,
+                ));
+            }
         }
     }
 
@@ -4116,6 +4148,7 @@ impl DocSession {
             body,
             name,
             &the_forms_chart(vec![traced.clone()]),
+            self.tol,
         );
         let half = TRACE_WINDOW_MARGIN * body_reach(ev, face.node, face.body).unwrap_or(1.0);
         pncad::trace::sketch_trace(

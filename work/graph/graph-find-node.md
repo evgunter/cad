@@ -2,13 +2,13 @@
 id: graph-find-node
 kind: unit
 title: graph: a find-node field on the recipe graph
-status: parked
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: E
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
-blocked_on: [graph-pane]
+branch: graph/cones-and-find
 ---
 
 

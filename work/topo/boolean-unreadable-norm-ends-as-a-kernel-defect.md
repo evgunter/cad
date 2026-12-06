@@ -2,10 +2,13 @@
 id: boolean-unreadable-norm-ends-as-a-kernel-defect
 kind: issue
 title: topo: an unreadable plane norm at the Boolean ends as a kernel defect, not as the operand's at-rest poison
-status: open
+status: closed
 opened: 2026-10-03
 priority: P1
 cost: E
+branch: topo/unreadable-norm-is-poison
+pr: 8526
+closed: 2026-12-06
 ---
 
 
@@ -49,3 +52,26 @@ Nothing D10 changes gates this row, so it is open: a NaN plane normal is operand
 Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority seam (`work/topotail/log.md`). TOPO kept the Euler surgery doors; this row is a torn-record, refusal-recourse or code-hygiene row, or a parked boolean or placement row.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+## Closed (2026-12-06, PR 8526)
+
+The premise above was out of date by the time the row was worked.
+On 2026-11-13 (`7d7d933ec3`, `9b5482cc03`) `PlaneRung::Norm` was
+redefined. It is now a parallelism margin decided definitely
+*negative*, which only a negative lever arm gives
+(`plane_eq::unreadable_norm`, minted by the funnel's
+`gate_rejection`). No caller's extent reads negative, so it is the
+kernel's own defect. Its route `of_plane_rung` → `SelfCheck::Normals`
+→ `KERNEL_DEFECT_ENDING` is right, and it was kept.
+
+An operand's NaN plane normal arrives on the **Parallel** rung as an
+invalid margin. At `reduce.rs` `gate_maximal_faces` it ended as
+`Neighbours(Parallel)`: "undecided", the gate's lever, and a
+kernel-only note. PR 8526 refuses it there as
+`BooleanError::PoisonedCarrierDatum`. The variant now carries a
+`PoisonedDatum` (`Normal` or `Coincidence`) and says which operand's
+faces it compared. The texts of the normal and offset rows are pinned
+by `refusal_routes` `the_maximal_faces_gate_refuses_a_poisoned_neighbour_normal_as_poison`
+and `…_an_infinite_neighbour_offset_as_poison`. `flush.rs` and its
+rows no longer exist. The merge door's sibling is
+`merge-reads-a-poisoned-plane-as-undecided`.
