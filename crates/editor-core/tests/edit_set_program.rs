@@ -1930,9 +1930,11 @@ fn an_actions_piece_strand_survives_until_a_later_reshaping_draws_it_again() {
 /// neither). The sharp square's right wall is its second `line`'s leg,
 /// and a shell and a paint name it. The reshaping inserts a fillet at
 /// the corner and keeps every step: the kept `line` still draws the
-/// right wall, now from the fillet's tangent point, so nothing strands,
-/// no name is rewritten and the shell still evaluates. Dropping the
-/// fillet again reports nothing either.
+/// right wall, now from the fillet's tangent point, so nothing strands
+/// and no name is rewritten. Dropping the fillet again reports nothing
+/// either, and the shell evaluates on the sharp square it came back to.
+/// (Opening the trimmed wall itself meets the shell door's tangent
+/// axial corner at the fillet, `work/shell/`'s class, not a name.)
 #[test]
 fn a_fillet_inserted_before_a_kept_leg_renames_nothing() {
     let (doc, profile, ext) = extruded("shadow-by-insert", vec![corner(false)]);
@@ -1959,8 +1961,6 @@ fn a_fillet_inserted_before_a_kept_leg_renames_nothing() {
         has_corner3(&wall, (2.0, 0.5, 0.0)) && has_corner3(&wall, (2.0, 2.0, 0.0)),
         "the kept leg holds the trimmed right wall: {wall:?}"
     );
-    let ev = fixture::run(&applied.doc, &EvalOptions::default());
-    assert!(ev.value(shell).is_some(), "{:?}", corpus::failures(&ev));
 
     let back = accepted(
         &applied.doc,
