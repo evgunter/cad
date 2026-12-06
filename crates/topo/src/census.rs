@@ -21789,6 +21789,30 @@ mod two_carrier_records {
         }
     }
 
+    /// REVIEW PROBE (not for merge): a TRUE point touch of two unit
+    /// cylinders on skew axes 1e-5 apart in angle, exactly tangent at
+    /// (1, 0, 0) inside both faces. Red where the record reads stale.
+    #[test]
+    fn review_probe_a_true_skew_touch_at_a_small_angle_is_not_stale() {
+        let tol = Tol::witness();
+        let pi = core::f64::consts::PI;
+        let phi = 1e-5_f64;
+        let mut body = Body::<f64>::new();
+        let a = cyl_wall_sheet(&mut body, CylFrame::canonical(1.0), (pi - 0.5, pi + 0.5), (-0.5, 0.5), tol);
+        let fb = CylFrame {
+            origin: Point3::new(2.0, 0.0, 0.0),
+            axis: Vec3::new(0.0, phi.sin(), phi.cos()),
+            radius: 1.0,
+            u_ref: Vec3::new(-1.0, 0.0, 0.0),
+        };
+        let b = cyl_wall_sheet(&mut body, fb, (pi - 0.5, pi + 0.5), (-0.5, 0.5), tol);
+        let errors = census_and_certify(&body, &one(&body, Cell::Face(a), Cell::Face(b)), band(), tol, None);
+        assert!(
+            !errors.iter().any(|e| matches!(e, ValidationError::StaleContactDeclaration { .. })),
+            "{errors:?}"
+        );
+    }
+
     /// REVIEW PROBE (not for merge): two unit cylinders on skew axes,
     /// exactly tangent at (1, 0, 0), the second axis tilted by `phi`.
     #[test]
