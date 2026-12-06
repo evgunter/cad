@@ -162,9 +162,9 @@
 //! The SHAPE of the hole, which the cut does not move: each pair is
 //! two walls of one body, and among the sized rows the identity list
 //! is mostly constant — `chart` is `nurbs` on every one of them and
-//! the trim box is the whole unit square on every one, so **five of
-//! the seven entries discriminate nothing there and the live pair is
-//! `nu`/`nv` alone**. Corpus-wide every entry separates a sized row
+//! the trim box is the whole unit square on every one a boolean did
+//! not cut, so **away from a cut wall the live pair is `nu`/`nv`
+//! alone**. Corpus-wide every entry separates a sized row
 //! from an unsized one — `identity` reads the six numeric columns as
 //! `Reading::Absent` off the sized lane — and `chart` is where that
 //! separation is ANNOUNCED, being entry zero, which is the argument
