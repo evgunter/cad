@@ -2,11 +2,12 @@
 id: a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs
 kind: issue
 title: A curved keel's slit or ring fails tier 3′: its two coincident arcs sit on two curve entries and no record backs the overlap
-status: dispatched
+status: closed
 opened: 2026-10-19
 priority: P1
 cost: M
 branch: heldrecords/split-on
+closed: 2026-12-06
 ---
 
 
@@ -187,3 +188,7 @@ and the Boolean's floor twin
 `a_curved_keel_on_the_floor_refuses_its_slit_form`. No row sees the
 records before the refusal: the split refuses whole and returns none.
 The curved build is latent until the tie question is answered.
+
+## 2026-12-06 — closed by PR 7481
+
+PR 7481 (`heldrecords/split-on`) merged to main after a FULL review and a delta read (APPROVE). The curved build is latent behind tier 3's tie; the split's curved records are pinned by `the-splits-curved-slit-records-are-pinned-nowhere-while-tier-3-refuses-the-tie` once a seam exists. (HELDRECORDS orchestrator)
