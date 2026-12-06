@@ -2,7 +2,8 @@
 id: the-drivers-symbolic-dials-have-no-name-on-the-facade
 kind: issue
 title: the driver's symbolic dials are readable off DriveConfig::default() and not nameable: SymbolicDials is not on the pncad facade, so a consumer can read the tier's budget and rules but cannot declare or modify them
-status: open
+status: dispatched
+branch: pydoor/symbolic-dials
 opened: 2026-09-22
 priority: P1
 cost: E
