@@ -20853,7 +20853,8 @@ mod presentation_rows {
     /// corner is cut (`Pair`), so the half-band legs pin the refusal
     /// itself. At a band under 1e-9 the placement refuses that corner
     /// too (`Local` with the guard off), so there both legs pin only the
-    /// refusal's name, `Structural`.
+    /// refusal's name, `Structural`; there a spike five bands wide is
+    /// cut, and a slit as narrow refused.
     #[test]
     fn a_spike_or_a_slit_within_the_band_is_not_cut() {
         let local = both_rims_and_vertex_1();
@@ -20895,11 +20896,13 @@ mod presentation_rows {
                 // passes and the corner is cut (the spike, from 1e-5 rad
                 // at these rims, is wide enough for the ray's direction
                 // to be enclosed). At a tighter band five bands of angle
-                // is 1e-8 rad or less, the ray's stand-off is enclosed
-                // no tighter than the band, and the guard does not
-                // decide it: refused, as the guard refuses.
+                // is 1e-8 rad or less: the spike, decided acute, reads
+                // its ray off its edges' own directions and is cut; the
+                // slit's ray, the normals' sum, is enclosed no tighter
+                // than the band there, and the guard does not decide it:
+                // refused, as the guard refuses.
                 let cut = short(reach, sign * 5.0, &[vertex(1)]);
-                if band().zero() >= 1e-9 {
+                if band().zero() >= 1e-9 || sign > 0.0 {
                     assert!(
                         matches!(cut, Read::Pair(..)),
                         "five bands, rim {reach}, {sign}: cut, not {cut:?}"
