@@ -1,0 +1,624 @@
+diff --git a/crates/geom-brep/src/extent.rs b/crates/geom-brep/src/extent.rs
+index 1643a3f417..11f8d17b92 100644
+--- a/crates/geom-brep/src/extent.rs
++++ b/crates/geom-brep/src/extent.rs
+@@ -2027,6 +2027,106 @@ struct Chord<T: Real> {
+     /// The cover's FAR distance from the chord's line; `None` for a piece
+     /// with no cover, which is then read as no distance from anything.
+     bulge: Option<T>,
++    span: Option<(T, T)>,
++}
++
++/// SCRATCH copy of conic-run's `Gauge` (verbatim arithmetic), with the
++/// piece form.
++#[derive(Clone, Copy, Debug)]
++struct NrGauge<T: Real> {
++    centre: Point3<T>,
++    a: Vec3<T>,
++    b: Vec3<T>,
++    gram: (T, T, T),
++    det: T,
++    least: T,
++}
++impl<T: SpanLocate> NrGauge<T> {
++    fn of(carrier: &Curve3<T>) -> Option<Self> {
++        carrier.as_ellipse()?;
++        let (start, far) = (carrier.eval(T::zero()), carrier.eval(T::pi()));
++        let centre = start.mid(far);
++        let a = start - centre;
++        let b = carrier.eval(T::pi() * T::from_f64(0.5)) - centre;
++        let (aa, ab, bb) = (a.dot(a), a.dot(b), b.dot(b));
++        let det = aa * bb - ab * ab;
++        let trace = aa + bb;
++        let spread = (trace * trace - det * T::from_f64(4.0)).max(T::zero()).sqrt();
++        let least = (det * T::from_f64(2.0) / (trace + spread)).max(T::zero());
++        Some(Self { centre, a, b, gram: (aa, ab, bb), det, least })
++    }
++    /// `(s, t)` and the signed height of `p`.
++    fn coords(&self, p: Point3<T>) -> (T, T, T) {
++        let w = p - self.centre;
++        let (aa, ab, bb) = self.gram;
++        let (wa, wb) = (w.dot(self.a), w.dot(self.b));
++        let s = (bb * wa - ab * wb) / self.det;
++        let t = (aa * wb - ab * wa) / self.det;
++        let n = UnitVec3::chord(self.a.cross(self.b)).0.get();
++        (s, t, w.dot(n))
++    }
++    /// The least distance from the ellipse to the piece: segment `ab`
++    /// thickened by `bulge`.
++    fn piece_below(&self, a: Point3<T>, b: Point3<T>, bulge: T) -> T {
++        let ((s0, t0, h0), (s1, t1, h1)) = (self.coords(a), self.coords(b));
++        let z = T::zero();
++        let g_min = least_norm(Vec3::new(s0, t0, z), Vec3::new(s1, t1, z));
++        let g_max = (s0 * s0 + t0 * t0).sqrt().max((s1 * s1 + t1 * t1).sqrt());
++        let g = (g_min - T::one()).max(T::one() - g_max).max(z);
++        let h = h0.min(h1).max((z - h0).min(z - h1)).max(z);
++        let m = self.least.sqrt();
++        let across = (m * g - bulge).max(z);
++        let up = (h - bulge).max(z);
++        (across * across + up * up).sqrt()
++    }
++}
++fn nr_gauge() -> bool {
++    static S: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *S.get_or_init(|| std::env::var("CAD_NR_GAUGE").is_ok())
++}
++fn nr_env(name: &str, default: u32) -> u32 {
++    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
++}
++struct NrStat(u64, u64, u32, u64);
++impl NrStat {
++    fn dump(&mut self) {
++        if let Ok(path) = std::env::var("CAD_NR_STAT") {
++            use std::io::Write;
++            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++                let _ = writeln!(f, "{} {} {} {}", self.0, self.1, self.2, self.3);
++            }
++        }
++        *self = NrStat(0, 0, self.2, 0);
++    }
++}
++impl Drop for NrStat {
++    fn drop(&mut self) {
++        self.dump();
++    }
++}
++thread_local! { static SEARCH: std::cell::RefCell<NrStat> = const { std::cell::RefCell::new(NrStat(0, 0, 0, 0)) }; }
++thread_local! { pub static REFINED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
++/// SCRATCH switches.
++fn nr_foot() -> bool {
++    static S: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *S.get_or_init(|| std::env::var("CAD_NR_FOOT").is_ok())
++}
++fn nr_refine() -> u32 {
++    static S: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *S.get_or_init(|| std::env::var("CAD_NR_REFINE").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
++}
++/// SCRATCH: whether `x` is certainly positive, by its `Debug` text.
++fn nr_positive<T: Real>(x: T) -> bool {
++    let z = format!("{:?}", x.select_le_zero(T::zero(), T::one()));
++    z == "1.0" || z.contains("lo: 1.0")
++}
++/// The least length of `w0 + t·(w1 − w0)` over `t` in `[0, 1]`: at the
++/// clamped foot of the perpendicular.
++fn least_norm<T: Real>(w0: Vec3<T>, w1: Vec3<T>) -> T {
++    let d = w1 - w0;
++    let dd = d.dot(d).max(T::from_f64(f64::MIN_POSITIVE));
++    let t = ((T::zero() - w0.dot(d)) / dd).max(T::zero()).min(T::one());
++    (w0 + d * t).norm()
+ }
+ 
+ impl<T: SpanLocate> Chord<T> {
+@@ -2037,6 +2137,7 @@ impl<T: SpanLocate> Chord<T> {
+             b,
+             dir,
+             bulge: Some(T::zero()),
++            span: None,
+         }
+     }
+ 
+@@ -2067,6 +2168,7 @@ impl<T: SpanLocate> Chord<T> {
+                 b: q,
+                 dir,
+                 bulge: None,
++                span: None,
+             };
+         };
+         let line = Line { origin: p, dir };
+@@ -2078,6 +2180,7 @@ impl<T: SpanLocate> Chord<T> {
+             b: line.at((hi - base).max((q - p).norm())),
+             dir,
+             bulge: Some(cover.range_about(&Around::Line(line)).1),
++            span: None,
+         }
+     }
+ 
+@@ -2094,6 +2197,7 @@ impl<T: SpanLocate> Chord<T> {
+             b: q,
+             dir: UnitVec3::chord(q - p).0,
+             bulge: Some(radius.abs() * (T::one() - half.cos())),
++            span: None,
+         }
+     }
+ 
+@@ -2133,8 +2237,12 @@ impl<T: SpanLocate> Chord<T> {
+         // A mean offset of no length names no direction and reads no
+         // distance off the line; the floor only keeps the quotient a
+         // number there.
+-        let perp = w0.dot(toward).min(w1.dot(toward)).max(T::zero())
+-            / toward.norm().max(T::from_f64(f64::MIN_POSITIVE));
++        let perp = if nr_foot() {
++            least_norm(w0, w1)
++        } else {
++            w0.dot(toward).min(w1.dot(toward)).max(T::zero())
++                / toward.norm().max(T::from_f64(f64::MIN_POSITIVE))
++        };
+         let (c0, c1) = ((other.a - self.a).dot(u), (other.b - self.a).dot(u));
+         let out = (c0.min(c1) - hi).max(lo - c0.max(c1)).max(T::zero());
+         ((perp.powi(2) + out.powi(2)).sqrt() - mine - theirs).max(T::zero())
+@@ -2161,8 +2269,12 @@ impl<T: SpanLocate> Chord<T> {
+         let u = axis.dir.get();
+         let (w0, w1) = (axis.offset(self.a), axis.offset(self.b));
+         let toward = w0 + w1;
+-        let inner = w0.dot(toward).min(w1.dot(toward)).max(T::zero())
+-            / toward.norm().max(T::from_f64(f64::MIN_POSITIVE));
++        let inner = if nr_foot() {
++            least_norm(w0, w1)
++        } else {
++            w0.dot(toward).min(w1.dot(toward)).max(T::zero())
++                / toward.norm().max(T::from_f64(f64::MIN_POSITIVE))
++        };
+         let outer = w0.norm().max(w1.norm());
+         let r = core.radius.abs();
+         let radial = (inner - r).max(r - outer).max(T::zero());
+@@ -2220,6 +2332,8 @@ impl<T: SpanLocate> Chord<T> {
+ pub struct Chords<T: Real> {
+     from: Vec<Chord<T>>,
+     pieces: Vec<Chord<T>>,
++    carrier: Curve3<T>,
++    all: (T, T),
+     /// The whole circle a circular edge lies on.
+     round: Option<Core<T>>,
+     /// A curved edge's cover over its whole span, as it is read about
+@@ -2241,7 +2355,7 @@ impl<T: SpanLocate> Chords<T> {
+     pub fn of(carrier: &Curve3<T>, span: (T, T)) -> Self {
+         if let Some(line) = carrier.as_line() {
+             let piece =
+-                |(t0, t1): (T, T)| Chord::straight(carrier.eval(t0), carrier.eval(t1), line.dir);
++                |(t0, t1): (T, T)| Chord { span: Some((t0, t1)), ..Chord::straight(carrier.eval(t0), carrier.eval(t1), line.dir) };
+             return Self {
+                 from: vec![piece(span)],
+                 pieces: halved(span, STRANGER_HALVINGS)
+@@ -2250,6 +2364,8 @@ impl<T: SpanLocate> Chords<T> {
+                     .collect(),
+                 round: None,
+                 whole: None,
++                carrier: carrier.clone(),
++                all: span,
+             };
+         }
+         let round = carrier
+@@ -2260,22 +2376,22 @@ impl<T: SpanLocate> Chords<T> {
+                 radius: circle.radius(),
+             });
+         let (from, to) = if round.is_some() {
+-            (ROUND_FROM_HALVINGS, STRANGER_HALVINGS)
++            (ROUND_FROM_HALVINGS, nr_env("CAD_NR_CIRC", STRANGER_HALVINGS))
+         } else if matches!(carrier, Curve3::Nurbs(_) | Curve3::Periodic(_)) {
+             (SPLINE_HALVINGS, SPLINE_HALVINGS)
+         } else {
+-            (CONIC_HALVINGS, CONIC_HALVINGS)
++            (nr_env("CAD_NR_CONIC", CONIC_HALVINGS), nr_env("CAD_NR_CONIC", CONIC_HALVINGS))
+         };
+         let cut = |halvings: u32| -> Vec<Chord<T>> {
+             halved(span, halvings)
+                 .into_iter()
+-                .map(|(t0, t1)| match &round {
++                .map(|(t0, t1)| Chord { span: Some((t0, t1)), ..match &round {
+                     Some(circle) => Chord::of_circle(carrier, (t0, t1), circle.radius),
+                     None => {
+                         let cover = carrier.cover_over(ParamWindow::new(t0, t1)).ok();
+                         Chord::curved(carrier, (t0, t1), cover)
+                     }
+-                })
++                }})
+                 .collect()
+         };
+         // One cut serves both where the counts agree: a piece's cover is
+@@ -2291,9 +2407,86 @@ impl<T: SpanLocate> Chords<T> {
+             pieces,
+             whole: carrier.cover_over(ParamWindow::new(span.0, span.1)).ok(),
+             round,
++            carrier: carrier.clone(),
++            all: span,
+         }
+     }
+ 
++    /// SCRATCH: the piece of this edge over `(a, b)`.
++    fn make(&self, (a, b): (T, T)) -> Chord<T> {
++        let c = &self.carrier;
++        let chord = if let Some(line) = c.as_line() {
++            Chord::straight(c.eval(a), c.eval(b), line.dir)
++        } else if let Some(circle) = &self.round {
++            Chord::of_circle(c, (a, b), circle.radius)
++        } else {
++            Chord::curved(c, (a, b), c.cover_over(ParamWindow::new(a, b)).ok())
++        };
++        Chord { span: Some((a, b)), ..chord }
++    }
++
++    /// SCRATCH: the search's first cut: a line whole, a curve in four.
++    fn coarse(&self) -> Vec<Chord<T>> {
++        let n = if self.carrier.as_line().is_some() { 0 } else { 2 };
++        halved(self.all, n).into_iter().map(|s| self.make(s)).collect()
++    }
++
++    /// SCRATCH: three points on the curve over `piece`.
++    fn on_curve(&self, piece: &Chord<T>) -> Vec<Point3<T>> {
++        match piece.span {
++            Some((a, b)) => vec![
++                self.carrier.eval(a),
++                self.carrier.eval(geom::mid_param(a, b)),
++                self.carrier.eval(b),
++            ],
++            None => vec![piece.a],
++        }
++    }
++
++    /// SCRATCH: `piece` in two halves.
++    fn halves(&self, piece: &Chord<T>) -> Option<[Chord<T>; 2]> {
++        let (t0, t1) = piece.span?;
++        let tm = geom::mid_param(t0, t1);
++        let make = |(a, b): (T, T)| {
++            let c = &self.carrier;
++            let chord = if let Some(line) = c.as_line() {
++                Chord::straight(c.eval(a), c.eval(b), line.dir)
++            } else if let Some(circle) = &self.round {
++                Chord::of_circle(c, (a, b), circle.radius)
++            } else {
++                Chord::curved(c, (a, b), c.cover_over(ParamWindow::new(a, b)).ok())
++            };
++            Chord { span: Some((a, b)), ..chord }
++        };
++        Some([make((t0, tm)), make((tm, t1))])
++    }
++
++    /// SCRATCH (A'): `a` of this edge against `b` of `other`, a pair that
++    /// reads zero bisected while the sampled distance stands clear.
++    fn refined(&self, a: &Chord<T>, other: &Self, b: &Chord<T>, depth: u32) -> T {
++        let d = a.below(b);
++        if depth == 0 || nr_positive(d) {
++            return d;
++        }
++        let mid = |c: &Chord<T>| c.a + (c.b - c.a) * T::from_f64(0.5);
++        let sampled = (mid(a) - mid(b)).norm() - T::from_f64(1e-9);
++        if !nr_positive(sampled) {
++            return d;
++        }
++        let (Some(xs), Some(ys)) = (self.halves(a), other.halves(b)) else {
++            return d;
++        };
++        REFINED.with(|c| c.set(c.get() + 1));
++        let mut least: Option<T> = None;
++        for x in &xs {
++            for y in &ys {
++                let r = self.refined(x, other, y, depth - 1);
++                least = Some(least.map_or(r, |l| l.min(r)));
++            }
++        }
++        least.unwrap_or(d)
++    }
++
+     /// The pieces a distance is read from.
+     fn from(&self) -> &[Chord<T>] {
+         &self.from
+@@ -2343,6 +2536,10 @@ impl<'a, T: SpanLocate> Strangers<'a, T> {
+     /// circle to read about, and beside one another are bounded by their
+     /// chords alone.
+     pub fn near_from_edge(&self, shared: &Chords<T>) -> Option<Lever<T>> {
++        let cap = nr_env("CAD_NR_SEARCH", 0);
++        if cap > 0 {
++            return self.search(shared, cap);
++        }
+         // An edge's least distance from a circle: a line's pieces each,
+         // differences first; a curved edge's whole cover, once. No
+         // distance where a curved edge has no cover.
+@@ -2381,19 +2578,75 @@ impl<'a, T: SpanLocate> Strangers<'a, T> {
+                 .pieces
+                 .iter()
+                 .map(|other| {
++                    let depth = nr_refine();
+                     let d = from
+                         .iter()
+-                        .map(|piece| piece.below(other))
++                        .map(|piece| {
++                            if depth > 0 {
++                                shared.refined(piece, chords, other, depth)
++                            } else {
++                                piece.below(other)
++                            }
++                        })
+                         .reduce(T::min)
+                         .unwrap_or_else(T::zero);
+                     let d = whole.map_or(d, |whole| d.max(whole));
++                    let d = if nr_gauge() {
++                        let mut d = d;
++                        if let (Some(g), Some(beta)) = (NrGauge::of(&shared.carrier), other.bulge) {
++                            d = d.max(g.piece_below(other.a, other.b, beta));
++                        }
++                        if let Some(g) = NrGauge::of(&chords.carrier) {
++                            let over = from
++                                .iter()
++                                .map(|p| p.bulge.map_or_else(T::zero, |beta| g.piece_below(p.a, p.b, beta)))
++                                .reduce(T::min);
++                            if let Some(over) = over {
++                                d = d.max(over);
++                            }
++                        }
++                        d
++                    } else {
++                        d
++                    };
+                     // A straight stranger beside a shared circle is read
+                     // piece by piece: one that ends beside the circle
+                     // and runs away stands at its end's distance.
+-                    match (&shared.round, &chords.whole) {
++                    let d = match (&shared.round, &chords.whole) {
+                         (Some(circle), None) => d.max(other.below_circle(circle)),
+                         _ => d,
++                    };
++                    if std::env::var("CAD_PARTS_TRACE").is_ok() && !nr_positive(d) {
++                        let kind = |c: &Curve3<T>| match c {
++                            Curve3::Line(_) => "line",
++                            Curve3::Circle(_) => "circle",
++                            Curve3::Ellipse(_) => "ellipse",
++                            Curve3::Nurbs(_) | Curve3::Periodic(_) => "spline",
++                            _ => "spiric",
++                        };
++                        let mid = |c: &Chord<T>| c.a + (c.b - c.a) * T::from_f64(0.5);
++                        let sampled = from
++                            .iter()
++                            .map(|p| (mid(p) - mid(other)).norm())
++                            .reduce(T::min);
++                        eprintln!(
++                            "ZERO shared={} stranger={} d={:?} whole={:?} bulge={:?} sampled_mid_min={:?}",
++                            kind(&shared.carrier),
++                            kind(&chords.carrier),
++                            d,
++                            whole,
++                            other.bulge,
++                            sampled
++                        );
++                        if let Some(p) = from.first() {
++                            eprintln!(
++                                "ZTERMS from a={:?} b={:?} dir={:?} bulge={:?} | other a={:?} b={:?} dir={:?} | off(from,other)={:?} off(other,from)={:?} nfrom={}",
++                                p.a, p.b, p.dir.get(), p.bulge, other.a, other.b, other.dir.get(),
++                                p.off_line(other), other.off_line(p), from.len()
++                            );
++                        }
+                     }
++                    d
+                 })
+                 .collect::<Vec<_>>()
+         });
+@@ -2406,14 +2659,174 @@ impl<'a, T: SpanLocate> Strangers<'a, T> {
+                 .map(|piece| piece.off_line(&point))
+                 .reduce(T::min)
+                 .unwrap_or_else(T::zero);
+-            shared
++            let d = shared
+                 .round
+                 .as_ref()
+-                .map_or(d, |circle| d.max(point.below_circle(circle)))
++                .map_or(d, |circle| d.max(point.below_circle(circle)));
++            let d = match NrGauge::of(&shared.carrier) {
++                Some(g) if nr_gauge() => d.max(g.piece_below(p, p, T::zero())),
++                _ => d,
++            };
++            if std::env::var("CAD_PARTS_TRACE").is_ok() && !nr_positive(d) {
++                eprintln!("VZERO d={:?} p={:?} from0 a={:?} b={:?} nfrom={}", d, p, from.first().map(|c| c.a), from.first().map(|c| c.b), from.len());
++            }
++            d
+         });
+         Self::least(edges.chain(vertices))
+     }
+ 
++    /// SCRATCH: the bracket search. Low end: the least pair reading from
++    /// below; high end: the least distance between points on the curves.
++    /// Best-first: the pair holding the low end is cut (its longer piece
++    /// in two) until low >= high/2, the cap, or nothing to cut.
++    fn search(&self, shared: &Chords<T>, cap: u32) -> Option<Lever<T>> {
++        struct Pair<T: Real> {
++            a: Chord<T>,
++            e: Option<usize>,
++            b: Chord<T>,
++            low: T,
++            high: T,
++        }
++        let lo = |x: T| x.structure_bracket().map_or(0.0, |(l, _)| l);
++        let g_shared = NrGauge::of(&shared.carrier);
++        let read = |a: &Chord<T>, e: Option<usize>, b: &Chord<T>| -> (T, T) {
++            let pa = shared.on_curve(a);
++            let (low, pb) = match e.and_then(|i| self.edges[i]) {
++                Some(chords) => {
++                    let mut d = a.below(b);
++                    if let (Some(g), Some(beta)) = (&g_shared, b.bulge) {
++                        d = d.max(g.piece_below(b.a, b.b, beta));
++                    }
++                    if let (Some(g), Some(beta)) = (NrGauge::of(&chords.carrier), a.bulge) {
++                        d = d.max(g.piece_below(a.a, a.b, beta));
++                    }
++                    (d, chords.on_curve(b))
++                }
++                None => {
++                    let mut d = a.off_line(b);
++                    if let Some(g) = &g_shared {
++                        d = d.max(g.piece_below(b.a, b.a, T::zero()));
++                    }
++                    if let Some(circle) = &shared.round {
++                        d = d.max(b.below_circle(circle));
++                    }
++                    (d, vec![b.a])
++                }
++            };
++            let mut high: Option<T> = None;
++            for p in &pa {
++                for q in &pb {
++                    let h = (*p - *q).norm();
++                    high = Some(high.map_or(h, |x| x.min(h)));
++                }
++            }
++            (low, high.unwrap_or_else(T::zero))
++        };
++        let mut pairs: Vec<Pair<T>> = Vec::new();
++        let from = shared.coarse();
++        for (i, edge) in self.edges.iter().enumerate() {
++            let Some(chords) = edge else {
++                return Some(Lever::of_consumed_extent(T::zero()));
++            };
++            for b in chords.coarse() {
++                for a in &from {
++                    let (low, high) = read(a, Some(i), &b);
++                    pairs.push(Pair { a: a.clone(), e: Some(i), b: b.clone(), low, high });
++                }
++            }
++        }
++        for &p in &self.vertices {
++            let b = Chord::vertex(p);
++            for a in &from {
++                let (low, high) = read(a, None, &b);
++                pairs.push(Pair { a: a.clone(), e: None, b: b.clone(), low, high });
++            }
++        }
++        if pairs.is_empty() {
++            return None;
++        }
++        let mut cuts = 0u32;
++        let mut reads = pairs.len() as u64;
++        let prune = std::env::var("CAD_NR_PRUNE").is_ok();
++        let (low, high) = loop {
++            let mut best = 0;
++            let mut high = lo(pairs[0].high);
++            for (k, p) in pairs.iter().enumerate() {
++                if lo(p.low) < lo(pairs[best].low) {
++                    best = k;
++                }
++                high = high.min(lo(p.high));
++            }
++            let low = lo(pairs[best].low);
++            if low >= 0.5 * high || cuts >= cap {
++                if std::env::var("CAD_PARTS_TRACE").is_ok() && cuts >= cap {
++                    let p = &pairs[best];
++                    let kind = |c: &Curve3<T>| match c {
++                        Curve3::Line(_) => "line",
++                        Curve3::Circle(_) => "circle",
++                        Curve3::Ellipse(_) => "ellipse",
++                        Curve3::Nurbs(_) | Curve3::Periodic(_) => "spline",
++                        _ => "spiric",
++                    };
++                    let len = |c: &Chord<T>| lo((c.b - c.a).norm());
++                    eprintln!(
++                        "STUCK shared={} stranger={} len_a={:.3e} len_b={:.3e} bulge_a={:?} bulge_b={:?} pair_high={:.3e} pairs={} reads={}",
++                        kind(&shared.carrier),
++                        p.e.and_then(|i| self.edges[i]).map_or("vertex", |c| kind(&c.carrier)),
++                        len(&p.a), len(&p.b),
++                        p.a.bulge.map(lo), p.b.bulge.map(lo), lo(p.high), pairs.len(), reads
++                    );
++                }
++                break (pairs[best].low, high);
++            }
++            if prune {
++                pairs.retain(|p| lo(p.low) <= high);
++                best = 0;
++                for (k, p) in pairs.iter().enumerate() {
++                    if lo(p.low) < lo(pairs[best].low) {
++                        best = k;
++                    }
++                }
++            }
++            let p = pairs.swap_remove(best);
++            let len = |c: &Chord<T>| lo((c.b - c.a).norm());
++            let stranger = p.e.and_then(|i| self.edges[i]);
++            let cut_b = stranger.is_some() && p.b.span.is_some() && len(&p.b) > len(&p.a);
++            let made = if cut_b {
++                stranger.and_then(|o| o.halves(&p.b)).map(|hs| {
++                    hs.into_iter().map(|b| (p.a.clone(), b)).collect::<Vec<_>>()
++                })
++            } else {
++                shared.halves(&p.a).map(|hs| {
++                    hs.into_iter().map(|a| (a, p.b.clone())).collect::<Vec<_>>()
++                })
++            };
++            let Some(made) = made else {
++                let out = (p.low, high);
++                pairs.push(p);
++                break out;
++            };
++            cuts += 1;
++            reads += 2;
++            for (a, b) in made {
++                let (low, high) = read(&a, p.e, &b);
++                pairs.push(Pair { a, e: p.e, b, low, high });
++            }
++        };
++        if let Ok(path) = std::env::var("CAD_NR_STAT") {
++            use std::io::Write;
++            if cuts > 0 {
++                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++                    let _ = writeln!(f, "{} {}", cuts, u32::from(cuts >= cap));
++                }
++            }
++        }
++        if std::env::var("CAD_PARTS_TRACE").is_ok() && lo(low) < 1e-2 {
++            eprintln!("BRACKET low={:.4e} high={:.4e} cuts={} pairs={} reads={}", lo(low), high, cuts, pairs.len(), reads);
++        }
++        Some(Lever::of_consumed_extent(low))
++    }
++
+     /// **The near run from the vertex at `shared`**: the least distance,
+     /// from below, from it to a piece of a stranger.
+     pub fn near_from_vertex(&self, shared: Point3<T>) -> Option<Lever<T>> {
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index b4106ccd8a..6eb0452b34 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -617,6 +617,9 @@ impl Facts {
+         let rim = rim.as_deref().map(crate::wedge_reach::RimPieces::of);
+         let lever = |run: Lever<T>| -> Option<Lever<Interval>> {
+             let run = run.certified();
++            if std::env::var("CAD_PARTS_TRACE").is_ok() && !run.length().is_certified() {
++                eprintln!("DROPPED run not certified: {:?}", run.length());
++            }
+             run.length().is_certified().then_some(run)
+         };
+         // Both lengths cross, or the run is not kept: a near run that
+@@ -679,6 +682,14 @@ impl Facts {
+         let far = rim
+             .and_then(|rim| crate::wedge_reach::spanned(rim, carrier))
+             .map_or(run.far(), |least| run.far().max(least));
++        if std::env::var("CAD_PARTS_TRACE").is_ok() {
++            eprintln!(
++                "RUN near={:?} far={:?} raised={:?}",
++                run.near().map(|n| n.length()),
++                run.far().length(),
++                far.length()
++            );
++        }
+         geom_brep::Run::new(run.near(), far).lever()
+     }
+ }
+@@ -1538,6 +1549,14 @@ impl Opening {
+ ///
+ /// No extent, or no worth of `ψ` in metres, decides nothing.
+ fn parts(parting: Opening, psi: &Psi, extent: Option<Lever<Interval>>, band: Band) -> bool {
++    if std::env::var("CAD_PARTS2").is_ok() {
++        eprintln!(
++            "PARTS opening={parting:?} sine={:?} lipschitz={:?} extent={:?}",
++            parting.sine(),
++            psi.lipschitz(),
++            extent.map(|e| e.length()),
++        );
++    }
+     let (Some(extent), Some(lipschitz)) = (extent, psi.lipschitz()) else {
+         return false;
+     };
