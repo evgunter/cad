@@ -2,12 +2,13 @@
 id: the-lift-states-one-held-line-breaks-its-runs-and-gives-a-joint-whole
 kind: unit
 title: the lift states one held line (a harmonic image with a constant channel is a coordinate line), breaks its runs at a singular joint and at a reversal, and gives each joint whole
-status: dispatched
+status: parked
 opened: 2026-12-05
 priority: P1
 cost: H
 branch: embed/joint-lift
 rides_with: a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it
+blocked_on: [a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it]
 ---
 
 
