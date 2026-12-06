@@ -511,7 +511,7 @@ fn a_plane_link_on_an_annulus_hosts_outer_cycle_closes_at_the_squares_corners() 
         .unwrap_or_else(|e| panic!("the bottom edges mitre at the square's corners, got {e:?}"));
     validate_geometric(&bottom.body, tol()).expect("the mitred carve is tier-3 valid");
     assert_eq!(
-        bottom.naming.as_ref().expect("births").mitres.len(),
+        bottom.naming.mitres.len(),
         4,
         "a mitre at each of the square's corners"
     );

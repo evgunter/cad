@@ -6670,7 +6670,11 @@ impl Reshaped {
             })
             .filter(|r| self.before.denotes(r) && !self.after.denotes(r))
             .map(|r| {
-                if r.pieces().iter().any(|p| !self.after.pieces().contains(p)) {
+                if r.pieces().iter().any(|p| {
+                    !self
+                        .after
+                        .denotes(&crate::names::Referent::Piece(p.clone()))
+                }) {
                     Took::Piece
                 } else if matches!(r, crate::names::Referent::Wall(_)) {
                     Took::Run
@@ -7843,7 +7847,9 @@ enum Writes {
 /// - the variable every slot and payload expression reads, a measure's
 ///   reference indices, and an assertion's bound against the dimension
 ///   of the measure it reads ([`check_node_slots`]);
-/// - a profile program's lattice of verbs.
+/// - a profile program's lattice of verbs (its blocks in the document
+///   are asked once the edit is written, on every arm,
+///   `Doc::block_fault`).
 ///
 /// Nothing here reads a value (`[recipe.doors]`): what a value moves
 /// is evaluation's to judge. Acyclicity is the document's, asked once
@@ -9073,6 +9079,19 @@ fn door<P: Clone + crate::ProfilePayload, T>(
                 expected: new
                     .node(node)
                     .map_or_else(|| slot.kind(), |held| held.seat_kind(slot)),
+            });
+        }
+    }
+    // On every arm, a profile's blocks (`Doc::block_fault`): a slot set
+    // or a variable redefined can make a read outside a block's braces
+    // reach its index, which the insert door alone would not see.
+    for (&id, node) in &new.nodes {
+        if let Node::Profile(program) = node
+            && let Some(refusal) = new.block_fault(program)
+        {
+            return Err(EditError::ProfileProgramRefused {
+                node: spoken_before_else_after(doc, &new, id),
+                refusal: Box::new(refusal),
             });
         }
     }
