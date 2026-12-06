@@ -2,18 +2,17 @@
 id: graph-status-in-properties
 kind: unit
 title: graph: a node's status section in Properties, the one place a failure is said in words
-status: parked
+status: open
 opened: 2026-12-05
 priority: P1
 cost: M
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
-blocked_on: [8380]
 ---
 
 
-Design: PR 8380 (G6). Waits on Ev's round-2 answer 1 (Properties or
-a popover).
+Design: PR 8380 (G6). Ev chose Properties over a popover on the box
+(round 2: "(a) works").
 
 A node's status section at the top of Properties: failure words,
 carried refusals, site lines (`marks::say_unlit`), the repair link, the
