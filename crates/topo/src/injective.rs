@@ -46594,10 +46594,14 @@ mod crease_rows {
         let threshold = |lx: f64| {
             let sx = plane(dir(lx, -(1.0 - lx * lx).sqrt()));
             let x = corner(&sx);
-            let (tx, ty) = (
-                tied_side(&psi, &x, key(1), origin(), &t, band()).expect("x"),
-                tied_side(&psi, &y, key(1), origin(), &t, band()).expect("y"),
-            );
+            // A face not read leaves the threshold unbounded, and every
+            // row's read assertion then fails.
+            let (Some(tx), Some(ty)) = (
+                tied_side(&psi, &x, key(1), origin(), &t, band()),
+                tied_side(&psi, &y, key(1), origin(), &t, band()),
+            ) else {
+                return f64::INFINITY;
+            };
             let shift = |s: &TiedSide| s.off.abs() / s.sine;
             (tx.steep.max(ty.steep) * (shift(&tx) + shift(&ty))).hi() + band().escalate() / arm
         };
