@@ -38,3 +38,13 @@ or the door made mandatory for every bracket read is the census's
 open question, answered when the door's shape is in.
 
 Signed: (BOXFINISH orchestrator)
+
+## M29's count of bracket reads (2026-12-06)
+
+`probe/briefs/M29-report.md` on `boxfinish/briefs`, addendum 3: reads of a `Sym` value's bracket (`lo`, `hi`, `certified_bracket`, `is_bounded`, `is_poison`, `told`, and the lifts) per leaf.
+
+- Tour: a median of 262 reads over 90 distinct nodes (5.2 reads a node). Corpus: median 9, mean 1,577, at most 187,588 reads over 13,801 nodes (10.6 a node). Tilted cut: a median of 74,082 reads over 7,491 nodes (9.5 a node).
+- So an enclosure remembered per node per leaf answers 5 to 11 reads for each one it computes.
+- **Who reads** (corpus, of 56.0 M): `within_band` 12.4 M, `pcurve_cache` 9.8 M, `real.rs`'s generic defaults 8.8 M, `carrier_net` 8.1 M, the linear algebra's vectors 6.7 M, `edge_nurbs` 6.0 M. Pruning readers (`bvh`, `topo::boxes`, separation) are 9,912, under 0.02 %: the load is the incidence lanes and the linear algebra under them, not the box tree.
+- By kind: `is_poison` 12.9 M, `certified_bracket` 11.0 M, `lo` and `hi` 7.6 M each, `is_bounded` 7.2 M, lifts 6.7 M, `told` 3.1 M.
+

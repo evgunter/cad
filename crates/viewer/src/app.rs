@@ -2442,9 +2442,10 @@ impl ViewerApp {
             {
                 self.checks_shown = !self.checks_shown;
             }
-            // The nodes the landed run failed, each a link to its row:
-            // the row can be scrolled away while the picture loses the
-            // geometry, and this stands until a run lands without them.
+            // The nodes the landed run failed, each a link that selects
+            // the node and so opens its status: the row can be scrolled
+            // away while the picture loses the geometry, and this
+            // stands until a run lands without them.
             if let Some(badge) = frame::failed_badge(self.session.landed_pair()) {
                 draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
             }
@@ -8848,13 +8849,22 @@ mod properties_pane_tests {
         );
     }
 
-    /// **A node a failed row's line names is a link to it**: the
-    /// startup extrude set to no distance fails, the line under its row
-    /// names it, and a click on the name there selects it.
+    /// **A failure is said in words once, in its node's status, and the
+    /// failed badge leads there** (GUI-DESIGN G4, G6): the startup
+    /// extrude set to no distance fails; while the placement is
+    /// selected no surface of the whole frame paints the extrude's
+    /// words — nor does a hover over its tree row, its row's badge or
+    /// the toolbar's failed badge — a click on the extrude's name in
+    /// that badge selects it, and then the frame paints them exactly
+    /// once, in its status at the top of the Properties pane.
     ///
-    /// *Breaks if* the failure line reaches the tree as text.
+    /// *Breaks if* any second surface (the tree's row, a hover over the
+    /// row or a badge, a badge) spells the words, or the status stops
+    /// drawing them. An extrude with no distance has no site, so the
+    /// hover on a lit site entity is `failure_site.rs`'s row
+    /// (`marks::site_said` says where, never what).
     #[test]
-    fn a_node_a_failure_line_names_is_a_link_to_it() {
+    fn a_failure_is_said_once_in_the_whole_frame_and_the_failed_badge_leads_to_it() {
         let mut driven = Driven::with(vec![
             SessionOp::SetSlot {
                 node: extrude(),
@@ -8874,20 +8884,63 @@ mod properties_pane_tests {
         };
         let text = message.to_string();
         let name = crate::tree::spelled(&driven.app.session.doc().spoken(extrude()));
-        assert!(
-            message
-                .mentions()
-                .any(|mention| mention.node().is_some_and(|node| node.id() == extrude())),
-            "the line mentions the extrude: {message:?}"
-        );
+        let said = |landed: &[crate::pane::headless::Landed]| {
+            landed
+                .iter()
+                .filter(|landed| landed.text.contains(&text))
+                .count()
+        };
         let landed = driven.landed();
-        let line = crate::pane::headless::find(&landed, &text);
-        driven.click_at(line.at(&name).expect("the line names the extrude"));
+        assert_eq!(
+            said(&landed),
+            0,
+            "with another node selected, no surface says the extrude's words"
+        );
+        let badge = landed
+            .iter()
+            .find(|landed| landed.text.starts_with("failed: ") && landed.text.contains(&name))
+            .unwrap_or_else(|| panic!("the failed badge names the extrude"))
+            .clone();
+        let row = landed
+            .iter()
+            .find(|landed| landed.text.starts_with(&name))
+            .unwrap_or_else(|| panic!("the extrude's tree row is painted"))
+            .clone();
+        let row_badge = landed
+            .iter()
+            .find(|landed| landed.text == "FAILED")
+            .unwrap_or_else(|| panic!("the extrude's row wears its badge"))
+            .clone();
+        for (hovered, at) in [
+            ("the tree row", row.rows[0].center()),
+            ("the row's badge", row_badge.rows[0].center()),
+            (
+                "the failed badge",
+                badge.at(&name).expect("the badge names the extrude"),
+            ),
+        ] {
+            let painted = driven.hovered(at);
+            assert_eq!(
+                painted
+                    .iter()
+                    .filter(|(painted, _)| painted.contains(&text))
+                    .count(),
+                0,
+                "a hover over {hovered} does not say the words"
+            );
+        }
+        driven.click_at(badge.at(&name).expect("the badge names the extrude"));
         driven.quiet();
         assert_eq!(
             driven.app.session.selection(),
             &Selection::Node(extrude()),
-            "the click selects the node the line names"
+            "the badge's name selects the node"
+        );
+        let landed = driven.landed();
+        assert_eq!(
+            said(&landed),
+            1,
+            "the selected node's status says its words, and nothing else does"
         );
     }
 
