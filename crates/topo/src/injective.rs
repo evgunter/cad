@@ -37804,6 +37804,37 @@ mod presentation_rows {
         let cell = ((0.0, 3.2), (0.0, 3.0));
         assert_eq!(corner_cut(&stairs, &sheet(), Axis::U, cell), Some(2.0));
     }
+
+    /// REVIEW-B probe (red at 2b88c158b): the other edge `O` along
+    /// `v = -1e-10`, its end a gap within the vertex band
+    /// ([`on_vertex`]) off the arc's vertex `(1, 0)`. (a) reads `O`'s
+    /// direction only and (d) exempts `O`, so the stop is recorded in
+    /// the cell `v = (-0.02, 0.02)` while the strip past the reading
+    /// holds face points, e.g. `(0.99, -5e-11)`: above `O`, inside the
+    /// circle. Main's rule records no stop in this cell (its columns run
+    /// past the reading). Red: the stop is recorded.
+    #[test]
+    fn review_b_other_edge_off_the_vertex_by_a_band_gap_inside_the_strip() {
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let d = 1e-10;
+        let b = quarter(segment(20, [3, 1], (0.0, -d), (1.0, -d)), Vec::new());
+        let vc = quarter_vc(&b);
+        let face_point = (0.99f64, -d / 2.0);
+        assert!(
+            face_point.1 < vc.lo() && face_point.0.hypot(face_point.1) < 1.0 && face_point.1 > -d,
+            "the point is in the face and in the strip past {vc:?}"
+        );
+        let c = quarter_curve(&b, &local, (0.98, 1.02), (-0.02, 0.02));
+        assert!(
+            c.along.stops.is_empty(),
+            "stop recorded with a face point past the reading: {:?}, t {:?}",
+            c.along.stops,
+            c.along.params.map(|p| p.t)
+        );
+    }
 }
 
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by
