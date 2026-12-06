@@ -1706,3 +1706,10 @@ From about 00:00Z the gate-standing lane's auto-mode classifier refuses every `g
 - Per the standing rule, the lane is not routing around the refusal: no `git config`, no environment variables, no other session. I have asked Ev.
 - Meanwhile the lane does the fix pass's non-commit work in its tree (head 33e4b8785a; the uncommitted patch is saved).
 - Already done in the tree: the rim row's class pins; `curve_alike` → `Option`; the band-edge check; `gate_standing_rows` retired; the docs; three rows filed (the band edge P3, abort-though-not-definite P3, splitdoor P2).
+
+## 2026-12-06T00:07Z — Ev on 8191: "is the unification not happening anymore?"; answered
+
+I answered on the PR (comment 7448100032).
+- **The answer:** yes, there is still one reading. Only its direction reversed: the tie reading (ii) survives, extended to open curves through the vertex, and the carrier outcome (i) does not land. The reason is that (i)'s lemma fails at a plane tangent to a hole, which is `tied_parted`'s 82 asks.
+- **Correction to my 20:50Z entry**, and to the line on EMBED's log: 8191 does not "remove `tied_parted`". Under the current proposal `tied_parted` becomes the one tie reading. The coupling with near-run stands as written: whichever lands second carries the `Opening` call.
+- **Class finding:** a reversal's PR body must say in its first line which earlier agreement it reverses and what survives. Ev read "one reading" against the 12-04 direction.
