@@ -1634,9 +1634,13 @@ mod edge_in_plane_rows {
     fn read(k: f64) -> geom_core::MarginDiag {
         let tol = Tol::witness();
         let band = geom_core::Band::linear(tol).unwrap();
-        geom_core::k_stats::decide_reported("edge_in_plane_rows", Margin::of(k * tol.eps()), band)
-            .unwrap()
-            .margin
+        geom_core::k_stats::decide_reported(
+            "split_edge_in_plane_rows",
+            Margin::of(k * tol.eps()),
+            band,
+        )
+        .unwrap()
+        .margin
     }
 
     /// **The row of an edge in the plane carries the decision that put
