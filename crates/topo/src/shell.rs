@@ -4300,6 +4300,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::TogetherFaceRepeated { face }
         | ReplaceFaceError::TogetherAxialUnsupported { face, .. }
         | ReplaceFaceError::TogetherNotAxial { face, .. }
+        | ReplaceFaceError::TogetherAxialMeetingLine { wall: face, .. }
         | ReplaceFaceError::NappeStraddles { face, .. }
         | ReplaceFaceError::Offset { face, .. }
         | ReplaceFaceError::Fit { face, .. }

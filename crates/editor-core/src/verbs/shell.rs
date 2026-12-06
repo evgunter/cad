@@ -426,6 +426,16 @@ fn fold_replace_face_error<T: Real>(
         },
         R::TogetherAxialEdge { edge, what } => R::TogetherAxialEdge { edge, what },
         R::TogetherConicArc { edge, conic } => R::TogetherConicArc { edge, conic },
+        // The clearance at its deepest crossing reading.
+        R::TogetherAxialMeetingLine {
+            caps,
+            wall,
+            clearance,
+        } => R::TogetherAxialMeetingLine {
+            caps,
+            wall,
+            clearance: end(clearance, Infimum),
+        },
         R::Escalated { source } => R::Escalated { source },
         R::Op { edge, error } => R::Op { edge, error },
         R::Join { refusal } => R::Join { refusal },

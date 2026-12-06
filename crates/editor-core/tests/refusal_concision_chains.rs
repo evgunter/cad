@@ -1019,7 +1019,7 @@ mod kernel {
             TogetherPartialSet, TogetherCorner, TogetherChartMixed,
             TogetherFaceRepeated, TogetherEdgeDisagreement, TogetherAxialUnsupported,
             TogetherNotAxial, TogetherAxialCorner, TogetherAxialEdge, TogetherConicArc,
-            Escalated, Op, Join, ResultNotClosed,
+            TogetherAxialMeetingLine, Escalated, Op, Join, ResultNotClosed,
         ];
     }
 
@@ -6458,6 +6458,14 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 R::TogetherConicArc {
                     edge,
                     conic: geom_brep::OpenConic::Hyperbola,
+                },
+            ),
+            (
+                "TogetherAxialMeetingLine",
+                R::TogetherAxialMeetingLine {
+                    caps: [face, face],
+                    wall: face,
+                    clearance: -0.07,
                 },
             ),
             ("Escalated", R::Escalated { source: diag() }),
