@@ -14171,7 +14171,41 @@ fn first_order(
         planes_through(x, y, near, qx, qy)
             .into_iter()
             .any(|sep| apart(qx, qy, sep))
-            || graph_of(x, y, near, qx, qy).is_some_and(|sep| apart(qx, qy, sep))
+            || graph_of(x, y, near, qx, qy).is_some_and(|sep| {
+                let t = if let Psi::Graph { t, .. } = &sep.0 { Some(*t) } else { None };
+                let run = sep.1.run.is_some();
+                let r = apart(qx, qy, sep);
+                if std::env::var("TMP_GT_TRACE").is_ok() {
+                    let ca = graph_of_mode(x, y, near, qx, qy, "carrier").map(|s| apart(qx, qy, s));
+                    if run && !r && ca == Some(true) {
+                        let zk = |q: &Presented<'_>| match &q.zero {
+                            Zero::None => "none".to_string(),
+                            Zero::Side(s, _) => format!("side {s:?}"),
+                            Zero::Past(s, _) => format!("past {s:?}"),
+                            Zero::Corner(..) => "corner".into(),
+                            Zero::Curve(s, c) => format!("curve {s:?} run {:?} past {:?}", c.run.map(|r| r.edge), c.past),
+                            Zero::Through(..) => "through".into(),
+                            Zero::Point(..) => "point".into(),
+                        };
+                        for m in ["square", "carrier"] {
+                            if let Some((psi, on)) = graph_of_mode(x, y, near, qx, qy, m) {
+                                let sx = sign_on(&psi, Some(&on), qx, Some(qy), band);
+                                let sy = sign_on(&psi, Some(&on), qy, Some(qx), band);
+                                let (t, mm, slope, piece) = match &psi { Psi::Graph { t, m, slope, piece } => (format!("{:.4?}", (t.x.lo(), t.y.lo(), t.z.lo())), format!("{:.4?}", (m.x.lo(), m.y.lo(), m.z.lo())), format!("{slope:?}"), format!("{piece:?}")), _ => Default::default() };
+                                if let Zero::Side(sd, a) = &qy.zero {
+                                    let pc = match &psi { Psi::Graph { piece, .. } => *piece, _ => (0.0, 0.0) };
+                                    let f = qy.leaving(*sd);
+                                    let rate = psi.rate(qy.whole(), f) / (psi.gradient_norm() * f.norm());
+                                    eprintln!("TMP_GT SIDE {m} holds {} under {} rate {:?}", on.holds(a, false), a.under_graph(pc, on.run.as_ref()), rate);
+                                }
+                                eprintln!("TMP_GT DETAIL {m} cell x[{:?} {:?}] y[{:?} {:?}] zx {} zy {} t {t} m {mm} slope {slope} piece {piece} sx {sx:?} sy {sy:?}", qx.x, qx.y, qy.x, qy.y, zk(qx), zk(qy));
+                            }
+                        }
+                    }
+                    eprintln!("TMP_GT apart {:?}x{:?} run {} t {:?} -> {} carrier -> {:?}", x.face, y.face, run, t, r, ca);
+                }
+                r
+            })
             || tied_apart(x, y, near, qx, qy, band)
     };
     if every_piece_pair(&qxs, &qys, parted) {
@@ -15668,6 +15702,17 @@ fn graph_of<'a>(
     px: &Presented<'_>,
     py: &Presented<'_>,
 ) -> Option<(Psi, On)> {
+    graph_of_mode(x, y, near, px, py, &std::env::var("TMP_GT").unwrap_or_default())
+}
+
+fn graph_of_mode<'a>(
+    x: &Piece<'a>,
+    y: &Piece<'a>,
+    near: &Near,
+    px: &Presented<'_>,
+    py: &Presented<'_>,
+    mode: &str,
+) -> Option<(Psi, On)> {
     let alone = vertex_alone(&near.edges, &near.vertices);
     let (e, vertices) = match (near.edges.as_slice(), alone) {
         // Across a shared edge no end is listed: the piece is not argued
@@ -15783,7 +15828,20 @@ fn graph_of<'a>(
     let square = end
         .as_ref()
         .and_then(|end| square_to_both(px, py, unit(vmid(carrier.deriv(at(end.at))))?));
-    let psi = over_first(square, || unit(vmid(carrier.deriv(middle))), over)?;
+    let psi = match mode {
+        "carrier" => over(unit(vmid(carrier.deriv(middle)))?)?,
+        "square" => over(square?)?,
+        _ => over_first(square, || unit(vmid(carrier.deriv(middle))), over)?,
+    };
+    if std::env::var("TMP_GT_TRACE").is_ok() {
+        let sq = square.and_then(&over);
+        let ca = unit(vmid(carrier.deriv(middle))).and_then(&over);
+        eprintln!(
+            "TMP_GT graph_of faces {:?}x{:?} edge {:?} run {:?} square {:?} built_sq {} built_ca {}",
+            x.face, y.face, e.key, end.map(|e| (e.edge, e.vertex, e.at)), square,
+            sq.is_some(), ca.is_some()
+        );
+    }
     Some((
         psi,
         On {

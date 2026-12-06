@@ -11362,3 +11362,35 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// MEASUREMENT ONLY: the barrel's caps against their patches, each pose,
+/// at Interval and f64, verdict per pair (TMP_GT picks the graph's t).
+#[test]
+fn tmp_gt_barrel_caps() {
+    use topo::clearance::embedded;
+    fn ask<T: Scalar + geom_core::Certifies>(what: &str, body: Option<topo::AtRestBody<T>>) {
+        let body = fillet_built(what, body).expect("built");
+        for pose in FOUR_POSES {
+            let posed = in_named_pose(body.clone(), pose);
+            let of = posed.geometric();
+            for (a, b) in touching_pairs(&posed) {
+                let mut kinds = [kind(&posed, a), kind(&posed, b)];
+                kinds.sort_unstable();
+                if kinds != ["plane", "torus"]
+                    || edges_of(&posed, a).is_disjoint(&edges_of(&posed, b))
+                {
+                    continue;
+                }
+                let budgets = Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: BUDGET,
+                };
+                eprintln!("TMP_GT ASK {what} {pose} {a:?} {b:?}");
+                let verdict = embedded(&of, vec![a, b], band(), budgets).verdict;
+                println!("TMP_GT VERDICT {what}, {pose}, {a:?} x {b:?}: {verdict:?}");
+            }
+        }
+    }
+    ask::<Interval>("barrel Interval", barrel_filleted());
+    if std::env::var("TMP_GT_F64").is_ok() { ask::<f64>("barrel f64", barrel_filleted()); }
+}
