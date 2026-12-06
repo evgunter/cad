@@ -1,0 +1,112 @@
+== M1-world-meanvalue
+   FAIL (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   FAIL (2/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   FAIL (3/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   PASS (4/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   PASS (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   PASS (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed
+== M2-leg-sign
+   PASS (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   PASS (2/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   FAIL (3/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   PASS (4/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   PASS (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   FAIL (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed
+== M3-origin-dropped
+   FAIL (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   FAIL (2/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   FAIL (3/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   PASS (4/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   PASS (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   FAIL (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed
+== M4-n-midpoint
+   PASS (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   FAIL (2/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   PASS (3/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   PASS (4/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   PASS (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   FAIL (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed
+== M5-trig-ends-only
+   PASS (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   PASS (2/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   FAIL (3/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   FAIL (4/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   FAIL (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   FAIL (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed
+== M6-two-phases
+   FAIL (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   FAIL (2/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   FAIL (3/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   FAIL (4/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   FAIL (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   FAIL (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed
+== M7a-tube-lo-end-only
+   PASS (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   PASS (2/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   FAIL (3/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   PASS (4/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   PASS (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   FAIL (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed
+== M7b-tube-hi-end-only
+   PASS (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   PASS (2/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   PASS (3/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   FAIL (4/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   PASS (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   FAIL (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed
+== M8-amplitude-at-midpoints
+   PASS (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   PASS (2/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   FAIL (3/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   FAIL (4/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   FAIL (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   FAIL (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed
+== M9-tube-g-midpoint-monotone
+   PASS (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   PASS (2/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   PASS (3/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   FAIL (4/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   FAIL (5/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   PASS (6/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   error: test run failed
+== M10-naive-sinusoid(degrade,sound)
+   PASS (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   PASS (2/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   FAIL (3/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   FAIL (4/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   PASS (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   PASS (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed
+== M11-frame-meanvalue-cylinder(degrade,sound,pose-invariant)
+   PASS (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   FAIL (2/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   PASS (3/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   PASS (4/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   PASS (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   PASS (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed
+== M12-phase-off-by-quarter(degrade,sound)
+   FAIL (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   FAIL (2/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   FAIL (3/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   FAIL (4/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   PASS (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   PASS (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed
+== M13-sinusoid-second-term-dropped
+   PASS (1/6) geom surfaces::support::rows::a_cells_support_along_a_direction_is_the_same_in_every_pose
+   PASS (2/6) geom surfaces::support::review_probe::probe_c_pose_invariance_fuzz
+   FAIL (3/6) geom surfaces::support::rows::a_sinusoids_range_is_held_at_every_width_and_phase
+   FAIL (4/6) geom surfaces::support::rows::a_cells_support_holds_its_points_within_a_few_per_cent_of_their_range
+   FAIL (5/6) geom surfaces::support::review_probe::probe_b_sinusoid_interval_coefficients
+   FAIL (6/6) geom surfaces::support::review_probe::probe_a_containment_fuzz
+   error: test run failed

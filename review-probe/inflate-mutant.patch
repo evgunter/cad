@@ -1,0 +1,22 @@
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index 92ebf2c67..0de2c2280 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -5102,9 +5102,14 @@ impl<'s> Hull<'s> {
+                 .map(|&p| at(p))
+                 .reduce(geom_core::SpanLocate::enclosure_hull)
+                 .unwrap_or_else(|| unreachable!("`rect_net` answers no empty net")),
+-            Self::Chart { surface, u, v } => surface
+-                .support_along(u, v, n)
+-                .unwrap_or_else(|| unreachable!("`Hull::of` holds no spline chart here")),
++            Self::Chart { surface, u, v } => {
++                let s = surface
++                    .support_along(u, v, n)
++                    .unwrap_or_else(|| unreachable!("`Hull::of` holds no spline chart here"));
++                // REVIEW MUTANT: the support pulled in by 2e-8 at each end.
++                let d = 2e-8_f64.min(0.5 * (s.hi() - s.lo()));
++                Interval::from_bounds(s.lo() + d, s.hi() - d)
++            }
+             Self::Box(enc) => at(enc),
+         }
+     }
