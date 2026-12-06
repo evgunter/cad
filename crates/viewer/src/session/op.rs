@@ -936,6 +936,19 @@ pub enum SessionOp {
         /// The plane it is reflected across.
         plane: ToolPlane,
     },
+    /// **A creation once per member of a family** (D10 `[repetition]`):
+    /// the offer a seat for one body makes when it is handed a family
+    /// and refuses it by kind ([`Refusal::WrongNodeKind`]'s `each`). It
+    /// writes `{k in xs: op(xs[k])}`: the creation inside the binder the
+    /// family is yielded from, its seat reading the member at the
+    /// binder's own indices, and the binder yielding what it makes, so
+    /// each member has its own result. No new index is declared: the
+    /// binder ranges over the family's own keys. Nothing that reads the
+    /// family is taken over. The made node is the creation's.
+    ///
+    /// A seat that reads no family a binder yields refuses
+    /// [`Refusal::WrongNodeKind`], wanting a pattern.
+    EachMember(crate::session::author::EachMember),
     /// **Add an assertion** — the assertion tool's one committed action:
     /// a recorded claim between two seats, each a body, a face picked in
     /// the picture, or a read written as given.
@@ -1509,6 +1522,7 @@ impl SessionOp {
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
+            | Self::EachMember(_)
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
             | Self::AssertSolids { .. }
@@ -1654,6 +1668,7 @@ impl SessionOp {
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
+            | Self::EachMember(_)
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
             | Self::AssertSolids { .. }
@@ -1897,6 +1912,7 @@ impl SessionOp {
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
+            | Self::EachMember(_)
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
             | Self::AssertSolids { .. }
@@ -2043,6 +2059,7 @@ impl SessionOp {
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
+            | Self::EachMember(_)
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
             | Self::AssertSolids { .. }
@@ -2084,6 +2101,7 @@ impl SessionOp {
             | Self::AddLoft { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
+            | Self::EachMember(_)
             // The shell tool is under the create rule (no label field),
             // and its wall is edited on its slot row next.
             | Self::AddShell { .. } => true,
@@ -2223,6 +2241,7 @@ impl SessionOp {
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
+            | Self::EachMember(_)
             | Self::AddAssertion { .. }
             | Self::AssertQuieting { .. }
             | Self::AssertSolids { .. }

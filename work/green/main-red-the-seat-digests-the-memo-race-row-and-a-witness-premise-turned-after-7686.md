@@ -2,8 +2,9 @@
 id: main-red-the-seat-digests-the-memo-race-row-and-a-witness-premise-turned-after-7686
 kind: issue
 title: Main red at the default eps: the seat4 / seat7 / seat8 digests, the memo race row and a witness-premises row turned after PR 7686, seen by no nightly
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-06
 priority: P1
 cost: M
 ---
@@ -89,3 +90,31 @@ below is read from the diff and not traced.
   PR 8040, one candidate apart; the other row
   (`main-red-ten-revalue-rows-…`) holds that group. (BOXFINISH
   orchestrator)
+
+
+## Closed (2026-12-06, GREEN's `green/editor-pins` lane)
+
+Measured on main `56795a1a91` with the slow set at ε default, 1e-6
+and 1e-12 (probe runs 47600833124, 47600840915, 47600846478): all
+five rows red at all three, each with the same reading. Greened, not
+fixed:
+
+- **seat4 / seat7 / seat8 digests**: pinned unjudged at main's
+  reading, only the moved documents (seat4 `die_fillet`
+  `0xf4faea2b5cc17e41`; seat7 and seat8 `cut_cylinder`
+  `0x99c1525e17a3bba9` and `kitchen_sink` `0x1981eade2e8c0957`;
+  seat7 `boss_union` `0x38bc596c0ed07f95`), each named in its file's
+  `Pinned, unjudged` paragraph. Fix rows:
+  `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`
+  and
+  `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
+- **The memo race row**: a drive that freezes nothing is listed and
+  skips its NEED-column guard, every lane comparison still runs on all
+  three drives, and the row ends asserting the list is empty;
+  `pinned_red::row` at every ε holds main's
+  `vacuous on ["race", "race (the second reviewer's)", "certifying"]`.
+  Fix row:
+  `work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`.
+- **The witness-premises point-replay row**: `pinned_red::row` at
+  every ε on `vectors part on ["cup"]`. Fix row:
+  `work/embed/the-cups-witness-and-point-replay-vectors-part-since-7974.md`.

@@ -2439,8 +2439,18 @@ something reads along a seen path (a copy, a `⊔`, the product) is
 read whole, and the combine takes that reader over: what one member's
 read does to a copy of its family is a takeover not yet ruled. Every other
 one-body seat handed a family refuses it by kind, and offers "each
-member" the same way. The held-picks line says which read it holds
-(`Pattern 1[1]`, `Pattern 1, every member`, `Split 1[1], above half`).
+member" the same way. The offer is the refusal's
+(`Refusal::WrongNodeKind`'s `each`, for the split's target, the
+mirror's body and a subtract's kept body), made only where taking it
+lands. It stands on the toolbar until it is taken, dismissed or
+replaced, or the document moves (an edit, an undo or redo, a
+replacement). Taken, `SessionOp::EachMember` writes
+`{k in xs: op(xs[k])}`: the creation inside the binder the family is
+yielded from, its seat reading the member at that binder's own
+indices, and what it defines added to the binder's yields. Nothing
+that reads the family is taken over. The held-picks line says which
+read it holds (`Pattern 1[1]`, `Pattern 1, every member`,
+`Split 1[1], above half`).
 
 **A body picked twice is not refused anywhere.** A repeated read
 glues — `A ∪ A` and `A ∩ A` are `A`, `A ∖ A` the typed empty body — so

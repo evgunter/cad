@@ -436,6 +436,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
                 body: 0,
             }),
         },
+        SessionOp::EachMember(viewer::session::EachMember::Mirror {
+            body: node.into(),
+            plane: viewer::session::ToolPlane::Read(node.into()),
+        }),
         // A finding's assertion, as the kernel minted it: the touching
         // blocks' rest, in a document of its own.
         SessionOp::AssertQuieting {
@@ -609,6 +613,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetBundle { .. } => (35, false),
         // An insert door, fenced with every other one.
         SessionOp::AddMirror { .. } => (55, false),
+        // An insert door, fenced with every other one.
+        SessionOp::EachMember(_) => (75, false),
         // What the document makes: a document edit, fenced with every
         // other one.
         SessionOp::SetProduct { .. } => (56, false),
@@ -1161,6 +1167,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
+        | SessionOp::EachMember(_)
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
         | SessionOp::AssertSolids { .. }
