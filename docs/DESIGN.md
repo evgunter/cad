@@ -1433,12 +1433,21 @@ suits the slot.
 - *2-D poses:* `Point2`, `Direction2`, in one profile's coordinates
   ([variables.poses]).
 - *Shapes:* `Body`; `Bodies`, an ordered list of bodies whose length
-  is a `Count`; and `Profile`. An operation defines a shape; a
+  is a `Count`; `Profile`; and `Path`. An operation defines a shape; a
   **source** or a pick reads one ([placement.placement]). A
   `Profile` is 2-D shape whose numbers are read only against each
   other; a sweep reads a profile and, at most, a heading and a tilt in
   the profile's own axes (an extrude's signed depth, above or below the
-  profile's plane, and its slant) or a point and a heading (a revolve's axis line). A
+  profile's plane, and its slant) or a point and a heading (a revolve's axis line),
+  or a path and a heading (a path sweep). A `Path` is a planar open
+  chain, tangent at every joint, whose numbers are read only against
+  each other. It is written in the PATHS steps with no closing step,
+  and a joint that is not tangent cannot be authored. A path sweep
+  places the path's own start frame on the profile: its start at the
+  profile's origin, its start tangent along the profile's +z, and the
+  side it bends toward along the direction `heading` names in the
+  profile's plane. Section `i` of `n` stands `i/(n−1)` of the way
+  along the path's length. A
   profile drawn on a `Frame` may read traces in its plane
   ("Constructing a coincidence"). A profile drawn on a face's chart
   may also hold that face's boundary loops as loops of its own: the
