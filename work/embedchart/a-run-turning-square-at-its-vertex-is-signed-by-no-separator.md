@@ -2,11 +2,12 @@
 id: a-run-turning-square-at-its-vertex-is-signed-by-no-separator
 kind: issue
 title: A torus run that turns about a right angle at its vertex (a spiric wall and the parallel it meets reflex) is presented, and signed by no separator: graph_run's next edge does not advance along the shared spiric's tangent
-status: dispatched
+status: closed
+closed: 2026-12-06
+pr: 8450
 opened: 2026-12-02
 priority: P1
 cost: M
-branch: embedchart/square-run-t
 ---
 
 
@@ -165,3 +166,6 @@ Parked: the orchestrator's condition was a bridge with no concession.
 A sound form would have to bound the gap between the two readings by
 structure, not by `on_vertex`, and account for the curve in the band.
 
+## Closed (2026-12-06, PR 8450)
+
+graph_of reads a run's graph over a t square to both leaving directions first, and retries with the carrier's t when that refuses (over_first). The fat corner bar moves 185/80 → 191/74 (six asks T ∖ P at B5′). The tie bar stays 7/3, and the tour walk is unchanged at 82/85. The far-side bridge (part 2) was reverted: both reviews found it rests on on_vertex's concession, and it is parked above. The turned, mirrored and moved poses are carried by the P2 row a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored.

@@ -1085,8 +1085,9 @@ pub enum ValidationError {
     /// runs; the box's own reads (each face's cover and its placed
     /// extremes) decide on the geometry first (`crate::session_box`).
     OutsideSessionBox {
-        /// The box's extent less the points' reach, metres (negative).
-        margin: geom_core::MarginDiag,
+        /// Each face of the box the points reach past, with the box's
+        /// extent less their reach toward it.
+        walls: crate::PastWalls,
     },
     /// The body's cover reaches definitely past the session box
     /// (`session_box_reach`) and no point known to lie on it does: the
@@ -1099,8 +1100,9 @@ pub enum ValidationError {
     /// show it past.
     /// Reported alone, as [`Self::OutsideSessionBox`] is.
     SessionBoxUnshown {
-        /// The box's extent less the cover's reach, metres (negative).
-        margin: geom_core::MarginDiag,
+        /// Each face of the box the cover reaches past, with the box's
+        /// extent less its reach toward it.
+        walls: crate::PastWalls,
     },
     /// A face of the body has no cover, so the session box cannot bound
     /// its region, and no point known to lie on the body is past the box.
@@ -4731,19 +4733,15 @@ impl ValidationError {
         use geom_brep::recourse::{read_at, undecided_at};
         let ended = |ending: Option<String>| ending.map(|e| format!(". {e}")).unwrap_or_default();
         match self {
-            Self::OutsideSessionBox { margin } => write!(
+            Self::OutsideSessionBox { walls } => write!(
                 f,
-                "the body reaches {} m past the {SESSION_BOX_EXTENT:e} m session box, which no \
-                 coordinate of a model may exceed (D4 ¶4). {SESSION_BOX}",
-                margin.readable_below_zero()
+                "{}. {SESSION_BOX}",
+                crate::BoxFinding::Outside(walls.clone())
             ),
-            Self::SessionBoxUnshown { margin } => write!(
+            Self::SessionBoxUnshown { walls } => write!(
                 f,
-                "the kernel's bound on the body's faces reaches {} m past the \
-                 {SESSION_BOX_EXTENT:e} m session box, and no point it reads on the body does: \
-                 the body may lie inside the box or past it, and a tighter bound, or a point read \
-                 on such a face, is not built yet. {SESSION_BOX}",
-                margin.readable_below_zero()
+                "{}. {SESSION_BOX}",
+                crate::BoxFinding::Unshown(walls.clone())
             ),
             Self::SessionBoxUncovered { cause, .. } => {
                 let (cause, recourse) = cause.words();
