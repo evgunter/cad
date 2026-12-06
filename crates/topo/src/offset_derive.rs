@@ -66,8 +66,8 @@ pub enum SectionVerdict {
     /// pose, and no closed form serves it
     /// ([`geom_brep::ClosedDoor::Unclassified`]).
     Unclassified {
-        /// Which pair, named.
-        which: &'static str,
+        /// The two kinds, in the order the section was asked of.
+        kinds: (geom::SurfaceKind, geom::SurfaceKind),
         /// Why, in the reading's words.
         why: &'static str,
     },
@@ -118,7 +118,9 @@ impl SectionVerdict {
                  carries only in closed form",
             ),
             Self::Value(ValueAnswer::Unminted(why)) => write!(f, "{why}"),
-            Self::Unclassified { which, why } => write!(f, "{which}: {why}"),
+            Self::Unclassified { kinds: (a, b), why } => {
+                write!(f, "{}×{}: {why}", a.name(), b.name())
+            }
             Self::Unsupported { what } => f.write_str(what),
             Self::OpenConic { conic } => write!(
                 f,
@@ -886,8 +888,11 @@ fn closed_candidates<T: Decide>(
         band,
     )? {
         SectionRead::Built(section) => return Ok(listed(&section)),
-        SectionRead::Elsewhere(ClosedDoor::Unclassified { which, why }) => {
-            return Ok(Err(SectionVerdict::Unclassified { which, why }));
+        SectionRead::Elsewhere(ClosedDoor::Unclassified { why, .. }) => {
+            return Ok(Err(SectionVerdict::Unclassified {
+                kinds: (new.kind(), held.kind()),
+                why,
+            }));
         }
         SectionRead::Elsewhere(door) => door,
     };

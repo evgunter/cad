@@ -523,7 +523,13 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// plane×torus reads the section value's pose, whose
 /// closed-form question is asked over the torus's ball and not at
 /// `reach`, so the gate and every other reader of the pose read it one
-/// way ([`crate::PlaneTorusPose::closed_form`]). Every unimplemented pair answers
+/// way ([`crate::PlaneTorusPose::closed_form`]). A coaxial cone×torus is
+/// the exception: the value decides it coaxial over the torus's ball, and
+/// its door ([`cone_torus_section`]) reads `kot_axes_parallel` again at
+/// the reach from the farther anchor, so an in-band tilt the value read
+/// coaxial can escalate or refuse here, not monotonically in the tilt
+/// (`work/sectcone/the-cone-torus-coaxial-pose-is-decided-twice-and-counted-three-times.md`).
+/// Every unimplemented pair answers
 /// [`route`] unchanged. The match is
 /// exhaustive with no wildcard, as [`route`]'s is, so a kind added to
 /// the table is a compile-time visit here too.
