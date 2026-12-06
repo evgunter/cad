@@ -2481,6 +2481,546 @@ impl<'a, T: SpanLocate> Strangers<'a, T> {
     }
 }
 
+/// **Which points a near run is measured FROM** ([`NearRun`]): the shared
+/// cell, given explicitly. An edge's own span (the arc between its two
+/// vertices) or a vertex shared alone. Whether an edge's near run should
+/// be read from its span or from its whole carrier is not settled; the
+/// caller states which it reads, and nothing in the bracket depends on
+/// it but the pieces it is handed.
+#[derive(Clone, Copy, Debug)]
+pub enum RunFrom<'c, T: Real> {
+    /// The edge on this carrier over this span.
+    Span(&'c Curve3<T>, (T, T)),
+    /// A vertex.
+    Point(Point3<T>),
+}
+
+/// **A part of a face's boundary that does not meet what the face shares
+/// with another** (a stranger, [`NearRun`]): which parts those are is
+/// the caller's, by key.
+#[derive(Clone, Copy, Debug)]
+pub enum RunPart<'c, T: Real> {
+    /// An edge on this carrier over this span.
+    Edge(&'c Curve3<T>, (T, T)),
+    /// An edge with no readable geometry: it reads as no distance from
+    /// anything, and is never cut, so a run beside it does not rise.
+    Unread,
+    /// A vertex.
+    Vertex(Point3<T>),
+}
+
+/// How many times each curved edge's span is halved for a near run's
+/// first state ([`NearRun::of`]): four pieces. A line is one exact
+/// piece, a point is never cut. A structure constant: verdicts are
+/// pinned unchanged at two, four and eight pieces.
+pub const NEAR_RUN_START_HALVINGS: u32 = 2;
+
+#[cfg(any(test, feature = "test-support"))]
+std::thread_local! {
+    static START_HALVINGS: core::cell::Cell<Option<u32>> = const { core::cell::Cell::new(None) };
+}
+
+/// **`f` with every near run on this thread starting at `halvings`**
+/// halvings of each curved edge, in place of [`NEAR_RUN_START_HALVINGS`]:
+/// the door a row pins a whole body's verdict at several starts by.
+#[cfg(any(test, feature = "test-support"))]
+pub fn with_near_run_start<R>(halvings: u32, f: impl FnOnce() -> R) -> R {
+    let was = START_HALVINGS.with(|s| s.replace(Some(halvings)));
+    let out = f();
+    START_HALVINGS.with(|s| s.set(was));
+    out
+}
+
+fn start_halvings() -> u32 {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(h) = START_HALVINGS.with(core::cell::Cell::get) {
+        return h;
+    }
+    NEAR_RUN_START_HALVINGS
+}
+
+/// An edge or a point as a near run cuts it: its carrier, and what is
+/// read about it whole.
+#[derive(Clone, Debug)]
+struct RunSide<T: Real> {
+    /// `None` for a point, or a part with no readable geometry.
+    carrier: Option<Curve3<T>>,
+    /// The whole circle an arc of a circle lies on.
+    round: Option<Core<T>>,
+    /// An ellipse's gauge.
+    gauge: Option<Gauge<T>>,
+    /// The edge's cover over its whole span, for a curved edge.
+    whole: Option<Cover<T>>,
+}
+
+/// One piece of a side: its span (`None` for a point), its chord, and
+/// points ON the curve (its ends and middle) for the high end.
+#[derive(Clone, Debug)]
+struct RunPiece<T: Real> {
+    span: Option<(T, T)>,
+    chord: Chord<T>,
+    on: Vec<Point3<T>>,
+}
+
+/// A live pair: a piece of the shared cell against a piece of stranger
+/// `of`, its distance from below and the least distance between their
+/// points on the curves.
+#[derive(Clone, Debug)]
+struct RunPair<T: Real> {
+    from: RunPiece<T>,
+    of: usize,
+    to: RunPiece<T>,
+    low: T,
+    /// An unread stranger's pair: it reads zero and is never cut.
+    fixed: bool,
+}
+
+/// The low end of `x`'s bracket, for ordering; poison reads lowest.
+fn key_lo<T: SpanLocate>(x: T) -> f64 {
+    x.structure_bracket().map_or(f64::NEG_INFINITY, |(lo, _)| lo)
+}
+
+/// The high end of `x`'s bracket, for ordering; poison reads highest.
+fn key_hi<T: SpanLocate>(x: T) -> f64 {
+    x.structure_bracket().map_or(f64::INFINITY, |(_, hi)| hi)
+}
+
+/// **How far a face runs out from a shared cell to its nearest stranger,
+/// as an enclosure** (`docs/DESIGN.md` `[topology.tiers]`): a low end
+/// that is a distance from below and a high end that is a distance
+/// between two points ON the two curves, refined by cutting the pair
+/// that holds the low end until its caller's decision resolves
+/// (`[tolerance.measure]`).
+///
+/// - **The low end** is the least, over the live pairs (a piece of the
+///   shared cell against a piece of a stranger), of the pair's distance
+///   from below, and never past the high end. A pair's reading is the
+///   greatest of every bound that holds for it: the two chords' readings
+///   off each other's lines ([`Chord::below`], [`Chord::below_point`]),
+///   a straight piece or a point about a whole circle
+///   ([`Chord::below_circle`]), a curved edge's whole cover about the
+///   other's whole circle, an ellipse's gauge ([`Gauge::piece_below`],
+///   [`Gauge::distance_below`]), and the low of the pair it was cut
+///   from, so the low end never falls as pieces are cut.
+/// - **The high end** is the least distance found between the ends and
+///   middles of two pieces, each on its curve: a true distance between
+///   a point of the shared cell and a point of a stranger.
+/// - **One step** cuts the pair that holds the least low (the first in
+///   the live list where several do) through its longer piece's middle
+///   parameter (the shared side's where they are as long; a point never),
+///   and drops every pair whose low is at or past the high end: such a
+///   pair holds no point nearer than the high end, and the low end is
+///   taken no higher than it.
+///
+/// **The bracket is a memo of one deterministic sequence**: its state
+/// after `n` cuts is a function of the shared cell, the strangers in the
+/// order handed and the start ([`NEAR_RUN_START_HALVINGS`]) alone, never
+/// of who asked for the cuts or why. The live list is ordered by
+/// stranger, then the shared piece's parameter, then the stranger
+/// piece's; a cut pair's two halves take its place, the lower parameter
+/// first.
+///
+/// Nothing here decides a sign: orderings read each enclosure's ends,
+/// and the caller decides what the two ends mean.
+#[derive(Clone, Debug)]
+pub struct NearRun<T: Real> {
+    from: RunSide<T>,
+    strangers: Vec<(RunSide<T>, Option<T>)>,
+    live: Vec<RunPair<T>>,
+    high: Option<(T, usize)>,
+    cuts: u32,
+}
+
+impl<T: SpanLocate> RunSide<T> {
+    fn of(carrier: Option<&Curve3<T>>, span: Option<(T, T)>) -> Self {
+        let Some(carrier) = carrier else {
+            return Self {
+                carrier: None,
+                round: None,
+                gauge: None,
+                whole: None,
+            };
+        };
+        let round = carrier
+            .as_circle()
+            .zip(centre_line(carrier))
+            .map(|(circle, axis)| Core {
+                axis,
+                radius: circle.radius(),
+            });
+        let whole = match (carrier.as_line(), span) {
+            (None, Some((t0, t1))) => carrier.cover_over(ParamWindow::new(t0, t1)).ok(),
+            _ => None,
+        };
+        Self {
+            carrier: Some(carrier.clone()),
+            round,
+            gauge: Gauge::of(carrier),
+            whole,
+        }
+    }
+
+    fn is_line(&self) -> bool {
+        self.carrier.as_ref().is_some_and(|c| c.as_line().is_some())
+    }
+
+    /// The piece of this side over `span`.
+    fn piece(&self, (t0, t1): (T, T)) -> Option<RunPiece<T>> {
+        let carrier = self.carrier.as_ref()?;
+        let mid = geom::mid_param(t0, t1);
+        let chord = if let Some(line) = carrier.as_line() {
+            Chord::straight(carrier.eval(t0), carrier.eval(t1), line.dir)
+        } else if let Some(circle) = &self.round {
+            Chord::of_circle(carrier, (t0, t1), circle.radius)
+        } else {
+            Chord::curved(
+                carrier,
+                (t0, t1),
+                carrier.cover_over(ParamWindow::new(t0, t1)).ok(),
+            )
+        };
+        Some(RunPiece {
+            span: Some((t0, t1)),
+            chord,
+            on: vec![carrier.eval(t0), carrier.eval(mid), carrier.eval(t1)],
+        })
+    }
+
+    /// This side's first pieces: a line whole, a curve halved `halvings`
+    /// times.
+    fn start(&self, span: (T, T), halvings: u32) -> Vec<RunPiece<T>> {
+        let halvings = if self.is_line() { 0 } else { halvings };
+        halved(span, halvings)
+            .into_iter()
+            .filter_map(|s| self.piece(s))
+            .collect()
+    }
+}
+
+impl<T: SpanLocate> RunPiece<T> {
+    fn point(p: Point3<T>) -> Self {
+        Self {
+            span: None,
+            chord: Chord::vertex(p),
+            on: vec![p],
+        }
+    }
+
+    fn length(&self) -> f64 {
+        key_lo((self.chord.b - self.chord.a).norm())
+    }
+
+    /// Whether this piece's span has a middle strictly inside it.
+    fn cuttable(&self) -> bool {
+        self.span.is_some_and(|(t0, t1)| {
+            let mid = key_lo(geom::mid_param(t0, t1));
+            key_hi(t0) < mid && mid < key_lo(t1)
+        })
+    }
+}
+
+impl<T: SpanLocate> NearRun<T> {
+    /// **The bracket of the run from `from` to `strangers`**, at its
+    /// first state; `None` where there is no stranger (the face runs to
+    /// its own far side, and has no high end).
+    #[must_use]
+    pub fn of(from: RunFrom<'_, T>, strangers: &[RunPart<'_, T>]) -> Option<Self> {
+        if strangers.is_empty() {
+            return None;
+        }
+        let halvings = start_halvings();
+        let (side, from_pieces) = match from {
+            RunFrom::Span(carrier, span) => {
+                let side = RunSide::of(Some(carrier), Some(span));
+                let pieces = side.start(span, halvings);
+                (side, pieces)
+            }
+            RunFrom::Point(p) => (RunSide::of(None, None), vec![RunPiece::point(p)]),
+        };
+        let mut run = Self {
+            from: side,
+            strangers: Vec::with_capacity(strangers.len()),
+            live: Vec::new(),
+            high: None,
+            cuts: 0,
+        };
+        for (of, part) in strangers.iter().enumerate() {
+            let (side, pieces) = match *part {
+                RunPart::Edge(carrier, span) => {
+                    let side = RunSide::of(Some(carrier), Some(span));
+                    let pieces = side.start(span, halvings);
+                    (side, pieces)
+                }
+                RunPart::Unread => (RunSide::of(None, None), Vec::new()),
+                RunPart::Vertex(p) => (RunSide::of(None, None), vec![RunPiece::point(p)]),
+            };
+            let whole = run.whole_reading(&side);
+            run.strangers.push((side, whole));
+            if matches!(part, RunPart::Unread) {
+                // No distance from anything: a pair that reads zero and is
+                // never cut.
+                let point = from_pieces[0].clone();
+                run.live.push(RunPair {
+                    from: point.clone(),
+                    of,
+                    to: RunPiece {
+                        span: None,
+                        chord: point.chord,
+                        on: Vec::new(),
+                    },
+                    low: T::zero(),
+                    fixed: true,
+                });
+                continue;
+            }
+            for to in pieces {
+                for from in &from_pieces {
+                    let pair = run.pair(from.clone(), of, to.clone(), None);
+                    run.live.push(pair);
+                }
+            }
+        }
+        run.prune();
+        Some(run)
+    }
+
+    /// The low end: the least live pair's reading, never past the high
+    /// end.
+    #[must_use]
+    pub fn low(&self) -> geom_core::Lever<T> {
+        let least = self.live.iter().map(|p| p.low).reduce(T::min);
+        let low = match (least, self.high) {
+            (Some(l), Some((h, _))) => l.min(h),
+            (Some(l), None) => l,
+            (None, Some((h, _))) => h,
+            (None, None) => T::zero(),
+        };
+        Lever::of_consumed_extent(low.max(T::zero()))
+    }
+
+    /// The high end: the least distance found between a point of the
+    /// shared cell and a point of a stranger, and which stranger (its
+    /// index in the list handed to [`Self::of`]). `None` where every
+    /// stranger is unread.
+    #[must_use]
+    pub fn high(&self) -> Option<(T, usize)> {
+        self.high
+    }
+
+    /// The cuts made so far.
+    #[must_use]
+    pub fn cuts(&self) -> u32 {
+        self.cuts
+    }
+
+    /// **One cut**: the live pair holding the least low, through its
+    /// longer piece. `false` where that pair cannot be cut (two points,
+    /// an unread stranger, or pieces too short to halve), and nothing is
+    /// cut or counted.
+    pub fn step(&mut self) -> bool {
+        let Some(at) = self.least() else {
+            return false;
+        };
+        let pair = &self.live[at];
+        if pair.fixed {
+            return false;
+        }
+        let (a, b) = (pair.from.cuttable(), pair.to.cuttable());
+        let cut_from = match (a, b) {
+            (false, false) => return false,
+            (true, false) => true,
+            (false, true) => false,
+            (true, true) => pair.from.length() >= pair.to.length(),
+        };
+        let pair = self.live.remove(at);
+        let (side, piece) = if cut_from {
+            (&self.from, &pair.from)
+        } else {
+            (&self.strangers[pair.of].0, &pair.to)
+        };
+        let Some((t0, t1)) = piece.span else {
+            unreachable!("a cuttable piece has a span");
+        };
+        let mid = geom::mid_param(t0, t1);
+        let halves = [(t0, mid), (mid, t1)].map(|s| side.piece(s));
+        let [Some(lower), Some(upper)] = halves else {
+            unreachable!("a piece with a span is of a side with a carrier");
+        };
+        let made = [lower, upper].map(|half| {
+            let (from, to) = if cut_from {
+                (half, pair.to.clone())
+            } else {
+                (pair.from.clone(), half)
+            };
+            self.pair(from, pair.of, to, Some(pair.low))
+        });
+        let [lower, upper] = made;
+        self.live.splice(at..at, [lower, upper]);
+        self.cuts += 1;
+        self.prune();
+        true
+    }
+
+    /// **The bracket's whole state, as numbers**: its cuts, the bracket
+    /// of its low and high ends, and each live pair's stranger, its two
+    /// pieces' parameter spans (`None` for a point) and its low's bracket.
+    /// Two brackets in one state read equal.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn state(&self) -> NearRunState {
+        let bracket = |x: T| x.structure_bracket().unwrap_or((f64::NAN, f64::NAN));
+        let span = |p: &RunPiece<T>| p.span.map(|(a, b)| (bracket(a), bracket(b)));
+        NearRunState {
+            cuts: self.cuts,
+            low: bracket(self.low().length()),
+            high: self.high.map(|(h, of)| (bracket(h), of)),
+            live: self
+                .live
+                .iter()
+                .map(|p| (p.of, span(&p.from), span(&p.to), bracket(p.low)))
+                .collect(),
+        }
+    }
+
+    /// The live pair holding the least low, the first in the list where
+    /// several do.
+    fn least(&self) -> Option<usize> {
+        let mut best: Option<(usize, f64)> = None;
+        for (k, pair) in self.live.iter().enumerate() {
+            let key = key_lo(pair.low);
+            if best.is_none_or(|(_, b)| key < b) {
+                best = Some((k, key));
+            }
+        }
+        best.map(|(k, _)| k)
+    }
+
+    /// Drop every pair whose low is at or past the high end.
+    fn prune(&mut self) {
+        if let Some((high, _)) = self.high {
+            let high = key_hi(high);
+            self.live.retain(|p| key_lo(p.low) < high);
+        }
+    }
+
+    /// A stranger's reading about the shared cell's whole circle, or the
+    /// shared cell's about the stranger's: each bounds every piece of the
+    /// stranger.
+    fn whole_reading(&self, to: &RunSide<T>) -> Option<T> {
+        let about = |cover: &Option<Cover<T>>, circle: &Option<Core<T>>| {
+            Some(cover.as_ref()?.range_about(&Around::Circle(*circle.as_ref()?)).0)
+        };
+        [about(&self.from.whole, &to.round), about(&to.whole, &self.from.round)]
+            .into_iter()
+            .flatten()
+            .reduce(T::max)
+    }
+
+    /// The pair `from` against `to` of stranger `of`, read; `floor` the
+    /// low of the pair it was cut from. The high end and the bracket's
+    /// high are read too.
+    fn pair(
+        &mut self,
+        from: RunPiece<T>,
+        of: usize,
+        to: RunPiece<T>,
+        floor: Option<T>,
+    ) -> RunPair<T> {
+        let low = self.read(&from, of, &to, floor);
+        let high = from
+            .on
+            .iter()
+            .flat_map(|p| to.on.iter().map(move |q| (*p - *q).norm()))
+            .reduce(|x, y| if key_hi(y) < key_hi(x) { y } else { x });
+        if let Some(h) = high {
+            if self.high.is_none_or(|(best, _)| key_hi(h) < key_hi(best)) {
+                self.high = Some((h, of));
+            }
+        }
+        RunPair {
+            from,
+            of,
+            to,
+            low,
+            fixed: false,
+        }
+    }
+
+    /// The distance from below between `from` and `to` of stranger `of`:
+    /// the greatest of every bound that holds for the two pieces, and of
+    /// `floor`, the low of the pair they were cut from.
+    fn read(&self, from: &RunPiece<T>, of: usize, to: &RunPiece<T>, floor: Option<T>) -> T {
+        let (stranger, whole) = &self.strangers[of];
+        let low = [*whole, floor]
+            .into_iter()
+            .flatten()
+            .fold(T::zero(), T::max);
+        let (a, b) = (&from.chord, &to.chord);
+        match (from.span.is_some(), to.span.is_some()) {
+            (true, true) => {
+                let mut d = low.max(a.below(b));
+                if let Some(circle) = &stranger.round {
+                    d = d.max(a.below_circle(circle));
+                }
+                if let Some(circle) = &self.from.round {
+                    d = d.max(b.below_circle(circle));
+                }
+                if let (Some(gauge), Some(bulge)) = (&self.from.gauge, b.bulge) {
+                    d = d.max(gauge.piece_below(b.a, b.b, bulge));
+                }
+                if let (Some(gauge), Some(bulge)) = (&stranger.gauge, a.bulge) {
+                    d = d.max(gauge.piece_below(a.a, a.b, bulge));
+                }
+                d
+            }
+            (true, false) => {
+                // A vertex has no line of its own: it is read off the
+                // shared piece's line, which is its distance from the
+                // segment.
+                let mut d = low.max(a.off_line(b));
+                if let Some(circle) = &self.from.round {
+                    d = d.max(b.below_circle(circle));
+                }
+                if let Some(gauge) = &self.from.gauge {
+                    d = d.max(gauge.distance_below(b.a));
+                }
+                d
+            }
+            (false, true) => {
+                let mut d = low.max(b.below_point(a.a));
+                if let Some(circle) = &stranger.round {
+                    d = d.max(a.below_circle(circle));
+                }
+                if let Some(gauge) = &stranger.gauge {
+                    d = d.max(gauge.distance_below(a.a));
+                }
+                d
+            }
+            (false, false) => low.max((a.a - b.a).norm()),
+        }
+    }
+}
+
+/// A [`NearRun`]'s whole state, as numbers ([`NearRun::state`]).
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct NearRunState {
+    /// The cuts made.
+    pub cuts: u32,
+    /// The low end's bracket.
+    pub low: (f64, f64),
+    /// The high end's bracket, and its stranger.
+    pub high: Option<((f64, f64), usize)>,
+    /// Each live pair: its stranger, the shared piece's span, the
+    /// stranger piece's span, and its low's bracket.
+    #[allow(clippy::type_complexity)]
+    pub live: Vec<(usize, Option<SpanBrackets>, Option<SpanBrackets>, (f64, f64))>,
+}
+
+/// A piece's parameter span, each end's bracket.
+#[cfg(any(test, feature = "test-support"))]
+pub type SpanBrackets = ((f64, f64), (f64, f64));
+
 /// **The line a closed planar curve with a centre winds once about**:
 /// through the centre of a circle, an ellipse or a spiric oval, square
 /// to its plane; `None` for any other carrier.
@@ -3694,16 +4234,44 @@ mod tests {
         p(100.0, -100.0, 100.0) + turned
     }
 
-    /// The near run from the edge `shared` to these parts, in metres.
+    /// The bracket from `from` to these parts, unread ones last.
+    fn bracket<T: SpanLocate>(
+        from: RunFrom<'_, T>,
+        edges: &[(Curve3<T>, (T, T))],
+        vertices: &[Point3<T>],
+        unread: usize,
+    ) -> Option<NearRun<T>> {
+        let parts: Vec<RunPart<'_, T>> = edges
+            .iter()
+            .map(|(c, s)| RunPart::Edge(c, *s))
+            .chain(vertices.iter().map(|&v| RunPart::Vertex(v)))
+            .chain((0..unread).map(|_| RunPart::Unread))
+            .collect();
+        NearRun::of(from, &parts)
+    }
+
+    /// `run` refined until its low end is within a millionth of its high
+    /// end, nothing is left to cut, or 4096 cuts: its low end and cuts.
+    fn settled<T: SpanLocate>(mut run: NearRun<T>) -> (T, u32) {
+        loop {
+            let low = run.low().length();
+            let close = run
+                .high()
+                .is_some_and(|(h, _)| key_lo(low) >= key_hi(h) * (1.0 - 1e-6));
+            if close || run.cuts() >= 4096 || !run.step() {
+                return (run.low().length(), run.cuts());
+            }
+        }
+    }
+
+    /// The near run from the edge `shared` to these parts, in metres,
+    /// settled.
     fn near(
         shared: &(Curve3<f64>, (f64, f64)),
         edges: &[(Curve3<f64>, (f64, f64))],
         vertices: &[Point3<f64>],
     ) -> Option<f64> {
-        let chords: Vec<Chords<f64>> = edges.iter().map(|(c, s)| Chords::of(c, *s)).collect();
-        Strangers::new(chords.iter().map(Some).collect(), vertices.to_vec())
-            .near_from_edge(&Chords::of(&shared.0, shared.1))
-            .map(|run| run.length())
+        bracket(RunFrom::Span(&shared.0, shared.1), edges, vertices, 0).map(|r| settled(r).0)
     }
 
     /// `got` is a lower bound of `truth`, to a point scalar's rounding of
@@ -3716,7 +4284,8 @@ mod tests {
         );
     }
 
-    /// **The near run is from below, and within its stated under-read,
+    /// **The near run, settled ([`NearRun`]), is from below, and within
+    /// its stated under-read,
     /// where the true one is known in closed form.**
     /// - a strip's far edge, parallel: its width, to a rounding, as built
     ///   and in a generic pose a hundred units out, down to a width of
@@ -3724,8 +4293,8 @@ mod tests {
     /// - a triangle's apex whose foot is past its base's end: the slant
     ///   to that end, to a rounding;
     /// - a regular hexagon of side 1 from one side: 1, at the vertex next
-    ///   to the side's end, within two percent (0.985 at sixteen pieces a
-    ///   stranger edge; one piece would read 0.866);
+    ///   to the side's end, within two percent (one piece of the stranger
+    ///   edge reads 0.866: it is cut until it does not);
     /// - a washer `1e-5` wide from its outer rim, thinner than a piece's
     ///   bulge, and a radial edge that ends `1e-7` off a rim: the width
     ///   and the gap, by the whole circle;
@@ -3745,8 +4314,8 @@ mod tests {
     ///   with no such part has no near run.
     ///
     /// Red if a piece's bulge is its cover's near distance from its chord
-    /// (the two arcs then read past their metre), if a stranger edge is
-    /// one piece, if the far edge is read by three stations (above), or
+    /// (the two arcs then read past their metre), if the far edge is
+    /// read by three stations (above), or
     /// if the distance is from the shared edge's whole line (the
     /// triangle then reads its height, 1).
     #[test]
@@ -3872,9 +4441,8 @@ mod tests {
         );
         let base = segment(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
         assert_eq!(near(&base, &[], &[]), None, "no part");
-        let unread = Strangers::new(vec![None], vec![p(0.0, 5.0, 0.0)])
-            .near_from_edge(&Chords::of(&base.0, base.1))
-            .map(|run| run.length());
+        let unread = bracket(RunFrom::Span(&base.0, base.1), &[], &[p(0.0, 5.0, 0.0)], 1)
+            .map(|r| settled(r).0);
         assert_eq!(unread, Some(0.0), "a part with no geometry");
     }
 
@@ -3885,11 +4453,9 @@ mod tests {
     #[test]
     fn the_near_run_from_a_vertex_is_to_the_nearest_part() {
         let wall = segment(p(1.0, -1.0, 0.0), p(1.0, 1.0, 0.0));
-        let chords = Chords::of(&wall.0, wall.1);
         let from = |vertices: Vec<Point3<f64>>| {
-            Strangers::new(vec![Some(&chords)], vertices)
-                .near_from_vertex(p(0.0, 0.0, 0.0))
-                .map(|run| run.length())
+            let at = RunFrom::Point(p(0.0, 0.0, 0.0));
+            bracket(at, std::slice::from_ref(&wall), &vertices, 0).map(|r| settled(r).0)
         };
         below(from(vec![p(1.0, 1.0, 0.0)]), 1.0, 1e-12, "the segment");
         below(
@@ -3930,11 +4496,9 @@ mod tests {
         ]
         .map(posed);
         let (shared, far) = (edge(c[0], c[1]), edge(c[2], c[3]));
-        let chords = Chords::of(&far.0, far.1);
-        let run = Strangers::new(vec![Some(&chords)], vec![lift(c[2]), lift(c[3])])
-            .near_from_edge(&Chords::of(&shared.0, shared.1))
-            .expect("a near run")
-            .length();
+        let from = RunFrom::Span(&shared.0, shared.1);
+        let ends = [lift(c[2]), lift(c[3])];
+        let run = settled(bracket(from, std::slice::from_ref(&far), &ends, 0).expect("a run")).0;
         assert!(run.is_certified(), "certified: {run:?}");
         assert!(
             run.lo() > width * 0.999 && run.lo() <= width * (1.0 + 1e-9),
@@ -3953,19 +4517,16 @@ mod tests {
             wide(at(2.0, iv(0.0)), at(2.0, tall)),
         );
         let top = wide(at(2.0, tall), at(0.0, tall));
-        let (top, side) = (Chords::of(&top.0, top.1), Chords::of(&side.0, side.1));
-        let across = Strangers::new(vec![Some(&top)], vec![at(0.0, tall)])
-            .near_from_edge(&Chords::of(&floor.0, floor.1))
-            .expect("a near run")
-            .length();
+        let from = RunFrom::Span(&floor.0, floor.1);
+        let corner = [at(0.0, tall)];
+        let across =
+            settled(bracket(from, std::slice::from_ref(&top), &corner, 0).expect("a run")).0;
         assert!(
             across.is_certified() && across.lo() > 0.9 && across.lo() <= 0.99,
             "across a box of a family: {across:?}"
         );
-        let along = Strangers::new(vec![Some(&side)], Vec::new())
-            .near_from_vertex(at(0.0, iv(0.0)))
-            .expect("a near run")
-            .length();
+        let from = RunFrom::Point(at(0.0, iv(0.0)));
+        let along = settled(bracket(from, std::slice::from_ref(&side), &[], 0).expect("a run")).0;
         assert!(
             along.is_certified() && along.lo() > 1.9 && along.lo() <= 2.0,
             "to a wide edge in pieces: {along:?}"
@@ -4345,6 +4906,193 @@ mod tests {
 
     fn boxed(q: Point3<f64>) -> Point3<geom_core::Interval> {
         q.map(geom_core::Interval::from_f64)
+    }
+
+    /// An arc of the circle of radius `r` about `centre`, square to `z`,
+    /// from the angle `t0` to `t1` off `x`.
+    fn arc_of(centre: Point3<f64>, r: f64, (t0, t1): (f64, f64)) -> (Curve3<f64>, (f64, f64)) {
+        let circle = Curve3::circle(
+            centre,
+            v(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(r),
+            v(1.0, 0.0, 0.0),
+        );
+        (circle, (t0, t1))
+    }
+
+    /// The rounded cylinder's shape: a line a metre long from the
+    /// origin, and a quarter arc of radius one half that ends `1.08e-4`
+    /// off the line's start and turns away. The arc's whole circle comes
+    /// within `1.2e-8` of the line, so no reading about it carries the
+    /// gap.
+    fn cylinder_shape() -> ((Curve3<f64>, (f64, f64)), (Curve3<f64>, (f64, f64))) {
+        let line = segment(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
+        let arc = arc_of(p(-0.5, 1.08e-4, 0.0), 0.5, (0.0, core::f64::consts::FRAC_PI_2));
+        (line, arc)
+    }
+
+    /// `run` stepped until its low end is past `fraction` of its high
+    /// end, or 4096 cuts: its cuts.
+    fn rise_to<T: SpanLocate>(run: &mut NearRun<T>, fraction: f64) -> u32 {
+        while run.cuts() < 4096 {
+            let low = key_lo(run.low().length());
+            let high = run.high().map_or(f64::INFINITY, |(h, _)| key_hi(h));
+            if low >= fraction * high || !run.step() {
+                break;
+            }
+        }
+        run.cuts()
+    }
+
+    /// **A near run beside a stranger nearer than any piece's bulge rises
+    /// to it by cuts** (the rounded cylinder cut clear of its torus): the
+    /// line and the arc ending `1.08e-4` off its start, at `f64` and at
+    /// `Interval`. The high end is the gap, between the two ends; the low
+    /// end passes half of it within 32 cuts from four pieces, and is
+    /// certified at the box scalar. Red where the pair holding the low
+    /// end is not the one cut (the low end never rises), or a half drops
+    /// its parent's low.
+    #[test]
+    fn a_near_run_beside_an_arc_ending_off_a_lines_start_rises_to_the_gap() {
+        use geom_core::{Bounds as _, Interval};
+        let ((line, span), (arc, arc_span)) = cylinder_shape();
+        let gap = 1.08e-4;
+        let mut run =
+            NearRun::of(RunFrom::Span(&line, span), &[RunPart::Edge(&arc, arc_span)]).unwrap();
+        let (high, of) = run.high().expect("a high end");
+        assert!((high - gap).abs() <= 1e-15 && of == 0, "the high end: {high:e}");
+        let cuts = rise_to(&mut run, 0.5);
+        let low = run.low().length();
+        assert!(
+            low >= 0.5 * gap && low <= gap && cuts <= 32,
+            "the low end at {cuts} cuts: {low:e}"
+        );
+        let lift = geom_core::lift::Stated(Interval::from_f64);
+        let (line, arc) = (line.map_scalar(lift), arc.map_scalar(lift));
+        let at = |(a, b): (f64, f64)| (Interval::from_f64(a), Interval::from_f64(b));
+        let mut boxed =
+            NearRun::of(RunFrom::Span(&line, at(span)), &[RunPart::Edge(&arc, at(arc_span))])
+                .unwrap();
+        let boxed_cuts = rise_to(&mut boxed, 0.5);
+        let low = boxed.low().length();
+        assert!(low.is_certified(), "certified: {low:?}");
+        assert!(
+            low.lo() >= 0.5 * gap && low.hi() <= gap * (1.0 + 1e-9) && boxed_cuts <= 32,
+            "the low end at Interval at {boxed_cuts} cuts: {low:?}"
+        );
+    }
+
+    /// **A near run's two ends move one way, and its state is one
+    /// sequence**: over 300 cuts of the rounded cylinder's shape the low
+    /// end never falls and the high end never rises, so a reading that
+    /// passes at the low end stays a pass refined past where it stopped;
+    /// and a bracket stepped 300 times reads the same state, pair for
+    /// pair, as one stepped 120 times, read, and stepped 180 more. Red
+    /// where a half does not inherit its parent's low, or a step depends
+    /// on what was read in between.
+    #[test]
+    fn a_near_runs_ends_move_one_way_and_its_state_is_one_sequence() {
+        let ((line, span), (arc, arc_span)) = cylinder_shape();
+        let of = || {
+            NearRun::of(RunFrom::Span(&line, span), &[RunPart::Edge(&arc, arc_span)]).unwrap()
+        };
+        let mut cold = of();
+        let (mut low, mut high) = (0.0, f64::INFINITY);
+        for k in 0..300 {
+            if !cold.step() {
+                break;
+            }
+            let (l, h) = (cold.low().length(), cold.high().unwrap().0);
+            assert!(l >= low && h <= high, "cut {k}: [{l:e}, {h:e}] after [{low:e}, {high:e}]");
+            (low, high) = (l, h);
+        }
+        let mut asked = of();
+        for _ in 0..120 {
+            asked.step();
+        }
+        let _ = (asked.low(), asked.high());
+        for _ in 120..cold.cuts() {
+            asked.step();
+        }
+        assert_eq!(asked.state(), cold.state(), "one sequence");
+    }
+
+    /// **A point is a shared cell too, and is never cut**: from a vertex
+    /// a quarter arc of radius one half ends `1.08e-4` off, and every
+    /// live pair's shared piece stays the point, the run rising to the
+    /// gap by cutting the arc alone. A point against a point is read
+    /// exact, with no cut.
+    #[test]
+    fn a_near_run_from_a_shared_point_cuts_only_its_strangers() {
+        let (_, (arc, arc_span)) = cylinder_shape();
+        let gap = 1.08e-4;
+        let mut run =
+            NearRun::of(RunFrom::Point(p(0.0, 0.0, 0.0)), &[RunPart::Edge(&arc, arc_span)])
+                .unwrap();
+        rise_to(&mut run, 0.99);
+        let low = run.low().length();
+        assert!(low >= 0.99 * gap && low <= gap, "from the point: {low:e}");
+        assert!(
+            run.state().live.iter().all(|(_, from, _, _)| from.is_none()),
+            "the point is never cut"
+        );
+        let mut points = NearRun::of(
+            RunFrom::Point(p(0.0, 0.0, 0.0)),
+            &[RunPart::Vertex(p(0.0, 3.0, 4.0))],
+        )
+        .unwrap();
+        assert!(!points.step(), "two points: nothing to cut");
+        assert_eq!(points.low().length(), 5.0, "a point against a point");
+    }
+
+    /// **Two concentric rims read their gap by the whole circle, with no
+    /// cut**: quarter arcs of radius 1 and `1 + 5e-5` about one centre
+    /// (the revolved notch's rims) read `5e-5` at both ends at the first
+    /// state; their twin `5e-9` apart, inside the band, reads its gap at
+    /// both ends too, so the high end alone is within the band. Red where
+    /// a curved edge is not read about the other's whole circle (chords
+    /// alone would need thousands of pieces at `5e-5`).
+    #[test]
+    fn concentric_rims_read_their_gap_with_no_cut() {
+        let quarter = (0.0, core::f64::consts::FRAC_PI_2);
+        let shared = arc_of(p(0.0, 0.0, 0.0), 1.0, quarter);
+        for gap in [5e-5, 5e-9] {
+            let rim = arc_of(p(0.0, 0.0, 0.0), 1.0 + gap, quarter);
+            let run = NearRun::of(
+                RunFrom::Span(&shared.0, shared.1),
+                &[RunPart::Edge(&rim.0, rim.1)],
+            )
+            .unwrap();
+            let (low, high) = (run.low().length(), run.high().unwrap().0);
+            assert!(
+                run.cuts() == 0
+                    && (high - gap).abs() <= 1e-15
+                    && low >= gap * (1.0 - 1e-6)
+                    && low <= high,
+                "rims {gap:e} apart: [{low:e}, {high:e}]"
+            );
+        }
+    }
+
+    /// **The start is a structure constant**: from two, four or eight
+    /// pieces the rounded cylinder's shape settles to its gap, the low end
+    /// within a millionth of it. Each start is one deterministic sequence
+    /// of its own; what they share is where they settle.
+    #[test]
+    fn a_near_run_settles_alike_from_two_four_and_eight_pieces() {
+        let ((line, span), (arc, arc_span)) = cylinder_shape();
+        for halvings in [1, 2, 3] {
+            let run = with_near_run_start(halvings, || {
+                NearRun::of(RunFrom::Span(&line, span), &[RunPart::Edge(&arc, arc_span)])
+            })
+            .unwrap();
+            let (low, cuts) = settled(run);
+            assert!(
+                low >= 1.08e-4 * (1.0 - 1e-6) && low <= 1.08e-4,
+                "from {} pieces, {cuts} cuts: {low:e}",
+                1 << halvings
+            );
+        }
     }
 
     /// **The clamped foot reads a segment at its nearest, and certifies
