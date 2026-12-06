@@ -429,15 +429,18 @@ the loop list `each k { loop }` is one loop per value. The door checks
 a run once, with the count unknown. It walks the run's steps from the
 state the chain enters it in, then again from the state that walk
 leaves, and admits the run when both walks leave the pen in the same
-carried state: everything the walk reads at a later step (the lattice
-state, any corner left open, a pending run-out, the kind of the last
-segment drawn and whether its heading was bound `.tangent()`). Every
-count from one up then leaves that same state, so the steps after the
-run meet the same grammar at every count. The check decides grammar
+state, as the door's refusals read it: the lattice state and whether
+a corner is left open. (The refusals also read whether anything is
+drawn yet and whether the first segment was straight; the first copy
+that draws settles both for every count.) Every count from one up then
+leaves that same state, so the steps after the run meet the same
+grammar at every count. The check decides grammar
 only: the run lowers to its copies at the count it evaluates to, and
 that flat program is walked and judged as any program is, so whatever
 reads values or the copies themselves (where the pen stands, whether a
-later `to(p)` lands, the profile's validity) is judged at that count.
+later `to(p)` lands, the profile's validity) is judged at that count,
+and the structure record (which piece a run-out takes, which joints
+continue a carrier) is read off that flat program.
 A count of zero draws
 no copy, and what stands outside the braces is judged as written:
 - a block of loops at zero is no loop;
