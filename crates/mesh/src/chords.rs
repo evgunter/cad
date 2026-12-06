@@ -1140,8 +1140,9 @@ pub(crate) mod tests {
     /// one axis and one at 7 on the other, an edge of two sub-arcs: each
     /// half asks the larger, `⌈7/2⌉ = 4`, so 8 in all, in either side
     /// order; of six sub-arcs over a carrier asking 9, each sixth asks
-    /// `⌈9/6⌉ = 2`, so 12. Sides moving at one speed over every piece leave
-    /// each sub-arc uncut.
+    /// `⌈9/6⌉ = 2`, so 12. A carrier asking 20 over two sub-arcs asks 10 of
+    /// each, above a side's 3. Sides moving at one speed over every piece
+    /// leave each sub-arc uncut.
     #[test]
     fn each_sub_arc_between_the_crease_joints_is_chorded_at_its_own_count() {
         let count = |n, joints, sides: &[Side<'_>]| {
@@ -1160,6 +1161,11 @@ pub(crate) mod tests {
         let (five, seven) = (flat((5.0, 0.0)), flat((0.0, 7.0)));
         assert_eq!(count(9, 6, &[five, seven]), 12, "six sub-arcs");
         assert_eq!(count(4, 1, &[]), 4, "no side asks: the carrier's own count");
+        assert_eq!(
+            count(20, 2, &[flat((5.0, 0.0))]),
+            20,
+            "the carrier's share holds each sub-arc where it asks more than any side"
+        );
         let joint = Schedule::of((0.0, 1.0), 3, 2, &[flat((5.0, 0.0))]).unwrap();
         assert!(
             joint.interior().contains(&geom_brep::sub_arc_joint(1, 2)),
