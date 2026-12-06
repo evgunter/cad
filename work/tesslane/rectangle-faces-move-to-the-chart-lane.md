@@ -2,10 +2,11 @@
 id: rectangle-faces-move-to-the-chart-lane
 kind: unit
 title: an iso-rectangle is a case of the chart lane, and the curved lane and its chart-inverse walk retire
-status: open
+status: dispatched
 opened: 2026-11-14
 priority: P1
 cost: H
+branch: tesslane/rectangle-faces
 ---
 
 
@@ -35,8 +36,10 @@ A rectangle's triangle count before the join's split differs from the curved lan
 What the measurement below already holds the unit to:
 
 - the thin lemon meshes (`a-thin-lemon-rectangle-on-the-chart-lane-leaves-a-chord-segment-uncovered`);
-- the chart lane's fold read is fixed, so that the thin torus at a δ above its tube radius (`review_m2_pr6_errors`'s `extreme_torus`, radii 10 and 0.05) takes no extra triangles and does not refuse. Both lanes lay the same lattice there; the chart lane's fold census then adds 146 to 474 points (2.5 to 7.6 times the triangles at δ 0.18 to 0.7) and refuses `FoldedTriangle` at δ 3. The cause as read from the code, not yet run: the census takes the carrier's normal at the point of the whole carrier nearest the triangle's flat centroid (`trimmed.rs`'s emit pass, `chart_table::AnalyticRow::outward`, `geom_brep::implicit_outward_normal`); where a chord's sag exceeds the tube radius that point is on the far side of the tube, and a sound triangle reads folded. It reaches every torus and spindle face the chart lane takes on main at such a δ;
-- the allocation abort in `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` is traced, so the move ships no abort (`the-chart-lanes-cone-lattice-has-no-cap-on-columns-times-rows`).
+- the chart lane's fold read is fixed (`the-fold-census-reads-its-normal-off-the-triangles-patch-on-a-thin-tube`, its own row and PR ahead of this unit), so that the thin torus at a δ above its tube radius (`review_m2_pr6_errors`'s `extreme_torus`, radii 10 and 0.05) takes no extra triangles and does not refuse. Both lanes lay the same lattice there; the chart lane's fold census then adds 146 to 474 points (2.5 to 7.6 times the triangles at δ 0.18 to 0.7) and refuses `FoldedTriangle` at δ 3. The cause, measured: the census takes the carrier's normal at the foot of the triangle's flat centroid on the whole carrier (`trimmed.rs`'s emit pass, `chart_table::AnalyticRow::outward`, `geom_brep::implicit_outward_normal`); where a chord's sag exceeds the tube radius that foot is on the far side of the tube, and a sound triangle reads folded. With the normal read at the image of the triangle's chart centroid the chart lane takes the curved lane's count at every δ from 3 to 0.09. It reaches every torus and spindle face the chart lane takes on main at such a δ;
+- the pole guard takes the least count (`the-chart-lanes-pole-guard-doubles-its-columns-where-one-more-clears-it`, its own row and PR ahead of this unit).
+
+Tier: dual review, letter H. Reason: it moves every curved rectangle to another lane and retires the lane that meshed them, a broad change that is hard to take back, on the code that meshes most curved faces of every body.
 
 ## The measurement (2026-12-05)
 
@@ -53,8 +56,9 @@ Branch `tesslane/rectangle-measure` @ `d320a346190`, tables under `measure/recta
 
 - **After the join's split a count follows the triangulation's diagonals.** `join::tests::every_lane_reads_the_pieces_of_its_split` runs with every inside side split (`join::tests::FORCED`); its torus band takes 4 more triangles on the chart lane at every δ (302 against 298), with the same lattice nodes on both lanes and two more split sides. It is the only count in `mesh` or `sweep` at δ that differs for this reason.
 - **Time**, chart lane over curved lane, median per face: 0.3 to 0.5 on the walk; 1.1 to 1.25 on a sphere or torus; 1.5 on a spindle.
-- **Faces the curved lane meshes and the chart lane refuses**, at δ: the thin lemon's spindle faces (valid at rest; the lattice lays no row on a strip whose boundary is one meridian seen at both ends of the chart, so every triangle joins copies of one vertex and is dropped); the torus at δ at or above its tube radius (`FoldedTriangle`; not run through the validity tiers); `patch_memo`'s re-charted and sense-flipped cylinders (both invalid at rest: `Unminted`, `CurvedSenseInverted`).
+- **Faces the curved lane meshes and the chart lane refuses**, at δ: the thin lemon's spindle faces (valid at rest; the lattice lays no row on a strip whose boundary is one meridian seen at both ends of the chart, so every triangle joins copies of one vertex and is dropped); the torus at δ at or above its tube radius (`FoldedTriangle`; valid at rest, tiers 1 to 3); `patch_memo`'s re-charted and sense-flipped cylinders (both invalid at rest: `Unminted`, `CurvedSenseInverted`).
 - **Every other refusal is shared.** 47 of the 48 face rows whose outer loop winds its chart (`OuterOpen`) refuse on the curved lane too, as `MeridianFreeCurvedFace`, `SingleColumnCurvedFace`, `UnsupportedCurvedDomain` or `Triangulation`; every body behind them is hand-built and invalid at rest.
+- **The last runs (2026-12-06, `tesslane/rectangle-measure` @ `53d2a226ca2`).** The tour with ruled rectangles walked: 129 of 133 cylinder rectangles and all 26 cone rectangles walked, every one at the curved lane's count (the shadow run stopped at the project box scene, 477 cells in, cause not found). The whole tess-budget sheet with rectangles on the chart lane and the pole count stepped by one: 24 of 1,585 rows move, all sphere pole faces, 414,322 triangles to 414,370. A short cone band (`split_rulings`'s `turned`: radius 200, height 5e-5, half-angle 1°) is valid at rest; the lattice arm refuses it `DevelopedMerge` and the walk meshes it at the curved lane's count. The forced-split torus band's 4 triangles: same boundary and lattice points on both lanes, and the join splits 4 sides of the chart lane's patch against 2. An allocation abort the lane had reported in `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` was its own memory cap: that test never meshes, and passes without the cap.
 - **Pins:** 28 of `mesh`'s 589 rows fail with rectangles on the chart lane and ruled ones walked. They are the rows this unit re-baselines or retires with the curved lane, and the conditions above.
 
 ## On this unit's path (2026-11-14, from the lift measurement)
