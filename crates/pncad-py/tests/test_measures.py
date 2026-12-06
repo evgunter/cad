@@ -468,6 +468,32 @@ class TestTheClearanceRequirement(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     Node.clearance(a, b, **bounds)
 
+    def test_a_shape_change_keeps_the_ends_it_can_and_says_what_it_drops(self):
+        """`DocEdit.set_bound_shape` keeps each end both shapes hold: a
+        band made from `at_least` keeps its low end and gains a high one;
+        made `at_most`, the low end that read `gap * 2` goes, reported
+        `bound_dropped` on the requirement though `gap` was read through
+        a formula, and `gap` stays. The shape a claim already has, and a
+        shape on a node that is no assertion, refuse."""
+        doc, a, b = self.seats()
+        doc.apply(DocEdit.declare_var(VarName("gap"), FreeVar.length(1.0 * mm)))
+        node = doc.insert(Node.clearance(a, b, at_least=doc.parse_formula("gap * 2")))
+        doc.apply(DocEdit.set_bound_shape(node, "within"))
+        self.assertEqual([row.variant for row in doc.last_maintenance], [])
+        doc.apply(DocEdit.set_bound_shape(node, "at_most"))
+        dropped = [row for row in doc.last_maintenance if row.variant == "bound_dropped"]
+        self.assertEqual([row.node for row in dropped], [node])
+        self.assertIsNotNone(doc.var(VarName("gap")))
+        with self.assertRaises(ValueError):
+            DocEdit.set_bound_shape(node, "around")
+        with self.assertRaises(EditError) as same:
+            doc.apply(DocEdit.set_bound_shape(node, "at_most"))
+        self.assertEqual(same.exception.inner_variant, "unchanged")
+        with self.assertRaises(EditError) as caught:
+            doc.apply(DocEdit.set_bound_shape(a[0], "at_least"))
+        self.assertEqual(caught.exception.variant, "bound_shape")
+        self.assertEqual(caught.exception.inner_variant, "not_an_assertion")
+
     def test_it_refuses_typed_on_an_edge_seat(self):
         """A seat's entity kind is the selection's face scope, and an
         edge names no faces at all: a seat reads a body or a face, so

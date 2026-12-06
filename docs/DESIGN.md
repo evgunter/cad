@@ -441,8 +441,9 @@ curve pairs.
   `CertifiedEnclosure` is the certification half, which `Dual` does not
   implement (DUAL-DESIGN: a dual may not certify — it carries a bracket
   in its value channel, but tangent transport is not enclosure),
-  so a dual's finished body is a replay's, tier 2 alone, with no
-  verdict to read ([topology.tiers]);
+  so nothing at a dual is finished: a finish there copies the body's
+  base values out as a body at the base scalar and gates that
+  (DUAL-DESIGN DL3; [topology.tiers]);
   poison-visible NaN brackets for empty AND NaI; tight `pown`
   (containment of the true value is the interval contract). Its roles
   are the arithmetic every certified enclosure is computed in, the
@@ -976,22 +977,29 @@ tiers".
   not meet: each part of either face's boundary that does not meet
   what they share (an edge with no vertex on it, a vertex off it) is
   more than the band from the other face, and neither face lies
-  wholly within the band of the other. It reads both through the
-  angle between the two faces (across an edge, the wedge or what is
-  left of the turn, whichever is less; that it is an angle at all is
-  the edge's class, tier 3's), levered as every angle is at the reach
-  of the geometry it governs ([tolerance.epsilon]): how far the
-  narrower face runs out from what they share to where it first ends,
-  at the nearest such part or at its own far side, whichever is
-  nearer. That run times the angle's sine, taken as one from a right
-  angle on (no point of a face is farther from the other face than
-  from what they share), passes by more than the band. The run is a
-  fact of the two faces and what they share, measured by the question
-  from their whole boundaries and never from a cell of its own
-  subdivision, which shrinks as the walk cuts. It is an enclosure,
-  refined until each margin it enters resolves ([tolerance.measure]);
-  and a certified cell is discharged whole, so the pair that holds it
-  answers for every such part in it. Where the two leave what they
+  wholly within the band of the other. It reads both as distances to the
+  other face itself, never to the surface or the curve a cell lies on
+  continued past it ([topology.census]). Each such part is asked its
+  least distance to the other face as trimmed, read on the part's own
+  pieces: bounded from below over that face's surface less what is
+  decided outside its trim, and from above by points decided on the
+  face, so nothing asks where on the face the least is attained. More
+  than the band clears it, and a reading inside the band refuses, naming
+  the part, the face and the gap. This is a distance between pieces that
+  do not meet, and it may refuse; between cells of the two faces
+  themselves a distance only clears. A face with no such part is asked the distance to the
+  other face of its point farthest from what they share, which between
+  flat faces is its run, how far it reaches from what they share, times
+  the sine of the angle between them (across an edge, the wedge or what
+  is left of the turn, whichever is less; that it is an angle at all is
+  the edge's class, tier 3's), taken as one from a right angle on. Both
+  are facts of the two faces, enclosed over the faces themselves
+  whatever cells the reading refines, never read off a cell the walk
+  holds, and refined until each resolves against the band
+  ([tolerance.measure]). A certified pair of
+  cells is proved to meet only on what the cells share: no length gates
+  that proof, and it answers for no part of a boundary. Where the two
+  leave what they
   share along one tangent ray (an edge's end, a cusp or a knife slit; at a
   vertex, two faces' corners sharing a ray, or one face's two edges
   leaving it along one), the angle is zero and the parting is read
@@ -1029,9 +1037,12 @@ tiers".
   door names only its subject (import names the file). A door that returns a body returns the
   scalar's finished type, named in its at-rest policy, and the
   evaluator keeps it with the value, so no consumer gates an operand.
-  At a scalar without certification rights the finished type is a
-  replay's: tier 2 alone, carrying no verdict, and nothing that reads
-  a verdict accepts it. The finished type bundles the body with its
+  A scalar without certification rights has no finished body of its
+  own. A finish there copies the body's base values out as a body at
+  the base scalar and runs that scalar's gate on it; a door there takes
+  and returns that finished base body with the body it was copied from
+  beside it, and a reading of a verdict or a fact takes the base body.
+  The finished type bundles the body with its
   records and its verdict, the gate its one constructor; the verdict keeps tier 3's
   per-entity facts beside its certificate, and a reading of such a
   fact takes the bundle, never the bare body. The validity class rides the finished

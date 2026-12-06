@@ -4788,6 +4788,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "appearance_not_set",
             "appearance_wrong_kind",
             "assertion_dimension",
+            "bound_shape",
             "constraint_on_non_placement",
             "construction_reads_observed",
             "continuous_var_cannot_be_count",
@@ -4889,6 +4890,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "after_no_index",
             "after_taken",
+            "band_over_value",
             "count_not_count",
             "fresh",
             "index_not_count",
@@ -4896,6 +4898,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "kind",
             "no_yields",
             "not_a_binder",
+            "not_an_assertion",
+            "unchanged",
             "unresolved",
             "written_in_place",
             "yield_elsewhere",
@@ -5176,6 +5180,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "maintenance_tag",
         values: &[
             "anonymous_var_removed",
+            "bound_dropped",
             "product_outside_world",
             "strand",
             "stranded_appearance",

@@ -55,7 +55,8 @@ fn strands(applied: &[Maintenance]) -> Vec<(RecipeNodeId, StableName)> {
             | Maintenance::ProductOutsideWorld { .. }
             | Maintenance::ValueDropped { .. }
             | Maintenance::AnonymousVarRemoved { .. }
-            | Maintenance::YieldRemoved { .. } => None,
+            | Maintenance::YieldRemoved { .. }
+            | Maintenance::BoundDropped { .. } => None,
         })
         .collect()
 }
@@ -82,7 +83,8 @@ fn appearance_strands(applied: &[Maintenance]) -> Vec<StableName> {
             | Maintenance::ProductOutsideWorld { .. }
             | Maintenance::ValueDropped { .. }
             | Maintenance::AnonymousVarRemoved { .. }
-            | Maintenance::YieldRemoved { .. } => None,
+            | Maintenance::YieldRemoved { .. }
+            | Maintenance::BoundDropped { .. } => None,
         })
         .collect()
 }

@@ -358,3 +358,4 @@ The local disk has 8 GB free and two lane targets are live, so these lanes run a
   - `Lead::EditPlacement` for a placement, and words for the other kinds.
 
   The one-click move is rejected. Dispatched on `offer/the-box-refusal-leads-to-the-placement`, Opus 5.5 implementer, review single FULL on Opus 5.5.
+- 2026-12-05 — (OFFER orchestrator, the misc sitting: OFFER, META and REPEAT under one orchestrator) Picked up; `active`. The one P1, `the-session-boxs-limit-refusal-offers-no-way-to-bring-the-geometry-nearer-the-origin`, carries an unweighed design question in its body (what the refusal hands over, and what shape the offer takes), so it goes to designers first. Fable is unavailable this sitting (Ev, in chat), so the designers are two Opus 5.5 lanes and no design-fork experiment row is recorded.
