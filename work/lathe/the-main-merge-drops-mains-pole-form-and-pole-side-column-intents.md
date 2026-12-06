@@ -44,7 +44,7 @@ it made true, and the main rows that pin it:
    repeat a mesh id) and `reach_graded` (a cone's gaps graded past a
    quarter turn, `c78017c359`, `5806e2d848`). Main pins it in its in-file
    row `pole_side_columns_doubles_past_one_column_between`, which the
-   merge drops; head's `repeat_columns_doubles_past_one_column_between`
+   merge drops; head's `repeat_columns_answers_the_least_count_that_clears`
    stands in its place. Main's cylinder intent is carried: the column
    count reaches `trimmed_metric` alone, and main's
    `rowless_cylinders` rows pass on head (3 of 3). **Ruled:** mesh
@@ -86,7 +86,7 @@ sides, so its count is never below the pole-side rule's and leaves no
 pole side one column. `reach_graded` decides rows only (a cone face's `v`
 gaps past a quarter turn) and never reads or moves `nu`, so there is
 nothing to compose. Main's row's witness stands verbatim in
-`repeat_columns_doubles_past_one_column_between`, and
+`repeat_columns_answers_the_least_count_that_clears`, and
 `trimmed::tests::repeat_columns_holds_every_pole_side` measures the
 superset with the pole-side rule as its oracle: four polygons (a narrow
 side, one at each end of the box, two of one pole, one beside a seam a
@@ -101,4 +101,5 @@ merge base on main and pass on the stack under `--features budget`.
   - items 1 and 4 are superseded by the wrap tip (Ev, `[ev]` PR 6014);
   - item 2, the centroid azimuth, is not carried: PR 7774's dual review rejected it as edge-splitting-dependent;
   - item 3 is subsumed by `repeat_columns`, measured against main's rule (PR 7803);
+    - 2026-12-06 — the rule is now the least count that clears, not doubling (`tesslane/pole-least-count`): `repeat_columns_holds_every_pole_side` holds that the answer leaves no pole side exactly one column, and `repeat_columns_answers_the_least_count_that_clears` that no smaller count at or above the start clears;
   - main's API moves are carried.

@@ -54,6 +54,8 @@
 mod common;
 mod euler_cube_support;
 
+#[path = "a_cut_sphere_wedge_meshes.rs"]
+mod a_cut_sphere_wedge_meshes;
 #[path = "a_remnant_keeps_its_seam.rs"]
 mod a_remnant_keeps_its_seam;
 #[path = "budget_meter.rs"]
@@ -122,6 +124,8 @@ mod mesh11_arc_branch;
 mod mesh11r1_probes;
 #[path = "mesh11r2_probes.rs"]
 mod mesh11r2_probes;
+#[path = "mesh12_rim_row_reach.rs"]
+mod mesh12_rim_row_reach;
 #[path = "mesh7r1_probes.rs"]
 mod mesh7r1_probes;
 #[path = "mesh8r1_probes.rs"]

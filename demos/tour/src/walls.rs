@@ -144,6 +144,18 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         wall: 3,
         rows: &["a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung"],
     },
+    // The joined teapot spelled spout before handle: at ε 1e-6 and 1e-9
+    // the fold step adding the handle to the spouted pot refuses a
+    // keys-only mint; at 1e-12 it stops where wall 3 does
+    // (`teapot::wall4_probe`).
+    JoinStop {
+        scene: "teapot",
+        wall: 4,
+        rows: &[
+            "a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint",
+            "a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung",
+        ],
+    },
     // At the tour's scalar the union gets past its torus × spline
     // sections and the pierce pass, and stops at a leaf rim arc asked
     // against the leaf's other spline wall at 1e-9; at 1e-6, in the join.
@@ -156,7 +168,7 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         rows: &[
             "an-unread-rider-related-only-by-its-own-vertices-refuses",
             "a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero",
-            "lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus",
+            "a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung",
         ],
     },
 ];

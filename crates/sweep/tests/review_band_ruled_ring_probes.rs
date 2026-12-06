@@ -213,7 +213,7 @@ fn a_bore_in_a_keyhole_creases_removed_sliver_goes_with_it_at_the_closed_form() 
     topo::validate_pseudomanifold(&out.body, &topo::ContactRecords::default(), tol())
         .unwrap_or_else(|e| panic!("tier 3′, {e:?}"));
     sweep::test_support::assert_naming_totality(&body, &out, &creases, "keyhole bore");
-    let rec = out.naming.as_ref().expect("the surgery records its births");
+    let rec = &out.naming;
     for w in &walls {
         assert!(
             out.body.get_face(*w).is_none() && rec.dead.faces.contains(w),

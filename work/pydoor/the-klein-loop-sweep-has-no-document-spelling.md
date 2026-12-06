@@ -1,11 +1,12 @@
 ---
 id: the-klein-loop-sweep-has-no-document-spelling
 kind: issue
-title: the klein scene's one-body loop sweep has no document spelling: the sweep is banked and no node interpolates a curve through points
+title: an out-of-plane sweep has no document spelling: a document's path is planar, so projectbox's helix spring is not sayable
 status: open
 opened: 2026-10-02
 priority: P3
 cost: H
+refs: [node-sweep-evaluates-along-its-path, python-authors-a-path-and-a-sweep]
 ---
 
 Found by SHOW's `klein-scene-should-adopt-the-one-body-loop-sweep`
@@ -56,3 +57,40 @@ it flips back with this row, `TestProjectbox` building the spring.
 ## `path_start_frame` retired (FRAME, PR 6465, 2026-11-03)
 
 `geom_core::linalg::frame::path_start_frame` and its Python spelling `Frame.path_start_frame` retired in PR 6465, with the `FrameInput::{Tangent, ReferenceLadder}` words. A frame across a direction with no stated reference is now a written frame turned onto it: `RigidMotion::turned_onto(self, direction, site, band)` (`crates/geom-core/src/linalg/rigid_motion.rs`), e.g. `RigidMotion::axes_xy(p).turned_onto(t̂, …)` for a sweep's start. The klein loop's start placement is now `scalar::frame_across` (`demos/tour/src/scalar.rs`), which calls it. This row's status and title are the owning program's call.
+
+## Re-scoped to the out-of-plane scenes (PYDOOR sweep-eval lane, 2026-12-06)
+
+The sweep half of this row is gone: `node-sweep-evaluates-along-its-path`
+made `Node::Sweep` read a `Node::Path` (an open planar chain of line and
+arc legs) and build along it (`wire_sweep`,
+`crates/editor-core/src/eval/wire.rs`; `sweep::path_sweep`), and
+`SWEEP_FRONTIER` is retired. What remains is the path half, and it
+divides by plane:
+
+- **`klein`'s loop is planar**: two tangent arcs, 270° then 90°, in the
+  bottle's xz plane, so it is a document path of two `tangent_arc_to`
+  legs and its annulus, cut as the scene cuts it, a profile. It leaves
+  this row. What it still waits on is Python's constructor
+  (`python-authors-a-path-and-a-sweep`); whether a 270° tangent arc leg
+  replays and sweeps as one leg has not been run, and is that unit's
+  to find. The audit's row 15 flips with that unit, not this one.
+- **`projectbox`'s spring is out of plane**: a helix, which no planar
+  chain is. A document's path holds no 3-D leg (DESIGN
+  `[variables.kinds]`, `Path`; LIBRARY-DESIGN §L7 LQ3(a): NURBS and 3-D
+  legs banked), so this row is now that: an out-of-plane path, a helix
+  leg or an interpolated 3-D curve, with `sweep::path_sweep` able to
+  carry a section along it. The audit's row 40 flips with this row.
+
+The title above is the re-scoped one; the sections before this one are
+the finding as filed.
+
+## `klein` flipped (PYDOOR py-sweep lane, 2026-12-06)
+
+`python-authors-a-path-and-a-sweep` bound `Node.path` and `Node.sweep`.
+`TestKlein` (`crates/pncad-py/tests/test_north_star.py`) builds the loop
+as the annulus swept along two `tangent_arc_to` legs and places it on
+the bulb's neck; the audit's row 15 is YES. The 270° tangent arc replays
+and sweeps as one leg: the row asserts the two-arc loop has exactly
+twice the leg walls of the 270° arc swept alone. `s_duct` (row 20), a
+planar S, flipped with it (`TestSDuct`). What this row still holds is
+`projectbox`'s helix, and G2 holds `lily` and the twisted duct beside it.

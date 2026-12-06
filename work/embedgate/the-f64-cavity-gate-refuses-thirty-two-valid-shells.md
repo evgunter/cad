@@ -7,7 +7,7 @@ opened: 2026-11-12
 priority: P0
 cost: E
 refs: [the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
-blocked_on: [a-sphere-meeting-a-cylinder-at-a-shallow-angle-splits-to-the-depth-floor-at-the-circles-seam-vertex, a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget]
+blocked_on: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget]
 ---
 
 Split out of lane A of `the-at-rest-gate-certifies-embedding` (PR

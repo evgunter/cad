@@ -1085,8 +1085,9 @@ pub enum ValidationError {
     /// runs; the box's own reads (each face's cover and its placed
     /// extremes) decide on the geometry first (`crate::session_box`).
     OutsideSessionBox {
-        /// The box's extent less the points' reach, metres (negative).
-        margin: geom_core::MarginDiag,
+        /// Each face of the box the points reach past, with the box's
+        /// extent less their reach toward it.
+        walls: crate::PastWalls,
     },
     /// The body's cover reaches definitely past the session box
     /// (`session_box_reach`) and no point known to lie on it does: the
@@ -1099,8 +1100,9 @@ pub enum ValidationError {
     /// show it past.
     /// Reported alone, as [`Self::OutsideSessionBox`] is.
     SessionBoxUnshown {
-        /// The box's extent less the cover's reach, metres (negative).
-        margin: geom_core::MarginDiag,
+        /// Each face of the box the cover reaches past, with the box's
+        /// extent less its reach toward it.
+        walls: crate::PastWalls,
     },
     /// A face of the body has no cover, so the session box cannot bound
     /// its region, and no point known to lie on the body is past the box.
@@ -2404,13 +2406,15 @@ pub enum ValidationError {
         /// Where the touch was read, as coordinates.
         witness: String,
     },
-    /// Tier 3′ (D1 tier 3, C4): two faces of one solid that share no
-    /// edge, on carriers whose closed-form tangent line runs strictly
-    /// through both faces' interiors, with the solid's material in the
-    /// crescent between them (a bore tangent to a face from inside).
-    /// Such a line carries two coincident cusp edges, wedge 0, one per
-    /// cusp, and this body has none there: a defect of the body, which
-    /// no contact record answers for.
+    /// Tier 3′ (D1 tier 3, C4): two faces of one solid on carriers whose
+    /// closed-form tangent locus runs strictly through both faces'
+    /// interiors, with the solid's material in the crescent between them
+    /// (a bore tangent to a face from inside). Such a locus carries two
+    /// coincident cusp edges, wedge 0, one per cusp, and this body has
+    /// none there: a defect of the body, which no contact record answers
+    /// for. Found by the same-solid sweep for a pair that shares no edge
+    /// and no record, and read so by the confirm of a face–face record
+    /// naming the pair.
     CuspEdgesMissing {
         /// One face through the line.
         a: FaceKey,
@@ -2420,13 +2424,15 @@ pub enum ValidationError {
         /// read after "at" in the message.
         witness: String,
     },
-    /// Tier 3′ (D1 tier 3, C4): two faces of one solid that share no
-    /// edge and no record touch along the closed-form tangent line both
-    /// their carriers derive, with their outward normals agreeing there,
-    /// or agreeing at one sample and opposing at another
-    /// (`contact::TangentRuling`). The solid's material then lies on both
-    /// sides of a face along the line: a defect of the body, which no
-    /// contact record answers for. The sibling of
+    /// Tier 3′ (D1 tier 3, C4): two faces of one solid touch along the
+    /// closed-form tangent locus both their carriers derive, with their
+    /// outward normals agreeing there, or agreeing at one sample and
+    /// opposing at another (`contact::TangentRuling`). The solid's
+    /// material then lies on both sides of a face along the locus: a
+    /// defect of the body, which no contact record answers for. Found by
+    /// the same-solid sweep for a pair that shares no edge and no record,
+    /// and read so by the confirm of a face–face record naming the pair.
+    /// The sibling of
     /// [`Self::CuspEdgesMissing`], whose crescent both materials hold.
     MaterialOnBothSides {
         /// One face through the line.
@@ -4731,19 +4737,15 @@ impl ValidationError {
         use geom_brep::recourse::{read_at, undecided_at};
         let ended = |ending: Option<String>| ending.map(|e| format!(". {e}")).unwrap_or_default();
         match self {
-            Self::OutsideSessionBox { margin } => write!(
+            Self::OutsideSessionBox { walls } => write!(
                 f,
-                "the body reaches {} m past the {SESSION_BOX_EXTENT:e} m session box, which no \
-                 coordinate of a model may exceed (D4 ¶4). {SESSION_BOX}",
-                margin.readable_below_zero()
+                "{}. {SESSION_BOX}",
+                crate::BoxFinding::Outside(walls.clone())
             ),
-            Self::SessionBoxUnshown { margin } => write!(
+            Self::SessionBoxUnshown { walls } => write!(
                 f,
-                "the kernel's bound on the body's faces reaches {} m past the \
-                 {SESSION_BOX_EXTENT:e} m session box, and no point it reads on the body does: \
-                 the body may lie inside the box or past it, and a tighter bound, or a point read \
-                 on such a face, is not built yet. {SESSION_BOX}",
-                margin.readable_below_zero()
+                "{}. {SESSION_BOX}",
+                crate::BoxFinding::Unshown(walls.clone())
             ),
             Self::SessionBoxUncovered { cause, .. } => {
                 let (cause, recourse) = cause.words();
@@ -11189,7 +11191,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             body,
             carried,
             arrivals,
-            first_row,
         } = assembled;
         let (sign, facts) = geom_core::k_stats::checking(|| {
             kept_via(
@@ -11212,7 +11213,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             &carried,
             |records| crate::census::census_and_certify(&body, records, band, tol, Some(region)),
             &|solid| arrivals.get(&solid).copied(),
-            first_row,
         );
         let joined = arrivals
             .values()
@@ -11224,6 +11224,15 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // away is the bar ([`crate::census::RecordedAtRest::records`]).
         let mut records = carried;
         records.extend(recorded.records.rows().iter().cloned());
+        // The census numbers the rows it hands back from 0 and the
+        // arrivals' records cite their arrival, so every row a record
+        // cites is one of them.
+        if let Some(k) = records.cites_past(recorded.rows.len()) {
+            unreachable!(
+                "a `⊔`'s record cites row {k}, though its census returns {}",
+                recorded.rows.len()
+            );
+        }
         Ok(crate::finish::Censused {
             body: Self {
                 body,

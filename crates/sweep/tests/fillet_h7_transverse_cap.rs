@@ -124,7 +124,7 @@ fn carve_and_check(source: &Body<f64>, what: &str) -> Blended<f64> {
         vol0 - vol1
     );
 
-    let rec = out.naming.as_ref().expect("birth records");
+    let rec = &out.naming;
     for (band, crease) in &rec.blends {
         // The band is the arm's exact cylinder: radius R about a spine
         // along z at the sheet crossing (x = flat − R, |y| = h).
@@ -479,7 +479,7 @@ fn an_oblique_cap_cuts_the_ruled_band_off_in_an_ellipse() {
                 arcs > 0 && stray < 1e-12,
                 "{what}: {arcs} end arcs, one straying {stray} from a face it joins"
             );
-            let rec = out.naming.as_ref().expect("births");
+            let rec = &out.naming;
             let mut ellipses = 0;
             for (arc, _, _) in &rec.arcs {
                 let c = out
@@ -595,7 +595,7 @@ fn cap_transverse_picks_the_circle_the_ellipse_or_escalates() {
 fn a_cut_off_arc_at_the_wrong_radius_or_centre_is_refused_at_the_attachment_gate() {
     let source = rod_with_flat(tol());
     let out = carve_and_check(&source, "mutant base");
-    let rec = out.naming.as_ref().unwrap();
+    let rec = &out.naming;
     let (arc, _, _) = rec.arcs[0];
     let c = out
         .body
