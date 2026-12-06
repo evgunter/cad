@@ -2656,19 +2656,19 @@ fn singular_row_shape(
     Ok(())
 }
 
-/// The lattice's column count over the trim box `(u0, u1)`: `nu`, doubled
-/// until no mesh id the polygon holds at two UV locations
-/// ([`crate::cdt::ids_at_two_uvs`]) has exactly one lattice column
-/// strictly between two of its `u`s — the shape #678's non-manifold fan
-/// needs (`curved::pole_columns` carries the argument). Doubling keeps
-/// every column it had, so a span's count never falls, but it need not
-/// rise past one at the first doubling (the new columns can land outside
-/// a short span); the loop reads the count again after each, and ends
-/// once the spacing is under half the shortest span, where every span
-/// holds at least two. [`ceil_count`] caps the doubling.
+/// The lattice's column count over the trim box `(u0, u1)`: the least
+/// count at or above `nu` at which no mesh id the polygon holds at two UV
+/// locations ([`crate::cdt::ids_at_two_uvs`]) has exactly one lattice
+/// column strictly between two of its `u`s — the shape #678's
+/// non-manifold fan needs (`curved::pole_columns` carries the argument).
+/// The guard is not a bound (`[mesh.sizing]`), so it adds no column
+/// past the first count that clears it. Once the spacing is under half
+/// the shortest span every span holds at least two columns, so the
+/// least clearing count is at most the first count that small;
+/// [`ceil_count`] caps the search.
 ///
 /// Those ids are of two kinds. A singular vertex's copies (a pole side,
-/// [`singular_row_shape`]) span any `u` interval, and the doubling is
+/// [`singular_row_shape`]) span any `u` interval, and the search is
 /// what keeps one column off a short one. A vertex on the chart's cut met
 /// from both sides (a seam or a wrap edge walked out and back) has copies
 /// a whole period apart, `2π`, against an `h_u` every arm caps at `π/4`
@@ -2714,8 +2714,8 @@ fn repeat_columns(
     };
     while one_between(nu) {
         #[allow(clippy::cast_precision_loss)]
-        let doubled = 2.0 * nu as f64;
-        nu = ceil_count(doubled, 1.0)?;
+        let next = (nu + 1) as f64;
+        nu = ceil_count(next, 1.0)?;
     }
     Ok(nu)
 }
@@ -5301,19 +5301,21 @@ pub(super) mod tests {
         );
     }
 
-    /// **`repeat_columns` takes the lattice off #678's shape.** A pole
-    /// side over `u ∈ [0.45, 0.55]` on a box `[0, 1]` has exactly one
-    /// column strictly between its ends at `nu = 2` (at ½), and the first
-    /// doubling's new columns (¼, ¾) land outside it; the count must keep
-    /// doubling until two columns stand between, and a side with none or
-    /// two between is left as it is.
+    /// **`repeat_columns` answers the least count that clears #678's
+    /// shape.** A pole side over `u ∈ [0.45, 0.55]` on a box `[0, 1]` has
+    /// exactly one column strictly between its ends at every even count
+    /// to 20 and none or two at every odd one from 3, so the count it
+    /// answers is the next odd one: handed 2 it answers 3 (none between),
+    /// handed 12 it answers 13 (two between) past 12 and before 14, both
+    /// one between. A count that left one between, or one past the least
+    /// that clears, fails here.
     ///
     /// A seam vertex's copies a period apart, at `u = 0` and `2π` on the
     /// box `[0, 2π]`, are read by the same rule: handed `nu = 2` (one
-    /// column, at π) it doubles; at the `nu = 8` every arm's step cap
+    /// column, at π) it answers 3; at the `nu = 8` every arm's step cap
     /// gives that box (`h_u ≤ π/4`) it is left as it is.
     #[test]
-    fn repeat_columns_doubles_past_one_column_between() {
+    fn repeat_columns_answers_the_least_count_that_clears() {
         let half_pi = core::f64::consts::FRAC_PI_2;
         let polygon = [
             (0.0, 0.0, 1u32),
@@ -5330,16 +5332,19 @@ pub(super) mod tests {
                 })
                 .count()
         };
-        assert_eq!(between(2), 1);
-        assert_eq!(between(4), 1, "the first doubling alone does not clear it");
-        let polygon = super::TrimPolygon::of_loops(&polygon, &[]);
-        let nu = super::repeat_columns(&polygon, (0.0, 1.0), 2).unwrap();
-        assert!(between(nu) >= 2, "nu {nu} leaves {} between", between(nu));
         assert_eq!(
-            super::repeat_columns(&polygon, (0.0, 1.0), 3).unwrap(),
-            3,
-            "none between at nu 3 is left as it is"
+            [2, 3, 12, 13, 14].map(between),
+            [1, 0, 1, 2, 1],
+            "the witness: one between at 2, 12 and 14, not at 3 or 13"
         );
+        let polygon = super::TrimPolygon::of_loops(&polygon, &[]);
+        for (start, least) in [(2, 3), (3, 3), (12, 13), (13, 13), (14, 15)] {
+            assert_eq!(
+                super::repeat_columns(&polygon, (0.0, 1.0), start).unwrap(),
+                least,
+                "handed {start}, the least count at or above it that clears"
+            );
+        }
 
         let tau = core::f64::consts::TAU;
         let band = [
@@ -5351,8 +5356,8 @@ pub(super) mod tests {
         let band = super::TrimPolygon::of_loops(&band, &[]);
         assert_eq!(
             super::repeat_columns(&band, (0.0, tau), 2).unwrap(),
-            4,
-            "seam copies with one column between double"
+            3,
+            "seam copies with one column between take one more"
         );
         let cap = (tau / crate::sizing::MAX_ANGULAR_STEP).ceil();
         assert_eq!(cap, 8.0, "the step cap's count over a whole turn");
@@ -5365,15 +5370,15 @@ pub(super) mod tests {
 
     /// **`repeat_columns` holds every pole side the pole-side rule read**
     /// (`work/lathe/the-main-merge-drops-mains-pole-form-and-pole-side-column-intents.md`,
-    /// item 3). That rule doubled the column count until no side of the
-    /// polygon between two copies of one singular vertex had exactly one
-    /// column strictly between its ends. Those two copies are one mesh id
-    /// at two `u`s, so each such side is a span `repeat_columns` reads,
-    /// among the spans it reads. On pole sides narrow and wide, single and
-    /// several, at both ends of the box and beside seam copies a period
-    /// apart, from every starting count to 16: the count `repeat_columns`
-    /// answers leaves no pole side one column, and is never below the
-    /// pole-side rule's.
+    /// item 3): no side of the polygon between two copies of one singular
+    /// vertex has exactly one column strictly between its ends. Those two
+    /// copies are one mesh id at two `u`s, so each such side is a span
+    /// `repeat_columns` reads, among the spans it reads. On pole sides
+    /// narrow and wide, single and several, at both ends of the box and
+    /// beside seam copies a period apart, from every starting count to
+    /// 16: the count `repeat_columns` answers leaves no pole side one
+    /// column, and is never below the least count at or above the start
+    /// that clears the pole sides alone.
     #[test]
     fn repeat_columns_holds_every_pole_side() {
         use core::f64::consts::{FRAC_PI_2, TAU};
@@ -5397,7 +5402,7 @@ pub(super) mod tests {
         };
         let oracle = |sides: &[(f64, f64)], window: (f64, f64), mut nu: usize| {
             while sides.iter().any(|&side| between(window, nu, side) == 1) {
-                nu *= 2;
+                nu += 1;
             }
             nu
         };
@@ -5465,7 +5470,7 @@ pub(super) mod tests {
                 );
                 assert!(
                     nu >= oracle(&sides, window, start),
-                    "{what}, from {start}: nu {nu} below the pole-side rule's {}",
+                    "{what}, from {start}: nu {nu} below the pole sides' least {}",
                     oracle(&sides, window, start)
                 );
             }
