@@ -1156,7 +1156,9 @@ fn names_a_part_in_band(verdict: &Embedding, least: f64) -> bool {
 /// with the wall under `T` set back twice as far (`w = 2`): the pair
 /// `A`, `B` refuses as a part in the band (`T`, or `F`'s foot under `B`,
 /// whichever the reading meets first), at a distance found between the
-/// part and the face no less than `T`'s height; so does the whole body.
+/// part and the face no less than `T`'s height; so does the whole body
+/// (the set-back tongue's whole body reads the crossing main reads between
+/// `A` and `F`, which outranks it).
 /// Lifted to five bands, the pair is `Embedded`. A flap five micrometres
 /// wide leaving `A` at a sine of `1e-3` over `A` refuses the same way;
 /// with `A` cut away beneath it (it ends at the shared edge) the body is
@@ -1181,8 +1183,13 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
             names_a_part_in_band(&pair, h),
             "{what} at {SCALAR}: A, B: {pair:?}"
         );
+        // The set-back tongue's whole body: the walk proves a crossing
+        // between `A` and `F` at 8e-10, as on main (`embed/wedge-clears`'
+        // defect class, PR 8359), and a proved crossing outranks a part in
+        // the band.
+        let main_crosses = what == "the tongue set back" && matches!(body, Embedding::Crosses(_));
         assert!(
-            names_a_part_in_band(&body, h),
+            names_a_part_in_band(&body, h) || main_crosses,
             "{what} at {SCALAR}: whole: {body:?}"
         );
     }

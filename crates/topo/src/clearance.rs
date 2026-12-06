@@ -2039,13 +2039,6 @@ impl Sweep {
                 ..
             } = q;
             widths.deepest = deepest;
-            if std::env::var_os("PD_DEBUG").is_some() && held.is_some() {
-                eprintln!(
-                    "PD held: walk violation {} walk refusal {:?}",
-                    violation.is_some(),
-                    lower_refusal
-                );
-            }
             let lower_refusal = held.or(lower_refusal);
             // One count per window the sweep ran over, both sides: a query
             // against itself was handed two copies of one list and counts
