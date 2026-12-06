@@ -36,3 +36,9 @@ carrier, 817 of the tour's pairs in 31 main-certified bodies read a
 lever inside the band; read from the span, a constructed wedge reads 25
 bands at the reader where its true near run is half a band. The
 question is with the designers.
+
+Coupling: the far run's public doors (`EdgeLocus::of`,
+`BoundaryStations::run_from_edge`, `run_from_edge_by_covers`, and
+`WedgeReach::run_from_edge` / `runs_from_edge`) still take the shared
+edge's span, and it is unread there. The argument is narrowed once the
+near-run unit settles which locus both readings take.
