@@ -59,3 +59,13 @@ the question:
 
 **Review tier: dual, letter H** (it removes a gate from the verdict
 path, and every verdict that moves has to be shown sound).
+
+## A sentence this unit cannot build as written (2026-12-06, from the asks' lane)
+
+`[topology.tiers]`'s second-order reading, "half the run squared times
+their relative curvature", levers at "the run", and once tier 3 keeps
+none the text defines no run beside "no length gates that proof". So
+the unit's measure-first says what the second-order arm's reach IS
+once the lever goes (a length of the cell, a distance the asks already
+certify, or nothing), and if that is a choice with several answers it
+is weighed by designers before anything is cut.

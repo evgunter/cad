@@ -7,6 +7,7 @@ opened: 2026-12-05
 priority: P1
 cost: M
 branch: embed/cover-gauge
+pr: 8493
 ---
 
 
