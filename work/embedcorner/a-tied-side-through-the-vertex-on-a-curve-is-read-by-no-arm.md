@@ -33,7 +33,7 @@ vertex, its jets the edge's own.
 
 The finding is misframed. `Zero::Through(s, _, w)` names a side `s` of
 the presented rectangle, so it is a chart iso-line and never a general
-curve. `tied_side`'s `Zero::Through` arm (`crates/topo/src/injective.rs:1902`)
+curve. `tied_side`'s `Zero::Through` arm (`crates/topo/src/injective.rs:1984`)
 reads it on `p.along_side`, which gives the surface's own jets along that side.
 That side is curved in space wherever the surface is: a cylinder's circle at
 `v = 0` reads its bend of 1 on both arms. PR 8191's reviewer B built that
@@ -41,4 +41,4 @@ case (`probe_a_curved_side_through_the_vertex_is_read_by_the_through_arm`,
 `embedcorner/review-one-vertex-reading-b`). The reading returns the bends
 `[0.9999, 1.00025]` on both arms, and `tied_parted` reads the pair apart.
 A curved edge that is not an iso-line is never presented as `Zero::Through`
-(`side_through`, `injective.rs:5936`, builds one only from an edge clipped along a side of the rectangle: a line, or a circle where the iso-line is one), so no arm is owed.
+(`side_through`, `injective.rs:6031`, builds one only from an edge clipped along a side of the rectangle: a line, or a circle where the iso-line is one), so no arm is owed.

@@ -45,9 +45,9 @@ than the rim.
 
 ## Closed (PR 8191)
 
-Built as `join_of` (`crates/topo/src/injective.rs:8842`), `join_smooth`
-(`:8873`) and `through_of`'s join branch (`:7302`), and read by the tie
-reading's curve side (`tied_curve`, `:1996`).
+Built as `join_of` (`crates/topo/src/injective.rs:8867`), `join_smooth`
+(`:8899`) and `through_of`'s join branch (`:7328`), and read by the tie
+reading's curve side (`tied_curve`, `:2010`).
 - **G1** is pinned by
   `crease_rows::a_closed_edge_whose_join_is_not_smooth_is_not_read_through_it`.
 - **The rest of the join's guards** are pinned by

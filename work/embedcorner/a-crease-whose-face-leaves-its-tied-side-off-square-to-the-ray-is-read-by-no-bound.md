@@ -1,7 +1,7 @@
 ---
 id: a-crease-whose-face-leaves-its-tied-side-off-square-to-the-ray-is-read-by-no-bound
 kind: issue
-title: A crease whose face leaves its tied side off square to the ray (|f·r̂| past the band) is refused: the same-side slice argument has no bound for the drift and the slice offset
+title: "A crease whose face's lines run along the ray past the band over its reach is refused by a narrowing the bridge does not need: drop it once the bridge has witnesses past it"
 status: open
 opened: 2026-12-06
 priority: P3
@@ -11,39 +11,35 @@ cost: M
 
 ## Finding
 
-PR 8191 narrows the tie reading's same-side case (`opening`,
-`crates/topo/src/injective.rs:1847`; the argument at `tied_parted`,
-`:1798`). It reads only where each face leaves its tied side square to
-the ray to the band: `|f·r̂|/|f|` over the rectangle (`TiedSide::off`,
-set in `tied_read`, `:2028`), levered at the tie's arm and decided
-zero. Past that, the slice argument fails in two places (PR 8191's
-review A, MAJOR-1):
+PR 8191's tie reading reads a crease, two faces on one side of the tie's
+plane, by its same-side case (`opening`,
+`crates/topo/src/injective.rs:1868`; the argument at `tied_parted`,
+`:1812`). Its soundness rests on the bridge in `tied_parted`'s doc:
+- the excess is decided less `steep·(|offₓ|/σₓ + |off_y|/σ_y)`,
+  with `steep` the larger of the two tied sides' slopes over their arms;
+- that holds whatever each face's lines run along the ray (`TiedSide::off`,
+  `steep`, `reach`, set in `tied_read`, `:2044`).
 
-- **Drift.** A face's slice tangent is `f` projected along its tied
-  side's own tangent `γ′`, not square to the ray. They differ by about
-  `(f·r)·bend·s`.
-- **Slice offset.** A face's line out of its tied point at `σ` reaches
-  the slice `s = σ + ∫f·r̂`, so the two faces' tied points are compared
-  at different `σ`.
+On top of that the case is **narrowed**. It reads only where each face's
+lines run along the ray by no more than the band over the face's reach
+(`off·reach` decided zero). That narrowing is not a premise: it was kept
+after the fold's argument had been found wrong twice in the PR (review A's
+round-1 MAJOR-1, review B's round-2 MAJOR-1). It keeps the fold at the
+band's size and the soundness on two layers (the orchestrator's ruling,
+2026-12-06).
 
-A demonstrated crossing that every other premise admits is
-`crease_rows::an_oblique_crease_that_crosses_is_not_read_apart`.
+What it refuses is sound to read under the bridge:
+- `crease_rows::a_crossing_on_a_chart_skewed_along_the_ray_is_not_read_apart`'s
+  control, skewed `10` along the ray, with no crossing;
+- `crease_rows::a_face_leaning_along_the_ray_over_a_long_reach_is_not_read`.
 
-**Reach (likely)**: creases on cone generators, on oblique cylinders,
-and on charts skewed along the ray, wherever the lean excess is under
-`|f·r|·Δbend·s` over the cell. Nothing measured reaches it. The census
-door and the 16 bore-rim pairs asked alone have `|f·r̂|/|f| ≤ 2e-14`.
+**Reach (likely)**: creases on cone generators, on oblique cylinders, and
+on charts skewed along the ray. Nothing measured reaches it. The census
+door and the 16 bore-rim pairs asked alone have `off·reach ≤ 4e-15`.
 
 ## What a fix needs
 
-Two things, and the second is the costly one:
-
-- Read each face's lean on its true slice tangent `N×r`, enclosed over
-  the rectangle.
-- Show that every face point is reached from a tied point in its own
-  slice by a path inside the patch. Over a parameter rectangle nothing
-  gives that path where `f·r ≠ 0`: it is a reachability statement, not
-  an enclosure. Alternatively, separate the faces in `(s, depth)` with
-  `∂_s` enclosed too.
-
-Build it only once a measured ask needs it.
+Drop the narrowing once the bridge has witnesses past it: cone
+generators, oblique cylinders and skewed charts that a body presents at a
+tied vertex, read apart by the fold alone, with no crossing the fold
+admits. Then the guard goes, and its row's control reads.

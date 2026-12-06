@@ -177,7 +177,12 @@
 //! The second-order arm concedes the first-order terms of its Taylor
 //! reading ([`curving`], [`tied_parted`] with [`tied_curve`], [`lens_parts`]): the zero lies on the
 //! separator, or the two tied curves meet, only to the band, and the two
-//! leave it, or each other, at a sine zero only to the band.
+//! leave it, or each other, at a sine zero only to the band. On one side
+//! of the tie's plane ([`tied_parted`]'s crease), which reads no
+//! separator, it concedes the same terms in each slice square to the
+//! ray: the two tied sides' places there are ordered only to the band,
+//! and only for faces whose lines run along the ray by no more than the
+//! band over their reach.
 //!
 //! - **At a vertex** the arm decides both terms itself, at the tie's arm:
 //!   the slopes are decided `Zero` (at a lens's end, not off the face),
@@ -1704,10 +1709,10 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 /// 2. The two open apart ([`opening`]), levered at the tie's arm, past
 ///    the band ([`parts`]): on opposite sides of `ψ`, their two sines
 ///    summed, and then a point of both lies on both tied sides; on one
-///    side, only where each face leaves its tied side square to the ray
-///    to the band, the second's lean along the parting toward `toward`
-///    past the first's, less what each face's lines out of its tied side
-///    run along the ray can move it (below).
+///    side, the second's lean along the parting toward `toward` past the
+///    first's, less what the faces' lines running along the ray can move
+///    it (below), where each face's lines run along the ray by no more
+///    than the band.
 /// 3. Each tied side is read as its arms out of the vertex: a corner's
 ///    side is one, a side through the vertex two, its pieces either side
 ///    of the vertex's place on it. An arm is a graph over the ray from
@@ -1731,7 +1736,9 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 /// by the slices square to the ray. Write `r̂`, `â` for the ray and the
 /// parting made unit, `n̂` for `ψ`'s unit normal, and `s`, `x`, `z` for a
 /// point's coordinates along them: its slice, its place along the
-/// parting, its depth off `ψ`.
+/// parting, its depth off `ψ`. Each tied side is a graph `x = g(s)` over
+/// its own range of slices `I`, an interval holding the vertex's slice
+/// `0`, with `|g′| ≤ steep` over it ([`TiedSide::steep`]).
 ///
 /// - **Each face is its lines out of its tied side.** The face's part of
 ///   its rectangle is swept by the chart's lines across its tied side,
@@ -1741,43 +1748,50 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 ///   Every such line's velocity lies in `f`, the chart's derivative
 ///   across the side enclosed over the whole rectangle
 ///   ([`Presented::leaving`]).
-/// - **Where `f·r̂ = 0`**, each line lies in its own tied point's slice.
-///   There it runs along `f` itself, which is `f` made square to the ray,
-///   `h`. So in each slice `s` the face is the lines out of its one tied
-///   point at `s`, and a face reaches no slice its tied side does not:
-///   two arms on opposite sides of the vertex along the ray share no
-///   slice, and a corner's other side is one of those lines, so it runs
-///   back along the ray by nothing.
-/// - **The tied points are compared as graphs over `s`**, `x = g(s)`, at
-///   the one `s` of the slice: steps 3 and 4 read `g′` at the vertex and
-///   `g″` over every arm pair, so in every slice the second's tied point
-///   stands at or past the first's along the parting, toward `toward`.
-/// - **Each line is a graph over depth**, `x` against `z`, whose slope
-///   `(f·â)/(f·n̂)` is the cotangent of `h`'s angle off the parting. On
-///   one side of `ψ` that cotangent rises with the lean `(h·â)/|h|` at a
-///   rate of at least 1, so the second's lean past the first's by `δ`
-///   (step 2) puts every line of the second past every line of the first
-///   at every depth by at least `δ·|z|`. A common point would need them
-///   level, so there is none, but within the conceded first-order terms.
-/// - **Where `f·r̂` is not zero but within the band.** Let `η` bound
-///   `|f·r̂|/|f|` over the rectangle. Then a point at length `L` along its
-///   line lies in the slice `η·L` or less from its tied point's. So its
-///   place along the parting is off the face's at its own slice by at
-///   most `η·L·max|g′|`, `g′` the side's slope over its arms. Its depth is
-///   at least `L` times the face's sine `σ` off `ψ`, so the error is at
-///   most `|z|·η·max|g′|/σ`: per unit depth, as the lean's excess is.
-///   Each face carries its own error, one term per face. So step 2 decides
-///   the excess less `η·max|g′|/σ` for each of the two faces, `η`, `g′` and
-///   `σ` each the face's own enclosure. The normaliser is the sine, the
-///   depth a unit length of line gains: it turns a slice error per unit
-///   length into one per unit depth, and the excess is per unit depth.
+/// - **Along a line, place and depth move in a fixed ratio.** A line
+///   moves along the parting by `f·â` and off `ψ` by `f·n̂` per unit
+///   parameter. Their ratio is the cotangent of `h`'s angle off the
+///   parting, `h` being `f` made square to the ray, whatever `f·r̂` is,
+///   because `â` and `n̂` are square to the ray. On one side of `ψ` that
+///   cotangent rises with the lean `(h·â)/|h|` at a rate of at least 1. So
+///   a point at depth `|z|` on a line out of the tied point at `s₀` has
+///   its place at least `g(s₀) + cot_min·|z|` and at most
+///   `g(s₀) + cot_max·|z|`, toward `toward`.
+/// - **A line leaves its tied point's slice by at most `η·L`**, where `L`
+///   is its length and `η` bounds `|f·r̂|/|f|` over the rectangle
+///   ([`TiedSide::off`]). Its depth is at least `σ·L`, `σ` the face's sine
+///   off `ψ`. So two points in one slice at one depth, one on each face,
+///   come from tied points `s₀ˣ` and `s₀ʸ` with
+///   `|s₀ˣ − s₀ʸ| ≤ (ηₓ/σₓ + η_y/σ_y)·|z|`.
+/// - **The bridge.** Some `s*` between `s₀ˣ` and `s₀ʸ` lies in both
+///   sides' ranges. If `0` lies between them, `s* = 0`. Otherwise both lie
+///   on one side of `0`, and the nearer to `0`, say `s₀ˣ`, lies in the
+///   other's range too, since that range holds `0` and the farther; take
+///   `s* = s₀ˣ`. Steps 3 and 4 put the second's side at or past the
+///   first's at `s*`. Each of `[s₀ˣ, s*]` and `[s*, s₀ʸ]` lies in its own
+///   side's range, so the two sides' places move by at most
+///   `steep·|s₀ˣ − s₀ʸ|` in all, `steep` the larger of the two sides'. Only
+///   each side's own span is used: a line that runs past its side's last
+///   slice is bridged through the other side, never through a `g` that
+///   does not exist there.
+/// - **So the case reads** where the second's lean exceeds the first's
+///   by more than `steep·(ηₓ/σₓ + η_y/σ_y)`: then every point of the
+///   second stands past every point of the first, in its slice at its
+///   depth, by a positive multiple of `|z|`. A common point would need it
+///   zero, so there is none, but within the conceded first-order terms.
+///   Step 2 decides that excess. An unbounded `steep`, a side whose run
+///   along the ray reaches zero over an arm, makes the excess unbounded
+///   below, and the case refuses.
 ///
-/// The case reads only where `|f·r̂|/|f|`, levered at the tie's arm, is
-/// decided zero at the band on both faces. Off that, a line runs along
-/// the ray by more than the band over the arm, and the face's slice
-/// tangent is `f` projected along the side's own tangent, not square to
-/// the ray. Nothing bounds that drift by the excess, and the case
-/// refuses. A ray on `ψ` with the opposite lean order is a crossing,
+/// **A narrowing, not a premise.** The case also reads only where each
+/// face's lines run along the ray by no more than the band over the
+/// rectangle: `|f·r̂|/|f|` times the face's reach ([`TiedSide::reach`]),
+/// decided zero at the band on both faces. The argument above does not
+/// need it, so the fold stays at the band's size. A face leaning along
+/// the ray, on a cone's generators, an oblique cylinder or a chart skewed
+/// along the ray, refuses
+/// (`a_crossing_on_a_chart_skewed_along_the_ray_is_not_read_apart`'s
+/// control). A ray on `ψ` with the opposite lean order is a crossing,
 /// refused. Here the bend's sign is load-bearing: it is the side of the
 /// first the second stands on, decided toward `toward` in step 4, which
 /// the lean order is read against.
@@ -1816,7 +1830,7 @@ fn tied_parted(
     };
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
     let level = is_zero((y.slope - x.slope) * tie.arm.length(), band);
-    opening(&x, &y, toward, tie, band).is_some_and(|o| parts([o], &psi, Some(tie.arm), band))
+    opening(&x, &y, toward, band).is_some_and(|o| parts([o], &psi, Some(tie.arm), band))
         && level
         && x.bends.iter().all(|bx| {
             y.bends.iter().all(|by| {
@@ -1837,11 +1851,12 @@ fn tied_parted(
 ///   the two sines off `ψ`, summed;
 /// - **one side**: the parting, toward `toward`, is outside exactly where
 ///   the second face leans further along it than the first
-///   ([`TiedSide::lean`]). Only where each face leaves its tied side
-///   square to the ray to the band ([`TiedSide::off`] levered at the
-///   tie's arm, decided zero). The opening is that lean's excess less
-///   each face's `|off|·steep/sine` ([`tied_parted`]'s same-side
-///   argument), decided one strict sign toward `toward`.
+///   ([`TiedSide::lean`]). Only where each face's lines run along the
+///   ray by no more than the band ([`TiedSide::off`] times
+///   [`TiedSide::reach`], decided zero). The opening is that lean's excess
+///   less `steep·(|offₓ|/sineₓ + |off_y|/sine_y)`, `steep` the larger of
+///   the two sides' ([`tied_parted`]'s bridge), decided one strict sign
+///   toward `toward`.
 ///
 /// The one-sided form is decided twice, for two different things. The
 /// sign, at the enclosure's own width, says which way the excess points:
@@ -1850,25 +1865,20 @@ fn tied_parted(
 /// since both of its terms are magnitudes.
 ///
 /// `None` where neither holds.
-fn opening(
-    x: &TiedSide,
-    y: &TiedSide,
-    toward: Interval,
-    tie: &Tie,
-    band: Band,
-) -> Option<Interval> {
+fn opening(x: &TiedSide, y: &TiedSide, toward: Interval, band: Band) -> Option<Interval> {
     if x.side == flip(y.side) {
         return Some(x.sine + y.sine);
     }
     if x.side != y.side {
         return None;
     }
-    let square = |t: &TiedSide| is_zero(t.off * tie.arm.length(), band);
+    let square = |t: &TiedSide| is_zero(t.off * t.reach, band);
     if !(square(x) && square(y)) {
         return None;
     }
-    let fold = |t: &TiedSide| t.off.abs() * t.steep / t.sine;
-    let excess = (y.lean - x.lean) * toward - fold(x) - fold(y);
+    let steep = x.steep.max(y.steep);
+    let shift = |t: &TiedSide| t.off.abs() / t.sine;
+    let excess = (y.lean - x.lean) * toward - steep * (shift(x) + shift(y));
     (definite_as(
         SELF_INTERSECTION_DEPARTURE_SIDE,
         Margin::sign_of(excess),
@@ -1926,6 +1936,10 @@ struct TiedSide {
     /// The side's slope over the ray along the parting, in magnitude,
     /// over all its arms: `|g′|` for the side read as a graph `g(s)`.
     steep: Interval,
+    /// How far the face's lines out of its tied side run in the
+    /// rectangle, at most: `sup|f|` times the rectangle's width across
+    /// the side ([`opening`]'s guard).
+    reach: Interval,
 }
 
 /// **A face's tied side under [`tied_parted`]'s plane**: its side on
@@ -2036,6 +2050,10 @@ fn tied_read(
     jets: impl Fn((f64, f64)) -> (Vec3<Interval>, Vec3<Interval>),
 ) -> Option<TiedSide> {
     let f = p.leaving(s);
+    let width = match s.axis() {
+        Axis::U => p.x.1 - p.x.0,
+        Axis::V => p.y.1 - p.y.0,
+    };
     let Some(Departs::At(side, sine)) =
         departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
     else {
@@ -2060,6 +2078,7 @@ fn tied_read(
         lean: lean(f, tie),
         off: f.dot(r) / (f.norm() * r.norm()),
         steep,
+        reach: f.norm() * at(width),
     })
 }
 
@@ -7263,6 +7282,13 @@ fn sharing(
     Ok(shared)
 }
 
+/// **Half the span a conic is read over, centred on a vertex**
+/// ([`through_of`]): half a turn and a sixty-fourth more, so the span
+/// holds the vertex's parameter and not its next turn either way. Over it
+/// a circle or an ellipse meets the vertex once, as [`past_read`]'s
+/// argument needs.
+const CONIC_HALF_SPAN: f64 = TURN * (0.5 + 1.0 / 64.0);
+
 /// **The curve `e` read through a `corner`'s vertex**: its closed form
 /// continued past that end, over its own span `(t0, t1)` and as much
 /// again, or half what a turn leaves, whichever is less. `None` with no
@@ -7310,7 +7336,7 @@ fn through_of(
         {
             return Err(Unpresented::Local);
         }
-        let half = TURN * (0.5 + 1.0 / 64.0);
+        let half = CONIC_HALF_SPAN;
         return Ok(Some(Through {
             corner: c,
             end: End::Start,
@@ -7336,8 +7362,7 @@ fn through_of(
     let span = if stops {
         (t0, t1)
     } else if conic || turn {
-        let half = TURN * (0.5 + 1.0 / 64.0);
-        (t - half, t + half)
+        (t - CONIC_HALF_SPAN, t + CONIC_HALF_SPAN)
     } else {
         let ext = (t1 - t0).min((TURN - (t1 - t0)) * 0.5);
         if ext.is_nan() || ext <= 0.0 {
@@ -8866,10 +8891,11 @@ fn join_of(
 /// ([`SELF_INTERSECTION_CORNER`]), and the two not opposed. It is one
 /// value of the edge, the same at every depth. G1 says nothing of where
 /// the ends are: that the curve's end is its start is the edge's
-/// `ends == [v, v]` ([`join_of`]), held by the body's own check that an
-/// edge's curve ends at its vertices, and the closed form continued past
-/// its end then runs on as its start does, which [`join_of`]'s reading
-/// reads it as.
+/// `ends == [v, v]` ([`join_of`]), the stored vertex lying off the
+/// carrier at either end by at most the edge's certified tolerance
+/// (`EdgeCurve::certify`'s end check, the module's first concession).
+/// The closed form continued past its end then runs on as its start
+/// does, which [`join_of`]'s reading reads it as.
 fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
     let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref()) else {
         return false;
@@ -46267,6 +46293,266 @@ mod crease_rows {
         };
         assert!(parted(0.0), "square: the excess reads");
         assert!(!parted(0.5 * zero), "within the fold: refused");
+    }
+
+    /// **The fold reads an excess by its side of the fold** (review B's
+    /// second round): the fold row's pair, its fold `tan 1.2·|off|/σ` four
+    /// thresholds, with the first face's lean set `d` thresholds past the
+    /// fold. Half a threshold either side of it refuses (the band), `0.95`
+    /// past refuses, `1.05` past reads. Red if the fold or the band is
+    /// misplaced.
+    #[test]
+    fn the_fold_reads_an_excess_by_its_side_of_the_fold() {
+        let (zero, k_band, esc) = (band().zero(), band().k(), band().escalate());
+        let sigma = 1.2f64.tan() / (8.0 * k_band);
+        let ly = (1.0 - sigma * sigma).sqrt();
+        let k = 0.5 * zero;
+        let fold = k * 1.2f64.tan() / sigma;
+        let sy = plane(dir(ly, -sigma));
+        let parted = |d: f64| {
+            let lx = ly - fold - d * esc;
+            let sx = plane(dir(lx, -(1.0 - lx * lx).sqrt()));
+            let x = corner(&sx);
+            let mut y = skew(curve(&sy, 1.0, 1.0, 0.0), k);
+            let Zero::Curve(_, c) = &mut y.zero else {
+                unreachable!()
+            };
+            c.t = (-1.2, 1.2);
+            tied_parted(
+                &x,
+                &y,
+                key(1),
+                origin(),
+                &tie(1.0, 1.0),
+                Sign::Positive,
+                band(),
+            )
+        };
+        assert!(!parted(0.5), "half a threshold past the fold: refused");
+        assert!(!parted(-0.5), "half a threshold under it: refused");
+        assert!(!parted(0.95), "0.95 thresholds past: refused");
+        assert!(parted(1.05), "1.05 thresholds past: reads");
+    }
+
+    /// A face presented on a conic `c + a·cos t + b·sin t` over `t`, its
+    /// edge `edge`, its lines three metres long across it.
+    fn conic_on<'s>(
+        s: &'s Surface<Interval>,
+        c: [f64; 3],
+        a: [f64; 3],
+        b: [f64; 3],
+        t: (f64, f64),
+        edge: u64,
+    ) -> Presented<'s> {
+        let mut p = curve(s, 1.0, 1.0, 0.0);
+        let Zero::Curve(_, cv) = &mut p.zero else {
+            unreachable!()
+        };
+        cv.form = Form::Harmonic {
+            chart: ChartCurve::harmonic_for_tests(Harmonic {
+                p0: [iv0(0.0); 2],
+                pa: [iv0(0.0); 2],
+                pb: [iv0(0.0); 2],
+                pl: [iv0(1.0), iv0(0.0)],
+            }),
+            image: Box::new(Trig {
+                c: Point3::new(iv0(c[0]), iv0(c[1]), iv0(c[2])),
+                a: v3(a[0], a[1], a[2]),
+                b: v3(b[0], b[1], b[2]),
+            }),
+        };
+        cv.t = t;
+        cv.along.edges = vec![key(edge)];
+        p.y = (0.0, 3.0);
+        p
+    }
+
+    /// Review B's second-round cell, its first face ruled `k` along the
+    /// ray. X: the circle of radius `1e-5` in `z = 0`, tangent to `+x` at
+    /// the origin, bending toward `−y`, over a `±1e-7` m arc, its face the
+    /// cylinder over that arc ruled along `(k, −0.006, −√(1−0.006²))`. Y:
+    /// the ellipse of semi-axes `4.5e-3` along `x` and `0.2` along `y`,
+    /// tangent to `+x` at the origin, bending toward `−y`, over
+    /// `t ∈ ±asin 0.6`, its face ruled along `(0, 0.006, −√(1−0.006²))`,
+    /// square to the ray. The tie's arm is `1e-6`; the lines run three
+    /// metres.
+    fn arm_end(k: f64) -> bool {
+        let (lx, ly) = (-0.006f64, 0.006f64);
+        let dx = unit([k, lx, -(1.0 - lx * lx).sqrt()]);
+        let dy = [0.0, ly, -(1.0 - ly * ly).sqrt()];
+        let ex = unit([1.0 - dx[0] * dx[0], -dx[0] * dx[1], -dx[0] * dx[2]]);
+        let (sx, sy) = (plane_ud(ex, dx), plane_ud([1.0, 0.0, 0.0], dy));
+        let rx = 1e-5;
+        let x = conic_on(
+            &sx,
+            [0.0, -rx, 0.0],
+            [0.0, rx, 0.0],
+            [rx, 0.0, 0.0],
+            (-1e-7 / rx, 1e-7 / rx),
+            1,
+        );
+        let (al, be) = (4.5e-3, 0.2);
+        let ty = 0.6f64.asin();
+        let y = conic_on(
+            &sy,
+            [0.0, -be, 0.0],
+            [0.0, be, 0.0],
+            [al, 0.0, 0.0],
+            (-ty, ty),
+            2,
+        );
+        tied_parted(
+            &x,
+            &y,
+            key(1),
+            origin(),
+            &tie(1e-6, 1.0),
+            Sign::Positive,
+            band(),
+        )
+    }
+
+    /// **A crease whose lines run past the end of its tied side's arc is
+    /// not read apart, though it crosses** (review B's second round). X's
+    /// lines out of its `±1e-7` m arc, ruled `0.9e-3` along the ray, reach
+    /// the slice `2.5e-3` at a length of `2.75`. There Y's ellipse has
+    /// fallen `0.017` below X's arc, and the faces cross transversally at
+    /// about `(2.48e-3, −1.65e-2, −2.75)`, inside both cells. Every other
+    /// premise holds, with an excess of `0.012`. Two things refuse it: the
+    /// guard (X's lines run `2.7e-3` along the ray) and the bridge (Y's
+    /// slope at its arm's end is about 33, so the fold is about `0.03`).
+    /// Ruled square to the ray, X stays inside Y's cylinder, and the pair
+    /// reads. Red if both are dropped.
+    #[test]
+    fn a_crease_whose_lines_run_past_its_arms_end_is_not_read_apart() {
+        assert!(arm_end(0.0), "square to the ray: reads");
+        assert!(!arm_end(0.9e-3), "the crossing past the arm's end");
+    }
+
+    /// **An excess inside the bridge by the steeper side is not read
+    /// apart.** The first face is a corner whose side is the ray itself
+    /// (slope 0). Its chart is skewed along the ray by nine tenths of what
+    /// the guard admits over its `0.01` reach. The second is a unit circle
+    /// over `±1.2` rad, slope up to `tan 1.2`, square to the ray. The first
+    /// face's lines leave their slices, and the second side bridges them,
+    /// so the fold is `tan 1.2 · |off|/σ`. Folded by each face's own slope
+    /// it would be zero. The excess lies past the band at the arm by half
+    /// that fold. Red if the fold reads each face's own slope.
+    #[test]
+    fn an_excess_inside_the_bridge_by_the_steeper_side_is_not_read_apart() {
+        let (zero, esc) = (band().zero(), band().escalate());
+        let k = 0.9 * zero / 0.01;
+        let lx = 0.2f64;
+        let sigma = (1.0 - lx * lx).sqrt();
+        let fold = 1.2f64.tan() * k / sigma;
+        let parted = |skew_by: f64, excess: f64| {
+            let ly = lx + excess;
+            let sx = plane(dir(lx, -sigma));
+            let sy = plane(dir(ly, -(1.0 - ly * ly).sqrt()));
+            let x = skew(corner(&sx), skew_by);
+            let mut y = curve(&sy, 1.0, 1.0, 0.0);
+            let Zero::Curve(_, c) = &mut y.zero else {
+                unreachable!()
+            };
+            c.t = (-1.2, 1.2);
+            tied_parted(
+                &x,
+                &y,
+                key(1),
+                origin(),
+                &tie(1.0, 1.0),
+                Sign::Positive,
+                band(),
+            )
+        };
+        let excess = 2.0 * esc + 0.5 * fold;
+        assert!(parted(0.0, excess), "square: the excess reads");
+        assert!(!parted(k, excess), "skewed: inside the bridge, refused");
+        assert!(parted(k, 2.0 * esc + 2.0 * fold), "past the bridge: reads");
+    }
+
+    /// **A face leaning along the ray over a long reach is not read, at
+    /// any arm**: the first face a corner on `ψ` whose lines run ten
+    /// metres, its chart skewed along the ray by half of what the band
+    /// admits at the tie's arm of `1e-3`, so its lines run along the ray
+    /// by five thousand bands over their reach. The leans are `0.2` and
+    /// `0.5`, an excess the arm and the fold both pass. Red if the guard
+    /// levers its run along the ray at the tie's arm, not at the face's
+    /// reach.
+    #[test]
+    fn a_face_leaning_along_the_ray_over_a_long_reach_is_not_read() {
+        let arm = 1e-3;
+        let k = 0.5 * band().zero() / arm;
+        let sx = plane(dir(0.2, -(0.96f64).sqrt()));
+        let sy = plane(dir(0.5, -(0.75f64).sqrt()));
+        let y = curve(&sy, 1.0, 1.0, 0.0);
+        let parted = |skew_by: f64| {
+            let mut x = skew(corner(&sx), skew_by);
+            x.y = (0.0, 10.0);
+            tied_parted(
+                &x,
+                &y,
+                key(1),
+                origin(),
+                &tie(arm, 1.0),
+                Sign::Positive,
+                band(),
+            )
+        };
+        assert!(parted(0.0), "square to the ray: reads");
+        assert!(!parted(k), "along the ray over its reach: refused");
+    }
+
+    /// The raw-cosine pair: the first face a corner on `ψ` whose side is
+    /// the ray itself, its chart skewed `k` along the ray over a `1e-4`
+    /// reach, leaning `0.5`; the second a unit circle over `±1e-8` rad,
+    /// so it folds next to nothing, leaning past by the band's threshold
+    /// at the unit arm plus `d`.
+    fn at_threshold(k: f64, d: f64) -> bool {
+        let lx = 0.5f64;
+        let ly = lx + band().escalate() + d;
+        let sx = plane(dir(lx, -(1.0 - lx * lx).sqrt()));
+        let sy = plane(dir(ly, -(1.0 - ly * ly).sqrt()));
+        let mut x = skew(corner(&sx), k);
+        x.y = (0.0, 1e-4);
+        let mut y = curve(&sy, 1.0, 1.0, 0.0);
+        let Zero::Curve(_, c) = &mut y.zero else {
+            unreachable!()
+        };
+        c.t = (-1e-8, 1e-8);
+        tied_parted(
+            &x,
+            &y,
+            key(1),
+            origin(),
+            &tie(1.0, 1.0),
+            Sign::Positive,
+            band(),
+        )
+    }
+
+    /// **The lean is read square to the ray, inside the guard too**
+    /// (review B's second round). The first face's chart is skewed along
+    /// the ray by half of what the guard admits over its reach. Its raw
+    /// cosine is then its projected lean times `1/√(1+k²)`, less by
+    /// `0.5·k²/2`, which lies well past the enclosures' width at ε up to
+    /// about `1e-10`. An excess that much under the band's threshold, on
+    /// the projection, refuses; read raw, it would be over, and read. It
+    /// is a band-edge row, not a crossing: a crossing needs a raw excess
+    /// of at least the threshold over a projected one of at most zero,
+    /// and the two differ by at most `η²/2`. Red if the lean is read off
+    /// the raw leaving direction.
+    #[test]
+    fn a_lean_at_the_bands_threshold_is_read_square_to_the_ray() {
+        let k = 0.5 * band().zero() / 1e-4;
+        let shift = 0.5 * k * k / 2.0;
+        let gap = shift.max(1e-13);
+        assert!(at_threshold(0.0, gap), "square: just over, reads");
+        assert!(!at_threshold(0.0, -gap), "square: just under, refused");
+        assert!(
+            !at_threshold(k, -0.5 * shift),
+            "skewed: under on the projection, refused"
+        );
     }
 
     /// **Opposite sides still read**, the curve side's control: the wall

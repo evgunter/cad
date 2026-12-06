@@ -119,12 +119,12 @@ The join presentation is a separate row.
 
 Read by the tie reading (Ev, 2026-12-06).
 - **The join.** The closed curve's join is presented as a corner of the
-  edge with itself: `join_of` (`crates/topo/src/injective.rs:8842`),
-  `join_smooth` (`:8873`), and `through_of`'s join branch (`:7302`).
+  edge with itself: `join_of` (`crates/topo/src/injective.rs:8867`),
+  `join_smooth` (`:8899`), and `through_of`'s join branch (`:7328`).
 - **The crease.** At the touch point the cap and the wall are on one side
   of the tie's plane. That crease is read by `tied_parted`'s same-side
-  case (`:1798`, `opening` `:1853`), with the wall's curve as its tied
-  side (`tied_curve`, `:1996`). The case reads only where each face
+  case (`:1812`, `opening` `:1868`), with the wall's curve as its tied
+  side (`tied_curve`, `:2010`). The case reads only where each face
   leaves square to the ray to the band.
 - **Measured.** The 16 cap × wall pairs at the touch, asked alone, are
   `Embedded`

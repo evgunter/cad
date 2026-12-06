@@ -13,10 +13,10 @@ cost: M
 
 Two predicates decide whether two edges run on one curve, and they decide it in different tolerance vocabularies. Making them one spelling is a semantic choice to weigh, not plumbing. It was found by PR 8191's review (both reviewers), which kept `one_conic` for its curve tied side.
 
-- **`one_conic`** (`crates/topo/src/injective.rs:9418`, three-valued as `one_conic_read`, `:9430`) works on two lifted `Rim`s. It is true only where their stored conics are one, or their lifts are one plane, one centre, one radius and, for an ellipse, the same semi-axes. Each comparison goes through `one_value`, so a component held wider than a point is never one conic. It is exact: it can only refuse more. Its callers:
-  - `on_its_tie` (`injective.rs:1674`), the curve tied side's edge on its tie's conic;
-  - `continues` (`injective.rs:9536`), a past curve's run past its vertex;
-  - `lies_back` (`injective.rs:9619`), through `one_conic_read`.
+- **`one_conic`** (`crates/topo/src/injective.rs:9535`, three-valued as `one_conic_read`, `:9547`) works on two lifted `Rim`s. It is true only where their stored conics are one, or their lifts are one plane, one centre, one radius and, for an ellipse, the same semi-axes. Each comparison goes through `one_value`, so a component held wider than a point is never one conic. It is exact: it can only refuse more. Its callers:
+  - `on_its_tie` (`injective.rs:1679`), the curve tied side's edge on its tie's conic;
+  - `continues` (`injective.rs:9653`), a past curve's run past its vertex;
+  - `lies_back` (`injective.rs:9736`), through `one_conic_read`.
 - **`one_curve_overlap`** (`crates/topo/src/census/curved.rs:588`) works on a meeting of two placed curves over a body. It is true where `interiors_meeting`, through `geom_brep::curve_pair::meet`, placed an `Interior` with `overlap: true`. That is a band-decided pose. Its callers:
   - `curved_overlap` (`crates/topo/src/census.rs:5660`), used by `curved_overlaps` (`census.rs:5681`) and so by the boolean's `no_unjoined_coincidence` (`crates/topo/src/boolean/ops.rs:1044`);
   - the row at `census/curved.rs:1512`.
