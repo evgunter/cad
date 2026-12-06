@@ -39498,6 +39498,93 @@ mod rate_rows {
         );
     }
 
+    /// REVIEW-B PROBE (not for merge): the graph arm's `|∇ψ|` against
+    /// sampled true norms, generic, square, near-parallel, tiny `t`,
+    /// infinite and NaN slopes.
+    #[test]
+    fn review_b_probe_graph_gradient_norm_encloses() {
+        let mut s: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut r = move || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let graph = |m: Vec3<Interval>, t: Vec3<Interval>, slope: Interval| Psi::Graph {
+            m,
+            t,
+            slope,
+            piece: (0.0, 1.0),
+        };
+        let mut misses = 0;
+        let mut uncert = 0;
+        let mut old_uncert = 0;
+        let mut tighter = 0;
+        for case in 0..20000 {
+            let w = if case % 2 == 0 { 0.0 } else { 1e-9 * r() };
+            let scale = if case % 7 == 0 { 10f64.powf(-6.0 + 12.0 * r()) } else { 1.0 };
+            let mut v = || Interval::from_bounds(0.0, 0.0) + iv0(2.0 * r() - 1.0);
+            let t0 = Vec3::new(v(), v(), v()).map(|x| x * iv0(scale));
+            let mut m0 = Vec3::new(v(), v(), v());
+            if case % 3 == 0 {
+                // near-parallel: m = k·t + tiny
+                let k = 4.0 * r() - 2.0;
+                m0 = t0.map(|x| x * iv0(k / scale.max(1e-300)));
+            }
+            let widen = |x: Interval| Interval::from_bounds(x.lo() - w, x.hi() + w);
+            let (m, t) = (m0.map(widen), t0.map(widen));
+            let (g0, g1) = (8.0 * r() - 4.0, 8.0 * r() - 4.0);
+            let slope = Interval::from_bounds(g0.min(g1), g0.max(g1));
+            let new = graph(m, t, slope).gradient_norm();
+            let old = (m - t * slope).norm();
+            if !new.is_certified() { uncert += 1; }
+            if !old.is_certified() { old_uncert += 1; }
+            if new.lo() > old.lo() { tighter += 1; }
+            for _ in 0..30 {
+                let pick = |x: Interval, f: f64| x.lo() + (x.hi() - x.lo()) * f;
+                let mm = Vec3::new(pick(m.x, r()), pick(m.y, r()), pick(m.z, r()));
+                let tt = Vec3::new(pick(t.x, r()), pick(t.y, r()), pick(t.z, r()));
+                let g = pick(slope, if r() < 0.2 { 0.0 } else if r() < 0.25 { 1.0 } else { r() });
+                let d = Vec3::new(mm.x - tt.x * g, mm.y - tt.y * g, mm.z - tt.z * g);
+                let exact = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt();
+                let slack = 1e-13 * (1.0 + exact + mm.x.abs() + mm.y.abs() + mm.z.abs());
+                if !(new.lo() - slack <= exact && exact <= new.hi() + slack) {
+                    misses += 1;
+                    if misses < 10 {
+                        eprintln!("MISS case {case}: exact {exact} new {new:?} old {old:?} m {m:?} t {t:?} slope {slope:?}");
+                    }
+                }
+            }
+        }
+        eprintln!("misses {misses} new-uncertified {uncert} old-uncertified {old_uncert} new-lo-tighter {tighter}");
+        // Production shape: unit t, unit m square to t (bisector), slope wide.
+        let t = Vec3::new(0.3f64, 0.5, -0.4);
+        let t = t * (1.0 / (t.x * t.x + t.y * t.y + t.z * t.z).sqrt());
+        let m = Vec3::new(0.5f64, -0.3, 0.0);
+        let m = m * (1.0 / (m.x * m.x + m.y * m.y).sqrt());
+        let n = graph(lift(m), lift(t), Interval::from_bounds(-1e6, 1e6)).gradient_norm();
+        eprintln!("production square: {n:?} certified {}", n.is_certified());
+        // m exactly t: true norm |1 − γ| reaches 0 at γ = 1.
+        let n = graph(lift(t), lift(t), Interval::from_bounds(-2.0, 2.0)).gradient_norm();
+        let o = (lift(t) - lift(t) * Interval::from_bounds(-2.0, 2.0)).norm();
+        eprintln!("parallel: new {n:?} cert {} old {o:?} cert {}", n.is_certified(), o.is_certified());
+        let n = graph(lift(t), lift(t), Interval::from_bounds(3.0, 4.0)).gradient_norm();
+        let o = (lift(t) - lift(t) * Interval::from_bounds(3.0, 4.0)).norm();
+        eprintln!("parallel off-root: new {n:?} cert {} old {o:?} cert {}", n.is_certified(), o.is_certified());
+        let whole = Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY);
+        let n = graph(lift(m), lift(t), whole).gradient_norm();
+        let o = (lift(m) - lift(t) * whole).norm();
+        eprintln!("entire slope: new {n:?} cert {} old {o:?} cert {}", n.is_certified(), o.is_certified());
+        let nan = Interval::from_f64(f64::NAN);
+        let n = graph(lift(m), lift(t), nan).gradient_norm();
+        eprintln!("nan slope: new {n:?} cert {}", n.is_certified());
+        let n = graph(lift(m), lift(t * 1e-170), Interval::from_bounds(-1.0, 1.0)).gradient_norm();
+        eprintln!("tiny t: new {n:?} cert {}", n.is_certified());
+        let n = graph(lift(m), lift(Vec3::new(0.0, 0.0, 0.0)), Interval::from_bounds(-1.0, 1.0)).gradient_norm();
+        eprintln!("zero t: new {n:?} cert {}", n.is_certified());
+        assert_eq!(misses, 0);
+    }
+
     /// **The graph's `|∇ψ|` names its slope once**: `m` and `t` unit on
     /// a generic heading, the slope `[−5, 5]`. Square to each other, the
     /// norm is read at least `|m|` less roundings, where read per
