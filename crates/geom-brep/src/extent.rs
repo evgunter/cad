@@ -1989,12 +1989,21 @@ impl<T: SpanLocate> BoundaryStations<T> {
     #[cfg(any(test, feature = "test-support"))]
     pub fn run_from_edge_by_covers(&self, carrier: &Curve3<T>, span: (T, T)) -> Lever<T> {
         let locus = Locus::of(carrier, span);
-        let covers: Vec<Option<Cover<T>>> = span_pieces(carrier, locus_span(carrier, span))
-            .into_iter()
-            .map(|(_, cover)| cover)
-            .collect();
+        let spline = matches!(carrier, Curve3::Nurbs(_) | Curve3::Periodic(_));
+        let covers: Vec<Option<Cover<T>>> = if (spline && review_mutant() == 9)
+            || (matches!(carrier, Curve3::Periodic(_)) && review_mutant() == 10)
+        {
+            vec![carrier.cover().ok()]
+        } else if spline && review_mutant() == 11 {
+            vec![None]
+        } else {
+            span_pieces(carrier, locus_span_who(carrier, span, 1))
+                .into_iter()
+                .map(|(_, cover)| cover)
+                .collect()
+        };
         let below = |p: Point3<T>| match &locus {
-            Locus::About(_) => locus.distance_below(p),
+            Locus::About(_) | Locus::Whole(_) => locus.distance_below(p),
             Locus::Pieces(_, gauge) => {
                 let near = covers
                     .iter()
@@ -2167,6 +2176,8 @@ enum Locus<T: Real> {
     /// a station's distance is the greater of the two readings, each a
     /// distance from below.
     Pieces(Pieced<T>, Option<Gauge<T>>),
+    /// Review mutant: one cover for the whole carrier.
+    Whole(Option<Cover<T>>),
 }
 
 /// **An ellipse's gauge, as a distance from below is read from it**.
@@ -2249,10 +2260,44 @@ impl<T: SpanLocate> Gauge<T> {
 /// over one turn of their parameter, a clamped spline over its domain
 /// as held, a periodic one over one period from the edge's start; a
 /// line, which is never pieced, over the edge's span.
+fn review_mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        std::env::var("REVIEW_MUTANT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    })
+}
+
 fn locus_span<T: Real>(carrier: &Curve3<T>, span: (T, T)) -> (T, T) {
+    locus_span_who(carrier, span, 0)
+}
+
+/// `who`: 0 the locus, 1 the reference.
+fn locus_span_who<T: Real>(carrier: &Curve3<T>, span: (T, T), who: u8) -> (T, T) {
+    let m = review_mutant();
+    let spline = matches!(carrier, Curve3::Nurbs(_) | Curve3::Periodic(_));
+    if spline && ((m == 1 && who == 0) || (m == 2 && who == 1) || m == 8) {
+        return span;
+    }
     match carrier {
-        Curve3::Nurbs(spline) => spline.knot_values().domain(),
-        Curve3::Periodic(spline) => (span.0, span.0 + spline.period()),
+        Curve3::Nurbs(spline) => {
+            let (d0, d1) = spline.knot_values().domain();
+            match m {
+                4 => (span.0.min(d0), span.1.max(d1)),
+                5 => {
+                    let v = spline.knot_values().values();
+                    (v[0], v[v.len() - 1])
+                }
+                _ => (d0, d1),
+            }
+        }
+        Curve3::Periodic(spline) => match m {
+            3 => (T::zero(), spline.period()),
+            6 => (span.0, span.0 + spline.period() * T::from_f64(0.5)),
+            _ => (span.0, span.0 + spline.period()),
+        },
         Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => (T::zero(), T::tau()),
         Curve3::Line(_) => span,
     }
@@ -2271,8 +2316,17 @@ impl<T: SpanLocate> Locus<T> {
                 radius: circle.radius(),
             }));
         }
+        let spline = matches!(carrier, Curve3::Nurbs(_) | Curve3::Periodic(_));
+        if (spline && review_mutant() == 9)
+            || (matches!(carrier, Curve3::Periodic(_)) && review_mutant() == 10)
+        {
+            return Self::Whole(carrier.cover().ok());
+        }
+        if spline && review_mutant() == 11 {
+            return Self::Whole(None);
+        }
         Self::Pieces(
-            span_pieced(carrier, locus_span(carrier, span)).1,
+            span_pieced(carrier, locus_span_who(carrier, span, 0)).1,
             Gauge::of(carrier),
         )
     }
@@ -2285,6 +2339,9 @@ impl<T: SpanLocate> Locus<T> {
             Self::About(around) => {
                 Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
             }
+            Self::Whole(cover) => cover
+                .as_ref()
+                .map_or_else(T::zero, |c| c.distance_range(&Site::Point(p)).0),
             Self::Pieces(pieces, gauge) => {
                 let near = pieces
                     .nearest_from(&Site::Point(p))
@@ -2301,6 +2358,10 @@ impl<T: SpanLocate> Locus<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod locus_fuzz;
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::pedantic)]
+mod review_probe;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
