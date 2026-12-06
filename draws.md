@@ -39,3 +39,4 @@ Each designer shown the other's first report in full (both sections), asked what
 ## Round 2 (2026-12-06T04:05Z)
 
 Each designer shown the other's round-1 report in full, told the positions crossed, and asked the question beneath both answers: what a certified cell pair beside a shared edge discharges as built (which points, on plane and curved faces), so what the lever is for; then each final state on a fixed list of cases.
+- Token counts, round 1 (harness, per the task notification of each resume): A 125,193 (15 tool uses, 736 s); B 240,832 (5 tool uses, 155 s). Whether the harness figure is the resume's own or the agent's running total is not stated by it.
