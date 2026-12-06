@@ -635,11 +635,14 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         "the at-rest badge takes no verdict on a gather refusal; the tree's row carries it"
     );
 
-    // **The failure is loud in two places, and only two**: its own row's
-    // badge, and the toolbar badge naming it as a link to its node. Its
-    // words are its node's status (`pane::status`, drawn once there:
-    // `a_failures_words_have_one_drawer`). Every other surface the
-    // failure reached is quiet and points at that node.
+    // **The failure is loud at its own node and nowhere else**: its
+    // row's badge, the toolbar badge naming it as a link to the node,
+    // and, while the node is selected, the same badge at the head of
+    // its status (`pane::status::verdict`, which the tree's row borrows
+    // until the Features pane is retired). Its words are that status's
+    // alone (`a_failures_words_have_one_drawer`). Every other surface
+    // the failure reached is quiet and points at that node. What this
+    // test reaches headless is the tone of each row and of the badge.
     let failed: Vec<_> = rows
         .iter()
         .filter(|row| matches!(row.status, RowStatus::Failed { .. }))
@@ -1535,19 +1538,6 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
     );
 }
 
-/// **Only a pick feeds an open tool, and every other door that moves
-/// the selection follows a link** — a census of every production
-/// `SessionOp::Select` under `crates/viewer/src`, per file, each
-/// admitted with why it is a pick (or reads the op rather than making
-/// one). A link door — the status line, a toolbar badge, the Checks
-/// window's findings, a Properties link, the original-body offer, the
-/// tree's pointer lines — that went back to `Select` would seat its
-/// node in an open tool (`Tools::feed` reads only `Select`), and it
-/// would add one here.
-///
-/// What it cannot see: a door that hands `Follow` where a pick was
-/// meant, which no tool would then take; the pick rows' own tests
-/// (`app::tests`' seat rows) carry that side.
 /// **A node's failure is put into words by one drawer**: the status
 /// section at the top of the Properties pane (GUI-DESIGN G4, G6).
 ///
@@ -1562,6 +1552,18 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
 /// that names none of these (a `Sentence` handed on already spoken).
 /// `pane::features`' `a_failure_is_said_once_in_its_status_and_the_tree_row_points`
 /// draws a failed row both ways.
+///
+/// **And the drawer is called from one place.** A second call into it
+/// says the words twice without reading anything new, so the census's
+/// other half counts the production calls (definitions aside) of
+/// `pane::status::status_ui` and of the method that hands it the
+/// selected node, `node_status_ui`: one each, the first from that
+/// method and the second from `properties_ui`. What this half cannot
+/// see: a single call site run more than once per frame (inside a loop,
+/// or a pane drawn twice), and a call through a function value or a
+/// macro; `app::properties_pane_tests`'
+/// `a_failure_is_said_once_in_the_whole_frame_and_the_failed_badge_leads_to_it`
+/// counts the words over a whole drawn frame.
 #[test]
 fn a_failures_words_have_one_drawer() {
     /// `(file, count, what the file does with what it reads)`.
@@ -1622,8 +1624,50 @@ fn a_failures_words_have_one_drawer() {
         "every production read of a node's failure is admitted by file, and only the \
          status section draws its words. Sites: {sites:#?}"
     );
+
+    let calls = |word: &str| -> Vec<String> {
+        test_utils::source::production_sites(&src, &[word])
+            .into_iter()
+            .filter(|site| {
+                let (file, line) = site.rsplit_once(':').expect("a site is file:line");
+                let line: usize = line.parse().expect("a line number");
+                let text = std::fs::read_to_string(src.join(file)).expect("a source file");
+                let spelled = text.lines().nth(line - 1).expect("the site's line");
+                !spelled.contains(&format!("fn {word}"))
+            })
+            .map(|site| {
+                site.rsplit_once(':')
+                    .expect("a site is file:line")
+                    .0
+                    .to_owned()
+            })
+            .collect()
+    };
+    assert_eq!(
+        calls("status_ui"),
+        ["pane/status.rs"],
+        "the drawer is called once, by the method that hands it the selected node"
+    );
+    assert_eq!(
+        calls("node_status_ui"),
+        ["pane/properties.rs"],
+        "and that method once, under the node's heading in Properties"
+    );
 }
 
+/// **Only a pick feeds an open tool, and every other door that moves
+/// the selection follows a link** — a census of every production
+/// `SessionOp::Select` under `crates/viewer/src`, per file, each
+/// admitted with why it is a pick (or reads the op rather than making
+/// one). A link door — the status line, a toolbar badge, the Checks
+/// window's findings, a Properties link, the original-body offer, the
+/// tree's pointer lines — that went back to `Select` would seat its
+/// node in an open tool (`Tools::feed` reads only `Select`), and it
+/// would add one here.
+///
+/// What it cannot see: a door that hands `Follow` where a pick was
+/// meant, which no tool would then take; the pick rows' own tests
+/// (`app::tests`' seat rows) carry that side.
 #[test]
 fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
     /// `(file, count, why)`: each file's production `SessionOp::Select`s.

@@ -738,8 +738,8 @@ impl ViewerBehavior<'_> {
                 // a picture not known yet (an evaluation still on its
                 // way), a space no drawn body is in, neither of which
                 // asks anything of the reader, or a node the evaluation
-                // refused, whose failure the tree's row already reports
-                // where it lives — here it only says why there is no
+                // refused, whose failure its status at the top of this
+                // pane already says — here it only says why there is no
                 // probe.
                 crate::widgets::message_toned(ui, fault.to_string(), &self.theme, Tone::Advisory);
                 // The recourse the sentence names, where it is one: a

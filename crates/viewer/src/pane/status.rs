@@ -27,10 +27,6 @@ use crate::session::{Selection, SessionOp};
 use crate::theme::Theme;
 use crate::tree::{self, Readout, RowStatus, TreeRow};
 
-/// Points of indent per level a line nests: a failure's carried
-/// refusals one step further per level, and what a site entry adds.
-pub(crate) const INDENT_STEP: f32 = 12.0;
-
 /// The deepest a line nests.
 ///
 /// A backstop, not the working limit: only a failure's carried
@@ -52,7 +48,7 @@ pub(crate) const MAX_NESTING: usize = 8;
 /// `ui` is the line's own row, before anything is placed in it.
 pub(crate) fn nested_indent(ui: &egui::Ui, level: usize) -> f32 {
     let spare = (ui.available_width() - crate::widgets::message_floor(ui)).max(0.0);
-    (level.min(MAX_NESTING) as f32 * INDENT_STEP).min(spare)
+    (level.min(MAX_NESTING) as f32 * crate::pane::INDENT_STEP).min(spare)
 }
 
 /// What leads the section's first line.
@@ -289,7 +285,8 @@ mod tests {
     use eframe::egui;
     use pncad::document::{RecipeNodeId, SpokenNode};
 
-    use super::{INDENT_STEP, MAX_NESTING, nested_indent, status_ui};
+    use super::{MAX_NESTING, nested_indent, status_ui};
+    use crate::pane::INDENT_STEP;
     use crate::pane::headless::{
         SLACK, find, landed, landed_voiced, painted_after_clicking, painted_text,
     };

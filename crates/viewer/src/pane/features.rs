@@ -169,8 +169,9 @@ pub(crate) struct RowClicks {
     /// when the row's node is selected from outside it.
     pub(crate) label: Option<egui::Rect>,
     /// What a link clicked under the row selects — the pointer at the
-    /// row carrying the cause, a repair link: a link followed, which the tree scrolls to as it does any selection
-    /// made outside its own rows, and which no open tool takes.
+    /// row carrying the cause, a repair link: a link followed, which
+    /// the tree scrolls to as it does any selection made outside its
+    /// own rows, and which no open tool takes.
     pub(crate) followed: Option<Selection>,
 }
 
