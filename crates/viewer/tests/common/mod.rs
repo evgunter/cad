@@ -852,7 +852,7 @@ pub fn index_at(
     PickIndex::build(
         doc,
         eval,
-        PictureKey::of(generation, delta, session.display().shown()),
+        PictureKey::of(generation, delta, session.display().picture_shown()),
         session.tol(),
     )
 }
@@ -1509,4 +1509,31 @@ pub fn product_assemble(session: &DocSession) -> RecipeNodeId {
         "the product is a ⊔"
     );
     node
+}
+
+/// **The picture stood as the open re-pick tool stands it**, by the
+/// rule the application's batch follows each frame
+/// (`Tools::standing`): before the node the tool is aimed at while one
+/// is open, at the document's end otherwise. A pick on the session's
+/// index then names what the person sees.
+pub fn stand_as_the_tool_does(session: &mut DocSession, tools: &viewer::tools::Tools) {
+    if let Some(stand) = tools.standing(session.display().before()) {
+        let stood = session.perform(stand);
+        assert!(stood.refusal.is_none(), "{:?}", stood.refusal);
+    }
+}
+
+/// **The committed document saves and opens again bit for bit**: what a
+/// re-pick wrote is a document like any other.
+pub fn saves_and_reloads_bit_for_bit(session: &mut DocSession, label: &str) {
+    let path = tempdir(label).join("saved.pncad");
+    let saved = session.perform(SessionOp::Save(path.clone()));
+    assert!(saved.refusal.is_none(), "save: {:?}", saved.refusal);
+    let authored = session.committed_doc().clone();
+    let opened = session.perform(SessionOp::Open(path));
+    assert!(opened.refusal.is_none(), "open: {:?}", opened.refusal);
+    assert!(
+        session.committed_doc().bit_eq(&authored),
+        "the reloaded document is the written one, bit for bit"
+    );
 }

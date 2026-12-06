@@ -827,6 +827,13 @@ failure-output = "immediate-final"
 # An oblique cut through a wrapped keel's tip, checked against its closed form
 # (PR 7421's gate, hosted, alone):
 #    0.29 s  topo::all a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form
+# Four mate-solve and family reads whose files PR 8505 edited (a locator
+# now cloned where it was copied); timed alone by that PR's gate, scaled to
+# the median runner (fastest alone on a runner at 1.225x the median one):
+#    0.461 s  editor-core::all msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner (0.565 s alone)
+#    0.295 s  editor-core::all msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame (0.361 s alone)
+#    0.263 s  editor-core::all msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two (0.322 s alone)
+#    0.255 s  editor-core::all g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix (at the line)
 default-filter = """
 not (
   (binary_id(topo::all) & test(=a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form)) |
@@ -1151,6 +1158,10 @@ not (
   (binary_id(viewer::all) & (test(=offers::a_coincidences_commit_is_the_kernels_assertion_one_undo_and_quiets_it) | test(=offers::a_coincidence_drawn_with_its_commit_is_not_said_twice) | test(=offers::a_stale_run_offers_no_document_editing_op) | test(=offers::an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it) | test(=offers::the_same_commit_taken_twice_authors_one_assertion) | test(=offers::a_previews_run_offers_no_document_editing_op) | test(=offers::an_interference_drawn_with_its_lead_is_not_said_twice))) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::an_offer_an_earlier_op_of_its_frame_outran_is_dropped_and_said) | test(=app::properties_pane_tests::refused_slot_entry::the_range_buttons_grey_from_the_admission_door) | test(=app::properties_pane_tests::profile_editor_fields::a_held_step_field_lights_its_wall) | test(=app::properties_pane_tests::profile_editor_fields::a_held_steps_note_is_not_said_while_no_focus_is_built))) |
   (binary_id(viewer) & test(=app::properties_pane_tests::squares_drawn_on_the_held_face_leave_it_held_and_resolving)) |
+  (binary_id(viewer) & test(=app::properties_pane_tests::every_tool_opens_from_its_activation_button)) |
+  (binary_id(viewer::all) & test(=combine_ops::a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step)) |
+  (binary_id(viewer) & test(=app::properties_pane_tests::the_picture_stands_before_the_node_a_re_pick_is_open_on)) |
+  (binary_id(viewer::all) & (test(=combine_ops::a_subtractions_kept_body_re_picks_onto_another_member_at_its_index) | test(=combine_ops::a_re_pick_stands_before_its_node_with_each_upstream_bodys_covers) | test(=blend_authoring::a_live_fillets_edges_re_pick_on_its_input_as_it_stood) | test(=assertion_tool::a_measures_face_re_picks_and_the_measure_lands))) |
   (binary_id(viewer::all) & (test(=assertion_tool::a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_does_not) | test(=assertion_tool::every_claim_undone_leaves_no_trace) | test(=assertion_tool::a_value_claim_is_the_kernels_measure_and_assertion_pair_in_seat_order) | test(=assertion_tool::a_seat_the_measure_cannot_read_is_refused_in_the_kernels_words))) |
   (binary_id(viewer::all) & (test(=tree_badges::a_refused_bundle_badges_the_placement_that_evaluated_before_it) | test(=placement_editor::a_nested_copy_pick_is_a_target_and_seats) | test(=placement_editor::a_part_over_a_pattern_pick_is_a_target_and_seats) | test(=gesture_table::nothing_is_fenced_when_no_gesture_is_in_flight) | test(=gesture_table::every_op_behaves_as_the_table_says))) |
   (binary_id(viewer::all) & (test(=review_6302::review_6302_every_corpus_profile_round_trips_unmoved_unit_for_unit) | test(=review_6302::review_6302_a_moved_corner_keeps_every_neighbour_as_written))) |
@@ -1269,7 +1280,8 @@ not (
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
   (binary_id(viewer::all) & test(=assertion_tool::solids_over_one_block_asserts_that_it_exists)) |
-  (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat)))
+  (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat))) |
+  (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix)))
 )
 """
 

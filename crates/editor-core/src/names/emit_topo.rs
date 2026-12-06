@@ -5437,6 +5437,7 @@ mod tests {
                     super::super::role::ProfileVertexRef::Piece {
                         step: crate::node::StepId::new(0, 0),
                         role: crate::names::PieceRole::Leg,
+                        member: Vec::new(),
                     },
                 ),
             )),
@@ -7485,10 +7486,12 @@ mod touch_reread_rows {
         let piece = |k: usize| ProfileEdgeRef::Piece {
             step: StepId::new(0, k as u64),
             role: PieceRole::Leg,
+            member: Vec::new(),
         };
         let at = |k: usize| ProfileVertexRef::Piece {
             step: StepId::new(0, k as u64),
             role: PieceRole::Leg,
+            member: Vec::new(),
         };
         let mut t = NameTable::new();
         t.insert(
@@ -8653,6 +8656,7 @@ mod a_pairs_flush_line {
         let at = |k: usize| ProfileVertexRef::Piece {
             step: StepId::new(0, k as u64),
             role: PieceRole::Leg,
+            member: Vec::new(),
         };
         let name = |k: usize| name1(EntityKind::Edge, node, RoleSeg::LateralEdge(at(k)));
         let keys: Vec<EdgeKey> = body.edges().map(|(e, _)| e).collect();
@@ -8675,6 +8679,7 @@ mod a_pairs_flush_line {
             let lateral = RoleSeg::Lateral(PieceRun::one(ProfileEdgeRef::Piece {
                 step: StepId::new(0, k as u64),
                 role: PieceRole::Leg,
+                member: Vec::new(),
             }));
             t.insert(
                 name1(EntityKind::Face, node, lateral),

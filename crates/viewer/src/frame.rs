@@ -793,6 +793,11 @@ pub fn acts(op: &SessionOp) -> bool {
         // folder a question; it does nothing to the document, so the
         // last complaint still stands.
         SessionOp::ReadFolder => false,
+        // The picture standing before a node follows the re-pick tool
+        // being open (`app::ViewerApp`'s sync); opening the tool was
+        // the act, and closing it after a refusal must not wipe the
+        // refusal it closed on.
+        SessionOp::ShowBefore { .. } => false,
         SessionOp::Select(_)
         | SessionOp::Follow(_)
         | SessionOp::DeleteNode { .. }
@@ -863,6 +868,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::RepointPlacements { .. } => true,
@@ -2341,6 +2347,7 @@ pub fn tool_notice(
         | ToolNotice::Mirror(_)
         | ToolNotice::Split(_)
         | ToolNotice::Assertion(_)
+        | ToolNotice::Repick(_)
         | ToolNotice::Seated { .. } => Subject::Document,
     };
     let retold = match notice {
@@ -2351,19 +2358,9 @@ pub fn tool_notice(
             | PlacementEvent::NotPlaceable { .. }
             | PlacementEvent::ChangeDropped { .. },
         ) => Retold::Never,
-        ToolNotice::Mirror(
-            crate::combine::PlaneEvent::PlaneLost { .. }
-            | crate::combine::PlaneEvent::DefinedLost { .. },
-        )
-        | ToolNotice::Split(
-            crate::combine::PlaneEvent::PlaneLost { .. }
-            | crate::combine::PlaneEvent::DefinedLost { .. },
-        ) => Retold::Never,
+        ToolNotice::Place(PlacementEvent::NotADatum { .. }) => Retold::Again,
+        ToolNotice::Mirror(event) | ToolNotice::Split(event) => plane_retold(event),
         ToolNotice::Assertion(crate::combine::AssertionEvent::FaceLost { .. }) => Retold::Never,
-        // A declined pick: the same pick says it again.
-        ToolNotice::Mirror(crate::combine::PlaneEvent::NotAPlane { .. })
-        | ToolNotice::Split(crate::combine::PlaneEvent::NotAPlane { .. })
-        | ToolNotice::Place(PlacementEvent::NotADatum { .. }) => Retold::Again,
         ToolNotice::Assertion(crate::combine::AssertionEvent::SeveralCopies { .. }) => {
             Retold::Again
         }
@@ -2371,33 +2368,63 @@ pub fn tool_notice(
             event: SeatEvent::PickLost { .. },
             ..
         } => Retold::Never,
-        ToolNotice::Blend(BlendEvent::TargetLost { .. }) => Retold::Never,
-        ToolNotice::Blend(BlendEvent::EdgesLost { .. }) => Retold::Never,
-        ToolNotice::Blend(BlendEvent::OtherTarget { .. }) => Retold::Again,
-        ToolNotice::Shell(
-            crate::shelltool::ShellEvent::TargetLost { .. }
-            | crate::shelltool::ShellEvent::FacesLost { .. },
-        ) => Retold::Never,
-        ToolNotice::Shell(
-            crate::shelltool::ShellEvent::OtherTarget { .. }
-            | crate::shelltool::ShellEvent::FacesHeld { .. },
-        ) => Retold::Again,
+        ToolNotice::Blend(event) => blend_retold(event),
+        ToolNotice::Shell(event) => shell_retold(event),
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
         ToolNotice::Missed { .. } => Retold::Again,
-        ToolNotice::Blend(
-            BlendEvent::NoEdgesOnTarget { .. }
-            | BlendEvent::EdgesUnnamed { .. }
-            | BlendEvent::TargetHasNoValue { .. }
-            | BlendEvent::Unindexed { .. }
-            | BlendEvent::RimUnanswered { .. },
-        ) => Retold::Again,
+        // Each holder's event, retold as its own tool's is.
+        ToolNotice::Repick(event) => match event {
+            crate::combine::RepickEvent::Seat(SeatEvent::PickLost { .. })
+            | crate::combine::RepickEvent::FaceLost { .. }
+            | crate::combine::RepickEvent::NodeGone { .. } => Retold::Never,
+            // A declined pick: the same pick says it again.
+            crate::combine::RepickEvent::Refused(_) => Retold::Again,
+            crate::combine::RepickEvent::Plane(event) => plane_retold(event),
+            crate::combine::RepickEvent::Blend(event) => blend_retold(event),
+            crate::combine::RepickEvent::Shell(event) => shell_retold(event),
+        },
     };
     Message::new(
         subject,
         Said(notice, landed_speaker(landed)).sentence(),
         retold,
     )
+}
+
+/// A held plane's event, retold: a drop never, a declined variable
+/// again, by the same pick.
+fn plane_retold(event: &crate::combine::PlaneEvent) -> Retold {
+    match event {
+        crate::combine::PlaneEvent::PlaneLost { .. }
+        | crate::combine::PlaneEvent::DefinedLost { .. } => Retold::Never,
+        crate::combine::PlaneEvent::NotAPlane { .. } => Retold::Again,
+    }
+}
+
+/// A held edge set's event, retold: a drop never, a declined pick
+/// again.
+fn blend_retold(event: &BlendEvent) -> Retold {
+    match event {
+        BlendEvent::TargetLost { .. } | BlendEvent::EdgesLost { .. } => Retold::Never,
+        BlendEvent::OtherTarget { .. }
+        | BlendEvent::NoEdgesOnTarget { .. }
+        | BlendEvent::EdgesUnnamed { .. }
+        | BlendEvent::TargetHasNoValue { .. }
+        | BlendEvent::Unindexed { .. }
+        | BlendEvent::RimUnanswered { .. } => Retold::Again,
+    }
+}
+
+/// A held face list's event, retold: a drop never, a declined pick
+/// again.
+fn shell_retold(event: &crate::shelltool::ShellEvent) -> Retold {
+    match event {
+        crate::shelltool::ShellEvent::TargetLost { .. }
+        | crate::shelltool::ShellEvent::FacesLost { .. } => Retold::Never,
+        crate::shelltool::ShellEvent::OtherTarget { .. }
+        | crate::shelltool::ShellEvent::FacesHeld { .. } => Retold::Again,
+    }
 }
 
 /// **What a change of the open tool retires**: the line's
