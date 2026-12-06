@@ -3667,6 +3667,10 @@ NOT_BOUND = {
     "WorstCase": SHAPE,
     "assertion_at": SHAPE,
     "drive": SHAPE,
+    # A test door behind `pncad`'s `test-support` feature: a drive's
+    # witness as each lane records it at the nominal, for the suites
+    # that hold E6's lane-parity rule. The wheel is never built with it.
+    "lanes_at_the_nominal": INTERIOR,
     "leaf_histogram": SHAPE,
     "render_sensitivity": SHAPE,
     "report_key": SHAPE,

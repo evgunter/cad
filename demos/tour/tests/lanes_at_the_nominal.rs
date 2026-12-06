@@ -7,7 +7,9 @@
 
 mod tests {
     use demo_tour::chain::{LINKS, study};
-    use demo_tour::plate::{RADIUS_SIGMA, SPACING_HALF_WIDTH, WEB_BOUND, cut_plate, plate, real_study};
+    use demo_tour::plate::{
+        RADIUS_SIGMA, SPACING_HALF_WIDTH, WEB_BOUND, cut_plate, plate, real_study,
+    };
     use pncad::analysis::{AnalysisPolicy, DriveConfig, analyzed_box, lanes_at_the_nominal};
     use pncad::document::ProfileDoc;
     use pncad::geom_core::Tol;
