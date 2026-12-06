@@ -33,7 +33,7 @@ failure-output = "immediate-final"
 #   14.2 s  sweep::all wedge_end_doors::a_box_over_the_cusp_line_answers_every_op
 #    0.29 s  sweep::all wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op
 #            sweep::all wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image (a boolean, five motions and five tier 3 reads; untimed)
-#    2.9 s  sweep::all a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order (hosted; the lens half read, the shared-ellipse half refusing)
+#    4.8–10.1 s  sweep::all a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order (hosted, three runs; the lens half read, half 0 walking to the depth budget at the cap and the wall, and its shared arcs asked alone)
 #    0.20 s  sweep::all self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm (as built, before its poses)
 # A tied vertex kept as a fact, each body in four poses through a boolean
 # or a split and tier 3 (this box, debug):

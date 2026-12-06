@@ -13,14 +13,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::bores::halves_at_rest;
+use geom::Surface;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
 use sweep::test_support::{brick, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{
-    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
-};
+use topo::clearance::{Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
 use topo::{AtRestBody, Body};
 
 fn tol() -> Tol {
@@ -273,6 +272,44 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
     out
 }
 
+/// The kinds of the faces `k`, a plane's or a cylinder's.
+fn kinds<const N: usize>(body: &Body<f64>, k: [topo::FaceKey; N]) -> [&'static str; N] {
+    k.map(|k| match body.face_surface(k) {
+        Ok(Surface::Plane { .. }) => "plane",
+        Ok(Surface::Cylinder { .. }) => "cylinder",
+        _ => "other",
+    })
+}
+
+/// How many edges the faces `a` and `b` share.
+fn shared(body: &Body<f64>, a: topo::FaceKey, b: topo::FaceKey) -> usize {
+    let edges = |k| -> Vec<topo::EdgeKey> {
+        body.half_edges()
+            .filter(|&(h, _)| body.face_of_half_edge(h) == Some(k))
+            .map(|(_, he)| he.edge)
+            .collect()
+    };
+    let (ea, eb) = (edges(a), edges(b));
+    ea.iter().filter(|e| eb.contains(e)).count()
+}
+
+/// The embedding question asked of `faces` of `body` alone.
+fn embedded_of(label: &str, body: &Body<f64>, faces: Vec<topo::FaceKey>) -> Embedding {
+    let geometric =
+        topo::geometric(body, tol()).unwrap_or_else(|e| panic!("{label}: tier 3 {e:?}"));
+    let band = geom_core::Band::linear(tol()).unwrap();
+    topo::clearance::embedded(
+        &geometric,
+        faces,
+        band,
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 1 << 16,
+        },
+    )
+    .verdict
+}
+
 /// **A solid holding a tied vertex is read at second order where the arm
 /// reads its tie**: the plane tangent to a hole, its four horns at the two
 /// ends of the ruling the walls touch along, is embedded in every pose.
@@ -281,12 +318,16 @@ fn at_its_ties(label: &str, body: &Body<f64>) -> Vec<(topo::SolidKey, Embedding)
 /// cells, where those pairs split rather than refuse at once. The bore
 /// rim's lens half (half 1) is embedded in every pose too: each face's
 /// lens, its curve tangent to its straight side at both ends, both in
-/// one cell, is read at both ends at second order. Half 0, whose bore
-/// wall and section share both arcs of the section ellipse, refuses
-/// typed, `Departure` at a shared edge
-/// (`work/embedcorner/two-faces-sharing-both-arcs-of-a-conic-through-a-touch-vertex-refuse-structural-at-once.md`).
-/// Red if a tie refuses at once where the arm reads it, or the lens half
-/// is not read.
+/// one cell, is read at both ends at second order. In half 0 the bore
+/// wall and the section share both arcs of the section ellipse, read as
+/// the one conic, so the walk goes on to the cap's chord touching the
+/// wall's ellipse at the vertex they share alone, where no reading reads
+/// the wall's curve through that vertex at second order, and the half
+/// refuses at the depth budget on that pair
+/// (`work/embedcorner/a-curve-read-through-a-vertex-shared-alone-is-not-read-at-its-tie.md`).
+/// The wall and the section, asked alone, are embedded. Red if a tie
+/// refuses at once where the arm reads it, the lens half is not read, or
+/// the shared arcs are not read as their one conic.
 #[test]
 fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
@@ -309,16 +350,38 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
                         "{label}, {solid:?}: the lens half is read: {verdict:?}"
                     );
                 } else {
+                    let Embedding::Refused(EngineRefusal::Budget {
+                        stop: CellBudget::Depth { .. },
+                        a,
+                        b,
+                    }) = verdict
+                    else {
+                        panic!(
+                            "{label}, {solid:?}: the cap and the wall at the depth budget: {verdict:?}"
+                        );
+                    };
                     assert!(
                         matches!(
-                            verdict,
-                            Embedding::Refused(EngineRefusal::Uncertified {
-                                shared: SharedCell::Edge(_),
-                                arm: CertificateArm::Departure,
-                                ..
-                            })
-                        ),
-                        "{label}, {solid:?}: the shared-ellipse half refuses typed: {verdict:?}"
+                            kinds(&body, [a, b]),
+                            ["plane", "cylinder"] | ["cylinder", "plane"]
+                        ) && shared(&body, a, b) == 0,
+                        "{label}, {solid:?}: the cap's plane and the bore wall, no edge shared"
+                    );
+                    // The two faces sharing both arcs of the section
+                    // ellipse, asked alone, are read as its one conic.
+                    let faces = body.faces_of_solid(solid).unwrap();
+                    let (wall, section) = faces
+                        .iter()
+                        .flat_map(|&p| faces.iter().map(move |&q| (p, q)))
+                        .find(|&(p, q)| {
+                            kinds(&body, [p, q]) == ["cylinder", "plane"]
+                                && shared(&body, p, q) == 2
+                        })
+                        .expect("the bore wall and the section, sharing both arcs");
+                    let alone = embedded_of(&label, &body, vec![wall, section]);
+                    assert!(
+                        matches!(alone, Embedding::Embedded),
+                        "{label}: the bore wall and the section sharing both arcs, alone: {alone:?}"
                     );
                 }
             }
