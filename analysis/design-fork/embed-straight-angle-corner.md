@@ -68,3 +68,15 @@ No amendment contradicts another, and none moves the final state. The orchestrat
 
 Tokens in total, as the harness reports them: A 219,925; B 227,746; C 335,617 (first reports A 175,803; B 181,312; C 261,048).
 
+
+## Ev's question on the PR, and round ev1 (2026-12-06 20:45Z recorded)
+
+Ev on PR 8624 (2026-12-06 20:25Z): "this is really specific. what are the underlying principles? does it generalize to cases other than the one you describe here?"
+
+**Round ev1** (each given Ev's question and five asks, `-ev1-question.md`; answers `-{A,B,C}-ev1.md`). All three: one principle (a side of a separator, read at the order of contact: that order's derivative one sign over the piece, the lower orders' excursion one distance within eps); the tangent contact signed on PR 8533 and the corner are two cases of it; orders one and two read, three or more not; a chart curve's advance, a chart one-to-one and a face tangent to a separator away from what is shared are other questions. Apart on: the words; whether the 8533-signed sentences are recast (A, B) or kept word for word (C). Tokens at this round, as the harness reports them: A 239,238; B 255,294; C 119,523 (C's figure is lower than its earlier total 335,617; recorded as reported).
+
+**Closing round ev1** (one assembled draft with six choices, `-ev1-draft.md`; reports `-{A,B,C}-ev1-closing.md`). All three signed with amendments. C moved on choice 2 (recast, on condition the PR body lists each signed sentence and where its content sits). C split on choice 6 (the draft's last paragraph, on a curve tangent to a chart axis's columns, out of the clause and into the PR body). Tokens: A 246,443; B 261,673; C 141,736.
+
+**One further short round on the split** (A and B each shown C's argument on choice 6, and the two amendments that differed on one sentence, "tangent to both" against "tangent to that ray"). Both moved to C's on choice 6 (A: the narrowed scope sentence now marks where the principle stops; both: ratified text should not close half of an open row). Both took "tangent to that ray" (A: "tangent to both" is false at a tied vertex). Tokens after it: A 247,710; B 262,519; C not resumed (141,736).
+
+**Agreed:** the passage in `-ev1-final-passage.md`. No split stands.
