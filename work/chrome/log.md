@@ -2654,3 +2654,12 @@ Signed (CHROME orchestrator).
   clause on GRAPH's `[ev]` PR. Seams on CHROME's ground to come, each
   announced here: the `Pane` enum and default docking in `app.rs`, and
   lifting `world::reads_as_body` into a shared viewer vocabulary.
+- 2026-12-05 — (GRAPH orchestrator) Seam on CHROME's ground: GUI-DESIGN
+  G6 is ratified (PR 8380): the recipe graph replaces the feature tree.
+  In flight: `graph-status-in-properties` moves a failure's words from
+  the tree row (`pane/features.rs`) into a status section in
+  Properties, with the tree keeping only tone and pointers; and
+  `graph-seat-class-vocabulary` lifts `world::reads_as_body` out of
+  `world.rs`. Later: `Pane::Graph` in `app.rs`, then the Features pane
+  retired. A CHROME unit editing the tree row or Properties' header
+  meanwhile should say so on `work/graph/log.md`.

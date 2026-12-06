@@ -56,3 +56,10 @@
   its merge: `graph-pane` and `graph-status-in-properties` open; the
   tree's retirement, cones and find-node re-parked on the units they
   need.
+- 2026-12-05 — Ev signed off G6 on PR 8380 ("looks good!"); merged,
+  with the nesting row closed as answered. Dispatched
+  `graph-status-in-properties` (`graph/status-in-properties`; single
+  FULL, Opus 5.5): it moves rather than copies the tree's failure
+  words, so G4 holds while the tree still stands. `graph-pane` waits
+  for the model and layout lanes to land rather than stacking on them,
+  since their APIs can still move in review.
