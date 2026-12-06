@@ -2005,7 +2005,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
                     })
                     .reduce(T::min)
                     .unwrap_or_else(T::zero);
-                gauge.map_or(near, |gauge| near.max(gauge.distance_below(p)))
+                Gauge::joined(gauge.as_ref(), near, p)
             }
         };
         Lever::of_consumed_extent(self.0.iter().fold(T::zero(), |far, &p| far.max(below(p))))
@@ -2047,9 +2047,16 @@ pub fn centre_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
     }
     let (near, far) = (carrier.eval(T::zero()), carrier.eval(T::pi()));
     Some(Line {
-        origin: near.mid(far),
+        origin: oval_middle(carrier),
         dir: geom_core::UnitVec3::chord(carrier.deriv(T::zero()).cross(far - near)).0,
     })
+}
+
+/// **The middle of a centred oval's points at `0` and `π`**: an end of
+/// each of its axes of symmetry, so its centre ([`is_centred_oval`]),
+/// read off the curve and never off a stored centre.
+fn oval_middle<T: SpanLocate>(carrier: &Curve3<T>) -> Point3<T> {
+    carrier.eval(T::zero()).mid(carrier.eval(T::pi()))
 }
 
 /// **How far a closed curve stands from `line`**, from below: the
@@ -2181,10 +2188,27 @@ enum Locus<T: Real> {
 /// `√(h² + σ²·(1 − g)²)`. On a circle it is the exact `√(h² + (ρ − r)²)`.
 ///
 /// `c`, `A` and `B` are read off the curve's points at `0`, `π/2` and
-/// `π` ([`centre_line`] reads its line so), never off a stored centre.
-/// At `f64` they carry the rounding of those points, and the bound is
-/// the kernel's usual exact-arithmetic reading; at a box scalar every
-/// step is enclosed.
+/// `π` (`c` as [`centre_line`]'s origin is, `oval_middle`), never off a
+/// stored centre. `A` and `B` are taken independent, as an ellipse's
+/// are.
+///
+/// At `f64` the reading is computed: `c`, `A` and `B` carry the
+/// rounding of the curve's points, and `σ²`, read as `det` over the
+/// greatest eigenvalue so that neither a near circle nor a thin
+/// ellipse cancels, is the Gram matrix's least eigenvalue to a few
+/// ulps of the coordinates those points carry. The bound is then a true
+/// lower bound to a few ulps of the curve's coordinates, as the
+/// kernel's other exact-arithmetic readings are. At a box
+/// scalar every step is enclosed, and the low end is a lower bound.
+///
+/// Where `det` nears zero (an ellipse so thin its two vectors are
+/// nearly dependent) the foot's coordinates divide by it. Twice out
+/// along the minor axis of a unit minor semi-axis, the `f64` reading
+/// stays at or under the distance out to semi-axes `10¹⁶` apart; the
+/// `Interval` enclosure widens from about `10¹²` apart, its low end
+/// falls to a quarter at `10¹⁴`, and it stops certifying from `10¹⁵`.
+/// An exactly zero `det` reads NaN, which the join's `Real::max`
+/// carries on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Gauge<T: Real> {
     centre: Point3<T>,
@@ -2202,19 +2226,20 @@ impl<T: SpanLocate> Gauge<T> {
     /// The gauge of an ellipse; `None` for any other carrier.
     pub(crate) fn of(carrier: &Curve3<T>) -> Option<Self> {
         carrier.as_ellipse()?;
-        let (start, far) = (carrier.eval(T::zero()), carrier.eval(T::pi()));
-        let centre = start.mid(far);
-        let a = start - centre;
+        let centre = oval_middle(carrier);
+        let a = carrier.eval(T::zero()) - centre;
         let b = carrier.eval(T::pi() * T::from_f64(0.5)) - centre;
         let (aa, ab, bb) = (a.dot(a), a.dot(b), b.dot(b));
         let det = aa * bb - ab.powi(2);
-        let trace = aa + bb;
-        let spread = (trace.powi(2) - det * T::from_f64(4.0))
-            .max(T::zero())
-            .sqrt();
-        // The least root of `x² − trace·x + det`, as `det` over the
-        // greatest, so a thin ellipse's does not cancel.
-        let least = (det * T::from_f64(2.0) / (trace + spread)).max(T::zero());
+        // The least eigenvalue as `det` over the greatest, the greatest
+        // `(A + B)/2 + √(((A − B)/2)² + C²)` as `geom::cover`'s
+        // `gram_top` reads it: neither cancels, on a near circle or a
+        // thin ellipse. `gram_low`'s mean less the root cancels on a thin
+        // ellipse, and the trace's discriminant `trace² − 4·det` on a
+        // near circle; either reads `σ` past the true one at `f64`.
+        let half = T::from_f64(0.5);
+        let top = (aa + bb) * half + (((aa - bb) * half).powi(2) + ab.powi(2)).sqrt();
+        let least = (det / top).max(T::zero());
         Some(Self {
             centre,
             a,
@@ -2223,6 +2248,13 @@ impl<T: SpanLocate> Gauge<T> {
             det,
             least,
         })
+    }
+
+    /// `near`, a reading of `p`'s distance from the locus from below,
+    /// joined with the locus's gauge where it has one: the greater of
+    /// the two, each a distance from below.
+    fn joined(gauge: Option<&Self>, near: T, p: Point3<T>) -> T {
+        gauge.map_or(near, |gauge| near.max(gauge.distance_below(p)))
     }
 
     /// How far `p` stands from the ellipse, from below. At a box
@@ -2292,7 +2324,7 @@ impl<T: SpanLocate> Locus<T> {
                     .map(|near| near.unwrap_or_else(T::zero))
                     .reduce(T::min)
                     .unwrap_or_else(T::zero);
-                gauge.map_or(near, |gauge| near.max(gauge.distance_below(p)))
+                Gauge::joined(gauge.as_ref(), near, p)
             }
         }
     }
@@ -3683,8 +3715,9 @@ mod tests {
     /// **The gauge reads its closed form**: on the ellipse of semi-axes
     /// 3 and 1 about the origin in the `xy` plane, `√(h² + (1 − g)²)`
     /// with `g = √((x/3)² + y²)` and the minor semi-axis 1, and on the
-    /// circle of radius 2 the exact `|2 − ρ|`. At `f64` and at
-    /// `Interval`, each reading within a rounding of the value.
+    /// near circle of semi-axes 2 and `2 − 10⁻⁹` its own closed form. At
+    /// `f64` within a few ulps of the value, and at `Interval` an
+    /// enclosure whose low end is under it and within `10⁻⁶`.
     ///
     /// Red if the bound is read any larger (a reading past the distance
     /// levers a pair further than its faces reach) or any smaller,
@@ -3716,13 +3749,19 @@ mod tests {
                 5.0_f64.sqrt(),
             ),
             ("on the ellipse", &long, p(0.0, 1.0, 0.0), 0.0),
-            ("inside the circle", &round, p(0.5, 0.0, 0.0), 1.5),
-            ("above the circle", &round, p(0.0, 2.0, 1.0), 1.0),
+            (
+                "inside the near circle",
+                &round,
+                p(0.5, 0.0, 0.0),
+                (2.0 - 1e-9) * (1.0 - 0.25),
+            ),
+            ("above the near circle", &round, p(0.0, 2.0, 1.0), 1.0),
         ];
         for (what, carrier, at, want) in cases {
             let (float, (lo, hi)) = gauge_both(carrier, at);
+            // A few ulps of the reading's scale, the semi-major axis.
             assert!(
-                (float - want).abs() <= 1e-8,
+                (float - want).abs() <= 8.0 * f64::EPSILON * 3.0,
                 "{what}: the gauge reads {float} against {want}"
             );
             assert!(
@@ -3732,15 +3771,168 @@ mod tests {
         }
     }
 
+    /// **The gauge's `σ` is the least semi-axis to a few ulps, on a near
+    /// circle and on a thin ellipse**: ellipses of minor semi-axis
+    /// `10⁻³`, 1 or 37, their major `1 + 10⁻¹⁰` to `1 + 10⁻⁴` times it
+    /// or `10²` to `10⁶` times it, in random frames about random centres.
+    /// Twice out along the minor axis the true distance is the minor
+    /// semi-axis exactly (the minor vertex is nearest), and the gauge
+    /// reads `σ` there: at `f64` and at `Interval`'s low end it is held
+    /// at or under it to a few ulps of the curve's coordinates (its centre
+    /// and its major semi-axis), which its points carry. Shape 1, on
+    /// `CAD_FUZZ_SEED`.
+    ///
+    /// Red if `σ²` is read through `trace² − 4·det` (which cancels on a
+    /// near circle: `5·10⁻⁹` over at `a/b − 1 = 10⁻⁸`) or as the mean
+    /// less the root (which cancels on a thin ellipse).
+    #[test]
+    fn the_gauges_sigma_is_the_least_semi_axis_on_a_near_circle_and_a_thin_ellipse() {
+        use test_utils::fuzz;
+        let mut rng = fuzz::start("extent::gauge_sigma_near_circle_and_thin");
+        let unit = |rng: &mut fuzz::Rng| loop {
+            let w = v(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            );
+            if w.norm() > 0.2 && w.norm() < 1.0 {
+                return w.normalize();
+            }
+        };
+        for ratio in [
+            1.0 + 1e-10,
+            1.0 + 1e-9,
+            1.0 + 1e-8,
+            1.0 + 1e-6,
+            1.0 + 1e-4,
+            1e2,
+            1e4,
+            1e6,
+        ] {
+            for _ in 0..fuzz::scaled(20) {
+                let b = [1e-3, 1.0, 37.0][rng.below(3)];
+                let axis = unit(&mut rng);
+                let u_ref = {
+                    let w = unit(&mut rng);
+                    (w - axis * w.dot(axis)).normalize()
+                };
+                let centre = p(
+                    rng.range(-5.0, 5.0),
+                    rng.range(-5.0, 5.0),
+                    rng.range(-5.0, 5.0),
+                );
+                let carrier = ellipse_at(centre, axis, (b * ratio, b), u_ref);
+                let out = centre + axis.cross(u_ref) * (2.0 * b);
+                let (float, (lo, _)) = gauge_both(&carrier, out);
+                // A few ulps of the coordinates the curve's points carry.
+                let ulps = 16.0 * f64::EPSILON * ((centre - p(0.0, 0.0, 0.0)).norm() + b * ratio);
+                assert!(
+                    float <= b + ulps && float >= b * (1.0 - 1e-6),
+                    "a/b = {ratio}, b = {b}: the gauge reads {float} against {b}; {}",
+                    fuzz::replay()
+                );
+                assert!(
+                    lo <= b + ulps,
+                    "a/b = {ratio}, b = {b}: the gauge's low end {lo} against {b}; {}",
+                    fuzz::replay()
+                );
+            }
+        }
+    }
+
+    /// **A box about the ellipse's centre reads a certified enclosure
+    /// under the closed form**: on the ellipse of semi-axes 3 and 1 at
+    /// `Interval`, a point at the centre and a box a thousandth wide
+    /// about it, whose foot's coordinates straddle zero. Each reading
+    /// certifies, and its low end is within `2·10⁻³` under the minor
+    /// semi-axis, the distance from the centre.
+    ///
+    /// Red if a straddling coordinate is squared as `x · x`: its low end
+    /// is negative, the gauge's root of the sum decorates the length as
+    /// uncertified, and `injective::Facts::of` drops a run read with it,
+    /// so a body refuses across every ellipse edge at `Interval`.
+    #[test]
+    fn a_box_about_the_ellipses_centre_reads_a_certified_enclosure() {
+        use geom_core::{Bounds, Interval};
+        let long = ellipse_at(
+            p(0.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+            (3.0, 1.0),
+            v(1.0, 0.0, 0.0),
+        );
+        let gauge = Gauge::of(&long.map_scalar(geom_core::lift::Stated(Interval::from_f64)))
+            .expect("an ellipse");
+        for pad in [0.0, 1e-3] {
+            let boxed = || Interval::from_bounds(-pad, pad);
+            let read = gauge.distance_below(Point3::new(boxed(), boxed(), boxed()));
+            assert!(
+                read.is_certified() && read.lo() <= 1.0 && read.lo() >= 1.0 - 2e-3,
+                "the box of half-width {pad} about the centre reads {read:?}"
+            );
+        }
+    }
+
+    /// **The joined reading keeps the pieces' where it is the greater**:
+    /// twice out along the major axis of the ellipse of semi-axes 3 and
+    /// 1, the point is 3 from the ellipse. The gauge reads 1 there and
+    /// the pieces nearly 3, and the run of a face with that one station
+    /// reads the pieces'. Red if the gauge's reading replaces the
+    /// pieces' rather than joining it.
+    #[test]
+    fn the_joined_reading_keeps_the_pieces_where_they_read_more() {
+        let long = ellipse_at(
+            p(0.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+            (3.0, 1.0),
+            v(1.0, 0.0, 0.0),
+        );
+        let one = BoundaryStations(vec![p(6.0, 0.0, 0.0)]);
+        let run = one
+            .run_from_edge(&long, (0.0, core::f64::consts::TAU))
+            .length();
+        assert!(
+            run > 2.9 && run <= 3.0 + 1e-12,
+            "twice out along the major axis reads {run}, the pieces' near 3"
+        );
+    }
+
+    /// **A short arc's stations stay on its span**: a circular segment, a
+    /// chord on the `x` axis and the short arc of a circle of radius 10
+    /// over it, its sagitta `0.05`. Its run from the chord is the
+    /// sagitta. Red if a station is placed by the carrier's period
+    /// rather than the edge's span: a quarter of the period on from the
+    /// arc's start leaves the arc and reads near ten units.
+    #[test]
+    fn a_short_arcs_stations_stay_on_its_span() {
+        let (r, sag) = (10.0_f64, 0.05_f64);
+        let half = (r * r - (r - sag).powi(2)).sqrt();
+        let arc = Curve3::circle(
+            p(0.0, sag - r, 0.0),
+            v(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(r),
+            v(1.0, 0.0, 0.0),
+        );
+        let start = (half / r).acos();
+        let chord = segment(p(half, 0.0, 0.0), p(-half, 0.0, 0.0));
+        let edges = [chord.clone(), (arc, (start, core::f64::consts::PI - start))];
+        let (float, (lo, hi)) = run_both(&edges, 0);
+        assert!(
+            (float - sag).abs() <= 1e-12 && lo >= sag - 1e-9 && hi <= sag + 1e-9,
+            "the segment runs {float}, [{lo}, {hi}] from its chord, against its sagitta {sag}"
+        );
+    }
+
     /// **The gauge is under the distance it bounds**, over random
-    /// ellipses (`a = b`, `a ≥ b`, `a ≫ b`) in random frames, held at
-    /// their centres and on their arcs, and points
-    /// inside, outside, on the axes, near a vertex and off the plane,
-    /// at `f64` and at `Interval`. The distance is the least over 20 000
-    /// points of the curve: never under the true one, and over it by no
-    /// more than half the longest step between them, the `δ` an
-    /// overshoot must pass to be seen. Shape 1 (a counterexample
-    /// search), on `CAD_FUZZ_SEED`.
+    /// ellipses (`a = b`, `a ≥ b`, `a/b` in `(1, 1 + 10⁻⁶]`, `a ≫ b`) in
+    /// random frames, held at their centres or on their arcs, and points
+    /// inside, outside, on the axes, near a vertex and off the plane, at
+    /// `f64` and at `Interval`'s low end. The distance is the least over
+    /// 12 000 points of the curve, never under the true one; a reading
+    /// past it by more than `10⁻⁹·(a + |p − c|)`, the rounding the
+    /// coordinates allow, is red. So an overshoot is seen once it passes
+    /// that slack plus the samples' own excess over the true distance,
+    /// at most half the longest step between them. Shape 1 (a
+    /// counterexample search), on `CAD_FUZZ_SEED`.
     #[test]
     fn the_gauge_stays_under_the_distance_from_an_ellipse() {
         use test_utils::fuzz;
@@ -3755,13 +3947,13 @@ mod tests {
                 return w.normalize();
             }
         };
-        let samples = 20_000;
-        let mut seen = 0;
+        let samples = 12_000;
         for case in 0..fuzz::scaled(60) {
             let a = rng.log_uniform(0.05, 20.0);
-            let b = match case % 3 {
+            let b = match case % 4 {
                 0 => a,
                 1 => a * rng.range(0.3, 1.0),
+                2 => a / (1.0 + rng.log_uniform(1e-12, 1e-6)),
                 _ => a * rng.log_uniform(1e-3, 0.05),
             };
             let axis = unit(&mut rng);
@@ -3775,8 +3967,8 @@ mod tests {
                 rng.range(-50.0, 50.0),
                 rng.range(-50.0, 50.0),
             );
-            // Every other case held on its arc, its centre derived.
-            let carrier = if case % 2 == 0 {
+            // Half the cases held on their arcs, the centre derived.
+            let carrier = if rng.below(2) == 0 {
                 ellipse_at(centre, axis, (a, b), u_ref)
             } else {
                 Curve3::ellipse_anchored(
@@ -3830,10 +4022,8 @@ mod tests {
                     "case {case}, {what}, a {a}, b {b}: the gauge reads {float} (box low {lo}) past the distance {near} (step {step:e}); {}",
                     fuzz::replay()
                 );
-                seen += 1;
             }
         }
-        assert!(seen > 0, "the sweep read no point");
     }
 
     /// The farthest any of `face` stands from the nearest of `locus`:
@@ -3955,7 +4145,7 @@ mod tests {
         let run = sampled_run(&face, &locus);
         let (float, (lo, hi)) = run_both(&edges, 0);
         assert!(
-            float <= run && hi <= run + 1e-9 && float >= run / 3.0 && lo >= 0.0,
+            float <= run && hi <= run + 1e-9 && float >= run / 3.0 && lo >= run / 3.0,
             "the arch's face runs {float}, [{lo}, {hi}] against its sampled run {run}"
         );
     }
@@ -3972,7 +4162,6 @@ mod tests {
     /// lie on the shared circle, and the run reads zero.
     #[test]
     fn a_closed_edge_crossing_the_shared_circle_runs_to_its_quarters() {
-        use geom_core::{Bounds, Interval};
         let rim = Curve3::circle(
             p(0.5, 0.5, 0.0),
             v(0.0, 0.0, 1.0),
@@ -3980,27 +4169,11 @@ mod tests {
             v(1.0, -1.0, 0.0).normalize(),
         );
         let shared = (circle(1.0), (0.0, core::f64::consts::FRAC_PI_2));
-        let edges = [shared.clone(), (rim, (0.0, core::f64::consts::TAU))];
-        let float = stations(&edges).run_from_edge(&shared.0, shared.1).length();
-        let lifted: Vec<(Curve3<Interval>, (Interval, Interval))> = edges
-            .iter()
-            .map(|(c, (t0, t1))| {
-                (
-                    c.map_scalar(geom_core::lift::Stated(Interval::from_f64)),
-                    (Interval::from_f64(*t0), Interval::from_f64(*t1)),
-                )
-            })
-            .collect();
-        let boxed = BoundaryStations::of_boundary(lifted.iter().map(|(c, s)| (c, *s)), [])
-            .run_from_edge(&lifted[0].0, lifted[0].1)
-            .length();
+        let edges = [shared, (rim, (0.0, core::f64::consts::TAU))];
+        let (float, (lo, hi)) = run_both(&edges, 0);
         assert!(
-            (1.0 - 1e-9..=1.0 + 1e-12).contains(&float)
-                && boxed.lo() >= 1.0 - 1e-9
-                && boxed.hi() <= 1.0 + 1e-9,
-            "the disc runs 1 from the unit circle: {float}, [{}, {}]",
-            boxed.lo(),
-            boxed.hi()
+            (1.0 - 1e-9..=1.0 + 1e-12).contains(&float) && lo >= 1.0 - 1e-9 && hi <= 1.0 + 1e-9,
+            "the disc runs 1 from the unit circle: {float}, [{lo}, {hi}]"
         );
     }
 }

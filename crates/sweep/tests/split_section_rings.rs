@@ -1581,17 +1581,19 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
 /// A seam a twentieth of a radian past a quarter turn.
 const FRAC_PI_2_OFF: f64 = core::f64::consts::FRAC_PI_2 + 0.05;
 
-/// **A block through a seam corner's section face beside its arc never
-/// reads embedded**, at both scalars: the first half of
+/// **A block through a seam corner's section face beside its arc reads
+/// its crossing**, at both scalars: the halves of
 /// [`a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose`]
-/// (seams at `1`), with a block a tenth wide grafted in as a solid of
-/// its own about `(0.713, 0.701, 1.5)`, a point of the section's ellipse
-/// on an arc both the section face and a wall face hold. The block
-/// passes through both faces beside that arc. Red if the pair across
-/// the arc is levered past what the faces support and certifies cells
-/// the block passes through.
+/// (seams at `1`), each with a block a tenth wide grafted in as a solid
+/// of its own about `(0.713, 0.701, 1.5)`, a point of the section's
+/// ellipse on an arc both the section face and a wall face hold. The
+/// block passes through both faces beside that arc, and the door reads
+/// `Crosses`: the crossing of the block's faces with the section face,
+/// found by its own witness. It does not ask the lever beside the arc,
+/// and holds with every kept run read a thousand times too long. Red if
+/// the crossing is missed.
 #[test]
-fn a_block_through_a_seam_corners_section_face_beside_its_arc_never_holds() {
+fn a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing() {
     use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
     use topo::splitting::SplitPart;
     fn row<T>(scalar: &str)
@@ -1650,10 +1652,9 @@ fn a_block_through_a_seam_corners_section_face_beside_its_arc_never_holds() {
                     max_cell_pairs: 1024,
                 },
             );
-            println!("[conic-run] the block through the {side} half at {scalar}: {report:?}");
             assert!(
-                !matches!(report.verdict, Embedding::Embedded),
-                "the block through the {side} half at {scalar} never reads embedded: {report:?}"
+                matches!(report.verdict, Embedding::Crosses(_)),
+                "the block through the {side} half at {scalar} reads its crossing: {report:?}"
             );
         }
     }
