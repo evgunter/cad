@@ -43,3 +43,30 @@ there already, `a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-
 and `a-moving-face-whose-normal-has-no-zero-component-reads-its-side-only-over-a-narrow-box`.
 
 Signed: (BOXFINISH orchestrator)
+
+## M22d (2026-12-06): two repairs reverted under the prototype reading change nothing
+
+Probe 1 (`probe/briefs/M22d-report.md` on `boxfinish/briefs`, commit
+`e297504b690`) ran the unit's question for two landed re-spellings
+ahead of the door, on the wall-roots tree (`b944273544`) with the
+probe's first-order reading answering undecided and invalid asks:
+commits `10306e28cb` and `14fcaf8701` kept, against both reverted.
+
+- **Unchanged in every class.** The tour's first drive (211 certified,
+  301 refused, 511 splits in both arms); the tilted cut at four
+  half-widths (certified fractions and leaf widths identical, 290
+  member replays equal); the corpus (281 drives common to the runs,
+  32,900 leaves: every class count and volume identical; 5,244 member
+  replays equal; the same 32 tests fail in both arms).
+- **Also unchanged with no reading at all** on the tour's first drive
+  (the one population the reverted arm was run on without the
+  reading): 3,864 more numeric asks, no verdict moved.
+- **Not measured:** `2428efa51d` (does not revert cleanly; a conflict
+  in `line_quadric.rs`), the cut and the corpus on the reverted arm
+  without the reading, and any `f64` bit (the unit's other half).
+  Leaf times are single runs.
+
+So for these two the unit's first question has its answer on these
+populations (no leaf's class moves); what is left before either is
+removed is whether the plain spelling moves an `f64` bit, and the same
+run with the door itself in place of the prototype.

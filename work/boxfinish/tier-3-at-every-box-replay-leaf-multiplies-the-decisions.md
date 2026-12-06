@@ -2,11 +2,12 @@
 id: tier-3-at-every-box-replay-leaf-multiplies-the-decisions
 kind: issue
 title: Tier 3 at every sweep leaf in a box-scalar replay multiplies the decisions about 4.4× and makes docm9 rows take minutes
-status: open
+status: closed
 opened: 2026-11-02
 priority: P1
 cost: H
 refs: [6371]
+closed: 2026-12-06
 ---
 
 Split from `the-sweep-doors-finish-refuses-what-the-box-studies-read`
@@ -337,3 +338,17 @@ Probe lane 4 (`probe/M24-REPORT.md` on `boxfinish/probe-4` at `cc1b448416`; the 
 - Not taken: `a_boxed_rectangle` (M10's out-of-memory row); repeat runs.
 
 **Against the closing test.** "A body a drive does not change is not finished again per leaf": met (M24a; `a-drive-finishes-a-body-again-…` closed). The time bars: met for every fast-set row, the revolved circle by 4 %. **Not shown:** "a finish does not repeat a decision the door's build took on the same body in the same leaf, or says why it must": the finish adds 348 symbolic and 511 numeric decisions to the slab's 440 / 496 and nobody has said which are repeats; and the search rows' factor. **M24c** (`probe/briefs/M24c-what-a-finish-adds.md`) asks both, the naming margin and the revolved circle's table. The row stays open at P1 on that measurement; its price is re-taken from it.
+
+## Closed (2026-12-06, M24c): the finish's added decisions are named, and its cost is not in deciding
+
+Probe lane 4 (`probe/M24-REPORT.md` on `boxfinish/probe-4` at `8571572869`; the message is `probe/briefs/M24c-report.md` on `boxfinish/briefs`). Serial runs on an idle box.
+
+- **What the slab's finish adds, one leaf:** 859 decisions over the build's 936 (788 / 1007 against 440 / 496, the `m10_8` pin's counts). 732 are the same predicate on the same expression as a build decision and cost 0.62 ms together; 127 are new questions (2.90 ms: the finish's incidence reads, the rays, a ring's winding). None repeats an earlier finish decision.
+- **Each repeat says why:** 300 are check 2 running an edge's certificate again at reattach (documented at the lane: every check run again); 420 are the wedge's sign, arm and end, which check 4 decides again because the body holds the wedge's class and not the sign; 24 are a locus record derived again across a check-to-choice scope change. A check that read the stored answer would check nothing, so these stay.
+- **Where the time is:** the finish is 37.9 ms of a 54.7 ms Extrude (13.3 ms with the switch on); deciding is about 3.5 ms of it and the other 34 ms is building margins. The repeats are 89 % of the added decisions and 2 % of the added time.
+- **The `docm9` search rows' factor is all finish:** a `RangeSearch` holds its own store, every probe is a new box (2 nodes built, 0 served), and the Extrude's finish is 17 to 26 ms a probe; arm off minus finish equals the switch-on time. The store makes no difference to them. One row runs two searches and the second rebuilds 210 keys the first held (3.94 s of 8.0 s).
+- **The revolved circle** (0.104 s against 0.900 s): 700 of the finish's 759 ms is three predicates climbing the ladder to no answer (`curve_pair_span_end_chord`, `bool_torus_region_component`, `curve_face_end_run_at`), on SYM's `an-indeterminate-torus-margin-builds-forms-of-a-thousand-terms-and-proves-nothing`, which gains the third.
+
+**Against the closing test:** a body a drive does not change is not finished again per leaf (M24a); the fast-set rows are inside their bars with the arm off (M24b); a finish's repeats are named, each with why it must, and are 2 % of what it adds. Met.
+
+**What goes on from here, each with its row:** the `m10_8` plain pin's counts and the search rows' times move when the arm goes off, and are re-cut by `delete-the-box-scalar-sweep-leaf-switch`; the two plates and the width row red with the arm off are parked on the read door under their own rows; the search that rebuilds a first search's keys is small and is not filed (one test, two searches by its own design).
