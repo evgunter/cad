@@ -245,8 +245,11 @@ fn notched<T: Scalar + Real>(bar_first: bool) -> AtRestBody<T> {
 }
 
 /// **The fat ring less its wide corner bar is embedded in every pose but
-/// a hundred units out, at both scalars; there, and the bar less the ring
-/// in every pose, it refuses `Departure` on a plane against the torus.**
+/// a hundred units out, at both scalars; there it refuses `Departure` on
+/// a plane against the torus. The bar less the ring is embedded in every
+/// pose**: each of its plane faces is the part of a bar face outside the
+/// solid torus, so it meets the torus only along the spirics they share,
+/// and the torus's carrier parts them.
 /// The ring less the bar holds a torus run that turns about square at its
 /// vertex (a spiric and the next edge, meeting square on the tube),
 /// signed by the graph over a direction square to both faces' leaving
@@ -262,8 +265,8 @@ fn notched<T: Scalar + Real>(bar_first: bool) -> AtRestBody<T> {
 /// a plane ([`waits_on_the_plane`]). A hundred units out the line's
 /// vertex end, read on its carrier, reaches past the vertex's reading
 /// toward the strip, where only the vertex concession places it: refused
-/// at that corner by design. The bar less the ring is filed untraced
-/// (`work/embedchart/a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored.md`).
+/// at that corner by design. Red too if the torus's carrier stops
+/// parting the bar less the ring.
 #[test]
 fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
     for bar_first in [false, true] {
@@ -272,7 +275,7 @@ fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
         } else {
             "the ring less the bar"
         };
-        let holds = |pose: &str| !bar_first && pose != "a hundred units out";
+        let holds = |pose: &str| bar_first || pose != "a hundred units out";
         for (pose, body) in poses(&notched::<f64>(bar_first)) {
             let what = format!("{which} {pose} at f64");
             if holds(pose) {

@@ -23,3 +23,17 @@ in `compose.rs`'s own tests and in `crates/geom/tests/curves/`
 (`compose::CanonicalSurface`, enclosure-valued coefficients) is the one
 every certificate reads. Retire the two arms, or say what they are
 kept for.
+
+## Evidence from `embed/torus-carrier` (2026-12-06)
+
+The embedding certificate's separator (`crates/topo/src/injective.rs`,
+`enum Implicit`) gained a torus arm and does not read either spelling
+here: its `ψ` is a distance less a radius, in metres, so a difference in
+it is a length (`Psi::lipschitz` is one), where `ImplicitSurface::Torus`
+and `CanonicalSurface::Torus` are residuals in metres⁴. It does spell the
+same quartic once, in `Trig::psi`, along a conic image as trig
+coefficients, divided by `r(R² − r²)` to read back a bound on `|ψ|` in
+metres; that is a third home of the factorization
+`((ρ − R)² + h² − r²)((ρ + R)² + h² − r²)` beside `CanonicalSurface`'s
+doc, not a caller of either type. Nothing here bears on retiring the
+`f64` `ImplicitSurface::Torus` arm.

@@ -91,3 +91,15 @@ PR 8575 had a dual Opus review and merged at 7d37af602. The ring less the bar no
 The hundred-out pose stays refused by design: the strip-side miss.
 
 Residue: the bar less the ring refuses in every pose, untraced. Under designer A's torus-carrier probe (`PROBE_TORUS`, embedchart/design-interval-reflex-A), "the bar less the ring as built at f64" reads Embedded (logged on work/embed/log.md 18:27Z). So this row is parked on EMBED's torus-carrier row: re-measure the bar's poses when it lands, then trace what is left or close the row.
+
+## Evidence from `embed/torus-carrier` (2026-12-06)
+
+On that branch's head (main `9adeb96810` merged), with `implicit_of`'s
+torus arm, `a_torus_wall_corner_against_its_cutting_plane::the_fat_rings_wide_bar_differences_are_pinned_in_every_pose`
+reads the bar less the ring `Embedded` in all five poses at both
+scalars, at the default ε and at 1e-6, each pair parted by the carrier
+arm with the torus's carrier as the separator (no second-order read);
+the ring less the bar reads as PR 8575 pinned it (the hundred-out pose
+refused). The branch re-pins the row so. At 1e-12 the row stops before
+any verdict, in `moved` (`CycleSideUndecided` on the moved body), on
+main as on the branch.
