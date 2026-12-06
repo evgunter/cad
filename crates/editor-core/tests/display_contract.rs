@@ -2883,6 +2883,7 @@ test_utils::f6_variants! {
         ValueDropped,
         AnonymousVarRemoved,
         YieldRemoved,
+        BoundDropped,
     ];
 }
 
@@ -3034,6 +3035,26 @@ fn maintenance_display_says_what_the_edit_did() {
                 var: editor_core::SpokenVar::new(editor_core::VarId::new(0, tagged(7)), None),
             },
             vec!["yields #0:0000000000070000 no more", "the edit removed it"],
+        ),
+        (
+            Maintenance::BoundDropped {
+                assertion: held(5, "Assertion"),
+                end: editor_core::BoundEnd::Low,
+                reads: vec![
+                    editor_core::SpokenVar::new(
+                        editor_core::VarId::new(0, tagged(3)),
+                        Some(editor_core::VarName::from_static("wall")),
+                    ),
+                    editor_core::SpokenVar::new(
+                        editor_core::VarId::new(0, tagged(7)),
+                        Some(editor_core::VarName::from_static("gap")),
+                    ),
+                ],
+            },
+            vec![
+                "Assertion 000000000005's low bound read wall and gap",
+                "the shape written holds no such end, so this edit dropped the bound",
+            ],
         ),
     ];
     assert_f6_every_variant(&cases, &MAINTENANCE, &[]);

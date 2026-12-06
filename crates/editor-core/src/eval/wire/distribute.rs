@@ -58,7 +58,7 @@ pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
 impl<T: Decide + topo::AtRestPolicy> Operand<T> {
     /// The body `node` defines, read through `read`.
     pub(super) fn read(
-        results: &super::Results<T>,
+        results: &super::Results<'_, T>,
         node: RecipeNodeId,
         read: crate::VarId,
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,

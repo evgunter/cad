@@ -25,3 +25,6 @@ Python door), parked on the units here.
     - `test_binding_census` `OpenPath`, from PYDOOR's PR 8464.
 
     Earlier, the run also showed EMBED's `geom-brep` `Locus::Pieces { over }` dead code, which was reported on PR 8395.
+## 2026-12-05 — first sitting (the misc orchestrator: OFFER, META and REPEAT)
+
+Picked up; `active`. Units 1 (`profile-readers-read-kernel-steps-through-the-written-address-map`) and 2 (`a-profile-piece-name-carries-its-member`) dispatched concurrently, as the plan allows (they meet at `ProfilePieces::publish`; whichever lands second merges). Implementers on Opus 5.5. Review tiers as the rows set them: unit 1 single FULL, unit 2 single STYLE, both on Opus 5.5 because Fable is unavailable this sitting (Ev, in chat: "run everything on opus"); no second-reviewer experiment draw is made, by the same instruction. The box is a shared, weak laptop, so lanes verify on hosted CI and build locally only for a tight loop.

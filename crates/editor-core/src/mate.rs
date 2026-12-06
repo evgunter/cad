@@ -373,6 +373,21 @@ pub enum ConstraintKind<S: crate::Slot = crate::VarId> {
 }
 
 impl<S: crate::Slot> Constraint<S> {
+    /// **A bundle as written**: each of `kinds`, in order, under its
+    /// placeholder id ([`crate::node::ConstraintId::placeholder`]), the
+    /// first `1`: the id it holds until the edit writing the bundle
+    /// mints its own.
+    #[must_use]
+    pub fn numbered(kinds: impl IntoIterator<Item = ConstraintKind<S>>) -> Vec<Self> {
+        (1..)
+            .zip(kinds)
+            .map(|(i, kind)| Self {
+                id: crate::node::ConstraintId::placeholder(i),
+                kind,
+            })
+            .collect()
+    }
+
     /// A mate, under `id`.
     #[must_use]
     pub fn of_mate(id: crate::node::ConstraintId, mate: Mate<S>) -> Self {
@@ -1477,3 +1492,44 @@ impl MateFault {
 }
 
 impl core::error::Error for MateFault {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::node::ConstraintId;
+
+    /// [`Constraint::numbered`] keeps the kinds in the order written,
+    /// mates and values interleaved, each under the placeholder of its
+    /// position from `1`.
+    #[test]
+    fn numbered_holds_each_kind_in_order_under_its_placeholder() {
+        let var = |i| crate::VarId::new(i, 0);
+        let mate: Mate = Mate {
+            on: crate::pose::RoleRead::plain(var(1)),
+            to: crate::pose::RoleRead::plain(var(2)),
+            orient: Orientation::IDENTITY,
+        };
+        let value = |axis| {
+            ConstraintKind::Value(Value {
+                coord: Coord::slide(axis),
+                by: var(3),
+            })
+        };
+        let kinds = vec![
+            value(TargetAxis::X),
+            ConstraintKind::Mate(mate),
+            value(TargetAxis::Y),
+        ];
+        let numbered = Constraint::numbered(kinds.clone());
+        assert_eq!(
+            numbered.iter().map(|c| c.id).collect::<Vec<_>>(),
+            (1..=3).map(ConstraintId::placeholder).collect::<Vec<_>>(),
+            "each kind under the placeholder of its position, from 1"
+        );
+        assert_eq!(
+            numbered.into_iter().map(|c| c.kind).collect::<Vec<_>>(),
+            kinds,
+            "the kinds in the order written"
+        );
+    }
+}

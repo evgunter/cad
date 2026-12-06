@@ -13,7 +13,7 @@ use pncad::topo::BooleanOp;
 
 use crate::app::ViewerBehavior;
 use crate::blend::{BlendKindChoice, FREEZE_NOTE};
-use crate::combine::{AssertionMeasure, BooleanTool, BoundChoice, PatternOutputChoice};
+use crate::combine::{AssertionMeasure, BooleanTool, PatternOutputChoice};
 use crate::drafts::{CommitFault, Drafts};
 use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
 use crate::frame::{self, Tone};
@@ -66,20 +66,15 @@ pub(crate) fn part_selector_rows(ui: &mut egui::Ui, theme: &Theme, instance: &mu
     crate::widgets::message_toned(ui, PROJECTION_IS_PLACED, theme, Tone::Advisory);
 }
 
-/// **The assertion form's claim rows**: which measure it bounds, then
-/// how. Its bounds are inserted at contact and edited on the
-/// assertion's own rows.
+/// **The assertion form's claim row**: which measure it bounds. The
+/// claim is inserted bounded at least contact, or as a finding's lead
+/// says (`AssertionTool::relation`), and how it bounds is then the
+/// assertion's own shape row, its bounds its slot rows.
 pub(crate) fn assertion_claim_rows(ui: &mut egui::Ui, drafts: &mut Drafts) {
     ui.horizontal(|ui| {
         ui.label("measure");
         for choice in AssertionMeasure::ALL {
             ui.radio_value(&mut drafts.assertion_measure, choice, choice.label());
-        }
-    });
-    ui.horizontal(|ui| {
-        ui.label(drafts.assertion_measure.label());
-        for (choice, label) in BoundChoice::ALL {
-            ui.radio_value(&mut drafts.assertion_bound, choice, label);
         }
     });
 }
@@ -1091,16 +1086,28 @@ impl ViewerBehavior<'_> {
             Tone::Advisory,
         );
         assertion_claim_rows(ui, self.drafts);
-        let (measure, bound) = (self.drafts.assertion_measure, self.drafts.assertion_bound);
+        let measure = self.drafts.assertion_measure;
+        crate::widgets::message_toned(
+            ui,
+            format!(
+                "inserted {} {}; its bound shape and its bound are then rows of the requirement",
+                crate::combine::shape_label(tool.relation().into()),
+                match measure {
+                    AssertionMeasure::Solids => "1",
+                    AssertionMeasure::Clearance
+                    | AssertionMeasure::Gap
+                    | AssertionMeasure::Distance => "contact",
+                }
+            ),
+            &self.theme,
+            Tone::Advisory,
+        );
         let work = self
             .notation
             .length_literal(0.0)
             .map_err(CommitFault::from)
             .and_then(|contact| {
-                let claim = measure
-                    .claim(bound, measure.at(contact))
-                    .ok_or(CommitFault::BandOverValue)?;
-                formed(tool.op(claim))
+                formed(tool.op(measure.claim(tool.relation(), measure.at(contact))))
             });
         self.tool_commit_row(ui, ToolKind::Assertion, None, work);
     }
@@ -2596,7 +2603,10 @@ mod tests {
     use pncad::geom_core::Tol;
     use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
 
-    use super::{Picked, clear_picks_button, mate_picks_row, part_selector_rows, seats_row};
+    use super::{
+        Picked, assertion_claim_rows, clear_picks_button, mate_picks_row, part_selector_rows,
+        seats_row,
+    };
     use crate::combine::BooleanTool;
     use crate::frame::Tone;
     use crate::pane::headless::{painted_after_clicking, painted_text, painted_while_hovering};
@@ -2605,6 +2615,25 @@ mod tests {
     use crate::theme::Theme;
     use pncad::select::SplitHalf;
     use pncad::topo::BooleanOp;
+
+    /// **The assertion form asks for the measure and nothing about the
+    /// bound's shape**: one create button, which inserts at least
+    /// (`AssertionTool::relation`); the shape is the requirement's own
+    /// row once it is inserted.
+    ///
+    /// Red if the form offers a shape, or a fresh tool inserts another.
+    #[test]
+    fn the_assertion_form_offers_no_bound_shape_and_inserts_at_least() {
+        let mut drafts = crate::drafts::Drafts::default();
+        let painted = painted_text(|ui| assertion_claim_rows(ui, &mut drafts));
+        for (_, label) in crate::combine::BOUND_SHAPES {
+            assert!(!painted.contains(label), "{label:?} offered: {painted}");
+        }
+        assert_eq!(
+            crate::combine::AssertionTool::new().relation(),
+            pncad::document::AssertionRelation::AtLeast
+        );
+    }
 
     /// **The placement panel's picks, painted**: the seated tools' line —
     /// one `role: pick` item per side, `none picked` for the open one, the
