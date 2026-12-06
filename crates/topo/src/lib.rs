@@ -374,8 +374,6 @@ pub mod test_support {
     use crate::body::Body;
 
     #[cfg(any(test, feature = "test-support"))]
-    pub use crate::injective::near_run::{RunTally, take_run_tally};
-    #[cfg(any(test, feature = "test-support"))]
     pub use crate::validate::unconfirmed;
 
     /// **Whether each pose of a sphere face holds `point` in the extent

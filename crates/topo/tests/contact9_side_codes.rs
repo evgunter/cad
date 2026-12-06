@@ -341,11 +341,43 @@ fn a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on() {
     );
 }
 
-/// The embedding ask on the sector sliver whose far end stands
-/// `dip_zeros` zero thresholds below the block's top.
-fn sector_sliver_ask(dip_zeros: f64) -> topo::clearance::EmbeddingReport {
+/// The embedding ask on the `∩` of
+/// [`a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on`]:
+/// a sliver 10 m long and 1 mm wide whose top (a piece of the block's
+/// `z = 0`) and bottom (the wedge's tilted face) share its 1 mm tip
+/// edge and part at 5e-8 rad, so they are within ε of each other for
+/// about 20 mm from it and 500ε apart at the far end.
+///
+/// **It reads `Embedded`.** The question levers the pair's departure
+/// at how far the narrower face runs from what the two share
+/// (`[topology.tiers]`), read from tier 3's verdict as the farthest
+/// each face stands from the tip edge's line: both run the sliver's
+/// 10 m from it. The two faces' summed sine there is 500ε, past the
+/// band, so the pair is certified. The run is not the 20 mm over which
+/// the faces stay within ε of each other: that stretch is a statement
+/// about the pair's separation, not about either face, and reading it
+/// as the lever is what
+/// `the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous`
+/// holds open. The verdict and the receipt are the ones the pair's
+/// reach read before
+/// `the-embedding-question-reads-tier-3s-class-and-the-pairs-extent-from-the-verdict`.
+///
+/// The reading pinned is the one that unit was built to: each face's
+/// run the farthest it stands from what the pair shares, the two faces'
+/// rates summed. `docs/DESIGN.md` `[topology.tiers]`, as since ruled,
+/// reads the narrower face's run to where it first ends, times the sine
+/// of the angle between the faces; unit `embed/near-run` turns this row
+/// over.
+///
+/// Before `a-plane-cell-holding-both-sides-of-a-thin-face-is-read-only-below-its-width`
+/// it read `Budget(Pairs)` on the top against a long side wall, a face
+/// 10 m long and at most 500ε tall that no presentation read. That row
+/// presents the wall's end, so the walk now finishes, and its pair
+/// counts are pinned: they are the same at 1e-9, 1e-6 and 1e-12.
+#[test]
+fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_read() {
     let tol = Tol::witness();
-    let dip = dip_zeros * tol.eps();
+    let dip = DIP * tol.eps();
     let block = common::finished(
         "block",
         common::brick::<f64>((0.0, 20.0), (0.0, 20.0), (-20.0, 0.0), tol),
@@ -357,7 +389,7 @@ fn sector_sliver_ask(dip_zeros: f64) -> topo::clearance::EmbeddingReport {
     let wedge = common::finished("wedge", common::mapped_cube(point, tol), tol);
     let meet = body_of(intersect(&block, &wedge, tol), "tilted wedge: ∩");
     let geometric = topo::geometric(&meet, tol).expect("the ∩ passes tier 3's local battery");
-    topo::clearance::embedded(
+    let report = topo::clearance::embedded(
         &geometric,
         meet.faces().map(|(k, _)| k).collect(),
         Band::linear(tol).unwrap(),
@@ -365,65 +397,7 @@ fn sector_sliver_ask(dip_zeros: f64) -> topo::clearance::EmbeddingReport {
             max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
         },
-    )
-}
-
-/// **The same sliver 20ε apart at its far end reads `Embedded` in this
-/// one pose** (the sector as [`sector_sliver_ask`] builds it, unturned):
-/// its reading beside the tip edge is about two bands (9.61 m at 2e-9
-/// rad), past the band, and here the walk finishes (130 splits).
-///
-/// **It does not say the body is certified.** Measured on main in seven
-/// poses the same day, it is `Embedded` in two and refused at the depth
-/// floor in the others: the question decides per cell where the angle's
-/// reading stops, and the cells clear of the tip edge are read by
-/// distance while the two faces stay inside the band for metres. The
-/// row that holds every pose is
-/// `work/embed/the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous.md`.
-/// On this unit's first base (`c2286e8e25`) this pose too ran out of
-/// depth; it holds since `embed/verdict-read` at `a60dc87b17`. Red
-/// where the lever beside the tip edge falls under a band in this pose.
-#[test]
-fn the_sector_sliver_twenty_epsilon_apart_at_its_far_end_is_embedded_as_built() {
-    let report = sector_sliver_ask(20.0);
-    assert!(
-        matches!(report.verdict, topo::clearance::Embedding::Embedded),
-        "{report:?}"
     );
-}
-
-/// The embedding ask on the `∩` of
-/// [`a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on`]:
-/// a sliver 10 m long and 1 mm wide whose top (a piece of the block's
-/// `z = 0`) and bottom (the wedge's tilted face) share its 1 mm tip
-/// edge and part at 5e-8 rad, so they are within ε of each other for
-/// about 20 mm from it and 500ε apart at the far end.
-///
-/// **It reads `Embedded`.** The question levers the pair's departure
-/// at how far the narrower face runs out from what the two share to
-/// where it first ends (`[topology.tiers]`), read from tier 3's verdict.
-/// Each face's nearest part that does not meet the tip edge is a far
-/// vertex, 10.05 m from the edge's own span (past its end, along the
-/// slant), and each face's far side stands 9.61 m from the edge's line:
-/// the far side caps the run at 9.61 m. The sine of the angle between
-/// the faces times that is about 480ε, past the band, so the pair is
-/// certified. The run is not the 20 mm over which the faces stay within
-/// ε of each other: no part of either boundary ends there.
-///
-/// Before
-/// `the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`
-/// the run was the far side alone and the rate the two faces' sines
-/// summed: the same 9.61 m and, at this angle, the same product. The
-/// verdict and the receipt did not move.
-///
-/// Before `a-plane-cell-holding-both-sides-of-a-thin-face-is-read-only-below-its-width`
-/// it read `Budget(Pairs)` on the top against a long side wall, a face
-/// 10 m long and at most 500ε tall that no presentation read. That row
-/// presents the wall's end, so the walk now finishes, and its pair
-/// counts are pinned: they are the same at 1e-9, 1e-6 and 1e-12.
-#[test]
-fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_read() {
-    let report = sector_sliver_ask(DIP);
     assert!(
         matches!(report.verdict, topo::clearance::Embedding::Embedded),
         "the sector's sliver reads Embedded at its faces' run: {report:?}"

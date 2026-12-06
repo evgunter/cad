@@ -1902,9 +1902,12 @@ impl<T: Real> Reach<T> {
     }
 }
 
-/// **How far a face stands from what it shares with another, at its far
-/// side**: the supremum, over the face, of the distance from the shared
-/// locus (a shared edge's whole carrier line or conic; a shared vertex).
+/// **How far a face runs from what it shares with another**: the
+/// supremum, over the face, of the distance from the shared locus (a
+/// shared edge's whole carrier line or conic; a shared vertex). Two faces
+/// are compared only where both exist, so a reading of how they part is
+/// levered at the lesser of their two runs
+/// (`docs/DESIGN.md` `[topology.tiers]`).
 ///
 /// **Every reading here is a lower bound of that supremum, never more**:
 /// a lever past the run reads a pair more definitely than its faces
