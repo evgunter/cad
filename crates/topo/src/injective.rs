@@ -4584,9 +4584,11 @@ fn present_chart_in<'a>(
             // [`few_ulps`] lies outside it: the touch's ε concession.
             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
             if within_touch(line, far, out, (few_ulps(far), f64::INFINITY)) {
+                tmp_log(format!("chart line ei={ei} side={side:?} line={line:?} OUTSIDE (cell {:?})", (lo, hi)));
                 outside.push((side, line, ei));
                 continue;
             }
+            tmp_log(format!("chart line ei={ei} side={side:?} line={line:?} beside (cell {:?})", (lo, hi)));
             // A line the cell stops short of bounds nothing in it, unless
             // the gap is no wider than the cell: then the rectangle is
             // widened to it, a superset still, so a side lies on it.
@@ -4608,8 +4610,10 @@ fn present_chart_in<'a>(
             return Err(Unpresented::Local);
         };
         if !meets(along.of((x, y)), &ranges, lines.periodic[along.index()]) {
+            tmp_log(format!("chart line ei={ei} does not meet: span={:?} ranges={ranges:?}", along.of((x, y))));
             continue;
         }
+        tmp_log(format!("chart line ei={ei} MEETS: span={:?} ranges={ranges:?} same={same:?}", along.of((x, y))));
         inside = true;
         if clips_it {
             clips.push(Clip::line(side, line, vec![ei]));
@@ -4755,6 +4759,22 @@ fn present_chart_in<'a>(
         }
     }
     let at_corners = rect_corners(piece.surface, b, sheet, near_vertices, (x, y));
+    if tmp_trace_on() {
+        for (i, r) in b.edges.iter().enumerate() {
+            tmp_log(format!(
+                "  edge {i} {:?} ends={:?} uses={:?} extent={:?}",
+                r.key, r.ends,
+                r.uses.iter().map(|u| (u.plus, u.iso.map(|q| (q.held, q.at, q.full)), u.image)).collect::<Vec<_>>(),
+                b.extent
+            ));
+        }
+        tmp_log(format!(
+            "present_chart face={:?} rect=({x:?},{y:?}) whole={} near_edges={near_edges:?} near_vertices={near_vertices:?} corners={:?} clips={}",
+            piece.face, piece.whole,
+            at_corners.iter().map(|c| (c.vertex, c.sides)).collect::<Vec<_>>(),
+            merged.iter().map(|c| format!("[{:?} at={:?} edges={:?} open={} coll={:?}]", c.side, c.at, c.edges, c.open, c.collapsed)).collect::<Vec<_>>().join(" ")
+        ));
+    }
     let zero = match zero_of(
         piece.surface,
         b,
@@ -6503,7 +6523,8 @@ fn present_plane<'a>(
             let dot = a[0] * bv[0] + a[1] * bv[1];
             let s1 = bv[0] * n1[0] + bv[1] * n1[1];
             let s2 = a[0] * n2[0] + a[1] * n2[1];
-            (dot.lo() > 0.0 && s1.lo() > 0.0 && s2.lo() > 0.0).then(|| {
+            let edge_shared = near_edges.contains(&e1) || near_edges.contains(&e2);
+            (edge_shared && dot.lo() > 0.0 && s1.lo() > 0.0 && s2.lo() > 0.0).then(|| {
                 if near_edges.contains(&e2) && !near_edges.contains(&e1) {
                     (e2, bv, n2, (v2, w2))
                 } else {
