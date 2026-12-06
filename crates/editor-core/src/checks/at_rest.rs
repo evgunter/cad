@@ -563,8 +563,10 @@ impl Saying {
     /// decides a bound at, the cells resolved and read as the measure
     /// resolves and reads them ([`crate::eval::resolve_name`]): each as
     /// the pose its carrier has where the row is one of poses, a split's
-    /// tool as its plane against the vertex, read in `env` (the member's,
-    /// for a tool that repeats). `None` where a cell does not read.
+    /// tool as its plane against the row's other cell (a vertex as its
+    /// point, a line edge by its two ends, each carried into the space
+    /// the plane is read in), read in `env` (the member's, for a tool
+    /// that repeats). `None` where a cell does not read.
     #[allow(clippy::type_complexity)] // the two halves of one reading
     fn zeros<P, T>(
         &self,

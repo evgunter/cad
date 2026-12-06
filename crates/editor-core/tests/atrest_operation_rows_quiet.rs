@@ -572,6 +572,26 @@ fn a_splits_on_row_is_quiet_under_its_tool_gap() {
             },
         )
         .0;
+        // Each row, the tip line's among them, is quiet under a `Gap = 0`
+        // between the tool and its cell.
+        for (k, each) in got.iter().enumerate() {
+            let NamedCell::Tool { input: tool, .. } = each.cells[1] else {
+                panic!("{id}: row {k} is over the tool: {each:?}")
+            };
+            let (said, assertion) = measured_by(
+                &doc,
+                MeasurePrimitive::Gap { outer: 0, inner: 1 },
+                [Operand::Var(tool), site(&doc, &each.cells[0]).into()],
+                AssertionRelation::Equal,
+                0.0,
+            );
+            let report = checks(&said, Some(assertion));
+            assert_eq!(
+                finding_of(&report, split, each).quiet,
+                Some(assertion),
+                "{id}: row {k} is quiet under its tool gap: {report}"
+            );
+        }
         quiet_only_under(
             &doc,
             FindingSubject::Node(split),

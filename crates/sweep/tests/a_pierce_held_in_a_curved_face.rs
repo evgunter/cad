@@ -436,13 +436,8 @@ fn every_op(
             } else {
                 (other, held)
             };
-            let got = topo::boolean_op_with(
-                op,
-                x.body,
-                y.body,
-                topo::SweepStrategy::Realized,
-                tol(),
-            );
+            let got =
+                topo::boolean_op_with(op, x.body, y.body, topo::SweepStrategy::Realized, tol());
             if unmerged(name, held_first) {
                 assert!(
                     matches!(
