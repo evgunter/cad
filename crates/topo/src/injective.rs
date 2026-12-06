@@ -963,15 +963,16 @@ impl Shared {
         !self.edges.is_empty()
     }
 
-    /// The shared edges, as the [`Near`] of a pair whose cells may hold
-    /// none of them. The shared vertices are left out: the routed pair
-    /// is asked about the edges it may part along, and a vertex its cells
-    /// do not both hold is read by no arm (no row reads otherwise with
-    /// them in).
+    /// Every shared feature, as the [`Near`] of a pair whose cells may
+    /// hold none of them in common. The vertices are read: a piece that
+    /// holds a shared edge's end is presented with its corner there as a
+    /// zero, which certifies a plane against a torus across their edge
+    /// that the edge alone does not (the four-arc barrel and the rounded
+    /// octagon, turned).
     pub(crate) fn as_near(&self) -> Near {
         Near {
             edges: self.edges.clone(),
-            vertices: Vec::new(),
+            vertices: self.vertices.clone(),
         }
     }
 
@@ -1067,9 +1068,9 @@ impl Local {
 /// images may meet, each separator vanishing on them. Two readings make
 /// one: [`Near::of`], the features neither cell's ball is clear of (a
 /// pair that touches; empty means the two cells hold no common point of
-/// M), and [`Shared::as_near`], every edge the faces share, for a pair
-/// of two faces that share an edge that distance did not clear, whose
-/// cells may hold none of them.
+/// M), and [`Shared::as_near`], every feature the faces share, for a
+/// pair of two faces that share an edge that distance did not clear,
+/// whose cells may hold none of them in common.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Near {
     /// `(index in the first face's boundary, index in the second's)`.
@@ -1320,7 +1321,7 @@ pub(crate) fn certify_pair_in(
 ///
 /// `None` where no hull certifies, a grown pair's refusal included: it
 /// is the grown rectangle's, not the pair's, and the pair goes on as a
-/// pair near every shared edge. Only a line edge on a plane is grown
+/// pair near every shared feature. Only a line edge on a plane is grown
 /// to; any other shared edge is skipped.
 pub(crate) fn strip(
     x: &Piece<'_>,

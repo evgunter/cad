@@ -2460,7 +2460,7 @@ where
             // to about K·ε over the sine of their opening, far past the
             // cells that touch the edge. A pair of them that distance
             // has not cleared is the certificate's, near every shared
-            // edge, asked first on the strip to the edge
+            // feature, asked first on the strip to the edge
             // ([`injective::strip`]); it never reaches distance, which
             // could neither clear it nor tell a parting in the band from
             // a coincidence.
@@ -2505,17 +2505,20 @@ where
                         // A routed pair is asked twice: on the strip, the
                         // two pieces grown to a shared edge; where that
                         // does not certify, on its own cells, near every
-                        // shared edge though its cells hold none in
-                        // common. That `near` names edges a piece may not
+                        // shared feature though its cells hold none in
+                        // common. That `near` names cells a piece may not
                         // hold, and no arm reads one as a zero there: a
-                        // presentation's zeros are its clips, lines of
-                        // the piece's own `Local` edges, that the near
-                        // edges name. A piece with no zero is signed by
-                        // the separator's value over it, which reads no
-                        // membership; `stuck` and the lens read only
-                        // vertices a piece holds; `extent_of` levers at
-                        // the least run over the near edges, a smaller
-                        // margin, never a larger one.
+                        // presentation's zeros are its clips (lines of
+                        // the piece's own `Local` edges) the near edges
+                        // name, and corners where two local lines meet
+                        // at a near vertex, a point the cell then holds;
+                        // a near vertex in a cell with no local edge
+                        // leaves it unpresented. A piece with no zero is
+                        // signed by the separator's value over it, which
+                        // reads no membership; `stuck` and the lens read
+                        // only vertices a piece holds; `extent_of`
+                        // levers at the least run over the near edges,
+                        // a smaller margin, never a larger one.
                         injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
                             injective::certify_pair_in(&px, &py, near, band, faces)
                         })
