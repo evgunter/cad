@@ -2238,6 +2238,12 @@ fn on_ray<T: Decide, R: Picture<T>>(c: Point3<T>, m: Vec3<T>, q: R, x: R, rd: Re
 }
 
 impl<T: Real, R> FaceSector<T, R> {
+    /// The sector's wedges, for a row.
+    #[cfg(test)]
+    pub(crate) fn wedges(&self) -> &[(R, R)] {
+        &self.sector.wedges
+    }
+
     /// The same face with its sector replaced by `f` of it.
     #[cfg(test)]
     pub(crate) fn map_sector(self, f: impl FnOnce(Sector<T, R>) -> Sector<T, R>) -> Self {

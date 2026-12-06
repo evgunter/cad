@@ -1009,6 +1009,43 @@ fn a_touch_inside_a_face_with_no_edge_reads_its_tangent_plane() {
     );
 }
 
+/// **A whole ball's tangent plane is read over the face's reach at both
+/// bounds**: from below its lone vertex's distance from the point (the
+/// pole `(0, 0, 1)` from `(1, 0, 0)`, `√2`), from above the cover's far
+/// distance, past the ball's diameter. Every direction of the plane
+/// carries both. Red under the mutants that hand the plane its reach
+/// from above alone or from below alone.
+#[test]
+fn a_whole_balls_tangent_plane_is_read_at_both_bounds_of_its_reach() {
+    let (body, face) = whole_ball(Point3::new(0.0, 0.0, 1.0));
+    let geo = snapshot(&body);
+    let p = Point3::new(1.0, 0.0, 0.0);
+    let pieces = tangent_sectors(&body, &geo, face, p, &[Held::Inside], band()).unwrap();
+    let mut read = 0;
+    for piece in &pieces {
+        let crate::link::TangentPiece::Sector(s) = piece else {
+            panic!("a whole plane holds sectors alone");
+        };
+        for &(a, b) in s.wedges() {
+            for d in [a, b] {
+                let geom_brep::LeverBounds::Between { below, above } = d.arm() else {
+                    panic!("the reach at both bounds: {:?}", d.arm());
+                };
+                assert!(
+                    (below.length() - 2f64.sqrt()).abs() < 1e-12,
+                    "from below the lone vertex: {below:?}"
+                );
+                assert!(
+                    above.length() >= 2.0,
+                    "from above past the diameter: {above:?}"
+                );
+                read += 1;
+            }
+        }
+    }
+    assert!(read > 0, "the plane's directions read");
+}
+
 /// **A corner resting on a whole ball of its own solid is read as the
 /// base read it**: off the ball a rest, into it or straddling its
 /// tangent plane a crossing (the verdicts on `2417cd6b9a`). The ball is
