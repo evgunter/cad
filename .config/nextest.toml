@@ -877,8 +877,14 @@ failure-output = "immediate-final"
 # The tube inside the ball, six poses of every op in both orders (local,
 # debug):
 #    3.2 s   sweep::all a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube
+# A harmonic row meeting a harmonic column at the meet of their lines, on
+# the three-arc disc in four poses and the octant, at both scalars (this
+# box, the gate's profile, alone: 0.402 s at the default ε, 0.442 and
+# 0.483 s at 1e-6 and 1e-12):
+#    0.40 s  sweep::all the_lift_reads_one_held_line::a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines
 default-filter = """
 not (
+  (binary_id(sweep::all) & test(=the_lift_reads_one_held_line::a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines)) |
   (binary_id(topo) & test(=ring_path::spline_wall_rows::the_walls_step_to_a_place_is_this_files_own)) |
   (binary_id(sweep::all) & test(=a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube)) |
   (binary_id(sweep::all) & (test(=a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_refuses_there) | test(=a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it) | test(=a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face) | test(=a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_refuses_at_its_rings_ties))) |
