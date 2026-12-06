@@ -325,7 +325,7 @@ thread_local! {
 
 pub(crate) struct Q6Mark {
     #[cfg(feature = "probe")]
-    before: [u64; 9],
+    before: [u64; 11],
     t: std::time::Instant,
     depth: usize,
 }
@@ -359,10 +359,10 @@ pub(crate) fn q6_leave<T: topo::AtRestPolicy + geom_core::Decide>(
     #[cfg(feature = "probe")]
     let delta: Vec<u64> = {
         let after = geom_core::k_stats::probe_ops::snap();
-        (0..9).map(|i| after[i] - m.before[i]).collect()
+        (0..11).map(|i| after[i] - m.before[i]).collect()
     };
     #[cfg(not(feature = "probe"))]
-    let delta: Vec<u64> = vec![0; 9];
+    let delta: Vec<u64> = vec![0; 11];
     let kind = doc
         .node(id)
         .map(|n| {
@@ -445,7 +445,7 @@ pub(crate) fn q6_document(
     probe_ops::ON.store(false, core::sync::atomic::Ordering::SeqCst);
     let after = probe_ops::snap();
     let mut lines = Q6.with(|q| q.borrow_mut().take()).unwrap_or_default();
-    let total: Vec<String> = (0..9).map(|i| (after[i] - before[i]).to_string()).collect();
+    let total: Vec<String> = (0..11).map(|i| (after[i] - before[i]).to_string()).collect();
     let stored: usize = ev_p
         .nodes
         .values()

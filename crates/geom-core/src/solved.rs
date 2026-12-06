@@ -289,6 +289,7 @@ pub fn decide_admit<T: Certifies, W, R: States<B>, B>(
     band: Band,
     check: impl FnOnce(T) -> Checked<T, W, R>,
 ) -> Result<(Admitted<T, B>, W), Unadmitted> {
+    crate::k_stats::probe_ops::bump(crate::k_stats::probe_ops::ADMIT);
     let value = T::from_computed(candidate);
     let Checked {
         residual,

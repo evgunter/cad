@@ -2374,6 +2374,7 @@ impl Real for Probe {
     }
 
     fn from_computed(x: f64) -> Self {
+        probe_ops::bump(probe_ops::FROMCOMP);
         Self(x)
     }
 
@@ -3348,16 +3349,18 @@ pub mod probe_ops {
     pub const OTHER: usize = 6;
     pub const COMPOSITE: usize = 7;
     pub const DEC: usize = 8;
-    pub const NAMES: [&str; 9] = ["addsub", "mul", "div", "neg", "sqrt", "trans", "other", "composite", "decide"];
+    pub const FROMCOMP: usize = 9;
+    pub const ADMIT: usize = 10;
+    pub const NAMES: [&str; 11] = ["addsub", "mul", "div", "neg", "sqrt", "trans", "other", "composite", "decide", "from_computed", "admit"];
     pub static ON: AtomicBool = AtomicBool::new(false);
-    pub static C: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
+    pub static C: [AtomicU64; 11] = [const { AtomicU64::new(0) }; 11];
     #[inline]
     pub fn bump(k: usize) {
         if ON.load(Relaxed) {
             C[k].fetch_add(1, Relaxed);
         }
     }
-    pub fn snap() -> [u64; 9] {
+    pub fn snap() -> [u64; 11] {
         core::array::from_fn(|i| C[i].load(Relaxed))
     }
 }
