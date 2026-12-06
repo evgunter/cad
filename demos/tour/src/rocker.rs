@@ -34,9 +34,7 @@ use pncad::prelude::{
     mass_properties, query, validate_geometric,
 };
 use pncad::profile::{
-    ArcSide, ArcSweep, Center, ConstructedLoop, Open, Profile, ProfileLoop, Radius, SegmentKind,
-    SketchPlane, Start,
-    ValidatedProfile,
+    ArcSide, ArcSweep, Center, ConstructedLoop, Open, Radius, SketchPlane, Start, ValidatedProfile,
 };
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::{Extruded, Extrusion, extrude};

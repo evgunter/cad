@@ -821,7 +821,7 @@ impl core::fmt::Display for LoopRole {
 /// let _ = SegmentKind::Arc {
 ///     arc: Arc2 { centre: Point2::new(0.0, 0.0), radius: 1.0, sweep: -1.0 },
 ///     turn: ArcSweep::Cw,
-///     radials: [UnitVec2::exact_x(), UnitVec2::exact_y()],
+///     radials: [UnitVec2::exact_x(), UnitVec2::exact_x()],
 /// };
 /// ```
 ///
@@ -832,7 +832,7 @@ impl core::fmt::Display for LoopRole {
 /// let _ = SegmentKind::Arc {
 ///     arc: Arc2 { centre: Point2::new(0.0, 0.0), radius: 1.0, sweep: -1.0 },
 ///     turn: Sign::Zero,
-///     radials: [UnitVec2::exact_x(), UnitVec2::exact_y()],
+///     radials: [UnitVec2::exact_x(), UnitVec2::exact_x()],
 /// };
 /// ```
 #[derive(Debug, Clone, Copy)]

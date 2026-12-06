@@ -568,6 +568,41 @@ mod tests {
         }
     }
 
+    /// **The angle swept reads the turn, and a debug build checks it**:
+    /// a turn agreeing with the sweep's sign gives |Δθ| either way; a
+    /// zero sweep and an `Interval` sweep straddling zero pass the check
+    /// at either turn (neither is strictly on one side).
+    #[test]
+    fn the_angle_swept_reads_the_turn_and_passes_every_unsided_sweep() {
+        let ccw = quarter();
+        assert_eq!(ccw.angle_swept(ArcSweep::Ccw), 0.75, "counterclockwise");
+        assert_eq!(ccw.reversed().angle_swept(ArcSweep::Cw), 0.75, "clockwise");
+        let flat = Arc2 {
+            sweep: 0.0,
+            ..quarter()
+        };
+        for turn in [ArcSweep::Ccw, ArcSweep::Cw] {
+            flat.debug_assert_turn(turn);
+            Arc2 {
+                centre: Point2::new(Interval::from_f64(0.0), Interval::from_f64(0.0)),
+                radius: Interval::from_f64(1.0),
+                sweep: Interval::from_bounds(-0.25, 0.5),
+            }
+            .debug_assert_turn(turn);
+        }
+    }
+
+    /// **A turn against its sweep's sign fails the debug check**: the
+    /// pair a public field write can make (a positive sweep held as
+    /// clockwise), read by the one reader of an angle swept. Debug
+    /// builds only: the check is a `debug_assert!`.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "is against its sweep's bracket")]
+    fn a_turn_against_its_sweep_fails_the_debug_check() {
+        let _ = quarter().angle_swept(ArcSweep::Cw);
+    }
+
     /// **The chord lowering's radials at the format's edges**: a chord
     /// of `1e160` (whose squares overflow) and one of `1e-170` (whose
     /// squares underflow) each give unit radials pointing at their
@@ -633,41 +668,6 @@ mod tests {
             gram.lo() <= 1.0 && 1.0 <= gram.hi(),
             "over a box the enclosure holds a unit: {gram:?}"
         );
-    }
-
-    /// **The angle swept reads the turn, and a debug build checks it**:
-    /// a turn agreeing with the sweep's sign gives |Δθ| either way; a
-    /// zero sweep and an `Interval` sweep straddling zero pass the check
-    /// at either turn (neither is strictly on one side).
-    #[test]
-    fn the_angle_swept_reads_the_turn_and_passes_every_unsided_sweep() {
-        let ccw = quarter();
-        assert_eq!(ccw.angle_swept(ArcSweep::Ccw), 0.75, "counterclockwise");
-        assert_eq!(ccw.reversed().angle_swept(ArcSweep::Cw), 0.75, "clockwise");
-        let flat = Arc2 {
-            sweep: 0.0,
-            ..quarter()
-        };
-        for turn in [ArcSweep::Ccw, ArcSweep::Cw] {
-            flat.debug_assert_turn(turn);
-            Arc2 {
-                centre: Point2::new(Interval::from_f64(0.0), Interval::from_f64(0.0)),
-                radius: Interval::from_f64(1.0),
-                sweep: Interval::from_bounds(-0.25, 0.5),
-            }
-            .debug_assert_turn(turn);
-        }
-    }
-
-    /// **A turn against its sweep's sign fails the debug check**: the
-    /// pair a public field write can make (a positive sweep held as
-    /// clockwise), read by the one reader of an angle swept. Debug
-    /// builds only: the check is a `debug_assert!`.
-    #[cfg(debug_assertions)]
-    #[test]
-    #[should_panic(expected = "is against its sweep's bracket")]
-    fn a_turn_against_its_sweep_fails_the_debug_check() {
-        let _ = quarter().angle_swept(ArcSweep::Cw);
     }
 
     #[test]

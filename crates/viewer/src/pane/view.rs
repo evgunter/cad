@@ -123,7 +123,7 @@ fn toggles_ui(
         }
         for body in &group.bodies {
             ui.horizontal(|ui| {
-                ui.add_space(crate::pane::features::INDENT_STEP);
+                ui.add_space(crate::pane::INDENT_STEP);
                 let mut on = body.on;
                 // A body under a hidden space keeps its own toggle,
                 // which the space's then overrides. The box toggles and
