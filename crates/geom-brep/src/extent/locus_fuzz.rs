@@ -6,6 +6,15 @@
 //! the one [`BoundaryStations::run_from_edge_by_covers`] reads against
 //! each piece's whole cover, bit for bit at `f64` and end for end, with
 //! the certification flag, at `Interval` from a point and from a box.
+//!
+//! Both readers join an ellipse's reading with its gauge by the one
+//! join (`Gauge::joined`), so this compares the pieces against the
+//! covers and not the gauge: the rows that read the gauge are
+//! `extent::tests::the_gauge_reads_its_closed_form`,
+//! `the_gauge_stays_under_the_distance_from_an_ellipse`,
+//! `the_gauges_sigma_is_the_least_semi_axis_on_a_near_circle_and_a_thin_ellipse`,
+//! `a_box_about_the_ellipses_centre_reads_a_certified_enclosure` and
+//! `the_joined_reading_keeps_the_pieces_where_they_read_more`.
 
 test_utils::gated_to![
     "crates/geom/src/cover.rs",
