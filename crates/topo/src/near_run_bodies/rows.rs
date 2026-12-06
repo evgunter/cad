@@ -659,10 +659,11 @@ fn a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair()
 /// The L's end wall has a vertex hanging over its own foot, and that
 /// foot passes under the low end of the slanted edge the wall shares
 /// with `T`: the wall's run out from that edge to where it first ends
-/// is the hang. At `0.8` of the band the pair is not certified, in
-/// every pose of [`POSES`]: no point of the wall beside that end is
-/// more than the hang from `T`'s edge, and a right angle reads one, not
-/// more. At `1.5` bands it holds. No edge of the body is shorter than
+/// is the hang. At `0.8` of the band the pair refuses naming the foot,
+/// a part of the wall within the band of the edge, and the hang's
+/// length, in every pose of [`POSES`]: no point of the wall beside that
+/// end is more than the hang from `T`'s edge, and a right angle reads
+/// one, not more. At `1.5` bands it holds. No edge of the body is shorter than
 /// the band, which no door builds. Red where the run is the wall's far
 /// side, or where a pair is read off one chord's line alone.
 ///
@@ -683,9 +684,15 @@ fn a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certif
     for pose in poses() {
         let what = format!("the L's end wall, {}, at {SCALAR}", pose.name);
         let (low, _) = read_pair(&what, &the_l(width(0.8 * band), pose), ["T", "end0"]);
+        let Embedding::Refused(EngineRefusal::Sliver {
+            near: Some(part), ..
+        }) = low
+        else {
+            panic!("{what}: hanging 0.8 of the band: a part in the band: {low:?}")
+        };
         assert!(
-            !matches!(low, Embedding::Embedded),
-            "{what}: hanging 0.8 of the band: {low:?}"
+            part.length.0 <= 0.8 * band * (1.0 + 1e-6) && part.length.1 >= 0.8 * band * 0.999,
+            "{what}: the hang's length: {part:?}"
         );
         let (clear, _) = read_pair(&what, &the_l(width(1.5 * band), pose), ["T", "end0"]);
         assert!(

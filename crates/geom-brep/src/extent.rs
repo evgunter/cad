@@ -3003,7 +3003,9 @@ impl<T: SpanLocate> Gauge<T> {
         let ((s0, t0, h0), (s1, t1, h1)) = (self.coords(a), self.coords(b));
         let zero = T::zero();
         let least = least_norm(Vec3::new(s0, t0, zero), Vec3::new(s1, t1, zero));
-        let most = (s0 * s0 + t0 * t0).sqrt().max((s1 * s1 + t1 * t1).sqrt());
+        let most = (s0.powi(2) + t0.powi(2))
+            .sqrt()
+            .max((s1.powi(2) + t1.powi(2)).sqrt());
         let off = (least - T::one()).max(T::one() - most).max(zero);
         let height = h0.min(h1).max((zero - h0).min(zero - h1)).max(zero);
         let across = self.least.sqrt() * off;
