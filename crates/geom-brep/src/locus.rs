@@ -349,9 +349,9 @@ pub enum Crossed {
     /// Two cylinders whose axes are definitely not parallel
     /// (`cc_axes_parallel` decided nonzero). Their normals are parallel
     /// only along the axes' common perpendicular, so they touch, if
-    /// anywhere, at one point of it: the axes stand `r1 + r2` or
-    /// `|r1 − r2|` apart there.
-    Skew(Decided),
+    /// anywhere, at one point of it, the axes `r1 + r2` apart there;
+    /// at `|r1 − r2|` they are tangent at that point and cross beside it.
+    Skew,
 }
 
 /// **The reading behind [`TangentLocusError::Unsupported`] for a plane
@@ -378,7 +378,8 @@ pub fn carriers_crossed<T: Decide>(
         Pending::Cylinders {
             lines: (line1, line2),
             ..
-        } => nonzero(cylinder_axes_parallel_reported(reach, line1, line2, band)).map(Crossed::Skew),
+        } => nonzero(cylinder_axes_parallel_reported(reach, line1, line2, band))
+            .map(|_| Crossed::Skew),
     }
 }
 

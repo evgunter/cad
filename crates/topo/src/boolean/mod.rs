@@ -8707,16 +8707,17 @@ pub(crate) enum RestTangent<T: Real> {
     /// so their interiors do not meet along it.
     Apart,
     /// The two carriers derive no closed-form tangent line
-    /// ([`geom_brep::TangentLocusError::Unsupported`]), no coaxial
-    /// circle ([`geom_brep::coaxial_tangent`]), and are not two
-    /// carriers the lane decides crossed ([`geom_brep::carriers_crossed`]):
-    /// the pair is outside the locus lane.
-    NoLocus,
-    /// Two cylinders whose axes are definitely not parallel
-    /// ([`geom_brep::Crossed::Skew`]): tangent, if anywhere, at one point
+    /// ([`geom_brep::TangentLocusError::Unsupported`]) and no coaxial
+    /// circle ([`geom_brep::coaxial_tangent`]), and no reading decided
+    /// them crossed ([`geom_brep::carriers_crossed`]). `skew`: they are two
+    /// cylinders whose axes are definitely not parallel
+    /// ([`geom_brep::Crossed::Skew`]), tangent, if anywhere, at one point
     /// of the axes' common perpendicular, which the point-touch lane
-    /// reads.
-    Skew,
+    /// reads; otherwise the pair is outside the locus lane.
+    NoLocus {
+        /// Two cylinders on skew axes.
+        skew: bool,
+    },
     /// The two carriers are definitely not tangent
     /// ([`geom_brep::TangentLocusError::NotTangent`]): what the census
     /// reads against a record ([`crate::ContactVerdict::NotTangent`]).
@@ -8774,16 +8775,17 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
     let reach = common_reach(body, [fa, fb], band);
     // Across both faces first, as the op reads them. A pair that reads
     // no line there is read again where the record can stand, and that
-    // reading answers where it decides: a line, or the pair not tangent.
+    // reading answers unless it too is outside the lane: a line, the
+    // pair not tangent, or in the band, which refuses.
     let line = match (read(None)?, reach) {
         (Err(unsupported @ geom_brep::TangentLocusError::Unsupported { .. }), Some(reach)) => {
             let (again, log) = geom_core::k_stats::detached(|| read(Some(reach)));
             match again? {
-                decided @ (Ok(_) | Err(geom_brep::TangentLocusError::NotTangent { .. })) => {
+                Err(geom_brep::TangentLocusError::Unsupported { .. }) => Err(unsupported),
+                read => {
                     geom_core::k_stats::splice(log);
-                    decided
+                    read
                 }
-                Err(_) => Err(unsupported),
             }
         }
         (line, _) => line,
@@ -8800,7 +8802,7 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
         }
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
             return match coaxial_pair_at_rest(body, (fa, sa), (fb, sb), band)? {
-                RestTangent::NoLocus => Ok(crossed_at_rest((sa, sb), reach, band)),
+                RestTangent::NoLocus { skew: false } => Ok(crossed_at_rest((sa, sb), reach, band)),
                 read => Ok(read),
             };
         }
@@ -8844,14 +8846,14 @@ fn crossed_at_rest<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> RestTangent<T> {
     let Some(reach) = reach else {
-        return RestTangent::NoLocus;
+        return RestTangent::NoLocus { skew: false };
     };
     match geom_brep::carriers_crossed(sa, sb, reach, band) {
         Some(geom_brep::Crossed::Tilted(by)) => {
             RestTangent::NotTangent(crate::contact::ContactVerdict::NotTangent { apart: false, by })
         }
-        Some(geom_brep::Crossed::Skew(_)) => RestTangent::Skew,
-        None => RestTangent::NoLocus,
+        Some(geom_brep::Crossed::Skew) => RestTangent::NoLocus { skew: true },
+        None => RestTangent::NoLocus { skew: false },
     }
 }
 
@@ -8874,7 +8876,7 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
             carrier: geom::Curve3::Circle(circle),
             overlap: crate::rim_wedge::Locus::<T>::period(),
         }),
-        Ok(None) => Ok(RestTangent::NoLocus),
+        Ok(None) => Ok(RestTangent::NoLocus { skew: false }),
         Err(geom_brep::SectionError::Escalated(diag)) => Err(ContactRefusal::Escalated { diag }),
         Err(_) => Err(ContactRefusal::NotCertifiable {
             what: "a face-face record's coaxial pose did not read",

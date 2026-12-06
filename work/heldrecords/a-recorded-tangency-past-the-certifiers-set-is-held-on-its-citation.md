@@ -141,14 +141,18 @@ kind for good. Neither reviewer could construct a record at either.
   decided over the pair's extent confirms over the merged face, and the
   union is tier 3′
   (`union_fold_face_face_touch::a_tangency_recorded_over_a_merged_face_confirms_at_tier_3_prime`).
-  This is the row's second option, a certifier whose set holds the
-  tangency over a longer face; it needs no lineage.
+  This is neither of the row's options: it confirms at a shorter lever
+  than the minting door read, where `[ev]` PR 4951 has a record "read
+  where it is minted and carried by lineage". Which reading the census
+  owes here is a design fork, out for designers (PR 8476).
 - **A plane across a cylinder's axis** (a cap against a wall, in a
   bore, in a notch, at a ruling's end) is tangent to it nowhere: the
   lane's own tilt row decided nonzero (`geom_brep::carriers_crossed`)
   contradicts the record.
 - **Two cylinders on skew axes** are read as a point touch on the axes'
-  common perpendicular (`census::point::skew_cylinders`).
+  common perpendicular (`census::point::skew_cylinders`): apart or
+  crossing there contradicts the record, a relative curvature in the band
+  escalates.
 - **An edge lying on a face's carrier** is stale where it is apart from
   every edge of the face's boundary and a point of it is placed `Out`.
 

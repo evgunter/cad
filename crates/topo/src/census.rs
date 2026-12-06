@@ -11828,13 +11828,15 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             errors.push(contradicted(verdict));
             return;
         }
-        Ok(crate::boolean::RestTangent::Skew) => {
-            if point::skew_cylinders(body, a, b, band, errors) == point::Read::Stale {
-                errors.push(stale);
+        Ok(crate::boolean::RestTangent::NoLocus { skew }) => {
+            if skew {
+                match point::skew_cylinders(body, a, b, band, errors) {
+                    point::SkewRead::Point(point::Read::Stale) => errors.push(stale),
+                    point::SkewRead::Point(_) => {}
+                    point::SkewRead::NotTangent(verdict) => errors.push(contradicted(verdict)),
+                }
+                return;
             }
-            return;
-        }
-        Ok(crate::boolean::RestTangent::NoLocus) => {
             errors.push(pair_lane_refused(
                 a,
                 b,
@@ -20668,57 +20670,116 @@ mod two_carrier_records {
         );
     }
 
-    /// Two cylinder sheets whose axes cross at the origin are read as a
-    /// point touch on the axes' common perpendicular, which has no length
-    /// here: the walls cross, and their face–face record is stale. Pins
+    /// Two cylinder sheets whose axes cross at the origin: the walls
+    /// cross, so along the axes' common perpendicular the pair is
+    /// definitely not tangent, and the face–face record is contradicted
+    /// as crossing, as a plane across a wall's axis is. Pins
     /// `confirm_face_pair`'s skew arm ([`point::skew_cylinders`]); red
-    /// where the pair is held as one no lane reads.
+    /// where the pair is held as one no lane reads, or read stale.
     #[test]
-    fn a_record_of_two_walls_on_crossing_axes_reads_stale() {
+    fn a_record_of_two_walls_on_crossing_axes_is_contradicted() {
+        let errors = walls_record(
+            (CylFrame::canonical(1.0), (-0.5, 0.5), (0.0, 1.0)),
+            (CylFrame::tilted(1.0, 0.3), (-0.5, 0.5), (0.0, 1.0)),
+        );
+        let contradicted = |e: &ValidationError| {
+            matches!(
+                e,
+                ValidationError::ContactContradicted {
+                    verdict: crate::contact::ContactVerdict::NotTangent { apart: false, .. },
+                    ..
+                }
+            )
+        };
+        assert!(errors.iter().any(contradicted), "{errors:?}");
+        assert!(
+            !errors.iter().any(|e| matches!(
+                e,
+                ValidationError::StaleContactDeclaration { .. }
+                    | ValidationError::CensusUnsupported { .. }
+            )),
+            "{errors:?}"
+        );
+    }
+
+    /// The census's findings on a face–face record of two wall sheets,
+    /// each its frame and its two parameter ranges.
+    fn walls_record(
+        a: (CylFrame, (f64, f64), (f64, f64)),
+        b: (CylFrame, (f64, f64), (f64, f64)),
+    ) -> Vec<ValidationError> {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let a = cyl_wall_sheet(
-            &mut body,
-            CylFrame::canonical(1.0),
-            (-0.5, 0.5),
-            (0.0, 1.0),
-            tol,
-        );
-        let b = cyl_wall_sheet(
-            &mut body,
-            CylFrame::tilted(1.0, 0.3),
-            (-0.5, 0.5),
-            (0.0, 1.0),
-            tol,
-        );
-        let errors = census_and_certify(
+        let [a, b] = [a, b].map(|(frame, u, v)| cyl_wall_sheet(&mut body, frame, u, v, tol));
+        census_and_certify(
             &body,
             &one(&body, Cell::Face(a), Cell::Face(b)),
             band(),
             tol,
             None,
-        );
+        )
+    }
+
+    /// Two unit walls on skew axes, the second's axis turned by `phi`
+    /// about x and its origin at `(2 + gap, 0, 0)`: tangent at `(1, 0, 0)`,
+    /// inside both faces, where `gap` is nought. The census's findings on
+    /// the record of the two.
+    fn skew_record(phi: f64, gap: f64) -> Vec<ValidationError> {
+        let pi = core::f64::consts::PI;
+        let second = CylFrame {
+            origin: Point3::new(2.0 + gap, 0.0, 0.0),
+            axis: Vec3::new(0.0, phi.sin(), phi.cos()),
+            radius: 1.0,
+            u_ref: Vec3::new(-1.0, 0.0, 0.0),
+        };
+        let u = (pi - 0.5, pi + 0.5);
+        walls_record(
+            (CylFrame::canonical(1.0), u, (-0.5, 0.5)),
+            (second, u, (-0.5, 0.5)),
+        )
+    }
+
+    /// **Two walls on skew axes, each arm of the point touch.** Tangent at
+    /// a clear angle, the record confirms: no finding. Standing a tenth
+    /// apart along the axes' common perpendicular, it is contradicted as
+    /// apart. Red where the skew lane reads every pair apart, or none.
+    #[test]
+    fn a_skew_touch_confirms_and_a_skew_miss_is_contradicted() {
+        let touch = skew_record(0.3, 0.0);
+        assert!(touch.is_empty(), "a true skew touch confirms: {touch:?}");
+        let miss = skew_record(0.3, 0.1);
         assert!(
-            errors.iter().any(|e| matches!(
-                e,
-                ValidationError::StaleContactDeclaration {
-                    declaration: StaleDeclaration::Patch { face_a, face_b },
-                } if (*face_a, *face_b) == (a, b)
-            )),
-            "{errors:?}"
-        );
-        assert!(
-            !errors.iter().any(|e| matches!(
-                e,
-                ValidationError::CensusUnsupported {
-                    cause: CensusUnsupportedCause::ContactLane(
-                        crate::contact::ContactRefusal::NotCertifiable { .. }
-                    ),
+            matches!(
+                miss.as_slice(),
+                [ValidationError::ContactContradicted {
+                    verdict: crate::contact::ContactVerdict::NotTangent { apart: true, .. },
                     ..
-                }
-            )),
-            "{errors:?}"
+                }]
+            ),
+            "a skew miss is apart: {miss:?}"
         );
+    }
+
+    /// **A true skew touch at a small angle escalates, never reads
+    /// stale.** Between 1e-5 and 1e-8 rad the relative curvature
+    /// `sin²φ / (r₁ + r₂)` is in the band: the touch cannot be told from a
+    /// crossing, so the reading escalates on its κ row, and at 1e-8 that
+    /// row refuses before the closed form's point, whose solve has no
+    /// conditioning there, is read at all. Red where an in-band κ reads
+    /// apart.
+    #[test]
+    fn a_true_skew_touch_at_a_small_angle_escalates() {
+        for phi in [1e-5, 1e-6, 1e-7, 1e-8] {
+            let errors = skew_record(phi, 0.0);
+            assert!(
+                matches!(
+                    errors.as_slice(),
+                    [ValidationError::CensusEscalated { cause }]
+                        if cause.predicate == Some("pm_census_point_kappa")
+                ),
+                "phi {phi:e}: {errors:?}"
+            );
+        }
     }
 
     /// Two sheets of two solids, internally tangent along x = 1: radius
