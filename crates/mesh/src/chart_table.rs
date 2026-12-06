@@ -609,17 +609,17 @@ impl<'a> AnalyticRow<'a> {
         at_a_singular_point(self.singular.iter().map(|s| s.point), p, band)
     }
 
-    /// Whether a triangle with `normal` and corners at chart points `uv`
-    /// is folded against its face on this chart under `sense`
-    /// ([`crate::validate::folded`]).
+    /// Whether a triangle with `normal` and corners `tri` is folded
+    /// against its face on this chart under `sense`, `singular` marking
+    /// the corners on a singular point ([`crate::validate::folded`]).
     pub(crate) fn folded(
         &self,
         sense: bool,
         normal: Vec3<f64>,
-        uv: [[f64; 2]; 3],
+        tri: [Point3<f64>; 3],
         singular: [bool; 3],
     ) -> bool {
-        crate::validate::folded(self.surface, sense, normal, uv, singular)
+        crate::validate::folded(self.surface, sense, normal, tri, singular)
     }
 
     /// **Whether the trimmed lane's arm on this chart chords its boundary

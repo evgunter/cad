@@ -1059,9 +1059,14 @@ impl TrimmedFace<'_> {
     /// is folded against the face ([`crate::validate::folded`]), on an
     /// analytic arm; never on the NURBS arm, whose winding the census
     /// does not read.
-    fn folded(&self, normal: geom_core::Vec3<f64>, uv: [[f64; 2]; 3], singular: [bool; 3]) -> bool {
+    fn folded(
+        &self,
+        normal: geom_core::Vec3<f64>,
+        tri: [Point3<f64>; 3],
+        singular: [bool; 3],
+    ) -> bool {
         match self.row {
-            ChartRow::Analytic(a) => a.folded(self.sense, normal, uv, singular),
+            ChartRow::Analytic(a) => a.folded(self.sense, normal, tri, singular),
             ChartRow::Spline { .. } => false,
         }
     }
@@ -1569,7 +1574,7 @@ impl TrimmedFace<'_> {
                         unresolved: Box::new(unresolved),
                     }
                 })?;
-                if self.folded(normal, uv, singular) {
+                if self.folded(normal, tri, singular) {
                     a_fold = true;
                 }
                 let (bound, scale) = self.row.cert(tri, uv, singular);
@@ -3818,7 +3823,7 @@ fn walk_face(
                 unresolved: Box::new(unresolved),
             }
         })?;
-        if row.folded(sense, normal, c.map(|c| c.1), c.map(|c| c.2)) {
+        if row.folded(sense, normal, tri, c.map(|c| c.2)) {
             return Err(TessellateError::FoldedTriangle { face: fk });
         }
         // Which corners are the apex: an apex corner's chart `u` is a copy's
@@ -4922,9 +4927,11 @@ pub(super) mod tests {
     /// - **The correction has its own budget.** With the fold and
     ///   shared-side budget at nothing (`LAST_ATTEMPT` at zero) and the
     ///   steps a quarter coarse, over δ without a round, the correction
-    ///   still runs and the body meshes. At twice the steps the face
-    ///   lays a pole's fan triangle edge-on to it, a fold, which that
-    ///   budget cannot cure.
+    ///   still runs and the body meshes. At twice the steps the lattice
+    ///   lays a pole's fan triangle through the axis, its corners on the
+    ///   columns `±π/2`, wound with nothing (its normal's dot with the
+    ///   face's is zero at every corner): a fold, which that budget cannot
+    ///   cure.
     /// - **At its own steps the first guess stands, and it is sized at
     ///   δ**: no round is run, and some sphere triangle, sampled 45
     ///   times, stands farther than `δ/2` from its sphere and none past

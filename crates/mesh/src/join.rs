@@ -457,8 +457,8 @@ pub(crate) fn split(
     // alone, as the spline arm holds its own triangles: that arm reads no
     // fold either (its winding census is the analytic arms'), so a split
     // piece there is held to what every other triangle of its face is.
-    let folded = |normal, uv, singular| match &row {
-        ChartRow::Analytic(analytic) => analytic.folded(sense, normal, uv, singular),
+    let folded = |normal, tri, singular| match &row {
+        ChartRow::Analytic(analytic) => analytic.folded(sense, normal, tri, singular),
         ChartRow::Spline { .. } => false,
     };
     held(face, made, &row, &folded, run)
@@ -485,7 +485,7 @@ fn held(
     face: FaceKey,
     pieces: impl Iterator<Item = Piece>,
     row: &ChartRow<'_>,
-    folded: &dyn Fn(geom_core::Vec3<f64>, [[f64; 2]; 3], [bool; 3]) -> bool,
+    folded: &dyn Fn(geom_core::Vec3<f64>, [Point3<f64>; 3], [bool; 3]) -> bool,
     run: &Run<'_>,
 ) -> Result<(), TessellateError> {
     let mut verdict = cert::FaceVerdict::new();
@@ -497,7 +497,7 @@ fn held(
         let (bound, scale) = row.cert(tri, uv, singular);
         verdict.read(bound, run.delta, scale, run.eps);
         let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
-        a_fold |= folded(normal, uv, singular);
+        a_fold |= folded(normal, tri, singular);
     }
     if a_fold {
         return Err(TessellateError::FoldedTriangle { face });
@@ -862,7 +862,7 @@ mod tests {
         let ChartRow::Analytic(analytic) = &row else {
             panic!("a cylinder's row is analytic");
         };
-        let folded = |normal, uv, singular| analytic.folded(sense, normal, uv, singular);
+        let folded = |normal, tri, singular| analytic.folded(sense, normal, tri, singular);
         let none = |_, _, _| false;
         let uv = [[0.0, 0.5], [0.3, 0.5], [0.0, 1.5]];
         let tri = uv.map(|[u, v]| surface.eval(u, v));
@@ -876,7 +876,7 @@ mod tests {
         };
         // Which winding is outward is the face's sense: read it.
         let n = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
-        let ((good, guv), (bad, buv)) = if !analytic.folded(sense, n, uv, [false; 3]) {
+        let ((good, guv), (bad, buv)) = if !analytic.folded(sense, n, tri, [false; 3]) {
             ((tri, uv), (reversed, ruv))
         } else {
             ((reversed, ruv), (tri, uv))
@@ -1265,7 +1265,7 @@ mod tests {
             let p = triangles[noted.tri as usize].map(|i: u32| positions[i as usize]);
             let n = (p[1] - p[0]).cross(p[2] - p[0]);
             assert!(
-                !analytic.folded(sense, n, noted.uv, noted.singular),
+                !analytic.folded(sense, n, p, noted.singular),
                 "each triangle is wound with the face"
             );
         }
