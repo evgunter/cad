@@ -185,3 +185,27 @@ ADDITION 5, the first-order column for the editor's measures (re-taken at the me
 NOT TAKEN: the tier-off arm on tour drives 2 to 4; the 121 editor drives that do not end with the tier off; the band at each sampled read (1e-9 assumed, so least-band rows are over-counted as in band); frozen forms as a class.
 Report files next: `probe/M26-REPORT.md` with these four parts and the tabulators, on `boxfinish/probe-side-reading` (M22's is pushed there: `probe/M22-REPORT.md`, 19810570fd).
 
+
+## 6. The same leaves built at f64 (the comparison §5 names as missing)
+
+Tree 66d0022ecc plus one timer (pushed). Tour, first drive, clean run (no reading observing), 4 threads.
+Sample: the drive's 211 certified leaves, each built at `f64` at its 11 member points (the corners of the
+box and three interior points), one `evaluate` per point, timed singly inside the leaf's own lane, so
+under the same load as the leaf. **Measured.**
+
+- Leaf at the box scalar (`Sym<Interval>`): mean 371.7 ms over those 211 leaves (372 ms certified, 374 ms the
+  other 812; 383 leaf-seconds in all).
+- The same leaf built at `f64`: mean 7.9 ms a build (2,321 builds; median 7.7, tenth to ninetieth
+  percentile 6.9 to 9.3).
+- Ratio: 47 by sums; per leaf 30 to 130, median 41.
+
+So of the drive's ~383 leaf-seconds, the kernel's own work at `f64` accounts for about 8 s (2 %); about
+140 s are inside reads (§5: the tier's ladder 117 s, the point reading 20 s); the remaining ~235 s, about
+60 %, is what the box scalar adds outside reads. *Inferred*, not separated: that 235 s is the eager
+interval arithmetic together with the tier's bookkeeping at every operation (a `Sym` mints an expression
+node per operation); the instrument cannot split those two, and the tier-off lane does not time a whole
+build (its leaves stop at the first undecided read).
+
+Not checked: that an `f64` build shares nothing with an earlier one (the call takes no memo, and member
+points differ, but corner points repeat between neighbouring leaves); `f64` builds also make their own
+reads, which are inside the 7.9 ms.
