@@ -112,6 +112,8 @@ mod a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest;
 mod a_face_off_the_tangent_ruling;
 #[path = "a_face_reads_its_chart_image.rs"]
 mod a_face_reads_its_chart_image;
+#[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
+mod a_finished_revolved_body_moved_rigidly_stays_finished;
 #[path = "a_flank_touch_at_a_shared_corner.rs"]
 mod a_flank_touch_at_a_shared_corner;
 #[path = "a_flat_frustum_revolves.rs"]
@@ -138,6 +140,8 @@ mod a_lofts_chart_ends_read_as_placed;
 mod a_long_bound_beside_a_short_arm;
 #[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
 mod a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant;
+#[path = "a_lune_on_a_cap_reads_at_its_width.rs"]
+mod a_lune_on_a_cap_reads_at_its_width;
 #[path = "a_minted_vertex_on_a_curved_face.rs"]
 mod a_minted_vertex_on_a_curved_face;
 #[path = "a_mirrored_loft_placement_is_no_sketch_plane.rs"]
@@ -238,6 +242,8 @@ mod a_torus_wall_corner_against_its_cutting_plane;
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 #[path = "a_tube_ending_on_a_ball.rs"]
 mod a_tube_ending_on_a_ball;
+#[path = "a_turned_spindle_body_stays_finished.rs"]
+mod a_turned_spindle_body_stays_finished;
 #[path = "a_validated_arcs_turn_is_its_sweeps_sign.rs"]
 mod a_validated_arcs_turn_is_its_sweeps_sign;
 #[path = "a_vertex_on_a_grazing_plane.rs"]

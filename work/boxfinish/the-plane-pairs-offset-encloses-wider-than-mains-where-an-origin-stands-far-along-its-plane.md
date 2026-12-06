@@ -2,10 +2,11 @@
 id: the-plane-pairs-offset-encloses-wider-than-mains-where-an-origin-stands-far-along-its-plane
 kind: issue
 title: The plane pair's offset encloses wider than the signed difference did where an origin stands far along its plane
-status: open
+status: parked
 opened: 2026-11-29
 priority: P2
 cost: M
+blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
@@ -58,3 +59,12 @@ enclosure is measured against that matrix and against
 `a_sign_factor_in_either_normal_or_both_costs_no_proof` before it is
 built. The pair door's bound, `carrier_eq::plane_pair_bound`
 (`crates/geom-brep/src/carrier_eq.rs:1024`), reads the same value.
+
+## Parked on the read door (2026-12-06)
+
+ERROR-DESIGN E12 (Ev, PR 7852): over a box a read encloses the
+value's expression, and no site is re-spelled for the box's sake. This
+row schedules a re-spelling, so it waits for the door and is re-judged
+with it: whether the defect is still there with the door on, and
+whether what remains is the door's or the site's
+(`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).
