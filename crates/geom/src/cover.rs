@@ -1206,7 +1206,11 @@ impl<T: Real> Near<T> {
                 chords[1..]
                     .iter()
                     .fold(near(chords[0]), |least, &chord| least.min(near(chord)))
-                    .max(gauge.distance_below(q))
+                    .max(if gauge::review_mutant() == "no_chords" {
+                        T::zero()
+                    } else {
+                        gauge.distance_below(q)
+                    })
             }
             Self::Meet(operands) => folded(operands, T::max),
             Self::Hull(operands) => folded(operands, T::min),
@@ -1854,7 +1858,11 @@ impl<T: Real> Arc<T> {
                     w,
                     off_axis: (x.powi(2) + y.powi(2)).sqrt(),
                     h,
-                    gauge: self.gauge().distance_below(*at),
+                    gauge: if gauge::review_mutant() == "no_centre" {
+                        T::zero()
+                    } else {
+                        self.gauge().distance_below(*at)
+                    },
                 }
             }
             Site::Line(line) => {
@@ -2030,6 +2038,7 @@ impl<T: Real> HeldArc<T> {
                 (near.min(n), far.max(f))
             });
         match site {
+            Site::Point(_) if gauge::review_mutant() == "no_range" => (near, far),
             Site::Point(q) => (near.max(self.gauge().distance_below(*q)), far),
             Site::Line(_) => (near, far),
         }
@@ -2037,6 +2046,9 @@ impl<T: Real> HeldArc<T> {
 
     /// The ellipse's gauge, read from the window's middle.
     fn gauge(&self) -> EllipseGauge<T> {
+        if gauge::review_mutant() == "derived_centre" {
+            return self.ellipse.gauge();
+        }
         self.ellipse
             .gauge_at(crate::mid_param(self.window.lo, self.window.hi))
     }

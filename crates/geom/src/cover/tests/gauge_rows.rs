@@ -514,3 +514,114 @@ fn a_circle_and_a_line_site_read_their_closed_forms() {
         "the line site reads {line_near} against 1"
     );
 }
+
+/// REVIEW PROBE B: a circle so small its Gram determinant is subnormal.
+#[test]
+fn review_probe_b_subnormal_determinant() {
+    let o = Point3::new(0.0, 0.0, 0.0);
+    let frame = Frame::new(o, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+    for r in [1e-70, 1e-76, 1e-78, 1e-80, 3e-81, 1e-81] {
+        for p in [Point3::new(0.6, 0.8, 0.0), Point3::new(0.3, -0.4, 1.2)] {
+            let truth = (p - o).norm();
+            let g = EllipseGauge::new(o, frame.u_ref() * r, frame.v_ref() * r).distance_below(p);
+            let cover = Cover::arc(&frame, (r, r), ParamWindow::new(0.0, TAU)).expect("a cover");
+            let near = cover.distance_range(&Site::Point(p)).0;
+            let tube = Cover::torus(&frame, r, 0.25).expect("a torus");
+            let tnear = tube.distance_range(&Site::Point(p)).0;
+            println!(
+                "PROBE-B r={r:e} p={p:?}: gauge {g:.17e}, cover near {near:.17e}, truth {truth:.17e}, over-read {:+.3e}; torus(minor .25) near {tnear:.17e} vs {:.17e}: {:+.3e}",
+                near - truth, truth - 0.25, tnear - (truth - 0.25)
+            );
+        }
+    }
+}
+
+/// REVIEW PROBE C: the worst f64 over-read of the gauge on sheared pairs,
+/// against the unscaled slack and the condition.
+#[test]
+fn review_probe_c_sheared_over_read() {
+    let mut rng = fuzz::start("review::sheared");
+    let mut worst = (0.0f64, 0.0, 0.0, 0.0);
+    for _ in 0..4000 {
+        let th = rng.range(0.0, TAU);
+        let ph = rng.range(-1.5, 1.5);
+        let a = Vec3::new(th.cos() * ph.cos(), th.sin() * ph.cos(), ph.sin()) * rng.log_uniform(0.1, 10.0);
+        let across = Vec3::new(-th.sin(), th.cos(), 0.0) * a.norm();
+        let b = across * rng.log_uniform(1e-9, 1.0) + a * rng.range(-3.0, 3.0);
+        let c = Point3::new(rng.range(-5.0, 5.0), rng.range(-5.0, 5.0), rng.range(-5.0, 5.0));
+        let oval = Oval { c, a, b };
+        let gauge = EllipseGauge::new(c, a, b);
+        let normal = a.cross(b).normalize();
+        let (s, t) = (rng.range(-2.5, 2.5), rng.range(-2.5, 2.5));
+        let h = if rng.below(2) == 0 { 0.0 } else { a.norm() * rng.range(-1.0, 1.0) };
+        let p = c + a * s + b * t + normal * h;
+        let truth = least_of(|t| (p - oval.at(t)).norm(), (0.0, TAU), 512);
+        let over = gauge.distance_below(p) - truth;
+        let scale = a.norm() + b.norm() + (p - c).norm();
+        let condition = a.norm() * b.norm() / a.cross(b).norm();
+        if over / scale > worst.0 { worst = (over / scale, condition, over, truth); }
+    }
+    println!("PROBE-C worst f64 over-read/scale {:.3e} at condition {:.3e} (over-read {:.3e} m on a distance {:.3e})", worst.0, worst.1, worst.2, worst.3);
+}
+
+/// REVIEW PROBE E: one site read through different windows of one
+/// arc-held ellipse (each gauge read from its own window's middle).
+#[test]
+fn review_probe_e_window_dependence() {
+    let o = Point3::new(30.0, -20.0, 10.0);
+    let (n, u) = (Vec3::new(1.0, 2.0, 2.0) / 3.0, Vec3::new(2.0, 1.0, -2.0) / 3.0);
+    for (a, b) in [(5.88, 1.0), (2000.0, 1500.0), (2.0e5, 1.0e5)] {
+        let (e, _, oval) = ellipse(o, n, u, (a, b), true);
+        let el = match &e { Curve3::Ellipse(el) => *el, _ => unreachable!() };
+        let mut spread = 0.0f64;
+        let mut at = 0.0;
+        for k in 0..200 {
+            let t = 0.031 * f64::from(k);
+            let p = oval.at(t) + (oval.at(t) - oval.c) * 0.37e-3 + oval.a.cross(oval.b).normalize() * 1e-4;
+            let reads: Vec<f64> = [0.0, 0.5, 1.0, 2.0, 3.0, 4.5, 6.0].iter().map(|m| el.gauge_at(*m).distance_below(p)).collect();
+            let (lo, hi) = reads.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), r| (l.min(*r), h.max(*r)));
+            if hi - lo > spread { spread = hi - lo; at = lo; }
+        }
+        println!("PROBE-E a={a:e} b={b:e}: gauge_at base-point spread {spread:.3e} on a reading {at:.3e} = {:.1} ulps of a", spread / (f64::EPSILON * 0.5 * a));
+    }
+}
+
+/// REVIEW PROBE F: a thin arc-held ellipse, whose gauge reads its
+/// semi-axis vectors as differences of its points: sigma against b, and
+/// the reading of a site half the minor semi-axis inside its minor vertex.
+#[test]
+fn review_probe_f_thin_arc_held_sigma() {
+    for o in [Point3::new(0.0, 0.0, 0.0), Point3::new(30.0, -20.0, 10.0), Point3::new(3.0e4, -2.0e4, 1.0e4)] {
+        let (n, u) = (Vec3::new(1.0, 2.0, 2.0) / 3.0, Vec3::new(2.0, 1.0, -2.0) / 3.0);
+        for (a, b) in [(20.0, 2e-8), (20.0, 2e-5), (1.0, 0.5)] {
+            let (e, ie, oval) = ellipse(o, n, u, (a, b), true);
+            let (el, iel) = match (&e, &ie) { (Curve3::Ellipse(x), Curve3::Ellipse(y)) => (*x, *y), _ => unreachable!() };
+            let sigma = el.gauge_at(1.0).sigma();
+            let isigma = iel.gauge_at(iv(1.0)).sigma();
+            let p = oval.c + oval.b * 0.5;
+            let truth = 0.5 * b;
+            let read = el.gauge_at(1.0).distance_below(p);
+            let iread = iel.gauge_at(iv(1.0)).distance_below(ipt(p));
+            println!("PROBE-F |o|={:.1e} a={a:e} b={b:e}: sigma/b - 1 = {:+.3e} (Interval [{:+.3e}, {:+.3e}]); reading/truth - 1 = {:+.3e} (abs {:+.3e}); Interval lo/truth - 1 = {:+.3e}",
+                (o - Point3::origin()).norm(), sigma / b - 1.0, isigma.lo() / b - 1.0, isigma.hi() / b - 1.0, read / truth - 1.0, read - truth, iread.lo() / truth - 1.0);
+        }
+    }
+}
+
+/// REVIEW PROBE G: an Interval gauge whose determinant is not decided
+/// (a minor semi-axis vector enclosed by a box reaching zero).
+#[test]
+fn review_probe_g_undecided_determinant() {
+    let c = ipt(Point3::new(0.0, 0.0, 0.0));
+    let a = ivec(Vec3::new(2.0, 0.0, 0.0));
+    for hi in [1e-10, 1e-3] {
+        let b = Vec3::new(iv(0.0), Interval::from_bounds(0.0, hi), iv(0.0));
+        let g = EllipseGauge::new(c, a, b);
+        let read = g.distance_below(ipt(Point3::new(0.5, 3.0, 4.0)));
+        println!("PROBE-G b.y in [0, {hi:e}]: reading lo {:e} hi {:e} (debug {read:?})", read.lo(), read.hi());
+        let frame = Frame::new(c, ivec(Vec3::new(0.0, 0.0, 1.0)), ivec(Vec3::new(1.0, 0.0, 0.0)));
+        let cover = Cover::arc(&frame, (iv(2.0), Interval::from_bounds(0.0, hi)), ParamWindow::new(iv(0.0), iv(TAU))).expect("a cover");
+        let near = cover.distance_range(&Site::Point(ipt(Point3::new(0.5, 3.0, 4.0)))).0;
+        println!("PROBE-G   the cover's near: lo {:e} hi {:e} (debug {near:?})", near.lo(), near.hi());
+    }
+}

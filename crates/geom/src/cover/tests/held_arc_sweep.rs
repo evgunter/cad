@@ -517,3 +517,81 @@ fn the_interval_box_of_a_world_plane_arc_held_ellipse_is_of_its_size() {
         certified.max_z - certified.min_z
     );
 }
+
+/// REVIEW PROBE A: an arc-held far ellipse over a LONG window, read from
+/// the stored arc's own points beside the anchor.
+#[test]
+fn review_probe_a_long_window_beside_the_anchor() {
+    for a in [2.2e3, 2.2e5, 2.2e7] {
+        for ratio in [0.8, 0.999, 3.0] {
+            let (stored, e, ie) = anchored(a, ratio * a);
+            for (lo, hi) in [(-1.0, 2.0), (0.0, TAU), (0.0, 1.0), (-0.01, 0.03), (0.0, 1e-3)] {
+                let cover = Curve3::Ellipse(e).cover_over(ParamWindow::new(lo, hi)).unwrap();
+                let icover = Curve3::Ellipse(ie)
+                    .cover_over(ParamWindow::new(iv(lo), iv(hi)))
+                    .unwrap();
+                let mut worst = (f64::NEG_INFINITY, 0.0, 0.0);
+                let mut iworst = f64::NEG_INFINITY;
+                for t in [0.0, 1.0 / a, 3.0 / a, 10.0 / a, 1e-4] {
+                    if t < lo.min(hi) || t > lo.max(hi) { continue; }
+                    let p = stored.point(t);
+                    let site = round(p);
+                    let d = from(p, site).norm();
+                    let near = cover.distance_range(&Site::Point(site)).0;
+                    let inear = icover.distance_range(&Site::Point(ipt(site))).0;
+                    if near - d > worst.0 { worst = (near - d, t, near); }
+                    iworst = iworst.max(Bounds::lo(inear) - d);
+                }
+                println!(
+                    "PROBE-A a={a:e} b/a={ratio} window=({lo},{hi}): f64 over-read {:+.3e} (near {:.3e}) at t={:e} = {:.1} ulps(41); Interval lo - d = {:+.3e}",
+                    worst.0, worst.2, worst.1, worst.0 / (f64::EPSILON * 0.5 * 41.0), iworst
+                );
+            }
+        }
+    }
+}
+
+/// REVIEW PROBE D: a centre-held ellipse whose centre is far and whose
+/// arc is short: the arc passing the origin, and a small ellipse far off.
+#[test]
+fn review_probe_d_centre_held_far_centre_short_arc() {
+    let n = Vec3::new(1.0, 2.0, 2.0) / 3.0;
+    let toward = Vec3::new(2.0, 1.0, -2.0) / 3.0;
+    for (c, a, b, t0) in [
+        (Point3::origin() + toward * 2.2e7, 2.2e7, 1.76e7, PI),
+        (Point3::origin() + toward * 2.2e7, 2.2e7, 2.2e4, PI),
+        (Point3::new(1.0e7, -3.0e6, 2.5e5), 1.0, 0.8, 0.7),
+        (Point3::new(1.0e7, -3.0e6, 2.5e5), 1.0, 1e-3, 0.7),
+        (Point3::new(1.0e9, -3.0e8, 2.5e7), 5.0, 1.0, 0.7),
+    ] {
+        let frame = crate::Frame::new(c, n, toward);
+        let e = Ellipse::new(frame, geom_core::Size::fixture(a), geom_core::Size::fixture(b));
+        let ie = Ellipse::new(
+            crate::Frame::new(ipt(c), ivec(n), ivec(toward)),
+            geom_core::Size::fixture(iv(a)),
+            geom_core::Size::fixture(iv(b)),
+        );
+        let stored = Stored { anchor: c, u: frame.u_ref(), n: frame.axis(), ab: (a, b), phase: (0.0, 0.0) };
+        let half = 3.0 / a.max(b);
+        let (lo, hi) = (t0 - half, t0 + half);
+        let cover = Curve3::Ellipse(e).cover_over(ParamWindow::new(lo, hi)).unwrap();
+        let icover = Curve3::Ellipse(ie).cover_over(ParamWindow::new(iv(lo), iv(hi))).unwrap();
+        let (mut worst, mut iworst, mut wg, mut scale) = (f64::NEG_INFINITY, f64::NEG_INFINITY, 0.0, 0.0f64);
+        for k in 0..41 {
+            let t = lo + (hi - lo) * (f64::from(k) + 0.5) / 41.0;
+            let p = stored.point(t);
+            let site = round(p);
+            scale = scale.max(site.x.abs().max(site.y.abs()).max(site.z.abs()));
+            let d = from(p, site).norm();
+            let near = cover.distance_range(&Site::Point(site)).0;
+            let g = e.gauge().distance_below(site);
+            let inear = icover.distance_range(&Site::Point(ipt(site))).0;
+            if near - d > worst { worst = near - d; wg = g; }
+            iworst = iworst.max(Bounds::lo(inear) - d);
+        }
+        println!(
+            "PROBE-D c={c:?} a={a:e} b={b:e}: f64 over-read {worst:+.3e} (Ellipse::gauge there {wg:.3e}) = {:.1} ulps of the sites' own scale {scale:.2e}; Interval lo - d = {iworst:+.3e}",
+            worst / (f64::EPSILON * 0.5 * scale.max(1.0))
+        );
+    }
+}

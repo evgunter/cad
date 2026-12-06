@@ -5,6 +5,12 @@ use geom_core::{Point3, Real, Vec3};
 
 use super::gram_top;
 
+/// REVIEW PROBE ONLY: the mutant the env var `REVIEW_MUTANT` names, read once.
+pub(crate) fn review_mutant() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVIEW_MUTANT").unwrap_or_default())
+}
+
 /// **The semi-axes of the ellipse `cos t·x + sin t·y`**, greatest first:
 /// the longest and shortest `|cos t·x + sin t·y|`, the roots of the two
 /// eigenvalues of the Gram matrix of `x` and `y`. The greatest is
@@ -18,6 +24,18 @@ use super::gram_top;
 pub fn semi_axes<T: Real>(x: Vec3<T>, y: Vec3<T>) -> (T, T) {
     let top = gram_top(x.norm_squared(), y.norm_squared(), x.dot(y));
     let low = x.cross(y).norm() / top.max(T::from_f64(f64::MIN_POSITIVE));
+    let (xx, yy, xy) = (x.norm_squared(), y.norm_squared(), x.dot(y));
+    let low = match review_mutant() {
+        "gram_low" => {
+            let half = T::from_f64(0.5);
+            ((xx + yy) * half - (((xx - yy) * half).powi(2) + xy.powi(2)).sqrt())
+                .max(T::zero())
+                .sqrt()
+        }
+        "gram_det" => ((xx * yy - xy.powi(2)).max(T::zero())).sqrt()
+            / top.max(T::from_f64(f64::MIN_POSITIVE)),
+        _ => low,
+    };
     (top, low)
 }
 
@@ -86,12 +104,20 @@ impl<T: Real> EllipseGauge<T> {
         Self {
             at: x,
             phase,
-            k: T::zero(),
+            k: if review_mutant() == "k_phase" {
+                phase.0.powi(2) + phase.1.powi(2) - T::one()
+            } else {
+                T::zero()
+            },
             a,
             b,
             normal,
             det: normal.norm_squared(),
-            sigma: semi_axes(a, b).1,
+            sigma: if review_mutant() == "sigma_max" {
+                semi_axes(a, b).0
+            } else {
+                semi_axes(a, b).1
+            },
         }
     }
 
@@ -131,11 +157,23 @@ impl<T: Real> EllipseGauge<T> {
         // A determinant not decided positive reads zero; the other arm
         // reads a stand-in that keeps it a number.
         let det = self.det;
-        let (ds, dt, h) = self.offsets(p, det.max(T::from_f64(f64::MIN_POSITIVE)));
+        let stand_in = if matches!(review_mutant(), "no_standin" | "no_guard") {
+            det
+        } else {
+            det.max(T::from_f64(f64::MIN_POSITIVE))
+        };
+        let (ds, dt, h) = self.offsets(p, stand_in);
         let (s0, t0) = self.phase;
         let g = ((s0 + ds).powi(2) + (t0 + dt).powi(2)).sqrt();
         let lift = self.k + (s0 * ds + t0 * dt) * T::from_f64(2.0) + ds.powi(2) + dt.powi(2);
-        let across = self.sigma * lift.abs() / (g + T::one());
+        let across = match review_mutant() {
+            "plain" => self.sigma * (T::zero() - lift) / (g + T::one()),
+            "clamp" => self.sigma * (T::zero() - lift).max(T::zero()) / (g + T::one()),
+            _ => self.sigma * lift.abs() / (g + T::one()),
+        };
+        if review_mutant() == "no_guard" {
+            return (h.powi(2) + across.powi(2)).sqrt();
+        }
         det.select_le_zero(T::zero(), (h.powi(2) + across.powi(2)).sqrt())
     }
 }
