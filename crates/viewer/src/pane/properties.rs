@@ -396,7 +396,7 @@ impl ViewerBehavior<'_> {
 
     /// **A named source's row** (VARIABLES VR4): `bracket = B`, and its
     /// body field, set by picking — the button re-points the source onto
-    /// the body selected in the tree or the picture
+    /// the body selected in the graph or the picture
     /// ([`crate::session::DocSession::repoint_button`]), disabled with the
     /// reason where the offer would withhold it.
     fn source_row_ui(&mut self, ui: &mut egui::Ui, row: &crate::props::SourceRow) {
@@ -720,9 +720,12 @@ impl ViewerBehavior<'_> {
     /// again here would be one fact spelled twice in one pane, which
     /// this panel does nowhere.
     ///
-    /// The body's toggle pushes [`SessionOp::SetBodyOn`], whose door
-    /// runs [`crate::display::drawing_check`] — the test that gates this
-    /// section — so the toggle is offered exactly where the op accepts.
+    /// The body's toggle pushes [`SessionOp::SetBodyOn`], whose
+    /// admission ([`crate::session::DocSession::body_toggle_refusal`])
+    /// is the test that gates this section, so the toggle is offered
+    /// exactly where the op accepts. A node the op would refuse has no
+    /// section at all rather than a disabled toggle: every profile,
+    /// measure and datum would otherwise wear one.
     pub(crate) fn display_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
         // **The COMMITTED document, because that is the one the doors
         // read.** `set_body_on` and `begin_free_move` are handed
@@ -732,10 +735,12 @@ impl ViewerBehavior<'_> {
         // in for. Reading the same document makes the agreement
         // structural instead of circumstantial.
         let doc = self.session.committed_doc();
-        // The fault is discarded HERE, at the party that decides the
+        // The refusal is discarded HERE, at the party that decides the
         // two refusals are one answer, rather than by a door that
         // answered a `bool` and could not have offered anything else.
-        if crate::display::drawing_check(doc, node).is_err() {
+        // It is the op's own admission, read through the session's one
+        // spelling of it.
+        if self.session.body_toggle_refusal(node).is_some() {
             return;
         }
         ui.separator();
@@ -1736,7 +1741,7 @@ pub(crate) fn related_entry(
 /// ([`PickedName`]), and the node its Delete deletes — the feature the
 /// words name ([`PickedName::feature`]), so the button deletes what the
 /// label names. It is the node [`crate::session::FaceSelection::feature`]
-/// answers too, so the tree highlights what the header deletes.
+/// answers too, so the graph marks what the header deletes.
 pub(crate) fn entity_header(
     picked: &PickedName<'_>,
     by: pncad::document::Speaker<'_>,
@@ -3008,10 +3013,10 @@ mod tests {
     }
 
     /// **The header's Delete deletes the node its label calls the
-    /// feature, the node the tree highlights.** A name the attribution
+    /// feature, the node the graph marks selected.** A name the attribution
     /// walk cannot classify (here, no path) is said as made by its own
     /// node; the header deletes that one, says the drawn node as where
-    /// the pick was taken, and `FaceSelection::feature` — what the tree
+    /// the pick was taken, and `FaceSelection::feature` — what the graph
     /// highlights — answers the same node. A classified cap likewise.
     #[test]
     fn the_entity_headers_delete_is_the_feature_its_label_names() {
@@ -3033,7 +3038,7 @@ mod tests {
         assert_eq!(
             unclassified.feature(),
             named,
-            "the tree's feature is the header's"
+            "the graph's feature is the header's"
         );
         let by = pncad::document::Speaker::TAG;
         let (said, feature) = super::entity_header(&PickedName::face(&unclassified), by);
@@ -3053,7 +3058,7 @@ mod tests {
                 named
             ),
         );
-        assert_eq!(cap.feature(), named, "the tree's feature is the header's");
+        assert_eq!(cap.feature(), named, "the graph's feature is the header's");
     }
 
     /// **Admission greys `range?`**: a refused run's button takes no
@@ -3690,9 +3695,9 @@ mod verdict_tests {
         );
     }
 
-    /// **A tree pick is kept from the shown document**: a node inserted
+    /// **A graph pick is kept from the shown document**: a node inserted
     /// since the last landing is held by the shown document alone, and
-    /// the feature tree draws it there, so the selection keeps it as
+    /// the Properties pane draws it there, so the selection keeps it as
     /// the shown document says it.
     #[test]
     fn a_tree_pick_of_a_node_not_yet_landed_keeps_its_label() {

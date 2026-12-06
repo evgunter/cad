@@ -7,7 +7,7 @@
 //! # What this state is, and what it is not
 //!
 //! Every fact here is about the PICTURE, never about the model. A
-//! shown or hidden body, or a hidden space, stays in the document and in the feature tree;
+//! shown or hidden body, or a hidden space, stays in the document and in the recipe graph;
 //! only the drawn scene and the pick index drop it. A free-move
 //! transform is the G3 fit probe — a display frame composed over a shown
 //! space's drawn bodies so a user can hold a part against another
@@ -1594,7 +1594,7 @@ pub struct BodyToggle {
 
 /// **Every toggle the chrome draws**, read once over one document
 /// ([`DisplayState::toggles`]): the View pane's list, and the state
-/// the feature tree's and the Properties pane's checkboxes read
+/// the Properties pane's checkbox reads
 /// ([`Toggles::body_on`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Toggles {

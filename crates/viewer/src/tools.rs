@@ -149,7 +149,7 @@ impl ToolKind {
     /// **The tool's spoken name**, the one its button and its sentences
     /// say: its noun as a tool, but the Place tool's is its verb alone,
     /// capitalised as on its button ("Place"), named for the gesture as
-    /// the tree's `edit placement` is.
+    /// the `edit placement` link is.
     pub fn name(self) -> String {
         match self {
             Self::Place => capitalised(self.label()),
@@ -194,17 +194,17 @@ impl ToolKind {
         match self {
             // The mirror's and the split's plane is a face or a datum's
             // xy plane, and their body is picked by a face or in the
-            // tree; the placement editor's far side may be a datum too.
+            // graph; the placement editor's far side may be a datum too.
             Self::Place | Self::Mirror | Self::Split => PickKinds::FacesAndDatums,
             // The assertion tool's face seats are faces, and its body
-            // seats are picked in the tree.
+            // seats are picked in the graph.
             Self::Assertion => PickKinds::FacesOnly,
             Self::Blend => PickKinds::EdgesOnly,
             // Its sections are profiles, picked by their drawn outlines
-            // (or in the tree), which only the bare cursor's rule offers.
+            // (or in the graph), which only the bare cursor's rule offers.
             Self::Loft => PickKinds::Any,
             // It takes FACES, and its body is the one they are on, or a
-            // tree pick for the sealed hollow.
+            // graph pick for the sealed hollow.
             Self::Shell => PickKinds::FacesOnly,
             // Its rule is its slot's (`RepickTool::pick_kinds`), which
             // `Tools::pick_kinds` reads off the open tool; with no slot
@@ -631,13 +631,13 @@ impl OpenTool {
 }
 
 /// **The one guard every seated tool's pick shares.** A seated tool
-/// takes [`Selection::seat_node`] and nothing else — a tree click
+/// takes [`Selection::seat_node`] and nothing else — a graph click
 /// directly, a face or edge pick as the node whose DRAWN body the ray
 /// met — so a selection carrying no node is a click that tool does not
 /// see. The arms of [`Tools::feed`] that hold seats name the tool and
 /// share this; none of them re-spells it.
 ///
-/// **Not [`Selection::node`]**, which is the feature tree's question —
+/// **Not [`Selection::node`]**, which is the recipe graph's question —
 /// the feature that MADE the face. On a moved copy or a filleted body
 /// that is a node upstream of what was clicked, and a seat fed it
 /// authors against geometry the user did not pick.
@@ -1109,9 +1109,9 @@ impl Tools {
     /// blend tool takes the EDGE (it blends edges, and its target is
     /// the drawn body the edge was picked on rather than the feature
     /// that minted it), the split and mirror tools take a face or a
-    /// plane variable as their plane and a tree click as their body
+    /// plane variable as their plane and a graph click as their body
     /// (`SplitTool::feed`, `MirrorTool::feed`), and every
-    /// seated tool takes [`Selection::seat_node`] — a tree click directly, a face or edge
+    /// seated tool takes [`Selection::seat_node`] — a graph click directly, a face or edge
     /// pick as the node whose drawn body the ray met.
     ///
     /// **Feeding answers**, because a pick can be DECLINED: the blend
@@ -1129,7 +1129,7 @@ impl Tools {
     /// one rather than hold what may be half a circle.
     ///
     /// **Only a pick feeds it**: [`SessionOp::Select`], a viewport pick
-    /// or a feature-tree row clicked. A followed link
+    /// or a recipe graph box clicked. A followed link
     /// ([`SessionOp::Follow`]) moves the selection and is passed over,
     /// so naming a node in a sentence never seats it.
     ///
@@ -1161,7 +1161,7 @@ impl Tools {
                         Selection::Face(face) => tool.pick(doc, face.clone()),
                         Selection::Edge(edge) => tool.pick(doc, edge.clone()),
                         Selection::Vertex(vertex) => tool.pick(doc, vertex.clone()),
-                        // A tree pick opens the editor; once it is open,
+                        // A graph pick opens the editor; once it is open,
                         // a datum picked whole is a far side.
                         Selection::Node(node) => tool.pick_node(doc, *node),
                         Selection::None | Selection::Variable(_) => None,
@@ -1191,7 +1191,7 @@ impl Tools {
                 Some(OpenTool::Loft(tool)) => {
                     on_node_pick(selection, |node| tool.pick(doc, node));
                 }
-                // A face opens; a tree pick is the body alone, for the
+                // A face opens; a graph pick is the body alone, for the
                 // sealed hollow.
                 Some(OpenTool::Shell(tool)) => match selection {
                     Selection::Face(face) => {

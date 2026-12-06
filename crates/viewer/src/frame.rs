@@ -114,7 +114,7 @@
 //! work spelled as an assignment about the SEAM instead of a verdict
 //! about the chrome. [`index_badge`] needs none, because the
 //! pick cache was already holding its refusal and its index; what it
-//! reads beside them — the landed evaluation, through the tree's blame —
+//! reads beside them — the landed evaluation, through the node rows' blame —
 //! is held by the session and ends with the same landing. What the split buys is that
 //! no writer has to decide the fate of anyone else's sentence.
 //!
@@ -1300,7 +1300,7 @@ pub const LIST_SEPARATOR: &str = "; ";
 /// why it is no longer shown (`NotShown`: *every body in it is read by
 /// an operation*), and a deleted node says the document does not hold
 /// it — which is the delete arm's whole point, since the id alone names
-/// something the tree no longer draws without saying that is why.
+/// something the graph no longer draws without saying that is why.
 ///
 /// The frame around the faults counts where there is anything to count,
 /// and never names: every [`crate::display::AdmissionFault`] names its own SUBJECT, so
@@ -1796,8 +1796,8 @@ pub fn cursor_status(step: IdStep) -> StatusUpdate {
 ///
 /// The toolbar's badges are drawn in two colours and the split is a
 /// real rule: `weak` for a report a reader need not act on, the
-/// theme's `actionable` for a verdict they may. The feature tree's
-/// rows follow the same rule, stated by [`crate::tree::RowStatus::tone`]
+/// theme's `actionable` for a verdict they may. The node rows follow
+/// the same rule, stated by [`crate::tree::RowStatus::tone`]
 /// — a poisoned row is [`Tone::Advisory`], deliberately QUIET, so the
 /// eye goes to the failed row a reader can do something about. A
 /// badge, a row, and a pane message drawn through
@@ -2979,9 +2979,9 @@ enum BadgeSite {
     /// refused, a validity verdict on the assembled product, an
     /// evaluation of the wrong document.
     Frame,
-    /// The Features pane badges it AT the node, with the typed cause,
+    /// The node's status carries it AT the node, with the typed cause,
     /// so the frame stays silent.
-    FeatureTree,
+    NodeStatus,
     /// No channel at all, because the class is one
     /// [`ProductErrorKind::means_no_body`] claims. What that means
     /// about the document is stated there and nowhere else.
@@ -2992,7 +2992,7 @@ enum BadgeSite {
 /// badge ([`at_rest_badge`]) is not one: it reads the at-rest check, which
 /// never runs on a product that did not gather.
 ///
-/// **The local policy is the three the feature tree owns.**
+/// **The local policy is the three the node rows own.**
 /// [`crate::tree::RowStatus`] has exactly three non-`Ok` states —
 /// `Failed`, `Poisoned`, `Unevaluated` — and
 /// [`ProductErrorKind::ReadFailed`], [`ProductErrorKind::ReadPoisoned`]
@@ -3001,18 +3001,19 @@ enum BadgeSite {
 /// three states seen from the gather.
 /// [`ProductErrorKind::StrandedProduct`] is the first of them seen
 /// from the recipe: a product read whose body is gone reads nothing,
-/// and the tree draws its row `Failed` on that unresolved read. That count is a MEASUREMENT of another module's enum,
+/// and its node's row is `Failed` on that unresolved read. That count is a MEASUREMENT of another module's enum,
 /// so it does not stand on this `match` being exhaustive:
 /// `the_tree_still_has_exactly_the_three_states_this_policy_pairs_with`
-/// is its guard, and a fourth non-`Ok` state reds there. The tree
-/// badges each AT the node and carries the typed cause with it, and a
+/// is its guard, and a fourth non-`Ok` state reds there. A node's
+/// status badges each AT the node and carries the typed cause with it, and a
 /// node that failed on its own account is already named on the toolbar
 /// by [`failed_badge`], as a link to that node; a product badge would
 /// be a second, wordier copy of the same failure, and its words are the
-/// node's status's. The tree's own tone goes further:
+/// node's status's. The rows' own tone goes further:
 /// [`crate::tree::RowStatus::tone`] makes a poisoned row
 /// [`Tone::Advisory`], reserving [`Tone::Actionable`] for the row a
-/// reader can act on, and the Features pane draws that value; a badge
+/// reader can act on, and the graph and the node's status draw that
+/// value; a badge
 /// shouting about the same poisoning would have the chrome saying both
 /// things at once. That is a decision about THIS chrome and not a
 /// classification of the refusal, which is why it is decided here.
@@ -3026,8 +3027,8 @@ enum BadgeSite {
 ///
 /// They are asked in that order because they are independent, which
 /// is what [`ProductErrorKind::means_no_body`]'s contract says a
-/// `false` does and does not appoint: a class the tree already badges
-/// is the tree's, whichever way the cited rule answers it.
+/// `false` does and does not appoint: a class a node's status already badges
+/// is the status's, whichever way the cited rule answers it.
 ///
 /// **The match does not hold the citation live.** Moving
 /// [`ProductErrorKind::EmptyProduct`] into the first arm would leave a
@@ -3039,14 +3040,14 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
     match kind {
         ProductErrorKind::ReadFailed
         | ProductErrorKind::ReadPoisoned
-        | ProductErrorKind::UnknownNode => BadgeSite::FeatureTree,
+        | ProductErrorKind::UnknownNode => BadgeSite::NodeStatus,
         ProductErrorKind::EvaluationOfAnotherDocument
         | ProductErrorKind::EmptyProduct
         | ProductErrorKind::StrandedProduct
         | ProductErrorKind::ProductOutsideWorld
         // The node the slot reads evaluated (a split whose yielded half
         // holds an empty member's half, or a family that is no one
-        // value); the read alone refuses, so the tree has no row to badge.
+        // value); the read alone refuses, so no node's status has it to badge.
         | ProductErrorKind::ReadRefused
         | ProductErrorKind::Frame
         | ProductErrorKind::Graft
@@ -3102,7 +3103,7 @@ pub fn product_badge(fault: Option<&ProductError>, doc: &Doc<ProfileProgram>) ->
 }
 
 /// **What the chrome badges about the nodes that failed on their own
-/// account**: each row the feature tree draws `Failed`
+/// account**: each row drawn `Failed`
 /// ([`crate::tree::failed_rows`], the tree's own reading, not a second
 /// one), named as a link to its node, every one of them; `None` while
 /// the landed run failed nothing, or before a run has landed.
@@ -3180,12 +3181,12 @@ pub fn scene_badge(error: Option<&SceneError>) -> Option<Badge> {
 /// picked until an index builds, and the label says so.
 ///
 /// **An undrawn copy is badged only when no tree row reports it.** A
-/// copy whose node the feature tree draws `Failed` or `Poisoned`
+/// copy whose node's row is `Failed` or `Poisoned`
 /// ([`crate::tree::cause_row`]) has no value, so nothing of it can be
 /// drawn, and that row is the notice; this badge adds nothing to it. A
 /// copy with a value that could not be drawn — not a body, no such
 /// body, a tessellation or indexing refusal — and a copy with no value
-/// whose standing the tree names no failed row for (a run that never
+/// whose standing names no failed row (a run that never
 /// reached it) are on screen nowhere else, so each is said here, naming
 /// the copy. The label carries the first; the tooltip carries every one.
 pub fn index_badge(
@@ -3961,18 +3962,18 @@ mod tests {
             (ProductError::EmptyProduct, BadgeSite::NotAFault),
             (
                 ProductError::Read(NodeStanding::Failed { node }),
-                BadgeSite::FeatureTree,
+                BadgeSite::NodeStatus,
             ),
             (
                 ProductError::Read(NodeStanding::Poisoned {
                     node,
                     through: RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
                 }),
-                BadgeSite::FeatureTree,
+                BadgeSite::NodeStatus,
             ),
             (
                 ProductError::Read(NodeStanding::NotEvaluated { node }),
-                BadgeSite::FeatureTree,
+                BadgeSite::NodeStatus,
             ),
         ] {
             assert_eq!(
@@ -4008,8 +4009,8 @@ mod tests {
     /// **The guard for the count [`badge_site`]'s doc states about
     /// another module's enum.**
     ///
-    /// That policy leaves a class to the Features pane because the
-    /// pane has a row status to carry it, one for one. A fourth
+    /// That policy leaves a class to the node rows because a row has a
+    /// status to carry it, one for one. A fourth
     /// non-`Ok` [`RowStatus`] would be a state nothing here pairs
     /// with, and the count in the prose would be silently wrong — so
     /// the `match` below is exhaustive over `RowStatus` and reds on a
@@ -4055,19 +4056,19 @@ mod tests {
             ProductErrorKind::ContactLineage,
         ]
         .into_iter()
-        .filter(|kind| badge_site(*kind) == BadgeSite::FeatureTree)
+        .filter(|kind| badge_site(*kind) == BadgeSite::NodeStatus)
         // The row state each class reaches the pane as.
         .map(|kind| match kind {
             ProductErrorKind::ReadFailed => 0,
             ProductErrorKind::ReadPoisoned => 1,
             ProductErrorKind::UnknownNode => 2,
-            other => unreachable!("{other:?} is not a class the tree draws"),
+            other => unreachable!("{other:?} is not a class a node's status draws"),
         })
         .collect::<std::collections::BTreeSet<_>>()
         .len();
         assert_eq!(
             left_to_the_tree, states,
-            "every class this policy leaves to the Features pane is left to a row the pane draws"
+            "every class this policy leaves to the node rows is left to a row status"
         );
     }
 
@@ -4187,7 +4188,7 @@ mod tests {
 
         // The delete arm, which is the other thing the bare id could
         // not say: an instance that is GONE says so, rather than being
-        // named as if the tree still drew it.
+        // named as if the graph still drew it.
         let gone = superseded_text(&[Withdrawn {
             held: Held::Node(RecipeNodeId::new(0, test_utils::refusal::tagged(4))),
             cause: AdmissionFault::NoSuchNode {
