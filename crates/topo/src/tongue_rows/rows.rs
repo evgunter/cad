@@ -460,6 +460,14 @@ fn the_pair_asked(built: &Built) -> crate::clearance::EmbeddingReport {
     crate::clearance::embedded(&geometric, pair, Band::linear(tol()).unwrap(), budgets())
 }
 
+/// Whether a crossing row's setting of slope `t` (the opening at `S`) is
+/// read at this ε: at a coarse ε (`1e-6`) a slope under `0.1` puts the
+/// wedge at `S` in the band, and the fixture escalates (`dihedral_wedge`)
+/// before it builds.
+fn read_at_this_eps(t: f64) -> bool {
+    tol().eps() < 1e-7 || t >= 0.1
+}
+
 /// **A face passing through its neighbour along the line of their edge,
 /// past its end, is never `Embedded`** (the split-wall tongue with `T`
 /// crossing `y = 0`: `ye = −2·y0`, `yf = −0.6·y0`). `A` and `B` share
@@ -471,6 +479,9 @@ fn the_pair_asked(built: &Built) -> crate::clearance::EmbeddingReport {
 #[test]
 fn a_face_through_its_neighbour_past_their_edge_is_never_embedded() {
     for (t, y0) in [(1e-3, 1e-2), (0.1, 0.1), (0.5, 0.2)] {
+        if !read_at_this_eps(t) {
+            continue;
+        }
         for xt in [1.05, 1.5, 2.5] {
             for (name, pose) in POSES {
                 let built = the_split_wall_tongue(t, y0, -2.0 * y0, 1.2 * y0, -0.6 * y0, xt, pose);
@@ -501,6 +512,9 @@ fn a_face_through_its_neighbour_past_their_edge_is_never_embedded() {
 fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
     let eps = tol().eps();
     for (t, y0) in [(1e-3, 1e-2), (0.1, 0.1), (1e-5, 0.2)] {
+        if !read_at_this_eps(t) {
+            continue;
+        }
         for gap in [0.5, 9.0, 11.0, 50.0] {
             for xt in [1.05, 1.5] {
                 for (name, pose) in POSES {
@@ -571,6 +585,9 @@ fn a_dip_through_a_neighbour_past_their_edge_is_never_embedded() {
         (0.5, 1e-2, 1e-3, 2e-2),
         (0.5, 1e-3, 1e-3, 2e-3),
     ] {
+        if !read_at_this_eps(t) {
+            continue;
+        }
         for (name, pose) in POSES {
             let got = the_pair_asked(&the_dipped_tongue(t, y0, d, g, pose));
             assert!(
