@@ -1,23 +1,26 @@
 #!/usr/bin/env python3
-"""What a red `closure.yml` run does about its PR, called from that run.
+"""What a red `closure.yml` run does about its PR, called from that run's
+`report` job.
 
-    scripts/closure-red.py --pr N --run-url URL --failures FILE [--dry-run]
+    scripts/closure-red.py --pr N --run-url URL --failures FILE [--other-red] [--dry-run]
 
 closure.yml tests the part of a PR's dependent closure the gate does not, so
-it can go red after the PR has merged. Then:
+its red is not the gate's. It is said on the PR whenever it happens, and once
+the PR has merged it is a red on main:
 
-- **the PR is still open**: nothing is filed. The red check is on the PR, and
-  its author reads it before merging.
-- **the PR has merged** and every failing test is named in an open `work/`
-  item: the red is a known main red. The PR gets a comment naming the items,
-  and nothing is filed.
-- **the PR has merged** otherwise: the PR gets a comment, and an issue goes
-  on GREEN's slate (`work/green/`), committed to main from the Actions token
-  the way work-status.yml commits the board.
+- **every failing test is named by an open `work/` item** (`unit`, `issue` or
+  `ruling`, not closed): a known main red. The comment names the items, and
+  nothing is filed.
+- **the only rows are fast-set tests over the 1 s bar**: the comment says so,
+  and nothing is filed; the drift check (`fast-set-drift.yml`) owns slow rows.
+- **otherwise**: an issue goes on GREEN's slate (`work/green/`), committed to
+  main from the Actions token the way work-status.yml commits the board.
+  `--other-red` (a red build, wrapper check, doc-test or classification) is
+  never known, and neither is a red with no row named.
 
-FILE is nextest-failures.py's `$RUNNER_TEMP/nextest-failures.txt`; its
-`FAIL [<label>] <binary> <test>` lines name the failing tests. A red with no
-named test (a build or doc-test failure) is never known, so it is filed.
+FILE is the job's `$RUNNER_TEMP/nextest-failures.txt`: nextest-failures.py
+writes `FAIL [<label>] <binary> <test>` lines to it and check-fast-set-times.py
+`SLOW [<label>] <binary> <test> ...` lines.
 """
 
 import argparse
@@ -27,57 +30,65 @@ import subprocess
 import sys
 
 PROGRAM = "green"
-FAIL_RE = re.compile(r"^FAIL \[[^\]]*\] (\S+) (\S+)$")
+ROW_RE = re.compile(r"^(FAIL|SLOW) \[[^\]]*\] (\S+) (\S+)")
+ITEM_KINDS = ("unit", "issue", "ruling")
 
 
-def failing_tests(text: str) -> list[tuple[str, str]]:
-    """`(binary, test)` for every FAIL line, in order, without repeats."""
-    out: list[tuple[str, str]] = []
+def rows(text: str) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """`(failing, slow)`, each `(binary, test)` in order without repeats."""
+    out: dict[str, list[tuple[str, str]]] = {"FAIL": [], "SLOW": []}
     for line in text.splitlines():
-        m = FAIL_RE.match(line.strip())
-        if m and (m.group(1), m.group(2)) not in out:
-            out.append((m.group(1), m.group(2)))
-    return out
+        m = ROW_RE.match(line.strip())
+        if m and (m.group(2), m.group(3)) not in out[m.group(1)]:
+            out[m.group(1)].append((m.group(2), m.group(3)))
+    return out["FAIL"], out["SLOW"]
+
+
+def _open_item(text: str) -> bool:
+    head = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    if not head:
+        return False
+    kind = re.search(r"^kind:\s*(\S+)\s*$", head.group(1), re.M)
+    status = re.search(r"^status:\s*(\S+)\s*$", head.group(1), re.M)
+    return bool(kind and kind.group(1) in ITEM_KINDS and status and status.group(1) != "closed")
 
 
 def open_items_naming(root: str, test: str) -> list[str]:
-    """The open `work/` items whose text names `test`'s last path segment."""
-    leaf = test.rsplit("::", 1)[-1]
+    """The open `work/` items whose text spells `test`'s whole path, not as a
+    piece of a longer one."""
+    pat = re.compile(r"(?<![\w:])" + re.escape(test) + r"(?![\w:])")
     hits = []
     for base, _, names in os.walk(os.path.join(root, "work")):
         for name in sorted(names):
-            if not name.endswith(".md") or name in ("README.md", "STATUS.md"):
+            if not name.endswith(".md"):
                 continue
             path = os.path.join(base, name)
             with open(path, encoding="utf-8") as fh:
                 text = fh.read()
-            if leaf in text and not re.search(r"^status:\s*closed\s*$", text, re.M):
+            if _open_item(text) and pat.search(text):
                 hits.append(os.path.relpath(path, root))
     return hits
 
 
-def verdict(root: str, tests: list[tuple[str, str]]) -> tuple[bool, dict[str, list[str]]]:
-    """(known, {test: the open items naming it}). Known only when every
-    failing test is named, and there is at least one."""
-    named = {f"{b} {t}": open_items_naming(root, t) for b, t in tests}
-    return bool(tests) and all(named.values()), named
+def verdict(root: str, failing: list[tuple[str, str]], other_red: bool) -> tuple[bool, dict[str, list[str]]]:
+    """(known, {test: the open items naming it}). Known only when no other
+    step is red, at least one test failed, and every failing test is named."""
+    named = {f"{b} {t}": open_items_naming(root, t) for b, t in failing}
+    return (not other_red) and bool(failing) and all(named.values()), named
 
 
-def item_text(pr: int, run_url: str, tests: list[tuple[str, str]]) -> str:
+def item_text(pr: int, run_url: str, failing: list[tuple[str, str]], other_red: bool) -> str:
     lines = [
         f"`closure.yml` went red on PR {pr} after it merged ({run_url}). That",
         "run tests the dependent closure less the crates the PR seeds, outside",
         "`gate ok`, so the gate was green when the PR merged.",
         "",
     ]
-    if tests:
-        lines.append("Failing tests, none of them named by an open item:")
-        lines.append("")
-        lines.extend(f"- `{b} {t}`" for b, t in tests)
-    else:
-        lines.append("No failing test is named: the red is in the build or the doc-tests; read the run.")
+    if failing:
+        lines += ["Failing tests:", ""] + [f"- `{b} {t}`" for b, t in failing] + [""]
+    if other_red or not failing:
+        lines += ["A step other than the test run is red (build, wrapper check, doc-tests or classification); read the run.", ""]
     lines += [
-        "",
         "Done when: each is green on main, or pinned on a row that owns it, and",
         f"the cause is traced to PR {pr} or to a merge beside it.",
         "",
@@ -85,37 +96,46 @@ def item_text(pr: int, run_url: str, tests: list[tuple[str, str]]) -> str:
     return "\n".join(lines)
 
 
-def comment_text(pr: int, run_url: str, known: bool, named: dict[str, list[str]], item: str | None) -> str:
-    head = f"`closure.yml` is red on this merged PR: {run_url}"
-    if known:
-        rows = "\n".join(f"- `{t}`: {', '.join(f'`{p}`' for p in ps)}" for t, ps in named.items())
-        return f"{head}\n\nEvery failing test is named by an open `work/` item, so nothing new is filed:\n\n{rows}\n"
-    return f"{head}\n\nFiled `{item}` on GREEN's slate. If this PR caused the red, the fix is yours.\n"
+def comment_text(pr: int, run_url: str, merged: bool, filing: bool, slow_only: bool,
+                 named: dict[str, list[str]], item: str | None) -> str:
+    head = f"`closure.yml` is red on this PR: {run_url}"
+    if not merged:
+        return (f"{head}\n\nIt tests the crates that depend on the ones this PR touches, outside `gate ok`. "
+                "Read it before merging: a red this change caused is the PR's to fix.\n")
+    if slow_only:
+        return f"{head}\n\nThe only rows are fast-set tests over the 1 s bar; the drift check owns those, so nothing is filed.\n"
+    if not filing:
+        listed = "\n".join(f"- `{t}`: {', '.join(f'`{p}`' for p in ps)}" for t, ps in named.items())
+        return f"{head}\n\nEvery failing test is named by an open `work/` item, so nothing new is filed:\n\n{listed}\n"
+    return f"{head}\n\nThe PR has merged, so this is a red on main: filed as `{item}` on GREEN's slate. If this PR caused it, the fix is the PR's.\n"
 
 
 def sh(*args: str, cwd: str | None = None) -> str:
-    return subprocess.run(args, cwd=cwd, check=True, capture_output=True, text=True).stdout
+    r = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"closure-red: `{' '.join(args)}` exited {r.returncode}:\n{r.stdout}{r.stderr}")
+    return r.stdout
 
 
 def file_item(root: str, item_id: str, title: str, body: str) -> str:
     """Commit the item to main, re-syncing when main moved under the push."""
     sh("git", "config", "user.name", "github-actions[bot]", cwd=root)
     sh("git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com", cwd=root)
+    rel = os.path.join("work", PROGRAM, item_id + ".md")
     for attempt in range(1, 5):
         sh("git", "fetch", "-q", "origin", "main", cwd=root)
-        sh("git", "reset", "-q", "--hard", "origin/main", cwd=root)
-        path = os.path.join(root, "work", PROGRAM, item_id + ".md")
-        if os.path.exists(path):
-            return os.path.relpath(path, root)
+        sh("git", "checkout", "-q", "--detach", "origin/main", cwd=root)
+        if os.path.exists(os.path.join(root, rel)):
+            return rel
         sh("python3", "scripts/work.py", "new", item_id, "--kind", "issue", "--title", title,
            "--program", PROGRAM, "--set", "priority=P1", cwd=root)
-        with open(path, "a", encoding="utf-8") as fh:
+        with open(os.path.join(root, rel), "a", encoding="utf-8") as fh:
             fh.write("\n" + body)
         sh("python3", "scripts/work.py", "lint", cwd=root)
-        sh("git", "add", path, cwd=root)
+        sh("git", "add", rel, cwd=root)
         sh("git", "commit", "-q", "-m", f"work: file {item_id} (closure.yml red after merge)", cwd=root)
         if subprocess.run(["git", "push", "-q", "origin", "HEAD:main"], cwd=root).returncode == 0:
-            return os.path.relpath(path, root)
+            return rel
         print(f"closure-red: push rejected (main moved); retry {attempt}", file=sys.stderr)
     raise SystemExit("closure-red: could not land the item on main after 4 attempts")
 
@@ -125,6 +145,7 @@ def main() -> int:
     ap.add_argument("--pr", type=int)
     ap.add_argument("--run-url")
     ap.add_argument("--failures")
+    ap.add_argument("--other-red", action="store_true", help="a step other than the test run is red")
     ap.add_argument("--dry-run", action="store_true", help="say what would be done; write nothing")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
@@ -136,30 +157,32 @@ def main() -> int:
     root = sh("git", "rev-parse", "--show-toplevel").strip()
     repo = os.environ["GITHUB_REPOSITORY"]
     merged = sh("gh", "api", f"repos/{repo}/pulls/{a.pr}", "--jq", ".merged").strip() == "true"
-    if not merged:
-        print(f"closure-red: PR {a.pr} has not merged; its red check is its author's to read. Nothing filed.")
-        return 0
     text = open(a.failures, encoding="utf-8").read() if os.path.exists(a.failures) else ""
-    tests = failing_tests(text)
-    sh("git", "fetch", "-q", "origin", "main", cwd=root)
-    sh("git", "checkout", "-q", "--detach", "origin/main", cwd=root)
-    known, named = verdict(root, tests)
-    item = None
-    if not known:
-        item_id = f"main-red-closure-yml-is-red-after-pr-{a.pr}-merged"
-        first = f" ({tests[0][0]} {tests[0][1].rsplit('::', 1)[-1]})" if tests else ""
-        title = f"main red: closure.yml is red after PR {a.pr} merged{first}"
-        body = item_text(a.pr, a.run_url, tests)
-        if a.dry_run:
-            print(f"closure-red: would file work/{PROGRAM}/{item_id}.md, titled {title!r}:\n{body}")
-            item = f"work/{PROGRAM}/{item_id}.md"
-        else:
-            item = file_item(root, item_id, title, body)
-    comment = comment_text(a.pr, a.run_url, known, named, item)
+    failing, slow = rows(text)
+    slow_only = bool(slow) and not failing and not a.other_red
+    known, named, filing, item = False, {}, False, None
+    if merged and not slow_only:
+        sh("git", "fetch", "-q", "origin", "main", cwd=root)
+        sh("git", "checkout", "-q", "--detach", "origin/main", cwd=root)
+        known, named = verdict(root, failing, a.other_red)
+        filing = not known
+    item_id = f"main-red-closure-yml-is-red-after-pr-{a.pr}-merged"
+    if filing:
+        item = f"work/{PROGRAM}/{item_id}.md"
+    # The comment goes first, so a filing that fails still leaves the red said.
+    comment = comment_text(a.pr, a.run_url, merged, filing, slow_only, named, item)
     if a.dry_run:
         print(f"closure-red: would comment on PR {a.pr}:\n{comment}")
     else:
         sh("gh", "pr", "comment", str(a.pr), "--repo", repo, "--body", comment)
+    if filing:
+        first = f" ({failing[0][0]} {failing[0][1].rsplit('::', 1)[-1]})" if failing else ""
+        title = f"main red: closure.yml is red after PR {a.pr} merged{first}"
+        body = item_text(a.pr, a.run_url, failing, a.other_red)
+        if a.dry_run:
+            print(f"closure-red: would file {item}, titled {title!r}:\n{body}")
+        else:
+            print(f"closure-red: filed {file_item(root, item_id, title, body)}")
     return 0
 
 
@@ -171,26 +194,41 @@ def selftest() -> None:
         "    panicked at x\n"
         "FAIL [closure default eps] sweep::all mod_a::a_new_row\n"
         "FAIL [closure default eps] topo ruled_region::rows::a_known_row\n"
+        "SLOW [closure default eps] geom::all fit::slow costs 1.2 s (...)\n"
     )
-    tests = failing_tests(text)
-    assert tests == [("topo", "ruled_region::rows::a_known_row"), ("sweep::all", "mod_a::a_new_row")], tests
+    failing, slow = rows(text)
+    assert failing == [("topo", "ruled_region::rows::a_known_row"), ("sweep::all", "mod_a::a_new_row")], failing
+    assert slow == [("geom::all", "fit::slow")], slow
+
+    def item(kind: str, status: str, body: str) -> str:
+        return f"---\nid: x\nkind: {kind}\nstatus: {status}\n---\n{body}\n"
+
     with tempfile.TemporaryDirectory() as root:
         os.makedirs(os.path.join(root, "work", "green"))
-        with open(os.path.join(root, "work", "green", "open-row.md"), "w") as fh:
-            fh.write("---\nstatus: open\n---\n`topo ruled_region::rows::a_known_row` is red\n")
-        with open(os.path.join(root, "work", "green", "closed-row.md"), "w") as fh:
-            fh.write("---\nstatus: closed\n---\nmod_a::a_new_row was red once\n")
-        known, named = verdict(root, tests)
-        assert not known, "a test only a closed item names is not known"
+        for name, text in (
+            ("open-row.md", item("issue", "open", "`topo ruled_region::rows::a_known_row` is red")),
+            ("closed-row.md", item("issue", "closed", "mod_a::a_new_row was red once")),
+            ("longer-row.md", item("issue", "open", "mod_a::a_new_row_two is red")),
+            ("log.md", "mod_a::a_new_row is red, a log entry says\n"),
+            ("program.md", item("program", "ready", "mod_a::a_new_row")),
+        ):
+            with open(os.path.join(root, "work", "green", name), "w") as fh:
+                fh.write(text)
+        known, named = verdict(root, failing, False)
+        assert not known, "a test named only by a closed item, a log, a program or a longer name is not known"
         assert named["topo ruled_region::rows::a_known_row"] == ["work/green/open-row.md"], named
         assert named["sweep::all mod_a::a_new_row"] == [], named
-        known, _ = verdict(root, tests[:1])
+        known, _ = verdict(root, failing[:1], False)
         assert known, "every failing test named by an open item is known"
-        known, _ = verdict(root, [])
+        known, _ = verdict(root, failing[:1], True)
+        assert not known, "another red step is never known"
+        known, _ = verdict(root, [], False)
         assert not known, "a red with no named test is never known"
-    body = item_text(7, "https://run", [])
-    assert "No failing test is named" in body, body
-    print("closure-red selftest OK: FAIL lines read once each; known only when every failing test is named by an open item; a red with no named test is filed")
+    assert "A step other than the test run is red" in item_text(7, "https://run", [], False)
+    assert "Read it before merging" in comment_text(7, "u", False, False, False, {}, None)
+    print("closure-red selftest OK: FAIL and SLOW rows read once each; known only when no other step is red "
+          "and every failing test's whole path is named by an open unit, issue or ruling; a red with no "
+          "named test, or another red step, is filed; an open PR is told before it merges")
 
 
 if __name__ == "__main__":

@@ -36,3 +36,14 @@ seeds*.
 Landed, and seen firing on a closure-tier PR with the expected scope.
 Re-open the decision if `closure.yml` reds on merged PRs exceed about
 two a day (`closure-escapes-weekly-count`).
+
+## Review
+
+Single full review (claims plus style). Fable 5.2's usage limit was
+exhausted at dispatch, so it ran on Opus 5.5; the change is CI tooling,
+reversible in one revert. Its findings 1–7 and 10–12 are fixed in the
+PR; S1 (closure.yml re-types the test job's build and wrapper steps, as
+fast-set-drift.yml and probe.yml already do) and S2 (closure-red.py's
+push loop is a second copy of work-status.yml's) are left as they are (S1 filed as `the-test-jobs-build-steps-are-typed-four-times`),
+both held in step by `build-default-env-agrees.sh` only for the env and
+the wrapper step's name.
