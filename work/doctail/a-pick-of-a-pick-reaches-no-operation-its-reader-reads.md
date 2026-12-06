@@ -2,10 +2,11 @@
 id: a-pick-of-a-pick-reaches-no-operation-its-reader-reads
 kind: issue
 title: A pick of a pick, and a selection of a pick, reach no operation: Doc::read_ports stops at defined_by of a placement that is itself a pick, so the reader's keys and schedule edge miss the copy its op reads
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
+closed: 2026-12-06
 ---
 
 
@@ -51,3 +52,12 @@ takes its pick step through `pick_path` too, so the composition every
 reader of a pick walks is the one `read_ports` walks. The readers
 through a pick of a pick, or a selection of a pick, gain the placement
 in their keys and their schedule edges.
+
+## Closed
+
+PR 8456 (2026-12-06), with the fix above. Rows in
+`crates/editor-core/tests/a_pick_of_a_pick_reaches_the_copy_it_reads.rs`,
+each red on main: a pick of a pick, and a selection of a pick, read
+again when the piece moves (main served the prior's value), and a pick
+of a pick's placement scheduled after its copy (main's parallel walk
+ran it first and refused a missing input).
