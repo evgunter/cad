@@ -2464,7 +2464,9 @@ where
             // ([`injective::strip`]); it never reaches distance, which
             // could neither clear it nor tell a parting in the band from
             // a coincidence.
-            let mut routed = false;
+            // The pair the certificate reads, with its two locals and
+            // whether it is routed: its cells touch through a shared
+            // cell, or it is routed as above.
             let near = if meet || sh.is_empty() || apart {
                 None
             } else {
@@ -2472,10 +2474,9 @@ where
                 let lb = self.locals.get(true, task.j, y, pair.b, band);
                 let near = Near::of(sh, &la, &lb);
                 if !near.is_empty() {
-                    Some((near, la, lb))
+                    Some((near, la, lb, false))
                 } else if !same && sh.shares_edge() {
-                    routed = true;
-                    Some((sh.as_near(), la, lb))
+                    Some((sh.as_near(), la, lb, true))
                 } else {
                     None
                 }
@@ -2495,12 +2496,29 @@ where
                             refine: None,
                         }
                     }
-                } else if let Some((near, la, lb)) = &near {
+                } else if let Some((near, la, lb, routed)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
                     let faces = (&x.poses, &y.poses);
                     if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
-                    } else if routed {
+                    } else if *routed {
+                        // A routed pair is asked twice: on the strip, the
+                        // two pieces grown to a shared edge; where that
+                        // does not certify, on its own cells, near every
+                        // shared feature though its cells hold none in
+                        // common. That `near` names cells a piece may not
+                        // hold, and no arm reads one as a zero there: a
+                        // presentation's zeros are its clips (lines of
+                        // the piece's own `Local` edges) the near edges
+                        // name, and corners where two local lines meet
+                        // at a near vertex, a point the cell then holds;
+                        // a near vertex in a cell with no local edge
+                        // leaves it unpresented. A piece with no zero is
+                        // signed by the separator's value over it, which
+                        // reads no membership; `stuck` and the lens read
+                        // only vertices a piece holds; `extent_of`
+                        // levers at the least run over the near edges,
+                        // a smaller margin, never a larger one.
                         injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
                             injective::certify_pair_in(&px, &py, near, band, faces)
                         })
