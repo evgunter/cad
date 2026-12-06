@@ -7584,17 +7584,18 @@ mod properties_pane_tests {
         driven
             .app
             .perform_batch(vec![SessionOp::Select(Selection::Node(extrude()))]);
-        driven.frame(Vec::new());
+        // Settled, so the reads row is drawn over a landed run.
+        driven.settle();
         driven.click(&ToolKind::Repick.button());
         assert_eq!(driven.app.tools.open_kind(), Some(ToolKind::Repick));
-        driven.frame(Vec::new());
+        driven.settle();
         assert_eq!(
             driven.app.session.display().before(),
             Some(extrude()),
             "the picture stands before the extrude"
         );
         driven.app.tools.close();
-        driven.frame(Vec::new());
+        driven.settle();
         assert_eq!(
             driven.app.session.display().before(),
             None,
