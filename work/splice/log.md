@@ -2233,3 +2233,7 @@ re-pinned the two lines. **Please check these dispositions:**
   - **NIT:** the PR body's coarse-band list is incomplete.
   - **Style:** copies in `vtxfac` and `pair_search`'s control flow; no direct rows for `wall_side` / `departure_from_curve`.
   - Waiting for R1.
+- 2026-12-06 22:17Z — **Lane D localised the keys-only refusal.**
+  - **The site:** `chord_join::ChordJoin::rehome_rings`, where the `RingSide::In` arm calls the keys-only `Body::ring_move` after the first mef divides the belly's sphere face, which already carries rows minted by the spout's section. It is not the row's candidate, `fate::rehome`.
+  - **The fix:** thread `tol` in and use `ring_move_minting`.
+  - **Siblings** (`place_pending`, `promote_ring`, `fate::rehome`) get the same door only where a fixture reaches them; the rest go in one P2 row.
