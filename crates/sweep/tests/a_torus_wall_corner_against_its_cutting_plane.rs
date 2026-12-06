@@ -333,3 +333,42 @@ fn tmp_srp_posed_census() {
         }
     }
 }
+
+/// **The tie bar's unions and its torus less the bar are embedded turned
+/// about a generic axis.** As built they refuse on a plane against the
+/// torus (`germ_plane_torus_frame`'s
+/// `the_tie_bars_unions_and_torus_difference_refuse_on_the_plane`): the
+/// bar side's end reads a few ulps past the curve's reading of their
+/// vertex. Turned, both readings widen, the side's ends read within the
+/// vertex's, and the side is placed by its face side (`injective`'s
+/// `corner_extreme`), with no reading of the vertex beside its own. Red
+/// if that placement reads the side's direction for an exact zero.
+#[test]
+fn the_tie_bar_turned_is_embedded() {
+    use crate::germ_plane_torus_frame::{SIX, donut, run};
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let tie = 3.2e-6;
+    if band.zero() < tie && tie < band.escalate() {
+        test_utils::vacuity::stood_down(
+            "the turned tie bar's verdicts",
+            "every op escalates the ranking at this ε, so no body is asked",
+        );
+        return;
+    }
+    let d = donut();
+    let (x, w) = (0.0053, 0.277);
+    let p = crate::common::operands::bar((x - w, x + w), (-w, w), (-2.0, 2.0));
+    for &(label, op, swap) in &SIX {
+        if !["T ∪ P", "P ∪ T", "T ∖ P"].contains(&label) {
+            continue;
+        }
+        let (a, b) = if swap { (&p, &d) } else { (&d, &p) };
+        let Ok(topo::BooleanResult::Body(r)) = run(op, a, b) else {
+            panic!("{label}: the op builds");
+        };
+        let (pose, body) = poses(&r.body).swap_remove(1);
+        let what = format!("the tie bar's {label} {pose}");
+        let v = verdict(&what, &body);
+        assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
+    }
+}

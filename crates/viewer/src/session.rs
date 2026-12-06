@@ -2053,8 +2053,8 @@ impl DocSession {
     }
 
     /// **Every node's row for the shown document**, in evaluation
-    /// order: the rows the recipe graph's boxes wear
-    /// ([`Self::recipe_graph`]), the space definers' included.
+    /// order, the spaces it schedules nowhere after: the rows the
+    /// recipe graph's boxes wear ([`Self::recipe_graph`]).
     pub fn tree_rows(&self) -> Vec<TreeRow> {
         let (doc, run) = self.rows_pair();
         let evaluation = run.map(|run| &*run.evaluation);
@@ -5484,7 +5484,7 @@ impl DocSession {
                 .node_space(*placement)
                 .and_then(|space| doc.defined_by(space))
                 .map(|(space, _)| space)
-                .filter(|&space| matches!(doc.node(space), Some(Node::Space)))
+                .filter(|&space| doc.node(space).is_some_and(crate::graph::is_new_space))
                 .filter(|&space| self.minted_together(space, *placement)),
             ProductDoor::Add(_) | ProductDoor::Place(_) => None,
         };

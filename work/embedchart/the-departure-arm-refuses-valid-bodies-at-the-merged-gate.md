@@ -2,7 +2,8 @@
 id: the-departure-arm-refuses-valid-bodies-at-the-merged-gate
 kind: issue
 title: The departure arm refuses about 320 valid bodies at the at-rest gate on the merged head (edge and vertex)
-status: open
+status: dispatched
+branch: embedchart/departure-planar-edge
 opened: 2026-12-06
 priority: P0
 cost: H

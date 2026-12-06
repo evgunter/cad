@@ -1,0 +1,29 @@
+---
+id: the-replay-fills-the-walks-schedule
+kind: unit
+title: The replay folds over the written steps and fills exactly the pieces the walk scheduled, naming nothing
+status: parked
+opened: 2026-12-06
+priority: P1
+cost: H
+parent: a-loop-cannot-repeat-inside-a-profile
+blocked_on: [the-walk-emits-a-per-step-schedule-of-pieces]
+---
+
+
+Unit 3 of the one-namer build (`[ev]` PR 8600; names README N1).
+
+## What changes
+The replay (`Core`, `crates/profile/src/path.rs`, `path/family.rs`, `path/onto.rs`) folds over the written steps. Each verb's lowering is handed exactly the pieces the schedule assigns its step, and returns, for each, a stored segment or "not drawn". It has no free push, so it cannot create, skip, reorder or name a piece.
+- **Deleted:** `Core::claim`, `Core::attribute`, and the `current_step()` naming default. `current_step()` stays only for reading a step's values.
+- **The pen still carries pending geometry forward.** That flow is legitimate.
+- **The seam retrim** is the schedule's own item.
+- **"Not drawn"** covers: a `Zero`-fit run, a far-end `to` at an exact fit, and a fused close whose fillet arc fills the side.
+- **The lanes** (f64, interval, dual) share the one generic pen and the one schedule.
+
+## Done when
+- No emission site names a piece; a grep for `Piece {` in the replay finds only the schedule's.
+- Every existing suite is green.
+- `pieces`, `steps` and `radii` in `ReplayStructure` are read off the schedule plus a drawn flag per piece.
+
+Review: **dual FULL** (Opus ×2). The largest change in the build.

@@ -3,9 +3,8 @@
 //! result is two-sided.
 //!
 //! `Node::Split` builds a `verbs::Split`, runs it through the split
-//! door, takes its birth record out of the closed record channel and
-//! its two sides out of the door's own out-type, and emits names from
-//! the record. A re-plumbing's failure mode is a difference nobody
+//! door, takes its birth record and its two sides out of the door's own
+//! out-type, and emits names from the record. A re-plumbing's failure mode is a difference nobody
 //! looks for — so:
 //!
 //! - **The wire format**: a registered document carrying a split AND
