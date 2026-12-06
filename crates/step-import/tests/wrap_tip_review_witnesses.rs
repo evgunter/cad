@@ -136,7 +136,7 @@ fn a_sphere_face_whose_hole_grazes_its_pole_imports_at_its_closed_form() {
     );
 }
 
-/// **That body meshes.** Pinned red where it imports: the curved lane
+/// **That body meshes.** Pinned red where it imports: the chart lane
 /// folds a triangle on the sphere face
 /// (`work/tesslane/a-sphere-face-whose-hole-grazes-its-pole-folds-at-the-mesher.md`).
 /// At an ε whose band holds the graze there is no body to mesh: the

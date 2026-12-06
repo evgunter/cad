@@ -6365,10 +6365,8 @@ fn quadrature_contribution<T: Real>(
 /// alongside the half-edge keys walked (the PR 11 quadrature lane
 /// reads stored pcurve caches through them).
 ///
-/// Public because `mesh` is its second consumer: the curved lane hands
-/// a face's outer loop to `geom_brep::props`' iso-rectangle door before
-/// walking it, and this is the same half-edge cycle that walk reads —
-/// one flattening, not two. Its error type is its own
+/// Public for the consumers across the crate boundary that hand a loop
+/// to `geom_brep::props`' doors. Its error type is its own
 /// ([`LoopEdgesError`]) so that a consumer across the crate boundary
 /// matches exactly the states a flatten can reach, and an arm added
 /// here is a compile error there rather than an `unreachable!`. The

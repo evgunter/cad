@@ -269,7 +269,7 @@ fn no_file_outside_the_mint_pins_a_chart_branch() {
         "unwrap_tie(",
     ];
     // (file, uses, what they are).
-    const LISTED: [(&str, usize, &str); 5] = [
+    const LISTED: [(&str, usize, &str); 4] = [
         (
             "geom-brep/src/pcurve_cache.rs",
             1,
@@ -279,12 +279,6 @@ fn no_file_outside_the_mint_pins_a_chart_branch() {
             "geom-brep/src/pcurve_cache/envelope_lemma_fuzz.rs",
             3,
             "the envelope lemma's fuzz, moving images it then certifies",
-        ),
-        (
-            "mesh/src/walk.rs",
-            6,
-            "PINNED EXCEPTION: unwrap_tie, the curved lane's pole junction (tesswalk): its \
-             definition, its one call, and the four assertions of its own unit row",
         ),
         (
             "topo/src/chart_region.rs",

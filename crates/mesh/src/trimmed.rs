@@ -2534,12 +2534,33 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
         ChartRow::Analytic(_) | ChartRow::Spline { .. } => SidePoints::default(),
     };
     let spline = matches!(row, ChartRow::Spline { .. });
-    let polygon = one_location_per_branch(
-        trim_polygon(body, fk, lift, chords, spline, creases, (&singular, &walk))?,
-        surface.angle_periods(),
-        &singular,
-    );
+    let mut polygon = trim_polygon(body, fk, lift, chords, spline, creases, (&singular, &walk))?;
+    if let ChartRow::Analytic(a) = row {
+        on_their_rows(&mut polygon, &singular, a.singular_points());
+    }
+    let polygon = one_location_per_branch(polygon, surface.angle_periods(), &singular);
     Ok((singular, polygon))
+}
+
+/// **A singular vertex's chart points lie on its row.** The vertex is
+/// decided the chart's singular point at the run's band
+/// ([`singular_vertices`]), so its chart place is the row's `v`; the
+/// stored image of an edge ending there ends where the vertex's own point
+/// reads, which a vertex within the band of the pole but off it puts a
+/// hair either side of the row. Each such point takes the `v` of the
+/// nearest row.
+fn on_their_rows(polygon: &mut TrimPolygon, singular: &HashSet<u32>, rows: &[SingularPoint]) {
+    for p in &mut polygon.points {
+        if !singular.contains(&p.2) {
+            continue;
+        }
+        if let Some(r) = rows
+            .iter()
+            .min_by(|a, b| (a.v - p.1).abs().total_cmp(&(b.v - p.1).abs()))
+        {
+            p.1 = r.v;
+        }
+    }
 }
 
 /// **The loops' vertices that are the chart's singular points**, as mesh
