@@ -1713,3 +1713,22 @@ I answered on the PR (comment 7448100032).
 - **The answer:** yes, there is still one reading. Only its direction reversed: the tie reading (ii) survives, extended to open curves through the vertex, and the carrier outcome (i) does not land. The reason is that (i)'s lemma fails at a plane tangent to a hole, which is `tied_parted`'s 82 asks.
 - **Correction to my 20:50Z entry**, and to the line on EMBED's log: 8191 does not "remove `tied_parted`". Under the current proposal `tied_parted` becomes the one tie reading. The coupling with near-run stands as written: whichever lands second carries the `Opening` call.
 - **Class finding:** a reversal's PR body must say in its first line which earlier agreement it reverses and what survives. Ev read "one reading" against the 12-04 direction.
+
+## 2026-12-06T00:12Z — Ev ruled on 8191: one vertex reading, the tie reading extended; build dispatched
+
+**Ruled.** Ev on PR 8191, 00:11Z: "ok sure, this sounds good i think", answering the 19:50Z question after the reversal was explained.
+- **Fork-log row 8191** is revised on the 8191 branch (12caa562bf): the reversal, round 4, the (e′) census, and the re-ruling. The match is both.
+- **PR 8191** is retitled without `[ev]`. The answer is at the top of the body, and the question is kept below.
+
+**Dispatched.** The 8191 lane (session_013QoYWVivhFsrWNT4TybbF1) builds (e′) on its PR branch.
+- It stacks on 8195's `embedcorner/two-shared-arcs`, since (e′) was measured on that tree, and retargets 8191's base to it.
+- What it builds:
+  - `tied_side` arms for an open curve through the vertex;
+  - the same-conic guard, sharing one spelling with `one_curve_overlap`;
+  - (i) removed;
+  - rows: the near misses, a lookalike conic, the 26 flips and the 82 kept;
+  - each guard's mutant;
+  - the census and tour re-taken.
+- **Tier:** dual FULL. It replaces a vertex reading that certifies embedding, and a broad, hard-to-reverse design.
+- `briefs/review-carrier-outcome.md` is rewritten for (e′) at dispatch.
+- **8195** stays held until 8191 is measured on top of it. Its lane was told to merge 8188 and main if they have moved.
