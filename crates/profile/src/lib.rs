@@ -687,10 +687,11 @@ fn is_exact_zero<T: Real>(b: T) -> bool {
 ///
 /// - **the authoring door** — the [`path`] lattice's emission layer.
 ///   It classifies every junction as the chain is written, lowers each
-///   segment in its authored mode, and
-///   hands the crate's private constructor (`ProfileLoop::from_chain`)
-///   the (vertex, segment) chain. The only door on the presented
-///   surface.
+///   segment in its authored mode, and closes into a
+///   [`ConstructedLoop`]; giving that loop's provenance up
+///   ([`ConstructedLoop::into_loop`]) hands the crate's private
+///   constructor (`ProfileLoop::from_chain`) its (vertex, segment)
+///   chain. The only door on the presented surface.
 /// - **the materialization door** — [`ProfileLoop::map_scalar`]: a
 ///   table that already exists, read at another scalar. It authors
 ///   nothing; there is no table it can make that did not exist a moment
@@ -916,10 +917,10 @@ impl<T: Real> ProfileLoop<T> {
 
     /// **The constructor** every `ProfileLoop` comes out of: a chain of
     /// (vertex, canonical segment) pairs stored verbatim, segment `k`
-    /// leaving vertex `k`. The emission layer, the fixture doors,
-    /// [`Self::map_scalar`] and the lift's re-seaming all build through
-    /// it; none of them derives a segment
-    /// from its vertices here.
+    /// leaving vertex `k`. [`ConstructedLoop::into_loop`], the fixture
+    /// doors, [`Self::map_scalar`] and the lift's re-seaming all build
+    /// through it; none of them derives a segment from its vertices
+    /// here.
     pub(crate) fn from_chain(chain: impl IntoIterator<Item = (Point2<T>, Segment<T>)>) -> Self {
         let (vertices, segments) = chain.into_iter().unzip();
         Self { vertices, segments }

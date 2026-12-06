@@ -1600,7 +1600,7 @@ fn plane_is_finite<T: Real>(plane: &SketchPlane<T>) -> bool {
 }
 
 /// The validation of `loops` on `plane` ([`Profile::validate`]'s body),
-/// over any loop that reads as a [`ProfileLoop`]: a table, or a
+/// over either kind of loop (`LoopInput`): a table, or a
 /// [`ConstructedLoop`] whose provenance its caller carries.
 fn validate_loops<T: Decide, L: LoopInput<T>>(
     plane: SketchPlane<T>,

@@ -373,9 +373,9 @@ impl<T: Real> Traversed<T> {
     /// reversed run's start radial is the last member's end radial, so
     /// it misses the run's carrier at its start by up to the cosurface
     /// margin, and a line run's director is the first member's,
-    /// negated. (`profile::ProfileLoop::reversed` reverses segment by
-    /// segment, never a run, so its directions are each segment's own,
-    /// negated or swapped exactly.)
+    /// negated. (`profile::ConstructedSegment::reversed` reverses segment
+    /// by segment, never a run, so a constructed loop's directions are
+    /// each segment's own, negated or swapped exactly.)
     pub(crate) fn reversed(self) -> Self {
         Self::backward(self.0)
     }

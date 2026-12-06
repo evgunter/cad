@@ -1,5 +1,5 @@
 //! LIB-U2 PR-1 differential suite: for a representative family of
-//! loops, the PATHS-algebra-lowered [`ProfileLoop`] is IDENTICAL to a
+//! loops, the PATHS-algebra-lowered loop ([`ConstructedLoop`]) is IDENTICAL to a
 //! **recorded fixture** — **bit-level on every coordinate the
 //! authoring determines exactly** (authored points, authored bulges,
 //! sharp chains, tangent-arc bulges through the same closed-form

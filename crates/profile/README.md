@@ -11,7 +11,7 @@ line) is the `arc_to(Bulge { p, b })` mode's input, lowered to the
 carrier form once, at the algebra.
 
 Loops are authored through the PATHS algebra, a typestate lattice whose
-closing verbs return both the lowered `ProfileLoop` and the **program**
+closing verbs return both the lowered loop (`ConstructedLoop`) and the **program**
 that produced it (the verb sequence as data). In a document the program
 is the profile's definition and the loop is a derived value replayed
 from it. `Profile::validate` is the one gate to a `ValidatedProfile`,

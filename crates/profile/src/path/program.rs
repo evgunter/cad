@@ -29,7 +29,7 @@
 //!    re-type a computed value as authored and kill its parametricity
 //!    (PROFILES-V2 §V1/§V2).
 //! 3. [`ClosedLoop`] — what a closing verb now returns: the lowered
-//!    [`ProfileLoop`] *and* the program that produced it. One authoring
+//!    loop ([`ConstructedLoop`]) *and* the program that produced it. One authoring
 //!    surface, two consumers; no second spelling of any verb.
 //! 4. [`replay`] — the driver. It holds the in-flight tip as [`DynTip`],
 //!    an enum over the lattice states each of which carries the TYPED
@@ -1978,7 +1978,7 @@ transition_table! {
         free {
             /// The circle primitive (G1 constructor 1): a **one-step complete-loop
             /// program form**, not a chain — `circle(centre, r)` IS the whole loop,
-            /// so it returns the lowered [`ProfileLoop`] directly and there is
+            /// so it returns the lowered loop ([`ClosedLoop`]) directly and there is
             /// nothing to continue, close, or bind.
             ///
             /// **It authors no seam.** That is the whole point, and it is what
@@ -3633,11 +3633,13 @@ impl<T: Real> Drawing<T> {
 /// tangency or exact fit) — and the joints its constructors made
 /// tangent ([`Self::constructed_joints`]).
 ///
-/// Minted only at the lattice's closings — a chain's `finish` and the
+/// Minted at the lattice's closings — a chain's `finish` and the
 /// `circle`, `circle_split` and `rectangle` forms — which the builder
 /// and every replay ([`replay`], [`replay_recording`],
-/// [`replay_guided`]) go through; the fields are private to the `path`
-/// module. It crosses scalars by one door, which keeps the points its
+/// [`replay_guided`]) go through, and from such a loop by
+/// [`Self::reversed`] and [`Self::value_channel`]; under `test` and
+/// `test-support`, `fixture` reads a table as one. The fields are
+/// private to the `path` module. It crosses scalars by one door, which keeps the points its
 /// facts were verified at: [`ConstructedLoop::value_channel`] (its
 /// `f64` value channel). It is the loop [`crate::ConstructedProfile`]
 /// is built from, so a table cannot reach the validation that consumes
@@ -3836,7 +3838,7 @@ fn walk<T: ArcCarrierScalar>(
     // that mints a core and forgets the install fails here, at its
     // first use, instead of quietly degrading a lane pass.
     //
-    // The complete-loop forms (`Circle`, `CircleSplit`) mint no core at
+    // The complete-loop forms (`Circle`, `CircleSplit`, `Rectangle`) mint no core at
     // all and resolve no fillet, so they are exempt by construction —
     // they close in the same step, and the check runs only where a
     // chain continues.
