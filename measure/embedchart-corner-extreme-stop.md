@@ -52,3 +52,30 @@ plane `Of`): 44, 56 (3v1/5v3); 96, 108, 148, 160 (2v1/4v3).
 ## Tour walk (release)
 
 Main `2bae561a9` against the fix head: 82 of 85 hold on both, every `WALK` line identical.
+
+## Re-measure after the review's position bound (fix head `de2d9b01a`, main merged)
+
+(a) now places `O` against V's reading, not only aims it: along → `O`'s
+reading within `vc`; leaving away → nowhere past `vc`.
+
+| | before | after | after + G3 |
+|---|---|---|---|
+| fat bar | 185 / 80 | 185 / 80 | 191 / 74 (same 6 asks) |
+| tie bar | 7 / 3 | 7 / 3 | **7 / 3** (was 10 / 0) |
+| tie past-v / advance / unsigned | 2 / 0 / 1 | 0 / 0 / 3 | 0 / 0 / 3 |
+
+Per ask, before = after on both bars. The bound withdraws extreme stops:
+tie bar 222 plane + 6 torus decisions now `extreme=false`; fat bar 8800
+plane (none moves a verdict there).
+
+**Why the tie bar's G3 asks fall back** (`TMPCEO`, `diag-tie-g3`): every
+plane `placed=false` is `O` exactly along the column at `x = −0.277`
+(the bar's side `y = −w`, stored exactly), against the curve's own chart
+reading of V, `vc = [−0.2770000000000007, −0.27700000000000025]` or
+`[−0.27699999999999997, −0.2769999999999995]` (and the mirror at
+`+0.277`): `vc` misses `O`'s exact column by 1-4 ulps, on either side.
+The torus isos miss by 2 ulps (held `3.7287539618330516` against `vc`
+`3.7287539618330507`; `2.5544313453465346` against `…355`). Two readings
+of one vertex, neither enclosing the other: "within `vc`" cannot hold
+there. Counts by side: 114 `O` 1 ulp past `vc` on the strip side, 63 by
+4 ulps on the strip side; 111 + 63 on the far side by 3-4 ulps.
