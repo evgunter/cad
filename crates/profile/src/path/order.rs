@@ -54,6 +54,12 @@ pub(crate) mod site {
         arrival anchor would claim that arrival a second time — author the first fillet's \
         arrival arc with it (fillet_arc(r, spec) / arc_fillet_arc(spec, r, spec2)), or bind its \
         direction before the next fillet";
+    /// An arc leg, or a fused verb's incoming arc, after a binder
+    /// resolved a fillet's straight arrival.
+    pub(crate) const BOUND_ARRIVAL: &str = "a fillet's straight arrival bound by a point and a \
+        direction runs on from the fillet's tangent point to that point, and an arc leg from the \
+        point leaves that run undrawn — author the arc arrival with the fillet (fillet_arc(r, \
+        spec) / arc_fillet_arc(spec, r, spec2)), or draw the straight run with a leg before the arc";
     /// `arc_onto` from the arrival anchor.
     pub(crate) const ARC_ONTO: &str = "an arc that arrives along a direction from a fillet's \
         arrival anchor is the fillet's ARC ARRIVAL — fillet_arc(r, spec) / \
@@ -113,6 +119,14 @@ pub(crate) fn arc_leg_leaves_no_open_fillet(
         return Err(OrderFault::ArcLegOnOpenFillet { site });
     }
     Ok(())
+}
+
+/// An arc leg (`arc_to`, `tangent_arc_to`, a fused verb's incoming
+/// arc) may not leave a fillet's arrival that a binder resolved: the
+/// chain's head is the fillet's tangent point, and the straight run from
+/// there to the bound point is no step's to draw but a leg's.
+pub(crate) fn arc_leg_leaves_no_bound_arrival(bound: bool) -> Result<(), OrderFault> {
+    arc_leg_leaves_no_open_fillet(bound, site::BOUND_ARRIVAL)
 }
 
 /// A far-end anchor ends a fillet's arrival side, so one must be open.

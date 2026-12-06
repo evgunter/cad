@@ -261,7 +261,7 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
         // outgoing direction stays free.
         let follows =
             (trims.fit_out == Sign::Positive).then_some(super::ArrivalCarrier::AuthoredArc);
-        core.emit_fillet_arc(&trims, follows, meta.bound_at, tol)?;
+        core.emit_fillet_arc(&trims, follows, meta.bound_at)?;
         Ok(trims)
     })?;
     let tip = if trims.fit_out == Sign::Positive {
@@ -371,7 +371,6 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
                 &trims,
                 Some(super::ArrivalCarrier::AuthoredArc),
                 meta.bound_at,
-                tol,
             )
         })?;
         let head = core.head()?;
@@ -1486,6 +1485,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         radius: T,
         tol: Tol,
     ) -> Result<(), PathError<T>> {
+        self.core.arc_leaves_no_bound_arrival()?;
         let (at, ang) = self.dep()?;
         let leg = spec.leg(DirectedPoint { at, dir: ang }, tol)?;
         open_arc(
@@ -1513,6 +1513,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         spec: S,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
+        self.core.arc_leaves_no_bound_arrival()?;
         let (at, ang) = self.dep()?;
         let leg = spec.leg(DirectedPoint { at, dir: ang }, tol)?;
         // A leg emits on its OWN step, which the row recorded before

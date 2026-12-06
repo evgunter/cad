@@ -2847,9 +2847,7 @@ mod directed {
     impl<T: Real> Run<T> {
         /// `p`'s lateral displacement from this line, in metres: the
         /// one spelling of the anchored-ray reading that the declared
-        /// continuation (`lands_on_ray`) and the fillet run-out
-        /// ([`super::PendingRunOut::rides`]) each decide under a key of
-        /// their own.
+        /// continuation decides (`lands_on_ray`).
         pub(super) fn across(&self, p: Point2<T>) -> T {
             geom_core::Line2 {
                 origin: self.anchor,
@@ -3005,20 +3003,16 @@ mod directed {
         /// departure, or on top of it, is a leg of non-positive length
         /// ([`PathError::NonpositiveLeg`]), not a target that misses.
         ///
-        /// **Sibling measurement, cross-declared** (R1 S1): this,
-        /// [`super::tangent_arc_geom`] and [`super::PendingRunOut::rides`]'s
-        /// ray arm compute the same kind of displacement — `across =
-        /// û⊥·(target − anchor)` (and `along = û·d` here and in the
-        /// tangent arc; `rides` measures its advance from the chain head
-        /// instead), then a banded decision — under three different
-        /// predicate keys. They are kept separate deliberately rather
-        /// than shared, because the keys are the point: this site
-        /// classifies `across` as a declared target's MISS
+        /// **Sibling measurement, cross-declared** (R1 S1): this and
+        /// [`super::tangent_arc_geom`] compute the same kind of
+        /// displacement — `across = û⊥·(target − anchor)` and `along =
+        /// û·d`, then a banded decision — under two different predicate
+        /// keys. They are kept separate deliberately rather than shared,
+        /// because the keys are the point: this site classifies `across`
+        /// as a declared target's MISS
         /// (`path_continuation_target_offset`, an authored-data
-        /// disagreement), the tangent-arc site classifies the same
-        /// number as a degenerate-arc condition, and the run-out site as
-        /// which step an emitted segment is named for
-        /// (`path_run_out_carrier`). The funnel key is what tells a
+        /// disagreement), and the tangent-arc site classifies the same
+        /// number as a degenerate-arc condition. The funnel key is what tells a
         /// margin telemetry reader which question was being answered, so
         /// collapsing them would lose the distinction that makes the
         /// funnel worth having.
@@ -3086,21 +3080,14 @@ struct PosData<T: Real> {
 
 /// **What follows a fillet arc on its arrival side.**
 ///
-/// A straight arrival's run out is drawn by whichever later step
-/// continues along the arrival ray, so it waits as a
-/// [`PendingRunOut`] and [`PendingRunOut::rides`] decides each
-/// candidate emission from its geometry (N1's "two pieces on one
-/// carrier"). A fused verb's authored arrival arc IS its run out, and
-/// the site that emits it claims it so ([`Core::claim`]) — a later
-/// binder step can be the one lowering it, and a geometric reading
-/// would stand between the arc and its name.
-#[derive(Clone, Copy, Debug)]
-enum ArrivalCarrier<T: Real> {
-    /// A straight arrival: the line through the arrival anchor along
-    /// the arrival direction — the tip's own departing ray, so a
-    /// straight continuation's miss is measured from the same point
-    /// along the same direction here as where it was accepted.
-    Ray { anchor: Point2<T>, dir: UnitVec2<T> },
+/// A straight arrival's run out is drawn by the later step that
+/// continues along the arrival ray, as that step's own segment. A fused
+/// verb's authored arrival arc IS its run out, and the site that emits
+/// it claims it so ([`Core::claim`]), whichever step lowers it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ArrivalCarrier {
+    /// A straight arrival along the arrival ray.
+    Ray,
     /// A fused verb's authored arrival arc, claimed at its emission.
     AuthoredArc,
 }
@@ -3115,49 +3102,6 @@ struct FilletArcRecord<T: Real> {
     radius: T,
     /// The step that bound the fillet.
     bound_at: usize,
-}
-
-/// A fillet whose run out may be the next emission: the step that
-/// authored its radius, the arrival ray the run rides, and the
-/// tolerance witness the riding is decided under.
-#[derive(Clone, Copy, Debug)]
-struct PendingRunOut<T: Real> {
-    /// The step the fillet's pieces are credited to.
-    step: usize,
-    /// The arrival ray: the line through the arrival anchor along the
-    /// arrival direction, read through the one anchored-ray reading
-    /// ([`Run`]).
-    ray: Run<T>,
-    /// The witness of the resolution that emitted the fillet arc.
-    tol: Tol,
-}
-
-impl<T: Decide> PendingRunOut<T> {
-    /// Whether the segment of `kind` from `from` to `to` lies on this
-    /// run's arrival ray, continuing it from the chain head `from`: a
-    /// straight segment whose end is on the ray's line (the lateral
-    /// miss from the fillet's arrival anchor, the same reading
-    /// `lands_on_ray` takes from its run's anchor, [`Run::across`]) and
-    /// whose advance from the head is definitely positive. An arc never
-    /// rides a ray.
-    ///
-    /// Every margin is decided under `path_run_out_carrier` and an
-    /// undecidable one escalates: a name is a durable locator, so a
-    /// guess would silently move it to another step's segment.
-    fn rides(&self, kind: FirstSeg, from: Point2<T>, to: Point2<T>) -> Result<bool, PathError<T>> {
-        if kind != FirstSeg::Line {
-            return Ok(false);
-        }
-        let band = linear_band(self.tol)?;
-        let on = |margin: Margin<T>| match decide(Gate::PathRunOutCarrier, margin, band) {
-            Ok(sign) => Ok(sign),
-            Err(source) => Err(PathError::escalated(source)),
-        };
-        if on(Margin::of(self.ray.across(to)))? != Sign::Zero {
-            return Ok(false);
-        }
-        Ok(on(Margin::of(self.ray.along(from, to)))? == Sign::Positive)
-    }
 }
 
 /// What kind of segment leaves the entry vertex — pinned at first
@@ -3281,17 +3225,16 @@ pub struct Core<T: Real> {
     /// run in, its arc, or a fused verb's authored arrival arc as its
     /// run out. `None` is the default, the current step's leg.
     claim: Option<crate::structure::Piece>,
-    /// **A fillet whose run out may be the next segment**: set when a
-    /// fillet arc is emitted with a straight arrival following it, and
-    /// taken by the next emission, which is that run exactly when it
-    /// lies on the fillet's arrival ray ([`PendingRunOut::rides`]). An
-    /// emission off that ray is not the run out, whatever its kind, and
-    /// is the piece of the step that draws it.
-    ///
-    /// The lattice decides which emissions can follow; the naming reads
-    /// each candidate's geometry, so a verb the lattice admits later
-    /// names its segment correctly without this field changing.
-    run_out: Option<PendingRunOut<T>>,
+    /// **A fillet's straight arrival that a binder resolved, with
+    /// nothing drawn since**: the fit of its run out, from the fillet
+    /// arc's end (the chain's head) to the bound point. Cleared by every
+    /// emission ([`Core::set_leaving`]). A `Positive` fit means the head
+    /// trails the bound point, so the next segment leaves from the head
+    /// and draws that run: a straight leg runs on through the point, and
+    /// a next fillet's run in is drawn even where its own fit is `Zero`.
+    /// An arc leg cannot leave from here
+    /// ([`order::arc_leg_leaves_no_bound_arrival`]).
+    bound_arrival: Option<Sign>,
     /// A junction whose departure is bound and whose departing leg is
     /// not stored yet: its turn is read when that leg is, at the
     /// shorter of the two legs' arms ([`junction_check`]).
@@ -3324,7 +3267,7 @@ impl<T: Real> Core<T> {
             step_starts: Vec::new(),
             pieces: Vec::new(),
             claim: None,
-            run_out: None,
+            bound_arrival: None,
             junction: None,
             junctions: Vec::new(),
             guide: crate::structure::Guide::recording(),
@@ -3413,6 +3356,15 @@ impl<T: Real> Core<T> {
     fn record(&mut self, step: Step<T>) {
         self.program.push(step);
         self.step_starts.push(self.verts.len());
+    }
+
+    /// Replaces the step last recorded with `step`, the one it lowers:
+    /// a row that lowers through another verb's door records that verb.
+    fn rerecord(&mut self, step: Step<T>) {
+        debug_assert!(!self.program.is_empty(), "a lowered row recorded a step");
+        if let Some(last) = self.program.last_mut() {
+            *last = step;
+        }
     }
 
     /// Which segments each recorded step produced, in program order.
@@ -3528,19 +3480,19 @@ impl<T: Decide> Core<T> {
         if self.verts.len() == 1 && self.first_seg == FirstSeg::NotYet {
             self.first_seg = kind;
         }
-        let from = match self.verts.last_mut() {
+        self.bound_arrival = None;
+        match self.verts.last_mut() {
             Some(v) => {
                 v.arc = arc;
                 v.director = None;
-                v.at
             }
             None => {
                 return Err(PathError::UnderdeterminedLeg {
                     site: "set_leaving on an empty chain",
                 });
             }
-        };
-        self.attribute(self.verts.len() - 1, kind, from, to)
+        }
+        self.attribute(self.verts.len() - 1)
     }
 
     /// Sets the CLOSING segment, the one leaving the last vertex for
@@ -3556,40 +3508,18 @@ impl<T: Decide> Core<T> {
 
     /// **Names the segment leaving vertex `segment`** as the piece it
     /// is (`crate::structure::Piece`): the fillet role a site claimed
-    /// for it, or else the current step's leg — and a pending run out
-    /// competes for it when the segment rides the fillet's arrival
-    /// ray, since that segment is the fillet's run out whichever step
-    /// draws it. A segment named before (a closing segment re-set)
-    /// keeps its earlier name where that one outranks.
-    fn attribute(
-        &mut self,
-        segment: usize,
-        kind: FirstSeg,
-        from: Point2<T>,
-        to: Point2<T>,
-    ) -> Result<(), PathError<T>> {
+    /// for it, or else the current step's leg. A segment named before
+    /// (a closing segment re-set) keeps its earlier name where that one
+    /// outranks.
+    fn attribute(&mut self, segment: usize) -> Result<(), PathError<T>> {
         use crate::structure::{Piece, PieceRole};
-        let claimed = self.claim.take();
-        let mut best = match claimed {
+        let mut best = match self.claim.take() {
             Some(c) => c,
             None => Piece {
                 step: self.current_step()?,
                 role: PieceRole::Leg,
             },
         };
-        let run_out = self.run_out.take();
-        if best.role != PieceRole::Arc
-            && let Some(run) = run_out
-            && run.rides(kind, from, to)?
-        {
-            let candidate = Piece {
-                step: run.step,
-                role: PieceRole::RunOut,
-            };
-            if candidate.outranks(&best) {
-                best = candidate;
-            }
-        }
         if self.pieces.len() <= segment {
             self.pieces.resize(segment + 1, None);
         }
@@ -4087,9 +4017,9 @@ fn tangent_arc<T: Real>(a: Point2<T>, u: Vec2<T>, b: Point2<T>, side: ArcSweep) 
 ///
 /// **Sibling measurement, cross-declared** (R1 S1): the
 /// `d`/`along`/`across`/decide opening here is the same displacement
-/// [`Incoming::lands_on_ray`] and [`PendingRunOut::rides`]'s ray
-/// arm compute, each under its own predicate key. See `lands_on_ray`
-/// for why the three are kept apart rather than shared.
+/// [`Incoming::lands_on_ray`] computes, each under its own predicate
+/// key. See `lands_on_ray` for why the two are kept apart rather than
+/// shared.
 fn tangent_arc_geom<T: Decide>(
     at: Point2<T>,
     dep: UnitVec2<T>,
@@ -4986,10 +4916,7 @@ impl<T: Decide> Core<T> {
         )?;
         let run = verbs::Pending::Arc(arc).run();
         self.emit_fillet_in(&trims, &meta, run)?;
-        let ray = ArrivalCarrier::Ray {
-            anchor: arr_pos,
-            dir: arr_ang,
-        };
+        let ray = ArrivalCarrier::Ray;
         match kind {
             ArrivalKind::Seam => {
                 // The fillet arc IS the closing segment; the entry
@@ -5009,11 +4936,12 @@ impl<T: Decide> Core<T> {
                 self.tangent.push(0);
             }
             ArrivalKind::Continues => {
-                self.emit_fillet_arc(&trims, Some(ray), meta.bound_at, tol)?;
+                self.emit_fillet_arc(&trims, Some(ray), meta.bound_at)?;
+                self.bound_arrival = Some(trims.fit_out);
             }
             ArrivalKind::EndsAtAnchor => {
                 let follows = (trims.fit_out == Sign::Positive).then_some(ray);
-                self.emit_fillet_arc(&trims, follows, meta.bound_at, tol)?;
+                self.emit_fillet_arc(&trims, follows, meta.bound_at)?;
             }
         }
         Ok((trims.arc, trims.fit_out))
@@ -5203,9 +5131,9 @@ impl<T: Decide> Core<T> {
         register_incoming_tangency(&built, trims.t1, pending.dir, sgn * pending.radius, tol);
         // (5) incoming side emission: Positive fit emits the straight
         // piece + constructed joint (exactly the raw fillet's rule),
-        // whatever leg the ray departs; Zero fit springs the arc off the
-        // last vertex.
-        if trims.fit_in == Sign::Positive {
+        // whatever leg the ray departs, and so does a head trailing the
+        // ray's origin; otherwise the arc springs off the last vertex.
+        if self.draws_run_in(trims.fit_in) {
             self.push_straight_run_in(meta.bound_at, trims.t1)?;
         }
         // (6) the arc. Interior: emitted, its outgoing joint declared
@@ -5240,11 +5168,9 @@ impl<T: Decide> Core<T> {
             // a construction.
             if kind == ArrivalKind::Continues || trims.fit_out == Sign::Positive {
                 self.construct_last();
-                self.run_out = Some(PendingRunOut {
-                    step: meta.bound_at,
-                    ray: Run::bound(arr_pos, arr_ang),
-                    tol,
-                });
+            }
+            if kind == ArrivalKind::Continues {
+                self.bound_arrival = Some(trims.fit_out);
             }
         }
         Ok((arc, trims.fit_out))
@@ -5269,7 +5195,7 @@ impl<T: Decide> Core<T> {
         meta: &PendingMeta,
         run: Option<verbs::SideRun<T>>,
     ) -> Result<(), PathError<T>> {
-        if t.fit_in != Sign::Positive {
+        if !self.draws_run_in(t.fit_in) {
             return Ok(());
         }
         match t.in_arc {
@@ -5309,6 +5235,23 @@ impl<T: Decide> Core<T> {
         Ok(())
     }
 
+    /// Whether a fillet whose run in fits `fit_in` draws it: where the
+    /// fit is `Positive`, or where the chain's head trails the run's
+    /// origin on a bound arrival ([`Core::bound_arrival`]), so the run
+    /// from the head to `t1` has length whatever its own fit.
+    fn draws_run_in(&self, fit_in: Sign) -> bool {
+        fit_in == Sign::Positive || self.bound_arrival == Some(Sign::Positive)
+    }
+
+    /// **An arc leg from the tip, asked before its spec reads a value**:
+    /// it may not leave a fillet's arrival that a binder resolved
+    /// ([`order::arc_leg_leaves_no_bound_arrival`]).
+    fn arc_leaves_no_bound_arrival(&self) -> Result<(), PathError<T>> {
+        Ok(order::arc_leg_leaves_no_bound_arrival(
+            self.bound_arrival.is_some(),
+        )?)
+    }
+
     /// A fillet's straight run in to its tangent point `t1`, credited
     /// to the step that bound the fillet, with the joint at `t1`
     /// constructed — whatever leg the run departs from.
@@ -5321,29 +5264,19 @@ impl<T: Decide> Core<T> {
 
     /// **G2**: emits the fillet arc itself as a chain segment, declaring
     /// its outgoing joint when something tangent actually follows it
-    /// (see [`ArrivalKind`]): `follows` is that something. A ray's run
-    /// out is the next emission that rides it ([`Core::run_out`]),
-    /// decided under `tol`; an authored arrival arc is claimed by the
-    /// site that emits it.
+    /// (see [`ArrivalKind`]): `follows` is that something. An authored
+    /// arrival arc is claimed by the site that emits it.
     fn emit_fillet_arc(
         &mut self,
         t: &arc_fillet::ArcFilletTrims<T>,
-        follows: Option<ArrivalCarrier<T>>,
+        follows: Option<ArrivalCarrier>,
         bound_at: usize,
-        tol: Tol,
     ) -> Result<(), PathError<T>> {
         let leaving = self.record_fillet_arc(t.arc.radius, bound_at)?;
         self.push_arc(t.t2, t.fillet())?;
         debug_assert_eq!(leaving, self.verts.len() - 2, "{PAIRED}");
-        if let Some(carrier) = follows {
+        if follows.is_some() {
             self.construct_last();
-            if let ArrivalCarrier::Ray { anchor, dir } = carrier {
-                self.run_out = Some(PendingRunOut {
-                    step: bound_at,
-                    ray: Run::bound(anchor, dir),
-                    tol,
-                });
-            }
         }
         Ok(())
     }
@@ -6266,6 +6199,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
 
     /// [`tangent_arc_geom`] from the bound tip.
     fn tangent_arc_geom(&self, p: Point2<T>, tol: Tol) -> Result<TangentArcGeom<T>, PathError<T>> {
+        self.core.arc_leaves_no_bound_arrival()?;
         let (at, ang) = self.dep()?;
         tangent_arc_geom(at, ang, p, tol)
     }
@@ -7435,62 +7369,6 @@ mod tests {
             s.contains("|tip - centre| = 100 m, |end - centre| = 100.00000000000001 m"),
             "{s}"
         );
-    }
-
-    /// **A pending run out claims only an emission on its ray.** Step 0
-    /// is the fillet's, with its run out pending; step 1 draws one
-    /// segment from the fillet arc's end. On the ray that segment is
-    /// step 0's run out, since the earlier step outranks; off it — a
-    /// line elsewhere, a line backward, or an arc — it is step 1's own
-    /// leg.
-    ///
-    /// The lattice cannot reach the off-ray rows: it refuses every
-    /// straight emission from a directed tip that leaves the arrival
-    /// ray. So the state is built directly, which is the only way to
-    /// show the naming reads the geometry rather than the kind.
-    #[test]
-    fn a_pending_run_out_claims_only_an_emission_on_its_ray() {
-        use crate::structure::{Piece, PieceRole};
-        let tol = Tol::witness();
-        let head = Point2::new(1.0, 0.0);
-        let named = |to: Point2<f64>, bulge: f64| -> Piece {
-            let mut core = Core::<f64>::empty();
-            core.seed(Point2::new(0.0, -1.0));
-            core.record(Step::LineTo(Target::Point(head)));
-            core.push_line(head).expect("step 0's segment");
-            // The arrival ray: along +x through (0.5, 0).
-            core.run_out = Some(PendingRunOut {
-                step: 0,
-                ray: Run::bound(Point2::new(0.5, 0.0), UnitVec2::exact_x()),
-                tol,
-            });
-            core.record(Step::LineTo(Target::Point(to)));
-            if bulge == 0.0 {
-                core.push_line(to).expect("step 1's line");
-            } else {
-                core.push_arc(
-                    to,
-                    BuiltArc::lowered(head, to, bulge, ArcSweep::of_constant(bulge)),
-                )
-                .expect("step 1's arc");
-            }
-            core.pieces[1].expect("step 1's segment is named")
-        };
-        let run_out = Piece {
-            step: 0,
-            role: PieceRole::RunOut,
-        };
-        let own_leg = Piece {
-            step: 1,
-            role: PieceRole::Leg,
-        };
-        assert_eq!(named(Point2::new(3.0, 0.0), 0.0), run_out);
-        assert_eq!(named(Point2::new(3.0, 1.0), 0.0), own_leg);
-        // On the ray's line but behind the chain head: the ray is a
-        // half-line, and a segment leaving backward along it is not on it.
-        assert_eq!(named(Point2::new(0.0, 0.0), 0.0), own_leg);
-        // An arc never rides a ray, whatever its ends.
-        assert_eq!(named(Point2::new(3.0, 0.0), 0.3), own_leg);
     }
 
     /// **The tangent arc's and the centre arc's sweeps against a

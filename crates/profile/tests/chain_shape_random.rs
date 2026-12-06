@@ -325,7 +325,6 @@ fn straight(steps: &[Step<f64>], piece: profile::Piece) -> bool {
             R::Leg,
             StepForm::Line | StepForm::LineTo(_) | StepForm::ContinueTo(_) | StepForm::FarEndTo,
         ) | (R::RunIn, StepForm::Fillet | StepForm::FilletArc(_))
-            | (R::RunOut, StepForm::Fillet | StepForm::ArcFillet(_))
             | (R::Piece(_), StepForm::Rectangle)
     )
 }
