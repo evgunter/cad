@@ -24176,11 +24176,13 @@ mod presentation_rows {
     /// - (a) the line leaving into `v < 0`; and the turned frame's line
     ///   against a reading its vertex end reads below;
     /// - (b) the curve leaving into the strip;
-    /// - (c) the line reaching the vertex from `(2, 0)`, a reflex corner;
+    /// - (c) the line reaching the vertex from `(2, 0)`, a reflex corner,
+    ///   which (a)'s side refuses first; (c) alone is guarded by
+    ///   `a_reflex_corner_with_the_strip_in_the_faces_union_is_not_stopped`;
     /// - (d) an edge in reach across the strip, at the reading too; one
     ///   wholly above the vertex's reading is no bar.
     ///
-    /// Red on a mutant dropping any one of (a)–(d).
+    /// Red on a mutant dropping (a), (b) or (d).
     #[test]
     fn a_plane_corner_stops_at_its_vertex_only_where_it_is_the_faces_extreme() {
         let s = floor();
@@ -24247,6 +24249,51 @@ mod presentation_rows {
         assert!(
             stops_below(&s, &above, 0.0, up, vc, -0.1),
             "(d) an edge wholly above the reading"
+        );
+    }
+
+    /// **A reflex corner is refused by (c) alone** ([`corner_extreme`]):
+    /// the other edge reaches the vertex `(1, 0)` from `(0, 0.5)`, leaving
+    /// it certified away from the strip below, its ends within the
+    /// reading `[−1, 1]`, its normal toward its face `(0.5, 1)` leaving the
+    /// strip; the arc leaves along `(−1, 0.1)`, away from the strip too,
+    /// but off the line's face side. The face near the vertex is the
+    /// union of the two sides and holds the strip below the vertex. Red on
+    /// a mutant dropping (c).
+    #[test]
+    fn a_reflex_corner_with_the_strip_in_the_faces_union_is_not_stopped() {
+        let s = floor();
+        let vc = Interval::from_bounds(-1.0, 1.0);
+        let reflex = quarter(segment(20, [3, 1], (0.0, 0.5), (1.0, 0.0)), Vec::new());
+        assert!(
+            !stops_below(&s, &reflex, 0.0, [iv0(-1.0), iv0(0.1)], vc, -2.0),
+            "reflex, the strip inside the face's union"
+        );
+        assert!(
+            stops_below(&s, &reflex, 0.0, [iv0(0.0), iv0(1.0)], vc, -2.0),
+            "the control: the arc leaving up, on the line's face side"
+        );
+    }
+
+    /// **A line within a wide reading is placed whatever its step**
+    /// ([`corner_extreme`]'s (a)): the reading `[−1, 1]`, the strip below
+    /// it. The other edge leaves the vertex `(1, 0)` to `(0, −0.5)`, its
+    /// step decided into the strip, its ends within the reading, its face
+    /// above: placed, as it reaches nowhere past the reading. Its face
+    /// below, on the strip's side: not placed.
+    #[test]
+    fn a_line_stepping_toward_the_strip_within_a_wide_reading_is_placed_by_its_side() {
+        let s = floor();
+        let vc = Interval::from_bounds(-1.0, 1.0);
+        let into = quarter(segment(20, [3, 1], (0.0, -0.5), (1.0, 0.0)), Vec::new());
+        assert!(
+            stops_below(&s, &into, 0.0, [iv0(0.0), iv0(1.0)], vc, -2.0),
+            "face above"
+        );
+        let below = quarter(segment(20, [1, 3], (1.0, 0.0), (0.0, -0.5)), Vec::new());
+        assert!(
+            !stops_below(&s, &below, 0.0, [iv0(1.0), iv0(0.25)], vc, -2.0),
+            "face below, on the strip's side"
         );
     }
 
@@ -40298,9 +40345,11 @@ mod rate_rows {
     /// `60°` to each other it holds `|m − t·γ′|` at every sampled slope
     /// and reads it no lower than `m`'s part square to `t`. Along `t`,
     /// where the square's lower end may round below zero, it still holds
-    /// the norm, certified, and is no wider than the per-component one.
-    /// Red where the norm is read per component, or a term of the square
-    /// is dropped.
+    /// the norm, certified down to zero, and is no wider than the
+    /// per-component one. With `t` of length `1e4` at `60°` to `m`, it
+    /// holds the norm at every sampled slope. Red where the norm is read
+    /// per component, a term of the square is dropped, `c` is read as
+    /// `1`, or the shift is read without `/c`.
     #[test]
     fn the_graphs_gradient_norm_names_its_slope_once() {
         let t = geom_core::UnitVec3::chord(Vec3::new(0.3, 0.5, -0.4).map(iv0))
@@ -40348,6 +40397,30 @@ mod rate_rows {
             along.lo() >= per_component.lo() && along.hi() <= per_component.hi(),
             "m along t: never wider than per component: {along:?} against {per_component:?}"
         );
+        assert!(
+            along.is_certified() && along.lo() <= 1e-12,
+            "m along t, the slope straddling the root: certified down to zero: {along:?}"
+        );
+        // `t` is no unit: the graph's `t` is any direction.
+        let long = t * at(1e4);
+        let norm = Psi::Graph {
+            m,
+            t: long,
+            slope,
+            piece: (0.0, 1.0),
+        }
+        .gradient_norm();
+        for i in 0..=20 {
+            let g = -5.0 + 0.5 * f64::from(i);
+            let exact = ((h - 1e4 * g).powi(2) + k * k).sqrt();
+            assert!(
+                norm.is_certified()
+                    && norm.lo() - 1e-9 * exact <= exact
+                    && exact <= norm.hi() + 1e-9 * exact,
+                "t of length 1e4, slope {g}: {exact} against {norm:?}"
+            );
+        }
+        assert!(norm.lo() > k - 1e-9, "t of length 1e4: {norm:?}");
     }
 
     /// **`|∇ψ|` holds each arm's gradient norm**: a central difference
