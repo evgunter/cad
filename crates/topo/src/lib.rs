@@ -1924,3 +1924,5 @@ pub use validate::{
 mod pending_face_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
+#[cfg(test)]
+mod notch_trace_probe;

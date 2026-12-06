@@ -2542,6 +2542,8 @@ where
                             })
                         };
                         if let Err(stop) = split {
+                            #[cfg(test)]
+                            notch_trace::stuck("certificate", &stop, pair, x, y, band, Some(false));
                             return self.refuse_below(match stop {
                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
                                     a: x.face,
@@ -2723,6 +2725,8 @@ where
         if let Err(stop) = walk.split(task, || {
             split_by(pair, x, y, axes, None).map(|(lo, hi)| [lo, hi])
         }) {
+            #[cfg(test)]
+            notch_trace::stuck("distance", &stop, pair, x, y, band, along);
             let refusal = EngineRefusal::Budget {
                 stop,
                 a: x.face,
@@ -2745,6 +2749,8 @@ where
     /// them, and none is counted refused, which would say it was tried.
     /// The walk ends here whatever the question's policy.
     fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>) {
+        #[cfg(test)]
+        notch_trace::frontier(&frontier);
         let refusal = |task: &Task| {
             let (a, b) = self.faces.of_task(task);
             EngineRefusal::Budget {
@@ -9738,5 +9744,75 @@ mod loop_hull_rows {
         let (_, b) = boundary_of(&drum, wall).expect("the wall still lifts");
         assert!(b.extent.is_some(), "the outer loop still lifts");
         assert_eq!(b.loops, [None; 2], "a ring with no lift");
+    }
+}
+
+/// **Probe logging** (`NOTCH_TRACE` set): each cell pair the walk refuses
+/// to split, and each frontier that overflows the pair budget, to stderr.
+/// Reads only; answers nothing.
+#[cfg(test)]
+mod notch_trace {
+    use super::{
+        Band, Bounds, CellBudget, CellPair, Interval, Real, Task, Window, separation,
+        support_separation,
+    };
+
+    fn on() -> bool {
+        std::env::var_os("NOTCH_TRACE").is_some()
+    }
+
+    fn cell(c: &super::Cell) -> String {
+        let b = super::cell_box(&c.enc);
+        format!(
+            "uv [{:.9e},{:.9e}]x[{:.9e},{:.9e}] box [{:.9e},{:.9e}]x[{:.9e},{:.9e}]x[{:.9e},{:.9e}]",
+            c.u.0, c.u.1, c.v.0, c.v.1, b.min_x, b.max_x, b.min_y, b.max_y, b.min_z, b.max_z
+        )
+    }
+
+    pub(super) fn stuck<T: Real>(
+        path: &str,
+        stop: &CellBudget,
+        pair: CellPair,
+        x: &Window<'_, T>,
+        y: &Window<'_, T>,
+        band: Band,
+        along: Option<bool>,
+    ) {
+        if !on() {
+            return;
+        }
+        let sep: Interval = separation(&pair.a.enc, &pair.b.enc);
+        let sup = support_separation((x, pair.a), (y, pair.b));
+        eprintln!(
+            "NOTCH_TRACE stuck path={path} stop={stop:?} faces={:?},{:?} depth={} sep=[{:.6e},{:.6e}] support={:?} along={along:?} band={:e} | A {} | B {}",
+            x.face,
+            y.face,
+            pair.depth,
+            sep.lo(),
+            sep.hi(),
+            sup.map(|d| (d.lo(), d.hi())),
+            band.escalate(),
+            cell(&pair.a),
+            cell(&pair.b),
+        );
+    }
+
+    pub(super) fn frontier(frontier: &[Task]) {
+        if !on() {
+            return;
+        }
+        eprintln!("NOTCH_TRACE overflow frontier={}", frontier.len());
+        for t in frontier {
+            let sep = separation(&t.pair.a.enc, &t.pair.b.enc);
+            eprintln!(
+                "NOTCH_TRACE front k={} depth={} sep=[{:.6e},{:.6e}] | A {} | B {}",
+                t.k,
+                t.pair.depth,
+                sep.lo(),
+                sep.hi(),
+                cell(&t.pair.a),
+                cell(&t.pair.b)
+            );
+        }
     }
 }
