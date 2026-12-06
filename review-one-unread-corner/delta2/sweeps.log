@@ -1,0 +1,12 @@
+== sweep file at 1e-6
+test result: ok. 148 passed; 0 failed; 5 ignored; 0 measured; 4132 filtered out; finished in 796.03s
+count	po.calls	31348
+== sweep file at 1e-12
+test result: FAILED. 142 passed; 6 failed; 5 ignored; 0 measured; 4132 filtered out; finished in 668.97s
+test self_intersection_proves_injectivity::a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone ... FAILED
+test self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_holds_in_every_placement ... FAILED
+test self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim ... FAILED
+test self_intersection_proves_injectivity::a_folded_oblique_cut_reads_violated_off_its_corners ... FAILED
+test self_intersection_proves_injectivity::a_metric_bound_reads_a_violation_past_a_refusal ... FAILED
+test self_intersection_proves_injectivity::a_split_cone_refuses_on_a_pair_holding_its_wall ... FAILED
+count	po.calls	31348
