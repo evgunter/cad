@@ -174,8 +174,9 @@ pub use editor_core::{Label, LabelFault};
 // `Claim` and `ClearanceBounds` are what `Node::Assertion` holds: a
 // value against a bound, or a clearance between two seats within its
 // bounds; `BoundEnd` addresses a clearance's bound slot
-// (`SlotId::ClearanceBound`), and `BoundShape` is how a claim bounds
-// (`DocEdit::SetBoundShape`).
+// (`SlotId::ClearanceBound`), `BoundShape` is how a claim bounds
+// (`DocEdit::SetBoundShape`), and `ReshapedEnd` is what each end holds
+// when `ClearanceBounds::reshaped` changes that shape.
 // `SitedFace` is a mate's head — a `SitedRef` whose name is a
 // `FaceName`, so a mate whose head names an edge does not compile —
 // and `FaceName`/`NotAFaceName` are the type that makes that true and
@@ -185,8 +186,8 @@ pub use editor_core::{Label, LabelFault};
 pub use editor_core::{
     ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
     ClearanceBounds, FaceName, MeasureOutcome, MeasurePrimitive, MeasureReads, MeasureVerb,
-    Measured, NotAFaceName, ObservedRefusal, PairMeasure, SitedFace, SitedRef, UnevaluatedReason,
-    measure,
+    Measured, NotAFaceName, ObservedRefusal, PairMeasure, ReshapedEnd, SitedFace, SitedRef,
+    UnevaluatedReason, measure,
 };
 
 // Expressions and their text door.

@@ -2348,6 +2348,10 @@ NOT_BOUND = {
     # (`Doc.output(split, 0 | 1)`), and that read is the half's own name
     # table, so the half is never a separate argument.
     "SplitHalf": SHAPE,
+    # What each end of a clearance holds as its shape changes: the
+    # reshape `DocEdit.set_bound_shape` runs behind its door, whose
+    # outcome Python reads back as the claim's bounds.
+    "ReshapedEnd": INTERIOR,
     # A selection's definition and its two refusals' faults: Python
     # authors a selection through the node that reads it (`Node.fillet`
     # takes the names) and repairs one through `DocEdit.rebind` with
