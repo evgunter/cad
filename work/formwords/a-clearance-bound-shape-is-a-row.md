@@ -2,10 +2,11 @@
 id: a-clearance-bound-shape-is-a-row
 kind: issue
 title: A clearance's bound shape is a row on the requirement, not the create button's choice
-status: open
+status: dispatched
 opened: 2026-11-03
 priority: P2
 cost: M
+branch: formwords/bound-shape-is-a-row
 ---
 
 
