@@ -1756,3 +1756,18 @@ The lane (session_013QoYWVYGjM9J6XZPUQGULD, row record ab44bb124) bisected and t
   - The lane also sweeps every reading with the same zero-width shape that non-dyadic cuts can now reach.
 - **Tier:** dual FULL. It is a new presentation that reads over a superset of the cell.
 - **Class finding:** a change that makes cell sides land on arbitrary coordinate lines, not only dyadic ones, exposes every reading that assumed a face edge never lies on a cell side. Hence the sweep.
+
+## 2026-12-06T01:28Z — 8188 has main (ff91ae2bc1); 8195 next
+
+The 8188 lane merged main 6d5f6f239d. I read its resolutions and accept them:
+- main's `Corner.on: OnShared` (8129) is kept, with `lens: bool` beside it;
+- in `corner_of`, main's Both and Alone arms are guarded `!lens`;
+- `reading_in` gates the lens first;
+- main's `ends_at` is unchanged, since the lens exception was measured not load-bearing;
+- the lever counts are topo 365.
+
+CI is red only on `a_solid_holding_a_tied_vertex_is_read_at_second_order`, which is red on main. It bisects to PR 8129 (embedchart/both-shared). The lane filed it as P1 on EMBEDCHART's slate: `a-plane-tangent-to-a-hole-refuses-at-its-tied-vertex-since-both-shared`.
+
+The same merge moves the bore-rim half 0 to a vertex `Departure`. The lane re-pinned it to "refuse typed at an edge or a vertex": a disclosed widening, caused by main.
+
+The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (session_013QoYWXP1vJa3YU2zYPbVEH) now merges 8188, and 8191's then merges 8195.
