@@ -2499,6 +2499,8 @@ where
                     },
                     other => other,
                 };
+                #[cfg(test)]
+                notch_trace::visit("cert", pair, x, y, &format!("{outcome:?}"));
                 match outcome {
                     Outcome::Certified { corner } => {
                         discharge(&mut walk.receipt, &mut self.widths);
@@ -2598,6 +2600,23 @@ where
         {
             r.above = Some(Reading::Clear);
         }
+        #[cfg(test)]
+        notch_trace::visit(
+            "dist",
+            pair,
+            x,
+            y,
+            &format!(
+                "below={} along={along:?} root={}",
+                match &r.below {
+                    Some(Reading::Clear) => "Clear",
+                    Some(Reading::Answers) => "Answers",
+                    Some(Reading::Undecided(_)) => "Undecided",
+                    None => "None",
+                },
+                pair.depth == 0
+            ),
+        );
         let at = Offer {
             x,
             ca: pair.a,
@@ -9783,8 +9802,10 @@ mod notch_trace {
         }
         let sep: Interval = separation(&pair.a.enc, &pair.b.enc);
         let sup = support_separation((x, pair.a), (y, pair.b));
+        let framed = framed_separation((x, pair.a), (y, pair.b));
         eprintln!(
-            "NOTCH_TRACE stuck path={path} stop={stop:?} faces={:?},{:?} depth={} sep=[{:.6e},{:.6e}] support={:?} along={along:?} band={:e} | A {} | B {}",
+            "NOTCH_TRACE stuck framed={:?} path={path} stop={stop:?} faces={:?},{:?} depth={} sep=[{:.6e},{:.6e}] support={:?} along={along:?} band={:e} | A {} | B {}",
+            framed.map(|d| (d.lo(), d.hi())),
             x.face,
             y.face,
             pair.depth,
@@ -9795,6 +9816,108 @@ mod notch_trace {
             cell(&pair.a),
             cell(&pair.b),
         );
+    }
+
+    /// Every reading of a pair at depth at most `NOTCH_TRACE_ALL`.
+    pub(super) fn visit<T: Real>(
+        stage: &str,
+        pair: CellPair,
+        x: &Window<'_, T>,
+        y: &Window<'_, T>,
+        what: &str,
+    ) {
+        let Some(max) = std::env::var("NOTCH_TRACE_ALL")
+            .ok()
+            .and_then(|d| d.parse::<u32>().ok())
+        else {
+            return;
+        };
+        if pair.depth > max {
+            return;
+        }
+        let sep: Interval = separation(&pair.a.enc, &pair.b.enc);
+        let sup = support_separation((x, pair.a), (y, pair.b));
+        let framed = framed_separation((x, pair.a), (y, pair.b));
+        eprintln!(
+            "NOTCH_TRACE visit {stage} framed={:?} faces={:?},{:?} depth={} sep=[{:.6e},{:.6e}] support={:?} {what} | A {} | B {}",
+            framed.map(|d| (d.lo(), d.hi())),
+            x.face,
+            y.face,
+            pair.depth,
+            sep.lo(),
+            sep.hi(),
+            sup.map(|d| (d.lo(), d.hi())),
+            cell(&pair.a),
+            cell(&pair.b),
+        );
+    }
+
+    /// **A probe's bound, never read by the walk**: a plane or cone
+    /// cell's support along `n` with the frame's legs dotted with `n`
+    /// first, `⟨o,n⟩ + u⟨u_ref,n⟩ + v⟨v_ref,n⟩` and
+    /// `⟨apex,n⟩ + v(cos α⟨axis,n⟩ + sin α(cos u⟨u_ref,n⟩ + sin u⟨v_ref,n⟩))`,
+    /// each an enclosure over the cell. `None` for any other kind.
+    fn framed_support(
+        surface: &geom::Surface<Interval>,
+        c: super::Cell,
+        n: geom_core::Vec3<Interval>,
+    ) -> Option<Interval> {
+        let dot = |p: geom_core::Vec3<Interval>| p.x * n.x + p.y * n.y + p.z * n.z;
+        let at = |p: geom_core::Point3<Interval>| p.x * n.x + p.y * n.y + p.z * n.z;
+        let (u, v) = (
+            Interval::from_bounds(c.u.0, c.u.1),
+            Interval::from_bounds(c.v.0, c.v.1),
+        );
+        match surface {
+            geom::Surface::Plane { frame } => {
+                Some(at(frame.origin()) + u * dot(frame.u_ref()) + v * dot(frame.v_ref()))
+            }
+            geom::Surface::Cone { frame, half_angle } => {
+                let (sa, ca) = half_angle.sin_cos();
+                let (su, cu) = u.sin_cos();
+                let radial = cu * dot(frame.u_ref()) + su * dot(frame.v_ref());
+                Some(at(frame.origin()) + v * (ca * dot(frame.axis()) + sa * radial))
+            }
+            _ => None,
+        }
+    }
+
+    /// [`support_separation`] with [`framed_support`] in place of the
+    /// hull's, along the same three directions; `None` where either
+    /// carrier is of another kind.
+    fn framed_separation<T: Real>(
+        (x, a): (&Window<'_, T>, super::Cell),
+        (y, b): (&Window<'_, T>, super::Cell),
+    ) -> Option<Interval> {
+        let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
+        let normal = |s: &geom::Surface<Interval>, c: super::Cell| {
+            let (u, v) = crate::cell_region::centre(c.u, c.v);
+            let n = s.point_normal(u, v);
+            geom_core::Vec3::new(mid(n.x), mid(n.y), mid(n.z))
+        };
+        let centres = geom_core::Vec3::new(
+            mid(b.enc.x) - mid(a.enc.x),
+            mid(b.enc.y) - mid(a.enc.y),
+            mid(b.enc.z) - mid(a.enc.z),
+        );
+        let mut best: Option<Interval> = None;
+        for n in [normal(&x.surface, a), normal(&y.surface, b), centres] {
+            if n.checked_nonzero_length().is_err() {
+                continue;
+            }
+            let n = n.map(Interval::from_f64);
+            let sa = framed_support(&x.surface, a, n)?;
+            let sb = framed_support(&y.surface, b, n)?;
+            let gap = |lo: Interval, hi: Interval| {
+                (Interval::from_f64(lo.lo()) - Interval::from_f64(hi.hi())) / n.norm()
+            };
+            let (ab, ba) = (gap(sb, sa), gap(sa, sb));
+            let d = if ab.lo() >= ba.lo() { ab } else { ba };
+            if best.is_none_or(|p| d.lo() > p.lo()) {
+                best = Some(d);
+            }
+        }
+        best
     }
 
     pub(super) fn frontier(frontier: &[Task]) {

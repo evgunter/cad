@@ -462,7 +462,12 @@ fn the_tongue(h: f64, y0: f64, w: f64, xt: f64) -> Built {
 
 /// One reading: the verdict, the receipt's splits and cell pairs, and
 /// the wall time, printed as a table row.
-fn row(what: &str, geometric: &crate::Geometric<'_, T>, faces: &BTreeMap<&'static str, FaceKey>, of: &[&str]) {
+fn row(
+    what: &str,
+    geometric: &crate::Geometric<'_, T>,
+    faces: &BTreeMap<&'static str, FaceKey>,
+    of: &[&str],
+) {
     let band = Band::linear(tol()).unwrap();
     let scope: Vec<FaceKey> = if of.is_empty() {
         geometric.body().faces().map(|(k, _)| k).collect()
@@ -479,7 +484,11 @@ fn row(what: &str, geometric: &crate::Geometric<'_, T>, faces: &BTreeMap<&'stati
     for (k, n) in &names {
         verdict = verdict.replace(&format!("{k:?}"), n);
     }
-    let pair = if of.is_empty() { "whole".to_owned() } else { of.join(",") };
+    let pair = if of.is_empty() {
+        "whole".to_owned()
+    } else {
+        of.join(",")
+    };
     println!(
         "PROBE | {} | {SCALAR} | {what} | {pair} | {verdict} | splits {} | pairs {pairs} | {secs:.2} s",
         tol().eps(),
@@ -502,19 +511,33 @@ fn notch_trace_probe_table() {
             tol(),
         )
         .expect("a mirror");
-        let mirrored = as_built.mirrored(&reflection, tol()).expect("a mirror keeps it finished");
+        let mirrored = as_built
+            .mirrored(&reflection, tol())
+            .expect("a mirror keeps it finished");
         let turned_built = the_revolved_notch(clear(), POSES[1]);
         let turned = crate::test_support::finished("turned", turned_built.body, tol());
         let faces = built.faces;
         let only = std::env::var("PROBE_PAIR").ok();
         let wants = |p: &str| only.as_deref().is_none_or(|o| o == p);
         for (what, body, pairs) in [
-            ("notch mirrored", &mirrored, vec![vec!["S", "P"], vec!["P", "T"], vec![]]),
+            (
+                "notch mirrored",
+                &mirrored,
+                vec![vec!["S", "P"], vec!["P", "T"], vec![]],
+            ),
             ("notch turned", &turned, vec![vec!["P", "T"], vec![]]),
-            ("notch as built", &as_built, vec![vec!["S", "P"], vec!["P", "T"]]),
+            (
+                "notch as built",
+                &as_built,
+                vec![vec!["S", "P"], vec!["P", "T"]],
+            ),
         ] {
             for of in pairs {
-                let tag = if of.is_empty() { "whole".to_owned() } else { of.join(",") };
+                let tag = if of.is_empty() {
+                    "whole".to_owned()
+                } else {
+                    of.join(",")
+                };
                 if wants(&format!("{what}:{tag}")) {
                     row(what, &body.geometric(), &faces, &of);
                 }
@@ -523,13 +546,81 @@ fn notch_trace_probe_table() {
     }
     if which.contains("tongue") {
         let band = band();
-        for (y0, xt) in [(1e-2, 1.5), (1e-3, 1.0), (1e-3, 1.05), (1e-3, 1.2), (1e-4, 1.01)] {
+        for (y0, xt) in [
+            (1e-2, 1.5),
+            (1e-3, 1.0),
+            (1e-3, 1.05),
+            (1e-3, 1.2),
+            (1e-4, 1.01),
+        ] {
             let built = the_tongue(5.0 * band, y0, 0.2, xt);
             let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes");
             let what = format!("tongue y0 {y0:e} xt {xt}");
             row(&what, &geometric, &built.faces, &["A", "B"]);
             if std::env::var("PROBE_TONGUE_WHOLE").is_ok() {
                 row(&what, &geometric, &built.faces, &[]);
+            }
+        }
+    }
+}
+
+/// **The stored geometry** of `S`, `P` and `T` and of their edges, as
+/// built, turned and mirrored, each record's `Debug` cut at 700 bytes.
+/// Run with `cargo test -p topo --lib notch_trace_probe_geometry -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement probe; prints, asserts nothing"]
+fn notch_trace_probe_geometry() {
+    let cut = |s: String| s.chars().take(700).collect::<String>();
+    let built = the_revolved_notch(clear(), POSES[0]);
+    let as_built = crate::test_support::finished("as built", built.body, tol());
+    let reflection = crate::Reflection::across(
+        pt([0.1, -0.2, 0.3]),
+        geom_core::Vec3::new(T::from_f64(1.0), T::from_f64(2.0), T::from_f64(3.0)),
+        tol(),
+    )
+    .expect("a mirror");
+    let mirrored = as_built
+        .mirrored(&reflection, tol())
+        .expect("a mirror keeps it finished");
+    let turned =
+        crate::test_support::finished("turned", the_revolved_notch(clear(), POSES[1]).body, tol());
+    let faces = built.faces;
+    let names: BTreeMap<FaceKey, &str> = faces.iter().map(|(n, k)| (*k, *n)).collect();
+    for (what, body) in [
+        ("as built", &as_built),
+        ("turned", &turned),
+        ("mirrored", &mirrored),
+    ] {
+        let g = body.geometric();
+        let b = g.body();
+        for name in ["S", "P", "T"] {
+            let f = faces[name];
+            println!(
+                "GEOM {what} face {name} sense={} {}",
+                b.get_face(f).unwrap().sense,
+                cut(format!("{:?}", b.face_surface(f).unwrap()))
+            );
+        }
+        for (e, edge) in b.edges() {
+            let (fa, fb) = crate::readback::edge_sides(b, e).unwrap().faces();
+            let (na, nb) = (names[&fa], names[&fb]);
+            println!("GEOM {what} key {e:?} {na}|{nb}");
+            let pair = [na, nb];
+            if !(pair.contains(&"S") && pair.contains(&"P")
+                || pair.contains(&"P") && pair.contains(&"T")
+                || pair.contains(&"S") && pair.contains(&"T"))
+            {
+                continue;
+            }
+            println!(
+                "GEOM {what} edge {na}|{nb} curve {}",
+                cut(format!("{:?}", b.get_curve_geom(edge.curve).unwrap()))
+            );
+            for he in [edge.he_plus, edge.he_minus] {
+                println!(
+                    "GEOM {what} edge {na}|{nb} pcurve {}",
+                    cut(format!("{:?}", b.pcurve(he)))
+                );
             }
         }
     }
