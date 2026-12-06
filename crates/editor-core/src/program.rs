@@ -4049,8 +4049,10 @@ mod partition_tests {
     /// piece, and neither it nor its start is one the partition holds.
     #[test]
     fn a_partition_holds_a_piece_only_with_its_member() {
+        let mut doc = crate::ProfileDoc::empty_derived("partition", geom_core::Tol::witness());
+        let rectangle = super::LoopProgram::rectangle(0.0, 0.0, 2.0, 1.0).expect("a rectangle");
         let mut program = ProfileProgram {
-            loops: vec![super::LoopProgram::rectangle(0.0, 0.0, 2.0, 1.0).expect("a rectangle")],
+            loops: vec![crate::test_support::stored_loop(&mut doc, &rectangle)],
             ids: Vec::new(),
             on: None,
         };
