@@ -1,0 +1,77 @@
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index a1be3e8c36..ab0be709b8 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -9655,3 +9655,42 @@ mod lens_pencil_rows {
+         refuses_at_the_node("moved into the band", &ask(&done, r, straddle, None));
+     }
+ }
++
++/// MEASUREMENT ONLY: the embedding question asked of every solid of a
++/// body at rest, printed, never acted on.
++pub(crate) fn tmp_gate<
++    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
++>(
++    of: &crate::Geometric<'_, T>,
++    band: Band,
++    door: &str,
++) {
++    let body = of.body();
++    let scalar = std::any::type_name::<T>()
++        .rsplit("::")
++        .next()
++        .unwrap_or("?")
++        .to_string();
++    let test = std::thread::current().name().unwrap_or("?").to_string();
++    for (solid, _) in body.solids() {
++        let faces = body.faces_of_solid(solid).unwrap_or_default();
++        if faces.is_empty() {
++            continue;
++        }
++        let r = embedded(
++            of,
++            faces.clone(),
++            band,
++            Budgets {
++                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
++                max_cell_pairs: 1 << 16,
++            },
++        );
++        eprintln!(
++            "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} verdict={:?} receipt={:?}",
++            faces.len(),
++            r.verdict,
++            r.receipt,
++        );
++    }
++}
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index 35d13f7bf6..3adf6707ab 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -11155,6 +11155,16 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+             )
+             .map(|(certificate, facts)| (certificate.into_parts(), facts))
+         })?;
++        let facts = std::sync::Arc::new(facts);
++        if std::env::var_os("TMP_GATE").is_some()
++            && let Ok(band) = linear_band(tol)
++        {
++            crate::clearance::tmp_gate(
++                &crate::Geometric::new(&body, facts.clone()),
++                band,
++                "validate",
++            );
++        }
+         // The records, each read where it lies: one the census read and
+         // did not confirm refuses; one no lane reads is held on its
+         // citation, and the bar says so.
+@@ -11173,7 +11183,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+             records,
+             bar,
+             sign: std::sync::Arc::new(sign),
+-            facts: std::sync::Arc::new(facts),
++            facts,
+             held: None,
+         })
+     }
