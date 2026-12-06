@@ -26,10 +26,23 @@ apply.
 
 ## Owed
 
-The stable form: the least eigenvalue as the determinant over the
-greatest, `(m11·m22 − p12²) / ((m11 + m22)/2 + √(((m11 − m22)/2)² + p12²))`,
-with the greatest decided positive first (it is, where the arm holds: the
-part is near the identity). Mutant rows beside the arm's existing rows in
-`injective.rs`'s tests (the rows that pin `SELF_INTERSECTION_MONOTONE`):
-the old form restored, red on a rectangle whose part has a small least
-eigenvalue that the stable form decides positive.
+The form is not chosen. What `embed/cover-gauge` measured of the
+candidates, on Gram matrices of two vectors (decimal-exact oracle, the
+unit row's table), is evidence and not a verdict for this matrix:
+- the mean less the root (this site's form): cancels when the least
+  eigenvalue is small against the greatest, at any angle (`+2.4·10⁻³`
+  relative at a ratio of semi-axes `10⁻⁷`, zero at `10⁻⁹`);
+- the determinant off the entries over the greatest
+  (`(m11·m22 − p12²)/((m11 + m22)/2 + √(((m11 − m22)/2)² + p12²))`):
+  exact to an ulp where the off-diagonal is zero, but `×59` off on a
+  sheared pair, where the determinant itself cancels;
+- `|x × y|` over the greatest: does not apply, as the matrix is not a
+  Gram of two vectors in hand.
+
+First step: measure. Read the symmetric parts `monotone` actually meets
+(its rows' rectangles, and the bodies whose arm refuses), and the
+candidates' error on them against an exact oracle, before choosing one.
+Mutant rows then go beside the arm's existing rows in `injective.rs`'s
+tests (those pinning `SELF_INTERSECTION_MONOTONE`): the chosen form's
+predecessor restored, red on a rectangle whose part has a small least
+eigenvalue the chosen form decides positive.

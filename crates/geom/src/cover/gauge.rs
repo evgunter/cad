@@ -16,9 +16,12 @@ use super::gram_top;
 /// condition: `1` for a perpendicular pair however thin its ellipse, and
 /// large only as the pair nears parallel (`10⁹` at a shear of 3 and a
 /// least semi-axis `10⁻⁹` of the greatest reads it `2·10⁻⁷` over). The
-/// determinant read off the Gram matrix (`xx·yy − xy²`) and the mean
-/// less the discriminant's root carry its square, and cancel on a thin
-/// ellipse at any angle. Every caller in this crate hands a perpendicular
+/// mean less the discriminant's root cancels on a thin ellipse at any
+/// angle (`+2.4·10⁻³` relative at `b/a` `10⁻⁷` on a perpendicular pair,
+/// zero at `10⁻⁹`); the determinant read off the Gram matrix
+/// (`xx·yy − xy²`) is exact to an ulp on a perpendicular pair, where `xy`
+/// is zero, and carries the condition's square on a sheared one (`×59`
+/// at the pair above). Every caller in this crate hands a perpendicular
 /// pair by construction: a frame's `u_ref` and `v_ref = axis × u_ref`
 /// scaled (an arc's semi-axis vectors, an ellipse's), or projected off
 /// the frame's own axis (`OffAxis`).
