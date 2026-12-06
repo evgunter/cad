@@ -1,0 +1,19 @@
+thread	self_intersection_proves_injectivity::the_rounded_octagon_holds_at_both_scalars_in_every_pose
+count	bc.calls.cone	18010
+count	bc.calls.cylinder	90573
+count	bc.calls.plane	77005
+count	bc.calls.sphere	26316
+count	bc.calls.torus	1544
+count	bc.unread.cone	8530
+count	bc.unread.cylinder	23218
+count	bc.unread.plane	1269
+count	bc.unread.sphere	1506
+count	bc.unread.torus	304
+count	po.calls	31348
+count	po.poses_of_face.0	124
+count	po.poses_of_face.1	3892
+count	po.poses_of_face.2	26864
+count	po.poses_of_face.3	335
+count	po.poses_of_face.4	133
+count	po.two_or_more_shared_vertices_in_reach	8030
+count	pp.calls	165487
