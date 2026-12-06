@@ -447,6 +447,45 @@ const REFUSING: &[(&str, BooleanErrorKind)] = &[
     ),
 ];
 
+/// **A cut whose parting puts its apex on the top's boundary lands the
+/// record of the vertex resting there on the vertex pair**: the plate
+/// and a lying pyramid, less a pyramid hanging under the lying one's ray
+/// with its apex at the lying one's resting vertex, at rest. The
+/// cutter's edge along the ray parts into a ring of the top, so its apex
+/// bounds the top; the lying pyramid's vertex on its point rests on that
+/// apex, not in the top. Red on a carry that keeps the record of that
+/// vertex on the top (the result gate refuses it stale) or drops the
+/// touch (no vertex pair at the point).
+#[test]
+fn a_cut_parted_onto_the_top_at_a_resting_vertex_lands_the_vertex_pair() {
+    let pose = Pose::rest();
+    let plate = posed_box("the plate", PLATE, &pose, t());
+    let y = built(
+        "the plate and a lying pyramid",
+        union(&plate, &tet(lying(0.0), &pose), t()),
+    );
+    let (_, under) = along_lying_ray()
+        .into_iter()
+        .find(|(label, _)| *label == "under the lying pyramid's ray")
+        .expect("the scene names the cut under the ray");
+    let r = built("the cut under the ray", subtract(&y, &tet(under, &pose), t()));
+    let meet = at(pose.at(MEET));
+    let point = |v| at(readback::vertex_point(&r, v).unwrap());
+    let records = r.records();
+    assert!(
+        records.vertex_face().all(|(v, _)| point(v) != meet),
+        "no vertex at the meeting point rests on a face: {:?}",
+        records.rows()
+    );
+    assert!(
+        records
+            .vertex_vertex()
+            .any(|(v, w)| point(v) == meet && point(w) == meet),
+        "the two vertices at the meeting point are recorded: {:?}",
+        records.rows()
+    );
+}
+
 /// Whether `e` is the refusal [`REFUSING`] names for the cell.
 fn pinned(label: &str, op: &str, e: &BooleanError) -> bool {
     let key = format!("{label}, {op}");
