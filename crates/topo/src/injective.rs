@@ -15162,10 +15162,13 @@ fn edge_piece(
 }
 
 /// **The shared edge's graph**: one shared edge, projected onto the
-/// plane of `t`, its direction over the piece both images can reach,
-/// and `m`, bisecting the faces' headings about `t` ([`bisector`]).
-/// Where `t·c′` is decided positive over the piece, the projected piece
-/// is the graph of `γ` over `s`. It lists the edge: `ψ` vanishes on the
+/// plane of `t`, and `m`, bisecting the faces' headings about `t`
+/// ([`bisector`]). `t` is a choice: the edge's direction over the piece
+/// both images can reach, or, at a run, a direction square to both
+/// faces' leaving directions ([`square_to_both`]), so that neither
+/// face's rate across the graph turns on its slope. Where `t·c′` is
+/// decided positive over the piece, the projected piece is the graph of
+/// `γ` over `s`, whichever `t` was chosen. It lists the edge: `ψ` vanishes on the
 /// carrier over the piece. A curved side on a conic edge, and a side
 /// whose chart line is its edge's own line or circle, is the carrier
 /// past the edge's span too (through its join, a corner, or the
@@ -15305,33 +15308,18 @@ fn graph_of<'a>(
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
-    let t = unit(vmid(carrier.deriv(middle)))?;
-    // MEASUREMENT ONLY (TMP_G3, ported from embedchart/design-square-run-A):
-    // at a run, `t` square to both faces' leaving directions, oriented
-    // along the shared edge at the vertex.
-    let t = match end.as_ref().filter(|_| std::env::var_os("TMP_G3").is_some()) {
-        Some(end) => {
-            let ce = unit(vmid(carrier.deriv(at(end.at))))?;
-            let lv = |q: &Presented<'_>| match &q.zero {
-                Zero::Curve(sd, _) | Zero::Side(sd, _) => unit(vmid(q.leaving(*sd))),
-                _ => None,
-            };
-            let t3 = lv(px)
-                .zip(lv(py))
-                .and_then(|(a, b)| unit(a.cross(b)))
-                .map(|n| if n.dot(ce) < 0.0 { -n } else { n });
-            t3?
-        }
-        None => t,
-    };
+    // MEASUREMENT ONLY: TMP_SQ_OFF reads main's t (the carrier's direction).
+    let t = end
+        .as_ref()
+        .filter(|_| std::env::var_os("TMP_SQ_OFF").is_none())
+        .and_then(|end| square_to_both(px, py, unit(vmid(carrier.deriv(at(end.at))))?))
+        .map_or_else(|| unit(vmid(carrier.deriv(middle))), Some)?;
     let q0 = pmid(carrier.eval(middle));
     let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
     let m = bisector(hx, hy, t)?;
     let (t, m) = (lift(t), lift(m));
     let d = arc_deriv(carrier, piece);
     let advance = t.dot(d);
-    // `t` is the carrier's direction at the piece's middle, so the edge
-    // advances along it as its parameter grows.
     let Some(slope) = graph_slope(advance, m.dot(d)) else {
         tmp_stamp("graph_of:slope");
         return None;
@@ -15361,6 +15349,25 @@ fn graph_of<'a>(
             run,
         },
     ))
+}
+
+/// **A direction square to both faces' leaving directions** at a run
+/// ([`graph_of`]), oriented along the shared edge's tangent `along` at
+/// the vertex: the cross of the directions each presentation's zero side
+/// or curve leaves along ([`Presented::leaving`]). `None` where either
+/// presentation has no such side, the two are parallel, or the result is
+/// square to `along`. A heuristic: it chooses `t`, and decides nothing.
+fn square_to_both(px: &Presented<'_>, py: &Presented<'_>, along: Vec3<f64>) -> Option<Vec3<f64>> {
+    let leaving = |q: &Presented<'_>| match &q.zero {
+        Zero::Curve(s, _) | Zero::Side(s, _) => unit(vmid(q.leaving(*s))),
+        _ => None,
+    };
+    let n = unit(leaving(px)?.cross(leaving(py)?))?;
+    match n.dot(along).partial_cmp(&0.0)? {
+        core::cmp::Ordering::Greater => Some(n),
+        core::cmp::Ordering::Less => Some(-n),
+        core::cmp::Ordering::Equal => None,
+    }
 }
 
 /// **The graph run on along a corner's other edge** ([`graph_of`]): the
@@ -36509,8 +36516,12 @@ mod presentation_rows {
     /// vertex from up-right at 45°: a reflex corner that is one run over
     /// `u` (the arc falls to the vertex, the line rises from it), while
     /// along the arc's tangent the line comes back the way the arc went:
-    /// `γ` would be two-valued over `s`. Red if [`graph_run`] does not
-    /// decide the other edge's advance along `t`.
+    /// `γ` would be two-valued over `s`, and [`graph_run`] refuses it
+    /// along that `t`. Along `−u`, square to both faces' leaving
+    /// directions ([`square_to_both`]), it is one graph and runs on, and
+    /// that is the `t` [`graph_of`] takes at the run. Red if
+    /// [`graph_run`] does not decide the other edge's advance along `t`,
+    /// or if the run is not read square to both.
     #[test]
     fn the_graph_does_not_run_on_along_an_edge_that_turns_back_along_t() {
         let a = core::f64::consts::FRAC_PI_6;
@@ -36570,7 +36581,37 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let g = graph_of(&x, &x, &near, &p, &wall);
-        assert!(g.is_none(), "a graph two-valued over s is no separator");
+        let Some((Psi::Graph { t, .. }, _)) = g else {
+            panic!("square to both faces' leaving directions the run is one graph: {g:?}");
+        };
+        assert!(
+            t.x.hi() < -0.99 && t.y.lo() > -1e-9 && t.y.hi() < 1e-9,
+            "t is along −u, square to both faces' leaving: {t:?}"
+        );
+        let tangent = Vec3::new(-vy, vx, 0.0);
+        let end = RunEnd {
+            edge: edge(20),
+            vertex: vertex(1),
+            at: a,
+            end: End::Start,
+        };
+        let piece = (a, a + 0.02);
+        let m = Vec3::new(0.0, 0.0, 1.0);
+        assert!(
+            graph_run(piece, &b, end, p.whole(), (lift(tangent), lift(m))).is_none(),
+            "along the arc's tangent the line comes back: two-valued over s"
+        );
+        assert!(
+            graph_run(
+                piece,
+                &b,
+                end,
+                p.whole(),
+                (lift(Vec3::new(-1.0, 0.0, 0.0)), lift(m))
+            )
+            .is_some(),
+            "along −u it runs on"
+        );
     }
 
     /// **A wall on the line `x = 1`**, its face below the floor (`z < 0`),
