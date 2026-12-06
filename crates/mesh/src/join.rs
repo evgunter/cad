@@ -27,9 +27,9 @@
 //!   is meshed again, no patch is chosen and nothing reads storage order.
 //! - **The split is the face's** ([`split`]): at the foot on its own
 //!   surface of the side's straight midpoint, a pure function of the face,
-//!   δ and the side; at the vertex the patch holds there where the band
-//!   finds the foot on one ([`landing`]), so it mints no second copy of a
-//!   point the patch has. Every piece it makes is held as a triangle of
+//!   δ and the side; at the apex of one of the side's triangles where
+//!   the foot is that apex to f64 ([`landing`]), so it mints no second
+//!   copy of a point the patch has. Every piece it makes is held as a triangle of
 //!   its face is: on the face's own certificate and, on an analytic face,
 //!   its fold, typed as the lane's own refusal; and to the winding read
 //!   where the face joins the mesh (`[mesh.winding]`).
@@ -319,8 +319,8 @@ pub(crate) struct Run<'a> {
 ///
 /// # Errors
 ///
-/// [`TessellateError::Triangulation`] where the split point lands on a
-/// held vertex that is no apex of the side's triangles ([`landing`]); the
+/// [`TessellateError::Triangulation`] where the split point is a held
+/// vertex in a way no split can join ([`landing`]); the
 /// face's refusal where a piece fails: [`TessellateError::FoldedTriangle`],
 /// then the certificate's ([`cert::FaceVerdict::refusal`]).
 pub(crate) fn split(
@@ -340,7 +340,7 @@ pub(crate) fn split(
     if matches!(surface, geom::Surface::Plane { .. }) {
         for &(a, b) in sides {
             let mid = straight_midpoint(positions[a as usize], positions[b as usize]);
-            match landing(face, (a, b), positions, triangles, mid, run.eps)? {
+            match landing(face, (a, b), positions, triangles, mid)? {
                 Some(apex) => {
                     flip(face, (a, b), apex, triangles);
                 }
@@ -423,7 +423,7 @@ pub(crate) fn split(
             eb,
         );
         let point = surface.eval(m[0], m[1]);
-        if let Some(apex) = landing(face, (a, b), positions, triangles, point, run.eps)? {
+        if let Some(apex) = landing(face, (a, b), positions, triangles, point)? {
             let [(i, q), (j, r)] = flip(face, (a, b), apex, triangles);
             let (Some(c), Some(d)) = (charts[i], charts[j]) else {
                 unreachable!(
@@ -664,50 +664,56 @@ fn straight_midpoint(pa: Point3<f64>, pb: Point3<f64>) -> Point3<f64> {
 }
 
 /// **The vertex the patch holds that a side's split point lands on**:
-/// `None` where the band separates the point from every corner of the
-/// patch; the vertex where it is one only and that vertex is the apex of
-/// exactly one of the side's two triangles.
+/// the apex of one of the side's two triangles where a half of that
+/// triangle on `point` is one whose winding f64 cannot read
+/// (`validate::resolved_normal`, the read the face joins the mesh by):
+/// `point` is then that apex to the rounding of its coordinates, and a
+/// second copy of it would be a piece on two copies of one point. `None`
+/// where every half the split makes can be wound.
 ///
-/// A point the band finds coincident with a held vertex is that vertex
-/// (the identity a vertex on a singular point is read by,
-/// `chart_table::at_a_singular_point`): a second copy of it in the patch
-/// is a triangle on two copies of one point, whose winding the kernel
-/// cannot read even where f64 resolves it. The apex of a triangle on the
-/// side is where symmetry puts one: a side across a sphere's pole whose
-/// third corner is the pole, a side of a fan on a cylinder whose middle
-/// spoke ends at the foot.
+/// That read takes no ε, so whether a side is split at its apex is a
+/// function of the patch alone, as the rest of the split is. Symmetry is
+/// what puts an apex at the foot: a side across a sphere's pole whose
+/// third corner is the pole; at a regular vertex, a triangle whose apex
+/// is the foot, standing across its surface's normal.
 ///
 /// # Errors
 ///
-/// [`TessellateError::Triangulation`] where the point is coincident with
-/// an end of the side, with two held vertices, or with a held vertex that
-/// is no apex of the side's triangles (whose own triangles then lie over
-/// the side's): the face's triangulation cannot be joined there.
+/// [`TessellateError::Triangulation`] where halves of both triangles
+/// cannot be wound, or where `point` is within the rounding allowance of
+/// a vertex the patch holds that is no corner of the side's triangles
+/// (whose own triangles then lie over the side's): the face's
+/// triangulation cannot be joined there.
 fn landing(
     face: FaceKey,
     (a, b): Side,
     positions: &[Point3<f64>],
     triangles: &[[u32; 3]],
     point: Point3<f64>,
-    eps: Eps,
 ) -> Result<Option<u32>, TessellateError> {
-    let mut on: Vec<u32> = triangles
-        .iter()
-        .flatten()
-        .copied()
-        .filter(|&i| eps.coincident((positions[i as usize] - point).norm()))
-        .collect();
-    on.sort_unstable();
-    on.dedup();
-    let apexes = |h: u32| {
-        triangles
-            .iter()
-            .filter(|t| t.contains(&h) && crate::walk::sides(**t).contains(&(a, b)))
-            .count()
-    };
-    match on[..] {
+    let at = |i: u32| positions[i as usize];
+    let mut corners = vec![a, b];
+    let mut apexes = Vec::new();
+    for t in triangles {
+        let Some(q) = (0..3).find(|&q| edge_key(t[q], t[(q + 1) % 3]) == (a, b)) else {
+            continue;
+        };
+        let (x, y, z) = (t[q], t[(q + 1) % 3], t[(q + 2) % 3]);
+        corners.push(z);
+        let unwound = |tri: [Point3<f64>; 3]| crate::validate::resolved_normal(tri).is_err();
+        if unwound([at(x), point, at(z)]) || unwound([point, at(y), at(z)]) {
+            apexes.push(z);
+        }
+    }
+    let stray = triangles.iter().flatten().any(|&h| {
+        !corners.contains(&h)
+            && (at(h) - point).norm()
+                <= cert::rounding_allowance(cert::coordinate_scale([at(h), point, point]))
+    });
+    match apexes[..] {
+        _ if stray => Err(TessellateError::Triangulation { face }),
         [] => Ok(None),
-        [h] if h != a && h != b && apexes(h) == 1 => Ok(Some(h)),
+        [z] => Ok(Some(z)),
         _ => Err(TessellateError::Triangulation { face }),
     }
 }
