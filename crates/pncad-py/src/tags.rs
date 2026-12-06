@@ -135,7 +135,7 @@ use pncad::document::{
     ResolveFault, SectionIdFault, ShellClassifyError, SlotId, SnapshotError, SplitError,
     StepHandleRefusal, StepIdFault, TargetAxis, Unlocalized, UpdateError,
 };
-use pncad::document::{LabelFault, PathSweepRefusal};
+use pncad::document::{LabelFault, PathFault, PathPlace, PathSweepRefusal};
 use pncad::geom_core::{BandError, BandField, FrameError, FrameInput};
 use pncad::mesh::TessellateError;
 use pncad::profile::{
@@ -1853,6 +1853,15 @@ pub fn path_sweep_refusal_tag(err: &PathSweepRefusal) -> &'static str {
     }
 }
 
+/// The stable tag for where along its path a path sweep refused —
+/// `PathPlace.variant`: a drawn leg, or the corner after one.
+pub fn path_place_tag(place: &PathPlace) -> &'static str {
+    match place {
+        PathPlace::Leg { .. } => "leg",
+        PathPlace::CornerAfter { .. } => "corner_after",
+    }
+}
+
 /// The stable tag for the chain sweep's refusal (`sweep::path_sweep`),
 /// the `Build` arm of [`path_sweep_refusal_tag`]. A turn whose section
 /// reaches across its axis is `crosses_axis`; a turn's other refusals
@@ -2072,6 +2081,22 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::NotAnIndex { .. } => "not_an_index",
         ProgramRefusal::StrayIndexRead { .. } => "stray_index_read",
         ProgramRefusal::NotAPath(_) => "not_a_path",
+    }
+}
+
+/// The stable tag for why a program is not a path's — the payload of
+/// [`program_refusal_tag`]'s `not_a_path` arm, published on
+/// `EditError.path_fault`: a count of loops other than one, a
+/// complete-loop form, a chain that closes, a lattice refusal spoken
+/// as a path's, a program drawn on a frame, or a block.
+pub fn path_fault_tag(fault: &PathFault) -> &'static str {
+    match fault {
+        PathFault::LoopCount { .. } => "loop_count",
+        PathFault::CompleteLoop => "complete_loop",
+        PathFault::Closes => "closes",
+        PathFault::Lattice { .. } => "lattice",
+        PathFault::DrawnOn => "drawn_on",
+        PathFault::Block => "block",
     }
 }
 
@@ -3268,6 +3293,7 @@ pub fn decision_site_tag(site: pncad::document::coincidence::DecisionSite) -> &'
         S::CensusAtRest => "census_at_rest",
         S::ProfileJunction => "profile_junction",
         S::SmoothJoin => "smooth_join",
+        S::ArcOnFace => "arc_on_face",
     }
 }
 

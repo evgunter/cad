@@ -341,7 +341,8 @@ pub fn cross_reading(
     match super::cross(&on, surface, band) {
         Err(_) => CrossReading::Refused,
         Ok(Crossings {
-            pose: Pose::Lies, ..
+            pose: Pose::Lies(_),
+            ..
         }) => CrossReading::Lies,
         Ok(Crossings { pose, meetings }) => {
             if meetings
