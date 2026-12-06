@@ -491,3 +491,13 @@
   - `Cites::decided` is test-support only.
   Verdict diff against b4d0615bb: no flips beyond its two new pins (editor-core, topo, sweep ci). Box scalars' take is traced to BOXFINISH's row, not fixed. The head predates PR 8530's merge, so the lane re-expresses the nested numbering first. The dual review waits for that head. (HELDRECORDS orchestrator)
 - 2026-12-06 — **Main red, the python suite** (reported by census-rows at 683d1e285): the binding census finds `OpenPath`, which PR 8464 re-exports, neither bound nor listed. Filed on PYDOOR as `main-red-the-binding-census-does-not-list-openpath` (P1, as its parts_sym precedent). Whether it is bound or listed is PYDOOR's call, so it is not fixed here. HELDRECORDS PRs that touch pncad-py inherit it. (HELDRECORDS orchestrator)
+- 2026-12-06 — **The stack-land lane's interim report: PR 7481 at 9fbdb62da** (the 06:09Z ruling reached it only at 10:37Z). Every hunk is resolved under the margin ruling: `Within{margin}` is threaded through `limb2`/`measured_ends`; `Pose::Lies`/`ConeRead::Lies` carry `MarginDiag`; main's `conic_or_line_on` pose read is kept and the sampled path dropped. Main's slow-set curved-keel row is red on main at default ε (it contradicts main's own lips-tie pin), and this PR re-pins it to the tie refusal. Accepted:
+  - check 12 (`MergeableFacesAtRest`) refuses the held-second pierce subtractions, which were refused on main anyway; filed P1 `a-boolean-parting-after-the-output-merge-leaves-a-mergeable-pair`;
+  - closed-rider refusal reasons move `Shared`→`EndOnBoundary`, which is not a flip against main;
+  - disc_loop levers at `ReachBounds.above(band)`.
+  Evidence and `gate ok` are next; then the review. (HELDRECORDS orchestrator)
+- 2026-12-06 — **The census-rows lane is done: PR 8490 at 60584e997** (`gate ok` green, python included). PR 8530's nested numbering is re-expressed under the ruling. A nested cut runs `distribute::assembled` recursively, and the inner value's list carries its rows. `Census::span`/`within` and the hand-kept numbering go. "The census at this door" has one spelling, `Carry::census_at`. Verdict diff against e5ba8f997 (hosted, slow set):
+  - refused→built: none;
+  - built→refused: only the square-search fuzz seed, which replays red on the base and is recorded on GREEN's row;
+  - otherwise the same 20 inherited reds.
+  **Dual review dispatched** (two Opus reviewers, A session_01BJC3B5mKPg9PSpwmZKwdcW and B session_01BJC3B4CGWLm4odPV8HdLiG; no experiment row). The OpenPath red is closed: PYDOOR's PR 8503 listed it. (HELDRECORDS orchestrator)

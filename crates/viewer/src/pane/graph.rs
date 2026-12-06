@@ -8,7 +8,8 @@
 //! so the layout never moves for a value. The indicator is a glyph in
 //! the row's tone and never a word; a click on it follows the link to
 //! the node, whose status in Properties says what the failure is. A
-//! click on the box is a pick, the one a feature-tree row sends.
+//! click on the box is a pick, the one a viewport click on its body
+//! sends.
 //!
 //! Around the selection ([`Around`]) the boxes and arrows of its two
 //! cones wear the theme's cone marks ([`crate::theme::ConeMarks`]); a
@@ -24,10 +25,11 @@
 use eframe::egui;
 use pncad::document::{RecipeNodeId, VarId};
 
-use crate::app::{ViewerBehavior, chrome, toned};
+use crate::app::{GLYPH_WORLD, ViewerBehavior, chrome, toned};
 use crate::frame::Tone;
 use crate::graph::{Around, ArrowClass, Cone, GraphBox, LayoutInput, RecipeGraph, UNUSED_OPACITY};
 use crate::graph_layout::{Layout, Point, Rect};
+use crate::narrowing::Narrow;
 use crate::props::Notation;
 use crate::session::{DocSession, Selection, SessionOp};
 use crate::theme::Theme;
@@ -50,6 +52,13 @@ const ZOOM: (f32, f32) = (0.1, 4.0);
 
 /// The margin a fit leaves around the graph, in points.
 const FIT_MARGIN: f32 = 16.0;
+
+/// **What a fit adds around the graph**, both sides of both axes: the
+/// one spelling [`Camera::fit`] takes off a canvas and
+/// [`GraphClicks::wanted`] adds to a drawing.
+fn fit_margins() -> egui::Vec2 {
+    egui::Vec2::splat(2.0 * FIT_MARGIN)
+}
 
 /// A box's inner margin and the text size at zoom 1, in layout units.
 const PAD: f32 = 6.0;
@@ -80,6 +89,10 @@ pub(crate) struct GraphView {
     find: String,
     /// Whether the last find matched no box.
     missed: bool,
+    /// The canvas size the camera was fitted to, while nothing has
+    /// moved it since: a canvas the stack resized is fitted again, and
+    /// a camera a drag, a zoom or a pan to a selection moved is kept.
+    fitted_for: Option<egui::Vec2>,
 }
 
 /// **Where the pane looks**: the screen offset of the layout's origin
@@ -101,7 +114,7 @@ impl Camera {
             };
         };
         let size = max - min;
-        let room = (canvas - egui::Vec2::splat(2.0 * FIT_MARGIN)).max(egui::Vec2::splat(1.0));
+        let room = (canvas - fit_margins()).max(egui::Vec2::splat(1.0));
         let zoom = (room.x / size.x.max(1.0))
             .min(room.y / size.y.max(1.0))
             .clamp(ZOOM.0, 1.0);
@@ -117,6 +130,30 @@ impl Camera {
     fn centred_on(self, at: egui::Vec2, canvas: egui::Vec2) -> Self {
         Self {
             pan: canvas / 2.0 - at * self.zoom,
+            ..self
+        }
+    }
+
+    /// **The least pan that brings the layout rectangle `at` wholly
+    /// onto a canvas of size `canvas`**: the camera as it is when the
+    /// rectangle is already on it, and along each axis only as far as
+    /// its nearer edge needs otherwise. A rectangle wider than the
+    /// canvas has its leading edge brought on.
+    fn brought_into_view(self, at: Rect, canvas: egui::Vec2) -> Self {
+        let min = self.pan + vec(at.min) * self.zoom;
+        let max = self.pan + vec(at.max) * self.zoom;
+        let shift = |min: f32, max: f32, room: f32| {
+            if min < 0.0 || max - min > room {
+                -min
+            } else if max > room {
+                room - max
+            } else {
+                0.0
+            }
+        };
+        Self {
+            pan: self.pan
+                + egui::vec2(shift(min.x, max.x, canvas.x), shift(min.y, max.y, canvas.y)),
             ..self
         }
     }
@@ -342,6 +379,17 @@ pub(crate) fn status_glyph(status: &RowStatus) -> &'static str {
     }
 }
 
+/// **The placed badge for a body `copies` placements copy**: the world
+/// glyph, with the count beside it once there is more than one; nothing
+/// for a body nothing places.
+pub(crate) fn placed_badge(copies: usize) -> Option<String> {
+    match copies {
+        0 => None,
+        1 => Some(GLYPH_WORLD.to_owned()),
+        n => Some(format!("{GLYPH_WORLD}{n}")),
+    }
+}
+
 /// The glyph beside an instance whose part's file holds another
 /// version; the box says the badge's words on hover.
 pub(crate) const BEHIND_GLYPH: &str = "↻";
@@ -366,8 +414,13 @@ fn readout(row: &TreeRow, theme: &Theme, notation: Notation) -> Option<egui::Ric
 /// What a click in the graph asked for, and where the pointer is.
 #[derive(Debug, Default)]
 pub(crate) struct GraphClicks {
-    /// A box clicked: the pick a feature-tree row's click is, which an
-    /// open tool takes.
+    /// The height, in points, the pane would draw what it shows in at
+    /// zoom 1: its header, the drawing and the fit's margins. The app
+    /// gives the graph's tile this much up to a modest cap
+    /// (`ViewerApp::fit_graph_share`), and a fit zooms out into what
+    /// the tile has.
+    pub(crate) wanted: f32,
+    /// A box clicked: a pick of its node, which an open tool takes.
     pub(crate) select: Option<RecipeNodeId>,
     /// A status indicator clicked: a link followed to its node, which
     /// no open tool takes.
@@ -383,9 +436,12 @@ pub(crate) struct GraphClicks {
 /// The first frame fits the whole graph, as [`FIT`] does; after that a
 /// drag pans and the wheel zooms about the pointer, at the viewport's
 /// rate per notch (`zoom_rate_per_notch`, [`crate::input::InputMap`]). A selection made
-/// outside the pane — a viewport pick, a tree row, a link — centres its
-/// node's box; one made by a click in the pane leaves the box under the
-/// pointer, and one made by the find field centres its box at once.
+/// outside the pane — a viewport pick, a link — brings its node's box
+/// into view by the least pan ([`Camera::brought_into_view`]), and not
+/// at all when it is already wholly on the canvas; one made by a click
+/// in the pane leaves the box under the pointer, and one made by the
+/// find field centres its box at once. Keyboard focus landing on a box
+/// brings it into view the same way, a frame later.
 /// `around` is the selection's neighbourhood ([`around`]); the
 /// [`AROUND`] toggle fits what it draws.
 #[allow(clippy::too_many_arguments)]
@@ -406,7 +462,9 @@ pub(crate) fn draw_graph(
         around: only_around,
         find,
         missed,
+        fitted_for,
     } = view;
+    let top = ui.cursor().top();
     let (refit, submitted) = ui
         .horizontal(|ui| {
             ui.label(match graph.boxes().len() {
@@ -447,22 +505,32 @@ pub(crate) fn draw_graph(
         refit || (*only_around && saw.as_ref().is_some_and(|(drawn, _)| drawn != selection));
     let (canvas, response) =
         ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+    let resized = fitted_for.is_some_and(|size| size != canvas.size());
     let mut cam = match *camera {
-        Some(cam) if !refit => cam,
-        _ => Camera::fit(layout, &shown, canvas.size()),
+        Some(cam) if !refit && !resized => cam,
+        _ => {
+            *fitted_for = Some(canvas.size());
+            Camera::fit(layout, &shown, canvas.size())
+        }
     };
+    let fitted = cam;
     let selected = selection.node();
     let position = |id: RecipeNodeId| graph.boxes().iter().position(|held| held.id() == id);
-    let centre_of = |id: RecipeNodeId| {
-        position(id)
-            .and_then(|at| layout.boxes.get(at))
-            .map(|rect| (vec(rect.min) + vec(rect.max)) / 2.0)
-    };
+    let laid_at = |id: RecipeNodeId| position(id).and_then(|at| layout.boxes.get(at)).copied();
+    let centre_of =
+        |id: RecipeNodeId| laid_at(id).map(|rect| (vec(rect.min) + vec(rect.max)) / 2.0);
     let outside = saw
         .as_ref()
         .is_some_and(|(drawn, asked)| drawn != selection && asked.as_ref() != Some(selection));
-    if let Some(at) = selected.filter(|_| outside && !refit).and_then(centre_of) {
-        cam = cam.centred_on(at, canvas.size());
+    if let Some(rect) = selected.filter(|_| outside && !refit).and_then(laid_at) {
+        cam = cam.brought_into_view(rect, canvas.size());
+    }
+    let focused = graph.boxes().iter().map(GraphBox::id).find(|&id| {
+        let widget = box_id(ui, id);
+        ui.memory(|memory| memory.has_focus(widget))
+    });
+    if let Some(rect) = focused.and_then(laid_at) {
+        cam = cam.brought_into_view(rect, canvas.size());
     }
     let found = if submitted {
         let hit = find_box(graph, find, selected);
@@ -487,10 +555,17 @@ pub(crate) fn draw_graph(
             Some(crate::input::ViewportEvent::Scroll { units }) => units,
             _ => 0.0,
         };
-        let factor = pinch * libm::exp(notches * zoom_rate_per_notch) as f32;
+        // A rate no `f32` holds zooms nothing (`crate::narrowing`).
+        let factor = pinch
+            * libm::exp(notches * zoom_rate_per_notch)
+                .narrow()
+                .unwrap_or(1.0);
         if factor != 1.0 {
             cam = cam.zoomed(factor, pointer - canvas.min);
         }
+    }
+    if cam != fitted {
+        *fitted_for = None;
     }
     *camera = Some(cam);
 
@@ -517,10 +592,22 @@ pub(crate) fn draw_graph(
         }
     }
 
-    let mut clicks = GraphClicks::default();
+    let drawing = extent(layout, &shown).map_or(egui::Vec2::ZERO, |(min, max)| max - min);
+    let mut clicks = GraphClicks {
+        wanted: canvas.min.y - top + drawing.y + fit_margins().y,
+        ..GraphClicks::default()
+    };
     for (at, (held, laid_at)) in graph.boxes().iter().zip(&layout.boxes).enumerate() {
         let rect = cam.rect(canvas.min, *laid_at);
-        if !shown.boxes[at] || !canvas.intersects(rect) {
+        if !shown.boxes[at] {
+            continue;
+        }
+        if !canvas.intersects(rect) {
+            // Not drawn, but reachable: the keyboard can focus it, and
+            // focus brings it into view. Its rectangle is cut to the
+            // canvas, which leaves nothing a pointer can land on, so a
+            // box laid out under the header never takes its clicks.
+            box_response(ui, held, rect.intersect(canvas));
             continue;
         }
         let mark = if selected == Some(held.id()) {
@@ -533,7 +620,9 @@ pub(crate) fn draw_graph(
             clicks.hovered = Some(held.id());
         }
         clicks.select = clicks.select.or(drawn.clicked.then_some(held.id()));
-        clicks.followed = clicks.followed.or(drawn.followed.then_some(held.id()));
+        clicks.followed = clicks
+            .followed
+            .or(drawn.followed.then_some(followed_to(held)));
     }
     clicks.select = found.or(clicks.select);
     let asked = clicks.select.or(clicks.followed).map(Selection::Node);
@@ -547,6 +636,39 @@ enum BoxMark {
     Selected,
     Cone(Cone),
     Plain,
+}
+
+/// **Where a box's status indicator follows**: a poisoned node to the
+/// node that carries the cause, as its status's pointer does (G4: the
+/// failure is marked, pointing at that box); any other node to itself.
+fn followed_to(held: &GraphBox) -> RecipeNodeId {
+    match held.row.status {
+        RowStatus::Poisoned { through, .. } => through,
+        _ => held.id(),
+    }
+}
+
+/// The id a box's response has: its node's, under the pane's.
+fn box_id(ui: &egui::Ui, node: RecipeNodeId) -> egui::Id {
+    ui.id().with(("graph box", node))
+}
+
+/// The word a screen reader says for a status, which the box draws as
+/// a glyph only.
+fn status_word(status: &RowStatus) -> &'static str {
+    match status {
+        RowStatus::Unevaluated => "not evaluated",
+        other => other.badge(),
+    }
+}
+
+/// **A box's response**: a click on `rect`, focusable, telling a
+/// screen reader the node's name and status.
+fn box_response(ui: &egui::Ui, held: &GraphBox, rect: egui::Rect) -> egui::Response {
+    let response = ui.interact(rect, box_id(ui, held.id()), egui::Sense::click());
+    let said = format!("{}, {}", label(&held.row), status_word(&held.row.status));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &said));
+    response
 }
 
 /// What one box's pointer did.
@@ -572,8 +694,8 @@ fn draw_box(
     notation: Notation,
 ) -> BoxDrawn {
     let row = &held.row;
-    let id = ui.id().with(("graph box", row.id));
-    let response = ui.interact(rect, id, egui::Sense::click());
+    let id = box_id(ui, row.id);
+    let response = box_response(ui, held, rect);
     let mut painter = painter.clone();
     if held.unused {
         painter.multiply_opacity(UNUSED_OPACITY);
@@ -627,8 +749,8 @@ fn draw_box(
     );
 
     let mut badges = String::new();
-    if let Some(badge) = crate::pane::features::placed_badge(row.placements.len()) {
-        badges.push_str(badge.trim_start());
+    if let Some(badge) = placed_badge(row.placements.len()) {
+        badges.push_str(&badge);
     }
     let behind = row.standing.and_then(crate::parts::Standing::badge);
     if behind.is_some() {
@@ -674,9 +796,10 @@ fn draw_box(
 impl ViewerBehavior<'_> {
     /// The Recipe graph pane: the shown document's graph
     /// ([`crate::session::DocSession::recipe_graph`]), each box
-    /// wearing the feature tree's row for its node ([`draw_graph`]),
+    /// wearing its node's row ([`draw_graph`]),
     /// and the ops its clicks name.
-    pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) {
+    /// Answers the height the graph wants ([`GraphClicks::wanted`]).
+    pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) -> f32 {
         let (graph, around) = graph_around(self.session);
         let clicks = draw_graph(
             ui,
@@ -697,6 +820,7 @@ impl ViewerBehavior<'_> {
         if let Some(to) = clicks.followed {
             self.ops.push(SessionOp::Follow(Selection::Node(to)));
         }
+        clicks.wanted
     }
 }
 
@@ -903,6 +1027,52 @@ mod tests {
         );
     }
 
+    /// **A box says which one of its kind its node is, and how many
+    /// placements copy it**: an instance's part file muted beside its
+    /// kind, the placed badge with no count for one placement and with
+    /// the count for two, and nothing for none.
+    ///
+    /// Red if the box drops `TreeRow::which` (two instances of two parts
+    /// would read alike) or the badge stops counting its placements.
+    #[test]
+    fn a_box_says_which_part_it_is_and_counts_its_placements() {
+        let mut graph = plate();
+        let mut rows = graph.rows_mut();
+        let profile = rows.next().expect("the profile");
+        profile.placements = Vec::new();
+        let instance = rows.next().expect("the extrude");
+        instance.spoken = crate::test_support::spoken(instance.id, Some("InstantiatePart"));
+        instance.which = Some("bracket.pncad".to_owned());
+        drop(rows);
+        let copies = |n: u64| -> Vec<RecipeNodeId> {
+            (0..n).map(|k| RecipeNodeId::new(0, 90 + k)).collect()
+        };
+        for (placements, badge) in [
+            (copies(1), Some(crate::app::GLYPH_WORLD.to_owned())),
+            (copies(2), Some(format!("{}2", crate::app::GLYPH_WORLD))),
+        ] {
+            let mut graph = graph.clone();
+            let mut rows = graph.rows_mut();
+            rows.nth(1).expect("the instance").placements = placements;
+            drop(rows);
+            let drawn = painted(&graph, 1, &Selection::None);
+            let said: Vec<&str> = drawn.iter().map(|l| l.text.as_str()).collect();
+            let named = format!(
+                "InstantiatePart {} — bracket.pncad",
+                test_utils::refusal::tag(graph.boxes()[1].id().0.digest())
+            );
+            assert!(said.contains(&named.as_str()), "{named:?} among {said:?}");
+            assert_eq!(
+                said.iter()
+                    .filter(|text| text.contains(crate::app::GLYPH_WORLD))
+                    .copied()
+                    .collect::<Vec<_>>(),
+                badge.as_deref().into_iter().collect::<Vec<_>>(),
+                "one badge, on the instance's box"
+            );
+        }
+    }
+
     /// The clicks one frame of the graph answered, as `(what, node)`.
     fn named(clicks: GraphClicks) -> Vec<(&'static str, RecipeNodeId)> {
         [
@@ -917,8 +1087,8 @@ mod tests {
 
     /// **A click on a box picks its node, and one on its indicator
     /// follows the link to it**; the pointer resting on either is the
-    /// box hovered. The pick is what a feature-tree row's click hands
-    /// the frame (`SessionOp::Select`), the link what every pointer and
+    /// box hovered. The pick is what a viewport click hands the frame
+    /// (`SessionOp::Select`), the link what every pointer and
     /// badge does (`SessionOp::Follow`), by [`super::ViewerBehavior`]'s
     /// method.
     #[test]
@@ -967,44 +1137,269 @@ mod tests {
         assert!(!ops.iter().any(|(what, _)| *what == "select"), "{ops:?}");
     }
 
-    /// **A selection made elsewhere brings its box to the middle**, and
-    /// the same selection drawn again leaves the pane where it is.
+    /// One frame of the graph in a `size` window on `ctx`, fed
+    /// `events`, with `selection` the session's.
+    fn sized(
+        ctx: &egui::Context,
+        size: egui::Vec2,
+        events: Vec<egui::Event>,
+        graph: &RecipeGraph,
+        view: &mut GraphView,
+        selection: &Selection,
+    ) -> Painted {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        };
+        let around = super::around(graph, selection, |_| Vec::new());
+        let mut clicks = GraphClicks::default();
+        let mut output = ctx.run_ui(input, |ui| {
+            clicks = draw_graph(
+                ui,
+                graph,
+                view,
+                selection,
+                &around,
+                &Theme::DEFAULT,
+                Notation::DEFAULT,
+                RATE,
+            );
+        });
+        let landed = crate::pane::headless::landed_in(&output.shapes);
+        output.textures_delta.clear();
+        let mut open: Vec<egui::Shape> = output.shapes.into_iter().map(|c| c.shape).collect();
+        let mut shapes = Vec::new();
+        while let Some(shape) = open.pop() {
+            match shape {
+                egui::Shape::Vec(inner) => open.extend(inner),
+                shape => shapes.push(shape),
+            }
+        }
+        Painted {
+            clicks,
+            landed,
+            shapes,
+        }
+    }
+
+    /// The window the camera rows draw in.
+    const SIZE: egui::Vec2 = egui::vec2(700.0, 420.0);
+
+    /// **A selection made elsewhere brings its box into view by the
+    /// least pan, and only when it is not already on the canvas.** A
+    /// fitted graph with its last box selected from outside keeps its
+    /// camera and every box on the canvas; a box panned off the
+    /// canvas's left, selected from outside, comes back wholly on with
+    /// its left edge at the canvas's.
+    ///
+    /// *Breaks if* a follow centres a box that was already in view, or
+    /// pans further than the box needs.
     #[test]
-    fn a_selection_made_elsewhere_centres_its_box() {
+    fn a_selection_made_elsewhere_brings_its_box_into_view() {
         let graph = plate();
-        let profile = &graph.boxes()[0].row;
+        let ctx = egui::Context::default();
         let mut view = GraphView::default();
-        let mut selection = Selection::None;
-        let mut canvas = egui::Rect::NOTHING;
-        let mut frame = |selection: &Selection, view: &mut GraphView| {
-            landed_after(1, |ui| {
-                draw_graph(
+        let first = sized(&ctx, SIZE, Vec::new(), &graph, &mut view, &Selection::None);
+        let canvas = canvas_of(&first, &ctx);
+        let fitted = view.camera.expect("drawn");
+        let last = graph.boxes().last().expect("a box").id();
+        let drawn = sized(
+            &ctx,
+            SIZE,
+            Vec::new(),
+            &graph,
+            &mut view,
+            &Selection::Node(last),
+        );
+        assert_eq!(view.camera, Some(fitted), "a box in view moves nothing");
+        let frames = drawn.frames(&graph);
+        assert_eq!(frames.len(), graph.boxes().len(), "every box is drawn");
+        for (id, frame) in &frames {
+            assert!(
+                canvas.contains_rect(frame.rect),
+                "{id:?} is still on the canvas: {:?} in {canvas:?}",
+                frame.rect
+            );
+        }
+
+        let profile = graph.boxes()[0].id();
+        let camera = view.camera.as_mut().expect("drawn");
+        camera.pan.x -= canvas.width();
+        let off = sized(
+            &ctx,
+            SIZE,
+            Vec::new(),
+            &graph,
+            &mut view,
+            &Selection::Node(last),
+        );
+        assert!(
+            !off.frames(&graph).iter().any(|(id, _)| *id == profile),
+            "the premise: the profile is off the canvas"
+        );
+        let followed = sized(
+            &ctx,
+            SIZE,
+            Vec::new(),
+            &graph,
+            &mut view,
+            &Selection::Node(profile),
+        );
+        let frame = followed
+            .frames(&graph)
+            .into_iter()
+            .find(|(id, _)| *id == profile)
+            .expect("the profile is drawn")
+            .1
+            .rect;
+        assert!(canvas.contains_rect(frame), "{frame:?} in {canvas:?}");
+        assert!(
+            (frame.left() - canvas.left()).abs() < 1.0,
+            "the least pan: the box's left edge at the canvas's ({frame:?} in {canvas:?})"
+        );
+    }
+
+    /// **A fitted camera is fitted again when the canvas is resized**,
+    /// as the app's share fitting resizes it; **a camera the user moved
+    /// is kept** through a resize.
+    ///
+    /// *Breaks if* a resize leaves the first fit's camera on a canvas it
+    /// no longer frames, or undoes a zoom.
+    #[test]
+    fn a_resize_refits_an_unmoved_camera_and_keeps_a_moved_one() {
+        let graph = plate();
+        let short = egui::vec2(SIZE.x, SIZE.y / 2.0);
+        let ctx = egui::Context::default();
+        let mut view = GraphView::default();
+        sized(&ctx, SIZE, Vec::new(), &graph, &mut view, &Selection::None);
+        let tall = view.camera.expect("drawn");
+        let resized = sized(&ctx, short, Vec::new(), &graph, &mut view, &Selection::None);
+        let canvas = canvas_of(&resized, &ctx);
+        let laid = &view.laid.as_ref().expect("laid out").1;
+        let shown = super::Shown::of(
+            &graph,
+            &graph.layout_input(),
+            &super::around(&graph, &Selection::None, |_| Vec::new()),
+            false,
+        );
+        assert_ne!(view.camera, Some(tall), "the resize refitted");
+        assert_eq!(
+            view.camera,
+            Some(super::Camera::fit(laid, &shown, canvas.size())),
+            "to the new canvas"
+        );
+
+        let ctx = egui::Context::default();
+        let mut view = GraphView::default();
+        let first = sized(&ctx, SIZE, Vec::new(), &graph, &mut view, &Selection::None);
+        let middle = canvas_of(&first, &ctx).center();
+        let zoom = vec![egui::Event::PointerMoved(middle), egui::Event::Zoom(1.5)];
+        sized(&ctx, SIZE, zoom, &graph, &mut view, &Selection::None);
+        let moved = view.camera.expect("drawn");
+        assert_ne!(
+            moved.zoom, tall.zoom,
+            "the premise: the zoom moved the camera"
+        );
+        sized(&ctx, short, Vec::new(), &graph, &mut view, &Selection::None);
+        assert_eq!(
+            view.camera,
+            Some(moved),
+            "a moved camera survives the resize"
+        );
+    }
+
+    /// **The keyboard reaches every box, and focus brings an off-canvas
+    /// box into view**: zoomed in until boxes leave the canvas, a walk
+    /// of Tab presses draws every box at some step.
+    ///
+    /// *Breaks if* a box off the canvas is not focusable, or focus on it
+    /// leaves it off the canvas.
+    #[test]
+    fn tab_reaches_every_box_and_brings_it_into_view() {
+        let graph = plate();
+        let ctx = egui::Context::default();
+        let mut view = GraphView::default();
+        let first = sized(&ctx, SIZE, Vec::new(), &graph, &mut view, &Selection::None);
+        let middle = canvas_of(&first, &ctx).center();
+        let zoom = vec![egui::Event::PointerMoved(middle), egui::Event::Zoom(4.0)];
+        let zoomed = sized(&ctx, SIZE, zoom, &graph, &mut view, &Selection::None);
+        let mut seen =
+            sized(&ctx, SIZE, Vec::new(), &graph, &mut view, &Selection::None).named(&graph);
+        assert!(
+            seen.len() < graph.boxes().len(),
+            "the premise: zoomed in, a box is off the canvas ({:?})",
+            zoomed.named(&graph)
+        );
+        let tab = egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for _ in 0..20 {
+            sized(
+                &ctx,
+                SIZE,
+                vec![tab.clone()],
+                &graph,
+                &mut view,
+                &Selection::None,
+            );
+            seen.extend(
+                sized(&ctx, SIZE, Vec::new(), &graph, &mut view, &Selection::None).named(&graph),
+            );
+        }
+        let every: BTreeSet<RecipeNodeId> = graph.boxes().iter().map(|held| held.id()).collect();
+        assert_eq!(seen, every, "focus brought every box on");
+    }
+
+    /// **A poisoned box's indicator follows to the node that carries
+    /// the cause**, as its status's pointer does; a failed box's
+    /// follows to itself.
+    ///
+    /// *Breaks if* the poisoned indicator links to its own box, where
+    /// the status only points on.
+    #[test]
+    fn a_poisoned_indicator_follows_to_the_cause() {
+        let mut graph = plate();
+        let profile = graph.boxes()[0].id();
+        let extrude = graph.boxes()[1].id();
+        let mut rows = graph.rows_mut();
+        let first = rows.next().expect("the profile");
+        first.status = failed();
+        let second = rows.next().expect("the extrude");
+        second.status = RowStatus::Poisoned {
+            through: profile,
+            message: Some("the profile failed".into()),
+        };
+        drop(rows);
+        for (id, to) in [(extrude, profile), (profile, profile)] {
+            let row = &graph.node_box(id).expect("a box").row;
+            let drawn = painted(&graph, 1, &Selection::None);
+            let name = at(&drawn, &label(row));
+            let indicator = drawn
+                .iter()
+                .filter(|l| l.text == status_glyph(&row.status))
+                .map(|l| l.allocated.center())
+                .find(|centre| (centre.y - name.y).abs() < 4.0)
+                .expect("the indicator is on its name's line");
+            let mut view = GraphView::default();
+            let ops = ops_after_clicking_at(indicator, |ui| {
+                named(draw_graph(
                     ui,
                     &graph,
-                    view,
-                    selection,
-                    &super::around(&graph, selection, |_| Vec::new()),
+                    &mut view,
+                    &Selection::None,
+                    &super::around(&graph, &Selection::None, |_| Vec::new()),
                     &Theme::DEFAULT,
                     Notation::DEFAULT,
                     RATE,
-                );
-                canvas = ui.min_rect();
-            })
-        };
-        let fitted = at(&frame(&selection, &mut view), &label(profile));
-        selection = Selection::Node(profile.id);
-        let followed = at(&frame(&selection, &mut view), &label(profile));
-        let still = at(&frame(&selection, &mut view), &label(profile));
-        let middle = canvas.center();
-        assert!(
-            (fitted.y - middle.y).abs() > 20.0,
-            "the premise: the fitted profile is off the middle ({fitted:?} against {middle:?})"
-        );
-        assert!(
-            (followed.y - middle.y).abs() < (fitted.y - middle.y).abs(),
-            "the selected box moved toward the middle ({fitted:?} to {followed:?}, middle {middle:?})"
-        );
-        assert_eq!(followed, still, "a selection drawn twice moves nothing");
+                ))
+            });
+            assert!(ops.contains(&("follow", to)), "{id:?}: {ops:?}");
+        }
     }
 
     /// **A pan after a followed selection is kept**: the follow centres
