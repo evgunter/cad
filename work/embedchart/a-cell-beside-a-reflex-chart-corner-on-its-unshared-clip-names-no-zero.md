@@ -2,7 +2,8 @@
 id: a-cell-beside-a-reflex-chart-corner-on-its-unshared-clip-names-no-zero
 kind: issue
 title: A curved face's cell in the quadrant beside a reflex chart corner, the vertex on its one unshared clip and the shared line outside it by the touch, names no zero and is split to the depth floor
-status: open
+status: dispatched
+branch: embedchart/reflex-unshared-clip
 opened: 2026-12-06
 priority: P0
 cost: M
