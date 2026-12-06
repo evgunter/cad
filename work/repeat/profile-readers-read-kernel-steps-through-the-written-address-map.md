@@ -2,11 +2,13 @@
 id: profile-readers-read-kernel-steps-through-the-written-address-map
 kind: unit
 title: Every reader of a profile's kernel loop or step index reads it through one map to the written address, identity today
-status: open
+status: review
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: a-loop-cannot-repeat-inside-a-profile
+pr: 8491
+branch: repeat/profile-readers-read-the-written-address-map
 ---
 
 
