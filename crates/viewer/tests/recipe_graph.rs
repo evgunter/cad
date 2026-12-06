@@ -160,6 +160,8 @@ fn the_graph_is_the_schedulers_dag_over_the_corpus() {
 /// *Breaks if* a box's size is read off anything its row says (its
 /// readout, its name's length), or an arrow's key or weight off a value.
 #[test]
+// Panicking is a test's failure mechanism (workspace lint note).
+#[allow(clippy::expect_used)]
 fn a_value_edit_leaves_every_box_size_and_the_layout() {
     let tol = Tol::witness();
     let d = crate::corpus::measured_web::document();
