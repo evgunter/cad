@@ -493,3 +493,176 @@ impl<T: Decide + Bounds> WedgeReach<'_, T> {
         Some(least)
     }
 }
+
+/// **The strangers' true distance to the other face, as a region**
+/// (measurement only, `f64`). For `edge` and the face `mine` beside it,
+/// every part of `mine`'s boundary that does not meet what the two faces
+/// share is sampled (an edge at 1025 points, a vertex as itself). Each
+/// sample's distance to the other face is the least of:
+/// - its distance to the face's boundary, every edge sampled at 1025
+///   points and read as the polyline through them;
+/// - its distance to its foot on the face's surface, where that foot is
+///   inside the face. On a plane the foot is the orthogonal projection,
+///   and inside is the even-odd count of the boundary polylines'
+///   crossings of a ray in the plane. On any other surface the foot is
+///   twenty Newton steps on the implicit residual along its gradient, and
+///   inside is the kernel's own placement (`census::face_holds` at
+///   `band`): `In` counts, anything else does not.
+///
+/// Returns, per stranger, its name, its least distance, and where (the
+/// sample and the method that read it).
+impl WedgeReach<'_, f64> {
+    #[must_use]
+    pub fn strangers_to_face(
+        &self,
+        edge: EdgeKey,
+        mine: FaceKey,
+        band: geom_core::Band,
+    ) -> Vec<(String, f64, [f64; 3], &'static str)> {
+        let body = self.body;
+        let faces = edge_faces(body, edge);
+        let Some(side) = faces.iter().position(|&f| f == mine) else {
+            return Vec::new();
+        };
+        let other = faces[1 - side];
+        let stations = faces.map(|f| self.face_stations(f));
+        let beside = if faces[0] == faces[1] {
+            Beside::Itself
+        } else {
+            Beside::Face(&stations[1 - side].keyed)
+        };
+        let keyed = &stations[side].keyed;
+        let on_both = |key: EdgeKey, uses: usize| match beside {
+            Beside::Face(o) => o.edges.contains_key(&key),
+            Beside::Itself => uses > 1,
+            #[cfg(test)]
+            Beside::Alone => key == edge,
+        };
+        let mut met: std::collections::BTreeSet<_> = keyed
+            .edges
+            .iter()
+            .filter(|&(&k, p)| on_both(k, p.uses))
+            .flat_map(|(_, p)| p.ends)
+            .collect();
+        if let Beside::Face(o) = beside {
+            met.extend(keyed.vertices.keys().filter(|v| o.vertices.contains_key(v)));
+        }
+        let p3 = |q: Point3<f64>| [q.x, q.y, q.z];
+        let sample = |k: EdgeKey| -> Option<Vec<[f64; 3]>> {
+            let c = body.proven_edge(k).certified()?;
+            let (a, b) = c.params();
+            Some(
+                (0..=1024)
+                    .map(|i| p3(c.carrier().eval(a + (b - a) * f64::from(i) / 1024.0)))
+                    .collect(),
+            )
+        };
+        let mut parts: Vec<(String, Vec<[f64; 3]>)> = Vec::new();
+        for (&k, p) in &keyed.edges {
+            if on_both(k, p.uses) || p.ends.iter().any(|e| met.contains(e)) {
+                continue;
+            }
+            if let Some(pts) = sample(k) {
+                parts.push((format!("{k:?}"), pts));
+            }
+        }
+        for (v, &q) in &keyed.vertices {
+            if !met.contains(v) {
+                parts.push((format!("{v:?}"), vec![p3(q)]));
+            }
+        }
+        // The other face's boundary polylines.
+        let polys: Vec<Vec<[f64; 3]>> = stations[1 - side]
+            .keyed
+            .edges
+            .keys()
+            .filter_map(|&k| sample(k))
+            .collect();
+        let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let seg = |p: [f64; 3], a: [f64; 3], b: [f64; 3]| {
+            let (ab, ap) = (sub(b, a), sub(p, a));
+            let l = dot(ab, ab);
+            let t = if l > 0.0 { (dot(ap, ab) / l).clamp(0.0, 1.0) } else { 0.0 };
+            let q = [a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]];
+            dot(sub(p, q), sub(p, q)).sqrt()
+        };
+        let to_boundary = |p: [f64; 3]| {
+            polys
+                .iter()
+                .flat_map(|l| l.windows(2).map(move |w| seg(p, w[0], w[1])))
+                .fold(f64::INFINITY, f64::min)
+        };
+        let surface = body.proven_face(other).surface().ok().cloned();
+        let plane = crate::face_normal::face_plane(body, other);
+        let foot_inside = |p: [f64; 3]| -> Option<(f64, &'static str)> {
+            if let Some(pl) = &plane {
+                let n = [pl.normal.x, pl.normal.y, pl.normal.z];
+                let o = p3(pl.origin);
+                let h = dot(sub(p, o), n);
+                let f = [p[0] - h * n[0], p[1] - h * n[1], p[2] - h * n[2]];
+                // A frame in the plane, and the even-odd count of the
+                // crossings of the ray from the foot along its first axis.
+                let e1 = {
+                    let t = if n[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+                    let k = dot(t, n);
+                    let e = [t[0] - k * n[0], t[1] - k * n[1], t[2] - k * n[2]];
+                    let l = dot(e, e).sqrt();
+                    [e[0] / l, e[1] / l, e[2] / l]
+                };
+                let e2 = [
+                    n[1] * e1[2] - n[2] * e1[1],
+                    n[2] * e1[0] - n[0] * e1[2],
+                    n[0] * e1[1] - n[1] * e1[0],
+                ];
+                let uv = |q: [f64; 3]| (dot(sub(q, f), e1), dot(sub(q, f), e2));
+                let mut odd = false;
+                for l in &polys {
+                    for w in l.windows(2) {
+                        let ((x0, y0), (x1, y1)) = (uv(w[0]), uv(w[1]));
+                        if (y0 > 0.0) != (y1 > 0.0) {
+                            let x = x0 + (x1 - x0) * (0.0 - y0) / (y1 - y0);
+                            if x > 0.0 {
+                                odd = !odd;
+                            }
+                        }
+                    }
+                }
+                return odd.then_some((h.abs(), "plane foot inside (even-odd)"));
+            }
+            let s = surface.as_ref()?;
+            let mut q = Point3::new(p[0], p[1], p[2]);
+            for _ in 0..20 {
+                let r = geom_brep::implicit::implicit_residual(s, q);
+                let g = geom_brep::implicit::implicit_gradient(s, q);
+                let gg = g.dot(g);
+                if !(gg > 0.0) || !r.is_finite() {
+                    return None;
+                }
+                q = q - g * (r / gg);
+            }
+            let mut errors = Vec::new();
+            let held = crate::census::face_holds(body, other, q, band, "near_locus_probe", &mut errors);
+            matches!(held, Some(Some(crate::FaceContainment::In)))
+                .then(|| (dot(sub(p, p3(q)), sub(p, p3(q))).sqrt(), "surface foot In (face_holds)"))
+        };
+        parts
+            .into_iter()
+            .map(|(name, pts)| {
+                let mut best = (f64::INFINITY, [0.0; 3], "boundary");
+                for p in pts {
+                    let b = to_boundary(p);
+                    if b < best.0 {
+                        best = (b, p, "boundary");
+                    }
+                    if let Some((d, how)) = foot_inside(p) {
+                        if d < best.0 {
+                            best = (d, p, how);
+                        }
+                    }
+                }
+                (name, best.0, best.1, best.2)
+            })
+            .collect()
+    }
+}
