@@ -163,7 +163,7 @@
          && matches!(
              decide(SELF_INTERSECTION_CORNER, Margin::of(sine * chord), band),
              Ok(Sign::Zero)
-@@ -46642,3 +46660,7 @@
+@@ -46646,3 +46664,7 @@
          );
      }
  }
