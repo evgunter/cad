@@ -1,0 +1,44 @@
+runs n>=1: 29
+  n=1 F=  1516 G=   786 base=   563 passes=[523] (mean 93% of base)  K4<=947  L<=1733  Ra=2602 (0.67)  Rb=1086 (1.60)  a_pass_whose_measured_value_is_perturbed_refu
+  n=2 F= 30350 G= 19320 base=  6061 passes=[5938, 6017] (mean 99% of base)  K4<=11560  L<=30880  Ra=48366 (0.64)  Rb=18016 (1.71)  a_fillet_radius_sensitivity_matches_finite_di
+  n=1 F= 11055 G=  9117 base=  2023 passes=[1798] (mean 89% of base)  K4<=3322  L<=12439  Ra=14876 (0.84)  Rb=3821 (3.26)  the_analysis_lanes_read_a_round_gap_over_its_
+  n=1 F=  9498 G=  7518 base=  2004 passes=[1652] (mean 82% of base)  K4<=3285  L<=10803  Ra=13154 (0.82)  Rb=3656 (2.95)  the_dual_pass_reads_the_radius_where_a_cell_m
+  n=1 F=  9095 G=  7344 base=  1899 passes=[1609] (mean 85% of base)  K4<=3402  L<=10746  Ra=12603 (0.85)  Rb=3508 (3.06)  the_dual_pass_reads_the_radius_where_a_cell_m
+  n=1 F= 14441 G= 12590 base=  2071 passes=[1643] (mean 79% of base)  K4<=3790  L<=16380  Ra=18155 (0.90)  Rb=3714 (4.41)  the_dual_pass_reads_the_radius_where_a_cell_m
+  n=1 F=    20 G=     0 base=    35 passes=[41] (mean 117% of base)  K4<=80  L<=80  Ra=96 (0.83)  Rb=76 (1.05)  a_defined_variable_carries_its_inputs_derivat
+  n=1 F=    58 G=     0 base=    81 passes=[136] (mean 168% of base)  K4<=150  L<=150  Ra=275 (0.55)  Rb=217 (0.69)  stackup_and_monte_carlo_list_only_toleranced_
+  n=1 F= 13327 G= 10776 base=  2457 passes=[2203] (mean 90% of base)  K4<=4386  L<=15162  Ra=17987 (0.84)  Rb=4660 (3.25)  the_analysis_lanes_read_a_round_gap_over_its_
+  n=1 F=  3307 G=  1851 base=  4519 passes=[4526] (mean 100% of base)  K4<=15007  L<=16858  Ra=12352 (1.36)  Rb=9045 (1.86)  the_traced_wall_moves_with_the_radius_at_dual
+  n=2 F=    29 G=     0 base=    45 passes=[96, 43] (mean 154% of base)  K4<=93  L<=93  Ra=213 (0.44)  Rb=184 (0.51)  analysis_is_keyed_by_var_id
+  n=2 F=  3185 G=  1480 base=  1499 passes=[1244, 1154] (mean 80% of base)  K4<=2645  L<=4125  Ra=7082 (0.58)  Rb=3897 (1.06)  r1_a_real_tolerance_study_on_the_stepped_shaf
+  n=2 F=  5161 G=  3204 base=  1922 passes=[1661, 1114] (mean 72% of base)  K4<=3179  L<=6383  Ra=9858 (0.65)  Rb=4697 (1.36)  m10_10_the_stackup_hulls_under_both_rule_sets
+  n=1 F=    21 G=     0 base=    35 passes=[43] (mean 123% of base)  K4<=77  L<=77  Ra=99 (0.78)  Rb=78 (0.99)  r1_tangent_degraded_does_not_check_that_the_v
+  n=1 F=    21 G=     0 base=    34 passes=[40] (mean 118% of base)  K4<=73  L<=73  Ra=95 (0.77)  Rb=74 (0.99)  r1_the_abs_kink_reports_a_confident_one_sided
+  n=1 F=    35 G=     0 base=    38 passes=[67] (mean 176% of base)  K4<=47  L<=47  Ra=140 (0.34)  Rb=105 (0.45)  r1_worst_case_is_the_range_not_the_linearizat
+  n=1 F=  7663 G=  6547 base=  1309 passes=[1284] (mean 98% of base)  K4<=2653  L<=9200  Ra=10256 (0.90)  Rb=2593 (3.55)  a_loft_section_dimension_seed_is_not_a_silent
+  n=2 F=  3184 G=  1516 base=  1383 passes=[1207, 711] (mean 69% of base)  K4<=2268  L<=3784  Ra=6485 (0.58)  Rb=3301 (1.15)  a_sqrt_zero_tangent_forfeits_every_parameter_
+  n=3 F=    37 G=     0 base=    63 passes=[63, 57, 55] (mean 93% of base)  K4<=141  L<=141  Ra=275 (0.51)  Rb=238 (0.59)  the_rss_sigma_of_every_distribution_form_deri
+  n=1 F=    31 G=     0 base=    56 passes=[101] (mean 180% of base)  K4<=131  L<=131  Ra=188 (0.70)  Rb=157 (0.83)  where_the_linearization_says_zero_the_hull_st
+  n=2 F=  5453 G=  3230 base=  2332 passes=[2111, 1349] (mean 74% of base)  K4<=3904  L<=7134  Ra=11245 (0.63)  Rb=5792 (1.23)  a_refusing_measure_is_a_per_entry_refusal_not
+  n=1 F=  1874 G=   762 base=   984 passes=[720] (mean 73% of base)  K4<=1599  L<=2361  Ra=3578 (0.66)  Rb=1704 (1.39)  tangent_poison_forfeits_its_uses_and_never_re
+  n=1 F=    20 G=     0 base=    35 passes=[40] (mean 114% of base)  K4<=80  L<=80  Ra=95 (0.84)  Rb=75 (1.07)  worst_case_is_the_hull_not_the_linearized_sum
+  n=1 F=  1847 G=   754 base=  1075 passes=[726] (mean 68% of base)  K4<=1966  L<=2720  Ra=3648 (0.75)  Rb=1801 (1.51)  a_bound_straddled_within_the_band_reads_holds
+  n=2 F=  3153 G=  1401 base=  1540 passes=[985, 962] (mean 63% of base)  K4<=2857  L<=4258  Ra=6640 (0.64)  Rb=3487 (1.22)  the_bracket_walk_through_the_public_doors
+  n=1 F= 72266 G= 56108 base= 15685 passes=[13840] (mean 88% of base)  K4<=24394  L<=80502  Ra=101791 (0.79)  Rb=29525 (2.73)  the_guided_dual_pass_evaluates_the_build_path
+  n=3 F=  5791 G=  3338 base=  2389 passes=[2294, 1787, 1926] (mean 84% of base)  K4<=3616  L<=6954  Ra=14187 (0.49)  Rb=8396 (0.83)  the_tours_stop_two_assertion_reads_holds_wher
+  n=1 F=  2023 G=   761 base=  1165 passes=[829] (mean 71% of base)  K4<=2110  L<=2871  Ra=4017 (0.71)  Rb=1994 (1.44)  a_content_key_moves_exactly_when_the_report_d
+  n=1 F= 22867 G= 18751 base=  4676 passes=[2685] (mean 57% of base)  K4<=8288  L<=27039  Ra=30228 (0.89)  Rb=7361 (3.67)  a5_sensitivities_cross_a_seated_mate
+SUM: F 227328 G 167154 base 57978 passes 65280
+(a) no record: left <= 273204 (245536)  right 350586  ratio <= 0.78 (0.70)
+(b) record in hand: left <= 273204 (245536)  right 123258  ratio <= 2.22 (1.99)
+worst (F>1ms) a: (1.36, 'the_traced_wall_moves_with_the_radius_at_dual_and_interval', 1, 3307, 1851, 4519, [4526])
+worst (F>1ms) b: (4.41, 'the_dual_pass_reads_the_radius_where_a_cell_meets_the_axis', 1, 14441, 12590, 2071, [1643])
+
+runs n>=1: 2
+  n=3 F=  5584 G=  3203 base=  2474 passes=[2098, 1797, 1679] (mean 75% of base)  K4<=4037  L<=7240  Ra=13632 (0.53)  Rb=8048 (0.90)  main
+  n=3 F= 20816 G=  8037 base= 15246 passes=[15043, 14608, 9336] (mean 85% of base)  K4<=25461  L<=33498  Ra=75049 (0.45)  Rb=54233 (0.62)  main
+SUM: F 26400 G 11240 base 17720 passes 44561
+(a) no record: left <= 40738 (36640)  right 88681  ratio <= 0.46 (0.41)
+(b) record in hand: left <= 40738 (36640)  right 62281  ratio <= 0.65 (0.59)
+worst (F>1ms) a: (0.53, 'main', 3, 5584, 3203, 2474, [2098, 1797, 1679])
+worst (F>1ms) b: (0.9, 'main', 3, 5584, 3203, 2474, [2098, 1797, 1679])
