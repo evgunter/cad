@@ -1475,3 +1475,214 @@ fn a_clearance_citing_a_pair_is_served_over_its_own_run() {
         report_of(&first, assertion).verdict()
     );
 }
+
+/// Two unit blocks, the second a copy of the first slid up by the
+/// length `g`, a variable DEFINED over the free scalar `t` (nominal
+/// `nominal`); `clearance ≥ 5` between the first's top cap and the
+/// copy's bottom cap (the first seat is the copy's where `copy_first`),
+/// so the verdict is violated at every point and cites a pair: the
+/// document and the assertion.
+fn slid_by_a_defined_gap(nominal: f64, g: Formula, copy_first: bool) -> (ProfileDoc, RecipeNodeId) {
+    use crate::m10_5_clearance_interval::{extruded, slid_by};
+    let mut r = Recorder::new();
+    r.push(DocEdit::DeclareVar {
+        name: name("t"),
+        def: editor_core::VarDecl::Free(FreeVar::Continuous {
+            dim: Dimension::Scalar,
+            value: nominal,
+            display_unit: UnitSym::canonical_for(Dimension::Scalar),
+            distribution: None,
+        }),
+    });
+    r.push(DocEdit::DeclareVar {
+        name: name("g"),
+        def: editor_core::VarDecl::defined(g),
+    });
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let a = extruded(&mut r, &square, 1.0);
+    let b = slid_by(
+        &mut r,
+        a,
+        a,
+        [
+            Formula::zero(Dimension::Length),
+            Formula::zero(Dimension::Length),
+            Formula::named(name("g"), Dimension::Length),
+        ],
+    );
+    let top = fixture::cap_ref(a, editor_core::CapEnd::End);
+    let bottom = SitedRef::new(
+        b,
+        fixture::fname(a, editor_core::RoleSeg::Cap(editor_core::CapEnd::Start)),
+    );
+    let (first, second) = if copy_first {
+        (bottom, top)
+    } else {
+        (top, bottom)
+    };
+    let assertion = r.insert(Node::clearance(
+        first,
+        second,
+        ClearanceBounds::AtLeast(len(5.0)),
+    ));
+    (r.doc, assertion)
+}
+
+/// `1 m · by + 1.4 m`.
+fn gap_of(by: Formula) -> Formula {
+    let metres = Formula::mul(len(1.0), by).expect("a length times a scalar");
+    Formula::add(metres, len(1.0 + NECK_GAP)).expect("a length plus a length")
+}
+
+/// **The construction at a box of ordinary width, at `T`**: the gap
+/// `g` defined `first` over `t`, then redefined `second`
+/// (`DocEdit::DefineVar`), over `t ∈ nominal + [0, width]`. Returns
+/// whether every key agreed over the two documents' fresh runs.
+fn redefined_gap_is_its_own_verdict<T>(
+    (nominal, width): (f64, f64),
+    (first, second): (Formula, Formula),
+    copy_first: bool,
+) -> bool
+where
+    T: editor_core::test_support::AnyEvaluate + editor_core::EvalScalar,
+{
+    let tol = Tol::witness();
+    let (one, assertion) = slid_by_a_defined_gap(nominal, gap_of(first), copy_first);
+    let (two, _) = fixture::step(
+        one.clone(),
+        DocEdit::DefineVar {
+            var: editor_core::VarRef::Name(name("g")),
+            def: editor_core::VarDecl::defined(gap_of(second)),
+            fresh: Vec::new(),
+        },
+    );
+    let over = |doc: &ProfileDoc, prior: Option<&editor_core::Evaluation<T>>| {
+        let t = doc.var_named("t").expect("the fixture declares it");
+        let leaf = ParamBox::from_axes(
+            [(
+                t,
+                editor_core::analysis::BoxAxis::Varying { lo: 0.0, hi: width },
+            )]
+            .into_iter()
+            .collect(),
+        );
+        editor_core::test_support::evaluate_any::<T>(
+            doc,
+            prior,
+            &CancelToken::new(),
+            &EvalOptions {
+                param_box: Some(std::sync::Arc::new(leaf)),
+                ..EvalOptions::default()
+            },
+            tol,
+        )
+    };
+    let distance = |ev: &editor_core::Evaluation<T>| {
+        let report = report_of(ev, assertion);
+        let ClearanceVerdict::Violated(w) = report.verdict() else {
+            panic!("5 above a gap under 3 is violated: {}", report.render());
+        };
+        w.geometry.distance
+    };
+    let keys = |ev: &editor_core::Evaluation<T>| {
+        ev.order
+            .iter()
+            .map(|&id| ev.value(id).map(|v| (v.content_key, v.naming_key)))
+            .collect::<Vec<_>>()
+    };
+    let prior = over(&one, None);
+    let fresh = over(&two, None);
+    let served = over(&two, Some(&prior));
+    eprintln!(
+        "first {} · second fresh {} · second over the first {} (reused {}, recomputed {}) · keys agree {}",
+        distance(&prior),
+        distance(&fresh),
+        distance(&served),
+        served.reused,
+        served.recomputed,
+        keys(&prior) == keys(&fresh),
+    );
+    assert_eq!(
+        report_of(&served, assertion).verdict(),
+        report_of(&fresh, assertion).verdict(),
+        "over the first document's run, the second's verdict is its own"
+    );
+    keys(&prior) == keys(&fresh)
+}
+
+/// `t`, and `t·t/w`: over `t ∈ [0, w]` both enclose `[0, w]`, both are
+/// 0 at the nominal, and at the midpoint they are `w/2` and `w/4`.
+fn linear_and_square(w: f64) -> (Formula, Formula) {
+    let squared = Formula::mul(t(), t()).expect("a scalar times a scalar");
+    let over = Formula::div(squared, Formula::scalar(w).expect("finite")).expect("over a scalar");
+    (t(), over)
+}
+
+/// `t`, and `4 − 3/t`: over `t ∈ [1, 3]` both enclose `[1, 3]`, both
+/// are 1 at the nominal, and at the midpoint they are 2 and 2.5 (the
+/// unit's own example).
+fn linear_and_reciprocal() -> (Formula, Formula) {
+    let four = Formula::scalar(4.0).expect("finite");
+    let three = Formula::scalar(3.0).expect("finite");
+    let over = Formula::div(three, t()).expect("over a scalar");
+    (
+        t(),
+        Formula::sub(four, over).expect("a scalar less a scalar"),
+    )
+}
+
+/// **A gap redefined to another of one enclosure and nominal, over a
+/// box half a metre wide, is not served the first definition's pair**:
+/// the changed body is the SECOND seat's alone. Red where a served pair
+/// is held to the point alone, and where it is held to the first seat's
+/// rebuild alone.
+#[test]
+fn a_gap_redefined_at_an_ordinary_width_is_not_served_the_first_pair_second_seat() {
+    let agreed = redefined_gap_is_its_own_verdict::<geom_core::Interval>(
+        (0.0, 0.5),
+        linear_and_square(0.5),
+        false,
+    );
+    assert!(agreed, "the construction: every key agrees over the two");
+}
+
+/// The same with the copy at the FIRST seat. Red where a served pair is
+/// held to the point alone, and where it is held to the second seat's
+/// rebuild alone.
+#[test]
+fn a_gap_redefined_at_an_ordinary_width_is_not_served_the_first_pair_first_seat() {
+    let agreed = redefined_gap_is_its_own_verdict::<geom_core::Interval>(
+        (0.0, 0.5),
+        linear_and_square(0.5),
+        true,
+    );
+    assert!(agreed, "the construction: every key agrees over the two");
+}
+
+/// **The unit's own example, `t` against `4 − 3/t` over `t ∈ [1, 3]`**:
+/// the two enclose alike to the bit (3/1 and 3/3 are exact), and the
+/// rebuilds stand half a metre apart. Red where a served pair is held
+/// to the point alone.
+#[test]
+fn the_units_own_example_is_not_served_the_first_pair() {
+    let agreed = redefined_gap_is_its_own_verdict::<geom_core::Interval>(
+        (1.0, 2.0),
+        linear_and_reciprocal(),
+        false,
+    );
+    assert!(agreed, "the construction: every key agrees over the two");
+}
+
+/// **At the symbolic scalar over `Interval` the two definitions key
+/// apart**, so the redefined gap's bodies are built again and no prior
+/// pair is offered to the guard. Red where a value's key at the symbolic
+/// scalar stops holding its expression.
+#[test]
+fn a_gap_redefined_at_the_symbolic_scalar_is_its_own_verdict() {
+    let agreed = redefined_gap_is_its_own_verdict::<geom_core::Sym<geom_core::Interval>>(
+        (0.0, 0.5),
+        linear_and_square(0.5),
+        false,
+    );
+    assert!(!agreed, "at the symbolic scalar a key holds its expression");
+}
