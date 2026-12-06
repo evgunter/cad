@@ -9,19 +9,16 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::sync::Arc;
-
 use crate::fixture::{insert, len, slid, step};
 use crate::m10_3_driver_interval::uniform;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, certifying_vector, drive};
 use editor_core::{
-    Bodies, BodyRead, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, UnitSym, VarName, evaluate,
+    Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, Operand, ProfileDoc,
+    ProfileProgram, UnitSym, VarName,
 };
-use geom_core::k_stats::door_watch;
-use geom_core::{Interval, Tol};
+use geom_core::Tol;
 
 /// The tilted cut at nominal `lift`, its lift toleranced `± half`.
 fn tilted_cut(lift: f64, half: f64) -> ProfileDoc {
@@ -109,21 +106,6 @@ fn span(b: &ParamBox) -> (f64, f64) {
         .expect("the lift varies")
 }
 
-/// The sides each answered side reading took, sorted: which attempt
-/// answered, per question ([`door_watch`]).
-fn routes(run: impl FnOnce()) -> Vec<usize> {
-    let watch = door_watch::watch();
-    run();
-    let mut at: Vec<usize> = watch
-        .finish()
-        .into_iter()
-        .filter(|a| a.name == "side_read")
-        .map(|a| a.at)
-        .collect();
-    at.sort_unstable();
-    at
-}
-
 /// **The tilted cut certifies whole at ±0.025 and ±0.05**, no leaf
 /// refused (a parted leaf is refused at once), in 4 leaves (3 splits) and
 /// 8 leaves (7 splits). A leaf whose first aim is undecided over its box
@@ -152,38 +134,20 @@ fn a_tilted_cut_certifies_whole_over_its_box() {
     }
 }
 
-/// **Members of a leaf answered by another aim build the witness's
-/// part**: over every certified leaf of the tilted cut at ±0.05 whose
-/// side readings answered on other attempts than its witness's, `f64`
-/// member builds at its corners and at interior points record what the
-/// witness records. The soundness argument's own row: red where an
-/// attempt answers from a sign not definite over its leaf, which some
-/// member then reads the other way.
+/// **The members of every certified leaf build the witness's part**:
+/// over every certified leaf of the tilted cut at ±0.05, `f64` member
+/// builds at its corners and at interior points record what the witness
+/// records. (The reader's own row for a side read on another aim than its
+/// witness's is `topo`'s `a_side_read_on_another_aim_is_every_members_side`:
+/// on this document every leaf whose answering ray read past an edge in
+/// band bisects, so no certified leaf answers on another aim.)
 #[test]
-fn members_of_a_leaf_answered_by_another_aim_build_the_witness_part() {
+fn members_of_every_certified_leaf_build_the_witness_part() {
     let half = 0.05;
     let v = driven(half);
-    let nominal = tilted_cut(0.5, half);
     let witness_key = v.witness_vector().key();
-    let opts = EvalOptions::default();
-    let witness_route = routes(|| {
-        let _: Evaluation<f64> =
-            evaluate(&nominal, None, &CancelToken::new(), &opts, Tol::witness());
-    });
-    let mut rerouted = 0;
+    assert!(!v.certified().is_empty(), "the box certifies");
     for leaf in v.certified() {
-        let at_box = EvalOptions {
-            param_box: Some(Arc::new(leaf.box_.clone())),
-            ..EvalOptions::default()
-        };
-        let route = routes(|| {
-            let _: Evaluation<Interval> =
-                evaluate(&nominal, None, &CancelToken::new(), &at_box, Tol::witness());
-        });
-        if route == witness_route {
-            continue;
-        }
-        rerouted += 1;
         let (lo, hi) = span(&leaf.box_);
         for f in [0.0, 1.0, 0.5, 0.123, 0.377, 0.61, 0.889] {
             let at = lo + f * (hi - lo);
@@ -192,18 +156,9 @@ fn members_of_a_leaf_answered_by_another_aim_build_the_witness_part() {
             assert_eq!(
                 certifying_vector(&member, &ev).key(),
                 witness_key,
-                "a member at lift {at} of the leaf {:?} (route {route:?}, the witness's \
-                 {witness_route:?}) builds another part",
+                "a member at lift {at} of the leaf {:?} builds another part",
                 span(&leaf.box_)
             );
         }
     }
-    println!(
-        "tilted cut ±{half}: {rerouted} of {} certified leaves answered on another route",
-        v.certified().len()
-    );
-    assert!(
-        rerouted > 0,
-        "some certified leaf answers on another aim than its witness's: the row reads none"
-    );
 }

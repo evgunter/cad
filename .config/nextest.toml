@@ -802,7 +802,10 @@ failure-output = "immediate-final"
 # The tilted cut driven over its box at two half-widths, and its certified
 # leaves' members rebuilt (this box, opt 1, alone):
 #    1.39 s  editor-core::all a_tilted_cut_certifies_by_the_sides_answer::a_tilted_cut_certifies_whole_over_its_box
-#    1.22 s  editor-core::all a_tilted_cut_certifies_by_the_sides_answer::members_of_a_leaf_answered_by_another_aim_build_the_witness_part
+#    2.72 s  editor-core::all a_tilted_cut_certifies_by_the_sides_answer::members_of_every_certified_leaf_build_the_witness_part
+# A boxed tilted cap read at six widths and three tilts, its members read
+# where the box answered on another aim (this box, opt 1, alone):
+#    0.35 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side
 default-filter = """
 not (
   (binary_id(topo) & test(=face_normal::tests::no_caller_hands_the_pierce_door_a_reader)) |
@@ -1239,7 +1242,8 @@ not (
   (binary_id(sweep::all) & (test(=a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it) | test(=a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
-  (binary_id(editor-core::all) & (test(=a_tilted_cut_certifies_by_the_sides_answer::a_tilted_cut_certifies_whole_over_its_box) | test(=a_tilted_cut_certifies_by_the_sides_answer::members_of_a_leaf_answered_by_another_aim_build_the_witness_part)))
+  (binary_id(editor-core::all) & (test(=a_tilted_cut_certifies_by_the_sides_answer::a_tilted_cut_certifies_whole_over_its_box) | test(=a_tilted_cut_certifies_by_the_sides_answer::members_of_every_certified_leaf_build_the_witness_part))) |
+  (binary_id(topo) & test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side))
 )
 """
 
