@@ -8697,18 +8697,36 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
 ) -> Result<RestTangent<T>, crate::contact::ContactRefusal> {
     use crate::contact::ContactRefusal;
     let ((sa, _), (sb, _)) = (record_face(body, fa), record_face(body, fb));
+    let read = |reach| {
+        tangent_line((body, fa, sa), (body, fb, sb), reach, band).map_err(|e| {
+            // The line's reading was handed a face it could not read: a
+            // reading that failed, not a pair outside every lane.
+            ContactRefusal::NotCertifiable {
+                what: match e {
+                    BooleanError::InvalidInput { what, .. } => what,
+                    _ => "a face of the face-face record has no extent to read",
+                },
+                reach: crate::contact::ContactReach::Unread,
+            }
+        })
+    };
     let reach = common_reach(body, [fa, fb], band);
-    let line = tangent_line((body, fa, sa), (body, fb, sb), reach, band).map_err(|e| {
-        // The line's reading was handed a face it could not read: a
-        // reading that failed, not a pair outside every lane.
-        ContactRefusal::NotCertifiable {
-            what: match e {
-                BooleanError::InvalidInput { what, .. } => what,
-                _ => "a face of the face-face record has no extent to read",
-            },
-            reach: crate::contact::ContactReach::Unread,
+    // Across both faces first, as the op reads them. A pair that reads
+    // no line there is read again where the record can stand, and that
+    // reading answers where it decides: a line, or the pair not tangent.
+    let line = match (read(None)?, reach) {
+        (Err(unsupported @ geom_brep::TangentLocusError::Unsupported { .. }), Some(reach)) => {
+            let (again, log) = geom_core::k_stats::detached(|| read(Some(reach)));
+            match again? {
+                decided @ (Ok(_) | Err(geom_brep::TangentLocusError::NotTangent { .. })) => {
+                    geom_core::k_stats::splice(log);
+                    decided
+                }
+                Err(_) => Err(unsupported),
+            }
         }
-    })?;
+        (line, _) => line,
+    };
     let line = match line {
         Ok(line) => line,
         Err(geom_brep::TangentLocusError::Escalated(diag)) => {
@@ -8721,7 +8739,7 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
         }
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
             return match coaxial_pair_at_rest(body, (fa, sa), (fb, sb), band)? {
-                RestTangent::NoLocus => crossed_at_rest((sa, sb), reach, band),
+                RestTangent::NoLocus => Ok(crossed_at_rest((sa, sb), reach, band)),
                 read => Ok(read),
             };
         }
@@ -8763,17 +8781,16 @@ fn crossed_at_rest<T: geom_brep::ScalarLanes>(
     (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
     reach: Option<geom_brep::ExtentBall<T>>,
     band: Band,
-) -> Result<RestTangent<T>, crate::contact::ContactRefusal> {
+) -> RestTangent<T> {
     let Some(reach) = reach else {
-        return Ok(RestTangent::NoLocus);
+        return RestTangent::NoLocus;
     };
     match geom_brep::carriers_crossed(sa, sb, reach, band) {
-        Ok(Some(geom_brep::Crossed::Tilted(by))) => Ok(RestTangent::NotTangent(
-            crate::contact::ContactVerdict::NotTangent { apart: false, by },
-        )),
-        Ok(Some(geom_brep::Crossed::Skew(_))) => Ok(RestTangent::Skew),
-        Ok(None) => Ok(RestTangent::NoLocus),
-        Err(diag) => Err(crate::contact::ContactRefusal::Escalated { diag }),
+        Some(geom_brep::Crossed::Tilted(by)) => {
+            RestTangent::NotTangent(crate::contact::ContactVerdict::NotTangent { apart: false, by })
+        }
+        Some(geom_brep::Crossed::Skew(_)) => RestTangent::Skew,
+        None => RestTangent::NoLocus,
     }
 }
 

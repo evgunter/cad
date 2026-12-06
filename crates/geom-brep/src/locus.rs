@@ -356,35 +356,30 @@ pub enum Crossed {
 
 /// **The reading behind [`TangentLocusError::Unsupported`] for a plane
 /// and a cylinder or two cylinders**, at `reach`: the lane's own tilt
-/// or axes row, decided nonzero. `None` for any other kinds, or where the
-/// row reads Zero (the lane's own arm then reads the pair).
-///
-/// # Errors
-///
-/// The row in the sliver band.
+/// or axes row, decided nonzero. `None` for any other kinds, and where
+/// the row reads Zero or in the band: only a definite reading says the
+/// pair is crossed.
+#[must_use]
 pub fn carriers_crossed<T: Decide>(
     a: &geom::Surface<T>,
     b: &geom::Surface<T>,
     reach: ExtentBall<T>,
     band: Band,
-) -> Result<Option<Crossed>, Indeterminate> {
+) -> Option<Crossed> {
     let reach = &Reach::Ball(reach);
     // The lane's own readings, re-read here for what they decided: their
     // log stands with the reading that consumed it.
     let ((pending, _), _) = geom_core::k_stats::detached(|| closed_form_locus(a, b, reach, band));
-    let nonzero = |d: Decided| (d.sign != Sign::Zero).then_some(d);
-    Ok(match pending {
-        Some(Pending::PlaneCylinder { frame, .. }) => {
-            nonzero(ruled_parallel(&frame, band)?).map(Crossed::Tilted)
+    let nonzero = |d: Result<Decided, Indeterminate>| d.ok().filter(|d| d.sign != Sign::Zero);
+    match pending? {
+        Pending::PlaneCylinder { frame, .. } => {
+            nonzero(ruled_parallel(&frame, band)).map(Crossed::Tilted)
         }
-        Some(Pending::Cylinders {
+        Pending::Cylinders {
             lines: (line1, line2),
             ..
-        }) => {
-            nonzero(cylinder_axes_parallel_reported(reach, line1, line2, band)?).map(Crossed::Skew)
-        }
-        None => None,
-    })
+        } => nonzero(cylinder_axes_parallel_reported(reach, line1, line2, band)).map(Crossed::Skew),
+    }
 }
 
 /// The plane×cylinder arm on `frame`: the tilt row, then the gap row.
