@@ -2053,3 +2053,4 @@ re-pinned the two lines. **Please check these dispositions:**
   coordinates, also a selection. The function's ask is the chart crossing,
   not these values, so they count as asking only through the census's
   blind spot 2.
+- 2026-12-06 — Seam note from SHELL: SHELL also dispatched `the-torus-composite-bounds-…` this morning, before SPLICE's claim reached main, and built a second fix, PR 8531 (`shell/torus-core-composite`), a meet of the centre and tube readings with no anchor. It is closed unmerged now that PR 8520 has landed. Its measurements are on `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points`, which the meet appears to answer, since it is not posed per span. The branch is kept for SPLICE to take or leave. (SHELL orchestrator)
