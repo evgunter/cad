@@ -22,7 +22,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use geom_core::{Band, Bounds, Real};
+use geom_core::{Band, Real};
 
 use crate::{Body, EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, PointKey, Tier3Facts, VertexKey};
 
@@ -96,11 +96,11 @@ struct Boundary {
 }
 
 fn boundary_of<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Boundary> {
-    let f = body.get_face(face)?;
+    let f = body.face(face)?;
     let (mut loops, mut slots) = (Vec::new(), Vec::new());
-    for lk in core::iter::once(f.outer).chain(f.rings.iter().copied()) {
+    for (_, l, _) in f.loops() {
         let before = slots.len();
-        match body.get_loop(lk)?.boundary {
+        match l.boundary {
             LoopBoundary::Empty { vertex } => slots.push(Slot {
                 half: None,
                 edge: None,
@@ -122,7 +122,7 @@ fn boundary_of<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Boundary> {
         loops.push(slots.len() - before);
     }
     Some(Boundary {
-        sense: f.sense,
+        sense: f.sense(),
         loops,
         slots,
     })
@@ -238,24 +238,20 @@ fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
 }
 
 /// A face's bucket among an operand's faces: its sense, its loops'
-/// lengths and its first point's lower ends' bits. Two faces
-/// [`same_face`] reads as one share it.
-type Bucket = (bool, Vec<usize>, [u64; 3]);
+/// lengths and its carrier's kind. Two faces [`same_face`] reads as one
+/// share it.
+type Bucket = (bool, Vec<usize>, geom::SurfaceKind);
 
-fn bucket<T: Real + Bounds>(body: &Body<T>, b: &Boundary) -> Option<Bucket> {
-    let p = body.get_point(b.slots.first()?.point)?;
-    Some((
-        b.sense,
-        b.loops.clone(),
-        [p.x.lo().to_bits(), p.y.lo().to_bits(), p.z.lo().to_bits()],
-    ))
+fn bucket<T: Real>(body: &Body<T>, face: FaceKey, b: &Boundary) -> Option<Bucket> {
+    let kind = body.face_surface(face).ok()?.kind();
+    Some((b.sense, b.loops.clone(), kind))
 }
 
 /// **The face pairs of one solid a finish asks** (module docs): each
 /// pair of `faces`, a face against itself too, that no operand holding
 /// its fact at `band` holds unchanged. `None` where no operand was asked
 /// at `band`: the finish asks every pair.
-pub(crate) fn asked<T: Real + Bounds>(
+pub(crate) fn asked<T: Real>(
     body: &Body<T>,
     facts: &Tier3Facts<T>,
     band: Band,
@@ -283,7 +279,7 @@ pub(crate) fn asked<T: Real + Bounds>(
         .map(|(o, faces)| {
             let mut by: BTreeMap<Bucket, Vec<FaceKey>> = BTreeMap::new();
             for (&k, b) in faces {
-                if let Some(key) = bucket(&o.body, b) {
+                if let Some(key) = bucket(&o.body, k, b) {
                     by.entry(key).or_default().push(k);
                 }
             }
@@ -313,7 +309,7 @@ pub(crate) fn asked<T: Real + Bounds>(
                     }
                     continue;
                 }
-                let Some(candidates) = bucket(body, b).and_then(|k| buckets[n].get(&k)) else {
+                let Some(candidates) = bucket(body, f, b).and_then(|k| buckets[n].get(&k)) else {
                     continue;
                 };
                 for &k in candidates {

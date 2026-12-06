@@ -1607,7 +1607,7 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     pub(crate) clones: Option<CloneSlot<T>>,
     /// The finished operands, as the result's finish reads them
     /// ([`crate::Built::built_from`]).
-    pub(crate) operands: Vec<crate::FinishedOperand<T>>,
+    pub(in crate::boolean) operands: Vec<crate::FinishedOperand<T>>,
 }
 
 /// Where an operation puts its operand clones for its caller
