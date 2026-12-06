@@ -2984,7 +2984,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("sectors.rs", "sector_fault", "BooleanDecision::Corner", 1),
     ("sectors.rs", "coincident_run", "Coincide::Sectors", 1),
     ("sectors.rs", "departure_code", "Coincide::SectorSide", 1),
-    ("sectors.rs", "interior_side", "Coincide::Sectors", 1),
+    ("sectors.rs", "wall_side", "Coincide::Sectors", 1),
     ("sectors.rs", "crescent", "Coincide::Sectors", 3),
     (
         "sectors.rs",
