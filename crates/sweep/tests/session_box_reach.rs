@@ -153,14 +153,36 @@ fn box_verdict(errors: &[topo::ValidationError]) -> Option<bool> {
     }
 }
 
-/// The margin of a lone past-the-box refusal, metres.
+/// How far past the box's farthest face `walls` reach, metres: the
+/// largest overshoot among them, NaN where one reads no one number.
+fn farthest(walls: &topo::PastWalls) -> f64 {
+    walls
+        .iter()
+        .map(|p| {
+            p.margin
+                .readable_below_zero()
+                .to_string()
+                .parse::<f64>()
+                .unwrap_or(f64::NAN)
+        })
+        .fold(f64::NEG_INFINITY, |far, m| {
+            if far.is_nan() || m.is_nan() {
+                f64::NAN
+            } else {
+                far.max(m)
+            }
+        })
+}
+
+/// The overshoot of a lone past-the-box refusal past its farthest face,
+/// metres.
 fn past_margin(errors: &[topo::ValidationError]) -> f64 {
-    let [topo::ValidationError::OutsideSessionBox { margin }] = errors else {
+    let [topo::ValidationError::OutsideSessionBox { walls }] = errors else {
         panic!("the past-the-box refusal, alone: {errors:?}");
     };
-    let said = margin.readable_below_zero().to_string();
-    said.parse()
-        .unwrap_or_else(|_| panic!("a margin at f64 reads one number: {said}"))
+    let far = farthest(walls);
+    assert!(!far.is_nan(), "a margin at f64 reads one number: {walls:?}");
+    far
 }
 
 /// **A ball past the box is refused as past it however its poles lie**
@@ -276,7 +298,7 @@ fn a_body_whose_cover_alone_is_past_the_box_is_refused_as_a_limit() {
     let placed = topo::transform_rigid(&prism, &at).unwrap();
     let errors = topo::validate_geometric(&placed, tol).unwrap_err();
     assert_eq!(box_verdict(&errors), Some(false), "a limit: {errors:?}");
-    let [topo::ValidationError::SessionBoxUnshown { margin }] = &errors[..] else {
+    let [topo::ValidationError::SessionBoxUnshown { walls }] = &errors[..] else {
         panic!("the cover's limit: {errors:?}");
     };
     let said = errors[0].to_string();
@@ -285,14 +307,7 @@ fn a_body_whose_cover_alone_is_past_the_box_is_refused_as_a_limit() {
         "{said}"
     );
     assert!(
-        (margin
-            .readable_below_zero()
-            .to_string()
-            .parse::<f64>()
-            .unwrap()
-            - 0.25)
-            .abs()
-            < 1e-3,
+        (farthest(walls) - 0.25).abs() < 1e-3,
         "its net reaches 0.25 m past: {said}"
     );
     match topo::session_box_at(&prism, &at, tol) {
@@ -317,15 +332,9 @@ fn a_body_whose_cover_alone_is_past_the_box_is_refused_as_a_limit() {
 /// The box's verdict on `errors`, by class and margin: `("Outside", m)`,
 /// `("Unshown", m)`, `("Uncovered", NaN)`, or `("Other", NaN)`.
 fn box_class(errors: &[topo::ValidationError]) -> (&'static str, f64) {
-    let read = |m: &geom_core::MarginDiag| {
-        m.readable_below_zero()
-            .to_string()
-            .parse::<f64>()
-            .unwrap_or(f64::NAN)
-    };
     match errors {
-        [topo::ValidationError::OutsideSessionBox { margin }] => ("Outside", read(margin)),
-        [topo::ValidationError::SessionBoxUnshown { margin }] => ("Unshown", read(margin)),
+        [topo::ValidationError::OutsideSessionBox { walls }] => ("Outside", farthest(walls)),
+        [topo::ValidationError::SessionBoxUnshown { walls }] => ("Unshown", farthest(walls)),
         [topo::ValidationError::SessionBoxUncovered { .. }] => ("Uncovered", f64::NAN),
         _ => ("Other", f64::NAN),
     }
@@ -483,7 +492,10 @@ fn an_arc_whose_middle_alone_is_past_the_box_refuses_past_it() {
         Err(e) => {
             let said = format!("{e:?}");
             assert!(
-                said.contains("OutsideSessionBox { margin: MarginDiag(Value(-5"),
+                said.contains(
+                    "OutsideSessionBox { walls: PastWalls([PastWall { wall: BoxWall { axis: X, \
+                     positive: true }, margin: MarginDiag(Value(-5"
+                ),
                 "{said}"
             );
         }
