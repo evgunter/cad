@@ -86,17 +86,18 @@
 // arm can name what it caught; `LoftFault` is the same for
 // `EditError::LoftShape`. `SectionId` and `SectionIdFault` are the same
 // pair for `DocEdit::SetLoftSections` and
-// `EditError::SectionIdsRefused`.
+// `EditError::SectionIdsRefused`; `BoundShapeFault` for
+// `EditError::BoundShape`.
 // `AuthoredStep` is how an author who recorded a step reaches its id
 // and its pieces (`ProfileProgram::step`, `ProfileProgram::piece`) and
 // keeps it across a reshaping (`keep_grid`); `StepHandleRefusal` is
 // what those doors refuse with, and the shape types are what an
 // `AuthoredStep` is made of.
 pub use editor_core::{
-    Applied, AttrKind, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord, LoftFault,
-    Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, ProductReadFault, ProgramRefusal,
-    Recorded, Recording, SectionId, SectionIdFault, SlotValue, StepId, StepIdFault, Took, apply,
-    apply_replayed, slot_admits,
+    Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord,
+    LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, ProductReadFault,
+    ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue, StepId, StepIdFault,
+    Took, apply, apply_replayed, slot_admits,
 };
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
 // what `Doc::read_index` answers: what a node reads, and what reads it.
@@ -173,7 +174,9 @@ pub use editor_core::{Label, LabelFault};
 // `Claim` and `ClearanceBounds` are what `Node::Assertion` holds: a
 // value against a bound, or a clearance between two seats within its
 // bounds; `BoundEnd` addresses a clearance's bound slot
-// (`SlotId::ClearanceBound`).
+// (`SlotId::ClearanceBound`), `BoundShape` is how a claim bounds
+// (`DocEdit::SetBoundShape`), and `ReshapedEnd` is what each end holds
+// when `ClearanceBounds::reshaped` changes that shape.
 // `SitedFace` is a mate's head — a `SitedRef` whose name is a
 // `FaceName`, so a mate whose head names an edge does not compile —
 // and `FaceName`/`NotAFaceName` are the type that makes that true and
@@ -181,9 +184,10 @@ pub use editor_core::{Label, LabelFault};
 // mate needs all three: the constructor is the door, and its refusal
 // is what a caller who read a name out of a file has to handle.
 pub use editor_core::{
-    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, Claim, ClearanceBounds, FaceName,
-    MeasureOutcome, MeasurePrimitive, MeasureReads, MeasureVerb, Measured, NotAFaceName,
-    ObservedRefusal, PairMeasure, SitedFace, SitedRef, UnevaluatedReason, measure,
+    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
+    ClearanceBounds, FaceName, MeasureOutcome, MeasurePrimitive, MeasureReads, MeasureVerb,
+    Measured, NotAFaceName, ObservedRefusal, PairMeasure, ReshapedEnd, SitedFace, SitedRef,
+    UnevaluatedReason, measure,
 };
 
 // Expressions and their text door.
@@ -633,10 +637,14 @@ pub use topo::coincidence;
 // `ProgramStep::AlongTrace` say which crossing and which way
 // (`TraceCrossing`, `TracePassage`, `TraceSense`), and a resolution
 // that refuses says why (`ProgramResolveFault`, `TraceRefusal`,
-// `TraceStepFault`).
+// `TraceStepFault`). A resolution answers the kernel's loops beside
+// where each was written (`ResolvedProgram`, `WrittenAt`,
+// `LoopWrittenAt`; `WrittenAtFault` refuses a map built by hand), which
+// the step-edges door reads its records through.
 pub use editor_core::{
-    CanonicalSegment, DrawnOn, LoopProgram, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError,
-    StepArg, StepSegmentsError, TraceCrossing, TracePassage, TraceRefusal, TraceSense,
-    TraceStepFault, WrittenLoopFault, pen_fault, resolve_loops, resolve_written_loops,
+    CanonicalSegment, DrawnOn, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
+    RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
+    TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
+    pen_fault, resolve_loops, resolve_written_loops,
 };

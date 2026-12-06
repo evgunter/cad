@@ -152,3 +152,5 @@ PR 8242 (ONEROUND, a diff that does not touch `section_cert`) drew `CAD_FUZZ_SEE
 (e, z0, rc) (52.73, -20.89, 3.835)`, tilt 0,
 `Degeneracy { tangent: 1.048, top: 2.96e-9 }`. The PR touches no
 section code.
+
+**Another seed (2026-12-06, HELDRECORDS' `stack-land` lane, PR 7421's evidence run).** `CAD_FUZZ_SEED=0xf6389b4afc23bd89 CAD_FUZZ_EFFORT=1` at the default ε gives 2 mismatches, both a strip crossing at a tube circle's top read `Tangent("section_torus_square_wall_fold_half")` (`R 8.004, r 1.735, top 7.8e-10`; `R 61.00, r 53.90, top 1.37e-9`). The same seed fails identically on main `1fbb4577f2` (a local replay).

@@ -2,10 +2,12 @@
 id: an-ellipse-arcs-cover-reads-zero-near-distance-anywhere-between-its-semi-axes
 kind: issue
 title: a centre-held ellipse arc's cover reads its near distance about its mean circle less half its axes' difference, so every reader of a near distance from an ellipse reads zero anywhere between its semi-axes
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: M
+branch: embed/cover-gauge
+pr: 8493
 ---
 
 
@@ -99,3 +101,16 @@ stand in the tree:
 A second lane is building on the gauge (`embed/near-run`), so the fix
 here should give the cover and the gauge one reading of the Gram
 matrix's two eigenvalues, the least as `det` over the greatest.
+
+## Dispatched (2026-12-06)
+
+Branch `embed/cover-gauge`, off main, one implementer. Scope: the
+cover's own near reading of a centre-held ellipse arc bounded below
+by the gauge, in `geom::cover`; one reading of a 2×2 Gram matrix's two
+eigenvalues; `Gauge`'s surface kept for `embed/near-run`.
+
+**Review tier: single, FULL** (claims to falsify beside the style
+questions), difficulty letter M. A bound from below that readers
+certify on is not believed by reading it, and a missed over-read is a
+wrong certificate; the change is one function's reading and one
+shared spelling, so one reviewer covers it.
