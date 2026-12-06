@@ -107,7 +107,7 @@
 //! it reverts them. ∖ reads them before it reverts an operand part
 //! (`crate::census::curved_overlaps`) and refuses
 //! [`RevertError::CoincidentArcs`]; where the two tie at a vertex, tier 3
-//! refuses the tie (`HigherOrder`), right side or wrong, so no door
+//! refuses the tie (`CurveAlike`), right side or wrong, so no door
 //! finishes them. A single cusp is one edge, so its revert, the knife
 //! slit, is unaffected.
 //!

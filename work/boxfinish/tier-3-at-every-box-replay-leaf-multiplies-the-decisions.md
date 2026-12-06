@@ -2,12 +2,11 @@
 id: tier-3-at-every-box-replay-leaf-multiplies-the-decisions
 kind: issue
 title: Tier 3 at every sweep leaf in a box-scalar replay multiplies the decisions about 4.4× and makes docm9 rows take minutes
-status: parked
+status: open
 opened: 2026-11-02
 priority: P1
 cost: H
 refs: [6371]
-blocked_on: [a-drive-keeps-no-node-result-from-one-leaf-to-the-next, a-holes-finish-climbs-the-ladder-on-eight-pose-disc-decisions-that-end-indeterminate]
 ---
 
 Split from `the-sweep-doors-finish-refuses-what-the-box-studies-read`
@@ -315,3 +314,26 @@ the per-drive store (three quarters of the tour's time) and the hole
 finish's ladder climbs (what one finish costs). Its closing test
 stands: the box-lane rows inside their time bars with the switch off,
 taken again when both have landed, with PR 7370 and PR 7480 on main.
+
+## Un-parked (2026-12-05): the node store landed (PR 7850)
+
+A drive now serves a node result an earlier leaf holds: on the tour's
+512-leaf study 2,496 of 11,253 node runs are built and the drive takes
+8.0 s against 48.9 s. With the store, the weighed design of fork-log
+row 302 is built whole. What this row owes before it closes is its own
+measurement taken again on main: what a drive still pays per leaf, and
+whether any of it is a finish repeated where the box does not move the
+body.
+
+## Measured (2026-12-06, M24b): with the store, the time bars hold with the box arm off; what is left is what one finish adds
+
+Probe lane 4 (`probe/M24-REPORT.md` on `boxfinish/probe-4` at `cc1b448416`; the message is `probe/briefs/M24b-report.md` on `boxfinish/briefs`), main `c3b07ca163`, store on as shipped, one run each on an idle box. Switch on against box arm off (M10's arm-off figure, read, in brackets):
+
+- **Inside the 1.0 s bar with the arm off:** the slab 0.031 against 0.073 s (33.8 ms); `driving_writes_nothing` 0.062 against 0.165 s; the three `docm9` fast rows 0.035 to 0.052 against 0.088 to 0.124 s; the revolved circle 0.117 against **0.956 s** (1.01 s), inside by 4 % and not decomposed. The a0 plate (slow set) 0.431 against 0.744 s (1.72 s).
+- **Red with the arm off, each held by its own row:** the two-parameter and band-parameter plates certify nothing in 6.1 s (27 s): the plate's Extrude refuses its volume on `props_chart_junction_closed` reading `Invalid` (21 of 31 finishes) and on `props_meridian_on_surface` (10): `the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number`. The width row settles at 0.468896 (M10: 0.21516) and refuses past it on `positive_volume_exact`: `check-7s-volume-reading-is-loose-over-a-box`; M10's ray part is gone. Both are parked on the read door.
+- **Red with the arm off and this row's own:** the `m10_8` plain pin reads 788 symbolic / 1007 numeric decisions against the pinned 440 / 496 (1.79× / 2.03×; M10: 5.4× / 6.3×). Nothing refuses: these are the finish's own decisions, and the slab shows the same counts.
+- **Slow and not decomposed:** the `docm9` search rows take 0.95 to 9.0 s with the arm off against 0.22 to 1.71 s (4.3× to 5.3×); they run a `RangeSearch`, which the lane's node instrument does not see.
+- **The same on both arms:** `the_directed_search_proves_ground_on_the_plate_the_level_drive_cannot` passes on both now and takes 71.0 / 68.9 s; its level drive certifies nothing in 51 replays, the Union refusing in each with `name_frag_on_member_edge` at `Enclosure [0, w]`, w the leaf's width. Filed: `a-unions-naming-check-reads-zero-to-the-leafs-width-in-every-leaf-of-the-directed-searchs-plate`.
+- Not taken: `a_boxed_rectangle` (M10's out-of-memory row); repeat runs.
+
+**Against the closing test.** "A body a drive does not change is not finished again per leaf": met (M24a; `a-drive-finishes-a-body-again-…` closed). The time bars: met for every fast-set row, the revolved circle by 4 %. **Not shown:** "a finish does not repeat a decision the door's build took on the same body in the same leaf, or says why it must": the finish adds 348 symbolic and 511 numeric decisions to the slab's 440 / 496 and nobody has said which are repeats; and the search rows' factor. **M24c** (`probe/briefs/M24c-what-a-finish-adds.md`) asks both, the naming margin and the revolved circle's table. The row stays open at P1 on that measurement; its price is re-taken from it.
