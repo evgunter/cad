@@ -179,8 +179,8 @@ use core::fmt;
 
 use crate::gate::{Escalation, Gate, decide, prove};
 use geom_core::{
-    Arc2, Band, BandError, COINCIDENCE_RECOURSE, Decide, Indeterminate, KERNEL_DEFECT_ENDING,
-    Margin, MarginDiag, Point2, Real, Sign, Tell, Tol, Told, UnitVec2, Vec2,
+    Arc2, ArcSweep, Band, BandError, COINCIDENCE_RECOURSE, Decide, Indeterminate,
+    KERNEL_DEFECT_ENDING, Margin, MarginDiag, Point2, Real, Sign, Tell, Tol, Told, UnitVec2, Vec2,
 };
 
 /// The recourse of [`ProfileError::ArcBelowSceneResolution`], and of
@@ -808,6 +808,33 @@ impl core::fmt::Display for LoopRole {
 /// the segment's construction made, carried, or for a segment that
 /// recorded none (a table's, or an arc read as a line) decided once, at
 /// validation, from its vertices. The sweep's traversal carries them.
+///
+/// An arc's turn is one of two senses, so an arc that turns neither way
+/// cannot be written: the classifier reads a stored arc whose
+/// straightness is `Zero` as a line, and refuses a full turn whose sense
+/// is `Zero`, before an arc exists.
+///
+/// ```
+/// use geom_core::{Arc2, ArcSweep, Point2, UnitVec2};
+/// use profile::SegmentKind;
+///
+/// let _ = SegmentKind::Arc {
+///     arc: Arc2 { centre: Point2::new(0.0, 0.0), radius: 1.0, sweep: -1.0 },
+///     turn: ArcSweep::Cw,
+///     radials: [UnitVec2::exact_x(), UnitVec2::exact_y()],
+/// };
+/// ```
+///
+/// ```compile_fail
+/// use geom_core::{Arc2, Point2, Sign, UnitVec2};
+/// use profile::SegmentKind;
+///
+/// let _ = SegmentKind::Arc {
+///     arc: Arc2 { centre: Point2::new(0.0, 0.0), radius: 1.0, sweep: -1.0 },
+///     turn: Sign::Zero,
+///     radials: [UnitVec2::exact_x(), UnitVec2::exact_y()],
+/// };
+/// ```
 #[derive(Debug, Clone, Copy)]
 pub enum SegmentKind<T: Real> {
     /// A straight segment on its chord.
@@ -820,10 +847,15 @@ pub enum SegmentKind<T: Real> {
         /// The carrier (sketch coordinates) and the signed sweep Δθ from
         /// the segment's start to its end, positive counterclockwise.
         arc: Arc2<T>,
-        /// The turn sense: `Positive` = counterclockwise sweep,
-        /// `Negative` = clockwise. Never `Zero` (that
-        /// classification is a `Line`).
-        turn: Sign,
+        /// Which way the arc winds about its centre: the sense the
+        /// classifier decided off its sweep, one sense for the whole
+        /// value at every scalar. At `f64` it is the sweep's sign, at
+        /// `Dual` its value's; at an enclosure scalar (`Interval`) it is
+        /// the sign of every point of the box, because a sagitta that
+        /// straddles zero reads `Zero` and the segment is a line; at
+        /// `Sym` it is the sense its value channel decided, so the same
+        /// for every value the form stands for within that box.
+        turn: ArcSweep,
         /// The unit radials, centre to vertex, at the start and at the
         /// end.
         radials: [UnitVec2<T>; 2],
@@ -1045,13 +1077,9 @@ impl<T: Real> ValidatedLoop<T> {
     /// // One filleted corner, found by structure — no radius scan.
     /// let blends = slot.loops()[0].blend_arcs();
     /// assert_eq!(blends.len(), 1);
-    /// match blends[0].kind {
-    ///     SegmentKind::Arc { arc, .. } => {
-    ///         assert!((arc.radius - 0.25).abs() < 1e-12);
-    ///         assert!(arc.centre.x.abs() < 1e-12);
-    ///     }
-    ///     SegmentKind::Line { .. } => panic!("a fillet is an arc"),
-    /// }
+    /// let arc = blends[0].arc;
+    /// assert!((arc.radius - 0.25).abs() < 1e-12);
+    /// assert!(arc.centre.x.abs() < 1e-12);
     /// ```
     #[must_use]
     pub fn blend_arcs(&self) -> Vec<BlendArc<T>> {
@@ -1061,11 +1089,15 @@ impl<T: Real> ValidatedLoop<T> {
                 && self.cusp_joints.binary_search(&v).is_err()
         };
         (0..n)
-            .filter(|&j| matches!(self.segments[j].kind, SegmentKind::Arc { .. }))
             .filter(|&j| tangent_at(j) && tangent_at((j + 1) % n))
-            .map(|j| BlendArc {
-                segment: j,
-                kind: self.segments[j].kind,
+            .filter_map(|j| match self.segments[j].kind {
+                SegmentKind::Arc { arc, turn, radials } => Some(BlendArc {
+                    segment: j,
+                    arc,
+                    turn,
+                    radials,
+                }),
+                SegmentKind::Line { .. } => None,
             })
             .collect()
     }
@@ -1093,14 +1125,20 @@ impl ValidatedLoop<f64> {
 }
 
 /// One blend arc of a validated loop: which canonical segment it is,
-/// and the arc data the classifier gave it.
+/// and the fields of its [`SegmentKind::Arc`].
 #[derive(Clone, Copy, Debug)]
 pub struct BlendArc<T: Real> {
     /// The canonical segment index within the loop (segment `j` runs
     /// from vertex `j` to vertex `j + 1 mod n`).
     pub segment: usize,
-    /// The classified carrier — always [`SegmentKind::Arc`] here.
-    pub kind: SegmentKind<T>,
+    /// The carrier and the signed sweep from the segment's start to
+    /// its end.
+    pub arc: Arc2<T>,
+    /// Which way the arc winds about its centre, read per scalar as
+    /// [`SegmentKind::Arc`]'s `turn` is.
+    pub turn: ArcSweep,
+    /// The unit radials, centre to vertex, at the start and at the end.
+    pub radials: [UnitVec2<T>; 2],
 }
 
 /// A validated, canonicalized profile — the only thing sweeps accept.
@@ -2558,7 +2596,7 @@ fn loop_orientation<T: Decide>(segs: &[Seg<T>], band: Band) -> Result<Sign, Esca
                 // spells a square the one way the rule names, not
                 // because this site was wide.
                 twice_area = twice_area + g.arc.radius.powi(2) * theta.less_sin();
-                perimeter = perimeter + g.arc.radius * theta.abs();
+                perimeter = perimeter + g.arc.radius * g.arc.angle_swept(g.turn);
             }
         }
     }

@@ -810,13 +810,13 @@ fn structure_refusal_renders_its_payloads_as_words_not_debug() {
         );
     }
 
-    // The arc carries its turn through `Sign`'s own words.
+    // The arc carries its turn.
     assert_eq!(
         SegmentShape::Arc {
-            turn: Sign::Positive
+            turn: ArcSweep::Ccw
         }
         .to_string(),
-        "an arc turning positive"
+        "an arc turning counterclockwise"
     );
 
     // The composed sentence: a `Flipped` refusal names both sides, and
