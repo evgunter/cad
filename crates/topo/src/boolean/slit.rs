@@ -47,6 +47,13 @@
 //! a record puts on the face's corner: the two vertices' cones are one
 //! once the line parts.
 //!
+//! A ring or a slit puts the edge, its twin and their ends on the face's
+//! boundary, after the Boolean's carry placed its records: a vertex that
+//! rested on the face at an end's point rests on that end now. So every
+//! record naming such a face is read again once the parting is built,
+//! the face divided into itself and those cells, and lands on each pair
+//! whose interiors meet (`[topology.records]`'s carry).
+//!
 //! Where it reads an edge whose material parts it and the parting is not
 //! built, the Boolean refuses ([`EdgeInFaceGap`]) rather than leave the
 //! one edge: an edge one of whose faces is tangent to the face leaves a
@@ -379,8 +386,10 @@ pub(super) struct Parted {
 /// both of the edge's faces leave the line into**, and returns the
 /// records that hold after it: the edge-on-face and vertex-on-face
 /// records the parting makes structure are dropped, a record of a joined
-/// end is its kept vertex's, and a record of the edge, or of an end it
-/// divides, is held by the twin too.
+/// end is its kept vertex's, a record of the edge, or of an end it
+/// divides, is held by the twin too, and any other record naming a face
+/// the parting rode in and did not divide is read again on it
+/// ([`reread_on_parted`]).
 ///
 /// An edge lies in a face `f` it does not bound where its carrier lies
 /// on `f`'s surface and an edge-on-face record names the pair, or `f`

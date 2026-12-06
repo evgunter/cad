@@ -6,6 +6,7 @@ status: open
 opened: 2026-11-23
 priority: P1
 cost: M
+parent: a-cut-that-trims-a-kept-face-leaves-a-record-on-it-stale
 ---
 
 
@@ -68,3 +69,33 @@ and if `meets` is the one that moves, every divided-cell carry reads
 by it, so its rows move with it. If the body changes between them: the
 carry reads the body the gate will read.
 
+
+## 2026-12-06 — separated: one body each, the readers agree; the body changes between them
+
+Measured on `heldrecords/zip-stale` with prints in the kernel (reverted),
+"under the lying pyramid's ray", `y − x`, at rest, both readers asked of
+the record `VertexOnFace(12, top)` at three points: the body the carry is
+handed (`boolean::ops::carry`), the body the gate is handed, and the
+body after `sort_into_pieces`.
+
+- On the carry's body: `RecordConfirm::meets` → `Ok(true)`,
+  `confirm_only` → confirmed. The cutter's apex (17) is on the
+  recorded vertex's point and rests on the top's interior (its own
+  record `VertexOnFace(17, top)` is in the list); the top's loops hold
+  neither vertex.
+- On the gate's body, before and after the sort: `meets` → `Ok(false)`,
+  `confirm_only` → `StaleContactDeclaration { VertexOnFace }`. The
+  top's loops now hold 17.
+
+So the two readers give one answer on each body. What moves 17 onto
+the top's boundary is not the zip: it is `boolean::slit::part_riders`,
+which runs after the carry and parts the cutter's edge lying along the
+ray in the top into a zero-area ring of the top. The parting dropped
+its own end's record `(17, top)` as structure and left `(12, top)`,
+false on its body; the vertex pair `(12, 17)` was already recorded.
+
+The fix is in the carrying row: `part_riders` reads every record naming
+a face it rode in again after the parting, the face divided into itself
+and the cells the parting put on it, and `(12, top)` lands on `(12, 17)`.
+Nothing in either reader changes, so no divided-cell carry's rows move
+on this row's account.
