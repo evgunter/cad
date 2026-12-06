@@ -420,24 +420,6 @@ impl ClearanceVerdict {
             Self::Refused(_) => None,
         }
     }
-
-    /// **The parameter point the verdict stands at**, where it cites a
-    /// pair the `f64` rebuild verified: that rebuild's point. `None`
-    /// for a verdict that cites no pair, which says nothing of where
-    /// the rebuild stood.
-    pub fn point(&self) -> Option<&ParamWitness> {
-        self.pair().map(|witness| &witness.param)
-    }
-
-    /// **The pair the verdict cites**, verified on the `f64` rebuild:
-    /// where it stands, what it found, and what the rebuild built at
-    /// each side ([`Witness`]). `None` for a verdict that cites none.
-    pub fn pair(&self) -> Option<&Witness> {
-        match self {
-            Self::Within(witness) | Self::Violated(witness) => Some(witness),
-            Self::Holds | Self::Exceeded | Self::Refused(_) => None,
-        }
-    }
 }
 
 /// A verified pair: where in the parameter box, and where on the two
@@ -454,14 +436,6 @@ pub struct Witness {
     /// body it resolved to, so a reader drawing the pair reads it here
     /// rather than resolving the seat a second time.
     pub sides: [(RecipeNodeId, u32); 2],
-    /// **What the `f64` rebuild built at each side**: the content key of
-    /// the rebuild's result at each of [`Self::sides`]' nodes, in order.
-    /// The rebuild is the document evaluated at [`Self::param`], so the
-    /// point alone fixes it only while the document's expressions are
-    /// the ones it read; these keys fix the bodies the pair was found
-    /// on. `None` on a side where no evaluation's rebuild stands behind
-    /// the pair (the query door's, which rebuilds per candidate).
-    pub rebuilt: [Option<crate::ContentKey>; 2],
 }
 
 impl Witness {
@@ -1078,6 +1052,34 @@ pub struct ClearanceReport {
     receipt: CellReceipt,
     widths: DischargeWidths,
     decided: usize,
+    /// What the verdict read of the `f64` rebuild, where it read it
+    /// ([`RebuildHold`]): serving state, which a memo holds a prior
+    /// report to, and no reader of the report sees.
+    read: Option<RebuildHold>,
+}
+
+/// **What a verdict that read the `f64` rebuild stands on.**
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum RebuildHold {
+    /// The rebuild built a keyed result at both sides ([`RebuildRead`]).
+    Stood(RebuildRead),
+    /// The verifier read a side the rebuild built no keyed result at (a
+    /// node that failed there): nothing holds the verdict to what it
+    /// read, and it is decided again.
+    Unkeyed,
+}
+
+/// **What a clearance's verdict read of the `f64` rebuild**: the point
+/// the rebuild stood at, the two sides the verifier read there, and the
+/// rebuild's content key at each. A verdict that read the rebuild (a
+/// pair it verified, or a refusal its verifier raised) is the document
+/// at that point; the point alone fixes it only while the document's
+/// expressions are the ones it read, and the keys fix what was built.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RebuildRead {
+    pub(crate) param: ParamWitness,
+    pub(crate) sides: [(RecipeNodeId, u32); 2],
+    pub(crate) keys: [crate::ContentKey; 2],
 }
 
 impl ClearanceReport {
@@ -1255,7 +1257,18 @@ impl ClearanceReport {
             receipt: report.receipt,
             widths: report.widths,
             decided: report.decided,
+            read: None,
         }
+    }
+
+    /// This report, standing on what its verdict read of the rebuild.
+    pub(crate) fn having_read(self, read: Option<RebuildHold>) -> Self {
+        Self { read, ..self }
+    }
+
+    /// What the verdict read of the rebuild, where it read it.
+    pub(crate) fn rebuild_read(&self) -> Option<&RebuildHold> {
+        self.read.as_ref()
     }
 
     /// A report that never got as far as a subdivision.
@@ -1265,6 +1278,7 @@ impl ClearanceReport {
             receipt: CellReceipt::default(),
             widths: DischargeWidths::empty(),
             decided: 0,
+            read: None,
         }
     }
 }
@@ -1546,7 +1560,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
         let verdict = verdict_of(
             report.verdict,
             || witness_point(queried),
-            ([(a.at, a.body), (b.at, b.body)], [None, None]),
+            [(a.at, a.body), (b.at, b.body)],
             refused,
         );
         ClearanceReport {
@@ -1554,6 +1568,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
             receipt: report.receipt,
             widths: report.widths,
             decided: report.decided,
+            read: None,
         }
     }
 }
@@ -1768,6 +1783,7 @@ impl LeafFold {
                 receipt: self.receipt,
                 widths: self.widths,
                 decided: self.decided,
+                read: None,
             }
             .serialize()
         );
@@ -1802,6 +1818,7 @@ impl LeafFold {
             receipt: self.receipt,
             widths: self.widths,
             decided: self.decided,
+            read: None,
         }
         .rendered();
         let mut s = String::new();
@@ -2251,7 +2268,7 @@ pub(crate) fn closest_pair(
 pub(crate) fn verdict_of(
     verdict: BoundVerdict<GeometryWitness>,
     param: impl Fn() -> ParamWitness,
-    (sides, rebuilt): ([(RecipeNodeId, u32); 2], [Option<crate::ContentKey>; 2]),
+    sides: [(RecipeNodeId, u32); 2],
     refused: impl FnOnce(EngineRefusal) -> ClearanceRefusal,
 ) -> ClearanceVerdict {
     let at = |geometry| {
@@ -2259,7 +2276,6 @@ pub(crate) fn verdict_of(
             param: param(),
             geometry,
             sides,
-            rebuilt,
         })
     };
     match verdict {
