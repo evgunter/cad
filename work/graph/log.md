@@ -63,3 +63,34 @@
   words, so G4 holds while the tree still stands. `graph-pane` waits
   for the model and layout lanes to land rather than stacking on them,
   since their APIs can still move in review.
+- 2026-12-05 — PR 8403 (`graph-seat-class-vocabulary` +
+  `graph-recipe-graph-model`) merged on green CI after a single FULL
+  review on Opus 5.5 (mergeable, no MAJOR; two MINORs and the style
+  points fixed in one pass, read by the orchestrator). `crate::seatclass`
+  replaces `world::reads_as_body` (material / shape / reference;
+  `Tool` is a split's plane, so Reference); `crate::graph` gives boxes,
+  arrows equal to `Doc::upstream`, and `upstream_cone`/`downstream_cone`.
+  Class finding, logged here: a test moved to the slow set by the
+  0.25 s rule leaves the property it guards unguarded at the PR gate
+  for edits to the code it covers; the fix here was a fast-set guard on
+  one small fixture beside the corpus row. Lanes landing a slow corpus
+  row should ship that pair.
+- 2026-12-05 — PR 8412 (`graph-status-in-properties`) merged on green
+  CI. It had a single FULL review on Opus 5.5, verdict mergeable with
+  no MAJOR. Seven points were fixed in one pass, which the
+  orchestrator read. Class finding, filed on CHROME's slate: a slot's
+  note in Properties repeats its node's failure words. Every
+  `SlotFault` arm got a disposition there; it is a design question
+  about slot notes. The doubling while the tree still stands goes when
+  the Features pane is retired.
+- 2026-12-05 — PR 8405 (`graph-layered-layout`) merged. First FULL
+  review on Opus 5.5 found a MAJOR: the "straight chain" promise held
+  only for the shapes its test built, because a reference read could
+  bend the chain. The fix pass made solid placement come first across
+  the whole layer. A delta review by the same reviewer found it
+  mergeable, with two MINORs fixed by the orchestrator: the doc's
+  overclaim, and the random test trimmed to 8 cases to stay under the
+  fast-set bar. Filed the solid-lane residue (P3). Class note: a test
+  whose fixtures avoid the failing configuration by construction (Q3)
+  hid the MAJOR. Write layout tests from adversarial shapes as well as
+  intended ones.
