@@ -68,3 +68,53 @@ about 5.2e-8 m past 19v1's end — hand estimate from the carriers).
 CR-M at 14v1: rate(t_v) [-5e-324, 5e-324] at every width; signed least second (f64)
 0.09997 (w 2.45e-2) ... 0.1000 (w <= 3e-3 down to 1.46e-9); lever 1; depth
 rate^2/(2 least) = 0 (f64 underflow) m.
+
+### Correction to CR_M (applied before every step-3 reading below)
+
+The first CR_M build multiplied the second derivative by `away`. The height off the line
+is ½·h''·(t − t_v)², so the face side is `sigma` alone. At 14v1 away = +1, so the step-2b
+readings stand (re-run after the fix: pair Embedded, body S0/S1 as above). The first
+build's topo rows under CR_M are void.
+
+### Step 3 (reach and safety; S0 unless named; gate test env)
+
+Witness test (7 bodies x 2 orders = 14 door verdicts):
+- CR_RUN=1 against off, under S0 and under S1: no verdict moves. leaning prism −0.5's
+  receipt loses one split (436 -> 435).
+- CR_M=1 against off: under S0 no verdict moves. Under S1 only the square moves
+  (2v1x12v1 Uncertified -> Budget Depth 40 on 6v1x9v1).
+- CR_M lets 18 walks through by the second-order sign per run: 14 in the door runs on 4
+  bodies (bracket y=0 2+2, bracket y=1 1+1, leaning prism −0.5 2+2, the square 2+2), plus
+  4 in the square's pair-alone runs.
+All 11 rows of band_turn_overrun_fillet_model.rs and band_turn_overrun_verdict.rs pass
+with each switch (as they do off). The verdict file does not ask the embedding door.
+
+topo, `--profile ci -E 'test(/corner|reflex|presentation|run_/)'`, 588 tests:
+- off: 2 fail at the probe base (second_order_rows::the_sagitta_is_levered_at_the_run_handed_in,
+  tied_rows::an_end_with_no_run_is_never_read_at_second_order).
+- CR_RUN=1: +2 fail. presentation_rows::a_curve_tangent_to_a_rim_at_the_corner_is_not_read_by_the_line
+  (pinned Local; now Of((0.95,1.05),(0.45,0.5002538...)), presented by the run) and
+  presentation_rows::a_curve_that_rises_back_across_the_rim_is_not_read_by_the_line
+  (pinned Local; now Of((0.95,2.0),(0.3,0.55)), presented by the run).
+- CR_M=1 (fixed): +3 fail, each a reading-identity pin now read by the line, not the run:
+  a_line_tangent_to_the_arc_at_the_corner_is_read_with_it_as_one_run ("a run, the line shared"),
+  a_planes_line_edge_is_read_through_its_corner_with_an_arc ("the tangent join at (1, 0) is one run"),
+  the_graph_runs_on_along_an_arc_the_cell_reaches_at_the_vertex_alone ("the floor is read by the run").
+
+### 6v1 x 9v1 (S1 + CR_M; `CR_DIST=1` logs `CR-DIST`, `CR-MINSEP`, `CR-VERTEX`, `CR-EDGEENDS`)
+
+Band zero eps = 1e-9. 6v1 (the leaning end plane) has vertices 1v1, 13v1, 12v1, 5v1;
+9v1 has 14v1, 10v1, 9v1, 15v1. They share no vertex and no edge.
+13v1 = (-4.7123887062e-7, 0, 0.8999999476401225), 14v1 = (-4.7123888414e-7, 0, 0.9).
+Gap bracket [5.23598775e-8, 5.2359878e-8] m (52 eps):
+- lower bound: 9v1 has z >= 0.9 (z = 0.9 + 0.1 cos u, u in [0, pi/2] from its rows);
+  6v1 is a planar polygon, so its z <= its largest vertex z, 0.8999999476401225;
+- upper bound: |14v1 - 13v1|.
+clearance::min_separation(6v1, 9v1) gives lo 0, hi 1.43e-3, refused 13: no bracket.
+Deepest cell pair, depth 40:
+- 6v1 cell u (-0.39999995, -0.39912104) v (-0.75, -0.74853516),
+  box x [-4.71238871e-7, -4.70778676e-7] y [-1.46e-3, 1.8e-15] z [0.89912104, 0.89999995];
+- 9v1 cell u (pi/2, 1.58306817) v (0.99902365, 1.00000021),
+  box x [-4.71238885e-7, 9.76e-4] y [-7.5e-6, 0] z [0.89877285, 0.9];
+- box separation [0, 2.146e-3].
+The boxes overlap on all three axes: each cell is about 1 mm, against a 5.2e-8 m gap.

@@ -11454,7 +11454,9 @@ fn leaves_line(
         if holds_vertex && (cr_log(corner) || std::env::var("CR_M").is_ok_and(|v| v == "1")) {
             let d = 1e-6;
             let second = |x: f64| (mid(h.rate(held, at(x + d))) - mid(h.rate(held, at(x - d)))) / (2.0 * d);
-            let signed = sigma * away;
+            // The height above the line is ½·h''·(t − t_v)², the same sign
+            // either way along t: the face side is `sigma`, not `sigma·away`.
+            let signed = sigma;
             let least = (0..=8)
                 .map(|i| signed * second(t.lo() + (t.hi() - t.lo()) * f64::from(i) / 8.0))
                 .fold(f64::INFINITY, f64::min);
@@ -11476,6 +11478,7 @@ fn leaves_line(
                 );
             }
             if pass {
+                eprintln!("CR-M-PASS vertex {corner:?} width {width:e} least {least:e}");
                 got = Ok(Sign::Positive);
             }
         }

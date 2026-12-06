@@ -2837,6 +2837,13 @@ where
         if let Err(stop) = walk.split(task, || {
             split_by(pair, x, y, axes, None).map(|(lo, hi)| [lo, hi])
         }) {
+            if std::env::var_os("CR_DIST").is_some() {
+                let sep = separation(&pair.a.enc, &pair.b.enc);
+                eprintln!(
+                    "CR-DIST budget {stop:?} faces {:?}/{:?} depth {} | a u {:?} v {:?} enc {:?} | b u {:?} v {:?} enc {:?} | separation [{:e},{:e}] | open below {} above {}",
+                    x.face, y.face, pair.depth, pair.a.u, pair.a.v, pair.a.enc, pair.b.u, pair.b.v, pair.b.enc, sep.lo(), sep.hi(), split.below, split.above
+                );
+            }
             let refusal = EngineRefusal::Budget {
                 stop,
                 a: x.face,

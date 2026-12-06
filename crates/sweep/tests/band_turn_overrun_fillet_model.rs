@@ -506,6 +506,33 @@ fn the_model_reads_the_box_corner_by_hand_and_every_witness() {
             if std::env::var_os("CR_FACTS").is_some() && what == "the box corner leaning square" {
                 cr_facts(&out.body, &format!("{what} {order:?}"));
             }
+            // PROBE (corner-run): faces 6v1 and 9v1, measured.
+            if std::env::var_os("CR_DIST").is_some() && what == "the box corner leaning square" {
+                let band = geom_core::Band::linear(tol()).expect("band");
+                eprintln!("CR-BAND zero {:e}", band.zero());
+                let g = out.body.geometric();
+                let pick = |name: &str| g.body().faces().map(|(k, _)| k).filter(|k| format!("{k:?}").contains(name)).collect::<Vec<_>>();
+                let res = topo::clearance::min_separation(
+                    &topo::clearance::Side { body: g.body(), faces: pick("(6v1)") },
+                    &topo::clearance::Side { body: g.body(), faces: pick("(9v1)") },
+                    true,
+                    band,
+                    topo::clearance::Budgets { max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 65_536 },
+                );
+                eprintln!("CR-MINSEP 6v1/9v1 {order:?} -> {res:?}");
+                for (vk, _) in out.body.vertices() {
+                    let s = format!("{vk:?}");
+                    if ["(13v1)", "(14v1)", "(15v1)", "(10v1)"].iter().any(|n| s.contains(n)) || true {
+                        eprintln!("CR-VERTEX {order:?} {vk:?} {:?}", point_at(&out.body, vk));
+                    }
+                }
+                for (ek, e) in out.body.edges() {
+                    let f0 = out.body.face_of_half_edge(e.he_plus);
+                    let f1 = out.body.face_of_half_edge(e.he_minus);
+                    let [a, b] = ends(&out.body, ek);
+                    eprintln!("CR-EDGEENDS {order:?} {ek:?} faces {f0:?} {f1:?} ends {a:?} {b:?}");
+                }
+            }
             // PROBE (corner-run): the pair 2v1 x 12v1 asked alone.
             if what == "the box corner leaning square" {
                 let g = out.body.geometric();
