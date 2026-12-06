@@ -424,7 +424,7 @@ impl SymbolicDials {
     }
 
     /// The budget as the scalar's own type.
-    fn budget(self) -> geom_core::SymBudget {
+    pub(crate) fn budget(self) -> geom_core::SymBudget {
         geom_core::SymBudget {
             max_terms: self.max_terms,
             max_degree: self.max_degree,
@@ -1316,6 +1316,7 @@ pub(crate) fn witness_build(
         resolver: resolver.cloned(),
         ..witness_options(analyzed, stop)
     };
+    crate::m30_probe::driven(doc, analyzed, tol);
     let witness: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
     if let Some(stopped) = crate::Stopped::of(witness.outcome) {
         return Err(DriveRefusal::Stopped(stopped));

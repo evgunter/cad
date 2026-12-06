@@ -22,6 +22,7 @@ pub mod appearance;
 pub mod checks;
 pub mod clearance;
 pub mod coincide;
+pub(crate) mod m30_probe;
 pub mod continuation;
 mod decision;
 pub mod diff;

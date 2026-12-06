@@ -5142,7 +5142,7 @@ pub fn evaluate<T>(
     tol: Tol,
 ) -> Evaluation<T>
 where
-    T: OwnRecord,
+    T: OwnRecord + 'static,
 {
     let mut ev = evaluate_at_descent(
         doc,
@@ -5157,6 +5157,7 @@ where
     if opts.pin {
         ev.pin = Some(crate::persist::content_pin(doc, tol));
     }
+    crate::m30_probe::hook(doc, &ev, opts, tol);
     ev
 }
 
