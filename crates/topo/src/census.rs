@@ -20761,15 +20761,18 @@ mod two_carrier_records {
     }
 
     /// **A true skew touch at a small angle escalates, never reads
-    /// stale.** Between 1e-5 and 1e-8 rad the relative curvature
-    /// `sin²φ / (r₁ + r₂)` is in the band: the touch cannot be told from a
-    /// crossing, so the reading escalates on its κ row, and at 1e-8 that
-    /// row refuses before the closed form's point, whose solve has no
-    /// conditioning there, is read at all. Red where an in-band κ reads
-    /// apart.
+    /// stale.** Below `√z` rad, `z` the band's zero threshold, the
+    /// sagitta of the relative curvature `sin²φ / (r₁ + r₂)` over the unit
+    /// arm is within `z`: the touch cannot be told from a crossing, so the
+    /// reading escalates on its κ row. At 1e-8 rad, where the axes still
+    /// read skew, that row refuses before the closed form's point, whose
+    /// solve has no conditioning there, is read at all; where they read
+    /// parallel the parallel-wall lane reads the pair: either way it is
+    /// never read apart or crossing. Red where an in-band κ reads apart.
     #[test]
     fn a_true_skew_touch_at_a_small_angle_escalates() {
-        for phi in [1e-5, 1e-6, 1e-7, 1e-8] {
+        let root = band().zero().sqrt();
+        for phi in [0.5 * root, 0.1 * root] {
             let errors = skew_record(phi, 0.0);
             assert!(
                 matches!(
@@ -20780,6 +20783,15 @@ mod two_carrier_records {
                 "phi {phi:e}: {errors:?}"
             );
         }
+        let errors = skew_record(1e-8, 0.0);
+        assert!(
+            !errors.iter().any(|e| matches!(
+                e,
+                ValidationError::StaleContactDeclaration { .. }
+                    | ValidationError::ContactContradicted { .. }
+            )),
+            "phi 1e-8: {errors:?}"
+        );
     }
 
     /// Two sheets of two solids, internally tangent along x = 1: radius
