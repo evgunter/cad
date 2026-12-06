@@ -1,0 +1,63 @@
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 008ba2f7b0..5960cab7e3 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -2606,7 +2606,7 @@ impl<'a> Presentation<'a> {
+             Self::Vacuous => Vec::new(),
+             Self::Of(p) => vec![p],
+             Self::Pair(p, q) => vec![p, q],
+-            Self::Sectors(ps) => ps.iter().collect(),
++            Self::Sectors(ps) => ps.iter().take(if tmp_mut("M3") { 2 } else { usize::MAX }).collect(),
+         }
+     }
+ }
+@@ -6124,6 +6124,7 @@ fn partial_zero(
+ /// **A strip's end** is not a two-line corner: the cell holds a third
+ /// line edge, the end's other neighbour across the face, which caps the
+ /// rectangle of the end's convex corner.
++fn tmp_mut(m: &str) -> bool { std::env::var("TMP_MUT").is_ok_and(|v| v.split(',').any(|x| x == m)) }
+ fn present_plane<'a>(
+     piece: &Piece<'a>,
+     near_edges: &[usize],
+@@ -6568,8 +6569,11 @@ fn present_plane<'a>(
+                 }
+             }
+         };
+-        let first = cone(a, &zero(e1, (v1, w1)))?;
+-        let second = cone(bv, &zero(e2, (v2, w2)))?;
++        let (first, second) = if tmp_mut("M4") {
++            (cone(a, &zero(e2, (v2, w2)))?, cone(bv, &zero(e1, (v1, w1)))?)
++        } else {
++            (cone(a, &zero(e1, (v1, w1)))?, cone(bv, &zero(e2, (v2, w2)))?)
++        };
+         Ok(match (first, second) {
+             (None, None) => Presentation::Vacuous,
+             (Some(p), None) | (None, Some(p)) => Presentation::Of(Box::new(p)),
+@@ -6602,7 +6606,7 @@ fn present_plane<'a>(
+     // vertex the walk does not pass as two such visits, is the face's
+     // fact, the same in every cell holding `vtx`: `Structural`.
+     let sectors = |vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
+-        let stuck = || Unpresented::Structural(Stuck::at(vtx));
++        let stuck = || if tmp_mut("M1") { Unpresented::Local } else { Unpresented::Structural(Stuck::at(vtx)) };
+         let order = b.outer.as_ref().ok_or_else(stuck)?;
+         let walked = |(i, plus): (usize, bool)| {
+             let r = b.edges.get(i)?;
+@@ -6620,6 +6624,9 @@ fn present_plane<'a>(
+         if visits.len() != 2 || held != edges.iter().copied().collect() {
+             return Err(stuck());
+         }
++        let mut visits = visits;
++        if tmp_mut("M2") { visits.truncate(1); }
++        if tmp_mut("M5") { visits = vec![(visits[0].0, visits[1].1), (visits[1].0, visits[0].1)]; }
+         let read: Vec<_> = visits
+             .into_iter()
+             .map(|(arrive, leave)| pieces(arrive, leave, vtx))
+@@ -6693,7 +6700,7 @@ fn present_plane<'a>(
+                     .count()
+             };
+             match piece.local.vertices.iter().copied().find(|&v| at(v) >= 4) {
+-                Some(v) if at(v) > 4 => Err(Unpresented::Structural(Stuck::at(v))),
++                Some(v) if at(v) > 4 => Err(if tmp_mut("M1") { Unpresented::Local } else { Unpresented::Structural(Stuck::at(v)) }),
+                 Some(v) if edges.len() == 4 && piece.local.vertices == [v] => sectors(v),
+                 _ => Err(Unpresented::Local),
+             }
