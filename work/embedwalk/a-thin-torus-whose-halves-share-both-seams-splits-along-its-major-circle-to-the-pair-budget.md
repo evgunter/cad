@@ -4,7 +4,7 @@ kind: issue
 title: A thin torus whose two half-tube faces share both latitude seams is split along its major circle until the pair budget runs out: the cavity of minor radius 1e-6 refuses Budget(Pairs)
 status: open
 opened: 2026-12-06
-priority: P1
+priority: P0
 ---
 
 

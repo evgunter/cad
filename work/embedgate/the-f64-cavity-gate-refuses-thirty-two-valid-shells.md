@@ -2,11 +2,12 @@
 id: the-f64-cavity-gate-refuses-thirty-two-valid-shells
 kind: issue
 title: The shell's cavity gate asks the verdict door at f64, Probe and Sym<f64> — the switch waits on the engine rows, since asked today it refuses 32 valid shell rows (22 out of pairs, 8 uncertified on the departure arm, 2 on a refused carrier)
-status: open
+status: parked
 opened: 2026-11-12
 priority: P0
 cost: E
-refs: [the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding]
+refs: [the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
+blocked_on: [a-sphere-meeting-a-cylinder-at-a-shallow-angle-splits-to-the-depth-floor-at-the-circles-seam-vertex, a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget]
 ---
 
 Split out of lane A of `the-at-rest-gate-certifies-embedding` (PR
