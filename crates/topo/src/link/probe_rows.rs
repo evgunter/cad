@@ -92,3 +92,20 @@ fn a_wedges_mid_lies_on_the_wedges_plane() {
         assert_eq!(side.ok(), Some(Sign::Zero), "δ {delta:e}");
     }
 }
+
+/// **A plane a probe lies in band of, outside its sector, widens the
+/// parity arc's stretch by the probe's offset and the slack** (the one
+/// rule of both pictures, `Picture::off_reach`): a point `3e-10` off the
+/// plane and its direction at extent 1 read `3e-10 + 2e-9` with a slack
+/// of `2e-9`. Red under the mutant that drops the slack.
+#[test]
+fn a_probes_off_reach_is_its_offset_and_the_slack() {
+    let p = Point3::<f64>::origin();
+    let n = Vec3::new(0.0, 0.0, 1.0);
+    let v = Vec3::new(1.0, 0.0, 3e-10);
+    let want = 3e-10 + 2e-9;
+    let by_point = Picture::off_reach(p + v, p, n, 2e-9);
+    let by_dir = Picture::off_reach(Dir::row(v / v.norm()), p, n, 2e-9);
+    assert!((by_point - want).abs() < 1e-18, "the point: {by_point:e}");
+    assert!((by_dir - want).abs() < 1e-18, "the direction: {by_dir:e}");
+}
