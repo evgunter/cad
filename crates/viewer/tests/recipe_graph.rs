@@ -25,58 +25,25 @@ fn scheduled(doc: &Doc) -> BTreeSet<(RecipeNodeId, RecipeNodeId)> {
         .collect()
 }
 
-/// **The graph draws exactly the scheduler's edges**, over the corpus:
-/// its arrows' endpoint pairs are `Doc::upstream`'s edge set, every
-/// arrow joins two boxes, the boxes are every node but the world and
-/// the space definers, and an observed arrow comes from a measure.
-///
-/// *Breaks if* a seat draws an arrow the scheduler has no edge for (a
-/// space read, an instance's read of its own copy), if a scheduled edge
-/// is drawn by no arrow, or if a seat's reach is dropped and the
-/// scheduler's edge resurfaces as an observed arrow from a node that is
-/// no measure.
+/// **The graph is the scheduler's DAG**, over the corpus, one graph
+/// per document read both ways ([`arrows_disagree`], [`cones_disagree`]).
+/// Each of the four arrow classes is drawn somewhere in the corpus, and
+/// some box has a reader, so neither half passes over nothing.
 #[test]
-fn the_arrows_are_the_schedulers_edges_over_the_corpus() {
+fn the_graph_is_the_schedulers_dag_over_the_corpus() {
     let mut bad = Vec::new();
     let mut classes = BTreeMap::<ArrowClass, usize>::new();
+    let mut downstream_seen = 0;
     for d in corpus() {
         let graph = RecipeGraph::of(&d.doc, None, &PartFiles::default());
-        let boxes: Vec<RecipeNodeId> = graph.boxes().iter().map(|held| held.id()).collect();
-        let expected_boxes: Vec<RecipeNodeId> = d
-            .doc
-            .ids()
-            .into_iter()
-            .filter(|&id| !matches!(d.doc.node(id), Some(Node::World | Node::Space)))
-            .collect();
-        if boxes != expected_boxes {
-            bad.push(format!(
-                "{}: boxes {boxes:?}, nodes {expected_boxes:?}",
-                d.name
-            ));
-        }
-        let drawn: BTreeSet<_> = graph.arrows().map(|arrow| (arrow.from, arrow.to)).collect();
         let edges = scheduled(&d.doc);
-        bad.extend(
-            drawn
-                .difference(&edges)
-                .map(|e| format!("{}: drawn, not scheduled {e:?}", d.name)),
-        );
-        bad.extend(
-            edges
-                .difference(&drawn)
-                .map(|e| format!("{}: scheduled, not drawn {e:?}", d.name)),
-        );
         for arrow in graph.arrows() {
             *classes.entry(arrow.class()).or_default() += 1;
-            if graph.node_box(arrow.from).is_none() || graph.node_box(arrow.to).is_none() {
-                bad.push(format!("{}: an arrow off the boxes {arrow:?}", d.name));
-            }
-            if arrow.read == ArrowRead::Observed
-                && !matches!(d.doc.node(arrow.from), Some(Node::Measure { .. }))
-            {
-                bad.push(format!("{}: observed from no measure {arrow:?}", d.name));
-            }
         }
+        bad.extend(arrows_disagree(&d.doc, &graph, &edges).map(|e| format!("{}: {e}", d.name)));
+        let (cones, readers) = cones_disagree(&graph, &edges);
+        downstream_seen += readers;
+        bad.extend(cones.into_iter().map(|e| format!("{}: {e}", d.name)));
     }
     assert!(
         bad.is_empty(),
@@ -95,6 +62,56 @@ fn the_arrows_are_the_schedulers_edges_over_the_corpus() {
             "the corpus draws a {class:?} arrow (drawn: {classes:?})"
         );
     }
+    assert!(downstream_seen > 0, "the corpus has readers to walk");
+}
+
+/// **The graph draws exactly the scheduler's edges**: its arrows'
+/// endpoint pairs are `edges` (`Doc::upstream`'s), every arrow joins
+/// two boxes, the boxes are every node but the world and the space
+/// definers, and an observed arrow comes from a measure.
+///
+/// *Breaks if* a seat draws an arrow the scheduler has no edge for (a
+/// space read, an instance's read of its own copy), if a scheduled edge
+/// is drawn by no arrow, or if a seat's reach is dropped and the
+/// scheduler's edge resurfaces as an observed arrow from a node that is
+/// no measure.
+fn arrows_disagree(
+    doc: &Doc,
+    graph: &RecipeGraph,
+    edges: &BTreeSet<(RecipeNodeId, RecipeNodeId)>,
+) -> impl Iterator<Item = String> {
+    let mut bad = Vec::new();
+    let boxes: Vec<RecipeNodeId> = graph.boxes().iter().map(|held| held.id()).collect();
+    let nodes: Vec<RecipeNodeId> = doc
+        .ids()
+        .into_iter()
+        .filter(|&id| !matches!(doc.node(id), Some(Node::World | Node::Space)))
+        .collect();
+    if boxes != nodes {
+        bad.push(format!("boxes {boxes:?}, nodes {nodes:?}"));
+    }
+    let drawn: BTreeSet<_> = graph.arrows().map(|arrow| (arrow.from, arrow.to)).collect();
+    bad.extend(
+        drawn
+            .difference(edges)
+            .map(|e| format!("drawn, not scheduled {e:?}")),
+    );
+    bad.extend(
+        edges
+            .difference(&drawn)
+            .map(|e| format!("scheduled, not drawn {e:?}")),
+    );
+    for arrow in graph.arrows() {
+        if graph.node_box(arrow.from).is_none() || graph.node_box(arrow.to).is_none() {
+            bad.push(format!("an arrow off the boxes {arrow:?}"));
+        }
+        if arrow.read == ArrowRead::Observed
+            && !matches!(doc.node(arrow.from), Some(Node::Measure { .. }))
+        {
+            bad.push(format!("observed from no measure {arrow:?}"));
+        }
+    }
+    bad.into_iter()
 }
 
 /// The nodes `step` reaches from `id`, transitively.
@@ -114,43 +131,37 @@ fn closure(
     seen
 }
 
-/// **The cones are `Doc::upstream`'s transitive closures**, over the
-/// corpus: a box's upstream cone is what its scheduled reads reach,
-/// and its downstream cone what reaches it, read off the inverted
-/// edges here rather than the document's read index.
+/// **The cones are the scheduler's transitive closures**: a box's
+/// upstream cone is what its scheduled reads reach, and its downstream
+/// cone what reaches it, read off `edges` inverted here rather than the
+/// document's read index. Answers the disagreements and how many
+/// readers the downstream cones held.
 ///
 /// *Breaks if* the downstream walk drops the readers the read index
 /// does not hold (an observed read) or keeps one it holds that the
 /// scheduler does not (a space read).
-#[test]
-fn the_cones_are_the_transitive_closures_over_the_corpus() {
+fn cones_disagree(
+    graph: &RecipeGraph,
+    edges: &BTreeSet<(RecipeNodeId, RecipeNodeId)>,
+) -> (Vec<String>, usize) {
     let mut bad = Vec::new();
-    let mut downstream_seen = 0;
-    for d in corpus() {
-        let graph = RecipeGraph::of(&d.doc, None, &PartFiles::default());
-        let mut reads = BTreeMap::<RecipeNodeId, Vec<RecipeNodeId>>::new();
-        let mut readers = BTreeMap::<RecipeNodeId, Vec<RecipeNodeId>>::new();
-        for (at, id) in scheduled(&d.doc) {
-            reads.entry(id).or_default().push(at);
-            readers.entry(at).or_default().push(id);
+    let mut seen = 0;
+    let mut reads = BTreeMap::<RecipeNodeId, Vec<RecipeNodeId>>::new();
+    let mut readers = BTreeMap::<RecipeNodeId, Vec<RecipeNodeId>>::new();
+    for &(at, id) in edges {
+        reads.entry(id).or_default().push(at);
+        readers.entry(at).or_default().push(id);
+    }
+    for held in graph.boxes() {
+        let id = held.id();
+        let (up, down) = (graph.upstream(id), graph.downstream(id));
+        seen += down.len();
+        if up != closure(id, &reads) {
+            bad.push(format!("upstream of {id:?} {up:?}"));
         }
-        for held in graph.boxes() {
-            let id = held.id();
-            let (up, down) = (graph.upstream(id), graph.downstream(id));
-            downstream_seen += down.len();
-            if up != closure(id, &reads) {
-                bad.push(format!("{}: upstream of {id:?} {up:?}", d.name));
-            }
-            if down != closure(id, &readers) {
-                bad.push(format!("{}: downstream of {id:?} {down:?}", d.name));
-            }
+        if down != closure(id, &readers) {
+            bad.push(format!("downstream of {id:?} {down:?}"));
         }
     }
-    assert!(downstream_seen > 0, "the corpus has readers to walk");
-    assert!(
-        bad.is_empty(),
-        "{} disagreements:\n{}",
-        bad.len(),
-        bad.join("\n")
-    );
+    (bad, seen)
 }
