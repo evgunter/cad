@@ -1,0 +1,8 @@
+probe-3: your 05:29 message crossed my two-case note (@ ecfb1461b7), which carries (b) MEASURED with the real driver sequence (base + seeded passes through the memo, not n·D): corpus ratio ≤ 2.22 (1.99), so (b) FAILS plainly; tour ≤ 0.65. It also carries (c), every caller's `Some`/`None`. Only (d) is new:
+(d) G is avoidable in principle on the evidence we have. The dual's value-channel body is the record's body:
+ - MEASURED, M23a-deep: 6,175 dual bodies vs the record's at the same node, all equal in key sets per arena, incidence, and the value bits of every point, certified carrier with (t0, t1), and face surface (through `Bracket`); 0 unequal.
+ - MEASURED, M27 Q1 (ii): 7,568 node values, 3,140,790 printed numbers equal bit for bit, including edge descriptions/authority/turn and pcurve rows. The only differences were 53 planted one-ulp test perturbations. Numbers only the record holds: the certificates (`AtRestBody.SignCertificate`, `Certificate.max_residual`).
+ - So a copied-out base body would be the record's body (same structure, same stored values), and the record's f64 build already ran G on it. Re-running G re-derives certificates the record already holds.
+ - NOT compared, so not covered by this evidence: `EdgeCurve.reading`/`.locus`, `AtRestBody.facts` (Debug elides them), part-inner node bodies (no record body exists), and anything outside this corpus (124 runs; `decide_admit` never fired, so no solved crossing was exercised).
+ - Where I looked: probe_m23a.rs `deep_diff` and `q1_node`; logs probe/m23a/m23a2-*.tsv.gz and probe/m27/q1-editor-core.tsv.gz.
+ In short: in case (b) the base body is the record's by measurement, and its gate has run once already. Nothing running.
