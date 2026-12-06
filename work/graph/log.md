@@ -149,3 +149,23 @@
   (`graph/space-boxes`, single FULL, Opus 5.5, reusing the pane lane's
   clone and target), and `rename-tree-to-nodes` (P3/E). The
   orchestrator filed `the-graph-pane-starts-as-a-sliver` (P2/E).
+- 2026-12-06 — Design fork on PR 8567 (`graph-draws-no-space-node`).
+  The lane amended G6 to draw `new_space()` reads as Reference arrows.
+  Two Opus designers weighed it; one recommended (B), no space arrows,
+  and the other (C), every space read as its own arrow class. Each
+  adopted the other's position on reconciliation (a double swap again),
+  so the orchestrator ruled on the common core, which both final
+  answers contain:
+  - every node but the world is a box;
+  - no arrow for a space read, so G6's arrows stay exactly the
+    evaluation DAG and the cones keep their meaning;
+  - selecting a space marks its members (`Doc::node_space`), and
+    selecting a node marks its space;
+  - a space box wears no status.
+
+  The one residual, whether to also draw space reads as a
+  non-scheduled arrow class for composition at a glance, goes to Ev on
+  the PR. Both designers found, by reading, that `check_acyclic` skips
+  space reads; filed on DOCTAIL (P2/E). The PR was reviewed (single
+  FULL, mechanics): mergeable, no MAJOR; findings folded into the
+  rework.

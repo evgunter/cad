@@ -176,11 +176,12 @@ pub use ident::{ContentPin, DocRef, DocumentId, Mispaired};
 pub use label::{Label, LabelFault};
 pub use mate::{
     Composing, Constraint, ConstraintKind, Coord, Coset, FrameMove, LeverRefusal, Mate, MateFault,
-    MateRef, MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation,
-    PinRefusal, Placed, Placing, PoseRefusal, PoseSymmetry, ReachRefusal, SignedAxis, SlideAxes,
-    SolvedPoses, Subgroup, SubgroupFamily, TargetAxis, UNPINNED_RECOURSE, Unobservable, Value,
-    corner_frame, corner_frame_in, head_face, head_of, in_space, member_of, member_reading,
-    moved_frame, relative_freedom_components, solve_document, stand, unobservable,
+    MateRef, MateSense, MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE,
+    Orientation, PinRefusal, Placed, Placing, PoseRefusal, PoseSymmetry, ReachRefusal,
+    SenseWritten, Sensed, SignedAxis, SlideAxes, SolvedPoses, Subgroup, SubgroupFamily, TargetAxis,
+    UNPINNED_RECOURSE, Unobservable, Value, corner_frame, corner_frame_in, head_face, head_of,
+    in_space, member_of, member_reading, moved_frame, relative_freedom_components, solve_document,
+    stand, unobservable,
 };
 pub use mc::{
     DEFAULT_SAMPLES, DEFAULT_SEED, McAssertion, McConfig, McMeasure, McRefusal, McReport, McValue,

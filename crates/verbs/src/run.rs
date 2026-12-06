@@ -304,13 +304,15 @@ impl Boolean {
     where
         F::Scalar: DoorScalar,
     {
-        let Self { op, inputs } = self;
-        let (result, read) = topo::boolean_placed(*op, (a.into(), b.into()), inputs, sweep, tol)
-            .map_err(|refusal| match refusal {
-                topo::PlacedBooleanError::Placed { operand, findings } => {
-                    VerbError::Placed { operand, findings }
+        let Self { op } = self;
+        let (result, read) =
+            topo::boolean_placed(*op, (a.into(), b.into()), sweep, tol).map_err(|refusal| {
+                match refusal {
+                    topo::PlacedBooleanError::Placed { operand, findings } => {
+                        VerbError::Placed { operand, findings }
+                    }
+                    topo::PlacedBooleanError::Boolean(error) => VerbError::Boolean(error),
                 }
-                topo::PlacedBooleanError::Boolean(error) => VerbError::Boolean(error),
             })?;
         let out = match result {
             BooleanResult::Empty => PairOut::Empty,
@@ -357,8 +359,8 @@ pub struct PlacedPairOut<'p, F: topo::FinishedBody> {
 }
 
 impl Members {
-    /// **Run this union or intersect over its member bodies**, in list
-    /// order, one body per member of the payload.
+    /// **Run this union or intersect over its members**, in list order,
+    /// each its body and its rank (`topo::NaryPlaced`).
     ///
     /// The bodies come in borrowed, finished and placed, as at
     /// [`Boolean::run_pair`] (`topo::nary_placed` moves each one not in
@@ -369,37 +371,18 @@ impl Members {
     /// frame (`topo::NaryTaken`). A refusal is carried there verbatim
     /// (`NaryEnd::Refused`), after what ran before it.
     ///
-    /// # Panics
-    ///
-    /// Where `bodies` does not hold one body per member: a wiring bug.
-    ///
     /// # Errors
     ///
     /// The first member whose image past the session box refuses its
     /// move, by its place, with the box's finding.
-    pub fn run_members<'m, F: topo::FinishedBody>(
+    pub fn run_members<'m, T: DoorScalar>(
         &self,
-        bodies: &[topo::Placed<'m, F>],
+        members: &[topo::NaryPlaced<'m, T>],
         sweep: SweepStrategy,
         tol: Tol,
-    ) -> topo::NaryPlacedRun<'m, F::Scalar>
-    where
-        F::Scalar: DoorScalar,
-    {
-        let Self { op, members, apart } = self;
-        if bodies.len() != members.len() {
-            unreachable!(
-                "an n-ary boolean of {} members was run over {} bodies",
-                members.len(),
-                bodies.len()
-            );
-        }
-        let members: Vec<topo::NaryPlaced<'m, '_, F::Scalar>> = bodies
-            .iter()
-            .zip(members)
-            .map(|(&placed, inputs)| topo::NaryPlaced { placed, inputs })
-            .collect();
-        topo::nary_placed(*op, &members, apart, sweep, tol)
+    ) -> topo::NaryPlacedRun<'m, T> {
+        let Self { op, apart } = self;
+        topo::nary_placed(*op, members, apart, sweep, tol)
     }
 }
 
