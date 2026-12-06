@@ -878,7 +878,8 @@ fn closed_candidates<T: Decide>(
         below: extent,
         above: geom_brep::edge_extent_sup(old, span.0, span.1),
     };
-    // A cone against a cylinder reads the coaxial closed form, as
+    // A cone against a cylinder reads the coaxial closed form ahead of the value
+    // (`work/shell/the-section-value-decides-coaxial-cone-cylinder.md`), as
     // `route_pose` does: the value builds every pose of that pair.
     match (new, held) {
         (Surface::Cone { .. }, Surface::Cylinder { .. }) => {

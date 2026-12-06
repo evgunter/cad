@@ -36,3 +36,7 @@ The section reading owns one total kind-pair dispatch whose arms carry their met
 The cone×cylinder split is settled there too: either the value answers `Elsewhere(ConeCoaxial)` for the coaxial pose, as it does for cone×sphere and cone×torus, or every reader reads the value's built section. The `sectcone` item `route-pose-reads-oblique-cone-cylinder-on-its-closed-form` is the same split seen from the gate.
 
 `PairRoute` itself is not restructured in PR 8527.
+
+## The one remaining spelling
+
+PR 8611 moves every pair the value reads elsewhere onto one door (`geom_brep::ClosedDoor`, `ClosedDoor::read`). Cone × cylinder is the one pair still dispatched by kind: `route_pose`'s `(Cone, Cylinder)` arms and `offset_derive`'s `coaxial_cylinder` read the coaxial closed form ahead of the value. The value builds every pose of the pair with general carriers. Reading it would refuse the import and offset on every countersink edge, while answering `Elsewhere` would refuse the booleans. Both readers keep the bypass until the value decides the coaxial pose itself: `work/shell/the-section-value-decides-coaxial-cone-cylinder.md`.

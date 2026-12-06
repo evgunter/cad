@@ -597,6 +597,8 @@ pub fn route_pose<T: Decide>(
         (Sphere, Plane) => plane_sphere_section(b, a, band).map(drop),
         (Sphere, Sphere) => sphere_sphere_section(a, b, band).map(drop),
         (Plane, Torus) | (Torus, Plane) => torus_pose(crate::PlaneTorusPose::decide(a, b, band)),
+        // The coaxial closed form, ahead of the value, until the value decides the pose
+        // (`work/shell/the-section-value-decides-coaxial-cone-cylinder.md`).
         (Cone, Cylinder) => cone_cylinder_section(a, b, extent(), band).map(drop),
         (Cylinder, Cone) => cone_cylinder_section(b, a, extent(), band).map(drop),
         (Plane, Plane | Cone)
