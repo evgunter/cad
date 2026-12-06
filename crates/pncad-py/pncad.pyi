@@ -5316,6 +5316,8 @@ class SegTag:
     LoftSectionVertex: Final[SegTag]
     SubArc: Final[SegTag]
     SubArcJoint: Final[SegTag]
+    Leg: Final[SegTag]
+    LegJoint: Final[SegTag]
     Band: Final[SegTag]
     BandRim: Final[SegTag]
     Meridian: Final[SegTag]
