@@ -429,6 +429,12 @@ CROSS_LIST_DISPOSITIONS: dict[str, tuple[str, str]] = {
     "SlotId": ("argued", "the recipe vocabulary is `document`'s and is spelled once, "
                          "beside `Node`; the general rule is at the payload-rule "
                          "header of crates/pncad/src/document.rs"),
+    # `ResolvedProgram::loops` is the path layer's `profile::Step`, which the
+    # profile list carries; blind spot (h) resolves the bare identifier to
+    # `editor_core::range::Step`, the one `Step` its carrier's crate declares.
+    "Step": ("argued", "the step vocabulary is the path layer's and is spelled once, "
+                       "on crates/pncad/src/profile.rs; the general rule is at the "
+                       "payload-rule header of crates/pncad/src/document.rs"),
 }
 
 
