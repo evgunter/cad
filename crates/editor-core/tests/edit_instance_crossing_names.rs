@@ -393,7 +393,8 @@ fn deleting_an_outers_minting_node_strands_it_on_the_instance() {
             | Maintenance::ProductOutsideWorld { .. }
             | Maintenance::ValueDropped { .. }
             | Maintenance::AnonymousVarRemoved { .. }
-            | Maintenance::YieldRemoved { .. } => None,
+            | Maintenance::YieldRemoved { .. }
+            | Maintenance::BoundDropped { .. } => None,
         })
         .collect();
     assert_eq!(

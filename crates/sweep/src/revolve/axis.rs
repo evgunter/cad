@@ -11,13 +11,13 @@
 //! bulging across the axis).
 
 use geom_core::{
-    Affine3, Arc2, Band, Decide, InfSpeed, Margin, Point2, Point3, Real, RigidMotion, Sign,
-    UnitVec3, UnitVec3Error, Vec2, Vec3,
+    Affine3, Arc2, ArcSweep, Band, Decide, InfSpeed, Margin, Point2, Point3, Real, RigidMotion,
+    Sign, UnitVec3, UnitVec3Error, Vec2, Vec3,
 };
 use profile::{SketchPlane, ValidatedProfile};
 
 use super::{ClearanceDecision, RevolveAxis, RevolveError, SweptSeg};
-use crate::swept::{Placing, arc_span, decide, turn_negates};
+use crate::swept::{Placing, decide};
 use profile::SegmentKind;
 
 /// The K funnel name of the sketch axis's length: the revolve axis's
@@ -67,22 +67,20 @@ impl<T: Real> AxisFrame<T> {
     /// **A latitude circle's carrier**: the shared azimuthal frame
     /// carried to `station` ([`Placing::carry_frame`]; the sketch's own
     /// station leaves it as it is), centred at `center`, and run back
-    /// where `sense` negates the carrier axis ([`turn_negates`], the
-    /// θ-signed axis): normal the
+    /// where `sense` is clockwise (the θ-signed axis): normal the
     /// signed placed axis, seam the radial `u₃` carried with it. A rigid
     /// image of a rigid frame, so nothing is re-squared.
     pub(super) fn latitude(
         &self,
         center: Point3<T>,
         radius: geom_core::Size<T>,
-        sense: Sign,
+        sense: ArcSweep,
         station: Placing<T>,
     ) -> geom::Curve3<T> {
         let carried = station.carry_frame(self.azimuth.motion());
-        let signed = if turn_negates(sense) {
-            carried.reversed_as_difference()
-        } else {
-            carried
+        let signed = match sense {
+            ArcSweep::Cw => carried.reversed_as_difference(),
+            ArcSweep::Ccw => carried,
         };
         geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::of_motion(&signed.with_origin(center)),
@@ -256,17 +254,21 @@ fn radial_of<T: Real>(dir_sk: Vec2<T>) -> Vec2<T> {
 /// so it holds every point of its circle. The revolve's one reading of
 /// arc membership: the interior check ([`classify_segment`]) and the
 /// radial reach's interior extrema ([`RadialReach`]) both read it.
-pub(super) fn turn_past<T: Real>(start: Point2<T>, arc: Arc2<T>, turn: Sign, toward: Vec2<T>) -> T {
+pub(super) fn turn_past<T: geom_core::SpanLocate>(
+    start: Point2<T>,
+    arc: Arc2<T>,
+    turn: ArcSweep,
+    toward: Vec2<T>,
+) -> T {
     let from = start - arc.centre;
-    let along = if crate::swept::turn_negates(turn) {
-        T::zero() - T::one()
-    } else {
-        T::one()
+    let along = match turn {
+        ArcSweep::Cw => T::zero() - T::one(),
+        ArcSweep::Ccw => T::one(),
     };
     let y = along * (from.x * toward.y - from.y * toward.x);
     let x = from.dot(toward);
     let to_point = T::pi() + (T::zero() - y).atan2(T::zero() - x);
-    to_point - arc_span(turn, arc)
+    to_point - arc.angle_swept(turn)
 }
 
 impl<T: Real> AxisFrame<T> {
@@ -342,7 +344,7 @@ pub(super) struct RadialReach<T> {
     lo: T,
 }
 
-impl<T: Real> RadialReach<T> {
+impl<T: geom_core::SpanLocate> RadialReach<T> {
     /// The fold over `profile`, against `frame`.
     pub(super) fn of(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> Self {
         let e_r = frame.e_r();
@@ -737,7 +739,8 @@ pub(super) fn classify_segment<T: Decide>(
             let Arc2 { centre, radius, .. } = arc;
             // Arc walls' sense (doc above), through the shared rule —
             // the same body extrude's cylinder walls read.
-            let sense = crate::swept::centre_on_material_side(canonical(turn));
+            let sense =
+                crate::swept::centre_on_material_side(if reverse { turn.reversed() } else { turn });
             let rc = frame.r(centre);
             // The arc's interior against the axis: whether it reaches
             // `m = c − r·ê_r`, its circle's point of least radius
