@@ -127,6 +127,8 @@ mod blend5_r2_probes;
 mod blend5_rim_support;
 #[path = "blend5_rim_support_wire.rs"]
 mod blend5_rim_support_wire;
+#[path = "bound_shape_door.rs"]
+mod bound_shape_door;
 #[path = "blend_carries_contacts.rs"]
 mod blend_carries_contacts;
 #[path = "blend_dual_sensitivity.rs"]
