@@ -993,10 +993,15 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
 /// surface rather than its face, which is the offset's own reading: the
 /// moved charts are the extended surfaces the result is cut from.
 ///
+/// A line a third such plane cuts away in the moved pose — standing
+/// definitely outside its material — bounds no part of the offset and
+/// is skipped.
+///
 /// What it cannot see: a cone wall (a line parallel to the axis crosses
 /// every cone, so its side never changes), a meeting locus with a plane
-/// normal to the axis or with a curved wall in it, and a line whose
-/// side the operand already had wrong.
+/// normal to the axis or with a curved wall in it, a cut that differs
+/// between the poses, and the station planes' slab (a crossing outside
+/// it still refuses).
 fn meeting_lines_hold<T: Decide>(
     body: &Body<T>,
     scope: &crate::offset_together::Scope,
@@ -1075,6 +1080,34 @@ fn meeting_lines_hold<T: Decide>(
                 Vec3::new(alpha, beta, T::zero()).norm()
             };
             let (rho_old, rho_new) = (rho((old_a, old_b)), rho((new_a, new_b)));
+            let (alpha, beta, (e1, e2)) = cap_pair_foot((new_a, new_b), sine, frame);
+            let on_line = frame.axis.origin + e1 * alpha + e2 * beta;
+            let mut cut_away = false;
+            for &(face_k, k, ..) in &caps {
+                if k.old_key == a.old_key || k.old_key == b.old_key {
+                    continue;
+                }
+                let Constraint::AxisParallel { m, c } = k.constraint else {
+                    unreachable!("`caps` holds only planes parallel to the axis")
+                };
+                let out = m.dot(vec_of(on_line)) - c;
+                let out = if body.proven_face(face_k).record().sense {
+                    out
+                } else {
+                    -out
+                };
+                match decide("offset_axial_meeting_line_cut", Margin::of(out), band) {
+                    Ok(Sign::Positive) => {
+                        cut_away = true;
+                        break;
+                    }
+                    Ok(_) => {}
+                    Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+                }
+            }
+            if cut_away {
+                continue;
+            }
             for &(wall, w, old_w) in &rows {
                 let (Some(before), Some(after)) =
                     (clearance(old_w, rho_old), clearance(w.constraint, rho_new))
