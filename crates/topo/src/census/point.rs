@@ -459,7 +459,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 _ => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
-            Pose::Lies => return lies_in_face(body, edge, face, band, errors),
+            Pose::Lies(_) => return lies_in_face(body, edge, face, band, errors),
             Pose::Through(_) => {
                 errors.push(refused(
                     subject,

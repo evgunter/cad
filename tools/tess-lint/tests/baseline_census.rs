@@ -515,8 +515,8 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     let sized: Vec<&Row> = rows.iter().filter(|r| r.is_sized()).collect();
 
     // The corpus the census is over.
-    assert_eq!(all.len(), 1677, "rows in the committed baseline");
-    assert_eq!(sized.len(), 68, "of them sized");
+    assert_eq!(all.len(), 1681, "rows in the committed baseline");
+    assert_eq!(sized.len(), 76, "of them sized");
     let sized_scenes = {
         let mut s: Vec<&str> = sized.iter().map(|r| r.scene.as_str()).collect();
         s.sort_unstable();
@@ -528,8 +528,8 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     // The census over the SIZED rows — the one that matters, because
     // an unsized swap costs rule 2 nothing.
     let (pairs, in_pairs, scenes) = census(&sized);
-    assert_eq!(pairs, 12, "indistinguishable pairs among the sized rows");
-    assert_eq!(in_pairs, 24, "sized rows sitting in such a pair");
+    assert_eq!(pairs, 9, "indistinguishable pairs among the sized rows");
+    assert_eq!(in_pairs, 18, "sized rows sitting in such a pair");
     assert_eq!(
         scenes,
         [
@@ -539,7 +539,7 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
             "projectbox/cutaway_spring",
             "projectbox/spring",
             "s_duct/s_duct",
-            "teapot/teapotspout",
+            "teapot/teapotvessel",
         ],
         "scenes carrying at least one such pair"
     );
@@ -560,15 +560,16 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     // what it measures is the size of the hole the sized-row census
     // above sits inside.
     let (all_pairs, _, all_scenes) = census(&all);
-    assert_eq!(all_pairs, 26_638, "pairs across every row");
-    assert_eq!(all_scenes.len(), 85, "scenes carrying one, corpus-wide");
+    assert_eq!(all_pairs, 26_635, "pairs across every row");
+    assert_eq!(all_scenes.len(), 83, "scenes carrying one, corpus-wide");
 }
 
 /// The other half of the paragraph: WHICH identity entries actually
 /// discriminate among the sized rows, which is the honest reading of
-/// how big the hole is. Five of the seven are constant there —
-/// `chart` and the four trim-box edges — so the live pair is
-/// `nu`/`nv` alone.
+/// how big the hole is. `chart` and the `u` edges of the trim box are
+/// constant there; the `v` edges separate only the walls a union cut
+/// (the joined teapot's spout), so elsewhere the live pair is `nu`/`nv`
+/// alone.
 ///
 /// The split is DERIVED, column by column, from
 /// [`tess_lint::identity_readings`] rather than spot-checked, and both
@@ -584,7 +585,7 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
 /// still catches is a SOURCE edit — an eighth column, or a column
 /// leaving — which lands on one list or the other and reds that one.
 #[test]
-fn five_of_the_seven_identity_entries_discriminate_nothing_among_the_sized_rows() {
+fn these_identity_entries_discriminate_nothing_among_the_sized_rows() {
     let rows = parse(BASELINE).expect("the committed baseline parses");
     let sized: Vec<&Row> = rows.iter().filter(|r| r.is_sized()).collect();
     assert!(!sized.is_empty(), "the census needs sized rows to be over");
@@ -617,13 +618,13 @@ fn five_of_the_seven_identity_entries_discriminate_nothing_among_the_sized_rows(
 
     assert_eq!(
         constant,
-        ["chart", "u0", "u1", "v0", "v1"],
+        ["chart", "u0", "u1"],
         "the identity entries that discriminate NOTHING among the \
          sized rows; readings per column {distinct:?}"
     );
     assert_eq!(
         discriminating,
-        ["nu", "nv"],
+        ["v0", "v1", "nu", "nv"],
         "the identity entries that do the separating among the sized \
          rows; readings per column {distinct:?}"
     );
@@ -632,17 +633,37 @@ fn five_of_the_seven_identity_entries_discriminate_nothing_among_the_sized_rows(
     // sizing block only under the charts that owe it, so every sized
     // row of this corpus is one of those tags, and here it is the
     // same one.
+    // The `v` edges are a sub-interval of the unit square's only on the
+    // walls a boolean trimmed, and those are named by scene.
+    let mut cut = BTreeSet::new();
     for r in &sized {
         let n = r.nurbs.expect("filtered to sized rows");
         assert_eq!(r.chart, "nurbs", "{} face {}", r.scene, r.face);
         assert_eq!(
-            [n.u0, n.u1, n.v0, n.v1],
-            [0.0, 1.0, 0.0, 1.0],
-            "the trim box, {} face {}",
+            [n.u0, n.u1],
+            [0.0, 1.0],
+            "the trim box's u edges, {} face {}",
             r.scene,
             r.face
         );
+        assert!(
+            0.0 <= n.v0 && n.v0 < n.v1 && n.v1 <= 1.0,
+            "the trim box's v edges, {} face {}: [{}, {}]",
+            r.scene,
+            r.face,
+            n.v0,
+            n.v1
+        );
+        if [n.v0, n.v1] != [0.0, 1.0] {
+            cut.insert(r.scene.as_str());
+        }
     }
+    assert_eq!(
+        cut.into_iter().collect::<Vec<_>>(),
+        ["teapot/teapotvessel"],
+        "the scenes whose sized faces a union trimmed in v: the joined teapot's spout \
+         walls, cut at the belly"
+    );
 }
 
 /// The other quantity `lib.rs` used to transcribe: WHICH scenes of
@@ -654,7 +675,7 @@ fn five_of_the_seven_identity_entries_discriminate_nothing_among_the_sized_rows(
 /// corpus, so the most it can pin is the baseline's side of that
 /// question, and the names below are exactly it: the scenes a fresh
 /// sweep re-keys at a FINDING however the fresh side reads, because
-/// the committed side alone already gates them. The remaining 64 are
+/// the committed side alone already gates them. The rest are
 /// notes only while the fresh sweep leaves them unsized too — that
 /// half is a two-sided reading this file cannot take, and the
 /// conversion the day one of them gains a sized face is pinned in
@@ -665,9 +686,9 @@ fn five_of_the_seven_identity_entries_discriminate_nothing_among_the_sized_rows(
 /// census asserts its scene list: a count is the weaker pin, and this
 /// one is already asserted 130 lines up over an identical predicate
 /// over the identical corpus, so a second count here would exercise
-/// nothing. The note count is `85 − 18` by construction — every scene
-/// is one or the other — so it is arithmetic and is stated in this
-/// sentence rather than asserted. An assertion no perturbation can
+/// nothing. The note count is the scene count less the gating list's
+/// by construction — every scene is one or the other — so it is
+/// arithmetic and is stated in this sentence rather than asserted. An assertion no perturbation can
 /// reach is the defect this file exists to keep out of its own
 /// numbers, and `scenes.difference(&gating).len()` would have been
 /// one.
@@ -683,12 +704,12 @@ fn the_committed_baseline_gates_a_re_key_in_exactly_these_scenes() {
         .into_iter()
         .collect();
 
-    // 85 twice in this file, and NOT one figure asserted twice: this
-    // is every scene of the corpus, where the pair census's 85 is the
+    // 83 twice in this file, and NOT one figure asserted twice: this
+    // is every scene of the corpus, where the pair census's 83 is the
     // scenes carrying an indistinguishable pair among ALL rows. They
     // agree only because every scene currently carries one, and a
     // re-cut can end that without either assertion being wrong.
-    assert_eq!(scenes.len(), 85, "scenes in the committed baseline");
+    assert_eq!(scenes.len(), 83, "scenes in the committed baseline");
     assert_eq!(
         gating,
         [
@@ -705,14 +726,14 @@ fn the_committed_baseline_gates_a_re_key_in_exactly_these_scenes() {
             "projectbox/cutaway_spring",
             "projectbox/spring",
             "s_duct/s_duct",
-            "teapot/teapotspout",
+            "teapot/teapotvessel",
             "twisted_duct/twisted_duct",
             "twisted_duct_shadow_y/twisted_duct_shadow_y",
             "twisted_duct_shadow_z/twisted_duct_shadow_z",
             "twisted_tube/twisted_tube",
         ],
         "the scenes carrying a sized face, where a re-key is a FINDING; \
-         in every other scene of the 85 it is a NOTE"
+         in every other scene of the 83 it is a NOTE"
     );
 
     // The SCENE-level spelling of "carries a sized face", which cannot
@@ -882,23 +903,21 @@ fn the_name_column_separates_pairs_in_exactly_this_scene() {
     // today, and it reds again the day a SECOND scene joins, which is
     // the next moment worth a look.
     //
-    // Four pairs, and they are congruent quarter-arc walls of a
-    // `Node::Loft`: same `nurbs` chart, same trim box, same divisions —
-    // every `IDENTITY_COLUMNS` entry agrees — and `Lateral{loop,
-    // segment}` tells each pair apart. `name` is not an identity
-    // column, which is what makes this the `C15` case and not a re-key.
+    // One pair, two lateral walls of the canal spout the teapot draws
+    // joined to its pot: the union cut both at the belly to one `v`
+    // interval, so every `IDENTITY_COLUMNS` entry agrees — same `nurbs`
+    // chart, same trim box, same divisions — and the walls' `Lateral`
+    // roles tell them apart. The spout's other walls are cut to
+    // different intervals, which the trim box separates. `name` is not an
+    // identity column, which is what makes this the `C15` case and not a
+    // re-key.
     //
     // Re-keying rule 4 over the rows that carry a name is INSTR's own
     // unit and NOT the demo PR's:
     // `work/instr/c15-is-dischargeable-now-that-a-sized-scene-carries-names`.
     assert_eq!(
         separated,
-        [
-            "teapot/teapotspout faces 2/3",
-            "teapot/teapotspout faces 4/5",
-            "teapot/teapotspout faces 6/7",
-            "teapot/teapotspout faces 8/9",
-        ],
+        ["teapot/teapotvessel faces 17/18"],
         "the pairs `name` separates and no IDENTITY_COLUMNS entry does. A pair \
          ARRIVING here is C15 becoming dischargeable somewhere new; a pair \
          LEAVING is the join having been re-keyed, or a scene having lost its \
@@ -952,7 +971,7 @@ fn no_scene_carrying_a_sized_row_carries_a_name() {
     // the pair claim.
     assert_eq!(
         both,
-        ["teapot/teapotspout"],
+        ["teapot/teapotvessel"],
         "the scenes carrying BOTH a sized row and a name. One is where the two \
          columns overlap today; a second means the disjointness this guard was \
          written as is gone for good and the join's regimes need stating"
@@ -992,9 +1011,9 @@ fn the_committed_baseline_sizes_this_much() {
     // `the_committed_baseline_carries_this_many_indistinguishable_pairs`
     // above and is deliberately not restated here; the report prints
     // its two percentages from that pair against this one.
-    assert_eq!(t.triangles, 427_802, "triangles over the whole sweep");
+    assert_eq!(t.triangles, 424_002, "triangles over the whole sweep");
     assert_eq!(
-        t.nurbs_triangles, 358_862,
+        t.nurbs_triangles, 354_398,
         "triangles the Hessian-sized faces carry"
     );
 
@@ -1004,14 +1023,14 @@ fn the_committed_baseline_sizes_this_much() {
     // retired schedule's own (`NurbsColumns::nu` says so); the other
     // two are the optima the same certificates still admit
     // (whole-patch bound / per cell).
-    assert_eq!(t.grid_cells, 164_695.0, "grid cells the lane built");
-    assert_eq!(t.patch_cells, 151_699.0, "the whole-patch counterfactual");
+    assert_eq!(t.grid_cells, 165_459.0, "grid cells the lane built");
+    assert_eq!(t.patch_cells, 152_131.0, "the whole-patch counterfactual");
     assert_eq!(
-        t.opt_cells, 140_886.0,
+        t.opt_cells, 141_266.0,
         "cheapest split under the whole-patch bound"
     );
     assert_eq!(
-        t.span_opt_cells, 150_020.0,
+        t.span_opt_cells, 150_660.0,
         "per-cell sizing at the cheapest split in each cell"
     );
 
@@ -1019,11 +1038,11 @@ fn the_committed_baseline_sizes_this_much() {
     let held = t.span_held().expect("the sweep has Hessian-sized faces");
     let recoverable = t.recoverable().expect("the sweep has Hessian-sized faces");
     assert!(
-        (held - 0.9211).abs() < 5e-4,
+        (held - 0.9194).abs() < 5e-4,
         "the held span gain, patch_cells / grid_cells; got {held}"
     );
     assert!(
-        (recoverable - 1.0978).abs() < 5e-4,
+        (recoverable - 1.0982).abs() < 5e-4,
         "slack still recoverable, grid_cells / span_opt_cells; got {recoverable}"
     );
 }
@@ -1064,7 +1083,7 @@ fn the_committed_baseline_meets_the_split_bound_on_this_many_rows() {
         .collect();
     assert_eq!(
         at_bound.len(),
-        7,
+        11,
         "sized rows whose whole-patch schedule already is the cheapest split. \
          A row arriving or leaving is a face whose bound or divisions moved; \
          read which, then re-pin: {at_bound:#?}"
