@@ -11309,3 +11309,34 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// REVIEW-A probe: a seamless drum's wall is a band of two ring loops
+/// (no seam), so its every-loop hull on `v` is `[0, 2]`; reading the
+/// outer loop alone gives one rim.
+#[test]
+fn review_a_a_seamless_drums_wall_hull_is_both_rims() {
+    let body = topo::test_support::seamless_drum::<Interval>(1.0, 2.0, geom_core::Tol::witness());
+    let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+    let windows = Side {
+        body: &body,
+        faces: faces.clone(),
+    }
+    .windows(Which::First)
+    .expect("every face has a window");
+    let walls: Vec<_> = windows
+        .loops()
+        .into_iter()
+        .filter(|&(k, _)| {
+            matches!(
+                body.face(k).unwrap().surface().unwrap(),
+                Surface::Cylinder { .. }
+            )
+        })
+        .collect();
+    eprintln!("walls {walls:?}");
+    assert!(!walls.is_empty());
+    for (k, loops) in walls {
+        let v = loops.map(|h| h[1]);
+        assert_eq!(v, Some((0.0, 2.0)), "the drum's wall {k:?}");
+    }
+}

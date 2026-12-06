@@ -1913,6 +1913,11 @@ pub(crate) fn periodic<T: Real>(surface: &Surface<T>, axis: Axis) -> bool {
 /// One turn of a periodic axis.
 pub(crate) const TURN: f64 = core::f64::consts::TAU;
 
+#[doc(hidden)]
+pub fn review_mutant(n: &str) -> bool {
+    std::env::var("REVIEW_MUT").is_ok_and(|v| v == n)
+}
+
 /// **The widest extent a periodic window may carry**: one whole turn,
 /// one ulp wider, so the rounding of `TAU` itself can never make a band
 /// that really is a turn read as more than one.
@@ -3346,8 +3351,13 @@ fn face_extent(
     };
     let periodic = periodic_axes(surface);
     if wraps(periodic, extent) {
-        let regular = geom_brep::chart_singularity::singular_points(surface).is_empty();
-        let within = [0, 1].map(|k| b.loops.filter(|_| regular && !periodic[k]).map(|h| h[k]));
+        let regular = review_mutant("gate")
+            || geom_brep::chart_singularity::singular_points(surface).is_empty();
+        let within = [0, 1].map(|k| {
+            b.loops
+                .filter(|_| regular && (review_mutant("periodic") || !periodic[k]))
+                .map(|h| h[k])
+        });
         return if lines_within(surface, b, within) {
             Ok(Extent::Wraps(within))
         } else {
@@ -4458,7 +4468,13 @@ fn present_chart_in<'a>(
         }
     }
     if !inside && !outside.is_empty() {
-        return if vacuous(b, piece.surface, (x, y), &outside, posed) {
+        return if vacuous(
+            b,
+            piece.surface,
+            if review_mutant("raw") { cell } else { (x, y) },
+            &outside,
+            posed,
+        ) {
             Ok(Presentation::Vacuous)
         } else {
             Err(Unpresented::Local)

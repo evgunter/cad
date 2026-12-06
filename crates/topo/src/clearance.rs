@@ -4381,7 +4381,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             } else {
                 None
             };
-            if cycle && rows.is_none() {
+            if cycle && rows.is_none() && !injective::review_mutant("unlifted") {
                 loops = None;
             }
             if let Some(rows) = rows {
@@ -4400,14 +4400,19 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 // Read on an axis with no period only, so a loop that
                 // wraps the other is taken whole.
                 let each = chart.and_then(|(_, meet)| extent_of([false; 2], meet, lifted()));
-                loops = loops.zip(each).map(|(all, h)| {
-                    let read = if h.corners.iter().all(Option::is_some) {
-                        h.met
-                    } else {
-                        h.unmet
-                    };
-                    [0, 1].map(|k| (all[k].0.min(read[k].0), all[k].1.max(read[k].1)))
-                });
+                let skip = injective::review_mutant("outer") && !role.is_outer();
+                if !skip {
+                    loops = loops.zip(each).map(|(all, h)| {
+                        let read = if injective::review_mutant("met")
+                            || h.corners.iter().all(Option::is_some)
+                        {
+                            h.met
+                        } else {
+                            h.unmet
+                        };
+                        [0, 1].map(|k| (all[k].0.min(read[k].0), all[k].1.max(read[k].1)))
+                    });
+                }
                 if role.is_outer() {
                     let (periodic, meet) = chart?;
                     let hull = extent_of(periodic, meet, lifted());
