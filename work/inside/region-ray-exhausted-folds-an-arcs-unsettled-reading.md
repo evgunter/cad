@@ -4,7 +4,7 @@ kind: issue
 title: RegionRefusal::RayExhausted folds an arc's unsettled reading (a per-edge limit) into the walk's exhaustion, so the solid door routes it as GRAZED with the move recourse
 status: open
 opened: 2026-11-25
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -47,3 +47,10 @@ Both arrive as `RegionRayExhausted`. They are routed as the walk's:
 Decide whether `ConicHit::Unsettled` is reachable from `circle_edge_hit`'s
 callers (sphere, torus and ruled `on_edge`). If it is, give it a per-edge
 refusal and route it as a limit.
+
+## 2026-12-06 — re-banded P1 (HELDRECORDS `stack-land`, PR 7481)
+
+The P1 row `work/inside/a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan.md`
+is now parked on this one: its `ball ∖ tube` refuses here (pinned in
+`a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube`).
+A blocker takes the band of what waits on it.
