@@ -2,10 +2,12 @@
 id: phantom-turn-row-stands-down-outside-the-tree-s-door
 kind: issue
 title: m10_5_r1 phantom-turn row asserts nothing in three of four arms and announces through a bare println!, outside the stand-down door
-status: open
+status: closed
 opened: 2026-09-15
 priority: P3
 cost: E
+closed: 2026-12-03
+pr: 8114
 ---
 
 
@@ -76,3 +78,13 @@ an ε-box may be a genuine stand-down. `D70`'s finding is the precedent
 for how that gets argued.
 
 Moved from VACUITY to CIW on 2026-11-20, by `git mv`, when VACUITY merged into CIW: VACUITY held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+## Closed (2026-12-03, PR 8114)
+
+A cylinder face's walk window is now the azimuth its boundary spans
+(`cover::bounded_chart_window`), so the quarter band never meets the
+block and the row has one arm. Renamed
+`a_partial_revolve_band_holds_on_its_quarter_turn`, it asserts `Holds`
+with no candidate and stands down nowhere. Put the cylinder back on its
+whole turn and it goes red. The occupant sentence in
+`crates/test-utils/src/vacuity.rs` is gone with it.

@@ -108,55 +108,43 @@ fn tee_the_one_sided_variant_imports_and_measures_exactly() {
 }
 
 /// **Door 2: `Body::merge_coplanar_faces()`.** The same solid authored
-/// with rectangular sub-faces measures EXACTLY. The public merge then
-/// fuses the same-surface-key wall fragments into plus-shaped faces —
-/// no geometry moves, χ is conserved — and the result must measure the
-/// same exact volume rather than certify 7.2533e-7 with pad 0.
+/// with rectangular sub-faces: the import ends with the merge
+/// (`docs/DESIGN.md`, maximal faces), which fuses the same-surface-key
+/// wall fragments into plus-shaped faces, no geometry moving, and reports
+/// each run (`MergedFaces`). The merged body must measure the exact
+/// volume rather than certify 7.2533e-7 with pad 0. (The sub-faced body
+/// the file states is construction state now, check 12, so it is no
+/// longer measured on its own.)
 #[test]
 fn merge_coplanar_faces_no_longer_turns_an_exact_body_into_a_wrong_one() {
-    let Ok(StepImport::Solid { body, .. }) = import_step(
+    let imported = import_step(
         &fixture("xsplit.step"),
         &ImportOptions::default(),
         Tol::witness(),
-    ) else {
-        panic!("xsplit.step (rectangular sub-faces) must import as a solid");
-    };
-    let mut body = body.into_body();
-    let exact = cross_volume();
-    let before = topo::mass_properties(
-        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
-        Tol::witness(),
-        topo::test_support::pinned_resolution(Tol::witness()),
     )
-    .expect("the sub-faced body measures");
-    let rel = (before.enclosure.volume - exact).abs() / exact;
-    assert!(
-        rel < 1e-12 && before.enclosure.volume_pad == 0.0,
-        "BEFORE merge: {:.15e} (pad {:.3e}) != exact {exact:.15e}",
-        before.enclosure.volume,
-        before.enclosure.volume_pad
-    );
-
-    let out = body
-        .merge_coplanar_faces(Tol::witness())
-        .expect("the merge itself is a legal Euler-op composition and still runs");
-    // Exactly the two cylindrical walls, each of whose three
-    // rectangular sub-faces shares one SurfaceKey. `is_empty()` alone
-    // would stay green if the merge found one wall, or found something
-    // else entirely; the count is what says it did the thing this row
-    // is about. (The load-bearing assertion is still the volume
-    // below — this one only keeps a no-op merge from making it
-    // vacuous.)
+    .expect("xsplit.step (rectangular sub-faces) imports");
+    // Exactly the two cylindrical walls, each of three rectangular
+    // sub-faces on one SurfaceKey: the count is what keeps a no-op merge
+    // from making the volume below vacuous.
+    let merged: Vec<_> = imported
+        .normalizations()
+        .iter()
+        .filter(|n| n.kind == step_import::NormalizationKind::MergedFaces)
+        .collect();
     assert_eq!(
-        out.groups.len(),
-        2,
-        "the merge must fuse exactly the two cylindrical walls, got {:?}",
-        out.groups
+        merged
+            .iter()
+            .map(|n| n.file_census.faces)
+            .collect::<Vec<_>>(),
+        [3, 3],
+        "the merge fuses exactly the two cylindrical walls, three sub-faces each: {merged:?}"
     );
-
-    // The door: the merged body measures what it measured before.
+    let StepImport::Solid { body, .. } = imported else {
+        panic!("xsplit.step must import as a solid");
+    };
+    let exact = cross_volume();
     let after = topo::mass_properties(
-        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
+        &body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -164,7 +152,7 @@ fn merge_coplanar_faces_no_longer_turns_an_exact_body_into_a_wrong_one() {
     let rel = (after.enclosure.volume - exact).abs() / exact;
     assert!(
         rel < 1e-12 && after.enclosure.volume_pad == 0.0,
-        "AFTER merge: {:.15e} (pad {:.3e}) != exact {exact:.15e}",
+        "the merged body: {:.15e} (pad {:.3e}) != exact {exact:.15e}",
         after.enclosure.volume,
         after.enclosure.volume_pad
     );

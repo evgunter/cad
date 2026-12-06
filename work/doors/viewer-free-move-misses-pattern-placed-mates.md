@@ -2,10 +2,13 @@
 id: viewer-free-move-misses-pattern-placed-mates
 kind: issue
 title: Free-move admission misses pattern-placed mates — mates_naming is instance-keyed against a member-keyed vocabulary
-status: open
+status: closed
 opened: 2026-09-04
 priority: P1
 cost: E
+closed: 2026-12-04
+branch: doors/easy-pair
+pr: 8209
 ---
 
 
@@ -110,3 +113,35 @@ against the code-quality K–X fences. Id, body and header are unchanged;
 the directory is the claim (`work/README.md`). Any `## Home` section
 above naming `work/issues/` is superseded by this line and is kept as
 the record of why the file was parked there.
+
+## Closed
+
+The instance-keyed scan this row names is gone: `mates_naming` and
+`AdmissionFault::MateConstrained` were retired when free-move began moving a
+space rather than an instance (commit `c2ad374d81`, "free-move admits a loose
+space, keyed by its root (DI5)"). Admission now reads the picked node's space
+off the recipe (`display::probe_key_of`, `Doc::node_space`), and the premise
+moved with it: a pattern's members are drawn through the family's own
+placement (A10), so a pick on copy 1 reaches that placement, the mate tool
+opens on it, and the mate places it, not the master. No code change was owed.
+The row is committed as `tests/mate_tool_flow.rs`
+`a_mate_on_a_pattern_copy_is_answered_by_free_move_on_the_family_and_its_master`,
+over a circular pattern over `post_b`: before and after the tool rests the
+shelf on copy 1, free-move on the family's placement refuses
+`AdmissionFault::InTheWorld` (today's spelling of the refusal the issue wanted
+from `MateConstrained`), and `free_move_check(post_b)` refuses `NotDrawn`,
+since the family draws post_b's own place as member 0; it never answers the
+`Ok` this issue measured. The shelf, out of the world until the mate, is the
+contrast: free-move opens on it before and refuses `InTheWorld` after.
+(Unpinning the family's placement into a space of its own is refused by the
+edit door, `Yields`/`Outside` over the family's index `k`, so the family
+cannot itself be moved out of the world to test the other direction.)
+
+Sweep (addendum point 4), over `crates/viewer/src`: `name\.node\b|\.name\.node|own\.node`
+hits only `session/select.rs` `Selection::nodes` (the nodes a selection is
+spoken by; not an instance comparison). Blind spot: a comparison through a
+mate head's `at`/node without the word `name`; second pass over every
+`SitedRef`/`SitedFace` use and every `InstantiatePart`/`makes_a_copy` test in
+`crates/viewer/src` found the head resolved through `member_of` where it is
+compared to an instance (`matetool.rs`) and no other site comparing a mate
+head's node to an instance id.

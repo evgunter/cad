@@ -221,8 +221,10 @@ macro_rules! edge_at {
                 spec,
                 start,
                 end,
-                |k| table.get(k).cloned(),
-                geom_core::test_support::fixture_lever(<$t as geom_core::Real>::one()),
+                |k| table.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(
+                    <$t as geom_core::Real>::one(),
+                )),
                 band(),
                 NurbsLane::certified(),
             )
@@ -504,7 +506,7 @@ fn an_analytic_chart_reads_the_carrier_before_the_fitted_lane() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        radius: 1.0,
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let line = |r: f64| {
         Curve3::line(

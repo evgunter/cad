@@ -24,7 +24,8 @@
 //! traced: an offset inside the band's Zero (a quarter of it) must
 //! refuse R-tan (the plane's aperture answers its Zero class, the
 //! parabola's); one between must answer — R-tan only within a few
-//! escalation widths — with every witness on both carriers. The class
+//! escalation widths, among them a cone that reads as its axis across
+//! a region the offset's size — with every witness on both carriers. The class
 //! at small offsets is the closed form's, in the near-axis search
 //! below: a ball centred a hair off a tilted axis, at scales to 1 km,
 //! against the extreme generators' distances.
@@ -206,7 +207,7 @@ impl Frame {
     pub(super) fn surface(&self) -> Surface<f64> {
         Surface::Cone {
             frame: geom::Frame::new(self.apex, self.a, self.e1),
-            half_angle: self.alpha,
+            half_angle: geom::HalfAngle::fixture(self.alpha),
         }
     }
 }
@@ -332,7 +333,7 @@ fn sphere_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
         what: format!("sphere {centre:?} ρ {rho}"),
         partner: Surface::Sphere {
             frame: geom::Frame::new(centre, k.a, k.e1),
-            radius: rho,
+            radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),
         },
         window: delta.norm() + rho + 0.1 * sc,
         count: Count::Exact,
@@ -350,7 +351,7 @@ fn coaxial_cylinder_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
                 if rng.unit() < 0.5 { k.a } else { -k.a },
                 k.e1,
             ),
-            radius: rc,
+            radius: geom::Radius::fixture(rc, geom_core::Tol::witness()),
         },
         window: 1.4 * rc / k.alpha.sin(),
         count: Count::Parallels(&[2]),
@@ -382,7 +383,7 @@ fn coaxial_cone_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
                 if rng.unit() < 0.5 { k.a } else { -k.a },
                 k.e1,
             ),
-            half_angle: alpha2,
+            half_angle: geom::HalfAngle::fixture(alpha2),
         },
         window: 1.3 * far,
         count: Count::Parallels(&[2]),
@@ -406,8 +407,7 @@ fn coaxial_torus_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
         what: format!("coaxial torus z {z} R {big} r {r}"),
         partner: Surface::Torus {
             frame: geom::Frame::new(k.apex + k.a * z, k.a, k.e1),
-            major_radius: big,
-            minor_radius: r,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
         },
         window: z.abs() + big + r + 0.2 * sc,
         count: Count::Parallels(&[0, 2, 4]),
@@ -428,7 +428,7 @@ fn parallel_cylinder_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
                 k.a,
                 k.e1,
             ),
-            radius: rc,
+            radius: geom::Radius::fixture(rc, geom_core::Tol::witness()),
         },
         window: 1.3 * (e + rc) / k.alpha.sin(),
         count: Count::Exact,
@@ -627,7 +627,7 @@ fn check(k: &Frame, pose: &Pose) -> Vec<String> {
         let (e1, e2) = axis.orthonormal_basis();
         let z0 = (k.apex - origin).dot(axis);
         let on_cyl = trace(
-            &|u, z| origin + (e1 * u.cos() + e2 * u.sin()) * radius + axis * z,
+            &|u, z| origin + (e1 * u.cos() + e2 * u.sin()) * radius.get() + axis * z,
             &|q| geom_brep::implicit_residual(&cone, q),
             (z0 - pose.window, z0 + pose.window),
             400,
@@ -745,11 +745,11 @@ fn near_axis_balls_agree_with_the_closed_form() {
         };
         let cone = Surface::Cone {
             frame: geom::Frame::new(apex, a, b1),
-            half_angle: alpha,
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let ball = Surface::Sphere {
             frame: geom::Frame::new(centre, a, b1),
-            radius: rho,
+            radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),
         };
         let what = format!("L {scale}, e/L {frac}, α {alpha}, ρ {rho}, want {want:?}");
         let reach = geom_brep::Reach::Ball(geom_brep::ExtentBall::fixture(apex, 5.0 * scale));

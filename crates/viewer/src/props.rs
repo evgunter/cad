@@ -118,10 +118,10 @@
 //! other expression DEFINES the variable (`DocEdit::DefineVar`),
 //! keeping its identity.
 //!
-//! A slot field that evaluated to a literal shows its number, which
-//! the widget formats (`crate::widgets::number_text`); the unit is the
-//! picker's to say, not the field's. Every other slot field shows
-//! [`field_text`] in its number's place: a driven slot the value its
+//! A slot field that evaluated to a literal shows its number, spelled
+//! exactly in the unit it is written in ([`FieldNumber::text`]); the
+//! unit is the picker's to say, not the field's. Every other slot field
+//! shows [`field_text`] in its number's place: a driven slot the value its
 //! expression equals, with its keyboard edit opening on the source
 //! ([`field_source`]). A free variable's always shows its number; a
 //! defined variable's row shows its formula ([`defined_rows`]).
@@ -140,7 +140,9 @@ use pncad::document::{
     RecipeNodeId, SlotId, SpokenNode, SpokenVar, UnitSym, VarEnv, VarId, VarName, VectorSlot, eval,
     eval_count, spoken_by,
 };
-use pncad::quantity::{LengthUnit, UnitDef, UnitQuantity, WrittenAngle, WrittenLength};
+use pncad::quantity::{
+    Decimal, LengthUnit, ONE, UnitDef, UnitQuantity, WrittenAngle, WrittenLength,
+};
 
 /// **Which way [`one_figure_length`] rounds**: the unit door's own
 /// vocabulary.
@@ -398,7 +400,7 @@ pub fn in_written(canonical: f64, unit: UnitDef) -> f64 {
 /// table's eight rows, so it is a multiplication UP by up to three
 /// decades, and a canonical length above `f64::MAX * MILLI`
 /// (`1.7976931348623156e305` m) has no millimetre value — the quotient
-/// is `inf`, which [`render_number`] spells `inf`. A text reading
+/// is `inf`, which a float's own digits spell `inf`. A text reading
 /// infinity names no value, and the value it was asked about is one
 /// the document holds perfectly well. ([`crate::readout::computed`]
 /// is handed the canonical value and tells such a length in the unit,
@@ -455,10 +457,8 @@ pub fn no_reading(unit: UnitDef) -> String {
 /// says every finite value. A value that is not finite names no
 /// quantity in any unit and is [`no_reading`], never `inf`.
 ///
-/// `render_number` is deliberately not the render here. That one is a
-/// FIELD's — exact round-tripping digits, because the text a
-/// field shows is the text an edit starts from — and a sentence is not
-/// a commit path.
+/// A field's text is not this one ([`FieldNumber::text`]): a sentence
+/// is not a commit path.
 pub fn written_text(canonical: f64, unit: UnitDef) -> String {
     if canonical.is_finite() {
         crate::readout::computed(canonical, unit)
@@ -511,10 +511,154 @@ pub fn shown_in(unit: Option<UnitDef>, canonical: f64) -> f64 {
 /// had just established was the problem, and the arm where it has
 /// none is not reachable: a field with no notation cannot fail to
 /// name its value in one, which is the `None => Ok` arm below.
-pub fn shown_value(unit: Option<UnitDef>, canonical: f64) -> Result<f64, UnitDef> {
-    match unit {
-        None => Ok(canonical),
-        Some(unit) => written(canonical, unit).ok_or(unit),
+pub fn shown_value(unit: Option<UnitDef>, canonical: f64) -> Result<FieldNumber, UnitDef> {
+    let shown = match unit {
+        None => canonical,
+        Some(unit) => written(canonical, unit).ok_or(unit)?,
+    };
+    Ok(FieldNumber {
+        unit,
+        canonical,
+        shown,
+    })
+}
+
+/// **The number a slot's value field holds** ([`shown_value`]), in the
+/// unit the slot is written in ([`rendering_unit`]); a slot with no one
+/// value (it did not evaluate, or it has one per member) holds a zero.
+///
+/// **A driven slot keeps its field whatever its value reads as.** It
+/// shows its reading as text ([`field_text`], which says `no … reading`
+/// where the working notation cannot name the value), and the field
+/// under that text is its door to the expression. The number the field
+/// holds is never written: a drag over a driven slot is refused by the
+/// session's driven-slot guard, and a typed number writes what was
+/// typed, so a zero held there lands nowhere. The zero is in the
+/// field's own unit, which every notation names, so a typed number is
+/// read in the unit the field is written in.
+pub fn slot_number(row: &SlotRow, notation: Notation) -> Result<FieldNumber, UnitDef> {
+    let unit = rendering_unit(row.dimension, row.unit, notation);
+    let value = row
+        .value
+        .as_ref()
+        .ok()
+        .and_then(Reading::one)
+        .map_or(0.0, SlotValue::as_f64);
+    match shown_value(unit, value) {
+        Err(_) if row.driver.is_driven() => shown_value(unit, 0.0),
+        number => number,
+    }
+}
+
+/// **A field's number: the value it is over, and the float an
+/// `egui::DragValue` holds for it** in the unit the field is written
+/// in ([`shown_value`]).
+///
+/// Both, because the field's TEXT is spelled from the value and not
+/// from the float: the float is the value's exact number of the unit
+/// rounded once, and one float of the unit can stand for two canonical
+/// values, so its own digits are not always the value's. What the
+/// field shows is [`Self::canonical_of`] spelled exactly in its unit
+/// ([`Self::text`]).
+///
+/// **Made only by [`shown_value`] and [`Self::bare`]**, so the float is
+/// always the value's number of the unit, rounded once: the fields are
+/// private, and the field's unit is held here alone. A field commits
+/// through [`Self::canonical_of`], so what it shows and what it writes
+/// are read in one unit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FieldNumber {
+    /// The unit the field is written in; `None` is a bare number (a
+    /// count), whose shown number is its value.
+    unit: Option<UnitDef>,
+    /// The value, canonical.
+    canonical: f64,
+    /// The float of `unit` the widget is bound to.
+    shown: f64,
+}
+
+impl FieldNumber {
+    /// A bare number: no unit, and the number is the value.
+    pub const fn bare(value: f64) -> Self {
+        Self {
+            unit: None,
+            canonical: value,
+            shown: value,
+        }
+    }
+
+    /// The unit the field is written in; `None` is a bare number.
+    pub const fn unit(self) -> Option<UnitDef> {
+        self.unit
+    }
+
+    /// The value the field is over, canonical.
+    pub const fn canonical(self) -> f64 {
+        self.canonical
+    }
+
+    /// The float of the field's unit the widget is bound to.
+    pub const fn shown(self) -> f64 {
+        self.shown
+    }
+
+    /// **The text the field shows over its own value**, which a
+    /// keyboard edit opens on: [`Self::text`] of the float it holds.
+    pub fn seed(self) -> String {
+        self.text(self.shown)
+    }
+
+    /// **The canonical value the widget's float `value` stands for**:
+    /// the field's own value while the widget still holds the float it
+    /// was handed, and otherwise what the field's number door makes of
+    /// `value` ([`authored_in`]), which is what a drag commits.
+    pub fn canonical_of(self, value: f64) -> f64 {
+        if value.to_bits() == self.shown.to_bits() {
+            self.canonical
+        } else {
+            authored_in(self.unit, value)
+        }
+    }
+
+    /// **The text the field shows while the widget holds `value`, and
+    /// so the text its keyboard edit opens on**: the value `value`
+    /// stands for ([`Self::canonical_of`]) spelled exactly in the
+    /// field's unit, positionally and never in exponent form
+    /// (`crates/geom-core/README.md`, "A number told to a person"). A
+    /// field is edited one character at a time, so a digit typed at the
+    /// end of its text lands in the number, not in an exponent.
+    ///
+    /// The digits are the shortest that type back to the value in the
+    /// unit through the TEXT door ([`UnitDef::canonical`] of the decimal
+    /// as written; [`UnitDef::shortest`]), so `25 mm` reads `25`, `4e-5 mm`
+    /// reads `0.00004`, and a value no short decimal names reads in as
+    /// many figures as it takes, up to seventeen. From sixteen figures
+    /// the field's own number door (the text read as an `f64` of the
+    /// unit, then multiplied out) can land a float away from the value
+    /// the text names (`work/told/a-float-door-loses-what-the-text-door-keeps.md`):
+    /// what saves an unedited text is the echo veto
+    /// ([`echoed`]), and a retyped one that reads as the float the
+    /// field holds commits the field's own value ([`Self::canonical_of`]).
+    /// A count is a bare
+    /// number whose value is an integer, so it reads as its digits.
+    /// Nothing bounds the text: a length of `1e300 m` in millimetres
+    /// is 304 characters. An `egui::DragValue` is as wide as its text,
+    /// so a long one widens its field
+    /// (`work/vgeom/a-numeric-field-widens-its-pane-with-its-text.md`).
+    ///
+    /// A `value` that is not finite reads as std spells it (`inf`,
+    /// `NaN`). A finite `value` whose canonical value is not (one past
+    /// the format once multiplied out of `pi rad`) reads as its own
+    /// digits, the number the field holds and would hand the number
+    /// door.
+    pub fn text(self, value: f64) -> String {
+        let canonical = self.canonical_of(value);
+        let exact = |decimal: Decimal| decimal.positional().to_string();
+        if canonical.is_finite() {
+            exact(self.unit.unwrap_or(ONE.def()).shortest(canonical))
+        } else {
+            Decimal::of_float(value).map_or_else(|| value.to_string(), exact)
+        }
     }
 }
 
@@ -624,7 +768,7 @@ impl SlotDriver {
     /// arithmetic, however constant — is driven, which is the
     /// conservative direction: a drag that leaves a computed slot alone
     /// is recoverable, one that silently flattens it to a number is not.
-    pub fn of(doc: &Doc<ProfileProgram>, expr: &Formula) -> Self {
+    pub fn of(doc: &Doc<ProfileProgram>, expr: &ExprTree<impl LeafSet>) -> Self {
         let mut refs = Vec::new();
         expr.var_reads(&mut refs);
         if refs.is_empty() && expr.child(0).is_none() {
@@ -1088,8 +1232,8 @@ fn reading(
 /// ([`computed_text`], in the working `notation`), the least and the
 /// greatest of its values per member ([`MemberValues::span`]), or
 /// [`NO_VALUE`] where it reads nothing. The one answer a driven slot's
-/// field ([`field_text`]) and a defined variable's list line
-/// (`crate::pane::properties::defined_line`) both say.
+/// field ([`field_text`]) and a defined variable's field
+/// (`crate::pane::properties::defined_showing`) both say.
 pub fn reading_text(
     value: &Result<Reading, SlotFault>,
     dimension: Dimension,
@@ -1102,55 +1246,348 @@ pub fn reading_text(
     }
 }
 
-/// What a slot's value field shows in its number's place.
+/// **A value said with what drives it** — the one shape every surface
+/// that shows a value an expression may drive says it in:
+/// `<name> = <expression> = <value>` where an expression drives it,
+/// `<name> = <value>` where it is literal, and without the name where
+/// the row says the name beside it (`= <expression> = <value>`, or the
+/// value alone).
 ///
-/// **A driven slot shows [`DRIVEN`] and the value its expression
-/// equals** ([`computed_text`], in the working `notation`), not its source: the value is bounded
-/// and carries its unit, and the source is said under the row and
-/// opens the field's keyboard edit ([`field_source`]). A driven slot
-/// that did not evaluate shows [`NO_VALUE`] after the mark, and one
-/// with a value per member the least of them and the greatest
-/// ([`MemberValues::span`]).
-///
-/// A literal whose value did not evaluate shows its source, which is
-/// a literal's and so a number and its unit. A literal that evaluated
-/// shows its number ALONE, in the unit the row is written in, or
-/// [`no_reading`] where that notation cannot name it ([`written`]).
-pub fn field_text(row: &SlotRow, notation: Notation) -> String {
-    match (&row.driver, &row.value) {
-        (_, Ok(Reading::PerMember(_)))
-        | (SlotDriver::Expression { .. }, Ok(Reading::One(_)) | Err(_)) => {
-            format!(
-                "{DRIVEN} {}",
-                reading_text(&row.value, row.dimension, notation)
-            )
+/// A value field says it in two parts: [`Self::head`] ahead of the
+/// number, as the field's prefix, and the value in the number's place.
+/// A line says it whole (`Display`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Equation<'a> {
+    /// What the value is of; `None` where the row names it beside.
+    pub name: Option<&'a str>,
+    /// The expression driving it, as written; `None` for a literal.
+    pub expression: Option<&'a str>,
+    /// The value, spelled.
+    pub value: String,
+}
+
+/// What one word of an [`Equation`] is ([`Equation::words`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Name,
+    Mark,
+    Expression,
+    Value,
+}
+
+impl<'a> Equation<'a> {
+    /// **The equation's words, in order** — the one place its marks are
+    /// placed: the name, [`DRIVEN`] after a name or ahead of an
+    /// expression, the expression and [`DRIVEN`] after it, then the
+    /// value. Every spelling of the shape is a run of these words.
+    fn words(&self) -> Vec<(Part, &str)> {
+        let mut words = Vec::new();
+        if let Some(name) = self.name {
+            words.push((Part::Name, name));
         }
-        (SlotDriver::Literal, Ok(Reading::One(value))) => match row.unit {
-            // **And the notation may not be able to name it**, which
-            // is [`written`]'s question and not this one's: a literal
-            // above `f64::MAX * MILLI` metres has no millimetre value,
-            // and `{:?}` spells that `inf` — a field claiming a value
-            // the document does not hold. [`no_reading`] says so
-            // instead, and a marker is safe in a field for the reason
-            // [`echoed`] gives: every field built through
-            // `crate::widgets::number_field` refuses text equal to its
-            // own render, so the marker cannot be handed back as an
-            // edit.
-            Some(unit) => {
-                written(value.as_f64(), unit).map_or_else(|| no_reading(unit), render_number)
+        if self.name.is_some() || self.expression.is_some() {
+            words.push((Part::Mark, DRIVEN));
+        }
+        if let Some(expression) = self.expression {
+            words.push((Part::Expression, expression));
+            words.push((Part::Mark, DRIVEN));
+        }
+        words.push((Part::Value, self.value.as_str()));
+        words
+    }
+
+    /// `words` said one after another; `None` for none.
+    fn said<'w>(words: impl IntoIterator<Item = &'w (Part, &'w str)>) -> Option<String> {
+        let words: Vec<&str> = words.into_iter().map(|&(_, word)| word).collect();
+        (!words.is_empty()).then(|| words.join(" "))
+    }
+
+    /// **What is said ahead of the value**: `<name> = <expression> =`,
+    /// `<name> =`, `= <expression> =`, or nothing.
+    #[must_use]
+    pub fn head(&self) -> Option<String> {
+        Self::said(self.words().iter().filter(|(part, _)| *part != Part::Value))
+    }
+
+    /// **The longest [`Self::head`] that `fits`**, and whether it had to
+    /// cut the expression short: the whole head where it fits, else the
+    /// expression's longest beginning that fits followed by `…`, else
+    /// `…` alone in the expression's place. The name is never cut: it is
+    /// what the field is.
+    ///
+    /// `fits` is asked of a handful of heads, not one per character: a
+    /// longer beginning is never narrower, so the cut point is found by
+    /// halving.
+    #[must_use]
+    pub fn head_fitting(&self, fits: impl Fn(&str) -> bool) -> (Option<String>, bool) {
+        let whole = self.head();
+        let Some(expression) = self.expression else {
+            return (whole, false);
+        };
+        if whole.as_deref().is_none_or(&fits) {
+            return (whole, false);
+        }
+        let chars: Vec<char> = expression.chars().collect();
+        let cut = |kept: usize| {
+            let head: String = chars[..kept].iter().collect();
+            let cut = format!("{}…", head.trim_end());
+            Equation {
+                name: self.name,
+                expression: Some(&cut),
+                value: String::new(),
             }
-            // D2 addendum row 4: this arm IS the literal case, and
-            // every literal names the unit it was written in
-            // (`Expr::display_unit` answers `None` only for the kinds
-            // that are not literals). A fallback here would be a second
-            // authority on how a stored value reads — which is the hole
-            // the dimensionless row closed.
-            None => unreachable!(
-                "slot {:?} is driven by a literal, yet its expression remembers no unit",
-                row.slot
-            ),
-        },
-        (SlotDriver::Literal, Err(_)) => row.source.clone().unwrap_or_default(),
+            .head()
+        };
+        // The longest kept beginning in `0..len` whose head fits; 0
+        // (`…` alone) where none does.
+        let (mut fitting, mut over) = (0, chars.len());
+        while over - fitting > 1 {
+            let mid = fitting + (over - fitting) / 2;
+            if cut(mid).as_deref().is_none_or(&fits) {
+                fitting = mid;
+            } else {
+                over = mid;
+            }
+        }
+        (cut(fitting), true)
+    }
+
+    /// **What is said around a field holding the written formula** —
+    /// the expression where one drives the value, the value where it is
+    /// literal: the words ahead of it (`<name> =`) and after it
+    /// (`= <value>`, where an expression drives the value).
+    #[must_use]
+    pub fn around_written(&self) -> (Option<String>, Option<String>) {
+        let held = if self.expression.is_some() {
+            Part::Expression
+        } else {
+            Part::Value
+        };
+        let words = self.words();
+        let at = words
+            .iter()
+            .position(|(part, _)| *part == held)
+            .unwrap_or(words.len());
+        (
+            Self::said(&words[..at]),
+            Self::said(words.get(at + 1..).unwrap_or_default()),
+        )
+    }
+}
+
+impl core::fmt::Display for Equation<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&Self::said(&self.words()).unwrap_or_default())
+    }
+}
+
+/// **What the document says a variable is**: its name where it has
+/// one, and the expression that defines it where one does — the parts
+/// of its [`Equation`] that are written, carried so the value is spelled
+/// when the row is drawn ([`Self::said`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Written {
+    /// The variable's name, spelled; `None` for an anonymous one.
+    pub name: Option<String>,
+    /// Its definition where an expression defines it; `None` for a
+    /// value.
+    pub expression: Option<String>,
+}
+
+impl Written {
+    /// `var` as `doc` writes it.
+    #[must_use]
+    pub fn of(doc: &Doc<ProfileProgram>, var: VarId) -> Self {
+        let defined = doc
+            .var(var)
+            .and_then(|held| held.def().defined())
+            .map(|expr| Definition::of(doc, expr));
+        Self {
+            name: doc
+                .var_name(var)
+                .map(|_| crate::tree::spelled_var(&doc.spoken_var(var))),
+            expression: defined
+                .as_ref()
+                .and_then(Definition::driving)
+                .map(str::to_owned),
+        }
+    }
+
+    /// **The variable said with `value`** ([`Equation`]): `gap = 2 mm`,
+    /// `gap = 2 * t = 2 mm`, or the value alone for an anonymous value.
+    /// An anonymous definition has no name to stand ahead of its
+    /// expression, and nothing beside it says one, so its expression
+    /// stands in the name's place: `2 * t = 2 mm`.
+    #[must_use]
+    pub fn said(&self, value: String) -> String {
+        let (name, expression) = match (&self.name, &self.expression) {
+            (None, Some(expression)) => (Some(expression.as_str()), None),
+            (name, expression) => (name.as_deref(), expression.as_deref()),
+        };
+        Equation {
+            name,
+            expression,
+            value,
+        }
+        .to_string()
+    }
+}
+
+/// **A slot's value said with what drives it** ([`Equation`]), named
+/// `name` where the field or line carries its name: its source and its
+/// reading ([`reading_text`]) where an expression drives it or it reads
+/// one value per member; a literal's value as it is written, its source,
+/// with no expression.
+#[must_use]
+pub fn slot_equation<'a>(
+    row: &'a SlotRow,
+    name: Option<&'a str>,
+    notation: Notation,
+) -> Equation<'a> {
+    value_equation(
+        name,
+        (&row.driver, &row.value, row.dimension),
+        row.source.as_deref(),
+        notation,
+    )
+}
+
+/// **A value said with what drives it**, the one split every
+/// [`Equation`] of a written value is built by: where an expression
+/// drives it or it reads one value per member ([`is_computed`]), its
+/// `source` and its reading ([`reading_text`]); a literal, its source
+/// as its value, or its reading where it has none.
+fn value_equation<'a>(
+    name: Option<&'a str>,
+    (driver, value, dimension): (&SlotDriver, &Result<Reading, SlotFault>, Dimension),
+    source: Option<&'a str>,
+    notation: Notation,
+) -> Equation<'a> {
+    if computed(driver, value) {
+        Equation {
+            name,
+            expression: source,
+            value: reading_text(value, dimension, notation),
+        }
+    } else {
+        Equation {
+            name,
+            expression: None,
+            value: source.map_or_else(|| reading_text(value, dimension, notation), str::to_owned),
+        }
+    }
+}
+
+/// Whether a slot's value is one nobody wrote: an expression drives it,
+/// or it reads one value per member.
+fn is_computed(row: &SlotRow) -> bool {
+    computed(&row.driver, &row.value)
+}
+
+/// Whether a value `driver` writes and that reads `value` is one nobody
+/// wrote.
+fn computed(driver: &SlotDriver, value: &Result<Reading, SlotFault>) -> bool {
+    driver.is_driven() || matches!(value, Ok(Reading::PerMember(_)))
+}
+
+/// **A formula said with what it reads under `doc`** ([`Equation`]),
+/// `written` as the person reads it and named `name`
+/// ([`value_equation`], `written` its source). What a text field holding a formula as typed says beside it
+/// ([`Equation::around_written`]).
+///
+/// The formula is read with its names resolved under `doc`
+/// (`Doc::resolve`; a name it does not hold reads nothing), and
+/// classified as `doc` writes it (`Doc::written`): a read of an
+/// anonymous value — what a number typed into a bundle lowers to — is
+/// the literal it holds, as a slot's is.
+#[must_use]
+pub fn formula_equation<'a>(
+    doc: &Doc<ProfileProgram>,
+    formula: &Formula,
+    name: Option<&'a str>,
+    written: &'a str,
+    notation: Notation,
+) -> Equation<'a> {
+    let formula = doc.resolve(formula).unwrap_or_else(|_| formula.clone());
+    let formula = Expr::try_from(&formula).map_or(formula, |expr| doc.written(&expr));
+    value_equation(
+        name,
+        (
+            &SlotDriver::of(doc, &formula),
+            &reading(doc, &formula, formula.dim()),
+            formula.dim(),
+        ),
+        Some(written),
+        notation,
+    )
+}
+
+/// **A defined variable's value said with its definition**
+/// ([`Equation`]), named `name` where the line carries its name: its
+/// formula where that is an expression, and what it reads
+/// ([`reading_text`]).
+#[must_use]
+pub fn defined_equation<'a>(
+    row: &'a DefinedRow,
+    name: Option<&'a str>,
+    notation: Notation,
+) -> Equation<'a> {
+    Equation {
+        name,
+        expression: row.definition.driving(),
+        value: reading_text(&row.value, row.dimension, notation),
+    }
+}
+
+/// **A definition as the document writes it** — read once, here, for
+/// every row that says a variable's definition ([`DefinedRow`],
+/// [`Written`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Definition {
+    /// The definition, unparsed (`Doc::unparse`).
+    pub formula: String,
+    /// Whether it is an expression or a bare literal ([`SlotDriver::of`])
+    /// — a count may be either.
+    pub driver: SlotDriver,
+}
+
+impl Definition {
+    /// `expr` as `doc` writes it.
+    #[must_use]
+    pub fn of(doc: &Doc<ProfileProgram>, expr: &ExprTree<impl LeafSet>) -> Self {
+        Self {
+            formula: doc.unparse(expr),
+            driver: SlotDriver::of(doc, expr),
+        }
+    }
+
+    /// **The expression said ahead of the value** ([`Equation`]): the
+    /// formula where it is an expression; nothing for a literal, whose
+    /// formula is the value.
+    #[must_use]
+    pub fn driving(&self) -> Option<&str> {
+        self.driver.is_driven().then_some(self.formula.as_str())
+    }
+}
+
+/// **What a slot's value field shows INSTEAD of its number**, and
+/// `None` where it shows its number.
+///
+/// **A driven slot shows the value its expression equals** — its
+/// [`slot_equation`]'s value, with the expression said ahead of it as
+/// the field's prefix ([`Equation::head`]), and the source opening the
+/// field's keyboard edit ([`field_source`]). A literal whose value did
+/// not evaluate shows its source, which is a literal's and so a number
+/// and its unit.
+///
+/// A literal that evaluated shows its number, and no text over it: the
+/// widget spells the number it is dragging ([`FieldNumber::text`]),
+/// and a pinned text would freeze the field mid-gesture.
+pub fn field_text(row: &SlotRow, notation: Notation) -> Option<String> {
+    match (is_computed(row), &row.value) {
+        (true, _) => Some(slot_equation(row, None, notation).value),
+        (false, Err(_)) => Some(row.source.clone().unwrap_or_default()),
+        (false, Ok(_)) => None,
     }
 }
 
@@ -1197,7 +1634,7 @@ impl Computed {
 ///
 /// One spelling for every computed value the chrome says: a driven
 /// slot's field ([`field_text`]), the refusal's affordance
-/// (`crate::session::Refusal::affordance`), a measure's tree row
+/// (`crate::session::Refusal::affordance_said`), a measure's tree row
 /// ([`crate::tree::Readout::Value`]) and an assertion's numbers
 /// ([`crate::tree::Asserted`]) — so one quantity never reads two ways.
 /// The symbol is carried because nothing else says the unit: a
@@ -1207,9 +1644,8 @@ pub fn computed_text(dimension: Dimension, canonical: f64, notation: Notation) -
     shown_text(rendering_unit(dimension, None, notation), canonical)
 }
 
-/// The mark a driven slot's field wears in front of its value: the
-/// value is what an expression EQUALS, and the expression is said
-/// under the row as `label = source`.
+/// The mark between a name, the expression driving its value and the
+/// value ([`Equation`]): the value is what the expression EQUALS.
 pub const DRIVEN: &str = "=";
 
 /// What a driven slot's field shows after [`DRIVEN`] when its
@@ -1226,24 +1662,6 @@ pub const NO_VALUE: &str = "?";
 /// literal, whose field's edit starts from what it shows.
 pub fn field_source(row: &SlotRow) -> Option<String> {
     row.driver.is_driven().then(|| row.source.clone()).flatten()
-}
-
-/// A number as the chrome writes it: [`pncad::geom_core::Readable`]'s
-/// shortest round-tripping digits, positional at modelling magnitudes
-/// with a bare integral form (`8`, not `8.0`) and scientific past them
-/// — a field showing `8` and a field showing `8.0` say the same thing,
-/// and the shorter one is what a user typed.
-///
-/// One of the crate's TWO number policies, and the one for a number
-/// in an editable field or in a sentence quoting one: the value fields
-/// here, and the numbers the create pane writes into an edit
-/// ([`crate::pane::create`]). The other is
-/// [`crate::readout::computed`], which tells a value nobody wrote on
-/// the told grid and trades digits for it — right for a readout,
-/// wrong for a coordinate a reader compares against what the panel
-/// shows.
-pub fn render_number(value: f64) -> String {
-    pncad::geom_core::Readable(value).to_string()
 }
 
 /// What text typed into a value field MEANS.
@@ -1302,23 +1720,20 @@ pub fn field_edit(text: &str) -> FieldEdit {
 /// An `egui::DragValue` seeds its keyboard edit with the text it last
 /// rendered and writes the parse back when focus leaves, so clicking
 /// into a field and clicking away again hands the chrome's own render
-/// straight back at it. That text is accepted within the render's own
-/// accuracy ([`crate::readout::names`], through
-/// `crate::widgets::number_text`), so writing it back can move the
-/// value by up to that much AND cost an undo step for a click nobody
-/// meant as one. `readout`'s own words: the number a value moves to on
-/// purpose is one a user types, never one the chrome echoed at them.
+/// straight back at it. That text is the value's exact spelling
+/// ([`FieldNumber::text`]), and writing it back still costs an undo
+/// step for a click nobody meant as one, through the number door's
+/// float, which from sixteen figures can land a float away from the
+/// value the text names. The number a value moves to on purpose is one
+/// a user types, never one the chrome echoed at them.
 ///
 /// # Judged as TEXT, which is what the question is about
 ///
 /// An echo is a text the field produced and a re-type is a text the
 /// user produced, and the render is the thing that tells them apart —
 /// exactly, with no tolerance to choose and no band for a real edit to
-/// fall into. A numeric comparison cannot do it: the render is lossy
-/// by construction, so any number-shaped test has to accept a band
-/// around the value, and every edit inside that band is then discarded
-/// — ±0.5 mm on a field showing `1000` in millimetres, which is an
-/// edit a person can plainly mean and plainly type.
+/// fall into. A numeric comparison would have to choose one, and every
+/// edit inside it would be discarded.
 ///
 /// It also asks one question of both of a field's doors. A row showing
 /// SOURCE rather than a number (a slot driven by an expression, a slot
@@ -1380,12 +1795,30 @@ pub struct VariableRow {
     pub unit: Option<UnitDef>,
 }
 
-/// Every NAMED free variable, declaration order — the order a rename
-/// leaves alone, so a row keeps its place when its label changes. An
-/// anonymous one shows at the slot that reads it.
+/// **Whether the variables list draws `var`'s row**: it is declared, a
+/// value — free, defined, or an index — and either named or an index.
+///
+/// An anonymous free or defined variable is written at the slot that
+/// reads it (`Doc::written` replaces it by what it holds), so no door
+/// names it and a row for it would repeat every literal in the
+/// document. An anonymous index is not written away — a placement
+/// reads it as itself — so it has a row, spelled by its tag, for its
+/// doors to land on (`pane::properties::edit_doors`).
+pub fn listed(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
+    let Some(held) = doc.var(var) else {
+        return false;
+    };
+    let def = held.def();
+    def.index().is_some()
+        || (doc.var_name(var).is_some() && (def.free().is_some() || def.defined().is_some()))
+}
+
+/// Every free variable the list draws ([`listed`]), declaration order —
+/// the order a rename leaves alone, so a row keeps its place when its
+/// label changes.
 pub fn variable_rows(doc: &Doc<ProfileProgram>) -> Vec<VariableRow> {
     doc.free_vars()
-        .filter(|(var, _)| doc.var_name(*var).is_some())
+        .filter(|(var, _)| listed(doc, *var))
         .map(|(var, held)| VariableRow {
             var,
             label: doc.spoken_var(var),
@@ -1413,8 +1846,8 @@ pub struct DefinedRow {
     pub label: SpokenVar,
     /// Its dimension.
     pub dimension: Dimension,
-    /// Its definition, unparsed (`Doc::unparse`).
-    pub formula: String,
+    /// Its definition, as the document writes it.
+    pub definition: Definition,
     /// What the definition reads — one value, or one per member where
     /// it reaches an index ([`Reading`]) — or the typed reason it reads
     /// nothing.
@@ -1453,19 +1886,21 @@ pub fn source_rows(doc: &Doc<ProfileProgram>) -> Vec<SourceRow> {
         .collect()
 }
 
-/// Every NAMED defined variable, declaration order: an anonymous one
-/// shows at the slot that reads it.
+/// Every defined variable the list draws ([`listed`]), declaration
+/// order.
 pub fn defined_rows(doc: &Doc<ProfileProgram>) -> Vec<DefinedRow> {
     doc.var_ids()
         .iter()
         .filter_map(|&var| {
-            doc.var_name(var)?;
+            if !listed(doc, var) {
+                return None;
+            }
             let expr = doc.var(var)?.def().defined()?;
             Some(DefinedRow {
                 var,
                 label: doc.spoken_var(var),
                 dimension: expr.dim(),
-                formula: doc.unparse(expr),
+                definition: Definition::of(doc, expr),
                 value: reading(doc, expr, expr.dim()),
             })
         })
@@ -1483,9 +1918,22 @@ pub fn index_count_row(doc: &Doc<ProfileProgram>, var: VarId) -> Option<DefinedR
         var,
         label: doc.spoken_var(var),
         dimension: Dimension::Count,
-        formula: doc.unparse(count),
+        definition: Definition::of(doc, count),
         value: reading(doc, count, Dimension::Count),
     })
+}
+
+/// **Every index**, named or not, declaration order: each has its
+/// count row in the variables list ([`index_count_row`], [`listed`]).
+pub fn index_vars(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
+    doc.var_ids()
+        .iter()
+        .copied()
+        .filter(|&var| {
+            doc.var(var)
+                .is_some_and(|held| held.def().index().is_some())
+        })
+        .collect()
 }
 
 /// **The indices `node`'s own rows read**, outermost first: a pattern's
@@ -1736,7 +2184,7 @@ pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
 }
 
 /// The `FreeVar` a dimension, a value and a NOTATION mint — the
-/// panel's CREATE-variable affordance, where a declaration really is
+/// add-variable form's declaration, where a declaration really is
 /// being authored from parts. Moving an existing variable's value is
 /// [`variable_edit`]'s door and re-noting it is [`variable_unit_edit`]'s;
 /// neither mints a declaration at all.
@@ -1756,14 +2204,13 @@ pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
 /// declaration would store a notation nobody asked for and report
 /// success, and the pairing has no run-time recourse at this seat, so
 /// it is `unreachable!` rather than a `Result` nobody could act on. The
-/// one caller hands over the unit `crate::forms::FieldWriting::of`
-/// wrote the field in, which is read off the same dimension.
+/// form hands over the working notation's unit for the dimension
+/// (`crate::forms::FieldWriting::of`), which is read off the same
+/// dimension.
 ///
 /// **No multiply.** The declaration attaches the notation to an
-/// already-canonical value, which is the form's shape: the draft behind
-/// a form field is canonical whatever the picker says
-/// (`crate::widgets::named_field`), so applying the factor here would
-/// apply it twice.
+/// already-canonical value: `value` is canonical whatever `unit` says,
+/// so applying the factor here would apply it twice.
 pub fn doc_variable(dimension: Dimension, value: SlotValue, unit: Option<UnitDef>) -> FreeVar {
     let value = match value {
         SlotValue::Count(value) => return FreeVar::Count { value },
@@ -2142,8 +2589,12 @@ impl SlotUnitFault {
 
 #[cfg(test)]
 mod written_tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::panic)]
+
     use super::{computed_text, in_written, no_reading, written, written_text};
-    use pncad::document::{Dimension, SlotId};
+    use pncad::document::Dimension;
     use pncad::prelude::{M, MM, PI, RAD};
 
     /// **A notation is a change of exponent, and an exponent can leave
@@ -2247,7 +2698,10 @@ mod written_tests {
     #[test]
     fn a_fields_conversion_refuses_what_its_notation_cannot_name() {
         let mm = MM.def();
-        assert_eq!(super::shown_value(Some(mm), 0.025), Ok(25.0));
+        assert_eq!(
+            super::shown_value(Some(mm), 0.025).map(|number| number.shown),
+            Ok(25.0)
+        );
         assert_eq!(
             super::shown_value(Some(mm), 1.0e306),
             Err(mm),
@@ -2256,42 +2710,164 @@ mod written_tests {
         for canonical in [0.0, 1.0e306, -3.5, f64::MIN_POSITIVE] {
             assert_eq!(
                 super::shown_value(None, canonical),
-                Ok(canonical),
+                Ok(super::FieldNumber::bare(canonical)),
                 "a field that names no notation shows its number"
             );
         }
     }
 
-    /// **A field's text is what an edit starts from**, so the one
-    /// thing it must not be is a value the document does not hold.
-    /// `render_number` spells an overflowed quotient
-    /// `inf`; the marker is what stands there instead.
+    /// **A field over a written value shows that value's exact
+    /// spelling in the unit it was written in, and never in exponent
+    /// form** — in every unit of the table, so every field kind (a
+    /// length, an angle, a scalar; a count is the bare row), at
+    /// magnitudes below `1e-4` and past `1e16` of the unit, where a
+    /// told number turns scientific.
     ///
-    /// **The pair**: the same row a decade below the overflow shows an
-    /// ordinary number, so a `field_text` that gave up on millimetres
-    /// altogether fails the second half.
+    /// Each value is written as a person writes it, through the unit's
+    /// text door, and the field's text must be that spelling, read back
+    /// as the same value by the text door and by the field's own number
+    /// door ([`super::from_written`] over the float the text parses
+    /// to). A drag's float moved off the held one is spelled as what
+    /// the drag commits.
     #[test]
-    fn a_literal_with_no_millimetre_value_does_not_show_one() {
-        let row = |canonical: f64| super::SlotRow {
-            slot: SlotId::ShellThickness,
-            label: SlotId::ShellThickness.label(),
-            dimension: Dimension::Length,
-            structural: false,
-            driver: super::SlotDriver::Literal,
-            value: Ok(super::Reading::One(super::SlotValue::Continuous(canonical))),
-            unit: Some(MM.def()),
-            source: Some("unused".to_owned()),
-        };
+    fn a_fields_text_is_its_written_value_positionally_in_every_unit() {
+        use pncad::quantity::{Decimal, UNITS};
+        for unit in UNITS {
+            for written in [
+                "4e-5", "-4e-5", "1.5e-9", "7e-13", "2.5e17", "-3e20", "1e22", "12.5", "0",
+            ] {
+                let decimal = Decimal::parse(written).expect("a decimal");
+                let canonical = unit.canonical(&decimal);
+                let number = super::shown_value(Some(unit), canonical)
+                    .unwrap_or_else(|_| panic!("{written} {} has a number", unit.symbol()));
+                let text = number.seed();
+                let said = format!("{written} {}: {text}", unit.symbol());
+                assert!(!text.contains(['e', 'E']), "exponent form: {said}");
+                assert_eq!(
+                    Decimal::parse(&text),
+                    Some(decimal),
+                    "not the spelling written: {said}"
+                );
+                let typed: f64 = text.parse().expect("a field's text is a number");
+                assert_eq!(
+                    super::from_written(typed, unit).to_bits(),
+                    canonical.to_bits(),
+                    "does not type back through the field's door: {said}"
+                );
+                let dragged = number.shown * 2.0;
+                let moved = number.text(dragged);
+                assert_eq!(
+                    unit.canonical(&Decimal::parse(&moved).expect("a decimal"))
+                        .to_bits(),
+                    super::from_written(dragged, unit).to_bits(),
+                    "a dragged {dragged} reads {moved}, not what the drag commits"
+                );
+            }
+        }
+        for (count, text) in [(3.0, "3"), (1.0e17, "100000000000000000")] {
+            let number = super::FieldNumber::bare(count);
+            assert_eq!(number.text(count), text, "a count field");
+        }
+    }
+
+    /// **The text names the value, not the float it is held as**:
+    /// 0.10000000000000002 m is held in a millimetre field as the float
+    /// 100.00000000000001, whose own digits type back as 0.1 m, a
+    /// float below the value. The text is the value's.
+    #[test]
+    fn a_fields_text_is_the_values_where_its_float_is_another_values() {
+        let mm = MM.def();
+        let canonical = 0.100_000_000_000_000_02_f64;
+        let number = super::shown_value(Some(mm), canonical).expect("a number");
         assert_eq!(
-            super::field_text(&row(1.0e306), super::Notation::DEFAULT),
-            no_reading(MM.def()),
-            "a literal whose millimetre value is not a number showed one"
+            super::from_written(number.shown, mm),
+            0.1,
+            "the fixture's float of the unit types back as another value"
+        );
+        assert_eq!(number.seed(), "100.00000000000002");
+    }
+}
+
+#[cfg(test)]
+mod equation_shape {
+    use super::Equation;
+
+    fn said<'a>(name: Option<&'a str>, expression: Option<&'a str>) -> Equation<'a> {
+        Equation {
+            name,
+            expression,
+            value: "0.05 m".to_owned(),
+        }
+    }
+
+    /// **The one shape, arm by arm**: driven and literal, named and
+    /// named beside — the head a field draws ahead of its number, the
+    /// whole a line says, and what a field holding the written formula
+    /// has said around it.
+    #[test]
+    fn each_arm_says_the_one_shape() {
+        for (equation, head, whole, around) in [
+            (
+                said(Some("x"), Some("w/2")),
+                Some("x = w/2 ="),
+                "x = w/2 = 0.05 m",
+                (Some("x ="), Some("= 0.05 m")),
+            ),
+            (
+                said(Some("x"), None),
+                Some("x ="),
+                "x = 0.05 m",
+                (Some("x ="), None),
+            ),
+            (
+                said(None, Some("w/2")),
+                Some("= w/2 ="),
+                "= w/2 = 0.05 m",
+                (Some("="), Some("= 0.05 m")),
+            ),
+            (said(None, None), None, "0.05 m", (None, None)),
+        ] {
+            assert_eq!(equation.head().as_deref(), head, "{equation:?}");
+            assert_eq!(equation.to_string(), whole, "{equation:?}");
+            let (ahead, after) = equation.around_written();
+            assert_eq!((ahead.as_deref(), after.as_deref()), around, "{equation:?}");
+        }
+    }
+
+    /// **A head that does not fit cuts its expression, never its
+    /// name**: the longest beginning that fits and `…`, down to `…`
+    /// alone; a head that fits is whole and not marked cut.
+    #[test]
+    fn a_head_cuts_its_expression_to_fit() {
+        let equation = said(Some("x"), Some("w/4 + w/4"));
+        assert_eq!(
+            equation.head_fitting(|_| true),
+            (Some("x = w/4 + w/4 =".to_owned()), false)
         );
         assert_eq!(
-            super::field_text(&row(1.0e304), super::Notation::DEFAULT),
-            "1e307",
-            "and one decade below the overflow is an ordinary field, spelled \
-             by `{{:?}}`'s exact round-tripping digits of the exact quotient"
+            equation.head_fitting(|head| head.chars().count() <= 11),
+            (Some("x = w/4… =".to_owned()), true),
+            "a trailing space is not kept before the mark"
+        );
+        assert_eq!(
+            equation.head_fitting(|_| false),
+            (Some("x = … =".to_owned()), true)
+        );
+        assert_eq!(
+            said(Some("x"), None).head_fitting(|_| false),
+            (Some("x =".to_owned()), false),
+            "a literal has nothing to cut"
+        );
+        let long = "w".repeat(1024);
+        let asked = core::cell::Cell::new(0);
+        let _ = said(Some("x"), Some(&long)).head_fitting(|head| {
+            asked.set(asked.get() + 1);
+            head.chars().count() <= 40
+        });
+        assert!(
+            asked.get() <= 12,
+            "a 1024-character expression asks `fits` {} times, not one per character",
+            asked.get()
         );
     }
 }

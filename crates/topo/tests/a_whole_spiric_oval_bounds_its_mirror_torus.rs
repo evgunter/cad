@@ -29,7 +29,15 @@ fn mirror_oval<T: AtRestPolicy>(sigma: f64) -> (Body<T>, [HalfEdgeKey; 2]) {
     let f = T::from_f64;
     let (big, r, d) = (f(0.09375), f(0.0703125), f(0.0078125));
     let (n, a) = (Vec3::<T>::unit_x(), Vec3::<T>::unit_y());
-    let carrier = geom::Curve3::spiric(Point3::origin(), a, n, big, r, d, band).unwrap();
+    let carrier = geom::Curve3::spiric(
+        Point3::origin(),
+        a,
+        n,
+        geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
+        d,
+        band,
+    )
+    .unwrap();
     let mut body = Body::<T>::new();
     let seed = body.mvfs(carrier.eval(T::zero()), true).unwrap();
     let mirror = body
@@ -42,8 +50,7 @@ fn mirror_oval<T: AtRestPolicy>(sigma: f64) -> (Body<T>, [HalfEdgeKey; 2]) {
                         a * f(sigma),
                         n,
                     ),
-                    major_radius: big,
-                    minor_radius: r,
+                    ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
                 },
                 sense: true,
             },
@@ -155,7 +162,7 @@ fn the_oval_on_its_mirror_torus_mirrors<T: AtRestPolicy + Bounds>() {
         ] {
             let at = format!("axis {sigma}, across {plane} = 0");
             let reflection = topo::Reflection::across(Point3::origin(), normal, tol).unwrap();
-            let image = topo::mirror_body(&body, &reflection, tol).unwrap_or_else(|e| {
+            let image = topo::mirror_body(&body, &reflection).unwrap_or_else(|e| {
                 panic!(
                     "{at}: the mirror refuses: {e_at}",
                     e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -167,8 +174,14 @@ fn the_oval_on_its_mirror_torus_mirrors<T: AtRestPolicy + Bounds>() {
                 "{at}: the image's structural verdict is the source's"
             );
             assert!(
+                image.pcurves().next().is_none(),
+                "{at}: the image's rows are dropped, for the finish"
+            );
+            let image = topo::test_support::completed(image, tol)
+                .unwrap_or_else(|e| panic!("{at}: the image's rows complete: {e:?}"));
+            assert!(
                 image.pcurves().next().is_some(),
-                "{at}: the image stores its wall rows"
+                "{at}: the completed image stores its wall rows"
             );
             let findings = topo::pcurves::validate_pcurves(&image, band);
             assert!(

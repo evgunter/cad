@@ -23,3 +23,20 @@ No answer is wrong; the search is red on a draw it should skip or
 redraw, so CI goes red on those seeds whatever the code under test does.
 The fix is the draw's: take `section_circle`'s `None` as a draw to skip
 (or bound the tilt by the half-angle), not a panic.
+
+
+## The fuzz draw changed under this row's seeds (2026-12-05)
+
+From ONEROUND's system-libm unit (PR 8258). `test_utils::fuzz::Rng::log_uniform`
+reads `libm::pow(10, range(libm::log10(lo), libm::log10(hi)))` from that PR
+on, where it read std's `powf`/`log10` (the system libm); about one draw in
+ten changes in its last bit, so a recorded seed can draw another input than
+it did. Each seed this row records was replayed with the row's test on main
+at `f7619cccd` (before) and on PR 8258's fix head (after), at the default ε,
+1e-6 and 1e-12 (a test that sets its own band reads it at every row), on
+glibc 2.39; red/green before → after, and whether the output is the same:
+
+- `a_circles_projected_envelope_covers_its_residual`, `CAD_FUZZ_SEED=0xf3b95075cd2e11f0` (effort 1): default: green → green, 1e-6: red → red, 1e-12: green → green.
+- `a_circles_projected_envelope_covers_its_residual`, `CAD_FUZZ_SEED=0xd8ecb7ce953180d3` (effort 1): default: green → green, 1e-6: red → red, 1e-12: green → green.
+
+No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.

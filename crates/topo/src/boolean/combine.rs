@@ -229,8 +229,8 @@ fn graft_door<T: crate::props::AtRestPolicy>(
     spec: geom_brep::EdgeCurveSpec<T>,
     start: Point3<T>,
     end: Point3<T>,
-    surfaces: &dyn Fn(SurfaceKey) -> Option<geom::Surface<T>>,
-    reach: geom_core::Lever<T>,
+    surfaces: &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: geom_core::Band,
     locus: &[&geom_brep::LocusCertificate<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError> {
@@ -243,8 +243,8 @@ pub(crate) type GraftDoor<T> = fn(
     geom_brep::EdgeCurveSpec<T>,
     Point3<T>,
     Point3<T>,
-    &dyn Fn(SurfaceKey) -> Option<geom::Surface<T>>,
-    geom_core::Lever<T>,
+    &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
+    geom_brep::ReachBounds<'_, T>,
     geom_core::Band,
     &[&geom_brep::LocusCertificate<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError>;
@@ -333,7 +333,7 @@ pub(crate) enum BridgeKind {
 /// whole-body already; only the shell→solid attachment is per-solid),
 /// so the result is entity-for-entity what N separate single-solid
 /// grafts would have produced, in the same order.
-pub(crate) fn graft_solids_disjoint<T: geom_core::Decide>(
+pub(crate) fn graft_solids_disjoint<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     src: &Body<T>,
@@ -359,12 +359,10 @@ pub enum PlacedGraftError {
 /// [`crate::HeldKind::move_logs_its_ask`]), then grafted beside what
 /// `dst` holds ([`crate::graft_disjoint_all_keyed`]). The image is the
 /// aggregate's data, so its placement is asked here, by the door that
-/// places it. The aggregate's own finish decides the rest. A gather of
-/// placed copies into one body in `editor-core` (the `⊔`, a
-/// distribute's assembly, a product) grafts through it where some copy
-/// is not handed over finished, and through [`gather_finished`], which
-/// carries their verdicts, where every copy is; step-import's instance
-/// loop does neither yet
+/// places it. The aggregate's own finish decides the rest. Every gather
+/// of placed copies into one body in `editor-core` (the `⊔`, a
+/// distribute's assembly, a product) grafts through it; step-import's
+/// instance loop does not yet
 /// (`work/onehome/step-import-instances-graft-through-the-placed-door.md`).
 ///
 /// # Errors
@@ -391,99 +389,11 @@ pub fn graft_placed<T: geom_core::Decide + crate::AtRestPolicy>(
     crate::graft_disjoint_all_keyed(dst, &image).map_err(PlacedGraftError::Graft)
 }
 
-/// **Why a gather did not finish** ([`gather_finished`]), naming the member by
-/// its position where one is at fault.
-#[derive(Debug)]
-pub enum GatherError {
-    /// The member's image reaches past the session box.
-    Moved {
-        /// Its position among the members.
-        member: usize,
-        /// The session box's finding.
-        findings: crate::NotFinished,
-    },
-    /// The member's graft refused; `member` is `0` for a gather of none.
-    Graft {
-        /// Its position among the members.
-        member: usize,
-        /// The graft's refusal.
-        error: Box<BooleanError>,
-    },
-    /// At a dual, tier 2 refused the aggregate.
-    Aggregate(crate::NotFinished),
-}
-
-/// **The gather** (`⊔`, a pattern's assembly, a product's census): each
-/// member in the computing frame ([`crate::Placed::taken`]: moved once,
-/// its verdict carried and the session box asked of its image), the
-/// images grafted beside each other in order
-/// ([`crate::graft_disjoint_all_keyed`]), and the aggregate finished by
-/// carrying their verdicts ([`crate::FinishedBody::gathered`]).
-///
-/// It derives nothing tier 3 asks of each member again, because the
-/// aggregate asks nothing else: the graft is disjoint (one solid per
-/// source solid, no entity shared), every check of tier 3 is local to
-/// one face, edge, vertex, loop or solid, and the session box is one
-/// decision on the largest reach, which no image's reach is definitely
-/// past. A member is handed over as a finished body by type, under a
-/// rigid motion by type, so a body in construction state or a map that
-/// is not an isometry cannot be one. What lies between members is the
-/// tier-3′ census's (`crate::AtRestPolicy::census_at_rest`), which reads
-/// the aggregate this returns. [`graft_placed`] is the gather of copies
-/// not handed over finished.
-///
-/// At each scalar: at `f64` and `Probe`, the members' verdicts at a
-/// point; at `Interval` and `Sym`, their verdicts over the box, which a
-/// rigid motion keeps for every member of the motion's family; at a
-/// dual, the replays grafted and tier 2 run on the aggregate.
-///
-/// # Errors
-///
-/// [`GatherError`]: a member's move, its graft, or no member at all.
-pub fn gather_finished<F: crate::FinishedBody>(
-    members: &[crate::Placed<'_, F>],
-    tol: geom_core::Tol,
-) -> Result<(F, Vec<crate::GraftKeys>), GatherError> {
-    let images = members
-        .iter()
-        .enumerate()
-        .map(|(member, placed)| {
-            placed
-                .taken(tol)
-                .map_err(|findings| GatherError::Moved { member, findings })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    if images.is_empty() {
-        return Err(GatherError::Graft {
-            member: 0,
-            error: Box::new(BooleanError::JoinDesync {
-                what: "a gather of no body",
-            }),
-        });
-    }
-    let mut aggregate = crate::Body::new();
-    let keys = images
-        .iter()
-        .enumerate()
-        .map(|(member, image)| {
-            crate::graft_disjoint_all_keyed(&mut aggregate, image).map_err(|error| {
-                GatherError::Graft {
-                    member,
-                    error: Box::new(error),
-                }
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let parts: Vec<&F> = images.iter().map(|image| &**image).collect();
-    let finished = F::gathered(aggregate, &parts, &keys).map_err(GatherError::Aggregate)?;
-    Ok((finished, keys))
-}
-
 /// [`graft_solids_disjoint`] onto destination solids minted here, one per
 /// source solid in source order, each carrying its source solid's
 /// record forwarded like every other record (module docs). Returns the
 /// minted keys beside the map.
-pub(crate) fn graft_solids_minted<T: geom_core::Decide>(
+pub(crate) fn graft_solids_minted<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
 ) -> Result<(GraftMap, Vec<SolidKey>), BooleanError> {
@@ -502,7 +412,7 @@ pub(crate) fn graft_solids_minted<T: geom_core::Decide>(
 /// source's, so `dst` ends key for key as a transplant straight into
 /// it would leave it. The cost is a second transplant of the source,
 /// never a copy of `dst`.
-fn graft_staged<T: geom_core::Decide>(
+fn graft_staged<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     targets: Targets<'_>,
     src: &Body<T>,
@@ -547,7 +457,7 @@ fn graft_staged<T: geom_core::Decide>(
 /// A graft unstaged, straight into `dst` (`dst_solids` empty mints):
 /// the reference a row holds the staged graft against.
 #[cfg(test)]
-pub(crate) fn graft_unstaged<T: geom_core::Decide>(
+pub(crate) fn graft_unstaged<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     src: &Body<T>,
@@ -613,7 +523,7 @@ enum Targets<'a> {
     Minted,
 }
 
-fn graft_solids_impl<T: geom_core::Decide>(
+fn graft_solids_impl<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     targets: Targets<'_>,
     src: &Body<T>,
@@ -938,8 +848,7 @@ fn graft_solids_impl<T: geom_core::Decide>(
     // clearing the cache map (the module-docs posture in
     // `topo::pcurves`). The row's key not being in the graft's
     // half-edge walk IS the staleness test (the walk covers every live
-    // half-edge of the grafted solid), and the boolean result's own
-    // final mint pass clears and re-derives every cache anyway. ----
+    // half-edge of the grafted solid). ----
     for (k, cache) in src.pcurves.iter() {
         let Some(&dk) = half_edges.get(k) else {
             continue;
@@ -1055,13 +964,15 @@ fn graft_solids_impl<T: geom_core::Decide>(
         let band = geom_core::Band::linear(tol)?;
         // The graft copies the source's geometry verbatim, so the wedge's
         // reach is the source's, read before `dst`'s curves are all in.
-        let reach = crate::wedge_reach(
+        let reach_read = crate::wedge_reach::wedge_reach_unfinished(
             src,
             crate::edge_faces(src, src_edge_key),
             curve.carrier(),
             curve.params(),
+            band,
         );
-        let surfaces = |sk| dst.surfaces.get(sk).cloned();
+        let reach = reach_read.bounds();
+        let surfaces = |sk| dst.resolve_surface(sk);
         let recert = door(
             spec,
             start,
@@ -1178,13 +1089,13 @@ mod recertify_door_tests {
             let he = &dst.half_edges[edge.he_plus];
             let point = |v| dst.points[dst.vertices[v].point];
             let (start, end) = (point(he.start), point(dst.half_edges[he.next].start));
-            let surfaces = |k| dst.surfaces.get(k).cloned();
+            let surfaces = |k| dst.resolve_surface(k);
             let at_rest = curve
                 .recertify(
                     start,
                     end,
                     surfaces,
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     geom_brep::NurbsLane::certified(),
                 )
@@ -1279,7 +1190,7 @@ mod placed_rows {
         use crate::FinishedBody as _;
         let tol = Tol::witness();
         let (source, motion) = placed_source(tol);
-        let finished = crate::finish(source.clone(), tol).unwrap();
+        let finished = crate::finish(crate::Built::of(source.clone()), tol).unwrap();
         let mut today = cube(tol);
         let scope = geom_core::k_stats::Bracket::open();
         let moved = finished.moved(&motion, tol).unwrap();

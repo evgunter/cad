@@ -55,8 +55,8 @@ fn section() -> Curve3<f64> {
             Vec3::new(TILT.sin(), 0.0, TILT.cos()),
             Vec3::new(TILT.cos(), 0.0, -TILT.sin()),
         ),
-        R / TILT.cos(),
-        R,
+        geom_core::Size::fixture(R / TILT.cos()),
+        geom_core::Size::fixture(R),
     ))
 }
 

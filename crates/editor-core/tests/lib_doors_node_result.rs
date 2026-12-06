@@ -335,9 +335,9 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
             error: sweep::blend::BlendError::RepeatedEdge {
                 edge: topo::EdgeKey::default(),
             },
-            edge: None,
+            site: Box::default(),
         },
-        K::Transform(topo::transform::TransformError::NurbsPlaceholder),
+        K::Transform(topo::transform::TransformError::Corrupt { found: "" }),
         K::Split(topo::SplitError::Finish(topo::SplitFinishError::Band(
             geom_core::BandError::Empty {
                 zero: 1.0,

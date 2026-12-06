@@ -16,26 +16,63 @@
 //! curve lies on one face, and a loop of a face of a wall closed along
 //! a parameter does not wind round it. A path stays in the chart's
 //! rectangle and crosses no seam.
+//!
+//! **A foot is a place, and the wall is held without its tangent.** A
+//! foot is found on the `f64` shadow chart and only evaluated at, to
+//! decide (`geom-core`'s README, DL5.2's place row), so everything built
+//! on one (an iso curve, a piece, a path, the normal at a foot) exists
+//! only at a scalar that carries no tangent: [`SplineWall`],
+//! [`IsoPiece`] and [`WallPath`] are declared over `V: Real<Value = V>`,
+//! which no dual meets. A build at a scalar `T` reaches them through its
+//! value view, as `SplineWall<T::Value>` ([`super::Carrier`]), and is
+//! handed selections: a lean's [`Sign`], a parity
+//! ([`super::CarrierPath`]).
 
 use std::sync::Arc;
 
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
-use super::{Path, Piece, charge, resolution};
+use super::{PathRefusal, PieceSpan, SplineArc, charge, pairs_parity, resolution, spline_flips};
 use crate::validate::decide;
+
+/// **The step from a place on the wall's chart to the wall's scalar**: a
+/// foot's parameter, or an end of the span between two feet. Private,
+/// and called only by [`SplineWall::normal`] and [`SplineWall::piece`]
+/// (`the_walls_step_to_a_place_is_this_files_own` pins both), at a
+/// scalar that carries no tangent, so the place has none to claim.
+///
+/// It is `geom::places::at_place` written a second time, since that one
+/// is private to its file and the evaluators the wall hands a place to
+/// (`geom_brep::interior_iso_u`, the curve-pair table's spans) take a
+/// scalar: `work/scalar/a-place-step-has-a-home-in-each-crate-that-steps-one.md`
+/// owns making them one. What it means at each scalar the bound admits
+/// is what that one means:
+///
+/// - `f64` and the probe: the number itself.
+/// - `Interval`: the point `[x, x]`; an iso curve cut there, a normal
+///   read there and a span ended there enclose the wall's exact ones at
+///   that point.
+/// - `Sym`: its own unknown. The foot was found at the nominal values,
+///   so it is no function of the document's unknowns anything tracks; a
+///   re-valuation of what is read there at other values has no foot to
+///   read at and refuses.
+///
+/// No dual meets the bound, and neither does a `Sym` over one.
+fn at_place<V: Real<Value = V>>(x: f64) -> V {
+    V::from_computed(x)
+}
 
 /// A spline wall whose iso curves a path's pieces are cut from.
 #[derive(Clone)]
-pub(crate) struct SplineWall<T: Real> {
-    chart: Arc<geom::NurbsSurface<T>>,
+pub(crate) struct SplineWall<V: Real<Value = V>> {
+    chart: Arc<geom::NurbsSurface<V>>,
     /// The chart with its parameters swapped, whose rows are the chart's
     /// curves of constant `v`.
-    swapped: Arc<geom::NurbsSurface<T>>,
+    swapped: Arc<geom::NurbsSurface<V>>,
     /// The chart at `f64` (`SpanLocate::value_channel`), which a foot is
-    /// sought on: the search is structure found at `f64`, and the
-    /// distance that admits a foot is read on the chart without its
-    /// tangent ([`Self::paths`]). At `f64` it is a second copy of the
-    /// chart; elsewhere it is the one `f64` copy a search needs.
+    /// sought on: the search is structure found at `f64`. At `f64` it is
+    /// a second copy of the chart; elsewhere it is the one `f64` copy a
+    /// search needs.
     shadow: Arc<geom::NurbsSurface<f64>>,
 }
 
@@ -46,23 +83,20 @@ enum Held {
     V,
 }
 
-impl<T: Decide> SplineWall<T> {
-    /// The wall of `surface`; `None` for any other kind, for a chart
-    /// with no net, and for a net whose weights are constant along
-    /// neither parameter, which the iso collapse does not cut
+impl<V: Decide<Value = V>> SplineWall<V> {
+    /// The wall of `surface`; `None` for any other kind, and for a net
+    /// whose weights are constant along neither parameter, which the iso
+    /// collapse does not cut
     /// ([`geom_brep::IsoRowError::WeightsNotSeparable`]): a product net
     /// `wu ⊗ wv` with both factors varying is one.
-    pub(crate) fn of(surface: &geom::Surface<T>) -> Option<Self> {
+    pub(crate) fn of(surface: &geom::Surface<V>) -> Option<Self> {
         let geom::Surface::Nurbs(chart) = surface else {
             return None;
         };
-        if chart.is_placeholder() {
-            return None;
-        }
         let wall = Self {
             chart: chart.clone(),
             swapped: Arc::new(chart.transposed()),
-            shadow: Arc::new(chart.map_scalar(T::value_channel)),
+            shadow: Arc::new(chart.map_scalar(V::value_channel)),
         };
         let (u, v) = (
             chart.knot_values_u().domain().0,
@@ -73,7 +107,7 @@ impl<T: Decide> SplineWall<T> {
 
     /// The iso curve holding `held` at `at`, its parameter the chart's
     /// other one.
-    fn iso(&self, held: Held, at: T) -> Option<Arc<geom::NurbsCurve3<T>>> {
+    fn iso(&self, held: Held, at: V) -> Option<Arc<geom::NurbsCurve3<V>>> {
         let net = match held {
             Held::U => &self.chart,
             Held::V => &self.swapped,
@@ -83,7 +117,7 @@ impl<T: Decide> SplineWall<T> {
 
     /// The chart parameters of `p`'s foot on the wall; `None` where the
     /// projection settles on none, as from a point with no one value.
-    fn foot(&self, p: Point3<T>) -> Option<(f64, f64)> {
+    fn foot(&self, p: Point3<V>) -> Option<(f64, f64)> {
         let p = Point3::new(
             p.x.value_channel(),
             p.y.value_channel(),
@@ -92,14 +126,16 @@ impl<T: Decide> SplineWall<T> {
         self.shadow.project(p).ok().map(|foot| (foot.u, foot.v))
     }
 
-    /// The outward normal of a face of sense `sense` at the foot the
-    /// projection settles on for `p`, which is not read against `p`
-    /// here (a path to `p` reads it, [`Self::paths`]); `None` where the
-    /// projection settles on none.
-    pub(crate) fn outward(&self, p: Point3<T>, sense: bool) -> Option<Vec3<T>> {
-        let (u, v) = self.foot(p)?;
-        let jet = self.chart.ders(T::from_computed(u), T::from_computed(v));
-        Some(geom_brep::OutwardNormal::from_chart(jet.du.cross(jet.dv).normalize(), sense).vec())
+    /// Whether the projection settles on a foot for `p`, which is not
+    /// read against `p` here (a path to `p` reads it, [`Self::paths`]).
+    pub(crate) fn has_foot(&self, p: Point3<V>) -> bool {
+        self.foot(p).is_some()
+    }
+
+    /// The chart's unit normal at the foot `(u, v)`.
+    fn normal(&self, (u, v): (f64, f64)) -> Vec3<V> {
+        let jet = self.chart.ders(at_place(u), at_place(v));
+        jet.du.cross(jet.dv).normalize()
     }
 
     /// **The two paths from `from` to `to`**, in the order they are
@@ -119,18 +155,18 @@ impl<T: Decide> SplineWall<T> {
     /// direction it travels; its first piece may have none. A piece whose
     /// ends meet round a closed wall has a length all the same. The pieces meet at the corner, each iso curve's own point
     /// at the other's held parameter. Each path states the arm its
-    /// arrival's lean is levered at ([`IsoPiece::reach`]).
+    /// arrival's lean is levered at ([`IsoPiece::reach`]) and the chart's
+    /// normal at `to`'s foot, which the lean reads the chord's left by.
     pub(crate) fn paths(
         &self,
-        (from, to): (Point3<T>, Point3<T>),
+        (from, to): (Point3<V>, Point3<V>),
         band: Band,
-    ) -> Result<Vec<Path<T>>, Indeterminate> {
+    ) -> Result<Vec<WallPath<V>>, Indeterminate> {
         let (Some(a), Some(b)) = (self.foot(from), self.foot(to)) else {
             return Ok(Vec::new());
         };
-        let on_chart = self.chart.value_view();
-        let on_wall = |p: Point3<T>, (u, v): (f64, f64)| {
-            let off = on_chart.eval_at(u, v) - p.map(Real::without_tangent);
+        let on_wall = |p: Point3<V>, (u, v): (f64, f64)| {
+            let off = self.chart.eval_at(u, v) - p;
             decide("split_ring_path_wall_foot", Margin::of(off.norm()), band)
                 .map(|sign| sign == Sign::Zero)
         };
@@ -142,7 +178,7 @@ impl<T: Decide> SplineWall<T> {
         let slack = resolution(&stored);
         // The path whose first piece holds `first` at `from`'s foot and
         // whose second holds the other parameter at `to`'s.
-        let path = |first: Held| -> Result<Option<Path<T>>, Indeterminate> {
+        let path = |first: Held| -> Result<Option<WallPath<V>>, Indeterminate> {
             let (lead, arriving) = match first {
                 Held::U => (
                     self.piece(Held::U, a.0, (a.1, b.1)),
@@ -163,10 +199,11 @@ impl<T: Decide> SplineWall<T> {
                 Margin::of(charge(extent.length(), slack)),
                 band,
             )?;
-            Ok((arrives != Sign::Zero).then(|| Path {
-                pieces: vec![Piece::Iso(lead), Piece::Iso(arriving)],
+            Ok((arrives != Sign::Zero).then(|| WallPath {
+                pieces: [lead, arriving],
                 arrival: arrival.normalize(),
-                reach: Some(reach),
+                reach,
+                normal: self.normal(b),
             }))
         };
         Ok([path(Held::U)?, path(Held::V)?]
@@ -177,14 +214,58 @@ impl<T: Decide> SplineWall<T> {
 
     /// The piece holding `held` at `at` from the other parameter's
     /// `from` to its `to`.
-    fn piece(&self, held: Held, at: f64, (from, to): (f64, f64)) -> Option<IsoPiece<T>> {
+    fn piece(&self, held: Held, at: f64, (from, to): (f64, f64)) -> Option<IsoPiece<V>> {
         Some(IsoPiece {
-            curve: self.iso(held, T::from_computed(at))?,
-            span: (
-                T::from_computed(from.min(to)),
-                T::from_computed(from.max(to)),
-            ),
+            curve: self.iso(held, at_place(at))?,
+            span: (at_place(from.min(to)), at_place(from.max(to))),
             forward: from <= to,
+        })
+    }
+}
+
+/// **A path on a spline wall between two points' feet**: its two iso
+/// pieces, its unit direction of travel where it arrives, the arm that
+/// arrival's lean is levered at ([`IsoPiece::reach`]), and the chart's
+/// unit normal at the foot it arrives at. All of it is read at feet, so
+/// none of it is a value a body holds: a reader is handed the lean's
+/// sign and the path's parity.
+#[derive(Clone)]
+pub(crate) struct WallPath<V: Real<Value = V>> {
+    pub(super) pieces: [IsoPiece<V>; 2],
+    pub(super) arrival: Vec3<V>,
+    pub(super) reach: Lever<V>,
+    normal: Vec3<V>,
+}
+
+impl<V: Decide<Value = V>> WallPath<V> {
+    /// The path's arrival, its arm, and the left normal of a chord that
+    /// travels along `travel` where the path arrives, on a face of sense
+    /// `sense`: the face's outward normal there crossed with `travel`.
+    pub(super) fn arriving(&self, sense: bool, travel: Vec3<V>) -> (Vec3<V>, Vec3<V>, Lever<V>) {
+        let outward = geom_brep::OutwardNormal::from_chart(self.normal, sense).vec();
+        (self.arrival, outward.cross(travel), self.reach)
+    }
+
+    /// **The parity of the path's crossings of the closed curve `arcs`**:
+    /// every piece against every arc ([`pairs_parity`]) through the
+    /// curve-pair table ([`spline_flips`], the reading a quadric's piece
+    /// takes against a spline arc), charged the [`resolution`] of the
+    /// pieces' and the arcs' ends. `None` where the path says nothing at
+    /// some pair.
+    pub(super) fn parity(
+        &self,
+        arcs: &[SplineArc<V>],
+        arrives_on: Option<usize>,
+        band: Band,
+    ) -> Result<Option<bool>, PathRefusal> {
+        let ends = self.pieces.iter().flat_map(|piece| {
+            let (start, stop) = piece.ends();
+            [start, stop]
+        });
+        let points: Vec<Point3<V>> = ends.chain(arcs.iter().flat_map(SplineArc::ends)).collect();
+        let slack = resolution(&points);
+        pairs_parity(&self.pieces, arcs, arrives_on, |piece, arc, arrival| {
+            spline_flips(piece.spanned(), arc, arrival, slack, band)
         })
     }
 }
@@ -193,29 +274,48 @@ impl<T: Decide> SplineWall<T> {
 /// the increasing `span`, travelled with the parameter (`forward`) or
 /// against it.
 #[derive(Clone)]
-pub(crate) struct IsoPiece<T: Real> {
-    pub(super) curve: Arc<geom::NurbsCurve3<T>>,
-    pub(super) span: (T, T),
+pub(crate) struct IsoPiece<V: Real<Value = V>> {
+    pub(super) curve: Arc<geom::NurbsCurve3<V>>,
+    pub(super) span: (V, V),
     pub(super) forward: bool,
 }
 
-impl<T: Decide> IsoPiece<T> {
+impl<V: Decide<Value = V>> IsoPiece<V> {
     /// The piece's carrier.
-    pub(super) fn carrier(&self) -> geom::Curve3<T> {
+    pub(super) fn carrier(&self) -> geom::Curve3<V> {
         geom::Curve3::Nurbs(self.curve.clone())
     }
 
+    /// What [`super::spline_crossings`] reads of the piece. Its extent is
+    /// not charged a slack, where a quadric's piece charges its own
+    /// ([`super::Piece::spanned`]): it is read only to say a piece has no
+    /// length, and it is a span of parameters at a speed, with no two
+    /// stored points for a rounding to part.
+    pub(super) fn spanned(&self) -> PieceSpan<V> {
+        PieceSpan {
+            curve: self.carrier(),
+            params: self.span,
+            // No longer than its span at the curve's greatest speed: a
+            // chord says nothing of the length of a curve that turns.
+            extent: Margin::metered_sup(self.span.1 - self.span.0, self.curve.speed_upper_bound()),
+            stop: if self.forward {
+                geom_brep::curve_pair::SpanEnd::Stop
+            } else {
+                geom_brep::curve_pair::SpanEnd::Start
+            },
+        }
+    }
+
     /// The piece's ends, in its order of travel.
-    pub(super) fn ends(&self) -> (Point3<T>, Point3<T>) {
+    pub(super) fn ends(&self) -> (Point3<V>, Point3<V>) {
         let (lo, hi) = (self.curve.eval(self.span.0), self.curve.eval(self.span.1));
         if self.forward { (lo, hi) } else { (hi, lo) }
     }
 
     /// The piece's extent from below ([`geom_brep::edge_extent_inf`], no
     /// longer than the piece), which the wall's arrival reads as its
-    /// length and [`Self::reach`] bounds the lean's arm by, and its
-    /// direction of travel where it stops.
-    pub(super) fn travel(&self) -> (Lever<T>, Vec3<T>) {
+    /// length, and its direction of travel where it stops.
+    pub(super) fn travel(&self) -> (Lever<V>, Vec3<V>) {
         let carrier = self.carrier();
         let extent = geom_brep::edge_extent_inf(&carrier, self.span.0, self.span.1);
         let along = if self.forward {
@@ -227,8 +327,9 @@ impl<T: Decide> IsoPiece<T> {
     }
 
     /// **The arm the lean of an arrival along this piece is levered
-    /// at**: the piece's extent from below ([`Self::travel`]), no longer
-    /// than the piece's radius of curvature where it stops.
+    /// at**: the piece's reach from where it stops, from below
+    /// ([`crate::cover::piece_reach_bounds`]), no longer than the piece's
+    /// radius of curvature there.
     ///
     /// The lean is the cosine between the piece's direction where it
     /// stops and the closing chord's left normal, and it says which side
@@ -236,16 +337,20 @@ impl<T: Decide> IsoPiece<T> {
     /// `δ` along the piece turns that direction by `δ·κ`, so a cosine is
     /// decided against a displacement only at an arm of `1/κ` or less;
     /// and the piece runs on the side its stop's direction names only
-    /// over its own length, which its extent from below does not exceed. The lesser
+    /// as far as it reaches from the stop, which its reach from below
+    /// does not exceed: the lean's verdict is its definite sign. The lesser
     /// of the two is an arm no reading of the stop within the band
     /// overturns: shorter than either, it only stands a lean down.
-    pub(super) fn reach(&self) -> Lever<T> {
+    pub(super) fn reach(&self) -> Lever<V> {
         let carrier = self.carrier();
         let stop = if self.forward {
             self.span.1
         } else {
             self.span.0
         };
-        geom_brep::within_carrier_bend(self.travel().0, &carrier, stop)
+        let ends = (self.curve.eval(self.span.0), self.curve.eval(self.span.1));
+        let reach =
+            crate::cover::piece_reach_bounds(&carrier, self.span, ends, carrier.eval(stop)).below();
+        geom_brep::within_carrier_bend(reach, &carrier, stop)
     }
 }

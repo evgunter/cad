@@ -1034,7 +1034,7 @@ impl RangeBudget {
     #[must_use]
     pub fn for_seed(seed: RangeSeed, tol: Tol, max_replays: usize) -> Self {
         let side = seed.hi.max(-seed.lo);
-        let levels = (side * DEPTH_REACHES_BELOW_EPS / tol.eps()).log2().ceil();
+        let levels = libm::log2(side * DEPTH_REACHES_BELOW_EPS / tol.eps()).ceil();
         // A seed narrower than the target needs no halving; a non-finite
         // one is refused at admission, and the clamp keeps the cast total.
         let max_depth = if levels.is_finite() && levels > 0.0 {

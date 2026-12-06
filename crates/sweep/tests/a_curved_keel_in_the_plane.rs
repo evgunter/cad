@@ -17,7 +17,7 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
 use topo::splitting::plane_section;
-use topo::{Body, BooleanResult, subtract, transform_rigid};
+use topo::{Body, BooleanResult, ValidationError, subtract, transform_rigid};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -55,7 +55,7 @@ fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur() {
     // Pinned red at 1e-6: with the tip 0.6 ε off the plane the halves
     // hold 5.2e-7 less than the body, where the row wants them to keep
     // its volume to 1e-9 of it
-    // (`work/onedoor/main-red-four-sweep-rows-hold-volumes-the-one-surface-record-moves-at-1e-6.md`).
+    // (`work/onedoor/a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face.md`).
     test_utils::pinned_red::row(
         tol().eps(),
         &[1e-6],
@@ -133,6 +133,77 @@ fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur_row() {
                     "{what}: the outline {points:?}, not 5 distinct corners"
                 );
             }
+        }
+    }
+}
+
+/// **The keel's two coincident arcs tie at higher order, so the split
+/// refuses at its finish.** Split by the keel's plane, the side that
+/// carries the keel holds it as two arcs of one circle, its slit's two
+/// lips, which leave each of their shared ends along one ray and curve
+/// alike: tier 3 refuses the tie `TiedVertexUnread { HigherOrder }` and
+/// the split refuses `ResultNotAtRest` with it, nothing else
+/// (`work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`
+/// owes the slit its records). The poses: the V turned −20°, 160°, −160°,
+/// −60° and 130°, its tip on the plane; turned −20° with its tip `0.6 ε`
+/// either side of it; and turned −20° and 160° with the body turned over
+/// about `x`, split at `y = −1`; each with the plane's normal either way
+/// up, eighteen splits.
+///
+/// No half finishes, so neither its reversal nor `∖` can take it: the
+/// refusal of coincident arcs before `∖` reverts, and tier 3′'s reading
+/// of their sides, are pinned on an untied pair instead
+/// (`a_cylinder_and_an_annulus_pinched_along_one_circle`). The shared-rim
+/// union
+/// (`a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent`)
+/// refuses at its tie alike. Red if tier 3 passes a coincident curved tie.
+#[test]
+fn a_curved_keels_lips_tie_at_higher_order_and_the_split_refuses() {
+    let flip = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), PI);
+    for (s, turn, over) in [
+        (0.0, -20.0, false),
+        (0.0, 160.0, false),
+        (0.0, -160.0, false),
+        (0.0, -60.0, false),
+        (0.0, 130.0, false),
+        (0.6, -20.0, false),
+        (-0.6, -20.0, false),
+        (0.0, -20.0, true),
+        (0.0, 160.0, true),
+    ] {
+        let mut keel = keeled(s, turn);
+        if over {
+            keel = transform_rigid(&keel, &geom_core::test_support::rigid(&flip, tol())).unwrap();
+        }
+        let y = if over { -1.0 } else { 1.0 };
+        let body = finished("body", keel, tol());
+        for up in [1.0, -1.0] {
+            let what = format!(
+                "the V turned {turn}°, its tip {s} ε off the plane, turned over {over}, the \
+                 plane's normal {up} y"
+            );
+            let plane = topo::test_support::split_plane(
+                Point3::new(0.0, y, 0.0),
+                Vec3::new(0.0, up, 0.0),
+                tol(),
+            );
+            let got = topo::split(&body, &plane, tol()).map(drop);
+            assert!(
+                matches!(
+                    &got,
+                    Err(topo::SplitError::Finish(topo::SplitFinishError::ResultNotAtRest {
+                        findings,
+                        ..
+                    })) if findings.as_slice().iter().all(|e| matches!(
+                        e,
+                        ValidationError::TiedVertexUnread {
+                            cause: topo::TieRefused::HigherOrder,
+                            ..
+                        }
+                    ))
+                ),
+                "{what}: {got:?}"
+            );
         }
     }
 }

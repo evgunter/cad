@@ -1,7 +1,6 @@
 //! **A cone whose stored seam leans along its axis, through the
-//! booleans.** Nothing margins a cone's frame at rest
-//! (`Surface::representability_margins`), so a cone face may carry a
-//! `u_ref` tilted `τ` off square to its axis. The section arms square
+//! booleans.** Nothing margins a cone's frame at rest, so a cone face
+//! may carry a `u_ref` tilted `τ` off square to its axis. The section arms square
 //! the seam (`geom::Frame::square`), so their circles and lines lie on
 //! the implicit cone and its partner; the face's own chart
 //! (`Surface::eval`) reads the seam as stored and stands up to `R·τ`
@@ -60,11 +59,11 @@ fn tilted_cone(tilt: f64) -> (Result<AtRestBody<f64>, String>, String) {
     let mut cones: Vec<_> = body
         .faces()
         .map(|(_, f)| f.surface)
-        .filter(|&k| matches!(body.get_surface(k), Some(Surface::Cone { .. })))
+        .filter(|&k| matches!(body.get_surface(k), Ok(Surface::Cone { .. })))
         .collect();
     cones.dedup();
     assert_eq!(cones.len(), 1, "one cone carrier: {cones:?}");
-    let Some(&Surface::Cone {
+    let Ok(&Surface::Cone {
         frame: carrier_frame,
         half_angle,
     }) = body.get_surface(cones[0])
@@ -84,7 +83,7 @@ fn tilted_cone(tilt: f64) -> (Result<AtRestBody<f64>, String>, String) {
         Surface::Cone { frame, half_angle },
     ));
     (
-        topo::finish(body, Tol::witness()).map_err(|e| format!("{e:?}")),
+        topo::finish(topo::Built::of(body), Tol::witness()).map_err(|e| format!("{e:?}")),
         format!("{frame:?}"),
     )
 }
@@ -92,7 +91,7 @@ fn tilted_cone(tilt: f64) -> (Result<AtRestBody<f64>, String>, String) {
 /// The coaxial pin of radius `r` over `y ∈ [−1, 2]`.
 fn pin(r: f64) -> AtRestBody<f64> {
     topo::finish(
-        revolved(&[(0.0, -1.0), (r, -1.0), (r, 2.0), (0.0, 2.0)]),
+        topo::Built::of(revolved(&[(0.0, -1.0), (r, -1.0), (r, 2.0), (0.0, 2.0)])),
         Tol::witness(),
     )
     .unwrap()

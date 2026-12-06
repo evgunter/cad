@@ -2,7 +2,7 @@
 id: a-profile-point-reads-an-earlier-pieces-centre-or-vertex
 kind: unit
 title: A profile's point reads the centre or start of a piece an earlier step drew, in program order
-status: open
+status: parked
 opened: 2026-11-02
 priority: P1
 cost: H

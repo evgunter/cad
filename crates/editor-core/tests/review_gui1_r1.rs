@@ -16,10 +16,10 @@
 //!    face is one answer, several are the refusal, and no second key
 //!    separates them — on every case.
 //! 2. `coplanar_cross_target_tie_...` (static): two touching bodies
-//!    whose faces meet the ray at the SAME exact `t` — a certified tie
-//!    the door breaks by the narrower interval, so the answer is a
-//!    function of the candidates and NOT of the slice order, and
-//!    reversing the slice does not flip it. The PR's own occlusion row
+//!    whose faces meet the ray at the SAME exact `t` — a tie the door
+//!    refuses with both, so the answer is a function of the candidates
+//!    and NOT of the slice order, and reversing the slice does not flip
+//!    it. The PR's own occlusion row
 //!    has distinct `t`s and cannot see this clause.
 //! 3. `random_integer_rays_match_the_exact_oracle` (counterexample
 //!    search — varying seed, effort dial): random integer rays against
@@ -49,10 +49,9 @@ test_utils::gated_to![
 use crate::fixture;
 
 use bvh::test_support::ray;
-use editor_core::resolve::{TSpan, ray_triangle};
 use editor_core::test_support::listed;
 use editor_core::{
-    CancelToken, EntityKey, EvalOptions, Evaluation, MeshPick, Node, PickTarget, ProfileDoc, Ray,
+    CancelToken, EntityKey, EvalOptions, Evaluation, MeshPick, Node, PickTarget, ProfileDoc,
     RecipeNodeId, Resolution, RunCtx, ValuePayload, pick_face,
 };
 use fixture::{insert, len, on_frame};
@@ -232,47 +231,12 @@ fn oracle_hits(
     hits
 }
 
-/// The corners of flat triangle `flat` of target `target_pos`, in the
-/// patch-major order the oracle and the service both count in.
-fn flat_triangle(meshes: &[(usize, &Mesh)], target_pos: usize, flat: usize) -> [Point3<f64>; 3] {
-    for &(pos, mesh) in meshes {
-        if pos != target_pos {
-            continue;
-        }
-        let mut i = 0usize;
-        for patch in &mesh.patches {
-            for tri in &patch.triangles {
-                if i == flat {
-                    return tri.map(|k| mesh.positions[k as usize]);
-                }
-                i += 1;
-            }
-        }
-    }
-    panic!("no flat triangle {flat} on target {target_pos}")
-}
-
-/// **The certified tie over the exactly-tied hits**, through
-/// [`TSpan::survivors`] rather than a second spelling of it. The
-/// oracle's exact arithmetic says WHICH hits tie — that half stays
-/// deliberately independent of the door, which is the point of this
-/// file; which of them the certified order keeps is the door's own
-/// answer and is read from it.
-fn tie_survivors(tied: &[OracleHit], meshes: &[(usize, &Mesh)], ray: &Ray) -> Vec<OracleHit> {
-    let mut rows: Vec<(OracleHit, TSpan)> = tied
-        .iter()
-        .map(|h| {
-            let tri = flat_triangle(meshes, h.target_pos, h.flat);
-            let span = ray_triangle(ray, &tri).expect("an oracle hit is admitted by the door");
-            (*h, span)
-        })
-        .collect();
-    rows.sort_by_key(|(h, _)| (h.target_pos, h.flat));
-    let spans: Vec<TSpan> = rows.iter().map(|&(_, s)| s).collect();
-    TSpan::survivors(&spans)
-        .into_iter()
-        .map(|i| rows[i].0)
-        .collect()
+/// **The front over the exactly-tied hits**: every one of them. The
+/// oracle's exact arithmetic says WHICH hits tie, and hits at one exact
+/// parameter on one ray are one point, which lies on every one of their
+/// triangles, so the band orders none of them apart.
+fn tie_survivors(tied: &[OracleHit]) -> Vec<OracleHit> {
+    tied.to_vec()
 }
 
 /// The distinct patches a set of answers resolves to, sorted.
@@ -308,13 +272,13 @@ fn oracle_winner(hits: &[OracleHit]) -> Option<OracleHit> {
 
 /// Row 1 — the dyadic battery: face centers, all 12 edges, all 8
 /// corners, and an interior (both-sided) origin, each checked against
-/// the exact oracle including what the door does with a certified tie
+/// the exact oracle including what the door does with a tie
 /// — answer the one face, or refuse with every tied face.
 /// Every ray here has integer origin/direction and hits at integer
 /// `t` through triangles whose determinants make the service's f64
 /// arithmetic exact, so the assertions are equality, not tolerance.
 #[test]
-fn dyadic_battery_pins_faces_edges_corners_and_the_certified_tie() {
+fn dyadic_battery_pins_faces_edges_corners_and_the_tie() {
     let doc = ProfileDoc::empty_derived("r1_battery", Tol::witness());
     let (doc, ext) = cube_doc_node(doc, 0.0);
     let ev = run(&doc);
@@ -417,14 +381,14 @@ fn dyadic_battery_pins_faces_edges_corners_and_the_certified_tie() {
             );
         }
         let tied: Vec<OracleHit> = hits.iter().copied().filter(|h| h.t_ties(&win)).collect();
-        let survivors = tie_survivors(&tied, &scaled_meshes, &r2);
+        let survivors = tie_survivors(&tied);
         let mut expected: Vec<usize> = survivors.iter().map(|h| h.patch).collect();
         expected.sort_unstable();
         expected.dedup();
         assert_eq!(
             patches_of(&doc, &ev, &[&mesh], &said),
             expected,
-            "case {ci}: the door names exactly the faces the certified tie keeps — one of them \
+            "case {ci}: the door names exactly the faces the tie keeps — one of them \
              when the tie is one face, all of them as a refusal when it is several (o={o:?} \
              d={d:?}; oracle hits {hits:?}; tied {tied:?})"
         );
@@ -434,8 +398,8 @@ fn dyadic_battery_pins_faces_edges_corners_and_the_certified_tie() {
 /// Row 2 — the coplanar cross-target tie: cubes `[0,1]` and `[1,2]`
 /// share the plane `x = 1`; a ray running INSIDE that plane first
 /// touches both bodies at the same exact `t` (their `y = 0` faces'
-/// shared edge point). Their `t` intervals overlap, so this is a
-/// CERTIFIED TIE between two FACES on two bodies, and the door
+/// shared edge point). The band does not order them, so this is a
+/// TIE between two FACES on two bodies, and the door
 /// refuses with both — one hit each, both true, at the same `t`.
 /// **The refusal is a function of the candidates and not of the slice
 /// order**: reversing the slice reverses the LIST and nothing else,
@@ -469,44 +433,19 @@ fn a_coplanar_cross_target_tie_refuses_with_both_bodies() {
     );
     for hit in &said {
         assert_eq!(hit.t, 1.0);
-        assert!(
-            hit.t_lo < hit.t && hit.t < hit.t_hi,
-            "each tied hit is an interval around the exact t: {hit:?}"
-        );
     }
-    // The widths differ, and the refusal is deaf to that: what used to
-    // be the second key is now only a measurement.
-    let alone_a = pick_face(&ev, &[ta], &r)
-        .expect("no error")
-        .expect("a hits");
-    let alone_b = pick_face(&ev, &[tb], &r)
-        .expect("no error")
-        .expect("b hits");
-    assert_eq!((alone_a.t, alone_b.t), (1.0, 1.0));
-    let (wa, wb) = (alone_a.t_hi - alone_a.t_lo, alone_b.t_hi - alone_b.t_lo);
-    assert!(
-        wb < wa,
-        "the second body's claim is the better-certified one ({wb} against {wa}), and the \
-         door refuses all the same"
-    );
 
     let flipped = listed(pick_face(&ev, &[tb, ta], &r));
     assert_eq!(
         flipped.iter().map(|h| h.node).collect::<Vec<_>>(),
         vec![b, a],
-        "reversing the slice reverses the LIST — the certified tie is decided by the \
-         candidates, not by the order they were offered in"
+        "reversing the slice reverses the LIST — the tie is decided by the candidates, not \
+         by the order they were offered in"
     );
     assert_eq!(
-        flipped
-            .iter()
-            .map(|h| (h.t_lo.to_bits(), h.t_hi.to_bits()))
-            .rev()
-            .collect::<Vec<_>>(),
-        said.iter()
-            .map(|h| (h.t_lo.to_bits(), h.t_hi.to_bits()))
-            .collect::<Vec<_>>(),
-        "and carries the same intervals, to the bit"
+        flipped.iter().rev().cloned().collect::<Vec<_>>(),
+        said,
+        "and carries the same hits, to the bit"
     );
 
     // Both tied faces are y = 0 patches (the in-plane x = 1 faces are

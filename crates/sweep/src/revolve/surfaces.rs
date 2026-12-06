@@ -45,23 +45,13 @@ pub(super) fn wall_surface<T: Real>(
             frame: frame.chart().with_origin(frame.foot3(center_sk)),
             radius,
         },
-        WallKind::Torus {
-            center_sk,
-            major,
-            minor,
-        } => Surface::Torus {
+        WallKind::Torus { center_sk, ring } => Surface::Torus {
             frame: frame.chart().with_origin(frame.foot3(center_sk)),
-            major_radius: major,
-            minor_radius: minor,
+            ring,
         },
-        WallKind::Spindle {
-            center_sk,
-            major,
-            minor,
-        } => Surface::Spindle {
+        WallKind::Spindle { center_sk, sheet } => Surface::Spindle {
             frame: frame.chart().with_origin(frame.foot3(center_sk)),
-            major_radius: major,
-            minor_radius: minor,
+            sheet,
         },
     }
 }
@@ -79,7 +69,7 @@ pub(super) fn wall_surface<T: Real>(
 /// derivable from the other, so they do not share a name.
 pub(super) fn revolved_strut_spec<T: Real>(
     point: Point2<T>,
-    radius: T,
+    radius: geom_core::Size<T>,
     frame: &AxisFrame<T>,
     theta: T,
     axis_c: Sign,

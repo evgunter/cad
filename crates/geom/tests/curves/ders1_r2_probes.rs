@@ -265,7 +265,7 @@ fn tilted_circle<T: Real>() -> Curve3<T> {
     Curve3::circle(
         Point3::new(f(-0.5), f(4.0), f(1.25)),
         Vec3::new(f(2.0 / 3.0), f(2.0 / 3.0), f(1.0 / 3.0)),
-        f(2.5),
+        geom_core::Size::fixture(f(2.5)),
         Vec3::new(f(1.0 / 3.0), f(-2.0 / 3.0), f(2.0 / 3.0)),
     )
 }
@@ -278,8 +278,8 @@ fn tilted_ellipse<T: Real>() -> Curve3<T> {
             Vec3::new(f(2.0 / 3.0), f(2.0 / 3.0), f(1.0 / 3.0)),
             Vec3::new(f(1.0 / 3.0), f(-2.0 / 3.0), f(2.0 / 3.0)),
         ),
-        f(2.5),
-        f(1.0),
+        geom_core::Size::fixture(f(2.5)),
+        geom_core::Size::fixture(f(1.0)),
     ))
 }
 

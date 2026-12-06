@@ -1750,12 +1750,9 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
     ev.order
         .iter()
         .filter_map(|&node| {
-            ev.value(node).map(|value| {
-                (
-                    node,
-                    value.coincidences.iter().map(judged).collect::<Vec<_>>(),
-                )
-            })
+            ev.result(node)
+                .and_then(crate::eval::NodeResult::coincidences)
+                .map(|coincidences| (node, coincidences.iter().map(judged).collect::<Vec<_>>()))
         })
         .filter(|(_, rows)| !rows.is_empty())
         .map(|(node, rows)| (FindingSubject::Node(node), node, rows))
@@ -1778,8 +1775,12 @@ pub(crate) fn carried_coincidences<T: topo::AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
 ) -> Vec<at_rest::CarriedCoincidenceRows> {
     let mut rows = Vec::new();
-    for value in ev.order.iter().filter_map(|&node| ev.value(node)) {
-        at_rest::once_per_part_row(&mut rows, value.carry.findings.coincidences.iter().cloned());
+    for carry in ev
+        .order
+        .iter()
+        .filter_map(|&node| ev.result(node).and_then(crate::eval::NodeResult::carry))
+    {
+        at_rest::once_per_part_row(&mut rows, carry.findings.coincidences.iter().cloned());
     }
     rows
 }
@@ -1896,8 +1897,8 @@ fn connectedness<P: crate::ProfilePayload, T: Decide + CertifiedBounds + topo::C
     // the walk is stale (an expectation with no subject).
     let mut unconsumed = cfg.expected_components.clone();
     for placement in doc.copies() {
-        let value = ev.usable(placement).map_err(ChecksError::Placement)?;
-        let Some(sources) = product::sources_of(value) else {
+        let Some(sources) = product::node_sources(ev, placement).map_err(ChecksError::Placement)?
+        else {
             continue;
         };
         for (output_ix, body, _contacts, _rows) in sources {
@@ -2155,7 +2156,7 @@ pub fn subject_body<T: topo::AtRestPolicy + Decide>(
     placement: RecipeNodeId,
     output_ix: u32,
 ) -> Option<(crate::eval::Framed<T>, Arc<ContactRecords>)> {
-    let sources = product::sources_of(ev.value(placement)?)?;
+    let sources = product::node_sources(ev, placement).ok()??;
     sources
         .into_iter()
         .find(|(ix, _, _, _)| *ix == output_ix)

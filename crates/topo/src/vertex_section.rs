@@ -152,7 +152,7 @@ pub(crate) enum VertexRefusal {
 /// # Errors
 ///
 /// [`VertexRefusal`].
-pub(crate) fn decide_vertex_on_plane<T: Decide>(
+pub(crate) fn decide_vertex_on_plane<T: geom_brep::ScalarLanes>(
     name: &'static str,
     (body, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
@@ -191,7 +191,7 @@ pub(crate) fn decide_vertex_on_plane<T: Decide>(
 /// # Errors
 ///
 /// [`VertexRefusal`].
-pub(crate) fn read_sections<T: Decide>(
+pub(crate) fn read_sections<T: geom_brep::ScalarLanes>(
     (body, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
     plane: impl FnOnce() -> Result<SectionPlane<T>, VertexRefusal>,
@@ -276,7 +276,11 @@ fn skew<T: Decide>(normal: Vec3<T>, plane: SectionPlane<T>, at: Point3<T>) -> T 
 /// which has an arm for every kind read here.
 fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band) -> bool {
     let f = body.proven_face(face);
-    match *f.surface() {
+    // A pending face is not read, as a spline face is not.
+    let Ok(surface) = f.surface() else {
+        return false;
+    };
+    match *surface {
         geom::Surface::Cone { frame, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             !matches!(
@@ -386,7 +390,7 @@ fn entered_faces<T: Decide>(
 /// rounding; `None` where the table reads the face's section in rulings,
 /// which are minted straight (module docs). A face the table cannot
 /// type is read as a curve, which its section is unless it is a ruling.
-fn section_sine<T: Decide>(
+fn section_sine<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (vertex, at): (VertexKey, Point3<T>),
     face: FaceKey,
@@ -394,7 +398,7 @@ fn section_sine<T: Decide>(
     band: Band,
 ) -> Option<Rounded<T>> {
     let f = body.proven_face(face);
-    let wall = f.surface().clone();
+    let wall = f.surface().ok()?.clone();
     if let Ok(Some(WallSection {
         case: SectionCase::Straight(_) | SectionCase::Tangent(_),
         ..
@@ -437,7 +441,7 @@ mod tests {
             FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    half_angle: alpha,
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 },
                 sense: true,
             },

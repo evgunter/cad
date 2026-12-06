@@ -477,7 +477,7 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
 /// copy, and for the union is poisoned through the refused shelf, and
 /// the tree draws both downstream of it. The properties panel's verdict
 /// on a picked face, the
-/// mate tool's dropped pick and the blend loader each carry a standing,
+/// placement editor's dropped pick and the blend loader each carry a standing,
 /// and each must
 /// carry the TREE's. The product's gather refusal is drawn by none of
 /// them: the tree badges the refused copy at its row, and the at-rest
@@ -487,7 +487,7 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     use pncad::document::{NodeStanding, ProductError};
     use pncad::select::{Resolution, ResolveIndeterminate};
     use viewer::blend::{BlendEvent, BlendTool};
-    use viewer::matetool::{MateTool, MateToolEvent};
+    use viewer::placement::{PlacementEditor, PlacementEvent};
     use viewer::session::{FaceSelection, Selection, Standing};
     use viewer::tree::DrawnBody;
 
@@ -509,9 +509,16 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         "the premise: the picked face resolves before the shelf refuses: {:?}",
         session.standing()
     );
-    let mut mate_tool = MateTool::new();
+    let mut mate_tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    mate_tool.pick(session.doc(), face.clone());
     mate_tool.pick(session.doc(), face.clone());
     let index = common::asm::index_of(&session);
+    assert_eq!(
+        viewer::frame::failed_badge(session.landed_pair()),
+        None,
+        "a clean run names no failed node"
+    );
 
     common::asm::refuse_shelf_chaining(&mut session, &bench, bench.post_a, bench.post_b);
     let offender = bench.shelf_i;
@@ -569,15 +576,15 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         .as_slice()
     {
         [
-            MateToolEvent::PickLost { resolution, .. },
-            MateToolEvent::Reloaded { .. },
+            PlacementEvent::PickLost { resolution, .. },
+            PlacementEvent::Reloaded { .. },
         ] => assert_eq!(
             **resolution,
             indeterminate(post_a),
-            "the mate tool's dropped pick"
+            "the placement editor's dropped pick"
         ),
         other => panic!(
-            "the mate tool drops its one pick, then reloads the bundle the chaining changed, \
+            "the placement editor drops its one pick, then reloads the bundle the chaining changed, \
              got {other:?}"
         ),
     }
@@ -628,6 +635,74 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         "the at-rest badge takes no verdict on a gather refusal; the tree's row carries it"
     );
 
+    // **The failure is loud in two places, and only two**: its own row,
+    // and the toolbar badge naming it as a link to that row. Every other
+    // surface the failure reached is quiet and points at that row.
+    let failed: Vec<_> = rows
+        .iter()
+        .filter(|row| matches!(row.status, RowStatus::Failed { .. }))
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(
+        failed,
+        [offender],
+        "the tree draws the refused shelf alone FAILED"
+    );
+    for row in &rows {
+        let loud = row.tone() == Tone::Actionable;
+        assert_eq!(
+            loud,
+            row.id == offender,
+            "{:?} draws {} at {:?}: only the failed row is loud",
+            row.id,
+            row.status.badge(),
+            row.tone()
+        );
+    }
+    let badge = viewer::frame::failed_badge(Some((doc, ev))).expect("a failed run badges");
+    assert_eq!(badge.tone(), Tone::Actionable, "the badge is loud");
+    let named: Vec<_> = badge
+        .said()
+        .mentions()
+        .filter_map(|mention| mention.node().map(|node| node.id()))
+        .collect();
+    assert_eq!(
+        named, failed,
+        "the badge names exactly the rows the tree draws FAILED, none it draws POISONED"
+    );
+    assert!(
+        badge.label().starts_with("failed: "),
+        "it says where, never what: {}",
+        badge.label()
+    );
+    assert_eq!(
+        viewer::frame::product_badge(session.product_fault(), doc),
+        None,
+        "the product badge stays silent: the failed badge and the row carry it"
+    );
+    // The held face waits on the refused shelf, said as the tree names
+    // it and linked to its row; the standing has no tone of its own, so
+    // the Properties pane draws it quiet (`pane::properties`'
+    // `verdict_tests`).
+    let by = viewer::frame::landed_speaker(Some((doc, ev)));
+    let waiting = session
+        .standing()
+        .said(Some(doc), by)
+        .expect("a held face that does not resolve is said");
+    assert_eq!(
+        waiting
+            .mentions()
+            .filter_map(|m| m.node().map(|n| n.id()))
+            .collect::<Vec<_>>(),
+        [offender],
+        "the held face names the row carrying the cause: {waiting}"
+    );
+    assert!(
+        waiting.to_string().starts_with("this face waits on ")
+            && waiting.to_string().ends_with(", which failed"),
+        "{waiting}"
+    );
+
     std::fs::remove_dir_all(&bench.dir).expect("the fixture directory is removable");
 }
 
@@ -649,6 +724,7 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
     /// The kernel doors whose refusal carries a `NodeStanding`.
     const STANDING_DOORS: &[&str] = &[
         ".usable(",
+        ".built(",
         "resolve(RunCtx",
         "face_frame(",
         "face_carrier_kind(",
@@ -658,6 +734,8 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
         "product_recorded(",
         "product(",
         "pick_face(",
+        "pick_front(",
+        "mark_in_front(",
         "run_checks_at_rest_on(",
     ];
     /// The re-reads a door call may sit inside, or share a statement
@@ -671,21 +749,47 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
     const ADMITTED: &[(&str, &str, &str)] = &[
         (
             "blend.rs",
-            ".usable(",
+            ".built(",
             "asks only `is_err()` and draws nothing; the node's row carries it",
         ),
         (
-            "tree.rs",
-            ".usable(",
-            "`readout_of` is asked only of a row `rows` has read `Ok`: it picks which payload \
-             to show, never whether the row stands",
+            "shelltool.rs",
+            ".built(",
+            "asks only `is_err()` and draws nothing, the blend tool's survival step over faces; the node's row carries it",
         ),
         (
-            "matetool.rs",
+            "combine.rs",
+            ".usable(",
+            "`step_clear_of` reads the standing through `built` above, re-read as drawn; this \
+             second read only tells a family (no one body to step clear of, `NotOneBody`) \
+             from one value",
+        ),
+        (
+            "placement.rs",
             "face_carrier_kind(",
             "`MateReading::at_site` asks only whether a picked face's carrier is no plane, to \
              choose its reading; a refusal keeps the plane reading, and the placement the mate \
              is committed into states its own refusal on its row",
+        ),
+        (
+            "world.rs",
+            ".built(",
+            "`RunStanding::of` asks only whether a node built (a value, or a family evaluated \
+             once per member); the tree's re-read moves a standing between failed and poisoned, \
+             never to or from a value, and the hover on a stand-in names its reader as the \
+             document says it",
+        ),
+        (
+            "display.rs",
+            ".built(",
+            "the session box skips a drawn node that built nothing: it has no body to bound, \
+             and its row draws its own standing",
+        ),
+        (
+            "display.rs",
+            ".built(",
+            "`probe_key_of` refuses a free move on a node that built nothing (`Unplaced::Refused`) \
+             and draws nothing; the node's row draws its own standing",
         ),
         (
             "features.rs",
@@ -724,8 +828,13 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
         ),
         (
             "pickindex.rs",
-            "pick_face(",
-            "the moved instances' pass; the same argument as the one above",
+            "pick_front(",
+            "the front set's read; the same argument as `pick_face`'s above",
+        ),
+        (
+            "pickindex.rs",
+            "mark_in_front(",
+            "the occlusion probe's read; the same argument as `pick_face`'s above",
         ),
         (
             "scene.rs",
@@ -754,12 +863,6 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "session.rs",
             "run_checks_at_rest_on(",
             "the no-body subject's registry run; dropped the same way",
-        ),
-        (
-            "session.rs",
-            ".usable(",
-            "`body_reach` sizes a trace's window off the body's value; a refusal is dropped \
-             (`.ok()`) and the window falls back to a unit reach, never drawn",
         ),
         (
             "session.rs",
@@ -884,6 +987,7 @@ fn a_downstream_failure_alone_is_a_fault_the_reader_cannot_act_on() {
         repair_at: None,
         readout: None,
         offers: Vec::new(),
+        standing: None,
         constraints: Vec::new(),
     };
     let rows = [
@@ -1144,14 +1248,13 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
     }
 }
 
-/// **A placement's row carries its constraints as children**, in bundle
-/// order, each by its address — a mate and the values on the freedoms
-/// it leaves; the world, which every document holds and nothing
-/// deletes, has no row; and removing the mate through its child row's
-/// op writes the bundle whole without it, each freedom it fixed written
+/// **A placement's row carries its constraints**, in bundle order, each
+/// by its address — a mate and the values on the freedoms it leaves;
+/// the world, which every document holds and nothing deletes, has no
+/// row; and removing the mate through its op writes the bundle whole without it, each freedom it fixed written
 /// `0`, so the copy stays pinned and the row carries values alone.
 #[test]
-fn a_placement_row_carries_its_constraints_as_children() {
+fn a_placement_row_carries_its_constraints() {
     use viewer::tree::ConstraintRow;
 
     let tol = Tol::witness();
@@ -1315,5 +1418,262 @@ fn read_by_is_the_inverse_of_reads_over_the_corpus() {
         "{} asymmetries:\n{}",
         bad.len(),
         bad.join("\n")
+    );
+}
+
+/// **A held pick whose node an undo took away reads as gone from the
+/// document, and quietly** — never as "not a node of the document this evaluation ran
+/// over", which describes the run's pairing and asks the person to
+/// "evaluate the document the node is in", which they cannot.
+///
+/// Ev's report, reproduced through the session doors: subtracting two
+/// bodies in separate spaces writes a `Place` bringing the tool into the
+/// kept body's space, then the subtract, which refuses on this pair. The
+/// `Place` is drawn as the failed node's stand-in; a face picked on it
+/// and held, and the commit undone, leaves a pick on a node the document
+/// no longer holds. The run's standing for it is `NotInDocument`, and
+/// the selection's words read the landed document, not the run.
+#[test]
+fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
+    use pncad::document::{Bodies, BodyRead, Doc, Node, NodeStanding, Operand};
+    use pncad::select::Resolution;
+    use viewer::session::{BooleanSpec, FaceSelection, Selection};
+
+    let tol = Tol::witness();
+    let block = |doc: &Doc<pncad::document::ProfileProgram>, [w, h]: [f64; 2], depth: f64| {
+        let (doc, profile) = common::inserted(doc, common::rectangle([0.0, 0.0], w, h), tol);
+        common::inserted(
+            &doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: common::len(depth),
+            },
+            tol,
+        )
+    };
+    let doc = Doc::empty_derived("vnews-undone-stand-in", tol);
+    let (doc, plain) = block(&doc, [0.02, 0.02], 0.02);
+    let (doc, raw) = block(&doc, [0.004, 0.004], 0.01);
+    let (doc, pocket) = crate::fixture::slid(doc, plain, raw, [0.001, 0.015, 0.0]);
+    let (doc, kept) = common::inserted(
+        &doc,
+        Node::Subtract {
+            from: plain.into(),
+            tool: Bodies::spelled(vec![BodyRead::plain(Operand::from(pocket))]),
+        },
+        tol,
+    );
+    let (doc, other) = block(&doc, [0.02, 0.02], 0.02);
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+
+    let outcome = session.perform(SessionOp::AddBoolean {
+        spec: BooleanSpec::Subtract {
+            from: kept.into(),
+            tool: vec![other.into()],
+        },
+    });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let place = outcome.minted[0];
+    let made = outcome.made.expect("the subtract is written");
+    let (doc, ev) = session.landed_pair().expect("landed");
+    assert!(
+        matches!(doc.node(place), Some(Node::Place { .. })),
+        "the premise: the commit wrote a Place first"
+    );
+    assert!(
+        tree::own_error(made, ev).is_some(),
+        "the premise: the subtract refuses on this pair"
+    );
+    let index = common::plate_index(&session);
+    let id = *index
+        .ids_of_node(place)
+        .first()
+        .expect("the Place is drawn, as the failed node's stand-in");
+    let face = FaceSelection {
+        name: index.name_of(id).expect("a drawn patch is named").clone(),
+        node: place,
+        body: 0,
+    };
+    session.perform(SessionOp::Select(Selection::Face(face)));
+    session.pump();
+
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    session.pump();
+    let standing = session.standing();
+    assert!(
+        matches!(
+            standing.unresolved(),
+            Some(Resolution::Indeterminate(cause))
+                if cause.standing == NodeStanding::NotInDocument { node: place }
+        ),
+        "the premise: the run does not hold the undone Place: {standing:?}"
+    );
+    let (doc, ev) = session.landed_pair().expect("the undo landed");
+    assert!(doc.node(place).is_none(), "undone");
+    let by = viewer::frame::landed_speaker(Some((doc, ev))).or_held(session.selection_said());
+    let said = standing
+        .said(Some(doc), by)
+        .expect("a pick that does not resolve is said")
+        .to_string();
+    assert!(
+        said.starts_with("this face was on ") && said.ends_with(", which is not in this document"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("evaluation ran over") && !said.contains("Recourse"),
+        "no pairing and no impossible recourse: {said}"
+    );
+    assert_eq!(
+        viewer::frame::failed_badge(Some((doc, ev))),
+        None,
+        "the undo took the failure away, and the badge with it"
+    );
+}
+
+/// **Only a pick feeds an open tool, and every other door that moves
+/// the selection follows a link** — a census of every production
+/// `SessionOp::Select` under `crates/viewer/src`, per file, each
+/// admitted with why it is a pick (or reads the op rather than making
+/// one). A link door — the status line, a toolbar badge, the Checks
+/// window's findings, a Properties link, the original-body offer, the
+/// tree's pointer lines — that went back to `Select` would seat its
+/// node in an open tool (`Tools::feed` reads only `Select`), and it
+/// would add one here.
+///
+/// What it cannot see: a door that hands `Follow` where a pick was
+/// meant, which no tool would then take; the pick rows' own tests
+/// (`app::tests`' seat rows) carry that side.
+#[test]
+fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
+    /// `(file, count, why)`: each file's production `SessionOp::Select`s.
+    const ADMITTED: &[(&str, usize, &str)] = &[
+        (
+            "app.rs",
+            1,
+            "a creation selects what it made, performed at once; never fed to a tool",
+        ),
+        ("frame.rs", 1, "`acts` reads the op: a select is an act"),
+        (
+            "pane/features.rs",
+            1,
+            "a feature-tree row's own label clicked: the tree-row pick",
+        ),
+        (
+            "pane/properties.rs",
+            1,
+            "a variable row clicked: the variables list's row pick, how split and \
+             mirror take a plane",
+        ),
+        (
+            "pane/viewport.rs",
+            1,
+            "reads the viewport's own deselect, to say a miss",
+        ),
+        ("pickindex.rs", 1, "the viewport pick itself"),
+        ("session.rs", 1, "`perform`'s arm, shared with `Follow`"),
+        (
+            "tools.rs",
+            2,
+            "the tool table's arm, and `Tools::feed` reading picks",
+        ),
+    ];
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let sites = test_utils::source::production_sites(&src, &["SessionOp::Select"]);
+    let mut found: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for site in &sites {
+        let (file, _) = site.rsplit_once(':').expect("a site is file:line");
+        *found.entry(file.to_owned()).or_default() += 1;
+    }
+    let admitted: std::collections::BTreeMap<String, usize> = ADMITTED
+        .iter()
+        .map(|(file, count, _)| ((*file).to_owned(), *count))
+        .collect();
+    assert_eq!(
+        found, admitted,
+        "every production `SessionOp::Select` is a pick, admitted by file; a link door \
+         hands `SessionOp::Follow`. Sites: {sites:#?}"
+    );
+    let follows = test_utils::source::production_sites(&src, &["SessionOp::Follow"]);
+    for door in [
+        "app.rs",
+        "frame.rs",
+        "pane/features.rs",
+        "pane/properties.rs",
+        "pane/view.rs",
+    ] {
+        assert!(
+            follows
+                .iter()
+                .any(|site| site.starts_with(&format!("{door}:"))),
+            "{door} hands its links as `Follow`: {follows:#?}"
+        );
+    }
+}
+
+/// **A held pick whose own feature an undo took away reads as gone
+/// from the document**, as [`a_held_pick_on_a_node_an_undo_took_away_reads_as_gone`]'s
+/// `Place` does: the undo rolls the document's mint back with the
+/// extrude, so the name's minting node reads to the resolution
+/// machinery as one this document never minted (`RecipeEditRef::ForeignNode`),
+/// which is not the history the person made.
+#[test]
+fn a_held_pick_on_a_feature_an_undo_took_away_reads_as_gone() {
+    use pncad::document::Doc;
+    use pncad::select::{Resolution, ResolutionFailure, ResolveError};
+    use viewer::session::{FaceSelection, Selection};
+
+    let tol = Tol::witness();
+    let mut session =
+        common::inline_without_door(Doc::empty_derived("vnews-undone-extrude", tol), tol);
+    let extrude = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
+    session.pump();
+    let index = common::plate_index(&session);
+    let id = *index
+        .ids_of_node(extrude)
+        .first()
+        .expect("the extrude is drawn");
+    let face = FaceSelection {
+        name: index.name_of(id).expect("a drawn patch is named").clone(),
+        node: extrude,
+        body: 0,
+    };
+    session.perform(SessionOp::Select(Selection::Face(face)));
+    session.pump();
+    assert!(session.standing().live(), "the premise: the face resolves");
+
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    session.pump();
+    let (doc, ev) = session.landed_pair().expect("the undo landed");
+    assert!(
+        doc.node(extrude).is_none() && !doc.has_minted(extrude),
+        "the premise: the undo took the extrude and its mint"
+    );
+    let standing = session.standing();
+    assert!(
+        matches!(
+            standing.unresolved(),
+            Some(Resolution::Failed(ResolutionFailure {
+                error: ResolveError::NodeGone { .. },
+                ..
+            }))
+        ),
+        "the premise: the name's minting node is gone: {standing:?}"
+    );
+    let by = viewer::frame::landed_speaker(Some((doc, ev))).or_held(session.selection_said());
+    let said = standing
+        .said(Some(doc), by)
+        .expect("a pick that does not resolve is said")
+        .to_string();
+    assert!(
+        said.starts_with("this face was on ") && said.ends_with(", which is not in this document"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("never minted") && !said.contains("Recourse"),
+        "no false history and no recourse: {said}"
     );
 }

@@ -298,7 +298,7 @@ pub fn peg_walls<S: Scalar>(body: &Body<S>) -> Vec<pncad::topo::FaceKey> {
             let surface = body.face_surface(k);
             matches!(
                 surface,
-                Some(pncad::geom::Surface::Cylinder { frame, .. })
+                Ok(pncad::geom::Surface::Cylinder { frame, .. })
                     if PEG_X.iter().any(|&x| (frame.origin().x.f() - x).abs() < 1e-9)
                         && (frame.origin().y.f() - PEG_Y).abs() < 1e-9
             )
@@ -446,12 +446,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             up: 'z',
         },
         bodies: vec![
-            SceneBody::seamed(
-                "twopeg_mated",
-                [0.62, 0.66, 0.72],
-                mated.body.into_body(),
-                mated.contacts,
-            ),
+            SceneBody::finished("twopeg_mated", [0.62, 0.66, 0.72], mated.body),
             SceneBody::plain("twopeg_apart_p", [0.62, 0.66, 0.72], p_aside),
             SceneBody::plain("twopeg_apart_q", [0.78, 0.60, 0.42], q_aside),
         ],

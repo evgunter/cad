@@ -474,14 +474,8 @@ pub(crate) fn enclosed_winding_with<T: geom_core::Certifies>(
 ) -> Winding {
     let point = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
     let edge = |((c, (t0, t1)), fwd): Traversed<'_, T>| {
-        SegmentQ::of(
-            (
-                &c.map_scalar(|x| lane.lift(x)),
-                (lane.lift(t0), lane.lift(t1)),
-            ),
-            fwd,
-        )
-        .ok_or(Unwound::Uncertified)
+        SegmentQ::of((&lane.lift_carrier(c), (lane.lift(t0), lane.lift(t1))), fwd)
+            .ok_or(Unwound::Uncertified)
     };
     let lifted = walked
         .iter()

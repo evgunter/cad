@@ -89,7 +89,7 @@ fn rim(r: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -152,8 +152,13 @@ impl Pair {
             spec,
             carrier.eval(t0),
             carrier.eval(t1),
-            |k| self.arena.get(k).cloned(),
-            geom_core::test_support::fixture_lever(1.0),
+            |k| {
+                self.arena
+                    .get(k)
+                    .cloned()
+                    .ok_or(geom_brep::SurfaceMiss::Stale)
+            },
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -195,8 +200,13 @@ impl Pair {
             spec,
             p0,
             p1,
-            |k| self.arena.get(k).cloned(),
-            geom_core::test_support::fixture_lever(1.0),
+            |k| {
+                self.arena
+                    .get(k)
+                    .cloned()
+                    .ok_or(geom_brep::SurfaceMiss::Stale)
+            },
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )

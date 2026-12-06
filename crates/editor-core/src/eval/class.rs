@@ -156,8 +156,8 @@ pub enum NodeErrorClass {
     /// [`NodeErrorKind::Part`] carrying [`PartFault::NoResolver`].
     PartNoResolver,
     /// [`NodeErrorKind::Part`] carrying [`PartFault::Unresolved`] with
-    /// [`ResolveFault::PinMismatch`].
-    PartPinMismatch,
+    /// [`ResolveFault::NotHeld`].
+    PartNotHeld,
     /// [`NodeErrorKind::Part`] carrying [`PartFault::Unresolved`] with
     /// [`ResolveFault::EpsilonSeam`].
     PartEpsilonSeam,
@@ -241,7 +241,7 @@ impl NodeErrorKind {
             Self::Split(_) => C::Split,
             Self::ContactCarry { .. } => C::ContactCarry,
             Self::Blend { verb, .. } => by_verb(*verb, C::Fillet, C::Chamfer),
-            Self::Boolean(_) => C::Boolean,
+            Self::Boolean { .. } => C::Boolean,
             Self::Transform(_) => C::Transform,
             Self::Mirror(_) => C::Mirror,
             Self::Motion(_) => C::Motion,
@@ -292,7 +292,7 @@ impl NodeErrorKind {
             Self::Part { fault, .. } => match fault {
                 PartFault::NoResolver => C::PartNoResolver,
                 PartFault::Unresolved { fault, .. } => match fault {
-                    ResolveFault::PinMismatch => C::PartPinMismatch,
+                    ResolveFault::NotHeld => C::PartNotHeld,
                     ResolveFault::EpsilonSeam => C::PartEpsilonSeam,
                     ResolveFault::Unresolved => C::PartUnresolved,
                 },

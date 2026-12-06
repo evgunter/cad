@@ -66,6 +66,8 @@ pub(crate) struct Drafts {
     pub(crate) expr_text: String,
     /// The naming field, while it is open ([`NameDraft`]).
     pub(crate) name_draft: Option<NameDraft>,
+    /// The selected variable's rename field ([`RenameDraft`]).
+    pub(crate) rename_draft: Option<RenameDraft>,
     /// **Whether the add-variable form is open** — its `New variable…`
     /// door clicked, or an unknown-variable refusal's offer landed
     /// ([`crate::recourse::Heard::CreateVariable`]). Closed, the form's fields
@@ -79,15 +81,19 @@ pub(crate) struct Drafts {
     /// new variable's dimension, and a silently-defaulted one would
     /// be a guess none of this program's doors make.
     pub(crate) new_variable_dimension: Option<Dimension>,
-    /// Its value field.
-    pub(crate) new_variable_value: f64,
+    /// **The variable whose row the variables list brings into view and
+    /// focuses on its next drawing** ([`VariableFocus`]), once: an
+    /// `edit <var>` door clicked, or the add-variable form's
+    /// declaration accepted.
+    pub(crate) variable_focus: Option<VariableFocus>,
     /// The name an unknown-variable refusal offered to create
     /// ([`crate::recourse::Heard::CreateVariable`]); shown over the form while the
     /// name field still says it.
     pub(crate) new_variable_offer: Option<VarName>,
     /// The placement editor's value fields being typed in, by freedom:
     /// the text, until the field loses focus and the draft takes it.
-    pub(crate) mate_value_edits: Vec<(pncad::document::Coord<pncad::document::Operand>, String)>,
+    pub(crate) placement_value_edits:
+        Vec<(pncad::document::Coord<pncad::document::Operand>, String)>,
     /// The placement editor's offset fields being typed in, by the
     /// placement the editor edits and the mate row within its draft: the
     /// text, until the field loses focus and the draft takes it. Keyed by
@@ -97,7 +103,7 @@ pub(crate) struct Drafts {
     pub(crate) mate_offset_edits: Vec<((pncad::document::RecipeNodeId, usize), String)>,
     /// The door the value edits were typed under: a different door, or
     /// the same one over another bundle (a reload), drops them.
-    pub(crate) mate_value_door: Option<crate::matetool::PlaceDoor>,
+    pub(crate) placement_value_door: Option<crate::placement::PlaceDoor>,
     /// The toolbar's New… form: `Some(text)` while the name field is
     /// open, `None` while it is not. The op is not emitted until
     /// its commit — a name in flight is a draft, not a document.
@@ -336,7 +342,7 @@ pub(crate) struct Dropped {
 pub(crate) enum Editor {
     /// The profile editor.
     Profile,
-    /// The placement editor (`crate::matetool::MateTool`).
+    /// The placement editor (`crate::placement::PlacementEditor`).
     Placement,
 }
 
@@ -1094,6 +1100,34 @@ pub(crate) struct NameDraft {
     pub(crate) text: String,
 }
 
+/// **The selected variable's rename field**: the variable, the name
+/// the document gave it when the text was seeded from it, and the text.
+///
+/// The text is the document's name until the person types; a rename
+/// the door refuses leaves the document's name where it was, so the
+/// text stays to amend. Any other change of the name (a rename that
+/// landed, an undo) reseeds it from the document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RenameDraft {
+    /// The variable the field renames.
+    pub(crate) var: VarId,
+    /// The document's name for it when the text was seeded.
+    pub(crate) seeded: Option<VarName>,
+    /// The text in the field.
+    pub(crate) text: String,
+}
+
+/// **Which variable's row to bring into view and focus**
+/// ([`Drafts::variable_focus`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum VariableFocus {
+    /// A variable the document holds: an `edit <var>` door's.
+    Var(VarId),
+    /// The variable the add-variable form declared, by the name it was
+    /// declared under: the declaration's id is the document's to mint.
+    Declared(VarName),
+}
+
 impl Default for Drafts {
     /// The creation forms' sensible defaults (the GAUTH-1 spec): a
     /// 10 mm circle or rectangle, a split plane and a pattern axis
@@ -1105,14 +1139,15 @@ impl Default for Drafts {
             expr_target: None,
             expr_text: String::new(),
             name_draft: None,
+            rename_draft: None,
             new_variable_name: String::new(),
             new_variable_open: false,
             new_variable_dimension: None,
-            new_variable_value: 0.0,
+            variable_focus: None,
             new_variable_offer: None,
-            mate_value_edits: Vec::new(),
+            placement_value_edits: Vec::new(),
             mate_offset_edits: Vec::new(),
-            mate_value_door: None,
+            placement_value_door: None,
             new_doc_name: None,
             on_face_open: false,
             on_face: None,
@@ -1145,7 +1180,6 @@ impl Drafts {
         self.new_variable_open = false;
         self.new_variable_name.clear();
         self.new_variable_dimension = None;
-        self.new_variable_value = 0.0;
         self.new_variable_offer = None;
     }
 
@@ -1191,12 +1225,14 @@ impl Drafts {
             self.expr_text.clear();
         }
         // The add-variable form's own declaration landed: the one
-        // naming the variable its field still says.
+        // naming the variable its field still says. Its row edits it
+        // from here.
         if let SessionOp::DeclareVar { name, .. } = op
             && self.new_variable_open
             && name.as_str() == self.new_variable_name.trim()
         {
             self.close_new_variable();
+            self.variable_focus = Some(VariableFocus::Declared(name.clone()));
         }
     }
 
@@ -1518,17 +1554,8 @@ impl Drafts {
                 self.assertion_bound = BoundChoice::AtMost;
                 None
             }
-            crate::recourse::Lead::EditPlacement { placement, .. } => {
-                match crate::matetool::MateTool::edit(doc, placement) {
-                    Ok(tool) => {
-                        tools.open_mate(tool);
-                        None
-                    }
-                    Err(error) => Some(crate::frame::tool_news(
-                        &crate::tools::ToolKind::Mate.refuses(&error),
-                    )),
-                }
-            }
+            crate::recourse::Lead::EditPlacement { placement, .. } => tools
+                .open_placement_or_news(crate::placement::PlacementEditor::edit(doc, placement)),
         }
     }
 
@@ -1536,16 +1563,20 @@ impl Drafts {
     /// the refusal is heard: a variable to create opens the add-variable
     /// form on its name; a held target change opens the placement
     /// editor holding it, over `doc`, the committed document.
+    #[must_use = "a held target the editor refuses is only reported if its news is shown"]
     pub(crate) fn take_heard(
         &mut self,
         heard: crate::recourse::Heard,
         tools: &mut crate::tools::Tools,
         doc: &Doc<ProfileProgram>,
-    ) {
+    ) -> Option<crate::frame::Message> {
         match heard {
-            crate::recourse::Heard::CreateVariable { name } => self.offer_variable(name),
+            crate::recourse::Heard::CreateVariable { name } => {
+                self.offer_variable(name);
+                None
+            }
             crate::recourse::Heard::HoldTarget { placement, target } => {
-                tools.hold_target(placement, target, doc);
+                tools.hold_target(placement, target, doc)
             }
         }
     }
@@ -1582,7 +1613,6 @@ impl Drafts {
             new_variable_open,
             new_variable_name,
             new_variable_dimension,
-            new_variable_value,
             new_doc_name,
             on_face_open,
             trace_gesture,
@@ -1598,10 +1628,12 @@ impl Drafts {
             expr_target: _,
             expr_text: _,
             name_draft: _,
+            rename_draft: _,
             new_variable_offer: _,
-            mate_value_edits: _,
+            variable_focus: _,
+            placement_value_edits: _,
             mate_offset_edits: _,
-            mate_value_door: _,
+            placement_value_door: _,
             on_face: _,
             trace_face: _,
             trace_shown: _,
@@ -1613,7 +1645,6 @@ impl Drafts {
             new_variable_open,
             new_variable_name,
             new_variable_dimension,
-            new_variable_value,
             new_doc_name,
             on_face_open,
             trace_gesture,
@@ -1656,15 +1687,15 @@ impl Drafts {
     }
 
     /// **Keep the placement editor's value and offset edits to its
-    /// draft**: [`Self::sync_mate_door`], then
-    /// [`Self::retain_mate_values`].
-    pub(crate) fn sync_mate_edits(
+    /// draft**: [`Self::sync_placement_door`], then
+    /// [`Self::retain_placement_values`].
+    pub(crate) fn sync_placement_edits(
         &mut self,
-        door: Option<&crate::matetool::PlaceDoor>,
+        door: Option<&crate::placement::PlaceDoor>,
         coords: &[pncad::document::Coord<pncad::document::Operand>],
     ) {
-        self.sync_mate_door(door);
-        self.retain_mate_values(coords);
+        self.sync_placement_door(door);
+        self.retain_placement_values(coords);
     }
 
     /// **Drop the placement editor's value and offset edits when its
@@ -1672,21 +1703,21 @@ impl Drafts {
     /// another door, or reloaded its bundle. Called before any of the
     /// editor's fields is drawn, so a field never shows or commits text
     /// typed under another draft.
-    pub(crate) fn sync_mate_door(&mut self, door: Option<&crate::matetool::PlaceDoor>) {
-        if self.mate_value_door.as_ref() != door {
-            self.mate_value_edits.clear();
+    pub(crate) fn sync_placement_door(&mut self, door: Option<&crate::placement::PlaceDoor>) {
+        if self.placement_value_door.as_ref() != door {
+            self.placement_value_edits.clear();
             self.mate_offset_edits.clear();
-            self.mate_value_door = door.cloned();
+            self.placement_value_door = door.cloned();
         }
     }
 
     /// **Drop each value edit whose freedom the draft no longer lists**
     /// (`coords`), with its row.
-    pub(crate) fn retain_mate_values(
+    pub(crate) fn retain_placement_values(
         &mut self,
         coords: &[pncad::document::Coord<pncad::document::Operand>],
     ) {
-        self.mate_value_edits
+        self.placement_value_edits
             .retain(|(coord, _)| coords.contains(coord));
     }
 
@@ -2064,7 +2095,6 @@ mod tests {
             new_variable_open: true,
             new_variable_name: "zz".to_owned(),
             new_variable_dimension: Some(Dimension::Length),
-            new_variable_value: 0.25,
             new_doc_name: Some("next".to_owned()),
             on_face_open: true,
             trace_gesture: gesture,
@@ -2086,9 +2116,13 @@ mod tests {
                 text: "depth".to_owned(),
             }),
             new_variable_offer: Some(VarName::from_static("zz")),
-            mate_value_edits: vec![(<Coord<Operand>>::slide(TargetAxis::X), "5 mm".to_owned())],
+            variable_focus: Some(super::VariableFocus::Var(VarId::new(0, 5))),
+            placement_value_edits: vec![(
+                <Coord<Operand>>::slide(TargetAxis::X),
+                "5 mm".to_owned(),
+            )],
             mate_offset_edits: vec![((node, 0), "5 mm".to_owned())],
-            mate_value_door: Some(crate::matetool::PlaceDoor {
+            placement_value_door: Some(crate::placement::PlaceDoor {
                 placement: node,
                 base: crate::session::PlacementBase {
                     target: Operand::Var(VarId::WORLD),
@@ -2124,9 +2158,8 @@ mod tests {
                 drafts.new_variable_open,
                 drafts.new_variable_name.as_str(),
                 drafts.new_variable_dimension,
-                drafts.new_variable_value,
             ),
-            (true, "zz", Some(Dimension::Length), 0.25),
+            (true, "zz", Some(Dimension::Length)),
             "the add-variable form"
         );
         assert_eq!(drafts.new_doc_name.as_deref(), Some("next"), "New…");
@@ -2165,10 +2198,11 @@ mod tests {
         );
         assert_eq!(drafts.name_draft, None, "the naming field");
         assert_eq!(drafts.new_variable_offer, None, "the offer");
+        assert_eq!(drafts.variable_focus, None, "the row to focus");
         assert!(
-            drafts.mate_value_edits.is_empty()
+            drafts.placement_value_edits.is_empty()
                 && drafts.mate_offset_edits.is_empty()
-                && drafts.mate_value_door.is_none(),
+                && drafts.placement_value_door.is_none(),
             "the placement editor's typed values and offsets"
         );
         assert!(drafts.trace_shown.is_none(), "the trace shown");
@@ -2416,7 +2450,7 @@ mod tests {
     /// goes when the door changes (a reload's bundle) or the editor closes.
     #[test]
     fn the_placement_editors_value_edits_live_with_its_draft() {
-        use crate::matetool::PlaceDoor;
+        use crate::placement::PlaceDoor;
         use pncad::document::{Coord, Operand, RecipeNodeId, TargetAxis};
         let x = || <Coord<Operand>>::slide(TargetAxis::X);
         let y = || <Coord<Operand>>::slide(TargetAxis::Y);
@@ -2433,27 +2467,27 @@ mod tests {
             base: base(pncad::document::stand().bundle()),
         };
         let mut drafts = Drafts::default();
-        drafts.sync_mate_edits(Some(&door), &[x(), y()]);
-        drafts.mate_value_edits = vec![(x(), "5 mm".to_owned()), (y(), "6 mm".to_owned())];
-        drafts.sync_mate_edits(Some(&door), &[x(), y()]);
+        drafts.sync_placement_edits(Some(&door), &[x(), y()]);
+        drafts.placement_value_edits = vec![(x(), "5 mm".to_owned()), (y(), "6 mm".to_owned())];
+        drafts.sync_placement_edits(Some(&door), &[x(), y()]);
         assert_eq!(
-            drafts.mate_value_edits.len(),
+            drafts.placement_value_edits.len(),
             2,
             "kept across frames of one draft"
         );
-        drafts.sync_mate_edits(Some(&door), &[x()]);
+        drafts.sync_placement_edits(Some(&door), &[x()]);
         assert_eq!(
-            drafts.mate_value_edits,
+            drafts.placement_value_edits,
             [(x(), "5 mm".to_owned())],
             "y's row left"
         );
-        drafts.sync_mate_edits(Some(&reloaded), &[x()]);
+        drafts.sync_placement_edits(Some(&reloaded), &[x()]);
         assert!(
-            drafts.mate_value_edits.is_empty(),
+            drafts.placement_value_edits.is_empty(),
             "a reload drops the edits"
         );
-        drafts.mate_value_edits = vec![(x(), "5 mm".to_owned())];
-        drafts.sync_mate_edits(
+        drafts.placement_value_edits = vec![(x(), "5 mm".to_owned())];
+        drafts.sync_placement_edits(
             Some(&PlaceDoor {
                 placement: RecipeNodeId::new(0, 9),
                 base: base(Vec::new()),
@@ -2461,13 +2495,13 @@ mod tests {
             &[x()],
         );
         assert!(
-            drafts.mate_value_edits.is_empty(),
+            drafts.placement_value_edits.is_empty(),
             "another door drops the edits"
         );
-        drafts.mate_value_edits = vec![(x(), "5 mm".to_owned())];
-        drafts.sync_mate_edits(None, &[]);
+        drafts.placement_value_edits = vec![(x(), "5 mm".to_owned())];
+        drafts.sync_placement_edits(None, &[]);
         assert!(
-            drafts.mate_value_edits.is_empty(),
+            drafts.placement_value_edits.is_empty(),
             "a closed editor holds none"
         );
     }

@@ -52,15 +52,14 @@ const MINOR: f64 = 0.001;
 fn gasket_band(va: f64, vb: f64, wobble: f64) -> (Surface<f64>, Vec<LoopEdge<f64>>) {
     let s = Surface::Torus {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        major_radius: MAJOR,
-        minor_radius: MINOR,
+        ring: geom::RingTorus::fixture(MAJOR, MINOR, geom_core::Tol::witness()),
     };
     let rim = |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
             Curve3::circle(
                 p3(0.0, 0.0, MINOR * v.sin()),
                 v3(0.0, 0.0, 1.0),
-                MAJOR + MINOR * v.cos(),
+                geom_core::Size::fixture(MAJOR + MINOR * v.cos()),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -74,7 +73,7 @@ fn gasket_band(va: f64, vb: f64, wobble: f64) -> (Surface<f64>, Vec<LoopEdge<f64
             Curve3::circle(
                 p3(MAJOR * u.cos(), MAJOR * u.sin(), 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                MINOR,
+                geom_core::Size::fixture(MINOR),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             v0,

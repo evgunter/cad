@@ -71,8 +71,8 @@ fn the_face(body: &Body<f64>, cyl: bool) -> FaceKey {
     let found: Vec<FaceKey> = body
         .faces()
         .filter(|(fk, _)| match body.face_surface(*fk) {
-            Some(Surface::Cylinder { .. }) => cyl,
-            Some(Surface::Sphere { .. }) => !cyl,
+            Ok(Surface::Cylinder { .. }) => cyl,
+            Ok(Surface::Sphere { .. }) => !cyl,
             _ => false,
         })
         .map(|(k, _)| k)
@@ -109,7 +109,7 @@ fn both_doors_answer_the_bead_by_its_height_window() {
             assert_eq!(topo::validate_geometric(&body, Tol::witness()), Ok(()));
             // The bored sphere's volume: a napkin ring of half-height
             // `√(R² − r²)`, `(4/3)π·h³` whatever the sphere's radius.
-            let at_rest = topo::finish(body.clone(), Tol::witness()).unwrap();
+            let at_rest = topo::finish(topo::Built::of(body.clone()), Tol::witness()).unwrap();
             let got =
                 topo::test_support::pinned_volume("the bead", &at_rest, Tol::witness()).volume;
             let want = 4.0 / 3.0 * core::f64::consts::PI * hr.powi(3);
@@ -238,23 +238,24 @@ fn a_near_full_revolves_gap_is_out_at_both_doors() {
 }
 
 /// **A sphere face that reads a whole turn but does not wrap alone is
-/// not served as one.** A unit ball (one arc, revolved, two π-bands)
-/// cut by hand at ±30° into south cap, zone and north cap is six
-/// half-faces — the revolve builds an arc run whole, so the latitude
-/// rims are cut through the Euler door
-/// ([`crate::common::latitude_seam::ring_on_wall_at`]). `kef_minting` merges the
-/// zone's two halves across their seam, then merges the zone with ONE
-/// north-cap half across their rim arc. That face's walk reads the whole
-/// turn and the latitudes from −30° to the pole, but north of +30° it
-/// holds only half the azimuths: the other north half bounds it along
-/// two meridians, mated to a face that is not itself.
+/// not served as one.** A unit ball (one arc, revolved, one face) cut by
+/// hand at ±30° into south cap, zone and north cap, each one face
+/// across the one seam — the revolve builds an arc run whole, so the
+/// latitude rims are cut through the Euler door
+/// ([`crate::common::latitude_seam::ring_on_wall_at`]). The north cap is
+/// halved along the meridian opposite the seam, its rim split there, and
+/// `kef_minting` merges the zone with ONE north-cap half across their
+/// rim arc. That face's walk reads the whole turn and the latitudes from
+/// −30° to the pole, but north of +30° it holds only half the azimuths:
+/// the other north half bounds it along two meridians, mated to a face
+/// that is not itself.
 ///
-/// The body is not a valid one — tier 3 reports a pcurve
-/// `LoopDiscontinuity` on the merged loop — and the row says so: its
-/// subject is that the face door does not answer `In` for such a face
-/// at a point another face holds. `kef_minting` is the only door this
-/// suite found that mints the shape; the merge-cosurface doors were not
-/// checked.
+/// The body passes tier 3: the merged face is a region of the sphere
+/// bounded by the south rim, the other half's rim arc and the two
+/// meridians. The row's subject is that the face door does not answer
+/// `In` for such a face at a point another face holds. `kef_minting` is
+/// the only door this suite found that mints the shape; the
+/// merge-cosurface doors were not checked.
 #[test]
 fn a_zone_merged_with_half_a_cap_is_not_a_full_turn() {
     let b = band();
@@ -276,7 +277,7 @@ fn a_zone_merged_with_half_a_cap_is_not_a_full_turn() {
         .into_body();
     let sphere = body
         .faces()
-        .find(|(fk, _)| matches!(body.face_surface(*fk), Some(Surface::Sphere { .. })))
+        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Sphere { .. })))
         .expect("the sphere")
         .1
         .surface;
@@ -286,7 +287,7 @@ fn a_zone_merged_with_half_a_cap_is_not_a_full_turn() {
     let on_sphere = |pol: f64, a: f64| pose.at(pol.sin(), pol.cos(), a);
     let sphere_faces = |body: &Body<f64>| -> Vec<FaceKey> {
         body.faces()
-            .filter(|(fk, _)| matches!(body.face_surface(*fk), Some(Surface::Sphere { .. })))
+            .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Sphere { .. })))
             .map(|(k, _)| k)
             .collect()
     };
@@ -325,13 +326,81 @@ fn a_zone_merged_with_half_a_cap_is_not_a_full_turn() {
             })
             .expect("an edge between the two faces")
     };
-    // The zone's two halves, across their seam meridian.
-    let (z1, z2) = (
-        holder(&body, on_sphere(1.6, 1.0)),
-        holder(&body, on_sphere(1.6, 4.0)),
+    // The north cap halved: its rim split opposite the seam, and a
+    // meridian from the pole to the split; the seam, now between the two
+    // halves, restates as a plain chart edge.
+    let cap = holder(&body, on_sphere(0.4, 1.0));
+    let zone = holder(&body, on_sphere(1.6, 1.0));
+    let rim = body
+        .get_half_edge(between(&body, cap, zone, true))
+        .unwrap()
+        .edge;
+    let (t0, t1) = body
+        .get_curve_geom(body.get_edge(rim).unwrap().curve)
+        .and_then(topo::null::CurveGeom::certified)
+        .unwrap()
+        .params();
+    body.split_edge(rim, 0.5 * (t0 + t1), Tol::witness())
+        .expect("the north rim splits opposite the seam");
+    let (_, hes) = topo::props::loop_edges(
+        body.cycle_loop(body.get_face(cap).unwrap().outer)
+            .expect("a cycle loop"),
+    )
+    .unwrap();
+    let at = |body: &Body<f64>, h| {
+        *body
+            .get_point(
+                body.get_vertex(body.get_half_edge(h).unwrap().start)
+                    .unwrap()
+                    .point,
+            )
+            .unwrap()
+    };
+    let up = Vec3::new(0.0, 1.0, 0.0);
+    let pole = *hes
+        .iter()
+        .find(|&&h| (at(&body, h) - Point3::new(0.0, 1.0, 0.0)).norm() < 1e-9)
+        .unwrap();
+    let seam = body.get_half_edge(pole).unwrap().edge;
+    let foot_of_seam = at(&body, body.mate(pole).unwrap());
+    let split = *hes
+        .iter()
+        .find(|&&h| {
+            let p = at(&body, h);
+            (p.y - s30).abs() < 1e-9 && (p - foot_of_seam).norm() > 1e-6
+        })
+        .expect("the rim's split vertex");
+    let dir = {
+        let p = at(&body, split) - Point3::origin();
+        let h = Vec3::new(p.x, 0.0, p.z);
+        h / h.norm()
+    };
+    let meridian = geom::Curve3::circle(
+        Point3::origin(),
+        up.cross(dir),
+        geom_core::Size::fixture(1.0),
+        up,
     );
-    let seam = between(&body, z1, z2, false);
-    body.kef_minting(seam, Tol::witness()).unwrap();
+    body.mef(
+        topo::construction::MefSite::Chords {
+            he1: pole,
+            he2: split,
+        },
+        geom_brep::EdgeCurveSpec::arc_of_circle(meridian, 0.0, s30.acos())
+            .unwrap()
+            .at_rest_in_chart(sphere, false),
+        topo::construction::FaceSurface::Inherit,
+        Tol::witness(),
+    )
+    .expect("the meridian halves the north cap");
+    let mut spec = body
+        .get_curve_geom(body.get_edge(seam).unwrap().curve)
+        .and_then(topo::null::CurveGeom::certified)
+        .unwrap()
+        .restated_spec();
+    spec.description = geom_brep::EdgeDescriptionSpec::chart(sphere);
+    body.set_edge_curve(seam, spec, Tol::witness())
+        .expect("the seam between the halves restates as a chart edge");
     // The zone and the north half that holds azimuth 1.0; the merge
     // kills the face on the half-edge's side and keeps the zone.
     let zone = holder(&body, on_sphere(1.6, 1.0));
@@ -339,9 +408,10 @@ fn a_zone_merged_with_half_a_cap_is_not_a_full_turn() {
     let rim = between(&body, north, zone, true);
     let killed = body.kef_minting(rim, Tol::witness()).unwrap().killed_face;
     assert_eq!(killed, north, "the north half merges into the zone");
-    assert!(
-        topo::validate_geometric(&body, Tol::witness()).is_err(),
-        "the merged body is not tier-3 valid (see the row's doc)"
+    assert_eq!(
+        topo::validate_geometric(&body, Tol::witness()),
+        Ok(()),
+        "the merged face bounds a region of the sphere, and tier 3 holds"
     );
     let merged = zone;
     // North of +30° at azimuth 4.0 is the OTHER north half's.
@@ -495,7 +565,7 @@ fn a_point_on_a_full_turn_walls_seam_is_on_its_edge() {
     ]);
     let cones: Vec<FaceKey> = frustum
         .faces()
-        .filter(|(fk, _)| matches!(frustum.face_surface(*fk), Some(Surface::Cone { .. })))
+        .filter(|(fk, _)| matches!(frustum.face_surface(*fk), Ok(Surface::Cone { .. })))
         .map(|(k, _)| k)
         .collect();
     assert_eq!(cones.len(), 1, "one full-turn cone wall");

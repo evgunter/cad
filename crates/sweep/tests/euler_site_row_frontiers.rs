@@ -108,9 +108,9 @@ fn a_strut_on_a_minted_spline_wall_refuses_with_the_body_untouched() {
 /// cone's axis is outside the cone chart's closed-form classes (rims
 /// and rulings): the op, mid-surgery, returns `Ok` with no row on the
 /// wall. A circle whose plane is not ⊥ the axis is no plane section of
-/// a right circular cone, so the strut does not lie on its face; left
-/// at rest without a closing mint, the wall reads loud at tier 3, which
-/// re-derives a rowless face and reports why it stores nothing, and the
+/// a right circular cone, so the strut does not lie on its face; read
+/// at rest before the finish completes it, the wall reads loud at tier
+/// 3, which re-derives a rowless face and reports why it stores nothing, and the
 /// minting pass, re-run, refuses it the same way. The strut and the
 /// wall are both the kernel's, so the build door ends the miss as the
 /// kernel's defect and tier 3 as the stored culprit's, though the strut
@@ -128,7 +128,12 @@ fn a_tilted_circle_strut_on_a_minted_cone_leaves_the_wall_unminted() {
     // plane normal to world `X` is not a rim of this cone.
     let p = start_point(&body, he);
     let (r, theta) = (0.1, 0.5);
-    let carrier = Curve3::circle(p - Vec3::unit_y() * r, Vec3::unit_x(), r, Vec3::unit_y());
+    let carrier = Curve3::circle(
+        p - Vec3::unit_y() * r,
+        Vec3::unit_x(),
+        geom_core::Size::fixture(r),
+        Vec3::unit_y(),
+    );
     let end = carrier.eval(theta);
     let spec = EdgeCurveSpec::arc_of_circle(carrier, 0.0, theta).unwrap();
     let made = body

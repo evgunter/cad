@@ -171,7 +171,11 @@ const SOLID_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite
 /// Whether the face `x` and the face `y`, each of its body and both in
 /// one frame, are certainly apart: the one reading of a face pair behind
 /// a box overlap ([`faces_apart`]).
-fn read_apart<T: Decide>(x: (&Body<T>, FaceKey), y: (&Body<T>, FaceKey), band: Band) -> bool {
+fn read_apart<T: geom_brep::ScalarLanes>(
+    x: (&Body<T>, FaceKey),
+    y: (&Body<T>, FaceKey),
+    band: Band,
+) -> bool {
     faces_apart(x, y, &[], sweep_pad(band), band)
 }
 
@@ -406,11 +410,11 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
     }
 }
 
-/// `M_i⁻¹ ∘ M_j` — placement `j` expressed in placement `i`'s frame,
-/// through the motion door's own `inverse` and `compose`. `None` where
-/// either does not hold a finite motion.
+/// `M_i⁻¹ ∘ M_j` — placement `j` expressed in placement `i`'s frame
+/// ([`RigidMotion::relative`]). `None` where either does not hold a
+/// finite motion.
 fn relative<T: Decide>(mi: &RigidMotion<T>, mj: &RigidMotion<T>) -> Option<RigidMotion<T>> {
-    mi.inverse().ok()?.compose(*mj).ok()
+    RigidMotion::relative(Some(mi), Some(mj)).ok().flatten()
 }
 
 /// The conservative axis-aligned image of `b` under `m`: a box CONTAINING

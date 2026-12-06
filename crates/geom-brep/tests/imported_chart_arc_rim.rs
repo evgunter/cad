@@ -79,7 +79,7 @@ fn rim(axis_z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, axis_z),
-        R,
+        geom_core::Size::fixture(R),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -326,7 +326,7 @@ fn a_row_at_unequal_end_weights_holds_its_arc_rim() {
     let against = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, -1.0),
-        R,
+        geom_core::Size::fixture(R),
         Vec3::new(0.0, 1.0, 0.0),
     );
     for (what, carrier, ends) in [

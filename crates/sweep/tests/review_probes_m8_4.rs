@@ -45,13 +45,13 @@ fn offset_square_prism() -> Body<f64> {
 }
 
 fn is_flat_wall(body: &Body<f64>, key: topo::SurfaceKey) -> bool {
-    matches!(body.get_surface(key), Some(Surface::Nurbs(n))
-        if !n.is_placeholder() && n.control().iter().all(|p| p.y == -1.0))
+    matches!(body.get_surface(key), Ok(Surface::Nurbs(n))
+        if n.control().iter().all(|p| p.y == -1.0))
 }
 
 fn is_bowed_wall(body: &Body<f64>, key: topo::SurfaceKey) -> bool {
-    matches!(body.get_surface(key), Some(Surface::Nurbs(n))
-        if !n.is_placeholder() && n.control().iter().any(|p| p.y != -1.0)
+    matches!(body.get_surface(key), Ok(Surface::Nurbs(n))
+        if n.control().iter().any(|p| p.y != -1.0)
             && n.control().iter().any(|p| p.x.abs() == 1.0))
 }
 
@@ -104,15 +104,8 @@ fn seam_on_chart(reverse_v: bool) -> Option<(Body<f64>, topo::HalfEdgeKey, topo:
     let mut body = offset_square_prism();
     let (edge, flat, bowed, he_bowed) = flat_bowed_seam(&body);
     let bowed = if reverse_v {
-        // `reversed_v` is the door that says what this costs: it is the
-        // same point set only on a mirror-symmetric `knots_v`, and the
-        // refusal that would otherwise be silent lands here, payload
-        // and all.
         let flipped = match body.get_surface(bowed) {
-            Some(Surface::Nurbs(n)) => Surface::Nurbs(Arc::new(
-                n.reversed_v()
-                    .expect("mirror-symmetric v knots: the reversal is the same point set"),
-            )),
+            Ok(Surface::Nurbs(n)) => Surface::Nurbs(Arc::new(n.reversed_v())),
             other => panic!("the bowed wall is a described chart: {other:?}"),
         };
         let (fk, _) = body
@@ -228,7 +221,7 @@ fn probe_e_reversed_chart_takes_the_backward_candidate() {
         return;
     };
     let chart = match body.get_surface(bowed) {
-        Some(Surface::Nurbs(n)) => (**n).clone(),
+        Ok(Surface::Nurbs(n)) => (**n).clone(),
         other => panic!("the bowed wall is a described chart: {other:?}"),
     };
     let out = topo::pcurve_of(&body, he, band());

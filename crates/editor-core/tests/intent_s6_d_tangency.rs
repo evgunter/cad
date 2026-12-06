@@ -585,7 +585,7 @@ fn a_boss_on_a_spheres_small_circle_is_not_proven_tangent() {
         None => assert!(
             matches!(
                 ev.node_error(union).map(|e| &e.kind),
-                Some(editor_core::NodeErrorKind::Boolean(e))
+                Some(editor_core::NodeErrorKind::Boolean { error: e, .. })
                     if e.kind() == topo::BooleanErrorKind::CurvedPierceUnsupported
             ),
             "the slice union refuses on the pierce: {:?}",

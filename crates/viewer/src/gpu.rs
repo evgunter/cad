@@ -192,6 +192,10 @@ struct Uniforms {
     /// The mark of a body outside the product; see
     /// [`Uniforms::selected`].
     outside: [f32; 4],
+    /// The mark of a stand-in; see [`Uniforms::selected`].
+    stand_in: [f32; 4],
+    /// The mark of a failure's site; see [`Uniforms::selected`].
+    site: [f32; 4],
     /// The held mark (`Theme::held`); see [`Uniforms::selected`]. Read
     /// by the shaded pass's held stripes and the edge pass's held
     /// lane, so the two cannot come out different colours.
@@ -389,6 +393,7 @@ fn lane_colour_wgsl(lane: EdgeLane) -> &'static str {
         EdgeLane::Selected => "tint(base, uniforms.selected)",
         EdgeLane::Hovered => "tint(base, uniforms.hovered)",
         EdgeLane::Held => "tint(base, uniforms.held)",
+        EdgeLane::Site => "tint(base, uniforms.site)",
         // A preview is not in the document, and says so in the probe
         // mark — G3's "not committed" — over the same base.
         EdgeLane::Preview => "tint(base, uniforms.probe)",
@@ -505,6 +510,7 @@ fn lane_style(lane: EdgeLane) -> LaneStyle {
         EdgeLane::Profile
         | EdgeLane::Construction
         | EdgeLane::Preview
+        | EdgeLane::Site
         | EdgeLane::Hovered
         | EdgeLane::Selected => LaneStyle {
             half_width_points: EDGE_MARK_HALF_WIDTH_POINTS,
@@ -573,17 +579,12 @@ const QUAD_CORNERS: [u32; 6] = [0, 2, 1, 1, 2, 3];
 /// tune it.
 ///
 /// The CPU pick lane answers the same coincident-edge-over-its-own-face
-/// question with no margin at all: its occlusion probe
-/// (`crate::pickindex::PickIndex::edge_at_for`) orders the chord's own
-/// certified crossing against the surface in front, and that crossing
-/// contains the probe ray's crossings of the triangles the chord point
-/// lies on (the vertex fan near an end), so where the face in front IS
-/// one of those triangles the edge overlaps it by construction. The
-/// one exception is a free-moved copy, whose front spans are its local
-/// ray's carried across unconverted
-/// (`work/vgeom/a-moved-copys-pick-span-crosses-its-frame-unconverted.md`).
-/// A depth buffer holds no interval to order, which is why this lane
-/// needs a lift and that one does not.
+/// question with no margin of its own: its occlusion probe
+/// (`crate::pickindex::PickIndex::edge_at_for`) offers the chord point
+/// to the kernel's band order beside the faces, and the point lies on
+/// its own faces' triangles, so they never hide it. A depth buffer
+/// holds no band to order by, which is why this lane needs a lift and
+/// that one does not.
 ///
 /// **A quad, unlike a line, reaches ONTO the facets its edge
 /// divides** — which is what sets the magnitude. On a concave edge
@@ -912,6 +913,8 @@ impl ViewportRenderer {
                 probe: [0.0; 4],
                 focus: [0.0; 4],
                 outside: [0.0; 4],
+                stand_in: [0.0; 4],
+                site: [0.0; 4],
                 held: [0.0; 4],
                 profile: [0.0; 4],
                 construction: [0.0; 4],
@@ -1515,6 +1518,8 @@ impl ViewportCallback {
             probe: mark_lane(self.theme.probe),
             focus: mark_lane(self.theme.focus),
             outside: mark_lane(self.theme.outside),
+            stand_in: mark_lane(self.theme.stand_in),
+            site: mark_lane(self.theme.site),
             held: mark_lane(self.theme.held()),
             profile: {
                 let [r, g, b] = crate::theme::linear(self.theme.profile);
@@ -1665,6 +1670,14 @@ fn shader_source(target_format: wgpu::TextureFormat) -> String {
             "{{FLAG_OUTSIDE}}",
             &crate::scene::SceneMesh::FLAG_OUTSIDE.to_string(),
         )
+        .replace(
+            "{{FLAG_STAND_IN}}",
+            &crate::scene::SceneMesh::FLAG_STAND_IN.to_string(),
+        )
+        .replace(
+            "{{FLAG_SITE}}",
+            &crate::scene::SceneMesh::FLAG_SITE.to_string(),
+        )
         .replace("{{EDGE_LANE_MASK}}", &EDGE_LANE_MASK.to_string())
         .replace("{{EDGE_FLAG_PROBE}}", &EDGE_FLAG_PROBE.to_string())
         .replace("{{EDGE_LANES}}", &EdgeLane::DRAW_ORDER.len().to_string())
@@ -1687,6 +1700,8 @@ struct Uniforms {
     probe: vec4<f32>,
     focus: vec4<f32>,
     outside: vec4<f32>,
+    stand_in: vec4<f32>,
+    site: vec4<f32>,
     held: vec4<f32>,
     // A committed profile's colour, in xyz; w is padding.
     profile: vec4<f32>,
@@ -1782,13 +1797,22 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let lambert = max(dot(n, to_light), 0.0);
     let ambient = uniforms.base_color.w;
     var base = uniforms.base_color.xyz;
-    // A body outside the product is tinted first: every other mark is
-    // a state of material, drawn over what the material is.
+    // A stand-in or a body outside the product is tinted first: every
+    // other mark is a state of material, drawn over what the material
+    // is. The scene sets at most one of the two (`SceneMesh::build_parts`).
+    if ((in.flag & {{FLAG_STAND_IN}}u) != 0u) {
+        base = tint(base, uniforms.stand_in);
+    }
     if ((in.flag & {{FLAG_OUTSIDE}}u) != 0u) {
         base = tint(base, uniforms.outside);
     }
     if ((in.flag & {{FLAG_PROBE}}u) != 0u) {
         base = tint(base, uniforms.probe);
+    }
+    // A failure's site, over the stand-in it is lit on and under the
+    // marks of a pick, so a picked site patch still reads as picked.
+    if ((in.flag & {{FLAG_SITE}}u) != 0u) {
+        base = tint(base, uniforms.site);
     }
     // Applied BEFORE the selection and hover tints so that the picked
     // patch of a focused feature still reads as the picked one: the
@@ -2045,6 +2069,8 @@ mod tests {
             "{{FLAG_PROBE}}",
             "{{FLAG_FOCUS}}",
             "{{FLAG_OUTSIDE}}",
+            "{{FLAG_STAND_IN}}",
+            "{{FLAG_SITE}}",
             "{{EDGE_LANE_MASK}}",
             "{{EDGE_FLAG_PROBE}}",
             "{{EDGE_LANES}}",
@@ -2132,12 +2158,13 @@ mod tests {
             held: segment(3.0),
             held_refused: None,
             held_probed: false,
+            site: segment(2.5),
             preview: segment(2.0),
             construction: segment(1.5),
             profiles: segment(1.0),
         };
         let (positions, marks) = edge_vertices(&overlay);
-        assert_eq!(positions.len(), 6 * QUAD_CORNERS.len());
+        assert_eq!(positions.len(), 7 * QUAD_CORNERS.len());
         assert_eq!(marks.len(), positions.len());
         let codes: Vec<u32> = marks.iter().map(|word| word & EDGE_LANE_MASK).collect();
         assert!(
@@ -2308,6 +2335,8 @@ mod tests {
                 ("probe", block.probe[3], theme.probe.strength.get()),
                 ("focus", block.focus[3], theme.focus.strength.get()),
                 ("outside", block.outside[3], theme.outside.strength.get()),
+                ("stand-in", block.stand_in[3], theme.stand_in.strength.get()),
+                ("site", block.site[3], theme.site.strength.get()),
                 ("held", block.held[3], theme.held().strength.get()),
             ];
             for (which, lane, stated) in weights {

@@ -63,7 +63,9 @@
 //! nothing should: a crate that no production manifest names cannot be
 //! reached from a production build path.
 //!
-//! Being a LEAF with ZERO dependencies is the other half of the point.
+//! Being a LEAF of the tree — no dependency on any crate of it; its one
+//! dependency is the external leaf `libm`, for D9 — is the other half
+//! of the point.
 //! `interval-transcendentals/` is its own workspace root and is
 //! path-depended on by `geom-core` (the interval scalar's backend),
 //! so its tests could never have used a harness living in `geom-core`

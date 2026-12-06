@@ -43,7 +43,7 @@ fn rows(label: &str, body: &Body<f64>) {
 fn shelled(label: &str, body: &Body<f64>, t: f64, open: &[FaceKey]) {
     // A hand-split operand is construction state (tier 3's check 11):
     // the gate's refusal is the dump's line for it.
-    let operand = match topo::finish(body.clone(), tol()) {
+    let operand = match topo::finish(topo::Built::of(body.clone()), tol()) {
         Ok(operand) => operand,
         Err(e) => {
             println!("[r2rows] {label}: not at rest {e:?}");
@@ -92,7 +92,7 @@ fn cap_at_y(body: &Body<f64>, y: f64) -> Vec<FaceKey> {
         .filter(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Some(geom::Surface::Plane { frame, .. })
+                Ok(geom::Surface::Plane { frame, .. })
                     if (frame.origin().y - y).abs() < 1e-9 && frame.axis().x.abs() < 1e-9 && frame.axis().z.abs() < 1e-9
             )
         })

@@ -78,8 +78,8 @@ impl StoredRows {
     /// face storing no row as found, and `mev_null` derives none. So a
     /// face storing any row was minted, and a half missing one arrived
     /// after that mint; a face storing none — never minted, or emptied
-    /// by a door — is the producer's closing mint's, and stays rowless
-    /// until it runs.
+    /// by a door — is the finish's to complete, and stays rowless until
+    /// it runs.
     ///
     /// **A loop a null edge holds open cannot be walked**: the edge's
     /// halves have no carrier. So no door before the edge leaves the
@@ -97,8 +97,8 @@ impl StoredRows {
     /// operator or a kill walks only the loops it rewires, so a gap on a
     /// loop it keeps stays. **Any other gap is not the site mint's to fill**: a door
     /// left the face half-minted ([`PcurveMintError::MissingCache`]
-    /// lists them) and the site mint leaves it as found, for the
-    /// producer's final pass.
+    /// lists them) and the site mint leaves it as found, for the finish
+    /// to complete.
     ///
     /// [`PcurveMintError::MissingCache`]: super::PcurveMintError::MissingCache
     /// [`site_rows`]: super::site_rows
@@ -489,9 +489,14 @@ impl<T: Decide> Lift<T> {
     /// reads it: the rectangle certificate (`props::quad_lane`), the loop
     /// polygon (`chart_region`), the spline trim's chain (`spline_trim`),
     /// the corners two spline walls share (`boolean::spline_known`) and
-    /// an offset's extracted row (`replace_face`). The meet has one
-    /// spelling ([`Lift::corner`]), which this, [`Lift::exit_point`] and
-    /// [`Lift::stored_corners`] each read.
+    /// an offset's extracted row (`replace_face`). The meet of two held
+    /// lines has one spelling ([`Lift::corner`]), which this,
+    /// [`Lift::exit_point`] and [`Lift::stored_corners`] each read. A
+    /// face's chart extent (`clearance::extent_of`) meets a corner of its
+    /// own: a line held by its image's variant or a harmonic's constant
+    /// channel (`clearance::iso_of`) against any row moving monotonically
+    /// on it, as the overlap of the two rows' end enclosures, which this
+    /// meet does not reach (`work/embedwalk/two-definitions-of-a-coordinate-line-lifts-corner-and-clearances-iso-of.md`).
     ///
     /// # Panics
     ///
@@ -743,11 +748,12 @@ impl<T: Decide> Lift<T> {
     ) -> Result<Self, LiftGap> {
         let cycle = loop_rows(body, r#loop);
         let face = proven(&body.loops, r#loop, EntityId::Loop).face;
-        let surface = body.proven_face(face).surface();
+        // A row on a pending chart lifts nowhere: it is a gap.
+        let surface = body.proven_face(face).surface().ok();
         // No band is at hand, so the periods are the chart's as stated:
         // on every element a door wrote they are the decided ones
         // ([`ChartPeriods::stated`]).
-        let periods = ChartPeriods::stated(surface);
+        let periods = surface.map(ChartPeriods::stated);
         let mut stored = Vec::with_capacity(cycle.len());
         let mut elements = Vec::with_capacity(cycle.len());
         for &half_edge in &cycle {
@@ -770,8 +776,9 @@ impl<T: Decide> Lift<T> {
             .zip(lift_decks(&elements))
             .filter_map(|((half_edge, row), lift)| Some((half_edge, row?, start.compose(lift))))
             .map(|(half_edge, row, lift)| {
-                let pcurve = lift
-                    .apply(row.pcurve(), surface, periods)
+                let pcurve = surface
+                    .zip(periods)
+                    .and_then(|(surface, periods)| lift.apply(row.pcurve(), surface, periods))
                     .ok_or(LiftGap { half_edge })?;
                 Ok(LiftedRow {
                     half_edge,
@@ -819,10 +826,11 @@ impl<T: Decide> Lift<T> {
         halves: &[HalfEdgeKey],
         closes: bool,
         band: Band,
-    ) -> Result<Self, LiftRefusal> {
-        let Some(chart) = DescribedChart::of(surface) else {
-            return Err(LiftRefusal::Placeholder);
-        };
+    ) -> Result<Self, LiftRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        let chart = DescribedChart::of(surface);
         let sense = proven(&body.faces, face, EntityId::Face).sense;
         // Each half's carrier and its window, from one read of the edge's
         // certified curve.
@@ -853,7 +861,7 @@ impl<T: Decide> Lift<T> {
                 stored_edge(body, *he),
             ))
         };
-        let wedges = crate::wedge_reach::WedgeReach::new(body);
+        let wedges = crate::wedge_reach::WedgeReach::unlifted(body, band);
         let reach = |i: usize| stored_reach(&wedges, body, charted[i].0);
         let walked = walk_cycle(
             chart,
@@ -902,9 +910,6 @@ impl<T: Decide> Lift<T> {
 /// Why [`Lift::decided`] decided no lift.
 #[derive(Debug)]
 pub(crate) enum LiftRefusal {
-    /// The chart is the placeholder: it has no lever to decide a joint
-    /// by.
-    Placeholder,
     /// A half-edge's closed-form image refused.
     Image(PcurveCertifyError),
     /// A joint of the chain decided no element.

@@ -163,7 +163,7 @@ fn check_success(bb: &BooleanBody<f64>, oracle: f64, label: &str) {
     assert_eq!(validate(&bb.body), Ok(()), "{label}: tier 1");
     assert_eq!(validate_closed(&bb.body), Ok(()), "{label}: tier 2");
     assert_eq!(
-        validate_pseudomanifold(&bb.body, &bb.contacts, Tol::witness()),
+        validate_pseudomanifold(&bb.body, bb.contacts(), Tol::witness()),
         Ok(()),
         "{label}: tier 3′"
     );
@@ -261,7 +261,7 @@ fn az_coupled_flush_is_one_exact_body() {
     let y_planes = |body: &Body<f64>| -> Vec<(topo::FaceKey, f64)> {
         body.faces()
             .filter_map(|(k, _)| match body.face_surface(k) {
-                Some(&geom::Surface::Plane { frame, .. })
+                Ok(&geom::Surface::Plane { frame, .. })
                     if frame.axis().x == 0.0 && frame.axis().z == 0.0 =>
                 {
                     let origin = frame.origin();

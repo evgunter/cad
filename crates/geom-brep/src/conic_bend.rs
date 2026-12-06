@@ -57,14 +57,12 @@ pub enum BendBounds<T: Real> {
 /// by its tangent, never its chord.
 #[derive(Clone, Copy, Debug)]
 pub struct ConicDeparture<T: Real> {
-    /// The departure's unit tangent scaled to [`Self::extent`]: its
-    /// `.norm()` is the sector predicates' lever arm, its
-    /// `.normalize()` the direction.
-    pub dir: Vec3<T>,
+    /// The departure's unit tangent.
+    pub tangent: geom_core::UnitVec3<T>,
     /// The edge's extent from below ([`crate::edge_extent_inf`]): no
     /// longer than its arc, which [`conic_bend_side`]'s witness needs.
     pub extent: geom_core::Lever<T>,
-    /// How the edge bends off [`Self::dir`].
+    /// How the edge bends off [`Self::tangent`].
     pub bend: ConicBend<T>,
 }
 
@@ -87,7 +85,7 @@ impl<T: Decide> ConicDeparture<T> {
             t1 - t0,
         );
         Self {
-            dir: tangent.normalize() * extent.length(),
+            tangent: geom_core::UnitVec3::squared(tangent),
             extent,
             bend,
         }

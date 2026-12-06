@@ -61,8 +61,7 @@ fn tori_pose(e: f64, tilt: f64, m: f64) -> Surface<f64> {
             tilted(tilt / (2.0 * (e + BALL))),
             Vec3::unit_y(),
         ),
-        major_radius: 3.0 - m,
-        minor_radius: 0.5,
+        ring: geom::RingTorus::fixture(3.0 - m, 0.5, geom_core::Tol::witness()),
     }
 }
 
@@ -70,15 +69,11 @@ fn tori_pose(e: f64, tilt: f64, m: f64) -> Surface<f64> {
 /// and greatest: `D` the donut's core point's distance from the second
 /// torus's core circle.
 fn tori_truth(t2: &Surface<f64>) -> (f64, f64) {
-    let &Surface::Torus {
-        frame,
-        major_radius,
-        minor_radius,
-        ..
-    } = t2
-    else {
+    let &Surface::Torus { frame, ring, .. } = t2 else {
         panic!("a torus pose is a torus")
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
     let (center, axis) = (frame.origin(), frame.axis());
     extremes(|u| {
         let q = p(2.0 * u.cos(), 2.0 * u.sin(), 0.0) - center;
@@ -342,7 +337,7 @@ fn the_turn_of_a_point_read_off_the_pivot_counts() {
     let d = tilted(tilt);
     let cone = Surface::Cone {
         frame: geom::Frame::new(at, d, Vec3::unit_y()),
-        half_angle: core::f64::consts::FRAC_PI_4,
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     for rise in [0.5, 0.0] {
         let s = classify(
@@ -365,11 +360,11 @@ fn the_turn_of_a_point_read_off_the_pivot_counts() {
         // `0.5` m up), inside the ball.
         let apexes = Surface::Cone {
             frame: geom::Frame::new(at + d * rise, d, Vec3::unit_y()),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let first = Surface::Cone {
             frame: geom::Frame::new(p(0.0, 0.0, -1.0), Vec3::unit_x(), Vec3::unit_y()),
-            half_angle: core::f64::consts::FRAC_PI_4,
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
         };
         let s = classify(
             &first,

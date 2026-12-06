@@ -118,6 +118,8 @@ mod face_offset;
 mod focus_highlight;
 #[path = "frame_policy.rs"]
 mod frame_policy;
+#[path = "free_move_box.rs"]
+mod free_move_box;
 #[path = "gesture_placements.rs"]
 mod gesture_placements;
 #[path = "gesture_table.rs"]
@@ -138,12 +140,12 @@ mod lands_unplaced;
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
 mod mate_kinds;
-#[path = "mate_tool_flow.rs"]
-mod mate_tool_flow;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "placement_editor.rs"]
+mod placement_editor;
 #[path = "range_reading.rs"]
 mod range_reading;
 #[path = "review_bundle_editor_r2.rs"]
@@ -151,6 +153,10 @@ mod review_bundle_editor_r2;
 #[path = "review_intent_e_r1.rs"]
 mod review_intent_e_r1;
 
+#[path = "failure_site.rs"]
+mod failure_site;
+#[path = "moved_copy_pick.rs"]
+mod moved_copy_pick;
 #[path = "msolve3_placer_refused.rs"]
 mod msolve3_placer_refused;
 #[path = "msolve5_unplaced_read_badge.rs"]
@@ -213,8 +219,6 @@ mod review_gui4_r1;
 mod review_gui4_r2;
 #[path = "review_m10_1_r1.rs"]
 mod review_m10_1_r1;
-#[path = "review_pick_r2.rs"]
-mod review_pick_r2;
 #[path = "review_recheck_6300.rs"]
 mod review_recheck_6300;
 #[path = "review_subtract_tool_seat.rs"]
@@ -233,6 +237,8 @@ mod screen_view;
 mod select_pick;
 #[path = "split_of_a_family.rs"]
 mod split_of_a_family;
+#[path = "stand_ins.rs"]
+mod stand_ins;
 #[path = "story_assembly.rs"]
 mod story_assembly;
 #[path = "story_authoring.rs"]

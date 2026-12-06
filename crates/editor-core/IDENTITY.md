@@ -27,9 +27,9 @@ symbol beside them; the symbol is the stable half.
   store: the pin IS the referenced content.
 - **Determinism** (D9): same build, same inputs, same outputs. The store is
   an input of an evaluation only where the evaluation crosses the seam.
-- **Free-move is display state** (G3, over shown spaces by DI5): a display
-  frame over one shown space's picture, no solver, keyed by that space
-  (DI5; `crates/viewer/src/display.rs`).
+- **Free-move is display state** (G3, over pictures by DI5): a display
+  frame over one shown space's picture or one free profile's, no solver,
+  keyed by that space or that node (DI5; `crates/viewer/src/display.rs`).
 
 ## DI1 — A node id names one authored node wherever it is minted
 
@@ -71,29 +71,40 @@ The memo is a pure function of the document, and the store is checked by
 whoever mounts it. An instantiate node served from the memo is never
 consulted against the resolver, so an evaluation with a prior may serve a part
 whose file has since changed or vanished, where the same evaluation without a
-prior refuses `PinMismatch` or `Unresolved`. That is the ruled behaviour: the memo's
+prior refuses `NotHeld`. That is the ruled behaviour: the memo's
 claim is "same content key, same value", and for an instantiate node the pin
-is the content, so the served value is exactly what the document pins. The
+is the content, so the served value is exactly what the document pins, and a
+fresh run that refuses lacks an input rather than reaching another answer. The
 alternative, memo admission checking resolver state, would make `evaluate`
 with a prior depend on the filesystem, against D9, and cost a seam crossing
 per reused node.
 
 - **A4's refusal sentence is the seam's, and only the seam's**: an
-  evaluation that crosses the seam refuses a moved pin.
+  evaluation that crosses the seam refuses a pin its store does not hold.
   `crates/editor-core/ASSEMBLY.md` A4 and `docs/guide/north-star-audit.md`
   say so in those words.
-- **The session owns store freshness.** It gates the memo on resolver
-  identity (`evalseam.rs`, `same_resolver`): a replaced resolver is a full
-  re-evaluation. A change to the mounted directory's contents has its own
-  door, the smallest complete one: **`SessionOp::Reevaluate` re-mounts the
-  store** — a fresh `DirResolver` over the same directory — which through
-  the existing gate re-evaluates fully, while ordinary edits keep the memo.
+- **The session owns the read of the store.** It holds one read of its
+  folder's store as a value: the heads of the documents it references and
+  whether each referenced pin is held. It is taken at open, after its
+  own saves, when the Add part chooser opens and at its Rescan
+  (`SessionOp::ReadFolder`), at **`SessionOp::Reevaluate`, which re-reads
+  the store and evaluates**, by the add-instance and accept doors before
+  they act, and at a landing that contradicts it
+  (`crates/viewer/src/parts.rs`'s module docs list them). Each
+  reference's standing (ASSEMBLY AQ1) and the Accept offer are read off
+  it, a new instance pins its head, and an accept moves onto it. The memo is not gated on resolver identity: a
+  version cannot change, so reuse always serves the pinned content, and
+  Save writes back any version the store lacks from the parts the
+  evaluation holds.
 - The session hands no previous evaluation as `prior`: `request_eval`
   carries none, and the memo lives in `evalseam::PriorRun`.
 
-*Built: the memo half and A4's sentence (PR 1808). Open: the re-mount door
-and its two adjacent edges (save-as into a partless directory, the chooser's
-vocabulary), `document-seam-no-in-session-change-detection`.*
+*Built: the memo half (PR 1808), the `NotHeld` refusal, and the session's
+read of the store with `Reevaluate` re-reading it (PR 8173); the memo
+ungated and Save writing back from the parts the evaluation holds
+(`Evaluation::held_version`, a version only where its canonical bytes
+hash to the pin). Open:
+`document-seam-no-in-session-change-detection`.*
 
 ## DI3 — An evaluation carries its document's identity
 
@@ -143,15 +154,24 @@ existing, requested }` (and `SaveWouldReplaceDocument { id, path }` for a
 target holding another document), and `Workspace::save_as_new_document`,
 with a random id at the chosen target.*
 
-## DI5 — A free-move frame belongs to the space it was drawn for
+## DI5 — A free-move frame belongs to the picture it was drawn for
 
-Several spaces can be shown at once in the GUI, overlapping. A free-move
-repositions the picture of one shown space and changes no geometry in any
-space: releasing the gesture writes nothing to the document, and the
-release leaves the display frame where it is. The frame is a held value
-like any other on this page, so it names the space it was drawn for: it is
-keyed by that space, and it is dropped when that key stops naming a shown
-space (an undo or an edit removes it; `DisplayState::prune`).
+Several pictures can be shown at once in the GUI, overlapping. A picture
+is a shown space other than the world, or a free profile: a profile drawn
+on no frame, whose numbers are read only against each other (DESIGN
+`[variables.kinds]`) and which stands in no space, since each construction
+that reads it lifts it into coordinates of its own. A free-move
+repositions one picture and changes no geometry in any space: releasing
+the gesture writes nothing to the document, and the release leaves the
+display frame where it is. The frame is a held value like any other on
+this page, so it names the picture it was drawn for: it is keyed by that
+space or that profile node, and it is dropped when that key stops naming
+such a picture (an undo or an edit removes the space or the node, or an
+edit draws the profile on a frame, after which it moves with that frame's
+space; `DisplayState::prune`). The world is not moved: every other frame
+is measured against it. Nothing is free-moved outside the session box
+(Ev, PR 7793): a gesture that would carry a picture past it is refused,
+so a moved picture stays where the run's rounding argument holds.
 Consequences:
 
 - Keeping a relation means stating it: a placement's mates read poses off
@@ -160,9 +180,12 @@ Consequences:
 - A free-move may write display metadata (Ev, PR 5312), so a layout can
   outlive the session. It is viewer data outside the canonical bytes, never
   hashed into a `ContentPin` and never read by evaluation; without it, a
-  reopened document draws its shown spaces at a default pose.
+  reopened document draws its pictures at a default pose. A saved space
+  frame carries a witness, because a space id can be minted again for a
+  different space after an undo; a saved profile frame needs none, because
+  a node id names one authored node across history (DI1).
 - G3's "hiding and free-move are display state, never persisted" stands,
-  over shown spaces.
+  over pictures.
 
 ## What this doc does not touch
 

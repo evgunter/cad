@@ -59,11 +59,19 @@ fn pinch() -> (BooleanBody<f64>, topo::OperandRecords) {
     let Ok(BooleanResult::Body(pinch)) = topo::union(&block, &wedge, tol()) else {
         panic!("the wedge folds into the notch");
     };
-    let rows = topo::OperandRecords {
-        vf: Vec::new(),
-        ve: Vec::new(),
-        ..pinch.contacts.carried()
-    };
+    let rows = pinch
+        .contacts()
+        .carried()
+        .rows()
+        .iter()
+        .filter(|c| {
+            !matches!(
+                c.contact.kind(),
+                topo::ContactKind::VertexFace(..) | topo::ContactKind::VertexEdge(..)
+            )
+        })
+        .copied()
+        .collect();
     (pinch, rows)
 }
 
@@ -152,7 +160,7 @@ fn a_pinch_apex_meeting_one_vertex_builds_in_either_order() {
             "pinch first: {pinch_first}: tier 3"
         );
         assert_eq!(
-            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol()),
+            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()),
             Ok(()),
             "pinch first: {pinch_first}: tier 3′"
         );

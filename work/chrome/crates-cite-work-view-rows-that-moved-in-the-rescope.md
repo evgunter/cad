@@ -129,7 +129,7 @@ state the binding and neither cites a row any more, so the
 
 `grep -rnoE 'work/view/[a-z0-9-]+' crates/` prints 19 sites after this sweep (20 before its README edit). Thirteen name
 an id that lives elsewhere now:
-- `vseam`: `face-selection-carries-a-bare-stable-name` (`matetool.rs:196`,
+- `vseam`: `face-selection-carries-a-bare-stable-name` (`placement.rs:196`,
   `tests/rv_matehead_probes.rs:11`); `projection-fault-has-no-sweeper`
   (`pane/viewport.rs:902`, `frame.rs:2817`);
   `adjacent-same-typed-arguments-are-the-same-swap` (`README.md:448`).

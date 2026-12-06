@@ -53,8 +53,11 @@
 # THE LIST is `bare-rounding-sites.tsv` beside this file, one row per
 # (file, scope): file, scope, count, reason. The reason is one word, or
 # for a file whose sites are of more than one kind, its words joined by
-# commas (`re-pose,far-centre`). Every `prod` row other than
-# `exact-arith` and `fixture` is scheduled by
+# commas (`re-pose,far-centre`). A `door` site's bound leaving the home
+# bare is scheduled by
+# `work/oneround/a-rounding-bound-leaves-its-home-as-a-bare-scalar.md`.
+# Every other `prod` row other than `exact-arith` and `fixture` is
+# scheduled by
 # `work/oneround/site-rounding-charges-owed-a-re-posing.md`, which lists
 # its file (a `far-centre` site there points on to the far-centre conic
 # row); `oracle` rows are a test's own reading of the unit roundoff,
@@ -74,7 +77,11 @@
 #               product), which reads the unit roundoff to compute
 #               exactly, not to charge;
 #   fixture     test-support code compiled into the library (`prod`
-#               scope only).
+#               scope only);
+#   door        a call of one of `running`'s doors that forms no charge
+#               of its own: an exact input (`Rounded::exact`), or a bound
+#               carried or read whole by the home (`summed_bound`,
+#               `Tracked::net_drift`), where a hand formula stood.
 #
 # WHAT REDS:
 #
@@ -82,7 +89,7 @@
 #             holding sites with no row;
 #   STALE     a row whose (file, scope) holds fewer sites than it says
 #             (a site went: lower or drop the row in the same change, so
-#             the ratchet holds);
+#             the fall is recorded);
 #   UNRECOGNISED  a `pub` item of `running`, or a root re-export under
 #             it, that is no door kind the gate reads, and any `pub`
 #             inside a macro's body in `running`;
@@ -91,8 +98,11 @@
 #             row.
 #
 # The counts are compared with the tree, not with the merge base, so a
-# change may raise a row beside the site it adds; only review holds that
-# (`work/ciw/the-bare-rounding-list-rises-in-the-diff-that-adds-its-site.md`).
+# change may raise a row beside the site it adds: the gate records falls,
+# and a rise is a reviewed diff to the list carrying its reason. A base
+# ratchet is declined for its friction (a split credit in another gate's
+# pins turned main red after its own PR passed), and no rise here has been
+# recorded as wrong.
 #
 # KNOWN GAPS. A token scan sees spellings, not values: a literal
 # `2.220446049250313e-16`, `2f64.powi(-52)`, `f64::EPSILON` re-exported
@@ -132,7 +142,7 @@ list_path, mounts_path = sys.argv[1], sys.argv[2]
 RUNNING, LIB = "crates/geom-core/src/running.rs", "crates/geom-core/src/lib.rs"
 FIXED = re.compile(r"\bf64::EPSILON\b|\bcarrier_resolution::resolution\s*\(")
 USE = re.compile(r"\buse\s+([^;]*);")
-REASONS = {"oracle", "re-pose", "pose", "far-centre", "exact-arith", "fixture"}
+REASONS = {"oracle", "re-pose", "pose", "far-centre", "exact-arith", "fixture", "door"}
 
 
 def strip(text):
@@ -524,7 +534,7 @@ PY
   fi
   if grep -q '^STALE ' <<<"$report"; then
     grep '^STALE ' <<<"$report"
-    gate_error "bare rounding sites fell — lower or drop the row in $LIST, so the list only shrinks"
+    gate_error "bare rounding sites fell — lower or drop the row in $LIST, so a fall is recorded (a rise is a reviewed edit to the list, with its reason)"
     exit 1
   fi
   local total prod

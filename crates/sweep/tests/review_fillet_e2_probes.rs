@@ -33,7 +33,7 @@ use sweep::blend::{
     BlendError, FILLET3_ASSEMBLY_RECOURSE, FILLET3_GEOMETRY_RECOURSE, FILLET3_RING_RECOURSE,
 };
 use sweep::test_support::{
-    arcs_at, cube, dome_profile, prism, realized, revolved_about_y, rim_arcs_at,
+    CircleAt, Within, circle_edges_on, cube, dome_profile, dome_rims, keyed, prism, realized,
 };
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::boolean::BooleanOp;
@@ -100,11 +100,12 @@ fn builds(body: &Body<f64>, edges: &[EdgeKey], r: f64, what: &str) {
 /// A 2×2×2 square prism turned 30° about its axis, dimpled at its top
 /// centre by a radius-0.3 sphere: the ring (radius √0.08 = 0.2828) sits
 /// 0.7172 from each top edge, and its closest points lie off the
-/// screen's sample lattice, so the screen's sampled pairs read the gap
-/// wider (it passes 0.73 and refuses from 0.732 on the ring as the
-/// boolean leaves it, one closed edge starting at the top face's
-/// `u_ref`). Setbacks between the two are passed by the screen and
-/// refused by the exact ring check.
+/// screen's sample lattice, so the screen reads a wider gap: 0.72 and
+/// 0.73 pass the screen and are refused by the exact ring check, and
+/// 0.74 is past the screen's sampled gap. Why 0.74 at any turn: the
+/// screen samples the ring on a 45° lattice, so its sample nearest an
+/// edge lies at most 22.5° round the ring from the ring's nearest point,
+/// and the sampled gap is at most `1 − √0.08·cos 22.5° = 0.7387`.
 ///
 /// Red when the screen stops overestimating a sampled gap, or the
 /// surgery stops checking rings exactly. Its lattice-ALIGNED twin, on
@@ -502,39 +503,50 @@ fn the_geometry_recourse_reaches_the_front_door_at_an_elliptical_ring() {
 /// (`work/blend/blend-recourses-under-describe-their-doors.md`).
 #[test]
 fn open_plane_sphere_arcs_meet_the_chain_gate_and_a_plane_cylinder_rim_carves() {
-    let half = revolved_about_y(
+    let half = keyed::revolved_about_y(
         dome_profile(1.0),
         Revolution::Partial(core::f64::consts::PI),
         tol(),
     );
-    let arcs = arcs_at(&half, 1.0, 0.0);
-    assert!(!arcs.is_empty(), "the half dome keeps its equator arcs");
-    for a in &arcs {
-        // The arc is NOT a rim, and the rim door is what says so: a half
-        // revolve's arcs do not close, so `rim_of` names the vertex the
-        // chain dangles at rather than handing back a partial rim a
-        // fillet request would then stall on.
-        match topo::query::rim_of(&half, *a) {
-            Err(RimError::NotOneRim { walked, at, how }) => {
-                assert_eq!(how, RimBreak::Dangles, "an open arc dangles");
-                // The walk follows this arc's OWN support pair, so it
-                // stays within the scan's arcs and stops at an end of
-                // the last one it walked.
-                assert!(
-                    walked.len() < arcs.len(),
-                    "the door is narrower than the radius scan: it walked \
-                     {walked:?} of the scan's {arcs:?}"
-                );
-                assert!(
-                    walked.iter().all(|k| arcs.contains(k)),
-                    "the walk stays on the radius scan's arcs: {walked:?} of {arcs:?}"
-                );
-                let last = *walked.last().unwrap();
-                let ends = <[_; 2]>::from(half.edge_vertices(last).unwrap());
-                assert!(ends.contains(&at), "the walk stops at an end of {last:?}");
-            }
-            other => panic!("an open arc is not one rim, got {other:?}"),
+    // Every edge on the equator's circle, the body-wide count the walk
+    // is read against. The fixture states the circle exactly; `1e-9` is
+    // the revolve's rounding.
+    let equator = circle_edges_on(
+        &half,
+        CircleAt {
+            centre: Point3::new(0.0, 0.0, 0.0),
+            axis: Vec3::new(0.0, 1.0, 0.0),
+            radius: 1.0,
+        },
+        Within {
+            length: 1e-9,
+            angle: 1e-9,
+        },
+    );
+    // The arc is NOT a rim, and the rim door is what says so: a half
+    // revolve's arcs do not close, so `rim_of` names the vertex the
+    // chain dangles at rather than handing back a partial rim a fillet
+    // request would then stall on.
+    let walked = match topo::query::rim_of(&half, half.rim_seed(0, dome_rims::EQUATOR)) {
+        Err(RimError::NotOneRim { walked, at, how }) => {
+            assert_eq!(how, RimBreak::Dangles, "an open arc dangles");
+            // The walk follows the arc's OWN support pair, so it covers
+            // the open equator and nothing off its circle, and stops at
+            // an end of the last arc it walked.
+            let mut on = walked.clone();
+            on.sort();
+            assert_eq!(
+                on, equator,
+                "the walk is the equator's arcs, no more and no fewer"
+            );
+            let last = *walked.last().unwrap();
+            let ends = <[_; 2]>::from(half.edge_vertices(last).unwrap());
+            assert!(ends.contains(&at), "the walk stops at an end of {last:?}");
+            walked
         }
+        other => panic!("an open arc is not one rim, got {other:?}"),
+    };
+    for a in &walked {
         let err = refusal(&half, &[*a], 0.05, "an open plane–sphere arc");
         assert!(
             matches!(err, BlendError::UnsupportedChain { .. }),
@@ -550,7 +562,7 @@ fn open_plane_sphere_arcs_meet_the_chain_gate_and_a_plane_cylinder_rim_carves() 
         );
     }
 
-    let cyl = revolved_about_y(
+    let cyl = keyed::revolved_about_y(
         vec![
             v(0.0, 0.0, 0.0),
             v(1.0, 0.0, 0.0),
@@ -560,8 +572,9 @@ fn open_plane_sphere_arcs_meet_the_chain_gate_and_a_plane_cylinder_rim_carves() 
         Revolution::Full,
         tol(),
     );
-    let top = rim_arcs_at(&cyl, 1.0, 1.0);
-    assert!(!top.is_empty(), "the cylinder's top rim");
+    /// The cylinder's top rim, its vertex `(1, 1)`.
+    const TOP: usize = 2;
+    let top = cyl.rim(0, TOP);
     builds(&cyl, &top, 0.1, "a closed plane–cylinder rim");
     // The closed clause — everything after the verb condition — must
     // name the family this rim belongs to. It is read as its own

@@ -21,3 +21,15 @@ reproduce with CAD_FUZZ_SEED=0xcf882d40c459f94b CAD_FUZZ_EFFORT=1
 ```
 
 PR 7670's own gate drew another seed and passed. So this is a defect the search found, not a red every run meets. The closing `LineTo(StartArriving)` arrives along the first leg's direction, so a reading where the closing piece and piece 0 continue is plausible, and one of `chain_shape` and the replay disagrees with it. Which is right was not judged. The last changes near here are DOCTAIL's (`5c28add626`, "a circle's stations and a lone arc's tangent closer continue"). Owed: replay the seed, decide which side is wrong, fix it, and pin the chain as a deterministic row beside the fix.
+
+## Another seed (SPLICE's PR 8039 gate, run 46999068074, 2026-12-03)
+
+A seed on the hosted gate reads piece 1 against its replay, on a chain
+that PR does not touch (it changes no `profile` code):
+
+    the shape says piece 1 continues the one before it (true), against the
+    replay's construction: [false, true, true, false]
+    reproduce with CAD_FUZZ_SEED=0xee83961c89a3c19d CAD_FUZZ_EFFORT=1
+
+(`crates/profile/tests/chain_shape_random.rs:583`). The chain opens
+`At(4, 5)`, `LineTo` the same point, then tangent lines and an arc.

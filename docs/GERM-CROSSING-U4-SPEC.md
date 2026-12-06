@@ -157,24 +157,39 @@ C5: "the face's interior is `cross`'s answer read through the trim, every time �
 on the surface the face's own placement certifies wholly outside the face, with no boundary of the face
 reaching it, holds no point of the face; any other window refuses the face reading, naming the window
 and its why." U4b builds this once in topo, as `face_crossings(y, face, span, answer, band)`. It lives
-in `boolean/carrier_touch.rs`, renamed for what it now reads, and moves to `topo`'s root if a reader
-outside the boolean takes it.
+in `boolean/face_reading.rs`, and moves to `topo`'s root if a reader outside the boolean takes it.
 - **A found meeting** is placed by `contain::placement_on_carrier` (`contain.rs:844`), the one door
   for every face kind (on a plane its arm is `contfp_decided`). On a cone it is told off the far nappe
   first (`place_crossing`, `reduce.rs:5047`).
-- **A window** is read as `off_face` reads a cluster today. Let `m` be the window's middle, `ℓ` its
-  reach along the carrier at the carrier's speed bound (`bisect::reach`), and `(dist, foot)` the
-  surface's distance and foot at `C(m)` (`carrier_touch::distance`). The window's meetings lie within
-  `ℓ + |dist|` of the foot. That radius, widened by `escalate`, must decide below the carrier's reach ρ;
-  `ball_off_face` then needs the foot placed `Out` and every boundary vertex and edge decided clear of
-  the ball. Then the window holds no point of the face. Otherwise the reading refuses with the window's
-  why mapped to its decision: a pose rung to its coincidence lever, a method's fault by
-  `MeetFault::kind`, as the trace and census map them. A kind with no distance and foot (a cone, a
-  spline face) refuses every window, as `off_face` does today.
+- **A window** holds no point of the face only when every meeting it can hold is off the face. Its
+  meetings are localized into clusters by bisection, as `off_face`'s clusters localized a span. Let
+  `m` be a piece's middle, `ℓ` its reach along the carrier at the carrier's speed bound
+  (`bisect::reach`), and `(dist, foot, n)` the surface's distance, foot and unit normal at `C(m)`
+  (`face_reading::distance`). A piece holds no meeting within `escalate` where the larger of two
+  lower bounds on its distance, less `escalate`, decides positive (`curve_face_window_piece_clear`,
+  in metres):
+  - `|dist| − ℓ`, the distance being 1-Lipschitz;
+  - where the piece keeps clear of the carrier's medial axis (`curve_face_window_piece_off_axis`),
+    the second-order `|dist| − ℓ·|g| − ℓ²·H/2`, `g` the distance's derivative along the curve and `H`
+    `1/(ρ − |dist| − ℓ)` plus the curve's own curvature.
+
+  A piece neither clears is halved down to the tangency floor of the carrier's reach
+  (`bisect::tangency_floor`); the pieces left there run together into clusters, at most eight (the
+  most meetings a line or a conic has with these carriers), within the walk's piece budget. A
+  cluster's meetings lie within `ℓ + |dist|` of its foot; that radius, widened by `escalate`, must
+  decide below the carrier's reach ρ, and `ball_off_face` then needs the foot placed `Out` and every
+  boundary vertex and edge decided clear of the ball. A window with a cluster whose ball does not
+  clear, or that does not localize, refuses the reading. The clusters are what read a window the
+  arm's method answers whole, a circle × torus contour rung's whole-span refusal among them
+  (`mate7a_torus_rest`'s G1 chain). A refused window's why is read once for the lane
+  (`reduce::read_why`): a fault fails loud, an apex reading is the apex's before any zero-band
+  reading, a pose rung to its coincidence lever, a method's fault by `MeetFault::kind`. A kind with
+  no distance and foot (a cone, a spline face) refuses every window, as `off_face` does today.
 - **A window whose why is a fault** fails loud (`BooleanError::ClassificationInvariant`) and is never
   set aside.
 - **A touch** (`MeetingKind::Touch { arc }`) is one meeting, the in-band arc, so the trim reads the
-  arc's ball, as for a window, not the point alone. If the ball is off the face there is no event.
+  arc as a window, not the point alone. A touch at an end of the span is the end vertex's at its
+  point, but its arc's stretch inside the span is the span's, read the same way. If the ball is off the face there is no event.
   Otherwise the lane's touch treatment applies: on a plane the graze net splits at the touch point, as
   today; on a curved face the typed frontier (`CurvedPierceUnsupported`) stands, as today. U4 widens
   neither.
@@ -241,17 +256,38 @@ window. Dual: it fixes the answer shape U4b–U4d and U5 build on, which is hard
 - `face_crossings` (§2.3) is built from `off_face`'s ball rule, and `clusters` goes.
 - `wall_crossing` reads `cross` on the edge's span and `face_crossings`. `SpanVerdict` becomes a
   reading of that answer: `Pierce`, `NoInterior`, `Elsewhere`, `LiesOn` (`Lies`), `Miss` (`Apart`),
-  `AtApex` (`Through`, or an apex window), and `OffFace` (every window read off the face).
-- The covered arms keep their posture. A covered span whose windows the face reading refuses is
-  `Deferred` where today an unsettled root set is.
+  `AtApex` (an apex window: a spread or an apex the band cannot call), and `OffFace` (every window
+  read off the face). A `Through` pose's apex is a meeting like any other: `face_crossings` places it
+  in span order among the others, so a span through a cone's apex pierces the face there or crosses
+  off it, and is not refused.
+- The covered arm reads its posture off `cross`'s whole answer (`reduce::covered_posture`), every
+  window and every found meeting by the lane's one reading: a crossing found inside the span, or a
+  limit, an apex or a non-ring torus in any window, is the frontier or the face's refusal; a pose
+  rung in its gap the coincidence refusal; and only windows that are grazes, method signs in band or
+  tangencies the method could not settle the zero posture, whose covered rung reads the ends and
+  defers the interior (`settle_deferred`).
 - The cull moves into the pose as `Apart`'s first stage on the conic arms
   (`curve_face_pose_clearance`), re-posed as standing claim 1 requires. In band it hands on and never
-  refuses alone, and `conic_clearance` goes.
+  refuses alone, and `conic_clearance` goes. The re-posed cull is a ball's: the whole conic lies in
+  the ball about its centre `m` (the midpoint of two antipodal running points) of its larger
+  semi-axis `ℓ`, and each kind has a signed function `g`, `L`-Lipschitz with the residual's sign
+  (`|p − S| − R`, `ρ − R`, `ρ cos α − |h| sin α`, `√((ρ − R)² + h²) − r`), so `|g(m)| − L·ℓ −
+  escalate` decided past the band is `Apart`. It reads no harmonic extremes and charges nothing:
+  `g(m)` is read from `m − origin` (an axis's offset as `|e × n|`). The question is past `Kε`, not
+  past zero, because `Apart` claims the conic stands past `Kε` (W2), as the face reading's piece rule
+  asks (§2.3). Asked past zero, a 363-m circle's rounding read a graze at 0.999·Kε past Kε. Asked past
+  `Kε`, the session box bounds the bound's rounding to about 7.3e-12 m (sixteen ulps of its 3.46-km
+  diagonal), against `Kε` = 1e-11 at
+  ε = 1e-12. The torus arm asks the ring convention before it.
 - `bool_line_cylinder_clearance` goes: the pose's discriminant decides that line's class exactly.
 - The straddle arm's `NoInterior` with no window becomes `Contradiction` (§2.3).
+- The walk does not drop a piece wholly off the arc at its split (§2.2): it walks such a piece until
+  it settles or refuses, as U4a does. `cross` reads only the meetings and windows on the span
+  (`on_span`), so a piece off the arc costs its walk and never its answer; dropping it unwalked would
+  move the walk's refusals with no reader to gain.
 
 **Retires**: `line_quadric_roots`, `conic_quadric_roots`, `circle_torus_roots`, `ellipse_torus_roots`
-and their only-a-wrapper doc lines; `carrier_touch::off_face` and `clusters`; `composite_count`'s and
+from the API (each stays the door rows' test reader, `cfg(test)`); `carrier_touch::off_face` and `clusters`; `composite_count`'s and
 `wall_crossing`'s `off_face` hooks; `conic_clearance`; `bool_conic_curved_clearance`;
 `bool_line_cylinder_clearance`; `of_line_quadric_refusal`, `of_conic_quadric_refusal` and
 `of_torus_door_refusal`, replaced by one map from `CrossWhy`; the test rows' direct wrapper calls,
@@ -291,6 +327,7 @@ change to C5's fixed method per arm, and goes to Ev as an `[ev]` question on U4b
 | the rescue list (gate above), each `OffFace` | `face_crossings` reads every window as refusing |
 | a definite clearance answers `Apart` where the closed rungs escalate | the cull skipped |
 | a circle 1e6 m from its sphere's centre, 10 `Kε` clear, against a double-double oracle | the cull reads `c₀ − swing` at the far centre |
+| large circles grazing a small wall inside `Kε`, against a double-double oracle, never culled | the question asked past zero |
 | the line-clearance fuzz: line × wall and line × sphere, both endpoint residuals positive, the answer against the closed-form quadratic in double-double | the pose's discriminant read on the endpoint chord |
 | a straddle with no interior crossing fails loud | the contradiction read as the frontier |
 
@@ -315,14 +352,23 @@ whose rescues must each be shown kept. Dual: the face reading is the rule every 
   formula (`reduce.rs:1452`) goes. With both lanes reading one answer, the `face_plane` gate
   (`reduce.rs:992`) stops choosing a method: one edge × face event function matches on the answer.
   Only the vertex rows (the plane's vertex-section rule, the curved face's `vertex_on_curved_face`) and
-  the touch treatment (§2.3) differ by face kind.
+  the touch treatment (§2.3) differ by face kind. On a plane, a window the method refuses as
+  `Unsettled(Tangency)` that reaches an end whose vertex reads on the face is that end's, as a touch
+  at an end is, where the span's stretch inside it is decided to hold no piercing: standing past the
+  plane on one side by no more than the zero band, whatever its clearance on the other
+  (`bool_plane_end_tangency`, the conic's belly across the plane in metres, which bounds every point
+  of the conic on the side away from its centre, the stretch's ends included); otherwise it keeps
+  the frontier.
 - `slit::conic_or_line_on` reads `pose` for every built analytic pair (`Lies` is on; `Apart`,
   `Tangent`, `Through` and `Isolated` are off; in band escalates). `line_on_quadric_carrier` and the
   sampled `Variety` arms go from `slit`. A spline or spiric against a curved face keeps
   `clears_plane`/`spiric_on_curved` until U4d.
 - `factored_crossing` reads `cross` against `Surface::Plane` built from each bisector. Its line root
-  comes from that `cross`. Every decline that is not "no such pair" refuses typed: a node is
-  `NodeUnbuilt`, and a conic in a bisector plane names the plane (C5).
+  comes from that `cross`. A conic lying in a bisector plane lies on the partner wall, decided there in
+  metres (its farthest point from the plane times the plane's lever), and is answered as the curved
+  lane's lying-on (C5, as amended by this stage's `[ev]` question). Where the read cannot decide it
+  refuses typed: a node is `NodeUnbuilt`, a conic whose plane is in band of a bisector plane's
+  escalates, and a carrier with no plane lane refuses at the frontier.
 - `offer_rows`' probe reads `cross`.
 
 **Retires**: `plane_crossing_lane`, `PlaneCrossingLane`, `ConicPlaneMeet`, `ConicRootFault` and its
@@ -332,8 +378,11 @@ whose rescues must each be shown kept. Dual: the face reading is the rule every 
 the parent row's "dispatch is an Option gate, not a match".
 
 **Claims a reviewer must falsify.**
-- The line's crossing is placed where the plane crosses the carrier, at a far frame and a small tilt,
-  as well as the interpolation placed it or better.
+- The line's crossing is placed where the plane crosses the carrier, at a far frame and a small tilt:
+  on the plane within the zero band, and along the line within the crossing's own conditioning of the
+  double-double crossing (an offset rounded at the edge's length `L` moves it `δ/θ` along the line,
+  so `64·ε_f64·L/θ`), at least as well as the interpolation placed it. Along the line no `f64` reading
+  holds it to the zero band at a tilt of `10⁻⁶`, the interpolation's included.
 - `slit` reads `Lies` where the samples did, and reads `Lies` nowhere the pose does not.
 - A `factored_crossing` decline never reaches the quadric door.
 - The one event function changes no curved-lane answer U4b fixed.
@@ -344,10 +393,11 @@ the parent row's "dispatch is an Option gate, not a match".
 
 | Row | Mutant that reds it |
 |---|---|
-| a line 1e6 m from the origin crossing a plane at 1e-6 rad, split within the band of the double-double crossing | the interpolation restored |
+| a line 1e6 m from the origin crossing a plane at 1e-6 rad, split on the plane within the zero band and along the line within the crossing's conditioning of the double-double crossing, its end vertex points half a band off the carrier | the interpolation restored |
 | two conic roots within the band of each other in the face's trim refuse (C5's window), where the planar lane used to insert one | `Together` inserted once |
 | a planar graze in the trim is split at the touch point, as before | the planar touch treated as the curved frontier |
-| a conic in a bisector plane refuses typed | the decline returns `Ok(None)` |
+| a tangency window beside an end on the face, its stretch within the band of the plane, is the end's (the crescent's tip builds); one whose stretch stands past the band, or wholly inside the span, keeps the frontier | the stretch's bound dropped; the end's reach dropped |
+| a conic in a bisector plane builds through its `Lies`, read by the decisions the op took, and one in the band's gap off the plane, or off the partner past its band by the lever, escalates | the decline returns `Ok(None)`; the plane's pose read unlevered |
 | `slit` reads a circle on a sphere, a ruling on a wall and a generator on a cone as on, and a circle near (in band of) a torus escalates | `slit` reads its own samples |
 | a spiric pose refusal other than in band is a typed refusal in `slit` | the `unreachable!` restored |
 
@@ -362,36 +412,53 @@ correctness claims, not reading.
 
 # U4d — the spline arms through `cross` (PR 4, after the fork)
 **Scope.**
-- `cross` reads `SplineComposite` and `SplineFace` by their enclosures, through whatever the fork's
-  answer gives it.
-- Their windows are the arm's own: `composite`'s in-band pieces and creases, and `spline_face`'s
-  undecided floor boxes, each read past as U4a's walk is (W1–W5).
-- The sweep's `spline_plane_crossings`, `composite_count`, `spline_wall_event` and `spline_interior`
-  read `cross` and `face_crossings`.
-- The trace and the census read spline pairs, and classify reads a spline edge through `cross`.
+- A meeting's place is solved or proposed ("The spline arms' lane"): the searched doors answer
+  proposals, and every reader that stores a crossing reaches a `T` through the one door.
+- The dual side of the door (the implicit-function lift) lands before this PR or in it. Without it,
+  the door's dual side refuses typed for every searched door.
+- `cross` reads `SplineComposite` and `SplineFace` for a line on the value channel. Their windows are
+  the arm's own: `composite`'s in-band pieces and creases, and `line_patch`'s undecided cells, each read
+  past as U4a's walk is (W1–W5).
+- `PoseRefusal::Enclosed` becomes `PoseRefusal::Unbuilt(route)`, naming the conic and NURBS ×
+  spline-face row.
+- The sweep's `spline_plane_crossings`, `composite_count`, `spline_wall_event`, and `spline_interior`
+  for a line span, read `cross` and `face_crossings`. `composite_count` reads `cross` before it asks to
+  store, so a dual span that clears the face builds.
+- The trace and the census read spline pairs, and classify reads a spline edge through `cross`; its
+  `stored_crossing` matches the place's shape, not the carrier's kind.
 
-**Retires**: the sweep's direct `T::spline_face_crossings` and `T::spline_chart_meetings` reads;
-`PoseRefusal::Enclosed` as a whole-span window.
-**Closes**: `cross-answers-a-spline-arm-with-a-whole-span-window`;
-`parting/the-plane-split-reads-no-crossing-of-a-spline-edge`, if classify's spline read lands here.
+**Retires**: `carrier_touch::off_face` and its `clusters`; `classify::stored_crossing`'s carrier-kind
+check; `PoseRefusal::Enclosed`. `AtRestPolicy::spline_chart_meetings` and `spline_face::isolate` stay,
+read by `spline_interior` for a conic or NURBS span alone, and retire with the Bernstein arm's row.
+**Closes**: `parting/the-plane-split-reads-no-crossing-of-a-spline-edge`, if classify's spline read
+lands here; `a-spline-crossing-at-a-dual-is-not-built` and
+`a-bisected-conic-crossing-is-stored-at-a-dual-with-its-brackets-tangent`, if the lift lands here.
+`cross-answers-a-spline-arm-with-a-whole-span-window` stays open, narrowed to the conic and NURBS ×
+spline-face arm.
 
 **Claims a reviewer must falsify.**
 - No spline answer that is definite today becomes a refusal, except where a window holds a point of the
   face.
-- A refused piece or floor box is a window that encloses every meeting it can hold, a crease's included.
-- Whatever the fork answers, no scalar reaches a spline arm without a sentence saying what its answer
-  means there (DESIGN `[unrepresentable]`).
+- A refused piece or cell is a window that encloses every meeting it can hold, a crease's included.
+- No scalar reaches a searched door without a sentence saying what its answer means there (DESIGN
+  `[unrepresentable]`).
+- No reader stores a proposal except through the door, at any scalar.
+- At a dual, a stored searched crossing carries the tangent of the equation it solves, never its
+  bracket's.
 
-**Rows owed**: a spline span across a plane and across a wall, through `cross`; a spline span against a
-spline face, through `cross`; a refused piece read off the face answers no event, and one in the trim
-refuses; the trace and the census serve a spline pair. The mutants: an in-band piece read as clear; a
-window dropped; the dual's refusal skipped.
+**Rows owed**: a spline span across a plane and across a wall, through `cross`; a refused piece read
+off the face answers no event, and one in the trim refuses; the trace and the census serve a spline
+pair; a conic or NURBS span against a spline face answers `Unbuilt` in `cross`; a dual boolean whose
+spline edge clears a face builds; a plane, cylinder and torus split at `Dual64`, the stored tangent
+checked against finite differences; a compile-fail row storing a proposal without the door. The
+mutants: an in-band piece read as clear; a window dropped; the lift's tangent replaced by the bracket's;
+the dual side's refusal skipped.
 
 **Goldens and pins**: the spline rows' answers, unchanged unless a window was read off the face; the
-`AtRestPolicy` method counts in the gates, if those methods go.
+`AtRestPolicy` method counts in the gates.
 
-**Letter H, tier dual.** H: it reads the certified enclosures past their refusals. Dual: it sets how a
-scalar's certification reaches the one reading, which every reader of `cross` inherits.
+**Letter H, tier dual.** H: it reads the arms' answers past their refusals. Dual: it sets how a
+searched root becomes a stored `T` at every scalar, which every storing reader of `cross` inherits.
 
 # Standing claims (every stage)
 Every review of every stage carries these five, with the stage's instances.
@@ -478,19 +545,58 @@ and SPLICE's rows also edit. Each stage merges main before review, and its PR na
 overlaps.
 
 ## The spline arms' lane
-`curve_face::cross` is generic over every deciding scalar, the dual included. Its spline arms need a certifying lane.
+`curve_face::cross` is generic over every deciding scalar, the dual included. It takes no lane argument
+and no bound beyond `Decide`: no arm finds a meeting by certifying arithmetic, so no arm needs a lane.
 
-**At every scalar that certifies, the lane is read off the scalar.**
-- The scalar's NURBS lane comes from a sealed per-scalar trait in geom-brep. `AtRestPolicy` takes that trait as a supertrait.
-- `NurbsLaneOf` carries the two arm readings.
-- `cross` takes no lane argument.
-- `AtRestPolicy::spline_face_crossings`, `spline_chart_meetings`, the `NurbsLane` holder and `classify`'s fallback go. Every consumer reads `cross` alone.
+**A searched meeting is a proposal.** A meeting's place inside the span has one of two shapes:
+- *solved*: a root in closed form (the plane crossing, the line's quadratic and quartic, the conic ×
+  quadric first-harmonic core) holds `t: T` and `point: Point3<T>`, and at a dual carries the
+  crossing's own tangent;
+- *proposed*: a root a search found holds no `T`. It holds the candidate, its bracket, and its point on
+  the value channel (`T::Value`, DL5.2).
 
-**At a dual, a spline arm refuses with a typed not-implemented error.**
-- The error is a variant of its own, naming the arm and the scalar, so the cases are found by type later.
-- It is not a window that claims the scalar has no meaning there. A spline crossing at a dual does mean something: the certified search runs on the dual's value channel, so its decisions are the f64 run's bit for bit. Each admitted root then carries its tangent by the implicit-function theorem, `dt/dp = −(∂F/∂p)/(∂F/∂t)`, or `−J⁻¹·∂R/∂p` with the Jacobian the Krawczyk test already proves invertible.
-- That lift is filed as its own row. It needs every value channel stated `Certifies`, and a dual half of the admit door (DL5.2's sentence on the dual changes with it).
+The searched doors are the spline arms (`composite`, `line_patch`, and the conic and NURBS × spline-face
+arm once built) and the bisected analytic walks: a conic against a cylinder, cone, sphere or torus on
+the general lane, whose roots `half_angle`'s walk closes by `piece::sign_change` (`conic_quadric`,
+`circle_torus`, `ellipse_torus`). A proposed place means, at each scalar:
+- `f64`: the candidate is an end of a bracket about a sign change of the residual;
+- `Interval`: one candidate for the whole family (DL5.2);
+- a dual: the base build's candidate and bracket, bit for bit, with no tangent, since its type has none.
 
-**Why not exclude the dual by type:** the carrier's kind is run-time data in a `Body<T>`. A dual body holding spline walls is meaningful (`loft_prism` builds at `Dual64`), and booleans run at a dual for sensitivities.
+A search at `Sym` has no sentence (DESIGN `[unrepresentable]`), and is excluded by its own row
+(`work/germ/cross-runs-its-searches-at-a-sym.md`).
 
-**C5** gains one sentence: at a dual, a spline arm is not yet built, and refuses typed as such.
+Every reader that decides (order, the span's ends, the trim, counts, the trace's stop) reads either
+shape on the value channel, so `cross` answers the same meetings and windows at a dual as at `f64`.
+
+**One door stores a proposal.** A reader that stores a crossing (a parameter an edge is split at, an
+end an edge is re-anchored to) matches the shape, and gets a `T` from a proposal only through one door.
+The door is a per-scalar method with a value at every scalar:
+- where the scalar certifies, it admits the candidate by its check (DL5.2);
+- at a dual, it keeps the value's bits and adds the tangent of the equation the root solves:
+  `dt/dp = −(∂F/∂p)/F′(t)` against a face with a residual, `−J⁻¹·∂R/∂p` against a chart. It runs no
+  check: the base build made that finding (DL5.3). Each searched door already proves what the theorem
+  needs, a one-signed slope or an invertible Jacobian, and its proposal carries that with the carrier
+  and the surface or chart cell.
+- Until the dual side is built, it refuses with one typed not-implemented error, for every searched
+  door, so the cases are found by type.
+
+Storing an unadmitted proposal does not compile, at any scalar. The lift runs at the door, so only a
+stored root is lifted. The dual side lands before U4d or with it: today a bisected conic × quadric or
+conic × torus crossing is stored at a dual with its bracket's tangent, unchecked
+(`work/germ/a-bisected-conic-crossing-is-stored-at-a-dual-with-its-brackets-tangent.md`).
+
+**The conic and NURBS × spline-face arm** is its own row
+(`work/inside/cross-answers-a-spline-arm-with-a-whole-span-window.md`): it decides at `T: Decide` by
+signs of Bernstein coefficients, as the line × patch arm does. `spline_face::isolate` (Krawczyk),
+`AtRestPolicy::spline_chart_meetings` and `PoseRefusal::Enclosed` retire with it. Until it lands the
+pair is an unbuilt route in `cross` (`PoseRefusal::Unbuilt(route)`, naming that row), and the sweep's
+`spline_interior` keeps its `spline_chart_meetings` read for those spans alone.
+
+**Why no lane on the scalar:** the lane is certifying arithmetic, and only the admit door holds it.
+A scalar's lanes are an associated type, never an `Option` (DL5.3); `nurbs_lane()`'s `Option` is
+SHELL's `the-policys-other-lanes-encode-certification-rights-as-a-runtime-none`.
+
+**C5** carries this as one sentence: a searched meeting is a proposal and holds no `T`; a dual reads
+the arm's selection as its base does; storing a searched crossing at a dual is not yet built and refuses
+typed as such.

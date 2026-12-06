@@ -91,7 +91,7 @@ fn oblique_circle_through(p: Point3<f64>) -> Curve3<f64> {
     let helper = Vec3::unit_x();
     let u = unit(helper - axis * helper.dot(axis));
     let radius = 0.3;
-    Curve3::circle(p - u * radius, axis, radius, u)
+    Curve3::circle(p - u * radius, axis, geom_core::Size::fixture(radius), u)
 }
 
 /// A circle ⊥ the torus's axis through `p` on its crest, centred
@@ -104,7 +104,7 @@ fn crest_circle_through(p: Point3<f64>) -> Curve3<f64> {
     Curve3::circle(
         center,
         Vec3::unit_y(),
-        radius,
+        geom_core::Size::fixture(radius),
         (p - center) * (1.0 / radius),
     )
 }
@@ -292,7 +292,7 @@ fn tilted_parallel_through(p: Point3<f64>, tilt: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, p.y, 0.0),
         unit(Vec3::new(tilt, 1.0, 0.0)),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(p.x / r, 0.0, p.z / r),
     )
 }
@@ -584,7 +584,7 @@ fn a_torus_face_bounded_by_a_villarceau_arc_mints_on_either_family() {
         let villarceau = Curve3::circle(
             Point3::new(r, 0.0, 0.0),
             Vec3::unit_x().cross(side),
-            big,
+            geom_core::Size::fixture(big),
             Vec3::unit_x(),
         );
         assert!(villarceau.eval(0.0).distance(outer) < 1e-12);
@@ -630,7 +630,7 @@ fn profile_cap(body: &Body<f64>) -> geom_brep::SurfaceKey {
     body.faces()
         .map(|(_, f)| f.surface)
         .find(|&k| {
-            matches!(body.get_surface(k), Some(Surface::Plane { frame, .. })
+            matches!(body.get_surface(k), Ok(Surface::Plane { frame, .. })
                 if frame.axis().z.abs() > 0.5)
         })
         .expect("the quarter revolve has a cap in the profile plane")
@@ -674,10 +674,7 @@ fn in_plane_strut(declared: bool) -> (Body<f64>, FaceKey) {
 /// torus wall, declared (a scaffold) and derived (a chart image of the
 /// profile cap it lies on), definitely off the wall:
 ///
-/// - at the build door (`topo::mint_pcurves_of`), the kernel's defect, as
-///   in the mint's refusal wrapped by hand in `sweep::ExtrudeError::Pcurve`,
-///   the variant a sweep builder returns it in (its Display carries the
-///   mint's text; this is not a refusal of an extrude);
+/// - at the build door (`topo::mint_pcurves_of`), the kernel's defect;
 /// - at rest (tier 3's finding), the stored culprit's;
 /// - declared and derived alike, word for word.
 ///
@@ -695,17 +692,10 @@ fn a_strut_off_its_face_ends_by_the_door_whoever_placed_it() {
         let minted = topo::mint_pcurves_of(&mut body, &[wall], tol()).unwrap_err();
         assert_eq!(&minted, finding, "the mint and tier 3 refuse alike");
         let built = minted.render(geom_brep::recourse::Reading::Build);
-        let wrapped =
-            sweep::ExtrudeError::Pcurve(minted.clone()).render(geom_brep::recourse::Reading::Build);
         let at_rest = topo::ValidationError::Pcurve { finding: minted }
             .render(geom_brep::recourse::Reading::AtRest);
         for (door, text, culprit) in [
             ("build", &built, geom_core::KERNEL_DEFECT_ENDING),
-            (
-                "ExtrudeError::Pcurve wrapping",
-                &wrapped,
-                geom_core::KERNEL_DEFECT_ENDING,
-            ),
             ("rest", &at_rest, geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
         ] {
             assert!(
@@ -717,7 +707,7 @@ fn a_strut_off_its_face_ends_by_the_door_whoever_placed_it() {
                 "declared {declared} at {door}: {text}"
             );
         }
-        texts.push([built, wrapped, at_rest].map(|t| unquoted(&t)));
+        texts.push([built, at_rest].map(|t| unquoted(&t)));
     }
     assert_eq!(texts[0], texts[1], "who placed the strut moves no ending");
 }

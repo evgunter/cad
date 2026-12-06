@@ -151,7 +151,7 @@ fn a_member_read_at_the_familys_own_index_is_stored_as_written() {
     );
     let ev = eval(&doc);
     assert!(
-        matches!(ev.value(fillet).map(|v| &v.payload), Some(ValuePayload::Instances(b)) if b.len() == 3),
+        fixture::gathered(&ev, fillet).len() == 3,
         "a fillet of every member: {:?}",
         ev.result(fillet)
     );
@@ -265,9 +265,10 @@ fn a_per_copy_selection_reads_the_next_member() {
         "a measure per member"
     );
     let ev = eval(&doc);
+    // A family of measures is no one value: its members are its result's.
     let members = ev
-        .value(gap)
-        .and_then(|v| v.members.as_ref())
+        .result(gap)
+        .and_then(editor_core::NodeResult::members)
         .unwrap_or_else(|| panic!("a family of measures: {:?}", ev.result(gap)));
     let gaps: Vec<f64> = members
         .members

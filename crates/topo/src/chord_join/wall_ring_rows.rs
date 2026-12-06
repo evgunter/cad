@@ -31,7 +31,7 @@ pub(super) fn wall_side(
     (oldf, newf): (FaceKey, FaceKey),
     ring: LoopKey,
 ) -> Result<RingSide, JoinError> {
-    let surface = body.proven_face(oldf).surface().clone();
+    let surface = body.proven_face(oldf).surface().unwrap().clone();
     let quadric = Quadric::of(&surface).unwrap();
     path_ring_side(
         body,
@@ -484,7 +484,7 @@ fn bystander(
 fn carried_loop(centre: Point3<f64>, big: f64) -> (geom_brep::CarriedComponent<f64>, CylFrame) {
     let frame = CylFrame::canonical(0.5);
     let geom_brep::SectionRead::Built(section) = geom_brep::pair_section(
-        &frame.surface(),
+        &frame.surface(geom_core::Tol::witness()),
         &ball(centre, big),
         None,
         None::<geom_core::NoLane>,
@@ -590,7 +590,7 @@ fn spline_island_rehome(
 fn ball(centre: Point3<f64>, big: f64) -> geom::Surface<f64> {
     geom::Surface::Sphere {
         frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
-        radius: big,
+        radius: geom::Radius::fixture(big, geom_core::Tol::witness()),
     }
 }
 
@@ -861,7 +861,7 @@ fn a_carried_ruling_chord_runs_back_where_it_leaves_back() {
             Vec3::unit_z(),
             Vec3::unit_x(),
         ),
-        radius: 0.8,
+        radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
     };
     assert!(
         geom_brep::implicit_residual(&partner, at(0.8, 0.5)).abs() < 1e-12,
@@ -910,12 +910,12 @@ fn a_carried_circle_chord_runs_back_where_it_leaves_back() {
     let circle = geom::Curve3::circle(
         Point3::new(0.0, 0.0, 0.5),
         Vec3::unit_z(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
     let partner = geom::Surface::Sphere {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 1.25_f64.sqrt(),
+        radius: geom::Radius::fixture(1.25_f64.sqrt(), geom_core::Tol::witness()),
     };
     let tangent = |u: f64| Vec3::new(-u.sin(), u.cos(), 0.0);
     for (what, (a, b), dir, want) in [
@@ -979,10 +979,9 @@ fn a_carried_ellipse_chord_starts_at_its_nodes_span_end() {
     let ellipse = geom::Curve3::ellipse(
         center,
         normal,
-        1.0,
-        1.0 / tilt.cos(),
+        geom_core::Size::fixture(1.0),
+        geom_core::Size::fixture(1.0 / tilt.cos()),
         Vec3::unit_x(),
-        band(),
     )
     .unwrap();
     let partner = geom::Surface::Plane {
@@ -1076,7 +1075,7 @@ fn a_carried_chord_on_an_unwalkable_spline_refuses_unwalked() {
     };
     let partner = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(1.6, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        radius: 0.8,
+        radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
     };
     let ends = (at(0.8, 0.3), at(0.8, 0.7));
     let (got, _) = closed_form_chord(component, partner, ends, Vec3::unit_z());

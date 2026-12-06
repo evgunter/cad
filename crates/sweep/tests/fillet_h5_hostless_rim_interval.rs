@@ -29,19 +29,22 @@ use crate::common::interval::iv;
 use geom_core::{Bounds, Interval, Real, Tol};
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
-    assert_full_revolve_rim, bowl_at, hemisphere_on_flat_base_at, plane_sphere_cut, rim_arcs_at,
-    waisted_at, wedge_fill,
+    RevolvedBody, assert_full_revolve_rim, bowl_rims, hemisphere_on_flat_base_rims, keyed,
+    plane_sphere_cut, waisted_rims, wedge_fill,
 };
-use topo::{Body, validate_geometric};
+use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-fn repaired(mut body: Body<Interval>) -> Body<Interval> {
-    body.merge_coplanar_faces(tol())
+/// `made` repaired, and its rim at loop 0's vertex `v` read through
+/// the record's edge, which the repair keeps.
+fn repaired(mut made: RevolvedBody<Interval>, v: usize) -> (Body<Interval>, Vec<EdgeKey>) {
+    made.merge_coplanar_faces(tol())
         .expect("the pole-split caps repair, at the certified scalar");
-    body
+    let rim = made.rim(0, v);
+    (made.into_body(), rim)
 }
 
 /// An enclosure must contain its truth AND be a claim: under a
@@ -62,11 +65,10 @@ fn assert_brackets(got: Interval, truth: f64, what: &str) {
 fn the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides() {
     let r = 0.05;
     let s2 = core::f64::consts::SQRT_2;
-    for (name, source, rim, k, da, db, adds) in [
+    for (name, (source, arcs), k, da, db, adds) in [
         (
             "the bowl's concave floor",
-            repaired(bowl_at::<Interval>(tol())),
-            (1.0, 1.0),
+            repaired(keyed::bowl_at::<Interval>(tol()), bowl_rims::FLOOR),
             (1.0, 1.0),
             (-1.0, 0.0),
             (1.0 / s2, 1.0 / s2),
@@ -74,15 +76,13 @@ fn the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides() {
         ),
         (
             "the waisted body's convex base",
-            repaired(waisted_at::<Interval>(tol())),
-            (1.0, 0.0),
+            repaired(keyed::waisted_at::<Interval>(tol()), waisted_rims::BASE),
             (1.0, 0.0),
             (-1.0, 0.0),
             (-1.0 / s2, 1.0 / s2),
             false,
         ),
     ] {
-        let arcs = rim_arcs_at(&source, rim.0, rim.1);
         assert_full_revolve_rim(&arcs, name);
         let p0 = topo::mass_properties(
             &topo::test_support::finished("the measured body", topo::Body::clone(&source), tol()),
@@ -157,15 +157,11 @@ fn the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides() {
 #[test]
 fn the_plane_sphere_hostless_carve_brackets_its_closed_form_at_the_certified_scalar() {
     let r = 0.05;
-    let source = topo::test_support::finished(
-        "source",
-        repaired(hemisphere_on_flat_base_at::<Interval>(
-            Interval::from_f64(1.0),
-            tol(),
-        )),
-        tol(),
+    let (source, arcs) = repaired(
+        keyed::hemisphere_on_flat_base_at::<Interval>(Interval::from_f64(1.0), tol()),
+        hemisphere_on_flat_base_rims::EQUATOR,
     );
-    let arcs = rim_arcs_at(&source, 1.0, 0.0);
+    let source = topo::test_support::finished("source", source, tol());
     assert_full_revolve_rim(&arcs, "the repaired equator");
     let p0 = topo::mass_properties(&source, tol(), topo::test_support::pinned_resolution(tol()))
         .expect("interval props");

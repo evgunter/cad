@@ -76,7 +76,7 @@ fn a_path_across_a_carried_loop_reads_the_membership_parity() {
     let r = 0.5;
     let cylinder = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     // One loop (centre on the wall), one wider than the wall (the sliver
     // pose, a millimetre short of the far wall), two loops.
@@ -87,7 +87,7 @@ fn a_path_across_a_carried_loop_reads_the_membership_parity() {
         let centre = Point3::new(d, 0.0, 0.0);
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
-            radius: big,
+            radius: geom::Radius::fixture(big, geom_core::Tol::witness()),
         };
         let geom_brep::SectionRead::Built(section) =
             geom_brep::pair_section(&cylinder, &sphere, None, None::<geom_core::NoLane>, band())
@@ -181,8 +181,7 @@ fn a_path_across_a_carried_torus_oval_reads_the_membership_parity() {
     let (big_r, r) = (0.6, 0.2);
     let torus = geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: big_r,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
     };
     let on_torus = |q: Point3<f64>| {
         let core = Point3::new(q.x, q.y, 0.0);
@@ -199,7 +198,7 @@ fn a_path_across_a_carried_torus_oval_reads_the_membership_parity() {
     for (centre, big) in poses {
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
-            radius: big,
+            radius: geom::Radius::fixture(big, geom_core::Tol::witness()),
         };
         let geom_brep::SectionRead::Built(section) =
             geom_brep::pair_section(&torus, &sphere, None, None::<geom_core::NoLane>, band())
@@ -290,11 +289,11 @@ impl Partner {
         match self {
             Self::Ball { centre, radius } => geom::Surface::Sphere {
                 frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
             Self::Rod { x, y, radius } => geom::Surface::Cylinder {
                 frame: geom::Frame::new(Point3::new(x, y, -2.0), Vec3::unit_z(), Vec3::unit_x()),
-                radius,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
         }
     }
@@ -344,8 +343,7 @@ fn random_torus_sections() {
     let (big_r, r) = (0.6, 0.2);
     let torus = geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: big_r,
-        minor_radius: r,
+        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
     };
     let core = |q: Point3<f64>| {
         let h = q.x.hypot(q.y);
@@ -569,7 +567,7 @@ fn a_path_across_a_spline_bounded_cylinder_island_reads_the_membership_parity() 
     let r = 0.5;
     let cylinder = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        radius: r,
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let quadric = Quadric::of(&cylinder).unwrap();
     let (mut asked, mut decided) = (0usize, 0usize);
@@ -713,8 +711,7 @@ fn a_spline_arc_is_made_only_on_its_evidence() {
 fn a_ball_path_reads_a_crossing_near_its_end() {
     let torus = geom::Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        major_radius: 0.6,
-        minor_radius: 0.2,
+        ring: geom::RingTorus::fixture(0.6, 0.2, geom_core::Tol::witness()),
     };
     let torus_margin = |q: Point3<f64>| (q.x.hypot(q.y) - 0.6).hypot(q.z) - 0.2;
     let partner = Partner::Ball {

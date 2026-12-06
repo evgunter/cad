@@ -18,7 +18,7 @@ Ev, on PR 5742 (2026-10-26): "the python facade should never have code that's no
 
 Resting an existing part on a face has no façade gesture, so each caller builds the raw `Mate { on, to }` and decides where the `Flip` goes:
 - **Python:** `pncad-py/src/py/mate.rs:60-75` (the `Mate` docstring) teaches the rest as a flip on the target (`PoseDef.flip(PoseDef.plane(...))`), and Python authors write it that way by hand.
-- **Viewer:** `viewer/src/matetool.rs:718` builds the same mate itself and flips the target.
+- **Viewer:** `viewer/src/placement.rs:718` builds the same mate itself and flips the target.
 - **Sketch-on-face**, the one rest editor-core owns (`Recording::sketch_on_face` in `editor-core/src/edit.rs`), flips the copy. Only the viewer calls it now. pncad no longer re-exports it, and pncad-py's `Doc.draw_on_face` (`py/doc.rs`) draws a profile on the face's chart and places nothing.
 
 - **The viewer's snap** (`viewer/src/session/snap.rs`, `snapped`) restates the value chart to write a fresh mate's values: the least turn onto the mated direction, the nearest orientation, the residual spin about the target's own direction, and which slides the mate leaves. That is gesture logic in the viewer. The façade rest gesture should own it, so the viewer and Python call one door. PR 5742 moved sketch-on-face's own orientation pick into the façade (`Recording::sketch_on_face`, `orient: None`) for the same reason; the snap is the rest of that class.
@@ -27,6 +27,6 @@ Before PR 5742's ruling (b), the spin read the flip, so the same contact turned 
 
 ## What fixing it is
 
-1. **A façade rest gesture.** "Rest this placement's shape on that face" goes in `pncad` (an editor-core edit beside `sketch_on_face`, re-exported), owning the flip. Python's door calls it, and the viewer's mate tool calls it for a face–face rest. This is placement API, so INTENT builds the gesture, and BIND moves the Python side onto it.
+1. **A façade rest gesture.** "Rest this placement's shape on that face" goes in `pncad` (an editor-core edit beside `sketch_on_face`, re-exported), owning the flip. Python's door calls it, and the viewer's placement editor calls it for a face–face rest. This is placement API, so INTENT builds the gesture, and BIND moves the Python side onto it.
 2. **The audit the rule asks for.** Read `crates/pncad-py/src/py/*` for anything beyond marshalling (argument conversion, error projection, tag mapping) and a call into `pncad`: a default chosen, a pose assembled, a convention applied. List each with its `file:line`, and move it into `pncad` or delete it. Conversions that only change representation stay.
 3. **A guard, if one is cheap** (Ev, 2026-10-26: the architecture should lead additions to the right place; a gate is the fallback). Either a test that fails when `pncad-py` builds a `Mate`, `PoseDef` or `Node` itself outside a passthrough, or a note in the bindings' README saying where such code belongs. Prefer whichever the audit shows the code actually needs.

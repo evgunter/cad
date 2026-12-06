@@ -71,8 +71,8 @@ fn on_pair(
         spec,
         ends.0,
         ends.1,
-        move |k| arena.get(k).cloned(),
-        geom_core::test_support::fixture_lever(1.0),
+        move |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -278,7 +278,7 @@ fn rim(r: f64, angle: f64) -> (Curve3<f64>, f64) {
         Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(1.0, 0.0, 0.0),
         ),
         angle,
@@ -343,8 +343,8 @@ fn arc_on_pair(
         spec,
         ends.0,
         ends.1,
-        move |k| arena.get(k).cloned(),
-        geom_core::test_support::fixture_lever(1.0),
+        move |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
         stated.as_ref(),
@@ -613,14 +613,14 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
         surface: wall_key,
         pcurve: quarter_image(),
     };
-    let surfaces = |k| arena.get(k).cloned();
+    let surfaces = |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale);
     let lane = geom_brep::NurbsLane::<f64>::certified;
     let child = EdgeCurve::certify_stated(
         spec.clone(),
         ends.0,
         ends.1,
         surfaces,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         lane(),
         Some(&stated),
@@ -631,7 +631,7 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
         ends.0,
         ends.1,
         surfaces,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         lane(),
     )
@@ -647,7 +647,7 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
             ends.0,
             ends.1,
             surfaces,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             lane(),
             Some(&stated),

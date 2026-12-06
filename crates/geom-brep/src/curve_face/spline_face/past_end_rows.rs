@@ -45,7 +45,7 @@ fn arc() -> Curve3<f64> {
     let ring = Curve3::circle(
         Point3::new(1.0, 0.5, 0.0),
         Vec3::unit_x(),
-        R,
+        geom_core::Size::fixture(R),
         -Vec3::unit_z(),
     );
     let crossing = ring.eval(FRAC_PI_2);

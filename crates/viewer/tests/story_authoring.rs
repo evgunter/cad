@@ -101,24 +101,9 @@ const MERLON_OFF: f64 = 0.009;
 /// the rook stacks above the plinth is moved up its axis before it is
 /// combined, and the cutter's second placement, turned and lifted.
 const CARVED_STATES: usize = 27;
-/// The Transform tool's editor changes among them, one per body moved:
+/// The Place tool's editor changes among them, one per body moved:
 /// each writes a placement's bundle and makes no feature.
 const TRANSFORM_EDITS: usize = 5;
-/// The placing edits among the carving actions (D10), each riding in
-/// the action that caused it: five booleans each re-targeting its moved
-/// second operand into the plinth's space, its values as written (5).
-/// Every body lands unplaced, so no action writes or re-points a world
-/// placement.
-const PLACING_EDITS: usize = 5;
-/// The naming edit riding in the cutter's second Place: the source the
-/// two placements share is named as the second one is made (VARIABLES
-/// VR4).
-const NAMING_EDITS: usize = 1;
-/// Edits on the session's FINAL path: the twenty-six carving actions'
-/// own edits (`CARVED_STATES` less the root), the world's and the
-/// naming edits among them, and the taller-drum edit — edits, where
-/// `CARVED_STATES` counts states.
-const PATH_EDITS: usize = (CARVED_STATES - 1) + PLACING_EDITS + NAMING_EDITS + 1;
 
 // --- closed forms ---------------------------------------------------
 
@@ -161,7 +146,7 @@ fn circle(session: &mut DocSession, radius: f64) -> RecipeNodeId {
 }
 
 /// `body` moved by `translation` onto the axes of `onto`'s space — the
-/// Transform tool on a body nothing places: Place, then its "into" row
+/// Place tool on a body nothing places: Place, then its "into" row
 /// set to `onto`'s space and its slides typed in the editor, one change,
 /// so the combine with `onto` reads it in one space.
 fn lifted(
@@ -297,7 +282,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
 
     // ── The crown: two crossing slots, the second the first cutter
     //    quarter-turned about the axis: the cutter body placed a second
-    //    time — the Transform tool on the body picked as itself is
+    //    time — the Place tool on the body picked as itself is
     //    Place, beside the copy the first cut consumed, sharing its
     //    source under the name the person types (VR4) — then turned and
     //    lifted in the editor ────────────────────────────────────────────
@@ -326,7 +311,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         .committed_doc()
         .node_space(cut1)
         .expect("the cut's space");
-    let op = common::transformed_into(&mut session, cutter, &values, home, Some("cutter"));
+    let op = common::placed_into_with(&mut session, cutter, &values, home, Some("cutter"));
     let SessionOp::SetBundle {
         placement: cutter2, ..
     } = op
@@ -352,10 +337,10 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
     );
     assert_eq!(session.history().len(), CARVED_STATES);
     assert_eq!(
-        viewer::world::drawn_nodes(session.committed_doc()),
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing()),
         [carved],
         "the picture is one body: the rook, unplaced: {:?}",
-        viewer::world::drawn_nodes(session.committed_doc())
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing())
             .into_iter()
             .map(|node| viewer::tree::spelled(&session.committed_doc().spoken(node)))
             .collect::<Vec<_>>()
@@ -400,11 +385,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
     session.pump();
     {
         let eval = session.evaluation().expect("the pattern landed");
-        let ValuePayload::Instances(instances) =
-            &eval.value(pattern).expect("the pattern evaluated").payload
-        else {
-            panic!("a pattern evaluates to its instances");
-        };
+        let instances = crate::fixture::gathered(eval, pattern);
         assert_eq!(instances.len(), 4, "four blocks round the crown");
     }
     // Fusing THESE onto the rook is refused at the door, typed: a union's
@@ -565,13 +546,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
     session.pump();
     {
         let eval = session.evaluation().expect("the undo re-evaluated");
-        let ValuePayload::Instances(instances) = &eval
-            .value(pattern)
-            .expect("the pattern is whole again")
-            .payload
-        else {
-            panic!("a pattern evaluates to its instances");
-        };
+        let instances = crate::fixture::gathered(eval, pattern);
         assert_eq!(instances.len(), 4, "all four instances back");
     }
 
@@ -638,7 +613,11 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         "the abandoned experiment is still a child"
     );
     assert!(
-        history.entry(abandoned).doc().node(block_profile).is_some(),
+        history
+            .doc_at(abandoned)
+            .expect("the state is held")
+            .node(block_profile)
+            .is_some(),
         "…and its document is intact, the block's profile and all"
     );
 
@@ -672,13 +651,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
             .is_none(),
         "the rook saves"
     );
-    let history = session.history();
-    let path_edits: usize = history
-        .path()
-        .into_iter()
-        .map(|id| history.entry(id).edits().len())
-        .sum();
-    assert_eq!(path_edits, PATH_EDITS, "the edits on the current path");
+    let saved_path = session.history().path().len();
     let saved_doc = session.committed_doc().clone();
     assert!(
         session.perform(SessionOp::Open(path)).refusal.is_none(),
@@ -688,9 +661,10 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         session.committed_doc().bit_eq(&saved_doc),
         "save → reopen is bit-identity on the document"
     );
-    assert!(
-        !session.history().can_undo(),
-        "the file is the document's state, so undo ends at the open"
+    assert_eq!(
+        session.history().path().len(),
+        saved_path,
+        "the reopen attaches at the saved state, its whole path behind it"
     );
     // Same ids, same solid, bit for bit.
     let v_reopened = body_volume(&mut session, carved, tol);

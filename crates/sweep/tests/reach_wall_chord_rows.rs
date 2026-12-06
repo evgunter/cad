@@ -57,7 +57,7 @@ fn check(what: &str, r: Result<BooleanResult<f64>, BooleanError>, want: Want) {
                         .unwrap_or_else(|e| panic!("{what}: tier 2, got {e:?}"));
                     topo::validate_geometric(&b.body, tol)
                         .unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
-                    topo::validate_pseudomanifold(&b.body, &b.contacts, tol)
+                    topo::validate_pseudomanifold(&b.body, b.contacts(), tol)
                         .unwrap_or_else(|e| panic!("{what}: tier 3′, got {e:?}"));
                     sweep::test_support::assert_legal_operand(what, &b.body, tol);
                     topo::test_support::pinned_volume("the measured body", &b.body, tol).volume
@@ -295,15 +295,15 @@ fn a_cube_touching_a_drum_at_a_corner_answers_its_closed_form() {
             assert_eq!(
                 (
                     void.body.shells().count(),
-                    void.contacts.vertex_face().count()
+                    void.contacts().vertex_face().count()
                 ),
                 (2, 1),
                 "l {l} spin {spin}: drum ∖ inner is the drum and a void, its corner on the wall"
             );
-            topo::validate_pseudomanifold(&void.body, &void.contacts, tol)
+            topo::validate_pseudomanifold(&void.body, void.contacts(), tol)
                 .unwrap_or_else(|e| panic!("l {l} spin {spin}: drum ∖ inner, tier 3′: {e:?}"));
             let pair = body(topo::union(&drum, &cube_at(p, n, spin, l), tol));
-            let undecided = topo::validate_pseudomanifold(&pair.body, &pair.contacts, tol)
+            let undecided = topo::validate_pseudomanifold(&pair.body, pair.contacts(), tol)
                 .expect_err("below tier 3′");
             assert!(
                 !undecided.is_empty()
@@ -401,9 +401,7 @@ fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
             .unwrap();
         let walls: Vec<_> = body
             .faces()
-            .filter(|(fk, _)| {
-                matches!(body.face_surface(*fk), Some(geom::Surface::Cylinder { .. }))
-            })
+            .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cylinder { .. })))
             .map(|(k, _)| k)
             .collect();
         assert_eq!(walls.len(), 2, "δ {delta}: the drum's two wall faces");
@@ -454,7 +452,7 @@ fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
     let elbow = sweep::test_support::swept_elbow(tol);
     let (face, vertex) = elbow
         .faces()
-        .filter(|(fk, _)| matches!(elbow.face_surface(*fk), Some(geom::Surface::Nurbs(_))))
+        .filter(|(fk, _)| matches!(elbow.face_surface(*fk), Ok(geom::Surface::Nurbs(_))))
         .find_map(|(face, _)| {
             elbow
                 .vertex_points()

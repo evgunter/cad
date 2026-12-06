@@ -19,7 +19,7 @@ use super::super::{Pcurve, PcurveCache};
 use super::{band, frame, unit};
 
 fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
-    c.map_scalar(Interval::from_f64)
+    c.map_scalar(geom_core::lift::Embed)
 }
 
 /// The rational quadratic arc of `c + r·(cos θ·e₁ + sin θ·e₂)` over
@@ -59,22 +59,25 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
     match chart {
         Chart::Cylinder => Surface::Cylinder {
             frame: geom::Frame::new(o, axis, u_ref),
-            radius: s.range(0.3, 2.0),
+            radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
         },
         Chart::Cone => Surface::Cone {
             frame: geom::Frame::new(o, axis, u_ref),
-            half_angle: s.range(0.1, 1.4),
+            half_angle: geom::HalfAngle::fixture(s.range(0.1, 1.4)),
         },
         Chart::Sphere => Surface::Sphere {
             frame: geom::Frame::new(o, axis, u_ref),
-            radius: s.range(0.3, 2.0),
+            radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
         },
         Chart::Torus => {
             let major = s.range(0.8, 2.0);
             Surface::Torus {
                 frame: geom::Frame::new(o, axis, u_ref),
-                major_radius: major,
-                minor_radius: major * s.range(0.15, 0.9),
+                ring: geom::RingTorus::fixture(
+                    major,
+                    major * s.range(0.15, 0.9),
+                    geom_core::Tol::witness(),
+                ),
             }
         }
     }
@@ -166,7 +169,7 @@ fn the_envelope_dominates_a_certified_lower_bound_at_interval() {
             }
             let carrier = Curve3::Nurbs(Arc::new(net));
             let ci = lift(&carrier);
-            let si = surf.map_scalar(Interval::from_f64);
+            let si = surf.map_scalar(geom_core::lift::Embed);
             let Ok(mut image) = project(&ci, None, &si, b) else {
                 continue;
             };
@@ -222,9 +225,10 @@ fn the_envelope_dominates_a_certified_lower_bound_at_interval() {
                     }
                     Surface::Torus {
                         frame: carrier_frame,
-                        major_radius,
-                        minor_radius,
+                        ring,
                     } => {
+                        let major_radius = ring.major_radius();
+                        let minor_radius = ring.minor_radius();
                         let (center, axis, u_ref) = (
                             carrier_frame.origin(),
                             carrier_frame.axis(),
@@ -232,13 +236,16 @@ fn the_envelope_dominates_a_certified_lower_bound_at_interval() {
                         );
                         Surface::Torus {
                             frame: geom::Frame::new(center, t(axis), t(u_ref)),
-                            major_radius,
-                            minor_radius,
+                            ring: geom::RingTorus::fixture(
+                                major_radius,
+                                minor_radius,
+                                geom_core::Tol::witness(),
+                            ),
                         }
                     }
                     other => other,
                 }
-                .map_scalar(Interval::from_f64)
+                .map_scalar(geom_core::lift::Embed)
             } else {
                 si.clone()
             };
@@ -331,7 +338,7 @@ fn the_envelope_dominates_pushed_nets_and_corners() {
                 (
                     Surface::Cone {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        half_angle: ha,
+                        half_angle: geom::HalfAngle::fixture(ha),
                     },
                     arc(
                         Point3::new(0.0, 0.0, sign * delta * ha.cos()),
@@ -351,7 +358,7 @@ fn the_envelope_dominates_pushed_nets_and_corners() {
                 (
                     Surface::Sphere {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        radius: 1.0,
+                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     arc(
                         Point3::origin() + n * (1.0 - r * r).sqrt(),
@@ -369,8 +376,7 @@ fn the_envelope_dominates_pushed_nets_and_corners() {
                 (
                     Surface::Torus {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        major_radius: big,
-                        minor_radius: small,
+                        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
                     },
                     arc(
                         Point3::new(0.0, 0.0, small * v.sin()),
@@ -403,7 +409,7 @@ fn the_envelope_dominates_pushed_nets_and_corners() {
         let p64 = Pcurve::Projected(Box::new(image64));
         let dense =
             super::super::harmonic_sup_rows::sampled_residual(&p64, (0.0, 1.0), &c, &surf, 4000);
-        let (ci, si) = (lift(&c), surf.map_scalar(Interval::from_f64));
+        let (ci, si) = (lift(&c), surf.map_scalar(geom_core::lift::Embed));
         let Ok(image) = project(&ci, None, &si, b) else {
             continue;
         };

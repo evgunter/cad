@@ -99,12 +99,6 @@ fn zero_verdict(margin: f64) -> Refused {
     })
 }
 
-/// A spindle sheet of tube radius 1 whose major radius misses its
-/// range: decided at `0` (the sphere), undecided a hair past the horn.
-fn spindle_miss(major: f64) -> geom::SpindleMiss {
-    geom::spindle_sheet(major, 1.0, band()).expect_err("the major radius misses the range")
-}
-
 /// A positive-passing gate's rejection of a reading past the band on
 /// the refused side.
 fn rejected_negative_as(predicate: &'static str) -> Indeterminate {
@@ -234,6 +228,9 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
                 geom::cover::Unknown::Unbounded,
             ),
         )),
+        ChartRegionError::PendingFace {
+            face: crate::FaceKey::default(),
+        },
         ChartRegionError::Corrupt,
         ChartRegionError::NoOutline(crate::NoOutline {
             face: FaceKey::default(),
@@ -257,7 +254,10 @@ fn contact_refusals() -> Vec<ContactRefusal> {
             "the (carrier kind, surface-kind pair) triple is outside the jet \
              certificate's span-bound lane (the order-k boundary)",
         ]
-        .map(|what| ContactRefusal::NotCertifiable { what }),
+        .map(|what| ContactRefusal::NotCertifiable {
+            what,
+            reach: crate::contact::ContactReach::NoLane,
+        }),
     );
     v
 }
@@ -281,6 +281,7 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
     vec![
         S::Escalated { face, diag: diag() },
         S::RayExhausted,
+        S::RegionRayExhausted { face },
         S::ZeroVolumeBody,
         S::Loop(L::Escalated {
             r#loop,
@@ -307,6 +308,7 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
             cause: OffPlaneCause::NormalNotUnit,
         })),
         S::CorruptFace { face },
+        S::PendingFace { face },
         S::KindUnsupported {
             face,
             kind: geom::SurfaceKind::Nurbs,
@@ -316,6 +318,7 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
         S::PartialSphereFace { face },
         S::PartialConeFace { face },
         S::PartialTorusFace { face },
+        S::PartialSplineFace { face },
         S::EdgeCarrierUnsupported {
             face,
             cause: uncrossable(),
@@ -349,7 +352,11 @@ pub fn arc_end_clear_of_corners(off_corner: bool) -> ContainError {
     } else {
         [[zero, off], [off, zero]]
     };
-    ContainError::ArcEndClearOfCorners(Box::new(crate::contain::ArcEndGaps { gaps, band: band() }))
+    ContainError::ArcEndClearOfCorners(Box::new(crate::contain::ArcEndGaps {
+        edge: crate::entity::EdgeKey::default(),
+        gaps,
+        band: band(),
+    }))
 }
 
 fn contain_errors() -> Vec<ContainError> {
@@ -390,7 +397,7 @@ fn contain_errors() -> Vec<ContainError> {
     v.extend([
         arc_end_clear_of_corners(true),
         arc_end_clear_of_corners(false),
-        ContainError::RayExhausted,
+        ContainError::RayExhausted(LoopKey::default()),
         ContainError::StaleFace(crate::entity::FaceKey::default()),
         ContainError::EmptyLoop(LoopKey::default()),
         ContainError::LoopUnreadable(LoopKey::default()),
@@ -520,7 +527,6 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         PlaneNurbsRefusal::Unsupported {
             what: "a rational NURBS surface",
         },
-        PlaneNurbsRefusal::PlaceholderWall,
         PlaneNurbsRefusal::WrongLane {
             expected: "a spline chart as the wall",
         },
@@ -593,6 +599,7 @@ fn certify_errors() -> Vec<CertifyError> {
             Some(geom_brep::OffMargin::InBand(MarginDiag::value(4e-10))),
         )),
         CertifyError::UnresolvedSurface { key },
+        CertifyError::PendingSurface { key },
         CertifyError::Unimplemented,
         CertifyError::PlaneNurbs(PlaneNurbsRefusal::ArcRim(geom_brep::ArcRimRefusal {
             iso: None,
@@ -693,6 +700,13 @@ fn certify_errors() -> Vec<CertifyError> {
             verdict: negative_verdict(-1e-7),
         },
         CertifyError::TangentCertificateUnsupported,
+        CertifyError::TangentDriftUnargued {
+            surface: geom::SurfaceKind::Torus,
+        },
+        CertifyError::TangentOrientationFlips {
+            sample: 3,
+            margin: MarginDiag::value(-0.5),
+        },
         CertifyError::Escalated {
             check: CertCheck::Transversality,
             sample: 4,
@@ -935,7 +949,6 @@ fn pcurve_certify_errors() -> Vec<PcurveCertifyError> {
             stored: [Some(1), None],
             derived: [Some(-1), None],
         },
-        PcurveCertifyError::PlaceholderChart,
         PcurveCertifyError::AzimuthPeriodExceeded,
         PcurveCertifyError::PlacementTurnsExceeded,
         PcurveCertifyError::TubePeriodExceeded,
@@ -1066,6 +1079,9 @@ fn mass_props_errors() -> Vec<MassPropsError> {
         MassPropsError::NullScaffoldEdge {
             edge: EdgeKey::default(),
         },
+        MassPropsError::PendingFace {
+            face: FaceKey::default(),
+        },
         MassPropsError::NoOutline(crate::NoOutline {
             face,
             r#loop: crate::entity::LoopKey::default(),
@@ -1075,6 +1091,7 @@ fn mass_props_errors() -> Vec<MassPropsError> {
             resolution: 1e-10,
             eps: 1e-9,
         },
+        MassPropsError::Budget { readings: 0.5 },
         MassPropsError::EmptyContains,
         MassPropsError::Poisoned { cause: diag() },
         MassPropsError::Undecided {
@@ -1533,22 +1550,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             face,
             scalar: "interval",
         },
-        ValidationError::DegenerateTorus {
-            face,
-            verdict: zero_verdict(5e-10),
-        },
-        ValidationError::DegenerateTorus {
-            face,
-            verdict: negative_verdict(-1e-3),
-        },
-        ValidationError::DegenerateSpindle {
-            face,
-            miss: spindle_miss(0.0),
-        },
-        ValidationError::DegenerateSpindle {
-            face,
-            miss: spindle_miss(1.0 + 0.5 * band().escalate()),
-        },
         ValidationError::SheetApexReached {
             face,
             point: geom_brep::chart_singularity::Singularity::SheetApexUp,
@@ -1579,6 +1580,21 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     geom_brep::IsoFamilyRefusal::Undecided(diag()),
                 ),
             },
+        },
+        ValidationError::MergeableFacesAtRest {
+            edge,
+            faces: [face, face],
+        },
+        ValidationError::MergeUndecidedAtRest {
+            edge,
+            refusal: Box::new(crate::merge_faces::MergeCoplanarError::Escalated {
+                decision: crate::merge_faces::MergeDecision::NeighbourCoincidence,
+                diag: diag(),
+            }),
+        },
+        ValidationError::MergeUndecidedAtRest {
+            edge,
+            refusal: Box::new(crate::merge_faces::MergeCoplanarError::PairExtentUnread { face }),
         },
         ValidationError::TangentNotIntrinsic { edge },
         ValidationError::LaminaWedge { edge },
@@ -1651,6 +1667,16 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         },
         ValidationError::EssentialCyclesUnpaired { face, essential: 1 },
         ValidationError::PinchCornerCrossed { face, vertex, edge },
+        ValidationError::TiedVertexUnread {
+            vertex,
+            edges: [edge, edge],
+            cause: crate::TieRefused::Unread,
+        },
+        ValidationError::TiedVertexUnread {
+            vertex,
+            edges: [edge, edge],
+            cause: crate::TieRefused::HigherOrder,
+        },
         ValidationError::CensusLaneUnsupported { subject: pair },
         ValidationError::InstanceInterference {
             outer: solid,
@@ -1693,83 +1719,22 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ));
     }
 
-    // A surface datum, poisoned or outside its range: every datum, at
-    // each end of the range.
+    // A surface datum, poisoned: every datum.
     for datum in geom::SurfaceDatum::iter() {
         let kind = geom::SurfaceKind::Torus;
         s.push((
             label("PoisonedSurfaceDatum", &datum),
             ValidationError::PoisonedSurfaceDatum { face, kind, datum },
         ));
-        // Every end: the renderings differ by end, so each is
-        // budget-checked.
-        for end in geom::ConventionEnd::iter() {
-            s.push((
-                label("UnrepresentableSurfaceDatum", &datum),
-                ValidationError::UnrepresentableSurfaceDatum {
-                    face,
-                    kind,
-                    datum,
-                    end,
-                },
-            ));
-        }
-        // Undecided: read over a box, and at a point.
-        for verdict in [diags()[1], diags()[0]] {
-            s.push((
-                format!(
-                    "{}/{:?}",
-                    label("SurfaceDatumUndecided", &datum),
-                    verdict.margin.kind()
-                ),
-                ValidationError::SurfaceDatumUndecided {
-                    face,
-                    kind,
-                    datum,
-                    end: geom::ConventionEnd::Upper,
-                    verdict,
-                },
-            ));
-        }
     }
 
-    // A carrier datum, poisoned or outside its range: every datum, at
-    // each end of the range.
+    // A carrier datum, poisoned: every datum.
     for datum in geom::CurveDatum::iter() {
         let kind = geom::CurveKind::Ellipse;
         s.push((
             label("PoisonedCurveDatum", &datum),
             ValidationError::PoisonedCurveDatum { edge, kind, datum },
         ));
-        // Every end: the renderings differ by end, so each is
-        // budget-checked.
-        for end in geom::ConventionEnd::iter() {
-            s.push((
-                label("UnrepresentableCurveDatum", &datum),
-                ValidationError::UnrepresentableCurveDatum {
-                    edge,
-                    kind,
-                    datum,
-                    end,
-                },
-            ));
-        }
-        for verdict in [diags()[1], diags()[0]] {
-            s.push((
-                format!(
-                    "{}/{:?}",
-                    label("CurveDatumUndecided", &datum),
-                    verdict.margin.kind()
-                ),
-                ValidationError::CurveDatumUndecided {
-                    edge,
-                    kind,
-                    datum,
-                    end: geom::ConventionEnd::Upper,
-                    verdict,
-                },
-            ));
-        }
     }
 
     // Tier 3 arms that render something nested: one sample per variant.
@@ -1782,6 +1747,22 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             margin: geom_core::MarginDiag::value(-2.5e3),
         },
     ));
+    s.push((
+        "SessionBoxUnshown".into(),
+        ValidationError::SessionBoxUnshown {
+            margin: geom_core::MarginDiag::value(-75.0),
+        },
+    ));
+    for (label, why, cause) in session_box_uncovered_causes() {
+        s.push((
+            format!("SessionBoxUncovered({label})"),
+            ValidationError::SessionBoxUncovered {
+                face: crate::entity::FaceKey::default(),
+                why,
+                cause,
+            },
+        ));
+    }
     s.push((
         "Unmovable".into(),
         ValidationError::Unmovable {
@@ -1805,10 +1786,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     for cause in diags() {
         let m = label("", &cause.margin);
         for (arm, e) in [
-            (
-                "DegenerateTorusEscalated",
-                ValidationError::DegenerateTorusEscalated { face, cause },
-            ),
             (
                 "PlanarFaceEscalated",
                 ValidationError::PlanarFaceEscalated {
@@ -1844,6 +1821,14 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     face,
                     vertex,
                     source: cause,
+                },
+            ),
+            (
+                "TiedVertexUnread",
+                ValidationError::TiedVertexUnread {
+                    vertex,
+                    edges: [edge, edge],
+                    cause: crate::TieRefused::InBand(cause),
                 },
             ),
             (
@@ -2355,16 +2340,83 @@ const fn listed(why: crate::validate::EdgeTangentUnread) {
 /// passes the rest over).
 fn touch_reasons() -> impl Iterator<Item = crate::link::TouchUnread> {
     crate::link::TouchUnread::iter()
-        .chain(
-            core::iter::once(crate::face_normal::NormalAbort::KernelFault)
-                .chain(crate::face_normal::NORMAL_INVALID_INPUTS)
-                .map(crate::link::TouchUnread::NormalFault),
-        )
+        .chain(core::iter::once(crate::link::TouchUnread::NormalFault(
+            crate::face_normal::NormalAbort::KernelFault,
+        )))
         .chain(
             crate::link::CurvedUnread::iter()
                 .filter(|&c| c != crate::link::CurvedUnread::default())
                 .map(crate::link::TouchUnread::Curved),
         )
+}
+
+/// One face-cover refusal per cause the session box names
+/// ([`ValidationError::SessionBoxUncovered`], [`crate::UncoveredCause`]),
+/// each with the cover refusal it is read from.
+fn session_box_uncovered_causes() -> Vec<(
+    &'static str,
+    crate::cover::FaceUncovered,
+    crate::UncoveredCause,
+)> {
+    use crate::UncoveredCause as C;
+    use crate::cover::{BoundaryUnknown, EdgeUncovered, FaceUncovered};
+    use geom::SurfaceKind as K;
+    use geom::cover::{Entity, Uncovered, Unknown};
+    let surface = |kind, what| Uncovered::new(Entity::Surface(kind), what);
+    let plane = || surface(K::Plane, Unknown::Unbounded);
+    let edge = crate::entity::EdgeKey::default();
+    let on_plane = |why: EdgeUncovered| {
+        FaceUncovered::with_boundary(plane(), vec![BoundaryUnknown::Edge(edge, why)])
+    };
+    let line = EdgeUncovered::Carrier(Uncovered::new(
+        Entity::Curve(geom::CurveKind::Line),
+        Unknown::Unbounded,
+    ));
+    let net = || FaceUncovered::of_carrier(surface(K::Nurbs, Unknown::PoisonedNet));
+    vec![
+        ("not described", FaceUncovered::pending(), C::NotDescribed),
+        ("poisoned net", net(), C::PoisonedNet),
+        ("infinite net", net(), C::InfiniteNet),
+        (
+            "datum",
+            FaceUncovered::of_carrier(surface(K::Torus, Unknown::NonFinite)),
+            C::Datum(K::Torus, geom::SurfaceDatum::MinorRadius),
+        ),
+        (
+            "direction datum",
+            FaceUncovered::of_carrier(surface(K::Cylinder, Unknown::NonFinite)),
+            C::Datum(K::Cylinder, geom::SurfaceDatum::Axis),
+        ),
+        (
+            "unnamed",
+            FaceUncovered::of_carrier(surface(K::Sphere, Unknown::NonFinite)),
+            C::Unnamed(K::Sphere),
+        ),
+        (
+            "edge not built",
+            on_plane(EdgeUncovered::Scaffold),
+            C::Edge(EdgeUncovered::Scaffold),
+        ),
+        ("edge carrier", on_plane(line.clone()), C::Edge(line)),
+        (
+            "edge ends",
+            on_plane(EdgeUncovered::Ends),
+            C::Edge(EdgeUncovered::Ends),
+        ),
+        (
+            "lone vertex",
+            FaceUncovered::with_boundary(
+                plane(),
+                vec![BoundaryUnknown::Vertex(crate::entity::VertexKey::default())],
+            ),
+            C::LoneVertex,
+        ),
+        (
+            "no loop",
+            FaceUncovered::of_carrier(plane()),
+            C::NoLoop(K::Plane),
+        ),
+    ]
 }
 
 #[cfg(test)]
@@ -2621,7 +2673,6 @@ mod tests {
                         geom_brep::pcurve_cache::FITTED_GRADE_DOOR_RECOURSE.to_owned()
                     }
                     K::CarrierDomain => geom_brep::CARRIER_DOMAIN_RECOURSE.to_owned(),
-                    K::PlaceholderChart => geom_brep::pcurve_cache::PLACEHOLDER_RECOURSE.to_owned(),
                     K::Band => match &e {
                         C::Band(
                             geom_core::BandError::InvalidValue { .. }
@@ -2831,7 +2882,6 @@ mod tests {
                         P::CarrierDomain(r) => C::CarrierDomain(*r).ending(at),
                         _ => unreachable!("the kind is the arm"),
                     },
-                    PK::PlaceholderWall => C::PlaceholderChart.ending(at),
                     // This door's own checks, by their routing.
                     PK::Limb => match &refusal {
                         P::Limb { limb, margin } => {
@@ -3055,10 +3105,12 @@ mod tests {
             matches!(
                 e,
                 CertifyError::UnresolvedSurface { .. }
+                    | CertifyError::PendingSurface { .. }
                     | CertifyError::Unimplemented
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
                     | CertifyError::TangentCertificateUnsupported
+                    | CertifyError::TangentDriftUnargued { .. }
                     | CertifyError::PeriodicView(_)
                     | CertifyError::Band(_)
                     | CertifyError::Row {

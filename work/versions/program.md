@@ -2,7 +2,7 @@
 id: versions
 kind: program
 title: VERSIONS — what the document store keeps, so a pin can always be honoured and an undo never destroys
-status: ready
+status: active
 opened: 2026-11-23
 group: api/assembly
 prefix: versions/

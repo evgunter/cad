@@ -343,16 +343,20 @@ fn adopt_edges(
             ),
             Description::Tangent => {
                 let surface = |k| {
-                    body.get_surface(k).unwrap_or_else(|| {
-                        unreachable!("{k:?} names a face's surface `attach_surfaces` attached")
+                    body.get_surface(k).unwrap_or_else(|miss| {
+                        unreachable!(
+                            "{k:?} names a face's surface `attach_surfaces` attached: {miss}"
+                        )
                     })
                 };
-                let reach = topo::wedge_reach(
+                let reach_read = topo::wedge_reach(
                     body,
                     [sides.plus.face, sides.minus.face],
                     &edge.carrier,
                     interval,
+                    band,
                 );
+                let reach = reach_read.bounds();
                 match must_carry_rung(
                     [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))],
                     &edge.carrier,
@@ -468,7 +472,7 @@ fn must_carry_rung(
     surfaces: [(geom_brep::SurfaceKey, &Surface<f64>); 2],
     carrier: &Curve3<f64>,
     interval: (f64, f64),
-    reach: geom_core::Lever<f64>,
+    reach: geom_brep::ReachBounds<'_, f64>,
     declared: Option<MappedCurve<f64>>,
     band: geom_core::Band,
     edge: topo::EdgeKey,
@@ -669,7 +673,7 @@ mod tests {
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
-            radius: 1.0,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         let floor = plane(geom_core::Vec3::new(0.0, 1.0, 0.0));
         let carrier = Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_z());
@@ -682,7 +686,7 @@ mod tests {
                 [(kp, a), (kc, b)],
                 &carrier,
                 (0.0, 1.0),
-                reach,
+                geom_brep::ReachBounds::exact(reach),
                 None,
                 band,
                 topo::EdgeKey::default(),

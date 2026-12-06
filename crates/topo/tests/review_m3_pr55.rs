@@ -408,7 +408,7 @@ fn a_multi_spike_shared_corner_vertex() {
         Ok(BooleanResult::Body(bb)) => {
             assert_eq!(validate_closed(&bb.body), Ok(()));
             assert_eq!(
-                topo::validate_pseudomanifold(&bb.body, &bb.contacts, Tol::witness()),
+                topo::validate_pseudomanifold(&bb.body, bb.contacts(), Tol::witness()),
                 Ok(()),
                 "tier 3′"
             );
@@ -973,7 +973,7 @@ fn g_stacked_full_on_edge_germ_dump() {
     let a = finished_brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 2.0));
     let b = finished_brick::<f64>((0.0, 2.0), (0.0, 2.0), (2.0, 3.0));
     let red = topo::boolean_reduce(topo::BooleanOp::Union, &a, &b, Tol::witness()).unwrap();
-    assert_eq!(red.contacts.vv.len(), 4, "four shared rim corners");
+    assert_eq!(red.contacts.vv().count(), 4, "four shared rim corners");
     assert!(!red.null_edges.is_empty(), "seam scaffolding minted");
     let mut horizontal_axis = 0;
     let mut other = 0;

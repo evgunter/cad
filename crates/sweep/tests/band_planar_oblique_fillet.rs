@@ -335,14 +335,20 @@ fn the_oblique_fillet_carves_at_the_certified_scalar() {
 /// to `(2, 0, 1)`, ends at two parallel walls leaning `s` along `x` per
 /// unit of `y`.
 fn leaning(s: f64) -> Body<f64> {
+    leaning_at(s, (0.0, 0.0))
+}
+
+/// [`leaning`] at any scalar, moved by `(sx, sy)` in its base plane.
+fn leaning_at<T: geom_core::Decide + topo::AtRestPolicy>(s: f64, (sx, sy): (f64, f64)) -> Body<T> {
+    let p = |x: f64, y: f64| {
+        (
+            Point2::new(T::from_f64(x + sx), T::from_f64(y + sy)),
+            T::zero(),
+        )
+    };
     prism(
-        vec![
-            (Point2::new(0.0, 0.0), 0.0),
-            (Point2::new(2.0, 0.0), 0.0),
-            (Point2::new(2.0 + s, 1.0), 0.0),
-            (Point2::new(s, 1.0), 0.0),
-        ],
-        1.0,
+        vec![p(0.0, 0.0), p(2.0, 0.0), p(2.0 + s, 1.0), p(s, 1.0)],
+        T::one(),
         tol(),
     )
 }
@@ -605,4 +611,86 @@ fn a_brick_through_a_steep_elliptic_end_builds_in_every_op() {
         (sub + int - v).abs() < midpoint_tol() && (uni - sub - b).abs() < midpoint_tol(),
         "S {sub} + I {int} = V {v}, U {uni} − S = brick {b}"
     );
+}
+
+/// **A brick through a steep elliptic end is embedded in every pose, at
+/// both scalars**: the `s = 3` filleted parallelogram less the brick, and
+/// with it, on the grid and moved off it by `(0.13, 1/3)`, in the poses of
+/// [`crate::band_open_mixed_chain::door_in_every_pose`]. The cut leaves
+/// the band's end plane and its fillet cylinder sharing a short arc of
+/// their ellipse, and cells a tenth of a metre from that arc lie on the
+/// ellipse's other part, where the two carriers cross: one of each pair
+/// there lies outside its face. Each cell is decided clear of the arc by
+/// its pieces, the ellipse's annulus aside
+/// (`topo::splitting::containment::arc_distance_floor`), so it is no
+/// pair across the arc and is placed off its face.
+///
+/// Red, the pair across the arc unpresented at the depth floor, if a
+/// conic arc is read by its cover alone
+/// (`work/embedcorner/a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns.md`).
+#[test]
+fn a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose() {
+    use topo::boolean::{BooleanInputs, SweepStrategy, boolean_op_with};
+    use topo::clearance::Embedding;
+    fn row<T>(scalar: &str, size: fn(f64) -> T)
+    where
+        T: geom_core::Decide + Bounds + geom_core::CertifiedBounds + topo::CertifiedPolicy,
+        T: geom_core::Certifies + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    {
+        for (grid, (sx, sy)) in [
+            ("on the grid", (0.0, 0.0)),
+            ("off the grid", (0.13, 1.0 / 3.0)),
+        ] {
+            let body = topo::test_support::finished(
+                "the s = 3 parallelogram",
+                leaning_at::<T>(3.0, (sx, sy)),
+                tol(),
+            );
+            let e = edge(&body, [sx, sy, 1.0], [2.0 + sx, sy, 1.0]);
+            let out = fillet_edges(
+                &sweep::test_support::at_rest(&body, tol()),
+                &[e],
+                size(D),
+                tol(),
+            )
+            .unwrap_or_else(|e| panic!("{grid}, at {scalar}: the s = 3 fillet builds: {e:?}"));
+            let filleted = topo::test_support::finished("the filleted body", out.body, tol());
+            let cutter = topo::test_support::finished(
+                "the brick",
+                sweep::test_support::brick::<T>(
+                    (-0.5 + sx, 0.15 + sx),
+                    (-0.5 + sy, 0.05 + sy),
+                    (0.92, 1.5),
+                    tol(),
+                ),
+                tol(),
+            );
+            for op in [BooleanOp::Subtract, BooleanOp::Union] {
+                let what = format!("the brick's {op:?} {grid}, at {scalar}");
+                let built = boolean_op_with(
+                    op,
+                    &filleted,
+                    &cutter,
+                    &BooleanInputs::default(),
+                    SweepStrategy::Realized,
+                    tol(),
+                )
+                .unwrap_or_else(|e| panic!("{what}: builds: {e:?}"))
+                .body()
+                .expect("a body")
+                .body
+                .clone();
+                for (pose, report) in crate::band_open_mixed_chain::door_in_every_pose(built) {
+                    assert!(
+                        matches!(report.verdict, Embedding::Embedded),
+                        "{what}, {pose}: {:?} {:?}",
+                        report.verdict,
+                        report.receipt
+                    );
+                }
+            }
+        }
+    }
+    row::<f64>("f64", |x| x);
+    row::<Interval>("Interval", iv);
 }

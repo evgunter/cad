@@ -1,0 +1,49 @@
+---
+id: a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses
+kind: issue
+title: At a far pose a recorded radial walked the stored radius misses its vertex by a rounding of the pose, and validation escalates on segment_direction where the door refused before
+status: open
+opened: 2026-11-28
+---
+
+
+Found by the signed-radius unit's review (PR 7686) and measured in its
+fix pass: 5,040 generated `f64` documents (twelve arc verbs, seven
+poses, sixty quantities each), head against main `f2815a232a`.
+
+Seven of them refuse on both trees at a different stage, all at the
+far pose (the fixture scaled by `1e6` about `(5e6, 5e6)`):
+
+- **Two arcs of radius 3e6 to 4e6** (a clockwise bulge, bulge
+  `−0.389`; a clockwise via arc). Main validated them and refused at
+  the sweep door (`carrier_endpoint_end` and
+  `carrier_matches_mapped_source`, `1.86e-9` against a band of
+  `1e-9`). The head escalates in validation, `segment_direction`, on
+  the same `1.86e-9`: the recorded radial walked the stored radius from
+  the centre, `‖c + r·d − p‖`, misses the vertex by one rounding of a
+  coordinate at `5e6`. The reading is new with the recorded radial: on
+  main these verbs recorded none, and validation minted the radial from
+  the points.
+- **Five split circles** (radii `6e-4` to `17`, centred `6e6` out).
+  Main built the door and refused the finish (`OutsideSessionBox`). The
+  head refuses at the door, `carrier_matches_mapped_source`, `1.317e-9`:
+  the recorded radials are `sin_cos` at the lane scalar and the vertex
+  is `c + r·d` rounded at `6e6`.
+
+None is a reading of a point against a radius
+(`geom_core::radius_gap`): they are the recorded radial's own rounding
+at a far pose. Nothing that built on main refuses here, and nothing
+that refused builds.
+
+`profile` `a_radius_is_decided_before_it_is_read::a_far_poses_recorded_radial_escalates_in_validation`
+pins the first as it stands.
+
+**Not examined:** whether `segment_direction` should be asked of a
+constructed loop's recorded radial at all at `f64` (its construction
+proves the walk over the reals), or should carry the pose's rounding
+in its band as the door's checks do
+(`segment_direction_resolution`).
+
+**The tests that say it is closed.**
+- The pinned document validates, or refuses with a resolution reading
+  that names the pose's rounding, and the pin is restated.

@@ -79,7 +79,7 @@ fn a_split_and_a_pattern_of_a_fresh_box_leave_every_drawn_body_pickable() {
     );
     session.pump();
     assert_eq!(
-        viewer::world::drawn_nodes(session.committed_doc()),
+        viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing()),
         [split],
         "the split takes the box over"
     );
@@ -95,7 +95,7 @@ fn a_split_and_a_pattern_of_a_fresh_box_leave_every_drawn_body_pickable() {
         session.pump();
         let doc = session.committed_doc();
         assert_eq!(
-            viewer::world::drawn_nodes(doc),
+            viewer::world::drawn_nodes(doc, &session.run_standing()),
             [made],
             "fused {fused}: the family is drawn and the box is not"
         );
@@ -521,7 +521,7 @@ fn a_projected_member_is_drawn_once() {
     );
     session.pump();
     let doc = session.committed_doc();
-    let picture = viewer::world::Picture::of(doc);
+    let picture = viewer::world::Picture::of(doc, &session.run_standing());
     assert_eq!(
         picture.indices(doc, row),
         Some(vec![0]),

@@ -1,25 +1,22 @@
-//! **What `NurbsSurface::reversed_v` / `reversed_u` actually accept.**
+//! **`NurbsSurface`'s reversal is total and exact.**
 //!
-//! The door is defined on a knot vector that is its own reflection as a
-//! set of REAL numbers, and the doc says so. What that leaves in and
-//! out is not obvious from the sentence, because "symmetric" means
-//! symmetric AFTER decimal-to-binary rounding — so these rows are the
-//! acceptance set written down, in the two forms a caller meets it:
-//! the interior pair a user types, and the knot vector the kernel's own
-//! loft producer mints for `k` equally spaced sections.
-//!
-//! The loft row is also the evidence behind
-//! `work/blend/interpolate-columns-averaged-knots-could-be-mirror-symmetric.md`: the
-//! averaged knots `skin::interpolate_columns` computes could be minted
-//! mirror-symmetric by construction when the parameters are, and the
-//! `k = 7` and `k = 8` refusals below are what it costs that they are
-//! not.
+//! Each door reflects through 0: the net's rows or columns reversed
+//! onto that direction's knots negated, on `[−hi, −lo]`. Negation does
+//! not round, so no knot vector is refused, and these rows hold both
+//! doors to their contract
+//! (`assert_reversal_contract`) over two populations: interior pairs
+//! a user types as mirrored, and the knot vectors the kernel's own loft
+//! producer mints for `k` equally spaced sections.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Tol};
 use profile::SketchPlane;
+
+// The contract's one statement, `geom`'s own, reached through this
+// binary's helper module.
+use crate::reversal_contract::assert_reversal_contract;
 
 /// A `3 × nv` net with no symmetry of its own, on a given `knots_v`.
 fn surface_on(knots_v: Vec<f64>, pv: usize) -> NurbsSurface<f64> {
@@ -41,47 +38,31 @@ fn surface_on(knots_v: Vec<f64>, pv: usize) -> NurbsSurface<f64> {
     NurbsSurface::new(ku, kv, control, weights).unwrap()
 }
 
-/// An interior pair a user WRITES as mirrored is usually not mirrored
-/// once it is `f64`: its two halves' real sum misses `lo + hi` by one
-/// rounding residual. Every pair here passes the rounded test
-/// (`a + b == 1.0` exactly), so this row is also what separates the
-/// shipped exact test from the rounded one the spec first prescribed.
+/// Interior pairs a user writes as mirrored about `[0, 1]`, and a
+/// vector with no symmetry at all: the reflection through 0 takes every
+/// one.
 #[test]
-fn decimal_symmetric_interior_pairs_mostly_refuse() {
-    // (name, lo knot, hi knot, accepted?)
-    let pairs: [(&str, f64, f64, bool); 8] = [
-        ("thirds", 1.0 / 3.0, 2.0 / 3.0, false),
-        ("0.1/0.9", 0.1, 0.9, false),
-        ("0.2/0.8", 0.2, 0.8, false),
-        ("0.3/0.7", 0.3, 0.7, false),
-        ("0.45/0.55", 0.45, 0.55, false),
-        ("0.4/0.6", 0.4, 0.6, true),
-        ("0.125/0.875", 0.125, 0.875, true),
-        ("0.25/0.75", 0.25, 0.75, true),
+fn decimal_and_asymmetric_interiors_all_reverse_exactly() {
+    let pairs: [(&str, f64, f64); 8] = [
+        ("thirds", 1.0 / 3.0, 2.0 / 3.0),
+        ("0.1/0.9", 0.1, 0.9),
+        ("0.2/0.8", 0.2, 0.8),
+        ("0.3/0.7", 0.3, 0.7),
+        ("0.45/0.55", 0.45, 0.55),
+        ("0.4/0.6", 0.4, 0.6),
+        ("0.125/0.875", 0.125, 0.875),
+        ("0.25/0.75", 0.25, 0.75),
     ];
-    for (name, a, b, accepted) in pairs {
-        assert_eq!(a + b, 1.0, "{name}: the ROUNDED sum IS lo + hi");
-        let s = surface_on(vec![0.0, 0.0, 0.0, a, b, 1.0, 1.0, 1.0], 2);
-        let out = s.reversed_v();
-        assert_eq!(
-            out.is_ok(),
-            accepted,
-            "{name}: ({a:?}, {b:?}) — the door decides the REAL sum, not the rounded one; \
-             got {:?}",
-            out.err()
+    for (name, a, b) in pairs {
+        assert_reversal_contract(
+            &surface_on(vec![0.0, 0.0, 0.0, a, b, 1.0, 1.0, 1.0], 2),
+            name,
         );
-        if !accepted {
-            // The whole gap is one residual of the rounded sum — below
-            // half an ulp of 1.0, which is why the rounded test above
-            // cannot see it.
-            let residual = geom_core::exact::two_sum(a, b).1;
-            assert!(
-                residual != 0.0 && residual.abs() <= f64::EPSILON / 2.0,
-                "{name}: the pair misses the midline by one 2Sum residual \
-                 ({residual:e}), invisible to the rounded sum"
-            );
-        }
     }
+    assert_reversal_contract(
+        &surface_on(vec![0.5, 0.5, 0.5, 0.5, 0.7, 1.1, 3.0, 3.0, 3.0, 3.0], 3),
+        "an asymmetric cubic off the origin",
+    );
 }
 
 /// The unit square, through the crate's own section helper.
@@ -89,40 +70,28 @@ fn square() -> sweep::Section {
     crate::common::quad([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
 }
 
-/// The `knots_v` a `k`-section loft of equally spaced squares mints,
-/// and whether the door reverses the resulting wall.
-fn lofted_wall_verdict(k: usize) -> (Vec<f64>, bool) {
+/// A wall of a `k`-section loft of equally spaced squares.
+fn lofted_wall(k: usize) -> NurbsSurface<f64> {
     let sections: Vec<_> = (0..k).map(|_| square()).collect();
     let places: Vec<_> = (0..k)
         .map(|j| SketchPlane::xy_at(Point3::new(0.0, 0.0, j as f64)))
         .collect();
     let lofted =
         sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the loft builds");
-    let fk = lofted.side_faces[0][0][0].unwrap();
+    let fk = lofted.side_faces[0][0][0][0].unwrap();
     let sk = lofted.body.get_face(fk).unwrap().surface;
-    let n = match lofted.body.get_surface(sk) {
-        Some(Surface::Nurbs(n)) => (**n).clone(),
+    match lofted.body.get_surface(sk) {
+        Ok(Surface::Nurbs(n)) => (**n).clone(),
         other => panic!("a lofted wall is a NURBS chart: {other:?}"),
-    };
-    let knots = n.knots_v_f64_interim().knots().to_vec();
-    (knots, n.reversed_v().is_ok())
+    }
 }
 
-/// On the kernel's OWN producer the acceptance set falls out as a
-/// section count: equally spaced sections give a mirror-symmetric
-/// `knots_v` up to `k = 6` and a refusing one at `k = 7` and `k = 8`,
-/// because `skin::interpolate_columns` averages chord parameters that
-/// are only symmetric to rounding. A user who lofts seven sections and
-/// asks for a reversed wall gets a typed refusal, not a surface.
+/// On the kernel's OWN producer: the walls `skin::interpolate_columns`
+/// mints for `k` equally spaced sections, whose `knots_v` are averaged
+/// chord parameters.
 #[test]
-fn a_lofted_walls_v_knots_are_symmetric_up_to_six_sections() {
+fn a_lofted_wall_reverses_exactly_at_every_section_count() {
     for k in 3..=8usize {
-        let (knots, reversible) = lofted_wall_verdict(k);
-        assert_eq!(
-            reversible,
-            k <= 6,
-            "k = {k}: knots_v = {knots:?} — the loft's averaged knots are \
-             mirror-symmetric exactly up to six sections"
-        );
+        assert_reversal_contract(&lofted_wall(k), &format!("k = {k}"));
     }
 }

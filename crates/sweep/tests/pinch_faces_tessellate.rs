@@ -107,7 +107,7 @@ const LBOT: Prism = Prism {
 };
 
 fn finished(what: &str, body: Body<f64>) -> AtRestBody<f64> {
-    topo::finish(body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"))
+    topo::finish(topo::Built::of(body), tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"))
 }
 
 /// The side-4 cube with `v` inside its near face (`face`), on its edge
@@ -366,7 +366,7 @@ fn a_face_through_two_vertices_on_one_point_tessellates() {
         if bb
             .body
             .faces()
-            .all(|(fk, _)| matches!(bb.body.face_surface(fk), Some(geom::Surface::Plane { .. })))
+            .all(|(fk, _)| matches!(bb.body.face_surface(fk), Ok(geom::Surface::Plane { .. })))
         {
             let (got, want) = (
                 mesh::validate::signed_volume(&mesh),

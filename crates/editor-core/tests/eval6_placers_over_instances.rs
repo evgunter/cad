@@ -123,7 +123,10 @@ pub(crate) fn bits<T: geom_core::Decide + core::fmt::Debug>(b: &Body<T>) -> Vec<
         b.edges().count(),
         b.vertices().count()
     )];
-    v.extend(b.surfaces().map(|(k, s)| format!("S {k:?} {s:?}")));
+    v.extend(
+        b.described_surfaces()
+            .map(|(k, s)| format!("S {k:?} {s:?}")),
+    );
     v.extend(b.curves().map(|(k, c)| format!("C {k:?} {c:?}")));
     v.extend(b.points().map(|(k, p)| format!("P {k:?} {p:?}")));
     v
@@ -134,17 +137,17 @@ pub(crate) fn instances_of<T: geom_core::Decide + topo::AtRestPolicy>(
     ev: &editor_core::Evaluation<T>,
     id: RecipeNodeId,
 ) -> Vec<Arc<Body<T>>> {
-    match &ev
-        .value(id)
-        .unwrap_or_else(|| panic!("{id:?} evaluated: {:?}", ev.node_error(id)))
-        .payload
-    {
-        ValuePayload::Instances(v) => fixture::every_body(v)
-            .into_iter()
-            .map(|b| Arc::new(crate::fixture::in_space(b)))
-            .collect(),
-        other => panic!("{id:?} is a {}, not a family", other.kind_name()),
-    }
+    assert!(
+        ev.result(id)
+            .and_then(editor_core::NodeResult::family)
+            .is_some(),
+        "{id:?} is a family: {:?}",
+        ev.node_error(id)
+    );
+    fixture::every_body(&fixture::gathered(ev, id))
+        .into_iter()
+        .map(|b| Arc::new(crate::fixture::in_space(b)))
+        .collect()
 }
 
 fn opts() -> EvalOptions {
@@ -277,12 +280,8 @@ fn a_two_index_read_picks_its_member() {
     }
     let (doc, past) = fixture::member_at(doc, outer, vec![Formula::count(M), Formula::count(0)]);
     let ev = run(&doc, &opts());
-    let ValuePayload::Instances(bodies) =
-        &ev.value(outer).expect("the outer family evaluated").payload
-    else {
-        panic!("the outer placement is a family")
-    };
-    let bodies = fixture::every_body(bodies);
+    let bodies = fixture::gathered(&ev, outer);
+    let bodies = fixture::every_body(&bodies);
     let cube_cap = editor_core::StableName {
         kind: editor_core::EntityKind::Face,
         node: cube,

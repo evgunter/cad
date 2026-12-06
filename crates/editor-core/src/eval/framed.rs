@@ -124,7 +124,8 @@ impl<T: Real> Frame<T> {
     }
 
     /// **`self⁻¹ ∘ other`**: the map from `other`'s coordinates into
-    /// `self`'s, `None` where the two are one frame.
+    /// `self`'s ([`RigidMotion::relative`]), `None` where the two are one
+    /// frame, a map they share included.
     ///
     /// # Errors
     ///
@@ -136,12 +137,7 @@ impl<T: Real> Frame<T> {
         if self.same(other) {
             return Ok(None);
         }
-        Ok(Some(match (self.map(), other.map()) {
-            (None, Some(b)) => *b,
-            (Some(a), None) => a.inverse()?,
-            (Some(a), Some(b)) => a.inverse()?.compose(*b)?,
-            (None, None) => unreachable!("two `Own` frames are one frame"),
-        }))
+        RigidMotion::relative(self.map(), other.map())
     }
 }
 
@@ -231,6 +227,16 @@ impl<T: topo::AtRestPolicy> Held<T> {
     pub fn moved(&self, motion: &RigidMotion<T>, tol: Tol) -> Result<Self, topo::NotFinished> {
         self.moved_by(&topo::Isometry::Proper(*motion), tol)
             .map_err(topo::MoveError::under_a_motion)
+    }
+
+    /// **The contact records its body holds**
+    /// ([`topo::FinishedBody::records`], [`topo::LeafBody::records`]).
+    #[must_use]
+    pub fn records(&self) -> &topo::ContactRecords {
+        match self {
+            Self::Finished(body) => topo::FinishedBody::records(&**body),
+            Self::Leaf(body) => topo::LeafBody::records(&**body),
+        }
     }
 
     /// Whether the two hold one body, by `Arc`.
@@ -336,9 +342,22 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     ///
     /// The inverse's overflow.
     pub(crate) fn space_origin(&self) -> Result<geom_core::Point3<T>, RigidMotionError> {
+        self.point_in_body(geom_core::Point3::origin())
+    }
+
+    /// **A point of its space, in the body's coordinates**: where a reach
+    /// about that point is measured from.
+    ///
+    /// # Errors
+    ///
+    /// The inverse's overflow.
+    pub(crate) fn point_in_body(
+        &self,
+        p: geom_core::Point3<T>,
+    ) -> Result<geom_core::Point3<T>, RigidMotionError> {
         Ok(match self.frame.map() {
-            None => geom_core::Point3::origin(),
-            Some(map) => map.inverse()?.origin(),
+            None => p,
+            Some(map) => map.inverse()?.transform_point(p),
         })
     }
 
@@ -444,10 +463,10 @@ impl<T: topo::AtRestPolicy> Framed<T> {
             .or_else(|| operands.into_iter().next())
     }
 
-    /// **The one door between two operands of one space**: the map from
-    /// `other`'s body coordinates into this one's
-    /// (`self.frame⁻¹ ∘ other.frame`), `None` where the two are in one
-    /// frame and the map is the identity.
+    /// **The map between two operands of one space**: from `other`'s
+    /// body coordinates into this one's (`self.frame⁻¹ ∘ other.frame`,
+    /// [`RigidMotion::relative`]), `None` where the two are in one frame
+    /// and the map is the identity.
     ///
     /// # Errors
     ///
@@ -480,25 +499,58 @@ pub(crate) enum GraftIn {
     Moved(topo::NotFinished),
     /// The graft's own refusal.
     Graft(Box<topo::BooleanError>),
+    /// A record the copy holds has no image through the graft's key
+    /// bridge ([`topo::AssembleError::Carry`]): the bridge's defect.
+    Carry(topo::CarryRefusal),
 }
 
-impl From<GraftIn> for super::NodeErrorKind {
-    /// The refusal as an operation that grafts the copy raises it.
-    fn from(refusal: GraftIn) -> Self {
+impl GraftIn {
+    /// Which kind of cell a [`GraftIn::Carry`] lost, as the refusals
+    /// that report it name it.
+    pub(crate) fn lost(refusal: &topo::CarryRefusal) -> &'static str {
+        use topo::Cell;
         match refusal {
-            GraftIn::Motion(e) => Self::Motion(e),
-            GraftIn::Moved(findings) => Self::NotFinished { findings },
-            GraftIn::Graft(e) => Self::Boolean(*e),
+            topo::CarryRefusal::Unmapped {
+                cell: Cell::Vertex(_),
+                ..
+            } => "vertex",
+            topo::CarryRefusal::Unmapped {
+                cell: Cell::Edge(_),
+                ..
+            } => "edge",
+            topo::CarryRefusal::Unmapped {
+                cell: Cell::Face(_),
+                ..
+            } => "face",
+            topo::CarryRefusal::Pair { .. }
+            | topo::CarryRefusal::Parted { .. }
+            | topo::CarryRefusal::Unread { .. }
+            | topo::CarryRefusal::Stale { .. }
+            | topo::CarryRefusal::MintedMeeting { .. } => "cell pair",
         }
     }
 }
 
-impl<T: topo::AtRestPolicy> Held<T> {
-    /// Which kind of value it is ([`topo::HeldKind`]).
-    pub(crate) fn kind(&self) -> topo::HeldKind {
+impl GraftIn {
+    /// **The refusal as an operation that grafts `copy` raises it**: a
+    /// graft's site is read with its operand A the aggregate being built
+    /// and its B the copy.
+    pub(crate) fn refused<T: geom_core::Real>(
+        self,
+        copy: super::site::Side<'_, T>,
+    ) -> super::NodeErrorKind {
         match self {
-            Self::Finished(_) => topo::HeldKind::Finished,
-            Self::Leaf(_) => topo::HeldKind::Leaf,
+            Self::Motion(e) => super::NodeErrorKind::Motion(e),
+            Self::Moved(findings) => super::NodeErrorKind::NotFinished { findings },
+            Self::Graft(error) => super::NodeErrorKind::Boolean {
+                site: super::Site::of(super::site::of_pair(&error, super::site::Side::Built, copy)),
+                error,
+            },
+            Self::Carry(refusal) => {
+                super::NodeErrorKind::Naming(crate::names::NamingError::Emission {
+                    what: Self::lost(&refusal),
+                })
+            }
         }
     }
 }
@@ -546,131 +598,40 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     }
 }
 
-/// **What a gather of copies made** ([`Framed::gathered`]): the aggregate
-/// finished by carrying its members' verdicts, or, where some member is
-/// not handed over finished, the aggregate as construction-state data,
-/// which the door that gathered it ends as it ends a body it built.
-#[derive(Debug)]
-pub(crate) enum Gathered<T: topo::AtRestPolicy> {
-    /// Every member was a finished body ([`topo::boolean::gather_finished`]).
-    Finished(T::Finished),
-    /// Some member was a leaf the switch keeps unfinished at the box
-    /// scalars: grafted as data ([`Framed::graft_into`]).
-    Grafted(Box<Body<T>>),
-}
-
-impl<T: topo::AtRestPolicy> core::ops::Deref for Gathered<T> {
-    type Target = Body<T>;
-
-    fn deref(&self) -> &Body<T> {
-        match self {
-            Self::Finished(body) => body,
-            Self::Grafted(body) => body,
-        }
-    }
-}
-
-impl<T: topo::AtRestPolicy> Held<T> {
-    /// **Whether a gather takes this as a finished body**, the same at
-    /// every lane of one build: a finished body always; a leaf where the
-    /// box scalars' leaf is finished too ([`topo::LEAVES_ARE_FINISHED`]),
-    /// so no lane carries what another derives.
-    fn gathers_finished(&self) -> bool {
-        match self {
-            Self::Finished(_) => true,
-            Self::Leaf(_) => topo::LEAVES_ARE_FINISHED,
-        }
-    }
-}
-
-impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
-    /// **`members` gathered into one body computed in `frame`**, in order,
-    /// with the keys each member's graft minted: by carrying
-    /// ([`topo::boolean::gather_finished`]) where every member is handed over finished
-    /// ([`Held::gathers_finished`], a leaf through the one taker door), as
-    /// data through each member's placement ([`Self::graft_into`])
-    /// otherwise, and where there is no member.
-    ///
-    /// # Errors
-    ///
-    /// The member at fault, by position, and its refusal as
-    /// [`Self::graft_into`] states it; a leaf's take, as
-    /// [`GraftIn::Moved`]; at a dual, the aggregate's tier 2 as
-    /// [`GraftIn::Moved`] of its first member.
-    pub(crate) fn gathered(
-        frame: &Frame<T>,
-        members: &[&Self],
-        tol: Tol,
-    ) -> Result<(Gathered<T>, Vec<topo::GraftKeys>), (usize, GraftIn)> {
-        if members.is_empty() || !members.iter().all(|member| member.body.gathers_finished()) {
-            let mut fused = Body::new();
-            let keys = members
-                .iter()
-                .enumerate()
-                .map(|(at, member)| {
-                    Self::graft_into(frame, &mut fused, member, tol).map_err(|e| (at, e))
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            return Ok((Gathered::Grafted(Box::new(fused)), keys));
-        }
-        let finished = members
-            .iter()
-            .enumerate()
-            .map(|(at, member)| match &member.body {
-                Held::Finished(body) => Ok(Arc::clone(body)),
-                Held::Leaf(leaf) => topo::take::<T>(leaf, tol).map_err(|e| (at, GraftIn::Moved(e))),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let placed = members
-            .iter()
-            .zip(&finished)
-            .enumerate()
-            .map(|(at, (member, held))| {
-                member
-                    .placed_in(frame, held)
-                    .map_err(|e| (at, GraftIn::Motion(e)))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let (body, keys) = topo::boolean::gather_finished(&placed, tol).map_err(|e| match e {
-            topo::boolean::GatherError::Moved { member, findings } => {
-                (member, GraftIn::Moved(findings))
-            }
-            topo::boolean::GatherError::Graft { member, error } => (member, GraftIn::Graft(error)),
-            topo::boolean::GatherError::Aggregate(findings) => (0, GraftIn::Moved(findings)),
-        })?;
-        Ok((Gathered::Finished(body), keys))
-    }
-}
-
 impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
     /// **`other` grafted into `dst`, an aggregate computed in `frame`**
-    /// ([`Self::computing_among`], [`topo::boolean::graft_placed`]): its
-    /// body as it stands where `other` is in that frame, else its data
-    /// moved through its placement into it and the image asked the
+    /// ([`Self::computing_among`], [`topo::Assembled::graft_finished`]):
+    /// its body as it stands where `other` is in that frame, else its
+    /// data moved through its placement into it and the image asked the
     /// session box, as a move of what `other` holds asks and logs it. The
     /// image is the aggregate's data, so this door, which places it,
-    /// asks. The aggregate's own finish decides the rest.
+    /// asks. The records `other`'s body holds ride in with it, the
+    /// kernel's carry. The aggregate's own finish decides the rest.
     ///
     /// # Errors
     ///
     /// [`GraftIn::Motion`]: the motion's overflow;
     /// [`GraftIn::Moved`]: the image is past the session box;
-    /// [`GraftIn::Graft`]: the graft's.
+    /// [`GraftIn::Graft`]: the graft's; [`GraftIn::Carry`]: the carry's.
     pub(crate) fn graft_into(
         frame: &Frame<T>,
-        dst: &mut Body<T>,
+        dst: &mut topo::Assembled<T>,
         other: &Self,
         tol: Tol,
     ) -> Result<topo::GraftKeys, GraftIn> {
-        let seat = topo::Seat::from_motion(
-            other.body(),
-            other.moving_into(frame).map_err(GraftIn::Motion)?,
-        );
-        topo::boolean::graft_placed(dst, seat, other.body.kind(), tol).map_err(|e| match e {
-            topo::boolean::PlacedGraftError::Move(e) => {
+        let motion = other.moving_into(frame).map_err(GraftIn::Motion)?;
+        let grafted = match other.holding() {
+            Held::Finished(body) => dst.graft_finished(body, motion, tol),
+            Held::Leaf(body) => dst.graft_leaf(body, motion, tol),
+        };
+        grafted.map_err(|e| match e {
+            topo::AssembleError::Graft(topo::boolean::PlacedGraftError::Move(e)) => {
                 GraftIn::Moved(topo::MoveError::under_a_motion(e))
             }
-            topo::boolean::PlacedGraftError::Graft(e) => GraftIn::Graft(Box::new(e)),
+            topo::AssembleError::Graft(topo::boolean::PlacedGraftError::Graft(e)) => {
+                GraftIn::Graft(Box::new(e))
+            }
+            topo::AssembleError::Carry(refusal) => GraftIn::Carry(refusal),
         })
     }
 }

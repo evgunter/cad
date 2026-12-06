@@ -34,10 +34,10 @@ fn geometric_cube_passes_all_three_tiers() {
     assert_eq!(t.body.vertices().count(), 8);
     assert_eq!(t.body.edges().count(), 12);
     assert_eq!(t.body.faces().count(), 6);
-    assert_eq!(t.body.surfaces().count(), 6);
+    assert_eq!(t.body.surface_slots().count(), 6);
     assert!(
         t.body
-            .surfaces()
+            .described_surfaces()
             .all(|(_, s)| matches!(s, Surface::Plane { .. }))
     );
     // At rest the un-upgraded chords are named — all twelve, once each
@@ -127,25 +127,20 @@ fn tier_three_refuses_a_hand_flipped_face_sense() {
 fn without_the_top_cap_tier3_rejects_the_nurbs_seed() {
     // The seed face carrying the honest "no description yet" Nurbs
     // state at rest: tier 1/2 fine, tier 3 rejects it by name (put the
-    // state back through the public setter).
+    // state back through the public setter), by the session box, which
+    // cannot bound a face whose net bounds no region, before check 1.
     let t = geometric_cube::<f64>(Tol::witness());
     let mut body = t.body;
     let seed_face = t.seed.face;
-    body.set_face_surface(
-        seed_face,
-        FaceSurface::New {
-            surface: Surface::nurbs_placeholder(),
-            sense: true,
-        },
-    )
-    .unwrap();
+    body.set_face_surface(seed_face, FaceSurface::Pending { sense: true })
+        .unwrap();
     assert_eq!(validate_closed(&body), Ok(()));
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(
-        errs.iter().any(|e| matches!(
-            e,
-            topo::ValidationError::UncertifiableSurface { face } if *face == seed_face
-        )),
+        matches!(
+            &errs[..],
+            [topo::ValidationError::SessionBoxUncovered { face, .. }] if *face == seed_face
+        ),
         "{errs:?}"
     );
 }

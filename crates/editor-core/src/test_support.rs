@@ -77,7 +77,8 @@ pub fn len2(v: [f64; 2]) -> [Formula; 2] {
 // --- the stored form ------------------------------------------------
 
 /// **Every member's body of a family of bodies**, in member order: the
-/// `Instances` payload of a family no member of which is empty.
+/// places of a family of bodies (`FamilyResult::bodies`) no member of
+/// which is empty.
 ///
 /// # Panics
 ///
@@ -93,6 +94,70 @@ pub fn every_body<T: geom_core::Decide + topo::AtRestPolicy>(
                 .unwrap_or_else(|| panic!("member {i} is the empty result"))
         })
         .collect()
+}
+
+/// **The bodies `node`'s family gathers at port 0**, in member order,
+/// `None` at an empty member — through the one door
+/// ([`crate::FamilyResult::bodies`]).
+///
+/// # Panics
+///
+/// If `node` is no family, or its family holds no body at port 0.
+pub fn gathered<T: geom_core::Decide + topo::AtRestPolicy>(
+    ev: &crate::Evaluation<T>,
+    node: crate::RecipeNodeId,
+) -> Vec<Option<crate::Framed<T>>> {
+    let family = ev
+        .result(node)
+        .and_then(crate::NodeResult::family)
+        .unwrap_or_else(|| panic!("{node:?} is a family"));
+    family
+        .bodies_of_family()
+        .unwrap_or_else(|refusal| panic!("{node:?} is a family of bodies: {refusal:?}"))
+        .places
+        .iter()
+        .map(|place| place.body.clone())
+        .collect()
+}
+
+/// **The table a read of one member holds** (`xs[i]`): member `at` of
+/// the family `node` evaluated to, read at its port `port`, named as a
+/// reader of the member is handed it (`wire::member_projected`).
+///
+/// # Panics
+///
+/// Where `node` evaluated to no family.
+pub fn projected_table<T: topo::AtRestPolicy + geom_core::Decide>(
+    ev: &crate::Evaluation<T>,
+    node: RecipeNodeId,
+    port: u8,
+    at: &[i64],
+) -> Result<std::sync::Arc<crate::NameTable>, crate::NodeErrorKind> {
+    let family = ev
+        .result(node)
+        .and_then(crate::NodeResult::family)
+        .expect("the node evaluated to a family");
+    crate::eval::projected_table(family, port, at)
+}
+
+/// **The per-node content keys a numeric leaf replay reads**
+/// (`eval::replay_leaf` asked for its keys), in evaluation order: what a
+/// stack-up records of a leaf, and what the drive's certified leaf keys
+/// (`drive::LeafResults::node_keys`) are read alongside.
+pub fn leaf_keys(doc: &ProfileDoc, tol: geom_core::Tol) -> Vec<(RecipeNodeId, crate::ContentKey)> {
+    crate::eval::replay_leaf(
+        doc,
+        &crate::EvalOptions::default(),
+        crate::eval::LeafLane::Numeric,
+        &crate::eval::LeafPrior::None,
+        &crate::CancelToken::new(),
+        crate::eval::LeafRequest {
+            keys: true,
+            ..Default::default()
+        },
+        tol,
+    )
+    .keys
 }
 
 /// **A document to lower into and throw away**, for a row that asks a
@@ -578,7 +643,7 @@ pub fn placed_against_in(
         (0.0, -1.0) => {
             Formula::neg(Formula::turn_over(4).expect("a quarter turn")).expect("an angle")
         }
-        (c, s) => ang(s.atan2(c)),
+        (c, s) => ang(geom_core::Real::atan2(s, c)),
     };
     let across = [TargetAxis::of_index(k + 1), TargetAxis::of_index(k + 2)];
     let across = if across[0] < across[1] {
@@ -995,34 +1060,13 @@ pub fn aimed(target: Point3<f64>, dir: Vec3<f64>, reach: f64) -> Ray {
     }
 }
 
-/// **The near-tangent candidate**: a crossing whose determinant is
-/// certified at `k / 6` of its own bound, over a triangle of area `0.5`
-/// that is not degenerate: `ζ = 2⁻²⁰` and `ξ = k` ULP of it,
-/// `e1 = (1, 0, ζ + ξ)`, `e2 = (0, 1, 0)`, `d = (1, 1, ζ)`, so
-/// `p = (−ζ, 0, 1)` and `det = ξ` exactly. The origin is placed a unit
-/// away and one unit off-axis, which makes `u = v = 0.5` and `u + v = 1`
-/// exactly at every `k` — all three INSIDE the closed range, so what
-/// happens to the candidate is INFORM's doing alone, at `t = 1.5`. The
-/// bounds are `9/(k − 6)`, `15/(k − 6)` and their sum, so `k` is the
-/// dial that moves the intervals without moving the values.
-pub fn near_tangent(k: f64) -> (Ray, [Point3<f64>; 3]) {
-    let zeta = 2f64.powi(-20);
-    let xi = k * zeta * f64::EPSILON;
-    let tri = [
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(1.0, 0.0, zeta + xi),
-        Point3::new(0.0, 1.0, 0.0),
-    ];
-    (ray([-1.0, -1.0, 0.5 * xi - zeta], [1.0, 1.0, zeta]), tri)
-}
-
 /// **A pick door's whole answer as a list**: the one hit, the empty
 /// miss, or the tied faces of a refusal. No oracle: it reads the door
 /// and decides nothing about what it answered.
 ///
-/// A certified tie between faces is an ANSWER about the ray — every hit
-/// in it is true — so a row that reads the door reads it this way rather
-/// than unwrapping past it.
+/// A tie between faces is an ANSWER about the ray — every hit in it is
+/// true — so a row that reads the door reads it this way rather than
+/// unwrapping past it.
 ///
 /// # Panics
 ///
@@ -1036,17 +1080,13 @@ pub fn listed(answer: Result<Option<PickHit>, HitTestError>) -> Vec<PickHit> {
     }
 }
 
-/// **Möller–Trumbore's determinant, uncertified, and its
-/// conditioning** `|det| / (|e1|·|e2|·|d|)` — up to a constant the sine
-/// of the angle between the ray and the plane.
+/// **Möller–Trumbore's determinant and its conditioning**
+/// `|det| / (|e1|·|e2|·|d|)` — up to a constant the sine of the angle
+/// between the ray and the plane.
 ///
-/// This one DOES carry an oracle: it is the reference a row reads
-/// `crossing`'s refusals against (a refused candidate whose conditioning
-/// is far above the certification's own bound is a genuine crossing the
-/// door failed to certify), and a row that picks its well-conditioned
-/// cases by it. It is computed here in plain `f64`, sharing no code with
-/// the door, so a row reading it compares two computations rather than
-/// one with itself.
+/// An oracle: the rows that pick their well-conditioned crossings by it
+/// read it in plain `f64`, sharing no code with the door, so they
+/// choose their cases by a computation of their own.
 pub fn det_and_conditioning(ray: &Ray, tri: &[Point3<f64>; 3]) -> (f64, f64) {
     let e1: Vec3<f64> = tri[1] - tri[0];
     let e2: Vec3<f64> = tri[2] - tri[0];

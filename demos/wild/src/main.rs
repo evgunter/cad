@@ -211,7 +211,8 @@ fn run_cell(cell: &Cell, outdir: &str, tol: Tol) -> String {
     // sanity ribbon the tour prints. A pinned cell measures a NUMBER:
     // one that comes back a bracket at this ε has drifted as surely as
     // one that stops importing.
-    let printed = pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6));
+    let printed = pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6))
+        .within(pncad::topo::Budget::readings(65536.0));
     let measured = certified
         .measure(printed)
         .unwrap_or_else(|e| panic!("{name}: a PINNED montage cell does not measure: {e}"));

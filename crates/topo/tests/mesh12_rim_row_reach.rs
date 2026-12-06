@@ -72,7 +72,7 @@ fn two_level_rim_cap(dv: f64) -> Result<Body<f64>, EulerOpError> {
         Curve3::circle(
             Point3::new(0.0, 0.0, RS * v.sin()),
             Vec3::new(0.0, 0.0, 1.0),
-            RS * v.cos(),
+            geom_core::Size::fixture(RS * v.cos()),
             Vec3::new(1.0, 0.0, 0.0),
         )
     };
@@ -87,7 +87,7 @@ fn two_level_rim_cap(dv: f64) -> Result<Body<f64>, EulerOpError> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                radius: RS,
+                radius: geom::Radius::fixture(RS, geom_core::Tol::witness()),
             },
             sense: true,
         },
@@ -221,7 +221,7 @@ fn the_remint_admits_every_gap_the_certifying_doors_build() {
                 return None;
             };
             let face = body.face_of_half_edge(he)?;
-            let sphere = body.face_surface(face)?;
+            let sphere = body.face_surface(face).ok()?;
             let shifted = row.pcurve().translate(0.0, 100.0 * eps / RS);
             let (t0, t1) = row.params();
             Some(geom_brep::PcurveCache::certify(

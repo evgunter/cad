@@ -62,8 +62,10 @@ pub struct DecisionShape {
     pub predicate: &'static str,
     /// How it was answered.
     pub outcome: ShapeOutcome,
-    /// The residual's PLAIN normal form, for a decision that stayed
-    /// numeric without a definite sign — `None` otherwise, and `None`
+    /// The residual's PLAIN normal form, for a decision the tier was
+    /// asked and left numeric without a definite sign — `None`
+    /// otherwise: a definite sign, a proof, a decision the point reading
+    /// refuted (the tier is asked nothing there, `sym::point`), and
     /// outside a session. This text, [`Self::early_form`] and
     /// [`Self::explain`] together take at most [`RENDER_BUDGET`] bytes.
     /// A form too large to spell to the full depth NAMES the atoms it
@@ -247,7 +249,7 @@ fn explain(sess: &mut Session, root: SymId, levels: usize) -> String {
     while let Some((id, depth)) = at {
         let lines = explain_node(sess, id, depth);
         if depth < levels
-            && let Some(node) = sess.nodes.get(&id)
+            && let Some(node) = sess.node_of(id)
         {
             stack.extend(node.kids().iter().rev().map(|k| (*k, depth + 1)));
         }
@@ -278,7 +280,7 @@ fn explain(sess: &mut Session, root: SymId, levels: usize) -> String {
 /// One node's lines of the explanation.
 fn explain_node(sess: &mut Session, id: SymId, depth: usize) -> String {
     let pad = "  ".repeat(depth);
-    let Some(node) = sess.nodes.get(&id).copied() else {
+    let Some(node) = sess.node_of(id) else {
         return format!("{pad}[unrecorded #{:08x}]\n", id.bits() as u32);
     };
     let e = early_form(sess, id);

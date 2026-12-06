@@ -580,6 +580,41 @@ fn continuation<T: Real>(
     }
 }
 
+/// **Every edge face `f` and face `g` share**, each once, in the order
+/// `f`'s boundary walks them (outer loop, then rings) — the edges a
+/// caller holding two faces means by "the rim between them": an
+/// extrusion's cap and one of its walls, a section face and the wall
+/// it cut. `f == g` answers the seams inside `f`.
+///
+/// EXACT like [`rim_of`]: it reads half-edge mates and loop owners,
+/// never a carrier. It does not decide how many edges the pair SHOULD
+/// share — none, one and several are all answers, and which of them
+/// contradicts anything is the caller's premise.
+///
+/// `None` where `f` is not a live face of `body`: a stale key is the
+/// caller's to classify, as everywhere on this seat. A dead `g` shares
+/// nothing.
+///
+/// # Panics
+///
+/// As `FaceView::edges`, which it walks (D2 row 4, structural
+/// corruption of the body, not an answer): where a record on the walk
+/// from a live `f` does not resolve — a loop, a half-edge, a dangling
+/// mate, a mate's dead loop — where a loop walk does not close on the
+/// half-edges that claim the loop, or where an edge does not claim a
+/// half-edge that names it.
+#[track_caller]
+#[must_use]
+pub fn edges_between<T: Real>(body: &Body<T>, f: FaceKey, g: FaceKey) -> Option<Vec<EdgeKey>> {
+    let mut found: Vec<EdgeKey> = Vec::new();
+    for e in body.face(f)?.edges() {
+        if e.across == g && !found.contains(&e.edge) {
+            found.push(e.edge);
+        }
+    }
+    Some(found)
+}
+
 // The door-only contracts: totality on dangling keys, materializer
 // determinism, empty-set and unordered-pair semantics, the unit
 // constructor's two refusals, and the decided door's band partition.
@@ -595,10 +630,14 @@ mod tests {
     use crate::fixtures::{plane_surface, raw_prism};
 
     /// A prism fixture with one wall re-surfaced as a PLANE, so the
-    /// body carries two surface kinds (the fixture's placeholder
-    /// Nurbs everywhere else) and circle-certified carriers.
+    /// body carries two surface kinds (a finite NURBS patch on every
+    /// other face, read for its kind only) and circle-certified carriers.
     fn mixed() -> Body<f64> {
         let mut p = raw_prism(4, Tol::witness()).body;
+        crate::fixtures::describe_pending_as(
+            &mut p,
+            &crate::fixtures::patch_spanning(Point3::origin(), Point3::new(1.0, 1.0, 1.0)),
+        );
         let face = all_faces(&p)[0];
         let plane = p.add_surface(plane_surface(
             Point3::origin(),
@@ -796,5 +835,44 @@ mod tests {
         // symmetry loop above is exercised on a TRUE answer with two
         // DIFFERENT sets, not only on false ones.
         assert!(mixed_pair_hit, "the fixture carries a Plane x Nurbs rim");
+    }
+
+    /// A prism's cap shares exactly its own edge with each wall and
+    /// none with the other cap; the answer is the same edge from either
+    /// side, and a wall shares one strut with each neighbour.
+    #[test]
+    fn edges_between_reads_the_mates_of_the_first_face() {
+        let p = raw_prism(4, Tol::witness());
+        let face = |he: HalfEdgeKey| p.body.face_of_half_edge(he).unwrap();
+        let (top, bottom) = (face(p.ht[0]), face(p.hb[0]));
+        let walls: Vec<FaceKey> = p.s0.iter().map(|&he| face(he)).collect();
+        assert!(
+            edges_between(&p.body, top, bottom).unwrap().is_empty(),
+            "caps share nothing"
+        );
+        for &w in &walls {
+            let rim = edges_between(&p.body, top, w).unwrap();
+            assert_eq!(rim.len(), 1, "a cap meets a wall along one edge");
+            assert!(p.et.contains(&rim[0]), "and it is a top edge");
+            assert_eq!(
+                edges_between(&p.body, w, top).unwrap(),
+                rim,
+                "from either side"
+            );
+        }
+        let struts = edges_between(&p.body, walls[0], walls[1]).unwrap();
+        assert_eq!(struts.len(), 1, "neighbouring walls share one strut");
+        assert!(p.ev.contains(&struts[0]), "and it is a vertical edge");
+        assert!(
+            edges_between(&p.body, walls[0], walls[2])
+                .unwrap()
+                .is_empty(),
+            "opposite walls share nothing"
+        );
+        assert_eq!(
+            edges_between(&p.body, FaceKey::default(), walls[0]),
+            None,
+            "a key naming no face is stale, not an answer"
+        );
     }
 }

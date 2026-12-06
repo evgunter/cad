@@ -64,7 +64,7 @@ fn corner_pose(
     tol: Tol,
 ) -> (AtRestBody<f64>, AtRestBody<f64>) {
     let prism = common::prism::<f64>(profile, 1.0, tol).body;
-    let prism = topo::finish(prism, tol).expect("the prism is at rest");
+    let prism = topo::finish(topo::Built::of(prism), tol).expect("the prism is at rest");
     let m = cube_axis(e, a, d);
     let (u, w) = basis(m);
     let cube = common::mapped_cube::<f64>(
@@ -75,7 +75,7 @@ fn corner_pose(
         },
         tol,
     );
-    let cube = topo::finish(cube, tol).expect("the cube is at rest");
+    let cube = topo::finish(topo::Built::of(cube), tol).expect("the cube is at rest");
     (prism, cube)
 }
 
@@ -222,7 +222,7 @@ fn census(
     let body = result
         .body()
         .unwrap_or_else(|| panic!("{what}: is not empty"));
-    body.body.validate_pseudomanifold(&body.contacts, tol)
+    body.body.validate_pseudomanifold(body.contacts(), tol)
 }
 
 /// **A needle reads every pair of its cells definite**: the `notch307`
@@ -303,7 +303,7 @@ fn a_wedge_beside_a_lump_is_a_solid_of_its_own() {
         },
         tol,
     );
-    let block = topo::finish(block, tol).expect("the block is at rest");
+    let block = topo::finish(topo::Built::of(block), tol).expect("the block is at rest");
     let both = topo::union(&piece, &block, tol).expect("the piece and the block unite");
     let both = both.body().expect("the union is not empty");
     let solids: Vec<usize> = both.body.solids().map(|(_, s)| s.shells.len()).collect();
@@ -325,7 +325,8 @@ fn shells_per_solid(meet: &topo::BooleanBody<f64>) -> Vec<usize> {
 
 /// A brick at rest.
 fn brick(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) -> AtRestBody<f64> {
-    topo::finish(common::brick::<f64>(x, y, z, tol), tol).expect("the brick is at rest")
+    topo::finish(topo::Built::of(common::brick::<f64>(x, y, z, tol)), tol)
+        .expect("the brick is at rest")
 }
 
 /// A unit brick ∩ a brick standing on it from `z = 1 - t`: a slab `t`
@@ -367,8 +368,11 @@ const BELOW_K: [f64; 3] = [3.0, 6.0, 9.9];
 const ABOVE_K: [f64; 6] = [10.5, 11.0, 11.5, 12.0, 15.0, 19.0];
 
 /// `refusal` is the near-coincidence of a pair of cells `t` apart: a
-/// vertex and a face, or a vertex and a loop's boundary, whichever
-/// question the op asks of the wall first.
+/// vertex and a face, a vertex and a loop's boundary, or an edge's
+/// crossing of the wall's far face and the edge's end (whether the
+/// crossing lands strictly inside the edge, the planar lane's reading of
+/// a root within the band of its end), whichever question the op asks of
+/// the wall first.
 fn assert_refuses_on_a_pair(what: &str, t: f64, refusal: Result<(), BooleanError>) -> f64 {
     let Err(BooleanError::Escalated { decision, diag }) = &refusal else {
         panic!("{what}: refuses Escalated, got {refusal:?}");
@@ -381,6 +385,7 @@ fn assert_refuses_on_a_pair(what: &str, t: f64, refusal: Result<(), BooleanError
                     decision: Some(ContainDecision::Loop(LoopDecision::Boundary)),
                     ..
                 }
+                | BooleanDecision::Crossing(topo::CrossingDecision::OnEdge)
         ),
         "{what}: the refusal's subject is a pair of cells: {decision:?}"
     );

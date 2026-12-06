@@ -26,8 +26,8 @@ use crate::splitting::pieced_arc::{PieceBall, PiecedArc};
 pub(crate) struct Oval<T: geom_core::Real> {
     /// The stored spiric's frame, carried.
     pub(crate) frame: geom::Frame<T>,
-    pub(crate) major: T,
-    pub(crate) minor: T,
+    /// The stored spiric's ring, its torus's.
+    pub(crate) ring: geom::RingTorus<T>,
     pub(crate) offset: T,
 }
 
@@ -65,8 +65,7 @@ impl<T: Decide> SpiricArc<T> {
         let o = self.oval;
         geom::Curve3::Spiric {
             frame: o.frame,
-            major_radius: o.major,
-            minor_radius: o.minor,
+            ring: o.ring,
             offset: o.offset,
         }
     }
@@ -84,7 +83,11 @@ impl<T: Decide> SpiricArc<T> {
         let o = self.oval;
         let h = (p.vb - p.va).abs() * T::from_f64(0.5);
         let vm = geom::mid_param(p.va, p.vb);
-        let (speed, _) = geom::spiric_window_rate_bounds((o.major, o.minor, o.offset), vm, h);
+        let (speed, _) = geom::spiric_window_rate_bounds(
+            (o.ring.major_radius(), o.ring.minor_radius(), o.offset),
+            vm,
+            h,
+        );
         Bounds {
             center: self.point(vm),
             reach: geom_core::bisect::reach(SupSpeed::new(speed), (p.va, p.vb)),
@@ -108,7 +111,10 @@ impl<T: Decide> SpiricArc<T> {
         normal: Vec3<T>,
         (q, d): (Point3<T>, Vec3<T>),
         band: Band,
-    ) -> Result<Option<usize>, Indeterminate> {
+    ) -> Result<Option<usize>, Indeterminate>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         super::containment::arc_crossings(
             face,
             (&self.carrier(), self.span),
@@ -198,8 +204,7 @@ mod tests {
                     Vec3::new(f(0.0), f(0.0), f(1.0)),
                     Vec3::new(f(1.0), f(0.0), f(0.0)),
                 ),
-                major: f(2.0),
-                minor: f(0.5),
+                ring: geom::RingTorus::fixture(f(2.0), f(0.5), Tol::witness()),
                 offset: f(0.8),
             },
             (f(-2.0), f(2.0)),
@@ -220,7 +225,7 @@ mod tests {
     /// is inside the ball the arc lies in (about `P(0)`, radius `S·2`).
     /// On the arc it is on; at an end, the end; between the band's two
     /// thresholds off the arc, it refuses.
-    fn the_row_reads_the_arcs_region<T: Decide>(lane: &str) {
+    fn the_row_reads_the_arcs_region<T: geom_brep::ScalarLanes>(lane: &str) {
         let band = Band::linear(Tol::witness()).unwrap();
         let k = arc::<T>();
         let f = T::from_f64;
@@ -318,8 +323,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            major: big,
-            minor: r,
+            ring: geom::RingTorus::fixture(big, r, Tol::witness()),
             offset: o,
         }
     }
@@ -336,14 +340,17 @@ mod tests {
         let h = 0.5 * (vb - va).abs();
         let speed = k.bounds(&p).reach / h;
         let (_, accel) = geom::spiric_window_rate_bounds(
-            (k.oval.major, k.oval.minor, k.oval.offset),
+            (
+                k.oval.ring.major_radius(),
+                k.oval.ring.minor_radius(),
+                k.oval.offset,
+            ),
             geom::mid_param(va, vb),
             h,
         );
         let c = geom::Curve3::Spiric {
             frame: k.oval.frame,
-            major_radius: k.oval.major,
-            minor_radius: k.oval.minor,
+            ring: k.oval.ring,
             offset: k.oval.offset,
         };
         let (mut s, mut a) = (0.0_f64, 0.0_f64);
@@ -423,8 +430,7 @@ mod tests {
                 Point3::origin(),
                 Vec3::unit_z(),
                 Vec3::unit_x(),
-                1.0,
-                0.25,
+                geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
                 o,
                 band,
             )

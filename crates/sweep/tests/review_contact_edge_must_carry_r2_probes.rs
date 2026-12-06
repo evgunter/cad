@@ -32,7 +32,7 @@ use sweep::blend::{
     fillet_edges,
 };
 use sweep::test_support::{
-    ROD_FILLET, cube, dome, one_edge_rim_at, rod_creases, rod_upper_crease, rod_with_flat,
+    ROD_FILLET, cube, dome_rims, keyed, rod_creases, rod_upper_crease, rod_with_flat,
     rod_with_flat_at,
 };
 use topo::Body;
@@ -93,15 +93,29 @@ fn contacts(body: &Body<f64>) -> Vec<Contact> {
         let min_margin = (1..CERT_SAMPLES - 1)
             .map(|i| {
                 let t = sample_param(t0, t1, i);
-                let reading =
-                    tangent_second_order(s1, s2, carrier.eval(t), carrier.deriv(t), extent, band);
+                let reading = tangent_second_order(
+                    s1,
+                    s2,
+                    carrier.eval(t),
+                    carrier.deriv(t),
+                    geom_brep::ReachBounds::exact(extent),
+                    band,
+                );
                 Margin::sagitta(reading.jet.kappa_rel.abs(), reading.arm).value()
             })
             .fold(f64::INFINITY, f64::min);
         out.push(Contact {
             kinds: kinds_of(s1.kind(), s2.kind()),
             in_lane: tangent_certificate_lane(carrier, s1, s2),
-            verdict: must_carry_over_edge(s1, s2, carrier, t0, t1, extent, band),
+            verdict: must_carry_over_edge(
+                s1,
+                s2,
+                carrier,
+                t0,
+                t1,
+                geom_brep::ReachBounds::exact(extent),
+                band,
+            ),
             min_margin,
         });
     }
@@ -455,8 +469,9 @@ fn r2_the_recourse_names_the_peak_and_the_smaller_radius_past_it() {
 ///   past it (`fillet3_ball_room`).
 #[test]
 fn r2_a_sphere_support_toward_osculation_never_reaches_the_rule() {
-    let body = sweep::test_support::finished("body", dome(1.0, tol()), tol());
-    let rim = one_edge_rim_at(&body, 1.0, 0.0);
+    let made = keyed::dome(1.0, tol());
+    let body = sweep::test_support::finished("body", made.body.clone(), tol());
+    let rim = made.one_edge_rim_in(&body, 0, dome_rims::EQUATOR);
     let mut table = String::from("dome (sphere support, R = 1), equator rim:\n");
     let b = band();
     let close = |a: f64, b: f64| (a - b).abs() < 1e-12;

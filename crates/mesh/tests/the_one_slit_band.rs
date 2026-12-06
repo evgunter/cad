@@ -55,14 +55,10 @@ fn revolved_band(hole: f64, r: f64, turn: Revolution<f64>) -> Body<f64> {
 
 /// A point's torus chart coordinates `(u, v)`, each in `(−π, π]`.
 fn chart(surface: &Surface<f64>, p: Point3<f64>) -> [f64; 2] {
-    let Surface::Torus {
-        frame,
-        major_radius,
-        ..
-    } = *surface
-    else {
+    let Surface::Torus { frame, ring, .. } = *surface else {
         panic!("the band is a torus strip");
     };
+    let major_radius = ring.major_radius();
     let w = p - frame.origin();
     let (axis, x) = (frame.axis(), frame.u_ref());
     let y = axis.cross(x);
@@ -105,7 +101,7 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
     let patch = mesh
         .patches
         .iter()
-        .find(|q| matches!(body.face_surface(q.face), Some(Surface::Torus { .. })))
+        .find(|q| matches!(body.face_surface(q.face), Ok(Surface::Torus { .. })))
         .expect("the body has its band");
     let surface = body.face_surface(patch.face).unwrap();
     let ids: HashSet<u32> = patch.triangles.iter().flatten().copied().collect();

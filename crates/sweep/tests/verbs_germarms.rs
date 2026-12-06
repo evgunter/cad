@@ -119,7 +119,7 @@ fn assert_every_op(
             "{label}: tier 3"
         );
         assert_eq!(
-            topo::validate_pseudomanifold(&out.body, &out.contacts, tol),
+            topo::validate_pseudomanifold(&out.body, out.contacts(), tol),
             Ok(()),
             "{label}: tier 3′"
         );
@@ -454,8 +454,7 @@ fn a_notched_or_ringed_walls_flipped_sense_refuses() {
         let wall = body
             .faces()
             .find(|(fk, f)| {
-                let cylinder =
-                    matches!(body.face_surface(*fk), Some(topo::Surface::Cylinder { .. }));
+                let cylinder = matches!(body.face_surface(*fk), Ok(topo::Surface::Cylinder { .. }));
                 let outer_edges = match body.get_loop(f.outer).map(|l| l.boundary) {
                     Some(topo::LoopBoundary::Cycle { first }) => {
                         body.loop_cycle(first).map_or(0, |c| c.len())
@@ -530,22 +529,35 @@ fn a_bar_clear_of_the_wall_still_answers() {
     assert!((v - truth).abs() < 1e-12, "{v} vs {truth}");
 }
 
-/// **A planted red for the lane's fence.** The same bar widened until
-/// its long edges are TANGENT to the wall: `y = ±1` puts each of them
-/// at distance exactly `r` from the axis, so the certified discriminant
-/// is exactly zero and there is no crossing to find. A tangency ties
-/// every first-order datum the pierce machinery reads, so the lane must
-/// refuse it rather than pick a side — the pierce door, unchanged.
+/// The bar `x ∈ [−3, 3]`, `y ∈ [−1, 1]`, `z ∈ [−0.3, 0.3]`, turned
+/// `turn` about its long edge at `y = 1`, `z = 0.3`, which stays tangent
+/// to [`pipe`]'s wall at `(0, 1, 0.3)`.
+fn bar_on_the_wall(turn: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let about = Affine3::translation(Vec3::new(0.0, 1.0, 0.3))
+        * Affine3::rotation_about_axis(geom_core::Point3::origin(), Vec3::unit_x(), turn)
+        * Affine3::translation(Vec3::new(0.0, -1.0, -0.3));
+    let bar = brick::<f64>((-3.0, 3.0), (-1.0, 1.0), (-0.3, 0.3), tol);
+    finished(
+        "the bar",
+        topo::transform_rigid(&bar, &geom_core::test_support::rigid(&about, tol)).unwrap(),
+        tol,
+    )
+}
+
+/// **A planted red for the lane's fence.** The bar widened until its
+/// long edge at `y = 1`, `z = 0.3` is TANGENT to the wall, then turned
+/// about that edge so neither face beside it is: the edge stands at
+/// distance exactly `r` from the axis at one point, so the certified
+/// discriminant is zero and there is no crossing to find, and no glued
+/// tangency decides the touch. A tangency ties every first-order datum
+/// the pierce machinery reads, so the lane must refuse it rather than
+/// pick a side — the pierce door, unchanged. (Unturned, the bar's face
+/// is tangent to the wall along a ruling, and the glue decides the
+/// touch: [`a_bar_tangent_to_the_wall_answers_at_its_closed_forms`].)
 #[test]
 fn a_bar_grazing_the_wall_keeps_the_pierce_door() {
-    let (pipe, bar) = (
-        pipe(),
-        finished(
-            "the bar",
-            brick::<f64>((-3.0, 3.0), (-1.0, 1.0), (-0.3, 0.3), Tol::witness()),
-            Tol::witness(),
-        ),
-    );
+    let (pipe, bar) = (pipe(), bar_on_the_wall(0.2));
     let err = union_err(&pipe, &bar);
     let BooleanError::CurvedPierceUnsupported { operand, edge, .. } = err else {
         panic!("a tangency is not a crossing: {err:?}");
@@ -570,6 +582,72 @@ fn a_bar_grazing_the_wall_keeps_the_pierce_door() {
         matches!(c.carrier(), topo::Curve3::Line(_)),
         "the grazing red must refuse on the tangent LINE: {:?}",
         c.carrier()
+    );
+}
+
+/// **A bar tangent to the wall along a ruling answers at its closed
+/// forms.** The unturned bar's faces `y = ±1` are tangent to the pipe's
+/// wall along the rulings through `(0, ±1)`, which the glue decides; its
+/// long edges cross those rulings with no vertex there. The pipe less
+/// the bar, their union and their common part build; the bar less the
+/// pipe leaves the crescents between face and wall material, which owe
+/// two coincident cusp edges no arm builds
+/// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`),
+/// and refuses typed.
+#[test]
+fn a_bar_tangent_to_the_wall_answers_at_its_closed_forms() {
+    let tol = Tol::witness();
+    let (pipe, bar) = (pipe(), bar_on_the_wall(0.0));
+    let (common, vpipe, vbar) = (0.6 * PI, 4.0 * PI, 6.0 * 2.0 * 0.6);
+    for (what, got, want) in [
+        (
+            "pipe ∪ bar",
+            topo::union(&pipe, &bar, tol),
+            vpipe + vbar - common,
+        ),
+        (
+            "bar ∪ pipe",
+            topo::union(&bar, &pipe, tol),
+            vpipe + vbar - common,
+        ),
+        ("pipe ∩ bar", topo::intersect(&pipe, &bar, tol), common),
+        ("bar ∩ pipe", topo::intersect(&bar, &pipe, tol), common),
+        (
+            "pipe ∖ bar",
+            topo::subtract(&pipe, &bar, tol),
+            vpipe - common,
+        ),
+    ] {
+        let Ok(topo::BooleanResult::Body(out)) = got else {
+            panic!("{what}: a body, got {got:?}");
+        };
+        assert_eq!(
+            topo::validate_geometric(&out.body, tol),
+            Ok(()),
+            "{what}: tier 3"
+        );
+        let v = topo::test_support::pinned_volume("the measured body", &out.body, tol).volume;
+        assert!(
+            (v - want).abs() < 1e-9 * want,
+            "{what}: volume {v} vs {want}"
+        );
+        // One sheet bounds the result along each ruling and the other runs
+        // through it, so nothing is recorded there (C7).
+        assert_eq!(
+            topo::validate_pseudomanifold(&out.body, out.contacts(), tol),
+            Ok(()),
+            "{what}: tier 3′"
+        );
+        assert!(
+            out.contacts().is_empty(),
+            "{what}: no record, got {:?}",
+            out.contacts()
+        );
+    }
+    let got = topo::subtract(&bar, &pipe, tol);
+    assert!(
+        matches!(&got, Err(BooleanError::CarryRefused { .. })),
+        "bar ∖ pipe: the material crescent's refusal, got {got:?}"
     );
 }
 

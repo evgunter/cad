@@ -9,11 +9,11 @@
 //! which pin the behaviour the fixtures actually produce: left as the
 //! split makes them, every one of these bent/ordinary shapes is
 //! refused by the at-rest gate, with one `ScaffoldAtRest` for each
-//! seam edge between the same-plane-key pair and nothing else; with
+//! seam edge between the same-plane-key pair, then check 12; with
 //! each seam at rest in the shared plane's chart, which holds it
-//! exactly, the body finishes, and the boolean's maximal-faces gate
-//! refuses it `NonMaximalFaces` on a seam, through the public union
-//! and the public reduction. Repairing such a body is the caller's explicit
+//! exactly, tier 3's check 12 refuses it as one face the merge would
+//! make, and the boolean's maximal-faces gate, which reads the same
+//! test, refuses it `NonMaximalFaces` on a seam. Repairing such a body is the caller's explicit
 //! `merge_coplanar_faces` (for a real revolve cap, `sweep`'s
 //! `f7_pole_split_cap_repairs_to_one_face`).
 //! Every fixture here is HAND-BUILT via public euler ops — no revolve
@@ -33,25 +33,10 @@
 use crate::common;
 use topo::construction::Construct;
 
-use common::{brick, finished, plant_ring_face, prism_z};
+use common::{plant_ring_face, prism_z};
 use geom_core::Tol;
 use topo::construction::{FaceSurface, MefSite, MekrSite, MevSite};
-use topo::{
-    AtRestBody, Body, BooleanError, BooleanOp, ValidationError, boolean_reduce, validate_closed,
-};
-
-/// A brick far away from every fixture, so `gate_operand_pairs`' boxes
-/// never meet and the reduction of a PASSING pair is the trivial
-/// disjoint one — the refusal (or its absence) is the gates' own
-/// signal, uncontaminated by contact machinery.
-fn distant_brick() -> AtRestBody<f64> {
-    let tol = Tol::witness();
-    finished(
-        "the distant brick",
-        brick::<f64>((50.0, 51.0), (50.0, 51.0), (50.0, 51.0), tol),
-        tol,
-    )
-}
+use topo::{Body, BooleanError, ValidationError, validate_closed};
 
 /// The edges separating two faces on one surface key — the seams a
 /// split with an inherited surface leaves — in edge-arena order.
@@ -70,12 +55,12 @@ fn common_plane_seams(b: &Body<f64>) -> Vec<topo::EdgeKey> {
         .collect()
 }
 
-/// `b`'s at-rest refusal, as the split leaves it, is exactly one
-/// `ScaffoldAtRest` per seam edge of its same-plane-key pairs, `seams`
-/// of them, and nothing else; with every seam at rest in the shared
-/// plane's chart it finishes, and the public union and the public
-/// reduction with a distant brick refuse it `NonMaximalFaces` on one of
-/// those seams.
+/// `b`'s at-rest refusal, as the split leaves it, is one `ScaffoldAtRest`
+/// per seam edge of its same-plane-key pairs, `seams` of them, then
+/// check 12's `MergeableFacesAtRest`, on every seam among them; with
+/// every seam at rest in the shared plane's chart, check 12's findings
+/// alone; and the boolean's operand gate refuses it `NonMaximalFaces` on
+/// one of those seams.
 fn assert_refused_on_its_seams(b: Body<f64>, seams: usize, what: &str) -> Vec<topo::EdgeKey> {
     let tol = Tol::witness();
     let edges = common_plane_seams(&b);
@@ -103,42 +88,38 @@ fn assert_refused_on_its_seams(b: Body<f64>, seams: usize, what: &str) -> Vec<to
             )
             .unwrap_or_else(|e| panic!("{what}: the seam rests in its plane's chart: {e:?}"));
     }
-    let operand = finished(what, rested, tol);
-    for (door, err) in [
-        (
-            "union",
-            topo::union(&distant_brick(), &operand, tol)
-                .map(|_| ())
-                .unwrap_err(),
+    let found = topo::finish(topo::Built::of(rested.clone()), tol)
+        .map(drop)
+        .map_err(topo::NotFinished::into_findings);
+    let rest = topo::test_support::but_mergeable_at(found, &edges);
+    assert!(
+        rest.is_empty(),
+        "{what}: rested, check 12 refuses it on every seam, and nothing else: {rest:?}"
+    );
+    let err = topo::test_support::maximal_faces_gate(&rested, topo::Operand::B, tol).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            BooleanError::NonMaximalFaces { operand: topo::Operand::B, edge }
+                if edges.contains(&edge)
         ),
-        (
-            "boolean_reduce",
-            boolean_reduce(BooleanOp::Union, &distant_brick(), &operand, tol)
-                .map(|_| ())
-                .unwrap_err(),
-        ),
-    ] {
-        println!("{what} {door} => {err:?}");
-        assert!(
-            matches!(
-                err,
-                BooleanError::NonMaximalFaces { operand: topo::Operand::B, edge }
-                    if edges.contains(&edge)
-            ),
-            "{what}, {door}: the gate refuses on a seam: {err:?}"
-        );
-    }
-    let errors = topo::finish(b, Tol::witness()).expect_err(&format!(
+        "{what}: the gate refuses on a seam: {err:?}"
+    );
+    let errors = topo::finish(topo::Built::of(b), Tol::witness()).expect_err(&format!(
         "{what} is an ordinary non-maximal pair and does not finish as the split leaves it"
     ));
-    println!("{what} => {errors:?}");
+    let (scaffolds, rest) = errors.split_at(edges.len().min(errors.len()));
     assert_eq!(
-        errors,
+        scaffolds,
         edges
             .iter()
             .map(|&edge| ValidationError::ScaffoldAtRest { edge })
             .collect::<Vec<_>>(),
-        "{what}: the at-rest gate refuses on every seam edge, and on nothing else"
+        "{what}: the at-rest gate refuses on every seam edge's scaffold: {errors:?}"
+    );
+    assert!(
+        topo::test_support::but_mergeable_at(Err(rest.to_vec()), &edges).is_empty(),
+        "{what}: then check 12 on every seam: {errors:?}"
     );
     edges
 }
