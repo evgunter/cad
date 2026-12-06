@@ -47205,7 +47205,6 @@ mod torus_carrier_rows {
     //! The torus's carrier as a separator: `ψ` the distance to the spine
     //! circle less the tube's radius.
     use super::*;
-    use geom_core::test_support::fixture_lever;
 
     const BIG: f64 = 2.0;
     const SMALL: f64 = 0.5;
@@ -47352,7 +47351,7 @@ mod torus_carrier_rows {
     #[test]
     fn a_box_reaching_the_axis_or_the_spine_reads_no_rate_or_second() {
         let psi = torus();
-        let unit = Some(fixture_lever(iv0(1.0)));
+        let unit = super::presentation_rows::arm(1.0);
         let directions = [ax(), radial(0.4), tangential(0.4), Vec3::new(0.6, 0.0, 0.8)];
         for (what, q, eta) in [
             ("across the axis", centre() + ax() * 0.7, 1e-3),
