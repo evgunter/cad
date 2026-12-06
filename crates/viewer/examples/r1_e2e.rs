@@ -33,11 +33,14 @@ fn show_tree(session: &DocSession) {
         } else {
             ""
         };
-        let message = row
-            .status
-            .message()
-            .map(|m| format!("  [{m}]"))
-            .unwrap_or_default();
+        let message = match &row.status {
+            viewer::tree::RowStatus::Failed { message, .. } => format!("  [{message}]"),
+            viewer::tree::RowStatus::Poisoned {
+                message: Some(pointer),
+                ..
+            } => format!("  [{pointer}]"),
+            _ => String::new(),
+        };
         println!(
             "   {} {}{world}{message}",
             row.status.badge(),
