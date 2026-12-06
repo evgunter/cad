@@ -41,7 +41,7 @@
 //! here is a cache of numbers — every field is a decision, and the
 //! coordinates the decision was made about live in the loop.
 
-use geom_core::{Indeterminate, Real, Sign};
+use geom_core::{ArcSweep, Indeterminate, Real, Sign};
 
 use crate::gate::{Escalation, Gate};
 
@@ -594,10 +594,10 @@ impl ReplayStructure {
 pub enum SegmentShape {
     /// A straight segment.
     Line,
-    /// A circular arc with this turn sense.
+    /// A circular arc winding this way about its centre.
     Arc {
-        /// Counterclockwise is `Positive`.
-        turn: Sign,
+        /// Which way the arc winds.
+        turn: ArcSweep,
     },
 }
 
@@ -605,14 +605,14 @@ impl core::fmt::Display for SegmentShape {
     /// The shape as prose — the one spelling a user-facing message
     /// uses, so a rendered shape never leans on `Debug`. The arc
     /// carries its turn, since which way it turns is half of what
-    /// distinguishes two arcs a record disagrees about; it renders in
-    /// `Sign`'s vocabulary ("an arc turning positive"), which names the
-    /// sign and not the handedness — positive is counterclockwise, as
-    /// the `turn` field states.
+    /// distinguishes two arcs a record disagrees about.
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Line => f.write_str("a line"),
-            Self::Arc { turn } => write!(f, "an arc turning {turn}"),
+            Self::Arc {
+                turn: ArcSweep::Ccw,
+            } => f.write_str("an arc turning counterclockwise"),
+            Self::Arc { turn: ArcSweep::Cw } => f.write_str("an arc turning clockwise"),
         }
     }
 }

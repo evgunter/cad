@@ -95,7 +95,7 @@ the stored chart and every pose of the face, in reach or not, so the
 answer is a fact of the face and the vertex. The guard is gone.
 `present`'s meet is unchanged. Rows:
 `posed_rows::a_corner_no_chart_of_the_face_reads_is_structural_at_its_own_vertex`,
-`posed_rows::the_corner_at_t_is_unread_in_every_cell_that_holds_it`.
+`posed_rows::the_corner_at_t_is_stuck_down_a_halving_and_in_halves_reaching_t_anew`.
 
 **Before and after** (sweep file whole at ε 1e-9, 1e-6 and 1e-12, tour
 walk at 1e-9): no verdict, refusal or receipt moves on any row or body.
@@ -103,3 +103,21 @@ First-order `Structural` typings by surface kind are identical (1e-9:
 cone 20,337 edge + 8,526 vertex, cylinder 23,347, plane 2,698 + 1,239,
 spindle 416, torus 8 edge; sphere 0), and so are the splits (1e-9:
 1,052,346; 1e-6: 1,086,077; 1e-12: 938,153, on main's 139 of 146 there).
+
+**The review's fix pass (2026-12-06).** The review found a pose credited
+with reading a corner at its own pole, where `posed_cell` places no
+cell: the "pie" (a cap `x ≥ 0.6` between two great circles through the
+`x` axis, the apex `(1, 0, 0)` the cap circle's pose's pole). Asking
+every pose of the face had spread main's flaw (main `Local` where the
+cell reached the cap circle, `Structural` below) to every cell holding
+the apex. A pose now reads nothing at its own pole (`places`), and the
+apex is stuck at every width of the ladder, the cells reaching the cap
+circle included: main's older flaw is fixed with it. Rows:
+`posed_rows::a_pies_apex_at_a_poses_pole_is_stuck_in_every_cell_holding_it`,
+`posed_rows::a_pie_with_perpendicular_walls_is_read_at_its_apex` (the
+control). After it, on the review's eleven convex fixtures (38,424 cells
+holding their vertex, 8 shared configurations each), asking every pose
+and asking the poses in reach differ on no cell, nor does asking the
+poses without the stored chart. The same class in the stored chart, at
+its own pole or a cone's apex, is filed:
+`a-stored-chart-is-credited-with-a-corner-reading-at-its-own-pole-or-apex`.

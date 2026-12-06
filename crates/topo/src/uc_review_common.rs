@@ -142,6 +142,7 @@ fn polygon(planes: &[(V, f64)]) -> (Boundary, Vec<V>) {
         ]),
         outer: Some((0..k).map(|i| (i, true)).collect()),
         facts: None,
+        loops: [None; 2],
     }
     .with_runs();
     (b, verts)

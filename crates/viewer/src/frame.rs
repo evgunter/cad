@@ -848,6 +848,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
+        | SessionOp::EachMember(_)
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
         | SessionOp::AssertSolids { .. }
@@ -861,6 +862,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
+        | SessionOp::SetBoundShape { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::RepointPlacements { .. } => true,
@@ -1640,6 +1642,9 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // A yield that went with its variable strands its readers
         // outside the binder, which say so where they read it.
         Maintenance::YieldRemoved { .. } => Retold::Never,
+        // The variables a dropped bound read stand; nothing reads them
+        // there to say so again.
+        Maintenance::BoundDropped { .. } => Retold::Never,
     };
     Some(Message::new(Subject::Document, row.to_string(), retold))
 }

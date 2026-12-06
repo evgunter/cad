@@ -53,7 +53,8 @@ planning starts decided.
 optional `Distribution` (E2). The kernel and geometry lanes never
 see a probability. The analysis lane projects a distribution to
 exactly three consumables: (a) the **analyzed box** (E2) for
-interval/driver work, (b) **seed vectors** for dual passes, (c) a
+interval/driver work, (b) **seed vectors** for a dual build's
+derivative slots, (c) a
 **measure** pricing leaves and tail in reports. No `Real`
 instantiation carries probability; there is no `Distribution` scalar.
 
@@ -250,14 +251,17 @@ content-key cached like everything.
   bound taken from its evaluated body through the same boundary walk
   (`mate/reach.rs`); no floor, no constant.
 
-## E4 — Sensitivity semantics: forward Dual<f64>, one seed per parameter, chamber-local and marked as such
+## E4 — Sensitivity semantics: forward duals, each parameter seeded in a derivative slot of a gated build, chamber-local and marked as such
 
-**Mechanism**: ∂m/∂pᵢ = evaluate the recipe at `Dual<f64>` with pᵢ
-seeded, others constant; n parameters ⇒ n independent passes (pure
-model; parallel under D9 idiom 1). The dual value channel is
-bit-identical to the f64 run (THE Dual contract), so every verdict
-— hence the topology — is the f64 build's: the sensitivity is of
-the as-built body, guaranteed.
+**Mechanism**: ∂m/∂pᵢ is read off a build of the recipe at a dual
+whose numbers carry a derivative slot per toleranced parameter, each
+parameter seeded in its own slot; a document with more parameters n
+than the largest compiled slot count K is built ⌈n/K⌉ times
+(DUAL-DESIGN DL3; pure model; parallel under D9 idiom 1). Every
+decision reads the value channel alone, and every verdict is the base
+scalar's, made in the same build on the base body each finish copies
+out, so the topology is that build's and the sensitivity is of the
+body that build gated.
 
 **Semantics honesty (the load-bearing clause)**: ∂m/∂pᵢ is the
 derivative of the *fixed-topology program* (per the ratified kink
@@ -273,16 +277,17 @@ the classic stackup lie is extrapolation across a topology change).
 E7's monotonicity pruning and E5's contribution bounds — never for
 refusal decisions (E9).
 
-**Not in v1**: reverse mode; vector-forward — n forward passes are
-O(n·build), trivially parallel; both are performance additives
-(E11.4).
+**Not in v1**: reverse mode, a performance additive (E11.4). Several
+derivative slots per number are adopted (DUAL-DESIGN DL3): one gated
+build carries up to K parameters, where one-slot builds would each
+run the gate.
 
 ## E5 — Stackup deliverable: a typed per-measurement report; certified worst-case gates, RSS is labeled advisory
 
 ```
 Stackup {
   measurement:  StableName of the Measure node,
-  nominal:      f64 value (the f64 build's),
+  nominal:      f64 value (the base value of the request's build),
   per_param:    [ { param, sensitivity (E4-marked), contribution } ], // advisory
   worst_case:   certified enclosure of m over the certified leaves, // gates
   rss:          Advisory<σ_m> | UnavailableBecause(Band params named),
@@ -557,8 +562,8 @@ places (D10), so its verdict is a report.
 3. **No distributions on structural (Count) parameters** — typed
    refusal. "Hole count ~ Uniform{3..5}" is design-space
    exploration, not tolerance analysis (D8's explicit regime).
-4. **No reverse-mode AD, no vector-forward duals** (E4) —
-   performance additions, not semantic ones.
+4. **No reverse-mode AD** (E4) — a performance addition, not a
+   semantic one.
 5. **No GD&T semantics.** Stackups are parameter-space facts; ASME
    Y14.5 is a language layer that could later *compile to* Measure
    nodes + assertions — the MVP declines to speak it approximately.
@@ -940,8 +945,9 @@ d's — tail mass 1 − 0.9973² ≈ 0.54%, carried additively throughout.
   blockers.
 - **Assertion gating of `build()`** (E10's flag): report-only vs. a
   refuses-while-violated mode — needs editor-core UX input.
-- **Vector-forward duals / reverse mode** — pure performance;
-  revisit when the Band 4 corpus prices n-pass sensitivity runs.
+- **Reverse mode** — pure performance; revisit if a request's
+  parameter count outgrows the compiled slot counts. Several
+  derivative slots per number are adopted (DUAL-DESIGN DL3).
 - **MC advisory lane concretes** (E11.1): sampler/PRNG choice,
   sample-count defaults, report presentation — PR-spec.
 - **Branch enumeration (v2)**: analyzing the far side of a flip;

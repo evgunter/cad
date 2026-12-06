@@ -1,0 +1,24 @@
+== UC_MUTANT=0
+     Summary [   2.270s] 447 tests run: 447 passed, 4829 skipped
+== UC_MUTANT=2
+     Summary [   2.355s] 447 tests run: 442 passed, 5 failed, 4829 skipped
+injective::posed_rows::a_corner_no_chart_of_the_face_reads_is_structural_at_its_own_vertex
+injective::posed_rows::a_corner_only_a_pose_reads_is_presented_in_the_pose
+injective::posed_rows::a_pie_with_perpendicular_walls_is_read_at_its_apex
+injective::posed_rows::a_pose_reads_a_corner_zero
+injective::posed_rows::the_corner_at_t_is_stuck_down_a_halving_and_in_halves_reaching_t_anew
+== UC_MUTANT=3
+     Summary [   2.790s] 447 tests run: 441 passed, 6 failed, 4829 skipped
+injective::posed_rows::a_corner_no_chart_of_the_face_reads_is_structural_at_its_own_vertex
+injective::posed_rows::a_corner_only_a_pose_reads_is_presented_in_the_pose
+injective::posed_rows::a_pie_with_perpendicular_walls_is_read_at_its_apex
+injective::posed_rows::a_pose_reads_a_corner_zero
+injective::posed_rows::a_pose_reads_a_side_run_on_past_the_shared_cell
+injective::posed_rows::the_corner_at_t_is_stuck_down_a_halving_and_in_halves_reaching_t_anew
+== UC_MUTANT=5
+     Summary [   2.500s] 447 tests run: 447 passed, 4829 skipped
+== UC_MUTANT=6
+     Summary [   2.402s] 447 tests run: 447 passed, 4829 skipped
+== UC_MUTANT=7
+     Summary [   2.293s] 447 tests run: 446 passed, 1 failed, 4829 skipped
+injective::posed_rows::a_pies_apex_at_a_poses_pole_is_stuck_in_every_cell_holding_it

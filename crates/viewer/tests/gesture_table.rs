@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 75;
+const OP_COUNT: usize = 77;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -362,6 +362,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             node,
             label: Some(pncad::document::Label::new("renamed").expect("a label")),
         },
+        SessionOp::SetBoundShape {
+            node,
+            shape: pncad::document::BoundShape::AtMost,
+        },
         SessionOp::CreateLabelled {
             creation: viewer::session::Creation::of(SessionOp::AddProfile { loops: vec![] })
                 .expect("adding a profile creates a node"),
@@ -432,6 +436,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
                 body: 0,
             }),
         },
+        SessionOp::EachMember(viewer::session::EachMember::Mirror {
+            body: node.into(),
+            plane: viewer::session::ToolPlane::Read(node.into()),
+        }),
         // A finding's assertion, as the kernel minted it: the touching
         // blocks' rest, in a document of its own.
         SessionOp::AssertQuieting {
@@ -581,6 +589,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // A rename is a document edit, fenced for `SetVariable`'s reason,
         // and a labelled creation is a creation.
         SessionOp::SetLabel { .. } => (47, false),
+        // An assertion's shape written: a document edit, fenced for
+        // `SetVariable`'s reason.
+        SessionOp::SetBoundShape { .. } => (76, false),
         SessionOp::CreateLabelled { .. } => (48, false),
         // A variable's rename and delete are document edits, fenced
         // for `SetVariable`'s reason.
@@ -602,6 +613,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetBundle { .. } => (35, false),
         // An insert door, fenced with every other one.
         SessionOp::AddMirror { .. } => (55, false),
+        // An insert door, fenced with every other one.
+        SessionOp::EachMember(_) => (75, false),
         // What the document makes: a document edit, fenced with every
         // other one.
         SessionOp::SetProduct { .. } => (56, false),
@@ -1154,6 +1167,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
+        | SessionOp::EachMember(_)
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
         | SessionOp::AssertSolids { .. }
@@ -1166,6 +1180,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
+        | SessionOp::SetBoundShape { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::RepointPlacements { .. }

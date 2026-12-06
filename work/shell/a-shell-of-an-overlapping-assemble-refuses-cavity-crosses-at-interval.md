@@ -1,0 +1,41 @@
+---
+id: a-shell-of-an-overlapping-assemble-refuses-cavity-crosses-at-interval
+kind: issue
+title: A shell of an overlapping assembly builds at f64 and refuses CavityCrosses at Interval, one piece's cavity read against the other's wall
+status: open
+opened: 2026-12-06
+priority: P1
+cost: M
+---
+
+
+## Finding
+
+Measured by EMBEDGATE's probe lane (piece F of
+`work/embedgate/an-op-over-an-assembly-answers-only-for-what-it-made.md`),
+2026-12-06; pinned in
+`crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`
+(`a_shell_of_the_crossed_bars_builds_at_f64_and_refuses_at_interval`).
+
+Crossed bars `x` (4 × 1 × 1) and `y` (1 × 4 × 1, from z 0.25), interiors
+overlapping at the centre, assembled `x ⊔ y`; `Node::Shell` of the `⊔`
+at 0.1, sealed.
+
+- **f64**: builds, two hollows of 4 − 3.8 × 0.8 × 0.8 each (right), the
+  `⊔`'s one interference finding kept.
+- **Interval**: refuses
+  `Shell(CavityCrosses { face: FaceKey(1v1), other: FaceKey(10v1), stations: [(0.4, 5.6e-17), (5.6e-17, 0.15)], distance: 1.2e-16 })`.
+- Each bar shelled alone builds at Interval.
+
+The cavity gate (`crates/topo/src/shell.rs`, `CavityCrosses`) reads one
+piece's cavity against the other piece's walls, which already crossed in
+the operand. The two scalars disagree on a valid op: f64's answer is the
+rule's, Interval's is a refusal.
+
+## The rule
+
+Ev, PR 7068: a shell's cavity wall where the pieces already overlapped
+is the old overlap; nothing new is said, and the shell is each piece's
+(`shell(p ⊔ q)` is `shell(p) ⊔ shell(q)`). The gate should read a
+cavity against its own piece only; `ShellNaming::thickened` already maps
+solids.
