@@ -8293,6 +8293,39 @@ fn wedge_through_a_collar<T: Scalar>(s: f64) -> topo::AtRestBody<T> {
     built(topo::union(&collar, &wedge, tol()))
 }
 
+/// **The bore's wall in the wedge through the collar, every length
+/// times 1.1, lies within its rims on `v`**: the hull of every loop of
+/// its face is `v` exactly `[0, 1.1]` at `Interval`, though its window
+/// reaches a rounding below the rim and its outer loop wraps `u`. Red
+/// if a loop is left out (the hole's arc or a rim) or a corner's map is
+/// read past the rim.
+#[test]
+fn the_collars_bore_wall_lies_within_its_rims() {
+    let body = wedge_through_a_collar::<Interval>(1.1).into_body();
+    let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+    let windows = Side {
+        body: &body,
+        faces: faces.clone(),
+    }
+    .windows(Which::First)
+    .expect("every face has a window");
+    let bore: Vec<_> = windows
+        .loops()
+        .into_iter()
+        .filter(|&(k, _)| {
+            matches!(
+                body.face(k).unwrap().surface().unwrap(),
+                Surface::Cylinder { radius, .. } if (radius.get().lo() - 0.55).abs() < 1e-9
+            )
+        })
+        .collect();
+    assert!(!bore.is_empty(), "the bore's wall is a face");
+    for (k, loops) in bore {
+        let v = loops.map(|h| h[1]);
+        assert_eq!(v, Some((0.0, 1.1)), "the bore's wall {k:?}");
+    }
+}
+
 /// **A wedge through a full-turn collar holds where the bore's wall ends
 /// beside the seam, in the program's five poses**: as built, turned
 /// about a generic axis, a hundred units off, mirrored across a generic

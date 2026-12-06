@@ -582,6 +582,13 @@ impl<T: Real> Windows<'_, T> {
     pub fn rects(&self) -> Vec<WindowRect> {
         self.of.iter().map(|w| (w.face, w.u, w.v)).collect()
     }
+
+    /// **Each window's hull of every loop of its face**, `[u, v]`
+    /// ([`injective::Boundary::loops`]), by face.
+    #[doc(hidden)]
+    pub fn loops(&self) -> Vec<(FaceKey, Option<[(f64, f64); 2]>)> {
+        self.of.iter().map(|w| (w.face, w.boundary.loops)).collect()
+    }
 }
 
 /// Why the engine has no answer. Typed and named, never a silent
