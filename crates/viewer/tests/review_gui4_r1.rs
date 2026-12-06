@@ -413,9 +413,8 @@ fn r1_hide_probe_and_mate_compose_without_a_silent_state() {
         second.refusal.is_some(),
         "a second mate on the same pair is refused at the door"
     );
-    let rows = session.tree_rows();
     assert_eq!(
-        common::row_of(&rows, bench.post_b).constraints.len(),
+        common::constraints_of(&session, bench.post_b).len(),
         4,
         "the first mate and its three values, and nothing of the second"
     );

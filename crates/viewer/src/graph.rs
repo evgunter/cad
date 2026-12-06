@@ -1,8 +1,8 @@
 //! **The recipe graph** (`crates/viewer/GUI-DESIGN.md` G6): the
 //! document as boxes and arrows, before anything is drawn of it.
 //!
-//! A box is one recipe node evaluation schedules, wearing the tree's
-//! row for it ([`crate::tree::row`]): its name, its status and the row
+//! A box is one recipe node evaluation schedules, wearing its node's
+//! row ([`crate::tree::row`]): its name, its status and the row
 //! a failure sends the eye to ([`crate::tree::cause_row`]), its readout
 //! and its placed badge, and whether nothing uses it
 //! ([`Doc::unused`]). The world and the space definers are no boxes:
@@ -40,7 +40,7 @@ use crate::relations::Seat;
 use crate::seatclass::{self, SeatClass};
 use crate::tree::{self, TreeRow};
 
-/// **One box**: a recipe node, as the tree's row says it.
+/// **One box**: a recipe node, as its row says it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GraphBox {
     /// The node's row: its name, status, readout and placements.
@@ -259,7 +259,7 @@ impl RecipeGraph {
             .map_or(&[], |&position| self.readers[position].as_slice())
     }
 
-    /// **Each box's row, to dress**: the tree's rows for the same run
+    /// **Each box's row, to dress**: the session's rows for the same run
     /// carry what the session reads beside the evaluation
     /// (`DocSession::recipe_graph`).
     pub fn rows_mut(&mut self) -> impl Iterator<Item = &mut TreeRow> {
@@ -468,7 +468,7 @@ pub fn kind_glyph(node: &Node<ProfileProgram>) -> &'static str {
         observed,
     ] = KIND_GLYPHS;
     match node {
-        Node::Profile(_) => profile,
+        Node::Profile(_) | Node::Path(_) => profile,
         Node::Datum { .. } | Node::World | Node::Space => datum,
         Node::Extrude { .. }
         | Node::Revolve { .. }
@@ -530,7 +530,7 @@ fn arrows_into(
 
 /// **Everything `step` reaches from `id`, transitively**, `id` itself
 /// only where a cycle returns to it.
-fn cone(
+pub(crate) fn cone(
     id: RecipeNodeId,
     step: impl Fn(RecipeNodeId) -> Vec<RecipeNodeId>,
 ) -> BTreeSet<RecipeNodeId> {
