@@ -2,11 +2,13 @@
 id: graph-draws-no-space-node
 kind: issue
 title: The recipe graph draws no Space node, so a space the tree listed as a row may be reachable from no surface
-status: review
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 branch: graph/space-boxes
+closed: 2026-12-06
+pr: 8567
 ---
 
 

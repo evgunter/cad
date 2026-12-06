@@ -2,10 +2,11 @@
 id: a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier
 kind: issue
 title: A plane face lying in a torus meridian's plane is parted from the torus by no separator: every one through the shared meridian vanishes on the torus's line past the edge, and implicit_of has no Torus arm
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: M
+branch: embed/torus-carrier
 ---
 
 

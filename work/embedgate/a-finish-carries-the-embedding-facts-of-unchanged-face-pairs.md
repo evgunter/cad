@@ -8,6 +8,7 @@ priority: P0
 cost: H
 refs: [the-at-rest-gate-certifies-embedding, a-refusing-ask-runs-on-to-its-whole-budget-looking-for-a-verified-crossing]
 branch: embedgate/carry
+pr: 8519
 ---
 
 

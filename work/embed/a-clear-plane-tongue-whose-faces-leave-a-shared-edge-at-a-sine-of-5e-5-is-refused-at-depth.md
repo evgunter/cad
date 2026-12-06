@@ -5,6 +5,7 @@ title: A clear plane body whose two faces leave their shared edge at a sine of 5
 status: open
 opened: 2026-12-06
 priority: P1
+cost: M
 ---
 
 ## Finding
@@ -64,6 +65,74 @@ poles), not to a separator at a shallow crease. A plane face takes no
 `Wraps` arm, so that fix does not reach this row, and its trace stays
 to be done.
 
+## 2026-12-06: measured on four trees, traced (embed/notch-trace-probe)
+
+Probe branch `embed/notch-trace-probe` (`crates/topo/src/notch_trace_probe/`,
+ignored rows with their run commands; `NOTCH_TRACE`/`NOTCH_TRACE_ALL` logging
+in `clearance.rs`, log only). Gate profile (dev, opt-level 1), one test
+thread; the tongue and the notch are scratch copies, the same on every tree.
+Main read at `484053697` and `48c5d09580` (identical receipts); each branch
+merged locally with main `d257156bd7`. f64 and Interval agree, and 1e-9 and
+1e-12, unless noted; splits and time at f64, 1e-9.
+
+| reading | main | `wedge-clears` | `near-run` | `no-run-gate` |
+|---|---|---|---|---|
+| turned `P`,`T` | `Depth{40}`, 4825 splits, 0.5 s | same | same | same |
+| mirrored `P`,`T` | `Depth{40}`, 4835 splits, 0.6 s | same | same | same |
+| turned whole | `Depth` on `P`,`T`, 37329 splits, 7.5 s | `Depth` on `P`,`T`, 5145 splits | `RunCuts{4096}` on `back`,`S` | as `near-run` |
+| tongue `A`,`B`, y0 1e-2 | `Embedded`, 2397 | `Embedded`, 23 | `Embedded`, 2397 | `Embedded`, 2397 |
+| y0 1e-3, xt 1 | `Depth{40}`, 19978 | `Uncertified{A, B, Edge S, Departure}`, 180 | as main | as main |
+| y0 1e-3 xt 1.05, 1.2; y0 1e-4 | `Depth{40}`, 13941 / 12653 / 14152 | `Embedded`, 45 / 30 / 69 | as main | as main |
+| tongue whole, those four | xt 1: `Depth` on `B`,`A`; others `Crosses(B, G)` at f64 (station-off-trim row) | `Uncertified{B, F, Departure}`; xt 1 `{B, A}` | as main | `Depth` on `B`,`A` |
+
+At ε 1e-6 the notch's `P`,`T` is `Embedded` everywhere; the tongue's four
+rows still refuse (its sine is `h/y0` and grows with ε). `no-run-gate`'s
+cell chains for `P`,`T` and the tongue are bit-identical to main's.
+
+**`P`,`T` (main and `no-run-gate`).** 2,300 undecided distance readings at
+depth 36 to 40, along the whole rim `N0–N1` (θ −0.908 to −0.293): `P` cells
+at `r` 0.997 to 1.005, `T` cells from the rim up, 3.4e-3 to 7.8e-3 wide;
+they never shrink to a point. Box `separation` reads `[0, …]`, and
+`support_separation` (`Hull::Jet::support`) −4.9e-6 to −7e-8 against the
+band 1e-8 (−7.6 at the root, where `T`'s window is the whole turn). The
+truth: `T` meets `P` nowhere; its rim stands 5e-8 over `P`, five bands, and
+`T` rises at 45°. Decidable: the same support with the frame's legs dotted
+with `n` first (the probe's `framed_separation`, logged, never read) reads
+every one of the 4,826 undecided readings, the root's included, at
+`≥ 5.000e-8`: the true clearance.
+
+**What separates the poses.** As built the pair is decided before a split:
+`P`'s box is `z = [0, 0]` and `T`'s starts at 5e-8, so `separation` alone
+parts them. Turned or mirrored, a plane cell's box is as thick as the cell,
+and the support reading that should not depend on the pose does: the cone's
+partials are enclosed component by component in world coordinates, so their
+dot product with a tilted `n` does not cancel (about `v·Δu²` loose: −1.2e-6
+on a 1.5e-3 cell). The depth floor comes at cells 3e-3 wide because depth
+counts splits of the pair, both cells, both axes: about ten halvings an axis.
+
+**The tongue (main and `no-run-gate`).** 3,257 to 5,372 undecided distance
+readings at depth 38 to 40 per row, along a line: `B`'s cells straddle its
+free edge `T` (`y = y0`, `z = h`) for `x` from `xt` to 4, `A`'s end at its edge
+`y = 1.2·y0`; 2e-3 to 4e-3 wide, 0 to 3 m from `S` and `S1`. `support_separation`
+reads −6e-8 to +9.96e-9, under the band, because the cell's carrier runs past
+`T` towards `y = 0` (at `xt = 1` it reaches the line where `B`'s plane meets
+`A`'s, exactly 0). The truth: `B`'s face there is at `z ≥ h`, 5 bands over `A`.
+The frame-local bound does not help (no reading clears): the cell holds `B`
+only on one side of `T`. A cell `(h − band)/t = 8e-4` across clears; depth 40
+stops at 2e-3, half its splits spent along `x`. The class of
+`work/embedwalk/a-cell-off-its-face-beside-a-curve-is-kept-and-the-distance-split-reads-its-rectangle.md`.
+
+**Cause.** The turned and mirrored `P`,`T`: (b), a reading loose where a
+tighter bound is in reach, `Hull::Jet::support`'s world-coordinate dot
+product (the same as the mirrored `S`,`P`), no tree in flight changes it, and
+the true least clearance is 5 bands. The tongue: (a), `wedge-clears` reads
+three of the four `Embedded` and `xt = 1` `Uncertified{Departure}` at `S`'s end
+vertex `S1`, where `T` begins; under it, the distance arm reads a straddling
+cell's whole rectangle. The price is set by `P`,`T`: one reading to restate
+(frame order in `Hull::Jet::support`), which every curved cell's distance arm
+rests on, so its audit row and the suite's fallout come with it; the tongue
+rides `wedge-clears`, `xt = 1` aside.
+
 ## 2026-12-06: the revolved notch's half reads `Embedded`; the plane tongue's is not that cause (`embed/framed-support`)
 
 The revolved notch turned and mirrored, `P` against `T` alone, at
@@ -76,5 +145,7 @@ read each partial enclosed in world coordinates
 The plane tongue (`the_tongue`, on `embed/near-run`) is not reached by
 that fix: a plane chart's support was `⟨o, n⟩ + u·⟨u_ref, n⟩ + v·⟨v_ref, n⟩`
 in both forms (its partials are constant), so the reading that refuses
-it is elsewhere. Not measured on the branch, the fixture being on
-`embed/near-run`. What remains of this row is the plane tongue's half.
+it is elsewhere: the trace above puts it at a straddling cell's whole
+rectangle, which `embed/wedge-clears` reaches. Not measured on this
+branch, the fixture being on `embed/near-run`. What remains of this row
+is the plane tongue's half.
