@@ -994,6 +994,12 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      defect. Near what two cells share, every pair is within the band
      whatever its angle. That neighbourhood is not a coincidence, and
      its extent is not a number the census reads.
+     A pair's number is read over the extent its verdict is used over
+     (`crates/geom-core/README.md`, the consumed extent). A touch is
+     used only on its locus, so a face–face tangency is read over the
+     two faces' meet (the region both can occupy), at the door that
+     records it and at rest alike. A coincidence makes the two cells
+     one over all of both, so it is read over their union.
    - Certification runs **both directions and never scans-to-bless in
      either**: a census finding with no backing record is never
      silently blessed ((iii) below); a record with no geometric witness
