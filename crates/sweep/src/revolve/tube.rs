@@ -60,7 +60,8 @@ use geom_core::k_stats::decide;
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::predicate::BandError;
 use geom_core::{
-    Band, Decide, Indeterminate, InfSpeed, Margin, Point2, Real, RigidMotion, Sign, Tol, Vec2,
+    Band, Decide, Indeterminate, InfSpeed, Margin, Point2, Real, RigidMotion, Sign, Tol, UnitVec2,
+    Vec2,
 };
 
 use super::axis::AxisFrame;
@@ -509,17 +510,14 @@ fn build<T: Decide + topo::AtRestPolicy>(
     // (`u_ref` rotated by t0; exactly `u_ref` for Full and t0 = 0). ----
     //
     // The sketch frame is the spine frame turned about its axis onto
-    // the window's start ([`RigidMotion::spun_toward`] of `(cos t0,
-    // sin t0)`; the frame itself for a full tube), its axes re-chosen
+    // the window's start ([`RigidMotion::spun_onto`] of
+    // [`UnitVec2::of_angle`] of `t0`; the frame itself for a full tube), its axes re-chosen
     // among their own ([`RigidMotion::rolled`]): sketch x the start
     // radial, sketch y the axis, and the normal `x × axis`, the turned
     // frame's `0 − v`. Rigid by construction, so nothing is re-squared.
     let start = match window {
         TubeWindow::Full => frame,
-        TubeWindow::Arc { t0, .. } => {
-            let (sin, cos) = t0.sin_cos();
-            frame.spun_toward(Vec2::new(cos, sin))
-        }
+        TubeWindow::Arc { t0, .. } => frame.spun_onto(UnitVec2::of_angle(t0)),
     };
     let sketch = start.rolled();
     let sketch_frame = AxisFrame::build_on(
@@ -616,7 +614,7 @@ fn circle_traversal<T: Real>(
     // the centre moved by the radius along the sketch `x` axis, which
     // is the construction itself, for the positive radius a circle
     // carrier stores.
-    let x = Vec2::new(T::one(), T::zero());
+    let x = UnitVec2::exact_x();
     let arc = |a, b, radial, canonical_vertex, canonical_segment| SweptSeg {
         a,
         b,
@@ -706,8 +704,16 @@ mod tests {
                     };
                     let what = format!("turn {turn:?}, reversed {reversed}, half {k}");
                     let bits = |p: Point2<f64>| (p.x.to_bits(), p.y.to_bits());
-                    assert_eq!(bits(c + rs * r), bits(seg.a), "{what}: the start radial");
-                    assert_eq!(bits(c + re * r), bits(seg.b), "{what}: the end radial");
+                    assert_eq!(
+                        bits(c + rs.get() * r),
+                        bits(seg.a),
+                        "{what}: the start radial"
+                    );
+                    assert_eq!(
+                        bits(c + re.get() * r),
+                        bits(seg.b),
+                        "{what}: the end radial"
+                    );
                 }
             }
         }
