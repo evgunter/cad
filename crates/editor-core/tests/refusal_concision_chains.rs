@@ -24,7 +24,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::NodeStanding;
-use editor_core::{NodeError, NodeErrorKind, RecipeNodeId};
+use editor_core::{NodeError, NodeErrorKind, RecipeNodeId, StoodBy};
 use test_utils::refusal::Admission;
 use test_utils::refusal::tagged;
 
@@ -769,7 +769,8 @@ test_utils::f6_variants! {
         Expr, Profile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, CurvedSolidFrontier, MissingInput, UnresolvedRead, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
-        NotFinished, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders, YieldsNothing,
+        NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
+        YieldsNothing,
         IndexCount, IndexCountOutOfRange, NoSuchPiece, PieceShape,
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
@@ -1306,7 +1307,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::CrossingUnverified { .. }
         | NodeErrorKind::MeasureNotParallel { .. }
         | NodeErrorKind::MeasureUnsupported(_)
-        | NodeErrorKind::AssertionDimension { .. } => Forward::Own,
+        | NodeErrorKind::AssertionDimension { .. }
+        | NodeErrorKind::PastSessionBox { .. } => Forward::Own,
     }
 }
 
@@ -1705,6 +1707,28 @@ fn row(name: &str, kind: NodeErrorKind) -> (String, NodeErrorKind) {
     (name.to_owned(), kind)
 }
 
+/// A body past the box's `+x` face by 40 m and its `-y` face by 3 m.
+fn past_walls() -> topo::PastWalls {
+    topo::PastWalls::new(
+        [(0, -40.0), (3, -3.0)]
+            .into_iter()
+            .map(|(i, m)| topo::PastWall {
+                wall: topo::BoxWall::ALL[i],
+                margin: geom_core::MarginDiag::value(m),
+            })
+            .collect(),
+    )
+    .expect("two faces")
+}
+
+/// The box's refusal of a body [`past_walls`], stood by `stood`.
+fn past(stood: StoodBy) -> NodeErrorKind {
+    NodeErrorKind::PastSessionBox {
+        stood,
+        found: topo::BoxFinding::Outside(past_walls()),
+    }
+}
+
 /// The arms whose sentence `NodeErrorKind` writes itself, each on a
 /// representative payload where it forwards.
 fn own_arms() -> Vec<(String, NodeErrorKind)> {
@@ -1808,6 +1832,46 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                         edge: topo::EdgeKey::default(),
                     },
                 ]),
+            },
+        ),
+        row(
+            "PastSessionBox/Placement",
+            past(StoodBy::Placement {
+                placement: RecipeNodeId::new(0, tagged(2)),
+            }),
+        ),
+        row(
+            "PastSessionBox/ProfileFrame(Datum)",
+            past(StoodBy::ProfileFrame {
+                datum: Some(RecipeNodeId::new(0, tagged(2))),
+            }),
+        ),
+        row(
+            "PastSessionBox/ProfileFrame(Face)",
+            past(StoodBy::ProfileFrame { datum: None }),
+        ),
+        row("PastSessionBox/Lift", past(StoodBy::Lift)),
+        row("PastSessionBox/Reflection", past(StoodBy::Reflection)),
+        row(
+            "PastSessionBox/ComputingFrame(Operands)",
+            past(StoodBy::ComputingFrame {
+                operands: Some([
+                    RecipeNodeId::new(0, tagged(2)),
+                    RecipeNodeId::new(0, tagged(6)),
+                ]),
+            }),
+        ),
+        row(
+            "PastSessionBox/ComputingFrame(Gathered)",
+            past(StoodBy::ComputingFrame { operands: None }),
+        ),
+        row(
+            "PastSessionBox/Placement(Unshown)",
+            NodeErrorKind::PastSessionBox {
+                stood: StoodBy::Placement {
+                    placement: RecipeNodeId::new(0, tagged(2)),
+                },
+                found: topo::BoxFinding::Unshown(past_walls()),
             },
         ),
         row(

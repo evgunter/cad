@@ -365,7 +365,7 @@ pub use editor_core::{
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
     FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError,
     NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PoseValue,
-    PriorRefusal, SplitSide, Stop, Stopped, ValuePayload, evaluate,
+    PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // A dual evaluates bound to its build of record (DUAL-DESIGN DL3):
@@ -637,10 +637,14 @@ pub use topo::coincidence;
 // `ProgramStep::AlongTrace` say which crossing and which way
 // (`TraceCrossing`, `TracePassage`, `TraceSense`), and a resolution
 // that refuses says why (`ProgramResolveFault`, `TraceRefusal`,
-// `TraceStepFault`).
+// `TraceStepFault`). A resolution answers the kernel's loops beside
+// where each was written (`ResolvedProgram`, `WrittenAt`,
+// `LoopWrittenAt`; `WrittenAtFault` refuses a map built by hand), which
+// the step-edges door reads its records through.
 pub use editor_core::{
-    CanonicalSegment, DrawnOn, LoopProgram, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError,
-    StepArg, StepSegmentsError, TraceCrossing, TracePassage, TraceRefusal, TraceSense,
-    TraceStepFault, WrittenLoopFault, pen_fault, resolve_loops, resolve_written_loops,
+    CanonicalSegment, DrawnOn, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
+    RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
+    TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
+    pen_fault, resolve_loops, resolve_written_loops,
 };

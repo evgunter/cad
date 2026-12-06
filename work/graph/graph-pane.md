@@ -2,13 +2,15 @@
 id: graph-pane
 kind: unit
 title: graph: the Recipe graph pane (boxes, status indicator, readout, placed badge; select, hover, follow)
-status: dispatched
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: H
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
 branch: graph/pane
+closed: 2026-12-06
+pr: 8462
 ---
 
 
@@ -39,3 +41,10 @@ announce on `work/chrome/log.md`.
 - **Arrows between the same pair.** Pass each arrow's seat index as the
   layout's tiebreak key, so a lane belongs to its seat whatever order
   the arrows are listed in.
+
+## Closed
+
+PR 8462: `pane::graph`, a tab beside Features. It had a dual review on
+Opus 5.5 (mergeable, no MAJOR) and one fix pass. It merged over an
+inherited wasm32 clippy red from main, on Ev's ruling in chat; that
+red is filed as `work/oneround/wasm32-clippy-reds-on-an-unread-locus-pieces-field.md`.

@@ -150,7 +150,7 @@ pub use eval::{
     FamilyPlace, FamilyResult, Framed, Held, NamingKey, NaryAt, NodeError, NodeErrorClass,
     NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, NotNamed, PartFault, Piece,
     Pieces, PoseValue, ProfileLane, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand,
-    SplitSide, Stop, Stopped, ValuePayload, evaluate, traced_faces,
+    SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate, traced_faces,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
@@ -226,11 +226,11 @@ pub use product::{
     product, product_named, product_recorded,
 };
 pub use program::{
-    DrawnOn, LoopProgram, ProfileDoc, ProfilePartition, ProfilePayload, ProfileProgram,
-    ProgramArcData, ProgramRefusal, ProgramResolveFault, ProgramStep, ProgramTarget,
-    RecordedNotation, RecordedProgramError, SlotPayload, StepIdFault, StepSegmentsError,
-    TraceCrossing, TracePassage, TraceSense, WrittenLoopFault, resolve_loops,
-    resolve_written_loops,
+    DrawnOn, LoopProgram, LoopWrittenAt, ProfileDoc, ProfilePartition, ProfilePayload,
+    ProfileProgram, ProgramArcData, ProgramRefusal, ProgramResolveFault, ProgramStep,
+    ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram, SlotPayload,
+    StepIdFault, StepSegmentsError, TraceCrossing, TracePassage, TraceSense, WrittenAt,
+    WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,
