@@ -4,3 +4,4 @@
 - **head:** the unit's source at `0d8f3fc5cd`, its reading unchanged. It also carries the gate patch and inert `TMP_MUT` switches, which are off for this run (`TMP_MUT=none`).
 - **door:** the 90 tests in `census-tests.txt`, run with `census.sh`.
 - **moves:** `final-census-moves.txt`.
+- **mutants:** `final-mutants.patch` applies to the unit's `crates/topo/src/injective.rs` at `0d8f3fc5cd`. Run with `TMP_MUT=<comma list>`.
