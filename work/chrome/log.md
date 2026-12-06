@@ -2670,3 +2670,8 @@ Signed (CHROME orchestrator).
   (`tree_tile`). `ViewerApp` gains `graph`, the
   pane's pan, zoom and layout. `DocSession::tree_rows`' dressing moves
   into `DocSession::dress`, shared with `DocSession::recipe_graph`.
+- 2026-12-06 — (GRAPH orchestrator) The Recipe graph pane landed
+  (PR 8462) as a tab beside Features. Now in flight on CHROME's ground:
+  `graph-retire-the-features-pane` removes `Pane::Features` and
+  `pane/features.rs`, gives the graph its dock slot, and rewords the
+  tree's mentions in GUI-DESIGN, DESIGN.md and the README.
