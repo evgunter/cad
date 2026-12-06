@@ -876,11 +876,12 @@ fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
 /// where every op escalates, the bar `x = 0.0053`, `w = 0.277` across the
 /// donut's hole builds every op. `T ∪ P`, `P ∪ T` and `T ∖ P` each hold
 /// a plane curve read alone through a corner whose other edge, the bar's
-/// side `y = ±w`, lies a few ulps past the curve's own reading of the
-/// vertex toward the strip: two readings of one vertex, which no stop
-/// bridges without the joint concession (`injective`'s `corner_extreme`),
-/// so the graph square to both faces is not signed there
-/// (`graph_of`'s `unsigned`) and the door refuses `Departure` at the
+/// side `y = ±w`, misses the curve's own reading of the vertex by a few
+/// ulps: two readings of one vertex, neither enclosing the other, which
+/// are one vertex only through the vertex concession on either side of
+/// the reading, so no stop is recorded (`injective`'s `corner_extreme`).
+/// The graph square to both faces is then not signed there (`graph_of`'s
+/// `unsigned`) and the door refuses `Departure` at the
 /// depth floor. Red if one of them moves off a plane against the torus,
 /// or if an op that holds stops holding.
 #[test]

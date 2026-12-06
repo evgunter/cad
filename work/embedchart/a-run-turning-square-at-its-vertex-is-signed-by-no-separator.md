@@ -121,3 +121,36 @@ Units, in order:
 2. Square-to-both `t` (this row): `graph_of` at a run takes `t` square to both faces' leaving directions, falling back to today's. Add a doc note that `t` is a choice. Pin the fat bar's 6 asks and the tie bar's 3.
 
 The 12 asks left at `graph_run` go to `a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation`.
+
+## 2026-12-06: the far-side hull bridge, argued, built and dropped (PR 8450)
+
+`embedchart/square-run-t` built, as a separable second part, a bridge
+for the corner-extreme stop where the other edge `O` reads beyond the
+curve's reading of the vertex `vc` on the far side (away from the
+strip): the stop recorded with the strip check (d) read over the hull
+of `vc` and `O`'s reading. It moved no ask (fat bar and tie bar
+identical to part 1 alone; the tie bar's three need the strip side,
+which the design excludes: with a probe bridging both sides the tie bar
+is 10/0). It was reverted on the branch, by a revert commit.
+
+**The argument made.** The strip past `vc` holds no boundary; with (d)
+over the hull, the band between `vc` and `O` holds none either; so the
+strip and the band are one boundary-free region on `O`'s non-face side,
+outside the face; the zero is cut only within `vc` or in the strip.
+
+**Review A's counter (accepted).**
+- Once `O`'s reading is disjoint from `vc`, the curve's end and `O` are
+  provably different points, and they are one vertex only through
+  `on_vertex`'s ε concession (`SELF_INTERSECTION_CORNER_VERTEX`): the
+  bridge rests on that concession after all. `stops_by` itself bounds
+  nothing: `O` at `1e-9`, `1e-6` and `0.05` beyond the reading all stop
+  (probe `review_a_probe_far_side_gap_is_unbounded_in_stops_by`,
+  `embedchart/square-run-t-review-A` @ 6a3995596).
+- The region argument fails too: the curve's own span runs through the
+  band (the strip check skips the curve `ei` by index), so the band is
+  not boundary-free.
+
+Parked: the orchestrator's condition was a bridge with no concession.
+A sound form would have to bound the gap between the two readings by
+structure, not by `on_vertex`, and account for the curve in the band.
+

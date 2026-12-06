@@ -32,16 +32,18 @@ fat torus, `P ∖ T`) refuses too, before and after square to both; the
 fat bar's six moved asks are `T ∖ P` on three spellings, each asked
 twice.
 
-## Not yet traced
+## Not yet traced: trace first
 
-The pose dependence is untraced. The likely site, to check first:
-the corner-extreme stop (`corner_extreme`'s (a) on a plane) needs the
-other edge's direction to have an exactly zero component on the
-column's reference, which a plane frame turned off the world's axes,
-or one a hundred units out, reads only as an enclosure of zero, so no
-stop is recorded and the square run's zero is read past its vertex.
-Trace each refusing pose's pair to its exit (the census door and the
-departure trace) before deciding; the bar less the ring may exit
-elsewhere (the sharp-notch row
-`a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation` holds
-the census's twelve left at `graph_run`).
+The pose dependence is untraced; trace each refusing pose's pair to
+its exit (the census door and the departure trace) before proposing
+anything. One hypothesis, which can explain at most the turned pose:
+the corner-extreme stop's (a) on a plane needs the other edge's
+direction to have an exactly zero component on the column's reference,
+and a frame turned off the world's axes reads it only as an enclosure
+of zero, so no stop is recorded. It does not explain the other two:
+mirroring negates the components exactly, and a translation leaves the
+direction's components as they were, so the mirrored and the
+hundred-units-out poses probably exit somewhere else. The bar less the
+ring, refusing even as built, may exit elsewhere again (the sharp-notch
+row `a-sharp-notch-at-a-runs-vertex-needs-a-two-piece-presentation`
+holds the census's twelve left at `graph_run`).
