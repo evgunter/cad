@@ -181,6 +181,7 @@ partial_mirror! {
         Body => "a value, never a pose",
         Bodies => "a value, never a pose",
         Profile => "a value, never a pose",
+        Path => "a value, never a pose",
         Face => "a pick, which the pose is read off",
         Edge => "a pick, which the pose is read off",
         Vertex => "a pick, which the pose is read off",

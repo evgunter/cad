@@ -3008,7 +3008,7 @@ class Var:
         """What the variable holds, fixed at minting: a scalar's
         dimension word ("length", "angle", "scalar", "count"), a
         pose's ("point", "direction", "axis", "plane", "frame") or a
-        shape's ("body", "bodies", "profile"), or a space's ("space").
+        shape's ("body", "bodies", "profile", "path"), or a space's ("space").
         None for a handle read
         where the document held no such variable."""
     def __eq__(self, other: object) -> bool: ...
@@ -4446,7 +4446,7 @@ class Doc:
         """What KIND of node `node` is: one stable word per recipe
         node, and the read half of the `Node.*` constructor family.
 
-        The vocabulary, in full: `profile`, `extrude`, `revolve`,
+        The vocabulary, in full: `profile`, `path`, `extrude`, `revolve`,
         `tube`, `hollow_tube`, `loft`, `sweep`, `fillet`, `chamfer`,
         `shell`, `split`, `mirror`, `union`, `intersect`, `assemble`,
         `subtract`, `place`, `datum`, `world`, `space`,

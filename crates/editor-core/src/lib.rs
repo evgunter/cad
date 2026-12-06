@@ -226,7 +226,7 @@ pub use product::{
     product, product_named, product_recorded,
 };
 pub use program::{
-    DrawnOn, LoopProgram, LoopWrittenAt, ProfileDoc, ProfilePartition, ProfilePayload,
+    DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfilePartition, ProfilePayload,
     ProfileProgram, ProgramArcData, ProgramRefusal, ProgramResolveFault, ProgramStep,
     ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram, SlotPayload,
     StepIdFault, StepSegmentsError, TraceCrossing, TracePassage, TraceSense, WrittenAt,
