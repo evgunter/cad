@@ -1,9 +1,7 @@
 # Review B: PR 8433 `embedcorner/brick-steep-end` at `e664974a24`
 
-**Verdict: APPROVE-WITH-FIXES.** `past_line` implements (A) soundly. No MAJOR. The one fix is a row
-that goes red when `R` stops holding the cell (M1). No row does today: two such mutants survive.
-
-All runs: dev profile, private target, a worktree at the head.
+**Verdict: APPROVE-WITH-FIXES.** `past_line` implements (A) soundly; no MAJOR. The fix owed is a row
+red when `R` stops holding the cell (M1): two such mutants survive. Runs: dev, private target, head.
 
 ## Claims
 
@@ -17,71 +15,54 @@ All runs: dev profile, private target, a worktree at the head.
      `footprint`, `wraps`, `copies` / `copy_misses`, `reach_holds_only` (via `reach.ball()`) and
      `leaves_line` (twice per leg) all read `reach`. The presented rectangle is `(0, x.1) × (0, y.1)`.
      Nothing still reads the old hull.
-   - Probe: a ruling `u = w` added inside the cell past the line, `w ∈ {1.005, 1.01, 1.015, 1.019}`,
-     on the row's cylinder at the "beyond" cell. `present_chart` refuses `Local` at all four.
+   - Probe: a ruling `u = w`, `w ∈ {1.005 … 1.019}`, added in the row's "beyond" cell past the line:
+     `present_chart` refuses `Local` at all four.
 2. **Superset step. HOLDS (likely).**
    - `R ∩ Q ⊇` the face's part at both legs and both leans, with `x.1 == 0` and with `y.1 == 0`:
      the eight presentations in the row pass.
    - The mirror can reach a wall or vertex the hull did not. `reach_holds_only` is then asked of the
      mirrored ball and refuses `Local`. That costs only liveness, never soundness.
-   - The only cells this can change were refused before. `hi > 0` is unchanged, so no presentation
-     that existed before is altered.
 3. **Degenerate inputs. HOLDS (sure, by inspection).**
-   - `lo == hi == 0` gives `(0, −0)`, and `x.1 > 0` refuses `Local`. It is reachable only if the
-     affine image of a cell has no width, and it is safe.
-   - `hi == −0.0`, from `max(−0.0, 0.0)`: the test is `> 0.0`, so it mirrors exactly as `+0`.
+   - `lo == hi == 0` gives `(0, −0)`; `x.1 > 0` refuses `Local`. Reachable only for a zero-width image; safe.
+   - `hi == −0.0` (from `max(−0.0, 0.0)`) fails `> 0.0` and mirrors exactly as `+0` does.
    - `hi` a rounding above `0`: the hull is kept and is thin.
      `a_quadrant_of_no_width_departs_at_its_arm` passes. It is a hand-built **plane** rectangle fed
      to `signed` / `sign_on`, so it supports the lever claim (the `Zero::Point` arm departs by
      `leaving(s)`, not by extent). It does not exercise `quadrant`'s thin path. The node-sector
      pair the lane measured has no row now (M2).
-4. **`h` and the turn. HOLDS (sure).** `wraps(periodic, footprint)` is checked after the mirror, on
-   the mirrored footprint, so a doubled `R` past a turn refuses. `h = −lo` gives exactly twice the
-   hull's extent on that axis.
+4. **`h` and the turn. HOLDS (sure).** `wraps` reads the mirrored footprint, after the mirror, so a
+   doubled `R` past a turn refuses. `h = −lo` exactly doubles the hull on that axis.
 5. **Rows and mutants. Partly HOLDS (sure).** The four rows pass, including
    `a_cylinders_corner_at_a_vertex_alone_is_its_quadrant`. Mutants of `past_line`'s else-arm:
 
-   | else-arm | line-corner row | pair row |
-   |---|---|---|
-   | `(lo, hi)` (hull kept) | red | red |
-   | `(−hi, hi)` | red | red |
-   | `(lo, lo)` | red | red |
-   | `(lo, 1.0)` (wide) | red | red |
-   | `(lo, −0.25·lo)` | red | pass |
-   | `(0.0, −lo)` (**`R` misses the cell**) | **pass** | **pass** |
-   | `(0.5·lo, −lo)` (**`R` holds half**) | **pass** | **pass** |
+   - Both rows red: `(lo, hi)` (hull kept), `(−hi, hi)`, `(lo, lo)`, `(lo, 1.0)`.
+   - Line-corner row only: `(lo, −0.25·lo)`.
+   - **Both rows pass:** `(0.0, −lo)` (`R` misses the cell) and `(0.5·lo, −lo)` (`R` holds half).
 
    - With the hull kept, the brick test is red again with the original refusal (26.5 s).
-   - "Both leans": the loop breaks at the first `Ok` and otherwise returns the last `Err`, so
-     `Local` means every rung refused. HOLDS.
+   - "Both leans" HOLDS: the loop returns the last `Err` only when every rung refused.
    - The rows assert only `> 0.01`, never the extent or that `R` holds the cell. See M1.
 6. **Sweep. HOLDS with two omissions (likely).** I grepped for `lo().min(0.0)` / `hi().max(0.0)` and
    for `hi() <= 0`.
-   - Line clips and `present_line_corner`: `Zero::Side` of no width, levered at the arm. Agree.
-   - `beside_line`: already widens. Agree.
-   - `sign_on`: levers at the arm. Agree.
-   - **Not in the PR's table:** `present_plane_corner` (`:10088`) builds the same hull
-     `(lo.min(0), hi.max(0))`. It presents `y = (0, 0)` as `Zero::Side` and does not refuse, so it
-     is outside this gap.
-   - **Not in the PR's table:** `present_plane`'s line edge (`:6068`) and its cones (`:6318`)
-     answer `Vacuous` / `None` at `hi <= 0` for this same shape (N1).
+   - Agree on line clips and `present_line_corner` (a zero-width `Zero::Side` levered at the arm),
+     on `beside_line` (already widens) and on `sign_on` (levers at the arm).
+   - **Not in the PR's table:** `present_plane_corner` (`:10088`), the same hull, presenting
+     `y = (0, 0)` as `Zero::Side` without refusing; and `present_plane`'s line edge (`:6068`) and
+     cones (`:6318`), which answer `Vacuous` / `None` at `hi <= 0` for this shape (N1).
    - The 8 shared-Edge refusals cannot be `quadrant`'s: `present_quadrant` reads only a vertex the
      pair shares alone. I did not re-trace `graph_read`: UNSURE.
 7. **Nothing certifies that should not.**
-   - The brick's file, plus `a_ruling_through_a_box_corner_edge` and `parallel_cylinder_join`:
-     28/28 pass. The brick took 142 s, run beside 27 others.
-   - `topo` `presentation_rows` + `margin_rows`: 331/331. `mesh` `winding_rows`: 4/4.
+   - Pass: the brick's file with `a_ruling_through_a_box_corner_edge` and `parallel_cylinder_join`
+     (28/28; the brick 142 s beside 27 others); topo's two modules (331/331); mesh's (4/4).
    - **Census door: NOT re-run. UNSURE.** The lane's files are not in any branch I can read.
      `TMP_GATE` (`embed/both-stuck-probe`) calls an `embedded(&Side, …)` that no longer matches
-     today's `embedded(&Geometric, faces, …)`, so porting it means rework. The "byte-identical,
-     3159 asks" claim stands only on the lane's word.
+     today's signature. "Byte-identical, 3159 asks" stands on the lane's word.
 8. **Cross-program edit. HOLDS (likely).** It appends a dated evidence section only, with no
    frontmatter or status change. It is consistent with the trace and with the unit's row. Its own
    "not checked" note is honest.
-9. **Texts. HOLDS, with nits (S1, S2).** The argument is at `past_line`, and `quadrant`'s doc points
-   to it. A stranger finds it from `quadrant`.
-10. **CI.** Draft: every hosted job is `skipped`. Locally on the head: `scripts/run-gates.sh` rc 0
-    (GATE_BASE `f6f1dd25ae`), `work.py lint` ok, `cargo fmt --check -p topo` clean.
+9. **Texts. HOLDS, with nits (S1, S2).** The argument is at `past_line`, reached from `quadrant`'s doc.
+10. **CI.** Hosted jobs all `skipped` (draft). Locally: `run-gates.sh` rc 0 (base `f6f1dd25ae`),
+    `work.py lint` ok, `cargo fmt --check -p topo` clean.
 
 ## Findings
 
@@ -105,24 +86,21 @@ All runs: dev profile, private target, a worktree at the head.
   - `present_plane`'s line edge (`:6068`, `y.hi() <= 0.0` → `Vacuous`) and its cone pieces
     (`:6318`) do the same for exactly this shape;
   - the closed row `a-vertex-alone-quadrant-a-cell-holds-along-one-edge-has-no-width-to-depart-across`
-    describes the planar corner reading returning `Vacuous` at `≤ 0`.
-
-  (A) is still sound, and the ruling is the orchestrator's. But the decline's logged reason is not
-  accurate. The same shape now gets two answers: `Vacuous` on a plane, the mirrored `R` on a
-  cylinder.
+    describes the planar corner reading's `Vacuous` at `≤ 0`.
+  (A) is still sound and the ruling stands, but the logged reason is not accurate. The same shape
+  now gets two answers: `Vacuous` on a plane, the mirrored `R` on a cylinder.
 
 ## Style
 
-Exercised: Q1, Q2, Q3, Q4, Q6, Q7. Not exercised: Q5 (module doc) and Q8. `injective.rs` is about 40k
-lines, and I read `present_quadrant`, `quadrant`, `past_line`, `sign_on`, `present_plane`,
-`present_plane_corner` and the rows, not the whole file.
+Exercised: Q1, Q2, Q3, Q4, Q6, Q7. Not: Q5, and Q8 (`injective.rs` is ~40k lines; I read the
+functions named above and the rows, not the whole file).
 
 - **S1** `injective.rs:10796–10798`. `past_line`'s doc attributes to `present_quadrant` an argument
   "for any rectangle holding the cell and `V`", which that doc does not state: it states it of `R`
   as defined. The generalisation is the PR's own step and should read as one. Q2, likely.
-- **S2** `injective.rs:10786–10810`. 22 lines of doc for a one-line function. The soundness half
-  partly restates `present_quadrant`'s "Why the face's part of the cell lies in `Q`" rather than
-  pointing to it. The phrase "which [`quadrant`] does not read" is hard to parse. Q2, unsure.
+- **S2** `injective.rs:10786–10810`. 22 doc lines for a one-line function, partly restating
+  `present_quadrant`'s "Why …" instead of pointing to it; "which [`quadrant`] does not read" is
+  hard to parse. Q2, unsure.
 - **S3** `injective.rs:10715–10716`. The name `past_line` reads like a predicate or a position, not
   "`R`'s range on an axis". It also takes the hull already widened by its caller, so the
   widen-to-`V` and the mirror are split across two places. I would have one helper take the cell's
@@ -137,9 +115,6 @@ lines, and I read `present_quadrant`, `quadrant`, `past_line`, `sign_on`, `prese
   matters.
 - **S6** `injective.rs:28802`. The row's assertion `q.x.1 > 0.01 && q.y.1 > 0.01` is monotone in
   the easy direction: a wider or misplaced `R` passes it (M1). Q3, sure.
-- **S7** Unit row, "Measured". The brick's time (46.6 s) and the census tallies are measurements
-  with no guard or register. The time is incidental. The tallies are the PR's evidence that nothing
-  certifies newly, and they live only in prose. Q6, unsure.
-- **S8** (off-target, pre-existing on main) `crates/topo/src/census.rs:24276` and
-  `crates/topo/src/splitting/rules.rs:1328`: modules named `edge_view_review_probes` sit on main.
-  Review probes look to have merged. Not this PR. Unsure.
+- **S7** Unit row, "Measured": the census tallies, the PR's evidence that nothing newly certifies,
+  live only in prose, with no guard or register. Q6, unsure.
+- **S8** (off-target, main) `topo/src/census.rs:24276`: review-probe modules merged? Unsure.
