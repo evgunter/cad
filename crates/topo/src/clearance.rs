@@ -5291,6 +5291,7 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis_v: bool) -> f64 {
         (Axis::U, cell.u)
     };
     injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
+        .filter(|_| std::env::var_os("TMP_MIDCUT").is_none())
         .filter(|&at| lo < at && at < hi)
         .unwrap_or_else(|| geom::mid_param(lo, hi))
 }

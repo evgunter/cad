@@ -508,6 +508,16 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
     ));
     for (what, body, faces, stop) in &bodies {
         let [whole, pair] = read(body, faces);
+        if std::env::var_os("TMP_PRINT").is_some() {
+            eprintln!("REVIEWB {what}: pair {pair:?} whole {whole:?}");
+            let band = Band::linear(tol()).unwrap();
+            let g = body.geometric();
+            for [a, b] in [["P", "T"], ["S", "P"], ["S", "stepR"]] {
+                let v = crate::clearance::embedded(&g, vec![faces[a], faces[b]], band, budgets()).verdict;
+                eprintln!("REVIEWB {what}: {a}x{b} {v:?}");
+            }
+            continue;
+        }
         assert!(
             matches!(pair, Embedding::Embedded),
             "{what}, back against S: {pair:?}"

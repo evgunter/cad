@@ -3884,11 +3884,32 @@ fn vacuous(
             .iter()
             .filter(|&&(s, _, _)| s.axis() != held)
             .map(|&(s, at, e)| Clip::line(s, at, vec![e]))
-            .filter(|d| convex(b, &c, d))
+            .filter(|d| std::env::var("TMP_MUT").as_deref() == Ok("noconvex") || convex(b, &c, d))
+            .filter(|_| std::env::var("TMP_MUT").as_deref() != Ok("nofix"))
             .collect();
+        // REVIEW-B PROBE: `whole` runs on past the partner's bound to the
+        // whole line wherever a partner shares a corner.
+        let whole = std::env::var("TMP_MUT").as_deref() == Ok("whole")
+            && partners.iter().any(|d| !corners(b, &c, d).is_empty());
+        if touches && std::env::var_os("TMP_DIFF").is_some() {
+            let cov = |p: &[Clip]| {
+                run_on(b, lines, &c, p)
+                    .is_some_and(|r| covered(axis.of(rect), &r, lines.periodic[axis.index()]))
+            };
+            if cov(&partners) && !cov(&[]) {
+                eprintln!(
+                    "REVIEWB-DIFF test={} side={side:?} line={line:?} rect={rect:?} posed={posed}",
+                    std::thread::current().name().unwrap_or("?")
+                );
+            }
+        }
         touches
-            && run_on(b, lines, &c, &partners)
-                .is_some_and(|r| covered(axis.of(rect), &r, lines.periodic[axis.index()]))
+            && run_on(b, lines, &c, &partners).is_some_and(|mut r| {
+                if whole {
+                    r.push(whole_line());
+                }
+                covered(axis.of(rect), &r, lines.periodic[axis.index()])
+            })
     })
 }
 
@@ -17699,6 +17720,49 @@ mod presentation_rows {
                 chart(&s, &l_short(0.1, false), &[2, 3, 4], u, v),
                 Read::Local,
                 "{turn} round: the edge ends a tenth short, at no shared vertex"
+            );
+        }
+    }
+
+    /// REVIEW-B PROBE: a reflex partner reaches [`vacuous`] with
+    /// `inside` false (the L's notch cell beside the reflex corner
+    /// `(1, 1/2)`: both lines touch it from outside), `convex` refuses it,
+    /// and the run-on it would give runs back along the edge, not past
+    /// the corner.
+    #[test]
+    fn review_b_a_reflex_partner_reaches_vacuous() {
+        let s = cylinder();
+        let b = l_shape();
+        assert_eq!(chart(&s, &b, &[2, 3], (1.0, 1.5), (0.5, 0.75)), Read::Vacuous);
+        let c = Clip::line(Side::XHi, iv0(1.0), vec![3]);
+        let d = Clip::line(Side::YHi, iv0(0.5), vec![2]);
+        assert!(!corners(&b, &c, &d).is_empty(), "they share the reflex corner");
+        assert!(!convex(&b, &c, &d), "reflex");
+        let r = run_on(&b, Lines::of(&s), &c, &[d]).unwrap();
+        eprintln!("REVIEWB reflex run_on ranges {r:?}");
+        assert!(r.iter().all(|i| i.lo() >= 0.5 && i.hi() <= 1.0), "{r:?}");
+        // The reflex end's rounding gap: the edge `u = 1` starts two
+        // few_ulps above the reflex corner; the cell's side reaching it
+        // is read through the other line's cover.
+        let mut short = l_shape();
+        short.edges[3] = rim(4, [4, 5], Axis::U, 1.0, (1.0, 0.5 + 2.0 * few_ulps(1.0)), (1.0, 1.0));
+        let short = short.with_runs();
+        eprintln!(
+            "REVIEWB reflex-short read {:?}",
+            chart(&s, &short, &[2, 3], (1.0, 1.5), (0.5, 0.75))
+        );
+    }
+
+    /// REVIEW-B PROBE: the run-on's stretch is bounded by the shared key,
+    /// not by any tolerance: an edge ending a tenth (and four tenths)
+    /// short of a convex corner it shares by key.
+    #[test]
+    fn review_b_the_run_on_spans_any_gap_at_a_shared_key() {
+        let s = cylinder();
+        for short in [0.1, 0.4] {
+            eprintln!(
+                "REVIEWB shared-key gap {short}: {:?}",
+                chart(&s, &l_short(short, true), &[2, 3, 4], (1.0, 1.5), (0.75, 1.0))
             );
         }
     }
