@@ -191,6 +191,8 @@ mod docm9_range;
 mod door_step_order;
 #[path = "dsc_checks.rs"]
 mod dsc_checks;
+#[path = "dual_slots.rs"]
+mod dual_slots;
 #[path = "e4_dual_door.rs"]
 mod e4_dual_door;
 #[path = "e6_drive_over_a_loft_at_interval.rs"]

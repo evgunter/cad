@@ -381,7 +381,10 @@ where
 /// A dual's method is its base scalar's, on its value part.
 macro_rules! the_base {
     ($($base:ty),*) => {$(
-        impl ScalarLanes for geom_core::Dual<$base> {
+        impl<D: geom_core::Tangent<$base>> ScalarLanes for geom_core::Dual<$base, D>
+        where
+            Self: Decide<Value = $base>,
+        {
             fn within_band(
                 carrier: &Curve3<$base>,
                 params: ($base, $base),

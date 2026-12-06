@@ -551,23 +551,24 @@ where
 /// is a separate act on the same environment and stays that way — a box
 /// that silently seeded would make "the derivative with respect to what"
 /// a property of the analysis box.
-impl<T: AxisScalar> AxisScalar for geom_core::Dual<T>
+impl<T: AxisScalar, D: geom_core::Tangent<T>> AxisScalar for geom_core::Dual<T, D>
 where
-    geom_core::Dual<T>: geom_core::Real,
+    geom_core::Dual<T, D>: geom_core::Real,
 {
     fn axis(lo: f64, hi: f64) -> Option<Self> {
-        T::axis(lo, hi).map(geom_core::Dual::constant)
+        T::axis(lo, hi).map(geom_core::Dual::still)
     }
 }
 
 /// **A scalar that can carry a derivative seed** — the [`AxisScalar`]
 /// seam's twin (E4): a compile-time, per-scalar capability behind a
-/// scalar-free option ([`crate::eval::EvalOptions::seed`]).
+/// scalar-free option ([`crate::eval::EvalOptions::seeding`]).
 ///
 /// [`Self::seed`] answers the ALREADY-LIFTED parameter value with a
-/// unit tangent attached — exactly `1.0` on the seeded parameter's
-/// lift — or `None` when this scalar has no tangent channel to carry
-/// one. Taking the lifted value rather than the raw `f64` is what makes
+/// unit tangent attached in the slot asked for — exactly `1.0` there
+/// on the seeded parameter's lift, zero in every other slot — or `None`
+/// when this scalar has no tangent channel to carry one, or no such
+/// slot. Taking the lifted value rather than the raw `f64` is what makes
 /// seeding compose with the parameter box: at `Dual<Interval>` the
 /// value channel already carries the axis enclosure
 /// (`nominal + [lo, hi]`, outward-rounded), and the seed touches only
@@ -581,14 +582,20 @@ where
 /// [`ParamBoxError::AxisUnrepresentable`]'s posture, on the derivative
 /// axis.
 pub trait SeedScalar: geom_core::Real {
-    /// `lifted` with a unit tangent attached, or `None` when this
-    /// scalar carries no tangent channel.
-    fn seed(lifted: Self) -> Option<Self>;
+    /// `lifted` with a unit tangent in `slot`, or `None` when this
+    /// scalar carries no tangent channel or no such slot.
+    fn seed(lifted: Self, slot: geom_core::TangentSlot) -> Option<Self>;
+
+    /// How many slots this scalar's tangent has: zero for a scalar with
+    /// no tangent channel.
+    const SLOTS: usize;
 }
 
 /// A point scalar carries no tangent channel: every seed refuses.
 impl SeedScalar for f64 {
-    fn seed(_lifted: Self) -> Option<Self> {
+    const SLOTS: usize = 0;
+
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Option<Self> {
         None
     }
 }
@@ -597,7 +604,9 @@ impl SeedScalar for f64 {
 /// exactly what `f64` carries — no tangent channel.
 #[cfg(feature = "probe")]
 impl SeedScalar for geom_core::Probe {
-    fn seed(_lifted: Self) -> Option<Self> {
+    const SLOTS: usize = 0;
+
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Option<Self> {
         None
     }
 }
@@ -607,7 +616,9 @@ impl SeedScalar for geom_core::Probe {
 /// separate acts on the same environment (the `AxisScalar` dual impl
 /// states the same boundary from the other side).
 impl SeedScalar for geom_core::Interval {
-    fn seed(_lifted: Self) -> Option<Self> {
+    const SLOTS: usize = 0;
+
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Option<Self> {
         None
     }
 }
@@ -619,23 +630,115 @@ impl<T: SeedScalar> SeedScalar for geom_core::Sym<T>
 where
     geom_core::Sym<T>: geom_core::Real,
 {
-    fn seed(_lifted: Self) -> Option<Self> {
+    const SLOTS: usize = 0;
+
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Option<Self> {
         None
     }
 }
 
 /// A dual is the tangent bundle (DL1): the seed is the base scalar's
-/// exact `1.0` on the tangent channel, beside whatever the value channel
-/// already carries — the nominal at `Dual64`, the leaf's enclosure at
-/// `Dual<Interval>` (the certified tier's composition: value channel
-/// the box, tangent channel the seed).
-impl<T: geom_core::Real> SeedScalar for geom_core::Dual<T>
+/// exact `1.0` in the slot's place on the tangent channel and zero in
+/// every other, beside whatever the value channel already carries —
+/// the nominal at `Dual64`, the leaf's enclosure at `Dual<Interval>`
+/// (the certified tier's composition: value channel the box, tangent
+/// channel the seed). A slot past the tangent's count is `None`.
+impl<T: geom_core::Real, D: geom_core::Tangent<T>> SeedScalar for geom_core::Dual<T, D>
 where
-    geom_core::Dual<T>: geom_core::Real,
+    geom_core::Dual<T, D>: geom_core::Real,
 {
-    fn seed(lifted: Self) -> Option<Self> {
-        Some(geom_core::Dual::variable(lifted.value))
+    const SLOTS: usize = D::SLOTS;
+
+    fn seed(lifted: Self, slot: geom_core::TangentSlot) -> Option<Self> {
+        geom_core::Dual::seeded(lifted.value, slot)
     }
+}
+
+/// **Which parameter each slot of an evaluation's tangent carries** —
+/// the E4 seeding ([`crate::eval::EvalOptions::seeding`]): a list of
+/// (slot, parameter), at most one parameter per slot and one slot per
+/// parameter. Empty — the default — is every build-path evaluation.
+///
+/// A reader of a derivative asks for a PARAMETER ([`Self::tangent`])
+/// and gets its slot's derivative or [`NotCarried`]; no reader has to
+/// know a slot index. A request over more parameters than a scalar's
+/// slots is several evaluations, each seeded with a part of the list
+/// ([`Self::of`] over each chunk).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct Seeding(Vec<(geom_core::TangentSlot, VarId)>);
+
+impl Seeding {
+    /// One parameter, in slot 0: a one-slot pass.
+    #[must_use]
+    pub fn one(var: VarId) -> Self {
+        Self(vec![(geom_core::TangentSlot(0), var)])
+    }
+
+    /// `params` in slots `0, 1, …` in the order given, or the first
+    /// parameter that repeats.
+    ///
+    /// # Errors
+    ///
+    /// A parameter given twice: it would carry one derivative in two
+    /// slots, which no reader could tell apart.
+    pub fn of(params: impl IntoIterator<Item = VarId>) -> Result<Self, VarId> {
+        let mut pairs: Vec<(geom_core::TangentSlot, VarId)> = Vec::new();
+        for (i, var) in params.into_iter().enumerate() {
+            if pairs.iter().any(|&(_, v)| v == var) {
+                return Err(var);
+            }
+            pairs.push((geom_core::TangentSlot(i), var));
+        }
+        Ok(Self(pairs))
+    }
+
+    /// No parameter is seeded.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The (slot, parameter) pairs, in slot order.
+    pub fn pairs(&self) -> impl Iterator<Item = (geom_core::TangentSlot, VarId)> + '_ {
+        self.0.iter().copied()
+    }
+
+    /// The slot `var` is carried in, or [`NotCarried`].
+    ///
+    /// # Errors
+    ///
+    /// [`NotCarried`] when this seeding does not seed `var`.
+    pub fn slot_of(&self, var: VarId) -> Result<geom_core::TangentSlot, NotCarried> {
+        self.0
+            .iter()
+            .find(|&&(_, v)| v == var)
+            .map(|&(slot, _)| slot)
+            .ok_or(NotCarried { var })
+    }
+
+    /// The derivative of `x` with respect to `var`: the slot this
+    /// seeding carries `var` in, read off `x`'s tangent.
+    ///
+    /// # Errors
+    ///
+    /// [`NotCarried`] when this seeding does not seed `var` (or `x`'s
+    /// tangent has no such slot, which an evaluation this seeding bound
+    /// cannot produce).
+    pub fn tangent<T: geom_core::Real, D: geom_core::Tangent<T>>(
+        &self,
+        x: &geom_core::Dual<T, D>,
+        var: VarId,
+    ) -> Result<T, NotCarried> {
+        x.slot(self.slot_of(var)?).ok_or(NotCarried { var })
+    }
+}
+
+/// A derivative asked for with respect to a parameter the evaluation
+/// did not seed: no slot carries it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotCarried {
+    /// The parameter asked for.
+    pub var: VarId,
 }
 
 /// A seed that cannot be bound — refused at env construction, before
@@ -669,6 +772,16 @@ pub enum SeedError {
     TangentUnrepresentable {
         /// The variable that was asked for.
         var: SpokenVar,
+    },
+    /// The seeding puts a variable in a slot past the evaluation
+    /// scalar's count: that scalar carries fewer derivatives per number.
+    SlotUnrepresentable {
+        /// The variable that was asked for.
+        var: SpokenVar,
+        /// The slot it was asked in.
+        slot: usize,
+        /// How many slots the scalar has.
+        slots: usize,
     },
 }
 
@@ -720,6 +833,16 @@ impl crate::Say for SeedError {
                     Recourse("evaluate at a dual scalar, or drop the seed")
                 )
             ),
+            Self::SlotUnrepresentable { var, slot, slots } => say!(
+                f,
+                "parameter ",
+                by.var(var),
+                format_args!(
+                    " is seeded in derivative slot {slot} and this evaluation scalar \
+                 carries {slots}. {}",
+                    Recourse("seed at most as many parameters as the scalar carries slots")
+                )
+            ),
         }
     }
 }
@@ -731,58 +854,64 @@ impl core::fmt::Display for SeedError {
     }
 }
 
-/// Attaches the E4 seed to one binding of an already-built parameter
-/// environment: exactly one parameter's lift gains tangent `1.0`; every
+/// Attaches the E4 seeding to an already-built parameter environment:
+/// each seeded parameter's lift gains a unit tangent in its slot; every
 /// other binding — unseeded parameters and, through `T::from_f64`,
-/// every literal — keeps tangent zero by construction.
+/// every literal — keeps a zero tangent by construction.
 ///
 /// The environment is whichever door built it ([`crate::Doc::var_env`]
-/// or [`var_env_over`]), so seeding composes with the parameter box
-/// by doing nothing besides the one tangent write. **One seed per
-/// environment is the caller's obligation, not this door's check**
-/// (E4: n parameters ⇒ n independent passes): an environment records
-/// no provenance, so a second call on an already-seeded environment
-/// layers a second unit tangent — the multi-seed vector environment
-/// E11.4 leaves out — rather than refusing. The evaluation service
-/// calls this exactly once, on the environment it just built; a
-/// caller composing by hand starts from one of the two doors each
-/// time.
+/// or [`var_env_over`]), so seeding composes with the parameter box by
+/// doing nothing besides the tangent writes. A [`Seeding`] seeds each
+/// parameter in one slot and each slot with one parameter, so no
+/// binding is seeded twice.
 ///
 /// # Errors
 ///
-/// [`SeedError`], checked against the DOCUMENT first so an unknown or
-/// structural name refuses identically at every scalar, and the
-/// per-scalar capability refusal comes only after the name is real.
+/// [`SeedError`] for the first pair, in slot order, that cannot bind:
+/// checked against the DOCUMENT first so an unknown or structural name
+/// refuses identically at every scalar, and the per-scalar capability
+/// refusals (no tangent; no such slot) come only after the name is real.
 pub fn seed_env<T: SeedScalar + geom_core::predicate::Decide, P>(
     doc: &Doc<P>,
     mut env: crate::expr::VarEnv<T>,
-    seed: VarId,
+    seeding: &Seeding,
 ) -> Result<crate::expr::VarEnv<T>, SeedError> {
-    let spoken = doc.spoken_var(seed);
-    if doc.var(seed).is_some_and(|v| v.free().is_none()) {
-        return Err(SeedError::SeedOnNonFreeVar { var: spoken });
-    }
-    match doc.free(seed) {
-        None => Err(SeedError::UnknownVar { var: spoken }),
-        Some(FreeVar::Count { .. }) => Err(SeedError::CountVar { var: spoken }),
-        Some(FreeVar::Continuous { .. }) => {
-            // Both environment doors bind every document parameter, so
-            // a continuous document parameter always has a continuous
-            // binding; answering `UnknownVar` on a broken pairing (a
-            // caller's env built from a different document) is
-            // fail-honest, never a wrong number.
-            let Some(crate::expr::ParamValue::Continuous { value, .. }) =
-                env.bindings.get_mut(&seed)
-            else {
-                return Err(SeedError::UnknownVar { var: spoken });
-            };
-            *value = T::seed(*value).ok_or(SeedError::TangentUnrepresentable { var: spoken })?;
-            // The defined variables re-bind over the seeded input, so
-            // each carries its derivative: the pushforward.
-            doc.bind_definitions(&mut env);
-            Ok(env)
+    for (slot, seed) in seeding.pairs() {
+        let spoken = doc.spoken_var(seed);
+        if doc.var(seed).is_some_and(|v| v.free().is_none()) {
+            return Err(SeedError::SeedOnNonFreeVar { var: spoken });
+        }
+        match doc.free(seed) {
+            None => return Err(SeedError::UnknownVar { var: spoken }),
+            Some(FreeVar::Count { .. }) => return Err(SeedError::CountVar { var: spoken }),
+            Some(FreeVar::Continuous { .. }) => {
+                // Both environment doors bind every document parameter,
+                // so a continuous document parameter always has a
+                // continuous binding; answering `UnknownVar` on a broken
+                // pairing (a caller's env built from a different
+                // document) is fail-honest, never a wrong number.
+                let Some(crate::expr::ParamValue::Continuous { value, .. }) =
+                    env.bindings.get_mut(&seed)
+                else {
+                    return Err(SeedError::UnknownVar { var: spoken });
+                };
+                if T::SLOTS == 0 {
+                    return Err(SeedError::TangentUnrepresentable { var: spoken });
+                }
+                *value = T::seed(*value, slot).ok_or(SeedError::SlotUnrepresentable {
+                    var: spoken,
+                    slot: slot.0,
+                    slots: T::SLOTS,
+                })?;
+            }
         }
     }
+    // The defined variables re-bind over the seeded inputs, so each
+    // carries its derivatives: the pushforward.
+    if !seeding.is_empty() {
+        doc.bind_definitions(&mut env);
+    }
+    Ok(env)
 }
 
 /// One axis of a [`ParamBox`]: the offsets the box spans on that

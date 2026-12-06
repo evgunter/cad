@@ -6,7 +6,7 @@
 //!
 //! - [`sensitivities`] — the n-pass forward driver: one `Dual64`
 //!   evaluation per continuous document parameter with that parameter
-//!   seeded ([`crate::eval::EvalOptions::seed`]), ∂m/∂pᵢ read off the
+//!   seeded ([`crate::eval::EvalOptions::seeding`]), ∂m/∂pᵢ read off the
 //!   measure payload's PUBLIC tangent field — never off `Bounds` (E9).
 //! - [`stackup()`] — the E5 typed report over a driven box:
 //!   `worst_case` gates, everything else is advisory and forfeits
@@ -724,7 +724,7 @@ fn driver(
             pin,
         );
         let outcome = record
-            .read(doc, &pass, value, &chamber)
+            .read(doc, &pass, value, *name, &chamber)
             .map_err(|e| match e {
                 Unread::Binding(v) => SensitivityRefusal::Binding(v),
                 Unread::Drift(Drift { pass, base }) => SensitivityRefusal::MeasuredValueDrift {
@@ -778,7 +778,10 @@ fn pass_opts(
     stop: &crate::Stop,
 ) -> EvalOptions {
     stop.options(EvalOptions {
-        seed,
+        seeding: seed.map_or_else(
+            crate::analysis::Seeding::default,
+            crate::analysis::Seeding::one,
+        ),
         resolver: resolver.cloned(),
         ..EvalOptions::default()
     })
@@ -1020,7 +1023,8 @@ impl Record {
 
     /// **The report's reading of one pass** (E9 lives here): bound to
     /// the build of record by identity, its measured value compared
-    /// with the record's, then the tangent off the value's public field.
+    /// with the record's, then the tangent the pass's seeding carries
+    /// `param` in.
     /// A non-finite tangent under a finite value is the forfeiture
     /// state, NEVER a refusal; a measured value with no value in the
     /// pass is the entry's own refusal, unliftable when the lift
@@ -1034,6 +1038,7 @@ impl Record {
         doc: &Doc<ProfileProgram>,
         pass: &Evaluation<Dual64>,
         value: VarId,
+        param: VarId,
         chamber: &Chamber,
     ) -> Result<SensitivityOutcome, Unread> {
         BuildIdentity::of(pass)
@@ -1053,7 +1058,12 @@ impl Record {
                 }));
             }
         }
-        let tangent = measured.deriv;
+        // A pass that does not carry `param` was seeded otherwise than
+        // the request: built over other options than its entry's.
+        let tangent = pass
+            .seeding()
+            .tangent(&measured, param)
+            .map_err(|_| Unread::Binding(BindingViolation::Options))?;
         Ok(if tangent.is_finite() {
             SensitivityOutcome::Derivative {
                 value: tangent,
@@ -2391,7 +2401,7 @@ mod tests {
         let (doc, depth, thickness) = slab(1.0);
         let record = Record::new(&doc, &record_run(&doc), thickness).expect("binds");
         let mut pass = pass_run(&doc, depth);
-        match record.read(&doc, &pass, thickness, &Chamber::LocalOnly) {
+        match record.read(&doc, &pass, thickness, depth, &Chamber::LocalOnly) {
             Ok(SensitivityOutcome::Derivative { value, .. }) => assert_eq!(value, 1.0),
             other => panic!("the unperturbed pass reads its derivative: {other:?}"),
         }
@@ -2405,7 +2415,7 @@ mod tests {
         let base = value.value;
         value.value = f64::from_bits(base.to_bits() + 1);
         let perturbed = value.value;
-        match record.read(&doc, &pass, thickness, &Chamber::LocalOnly) {
+        match record.read(&doc, &pass, thickness, depth, &Chamber::LocalOnly) {
             Err(Unread::Drift(Drift { pass, base: got })) => {
                 assert_eq!(pass.to_bits(), perturbed.to_bits(), "the pass's value half");
                 match got {
@@ -2449,7 +2459,7 @@ mod tests {
             }),
         );
         let outcome = record
-            .read(&doc, &pass, thickness, &Chamber::LocalOnly)
+            .read(&doc, &pass, thickness, depth, &Chamber::LocalOnly)
             .expect("a refused measure is an entry, not a refusal");
         let SensitivityOutcome::MeasureRefused {
             node: Some(at),
@@ -2483,6 +2493,7 @@ mod tests {
             &doc,
             pass,
             thickness,
+            depth,
             &Chamber::LocalOnly,
         ) {
             Err(Unread::Binding(v)) => v,

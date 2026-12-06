@@ -1502,8 +1502,8 @@ impl LocalizeLane for geom_core::Probe {}
 
 impl LocalizeLane for geom_core::Interval {}
 
-impl<T> LocalizeLane for geom_core::Dual<T> where
-    geom_core::Dual<T>: Decide + AtRestPolicy + crate::mate::SolveScalar
+impl<T, D> LocalizeLane for geom_core::Dual<T, D> where
+    geom_core::Dual<T, D>: Decide + AtRestPolicy + crate::mate::SolveScalar
 {
 }
 

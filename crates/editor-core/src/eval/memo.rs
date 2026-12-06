@@ -152,22 +152,49 @@ impl Default for KeyHasher {
 /// scalar joins by stating its exact representation here: everything
 /// of the value a node's op can read.
 ///
-/// # `Dual` feeds BOTH channels — the memo's seed-soundness law
+/// # `Dual` feeds the value and EVERY slot — the memo's seed-soundness law
 ///
-/// A dual's exact representation is its two channels, and both feed
-/// (`docs/DUAL-DESIGN.md` DL2): the value channel's representation,
-/// then the tangent channel's, each through the base scalar's own
-/// `feed`, separated by position exactly as every other multi-field
-/// feed. No explicit seed identifier enters the key because none is
-/// needed — the memo principle is *same key ⇒ same input bits ⇒ (D9)
-/// same output* (module docs), and feeding both channels extends it
-/// verbatim: under two different seeded parameters, a node downstream
-/// of a seed differs in tangent bits (distinct keys, no cross-pass
-/// contamination), while a node downstream of neither carries
-/// identical value+tangent bits in both passes (same key, and the
-/// reuse is sound — bit-equal inputs, deterministic dual ops). A
-/// value-channel-only feed would collide two seeds' passes on every
-/// node the moment a prior is threaded.
+/// A dual's exact representation is its value and every slot of its
+/// tangent, and all of them feed (`docs/DUAL-DESIGN.md` DL2): the value
+/// channel's representation, then each slot's in slot order, each
+/// through the base scalar's own `feed`, separated by position exactly
+/// as every other multi-field feed. No explicit seed identifier enters
+/// the key because none is needed — the memo principle is *same key ⇒
+/// same input bits ⇒ (D9) same output* (module docs), and feeding every
+/// slot extends it verbatim: under two seedings that differ in a slot,
+/// a node downstream of that slot's parameters differs in that slot's
+/// bits (distinct keys, no cross-pass contamination), while a node
+/// whose every slot agrees in both passes shares the key, and the reuse
+/// is sound — bit-equal inputs, deterministic dual ops. A feed that
+/// skipped a slot would collide two seedings' passes on every node
+/// that differs only there.
+///
+/// Values of two scalars never meet under one key: a prior is an
+/// `Evaluation` at the run's own scalar, so a K-slot run takes no
+/// one-slot prior (nor another count's), whatever the bytes. At the
+/// same scalar it does:
+///
+/// ```
+/// use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc};
+/// use geom_core::{Dual, Slots, Tol};
+/// type D2 = Dual<f64, Slots<f64, 2>>;
+/// fn reuse(doc: &ProfileDoc, record: &Evaluation<f64>, prior: &Evaluation<D2>) {
+///     let _ = editor_core::evaluate_recorded::<D2>(
+///         doc, Some(prior), record, &CancelToken::new(), &EvalOptions::default(), Tol::witness(),
+///     );
+/// }
+/// ```
+///
+/// ```compile_fail,E0308
+/// use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc};
+/// use geom_core::{Dual, Dual64, Slots, Tol};
+/// type D2 = Dual<f64, Slots<f64, 2>>;
+/// fn reuse(doc: &ProfileDoc, record: &Evaluation<f64>, prior: &Evaluation<Dual64>) {
+///     let _ = editor_core::evaluate_recorded::<D2>(
+///         doc, Some(prior), record, &CancelToken::new(), &EvalOptions::default(), Tol::witness(),
+///     );
+/// }
+/// ```
 ///
 /// The impl is a compiler fact a doctest keeps honest, beside the
 /// base-scalar companion, so the pair measures a real bound:
@@ -189,18 +216,21 @@ impl ContentBits for f64 {
     }
 }
 
-/// Both channels, value first (trait docs): a dual's exact
-/// representation IS the pair, and the tangent bits are what keep two
-/// seeds' passes out of each other's memo entries. The `Real` bound on
-/// the where-clause is the trait's own (`ContentBits: Real`), stated
-/// on `Dual<T>` because the base scalar alone does not imply it.
-impl<T: ContentBits> ContentBits for geom_core::Dual<T>
+/// The value, then every slot of the tangent in slot order (trait
+/// docs): a dual's exact representation IS the value and its slots, and
+/// the tangent bits are what keep two seedings' passes out of each
+/// other's memo entries — two seedings share an entry only where every
+/// slot's bits agree. At one slot the feed is the value then the one
+/// derivative. The `Real` bound on the where-clause is the trait's own
+/// (`ContentBits: Real`), stated on the dual because the base scalar
+/// alone does not imply it.
+impl<T: ContentBits, D: geom_core::Tangent<T>> ContentBits for geom_core::Dual<T, D>
 where
-    geom_core::Dual<T>: Real,
+    geom_core::Dual<T, D>: Real,
 {
     fn feed(&self, h: &mut KeyHasher) {
         self.value.feed(h);
-        self.deriv.feed(h);
+        self.deriv.each(|d| d.feed(h));
     }
 }
 

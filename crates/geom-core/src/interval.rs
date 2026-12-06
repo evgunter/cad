@@ -138,7 +138,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use interval_transcendentals::{DInterval, Decoration};
 
-use crate::dual::KinkJacobian;
+use crate::dual::{Kink, KinkJacobian};
 use crate::predicate::{Band, Decide, Decided, Indeterminate, MarginDiag, Sign};
 use crate::real::{Bounds, CertifiedBounds, Real};
 use crate::tolerance::Tol;
@@ -1609,6 +1609,19 @@ impl KinkJacobian for Interval {
         Self(cap_decoration(factor, self.0.decoration()))
     }
 
+    type Settle = Decoration;
+
+    /// [`cap_decoration`]: the decided slot is only as trustworthy as
+    /// the values that decided it.
+    fn settle(self, cap: Decoration) -> Self {
+        Self(cap_decoration(self.0, cap))
+    }
+
+    /// [`enclosure_hull_of`].
+    fn tangent_hull(self, other: Self) -> Self {
+        Self(enclosure_hull_of(self.0, other.0))
+    }
+
     /// Strict separation selects (`self` certainly below keeps its own
     /// tangent, `other` certainly below takes the other's); any overlap —
     /// including a single shared endpoint, and in particular equal point
@@ -1620,24 +1633,21 @@ impl KinkJacobian for Interval {
     /// (both channels of a poisoned `min` are poison, mirroring `f64`'s
     /// NaN guard); the result's decoration is capped by the deciding
     /// values' ([`cap_decoration`]).
-    fn min_deriv(self, self_deriv: Self, other: Self, other_deriv: Self) -> Self {
+    fn min_kink(self, other: Self) -> Kink<Self> {
         if self.0.is_nai() || other.0.is_nai() {
-            return Self(DInterval::nai());
+            return Kink::Every(Self(DInterval::nai()));
         }
         if self.0.is_empty() || other.0.is_empty() {
-            return Self(DInterval::empty());
+            return Kink::Every(Self(DInterval::empty()));
         }
-        let chosen = if self.0.hi() < other.0.lo() {
-            self_deriv.0
+        let cap = self.0.decoration().min(other.0.decoration());
+        if self.0.hi() < other.0.lo() {
+            Kink::First(cap)
         } else if other.0.hi() < self.0.lo() {
-            other_deriv.0
+            Kink::Second(cap)
         } else {
-            enclosure_hull_of(self_deriv.0, other_deriv.0)
-        };
-        Self(cap_decoration(
-            chosen,
-            self.0.decoration().min(other.0.decoration()),
-        ))
+            Kink::Hull(cap)
+        }
     }
 
     /// `[0, 0]` when the value enclosure certainly spans no integer step
@@ -1691,36 +1701,36 @@ impl KinkJacobian for Interval {
         ))
     }
 
-    /// Sign-definite `sign` selects `±abs_sign_factor(self)·self_deriv`
-    /// (σ applied as an exact negation — no extra rounding), decoration
-    /// capped by `sign`'s; a `sign` enclosure **containing zero** yields
-    /// the entire line, decorated ≤ `Def` — the sign flip is a jump of
-    /// `2·|self|` over zero width in `sign`, so no finite tangent
-    /// enclosure is honest (module-doc convention). The `sign` tangent
-    /// is not a parameter (discarded — σ is locally constant in `sign`
+    /// Sign-definite `sign` scales by `±abs_sign_factor(self)` (σ applied
+    /// as an exact negation of each slot's product — no extra rounding),
+    /// decoration capped by `sign`'s; a `sign` enclosure **containing
+    /// zero** yields the entire line in every slot, decorated ≤ `Def` —
+    /// the sign flip is a jump of `2·|self|` over zero width in `sign`,
+    /// so no finite tangent enclosure is honest (module-doc convention).
+    /// The `sign` tangent is discarded (σ is locally constant in `sign`
     /// wherever it is not jumping, and the jump case is already the
     /// entire line). Empty/NaI in either value poisons.
-    fn copysign_deriv(self, self_deriv: Self, sign: Self) -> Self {
+    fn copysign_kink(self, sign: Self) -> Kink<Self> {
         if self.0.is_nai() || sign.0.is_nai() {
-            return Self(DInterval::nai());
+            return Kink::Every(Self(DInterval::nai()));
         }
         if self.0.is_empty() || sign.0.is_empty() {
-            return Self(DInterval::empty());
+            return Kink::Every(Self(DInterval::empty()));
         }
-        if sign.0.lo() > 0.0 {
-            let t = self.abs_sign_factor() * self_deriv;
-            Self(cap_decoration(t.0, sign.0.decoration()))
-        } else if sign.0.hi() < 0.0 {
-            let t = -(self.abs_sign_factor() * self_deriv);
-            Self(cap_decoration(t.0, sign.0.decoration()))
+        if sign.0.lo() > 0.0 || sign.0.hi() < 0.0 {
+            Kink::Scaled {
+                factor: self.abs_sign_factor(),
+                negate: sign.0.hi() < 0.0,
+                settle: sign.0.decoration(),
+            }
         } else {
-            Self(cap_decoration(
+            Kink::Every(Self(cap_decoration(
                 DInterval::entire(),
                 self.0
                     .decoration()
                     .min(sign.0.decoration())
                     .min(Decoration::Def),
-            ))
+            )))
         }
     }
 
@@ -1728,49 +1738,43 @@ impl KinkJacobian for Interval {
     /// decision enclosure keeps that arm's tangent with the decoration
     /// capped by the decision's; an undecided one hulls both
     /// ([`enclosure_hull_of`]), decorated ≤ `Def` — the same tie-region
-    /// subgradient convention as [`KinkJacobian::min_deriv`]. The
+    /// subgradient convention as [`KinkJacobian::min_kink`]. The
     /// decision's NaI/empty poisons; a candidate tangent's poisons only
     /// through the arm that reads it.
-    fn select_le_zero_deriv(self, when_le_deriv: Self, when_gt_deriv: Self) -> Self {
+    fn select_le_zero_kink(self) -> Kink<Self> {
         if self.0.is_nai() {
-            return Self(DInterval::nai());
+            return Kink::Every(Self(DInterval::nai()));
         }
         if self.0.is_empty() {
-            return Self(DInterval::empty());
+            return Kink::Every(Self(DInterval::empty()));
         }
         if self.0.hi() <= 0.0 {
-            Self(cap_decoration(when_le_deriv.0, self.0.decoration()))
+            Kink::First(self.0.decoration())
         } else if self.0.lo() > 0.0 {
-            Self(cap_decoration(when_gt_deriv.0, self.0.decoration()))
+            Kink::Second(self.0.decoration())
         } else {
-            Self(cap_decoration(
-                enclosure_hull_of(when_le_deriv.0, when_gt_deriv.0),
-                self.0.decoration().min(Decoration::Def),
-            ))
+            Kink::Hull(self.0.decoration().min(Decoration::Def))
         }
     }
 
-    /// [`KinkJacobian::min_deriv`] mirrored: strict separation selects the
+    /// [`KinkJacobian::min_kink`] mirrored: strict separation selects the
     /// certainly-greater argument's tangent, any overlap hulls. Same
     /// poison and decoration conventions.
-    fn max_deriv(self, self_deriv: Self, other: Self, other_deriv: Self) -> Self {
+    fn max_kink(self, other: Self) -> Kink<Self> {
         if self.0.is_nai() || other.0.is_nai() {
-            return Self(DInterval::nai());
+            return Kink::Every(Self(DInterval::nai()));
         }
         if self.0.is_empty() || other.0.is_empty() {
-            return Self(DInterval::empty());
+            return Kink::Every(Self(DInterval::empty()));
         }
-        let chosen = if self.0.lo() > other.0.hi() {
-            self_deriv.0
+        let cap = self.0.decoration().min(other.0.decoration());
+        if self.0.lo() > other.0.hi() {
+            Kink::First(cap)
         } else if other.0.lo() > self.0.hi() {
-            other_deriv.0
+            Kink::Second(cap)
         } else {
-            enclosure_hull_of(self_deriv.0, other_deriv.0)
-        };
-        Self(cap_decoration(
-            chosen,
-            self.0.decoration().min(other.0.decoration()),
-        ))
+            Kink::Hull(cap)
+        }
     }
 }
 
@@ -2459,47 +2463,59 @@ mod tests {
         assert!(empty.abs_sign_factor().0.is_empty());
         assert!(!empty.abs_sign_factor().0.is_nai());
 
-        // min_deriv: a Trv value on either side caps the selected tangent.
-        let selected = trv_value.min_deriv(tangent, iv(10.0, 11.0), iv(9.0, 9.0));
+        // min_kink: a Trv value on either side caps the selected tangent.
+        let selected = trv_value
+            .min_kink(iv(10.0, 11.0))
+            .apply(tangent, iv(9.0, 9.0));
         assert_eq!((selected.lo(), selected.hi()), (3.0, 3.0));
         assert_eq!(selected.0.decoration(), Decoration::Trv);
         // Clean separation keeps the chosen tangent's decoration.
-        let selected = clean.min_deriv(tangent, iv(10.0, 11.0), iv(9.0, 9.0));
+        let selected = clean.min_kink(iv(10.0, 11.0)).apply(tangent, iv(9.0, 9.0));
         assert_eq!(selected.0.decoration(), Decoration::Com);
         // The hull's decoration is the min of the tangents' (deliberately
         // NOT 1788's unconditional Trv for set ops — doc on enclosure_hull_of):
         // a Trv tangent hulled with a Com one yields Trv.
         let trv_tangent = iv(-1.0, 4.0).sqrt();
-        let hulled = clean.min_deriv(trv_tangent, iv(1.0, 3.0), tangent);
+        let hulled = clean.min_kink(iv(1.0, 3.0)).apply(trv_tangent, tangent);
         assert_eq!((hulled.lo(), hulled.hi()), (0.0, 3.0));
         assert_eq!(hulled.0.decoration(), Decoration::Trv);
-        let hulled = clean.min_deriv(tangent, iv(1.0, 3.0), tangent);
+        let hulled = clean.min_kink(iv(1.0, 3.0)).apply(tangent, tangent);
         assert_eq!(hulled.0.decoration(), Decoration::Com);
         // Poisoned VALUES poison the tangent outright (both-channel
         // poison, mirroring f64's NaN guard in the value channel's min).
         assert!(
             Interval::from_f64(f64::NAN)
-                .min_deriv(tangent, clean, tangent)
+                .min_kink(clean)
+                .apply(tangent, tangent)
                 .0
                 .is_nai()
         );
-        assert!(empty.min_deriv(tangent, clean, tangent).0.is_empty());
+        assert!(empty.min_kink(clean).apply(tangent, tangent).0.is_empty());
         // A poisoned TANGENT inside the hull region propagates poison.
-        assert!(clean.min_deriv(empty, iv(1.0, 3.0), tangent).0.is_empty());
         assert!(
             clean
-                .min_deriv(Interval::from_f64(f64::NAN), iv(1.0, 3.0), tangent)
+                .min_kink(iv(1.0, 3.0))
+                .apply(empty, tangent)
+                .0
+                .is_empty()
+        );
+        assert!(
+            clean
+                .min_kink(iv(1.0, 3.0))
+                .apply(Interval::from_f64(f64::NAN), tangent)
                 .0
                 .is_nai()
         );
 
-        // max_deriv mirrors: certainly-greater selects.
-        let selected = iv(5.0, 6.0).max_deriv(tangent, clean, iv(9.0, 9.0));
+        // max_kink mirrors: certainly-greater selects.
+        let selected = iv(5.0, 6.0).max_kink(clean).apply(tangent, iv(9.0, 9.0));
         assert_eq!((selected.lo(), selected.hi()), (3.0, 3.0));
-        let other_selected = clean.max_deriv(tangent, iv(5.0, 6.0), iv(9.0, 9.0));
+        let other_selected = clean.max_kink(iv(5.0, 6.0)).apply(tangent, iv(9.0, 9.0));
         assert_eq!((other_selected.lo(), other_selected.hi()), (9.0, 9.0));
         // Overlap hulls.
-        let hulled = iv(1.0, 3.0).max_deriv(tangent, iv(2.0, 4.0), iv(9.0, 9.0));
+        let hulled = iv(1.0, 3.0)
+            .max_kink(iv(2.0, 4.0))
+            .apply(tangent, iv(9.0, 9.0));
         assert_eq!((hulled.lo(), hulled.hi()), (3.0, 9.0));
     }
 
@@ -2694,22 +2710,31 @@ mod tests {
         );
         assert!(iv(-4.0, -1.0).sqrt().floor_jacobian_factor().0.is_empty());
 
-        // copysign_deriv: definite sign selects ±abs′·tangent…
-        let t = iv(2.0, 3.0).copysign_deriv(iv(7.0, 7.0), iv(1.0, 2.0));
+        // copysign_kink: definite sign selects ±abs′·tangent…
+        let t = iv(2.0, 3.0)
+            .copysign_kink(iv(1.0, 2.0))
+            .apply(iv(7.0, 7.0), iv(7.0, 7.0));
         assert_eq!((t.lo(), t.hi()), (7.0, 7.0));
-        let t = iv(2.0, 3.0).copysign_deriv(iv(7.0, 7.0), iv(-2.0, -1.0));
+        let t = iv(2.0, 3.0)
+            .copysign_kink(iv(-2.0, -1.0))
+            .apply(iv(7.0, 7.0), iv(7.0, 7.0));
         assert_eq!((t.lo(), t.hi()), (-7.0, -7.0));
         // …a straddling magnitude hulls through abs′…
-        let t = iv(-1.0, 2.0).copysign_deriv(iv(7.0, 7.0), iv(1.0, 2.0));
+        let t = iv(-1.0, 2.0)
+            .copysign_kink(iv(1.0, 2.0))
+            .apply(iv(7.0, 7.0), iv(7.0, 7.0));
         assert_eq!((t.lo(), t.hi()), (-7.0, 7.0));
         // …and a zero-containing sign is the entire line, Def-capped.
-        let t = iv(2.0, 3.0).copysign_deriv(iv(7.0, 7.0), iv(-1.0, 1.0));
+        let t = iv(2.0, 3.0)
+            .copysign_kink(iv(-1.0, 1.0))
+            .apply(iv(7.0, 7.0), iv(7.0, 7.0));
         assert_eq!((t.lo(), t.hi()), (f64::NEG_INFINITY, f64::INFINITY));
         assert_eq!(t.0.decoration(), Decoration::Def);
         // Poison in either deciding value poisons the tangent.
         assert!(
             iv(2.0, 3.0)
-                .copysign_deriv(iv(7.0, 7.0), Interval::from_f64(f64::NAN))
+                .copysign_kink(Interval::from_f64(f64::NAN))
+                .apply(iv(7.0, 7.0), iv(7.0, 7.0))
                 .0
                 .is_nai()
         );

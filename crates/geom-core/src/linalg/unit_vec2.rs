@@ -287,10 +287,14 @@ impl PlaneUnitTarget for Interval {
 }
 
 /// The crossing to `T` as a constant jet: its tangent zero.
-impl<T: PlaneUnitTarget + crate::dual::KinkJacobian> PlaneUnitTarget for Dual<T> {
+impl<T, D> PlaneUnitTarget for Dual<T, D>
+where
+    T: PlaneUnitTarget + crate::dual::KinkJacobian,
+    D: crate::dual::Tangent<T>,
+{
     fn unit_from_f64(v: Vec2<f64>, token: sealed::Token) -> Vec2<Self> {
         let Vec2 { x, y } = T::unit_from_f64(v, token);
-        Vec2::new(Dual::new(x, T::zero()), Dual::new(y, T::zero()))
+        Vec2::new(Dual::still(x), Dual::still(y))
     }
 }
 

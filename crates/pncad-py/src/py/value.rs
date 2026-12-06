@@ -3053,7 +3053,7 @@ pub(crate) fn evaluate(
             .map(super::store::Workspace::resolver)
             .or(defaults.resolver),
         param_box: defaults.param_box,
-        seed: defaults.seed,
+        seeding: defaults.seeding,
         symbols: defaults.symbols,
         pin: defaults.pin,
         computing_twist: defaults.computing_twist,

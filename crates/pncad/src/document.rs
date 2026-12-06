@@ -373,6 +373,10 @@ pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteO
 // node it refused; `evaluate` is the door of a scalar that is its own
 // record (`OwnRecord`), and a dual is `BoundToRecord`.
 pub use editor_core::{BoundToRecord, OwnRecord, RecordMispairing, evaluate_recorded};
+// `Seeding` is `EvalOptions::seeding`'s type, which parameter each
+// slot of a dual's tangent carries; a derivative is read back by
+// parameter through it (`Seeding::tangent`), or `NotCarried`.
+pub use editor_core::{NotCarried, Seeding};
 // What a body value carries from its source (`NodeValue::carry`), and
 // the pieces it holds: what a `⊔` grafted, each by its read, which a
 // pick reads one of. `Citing` is how the value's body's contact records

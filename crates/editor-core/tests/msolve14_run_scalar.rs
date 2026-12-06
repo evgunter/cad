@@ -993,7 +993,7 @@ fn var_of(doc: &ProfileDoc, param: &VarName) -> editor_core::VarId {
 
 fn seeded(doc: &ProfileDoc, opts: &EvalOptions, param: VarName) -> EvalOptions {
     EvalOptions {
-        seed: Some(var_of(doc, &param)),
+        seeding: editor_core::Seeding::one(var_of(doc, &param)),
         ..opts.clone()
     }
 }
@@ -1814,7 +1814,7 @@ fn c2_a_near_degenerate_shaft_decides_or_escalates_and_never_reads_nan() {
                     &d,
                     &s,
                     MarginKind::Value,
-                    &format!("{variant}, Dual64 {:?}", opts.seed),
+                    &format!("{variant}, Dual64 {:?}", opts.seeding),
                 ),
                 escalated,
                 "{variant}: Dual64 decides where f64 does"
@@ -2068,7 +2068,7 @@ fn c5_one_documents_structure_is_the_same_in_every_lane_and_the_dual_value_is_f6
         let seeds = std::iter::once(None).chain(params.into_iter().map(Some));
         for seed in seeds {
             let o = EvalOptions {
-                seed,
+                seeding: seed.map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
                 ..opts.clone()
             };
             let d = run_at::<Dual64>(&doc, &o, None);
