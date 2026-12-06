@@ -2237,3 +2237,17 @@ re-pinned the two lines. **Please check these dispositions:**
   - **The site:** `chord_join::ChordJoin::rehome_rings`, where the `RingSide::In` arm calls the keys-only `Body::ring_move` after the first mef divides the belly's sphere face, which already carries rows minted by the spout's section. It is not the row's candidate, `fate::rehome`.
   - **The fix:** thread `tol` in and use `ring_move_minting`.
   - **Siblings** (`place_pending`, `promote_ring`, `fate::rehome`) get the same door only where a fixture reaches them; the rest go in one P2 row.
+- 2026-12-06 22:45Z — **PR 8579's dual review is in. R1 and R2 are both APPROVE-WITH-FIXES.**
+  - **The MAJOR, found by both independently and confirmed by a probe:** the circle wall is not what fork 2 decided. Every circle gets the cylinder over it, so:
+    - a rim on a cylinder reads in band and falls back to the uncharged first order;
+    - an equator on a sphere gives a Zero bend, defaulted to a side, so a meridian up and one down both read Below. That is a wrong side in `runs_into` / recl's fate edges, and a regression against main. No wrong body was shown end to end.
+  - **Adjudication: all taken.**
+    - Build the decided walls: the rim's own plane where the circle's axis is not along the face normal, and the cylinder only for a circle in a plane face. A Zero bend gives no side.
+    - Add direct rows per wall kind.
+    - A bound with no wall takes the charged reading or a typed refusal (measure, and report if rows move).
+    - Keep the `Contradicted` abort for non-departure given sides.
+    - `cut_ray`: (On, On) refuses typed, and the Zero guard goes through the dimensionless door, refusing where the On bound is off m.
+    - The debug asserts move to the codes-based check.
+    - `departure_from_curve`'s joined run: skip it, or correct its doc.
+    - The style items, the rod row's guard if cheap, and the PR body.
+  - The fix pass was sent to lane A. A delta review (one Opus reviewer) follows on the fix diff. R1 and R2 are archived.
