@@ -45,3 +45,10 @@ run unit, so that the loop and run forms both exist when it is built.
 A block has no kernel-step form, so the draft model needs a written
 form for it. If that means re-basing the draft on `LoopProgram`, size
 it before building and report if it exceeds M.
+
+`resolve_written_loops` (`crates/editor-core/src/program.rs`) answers
+the kernel's steps and drops the written-address map that resolution
+makes beside them (`WrittenAt`). The preview's resolution
+(`crates/viewer/src/sketch.rs` `written_steps`, and its replay
+refusals' `error.step()`) and `HeldStep`'s read those steps as written.
+Once a run exists, read them through the map.

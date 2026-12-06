@@ -94,7 +94,6 @@ fn pipped_die() -> (Body<f64>, Vec<EdgeKey>, Vec<EdgeKey>) {
         BooleanOp::Subtract,
         &cube0,
         &pip,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )

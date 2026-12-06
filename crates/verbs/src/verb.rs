@@ -45,7 +45,7 @@ use core::fmt;
 
 use geom_core::Real;
 use sweep::{Revolution, RevolveAxis};
-use topo::{BooleanInputs, BooleanOp, EdgeKey, FaceKey, MemberInputs, NaryOp, SplitPlane};
+use topo::{BooleanOp, EdgeKey, FaceKey, NaryOp, SplitPlane};
 
 /// **The blend pair** — the verbs [`Blend::run`] answers.
 #[derive(Clone, Debug)]
@@ -71,20 +71,16 @@ pub enum Blend<T: Real> {
 /// [`Boolean::run_pair`] answers.
 ///
 /// The payload is the boolean door's own parameter list with the
-/// operands and the run witnesses removed: which regularized op, and
-/// its inputs ([`BooleanInputs`]) — arena keys into the two operands,
-/// resolved by whoever built the value (the recipe layer's name
-/// resolution never enters this crate). The candidate-sweep strategy is
-/// NOT here: it is a property of the run, not of the operation (both
-/// strategies produce bit-identical results), so it comes in at
-/// [`Boolean::run_pair`] beside the tolerance witness.
+/// operands and the run witnesses removed: which regularized op. Each
+/// operand's records are its own, read off the finished body the door
+/// takes. The candidate-sweep strategy is NOT here: it is a property of
+/// the run, not of the operation (both strategies produce bit-identical
+/// results), so it comes in at [`Boolean::run_pair`] beside the
+/// tolerance witness.
 #[derive(Clone, Debug)]
 pub struct Boolean {
     /// The regularized set operation.
     pub op: BooleanOp,
-    /// The operands' carried records, in operand arena keys, boxed so
-    /// the verb stays one small value whatever they hold.
-    pub inputs: Box<BooleanInputs>,
 }
 
 /// **A union or an intersect over a list of member bodies** — the verb
@@ -92,17 +88,17 @@ pub struct Boolean {
 /// (`topo::nary_boolean`), whose judgements and fold steps are the
 /// boolean's own.
 ///
-/// The payload is that door's parameter list with the member bodies
-/// and the run witnesses removed: which operation, and what each member
-/// carries ([`MemberInputs`]: its records and its rank), in list order.
+/// The payload is that door's parameter list with the members and the
+/// run witnesses removed: which operation, and the member pairs
+/// certified apart. Each member comes to [`Members::run_members`] as its
+/// body with its rank (`topo::NaryPlaced`); its records are its own,
+/// read off its finished body.
 /// Its kind is the boolean's ([`VerbKind::Boolean`]): a union of a list
 /// is the union verb, answered at a door of its own.
 #[derive(Clone, Debug)]
 pub struct Members {
     /// The operation.
     pub op: NaryOp,
-    /// Each member's records and rank, in list order.
-    pub members: Vec<MemberInputs>,
     /// The member pairs certified apart, which are not judged.
     pub apart: topo::Apart,
 }
@@ -132,8 +128,7 @@ pub struct Extrude<T: Real> {
 /// exact full turn or a partial one is a decided predicate at the
 /// document layer's own funnel site, and its escalation is a
 /// document-layer refusal — so what reaches the payload is the
-/// classified value, exactly as the boolean's inputs reach it already
-/// resolved to arena keys.
+/// classified value.
 #[derive(Clone, Debug)]
 pub struct Revolve<T: Real> {
     /// The axis of revolution, in sketch-plane coordinates.
@@ -146,8 +141,7 @@ pub struct Revolve<T: Real> {
 /// [`Split::run_split`] answers.
 ///
 /// The plane is a kernel VALUE in the payload — a point and a unit
-/// normal — exactly as the boolean carries its inputs already
-/// resolved: whatever document object the plane was read off (a datum
+/// normal: whatever document object the plane was read off (a datum
 /// node, upstairs) is the recipe layer's business, and what reaches
 /// this crate is the split door's own `SplitPlane`. The body is the one
 /// operand and stays out of the payload like every other. What sets

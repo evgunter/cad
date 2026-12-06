@@ -128,7 +128,7 @@ use geom_core::{Affine3, Band, Decide, Point2, Point3, Real, RigidMotion, Vec2, 
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
 use std::sync::Arc;
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
-use topo::{Body, BooleanInputs, EdgeKey, FaceKey, LoopBoundary};
+use topo::{Body, EdgeKey, FaceKey, LoopBoundary};
 
 use crate::blend::BlendKind;
 use crate::blend::arms::ArmRecord;
@@ -2394,7 +2394,6 @@ macro_rules! unites {
                     BooleanOp::Union,
                     &finished("the fixture's operand A", a, tol),
                     &finished("the fixture's operand B", b, tol),
-                    &BooleanInputs::default(),
                     SweepStrategy::Realized,
                     tol,
                 )

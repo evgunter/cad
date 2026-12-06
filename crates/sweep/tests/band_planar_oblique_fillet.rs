@@ -636,7 +636,7 @@ fn a_brick_through_a_steep_elliptic_end_builds_in_every_op() {
 /// (`work/embed/a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs.md`).
 #[test]
 fn within_a_brick_the_steep_end_plane_is_embedded_beside_its_arc_in_every_pose() {
-    use topo::boolean::{BooleanInputs, SweepStrategy, boolean_op_with};
+    use topo::boolean::{SweepStrategy, boolean_op_with};
     use topo::clearance::Embedding;
     fn row<T>(scalar: &str, size: fn(f64) -> T)
     where
@@ -676,7 +676,6 @@ fn within_a_brick_the_steep_end_plane_is_embedded_beside_its_arc_in_every_pose()
                 BooleanOp::Intersect,
                 &filleted,
                 &cutter,
-                &BooleanInputs::default(),
                 SweepStrategy::Realized,
                 tol(),
             )
@@ -725,7 +724,7 @@ fn within_a_brick_the_steep_end_plane_is_embedded_beside_its_arc_in_every_pose()
 /// (`work/embedcorner/a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns.md`).
 #[test]
 fn a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose() {
-    use topo::boolean::{BooleanInputs, SweepStrategy, boolean_op_with};
+    use topo::boolean::{SweepStrategy, boolean_op_with};
     use topo::clearance::Embedding;
     fn row<T>(scalar: &str, size: fn(f64) -> T)
     where
@@ -762,19 +761,12 @@ fn a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose() {
             );
             for op in [BooleanOp::Subtract, BooleanOp::Union] {
                 let what = format!("the brick's {op:?} {grid}, at {scalar}");
-                let built = boolean_op_with(
-                    op,
-                    &filleted,
-                    &cutter,
-                    &BooleanInputs::default(),
-                    SweepStrategy::Realized,
-                    tol(),
-                )
-                .unwrap_or_else(|e| panic!("{what}: builds: {e:?}"))
-                .body()
-                .expect("a body")
-                .body
-                .clone();
+                let built = boolean_op_with(op, &filleted, &cutter, SweepStrategy::Realized, tol())
+                    .unwrap_or_else(|e| panic!("{what}: builds: {e:?}"))
+                    .body()
+                    .expect("a body")
+                    .body
+                    .clone();
                 for (pose, report) in crate::band_open_mixed_chain::door_in_every_pose(built) {
                     assert!(
                         matches!(report.verdict, Embedding::Embedded),

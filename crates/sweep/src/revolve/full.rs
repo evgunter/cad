@@ -45,7 +45,6 @@ use topo::construction::{FaceSurface, MefSite, MekrSite, MevSite};
 use topo::{Body, EdgeKey, FaceKey, VertexKey};
 
 use super::axis::{AxisFrame, AxisRun, LoopClasses, VertexClass, WallClass, WallKind};
-use super::chain::build_chain;
 use super::partial::{he_edge, sweep_loop};
 use super::runs::{Collapsed, collapse_runs};
 use super::surfaces::{revolved_strut_spec, wall_surface};
@@ -428,9 +427,9 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
     let seed = body.mvfs(qs[0], true)?;
-    let lamina = build_chain(
+    let lamina = crate::swept::build_chain(
         &mut body,
-        frame,
+        frame.motion,
         seed.r#loop,
         seed.vertex,
         segs,

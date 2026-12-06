@@ -7,8 +7,7 @@ use crate::common;
 use common::{brick, finished};
 use geom_core::Tol;
 use topo::{
-    AtRestBody, Backing, BooleanBody, BooleanInputs, BooleanResult, Cell, Contact, ContactKind,
-    ContactRecords,
+    AtRestBody, Backing, BooleanBody, BooleanResult, Cell, Contact, ContactKind, ContactRecords,
 };
 
 fn tol() -> Tol {
@@ -19,12 +18,11 @@ fn box_of(x: (f64, f64), y: (f64, f64), z: (f64, f64), what: &str) -> AtRestBody
     finished(what, brick::<f64>(x, y, z, tol()), tol())
 }
 
-fn union(a: &AtRestBody<f64>, b: &AtRestBody<f64>, inputs: &BooleanInputs) -> BooleanBody<f64> {
+fn union(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> BooleanBody<f64> {
     match topo::boolean_op_with(
         topo::BooleanOp::Union,
         a,
         b,
-        inputs,
         topo::SweepStrategy::Realized,
         tol(),
     ) {
@@ -88,31 +86,13 @@ fn shape(body: &topo::Body<f64>, kind: ContactKind) -> String {
 #[test]
 fn a_carried_citation_names_the_same_record_through_two_booleans() {
     let a = box_of((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), "a");
-    let kiss = union(
-        &a,
-        &cube_on_corner(0.5, 0.5, 1.0),
-        &BooleanInputs::default(),
-    );
+    let kiss = union(&a, &cube_on_corner(0.5, 0.5, 1.0));
     assert_eq!(kiss.contacts().len(), 1, "{:?}", kiss.contacts());
     let corner = box_of((1.0, 2.0), (1.0, 2.0), (-1.0, 0.0), "corner");
-    let two = union(
-        &kiss.body,
-        &corner,
-        &BooleanInputs {
-            records_a: kiss.contacts().carried(),
-            ..BooleanInputs::default()
-        },
-    );
+    let two = union(&kiss.body, &corner);
     assert_eq!(two.contacts().len(), 2, "{:?}", two.contacts());
     let far = box_of((5.0, 6.0), (5.0, 6.0), (5.0, 6.0), "far");
-    let three = union(
-        &two.body,
-        &far,
-        &BooleanInputs {
-            records_a: two.contacts().carried(),
-            ..BooleanInputs::default()
-        },
-    );
+    let three = union(&two.body, &far);
     assert_eq!(three.contacts().len(), 2, "{:?}", three.contacts());
     let mut seen = Vec::new();
     for row in three.contacts().rows() {

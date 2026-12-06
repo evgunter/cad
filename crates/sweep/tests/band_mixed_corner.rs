@@ -31,7 +31,7 @@ use sweep::chamfer::chamfer_edges;
 use sweep::test_support::{
     assert_naming_totality, at_rest, corners, cylinder_of_arcs_at, prism_at, realized,
 };
-use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, EdgeKey, validate_geometric};
 
 pub(crate) fn tol() -> Tol {
@@ -105,7 +105,6 @@ pub(crate) fn realized_at<T: Scalar>(op: BooleanOp, a: &Body<T>, b: &Body<T>) ->
         op,
         &finished("the fixture's operand A", a),
         &finished("the fixture's operand B", b),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol(),
     )

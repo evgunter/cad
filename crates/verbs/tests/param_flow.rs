@@ -38,7 +38,7 @@ use sweep::ExtrudeSide;
 use geom_core::{Affine3, Vec3};
 use sweep::Revolution;
 use sweep::blend::naming::BlendNaming;
-use topo::{Body, BooleanInputs, BooleanOp, SweepStrategy};
+use topo::{Body, BooleanOp, SweepStrategy};
 use verbs::{
     Blend, Boolean, EdgeScalar, Extrude, FlowSource, PairOut, Revolve, RoleFamily, ScalarParam,
     Shell, Split, VerbKind,
@@ -245,7 +245,6 @@ fn the_booleans_flow_is_empty_beside_a_real_record() {
     let b = topo::finish(topo::Built::of(b), tol()).expect("the shifted cube is a finished body");
     let out = Boolean {
         op: BooleanOp::Union,
-        inputs: Box::new(BooleanInputs::default()),
     }
     .run_pair(&a, &b, SweepStrategy::Realized, tol())
     .expect("the crossing union is inside the door")
