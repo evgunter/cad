@@ -1707,3 +1707,4 @@ For ONEROUND, found in passing: `docs/model-compare-log/rows/PR-7931.md` is on m
 - 2026-12-05 — (GREEN, lane `green-census-batch`, `green/census-batch`) Two arrivals of PR #7262 (`oneround/turn-lever`) were greened in place:
   - `wedge_reach.rs`'s test-module `code_of` (`reader_census`) is gone, and the row reads through `test_utils::source::code_only`;
   - `reach.rs`'s `Debug for ReachBounds` (`hand_written_impl_census`) now destructures `Self`.
+- 2026-12-05 — (OFFER orchestrator) Coupling note. OFFER's unit on branch `offer/the-box-refusal-leads-to-the-placement` changes `topo/src/session_box.rs`: the box finding carries per-wall (axis, sign, overshoot) reporting values in place of one largest-coordinate margin. No decision reads them.
