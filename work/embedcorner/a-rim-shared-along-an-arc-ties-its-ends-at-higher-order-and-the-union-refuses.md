@@ -79,3 +79,6 @@ tie `HigherOrder`, so this row's witness stays red as on main.
 
 Both are pinned on an untied pair,
 `crates/sweep/tests/a_cylinder_and_an_annulus_pinched_along_one_circle.rs`.
+
+**Evidence (2026-12-06, SPLICE).** Still red on main `b4d0615bb` (probe 47623892623), with the cause now `CurveAlike` for both tied vertices:
+`TiedVertexUnread { vertex: VertexKey(7v1), edges: [EdgeKey(4v1), EdgeKey(27v1)], cause: CurveAlike }` and the same at `VertexKey(8v1)`. The same message on `splice/germ-plane-since-7920`.
