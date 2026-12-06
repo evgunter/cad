@@ -29,3 +29,13 @@ held as two numbers:
 
 Repair shape: each takes `UnitVec2` where its producer makes one; a
 predicate reading the components reads `.get()`.
+
+**From PR 8364's fix pass:** `seg::validated_kind` mints a line's
+director as `UnitVec2::normalized(s.chord)` beside `Seg::unit`
+(`chord / len`): one segment's chord divided twice, the same arithmetic
+in range. Not merged there: `Seg::unit` is read as a plain vector by
+about fifty predicate sites, and a full turn stores its heading there
+(`seg::full_turn`, `heading_on`), so typing it is this row's.
+Also of this class: `validate::point_in_loop`'s containment ray,
+`(cos, sin)` of a fixed angle handed to `seg::ray_crossings` as a
+`Vec2` (`UnitVec2::of_angle`'s shape).
