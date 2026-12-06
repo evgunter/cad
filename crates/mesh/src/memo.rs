@@ -1387,7 +1387,6 @@ mod tests {
                 at0: 0.0,
                 rate: 1.0,
             }),
-            lineage: Some(ids[0]),
         }
     }
 
@@ -1460,13 +1459,13 @@ mod tests {
         }
     }
 
-    /// `(what moved, the move, misses on [planar, curved, trimmed])`.
-    type Row = (&'static str, fn(&mut FaceInputs), [bool; 3]);
+    /// `(what moved, the move, misses on [planar, chart])`.
+    type Row = (&'static str, fn(&mut FaceInputs), [bool; 2]);
 
     const ROWS: &[Row] = &[
-        ("δ", |f| f.chordal *= 2.0, [true, true, true]),
-        ("ε", |f| f.eps *= 2.0, [true, true, true]),
-        ("k", |f| f.k += 1.0, [true, true, true]),
+        ("δ", |f| f.chordal *= 2.0, [true, true]),
+        ("ε", |f| f.eps *= 2.0, [true, true]),
+        ("k", |f| f.k += 1.0, [true, true]),
         (
             "the surface's kind",
             |f| {
@@ -1479,7 +1478,7 @@ mod tests {
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 }
             },
-            [true, true, true],
+            [true, true],
         ),
         (
             "a surface parameter",
@@ -1488,17 +1487,13 @@ mod tests {
                     *radius = geom::Radius::fixture(radius.get() * 2.0, geom_core::Tol::witness());
                 }
             },
-            [false, true, true],
+            [false, true],
         ),
-        (
-            "the face's sense",
-            |f| f.sense = !f.sense,
-            [false, true, true],
-        ),
+        ("the face's sense", |f| f.sense = !f.sense, [false, true]),
         (
             "an edge's direction",
             |f| f.loops[0][1].forward = false,
-            [true, true, true],
+            [true, true],
         ),
         (
             "an edge's carrier",
@@ -1508,12 +1503,12 @@ mod tests {
                     geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 2.0)),
                 )
             },
-            [true, true, true],
+            [true, true],
         ),
         (
             "an edge's parameter interval",
             |f| f.loops[0][1].params = (0.0, 2.0),
-            [true, true, true],
+            [true, true],
         ),
         (
             "the chord ids, renumbered one-to-one",
@@ -1524,22 +1519,22 @@ mod tests {
                     }
                 }
             },
-            [false, false, false],
+            [false, false],
         ),
         (
             "the chord ids' identity structure",
             |f| f.loops[0][1].ids = vec![12, 13, 14],
-            [true, true, true],
+            [true, true],
         ),
         (
             "a chord position",
             |f| f.loops[0][1].positions[1] = p(-7.0),
-            [true, true, true],
+            [true, true],
         ),
         (
             "a chord parameter",
             |f| f.loops[0][1].chord_params[1] = 0.25,
-            [false, false, true],
+            [false, true],
         ),
         (
             "a pcurve",
@@ -1550,22 +1545,12 @@ mod tests {
                     rate: 1.0,
                 })
             },
-            [false, false, true],
+            [false, true],
         ),
         (
             "a pcurve's presence",
             |f| f.loops[0][1].pcurve = None,
-            [false, false, true],
-        ),
-        (
-            "the carriers' identity structure",
-            |f| f.loops[0][1].lineage = f.loops[0][0].lineage,
-            [false, true, false],
-        ),
-        (
-            "a carrier lineage that stops resolving",
-            |f| f.loops[0][1].lineage = None,
-            [false, true, false],
+            [false, true],
         ),
     ];
 
@@ -1614,10 +1599,7 @@ mod tests {
     #[test]
     fn each_input_moves_the_key_of_exactly_the_lanes_that_read_it() {
         for (what, moved, expect) in ROWS {
-            for (i, lane) in [Lane::Planar, Lane::Curved, Lane::Trimmed]
-                .into_iter()
-                .enumerate()
-            {
+            for (i, lane) in [Lane::Planar, Lane::Trimmed].into_iter().enumerate() {
                 let base = sample(lane);
                 let mut after = sample(lane);
                 moved(&mut after);
@@ -1634,8 +1616,7 @@ mod tests {
 
     #[test]
     fn the_key_folds_the_lane_and_a_renumbered_boundary_is_the_same_face() {
-        assert_ne!(sample(Lane::Planar).key(), sample(Lane::Curved).key());
-        assert_ne!(sample(Lane::Curved).key(), sample(Lane::Trimmed).key());
+        assert_ne!(sample(Lane::Planar).key(), sample(Lane::Trimmed).key());
         let a = sample(Lane::Trimmed);
         let mut b = sample(Lane::Trimmed);
         for e in &mut b.loops[0] {

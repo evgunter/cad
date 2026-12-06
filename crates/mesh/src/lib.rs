@@ -326,7 +326,6 @@ pub mod cert;
 mod chart_table;
 mod chords;
 mod correction;
-mod curved;
 mod face_census;
 mod join;
 // The per-face patch memo behind `tessellate_with`: its key, stated

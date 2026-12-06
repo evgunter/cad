@@ -71,7 +71,7 @@ use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
 use topo::{Body, EdgeKey, FaceKey};
 
-use crate::chart_table::{AnalyticRow, ChartRow};
+use crate::chart_table::ChartRow;
 use crate::nurbs_cert::{FaceBounds, face_bound};
 use crate::sizing::{ceil_count, curvature_step, ellipse_step, sagitta_step, spiric_step};
 use crate::types::TessellateError;
@@ -1012,15 +1012,15 @@ pub(crate) mod tests {
     /// lattice; and the edge's count against what the rule asks. On a line
     /// or a circle, whose own count is the sagitta's, the count is exactly
     /// the larger of that and every side's ask, settled on its joints.
-    /// Answers how many sides each arm answered (the curved lane's, the
-    /// sphere arm's, the spline arm's) and how many edges the rule raised
-    /// above their carrier's own count.
+    /// Answers how many sides each arm answered (the analytic arms', the
+    /// spline arm's) and how many edges the rule raised above their
+    /// carrier's own count.
     #[allow(clippy::float_cmp)]
-    fn arms_on(body: &Body<f64>, delta: f64) -> [usize; 4] {
+    fn arms_on(body: &Body<f64>, delta: f64) -> [usize; 3] {
         let pass = chords_of(body, delta);
         let routes = crate::tessellate::Routes::witness(body);
         let mut bounds = FaceBounds::new();
-        let mut seen = [0; 4];
+        let mut seen = [0; 3];
         for (ek, edge) in body.edges() {
             let curve = body
                 .get_curve_geom(edge.curve)
@@ -1038,33 +1038,23 @@ pub(crate) mod tests {
                     panic!("a refused face")
                 };
                 let Some(lattice) =
-                    FaceLattice::of(body, &routes, s.face, surface, lane, delta, &mut bounds)
-                        .unwrap()
+                    FaceLattice::of(body, s.face, surface, lane, delta, &mut bounds).unwrap()
                 else {
                     continue;
                 };
                 let want = match (&lattice.reads, surface) {
-                    (
-                        Reads::Iso(_) | Reads::ChartRows { .. },
-                        geom::Surface::Sphere { radius, .. },
-                    ) => {
+                    (Reads::ChartRows { .. }, geom::Surface::Sphere { radius, .. }) => {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
                         sphere_grid_steps(delta, radius.get(), widest)
                     }
                     (
-                        Reads::Iso(_) | Reads::ChartRows { .. },
+                        Reads::ChartRows { .. },
                         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. },
                     ) => {
                         let (major_radius, minor_radius) = surface.revolved_radii();
                         torus_grid_steps(delta, major_radius, minor_radius)
                     }
-                    (Reads::Iso(_), geom::Surface::Cylinder { radius, .. }) => {
-                        (sagitta_step(delta, radius.get()), f64::INFINITY)
-                    }
-                    (
-                        Reads::Iso(_) | Reads::ChartRows { .. },
-                        geom::Surface::Cone { half_angle, .. },
-                    ) => (
+                    (Reads::ChartRows { .. }, geom::Surface::Cone { half_angle, .. }) => (
                         cone_grid_step(
                             delta,
                             half_angle.get(),
@@ -1072,7 +1062,7 @@ pub(crate) mod tests {
                         ),
                         f64::INFINITY,
                     ),
-                    (Reads::Iso(_) | Reads::ChartRows { .. }, _) => {
+                    (Reads::ChartRows { .. }, _) => {
                         panic!("{ek:?}: an analytic chart the row has no step for")
                     }
                     (Reads::SplineRows, _) => {
@@ -1083,9 +1073,8 @@ pub(crate) mod tests {
                     }
                 };
                 seen[match lattice.reads {
-                    Reads::Iso(_) => 0,
-                    Reads::ChartRows { .. } => 1,
-                    Reads::SplineRows => 2,
+                    Reads::ChartRows { .. } => 0,
+                    Reads::SplineRows => 1,
                 }] += 1;
                 assert!(lattice.steps == want, "{ek:?}: steps {:?}", lattice.steps);
                 let ask = lattice
@@ -1108,7 +1097,7 @@ pub(crate) mod tests {
                 let expected = settle(own, &asks);
                 assert_eq!(n, expected, "{ek:?}: own {own}, asks {asks:?}");
                 if expected > own {
-                    seen[3] += 1;
+                    seen[2] += 1;
                 }
             } else {
                 for &(rule, joints) in &asks {
@@ -1139,13 +1128,14 @@ pub(crate) mod tests {
     }
 
     /// **Each arm of the rule answers its lane's lattice, and the count is
-    /// what the rule asks.** One body per arm and chart: a ball (the curved
-    /// lane's sphere), a donut (its torus, whose rims the rule raises above
-    /// their own sagitta count: the binding case), a washer (its cylinders),
-    /// the pair of tilted balls (the trimmed sphere arm), a lofted cylinder
-    /// (the spline arm, whose arc rims carry crease joints). An arm that
-    /// stops answering leaves its body's tally at zero; a count off the
-    /// rule's ask on a line or circle reds in `arms_on`.
+    /// what the rule asks.** One body per arm and chart: a ball (the sphere
+    /// arm), a donut (the torus arm, whose rims the rule raises above their
+    /// own sagitta count: the binding case), a washer (its cylinders, which
+    /// lay no lattice the rule reads), the pair of tilted balls (the sphere
+    /// arm round a tilted circle), a lofted cylinder (the spline arm, whose
+    /// arc rims carry crease joints). An arm that stops answering leaves its
+    /// body's tally at zero; a count off the rule's ask on a line or circle
+    /// reds in `arms_on`.
     #[test]
     fn each_arm_of_the_rule_answers_its_lanes_lattice() {
         use geom_core::Point2;
@@ -1154,7 +1144,7 @@ pub(crate) mod tests {
         let ball = sweep::test_support::ball_poled_y(1.0, geom_core::Vec3::new(0.0, 0.0, 0.0), tol);
         assert!(
             arms_on(&ball, 1e-2)[0] > 0,
-            "the curved lane answers on a ball"
+            "the sphere arm answers on a ball"
         );
         let donut = revolved(profile::test_support::bulge_loop(vec![
             (Point2::new(2.0, -0.5), 1.0),
@@ -1162,8 +1152,8 @@ pub(crate) mod tests {
         ]));
         let on_donut = arms_on(&donut, 1e-2);
         assert!(
-            on_donut[0] > 0 && on_donut[3] > 0,
-            "the curved lane answers on a donut, and raises a rim: {on_donut:?}"
+            on_donut[0] > 0 && on_donut[2] > 0,
+            "the torus arm answers on a donut, and raises a rim: {on_donut:?}"
         );
         let washer = revolved(profile::ProfileLoop::polygon([
             Point2::new(1.0, 0.0),
@@ -1171,9 +1161,10 @@ pub(crate) mod tests {
             Point2::new(2.0, 1.0),
             Point2::new(1.0, 1.0),
         ]));
-        assert!(
-            arms_on(&washer, 1e-2)[0] > 0,
-            "the curved lane answers on a washer"
+        assert_eq!(
+            arms_on(&washer, 1e-2),
+            [0, 0, 0],
+            "a washer's cylinders lay no lattice the rule reads"
         );
         let one = |c| {
             sweep::test_support::finished(
@@ -1194,12 +1185,12 @@ pub(crate) mod tests {
         .clone()
         .into_body();
         assert!(
-            arms_on(&pair, 1e-2)[1] > 0,
+            arms_on(&pair, 1e-2)[0] > 0,
             "the sphere arm answers on the tilted pair"
         );
         let loft = sweep::test_support::lofted_cylinder(1.0, tol);
         assert!(
-            arms_on(&loft, 1e-2)[2] > 0,
+            arms_on(&loft, 1e-2)[1] > 0,
             "the spline arm answers on a loft"
         );
     }

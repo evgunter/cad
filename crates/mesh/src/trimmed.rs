@@ -6284,7 +6284,6 @@ pub(super) mod tests {
                     let lift = super::face_domain(body, fk, tol.band).unwrap();
                     let answer = super::tessellate_trimmed(
                         body, fk, surface, &chords, &positions, &tol, &bounds, &lift, clearance,
-                        false,
                     );
                     (fk, answer.map(|patch| patch.triangles.len()))
                 })

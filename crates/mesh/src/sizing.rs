@@ -226,37 +226,6 @@ impl Eps {
         Self(band)
     }
 
-    /// **The band SEPARATES `length`**: the length lies outside it,
-    /// so the two things it measures are two and not one. Band
-    /// excluded; false on a NaN length.
-    ///
-    /// The caller's decision is a CLASSIFICATION, not a state
-    /// disposition: `walk::iso_side_starts` picks which of
-    /// two analytically-equal columns an iso side's entries carry, so
-    /// no D2-addendum row applies to it (rows 1–5 dispose of a state
-    /// that should not exist; this one chooses between two correct
-    /// spellings of a coordinate). D2 addendum **row 0** is what this
-    /// type answers, for every read on it.
-    pub(crate) fn separates(self, length: f64) -> bool {
-        length > self.0
-    }
-
-    /// **The band finds `length` COINCIDENT**: the length lies inside
-    /// it, so the two points it measures are read as one. Band
-    /// included; false on a NaN length.
-    ///
-    /// Its callers' decisions live on **D2 addendum row 5** (kernel
-    /// bug, detectable only by re-derivation) — [`crate::walk`]'s
-    /// declared-vertex guard and its pole guard are both
-    /// `debug_assert`s over every pair — except the pole-membership
-    /// find, which is a classification like [`separates`](Eps::separates)
-    /// and carries no row: it substitutes a pole's exact `v` and seeds
-    /// a fan, and whether an in-band junction REALLY is the pole is
-    /// the intent question this project does not ask.
-    pub(crate) fn coincident(self, length: f64) -> bool {
-        length <= self.0
-    }
-
     /// **The band DOMINATES `scaled`**: a quantity already converted
     /// to metres is small enough beside it to be float noise. Band
     /// excluded, so a zero band dominates nothing; false on a NaN.
@@ -969,18 +938,8 @@ pub(crate) fn ceil_count(span: f64, step: f64) -> Result<usize, TessellateError>
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
-
-    /// The run's tolerances at `delta` under `Tol::witness()`, as
-    /// `tessellate` mints them.
-    pub(crate) fn witness_tols(delta: f64) -> SizingTols {
-        SizingTols {
-            delta,
-            eps: Eps::at(Tol::witness()),
-            band: Band::linear(Tol::witness()).unwrap(),
-        }
-    }
 
     /// **[`ellipse_step`] reads the semi-axes in either order.** An
     /// ellipse stored with `minor` the larger is the same locus; read as
@@ -1025,61 +984,17 @@ pub(crate) mod tests {
         assert!(worst <= target, "a chord deviates {worst} past {target}");
     }
 
-    /// **[`Eps`]'s band edges, pinned at the type rather than at each
-    /// caller.** Three of the four operations differ ONLY here, so the
-    /// edge is the whole of what distinguishes them and the one thing
-    /// a caller picking a name is choosing between. Red if any
-    /// operation's strictness flips — which is a moved mesh byte
-    /// wherever a coordinate sits exactly on the band.
-    ///
-    /// # These rows are the ONLY defence of the band's WIDTH
-    ///
-    /// The division of labour is worth stating once, here, because it
-    /// is not what a reader would guess: **a byte-identity corpus
-    /// carries REACH — which decisions a body actually exercises —
-    /// and these type rows carry WIDTH and EDGE.** Two measurements
-    /// establish it, both made against transient mutants of this file:
-    ///
-    /// - flipping `coincident` to a strict `<` leaves the whole tour
-    ///   corpus GREEN, `step-import`'s pole-band witness included (it
-    ///   sits strictly outside the default band, so inclusivity never
-    ///   decides it) — and reds the row below;
-    /// - doubling the pole band outright ALSO leaves the corpus green:
-    ///   the witness's own row accepts any S22 panic, and a sibling
-    ///   unwidened read still panics with the message it greps for, so
-    ///   the identification flip is masked. The row below reds on it.
-    ///
-    /// So a future lane must not read a green corpus as evidence that
-    /// a band edge or a band width is unchanged; it is evidence about
-    /// reach. **If these rows go, nothing in the tree notices a band
-    /// that has silently doubled.**
+    /// **[`Eps`]'s band edge, pinned at the type**: `dominates` is
+    /// strict, and false on a poisoned length. Red if its strictness
+    /// flips, which is a moved mesh byte wherever a coordinate sits
+    /// exactly on the band.
     #[test]
-    fn the_band_edges_are_where_the_operations_differ() {
+    fn the_band_edge_is_where_dominates_turns() {
         let e = Eps::exactly(1e-9);
-        // AT the edge: coincident includes it, the other two exclude.
-        assert!(e.coincident(1e-9), "`coincident` includes the band");
-        assert!(!e.separates(1e-9), "`separates` excludes the band");
         assert!(!e.dominates(1e-9), "`dominates` excludes the band");
-        // Inside and outside, where all three agree with their names.
-        assert!(e.coincident(0.5e-9) && e.dominates(0.5e-9) && !e.separates(0.5e-9));
-        assert!(e.separates(2e-9) && !e.coincident(2e-9) && !e.dominates(2e-9));
-        // A ZERO band admits nothing: `dominates` is strict, which is
-        // the exact form `curved`'s band fixtures compare against.
+        assert!(e.dominates(0.5e-9) && !e.dominates(2e-9));
+        // A ZERO band admits nothing.
         assert!(!Eps::exactly(0.0).dominates(0.0));
-    }
-
-    /// **`separates` and `coincident` are negations on ordered input
-    /// and NOT on a NaN** — the reason neither is written as the
-    /// other's `!`. Both are false on a poisoned length, so a NaN
-    /// stays neither near nor far; `!coincident` would report it as
-    /// separated, which is a decision this crate does not make.
-    #[test]
-    fn a_poisoned_length_is_neither_near_nor_far() {
-        let e = Eps::exactly(1e-9);
-        for x in [0.0, 1e-12, 1e-9, 1e-6, f64::INFINITY] {
-            assert_ne!(e.separates(x), e.coincident(x), "ordered input at {x}");
-        }
-        assert!(!e.separates(f64::NAN) && !e.coincident(f64::NAN));
         assert!(!e.dominates(f64::NAN));
     }
 
@@ -1140,16 +1055,6 @@ pub(crate) mod tests {
                 f64::NEG_INFINITY,
                 f64::NAN,
             ] {
-                assert_eq!(
-                    e.separates(x),
-                    x > band,
-                    "separates at band {band:e}, x {x:e}"
-                );
-                assert_eq!(
-                    e.coincident(x),
-                    x <= band,
-                    "coincident at band {band:e}, x {x:e}"
-                );
                 assert_eq!(
                     e.dominates(x),
                     x < band,
