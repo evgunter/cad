@@ -88,3 +88,7 @@ Tokens at stop, as the harness reports them: A 105,194 (6 tool uses, 340 s); B 8
 ## To Ev
 
 `[ev]` PR 8521, opened 2026-12-06T08:34Z on `embed/ev-part-reading-edges` (DESIGN edit `82bc3d02d2`; fork-log row, recommendation half, `a547c69bc6`). The body carries each designer's `For Ev` as it stood at the end: the closing-round section with the designer's own last-round replacements applied (`…-A-ForEv-as-sent.md`, `…-B-ForEv-as-sent.md`), labelled A and B, no model named. The mapping (A = Fable 5.2, B = Opus 5.5; bytes 164, 75) goes into the row's second commit once Ev has answered.
+
+## Ev's decision (recorded 2026-12-06T18:42Z)
+
+Ev on PR 8521, 2026-12-06 18:23Z: "this is probably good, but some of the sentences in DESIGN.md are getting extremely long and (at least to me) confusing". Taken as the recommendation accepted; the readability complaint is answered by PR 8608 (the passage in short sentences, no decision changed). Merged at be02a9876b. The fork log's row carries the decision and the label→model mapping (commit 8116f1ebfa on the PR's branch, now on main).
