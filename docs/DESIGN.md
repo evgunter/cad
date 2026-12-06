@@ -56,8 +56,8 @@ body is wrong ([topology.body]). What follows from holding this from
 day one:
 
 - **Error propagation** is "evaluate the same function with a
-  different scalar type" (intervals, duals) instead of a rewrite
-  ([scalars]).
+  different scalar type" (duals; the expression enclosed in
+  intervals) instead of a rewrite ([scalars]).
 - **Undo, caching and diffing** are free — models are values.
 - **Testing** is property-based testing over parameter space.
 
@@ -444,7 +444,11 @@ curve pairs.
   so a dual's finished body is a replay's, tier 2 alone, with no
   verdict to read ([topology.tiers]);
   poison-visible NaN brackets for empty AND NaI; tight `pown`
-  (containment of the true value is the interval contract).
+  (containment of the true value is the interval contract). Its roles
+  are the arithmetic every certified enclosure is computed in, the
+  enclosure of one real at a point, and boxes in a chart's own
+  coordinates; a value over a parameter box is a `Sym<Interval>`,
+  read through its expression (ERROR-DESIGN E12).
 - **`Dual<Interval>` semantics**: *value-part delegation* — `Decide`
   classifies the value only, the derivative never influences a branch
   (tangent-space data does not decide base-space topology). Kink

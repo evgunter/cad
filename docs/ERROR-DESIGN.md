@@ -60,12 +60,18 @@ instantiation carries probability; there is no `Distribution` scalar.
 **This completes the Real-trait vision; it does not depart from
 it.** `Real`'s original purpose was this feature, with Interval
 intuited as a quasi-stand-in for a uniform distribution (Ev,
-#110). That intuition is correct one level down: Interval turns out
-to be the **sound integration kernel for ANY input measure** — each
-leaf evaluates through the existing Interval `Real` (three-valued
-per-leaf answers via decorations) and the measure integrates over
-leaf verdicts; Dual rides the same way, per-leaf/per-chamber. The
-scalar channel does all propagation; only pricing lives above it.
+#110). That intuition is correct one level down: interval arithmetic
+turns out to be the **sound integration kernel for ANY input
+measure** — over a leaf each value is a function of the parameters,
+held as its expression (E12), and each leaf evaluates by enclosing
+those functions in interval arithmetic (three-valued per-leaf answers
+via decorations), and the measure integrates over leaf verdicts; Dual
+rides the same way, per-leaf/per-chamber. An interval alone encloses
+one real at a point, or a function over a box of its own coordinates;
+it is not the value of a quantity over a parameter box, because it
+keeps each quantity's range and forgets which quantities move
+together. The scalar channel does all propagation; only pricing lives
+above it.
 
 - Why measures cannot ride the scalar channel: dependency makes
   distribution arithmetic **wrong, not loose**. Interval dependency
@@ -322,8 +328,9 @@ drive(doc, box) -> ParamBoxVerdict {
 }
 ```
 
-**Leaf protocol**: replay the recipe at `T = Interval` over the leaf
-box (parameters = intervals; witness data verbatim per E8).
+**Leaf protocol**: replay the recipe at `T = Sym<Interval>` over the
+leaf box (parameters = symbols over their intervals; witness data
+verbatim per E8); no leaf is certified at `Interval` alone.
 
 - Every predicate definite AND the verdict vector matching the
   witness branch's → leaf **certified**: the leaf takes the nominal
@@ -578,11 +585,15 @@ any enclosure is consulted, at any box width. Those are the only
 values at which this body exists; a sign the construction never
 compared is not one of its decisions. Where the plain normal form is
 the zero polynomial, that is every parameter value. Everything else
-is read where it is consulted: over a box, a margin's sign, a value's
-validity and the choice of a selection's arm are each read on the
-intersection of the value's enclosure and any certified enclosure of
-the value's expression over the box's brackets; where the expression
-gives none, on the value's. A zero read so is measured, not proven.
+is read where it is consulted. Over a box a value is its expression:
+a margin's sign, a value's validity, the choice of a selection's arm
+and the range a measure reports are each read on the intersection of
+the value's enclosure and any certified enclosure of the value's
+expression over the box's brackets; where the expression gives none,
+on the value's. A zero read so is measured, not proven. The interval
+computed operation by operation is the cheapest such enclosure and
+has no other standing: it may settle a read, never leave one
+unsettled.
 
 **The defect it closes** (measured by M10-3, pinned by
 `m10_3_driver_interval::a_macroscopic_box_refuses_all_of_its_mass_as_budget_today`).
