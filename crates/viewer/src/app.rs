@@ -9354,7 +9354,7 @@ mod properties_pane_tests {
         use crate::test_support::{CLEARANCE_SIDE, STEP_GAP, mated, two_blocks_apart};
         use editor_core::test_support::{axes_at, frame_on, plane_on};
         use pncad::document::pose::{PoseRole, RoleRead};
-        use pncad::document::{Mate, Operand, Orientation};
+        use pncad::document::{Mate, Operand, Sense, Sensed};
         let tol = pncad::tolerance::witness();
         let (doc, [_, block], [left, copy]) = two_blocks_apart(tol);
         let x = CLEARANCE_SIDE + STEP_GAP;
@@ -9363,7 +9363,7 @@ mod properties_pane_tests {
         let aligned = Mate::<pncad::document::Formula> {
             on: normal(plane_on(&doc, block, [x, 0.0, 0.0], down, tol)),
             to: normal(plane_on(&doc, left, [0.0, 0.0, 0.0], down, tol)),
-            orient: Orientation::IDENTITY,
+            sensed: Some(Sensed::new(Sense::Same)),
         };
         let (doc, first) = mated(&doc, copy, aligned, Vec::new(), tol);
         let point = |doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
@@ -9380,7 +9380,7 @@ mod properties_pane_tests {
         let met = Mate::<pncad::document::Formula> {
             on: point(&doc, block, [x, 0.0, 0.0]),
             to: point(&doc, left, [CLEARANCE_SIDE, 0.0, 0.0]),
-            orient: Orientation::IDENTITY,
+            sensed: None,
         };
         let (doc, second) = mated(&doc, copy, met, Vec::new(), tol);
         let mut session = crate::session::DocSession::inline(doc, tol);

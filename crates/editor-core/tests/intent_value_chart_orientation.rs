@@ -5,7 +5,7 @@
 //! the copy's mated direction at `O·d_c`, and the least turn carries that
 //! onto `d`: the slides run along the target's axes as the least turn
 //! carries them, and the spin is the turn left about the target's own
-//! direction, whatever side spells the contact's flip. The one pole is
+//! direction, whatever the mate's sense. The one pole is
 //! the orientation written backwards, which refuses in its band, naming
 //! the orientation to write; nothing refuses short of it.
 
@@ -61,7 +61,7 @@ type Hung = Result<Frame, MateFault>;
 /// **A unit boss hung under plate copy `B`**: a 20 × 10 × 2 plate in the
 /// world turned `tilt` about the world's `about`, and a unit boss whose
 /// top rests against `B`'s bottom face (outward `−z`, so the mated
-/// direction, its flip, is `B`'s `+z`), under `orient`, with
+/// direction, opposed, is `B`'s `+z`), under `orient`, with
 /// `Slide(X) = 10` and the other slide and the spin `0`.
 fn hung(tilt: f64, about: TargetAxis, orient: Orientation) -> Hung {
     let (doc, placement) = hung_doc(tilt, about, orient);
@@ -91,7 +91,10 @@ fn hung_doc(tilt: f64, about: TargetAxis, orient: Orientation) -> (ProfileDoc, R
     );
     let top = fixture::fname(boss, RoleSeg::Cap(CapEnd::End));
     let mut mate = fixture::rest(head(top), head_at(b, bottom));
-    mate.orient = orient;
+    mate.sensed = Some(editor_core::Sensed {
+        sense: editor_core::Sense::Opposed,
+        orient,
+    });
     let placed = Placed {
         mates: vec![mate],
         values: vec![
@@ -230,7 +233,7 @@ fn a_floor_swept_through_a_quarter_turn_moves_its_copy_continuously() {
             fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
         );
         let bottom = fixture::fname(body, RoleSeg::Cap(CapEnd::Start));
-        let mate = fixture::mate(fixture::plane(head(bottom)), fixture::flip(floor));
+        let mate = fixture::opposed(fixture::plane(head(bottom)), floor);
         let placed = Placed {
             mates: vec![mate],
             values: vec![
@@ -266,34 +269,114 @@ fn a_floor_swept_through_a_quarter_turn_moves_its_copy_continuously() {
     }
 }
 
-/// **A rest turns the same way whichever side spells its flip.** A unit
-/// box rests on a level floor at values `(3, 4, 0.5)`, its contact
-/// spelled twice: the flip on the floor's plane (as the viewer's mate
-/// tool and Python's `Mate` docs write it), and the flip on the box's
-/// bottom (as the corpus's `face_sketch` places its boss). Both stand
-/// the box at one pose, and the positive spin turns it counter-clockwise
-/// seen from `+z`: its `x` lies at `(cos 0.5, sin 0.5, 0)`.
+/// **A rest spins about the target's own direction, and a flip on
+/// either side refuses.** A unit box rests on a level floor at values
+/// `(3, 4, 0.5)`, an opposed plane mate: the positive spin turns it
+/// counter-clockwise seen from `+z`, the floor's own normal, so its `x`
+/// lies at `(cos 0.5, sin 0.5, 0)`. The same contact spelled as a plain
+/// mate with a flip on either side — on the floor's plane, or on the
+/// box's bottom — refuses at the door `Reversed`, naming the side and
+/// the sense to write: a mate's sense is held, never spelled by a flip
+/// on its side (D10 `[placement.mates]`).
 ///
-/// *Breaks if* the spin turns about the mated direction with the flip
-/// included, which points down for the floor-side flip and turns that
-/// box clockwise.
+/// *Breaks if* the spin turns about the mated direction reversed, which
+/// points down and turns the box clockwise, or the door admits a
+/// reversing flip on a side of a mate that holds a sense.
 #[test]
-fn a_rest_spins_the_same_way_whichever_side_carries_its_flip() {
+fn a_rest_spins_about_its_targets_direction_and_a_flip_on_a_side_refuses() {
     let spin = 0.5_f64;
-    let at = |copy_side: bool| -> Frame {
-        let doc = ProfileDoc::empty(DocumentId::derive("value-chart-flip-side"), Tol::witness());
-        let (doc, body) = block(doc, 1.0, 1.0, 1.0);
-        let (doc, floor, _) = fixture::floor(doc, Vec::new());
-        let (doc, placement) = insert(
-            doc,
-            fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
+    let doc = ProfileDoc::empty(DocumentId::derive("value-chart-flip-side"), Tol::witness());
+    let (doc, body) = block(doc, 1.0, 1.0, 1.0);
+    let (doc, floor, _) = fixture::floor(doc, Vec::new());
+    let (doc, placement) = insert(
+        doc,
+        fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
+    );
+    let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
+    let placed = |mate| Placed {
+        mates: vec![mate],
+        values: vec![
+            (Coord::slide(TargetAxis::X), len(3.0)),
+            (Coord::slide(TargetAxis::Y), len(4.0)),
+            (Coord::SPIN, fixture::ang(spin)),
+        ],
+    };
+    let rest = placed(fixture::opposed(bottom.clone(), floor.clone()));
+    let (rested, _) = fixture::write_bundle(doc.clone(), placement, rest.bundle());
+    let at = solve(&rested, &EvalOptions::default(), Tol::witness())
+        .placement(&rested, placement)
+        .unwrap_or_else(|r| panic!("the box rests: {r:?}"));
+    let x = at.columns[0];
+    assert!(
+        (x[0] - spin.cos()).abs() < 1e-12
+            && (x[1] - spin.sin()).abs() < 1e-12
+            && x[2].abs() < 1e-12,
+        "a positive spin turns the box counter-clockwise seen from +z: x = {x:?}"
+    );
+    assert!(
+        (at.translation[0] - 3.0).abs() < 1e-12 && (at.translation[1] - 4.0).abs() < 1e-12,
+        "the box stands at its slides: {at:?}"
+    );
+    for (side, mate) in [
+        (
+            editor_core::MateSide::On,
+            fixture::same(fixture::flip(bottom.clone()), floor.clone()),
+        ),
+        (
+            editor_core::MateSide::To,
+            fixture::same(bottom.clone(), fixture::flip(floor.clone())),
+        ),
+    ] {
+        let fault = fixture::bundle_refusal(&doc, placement, placed(mate).bundle());
+        assert!(
+            matches!(
+                fault,
+                MateFault::Reversed { side: s, write: editor_core::Sense::Opposed, .. } if s == side
+            ),
+            "a flip on the {side:?} side refuses Reversed, naming the sense opposed: {fault:?}"
         );
-        let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
-        let mate = if copy_side {
-            fixture::mate(fixture::flip(bottom), floor)
-        } else {
-            fixture::mate(bottom, fixture::flip(floor))
-        };
+        assert!(
+            fault.to_string().contains("write the sense opposed"),
+            "the refusal names the sense to write: {fault}"
+        );
+    }
+}
+
+/// **A carried flip turns the spin as the sense does** (D10
+/// `[placement.values]`: the spin undoes every flip along the target's
+/// definition, carried or not). A unit box rests on a plate copy's top,
+/// read through the copy as a carried pose, at values `(3, 4, 30°)`:
+/// once opposed to the carried top, once the same way as the carried
+/// top flipped — the flip inside the carried pose, which the door's
+/// walk does not reach. The two land as one, to the rounding.
+///
+/// *Breaks if* the spin's axis stops its walk at a carried pose, which
+/// turns the second box the other way about the plate's normal.
+#[test]
+fn a_carried_flip_and_an_opposed_sense_spin_alike() {
+    let spin = 30.0_f64.to_radians();
+    let doc = ProfileDoc::empty(DocumentId::derive("value-chart-carried"), Tol::witness());
+    let (doc, plate) = block(doc, 20.0, 10.0, 2.0);
+    let (doc, body) = block(doc, 1.0, 1.0, 1.0);
+    let top = face(&doc, plate, [10.0, 5.0, 2.0], [0.0, 0.0, 1.0]);
+    let (doc, sub) = fixture::in_world_by(
+        doc,
+        plate,
+        Placed::unmated(vec![(Coord::Spin(Some(TargetAxis::X)), fixture::ang(0.3))]).values,
+    );
+    let (doc, placement) = insert(
+        doc,
+        fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
+    );
+    let own_top = fixture::plane(Operand::select(Operand::output(plate, 0), vec![top]));
+    let carried = |pose: Operand| {
+        Operand::Pose(Box::new(PoseDef::Carried {
+            copy: Operand::output(sub, 0),
+            pose: pose.into(),
+        }))
+    };
+    let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
+    let at = |mate| -> Frame {
         let placed = Placed {
             mates: vec![mate],
             values: vec![
@@ -302,31 +385,99 @@ fn a_rest_spins_the_same_way_whichever_side_carries_its_flip() {
                 (Coord::SPIN, fixture::ang(spin)),
             ],
         };
-        let (doc, _) = fixture::write_bundle(doc, placement, placed.bundle());
+        let (doc, _) = fixture::write_bundle(doc.clone(), placement, placed.bundle());
         solve(&doc, &EvalOptions::default(), Tol::witness())
             .placement(&doc, placement)
-            .unwrap_or_else(|r| panic!("copy side {copy_side}: the box rests: {r:?}"))
+            .unwrap_or_else(|r| panic!("the box rests on the carried top: {r:?}"))
     };
-    let (floor_side, copy_side) = (at(false), at(true));
+    let opposed = at(fixture::opposed(bottom.clone(), carried(own_top.clone())));
+    let same = at(fixture::same(bottom, carried(fixture::flip(own_top))));
     for c in 0..3 {
         for r in 0..3 {
             assert!(
-                (floor_side.columns[c][r] - copy_side.columns[c][r]).abs() < 1e-12,
-                "one turn whichever side flips: {floor_side:?} vs {copy_side:?}"
+                (opposed.columns[c][r] - same.columns[c][r]).abs() < 1e-12,
+                "one turn: {opposed:?} vs {same:?}"
             );
         }
         assert!(
-            (floor_side.translation[c] - copy_side.translation[c]).abs() < 1e-12,
-            "one place whichever side flips: {floor_side:?} vs {copy_side:?}"
+            (opposed.translation[c] - same.translation[c]).abs() < 1e-12,
+            "one place: {opposed:?} vs {same:?}"
         );
     }
-    let x = floor_side.columns[0];
-    assert!(
-        (x[0] - spin.cos()).abs() < 1e-12
-            && (x[1] - spin.sin()).abs() < 1e-12
-            && x[2].abs() < 1e-12,
-        "a positive spin turns the box counter-clockwise seen from +z: x = {x:?}"
+}
+
+/// **A standoff runs along its target's own direction** (D10
+/// `[placement.mates]`). A unit box rests, opposed, on a level floor's
+/// top slid `0.5` along its own normal: the box stands at `z = 0.5`,
+/// above the floor. The two spellings that used to carry the rest's flip
+/// inside the standoff — the slid top flipped, and the flipped top slid
+/// along its own (flipped) normal, which stood the box at `0.5` and at
+/// `−0.5` — each read the target reversed, and refuse at the door
+/// `Reversed`, naming the sense to write.
+///
+/// *Breaks if* the standoff's sign depends on where a flip was nested.
+#[test]
+fn a_standoff_runs_along_its_targets_own_direction() {
+    use editor_core::pose::{PoseRole, RoleRead};
+    let doc = ProfileDoc::empty(DocumentId::derive("value-chart-standoff"), Tol::witness());
+    let (doc, body) = block(doc, 1.0, 1.0, 1.0);
+    let (doc, floor, _) = fixture::floor(doc, Vec::new());
+    let (doc, placement) = insert(
+        doc,
+        fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
     );
+    let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
+    let slid = |pose: Operand| {
+        Operand::Pose(Box::new(PoseDef::Slide {
+            pose: RoleRead::plain(pose.clone()),
+            along: RoleRead::through(pose, PoseRole::Normal),
+            by: len(0.5),
+        }))
+    };
+    let placed = |mate| {
+        Placed {
+            mates: vec![mate],
+            values: vec![
+                (Coord::slide(TargetAxis::X), len(0.0)),
+                (Coord::slide(TargetAxis::Y), len(0.0)),
+                (Coord::SPIN, fixture::ang(0.0)),
+            ],
+        }
+        .bundle()
+    };
+    let (stood, _) = fixture::write_bundle(
+        doc.clone(),
+        placement,
+        placed(fixture::opposed(bottom.clone(), slid(floor.clone()))),
+    );
+    let at = solve(&stood, &EvalOptions::default(), Tol::witness())
+        .placement(&stood, placement)
+        .unwrap_or_else(|r| panic!("the box stands off the floor: {r:?}"));
+    assert!(
+        (at.translation[2] - 0.5).abs() < 1e-12,
+        "the standoff stands the box 0.5 above the floor: {at:?}"
+    );
+    for (what, to) in [
+        ("the slid top flipped", fixture::flip(slid(floor.clone()))),
+        ("the flipped top slid", slid(fixture::flip(floor.clone()))),
+    ] {
+        let fault = fixture::bundle_refusal(
+            &doc,
+            placement,
+            placed(fixture::same(bottom.clone(), to)),
+        );
+        assert!(
+            matches!(
+                fault,
+                MateFault::Reversed {
+                    side: editor_core::MateSide::To,
+                    write: editor_core::Sense::Opposed,
+                    ..
+                }
+            ),
+            "{what}: refuses Reversed, naming the sense opposed: {fault:?}"
+        );
+    }
 }
 
 /// **A document written before a mate carried its orientation refuses
@@ -410,7 +561,10 @@ fn wall_and_box_on(
     );
     let side = face(&doc, body, [at, 0.5, 0.5], [nx, 0.0, 0.0]);
     let mut mate = fixture::rest(head(side), head_at(w, wall_face));
-    mate.orient = orient;
+    mate.sensed = Some(editor_core::Sensed {
+        sense: editor_core::Sense::Opposed,
+        orient,
+    });
     (doc, placement, mate)
 }
 
@@ -629,7 +783,7 @@ fn the_gesture_writes_the_orientation_the_pole_refusal_names() {
     let written = fixture::bundle(&doc, placement)
         .iter()
         .find(|c| c.id == minted[0])
-        .and_then(|c| c.mate().map(|m| m.orient))
+        .and_then(|c| c.mate().map(|m| m.orient()))
         .expect("the gesture's mate is held");
     assert_eq!(
         written, named,
@@ -718,7 +872,7 @@ fn written_orient(
     fixture::bundle(doc, placement)
         .iter()
         .find(|c| c.id == id)
-        .and_then(|c| c.mate().map(|m| m.orient))
+        .and_then(|c| c.mate().map(|m| m.orient()))
         .expect("the gesture's mate is held")
 }
 

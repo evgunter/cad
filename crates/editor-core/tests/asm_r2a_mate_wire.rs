@@ -77,7 +77,7 @@ fn a_mate_bearing_document_round_trips() {
     let doc = add(
         &doc,
         ids[1],
-        crate::fixture::mate(plane(head(name(ids[1]))), flip(standoff)),
+        crate::fixture::opposed(plane(head(name(ids[1]))), standoff),
     );
     let text = save(&doc, Tol::witness()).expect("saves");
     assert!(

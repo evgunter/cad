@@ -625,9 +625,12 @@ id: e55cffc81a5ad8cfe85239d944a3ae95
                 "mate": {
                   "on": "36:447db6e00247e572",
                   "to": "50:89c59ee6cfda4182",
-                  "orient": {
-                    "x": "+x",
-                    "z": "-y"
+                  "sensed": {
+                    "sense": "same",
+                    "orient": {
+                      "x": "+x",
+                      "z": "-y"
+                    }
                   }
                 }
               }

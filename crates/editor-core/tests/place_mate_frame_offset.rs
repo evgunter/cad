@@ -318,7 +318,7 @@ fn a_standoff_places_the_copy_and_declares_no_contact() {
     let (doc, _, _) = plane_seated(
         doc,
         top,
-        fixture::mate(plane(head(p.top_cap(top))), flip(standoff)),
+        fixture::opposed(plane(head(p.top_cap(top))), standoff),
         len(1.0),
         len(1.0),
     );

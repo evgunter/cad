@@ -747,7 +747,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
             constraints: vec![
                 constraint(
                     2,
-                    fixture::mate(
+                    fixture::same(
                         fixture::axis(fixture::head(fixture::fname(
                             nid(2),
                             RoleSeg::Cap(CapEnd::End),

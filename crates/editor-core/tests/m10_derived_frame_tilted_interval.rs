@@ -127,10 +127,12 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
         about: RoleRead::plain(fixture::axis(rim)),
         by: tilt,
     }));
-    let to = if derived {
-        tilted
+    // The boss's own start cap faces down, so it is rested on opposed;
+    // the cube's end cap faces up, the start cap's way.
+    let sense = if derived {
+        editor_core::Sense::Same
     } else {
-        fixture::flip(tilted)
+        editor_core::Sense::Opposed
     };
     let placement = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
         editor_core::Operand::from(boss),
@@ -143,14 +145,17 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
         placement,
         editor_core::Mate {
             on: fixture::plane(start).into(),
-            to: to.into(),
-            // The start cap faces the plane's normal unflipped: the copy
-            // stands upended, its `z` along `−z`.
-            orient: editor_core::Orientation::new(
-                editor_core::SignedAxis::PlusX,
-                editor_core::SignedAxis::MinusZ,
-            )
-            .expect("x and z lie along two axes"),
+            to: tilted.into(),
+            // The start cap faces the plane's normal as the sense reads
+            // it: the copy stands upended, its `z` along `−z`.
+            sensed: Some(editor_core::Sensed {
+                sense,
+                orient: editor_core::Orientation::new(
+                    editor_core::SignedAxis::PlusX,
+                    editor_core::SignedAxis::MinusZ,
+                )
+                .expect("x and z lie along two axes"),
+            }),
         },
         vec![
             (

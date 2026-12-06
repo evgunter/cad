@@ -246,10 +246,7 @@ fn seat(
     fixture::mated(
         doc,
         mover,
-        fixture::mate(
-            fixture::plane(head(foot)),
-            fixture::flip(standoff(fixture::plane(head(onto)), by)),
-        ),
+        fixture::opposed(fixture::plane(head(foot)), standoff(fixture::plane(head(onto)), by)),
         &[
             (Coord::slide(TargetAxis::X), x),
             (Coord::slide(TargetAxis::Y), y),
@@ -504,8 +501,8 @@ fn shaft(label: &str, off: (f64, f64)) -> Shaft {
     let doc = declare(doc, idle(), IDLE, Dimension::Length);
     let line = || p.slab_line(slab, 4.0, 4.0);
     let mates = [
-        fixture::mate(p.bolt_edge(bolt, 0), line()),
-        fixture::mate(
+        fixture::same(p.bolt_edge(bolt, 0), line()),
+        fixture::same(
             p.bolt_edge(bolt, 0),
             slid(
                 slid(line(), p.slab_side(slab, 1), len(off.0)),
@@ -513,14 +510,11 @@ fn shaft(label: &str, off: (f64, f64)) -> Shaft {
                 len(off.1),
             ),
         ),
-        fixture::mate(
-            fixture::plane(head(p.bolt_foot(bolt))),
-            fixture::flip(standoff(
+        fixture::opposed(fixture::plane(head(p.bolt_foot(bolt))), standoff(
                 fixture::plane(head(p.slab_top(slab))),
                 named(rise(), Dimension::Length),
             )),
-        ),
-        fixture::mate(
+        fixture::same(
             p.bolt_edge(bolt, 1),
             slid(line(), p.slab_side(slab, 1), len(BOLT_WIDTH)),
         ),
@@ -587,7 +581,7 @@ fn corpus() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
     let (doc, _) = fixture::mated(
         doc,
         bolts[0],
-        fixture::mate(p.bolt_edge(bolts[0], 0), p.slab_line(slab, 4.0, 4.0)),
+        fixture::same(p.bolt_edge(bolts[0], 0), p.slab_line(slab, 4.0, 4.0)),
         &[
             (Coord::slide(TargetAxis::Z), len(SLAB_HEIGHT + 0.25)),
             (Coord::SPIN, ang(0.3)),
@@ -1573,14 +1567,11 @@ fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
     let (doc, mate) = fixture::mated(
         doc,
         bolt,
-        fixture::mate(
-            fixture::plane(head(p.bolt_foot(bolt))),
-            fixture::flip(slid(
+        fixture::opposed(fixture::plane(head(p.bolt_foot(bolt))), slid(
                 fixture::plane(head(p.slab_top(slab))),
                 p.slab_side(slab, 1),
                 named(drift(), Dimension::Length),
             )),
-        ),
         &[
             (Coord::slide(TargetAxis::X), len(x)),
             (Coord::slide(TargetAxis::Y), len(y)),
