@@ -39164,6 +39164,7 @@ mod posed_rows {
                 .map(|(i, p)| (vertex((i + 1) as u64), pt(p[0], p[1], p[2])))
                 .collect(),
             extent: Some(hull.map(|(lo, hi)| (lo - pad, hi + pad))),
+            loops: [None; 2],
             outer: Some((0..k).map(|i| (i, true)).collect()),
             facts: None,
         }
