@@ -2919,14 +2919,7 @@ impl ProfileProgram {
         &self,
         env: &VarEnv<f64>,
         tol: Tol,
-    ) -> Result<
-        (
-            Vec<profile::ConstructedLoop<f64>>,
-            Vec<profile::ReplayStructure>,
-            WrittenAt,
-        ),
-        ProgramRefusal,
-    > {
+    ) -> Result<Recorded, ProgramRefusal> {
         let resolved = self.resolve(env).map_err(|fault| match fault {
             ProgramResolveFault::Expr { slot, source } => ProgramRefusal::Resolve { slot, source },
             ProgramResolveFault::Trace(refusal) => ProgramRefusal::Trace(refusal),
@@ -2960,6 +2953,15 @@ impl ProfileProgram {
         Ok((loops, records, resolved.written))
     }
 }
+
+/// **What [`ProfileProgram::replay_records`] produces**: the replayed
+/// kernel loops, each one's structure record, and where each was
+/// written.
+type Recorded = (
+    Vec<profile::ConstructedLoop<f64>>,
+    Vec<profile::ReplayStructure>,
+    WrittenAt,
+);
 
 impl PartialEq for ProfileProgram {
     /// The slots by variable, structure structurally: a stored program
