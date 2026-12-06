@@ -273,33 +273,20 @@ fn teardrop_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     let (a, d) = section(r);
     let s3 = 3f64.sqrt();
     let truth = a * (1.0 - d) * (2.0 * s3 + 4.0 * PI / 3.0);
-    let tightest = assert_torus_touch_stalls;
+    let tightest = assert_teardrop_section_unadmitted;
     run_row(what, &body, &rim, r, size, (3, 2), (-1.0, truth), tightest);
 }
 
-/// **The teardrop at `Interval` at the tightest ε**: the arc band's
-/// contact edge's limbs 1 and 2 certify (the within-band reader's closed
-/// form), and its tangent touch stalls: the enclosure of its gap's hull
-/// ends in `(1.0e-12, 1.2e-12]` (measured 1.113e-12), just past ε, read
-/// through the torus's composite as limb 2's enclosure was (the touch
-/// reads the operands' shared partition): its conditioning, the kernel's
-/// limit there (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
-/// Red when that row's fix lands, so the pin moves with it.
-fn assert_torus_touch_stalls(what: &str, e: &BlendError) {
-    let text = format!("{e:?}");
-    let stalled = text.contains("surgery contact edge")
-        && text.contains("check: TangentHull")
-        && text.contains("tangent_gap_hull_sup");
-    let hi = text
-        .split("hi: ")
-        .nth(1)
-        .and_then(|rest| rest.split(',').next())
-        .and_then(|x| x.trim().parse::<f64>().ok());
-    assert!(
-        stalled && hi.is_some_and(|hi| 1.0e-12 < hi && hi <= 1.2e-12),
-        "{what}: at Interval at ε 1e-12 the arc band's contact edge's touch stalls at about \
-         1.11e-12, got {e:?}"
-    );
+/// **The teardrop at `Interval` at the tightest ε**: its junction's
+/// section does not admit as the shared row of its two bands
+/// ([`assert_shared_row_unadmitted`]): the cylinder wall's pcurve
+/// certificate escalates its fidelity term just past ε (measured
+/// 1.91e-12), before the arc band's touch is read. The arc band's own
+/// touch, which stalled here at 1.11e-12 while the torus composite was
+/// read about the centre, is no longer the first refusal
+/// (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
+fn assert_teardrop_section_unadmitted(what: &str, e: &BlendError) {
+    assert_shared_row_unadmitted(what, e);
 }
 
 /// **The teardrop's rim, which turns once, breaks at its turn into one
