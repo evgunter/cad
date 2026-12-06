@@ -7,7 +7,7 @@ opened: 2026-12-02
 closed: 2026-12-06
 priority: P0
 cost: M
-pr: 8064
+pr: 8471
 branch: embedcorner/shared-walls-remeasure
 ---
 

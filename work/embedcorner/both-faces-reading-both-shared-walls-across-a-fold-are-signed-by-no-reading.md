@@ -7,7 +7,7 @@ opened: 2026-12-06
 priority: P3
 cost: M
 design: true
-refs: [two-shared-walls-converging-are-presented-on-one-and-never-parted]
+refs: [two-shared-walls-converging-are-presented-on-one-and-never-parted, 8471]
 ---
 
 
