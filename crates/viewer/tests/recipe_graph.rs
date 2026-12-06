@@ -428,13 +428,8 @@ fn a_nodes_row_read_alone_is_its_row_in_the_list() {
     use viewer::session::DocSession;
 
     let d = corpus()
-        .find(|d| {
-            d.doc
-                .ids()
-                .iter()
-                .any(|&id| matches!(d.doc.node(id), Some(Node::Space)))
-        })
-        .expect("a corpus document with a space");
+        .find(|d| d.doc.ids().len() >= 4)
+        .expect("a corpus document of four nodes or more");
     let ids = d.doc.ids();
     let mut session = DocSession::inline(d.doc, Tol::witness());
     let agree = |session: &DocSession, when: &str| {
