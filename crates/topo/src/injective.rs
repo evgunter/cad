@@ -7085,8 +7085,9 @@ fn unread_corners(
 /// sphere at a vertex shared alone ([`alone_run`] reads curves, the
 /// quadrant readings a plane or a cylinder, [`alone_pair`]); with one
 /// shared it may credit them, but then another chart reads the corner:
-/// the pie with either wall shared is presented in every cell from a
-/// half-width of 0.3 down, and `Local` above, the pole rule in or out.
+/// the pie is presented in every cell of its ladder from a half-width of
+/// 0.6 down with its first wall shared, and from 0.9 down with its
+/// second, the wider cells `Local`.
 ///
 /// **Two walls on one great circle**, longitudes equal or a half turn
 /// apart, are not taken to meet at the pole, though they may: that circle
