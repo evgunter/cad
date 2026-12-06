@@ -106,3 +106,47 @@ recommendation is conditional on M27 (lift and lower over every step
 of the dual corpus; `probe/briefs/M27-lift-lower.md` on
 `boxfinish/briefs`), with the dual body and its three guards as the
 fallback. (BOXFINISH orchestrator)
+
+## Rounds 5 to 12 (2026-12-06): from a re-run with a check, through a tape, to Ev's own construction
+
+Every round's brief and reply is on `boxfinish/briefs` under
+`probe/briefs/fork-replay-finish/`; the log (`work/boxfinish/log.md`,
+2026-12-06) has each as it came.
+
+- **Rounds 5 and 6.** Both designers held the tangent bundle with a
+  dual re-run of each step and a comparison where the step's values are
+  lowered onto the record's, and signed one text for it.
+- **Ev (00:19, 00:31).** "duals should never have been considered
+  finished"; one way of bundling a dual with its base, matched by
+  construction and produced only there; and of the re-run: "why can't
+  it be made correct by construction and needs a check?"
+- **Rounds 7 to 10.** A tangent needs a step's intermediate values and
+  the record keeps only a step's result, so they are recomputed and
+  compared, or kept. Kept is a tape: the sensitivity request's own
+  gated `f64` build writes each step's operations down and the tangents
+  are pushed through, nothing executed twice and nothing compared.
+  Agreed at round 10 under a 2 GB bound on the largest step's tape.
+  Both designers and the orchestrator took "made in the gated run
+  itself" to be ruled out by Ev.
+- **Ev (00:55).** It was not: "a thing that makes a DualWithBase =
+  (d,b), and then there's certify_base_of_dual_with_base which returns
+  a DualWithCertifiedBase (d, certify(b)) … a control flow that doesn't
+  count a dual as certified but is correct by construction and doesn't
+  recompute anything".
+- **Rounds 11 and 12.** Both: that is a real final state. One gated
+  build at a scalar that carries derivative information beside a base;
+  every gate, decision and certificate reads the base; no second
+  execution, no check. They moved toward each other on its shape: the
+  kernel's scalar is `Copy`, so derivatives carried inside a number are
+  a count fixed at compile time; held beside the body in a table keyed
+  by an identity each number carries, they are any n, and the finished
+  body holds no derivative, which is Ev's `(d, certify(b))` as a type.
+  The re-run with its check is last for both. DL1's "A Dual never
+  certifies — permanently" is re-worded under any of these: a
+  derivative is never counted as certified; a base carried beside one
+  may be.
+- **Open at round 13:** the one rule both sign; whether how a step's
+  rows are filled is Ev's or the unit's. Probe 3 is reading whether a
+  scalar that carries a payload can hold certificates through
+  `Real::Carries`, which certificate fields are scalar-typed, and the
+  distribution of n.
