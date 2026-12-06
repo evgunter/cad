@@ -169,6 +169,33 @@ impl Default for KeyHasher {
 /// skipped a slot would collide two seedings' passes on every node
 /// that differs only there.
 ///
+/// Values of two scalars never meet under one key: a prior is an
+/// `Evaluation` at the run's own scalar, so a K-slot run takes no
+/// one-slot prior (nor another count's), whatever the bytes. At the
+/// same scalar it does:
+///
+/// ```
+/// use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc};
+/// use geom_core::{Dual, Slots, Tol};
+/// type D2 = Dual<f64, Slots<f64, 2>>;
+/// fn reuse(doc: &ProfileDoc, record: &Evaluation<f64>, prior: &Evaluation<D2>) {
+///     let _ = editor_core::evaluate_recorded::<D2>(
+///         doc, Some(prior), record, &CancelToken::new(), &EvalOptions::default(), Tol::witness(),
+///     );
+/// }
+/// ```
+///
+/// ```compile_fail,E0308
+/// use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc};
+/// use geom_core::{Dual, Dual64, Slots, Tol};
+/// type D2 = Dual<f64, Slots<f64, 2>>;
+/// fn reuse(doc: &ProfileDoc, record: &Evaluation<f64>, prior: &Evaluation<Dual64>) {
+///     let _ = editor_core::evaluate_recorded::<D2>(
+///         doc, Some(prior), record, &CancelToken::new(), &EvalOptions::default(), Tol::witness(),
+///     );
+/// }
+/// ```
+///
 /// The impl is a compiler fact a doctest keeps honest, beside the
 /// base-scalar companion, so the pair measures a real bound:
 ///
