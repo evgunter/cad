@@ -316,7 +316,7 @@ fn a_second_mate_beyond_the_pin_refuses_typed_at_the_door() {
     // cannot both hold.
     let lower = {
         use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
-        let seat = crate::fixture::flip(crate::fixture::plane(proposal.mates[0].to[0].clone()));
+        let seat = crate::fixture::plane(proposal.mates[0].to[0].clone());
         pncad::document::Operand::Pose(Box::new(PoseDef::Slide {
             pose: RoleRead::plain(seat.clone()),
             along: RoleRead::through(seat, PoseRole::Normal),
