@@ -526,7 +526,10 @@ fn every_table_verb_is_a_document_program() {
     // resolved loops only while `corpus()`'s first loop happens to be
     // the chain. Walking every chain loop drops that assumption too.
     let (program, env) = corpus_lowered();
-    let resolved = program.resolve(&env).expect("the corpus resolves at f64");
+    let resolved = program
+        .resolve(&env)
+        .expect("the corpus resolves at f64")
+        .loops;
 
     let mut chains = 0usize;
     for (l, loop_) in program.loops.iter().enumerate() {
@@ -617,7 +620,8 @@ fn every_target_form_is_a_document_program() {
         });
         let resolved = program
             .resolve(&env)
-            .expect("a one-step target witness resolves at f64");
+            .expect("a one-step target witness resolves at f64")
+            .loops;
         let profile::Step::LineTo(got) = &resolved[0][0] else {
             panic!(
                 "the witness for {kind:?} lifted to {}, not a straight leg",
@@ -645,6 +649,7 @@ fn every_target_form_is_a_document_program() {
         program.resolve(&env)
     }
     .expect("the corpus resolves at f64")
+    .loops
     .iter()
     .flat_map(|loop_| loop_.iter())
     .flat_map(|step| match step {
@@ -723,7 +728,8 @@ fn every_arc_mode_is_a_document_program() {
         });
         let resolved = program
             .resolve(&env)
-            .expect("a one-step mode witness resolves at f64");
+            .expect("a one-step mode witness resolves at f64")
+            .loops;
         let profile::Step::ArcTo(spec) = &resolved[0][0] else {
             panic!(
                 "the witness for {mode:?} lifted to {}, not an arc leg",
@@ -743,6 +749,7 @@ fn every_arc_mode_is_a_document_program() {
         program.resolve(&env)
     }
     .expect("the corpus resolves at f64")
+    .loops
     .iter()
     .flat_map(|loop_| loop_.iter())
     .flat_map(|step| match step {
@@ -1397,7 +1404,8 @@ fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
         };
         let loops = probe
             .resolve(&env)
-            .unwrap_or_else(|fault| panic!("the literal corpus refuses: {fault}"));
+            .unwrap_or_else(|fault| panic!("the literal corpus refuses: {fault}"))
+            .loops;
         let resolved = &loops[loop_ as usize][step as usize];
         if field_named(resolved, arg) != Some(sentinel) {
             misread.push(format!("{} resolves into {resolved:?}", slot.label()));
@@ -1612,7 +1620,10 @@ fn the_persisted_spelling_of_the_program_is_pinned() {
 #[test]
 fn lifting_then_erasing_is_erasing_the_recording() {
     let (program, env) = corpus_lowered();
-    let resolved = program.resolve(&env).expect("the corpus resolves at f64");
+    let resolved = program
+        .resolve(&env)
+        .expect("the corpus resolves at f64")
+        .loops;
     for (l, steps) in resolved.iter().enumerate() {
         let lifted = LoopProgram::from_recorded(steps).expect("a literal recording lifts");
         let erased: Vec<editor_core::StepShape> =

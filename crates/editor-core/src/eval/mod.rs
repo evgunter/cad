@@ -6538,7 +6538,7 @@ where
             };
             wire::OpInput::Profile {
                 program,
-                resolved,
+                resolved: resolved.loops,
                 pre: Box::new(pre),
                 form,
                 frame: drawn.map(|d| d.on),
