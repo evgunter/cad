@@ -87,6 +87,13 @@ pub use ::profile::path::{
 // `arc_onto`'s pending states: the target bound, its one director
 // pending.
 pub use ::profile::path::{ArcOnto, ArcOntoStart};
+// A path: a chain that ends open at a leg end (`PartialPath::end`),
+// the chain it lowers to and what that chain reads as, and its replay
+// doors, plain, recording and guided as a loop's are.
+pub use ::profile::{
+    Joint, JointKind, Leg, LegShape, OpenPath, PlanarChain, replay_open, replay_open_guided,
+    replay_open_recording,
+};
 
 // The data types (nameable, not mintable) and the bulge sugar that
 // computes a single segment's parameter — sugar over ARITHMETIC, not a
