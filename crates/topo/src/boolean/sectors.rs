@@ -1651,11 +1651,13 @@ fn wall_side<T: geom_brep::ScalarLanes>(
 /// **A curve's side of a bound where no wall reads it** ([`curve_side`]):
 /// its direction `dir` at its reach against the bound's left about `n`,
 /// charged for the larger curvature either carrier has over its span
-/// ([`geom::carrier_speed::curvature_hi_over`]), as [`charged_read`] charges a face's.
-/// A verdict the charge clears stands and a first-order tie descends; a
-/// verdict the charge does not clear refuses
-/// ([`BooleanError::CurvedSectorSideUnsupported`]). A carrier whose
-/// curvature has no finite bound (a crease) clears no charge.
+/// ([`geom::carrier_speed::curvature_hi_over`]), as [`charged_read`]
+/// charges a face's. A verdict the charge clears stands; one it does not
+/// clear refuses ([`BooleanError::CurvedSectorSideUnsupported`]). A
+/// carrier whose curvature has no finite bound (a crease) clears no
+/// charge. A first-order tie (the curve leaving along the bound) is
+/// `Zero`, not descended: along the bound, [`runs_into`] reads it one
+/// order down.
 fn charged_side<T: Decide>(
     curve: &BoundCurve<T>,
     (dir, reach): (Vec3<T>, BoundSupport<T>),
@@ -1676,18 +1678,23 @@ fn charged_side<T: Decide>(
         bend: FaceBend::Plane,
         lever: Some(lever),
     };
-    let read = bound_read(dir, reach, datum, Reading::plain(band))?;
-    if let Some(tie) = read.tie
-        && !tie.on.by.at_first_order()
-        && let Some(verdict) = geom_brep::recourse::Refused::of(tie.on.decided, band)
+    match crate::bound_side::read(dir, reach, datum, Reading::plain(band))
+        .map_err(|fault| bound_refusal(fault, band))?
     {
-        return Err(BooleanError::CurvedSectorSideUnsupported { verdict });
+        FirstOrder::Off(side) => Ok(match code_of(side) {
+            SideCode::Out => Sign::Positive,
+            SideCode::In => Sign::Negative,
+            SideCode::On => Sign::Zero,
+        }),
+        FirstOrder::Tied(tie) => {
+            if !tie.by.at_first_order()
+                && let Some(verdict) = geom_brep::recourse::Refused::of(tie.decided, band)
+            {
+                return Err(BooleanError::CurvedSectorSideUnsupported { verdict });
+            }
+            Ok(Sign::Zero)
+        }
     }
-    Ok(match read.code {
-        SideCode::Out => Sign::Positive,
-        SideCode::In => Sign::Negative,
-        SideCode::On => Sign::Zero,
-    })
 }
 
 /// [`within_reaching`]'s two readings of `dir` against `s`'s bounds:
@@ -2946,7 +2953,12 @@ fn cut_above(codes: SidePair) -> bool {
 /// within the band and `other`'s face's curvature charge at its reach
 /// (`L²/R`, [`charge_lever`]), its sine off the line levered at the
 /// reach, and then its cosine against the line, levered too, is
-/// decided. One read `On` off the line, or a sector with both bounds
+/// decided. Both read the line by its lean, `m` unnormalized
+/// (`|m| = sin φ`), as [`rays_within`] reads it: the bound lies in its own
+/// sector's plane, so its sine off the leaned line is its departure from
+/// `other`'s plane, where the unit line would divide it by `sin φ` and
+/// read a bound within the band of both planes off their line wherever
+/// the faces are near parallel. One read `On` off the line, or a sector with both bounds
 /// `On` (it lies in `other`'s face, and names no ray), refuses as the
 /// sectors' coincidence; a ray is never named by a projection.
 fn cut_ray<T: Decide>(
@@ -2959,7 +2971,6 @@ fn cut_ray<T: Decide>(
 ) -> Result<bool, BooleanError> {
     use geom_core::{SizedPass, k_stats};
     let refuse = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
-    let m = m.normalize();
     let (d, reach) = match codes {
         (SideCode::On, SideCode::On) => {
             // The start bound's side of `other`'s plane, which a ray would
