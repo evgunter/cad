@@ -245,7 +245,7 @@ impl Row {
         radius: f64,
         senses: (SurfaceSide, SurfaceSide),
     ) -> (
-        Result<sweep::blend::arms::ArmRecord<f64>, sweep::blend::arms::ArmMiss>,
+        Result<sweep::blend::arms::ArmRecord<f64>, geom_core::OrthonormalizeError>,
         Point3<f64>,
     ) {
         if let Some((origin, axis)) = self.axis {
@@ -265,7 +265,7 @@ impl Row {
                 "{}: the fixture is coaxial, departures {da}/{db}",
                 self.arm.name()
             );
-            let b = sheet.blend(ta, tb, radius, Branch::Rim).map_err(Into::into);
+            let b = Ok(sheet.blend(ta, tb, geom_core::Size::fixture(radius), Branch::Rim));
             let center = sweep::blend::arms::sheet_center(
                 self.rim,
                 sheet.sheet_normal(),
@@ -293,7 +293,7 @@ impl Row {
             let b = sheet.blend(
                 ta,
                 tb,
-                radius,
+                geom_core::Size::fixture(radius),
                 Branch::Rim,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             );
@@ -504,7 +504,7 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
             Vec3::new(1.0, 0.0, 0.0),
             sphere_c,
             1.0,
-            radius,
+            geom_core::Size::fixture(radius),
             sphere_sense,
             // A CONVEX chain: the ball rests on the material side of both.
             Convexity::Convex,
@@ -535,7 +535,7 @@ fn the_shared_reduction_agrees_with_the_plane_sphere_arm() {
             )
             .unwrap();
         let new = minted_arm(
-            sheet.blend(tp, ts, radius, Branch::Rim),
+            Ok::<_, ()>(sheet.blend(tp, ts, geom_core::Size::fixture(radius), Branch::Rim)),
             geom_core::Tol::witness(),
         );
         let (

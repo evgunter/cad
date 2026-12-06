@@ -9,9 +9,9 @@ use pncad::document::{
     Said, Sentence, SlotId, VarId, VarName,
 };
 use pncad::quantity::UnitDef;
-use pncad::select::{AboutReference, Resolution};
+use pncad::select::Resolution;
 
-use crate::app::{ViewerBehavior, indeterminate_wording, toned};
+use crate::app::ViewerBehavior;
 use crate::display::free_move_check;
 use crate::drafts::{NameDraft, RenameDraft, VariableFocus};
 use crate::forms::FieldWriting;
@@ -389,7 +389,7 @@ impl ViewerBehavior<'_> {
             .clicked()
             {
                 self.ops
-                    .push(SessionOp::Select(Selection::Variable(row.var)));
+                    .push(SessionOp::Follow(Selection::Variable(row.var)));
             }
             crate::widgets::repoint_button(ui, button, self.ops);
         });
@@ -565,12 +565,21 @@ impl ViewerBehavior<'_> {
                         *node,
                     );
                     let heading = crate::widgets::sentence(ui, &heading, self.session.doc(), None);
-                    self.ops.extend(heading.map(SessionOp::Select));
+                    self.ops.extend(heading.map(SessionOp::Follow));
                     if *present && delete_button(ui, self.session, *node) {
                         self.ops.push(SessionOp::DeleteNode { node: *node });
                     }
                     // Beside the node's name, which is the node it is about.
-                    standing_verdict(ui, &self.theme, standing, landed, said);
+                    let followed = standing_verdict(
+                        ui,
+                        &self.theme,
+                        standing,
+                        landed,
+                        self.session.standing_doc(),
+                        said,
+                        self.session.doc(),
+                    );
+                    self.ops.extend(followed.map(SessionOp::Follow));
                 });
                 if *present {
                     self.label_ui(ui, *node);
@@ -590,7 +599,16 @@ impl ViewerBehavior<'_> {
                 self.entity_header_ui(ui, &picked, standing);
             }
         }
-        standing_verdict(ui, &self.theme, standing, landed, said);
+        let followed = standing_verdict(
+            ui,
+            &self.theme,
+            standing,
+            landed,
+            self.session.standing_doc(),
+            said,
+            self.session.doc(),
+        );
+        self.ops.extend(followed.map(SessionOp::Follow));
     }
 
     /// **The rename field** (DESIGN.md Band 1, "Node labels"): the
@@ -645,7 +663,7 @@ impl ViewerBehavior<'_> {
                 .or_held(self.session.selection_said());
             let (label, feature) = entity_header(picked, by);
             let label = crate::widgets::sentence(ui, &label, self.session.doc(), None);
-            self.ops.extend(label.map(SessionOp::Select));
+            self.ops.extend(label.map(SessionOp::Follow));
             if standing.live() && delete_button(ui, self.session, feature) {
                 self.ops.push(SessionOp::DeleteNode { node: feature });
             }
@@ -690,7 +708,7 @@ impl ViewerBehavior<'_> {
         ui.separator();
         let heading = crate::relations::Related::node(doc, node, self.session.part_files());
         let heading = crate::widgets::sentence(ui, heading.said(), self.session.doc(), None);
-        self.ops.extend(heading.map(SessionOp::Select));
+        self.ops.extend(heading.map(SessionOp::Follow));
         let mut on = self.toggles.body_on(node);
         if body_toggle(ui, &mut on) {
             self.ops.push(SessionOp::SetBodyOn { node, on });
@@ -770,13 +788,13 @@ impl ViewerBehavior<'_> {
         };
         let clicks = placement_controls(ui, &crate::tree::constraint_rows(node, held));
         let opened = if let Some(mate) = clicks.remove {
-            crate::matetool::MateTool::edit_striking(doc, mate)
+            crate::placement::PlacementEditor::edit_striking(doc, mate)
         } else if clicks.edit {
-            crate::matetool::MateTool::edit(doc, node)
+            crate::placement::PlacementEditor::edit(doc, node)
         } else {
             return;
         };
-        if let Some(news) = self.tools.open_mate_or_news(opened) {
+        if let Some(news) = self.tools.open_placement_or_news(opened) {
             self.notices.push(news);
         }
     }
@@ -1235,7 +1253,7 @@ impl ViewerBehavior<'_> {
     ) {
         match edit_doors(ui, self.session.doc(), rows) {
             Some(Door::Edit(var)) => self.drafts.variable_focus = Some(VariableFocus::Var(var)),
-            Some(Door::Follow(selection)) => self.ops.push(SessionOp::Select(selection)),
+            Some(Door::Follow(selection)) => self.ops.push(SessionOp::Follow(selection)),
             None => {}
         }
     }
@@ -1265,7 +1283,7 @@ impl ViewerBehavior<'_> {
             self.session.doc(),
             *self.notation,
         );
-        self.ops.extend(clicked.map(SessionOp::Select));
+        self.ops.extend(clicked.map(SessionOp::Follow));
         if proving && stop_link(ui) {
             self.ops.push(SessionOp::StopRange);
         }
@@ -1495,7 +1513,7 @@ impl ViewerBehavior<'_> {
             proving,
             refused.as_ref(),
         );
-        self.ops.extend(asked.followed.map(SessionOp::Select));
+        self.ops.extend(asked.followed.map(SessionOp::Follow));
         if asked.stop {
             self.ops.push(SessionOp::StopRange);
         }
@@ -1641,7 +1659,7 @@ pub(crate) fn related_entry(
     ops: &mut Vec<SessionOp>,
 ) {
     let said = crate::widgets::sentence(ui, entry.said(), on_screen, None);
-    ops.extend(said.map(SessionOp::Select));
+    ops.extend(said.map(SessionOp::Follow));
 }
 
 /// **A picked entity's header**: the pick as the chrome says one
@@ -1656,30 +1674,20 @@ pub(crate) fn entity_header(
     (Said(picked, by).sentence(), picked.feature())
 }
 
-/// **What the selection's standing has to SAY, drawn**: the verdict on
-/// a selection that no longer denotes — a deleted node, an undeclared
-/// variable, a picked entity whose name did not resolve — in the
-/// voice [`Standing::tone`] gives it, and the rebind count under a
-/// failed name. Draws nothing for a selection that still denotes, or
-/// for none.
+/// **What the selection's standing has to SAY, drawn**: the state of a
+/// selection that no longer denotes ([`Standing::said`]), always quiet,
+/// and the rebind count under a failed name. Draws nothing for a
+/// selection that still denotes, or for none. Answers what a link in it
+/// selects, when one was followed.
 ///
-/// A picked entity's noun is read off its own arm, so no caller can
-/// hand this "face" for an edge.
-///
-/// The words are chosen per arm — for an undeclared variable,
-/// [`Refusal::undeclared_wording`], the fact the refusal a drag on it
-/// gets opens with; for a picked entity, the resolution machinery's
-/// own payload — never a sentence composed here about somebody else's
-/// refusal. How LOUD they are is not composed
-/// per arm: it is read once, off the value.
-///
-/// A picked entity's resolution was asked of the landed run
-/// (`DocSession::standing`), so its nodes are said from `landed`, the
-/// document whose ids it is spelled in, and each name within that run's
-/// tables; a node it no longer holds, as `said` keeps it, the last
-/// document that held it (`DocSession::selection_said`); by their tags
-/// when neither says it. The verdict is about the picked entity, so it
-/// says "this face" and never its name again.
+/// A picked entity's resolution was asked of the run that answers the
+/// shown document, or is the selection's kept verdict
+/// (`DocSession::standing`); `asked` is the document it was asked over
+/// (`DocSession::standing_doc`), which its words are said against. Its
+/// nodes are said from `landed`, each name within that run's tables; a
+/// node it no longer holds, as `said` keeps it, the last document that
+/// held it (`DocSession::selection_said`); by their tags when neither
+/// says it. A node `on_screen` holds is a link.
 ///
 /// A free function over the `Ui` so a headless drive can reach it
 /// (`crate::pane::headless`).
@@ -1688,57 +1696,26 @@ pub(crate) fn standing_verdict(
     theme: &Theme,
     standing: &Standing,
     landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
+    asked: Option<&Doc<ProfileProgram>>,
     said: &HeldNodes,
-) {
-    let tone = standing.tone();
-    let (noun, resolution) = match standing {
-        Standing::Empty
-        | Standing::Node { present: true, .. }
-        | Standing::Variable { present: true, .. } => return,
-        // One word, beside the node number the caller drew.
-        Standing::Node { present: false, .. } => {
-            ui.label(toned("deleted", theme, tone));
-            return;
-        }
-        Standing::Variable {
-            var,
-            present: false,
-        } => {
-            crate::widgets::message_toned(ui, Refusal::undeclared_wording(var), theme, tone);
-            return;
-        }
-        Standing::Face { resolution, .. } => ("face", resolution.as_deref()),
-        Standing::Edge { resolution, .. } => ("edge", resolution.as_deref()),
-        Standing::Vertex { resolution, .. } => ("vertex", resolution.as_deref()),
-    };
+    on_screen: &Doc<ProfileProgram>,
+) -> Option<Selection> {
     let by = crate::frame::landed_speaker(landed).or_held(said);
-    let said = match resolution {
-        None => Some("no evaluation yet to resolve this against".to_owned()),
-        Some(Resolution::Resolved(_)) => None,
-        Some(Resolution::Failed(failure)) => Some(
-            Said(
-                &AboutReference(&failure.error, format_args!("this {noun}")),
-                by,
-            )
-            .sentence()
-            .to_string(),
-        ),
-        Some(Resolution::Indeterminate(cause)) => Some(indeterminate_wording(noun, cause, by)),
-    };
-    if let Some(said) = said {
-        crate::widgets::message_toned(ui, said, theme, tone);
-    }
-    if let Some(Resolution::Failed(failure)) = resolution
+    let followed = standing.said(asked, by).and_then(|line| {
+        crate::widgets::sentence(ui, &line, on_screen, Some((theme, Tone::Advisory)))
+    });
+    if let Some(Resolution::Failed(failure)) = standing.unresolved()
         && !failure.offers.is_empty()
     {
         // A count and a fixed literal, so a name. Weak as secondary
-        // text rather than as a tone: the verdict above it carries the
-        // tone, and this line only counts what that verdict offers.
+        // text: the verdict above it carries the words, and this line
+        // only counts what that verdict offers.
         ui.weak(format!(
             "{} rebind candidate(s) offered",
             failure.offers.len()
         ));
     }
+    followed
 }
 
 /// **The already-declared notice and the edit door it offers**, each
@@ -3276,11 +3253,11 @@ mod variable_lines {
     }
 }
 
-/// **How loud the selection's verdict is drawn**, read off the paint
-/// and held against fixed colours ([`crate::pane::headless::Voices`]),
-/// through [`standing_verdict`] — the function the header calls — so
-/// a literal tone put back at any of its arms, or a swapped mapping
-/// anywhere between [`Standing::tone`] and the glyphs, turns a row red.
+/// **The selection's verdict is drawn quiet in every arm**, read off
+/// the paint and held against fixed colours
+/// ([`crate::pane::headless::Voices`]), through [`standing_verdict`] —
+/// the function the header calls — so a loud tone put back at any arm
+/// turns a row red.
 #[cfg(test)]
 mod verdict_tests {
     // Panicking is a test's failure mechanism (workspace lint note).
@@ -3354,8 +3331,18 @@ mod verdict_tests {
         landed: Option<(&Doc<ProfileProgram>, &pncad::document::Evaluation<f64>)>,
         said: &HeldNodes,
     ) -> (Vec<Landed>, Voices) {
+        let nothing = Doc::empty_derived("verdict", pncad::tolerance::witness());
+        let on_screen = landed.map_or(&nothing, |(doc, _)| doc);
         landed_voiced(&Theme::DEFAULT, |ui, theme| {
-            standing_verdict(ui, theme, standing, landed, said)
+            standing_verdict(
+                ui,
+                theme,
+                standing,
+                landed,
+                landed.map(|(doc, _)| doc),
+                said,
+                on_screen,
+            );
         })
     }
 
@@ -3419,11 +3406,7 @@ mod verdict_tests {
                 &gone,
                 "this face no longer resolves in this evaluation: ",
             ),
-            (
-                "indeterminate",
-                &waiting,
-                "this face cannot be resolved right now: ",
-            ),
+            ("indeterminate", &waiting, "this face waits on "),
         ] {
             let (over_doc, _) = drawn_over(standing, Some((&doc, &landed)));
             let said = &find_opening(&over_doc, opening).text;
@@ -3711,15 +3694,15 @@ mod verdict_tests {
         );
     }
 
-    /// **A name that no longer resolves is a verdict to act on**, so
-    /// it is drawn in the actionable colour — and the rebind count
-    /// under it is secondary text, weak.
+    /// **A name that no longer resolves is a state, not an error**, so
+    /// it is drawn quiet — and the rebind count under it is secondary
+    /// text, weak.
     #[test]
-    fn a_vanished_faces_verdict_is_drawn_loud_and_its_offer_count_weak() {
+    fn a_vanished_faces_verdict_is_drawn_quiet_and_its_offer_count_weak() {
         let (painted, voices) = drawn(&face(Some(vanished(vec![name(EntityKind::Face)]))));
         assert_eq!(
             find_opening(&painted, "this face is stranded: ").ink,
-            Some(voices.actionable)
+            Some(voices.weak)
         );
         assert_eq!(
             find(&painted, "1 rebind candidate(s) offered").ink,
@@ -3727,10 +3710,10 @@ mod verdict_tests {
         );
     }
 
-    /// An entity the evaluation could not answer for is a verdict to
-    /// act on too — the edge arm, and its noun off its own arm.
+    /// **An entity waiting on a failed node is quiet and names it** —
+    /// the edge arm, and its noun off its own arm.
     #[test]
-    fn an_indeterminate_edges_verdict_is_drawn_loud() {
+    fn an_edge_waiting_on_a_failed_node_is_drawn_quiet_and_names_it() {
         let standing = Standing::Edge {
             edge: EdgeSelection {
                 name: name(EntityKind::Edge),
@@ -3744,10 +3727,15 @@ mod verdict_tests {
             }))),
         };
         let (painted, voices) = drawn(&standing);
-        assert_eq!(
-            find_opening(&painted, "this edge cannot be resolved right now: ").ink,
-            Some(voices.actionable)
+        let failed = format!(
+            "this edge waits on node {}, which failed",
+            test_utils::refusal::tag(
+                RecipeNodeId::new(0, test_utils::refusal::tagged(1))
+                    .0
+                    .digest()
+            )
         );
+        assert_eq!(find(&painted, &failed).ink, Some(voices.weak));
     }
 
     /// **No evaluation yet is not a verdict about the pick**: it is
@@ -3761,23 +3749,23 @@ mod verdict_tests {
         );
     }
 
-    /// **A deleted node's one word is loud**, beside its name.
+    /// **A deleted node's one word is quiet**, beside its name.
     #[test]
-    fn a_deleted_nodes_verdict_is_drawn_loud() {
+    fn a_deleted_nodes_verdict_is_drawn_quiet() {
         let (painted, voices) = drawn(&Standing::Node {
             node: RecipeNodeId::new(0, test_utils::refusal::tagged(3)),
             present: false,
         });
-        assert_eq!(find(&painted, "deleted").ink, Some(voices.actionable));
+        assert_eq!(find(&painted, "deleted").ink, Some(voices.weak));
     }
 
-    /// **An undeclared variable is said once, loud** — the only line
+    /// **An undeclared variable is said once, quiet** — the only line
     /// the pane draws for it (`properties_ui`'s `Variable` arm draws none)
     /// — and in the refusal vocabulary's words: the line is
     /// `Refusal::undeclared_wording`, which `Refusal::NoSuchVariable`
     /// opens with, so the pane and a drag's refusal cannot drift apart.
     #[test]
-    fn an_undeclared_variables_verdict_is_drawn_loud() {
+    fn an_undeclared_variables_verdict_is_drawn_quiet() {
         let var = SpokenVar::new(VarId::new(0, 9), Some(VarName::from_static("width")));
         let said = crate::session::Refusal::undeclared_wording(&var);
         assert_eq!(said, "variable width is not in this document");
@@ -3785,7 +3773,7 @@ mod verdict_tests {
             var,
             present: false,
         });
-        assert_eq!(find(&painted, &said).ink, Some(voices.actionable));
+        assert_eq!(find(&painted, &said).ink, Some(voices.weak));
     }
 
     /// **A selection that still denotes has no verdict**, so nothing

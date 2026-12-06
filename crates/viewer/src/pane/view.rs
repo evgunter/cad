@@ -71,7 +71,7 @@ impl ViewerBehavior<'_> {
             // egui would have wrapped it in anyway, which is a fact
             // about the column and not about the message.
             let said = crate::widgets::sentence(ui, status.said(), self.session.doc(), None);
-            self.ops.extend(said.map(crate::session::SessionOp::Select));
+            self.ops.extend(said.map(crate::session::SessionOp::Follow));
         }
     }
 
@@ -133,7 +133,7 @@ fn toggles_ui(
                     .add_enabled(group.on, egui::Checkbox::without_text(&mut on))
                     .on_disabled_hover_text(SPACE_HIDDEN);
                 let name = crate::widgets::sentence(ui, &label(body.node), on_screen, None);
-                ops.extend(name.map(SessionOp::Select));
+                ops.extend(name.map(SessionOp::Follow));
                 if !body.drawn_by_default {
                     ui.weak(READ_AS_A_BODY);
                 }
@@ -438,8 +438,8 @@ mod tests {
             crate::pane::headless::ops_after_clicking_at(at, |ui| {
                 toggles_ui(ui, &doc, &doc, &groups, label)
             }),
-            vec![SessionOp::Select(crate::session::Selection::Node(extrude))],
-            "the click selects the body"
+            vec![SessionOp::Follow(crate::session::Selection::Node(extrude))],
+            "the click follows the link to the body"
         );
     }
 

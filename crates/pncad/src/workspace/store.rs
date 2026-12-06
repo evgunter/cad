@@ -198,6 +198,10 @@ pub trait Backend: core::fmt::Debug + Send + Sync {
     /// in-memory backend spells its files under.
     fn root(&self) -> &Path;
 
+    /// The directory the store's files are in; `None` for a store held
+    /// in memory, whose root names no directory.
+    fn dir(&self) -> Option<&Path>;
+
     /// Every head, path-sorted: each `*.pncad` file directly in the
     /// root.
     ///
@@ -473,6 +477,10 @@ impl Backend for DirBackend {
         &self.root
     }
 
+    fn dir(&self) -> Option<&Path> {
+        Some(&self.root)
+    }
+
     fn heads(&self) -> Result<Vec<PathBuf>, WorkspaceError> {
         let mut paths = Vec::new();
         for entry in std::fs::read_dir(&self.root).map_err(io(&self.root))? {
@@ -634,6 +642,14 @@ impl MemoryBackend {
         }
     }
 
+    /// An empty store whose files are spelled as bare names: the store
+    /// the in-memory areas start from. It holds no format file, so there
+    /// is none to check.
+    #[must_use]
+    pub fn unrooted() -> Self {
+        Self::new(PathBuf::new())
+    }
+
     fn files(&self) -> std::sync::MutexGuard<'_, MemoryFiles> {
         // A panic while the lock was held cannot leave a file half
         // written: every write is one map insertion.
@@ -646,6 +662,10 @@ impl MemoryBackend {
 impl Backend for MemoryBackend {
     fn root(&self) -> &Path {
         &self.root
+    }
+
+    fn dir(&self) -> Option<&Path> {
+        None
     }
 
     fn heads(&self) -> Result<Vec<PathBuf>, WorkspaceError> {

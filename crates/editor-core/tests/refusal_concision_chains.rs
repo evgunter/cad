@@ -35,6 +35,7 @@ pub(crate) fn as_the_viewer_shows_it(kind: NodeErrorKind) -> String {
         kind,
         escalations: std::sync::Arc::new(Vec::new()),
         sym: std::sync::Arc::default(),
+        keys: None,
     }
     .to_string()
 }
@@ -50,6 +51,7 @@ const KERNEL_KEYED: &[&str] = &[
     "Split/Reduce/NullEdgeAtVertex",
     "Split/Reduce/UnrecordedSide",
     "Split/Reduce/UncoveredFace",
+    "Split/Reduce/FaceReachUnread",
     "Split/Reduce/CrossingInsertion",
     "Split/Reduce/LineageRow",
     "Split/Join/LineageRow",
@@ -230,7 +232,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "AssertionDimension",
     "CurvedSolidFrontier",
     "DegenerateDirection",
-    "EmptyHalf",
     "EmptyOperand",
     "MeasureNotParallel",
     "MeasureRefUnreadable/Readback",
@@ -781,8 +782,8 @@ test_utils::f6_variants! {
     const NODE_ERROR_KIND: NodeErrorKind = [
         Expr, Profile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, CurvedSolidFrontier, MissingInput, UnresolvedRead, SelectResolve,
-        ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand, EmptyMember,
-        NotFinished, UnfinishedLeaf, EmptyHalf, MemberOutOfRange, MemberRefused, TwoBinders, YieldsNothing,
+        ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
+        NotFinished, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders, YieldsNothing,
         IndexCount, IndexCountOutOfRange, NoSuchPiece, PieceShape,
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
@@ -890,8 +891,8 @@ mod kernel {
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
-            ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, NonpositiveSize,
-        SizeBeyondRange, ComputedSize, UnsupportedChain,
+            ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, Size,
+        ComputedSize, UnsupportedChain,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
             RingClearance, WhollyInside, Op, Join,
@@ -973,7 +974,8 @@ mod kernel {
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
             UnderflowedSectorChord,
             ConsecutiveOnSectors, StaleVertex, LoneVertex, NullEdgeAtVertex,
-            UnrecordedSide, UncoveredFace, PendingFace, CrossingInsertion, Euler, LineageRow,
+            UnrecordedSide, FaceReachUnread, UncoveredFace, PendingFace, CrossingInsertion, Euler,
+            LineageRow,
         ];
     }
 
@@ -1296,8 +1298,6 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::RecordMispaired(_)
         | NodeErrorKind::WrongOperand { .. }
         | NodeErrorKind::EmptyOperand { .. }
-        | NodeErrorKind::EmptyMember { .. }
-        | NodeErrorKind::EmptyHalf { .. }
         | NodeErrorKind::ContactCarry { .. }
         | NodeErrorKind::MemberOutOfRange { .. }
         | NodeErrorKind::TwoBinders { .. }
@@ -1464,6 +1464,7 @@ fn drawn_lines(kind: NodeErrorKind) -> Vec<String> {
         kind,
         escalations: std::sync::Arc::new(Vec::new()),
         sym: std::sync::Arc::default(),
+        keys: None,
     };
     core::iter::once(error.to_string())
         .chain(
@@ -1775,13 +1776,6 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         row(
-            "EmptyMember",
-            NodeErrorKind::EmptyMember {
-                input: RecipeNodeId::new(0, tagged(3)),
-                at: vec![(editor_core::VarId::new(0, tagged(2)), 1)],
-            },
-        ),
-        row(
             "NotFinished/NegativeVolume",
             NodeErrorKind::NotFinished {
                 findings: topo::NotFinished::for_tests(vec![
@@ -1853,13 +1847,6 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                         solid: topo::SolidKey::default(),
                     },
                 ]),
-            },
-        ),
-        row(
-            "EmptyHalf",
-            NodeErrorKind::EmptyHalf {
-                input: RecipeNodeId::new(0, tagged(3)),
-                half: editor_core::SplitHalf::Above,
             },
         ),
         row(
@@ -2563,6 +2550,13 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("UnrecordedSide", R::UnrecordedSide { vertex }),
+        (
+            "FaceReachUnread",
+            R::FaceReachUnread {
+                face,
+                why: topo::cover::BoundaryReachUnread::LoneVertex,
+            },
+        ),
         (
             "UncoveredFace",
             R::UncoveredFace {
@@ -4130,11 +4124,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("RepeatedEdge", E::RepeatedEdge { edge }),
-        ("NonpositiveSize", E::NonpositiveSize { size: 0.0 }),
         (
-            "SizeBeyondRange",
-            E::SizeBeyondRange {
-                size: f64::INFINITY,
+            "Size",
+            E::Size {
+                refusal: geom_core::Size::given(0.0).expect_err("zero is no size"),
             },
         ),
         (
@@ -6092,7 +6085,15 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     error: band_error(),
                 },
             ),
-            ("Thickness", S::Thickness { thickness: -0.1 }),
+            (
+                "Thickness",
+                S::Thickness {
+                    thickness: -0.1,
+                    refusal: topo::ThicknessRefusal::Size(
+                        geom_core::Size::given(-0.1).expect_err("a negative wall is no size"),
+                    ),
+                },
+            ),
             ("NoSolid", S::NoSolid),
             (
                 "Roles",

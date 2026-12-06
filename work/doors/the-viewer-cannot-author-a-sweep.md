@@ -2,11 +2,12 @@
 id: the-viewer-cannot-author-a-sweep
 kind: issue
 title: viewer: a sweep has no create path, and none is worth building while Node::Sweep evaluates to a refusal
-status: open
+status: parked
 opened: 2026-12-04
 priority: P1
 cost: H
 parent: the-viewer-cannot-author-a-loft-tube-shell-or-sweep
+blocked_on: [node-sweep-has-no-evaluating-spelling]
 ---
 
 

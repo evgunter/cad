@@ -100,8 +100,10 @@ per reused node.
   carries none, and the memo lives in `evalseam::PriorRun`.
 
 *Built: the memo half (PR 1808), the `NotHeld` refusal, and the session's
-read of the store with `Reevaluate` re-reading it (PR 8173). Open: Save
-writing back from the parts the evaluation holds (`work/versions/`);
+read of the store with `Reevaluate` re-reading it (PR 8173); the memo
+ungated and Save writing back from the parts the evaluation holds
+(`Evaluation::held_version`, a version only where its canonical bytes
+hash to the pin). Open:
 `document-seam-no-in-session-change-detection`.*
 
 ## DI3 — An evaluation carries its document's identity

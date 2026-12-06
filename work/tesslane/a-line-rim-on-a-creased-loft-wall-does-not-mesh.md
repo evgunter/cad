@@ -2,8 +2,9 @@
 id: a-line-rim-on-a-creased-loft-wall-does-not-mesh
 kind: issue
 title: A line rim on a loft wall creased by another section's sub-arcs does not mesh: its chord points straddle the crease
-status: open
+status: closed
 opened: 2026-11-04
+closed: 2026-12-05
 priority: P0
 cost: E
 ---
@@ -71,3 +72,7 @@ error runs from 2.2e-6 relative at 1e-3 to 8.4e-6 at 5e-3. The test
 meshes every case at all three δ, so both cases pinned on this row are
 unpinned.
 - 2026-11-23 — (LATHE orchestrator) Its trigger fired: PR 7478 closed `the-skin-cuts-an-arc-wall-at-each-sub-arc-joint`, so this row is open again. That PR says all three cases of `degree1_loft_slabs::an_interior_arc_refined_by_its_neighbours_lofts` mesh at δ 1e-3, 2e-3 and 5e-3 with their pins lifted. TESSLANE checks that and closes this row.
+
+## Closed (2026-12-05, TESSLANE, on PR 7573's tracker pass)
+
+Cured on main by PR 7478 (`lathe/skin-sub-arc-walls`, merged 2026-11-24; `0c54076d3b`): the loft cuts a bulge-0 section's line at the arc's sub-arc joints, so no line rim crosses a crease, and `sweep degree1_loft_slabs::an_interior_arc_refined_by_its_neighbours_lofts` meshes all three of its cases at δ 1e-3, 2e-3 and 5e-3 to their integrated volumes. Measured on `origin/main` alone (`080fefddfe`): the loft `[0, 1, 0]` at z `[0, 1, 2]` meshes at δ 1e-3, 2e-3 and 5e-3 (`check_mesh` Ok, volume 9.46961, 9.46959, 9.46955), and the loft `[0, 1, 0.3, 0]` meshes at the same δ (13.8947, 13.8947, 13.8947); the row passes there in 21 s.

@@ -1,0 +1,3 @@
+apex-divider  n=   616  above/base in [1, 100]  below/base in [1, 100]
+apex-edge     n=   156  above/base in [1, 100]  below/base in [1, 100]
+tangent       n= 45782  above/base in [1, 1]  below/base in [0.966871, 1]

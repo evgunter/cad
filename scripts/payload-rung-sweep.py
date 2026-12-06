@@ -152,6 +152,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                                "declaration in crates/topo/src/validate.rs; the carry "
                                "is the facade crate's row and owes the CUR3 property "
                                "row plus a Python word"),
+    "UncoveredCause": ("argued", "non-carriage with its falsifier, beside the "
+                       "declaration in crates/topo/src/validate.rs; the carry "
+                       "is the facade crate's row and owes the CUR3 property "
+                       "row plus a Python word"),
     "BuiltEntity": ("argued", "non-carriage with its falsifier, beside the "
                     "declaration in crates/step-import/src/error.rs; the carry "
                     "is the facade crate's row and owes the CUR3 property "
@@ -372,9 +376,6 @@ CROSS_LIST_DISPOSITIONS: dict[str, tuple[str, str]] = {
     "EntityKind": ("argued", "the naming vocabulary is `select`'s and is spelled once, "
                              "crates/pncad/src/select.rs; the general rule is at the "
                              "payload-rule header of crates/pncad/src/document.rs"),
-    "SplitHalf": ("argued", "the naming vocabulary is `select`'s and is spelled once, "
-                            "crates/pncad/src/select.rs; the general rule is at the "
-                            "payload-rule header of crates/pncad/src/document.rs"),
     # Where a name door reads a table (NAMES N1): a node at its one output or
     # a read. `SitedRef<At>` meets it through a type parameter of the same
     # name, which the sweep reads by name.

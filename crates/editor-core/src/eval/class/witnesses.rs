@@ -58,10 +58,8 @@ all_classes! {
     RecordMispaired,
     WrongOperand,
     EmptyOperand,
-    EmptyMember,
     NotFinished,
     UnfinishedLeaf,
-    EmptyHalf,
     MemberOutOfRange,
     MemberRefused,
     TwoBinders,
@@ -230,7 +228,9 @@ fn witness(class: C, tol: Tol) -> K {
             } else {
                 BlendKind::Chamfer
             },
-            error: sweep::blend::BlendError::NonpositiveSize { size: 0.0 },
+            error: sweep::blend::BlendError::Size {
+                refusal: geom_core::SizeRefusal::NaN,
+            },
             site: Box::default(),
         },
         C::Boolean => K::Boolean {
@@ -283,10 +283,6 @@ fn witness(class: C, tol: Tol) -> K {
             found: "profile",
         },
         C::EmptyOperand => K::EmptyOperand { input: n(3) },
-        C::EmptyMember => K::EmptyMember {
-            input: n(3),
-            at: vec![(crate::VarId::new(2, 0), 1)],
-        },
         C::NotFinished => K::NotFinished {
             findings: topo::NotFinished::for_tests(vec![topo::ValidationError::ScaffoldAtRest {
                 edge: topo::EdgeKey::default(),
@@ -298,10 +294,6 @@ fn witness(class: C, tol: Tol) -> K {
             findings: topo::NotFinished::for_tests(vec![topo::ValidationError::ScaffoldAtRest {
                 edge: topo::EdgeKey::default(),
             }]),
-        },
-        C::EmptyHalf => K::EmptyHalf {
-            input: n(3),
-            half: crate::SplitHalf::Above,
         },
         C::MemberOutOfRange => K::MemberOutOfRange {
             input: n(3),
@@ -375,7 +367,10 @@ fn witness(class: C, tol: Tol) -> K {
             read: crate::VarId::new(2, 2),
             refusal: Box::new(K::UnschedulableCycle),
         },
-        C::Shell => K::Shell(Box::new(topo::ShellError::Thickness { thickness: -0.5 })),
+        C::Shell => K::Shell(Box::new(topo::ShellError::Thickness {
+            thickness: 1e-12,
+            refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
+        })),
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
         C::WitnessBifurcation => K::WitnessBifurcation(crate::WitnessBifurcation {
             kind: crate::BifurcationKind::FoldProximity,

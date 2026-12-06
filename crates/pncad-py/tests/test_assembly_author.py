@@ -268,7 +268,7 @@ class TestBenchLayout(BenchWorkspace):
         fused = doc.insert(Node.union(family))
         ev = evaluate(doc, resolver=self.ws)
         value = ev.value(family)
-        self.assertEqual(value.kind, "instances")
+        self.assertEqual(value.kind, "family")
         bodies = value.bodies()
         self.assertEqual(len(bodies), PATTERN_COUNT)
         # The plural value has no single-body door, and says so typed

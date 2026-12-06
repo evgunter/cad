@@ -1019,7 +1019,6 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // A selection a node reads: a name the ladder refused.
         C::SelectResolve => "select_resolve",
         C::EmptyOperand => "empty_operand",
-        C::EmptyMember => "empty_member",
         C::NotFinished => "not_finished",
         C::UnfinishedLeaf => "unfinished_leaf",
         C::DegenerateDirection => "degenerate_direction",
@@ -1050,8 +1049,6 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // are prose in the message), and the lane refusal.
         C::Shell => "shell",
         C::ShellLaneUnsupported => "shell_lane_unsupported",
-        // A read of a split's half with no material (DOCM-2).
-        C::EmptyHalf => "empty_half",
         // A read of a half of a split whose target is a family.
         C::WitnessBifurcation => "witness_bifurcation",
         // The seam faults stay separable at the tag level:
@@ -1166,12 +1163,8 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::UnresolvedRead { .. } => None,
         NodeErrorKind::SelectResolve { error, .. } => Some(resolve_error_tag(error)),
         NodeErrorKind::EmptyOperand { .. } => None,
-        NodeErrorKind::EmptyMember { .. } => None,
         NodeErrorKind::NotFinished { .. } => None,
         NodeErrorKind::UnfinishedLeaf { .. } => None,
-        // `half` is WHICH side was empty, a value the caller asked
-        // for — the payload question, not the fault one.
-        NodeErrorKind::EmptyHalf { .. } => None,
         NodeErrorKind::MemberOutOfRange { .. } => None,
         // The member's own refusal crosses in the message.
         NodeErrorKind::MemberRefused { .. } => None,
@@ -1584,8 +1577,7 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::WedgeUnsettled { .. } => "wedge_unsettled",
         BlendError::Escalated { .. } => "escalated",
         BlendError::RepeatedEdge { .. } => "repeated_edge",
-        BlendError::NonpositiveSize { .. } => "nonpositive_size",
-        BlendError::SizeBeyondRange { .. } => "size_beyond_range",
+        BlendError::Size { .. } => "size",
         BlendError::ComputedSize { .. } => "computed_size",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
         BlendError::UnsupportedGeometry { .. } => "unsupported_geometry",
@@ -2141,6 +2133,7 @@ pub fn lever_refusal_tag(refusal: &LeverRefusal) -> &'static str {
         | LeverRefusal::Carried { refusal, .. } => reach_refusal_tag(refusal),
         LeverRefusal::OutOfRange { .. } => "out_of_range",
         LeverRefusal::BelowZeroBand { .. } => "below_zero_band",
+        LeverRefusal::PastRoundingReach { .. } => "past_rounding_reach",
     }
 }
 
@@ -2669,8 +2662,6 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
         TessellateError::TrimLoopOrientation { .. } => "trim_loop_orientation",
         TessellateError::FoldedTriangle { .. } => "folded_triangle",
         TessellateError::UnresolvedWinding { .. } => "unresolved_winding",
-        TessellateError::UnclearedSharedSide { .. } => "uncleared_shared_side",
-        TessellateError::OverusedSide { .. } => "overused_side",
         TessellateError::SphereTrimShape { .. } => "sphere_trim_shape",
         TessellateError::WrapStripTurn { .. } => "wrap_strip_turn",
         TessellateError::LiftedColumnOff { .. } => "lifted_column_off",
@@ -3275,19 +3266,17 @@ pub fn shell_classify_error_tag(err: &ShellClassifyError) -> &'static str {
 pub fn validation_error_tag(err: &ValidationError) -> &'static str {
     match err {
         ValidationError::OutsideSessionBox { .. } => "outside_session_box",
+        ValidationError::SessionBoxUnshown { .. } => "session_box_unshown",
+        ValidationError::SessionBoxUncovered { .. } => "session_box_uncovered",
         ValidationError::Band { .. } => "band",
         ValidationError::DanglingDescription { .. } => "dangling_description",
         ValidationError::UncertifiableSurface { .. } => "uncertifiable_surface",
         ValidationError::PoisonedSurfaceDescription { .. } => "poisoned_surface_description",
         ValidationError::ApproxCertification { .. } => "approx_certification",
         ValidationError::ApproxLaneUnsupported { .. } => "approx_lane_unsupported",
-        ValidationError::DegenerateTorus { .. } => "degenerate_torus",
-        ValidationError::DegenerateTorusEscalated { .. } => "degenerate_torus_escalated",
         ValidationError::SheetApexReached { .. } => "sheet_apex_reached",
         ValidationError::PoisonedSurfaceDatum { .. } => "poisoned_surface_datum",
-        ValidationError::UnrepresentableSurfaceDatum { .. } => "unrepresentable_surface_datum",
         ValidationError::PoisonedCurveDatum { .. } => "poisoned_curve_datum",
-        ValidationError::SurfaceDatumUndecided { .. } => "surface_datum_undecided",
         ValidationError::EdgeCertification { .. } => "edge_certification",
         ValidationError::DescriptionNotAdjacent { .. } => "description_not_adjacent",
         ValidationError::PlanarFaceResidual { .. } => "planar_face_residual",

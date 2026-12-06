@@ -1,0 +1,18 @@
+---
+id: node-sweep-has-no-evaluating-spelling
+kind: issue
+title: Node::Sweep evaluates to a refusal for every document: its path operand is a profile loop and the rigid-profile sweep needs one open curve
+status: open
+opened: 2026-12-04
+priority: P1
+cost: H
+refs: [the-klein-loop-sweep-has-no-document-spelling, the-viewer-cannot-author-a-sweep, a-sweep-states-no-relation-between-its-profiles-planes]
+---
+
+Split off the part of `the-klein-loop-sweep-has-no-document-spelling` (P3) that DOORS' viewer sweep row (`work/doors/the-viewer-cannot-author-a-sweep.md`, P1) waits on, so the blocker carries the band of what waits on it (`work/README.md`, Priority).
+
+**What.** `wire_sweep` (`crates/editor-core/src/eval/wire.rs`) checks its counts, and that both operands read as profiles, then always returns `NodeErrorKind::CurvedSolidFrontier { what: SWEEP_FRONTIER }`. The recipe's path operand is a profile LOOP (a closed chain), while the rigid-profile sweep needs one open curve. So no document can hold a sweep that builds. The swept-body machinery is live only at the library API (`sweep::sweep_body`), and Python binds no sweep constructor. The M6 carried-items register (`work/meta/m6-carried-items-register.md`) names the missing piece as the "joined-path sweep lane".
+
+**Done when** some document spelling of a sweep evaluates to a body: an open path a document can hold, read by `Node::Sweep`. With that, the viewer row can build a create path and Python can bind a constructor. How the path is spelled (an open chain in a profile, a curve node, …) is a design question for whoever takes this row. `a-sweep-states-no-relation-between-its-profiles-planes` (DOCTAIL) is the neighbouring question of where the profile sits on the path.
+
+Signed: (DOORS orchestrator)

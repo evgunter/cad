@@ -2,7 +2,8 @@
 id: a-failed-boolean-says-so-only-in-its-tree-row
 kind: issue
 title: viewer: a failed boolean is reported only in its feature-tree row, so its parts vanish from the view with no word where the person is looking
-status: dispatched
+status: closed
+closed: 2026-12-04
 opened: 2026-11-22
 priority: P1
 cost: M
@@ -24,3 +25,7 @@ Two designers weighed it with defects 1 and 3 of `a-subtraction-of-two-picked-pa
 - a followed link selects but never feeds an open tool (`a-followed-link-seats-its-node-in-an-open-tool`);
 - the rule lives in the viewer README beside the badge list, held by a test that every surface but the failed row is quiet.
 Built on `vnews/failed-node-news`.
+
+## Closed (2026-12-04)
+
+`frame::failed_badge` names each row the tree draws `Failed` (`tree::failed_rows`) on the toolbar, loud, each a link to its row; poisoned rows are not named; silent on a clean run. Badges hold sentences now (`frame::Badge::said`), drawn by `app::draw_badge` through `widgets::sentence_drawn`. The rule sits in `crates/viewer/README.md` beside the badge list, held by `tree_badges::every_surface_names_the_row_the_tree_names_for_a_chained_node`.

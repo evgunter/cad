@@ -41,7 +41,6 @@ use crate::contact::GlueClass;
 
 use crate::face_normal::NormalDecision;
 use geom_brep::PlaneRung;
-pub use geom_brep::TorusConvention;
 pub use geom_brep::curve_face::line_quadric::WallRung;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_brep::sector_shape::SectorRung;

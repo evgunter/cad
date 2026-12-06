@@ -215,9 +215,13 @@ axis lies there where `n` is a target axis (the slide `S` carries onto
 `d` is then the one a plane mate fixes and an axis mate leaves) or the
 mate leaves every translation, and otherwise **runs along its part in
 what the mates leave**, a unit direction decided once from the source's
-geometry; a read direction is admitted where it lies in what the mates
-leave, decided at evaluation and refusing typed, since it moves with
-its body. So on axes that lie in what the mates leave the sum is the
+geometry; a slide along a read direction runs along its part there
+and is admitted where its **stand-off** is within the band: the length
+its value would leave the copy off what the mates leave (the value
+times the direction's tilt out of it, `v·(u·d)` beside a plane mate
+and `|v|·|d × u|` beside an axis mate), a length, so levered over no
+arm; decided at evaluation and refusing typed, since it moves with its
+body. So on axes that lie in what the mates leave the sum is the
 copy's origin measured along them, as it is on the target's own axes;
 where the source's mated direction is oblique in its own coordinates
 each carried slide moves the copy exactly its value, in the plane or
@@ -761,15 +765,23 @@ only, so a failed assertion quiets nothing.
   a directory and an in-memory backend): the versions area, with the
   documents marked as holding each version, resolve by id and pin, and
   the write doors with their closure, `replaces` and `missing`, the
-  session's Save and its save anyway among them; the history area (`pncad::workspace::HistoryArea`:
+  session's Save and its save anyway among them, copying from the parts
+  the evaluation holds (`Evaluation::held_version`, a version only where
+  its canonical bytes hash to the pin); the history area (`pncad::workspace::HistoryArea`:
   `history/nodes/<id>/<node>` beside `history/states/<pin>`, and a
   cursor per document under `cursors/`, which the store's ignore file
   names with its lock and temporaries)
   and the session's history over it (`viewer::history`), written per
   action, attached at a reopen, copied under a fork's id and into the
-  folder a save moves to, an untitled session's at its first save.
-  Open: copying from the parts the evaluation holds, the browser
-  session on the in-memory store, and prune (`work/versions/`), and
+  folder a save moves to; the history of a session with no folder,
+  an untitled native session's and the browser session's, runs on a
+  store in memory (`HistoryArea::in_memory`), and a native session's
+  is copied into the folder at its first save. Python's `Workspace`
+  reads the same store: `head`, a document's `history` (its nodes,
+  their parents, children and states, and the node the head is),
+  `in_memory`, and `from_` naming the stores a write door copies from.
+  Open: the versions read of a session with no
+  folder, which is on no store, and prune (`work/versions/`), and
   what an id anchors to beyond one directory.*
 - **AQ2, AQ3, AQ7** — discharged into A13, A11, A12.
 - **AQ4 — per-instance arguments.** Not implemented. Intended form:

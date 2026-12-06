@@ -1276,8 +1276,7 @@ pub enum PreviewHold<'a> {
 
 impl PreviewHold<'_> {
     /// **How loud a surface draws this hold** — the salience read off
-    /// the value, as [`crate::session::Standing::tone`] reads it off a
-    /// selection.
+    /// the value.
     ///
     /// [`Self::OpenChain`] and [`Self::Unfinished`] are
     /// [`Tone::Advisory`], whatever refusal the second carries: the
@@ -2631,7 +2630,7 @@ fn arc_points(radius: f64, theta: f64, chord: f64) -> Option<usize> {
     if ratio <= -1.0 {
         return Some(1);
     }
-    let step = 2.0 * ratio.clamp(-1.0, 1.0).acos();
+    let step = 2.0 * pncad::geom_core::Real::acos(ratio.clamp(-1.0, 1.0));
     if step <= 0.0 {
         return Some(MAX_ARC_POINTS);
     }

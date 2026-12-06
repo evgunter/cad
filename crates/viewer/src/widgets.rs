@@ -251,6 +251,18 @@ pub(crate) fn sentence(
     on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
     tone: Option<(&Theme, crate::frame::Tone)>,
 ) -> Option<crate::session::Selection> {
+    sentence_drawn(ui, said, on_screen, tone).1
+}
+
+/// [`sentence`], with the label's response beside what it selects: for
+/// a caller that hangs a hover on the whole sentence (a toolbar badge,
+/// `app::draw_badge`).
+pub(crate) fn sentence_drawn(
+    ui: &mut egui::Ui,
+    said: &pncad::document::Sentence,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    tone: Option<(&Theme, crate::frame::Tone)>,
+) -> (egui::Response, Option<crate::session::Selection>) {
     use pncad::document::{Mentioned, Run};
     // A mention's text: the kernel's one spelling, which is what
     // `Sentence::from(mention)` spells too — the text
@@ -295,8 +307,7 @@ pub(crate) fn sentence(
         );
     }
     if !linked {
-        ui.add(egui::Label::new(wrapped_in_region(ui, job)));
-        return None;
+        return (ui.add(egui::Label::new(wrapped_in_region(ui, job))), None);
     }
     let galley = wrapped_in_region(ui, job);
     let ground = ui.painter().add(egui::Shape::Noop);
@@ -342,14 +353,15 @@ pub(crate) fn sentence(
             .collect();
         ui.painter().set(ground, egui::Shape::Vec(shapes));
     }
-    if response.clicked() {
+    let followed = if response.clicked() {
         response
             .interact_pointer_pos()
             .and_then(&under)
             .and_then(|run| runs[run].1.clone())
     } else {
         None
-    }
+    };
+    (response, followed)
 }
 
 /// The one place the wrap rule [`message`]'s doc states is spelled,

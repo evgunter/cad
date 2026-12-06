@@ -2,10 +2,13 @@
 id: a-thin-lemons-one-band-meshes-no-triangle-along-its-wrap-edge-and-trips-the-chord-census
 kind: issue
 title: A thin lemon's one band, narrower than the mesh δ, emits no triangle along its wrap edge and trips the chord census's debug assert
-status: open
+status: closed
 opened: 2026-11-25
 priority: P1
 cost: M
+branch: tesslane/thin-lemon-band
+pr: 8301
+closed: 2026-12-05
 ---
 
 
@@ -71,3 +74,22 @@ name, at least as `OverusedSide` did.
   stanza is ever dropped, this case must be revisited under #884's
   "if that floor is ever falsified" clause, because a release build
   would then return the open mesh as `Ok`.
+
+## Unit (2026-12-05, TESSLANE)
+
+**Letter M. Tier: single review, FULL, on Fable 5.2.** The change is in what the rectangle lane emits for a face narrower than δ, on ground where a debug assert is the only stop today, and bodies thinner than δ have produced a wrong mesh that every check passed three times in this program; believing the change takes more than reading it. One reviewer: the mechanism is one lane's, not a rule several lanes share.
+
+Dispatched on branch `tesslane/thin-lemon-band`, cut from main with the join's split in it (PR 7573). Stage 1 measures where the band's triangles go and what the chord census reads, on that main, and stops if the fix is not the lane's own (a change to #884's ruling on the census is Ev's).
+
+- 2026-12-05 — the class is wider than "narrower than δ" (PR 8301's
+  review): without the row floor every lemon with `(r + R)/r ≤ 1e-2`
+  panicked at δ ≥ `2h`, `R = −0.99` included (310 of the reviewer's 878
+  cells), and so did the lemon drawn as two arcs meeting at its widest
+  point (one band, its wrap meridian two edges).
+
+## Closed (2026-12-05, PR 8301)
+
+- **The fix.** The walk hands the rectangle lane its own answer that a loop is the wrap strip (`walk::LoopPolygon::wrap_strip`), and the spindle arm of `curved::grid_counts` floors its rows at 2 for it (`curved::meridian_rows`): one row, which is all it takes for the patch to have triangles. The other arms assert they never need it. The chord census is unchanged and stays under #884.
+- **The rows** are in `crates/sweep/tests/the_football_revolves.rs`: the witness (closed, wound, within δ, one row), the lemon drawn as two arcs, and the lune and half lemon that take no row.
+- **Where the floor fires the mesh is an octagonal bipyramid**, within δ and 0.563 of the lemon's volume; `tessellate` does not promise volume (`crates/mesh/README.md`).
+- Left open on its own row: a trimmed spindle face, which no door builds (`no-door-builds-a-trimmed-spindle-face`).

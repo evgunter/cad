@@ -2,10 +2,11 @@
 id: the-viewer-cannot-author-a-loft-tube-shell-or-sweep
 kind: issue
 title: viewer: loft, tube, hollow tube, shell and sweep have no create path in the viewer
-status: open
+status: parked
 opened: 2026-11-22
 priority: P1
 cost: H
+blocked_on: [the-viewer-cannot-author-a-sweep]
 ---
 
 **Ev reported this** (in chat, 2026-11-22): "there seems to be no way to create lofts in the gui (and probably other verbs too)".

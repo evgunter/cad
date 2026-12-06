@@ -1335,6 +1335,29 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
         self.rows.keys().copied()
     }
 
+    /// The document a carried row's build read for `doc_ref`: a carried
+    /// row's own, or one its build entered at any depth below it
+    /// ([`Refusals::parts`]).
+    pub(crate) fn held(&self, doc_ref: &DocRef) -> Option<&Arc<ProfileDoc>> {
+        let mut seen = BTreeSet::new();
+        let mut stack: Vec<((DocRef, u64), &Refusals)> = self
+            .rows
+            .iter()
+            .map(|(&key, value)| (key, value.refused.as_ref()))
+            .collect();
+        while let Some((key, refused)) = stack.pop() {
+            if key.0 == *doc_ref {
+                return Some(&refused.doc);
+            }
+            if seen.insert(key) {
+                stack.extend(refused.parts.iter().filter_map(|(&key, row)| {
+                    row.as_ref().ok().map(|refused| (key, refused.as_ref()))
+                }));
+            }
+        }
+        None
+    }
+
     /// `node` of the part `key` names, refused in this row's build of
     /// record ([`super::Evaluation::plant_part_refusal`]); `false` where
     /// no row is carried for it.
