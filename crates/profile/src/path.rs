@@ -84,7 +84,7 @@
 //! contract): a fillet's trim geometry is computed against the two
 //! sides' **anchors** (the incoming ray's origin and the arrival
 //! side's anchor), so `line_line_fillet_trims(origin, corner, anchor,
-//! r)` — matching a hand author's raw `fillet(corner, anchor,
+//! r, σ)` — matching a hand author's raw `fillet(corner, anchor,
 //! r)` bit-for-bit whenever the ray origin is the chain head, which is
 //! every case except a side squeezed between two fillets (where the
 //! head is the previous trim point, mathematically on the same
@@ -4443,7 +4443,8 @@ fn emit_straight_leg_at<T: Decide>(
 /// shape whichever pair refused. Nothing is sorted here: one entry is
 /// already nearest.
 ///
-/// On a straight leg the setback is `r·|tan(φ/2)|`, so the fillet that
+/// On a straight leg the setback is `σ·r·tan(φ/2)` (`r·|tan(φ/2)|` in
+/// value, `σ` the corner's decided turn), so the fillet that
 /// ends exactly at a leg's anchor has radius `r·available/setback`: the
 /// closed form of `radius_at_anchor` on this pair, one branch and no
 /// search; ended `fit_reach` short of the anchor, it is
