@@ -4,6 +4,8 @@ kind: issue
 title: geom-core's bit_identity.rs says Dual is a scalar no Body instantiates, but Body<Dual64> exists in tests and Dual has an AtRestPolicy impl
 status: open
 opened: 2026-10-03
+priority: P4
+cost: E
 ---
 
 
