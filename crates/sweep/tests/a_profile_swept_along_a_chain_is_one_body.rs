@@ -15,7 +15,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 use geom_brep::{CurveSelector, EdgeDescription, Structural};
 use geom_core::{Decide, Interval, Point2, Real, Sym, SymBudget, Tol, Vec2};
 use profile::test_support::bulge_loop;
-use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile};
+use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, ValidatedProfile};
 use sweep::{PathLeg, PathSweepError, PathSwept, RevolveAxis, RevolveError, path_sweep};
 use topo::Body;
 use topo::readback::{EulerCounts, euler_counts};
@@ -250,7 +250,7 @@ fn a_corner_with_the_section_outside_the_bend_builds() {
 /// bend, which it would turn back over the path.
 #[test]
 fn a_corner_refuses_a_section_across_or_inside_its_axis() {
-    let legs = [line(1.0), turn(0.0, FRAC_PI_2), line(1.0)];
+    let legs: [PathLeg<f64>; 3] = [line(1.0), turn(0.0, FRAC_PI_2), line(1.0)];
     match path_sweep(&validated(vec![square(-0.5)]), &legs, tol()) {
         Err(PathSweepError::Turn {
             leg: 1,
@@ -269,7 +269,7 @@ fn a_corner_refuses_a_section_across_or_inside_its_axis() {
 /// first leg, and the last leg runs through it.
 #[test]
 fn a_chain_whose_legs_meet_refuses_at_its_finish() {
-    match path_sweep(
+    match path_sweep::<f64>(
         &validated(vec![square(-0.5)]),
         &[line(4.0), turn(1.0, 1.5 * PI), line(2.0)],
         tol(),
