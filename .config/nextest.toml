@@ -74,7 +74,7 @@ failure-output = "immediate-final"
 # runs alone at 0.317, 0.311, 0.753 s on a runner at 1.225x the median:
 #    0.25 s  viewer::all story_assembly::the_windmill_story
 # A mate refusal drawn on every copy it does not reach, read at the gate
-# when PR 8364 edited a README its file spells (hosted, alone):
+# when a diff edited a README its file spells (hosted, alone):
 #    0.376 s  viewer::all frame_policy::a_mate_refusal_draws_every_copy_it_does_not_reach
 # Eight collinear sites through every op, and every order of the flush
 # partner's fold onto the edge contact (PR 7782's hosted run):

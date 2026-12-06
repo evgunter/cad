@@ -632,6 +632,12 @@ fn is_exact_zero<T: Real>(b: T) -> bool {
 /// assert_eq!(square.vertices().len(), 4);
 /// # Ok::<(), profile::PathError<f64>>(())
 /// ```
+///
+/// A loop read as this table gives up what its verbs made: the
+/// directions they drew each segment along are decided again from its
+/// points at validation, and its constructed joints from values. To keep
+/// them, validate the loop the lattice constructed
+/// ([`ConstructedProfile`]).
 #[derive(Clone, Debug)]
 pub struct ProfileLoop<T: Real> {
     /// The vertices, verbatim, in traversal order (either winding —

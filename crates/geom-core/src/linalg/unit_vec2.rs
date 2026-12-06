@@ -4,15 +4,23 @@
 //!
 //! # The makers, and only these
 //!
-//! Each is true at every scalar it admits, at every input: where an
-//! input leaves the format or names no direction (a zero, an infinite or
-//! a poisoned component) the result is poison in both components, never
-//! a vector that is no unit or a unit that points elsewhere. Read per
-//! scalar: at `f64` the value is the unit to rounding; at `Interval` the
-//! box encloses, for every value its inputs enclose, the unit those
-//! inputs make; at `Dual` the value channel is the `f64` unit and the
-//! tangent is the formula's derivative; at `Sym` the form is the formula
-//! itself, which is one over the reals wherever its inputs are defined.
+//! Each is true at every scalar it admits, at every input. Read per
+//! scalar:
+//!
+//! - at `f64` the value is the unit to rounding, and where an input
+//!   leaves the format or names no direction (a zero, an infinite or a
+//!   poisoned component) the result is NaN in both components, never a
+//!   vector that is no unit or a unit that points elsewhere;
+//! - at `Interval` the box encloses, for every value its inputs enclose,
+//!   the unit those inputs make; where the inputs' box holds a zero or
+//!   has an infinite end the result is unbounded (`[−∞, ∞]` in a
+//!   component), an enclosure that decides nothing, and a poisoned input
+//!   gives a poisoned box;
+//! - at `Dual` the value channel is the `f64` result, the tangent the
+//!   formula's derivative;
+//! - at `Sym` the form is the formula itself, which is one over the
+//!   reals wherever its inputs are defined, and its value channel reads
+//!   as its scalar's does.
 //!
 //! - [`UnitVec2::exact_x`], [`UnitVec2::exact_y`] and their sensed
 //!   spellings ([`UnitVec2::exact_x_sensed`]): the axes, as literals.
@@ -44,7 +52,8 @@
 //!   the crossing to `T` as a constant jet, its tangent zero: a unit in
 //!   value as `T`'s crossing is (at `Dual<f64>` to rounding, at
 //!   `Dual<Interval>` an enclosure), and not as a form (its
-//!   `x² + y² − 1` reads numeric there, and no shipped reader asks it).
+//!   `x² + y² − 1` reads numeric there: the rounded numbers' gram, not
+//!   the zero form).
 //!   No other target compiles: a symbolic lane (`Sym<f64>`,
 //!   `Sym<Interval>`) has no read of an `f64` direction, and a lift
 //!   there mints the direction again from the lifted points.
@@ -80,7 +89,7 @@ use crate::spline::SpanLocate;
 ///
 /// The field is not reachable from outside this module:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0423
 /// use geom_core::{UnitVec2, Vec2};
 /// let u: UnitVec2<f64> = UnitVec2(Vec2::new(3.0, 4.0));
 /// ```
@@ -88,7 +97,7 @@ use crate::spline::SpanLocate;
 /// and a bare [`Vec2`] is not a witness, so a door that takes one
 /// cannot be handed a vector nobody made unit:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0308
 /// use geom_core::{RigidMotion, Vec2};
 /// let _ = RigidMotion::<f64>::identity().spun_onto(Vec2::new(5.0, 0.0));
 /// ```
@@ -96,8 +105,11 @@ use crate::spline::SpanLocate;
 pub struct UnitVec2<T: Real>(Vec2<T>);
 
 /// `v`, or poison in both components where either is not a finite
-/// number ([`is_finite_length`]): a maker's input that leaves the format
-/// names no direction, and half a direction is none.
+/// number ([`is_finite_length`], read through the value channel): a
+/// maker's input that leaves the format names no direction, and half a
+/// direction is none. It tests finiteness only: a zero input names no
+/// direction because every maker's arithmetic turns it into `0/0`,
+/// which is not finite, before it reaches here.
 fn whole<T: Real>(v: Vec2<T>) -> Vec2<T> {
     if is_finite_length(v.x) && is_finite_length(v.y) {
         v
@@ -399,30 +411,43 @@ mod tests {
 
     /// **Each maker holds a unit over a box, and no wider than its
     /// inputs make it**: every maker run at `Interval` on point boxes of
-    /// rounded inputs, where the result is a few ulps wide, and on boxes
-    /// `±1e-6` wide, where it is within a hundred times that; checked to hold a unit
-    /// with exact arithmetic. A degraded enclosure holds a unit as easily
-    /// as a sharp one, so the width is what pins its sharpness.
+    /// rounded inputs and on boxes `±1e-6` wide, checked to hold a unit
+    /// with exact arithmetic and bounded at about twice the width it was
+    /// measured at (point boxes: 0 for the axes, 4.4e-16 to 3.6e-15 for
+    /// the rest; `±1e-6` boxes: 1.39e-6 for a quotient, 1.53e-6 for an
+    /// angle and its turns, 3.43e-6 for a product, 1.02e-5 for a
+    /// reflection). A degraded enclosure holds a unit as easily as a
+    /// sharp one, so the width is what pins its sharpness.
     #[test]
     fn every_maker_holds_a_unit_over_a_box_and_no_wider() {
         let iv = |x: f64| Interval::from_bounds(x, x);
         let wide = |x: f64| Interval::from_bounds(x - 1e-6, x + 1e-6);
-        for (lift, bound) in [(iv as fn(f64) -> Interval, 1e-14), (wide, 1e-4)] {
+        for (lift, at) in [(iv as fn(f64) -> Interval, 0), (wide, 1)] {
             let u = UnitVec2::<Interval>::of_angle(lift(0.7));
             let d = Vec2::new(lift(3.0), lift(1.0));
-            let cases: [(&str, UnitVec2<Interval>); 10] = [
-                ("exact_x", UnitVec2::exact_x()),
-                ("exact_y", UnitVec2::exact_y()),
-                ("exact_x_sensed", UnitVec2::exact_x_sensed(ArcSweep::Cw)),
-                ("of_angle", u),
-                ("normalized", UnitVec2::normalized(d)),
-                ("chord", UnitVec2::chord(d).0),
-                ("quarter_turn", u.quarter_turn()),
-                ("sensed", u.sensed(ArcSweep::Cw)),
-                ("turned_by", u.turned_by(UnitVec2::normalized(d))),
-                ("reflected_across", u.reflected_across(d)),
+            // Each maker, and its bound on a point box and on a wide one.
+            let cases: [(&str, UnitVec2<Interval>, [f64; 2]); 10] = [
+                ("exact_x", UnitVec2::exact_x(), [0.0, 0.0]),
+                ("exact_y", UnitVec2::exact_y(), [0.0, 0.0]),
+                (
+                    "exact_x_sensed",
+                    UnitVec2::exact_x_sensed(ArcSweep::Cw),
+                    [0.0, 0.0],
+                ),
+                ("of_angle", u, [1.8e-15, 3.1e-6]),
+                ("normalized", UnitVec2::normalized(d), [9e-16, 2.8e-6]),
+                ("chord", UnitVec2::chord(d).0, [9e-16, 2.8e-6]),
+                ("quarter_turn", u.quarter_turn(), [1.8e-15, 3.1e-6]),
+                ("sensed", u.sensed(ArcSweep::Cw), [1.8e-15, 3.1e-6]),
+                (
+                    "turned_by",
+                    u.turned_by(UnitVec2::normalized(d)),
+                    [4.3e-15, 6.9e-6],
+                ),
+                ("reflected_across", u.reflected_across(d), [7.2e-15, 2.1e-5]),
             ];
-            for (what, w) in cases {
+            for (what, w, bounds) in cases {
+                let bound = bounds[at];
                 assert!(holds_a_unit(w.get()), "{what}: {:?}", w.get());
                 assert!(
                     width(w.get()) <= bound,
