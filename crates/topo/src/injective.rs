@@ -5000,13 +5000,13 @@ fn pose_circles(
 }
 
 /// What [`poses_of`] finds: the poses placed, whether a pose was left
-/// out for want of a placement, and whether the cell reaches a corner no
-/// chart reads ([`unread_corner`]).
+/// out for want of a placement, and the vertices of the cell at which no
+/// chart of the face reads the corner ([`unread_corners`]).
 #[derive(Default)]
 struct PoseSet<'f> {
     poses: Vec<Posed<'f>>,
     unplaced: bool,
-    unread_corner: Option<VertexKey>,
+    unread: Vec<VertexKey>,
 }
 
 /// **The poses of a sphere face's cell**: one per circle in its local
@@ -5016,7 +5016,9 @@ struct PoseSet<'f> {
 /// shared edge (`near_edges`) is no coordinate line is left out: that
 /// edge is shared by every smaller cell of the pair, and unread there at
 /// any depth. The flag says a pose was left out for want of a placement,
-/// which a smaller cell may have.
+/// which a smaller cell may have. The corners no chart reads are asked of
+/// the stored chart and every pose of the face, in reach or not
+/// ([`unread_corners`]).
 fn poses_of<'f>(
     piece: &Piece<'_>,
     near_edges: &[usize],
@@ -5038,7 +5040,23 @@ fn poses_of<'f>(
             charted.push(p);
         }
     }
-    let unread_corner = unread_corner(piece, &charted, near_edges, near_vertices, band);
+    let walls: Vec<usize> = piece
+        .local
+        .edges
+        .iter()
+        .copied()
+        .filter(|&i| {
+            piece
+                .boundary
+                .edges
+                .get(i)
+                .is_some_and(|e| e.arc.is_some() && !seam(e))
+        })
+        .collect();
+    let charts: Vec<Chart<'_>> = core::iter::once((piece.surface, piece.boundary, piece.whole))
+        .chain(all.iter().map(|p| (&p.surface, &p.boundary, false)))
+        .collect();
+    let unread = unread_corners(piece, &walls, &charts, near_edges, near_vertices, band);
     let image = piece.surface.rect_enclosure(piece.u, piece.v);
     let mut unplaced = false;
     let mut out = Vec::new();
@@ -5063,7 +5081,7 @@ fn poses_of<'f>(
     PoseSet {
         poses: out,
         unplaced,
-        unread_corner,
+        unread,
     }
 }
 
@@ -5083,58 +5101,6 @@ fn lines(b: &Boundary, at: &[usize]) -> bool {
         b.edges
             .get(i)
             .is_some_and(|e| e.uses.iter().all(|u| u.iso.is_some()))
-    })
-}
-
-/// **A corner no chart reads, at a vertex the pair touches through**
-/// (`near_vertices`): two or more edges of the face meet at it in the
-/// cell's reach, and neither the stored chart nor any pose reads them
-/// there, as coordinate lines all or by a corner reading
-/// ([`corner_read`]). Every smaller pair touching through the vertex
-/// holds that corner, so it is read at no
-/// depth, as [`beside_curve`] types an unread corner. Read off the cell's
-/// own local boundary, not a pose's wider rectangle, and only where that
-/// vertex is the one the pair is near in reach: a split parts two such
-/// vertices, and the other may be read, so the pair is not refused for a
-/// corner it can be split away from.
-fn unread_corner(
-    piece: &Piece<'_>,
-    charted: &[&FacePose],
-    near_edges: &[usize],
-    near_vertices: &[VertexKey],
-    band: Band,
-) -> Option<VertexKey> {
-    let b = piece.boundary;
-    let on_shared = |v: &VertexKey| near_vertices.contains(v);
-    let touched: Vec<&VertexKey> = piece
-        .local
-        .vertices
-        .iter()
-        .filter(|v| on_shared(v))
-        .collect();
-    let &[v] = touched.as_slice() else {
-        return None;
-    };
-    Some(*v).filter(|v| {
-        let at: Vec<usize> = piece
-            .local
-            .edges
-            .iter()
-            .copied()
-            .filter(|&i| {
-                b.edges
-                    .get(i)
-                    .is_some_and(|e| e.arc.is_some() && !seam(e) && e.ends.contains(v))
-            })
-            .collect();
-        let reads = |s: &Surface<Interval>, b: &Boundary, whole: bool| {
-            lines(b, &at) || corner_read(s, b, whole, &at, near_edges, near_vertices, *v, band)
-        };
-        at.len() > 1
-            && !reads(piece.surface, b, piece.whole)
-            && charted
-                .iter()
-                .all(|p| !reads(&p.surface, &p.boundary, false))
     })
 }
 
@@ -5168,13 +5134,13 @@ fn unread_corner(
 /// **What a pose does not read**: an edge whose image is no coordinate
 /// line there is unread as in any chart, so a face bounded by circles in
 /// two planes is read, per cell, in the pose of the one its cell
-/// reaches, and not at a corner where both meet ([`unread_corner`]). A
+/// reaches, and not at a corner where both meet ([`unread_corners`]). A
 /// side is read as its edge's carrier is in any chart ([`Along::of`]),
 /// but carries no parameters, so the graph separator reads it only where
 /// it lies on its edges ([`Along::under_graph`]).
 ///
-/// Every pose is tried in turn: `Structural` where the cell reaches a
-/// corner no chart reads ([`unread_corner`]); `None` where the face has
+/// Every pose is tried in turn: `Structural` at the cell's vertices where
+/// no chart of the face reads the corner ([`unread_corners`]); `None` where the face has
 /// no pose that reads its shared edges ([`poses_of`]); otherwise the
 /// first presentation, else `Local`. Both answers that keep the stored
 /// chart's `Structural` are **cost guards**, not soundness: each is a
@@ -5195,8 +5161,10 @@ fn present_posed<'h>(
     let set = store
         .set
         .get_or_init(|| poses_of(piece, near_edges, near_vertices, band, store.face));
-    if let Some(v) = set.unread_corner {
-        return Some(Err(Unpresented::Structural(Stuck::at(v))));
+    if !set.unread.is_empty() {
+        return Some(Err(Unpresented::Structural(Stuck::Vertices(
+            set.unread.clone(),
+        ))));
     }
     if set.poses.is_empty() && !set.unplaced {
         return None;
@@ -6645,8 +6613,7 @@ fn beside_wall<'a>(
 /// the shared edges at `v` and `v` itself where it is shared: that is
 /// the pair every split of a cell holding `v` comes to, so a corner this
 /// does not read is read at no depth. The one test of a corner unread,
-/// for [`beside_curve`] on the stored chart and for [`poses_of`] on the
-/// stored chart and each pose.
+/// asked of each chart by [`unread_corners`].
 #[allow(clippy::too_many_arguments)]
 fn corner_read(
     s: &Surface<Interval>,
@@ -6687,6 +6654,64 @@ fn near_at<'v>(
     (at_v, shared_v)
 }
 
+/// A chart a face is read on: the surface, the face's boundary lifted
+/// into it, and whether the cell is the whole face.
+type Chart<'c> = (&'c Surface<Interval>, &'c Boundary, bool);
+
+/// **The vertices of `piece`'s cell at which no chart of `charts` reads
+/// the corner**: a vertex of the cell's local boundary on the shared cell
+/// (a shared vertex, or an end of a shared edge), where two or more of
+/// the walls `walls` meet, one of them curved on `piece`'s own chart, and
+/// where in every chart the walls at it are neither all coordinate lines
+/// nor a corner [`corner_read`] reads. Each corner is asked as the pair
+/// near its vertex alone asks it ([`corner_read`]), so the answer is a
+/// fact of the face, the vertex and the shared cells at it, not of the
+/// cell: what the cell contributes is only which vertices it holds.
+///
+/// That is what makes `Structural` at such a vertex true of every
+/// smaller cell holding it, provided `charts` does not depend on the
+/// cell either. [`beside_curve`] asks it of the one chart it reads on;
+/// [`poses_of`] asks it of the stored chart and EVERY pose of the face,
+/// not only the poses of the circles in the cell's reach: a cell's reach
+/// is not monotone under a split (a half-cell's ball is not inside its
+/// parent's), so a smaller cell may reach a circle its parent does not
+/// and be read in its pose.
+fn unread_corners(
+    piece: &Piece<'_>,
+    walls: &[usize],
+    charts: &[Chart<'_>],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Vec<VertexKey> {
+    let b = piece.boundary;
+    let ends = |i: usize| b.edges.get(i).map_or(Vec::new(), |e| e.ends.to_vec());
+    let on_shared = |v: &VertexKey| {
+        near_vertices.contains(v) || near_edges.iter().any(|&i| ends(i).contains(v))
+    };
+    piece
+        .local
+        .vertices
+        .iter()
+        .copied()
+        .filter(|v| {
+            let at_v: Vec<usize> = walls
+                .iter()
+                .copied()
+                .filter(|&w| ends(w).contains(v))
+                .collect();
+            let curved = |&w: &usize| b.edges.get(w).is_some_and(|e| is_curved(piece.surface, e));
+            on_shared(v)
+                && at_v.len() > 1
+                && at_v.iter().any(curved)
+                && charts.iter().all(|&(s, cb, whole)| {
+                    !lines(cb, &at_v)
+                        && !corner_read(s, cb, whole, &at_v, near_edges, near_vertices, *v, band)
+                })
+        })
+        .collect()
+}
+
 /// **Why a cell is not presented beside a curved edge that is not its
 /// one boundary edge**: a corner where a curved edge meets another at
 /// a vertex of the shared cell, which no corner reading reads
@@ -6703,48 +6728,19 @@ fn beside_curve(
     band: Band,
 ) -> Unpresented {
     let b = piece.boundary;
-    let ends = |i: usize| b.edges.get(i).map_or(Vec::new(), |e| e.ends.to_vec());
     let curved: Vec<usize> = walls
         .iter()
         .copied()
         .filter(|&i| b.edges.get(i).is_some_and(|e| is_curved(piece.surface, e)))
         .collect();
-    let on_shared = |v: &VertexKey| {
-        near_vertices.contains(v) || near_edges.iter().any(|&i| ends(i).contains(v))
-    };
-    // A corner the corner presentation reads may be read smaller, alone.
-    // Each corner is asked as the pair near its vertex alone asks it,
-    // with the walls and the shared cells at that vertex: that is the
-    // pair every split of this one comes to, and what "stuck at the
-    // vertex" claims of.
-    let unread_at: Vec<VertexKey> = piece
-        .local
-        .vertices
-        .iter()
-        .copied()
-        .filter(|v| {
-            let here = |edges: &[usize]| -> Vec<usize> {
-                edges
-                    .iter()
-                    .copied()
-                    .filter(|&w| ends(w).contains(v))
-                    .collect()
-            };
-            let at_v = here(walls);
-            on_shared(v)
-                && curved.iter().any(|&c| at_v.contains(&c) && at_v.len() > 1)
-                && !corner_read(
-                    piece.surface,
-                    b,
-                    piece.whole,
-                    &at_v,
-                    near_edges,
-                    near_vertices,
-                    *v,
-                    band,
-                )
-        })
-        .collect();
+    let unread_at = unread_corners(
+        piece,
+        walls,
+        &[(piece.surface, b, piece.whole)],
+        near_edges,
+        near_vertices,
+        band,
+    );
     if !unread_at.is_empty() {
         return Unpresented::Structural(Stuck::Vertices(unread_at));
     }
@@ -37357,7 +37353,7 @@ mod posed_rows {
         };
         let face_poses = FacePoses::default();
         let set = poses_of(&piece, near.0, near.1, band(), &face_poses);
-        (set.poses.len(), set.unplaced, set.unread_corner.is_some())
+        (set.poses.len(), set.unplaced, !set.unread.is_empty())
     }
 
     /// **A sphere face beside an off-axis circle reads it as a parallel
@@ -37489,8 +37485,127 @@ mod posed_rows {
         );
     }
 
+    /// **A corner no chart of the face reads is `Structural` at its own
+    /// vertex, whatever else the cell holds** ([`unread_corners`]). The
+    /// cell holding `E1` and `T`, the pair touching there alone: at `T` no
+    /// chart reads the corner of the two circles, so the face is stuck at
+    /// `T`; at `E1` the stored chart reads no corner of a circle and the
+    /// equator shared alone, but the pose about `x` does (its parallel and
+    /// a meridian), so the face is not stuck there. With both circles
+    /// shared no pose is placed, and the stored chart, which reads `E1`
+    /// through the shared circle, stands. The cell at `E1` alone is
+    /// presented in the pose about `x`. Red if the poses are asked only
+    /// where one shared vertex is in reach (`Local`), or if `E1` is typed
+    /// stuck: the stored chart asked alone, or a corner unread in some
+    /// pose taken for one unread in every pose.
+    #[test]
+    fn a_corner_no_chart_of_the_face_reads_is_structural_at_its_own_vertex() {
+        let (s, b) = (sphere(), charted(triangle()));
+        let both = ((0.7, 1.4), (-0.05, 1.25));
+        let at = [vertex(1), vertex(3)];
+        let at_t = Some(Unpresented::Structural(Stuck::Vertices(vec![vertex(3)])));
+        assert_eq!(
+            posed(&s, &b, both, (&[], &at)).err(),
+            at_t,
+            "touching at E1 and T alone"
+        );
+        assert_eq!(
+            posed(&s, &b, both, (&[0, 1], &at)).err(),
+            at_t,
+            "across both circles, no pose placed"
+        );
+        assert!(
+            posed(&s, &b, ((1.29, 1.34), (-0.03, 0.03)), (&[], &at)).is_ok(),
+            "at E1 alone, read in the pose about x"
+        );
+    }
+
+    /// **The corner at `T` is unread in every cell that holds `T`**
+    /// ([`unread_corners`]): which charts are asked is the face's, not
+    /// the cell's. A cell's reach is not monotone under a split, as a
+    /// half-cell's ball is not inside its parent's: each `parent` below is
+    /// clear of `T`, and its half `child` holds it (halvings a walk of
+    /// this face makes). Halving from the cell holding `E1` and `T` toward
+    /// `T`, the pair touching at those two vertices alone, every cell
+    /// holding `T` is stuck at `T`, down to the cell holding `T` alone,
+    /// and so is each half that reaches `T` its parent did not, where it
+    /// holds any of the face. Red if the corner at `T` is typed only where
+    /// `T` is the one shared vertex in reach.
+    #[test]
+    fn the_corner_at_t_is_unread_in_every_cell_that_holds_it() {
+        let (s, b) = (sphere(), charted(triangle()));
+        let at = [vertex(1), vertex(3)];
+        let stuck_at_t = Unpresented::Structural(Stuck::Vertices(vec![vertex(3)]));
+        let holds_t = |cell| reach(&s, &b, cell).0.vertices.contains(&vertex(3));
+        // `None` where the cell holds none of the face.
+        let read = |cell: ((f64, f64), (f64, f64))| {
+            let (local, ball) = reach(&s, &b, cell);
+            let piece = Piece {
+                face: face(1),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: cell.0,
+                v: cell.1,
+                local: &local,
+                ball,
+            };
+            let face_poses = FacePoses::default();
+            let poses = Poses::of(&face_poses);
+            match present(&piece, &[], &at, band(), &poses) {
+                Ok(Presentation::Vacuous) => None,
+                Ok(_) => Some(Ok(())),
+                Err(e) => Some(Err(e)),
+            }
+        };
+        let toward = |(lo, hi): (f64, f64), x: f64| {
+            let m = 0.5 * (lo + hi);
+            if x < m { (lo, m) } else { (m, hi) }
+        };
+        let mut cell = ((0.7, 1.4), (-0.05, 1.25));
+        let mut alone = false;
+        for _ in 0..12 {
+            if holds_t(cell) {
+                assert_eq!(
+                    read(cell),
+                    Some(Err(stuck_at_t.clone())),
+                    "a cell holding T: {cell:?}"
+                );
+                alone |= reach(&s, &b, cell).0.vertices == [vertex(3)];
+            }
+            cell = (
+                toward(cell.0, core::f64::consts::FRAC_PI_4),
+                toward(cell.1, 1.21),
+            );
+        }
+        assert!(alone, "the walk reaches a cell holding T alone");
+        let halves = [
+            (((0.2, 0.275), (0.6, 1.25)), ((0.2375, 0.275), (0.6, 1.25))),
+            (
+                ((1.08828125, 1.09375), (0.925, 1.25)),
+                ((1.08828125, 1.091015625), (0.925, 1.25)),
+            ),
+            (
+                ((0.0, 0.8), (1.2609375, 1.275)),
+                ((0.0, 0.8), (1.2609375, 1.26796875)),
+            ),
+        ];
+        let mut held = 0;
+        for (parent, child) in halves {
+            assert!(
+                !holds_t(parent) && holds_t(child),
+                "{child:?} holds T, its parent {parent:?} does not"
+            );
+            if let Some(got) = read(child) {
+                held += 1;
+                assert_eq!(got, Err(stuck_at_t.clone()), "the half {child:?}");
+            }
+        }
+        assert!(held > 0, "a half holding the face and T its parent did not");
+    }
+
     /// **A corner no chart reads is `Structural` only where the cell
-    /// reaches it** ([`unread_corner`]). At `T` the two circles meet,
+    /// reaches it** ([`unread_corners`]). At `T` the two circles meet,
     /// each a parallel only of its own pose. Across one of them the
     /// corner is read in that circle's pose, the other circle by its
     /// projected row there: the shared circle's side is the zero.
@@ -37500,7 +37615,9 @@ mod posed_rows {
     /// the cell is `Structural`. A cell holding the whole triangle, across the
     /// equator, is read on the stored chart by the equator from both its
     /// ends, each circle leaving it into `z > 0` up to `T`
-    /// ([`far_corner`]), the equator's side the zero. Red if a pose's own
+    /// ([`far_corner`]), the equator's side the zero. Across one circle
+    /// at `E1` and `T` both, each corner is read by a chart (the stored
+    /// chart's line corner at each), so none is unread. Red if a pose's own
     /// failure is reported as `Structural`, if a corner no chart reads is
     /// not, or if a corner a pose reads is.
     #[test]
@@ -37558,7 +37675,7 @@ mod posed_rows {
                 (&[0], &[vertex(1), vertex(3)])
             )
             .2,
-            "a cell touching the pair at two vertices, one of them T: a smaller cell parts them"
+            "across one circle at E1 and T: a chart reads each corner"
         );
     }
 
@@ -37908,7 +38025,7 @@ mod posed_rows {
         let face_poses = FacePoses::default();
         let set = poses_of(&piece, &[1], &[], band(), &face_poses);
         assert!(
-            set.poses.is_empty() && !set.unplaced && set.unread_corner.is_none(),
+            set.poses.is_empty() && !set.unplaced && set.unread.is_empty(),
             "by the pose left out, not a corner or a placement"
         );
     }
