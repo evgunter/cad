@@ -2,11 +2,12 @@
 id: a-cylinder-windows-strip-past-its-rim-is-covered-by-no-edge-once-its-rulings-end-at-their-corners
 kind: issue
 title: A cylinder face's window reaches a rounding past its rim, and once its rulings end at their corners exactly no edge covers that strip, so a cell there is not read vacuous
-status: dispatched
+status: closed
+closed: 2026-12-06
+pr: 8424
 opened: 2026-12-05
 priority: P1
 cost: M
-branch: embedchart/cylinder-window-strip
 ---
 
 ## Finding
@@ -123,3 +124,23 @@ Not built: `vacuous` running a side's cover past a corner (candidate
 3), or accepting a partial cover: both hide the rounding. Later and
 optional: fold `PeriodicChartWindow`'s u into the same hull, and align
 `Use::curve` with the corner reading.
+
+## Closed (2026-12-06, PR 8424)
+
+Built as designed.
+- `Boundary::loops` is new: the met hull of every loop, on the axis with no period only. It is built in `clearance::boundary_of` and logged in EMBEDWALK's log.
+- `Extent::Wraps` carries it, gated by `chart_has_no_singular_set`.
+- `sheets` clips that axis, and `vacuous` reads the clipped rectangle.
+- The window is unchanged.
+
+Soundness: v is a projection on the chart domain, an open map, so its extremes over a compact face lie on the loops' images. The ε-concession list names both new readers.
+
+Results:
+- The collar ×1.1 pose is Embedded, as are ×1.3, 0.7 and 3, as built and turned, at f64 and Interval.
+- Every loop and the unlifted-loop guard are pinned on a seamless drum.
+- The tour walk is identical to main (82/85).
+
+Filed by the PR:
+- `a-plane-tangent-to-a-hole-refuses-departure-at-its-plate-and-cutter-vertex-on-main` (P1, in progress)
+- `a-wrapping-face-whose-outer-hull-is-dropped-leaves-its-axis-with-no-period-free` (P3)
+- `a-chart-with-a-singular-set-gets-no-every-loop-hull-though-its-face-holds-no-singular-point` (P3)
