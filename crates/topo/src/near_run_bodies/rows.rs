@@ -1025,3 +1025,6 @@ fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
         "the fringe at {SCALAR}: {body:?}"
     );
 }
+
+#[path = "no_lever.rs"]
+mod no_lever;
