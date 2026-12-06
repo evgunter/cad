@@ -38,3 +38,11 @@ Picked up; `active`. Units 1 (`profile-readers-read-kernel-steps-through-the-wri
     - evidence added to GREEN's `Debug`-digest class row.
   - `gate ok` was green at 6b8098f8. The persist-ground notice went to `@ orchestrators` on the PR.
   - Unit 3 (`a-profiles-loop-list-repeats-a-loop-with-each`) is now unblocked.
+
+- 2026-12-06: unit 3 (`a-profiles-loop-list-repeats-a-loop-with-each`) closed, PR 8576.
+  - Dual FULL review on two Opus 5.5 reviewers. The one MAJOR was the routing of validation refusals to the written loop and member, now fixed and tested end to end. `gate ok` was green at f21433da.
+  - Its implementer opened PYDOOR's `python-authors-a-path-and-a-sweep`, whose trigger had closed, to clear `work.py lint`, which was red on main.
+  - Ev questioned the run check on `[ev]` PR 8561. It now compares only what the walk's refusals read, and decides grammar only.
+  - Ev's follow-up ("suspicious of this information flow existing at all") went to two designers. They agreed on `[ev]` PR 8600: retire the fillet run-out's takeover of the next leg's name, so a segment is named by the step that draws it.
+  - Ev answered "looks good", and asked for structure that makes the flow hard to represent, since it has crept back at least 3 times. That is round 2 with the same designers.
+  - Unit 4 (runs) waits on 8561 and 8600.
