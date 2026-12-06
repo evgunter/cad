@@ -202,6 +202,8 @@ fn answers(
     for (((label, r), &(_, op, swap)), &w) in six(&t.body, &p.body).into_iter().zip(&SIX).zip(&want)
     {
         let what = format!("{pose}, {label}");
+        // MEASUREMENT ONLY: asks after the six runs, by the body read.
+        topo::tmp_ask(1, &format!("read {label}"));
         match (w, r) {
             (_, Err(BooleanError::Escalated { diag, .. }))
                 if tie && diag.predicate == Some("bool_join_nearest") =>
