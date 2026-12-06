@@ -1,0 +1,120 @@
+//! **What the read door costs**: drives of the documents its brief names,
+//! timed, with the decisions of each by the path that settled them and,
+//! under `READ_DOOR_REACH=1`, the door's asks by the size of the
+//! expression beneath them. An instrument, not a gate: it prints.
+//!
+//! `cargo nextest run -p editor-core read_door_cost --run-ignored all --no-capture`
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::a_tilted_cut_is_read_through_the_door_interval::tilted_cut;
+use crate::fixture::{insert, len, step};
+use crate::m10_3_driver_interval::uniform;
+
+use editor_core::analysis::{AnalysisPolicy, analyzed_box};
+use editor_core::drive::{DriveConfig, drive};
+use editor_core::{
+    Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram, UnitSym,
+    VarName,
+};
+use geom_core::Tol;
+
+/// A 2×2 plate with a round hole, extruded: the hole's radius, the
+/// extrude's depth and the hole's centre `x`, each `± half`.
+fn three_parameter_plate(half: f64) -> ProfileDoc {
+    let mut doc = ProfileDoc::empty_derived("three-parameter-plate", Tol::witness());
+    for (n, v) in [("hole_r", 0.25), ("depth", 0.5), ("hole_x", 1.0)] {
+        doc = step(
+            doc,
+            DocEdit::DeclareVar {
+                name: VarName::from_static(n),
+                def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                    dim: Dimension::Length,
+                    value: v,
+                    display_unit: UnitSym::canonical_for(Dimension::Length),
+                    distribution: Some(uniform(half)),
+                }),
+            },
+        )
+        .0;
+    }
+    let p = |n: &'static str| Formula::named(VarName::from_static(n), Dimension::Length);
+    let (doc, prof) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![
+                LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
+                    .expect("finite plate corners"),
+                LoopProgram::Circle {
+                    centre: [p("hole_x"), len(1.0)],
+                    radius: p("hole_r"),
+                },
+            ],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    insert(
+        doc,
+        Node::Extrude {
+            profile: prof.into(),
+            distance: p("depth"),
+        },
+    )
+    .0
+}
+
+#[test]
+#[ignore = "instrument: prints the read door's cost on its brief's documents"]
+fn read_door_cost() {
+    let docs: Vec<(String, ProfileDoc, usize)> = vec![
+        ("cut ± 0.025".into(), tilted_cut(0.5, 0.025), 64),
+        ("cut ± 0.05".into(), tilted_cut(0.5, 0.05), 64),
+        ("plate3 ± 0.05".into(), three_parameter_plate(0.05), 256),
+        ("plate3 ± 0.1".into(), three_parameter_plate(0.1), 256),
+    ];
+    for (name, doc, max_leaves) in docs {
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let _ = tally(); // TALLY
+        let t0 = std::time::Instant::now();
+        let v = drive(
+            &doc,
+            &analyzed,
+            &DriveConfig {
+                max_leaves,
+                ..DriveConfig::default()
+            },
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .expect("the document's nominal builds");
+        let secs = t0.elapsed().as_secs_f64();
+        let r = v.receipt();
+        let leaves = r.certified + r.refused;
+        println!(
+            "COST {name}: certified {} refused {} splits {} total {secs:.2} s, {:.1} ms a leaf",
+            r.certified,
+            r.refused,
+            r.splits,
+            1e3 * secs / leaves as f64
+        );
+        println!("COST {name}: {}", tally()); // TALLY
+        let _ = leaves;
+    }
+}
+
+/// The door's instrument since the last call, per leaf of nothing: the
+/// decisions by path (count, µs each) and the door's methods.
+fn tally() -> String { // TALLY
+    let t = geom_core::sym::read_tally::take(); // TALLY
+    let paths: Vec<String> = t // TALLY
+        .paths // TALLY
+        .iter() // TALLY
+        .map(|(p, (n, d))| format!("{p:?} {n} ({:.2} µs)", d.as_secs_f64() * 1e6 / (*n).max(1) as f64)) // TALLY
+        .collect(); // TALLY
+    let reach: Vec<String> = t // TALLY
+        .reach // TALLY
+        .iter() // TALLY
+        .map(|(b, (n, w, d))| format!("<2^{b}: {n} asks, {w} walked, {:.2} µs", d.as_secs_f64() * 1e6 / (*n).max(1) as f64)) // TALLY
+        .collect(); // TALLY
+    format!("paths [{}]; door first-order {:?} form {:?} unsettled {:?}; zero-width {:?}; reach [{}]", paths.join(", "), t.first_order, t.form, t.declined, t.zero_width, reach.join("; ")) // TALLY
+} // TALLY

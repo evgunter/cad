@@ -967,9 +967,9 @@ where
     }
 }
 
-/// **A dual reads its value alone at a decision**: value-part delegation,
-/// and a dual may not certify, so no decision of `Sym<Dual<_>>` is read
-/// through the read door (`crate::sym::LaneBox`).
+/// **A dual's value part is not asked** by the read door
+/// (`crate::sym::LaneBox`): a decision of `Sym<Dual<_>>` reads its value
+/// and the identity test.
 impl<T: Copy> crate::sym::LaneBox for Dual<T> {
     fn over_a_box(self) -> Option<crate::Interval> {
         None

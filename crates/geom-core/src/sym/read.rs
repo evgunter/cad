@@ -8,11 +8,18 @@
 //!
 //! [`Sym::sign_within`](crate::Decide::sign_within) at a lane whose value
 //! speaks for a box ([`LaneBox`]) reads, in order, the paths that cost
-//! least: the value's own interval (a definite sign stands and is never
-//! re-asked), the identity test (a `Zero` there is a theorem), and only
-//! then this door, for a margin the value leaves undecided or reads as
-//! invalid. The door names no method: [`read`] asks each method behind
-//! it in turn and intersects what each returns.
+//! least: the value's own interval, the identity test (a `Zero` there is
+//! a theorem), and only then this door, for a margin the value leaves
+//! undecided or reads as invalid. A sign the value reads, an in-band
+//! `Zero` included, is a settled read and is never re-asked: the value's
+//! interval may settle a read and never leaves one unsettled (E12). The
+//! door names no method: [`read`] asks each method behind it in turn and
+//! intersects what each returns.
+//!
+//! It is open only for a node whose expression reaches a parameter of
+//! real width in the leaf (`opens`, the one place the condition is
+//! written): at a zero-width replay, and for fixed geometry inside a wide
+//! leaf, the value's interval is the read, as the plain lane reads it.
 //!
 //! # The methods, in order
 //!
@@ -37,8 +44,10 @@
 //!   expression wherever the expression is defined.
 //! - **The intersection is taken only of two enclosures of one real.**
 //!   The value channel encloses its node's real at every member (the
-//!   interval contract); a node whose value is not its expression's
-//!   ([`SymOp::Free`], [`crate::Decide::free_identity`]'s mark) declines.
+//!   interval contract). Over a box a value is its expression, with one
+//!   exception the door declines: [`crate::Decide::free_identity`]'s
+//!   margin, whose number is a measured bound and not its expression's
+//!   value, carries a [`SymOp::Free`] variable, which has no enclosure.
 //!   Where the value is invalid, there is no value enclosure to meet,
 //!   and the expression's own reading is required to stay inside every
 //!   operation's domain at every member ([`Domain::Checked`]); where the
@@ -67,8 +76,7 @@ use std::sync::Arc;
 ///   the parameter box the session brackets; its decision passes the
 ///   read door. Bare, outside `Sym`, it is one real at a point or a box
 ///   in a chart's own coordinates and decides on its own enclosure.
-/// - **`Dual<T>`**: value-part delegation. A dual may not certify, so its
-///   decisions are a replay's and none is read through the door.
+/// - **`Dual<T>`**: `None`: a dual's value part is not asked.
 /// - **`Sym<T>`**: what its lane speaks for.
 pub trait LaneBox: Copy {
     /// The value's reading over the box `Sym<Self>` speaks for (an
@@ -101,13 +109,14 @@ pub(super) fn bracket(x: Interval) -> Option<(f64, f64)> {
     x.certified_bracket()
 }
 
-/// **What the leaf has read**: the moving parameters, in order, and the
-/// first-order form of each node read, under each domain rule (`None`
-/// where it declined). A function of the nodes and the leaf's brackets,
+/// **What the leaf has read**: the moving parameters, in order, whether
+/// each node read reaches one, and the first-order form of each node
+/// read, under each domain rule (`None` where it declined). A function of the nodes and the leaf's brackets,
 /// so the session clears it where a bracket is recorded or moved.
 #[derive(Default)]
 pub(super) struct Memo {
     axes: Option<Arc<[(u128, (f64, f64))]>>,
+    moving: IdMap<bool>,
     held: IdMap<Option<Arc<Affine>>>,
     checked: IdMap<Option<Arc<Affine>>>,
 }
@@ -145,10 +154,47 @@ pub(super) fn read(
     })
 }
 
-/// **Whether the door is open in this session**: the one place its
-/// condition is written. Shut by the session's rules ([`super::SymRules::read`]).
-fn opens(sess: &Session) -> bool {
-    sess.rules.read
+/// **Whether the door is open for `node`**: the one place its condition
+/// is written. It is open where the session's rules leave it open
+/// ([`super::SymRules::read`]) and the node's expression reaches a
+/// parameter whose bracket has real width. Everywhere else (every node
+/// of a zero-width replay, and fixed geometry inside a wide leaf) the
+/// value's operation-by-operation interval is the read, as the plain
+/// lane reads it, so a witness and its zero-width replay record alike by
+/// construction (ERROR-DESIGN E6).
+fn opens(sess: &mut Session, node: SymId) -> bool {
+    sess.rules.read && moves(sess, node)
+}
+
+/// Whether `root`'s expression reaches a parameter of real width in this
+/// leaf, memoized per node for the leaf.
+fn moves(sess: &mut Session, root: SymId) -> bool {
+    let mut memo = core::mem::take(&mut sess.reads.moving);
+    let mut stack = vec![(root, false)];
+    while let Some((id, expanded)) = stack.pop() {
+        if memo.contains_key(&id) {
+            continue;
+        }
+        let Some(n) = sess.node_of(id) else {
+            memo.insert(id, false);
+            continue;
+        };
+        if !expanded {
+            stack.push((id, true));
+            stack.extend(n.kids().iter().map(|k| (*k, false)));
+            continue;
+        }
+        let own = n.op == SymOp::Param
+            && sess
+                .params
+                .get(&indet_param(n.payload))
+                .is_some_and(|&(lo, hi)| lo < hi);
+        let out = own || n.kids().iter().any(|k| memo.get(k).copied().unwrap_or(false));
+        memo.insert(id, out);
+    }
+    let out = memo.get(&root).copied().unwrap_or(false);
+    sess.reads.moving = memo;
+    out
 }
 
 fn read_in(
@@ -158,7 +204,7 @@ fn read_in(
     band: Band,
     climbed: bool,
 ) -> Option<Result<Decided, Indeterminate>> {
-    if !opens(sess) {
+    if !opens(sess, node) {
         return None;
     }
     let held = value.is_certified();
@@ -229,7 +275,7 @@ impl super::Sym<Interval> {
         let read = SESSION.with(|s| {
             let mut slot = s.borrow_mut();
             let sess = slot.as_mut()?;
-            if !opens(sess) {
+            if !opens(sess, self.node) {
                 return None;
             }
             let domain = if held { Domain::Held } else { Domain::Checked };
@@ -1072,6 +1118,65 @@ mod tests {
         });
         assert_ne!(a, b);
         assert_eq!(read.map(|d| d.sign), Ok(Sign::Positive));
+    }
+
+    /// Whether the leaf's first-order memo holds `id`, under either rule.
+    fn walked(id: SymId) -> bool {
+        SESSION.with(|s| {
+            s.borrow().as_ref().is_some_and(|s| {
+                s.reads.held.contains_key(&id) || s.reads.checked.contains_key(&id)
+            })
+        })
+    }
+
+    /// **Fixed geometry inside a wide leaf reads its plain interval.**
+    /// `(o + 0.5) − o − 0.25`, `o` an opaque value over `[-1, 1]`, in a
+    /// leaf where `x` moves over `[0, 1]`: its expression reaches no
+    /// moving parameter, so the door is shut and the value's undecided
+    /// answer stands, with no first-order form walked for it. Red under
+    /// a door whose condition is the leaf's width.
+    #[test]
+    fn fixed_geometry_inside_a_wide_leaf_reads_its_plain_interval() {
+        let ((out, walked_it), _) = shipped(|| {
+            let _x = param("x", 0.0, 1.0);
+            let o = S::opaque(Interval::from_bounds(-1.0, 1.0));
+            let m = (o + lit(0.5)) - o - lit(0.25);
+            (decided(m), walked(m.node()))
+        });
+        assert!(out.is_err(), "the value's answer stands: {out:?}");
+        assert!(!walked_it, "and no first-order form is built for it");
+    }
+
+    /// **At a zero-width box the door is shut**: `(x + o) − o − 0.25`
+    /// with `x` at the point `0.3` reads `0.05` through its expression,
+    /// and its value is undecided; the replay reads the value, as the
+    /// plain lane does, so a witness and its zero-width replay record
+    /// alike.
+    #[test]
+    fn at_a_zero_width_box_the_value_is_the_read() {
+        let (out, _) = shipped(|| {
+            let x = param("x", 0.3, 0.3);
+            let o = S::opaque(Interval::from_bounds(-1.0, 1.0));
+            decided((x + o) - o - lit(0.25))
+        });
+        assert!(out.is_err(), "{out:?}");
+        let (out, _) = shipped(|| {
+            let x = param("x", 0.3, 0.30001);
+            let o = S::opaque(Interval::from_bounds(-1.0, 1.0));
+            decided((x + o) - o - lit(0.25))
+        });
+        assert_eq!(out.map(|d| d.sign), Ok(Sign::Positive), "with width, the door reads it");
+    }
+
+    /// **With the door's dial shut, a decision reads its value**: the
+    /// first row's margin under `SymRules::none()` is undecided.
+    #[test]
+    fn with_the_dial_shut_a_decision_reads_its_value() {
+        let (out, _) = with_session_rules(budget(), SymRules::none(), || {
+            let x = param("x", 0.0, 1.0);
+            decided((x + lit(0.5)) - x - lit(0.25))
+        });
+        assert!(out.is_err(), "{out:?}");
     }
 
     /// **Each method encloses the real at every member.** A table of
