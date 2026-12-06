@@ -507,7 +507,8 @@ fn a_point_built_on_an_exactly_orthonormal_tilt_is_on_it_over_a_box() {
 /// radius: [`geom_core::radius_gap`]); from a half-width of `1e-3` down the two
 /// spellings' enclosures agree to four digits (`2.06e-6` at `1e-6`),
 /// where the value alone is undecided and the read door reads the gap's
-/// expression inside the band, so it reads Zero, unproven; and at a
+/// expression inside a band of `1e-9` (Zero, unproven; at `ε = 1e-12`
+/// its enclosure is wider than the band and the read is undecided); and at a
 /// quarter of the band's zero (`2.5e-10` at the default ε) it reads Zero,
 /// unproven, as the direct spelling does.
 #[test]
@@ -535,10 +536,17 @@ fn a_point_built_on_a_normalized_tilt_is_not_proven_on_it_over_a_box() {
         "a wide box: undecided at [0, 0.42], read {wide:?} at {hi}"
     );
     let (mid, hi) = at(1.0e-6);
+    // The door's enclosure of the residue lies inside a band of 1e-9 and
+    // not inside one of 1e-12, where the read stays undecided.
+    let door = if band().zero() >= 1.0e-9 {
+        Some((Sign::Zero, false))
+    } else {
+        None
+    };
     assert!(
-        mid == Some((Sign::Zero, false)) && (2.0e-6..2.1e-6).contains(&hi),
+        mid == door && (2.0e-6..2.1e-6).contains(&hi),
         "a box of half-width 1e-6: the value reads the box's own width and the door reads \
-         Zero, unproven, read {mid:?} at {hi}"
+         {door:?}, read {mid:?} at {hi}"
     );
     let (narrow, hi) = at(0.25 * band().zero());
     assert_eq!(
