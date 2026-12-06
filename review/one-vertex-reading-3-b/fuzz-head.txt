@@ -1,0 +1,5 @@
+[fuzz] review_d18::torn_bodies_reads_row_four: seed=0x2d05bfe7eae550c3 effort=1 — replay with CAD_FUZZ_SEED=0x2d05bfe7eae550c3
+thread 'review_d18::torn_bodies_fail_reads_only_on_a_row_four_premise' (31827) panicked at crates/topo/src/review_d18.rs:3549:24:
+split_reduce panicked naming no row-4 premise: panicked at crates/topo/src/pcurves/site.rs:407:36:
+internal error: entered unreachable code: HalfEdgeKey(3v1) is a member of its own loop
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3964 filtered out; finished in 0.20s

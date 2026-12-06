@@ -46645,4 +46645,359 @@ mod crease_rows {
             "opposite sides"
         );
     }
+
+    /// Review 3b's probes (PR 8191, frozen head `ecb3abda32`). Run with
+    /// `TMP_MUT=<names>` over the lane's `final2-mutants.patch`.
+    mod review_probe_3b {
+        use super::*;
+
+        /// A tied side: a corner's straight side out of the origin along
+        /// `e` for `len`, or the conic `c + a·cos t + b·sin t` over `t`.
+        #[derive(Clone, Copy, Debug)]
+        enum Tied {
+            Line([f64; 3], f64),
+            Conic([f64; 3], [f64; 3], [f64; 3], (f64, f64)),
+        }
+
+        impl Tied {
+            fn span(self) -> (f64, f64) {
+                match self {
+                    Self::Line(_, len) => (0.0, len),
+                    Self::Conic(.., t) => t,
+                }
+            }
+            fn at(self, t: f64) -> ([f64; 3], [f64; 3]) {
+                match self {
+                    Self::Line(e, _) => ([e[0] * t, e[1] * t, e[2] * t], e),
+                    Self::Conic(c, a, b, _) => {
+                        let (cs, sn) = (t.cos(), t.sin());
+                        (
+                            [
+                                c[0] + a[0] * cs + b[0] * sn,
+                                c[1] + a[1] * cs + b[1] * sn,
+                                c[2] + a[2] * cs + b[2] * sn,
+                            ],
+                            [
+                                -a[0] * sn + b[0] * cs,
+                                -a[1] * sn + b[1] * cs,
+                                -a[2] * sn + b[2] * cs,
+                            ],
+                        )
+                    }
+                }
+            }
+        }
+
+        /// A face: its tied side, ruled along `d = k·x̂ + h` (`h` unit, square
+        /// to the ray), over `ly` of its chart.
+        #[derive(Clone, Copy, Debug)]
+        struct Face {
+            tied: Tied,
+            d: [f64; 3],
+            ly: f64,
+        }
+
+        fn reads(fx: Face, fy: Face, arm: f64, toward: Sign) -> bool {
+            let h = |f: Face| v3(0.0, f.d[1], f.d[2]);
+            let (sx, sy) = (plane(h(fx)), plane(h(fy)));
+            let x = build(&sx, fx, 1);
+            let y = build(&sy, fy, 2);
+            tied_parted(&x, &y, key(1), origin(), &tie(arm, 1.0), toward, band())
+        }
+
+        /// The face on `plane(h)` skewed `k` along the ray: its lines out
+        /// of its tied side run along `d = k·x̂ + h`, `ly` of the chart.
+        fn build(s: &Surface<Interval>, f: Face, edge: u64) -> Presented<'_> {
+            let p = match f.tied {
+                Tied::Line(e, len) => {
+                    assert!(e[1] == 0.0 && e[2] == 0.0);
+                    let mut p = corner(s);
+                    if e[0] > 0.0 {
+                        p.x = (0.0, len);
+                    } else {
+                        p.x = (-len, 0.0);
+                        p.zero = Zero::Point(Side::YLo, Side::XHi, key(1));
+                    }
+                    p.y = (0.0, f.ly);
+                    p
+                }
+                Tied::Conic(c, a, b, t) => {
+                    let mut p = curve(s, 1.0, 1.0, 0.0);
+                    let Zero::Curve(_, cv) = &mut p.zero else { unreachable!() };
+                    cv.form = Form::Harmonic {
+                        chart: ChartCurve::harmonic_for_tests(Harmonic {
+                            p0: [iv0(0.0); 2],
+                            pa: [iv0(0.0); 2],
+                            pb: [iv0(0.0); 2],
+                            pl: [iv0(1.0), iv0(0.0)],
+                        }),
+                        image: Box::new(Trig {
+                            c: Point3::new(iv0(c[0]), iv0(c[1]), iv0(c[2])),
+                            a: v3(a[0], a[1], a[2]),
+                            b: v3(b[0], b[1], b[2]),
+                        }),
+                    };
+                    cv.t = t;
+                    cv.along.edges = vec![key(edge)];
+                    p.y = (0.0, f.ly);
+                    p
+                }
+            };
+            if f.d[0] == 0.0 { p } else { skew(p, f.d[0]) }
+        }
+
+        /// The point of `f` at `(t, l)`: `γ(t) + l·d`, the face the reading
+        /// reads off its chart.
+        ///
+        fn point(f: Face, t: f64, l: f64) -> [f64; 3] {
+            let (g, _) = f.tied.at(t);
+            [g[0] + l * f.d[0], g[1] + l * f.d[1], g[2] + l * f.d[2]]
+        }
+
+        fn solve3(m: [[f64; 3]; 3], r: [f64; 3]) -> Option<[f64; 3]> {
+            let det = |m: [[f64; 3]; 3]| {
+                m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+                    - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+                    + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+            };
+            let d = det(m);
+            if d.abs() < 1e-300 || !d.is_finite() {
+                return None;
+            }
+            let mut out = [0.0; 3];
+            for k in 0..3 {
+                let mut mk = m;
+                for i in 0..3 {
+                    mk[i][k] = r[i];
+                }
+                out[k] = det(mk) / d;
+            }
+            Some(out)
+        }
+
+        /// A common point of the two faces off the vertex, by Newton on
+        /// `(l, t′, m)` at each `t` of a grid over X's tied side:
+        /// `(t, l, t′, m, point)`.
+        fn crossing(fx: Face, fy: Face) -> Option<(f64, f64, f64, f64, [f64; 3])> {
+            let (sx, sy) = (fx.tied.span(), fy.tied.span());
+            let n = 48;
+            for i in 0..=n {
+                let t = sx.0 + (sx.1 - sx.0) * i as f64 / n as f64;
+                for a in 0..=14 {
+                    for b in 0..=6 {
+                        let mut l = fx.ly * 10f64.powf(-(a as f64) * 0.5);
+                        let mut tp = sy.0 + (sy.1 - sy.0) * b as f64 / 6.0;
+                        let mut m = l;
+                        for _ in 0..50 {
+                            let p = point(fx, t, l);
+                            let q = point(fy, tp, m);
+                            let r = [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+                            let (_, gy) = fy.tied.at(tp);
+                            let jm = [
+                                [fx.d[0], -gy[0], -fy.d[0]],
+                                [fx.d[1], -gy[1], -fy.d[1]],
+                                [fx.d[2], -gy[2], -fy.d[2]],
+                            ];
+                            let Some(dx) = solve3(jm, r) else { break };
+                            l -= dx[0];
+                            tp -= dx[1];
+                            m -= dx[2];
+                            if !(l.is_finite() && tp.is_finite() && m.is_finite()) {
+                                break;
+                            }
+                        }
+                        let p = point(fx, t, l);
+                        let q = point(fy, tp, m);
+                        let res = ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)
+                            + (p[2] - q[2]).powi(2))
+                        .sqrt();
+                        let off = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+                        let inside = l > 0.0 && l <= fx.ly && tp >= sy.0 && tp <= sy.1
+                            && m >= 0.0 && m <= fy.ly;
+                        if inside && res < 1e-13 * (1.0 + off) && off > 1e-6 && p[2].abs() > 1e-7 {
+                            return Some((t, l, tp, m, p));
+                        }
+                    }
+                }
+            }
+            None
+        }
+
+        struct Rng(u64);
+        impl Rng {
+            fn next(&mut self) -> f64 {
+                self.0 ^= self.0 << 13;
+                self.0 ^= self.0 >> 7;
+                self.0 ^= self.0 << 17;
+                (self.0 >> 11) as f64 / (1u64 << 53) as f64
+            }
+            fn u(&mut self, a: f64, b: f64) -> f64 {
+                a + (b - a) * self.next()
+            }
+            fn log(&mut self, a: f64, b: f64) -> f64 {
+                10f64.powf(self.u(a, b))
+            }
+        }
+
+        fn random_face(r: &mut Rng, big_off: bool) -> Face {
+            let lean = r.u(-0.9, 0.9);
+            let k = if r.next() < 0.2 {
+                0.0
+            } else {
+                let mag = if big_off { r.log(-3.0, 0.7) } else { r.log(-9.0, 0.5) };
+                if r.next() < 0.5 { mag } else { -mag }
+            };
+            let d = [k, lean, -(1.0 - lean * lean).sqrt()];
+            let tied = if r.next() < 0.3 {
+                let e = if r.next() < 0.7 { [1.0, 0.0, 0.0] } else { [-1.0, 0.0, 0.0] };
+                Tied::Line(e, r.log(-7.0, 0.5))
+            } else {
+                let aa = r.log(-6.0, 0.5);
+                let bb = aa * r.log(-2.0, 2.0);
+                let s = if r.next() < 0.5 { 1.0 } else { -1.0 };
+                let dirn = if r.next() < 0.8 { 1.0 } else { -1.0 };
+                let t0 = if r.next() < 0.3 { 0.0 } else { -r.u(0.0, 1.5) * r.log(-4.0, 0.0) };
+                let t1 = if t0 == 0.0 || r.next() < 0.7 { r.u(0.0, 1.5) * r.log(-4.0, 0.0) } else { 0.0 };
+                Tied::Conic([0.0, s * bb, 0.0], [0.0, -s * bb, 0.0], [dirn * aa, 0.0, 0.0], (t0, t1.max(1e-12)))
+            };
+            Face { tied, d, ly: r.log(-3.0, 1.0) }
+        }
+
+        fn search(seed: u64, n: usize, big_off: bool) -> (usize, usize, Vec<String>) {
+            let mut r = Rng(seed);
+            let (mut read, mut checked) = (0, 0);
+            let mut bad = Vec::new();
+            for _ in 0..n {
+                let fx = random_face(&mut r, big_off);
+                let fy = random_face(&mut r, big_off);
+                let arm = r.log(-7.0, 0.0);
+                for toward in [Sign::Positive, Sign::Negative] {
+                    if reads(fx, fy, arm, toward) {
+                        read += 1;
+                        if checked < 4000 {
+                            checked += 1;
+                            if let Some(c) = crossing(fx, fy) {
+                                bad.push(format!("{fx:?} {fy:?} arm {arm:e} {toward:?}: {c:?}"));
+                            }
+                        }
+                    }
+                }
+            }
+            (read, checked, bad)
+        }
+
+        /// **No same-side pair reads that crosses**, over random corners
+        /// and conics ruled along random directions, with and without the
+        /// guard (`TMP_MUT=mnoguard`). Prints what reads and crosses.
+        #[test]
+        fn probe_b3_random_same_side_pairs_never_read_a_crossing() {
+            let n: usize = std::env::var("PROBE_N").ok().and_then(|s| s.parse().ok()).unwrap_or(20000);
+            let seed: u64 = std::env::var("PROBE_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x9e3779b97f4a7c15);
+            let mut all = Vec::new();
+            for (i, big) in [false, true].into_iter().enumerate() {
+                let (read, checked, bad) = search(seed.wrapping_add(i as u64 * 7919), n, big);
+                eprintln!("big_off {big}: {read} read, {checked} checked, {} crossing", bad.len());
+                for b in bad.iter().take(10) {
+                    eprintln!("  {b}");
+                }
+                all.extend(bad);
+            }
+            assert!(all.is_empty(), "{} crossings read", all.len());
+        }
+
+        /// The crossing check's control: B's round-2 arm-end pair crosses
+        /// at `k = 0.9e-3` and not at `k = 0`.
+        #[test]
+        fn probe_b3_the_crossing_check_finds_bs_arm_end_crossing() {
+            let (lx, ly) = (-0.006f64, 0.006f64);
+            let mk = |k: f64| [k, lx, -(1.0 - lx * lx).sqrt()];
+            let rx = 1e-5;
+            let fy = Face {
+                tied: Tied::Conic([0.0, -0.2, 0.0], [0.0, 0.2, 0.0], [4.5e-3, 0.0, 0.0], (-(0.6f64.asin()), 0.6f64.asin())),
+                d: [0.0, ly, -(1.0 - ly * ly).sqrt()],
+                ly: 3.0,
+            };
+            let fx = |k| Face {
+                tied: Tied::Conic([0.0, -rx, 0.0], [0.0, rx, 0.0], [rx, 0.0, 0.0], (-1e-7 / rx, 1e-7 / rx)),
+                d: mk(k),
+                ly: 3.0,
+            };
+            let c = crossing(fx(0.9e-3), fy);
+            eprintln!("k=0.9e-3: {c:?}");
+            assert!(c.is_some(), "B's crossing found");
+            assert!(crossing(fx(0.0), fy).is_none(), "square: none");
+            assert_eq!(reads(fx(0.0), fy, 1e-6, Sign::Positive), arm_end(0.0));
+            assert_eq!(reads(fx(0.9e-3), fy, 1e-6, Sign::Positive), arm_end(0.9e-3));
+        }
+
+        /// What B's arm-end row asserts at this run's eps.
+        #[test]
+        fn probe_b3_arm_end_control_at_this_eps() {
+            eprintln!(
+                "zero {:e} esc {:e} gate {} arm_end(0) {} arm_end(0.9e-3) {}",
+                band().zero(),
+                band().escalate(),
+                band().escalate() < 0.006 * 1e-6,
+                arm_end(0.0),
+                arm_end(0.9e-3)
+            );
+        }
+
+        /// B's arm-end family over `k`, under whatever mutants are set:
+        /// any `k` that reads and crosses.
+        #[test]
+        fn probe_b3_arm_end_family_over_k() {
+            let (lx, ly) = (-0.006f64, 0.006f64);
+            let rx = 1e-5;
+            let fy = Face {
+                tied: Tied::Conic([0.0, -0.2, 0.0], [0.0, 0.2, 0.0], [4.5e-3, 0.0, 0.0], (-(0.6f64.asin()), 0.6f64.asin())),
+                d: [0.0, ly, -(1.0 - ly * ly).sqrt()],
+                ly: 3.0,
+            };
+            let mut bad = Vec::new();
+            for i in 0..=60 {
+                let k = 10f64.powf(-9.0 + i as f64 * 0.15);
+                for arm in [1e-7, 1e-6, 1e-5, 1e-3] {
+                    let fx = Face {
+                        tied: Tied::Conic([0.0, -rx, 0.0], [0.0, rx, 0.0], [rx, 0.0, 0.0], (-1e-7 / rx, 1e-7 / rx)),
+                        d: [k, lx, -(1.0 - lx * lx).sqrt()],
+                        ly: 3.0,
+                    };
+                    if reads(fx, fy, arm, Sign::Positive) {
+                        let c = crossing(fx, fy);
+                        eprintln!("k {k:e} arm {arm:e} reads; crossing {c:?}");
+                        if c.is_some() {
+                            bad.push(k);
+                        }
+                    }
+                }
+            }
+            assert!(bad.is_empty(), "{bad:?}");
+        }
+
+        /// **An unbounded `steep` against faces exactly square to the
+        /// ray**: the second side a circle over most of a turn, so its
+        /// run along the ray changes sign over an arm, `off` exactly zero
+        /// on both faces. Prints the opening the reading sees.
+        #[test]
+        fn probe_b3_unbounded_steep_with_off_exactly_zero() {
+            let psi = Psi::Linear { n: v3(0.0, 0.0, 1.0), q: origin() };
+            let t = tie(1.0, 1.0);
+            let sx = plane(dir(0.2, -(0.96f64).sqrt()));
+            let sy = plane(dir(0.5, -(0.75f64).sqrt()));
+            let x = corner(&sx);
+            let mut y = curve(&sy, 1.0, 1.0, 0.0);
+            let Zero::Curve(_, c) = &mut y.zero else { unreachable!() };
+            c.t = (-0.1, 2.0);
+            let tx = tied_side(&psi, &x, key(1), origin(), &t, band()).unwrap();
+            let ty = tied_side(&psi, &y, key(1), origin(), &t, band()).unwrap();
+            let steep = tx.steep.max(ty.steep);
+            let shift = |s: &TiedSide| s.off.abs() / s.sine;
+            let fold = steep * (shift(&tx) + shift(&ty));
+            eprintln!("steep {:?} off {:?} {:?} fold {:?}", ty.steep, tx.off, ty.off, fold);
+            eprintln!("opening {:?}", opening(&tx, &ty, at(1.0), band()));
+            eprintln!("bends {:?}", ty.bends);
+            eprintln!("tied_parted {}", tied_parted(&x, &y, key(1), origin(), &t, Sign::Positive, band()));
+        }
+    }
 }
