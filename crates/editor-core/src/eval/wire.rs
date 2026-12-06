@@ -30,7 +30,7 @@ use geom_core::{
 };
 use sweep::{Revolution, RevolveAxis};
 use topo::splitting::SplitPart;
-use topo::{BooleanInputs, ClearanceLaneOf, POSE_UNIT_NORM};
+use topo::{ClearanceLaneOf, POSE_UNIT_NORM};
 
 use super::anchor::{self, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
@@ -4692,15 +4692,11 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .clone();
     let body_a_placed = from.placed_in(&computing, &body_a)?;
     let body_b_placed = b.placed_in(&computing, body_b)?;
-    let inputs = BooleanInputs {
-        records_a: topo::FinishedBody::records(&*body_a).carried(),
-        records_b: topo::FinishedBody::records(&**body_b).carried(),
-    };
     let verbs::PlacedPairOut {
         out,
         a: read_a,
         b: read_b,
-    } = (verb.build)(BooleanOp::Subtract, inputs)
+    } = (verb.build)(BooleanOp::Subtract)
         .run_pair(body_a_placed, body_b_placed, boolean_sweep, tol)
         .map_err(|refusal| match refusal {
             // A refused image names its operand, beside the one whose
@@ -5360,14 +5356,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
     let reads: Vec<crate::VarId> = members.iter().map(|m| m.read).collect();
-    let inputs = members
-        .iter()
-        .zip(member_ranks(&reads)?)
-        .map(|(m, rank)| topo::MemberInputs {
-            records: topo::FinishedBody::records(&*m.body).carried(),
-            rank,
-        })
-        .collect();
+    let ranks = member_ranks(&reads)?;
     let nary = match op {
         BooleanOp::Union => topo::NaryOp::Union,
         BooleanOp::Intersect => topo::NaryOp::Intersect,
@@ -5375,11 +5364,13 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     };
     // Each member where it stands in the computing frame; the door moves
     // each one not in it.
-    let bodies = members
+    let placed = members
         .iter()
-        .map(|m| {
+        .zip(ranks)
+        .map(|(m, rank)| {
             m.framed
                 .placed_in(&computing, &m.body)
+                .map(|placed| topo::NaryPlaced::<T> { placed, rank })
                 .map_err(NodeErrorKind::Motion)
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
@@ -5397,9 +5388,9 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         },
         taken,
     ) = {
-        let mut run = (verb.members)(nary, inputs);
+        let mut run = (verb.members)(nary);
         run.apart = apart;
-        run.run_members(&bodies, boolean_sweep, tol)
+        run.run_members(&placed, boolean_sweep, tol)
             .map_err(|(i, findings)| {
                 NodeErrorKind::unfinished_in(nodes[i], Some(frame_of))(findings)
             })?
@@ -5821,7 +5812,7 @@ fn lone_member<T: topo::AtRestPolicy + Decide>(id: RecipeNodeId, one: &Member<T>
 }
 
 /// **Each member's rank** for the kernel's n-ary door
-/// ([`topo::MemberInputs::rank`]): the place of its read among the
+/// ([`topo::NaryMember::rank`]): the place of its read among the
 /// distinct reads, ascending, so a judged pair's operand A is the member
 /// whose read is the lesser (the earlier minted), and a read spelled
 /// twice ties, the listed-first then A. One pair is one run of the pair

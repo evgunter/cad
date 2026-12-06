@@ -155,12 +155,11 @@ parameters as data:
 - `Blend` — `Fillet` and `Chamfer`, edge keys and a scalar;
 - `Sweep` — `Extrude`, a depth and a side, and `Revolve`, a sketch-plane
   axis and a classified `Revolution`;
-- `Boolean` — the regularized op and its two operands' carried records
-  in arena keys;
+- `Boolean` — the regularized op; each operand's records are its own,
+  read off the finished body the door takes;
 - `Members` — a union or an intersect over a list of members, and each
-  member's carried records and rank (`topo::MemberInputs`), in list
-  order: the kernel's n-ary door (`topo::nary_boolean`), whose kind is
-  the boolean's;
+  member's rank (`topo::NaryMember::rank`), in list order: the kernel's
+  n-ary door (`topo::nary_boolean`), whose kind is the boolean's;
 - `Split` — the parting plane;
 - `Shell` — a thickness and the faces to open (one verb, since an empty
   designation IS the sealed hollow).
