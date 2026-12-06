@@ -106,3 +106,19 @@ which the turned notch's `P`, `T` refusal shares
 The price: `wedge-clears` already reads it `Embedded` at both ε and both
 scalars, so what remains is the pin's flip when that branch lands and a
 re-measure beside `near-run`, whose part ask refuses it first.
+
+## 2026-12-06: the pin flipped on `embed/wedge-clears`
+
+On `embed/wedge-clears` (gate profile: dev, opt-level 1) the row
+`the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose`
+reads mirrored `S`,`P` `Embedded` at both scalars and every ε, so its pin
+is gone there: between faces that share an edge distance only clears, and
+the cells it leaves undecided are read by the certificate. The whole
+mirrored body's walk then reaches `S` against the step walls first at
+`Interval`, 1e-12: `Uncertified { S, stepR, Edge 4v1, Departure }`. That
+refusal is main's. A probe at main `b6f1de8573` and at `87c90e8e5e` read
+`S`,`stepR` and `S`,`stepL` alone in the mirror. Both trees give
+`Uncertified { Departure }` at `Interval` and `Embedded` at `f64`. The
+row accepts it for the mirror at `Interval` under 1e-10. What remains of
+this row is the loose `Hull::Jet::support` reading (cause (a)), which
+the turned notch's `P`,`T` refusal shares.
