@@ -635,6 +635,8 @@ pub(crate) fn validated_naming(canonical: &profile::CanonicalStructure) -> Profi
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::expect_used)]
+
     use super::{LoopAnchor, ProfileNaming, ProfilePieces};
     use crate::mint::MintId;
     use crate::names::ProfileEdgeRef;
@@ -660,7 +662,7 @@ mod tests {
                 (0, Vec::new(), vec![0, 1, 2]),
             ],
         )
-        .unwrap_or_else(|e| panic!("every kernel step names a written step of its loop: {e}"));
+        .expect("every kernel step names a written step of its loop");
         let record = |n: usize| ReplayStructure {
             pieces: (0..n)
                 .map(|step| Piece {
