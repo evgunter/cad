@@ -5,15 +5,15 @@
 //! A `Node::Sweep`'s path is a `Node::Path`: one OPEN chain. A closed
 //! loop is a profile's, and a path node holding one is refused at the
 //! edit door, so no closed loop reaches the sweep; these rows pin that
-//! door and the frontier a well-formed sweep reaches.
+//! door and the body a well-formed sweep builds.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, EvalOptions, Formula, Node, NodeErrorKind, NodeResult, PathFault, ProfileDoc,
-    ProgramRefusal, evaluate,
+    CancelToken, EvalOptions, Formula, Node, NodeResult, PathFault, ProfileDoc, ProgramRefusal,
+    evaluate,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
@@ -55,11 +55,10 @@ fn review_a_closed_loop_is_no_path() {
     }
 }
 
-/// **The one frontier arm**: a sweep of a square along an open path
-/// evaluates both of its reads and stops at the frontier naming the
-/// build — never at a refusal about its inputs.
+/// **A well-formed sweep builds**: a sweep of a square along an open
+/// path evaluates both of its reads and then the body.
 #[test]
-fn review_a_well_formed_sweep_hits_the_one_frontier_arm() {
+fn review_a_well_formed_sweep_builds_a_body() {
     let mut doc = ProfileDoc::empty_derived("review_m5_pr10_sweep_node", Tol::witness());
     let (d, profile) = on_frame(
         doc,
@@ -94,23 +93,19 @@ fn review_a_well_formed_sweep_hits_the_one_frontier_arm() {
         "the path evaluates to a path"
     );
     match out.nodes.get(&sweep).expect("result") {
-        NodeResult::Failed(e) => match &e.kind {
-            NodeErrorKind::CurvedSolidFrontier { what } => assert!(
-                what.contains("next unit of work"),
-                "expected the sweep frontier, got: {what}"
-            ),
-            other => panic!("NON-frontier refusal {other:?}"),
-        },
-        other => panic!("sweep unexpectedly produced {other:?}"),
+        NodeResult::Ok(v) => assert!(
+            matches!(v.payload, editor_core::ValuePayload::Body(_)),
+            "the sweep is a body, not a {}",
+            v.payload.kind_name()
+        ),
+        other => panic!("the sweep did not build: {other:?}"),
     }
 }
 
-/// The RECIPE doors still run BEFORE the frontier: a Sweep whose path
-/// is a point is a recipe error and reads as one — refused by kind at
-/// the edit door — never as a frontier story about geometry it never
-/// reached.
+/// A Sweep whose path is a point is a recipe error and reads as one:
+/// refused by kind at the edit door.
 #[test]
-fn review_recipe_doors_precede_the_sweep_frontier() {
+fn review_a_point_path_is_refused_by_kind() {
     let mut doc = ProfileDoc::empty_derived("review_m5_pr10_sweep_node", Tol::witness());
     let (d, profile) = on_frame(
         doc,
