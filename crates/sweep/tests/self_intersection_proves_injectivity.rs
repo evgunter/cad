@@ -7262,7 +7262,10 @@ fn a_four_arc_barrel_holds_at_both_scalars_in_every_pose() {
 /// across `32v1` and `2v1` against `12v1` across `22v1`, mirrored `1v1`
 /// against `16v1` and `2v1` against `14v1`, each then refuses
 /// `Uncertified Departure` across its arc, as on main from PR 8450 to
-/// this row.
+/// this row. Each graph is still read for its signs: neither signs the
+/// tie bar as built, whose three ops that meet it refuse
+/// (`germ_plane_torus_frame::the_tie_bars_unions_and_torus_difference_refuse_on_the_plane`,
+/// red if a second graph is taken unsigned).
 #[test]
 fn a_barrels_cap_against_its_patch_reads_apart_under_the_arcs_direction_turned_and_mirrored() {
     use topo::clearance::{Embedding, embedded};
