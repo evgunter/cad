@@ -192,3 +192,37 @@ What the Spec expected and what was measured, where they differ:
   name; the tour walk's 87 lines are the base's. Topo's and sweep's
   slow sets were not run whole (orchestrator's ruling): the suite
   file's slow rows were.
+
+## 2026-12-06: the question measures the near run (Ev on PR 8367)
+
+What landed on `embed/near-run`, against the brief on `embed/w3-briefs`
+(`briefs/brief-near-search.md`) and the orchestrator's answer to the
+design note:
+
+- **The bracket** is `geom_brep::NearRun`: one shared cell
+  (`RunFrom::Span`, the edge's own span, or `RunFrom::Point`) against one
+  face's strangers (`RunPart`). Its low end is the least live pair's
+  reading from below, never past its high end, each pair's reading the
+  greatest of every closed form the old reader had (both chords off each
+  other's lines with the clamped foot, a curved edge's whole cover about
+  the other's whole circle, a segment or point about a whole circle, the
+  gauge's point and piece forms) and its parent's low. Its high end is
+  the least distance found between points ON the two curves. One step
+  cuts the pair holding the least low through its longer piece; pairs at
+  or past the high end are pruned. A piece at its rounding's floor is not
+  cut. The start, `NEAR_RUN_START_HALVINGS`, is two halvings.
+- **The question reads it** (`injective::near_run`): `PairRun` holds,
+  for each face and each shared cell the pair is near (today's cells),
+  the bracket and tier 3's far run; `settle` refines the side holding
+  the low end until each margin of one decision passes at the low end or
+  fails at the high end. `parts`, `curves_off` and the second-order arms
+  read the run through it; the tie keeps its arm.
+- **Refusals.** A stranger whose high end is within the band refuses
+  `Sliver { near: Some(NearPart { shared, of, stranger, length }) }` at
+  once, before the separators and again after. A bracket at
+  `RUN_CUTS` (4096, per face and shared cell) refuses
+  `Budget { RunCuts }` where the pair would split or wait on a cusp.
+- **Tier 3 keeps no near run**: `geom_brep::Run`, `Chords`,
+  `Strangers` and the four fixed counts are gone; `Tier3Facts`' slots,
+  `WedgeReach`'s run readers and `Facts::of` are main's far-run shape
+  again.
