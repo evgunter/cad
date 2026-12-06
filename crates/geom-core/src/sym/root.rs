@@ -300,7 +300,7 @@ fn magnitude_key(f: &Form) -> Option<(Rat, Form)> {
         d = d.neg()?;
     }
     let k = cn.mul(&cd.recip()?)?;
-    Some((k, Form::quotient(n, d)))
+    Some((k, Form::quotient(n, d)?))
 }
 
 /// **The `Abs` atom's door**: the indeterminate an `abs` NODE mints

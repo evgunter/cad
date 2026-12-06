@@ -20,6 +20,48 @@
 //! identity of any opaque atom — each atom is an indeterminate keyed by its
 //! argument's form, so two occurrences of ONE atom cancel and nothing else
 //! about it is known there.
+//!
+//! **No constant stands below the line.** A form's denominator is the
+//! polynomial one or a polynomial with an indeterminate in it. Every
+//! quotient is made by [`Form::quotient`] ([`Form::recip`] and the rules
+//! that build one alike), which folds a constant denominator `c` into the
+//! numerator:
+//!
+//! ```text
+//! N / c = (c⁻¹·N) / 1        for every rational c ≠ 0.
+//! ```
+//!
+//! *Why it is sound.* It is an equality of rational functions with no
+//! side condition: `c` is a rational number, not a function of anything,
+//! so there is no point at which it vanishes, and the fold reads the
+//! form's own coefficients and no value. `c = 0` never reaches it: the
+//! reciprocal of a form whose numerator is the zero polynomial is poison,
+//! and so is a quotient over the zero polynomial. A coefficient the
+//! division would carry past the ring's bound is the ring's refusal
+//! (`Rat`'s `None`), and the node freezes as at any other; nothing wraps.
+//!
+//! *Why nothing re-creates one.* [`Form::mul`] multiplies the two
+//! denominators and [`Form::add`] keeps a shared one or multiplies them; a
+//! product of two non-zero polynomials has the sum of their degrees, so a
+//! product of denominators that are each one or not constant is one or
+//! not constant. [`Form::neg`] keeps the denominator. Only a quotient puts
+//! a polynomial below the line, and it folds.
+//!
+//! *Why it matters.* A literal `0.375` is the form `0.375 / 1`, and
+//! `3 · 8⁻¹` would otherwise be `3 / 8`: one number, two forms. An atom
+//! keyed on one is not the atom keyed on the other, and two forms whose
+//! denominators differ by a constant miss [`Form::add`]'s shared
+//! denominator, so the sum cross-multiplies and its numerator takes the
+//! other denominator's coefficients into every term, where the ring's
+//! coefficient bound freezes it. A quotient of integers is then the number
+//! it denotes, whether or not an `f64` holds it.
+//!
+//! *Unconditional, not a [`SymRules`](super::SymRules) dial.* A dial
+//! switches a rule layered on the plain form, so that what the rule buys
+//! a document is a differential against the plain form. This is the plain
+//! form: one representative for each rational function a constant
+//! denominator would spell twice, as "no zero coefficient stored" is one
+//! for each polynomial.
 
 use core::cmp::Ordering;
 use std::cell::Cell;
@@ -607,15 +649,32 @@ pub(super) struct Form {
 
 impl Form {
     pub(super) fn poly(num: Poly) -> Self {
-        Self::quotient(num, Poly::one())
+        Self {
+            num,
+            den: Poly::one(),
+            poisoned: false,
+        }
     }
 
-    pub(super) fn quotient(num: Poly, den: Poly) -> Self {
-        Self {
+    /// **`num / den`, a constant denominator folded** (the module
+    /// docs' constant fold): where `den` is a non-zero constant `c` the
+    /// form is `num` with every coefficient divided by `c`, over one;
+    /// otherwise `num` over `den` as given. POISON when `den` is the
+    /// zero polynomial, which is no rational function. `None` where the
+    /// ring refuses a divided coefficient, for the caller to freeze.
+    pub(super) fn quotient(num: Poly, den: Poly) -> Option<Self> {
+        if den.is_zero() {
+            return Some(Self::poison());
+        }
+        let (num, den) = match den.as_constant() {
+            Some(c) if c != Rat::one() => (num.scaled(&c.recip()?)?, Poly::one()),
+            _ => (num, den),
+        };
+        Some(Self {
             num,
             den,
             poisoned: false,
-        }
+        })
     }
 
     pub(super) fn zero() -> Self {
@@ -695,11 +754,7 @@ impl Form {
         if self.poisoned || self.num.is_zero() {
             return Some(Self::poison());
         }
-        Some(Self {
-            num: self.den.clone(),
-            den: self.num.clone(),
-            poisoned: false,
-        })
+        Self::quotient(self.den.clone(), self.num.clone())
     }
 
     /// The form's canonical digest — the key an opaque atom is minted

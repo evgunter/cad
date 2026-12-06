@@ -1242,7 +1242,8 @@ enum SymOp {
     /// large exponent freezes rather than allocating its way to the
     /// ceiling.
     Powi,
-    /// `1/x` — an atom, so `Inv(b)·b` does not fold to one.
+    /// `1/x`: a node of the DAG, read by the form as the reciprocal of
+    /// `x`'s form, so `Inv(b)·b` is the form one.
     Inv,
     Sqrt,
     Abs,
@@ -5500,9 +5501,10 @@ impl<T: Real> Mul for Sym<T> {
     }
 }
 
-/// Division mints `a · Inv(b)` (module docs): `Inv` is an opaque atom,
-/// so `(a/b)·b` does not fold back to `a` and the tier claims nothing
-/// about it.
+/// Division mints `a · Inv(b)` (module docs). The form reads `Inv(b)` as
+/// the reciprocal of `b`'s form ([`form`]'s quotient), so `(a/b)·b − a`
+/// is the zero form, and a quotient of two constants is the rational it
+/// denotes.
 impl<T: Real> Div for Sym<T> {
     type Output = Self;
 
@@ -7015,8 +7017,10 @@ mod tests {
                 };
                 let (a, b) = (lin(1, -2), lin(1, 1));
                 let den = a.mul(&b, sess.budget).unwrap();
-                let settled = turn::settle(&Form::quotient(Poly::one(), a.num.clone()), sess);
-                let linearised = turn::linearise(&Form::quotient(Poly::one(), den.num), sess);
+                let settled =
+                    turn::settle(&Form::quotient(Poly::one(), a.num.clone()).unwrap(), sess);
+                let linearised =
+                    turn::linearise(&Form::quotient(Poly::one(), den.num).unwrap(), sess);
                 (settled.map(|f| f.poisoned), linearised.map(|f| f.poisoned))
             })
         });
