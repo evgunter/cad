@@ -544,7 +544,7 @@ pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
     let Some(Ok(bodies)) = ev
         .result(node)
         .and_then(crate::eval::NodeResult::family)
-        .map(crate::eval::FamilyResult::bodies_of_family)
+        .map(|family| family.bodies_of_family())
     else {
         return Err(standing);
     };
