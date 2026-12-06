@@ -519,3 +519,10 @@
   - a compile-time pin is restored;
   - the PR body (one undisclosed subset carry, merge base, local-build reds not called main's) and rows set to review are corrected.
   Also taken, onto the gate-flip row: a record-holding body finished again holds none, and an op on it builds at bar Tier3Prime while the census reads `UnrecordedContact`. The pre-existing bar promotion is demonstrated. Fix pass sent. (HELDRECORDS orchestrator)
+- 2026-12-06 — **Census-rows review B: APPROVE, no MAJOR/MINOR** (session_01BJC3B4CGWLm4odPV8HdLiG). Every citation resolves over a dozen nested, folded and family shapes; each range check fires under mutation at its ruled site; the unproven-coincidence counts are byte-identical to the base; 0 flips (hosted slow set, sweep ci). Waiting on reviewer A.
+- 2026-12-06 — **The held-tangency lane is done: PR 8476** at 2ca5ebca3 (`gate ok` green). What it builds:
+  - the at-rest reach retries over the covers' meet and keeps a decided retry, so the merged-face TRUE record confirms;
+  - a plane across a cylinder's axis reads contradicted;
+  - skew cylinders get a point-touch lane;
+  - an edge on a face's carrier reads stale where it is placed Out.
+  All five "still held" pins are rewritten to read verdicts. Some NoLane kinds stay held, each with a reason at its site. The lane took "a certifier whose set holds it" as settled by the README rather than a fork, and the review is asked to rule on that. **Single FULL review dispatched** (session_01BJC3B5tfA3cesjVoFwxvXU). (HELDRECORDS orchestrator)
