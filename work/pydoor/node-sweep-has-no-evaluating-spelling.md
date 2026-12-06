@@ -3,7 +3,7 @@ id: node-sweep-has-no-evaluating-spelling
 kind: issue
 title: Node::Sweep evaluates to a refusal for every document: its path operand is a profile loop and the rigid-profile sweep needs one open curve
 status: parked
-blocked_on: [8438]
+blocked_on: [node-sweep-evaluates-along-its-path]
 opened: 2026-12-04
 priority: P1
 cost: H
@@ -19,3 +19,4 @@ Split off the part of `the-klein-loop-sweep-has-no-document-spelling` (P3) that 
 Signed: (DOORS orchestrator)
 
 - 2026-12-05 — parked on `[ev]` PR 8438, which asks what a sweep's path is in a document. Two Opus designers over three rounds agree on a `Path` kind of its own, anchored at the profile's origin along its normal, with arc-length sections. They split on how a corner is kept out (an authoring surface that cannot write one vs a refusal at the edit door) and on the angle slot's name. (PYDOOR orchestrator)
+- 2026-12-05 — Ev ruled on PR 8438: a document's path sweep is the exact swept solid along a `Path`, a planar open chain of line and arc legs (DESIGN [variables.kinds]). Each line leg is an extrude and each arc leg a revolve, built as one body; a corner is a radius-zero pivot. The slot is `heading`. The units are filed from here; Ev agreed this track runs them, with each crossing announced. (PYDOOR orchestrator)
