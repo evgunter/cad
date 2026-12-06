@@ -7045,7 +7045,7 @@ mod winding_rate {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod depth_read_rows {
-    use geom_brep::{EdgeCurve, Pcurve, PcurveCache};
+    use geom_brep::{Channel, EdgeCurve, Pcurve, PcurveCache};
     use geom_core::{Band, Point3, Tol, Vec3};
 
     use super::{Which, depth_read, window_of};
@@ -7091,14 +7091,19 @@ mod depth_read_rows {
                 .map(|(he, edge)| {
                     let stored = body.pcurve(he).expect("the mint stored the row");
                     let (t0, t1) = stored.params();
-                    let (a, b) = (stored.pcurve().eval(t0), stored.pcurve().eval(t1));
-                    // The image is a coordinate line run at unit rate.
-                    let rate = [
-                        ((b.x - a.x) / (t1 - t0)).round(),
-                        ((b.y - a.y) / (t1 - t0)).round(),
-                    ];
-                    let from = [a.x - rate[0] * t0 - turned, a.y - rate[1] * t0];
-                    let image = Pcurve::iso_line_for_tests(from, rate).expect("a coordinate line");
+                    let image = match *stored.pcurve() {
+                        Pcurve::Harmonic {
+                            u: Channel::Angle { phase, winding },
+                            v,
+                        } => Pcurve::Harmonic {
+                            u: Channel::Angle {
+                                phase: phase - turned,
+                                winding,
+                            },
+                            v,
+                        },
+                        ref other => panic!("a torus row's azimuth is an angle: {other:?}"),
+                    };
                     let carrier = edge.certified().map(EdgeCurve::carrier).unwrap();
                     let row = PcurveCache::certify(image, t0, t1, carrier, &surface, rows_band)
                         .unwrap_or_else(|e| panic!("the turned row certifies in its band: {e:?}"));
