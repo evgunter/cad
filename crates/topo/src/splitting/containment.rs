@@ -2172,8 +2172,8 @@ mod tests {
         let inside = Point3::new(1.947, 0.0128, 0.0);
         let near = floor(inside).near;
         assert!(
-            near < 1e-2,
-            "the cover reads the ball in the annulus as on the arc: {near}"
+            (near - 0.0049).abs() < 1e-4,
+            "the cover reads the ball in the annulus at {near}, not its gauge's 0.0049"
         );
         assert!(
             clears(inside),
@@ -2184,6 +2184,37 @@ mod tests {
             "the ball the arc's end enters is cleared of it"
         );
         assert!(!clears(e.eval(0.5)), "the ball on the arc is cleared of it");
+    }
+
+    /// **The cover alone clears a ball in a short arc's annulus far from
+    /// it** ([`arc_distance_floor`]): the arc and ellipse of
+    /// [`a_ball_in_a_short_arcs_annulus_away_from_it_is_cleared_of_it`],
+    /// and the ball of radius 1e-2 about `(0.5, 0.025, 0)`, at polar angle
+    /// 0.05 and polar radius 0.5, inside the annulus and 0.6 from the arc.
+    /// The annulus reads it at zero; the ellipse's gauge reads it at
+    /// `0.2·(1 − √(0.25² + 0.125²)) = 0.144`, so the cover's nearest
+    /// distance clears it before any piece is read. Red if the gauge leaves
+    /// the cover (the reading falls to the annulus's zero).
+    #[test]
+    fn the_cover_alone_clears_a_ball_in_a_short_arcs_annulus_far_from_it() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let e = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(2.0),
+            geom_core::Size::fixture(0.2),
+        ));
+        let floor = arc_distance_floor(&e, (0.0, 1.0), Point3::new(0.5, 0.025, 0.0))
+            .expect("an ellipse's arc has a cover");
+        let want = 0.2 * (1.0 - 0.25_f64.hypot(0.125));
+        assert!(
+            (floor.near - want).abs() < 1e-12 && floor.near - 1e-2 > band.zero(),
+            "the cover reads the ball in the annulus at {}, not the gauge's {want}",
+            floor.near
+        );
     }
 
     /// **A grazing arc that exhausts the piece walk is not cleared**

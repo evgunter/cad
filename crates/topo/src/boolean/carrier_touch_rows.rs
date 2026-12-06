@@ -510,9 +510,46 @@ fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_away_from
         (false, true),
         "the cover does not clear the ball inside the ellipse, and the pieces do"
     );
+    let near = crate::cover::arc_cover(&carrier, (0.3, 1.2))
+        .unwrap()
+        .distance_range(&geom::cover::Site::Point(at))
+        .0;
+    assert!(
+        (near - 0.0096).abs() < 1e-4,
+        "the cover reads the ball inside the ellipse at {near}, not its gauge's 0.0096"
+    );
     assert!(
         !edge_clear_of_ball(&body, edge, carrier.eval(1.204), 1e-2, band()).unwrap(),
         "the gate clears the elliptic edge of a ball its end enters"
+    );
+}
+
+/// **The touch gate clears an elliptic edge of a ball inside the ellipse
+/// by its cover alone** ([`edge_clear_of_ball`]): the edge of
+/// [`the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_away_from_it`]
+/// and the ball of radius 1e-2 about the plane's point `(1.0, 0.45)`, in
+/// the edge's box and in the cover's annulus (polar radius 1.10, polar
+/// angle 0.42 within the arc's), about 0.4 inside the arc. The ellipse's
+/// gauge reads it at `1 − √(0.5² + 0.45²) = 0.327`, so the cover's
+/// nearest distance clears it before any piece is read, and the gate
+/// clears. Red if the gauge leaves the cover (the reading falls to the
+/// annulus's zero and the cover no longer clears).
+#[test]
+fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_by_its_cover_alone() {
+    let (body, edge) = elliptic_edge(false);
+    let carrier = section(false);
+    let tilt = core::f64::consts::FRAC_PI_3;
+    let at = Point3::origin()
+        + Vec3::new(tilt.cos(), 0.0, -tilt.sin()) * 1.0
+        + Vec3::new(0.0, 1.0, 0.0) * 0.45;
+    assert!(
+        edge_clear_of_ball(&body, edge, at, 1e-2, band()).unwrap(),
+        "the gate does not clear the elliptic edge of the ball inside the ellipse"
+    );
+    assert_eq!(
+        floor_reads(&carrier, (0.3, 1.2), at),
+        (true, true),
+        "the cover alone does not clear the ball inside the ellipse"
     );
 }
 
