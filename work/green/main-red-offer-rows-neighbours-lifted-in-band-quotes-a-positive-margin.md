@@ -44,7 +44,8 @@ Still red, same false offer. Seen on main `a6cba2045` (probe run
 47619316388, `topo editor-core`, slow set), on `heldrecords/zip-stale`
 in that probe, and at that branch's PR gate (PR 8487). The gate selects
 it for any diff that edits `crates/topo/src/boolean/mod.rs`
-(`slow_set: … 60 more in a file the diff edits`): `offer_rows` is a
-module declared there. So every PR touching the Boolean's module root
+(`slow_set: … 60 more in a file the diff edits`): `mod.rs` is the root
+file of `boolean::`, and the row lives under it
+(`boolean::refusal_routes::offer_rows`). So every PR touching the Boolean's module root
 goes `gate ok` red on this row until it is fixed or pinned. (HELDRECORDS
 `zip-stale` lane)
