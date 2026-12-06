@@ -1,0 +1,71 @@
+== ContentPin([47, 66, 243 lib_sel1_geoselect::the_geometric_selector_materializes_the_authored_die_compose
+   widened: inuous { dim: Length, value: 0.0, display_unit: UnitSym(2), distribution: None }
+   zero esc: [('Subtract', ('curve_carrier_gap',))]
+   wide esc: [('Subtract', ('pcurve_closed_bound', 'pcurve_closed_miss'))]
+   standing zero/wide equal: False [('Subtract', 'failed', 'Boolean { error: CrossingInsertion { operand: B, edge: EdgeKey(1v1), source: DescriptionUncertified ')]
+   wide counts: SymCounts { symbolic: 892, registrations_refused: 0, numeric: 1229, retried: 0, frozen: 23 } t_wide_us 126051
+== ContentPin([17, 116, 120 lib_sel1_geoselect::the_geometric_selector_materializes_the_authored_die_compose
+   widened: inuous { dim: Length, value: 0.0, display_unit: UnitSym(2), distribution: None }
+   zero esc: [('Subtract', ('curve_carrier_gap',))]
+   wide esc: [('Subtract', ('pcurve_closed_bound', 'pcurve_closed_miss'))]
+   standing zero/wide equal: False [('Subtract', 'failed', 'Boolean { error: CrossingInsertion { operand: B, edge: EdgeKey(1v1), source: DescriptionUncertified '), ('Fillet', 'poisoned', '')]
+   wide counts: SymCounts { symbolic: 892, registrations_refused: 0, numeric: 1229, retried: 0, frozen: 23 } t_wide_us 122832
+== ContentPin([120, 88, 156 emit_union_borders::a_slot_across_a_sunk_boss_divides_its_merged_wall_by_the_slo
+   widened: inuous { dim: Length, value: 0.0, display_unit: UnitSym(2), distribution: None }
+   zero esc: [('Union', ('curve_carrier_gap',))]
+   wide esc: [('Union', ('curve_carrier_gap',)), ('Subtract', ('carrier_on_surface_2', 'curve_carrier_clear'))]
+   standing zero/wide equal: False [('Subtract', 'failed', 'Boolean { error: Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosu')]
+   wide counts: SymCounts { symbolic: 8441, registrations_refused: 0, numeric: 18298, retried: 0, frozen: 260 } t_wide_us 2053193
+== ContentPin([152, 191, 191 gap_reads_vertex_and_edge_cells::real_bodies::interval_lane_encloses_the_f64_gap
+   widened: nuous { dim: Length, value: -1.0, display_unit: UnitSym(2), distribution: None }
+   zero esc: [('Measure', ('link_offset_tie',))]
+   wide esc: [('Measure', ('link_offset_tie',))]
+   standing zero/wide equal: True []
+   wide counts: SymCounts { symbolic: 957, registrations_refused: 0, numeric: 2041, retried: 0, frozen: 0 } t_wide_us 48770
+== ContentPin([110, 2, 9, gap_reads_vertex_and_edge_cells::real_bodies::interval_lane_encloses_the_f64_gap
+   widened: nuous { dim: Length, value: -1.0, display_unit: UnitSym(2), distribution: None }
+   zero esc: [('Measure', ('link_offset_tie',))]
+   wide esc: [('Measure', ('link_offset_tie',))]
+   standing zero/wide equal: True []
+   wide counts: SymCounts { symbolic: 957, registrations_refused: 0, numeric: 1909, retried: 0, frozen: 0 } t_wide_us 50283
+== ContentPin([35, 20, 200 edit_bore_chamfer::a_holed_plate_chamfered_all_round_names_every_entity_once
+   widened: nuous { dim: Length, value: -1.0, display_unit: UnitSym(2), distribution: None }
+   zero esc: [('Chamfer', ('chart_singularity_in_span',))]
+   wide esc: [('Chamfer', ('carrier_on_surface_2',))]
+   standing zero/wide equal: False [('Chamfer', 'failed', 'Blend { verb: Chamfer, error: Op { site: "surgery contact edge", source: DescriptionUncertified { ed')]
+   wide counts: SymCounts { symbolic: 3035, registrations_refused: 0, numeric: 4651, retried: 0, frozen: 1875 } t_wide_us 776525
+== ContentPin([248, 21, 46 edit_step_segments::a_reversed_via_closes_fillet_arc_reaches_its_wall
+   widened: nuous { dim: Length, value: -0.0, display_unit: UnitSym(2), distribution: None }
+   zero esc: [('Profile', ('path_corner_reach_arc',))]
+   wide esc: [('Profile', ('path_corner_reach_arc',))]
+   standing zero/wide equal: True []
+   wide counts: SymCounts { symbolic: 0, registrations_refused: 0, numeric: 11, retried: 0, frozen: 0 } t_wide_us 296
+== ContentPin([182, 119, 161 emit_boolean_vertex_keys::a_covered_pair_is_named_alike_in_both_orders
+   widened: inuous { dim: Length, value: 0.0, display_unit: UnitSym(2), distribution: None }
+   zero esc: [('Union', ('curve_pair_pose_parallel',))]
+   wide esc: [('Union', ('curve_pair_meet_same', 'curve_pair_pose_parallel'))]
+   standing zero/wide equal: True []
+   wide counts: SymCounts { symbolic: 14121, registrations_refused: 0, numeric: 18524, retried: 0, frozen: 0 } t_wide_us 552363
+== ContentPin([35, 205, 109 emit_crossing_sense::an_edge_crossing_of_two_members_is_named_alike_in_either_or
+   widened: inuous { dim: Length, value: 0.0, display_unit: UnitSym(2), distribution: None }
+   zero esc: [('Union', ('curve_pair_pose_parallel',))]
+   wide esc: [('Union', ('curve_pair_meet_same', 'curve_pair_pose_parallel'))]
+   standing zero/wide equal: True []
+   wide counts: SymCounts { symbolic: 7403, registrations_refused: 0, numeric: 9749, retried: 0, frozen: 147 } t_wide_us 411381
+== ContentPin([188, 98, 159 emit_shared_rim_several::a_member_inside_two_others_is_in_their_rims_set
+   widened: inuous { dim: Length, value: 0.0, display_unit: UnitSym(2), distribution: None }
+   zero esc: [('Union', ('curve_pair_pose_parallel',))]
+   wide esc: [('Union', ('bool_overlap_cut_order', 'curve_pair_pose_gap', 'curve_pair_pose_parallel', 'curve_pair_span_end_chord'))]
+   standing zero/wide equal: True []
+   wide counts: SymCounts { symbolic: 30711, registrations_refused: 0, numeric: 38042, retried: 9, frozen: 0 } t_wide_us 1259108
+# same parameter as an axis at width 0 (symbol, no width) vs half-width 1e-6
+ContentPin([47, 66, 243 | axis w=0 esc: [('Subtract', ('curve_carrier_gap',))] | w=1e-6 esc: [('Subtract', ('pcurve_closed_bound', 'pcurve_closed_miss'))] | standing w0==w1: False | w0==no-axis: True
+ContentPin([17, 116, 120 | axis w=0 esc: [('Subtract', ('curve_carrier_gap',))] | w=1e-6 esc: [('Subtract', ('pcurve_closed_bound', 'pcurve_closed_miss'))] | standing w0==w1: False | w0==no-axis: True
+ContentPin([120, 88, 156 | axis w=0 esc: [('Union', ('curve_carrier_gap',))] | w=1e-6 esc: [('Union', ('curve_carrier_gap',)), ('Subtract', ('carrier_on_surface_2', 'curve_carrier_clear'))] | standing w0==w1: False | w0==no-axis: True
+ContentPin([152, 191, 191 | axis w=0 esc: [('Measure', ('link_offset_tie',))] | w=1e-6 esc: [('Measure', ('link_offset_tie',))] | standing w0==w1: True | w0==no-axis: True
+ContentPin([110, 2, 9, | axis w=0 esc: [('Measure', ('link_offset_tie',))] | w=1e-6 esc: [('Measure', ('link_offset_tie',))] | standing w0==w1: True | w0==no-axis: True
+ContentPin([35, 20, 200 | axis w=0 esc: [('Chamfer', ('chart_singularity_in_span',))] | w=1e-6 esc: [('Chamfer', ('carrier_on_surface_2',))] | standing w0==w1: False | w0==no-axis: True
+ContentPin([248, 21, 46 | axis w=0 esc: [('Profile', ('path_corner_reach_arc',))] | w=1e-6 esc: [('Profile', ('path_corner_reach_arc',))] | standing w0==w1: True | w0==no-axis: True
+ContentPin([182, 119, 161 | axis w=0 esc: [('Union', ('curve_pair_pose_parallel',))] | w=1e-6 esc: [('Union', ('curve_pair_meet_same', 'curve_pair_pose_parallel'))] | standing w0==w1: True | w0==no-axis: True
+ContentPin([35, 205, 109 | axis w=0 esc: [('Union', ('curve_pair_pose_parallel',))] | w=1e-6 esc: [('Union', ('curve_pair_meet_same', 'curve_pair_pose_parallel'))] | standing w0==w1: True | w0==no-axis: True
+ContentPin([188, 98, 159 | axis w=0 esc: [('Union', ('curve_pair_pose_parallel',))] | w=1e-6 esc: [('Union', ('bool_overlap_cut_order', 'curve_pair_pose_gap', 'curve_pair_pose_parallel', 'curve_pair_span_end_chord'))] | standing w0==w1: True | w0==no-axis: True
