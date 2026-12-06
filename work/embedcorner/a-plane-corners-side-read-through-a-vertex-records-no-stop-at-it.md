@@ -26,3 +26,18 @@ filled by `present_chart`'s clips (`corners`) and by `graph_read`.
 Unmeasured: no census witness exits there yet. Check whether `R`'s
 end on the vertex's side can be its reading, and if so record the stop
 only there, as `graph_read` does, with a row each way.
+
+## 2026-12-05: the corner-extreme rule, from `embedchart/corner-extreme-stop`
+
+That unit records a curve's or a wall's stop at its vertex by
+`stops_at_vertex` (`crates/topo/src/injective.rs`): the exact reading,
+or the corner-extreme rule (the other edge on the column's coordinate
+line through the vertex or leaving it away from the strip, the curve
+leaving away, the corner convex, every other edge in reach of `R` as
+widened read off the strip by `strip_clear`). Its sweep looked here and
+did not apply it: the side's moving axis plays the column's part, and
+the other edge is `present_plane_corner`'s path `h`, which satisfies
+(a) exactly only where it is a line square to the read line; a curved
+`h` needs a generalized (a). `present_plane_corner` keeps no widened
+`Local` of `R` to read (d) over. A fix here can reuse `PastVertex`,
+`corner_extreme`'s plane arm and `strip_clear` once that is settled.

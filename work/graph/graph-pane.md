@@ -2,12 +2,13 @@
 id: graph-pane
 kind: unit
 title: graph: the Recipe graph pane (boxes, status indicator, readout, placed badge; select, hover, follow)
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: H
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
+branch: graph/pane
 ---
 
 
@@ -23,3 +24,18 @@ is keyed by generation, current or absent. Frame-state inventory in
 `app.rs` accounts for new fields. Check first whether egui registers
 box labels for the label driver. CHROME seam (`app.rs` `Pane`, docking):
 announce on `work/chrome/log.md`.
+
+**From the layout and model reviews (orchestrator).**
+- **Box size is the pane's to keep value-invariant.** `graph_layout`
+  takes each box's `Size` from its caller, and G6 says the layout never
+  depends on values. So a box's size must come from structure only: a
+  fixed width per box kind, with the readout elided to fit rather than
+  widening the box. Test it: a parameter edit leaves every `Size`, and
+  so the layout, unchanged.
+- **The four-to-two class mapping has one home.** `crate::graph` has
+  four arrow classes (material, shape, reference, observed); the layout
+  weighs two (solid, reference). Write the mapping once, as a method in
+  `crate::graph`, not as an ad hoc match in the pane.
+- **Arrows between the same pair.** Pass each arrow's seat index as the
+  layout's tiebreak key, so a lane belongs to its seat whatever order
+  the arrows are listed in.

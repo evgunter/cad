@@ -689,16 +689,12 @@ pub(super) fn member_projected<T: topo::AtRestPolicy + Decide>(
     let Some(body) = place.body else {
         // An absent member is the empty value, as its one read sees it:
         // each seat takes it as it takes an empty result.
-        let empty = OpOut::<T>::empty();
         return Ok((
             node,
             index,
             NodeValue {
-                payload: empty.payload,
-                outputs: empty.outputs.into(),
-                carry: place.carry,
                 family: None,
-                ..member.clone()
+                ..OpOut::empty_in(member, place.carry)
             },
         ));
     };
