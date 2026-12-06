@@ -3117,11 +3117,11 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     let leaves = match departure(&span, edge.from, surface, band) {
         Ok(leaves) => leaves,
         Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
-        Err(DepartureRefusal::Cross(why)) => match why.diag() {
-            Some(diag) => return Err(escalate(diag)),
-            None => return Ok(None),
-        },
-        Err(DepartureRefusal::Unread | DepartureRefusal::InBand(None)) => return Ok(None),
+        // The crossing reading decided no meeting of the end: no stretch
+        // past it is read, so there is no departure.
+        Err(
+            DepartureRefusal::Cross(_) | DepartureRefusal::Unread | DepartureRefusal::InBand(None),
+        ) => return Ok(None),
     };
     let at = edge.carrier.eval(match edge.from {
         geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
