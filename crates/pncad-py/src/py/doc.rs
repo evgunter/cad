@@ -59,7 +59,7 @@ fn edit_fields(
     variant: &str,
     inner: Option<&'static str>,
     payload: &crate::edit_payload::EditPayload<'_>,
-) -> [(&'static str, Py<PyAny>); 27] {
+) -> [(&'static str, Py<PyAny>); 28] {
     let none = || py.None();
     // A field whose own construction failed degrades to `None` rather
     // than replacing the kernel's refusal with a boundary one: the
@@ -153,6 +153,7 @@ fn edit_fields(
                 Py::new(py, super::mate::MateFault(fault.clone(), voice)).map(Py::into_any)
             })),
         ),
+        ("path_fault", word(payload.path_fault)),
     ]
 }
 
@@ -2955,6 +2956,56 @@ impl Node {
         })
     }
 
+    /// The path an ended PATHS chain authors, drawn on its own xy: one
+    /// open chain of line and arc legs whose numbers are read only
+    /// against each other.
+    ///
+    /// The node is built from the chain's RECORDED program, as
+    /// `Node.profile` builds a profile from a closed loop's. A path
+    /// builds no body; `Node.sweep` reads it.
+    #[staticmethod]
+    fn path(py: Python<'_>, path: PyRef<'_, super::path::OpenPath>) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::Node::Path(d::ProfileProgram {
+                loops: vec![super::path::path_program(py, &path)?],
+                ids: Vec::new(),
+                on: None,
+            }),
+        })
+    }
+
+    /// Sweep an upstream profile along an upstream path, carried rigidly
+    /// without turning about the path.
+    ///
+    /// The path's start frame stands on the profile: its start at the
+    /// profile's origin, its start tangent along the profile's +z, and
+    /// its left, the side a counterclockwise turn bends toward, along
+    /// `heading`, an angle in the profile's plane from its x axis (`0`
+    /// along x, `turn/4` along y). Each line leg extrudes the section
+    /// and each arc leg revolves it; a corner turns it about the
+    /// corner. The body lies in the profile's coordinates.
+    ///
+    /// Nothing is pre-checked here. A cusp, a section that reaches
+    /// across a turn's axis or is not wholly outside a corner's bend,
+    /// and the chain sweep's other refusals arrive at `evaluate` as
+    /// `EvaluationError` `kind` `path_sweep`, with `place` naming the
+    /// leg or corner.
+    #[staticmethod]
+    fn sweep(
+        py: Python<'_>,
+        profile: OperandArg,
+        path: OperandArg,
+        heading: super::expr::SlotArg,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::Node::Sweep {
+                profile: profile.read(),
+                path: path.read(),
+                heading: slot_expr(py, d::SlotId::Heading, &heading)?,
+            },
+        })
+    }
+
     /// Extrude an upstream profile along its own z by a signed depth.
     ///
     /// `distance` is the node's `distance` slot, a signed depth. The
@@ -5172,6 +5223,10 @@ impl DocEdit {
     /// `outline` is the profile description `Node.profile` takes —
     /// one closed loop, or `[outer, hole, hole]` in that order — read
     /// through the same door, so what this writes is what that mints.
+    /// A path's program is replaced the same way, by the ended chain
+    /// `Node.path` takes, and a program that is no path refuses
+    /// `profile_program_refused` with `inner_variant` `not_a_path` and
+    /// the path's fault on `path_fault`.
     /// `keep` is one dict per new loop, in `outline`'s order, mapping
     /// the handle of a step of that loop's NEW program (the `.step` its
     /// verb returned) to the `StepId` of the old step it keeps
@@ -5211,7 +5266,10 @@ impl DocEdit {
         outline: &Bound<'_, PyAny>,
         keep: Vec<Bound<'_, PyDict>>,
     ) -> PyResult<Self> {
-        let loops = loops_from_outline(py, outline)?;
+        let loops = match outline.cast::<super::path::OpenPath>() {
+            Ok(open) => vec![super::path::path_program(py, &open.borrow())?],
+            Err(_) => loops_from_outline(py, outline)?,
+        };
         let keep = keep
             .iter()
             .map(|kept| {

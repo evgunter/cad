@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: H
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: [8561, 8600]
+blocked_on: [8561, a-steps-edges-are-the-pieces-it-owns]
 ---
 
 

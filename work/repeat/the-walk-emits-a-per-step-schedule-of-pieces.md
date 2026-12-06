@@ -1,0 +1,33 @@
+---
+id: the-walk-emits-a-per-step-schedule-of-pieces
+kind: unit
+title: The value-free walk emits a per-step schedule: each step's pieces, their owners, joints and the seam retrim
+status: parked
+opened: 2026-12-06
+priority: P1
+cost: M
+parent: a-loop-cannot-repeat-inside-a-profile
+blocked_on: [a-fillet-takes-no-legs-segment]
+---
+
+
+Unit 2 of the one-namer build (`[ev]` PR 8600; names README N1, "One namer: the walk's schedule").
+
+## What changes
+The value-free walk (`walk_chain`, `crates/profile/src/path/shape.rs`) emits a **schedule**. Per written step it gives:
+- the pieces that step fills, each with its owner `(step, role)`;
+- the joints it settles (junction checks, the seam);
+- for a seam fillet's close, the retrim of the first piece's start.
+
+Each item also names the steps whose values it reads, so a deferred refusal is filed by its recourse (`PathError::deferred`). Covered:
+- the deferred fills: a fillet's run in and arc at the resolving step, `arc_onto`'s leg at its director, a fused verb's arrival arc at the binder that lowers it;
+- open paths (`path/open.rs`), which `walk_chain` refuses today;
+- complete-loop forms.
+
+`ChainShape::pieces` and the step spans are derived from the schedule. The replay is not changed here.
+
+## Done when
+- The schedule's pieces equal the replay's record on every chain `chain_shape_random` generates, open chains included. That test is the oracle here for the last time.
+- The schedule says which step fills each piece, and that agrees with the replay's emission timing today.
+
+Review: **single FULL**.
