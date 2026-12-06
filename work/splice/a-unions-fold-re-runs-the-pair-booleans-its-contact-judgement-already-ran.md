@@ -29,8 +29,13 @@ the document holding only the three-member union evaluates in 773 s at ε
 22.3 min on the render runner (render.yml runs 47614673529 on main and
 47637079448 on the branch). Two more costs come from drawing the joined body
 rather than its parts: tier 3 at 9.5 min, and the STEP export at 4.3 min.
-With those, the render's `scene inputs` job outgrew its 75-minute stop. PR
-8540 raises that stop.
+The gallery document evaluates the union again: 1051 s locally at 1e-9.
+Then `run_checks` spends 595 s on it, finding 40 unproven coincidences. That
+step took 33 min hosted, against 23 s on main. The viewer's gallery probe
+evaluates the document once more. With all of it, the render's
+`scene inputs` job outgrew its 75-minute stop twice (runs 47637079448 and
+47645373908, the second at a 130-minute stop). PR 8540 raises the stop to
+200 minutes; the job ran about 70 minutes on main.
 
 ## Fix
 
@@ -39,4 +44,6 @@ the first step of a fold whose first two members were judged is exactly
 that judgement. A second spelling of the gain is a memo of pair booleans
 across nodes, since the scene also builds `handle ∪ vessel` as a node of its
 own. Then re-time the teapot scene and lower `scene-inputs`'
-`timeout-minutes` in `.github/workflows/render.yml` to match.
+`timeout-minutes` in `.github/workflows/render.yml` to match. A separate
+question with its own owner: should `run_checks`' unproven-coincidence pass
+take half as long as the evaluation it reads?

@@ -311,7 +311,11 @@ mod tests {
                     faces: 29 + 8,
                 }),
                 why: "TWO placements: the pot with its handle and spout joined in one \
-                      union, and the lid lifted above the mouth",
+                      union, and the lid lifted above the mouth. Nothing at rest: the parts \
+                      that stood in the vessel are the vessel now. The union does report \
+                      unproven coincidences, not at rest: the handle and the spout lie in \
+                      the pot's plane of symmetry, which holds its revolve seam, so their \
+                      section edges meet that seam where the join decided it by value",
             }
         };
         holds(&shape, tol);
