@@ -888,6 +888,138 @@ fn a_plane_tangent_to_a_holes_union_is_embedded_off_the_grid_at_both_scalars() {
     row::<geom_core::Interval>("Interval");
 }
 
+/// **The tangent cutter's union is embedded whichever side, hole and
+/// tilt**: the plate and its cutter of
+/// [`a_plane_tangent_to_a_hole_answers_every_op`] with the cutter on the
+/// hole's `-x` side, a smaller hole tangent at `(1, 0.3)`, and one off
+/// the grid tangent at `x = 0.7`, each united and asked as built, turned
+/// a quarter about `z`, `0.3` about `x`, `2.1` about `y`, `1.3` about a
+/// generic axis, and `1e-15` about the tangent ruling; then the cutter
+/// tilted about that ruling by `1e-16`, `2.2e-16` and `1e-12`, united
+/// and asked as built. At `1e-9` the union refuses `Escalated`. The tangent vertex
+/// holds a wall's two collinear shared lines against a top read by
+/// nothing there; red if any body reads other than `Embedded`.
+#[test]
+fn a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt() {
+    use geom_core::Affine3;
+    use topo::FinishedBody;
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
+    let rigid = |m: Affine3<f64>| geom_core::test_support::rigid(&m, tol());
+    let embedded = |what: &str, b: &topo::AtRestBody<f64>| {
+        let r = topo::clearance::embedded(
+            &b.geometric(),
+            b.faces().map(|(f, _)| f).collect(),
+            geom_core::Band::linear(tol()).expect("a band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        assert!(
+            matches!(r.verdict, Embedding::Embedded),
+            "{what}: {:?} {:?}",
+            r.verdict,
+            r.receipt
+        );
+    };
+    let union = |what: &str, plate: Body<f64>, cutter: topo::AtRestBody<f64>| match topo::union(
+        &finished("the plate", plate, tol()),
+        &cutter,
+        tol(),
+    ) {
+        Ok(topo::BooleanResult::Body(b)) => finished(what, b.body, tol()),
+        other => panic!("{what}: want a body, got {other:?}"),
+    };
+    let cutter = |xs| {
+        finished(
+            "the cutter",
+            brick::<f64>(xs, (-4.0, 4.0), (-1.0, 2.0), tol()),
+            tol(),
+        )
+    };
+    let plate_at = |loops| extruded(loops, 0.0, 1.0).body.into_body();
+    let y = Vec3::new(0.0, 1.0, 0.0);
+    for (name, plate, xs) in [
+        ("the cutter on the -x side", plate_with_hole(), (-4.0, -1.0)),
+        (
+            "a small hole tangent at (1, 0.3)",
+            plate_at(vec![rect(-3.0, -3.0, 3.0, 3.0), circle(0.5, 0.3, 0.5)]),
+            (1.0, 4.0),
+        ),
+        (
+            "a hole off the grid tangent at x = 0.7",
+            plate_at(vec![rect(-3.0, -3.0, 3.0, 3.0), circle(0.1, 0.2, 0.6)]),
+            (0.7, 4.0),
+        ),
+    ] {
+        let u = union(name, plate, cutter(xs));
+        for (pose, m) in [
+            ("as built", Affine3::identity()),
+            (
+                "a quarter about z",
+                Affine3::rotation_about_axis(
+                    Point3::origin(),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    core::f64::consts::FRAC_PI_2,
+                ),
+            ),
+            (
+                "0.3 about x",
+                Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), 0.3),
+            ),
+            (
+                "2.1 about y",
+                Affine3::rotation_about_axis(Point3::origin(), y, 2.1),
+            ),
+            (
+                "1.3 about a generic axis",
+                Affine3::rotation_about_axis(
+                    Point3::new(0.3, 0.1, -0.7),
+                    Vec3::new(3.0, -2.0, 6.0) * (1.0 / 7.0),
+                    1.3,
+                ),
+            ),
+            (
+                "1e-15 about the ruling",
+                Affine3::rotation_about_axis(Point3::new(1.0, 0.0, 1.0), y, 1e-15),
+            ),
+        ] {
+            let what = format!("{name}, {pose}");
+            let moved = u
+                .moved(&rigid(m), tol())
+                .unwrap_or_else(|e| panic!("{what}: the move: {e:?}"));
+            embedded(&what, &moved);
+        }
+    }
+    let tilted = |angle: f64| {
+        cutter((1.0, 4.0))
+            .moved(
+                &rigid(Affine3::rotation_about_axis(
+                    Point3::new(1.0, 0.0, 1.0),
+                    y,
+                    angle,
+                )),
+                tol(),
+            )
+            .unwrap_or_else(|e| panic!("the cutter tilted {angle}: the move: {e:?}"))
+    };
+    for angle in [1e-16, 2.2e-16, 1e-12] {
+        let what = format!("the cutter tilted {angle} about the ruling");
+        embedded(&what, &union(&what, plate_with_hole(), tilted(angle)));
+    }
+    // Tilted 1e-9 the wall leaves the hole's ruling at an angle the band
+    // escalates, and the union refuses typed before any walk.
+    let got = topo::union(
+        &finished("the plate", plate_with_hole(), tol()),
+        &tilted(1e-9),
+        tol(),
+    );
+    assert!(
+        matches!(got, Err(topo::BooleanError::Escalated { .. })),
+        "the cutter tilted 1e-9: want Escalated, got {got:?}"
+    );
+}
+
 /// **Two discs kissing externally touch at every op**: unit discs about
 /// `(0, 0)` and `(2, 0)`, extruded over `z ∈ [0, 1]`, meet along the
 /// ruling `x = 1, y = 0` only. No edge of the result has a wedge end:

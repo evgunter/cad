@@ -6817,6 +6817,11 @@ fn reads_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> bool {
         .is_some_and(|c| Form::of(surface, c).is_some()))
 }
 
+/// [`is_curved`] of the wall `i` of `b`, an index the boundary holds.
+fn curved_wall(surface: &Surface<Interval>, b: &Boundary, i: usize) -> bool {
+    is_curved(surface, &b.edges[i])
+}
+
 /// Whether a face reads an edge as curved: on a plane, any carrier but
 /// a line; on a chart, an image that is no coordinate line.
 fn is_curved(surface: &Surface<Interval>, rim: &Rim) -> bool {
@@ -6839,7 +6844,7 @@ fn curved_walls<'a>(
     band: Band,
 ) -> Option<Result<Presentation<'a>, Unpresented>> {
     let b = piece.boundary;
-    let curved = |i: &usize| b.edges.get(*i).is_some_and(|e| is_curved(piece.surface, e));
+    let curved = |i: &usize| curved_wall(piece.surface, b, *i);
     let &first = walls.iter().find(|i| curved(i))?;
     Some(match walls {
         [e] => match b.edges.get(*e).and_then(|r| wall_image(piece.surface, r)) {
@@ -14133,9 +14138,16 @@ fn stuck(
 /// run holding both is signed by no carrier ([`sign_on`]): the locus is
 /// true at every depth, and [`stuck_together`] refuses what exhaustion
 /// would. A conic read on through the vertex is signed, so it is not
-/// stuck. Nor is a corner of two walls straight in the chart: no curve
-/// reads it ([`curved_walls`]), the chart's clips do, and their zero is
-/// a side on the shared cell, which the carrier signs.
+/// stuck. A corner of an arc and a wall straight in the chart is: the
+/// run through it holds the arc.
+///
+/// A corner of two walls straight in the chart is not typed: no curve
+/// reads it ([`curved_walls`]), the chart's clips do. Two collinear
+/// lines are one side of the clips, on the shared cell, which the
+/// carrier signs. Two lines at an angle are the clips' corner
+/// ([`Zero::Corner`]); whether a carrier signs it is not decided here,
+/// and the locus only refuses sooner than the walk would, so leaving it
+/// untyped costs splits and certifies nothing.
 fn unsigned_against(
     piece: &Piece<'_>,
     near_edges: &[usize],
@@ -14155,9 +14167,8 @@ fn unsigned_against(
             let (near_at_v, shared_v) = near_at(b, near_edges, near_vertices, v);
             corner_of(b, &walls, &near_at_v, shared_v, core::slice::from_ref(v)).is_some_and(|c| {
                 c.on == OnShared::Both
-                    && [c.read, c.other]
-                        .iter()
-                        .any(|&i| b.edges.get(i).is_some_and(|r| is_curved(piece.surface, r)))
+                    && (curved_wall(piece.surface, b, c.read)
+                        || curved_wall(piece.surface, b, c.other))
                     && !matches!(
                         reading_in(piece.surface, b, piece.whole, c, band),
                         Some(Reading::Conic)
@@ -25562,8 +25573,10 @@ mod presentation_rows {
     /// at a straight angle, both shared, is read by the chart's clips as
     /// one side, which the partner's carrier signs, so no locus is typed
     /// there; two shared circles making a corner of 135° at the same
-    /// vertex, read by no carrier, still are. Red if a corner of two
-    /// lines is typed stuck, or if the guard stops typing the arcs'.
+    /// vertex, read by no carrier, still are, and so is the line run on
+    /// tangent into the upper half of the unit circle, both shared, read
+    /// from either wall. Red if a corner of two lines is typed stuck, or
+    /// if the guard stops typing a corner holding an arc.
     #[test]
     fn two_shared_lines_through_a_vertex_are_not_stuck_against_an_unpresented_partner() {
         let s = floor();
@@ -25630,6 +25643,49 @@ mod presentation_rows {
             Some(Stuck::Vertices(vec![vertex(1)])),
             "two shared circles at 135°"
         );
+        let arc = Rim {
+            stated: None,
+            key: edge(10),
+            arc: Some((
+                Curve3::circle(
+                    origin(),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    geom_core::Size::fixture(iv0(1.0)),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(0.0), iv0(core::f64::consts::PI)),
+            )),
+            ends: [vertex(1), vertex(2)],
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        };
+        for (key, read) in [(9, "the line"), (12, "the arc")] {
+            let tangent = Boundary {
+                unmet: None,
+                corners: Vec::new(),
+                sense: true,
+                edges: vec![line(key, [3, 1], -1.0), arc.clone()],
+                vertices: BTreeMap::from([
+                    (vertex(1), p(0.0)),
+                    (vertex(2), Point3::new(iv0(-1.0), iv0(0.0), iv0(0.0))),
+                    (vertex(3), p(-1.0)),
+                ]),
+                extent: None,
+                loops: [None; 2],
+                outer: None,
+                facts: None,
+            }
+            .with_runs();
+            assert_eq!(
+                stuck_at(&tangent),
+                Some(Stuck::Vertices(vec![vertex(1)])),
+                "a line run on tangent into an arc, both shared, {read} read"
+            );
+        }
     }
 
     /// **The graph over two runs onto one edge holds both faces' reach of
