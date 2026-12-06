@@ -123,6 +123,17 @@ a read of `k` outside the braces, in a profile that has them, refuses".
    admit a piece whose written piece is in the partition, at any member,
    and leave a member past `N` to resolve `Vanished` at evaluation. If
    the partition cannot say that without reading `N`, stop and report.
+4. **The content key holds no map** (found by
+   `profile-readers-read-kernel-steps-through-the-written-address-map`).
+   A profile's key (`crates/editor-core/src/eval/mod.rs`, the
+   `Node::Profile` arm of the payload feed) hashes the kernel's resolved
+   steps and the written step ids, not where each kernel loop was
+   written. `each k {L1} L2` and `L1 each k {L2}`, with `L1` and `L2`
+   resolving alike and `k` unread, resolve to the same kernel loops
+   under the same ids and draw different names, so a memo hit would
+   serve one's names for the other's. Feed `ProfilePre::written` (or
+   the resolution's `WrittenAt`) into the key with this unit, under a
+   word of the `tag::program` vocabulary.
 
 ## Leaves for later
 
