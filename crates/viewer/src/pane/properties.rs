@@ -5,8 +5,8 @@
 
 use eframe::egui;
 use pncad::document::{
-    Axis3, Dimension, Doc, Evaluation, Frame, HeldNodes, MateRef, ProfileProgram, RecipeNodeId,
-    Said, Sentence, SlotId, VarId, VarName,
+    Axis3, BoundShape, Claim, Dimension, Doc, Evaluation, Frame, HeldNodes, MateRef, Node,
+    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, VarId, VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -404,6 +404,11 @@ impl ViewerBehavior<'_> {
         let profile = admits(self.session.committed_doc(), node, NodeKindWanted::Profile);
         if profile && self.edit_profile_ui(ui, node) {
             return;
+        }
+        if let Some(Node::Assertion(claim)) = self.session.committed_doc().node(node)
+            && let Some(shape) = bound_shape_row(ui, claim)
+        {
+            self.ops.push(SessionOp::SetBoundShape { node, shape });
         }
         for group in groups {
             self.slot_group_ui(ui, node, group);
@@ -1530,6 +1535,21 @@ enum SlotDoor {
     Range,
     /// The naming button.
     Name,
+}
+
+/// **An assertion's bound shape row**: the shapes its claim can take
+/// ([`crate::combine::shape_choices`]), the one it has chosen. Answers
+/// the shape a click chose, where it is another.
+pub(crate) fn bound_shape_row(ui: &mut egui::Ui, claim: &Claim) -> Option<BoundShape> {
+    let held = claim.shape();
+    let mut chosen = held;
+    ui.horizontal(|ui| {
+        ui.label("bound");
+        for &(shape, label) in crate::combine::shape_choices(claim) {
+            ui.radio_value(&mut chosen, shape, label);
+        }
+    });
+    (chosen != held).then_some(chosen)
 }
 
 /// **A selected node's heading**: as the landed document holds it
@@ -2819,6 +2839,48 @@ mod tests {
     use pncad::document::RecipeNodeId;
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, test_utils::refusal::tagged(4));
+
+    /// **An assertion's shape row answers the shape a click chose**: a
+    /// clearance's row offers every shape, and a click on `between`
+    /// answers the band; a click on the shape it has answers nothing;
+    /// a value claim's row offers no band.
+    ///
+    /// Red if a click answers another shape or none, the held shape is
+    /// answered as a change, or a value is offered a band.
+    #[test]
+    fn the_bound_shape_row_answers_the_shape_clicked() {
+        use pncad::document::{AssertionRelation, BoundShape, Claim, ClearanceBounds, VarId};
+        let var = VarId::new(0, test_utils::refusal::tagged(7));
+        let clearance = Claim::Clearance {
+            a: var,
+            b: var,
+            bounds: ClearanceBounds::AtLeast(var),
+        };
+        let clicked = |claim: &Claim, label: &str| {
+            let chosen = Cell::new(None);
+            painted_after_clicking(label, |ui| {
+                if let Some(shape) = super::bound_shape_row(ui, claim) {
+                    chosen.set(Some(shape));
+                }
+            });
+            chosen.get()
+        };
+        assert_eq!(clicked(&clearance, "between"), Some(BoundShape::Within));
+        assert_eq!(clicked(&clearance, "at least"), None, "the shape it has");
+        let value = Claim::Value {
+            value: var,
+            bound: var,
+            relation: AssertionRelation::AtMost,
+        };
+        assert_eq!(clicked(&value, "exactly"), Some(BoundShape::Equal));
+        let painted = painted_text(|ui| {
+            let _ = super::bound_shape_row(ui, &value);
+        });
+        assert!(
+            painted.contains("at most") && !painted.contains("between"),
+            "a value is offered no band: {painted}"
+        );
+    }
 
     /// **A placement's mates are listed with their remove buttons, and
     /// each button removes its own mate**; a value has no line and no

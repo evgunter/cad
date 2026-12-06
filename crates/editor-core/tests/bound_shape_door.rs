@@ -123,7 +123,10 @@ fn a_dropped_end_that_read_a_named_variable_is_reported() {
         "the named variable outlives the end"
     );
     assert!(
-        above.maintenance.iter().all(|row| !row.to_string().is_empty()),
+        above
+            .maintenance
+            .iter()
+            .all(|row| !row.to_string().is_empty()),
         "every row says itself"
     );
 

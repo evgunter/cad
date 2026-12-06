@@ -877,58 +877,43 @@ impl core::fmt::Display for PlaneEvent {
     }
 }
 
-vocabulary! {
-    /// **How an assertion bounds its measure** — the assertion form's
-    /// one bound choice, for every measure: from below, from above, at
-    /// one value, or a band, which only a clearance's
-    /// [`ClearanceBounds`] has a shape for.
-    ///
-    /// [`ClearanceBounds`]: pncad::document::ClearanceBounds
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-    pub enum BoundChoice {
-        /// `m ≥ c`.
-        #[default]
-        AtLeast = "at least",
-        /// `m ≤ c`.
-        AtMost = "at most",
-        /// `m = c`.
-        Equal = "exactly",
-        /// `lo ≤ clearance(a, b) ≤ hi`.
-        Between = "between",
-    }
+/// **The bound shape row's choices** ([`BoundShape`]), in the row's
+/// order, each with its label: from below, from above, at one value, or
+/// a band, which only a clearance's bounds have
+/// ([`shape_choices`]).
+///
+/// [`BoundShape`]: pncad::document::BoundShape
+pub const BOUND_SHAPES: [(pncad::document::BoundShape, &str); 4] = {
+    use pncad::document::BoundShape as S;
+    [
+        (S::AtLeast, "at least"),
+        (S::AtMost, "at most"),
+        (S::Equal, "exactly"),
+        (S::Within, "between"),
+    ]
+};
 
-    /// Every choice with its button label — the form's radio row.
-    pub const ALL;
+/// **The shapes `claim` can take**, as the row offers them: every
+/// shape for a clearance, and for a claim over a value every one but
+/// the band.
+pub fn shape_choices(
+    claim: &pncad::document::Claim,
+) -> &'static [(pncad::document::BoundShape, &'static str)] {
+    match claim {
+        pncad::document::Claim::Clearance { .. } => &BOUND_SHAPES,
+        pncad::document::Claim::Value { .. } => &BOUND_SHAPES[..3],
+    }
 }
 
-impl BoundChoice {
-    /// **The clearance bounds this choice writes**: its shape, with
-    /// every end at `at`. The insert writes contact (`0`); each end is
-    /// then a slot row of the requirement (`SlotId::ClearanceBound`).
-    pub fn bounds<S: Clone>(self, at: S) -> pncad::document::ClearanceBounds<S> {
-        use pncad::document::ClearanceBounds as B;
-        match self {
-            Self::AtLeast => B::AtLeast(at),
-            Self::AtMost => B::AtMost(at),
-            Self::Equal => B::Equal(at),
-            Self::Between => B::Within {
-                lo: at.clone(),
-                hi: at,
-            },
-        }
-    }
-
-    /// **The relation this choice holds a value to**, `None` for a
-    /// band, which bounds no value.
-    pub fn relation(self) -> Option<pncad::document::AssertionRelation> {
-        use pncad::document::AssertionRelation as R;
-        match self {
-            Self::AtLeast => Some(R::AtLeast),
-            Self::AtMost => Some(R::AtMost),
-            Self::Equal => Some(R::Equal),
-            Self::Between => None,
-        }
-    }
+/// **A shape's label** ([`BOUND_SHAPES`]).
+pub fn shape_label(shape: pncad::document::BoundShape) -> &'static str {
+    BOUND_SHAPES
+        .iter()
+        .find(|(at, _)| *at == shape)
+        .map_or_else(
+            || unreachable!("every shape has a label"),
+            |(_, label)| label,
+        )
 }
 
 vocabulary! {
@@ -992,33 +977,32 @@ impl AssertionMeasure {
             .map_or("clearance", pncad::document::MeasureVerb::verb)
     }
 
-    /// **The claim this choice writes**, every bound at `at`: a
-    /// clearance in the shape `bound` chooses, a measure between the
-    /// two seats related to `at` as `bound` relates, or a count of the
-    /// first seat's solids so related; `None` for a band over a
-    /// measure's value. The insert writes contact (`0`), or existence
-    /// for a count ([`Self::at`]); each bound is then a slot row of the
-    /// assertion.
-    pub fn claim(self, bound: BoundChoice, at: Formula) -> Option<Asserting> {
-        use pncad::document::PairMeasure as P;
-        let between = |measure| {
-            Some(AssertedClaim::Value {
-                measure,
-                relation: bound.relation()?,
-                bound: at.clone(),
-            })
+    /// **The claim this choice writes**, its bound at `at` and related
+    /// to it as `relation` relates: a clearance bounded so, a measure
+    /// between the two seats, or a count of the first seat's solids.
+    /// The insert writes contact (`0`), or existence for a count
+    /// ([`Self::at`]); the bound is then a slot row of the assertion,
+    /// and its shape the assertion's bound shape row.
+    pub fn claim(self, relation: pncad::document::AssertionRelation, at: Formula) -> Asserting {
+        use pncad::document::{AssertionRelation as R, ClearanceBounds as B, PairMeasure as P};
+        let between = |measure| AssertedClaim::Value {
+            measure,
+            relation,
+            bound: at.clone(),
         };
-        Some(match self {
-            Self::Clearance => {
-                Asserting::Between(AssertedClaim::Clearance(bound.bounds(at.clone())))
-            }
-            Self::Gap => Asserting::Between(between(P::Gap)?),
-            Self::Distance => Asserting::Between(between(P::Distance)?),
+        match self {
+            Self::Clearance => Asserting::Between(AssertedClaim::Clearance(match relation {
+                R::AtLeast => B::AtLeast(at),
+                R::AtMost => B::AtMost(at),
+                R::Equal => B::Equal(at),
+            })),
+            Self::Gap => Asserting::Between(between(P::Gap)),
+            Self::Distance => Asserting::Between(between(P::Distance)),
             Self::Solids => Asserting::Solids {
-                relation: bound.relation()?,
+                relation,
                 bound: at,
             },
-        })
+        }
     }
 }
 
@@ -1058,9 +1042,20 @@ enum AssertedPick {
 /// second, the seats' pick rule ([`Seats::pick`]). A face picked in the
 /// picture seats that face, on the body the picture draws it on; a node
 /// picked in the tree seats its body.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+///
+/// **The tool inserts at least** ([`Self::relation`]): how the claim
+/// bounds is the assertion's own row once it is inserted, and only a
+/// finding's lead says otherwise ([`Self::led`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssertionTool {
     picks: [Option<AssertedPick>; 2],
+    relation: pncad::document::AssertionRelation,
+}
+
+impl Default for AssertionTool {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// **Seat `i`'s role**, as a body and as a face: the first seat, then
@@ -1074,17 +1069,19 @@ fn asserted(i: usize) -> (Seat, FaceRole) {
 }
 
 impl AssertionTool {
-    /// A tool holding nothing.
+    /// A tool holding nothing, inserting at least.
     pub const fn new() -> Self {
         Self {
             picks: [None, None],
+            relation: pncad::document::AssertionRelation::AtLeast,
         }
     }
 
     /// **The tool a finding's opposed pair leads to**
     /// ([`crate::recourse::Lead::AssertGap`]): its two references
     /// seated, outer then inner, as the kernel minted them for the
-    /// `Gap` that would quiet the overlap. The bound is the person's.
+    /// `Gap` that would quiet the overlap, which bounds it from above.
+    /// The bound's value is the person's.
     pub fn led(pair: &pncad::document::OpposedPair) -> Self {
         let [outer, inner] = pair.references.clone();
         Self {
@@ -1092,7 +1089,14 @@ impl AssertionTool {
                 Some(AssertedPick::Minted(outer)),
                 Some(AssertedPick::Minted(inner)),
             ],
+            relation: pncad::document::AssertionRelation::AtMost,
         }
+    }
+
+    /// **How the inserted claim relates its measure to its bound**: at
+    /// least, or at most where a finding's lead opened the tool.
+    pub fn relation(&self) -> pncad::document::AssertionRelation {
+        self.relation
     }
 
     /// The seat the next pick lands in.

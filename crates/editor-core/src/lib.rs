@@ -135,11 +135,11 @@ pub use drive::{
     RefusalReason, RefusedLeaf, StructureFlip, Unsettled, drive,
 };
 pub use edit::{
-    Applied, BoundShapeFault, CarryForwardDoor, DEFINITION_NODE_BOUND, DocEdit, DrawnOnFace, EditError, EditRecord,
-    FaceUnread, IndexFault, LoftFault, Maintenance, MaintenanceNet, MeasureOutcome, Measured,
-    OnFace, ProductReadFault, Recorded, Recording, SlotValue, SourceFault, Took, YieldsFault,
-    apply, apply_replayed, cascade_delete_order, chart_on_face, draw_on_face, measure,
-    nearest_to_face, slot_admits,
+    Applied, BoundShapeFault, CarryForwardDoor, DEFINITION_NODE_BOUND, DocEdit, DrawnOnFace,
+    EditError, EditRecord, FaceUnread, IndexFault, LoftFault, Maintenance, MaintenanceNet,
+    MeasureOutcome, Measured, OnFace, ProductReadFault, Recorded, Recording, SlotValue,
+    SourceFault, Took, YieldsFault, apply, apply_replayed, cascade_delete_order, chart_on_face,
+    draw_on_face, measure, nearest_to_face, slot_admits,
 };
 pub use eval::measure::ObservedRefusal;
 pub use eval::store::NodeStoreSize;
@@ -186,8 +186,9 @@ pub use mc::{
     monte_carlo, sample_offsets,
 };
 pub use measure::{
-    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim, ClearanceBounds,
-    ClearanceSeat, MeasurePrimitive, MeasureReads, MeasureVerb, PairMeasure, UnevaluatedReason,
+    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
+    ClearanceBounds, ClearanceSeat, MeasurePrimitive, MeasureReads, MeasureVerb, PairMeasure,
+    UnevaluatedReason,
 };
 pub use meta::{MetaError, MetaInt, MetaValue, MetaVersionError, from_value, to_value};
 pub use mint::{Mint, MintId, Minted};

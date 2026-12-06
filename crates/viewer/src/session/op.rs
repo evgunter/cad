@@ -1198,6 +1198,16 @@ pub enum SessionOp {
         /// Its new label, `None` to clear it.
         label: Option<Label>,
     },
+    /// **Write how an assertion bounds what it checks** — the
+    /// requirement's bound shape row, one `DocEdit::SetBoundShape`, one
+    /// undo. A clearance keeps the ends both shapes hold and gains one
+    /// at contact; choosing the shape the claim has is no action.
+    SetBoundShape {
+        /// The assertion.
+        node: RecipeNodeId,
+        /// The shape it is to have.
+        shape: pncad::document::BoundShape,
+    },
     /// **Say what the document makes** (D10 `[operations]`): its
     /// product set to the one body of `bodies`, or to a `⊔` of them in
     /// the order given, inserted in the same action; to nothing where
@@ -1559,6 +1569,7 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. }
@@ -1656,6 +1667,7 @@ impl SessionOp {
             | Self::AddInstance { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. }
@@ -1898,6 +1910,7 @@ impl SessionOp {
             | Self::AddInstance { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. } => false,
@@ -2043,6 +2056,7 @@ impl SessionOp {
             | Self::AddInstance { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. } => true,
@@ -2134,6 +2148,7 @@ impl SessionOp {
             | Self::EditProfile { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. } => false,
@@ -2221,6 +2236,7 @@ impl SessionOp {
             | Self::AddInstance { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
+            | Self::SetBoundShape { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
             | Self::RepointPlacements { .. } => false,

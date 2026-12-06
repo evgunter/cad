@@ -16420,7 +16420,7 @@ mod lead_tests {
     /// another measure or relation; or if the form opens elsewhere.
     #[test]
     fn a_lead_opens_its_form_filled_with_what_the_failure_determines() {
-        use crate::combine::{AssertionMeasure, BoundChoice};
+        use crate::combine::AssertionMeasure;
         use crate::recourse::{Failure, Lead, Offer, offers};
         use crate::test_support::{CLEARANCE_SIDE as SIDE, inserted, len, placed, rectangle};
         use pncad::document::{Doc, Node, ProfileProgram};
@@ -16483,8 +16483,16 @@ mod lead_tests {
             "the tool is seated with the pair, outer then inner"
         );
         assert_eq!(
-            (drafts.assertion_measure, drafts.assertion_bound),
-            (AssertionMeasure::Gap, BoundChoice::AtMost),
+            (
+                drafts.assertion_measure,
+                tools
+                    .assertion()
+                    .map(crate::combine::AssertionTool::relation)
+            ),
+            (
+                AssertionMeasure::Gap,
+                Some(pncad::document::AssertionRelation::AtMost)
+            ),
             "a Gap bounded from above, its value the person's"
         );
 

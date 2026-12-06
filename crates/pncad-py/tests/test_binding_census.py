@@ -664,6 +664,10 @@ BOUND_AS = {
     # into the slot's word (`clearance_low`, `clearance_high`), the
     # word `EditError.slot` answers in and `DocEdit.set_param` takes.
     "BoundEnd": "EditError.slot",
+    # How a claim bounds crosses as the word `DocEdit.set_bound_shape`
+    # takes, and why a node cannot take one as the carrier's second word.
+    "BoundShape": "DocEdit.set_bound_shape",
+    "BoundShapeFault": "EditError.inner_variant",
     # A clearance verdict reads through the one `Verdict`: its state,
     # its refusal's class (with the sentence on `reason`), and the pair
     # that decided it, whose two points and distance are a
@@ -3819,6 +3823,7 @@ MEMBERS_BOUND_AS = {
     "Maintenance::AnonymousVarRemoved": "Maintenance.variant",
     "Maintenance::YieldRemoved": "Maintenance.variant",
     "Maintenance::ValueDropped": "Maintenance.variant",
+    "Maintenance::BoundDropped": "Maintenance.variant",
     "DistributionFault::NonFinite": "DistributionFault.variant",
     "DistributionFault::SigmaNotPositive": "DistributionFault.variant",
     "DistributionFault::NominalOutsideSupport": "DistributionFault.variant",
@@ -3922,6 +3927,7 @@ MEMBERS_BOUND_AS = {
     "EditError::UpdateOnNonInstance": "EditError.variant",
     "EditError::PinUnchanged": "EditError.variant",
     "EditError::LabelUnchanged": "EditError.variant",
+    "EditError::BoundShape": "EditError.variant",
     "EvalError::UnresolvedVar": "EvalError.variant",
     "EvalError::OutputRead": "EvalError.variant",
     "EvalError::VarKindMismatch": "EvalError.variant",

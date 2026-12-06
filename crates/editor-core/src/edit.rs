@@ -5757,7 +5757,11 @@ impl EditError {
                 node,
                 fault: BoundShapeFault::NotAnAssertion,
             } => {
-                say!(f, by.mention(node), " is no assertion, so it bounds nothing")?;
+                say!(
+                    f,
+                    by.mention(node),
+                    " is no assertion, so it bounds nothing"
+                )?;
                 tail.recourse(f, format_args!("aim the bound's shape at an assertion"))
             }
             Self::BoundShape {

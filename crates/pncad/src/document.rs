@@ -94,10 +94,10 @@
 // what those doors refuse with, and the shape types are what an
 // `AuthoredStep` is made of.
 pub use editor_core::{
-    Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord, LoftFault,
-    Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, ProductReadFault, ProgramRefusal,
-    Recorded, Recording, SectionId, SectionIdFault, SlotValue, StepId, StepIdFault, Took, apply,
-    apply_replayed, slot_admits,
+    Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord,
+    LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, ProductReadFault,
+    ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue, StepId, StepIdFault,
+    Took, apply, apply_replayed, slot_admits,
 };
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
 // what `Doc::read_index` answers: what a node reads, and what reads it.
@@ -183,10 +183,10 @@ pub use editor_core::{Label, LabelFault};
 // mate needs all three: the constructor is the door, and its refusal
 // is what a caller who read a name out of a file has to handle.
 pub use editor_core::{
-    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim, ClearanceBounds,
-    FaceName,
-    MeasureOutcome, MeasurePrimitive, MeasureReads, MeasureVerb, Measured, NotAFaceName,
-    ObservedRefusal, PairMeasure, SitedFace, SitedRef, UnevaluatedReason, measure,
+    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
+    ClearanceBounds, FaceName, MeasureOutcome, MeasurePrimitive, MeasureReads, MeasureVerb,
+    Measured, NotAFaceName, ObservedRefusal, PairMeasure, SitedFace, SitedRef, UnevaluatedReason,
+    measure,
 };
 
 // Expressions and their text door.

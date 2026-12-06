@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 75;
+const OP_COUNT: usize = 76;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -362,6 +362,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             node,
             label: Some(pncad::document::Label::new("renamed").expect("a label")),
         },
+        SessionOp::SetBoundShape {
+            node,
+            shape: pncad::document::BoundShape::AtMost,
+        },
         SessionOp::CreateLabelled {
             creation: viewer::session::Creation::of(SessionOp::AddProfile { loops: vec![] })
                 .expect("adding a profile creates a node"),
@@ -581,6 +585,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // A rename is a document edit, fenced for `SetVariable`'s reason,
         // and a labelled creation is a creation.
         SessionOp::SetLabel { .. } => (47, false),
+        // An assertion's shape written: a document edit, fenced for
+        // `SetVariable`'s reason.
+        SessionOp::SetBoundShape { .. } => (75, false),
         SessionOp::CreateLabelled { .. } => (48, false),
         // A variable's rename and delete are document edits, fenced
         // for `SetVariable`'s reason.
@@ -1166,6 +1173,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
+        | SessionOp::SetBoundShape { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::RepointPlacements { .. }
