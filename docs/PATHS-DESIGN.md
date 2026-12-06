@@ -443,6 +443,35 @@ is a BUILDER FUNCTION over the one chain
 associative at the language level. Either way there is no second path
 value and no glue seam to value-match.
 
+### The open end: a path
+
+A chain that does not target `Start` is a **path** (DESIGN
+`[variables.kinds]`, `Path`): it ends at its last step, open, and
+there is no ending verb to author — no closing step is the
+spelling. A path ends at a **leg end** and nowhere else: the
+directed point a leg emits, with nothing bound after it. Every
+other state is a step half taken — the entry, a bare `.at(p)`, a
+director with no leg after it, a fillet's arrival side in any of
+its states (`Open`, `Angle`, `RadiusArrival*`, `ViaArrival*`), an
+`arc_onto` awaiting its director — and a program that stops there
+refuses as the transition class, read as a path's. The rule is
+stated by the type: the typed surface's `.end(tol)` exists on the
+leg-end state only, and the driver's one open arm calls it.
+
+A path lowers through the loop's own lowering, finished at its last
+vertex instead of back at its entry: the same stored segments, the
+same close-time checks (fillet declarations re-read, arcs read back,
+cusps on straight legs), the same structure record. What differs is
+the shape. A path is its **entry pose** (the entry vertex and the
+direction its first leg leaves along, as the program bound it), its
+**legs** in order (a line, or an arc's centre, radius and signed
+sweep) and the **joint** between each two: declared tangent, a
+declared cusp, or a corner, which carries the turn its junction
+check read (how a sweep reads a corner is DESIGN
+`[variables.kinds]`'s). A path's two ends join nothing, so it has one joint
+fewer than legs, and no seam. It replays as a loop does, plain,
+recording, or guided by an `f64` pass's record at a lane scalar.
+
 ## 2a. G1 vocabulary growth, 2026-08-08 — ratified via PROFILES-V2-DESIGN VQ1(b)
 
 PROFILES-V2-DESIGN §V7's VQ1 ruling is **(b)-direct**: the algebra

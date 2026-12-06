@@ -1234,7 +1234,7 @@ pub enum SessionOp {
     },
     /// **Add to the product** (D10 `[operations]`): the one door a body
     /// reaches the product through, offered on the body under a viewport
-    /// pick, on a drawn body's tree row, and as the action of the
+    /// pick, on a selected body's Properties, and as the action of the
     /// product's recourses and the `unused` finding's. A copy in the
     /// world is added to the slot; a placement's copy nothing reads has
     /// its placement re-targeted into the world, a `new_space()` it
@@ -1247,10 +1247,10 @@ pub enum SessionOp {
     /// ([`super::Refusal::InTheProduct`]).
     AddToProduct {
         /// The node whose body is added: a pick's drawn node
-        /// ([`super::Selection::seat_node`]) or a tree row's.
+        /// ([`super::Selection::seat_node`]) or a graph box's.
         node: RecipeNodeId,
         /// The output body a viewport pick hit, for a node with several
-        /// outputs (a split's halves); `None` for a tree row.
+        /// outputs (a split's halves); `None` for a graph box.
         body: Option<u32>,
     },
     /// **Redefine the source `source` as a read of `onto`** (Ev, PR 6353

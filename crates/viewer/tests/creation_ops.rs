@@ -1730,7 +1730,7 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
         [start.name.clone(), end.name.clone()],
         "the survivors in pick order"
     );
-    // A tree pick while faces are held takes nothing, and says why.
+    // A graph pick while faces are held takes nothing, and says why.
     let notices = tools.feed(
         session.committed_doc(),
         Err(viewer::pickcache::NotIndexed::Absent),
@@ -1741,7 +1741,7 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
             &notices[..],
             [ToolNotice::Shell(ShellEvent::FacesHeld { picked, .. })] if *picked == block
         ),
-        "a tree pick with faces held is refused, typed: {notices:?}"
+        "a graph pick with faces held is refused, typed: {notices:?}"
     );
     assert_eq!(
         tools.shell().expect("the shell tool is open").faces(),
@@ -1751,8 +1751,8 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
 }
 
 /// **A shell opening no face is the sealed hollow, and the tool makes
-/// one from a tree pick**: with nothing held its commit is withheld for
-/// the body, in the panel's words; a tree pick holds the body with no
+/// one from a graph pick**: with nothing held its commit is withheld for
+/// the body, in the panel's words; a graph pick holds the body with no
 /// face, and the commit inserts a shell that evaluates to a body
 /// smaller than the box. Breaks if the tool needs a face to commit, or
 /// the door refuses an empty face list.
@@ -1796,7 +1796,7 @@ fn a_tree_pick_shells_the_body_sealed() {
     assert_eq!(
         tools.shell().expect("the shell tool is open").target(),
         Some(viewer::shelltool::Shelled::Whole(block)),
-        "a tree pick holds the node whole, not a body of it"
+        "a graph pick holds the node whole, not a body of it"
     );
     let SessionOp::AddShell { target, open, .. } = &op else {
         panic!("the shell op: {op:?}")

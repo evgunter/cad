@@ -83,12 +83,12 @@
 //!
 //! A pick is a node and the output of it the seat reads (`Port`): the
 //! node alone, one output of a node that defines several, or a split's
-//! half by its port. A viewport pick names the output it hit; a tree
+//! half by its port. A viewport pick names the output it hit; a graph
 //! pick of a split names none, so a body seat holding it waits for its
 //! half ([`Seats::choose_half`]) and its commit refuses
 //! [`SeatError::HalfUnchosen`] until then. At a seat reading one member
 //! ([`Seat::reads_member`]) a viewport pick on a drawn member of a family
-//! nothing copies reads that member by its indices; a tree pick of the
+//! nothing copies reads that member by its indices; a graph pick of the
 //! family reads it whole until a member is chosen
 //! ([`Seats::choose_member`]). A member read keeps its output, so a
 //! split of a family reads one half of one member.
@@ -357,7 +357,7 @@ pub enum SeatError {
         /// The set's role.
         role: EdgeRole,
     },
-    /// A seat holds a split picked in the tree, and which of its two
+    /// A seat holds a split picked in the graph, and which of its two
     /// halves it reads is not chosen yet.
     HalfUnchosen {
         /// Which one.
@@ -477,7 +477,7 @@ pub struct Seats {
     /// **The drawn part each viewport pick hit**: the node whose drawn
     /// part was under the pointer, a copy or a body drawn as itself,
     /// which the seat reads as it is ([`crate::world::seat_read`]).
-    /// `None` for a tree pick, which hit no part. Where the person aimed, for a preview drawn where they
+    /// `None` for a graph pick, which hit no part. Where the person aimed, for a preview drawn where they
     /// aimed.
     through: [Option<RecipeNodeId>; 2],
 }
@@ -493,7 +493,7 @@ pub(crate) enum Output {
     Port(u8),
     /// A split's half, read by its port.
     Half(SplitHalf),
-    /// A split picked in the tree, its half not chosen yet.
+    /// A split picked in the graph, its half not chosen yet.
     HalfPending,
 }
 
@@ -542,7 +542,7 @@ impl Output {
 pub(crate) enum Members {
     /// The read as it is: no family, or a seat that reads one whole.
     Plain,
-    /// A family read whole where one member may be chosen: a tree pick,
+    /// A family read whole where one member may be chosen: a graph pick,
     /// which names the node and so every member.
     Every,
     /// One member, by its index values (`xs[i]`,
@@ -573,7 +573,7 @@ impl Port {
     /// output ([`Output::of_pick`]), and at a seat reading one member a family
     /// nothing reads along a seen path ([`crate::world::is_seen`]) reads
     /// the member drawn where a viewport pick hit (`body`,
-    /// [`crate::world::seat_member`]), or for a tree pick every member.
+    /// [`crate::world::seat_member`]), or for a graph pick every member.
     /// A family something copies, a `⊔` reads or the product reads is
     /// read whole: those readers read it whole, and a member read leaves
     /// them drawing the family beside the result — what a member read
@@ -712,7 +712,7 @@ impl Seats {
         Some(self.ports[i].body_read(node))
     }
 
-    /// **The half a seat holding a split reads**, chosen after a tree
+    /// **The half a seat holding a split reads**, chosen after a graph
     /// pick named the split alone; a no-op on a seat holding anything
     /// else.
     pub fn choose_half(&mut self, i: usize, half: SplitHalf) {
@@ -790,7 +790,7 @@ impl Seats {
     /// Ev, PR 6353): a placement's row, or the copy it draws, is a pick
     /// of that copy, which is what a tool authors against — a split's
     /// half by its port. `body` is the output a viewport pick hit; a
-    /// tree pick names none, and a split picked so waits for its half
+    /// graph pick names none, and a split picked so waits for its half
     /// ([`Seats::choose_half`]).
     pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
         self.pick_at(doc, node, None);
@@ -798,7 +798,7 @@ impl Seats {
 
     /// [`Seats::pick`] of the output `body` a viewport pick hit.
     pub fn pick_at(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: Option<u32>) {
-        // A viewport pick names the body it hit; a tree pick names none.
+        // A viewport pick names the body it hit; a graph pick names none.
         let through = body.map(|_| node);
         let picked = node;
         let read = crate::world::seat_read(doc, node, body);
@@ -897,7 +897,7 @@ impl Seats {
     }
 
     /// **The drawn part seat `i`'s viewport pick hit** (the field's
-    /// rule), `None` for a tree pick or an empty seat.
+    /// rule), `None` for a graph pick or an empty seat.
     pub fn through(&self, i: usize) -> Option<RecipeNodeId> {
         self.through.get(i).copied().flatten()
     }

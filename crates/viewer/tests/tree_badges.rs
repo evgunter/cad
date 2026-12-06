@@ -9,7 +9,7 @@
 //! must say where the failure is and must NOT recite what it was —
 //! the defect that reading gives is four instance rows carrying the
 //! same paragraph of refusal prose — and the row it points at must be
-//! one this same tree badges FAILED, or "upstream failure at Mate 000000000005"
+//! one this same status badges FAILED, or "upstream failure at Mate 000000000005"
 //! sends the user somewhere there is nothing to read.
 
 // Panicking is a test's failure mechanism (workspace lint note).
@@ -480,7 +480,7 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
 /// placement editor's dropped pick and the blend loader each carry a standing,
 /// and each must
 /// carry the TREE's. The product's gather refusal is drawn by none of
-/// them: the tree badges the refused copy at its row, and the at-rest
+/// them: the status badges the refused copy at its row, and the at-rest
 /// badge takes no verdict on a product that did not gather.
 #[test]
 fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {

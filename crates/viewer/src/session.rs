@@ -96,7 +96,6 @@ pub mod op;
 pub mod range;
 pub mod refuse;
 pub mod select;
-pub(crate) mod snap;
 
 pub use author::{BooleanSpec, EachMember, PartSelectSpec, PatternDirection, PatternRuleSpec};
 pub use delete::DeleteAffordance;
@@ -1750,7 +1749,7 @@ impl DocSession {
     }
 
     /// **The part files the session's current read names**
-    /// ([`PartFiles`]): what the tree names an instance's part by, read
+    /// ([`PartFiles`]): what a row names an instance's part by, read
     /// off the same read the instance's standing is, so one moment
     /// feeds both. Unscanned while no run of a document that
     /// instantiates a part has landed.
@@ -2069,7 +2068,7 @@ impl DocSession {
     /// for a node the rows' document does not hold, and for the world.
     pub fn node_row(&self, id: RecipeNodeId) -> Option<TreeRow> {
         let (doc, run) = self.rows_pair();
-        let node = doc.node(id).filter(|node| !matches!(node, Node::World))?;
+        let node = doc.node(id).filter(|node| tree::has_row(node))?;
         let evaluation = run.map(|run| &*run.evaluation);
         let mut row = tree::row(
             doc,
@@ -2091,6 +2090,17 @@ impl DocSession {
         let mut graph = RecipeGraph::of(doc, evaluation, self.part_files());
         self.dress(run, graph.rows_mut());
         graph
+    }
+
+    /// **The document [`Self::recipe_graph`] is drawn from**: the landed
+    /// run's, or the shown document while nothing has landed. What the
+    /// graph reads of a document beside its boxes (a variable's readers)
+    /// is read here, so it agrees with the arrows drawn.
+    pub fn graph_doc(&self) -> &Doc<ProfileProgram> {
+        self.derived
+            .landed
+            .as_ref()
+            .map_or_else(|| self.doc(), |run| &run.doc)
     }
 
     /// **What a landed run's rows read beside the evaluation**: a
@@ -3284,9 +3294,10 @@ impl DocSession {
     ///
     /// It is the whole of that op's admission: its door runs
     /// [`crate::display::drawing_check`] against the committed document,
-    /// and neither drag's table in `perform` refuses it. So a row drawn
-    /// from the LANDED document (the rows') reads the refusal
-    /// for a node deleted since the last landing.
+    /// and neither drag's table in `perform` refuses it. The Properties
+    /// pane's body section (`ViewerBehavior::display_ui`) is offered
+    /// only where this answers `None`, and a node deleted since the last
+    /// landing is refused here though the landed rows still draw it.
     pub fn body_toggle_refusal(&self, node: RecipeNodeId) -> Option<Refusal> {
         crate::display::drawing_check(self.committed_doc(), node)
             .err()
@@ -4015,7 +4026,7 @@ impl DocSession {
     /// the old document goes here.
     ///
     /// The landed run answered the PREVIOUS document: left in place it
-    /// would render the old model's tree and resolve the new
+    /// would render the old model's rows and resolve the new
     /// document's names against it until the first run lands. That is
     /// one instance of the rule, not the rule — hence one value
     /// rebuilt from nothing ([`Derived`]) rather than a field-by-field
@@ -4162,6 +4173,7 @@ impl DocSession {
             body,
             name,
             &the_forms_chart(vec![traced.clone()]),
+            self.tol,
         );
         let half = TRACE_WINDOW_MARGIN * body_reach(ev, face.node, face.body).unwrap_or(1.0);
         pncad::trace::sketch_trace(
@@ -7673,7 +7685,7 @@ mod tests {
     }
 
     /// **The hide admission is asked of the document the op reads, not
-    /// of the one the tree is drawn from**: an instance deleted since
+    /// of the one the graph is drawn from**: an instance deleted since
     /// the last landing still has a tree row, and the answer for it is
     /// the refusal `SetBodyOn` gives.
     #[test]
@@ -7702,7 +7714,7 @@ mod tests {
         assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
         assert!(
             session.tree_rows().iter().any(|row| row.id == instance),
-            "the tree still draws the landed document's row"
+            "the graph still draws the landed document's row"
         );
         let said = session
             .body_toggle_refusal(instance)

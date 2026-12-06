@@ -53,3 +53,5 @@ spelling a kernel-discipline gate's matcher misses (or refuses wrongly),
 which is BLIND's charter (`work/ciw/plan.md`). Id and body unchanged.
 
 Moved from BLIND to CIW on 2026-11-20, by `git mv`, when BLIND merged into CIW: BLIND held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+§6 note (PR 8538): `crates/viewer/src/pane/features.rs` is deleted; the file this cites as where the allowlist fired is gone. The duty it held (a node's readout and verdict) now lives in `pane/status.rs` and `pane/graph.rs`.

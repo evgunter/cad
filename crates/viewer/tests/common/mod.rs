@@ -1222,7 +1222,7 @@ pub fn proposed(
         .proposal(doc, ev, session.tol())
 }
 
-/// **The Place tool opened by a tree pick on `node`**, nothing open
+/// **The Place tool opened by a graph pick on `node`**, nothing open
 /// before ([`viewer::placement::PlacementEditor::pick_node`]): the editor,
 /// or what it said instead.
 #[allow(clippy::result_large_err)]
@@ -1274,7 +1274,7 @@ pub fn half_picked(
 }
 
 /// **The Place tool, through the doors a person's clicks take**: the
-/// placement editor opened on `node` by a tree pick
+/// placement editor opened on `node` by a graph pick
 /// ([`viewer::placement::PlacementEditor::pick_node`]), a split's half
 /// chosen where `body` names one — on a body picked as
 /// itself, its Place performed and the editor opened on the placement

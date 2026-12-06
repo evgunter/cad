@@ -381,3 +381,73 @@ fn a_measure_box_shows_the_landed_value_until_the_next_run_lands() {
     session.pump();
     assert_eq!(measured(&session), reading(0.006));
 }
+
+/// **No words the viewer shows send the reader to a tree**: there is no
+/// feature tree (GUI-DESIGN G6), so no string literal in the crate's
+/// production source — a pick prompt, a hover text, a refusal — says
+/// "tree" as a word. Test-only items are not read; an identifier that
+/// holds the word inside it (`viewer_tree`) is not the word.
+///
+/// *Breaks if* a prompt tells a person to pick something "in the tree".
+#[test]
+fn no_shown_words_send_the_reader_to_a_tree() {
+    use test_utils::source::{Region, cfg_test_extents, code_only, keeping, rust_sources};
+
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut hits = Vec::new();
+    for path in rust_sources(&src) {
+        let text = std::fs::read_to_string(&path).expect("a readable source file");
+        let tests = cfg_test_extents(&code_only(&text));
+        let literals = keeping(&text, &[Region::Literal]).to_ascii_lowercase();
+        let bytes = literals.as_bytes();
+        for (at, _) in literals.match_indices("tree") {
+            let alone = (at == 0 || !word(bytes[at - 1]))
+                && bytes.get(at + 4).is_none_or(|&after| !word(after));
+            if alone && !tests.iter().any(|extent| extent.contains(&at)) {
+                let line = text[..at].lines().count();
+                hits.push(format!("{}:{line}", path.display()));
+            }
+        }
+    }
+    assert!(hits.is_empty(), "shown words that say \"tree\": {hits:#?}");
+}
+
+/// **A node's row read alone is its row in the list**: for every node
+/// of a corpus document, `node_row` answers what `tree_rows` holds for
+/// it (the world, which has no row, answering `None` in both), before
+/// a run lands and after.
+///
+/// *Breaks if* the status read of one node and the rows the graph's
+/// boxes wear stop agreeing on which nodes have a row, or dress them
+/// differently.
+#[test]
+fn a_nodes_row_read_alone_is_its_row_in_the_list() {
+    use viewer::session::DocSession;
+
+    let d = corpus()
+        .find(|d| {
+            d.doc
+                .ids()
+                .iter()
+                .any(|&id| matches!(d.doc.node(id), Some(Node::Space)))
+        })
+        .expect("a corpus document with a space");
+    let ids = d.doc.ids();
+    let mut session = DocSession::inline(d.doc, Tol::witness());
+    let agree = |session: &DocSession, when: &str| {
+        let rows = session.tree_rows();
+        for &id in &ids {
+            let listed = rows.iter().find(|row| row.id == id);
+            assert_eq!(
+                session.node_row(id).as_ref(),
+                listed,
+                "{}, {when}: {id:?}",
+                d.name
+            );
+        }
+    };
+    agree(&session, "before a run lands");
+    session.pump();
+    agree(&session, "landed");
+}

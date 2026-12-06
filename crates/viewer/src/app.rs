@@ -166,10 +166,12 @@ fn container_kind_title(kind: ContainerKind) -> &'static str {
     }
 }
 
-/// The most of the graph/Properties stack the recipe graph is
-/// auto-given: past this, the graph pans and zooms in its own half
-/// rather than crowding the properties out.
-const GRAPH_SHARE_CAP: f32 = 0.5;
+/// **The most of the graph/Properties stack the recipe graph is
+/// auto-given**: about what a four-row feature tree took at the real
+/// window's size, so Properties keeps the room it had. Past this the
+/// graph is fitted into what it has, zoomed out, and pans and zooms
+/// there; a divider the user drags gives it more.
+const GRAPH_SHARE_CAP: f32 = 0.14;
 
 /// What the toolbar says while a canceled run leaves an older picture
 /// on screen (`frame::Progress::Canceled`).
@@ -1474,15 +1476,15 @@ impl ViewerApp {
         self.sync_scene();
     }
 
-    /// Give the recipe graph's tile the height its whole layout wants
-    /// at zoom 1, capped at [`GRAPH_SHARE_CAP`] of the stack it shares
-    /// with Properties. Run only on a frame that drew the graph.
+    /// Give the recipe graph's tile what it needs, the height it would
+    /// draw in at zoom 1, up to [`GRAPH_SHARE_CAP`] of the stack it
+    /// shares with Properties. Run only on a frame that drew the graph.
     ///
     /// The two panes are read TOGETHER — a click on a box is what fills
-    /// the properties — so a three-node graph that pushes the
-    /// Properties heading half a page down is half a pane of nothing.
-    /// A large graph reaches the cap and the stack is split in half,
-    /// the graph panning and zooming inside its own half.
+    /// the properties — and Properties is where the work is typed, so
+    /// the graph takes a modest strip: a one-node graph takes less, and
+    /// a larger one is fitted, zoomed out, into the cap (`Fit` refits
+    /// it to whatever the tile has).
     ///
     /// `wanted` is in points. The stack's own height comes from the two
     /// tiles' last layout, so this is a no-op on the very first frame,
@@ -3253,8 +3255,11 @@ pub fn initial_layout() -> Tree<Pane> {
     let view = tiles.insert_pane(Pane::View);
     // The graph above the properties: selecting in one drives the
     // other, so they are visible together rather than tabbed apart.
-    let stack =
-        egui_tiles::Linear::new_binary(egui_tiles::LinearDir::Vertical, [graph, properties], 0.5);
+    let stack = egui_tiles::Linear::new_binary(
+        egui_tiles::LinearDir::Vertical,
+        [graph, properties],
+        GRAPH_SHARE_CAP,
+    );
     let stacked = tiles.insert_container(egui_tiles::Container::Linear(stack));
     let side = tiles.insert_tab_tile(vec![stacked, view]);
     // Two thirds of the width to the viewport: the panels are this
@@ -3496,7 +3501,7 @@ mod tests {
         for (what, wanted, stack) in [
             ("a graph that wants nothing", 0.0, 500.0),
             ("a graph taller than the stack", 5_000.0, 500.0),
-            ("an ordinary graph", 100.0, 500.0),
+            ("an ordinary graph", 50.0, 500.0),
         ] {
             let answer = graph_fraction(wanted, stack);
             assert!(
@@ -3514,7 +3519,7 @@ mod tests {
     fn the_legitimate_shares_are_distinct() {
         let floor = graph_fraction(0.0, 500.0);
         let cap = graph_fraction(5_000.0, 500.0);
-        let ordinary = graph_fraction(100.0, 500.0);
+        let ordinary = graph_fraction(50.0, 500.0);
         assert_ne!(floor, ordinary, "the floor and an ordinary share");
         assert_ne!(ordinary, cap, "an ordinary share and the cap");
         // All three pairs. A set of three has three of them, and
@@ -11828,11 +11833,10 @@ mod properties_pane_tests {
         use pncad::profile::{Step, Target};
         use pncad::select::{all_faces, all_vertices, vertex_position};
 
-        use super::{Driven, WINDOW};
+        use super::Driven;
         use crate::pane::create::{NEW_PROFILE_ON_FACE, TRACE_NOTHING, USE_THE_PICKED_FACE};
         use crate::session::{DocSession, FaceSelection, Selection, SessionOp, SketchTraceFault};
         use crate::test_support::{inserted, len, placed};
-        use eframe::egui;
 
         /// The cylinder's radius, height, and the boss's reach, back
         /// wall and height, as `boss_tangent_by_value` types them.
@@ -11930,15 +11934,7 @@ mod properties_pane_tests {
         /// **The form, its latches taken from picks of `on` and
         /// `traced`, and the heading against the trace.**
         fn drive(session: DocSession, on: FaceSelection, traced: FaceSelection) -> Driven {
-            // Taller than [`WINDOW`]: the open creation section, the
-            // recipe graph above Properties and a traced profile's
-            // rows do not all fit in it, and the hold message is the
-            // last thing drawn.
-            let mut pane = Driven::in_window(
-                Vec::new(),
-                |app| app.session = session,
-                egui::vec2(WINDOW.x, 1600.0),
-            );
+            let mut pane = Driven::with_seams(Vec::new(), |app| app.session = session);
             pane.app.drafts.on_face_open = true;
             pane.settle();
             pane.click(crate::pane::create::ADD_FEATURE);
@@ -16499,6 +16495,70 @@ mod properties_pane_tests {
                 "the graph is drawn: its Fit"
             );
             driven
+        }
+
+        /// The graph's share of the model stack, as the tiles hold it.
+        fn graph_share(driven: &Driven) -> f32 {
+            let tiles = &driven.app.tree.tiles;
+            let graph = tiles
+                .find_pane(&super::super::Pane::Graph)
+                .expect("a graph");
+            let stack = super::super::model_stack(tiles).expect("stacked");
+            let Some(egui_tiles::Tile::Container(egui_tiles::Container::Linear(linear))) =
+                tiles.get(stack)
+            else {
+                panic!("the model stack is a linear container");
+            };
+            let total: f32 = linear.shares.iter().map(|(_, share)| share).sum();
+            linear.shares[graph] / total
+        }
+
+        /// **The graph's tile is fitted to what it needs, up to the
+        /// cap, until the user drags the divider**: the startup graph
+        /// wants more than the cap and is given it; once
+        /// `split_dragged` is set, a share written by hand stays.
+        ///
+        /// *Breaks if* the fitting overwrites a divider the user took
+        /// over, or stops fitting before they do.
+        #[test]
+        fn the_graph_share_is_fitted_until_the_divider_is_dragged() {
+            let mut driven = graph_shown();
+            let fitted = graph_share(&driven);
+            assert!(
+                (fitted - super::super::GRAPH_SHARE_CAP).abs() < 0.01,
+                "the startup graph reaches the cap: {fitted}"
+            );
+            let tiles = &mut driven.app.tree.tiles;
+            let graph = tiles
+                .find_pane(&super::super::Pane::Graph)
+                .expect("a graph");
+            let properties = tiles
+                .find_pane(&super::super::Pane::Properties)
+                .expect("properties");
+            let stack = super::super::model_stack(tiles).expect("stacked");
+            let set = |tiles: &mut egui_tiles::Tiles<super::super::Pane>| {
+                if let Some(egui_tiles::Tile::Container(egui_tiles::Container::Linear(linear))) =
+                    tiles.get_mut(stack)
+                {
+                    linear.shares.set_share(graph, 0.8);
+                    linear.shares.set_share(properties, 1.2);
+                }
+            };
+            set(tiles);
+            driven.quiet();
+            assert!(
+                (graph_share(&driven) - fitted).abs() < 0.01,
+                "undragged, the fitting puts the share back: {}",
+                graph_share(&driven)
+            );
+            driven.app.split_dragged = true;
+            set(&mut driven.app.tree.tiles);
+            driven.quiet();
+            assert!(
+                (graph_share(&driven) - 0.4).abs() < 0.01,
+                "dragged, the user's share stays: {}",
+                graph_share(&driven)
+            );
         }
 
         /// The name the placement's box draws.

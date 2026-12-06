@@ -1670,13 +1670,15 @@ one pair and share one dressing), so a box and its node's status say
 the same. It stands above the Properties pane in the starting layout
 (`app::initial_layout`), and like the viewport it is drawn outside the
 chrome's scroll container: it pans and zooms its own canvas. Its tile
-is sized to the height the whole layout draws in at zoom 1, capped at
-half the stack (`ViewerApp::fit_graph_share`), since the two panes are
-read together and a small graph over a short Properties pane is room
-given to nothing; past the cap the graph pans in its half. A divider
-the user drags is theirs, and the sizing stops. While nothing has moved
-the camera, a canvas the sizing resizes is fitted again. A document
-opened or created starts the pane afresh, fitted.
+is given what the graph needs (the height it would draw in at zoom 1,
+`GraphClicks::wanted`) up to a modest cap, `app::GRAPH_SHARE_CAP` of
+the stack, about what a four-row feature tree took at the real
+window's size (`ViewerApp::fit_graph_share`). The two panes are read
+together and Properties is where the work is typed, so Properties keeps
+that room, and a larger graph is fitted, zoomed out, into the strip it
+has. A divider the user drags is theirs, and the sizing stops. While
+nothing has moved the camera, a canvas the sizing resizes is fitted
+again. A document opened or created starts the pane afresh, fitted.
 
 **Where the boxes go is a function of structure.**
 `RecipeGraph::layout_input` hands `graph_layout::layout` one size for
@@ -1713,22 +1715,34 @@ for a reference seat's, dotted for an observed read
 
 **What a click does.** A click on a box hands the frame
 `SessionOp::Select` of its node, a pick, which an open tool takes; a click on its indicator hands
-`SessionOp::Follow`, a link followed, which opens the node's status in
-Properties and seats nothing. The pointer over a box writes
+`SessionOp::Follow`, a link followed, which opens a node's status in
+Properties and seats nothing: a failed node's own, and a poisoned
+node's cause's, the node its status points at (G4). The pointer over a box writes
 `ViewerBehavior::row_hovered`, the slot the viewport lights a
 clearance's witness by. The
 first frame fits the whole graph, as the pane's **Fit** button does; a
 drag pans and the wheel (at the viewport's rate per notch) or a pinch
 zooms about the pointer, unless a window or popup covers it. A
-selection made outside the pane centres its node's box, and one made
-by a click in it does not, so a box clicked stays under the pointer.
+selection made outside the pane brings its node's box into view by the
+least pan (`Camera::brought_into_view`): none when the box is already
+wholly on the canvas, and otherwise only as far as its nearer edge
+needs. One made by a click in the pane does not pan, so a box clicked
+stays under the pointer, and the find field centres the box it finds.
+
+**The keyboard and a screen reader reach every box.** Each box is a
+focusable widget whose `WidgetInfo` says its node's name and status
+word, so AccessKit reads the status the box draws only as a glyph.
+A box off the canvas is still registered, though not drawn, with a
+rectangle cut to the canvas so no pointer lands on it. Tab reaches it,
+and focus on a box brings it into view by the same least pan, a frame
+later.
 
 **The label driver reaches the boxes** as it reaches any row: each
 name, readout and glyph is a painted galley, which
 `app::drive::landed_in` reads off the frame, and a click at a name
 lands inside its box. A galley keeps the whole text it was laid out
-from, so a name the box elides is still found by the full name. While the Features tab is the one shown, the
-graph is not drawn and nothing of it is found.
+from, so a name the box elides is still found by the full name. A box
+off the canvas is not drawn and is not found.
 
 ### Zoom to fit frames what is drawn
 
@@ -2769,12 +2783,16 @@ rule.
 The **value rows** are derived, never held: exactly the freedoms the
 live mates leave, by the kernel's rule (`Placed::freedoms`), the slides
 those the copy's geometry leaves (`editor_core::mate::slides_left_along`).
-Each is prefilled where the copy stands snapped onto the mates
-(`session/snap.rs`): the mate fixing a direction turns the copy's mated
-direction the least way onto the target's and moves its mated point the
-shortest way onto the target's plane or line, a point mate beside it
-carries the point onto the target's, and the orientation written is the
-one nearest the snapped turn. The numbers are read back where the snap
+Each is prefilled where the copy stands seated on the mates
+(`editor_core::mate::seat`, the step `Recording::constrain` and
+`Recording::place_mated` read too): the mate fixing a direction turns
+the copy's mated direction the least way onto the target's and moves
+its mated point the shortest way onto the target's plane or line, a
+point mate beside it carries the point onto the target's, and the
+orientation written is the one nearest where that least turn stands
+the copy, or where the least turn is undetermined (the copy's direction
+within the band of the target's reversed) the one a refusal at its pole
+names (`seat::seated`). The numbers are read back where the seat
 stands the copy through the chart that will place it
 (`editor_core::mate::read_back`). A number the person typed on a
 surviving freedom is kept, and so is a loaded value reading a named

@@ -4,6 +4,8 @@ kind: issue
 title: Comments outside the viewer still name the retired feature tree as where a refusal renders
 status: open
 opened: 2026-12-06
+priority: P3
+cost: E
 ---
 
 
@@ -22,15 +24,18 @@ as where a refusal is drawn:
 - `crates/editor-core/tests/refusal_concision.rs`: the header (~4),
   ~109 and ~957.
 - `crates/editor-core/tests/node_standing.rs`,
-  `crates/editor-core/tests/name_words_corpus.rs`,
-  `crates/editor-core/src/spoken.rs`,
-  `crates/editor-core/src/product.rs` (~391, "per state the feature
-  tree draws that node in").
-- `crates/topo/src/boolean/refusal_routes.rs` (~2586) and
-  `crates/topo/tests/m3_pr3_split.rs` (~1102).
-- `demos/render-gui.sh` (~9) and `demos/README.md` (~766, ~806: "the
-  feature tree", "a measure is a tree row reading"), and
-  `demos/tour/src/mcplate.rs` (~85).
+  `crates/editor-core/tests/name_words_corpus.rs` and
+  `crates/editor-core/src/spoken.rs` (unowned; kept here).
+- `crates/topo/tests/m3_pr3_split.rs` (~1102).
+- `demos/render-gui.sh` (~9), and the unowned `demos/README.md`
+  (~766, ~806: "the feature tree", "a measure is a tree row reading")
+  and `demos/tour/src/mcplate.rs` (~85).
+
+The paths outside ciw's fence that have an owner are filed on their
+programs: `crates/editor-core/src/product.rs` on borders
+(`borders/product-rs-names-the-retired-feature-tree`) and
+`crates/topo/src/boolean/refusal_routes.rs` on cleavetail
+(`cleavetail/refusal-routes-names-the-retired-feature-tree`).
 
 Find them with `rg -n -i 'feature tree|feature-tree|tree row'` over
 those paths. This is wording only. The sentences the census measures

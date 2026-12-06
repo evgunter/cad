@@ -62,7 +62,7 @@ use crate::history::{History, HistoryNotice};
 /// through it. When a resolution IS attempted and the scan refuses
 /// (unreadable header, duplicate id), that refusal arrives typed at
 /// the instantiate node, carrying the store's sentence naming the
-/// offending files — the tree badge GUI-3 built is where it renders.
+/// offending files — the status badge GUI-3 built is where it renders.
 #[derive(Debug)]
 pub struct DirResolver {
     dir: PathBuf,

@@ -1448,10 +1448,18 @@ fn status_of(
     }
 }
 
-/// **The nodes that have a row**, in the rows' order: the run's
-/// order where there is a run, the document's where there is none. The
-/// world is no feature: it is in every document, is never deleted, and
-/// only a placement's target reads it, so it has no row.
+/// **Whether `node` has a row**: every node but the world, which is no
+/// feature — it is in every document, is never deleted, and only a
+/// placement's target reads it. The one spelling of the rows'
+/// membership, which [`row_nodes`] and `DocSession::node_row` read.
+#[must_use]
+pub fn has_row(node: &Node<ProfileProgram>) -> bool {
+    !matches!(node, Node::World)
+}
+
+/// **The nodes that have a row** ([`has_row`]), in the rows' order:
+/// the run's order where there is a run, the document's where there is
+/// none.
 fn row_nodes<'d>(
     doc: &'d Doc<ProfileProgram>,
     evaluation: Option<&Evaluation<f64>>,
@@ -1462,7 +1470,7 @@ fn row_nodes<'d>(
     };
     order.into_iter().filter_map(|id| {
         doc.node(id)
-            .filter(|node| !matches!(node, Node::World))
+            .filter(|node| has_row(node))
             .map(|node| (id, node))
     })
 }
@@ -1698,6 +1706,9 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         // The input's door shipped a body that does not finish: a
         // kernel defect, and no author's slot refused.
         NodeErrorKind::NotFinished { .. } => None,
+        // A door stood a body past the session box: what stood it is a
+        // value the person chose, and no slot refused.
+        NodeErrorKind::PastSessionBox { .. } => None,
         // A sweep door's leaf the consuming node could not finish (the
         // box scalars' switch): no author's slot refused.
         NodeErrorKind::UnfinishedLeaf { .. } => None,

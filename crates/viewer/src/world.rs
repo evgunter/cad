@@ -1521,7 +1521,7 @@ impl core::fmt::Display for InSpaces {
 }
 
 /// **The space a new datum goes in for the selected `node`**: the space
-/// it is drawn in ([`drawn_space`]), so the tree's path and the
+/// it is drawn in ([`drawn_space`]), so the graph's path and the
 /// viewport's agree.
 ///
 /// # Errors

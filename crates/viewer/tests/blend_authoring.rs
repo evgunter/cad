@@ -759,7 +759,7 @@ fn a_stranded_selection_refuses_typed_rather_than_shrinking() {
     );
 }
 
-/// **The kernel's own blend refusal reaches the tree badge** from the
+/// **The kernel's own blend refusal reaches the status badge** from the
 /// authored path: a radius the geometry cannot take fails the node,
 /// and the row shows the kernel's words unaltered.
 #[test]
@@ -1385,7 +1385,7 @@ fn an_emptied_set_releases_its_target() {
     assert_eq!(blend(&tools).count(), 0);
 }
 
-/// **A drawn pick names a body; a tree click does not.** The all-edges
+/// **A drawn pick names a body; a graph click does not.** The all-edges
 /// affordance's fallback target reads the selection, and answering
 /// `body: 0` for a feature would be a guess that reads wrong on
 /// exactly the multi-body nodes the narrowing is for.
@@ -1423,7 +1423,7 @@ fn only_a_drawn_selection_names_a_body_for_the_all_edges_door() {
     assert_eq!(
         DrawnBody::of_selection(&Selection::Node(target)),
         None,
-        "a feature picked in the tree does not say which body"
+        "a box picked in the graph does not say which body"
     );
     assert_eq!(DrawnBody::of_selection(&Selection::None), None);
 }

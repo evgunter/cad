@@ -381,7 +381,7 @@ impl Hovered {
 /// is GQ7 and deferred by design.
 ///
 /// **ONE value for the viewport and the panels.** A face picked in the
-/// viewport and a node clicked in the tree write the same field, which
+/// viewport and a node clicked in the graph write the same field, which
 /// is what makes "click a face, watch its feature highlight" a
 /// property of the state rather than of two widgets agreeing —
 /// [`Selection::node`] is the one inversion both read.
@@ -412,8 +412,8 @@ impl Selection {
     /// ([`FaceSelection::feature`] — the node that MADE the face, not
     /// the copy that drew it).
     ///
-    /// **The one home for the viewport→tree inversion.** The feature
-    /// tree's highlight and the property panel's slot rows both read
+    /// **The one home for the viewport→graph inversion.** The recipe
+    /// graph's mark and the property panel's slot rows both read
     /// it, so a face pick reaches them without either of them knowing
     /// what a face is.
     pub fn node(&self) -> Option<RecipeNodeId> {
@@ -427,7 +427,7 @@ impl Selection {
     }
 
     /// **The node a seated tool takes from this selection**: the node
-    /// itself for a tree click, and for a viewport pick the node whose
+    /// itself for a graph click, and for a viewport pick the node whose
     /// DRAWN body the ray met ([`FaceSelection::node`]).
     ///
     /// A different question from [`Selection::node`], and the two
@@ -437,8 +437,8 @@ impl Selection {
     /// (a placement mints no name), and a flat on a filleted body by
     /// the feature the fillet consumed. A tool fed that feature would
     /// author against a body sitting somewhere the user did not click,
-    /// or against geometry the picture no longer shows. So the tree's
-    /// highlight and the property panel ask [`Selection::node`], and
+    /// or against geometry the picture no longer shows. So the graph's
+    /// mark and the property panel ask [`Selection::node`], and
     /// every seated tool asks this — `crate::tools`' one pick route.
     ///
     /// A pick is on a world placement's copy (A10), and a seat takes the
@@ -455,7 +455,7 @@ impl Selection {
     }
 
     /// **The output body a viewport pick hit** ([`FaceSelection::body`]),
-    /// beside [`Selection::seat_node`]; a tree click names none.
+    /// beside [`Selection::seat_node`]; a graph click names none.
     pub fn seat_body(&self) -> Option<u32> {
         match self {
             Self::Face(face) => Some(face.body),

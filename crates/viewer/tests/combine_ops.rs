@@ -1009,7 +1009,7 @@ fn the_place_tool_places_a_body_with_values() {
     ));
 }
 
-/// **A tree pick opens the Place tool's placement editor**, with no
+/// **A graph pick opens the Place tool's placement editor**, with no
 /// mate row and none focused: on a copy, that copy's placement, its
 /// bundle as written; on a body picked as itself, Place —
 /// whether nothing places it, one copy does, or two do — so a body shown
@@ -1082,7 +1082,7 @@ fn a_tree_pick_opens_the_place_tools_editor() {
     );
 }
 
-/// **A tree pick on the Place tool opens no door on what is no body**,
+/// **A graph pick on the Place tool opens no door on what is no body**,
 /// typed: a profile is not placeable. A pattern's family opens the
 /// pattern's placement, which the panel names as the pattern (the body
 /// it reads, picked as itself, is a body and is placed), and a split
@@ -3601,7 +3601,7 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             ToolKind::Boolean | ToolKind::Pattern | ToolKind::Part => PickKinds::FacesAndEdges,
             // Its sections are profiles, picked by their outlines.
             ToolKind::Loft => PickKinds::Any,
-            // It opens faces, and its body is theirs or a tree pick.
+            // It opens faces, and its body is theirs or a graph pick.
             ToolKind::Shell => PickKinds::FacesOnly,
         };
         assert_eq!(tools.pick_kinds(), want, "{kind:?}");
@@ -4011,7 +4011,7 @@ fn the_part_seats_track_the_part_door() {
 }
 
 /// **A body seat reads a split's half by its port**: a pick on a
-/// placed half's copy seats that copy, and a split picked in the tree
+/// placed half's copy seats that copy, and a split picked in the graph
 /// waits for its half — the commit refuses typed until one is chosen,
 /// and then reads that port.
 #[test]
@@ -4046,7 +4046,7 @@ fn a_body_seat_reads_a_split_half_by_its_port() {
         "of the half"
     );
 
-    // A tree pick of the split names neither half: the seat refuses
+    // A graph pick of the split names neither half: the seat refuses
     // naming itself, and reads the half once it is chosen.
     let mut tool = PatternTool::new();
     tool.pick(&doc, split);
@@ -4204,7 +4204,7 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
     }
 }
 
-/// **The part tool seats a pattern picked in the tree**: a pick on a
+/// **The part tool seats a pattern picked in the graph**: a pick on a
 /// family of copies is on the family, not on the body it copies.
 #[test]
 fn the_part_tool_seats_a_pattern_picked_in_the_tree() {
@@ -4325,7 +4325,7 @@ fn a_union_across_two_flush_contacts_lands_as_one_action() {
     );
 }
 
-/// **The boolean tool's picks carry their ports.** Two tree picks of a
+/// **The boolean tool's picks carry their ports.** Two graph picks of a
 /// split wait for their halves (`HalfUnchosen` until chosen); the chosen
 /// ports survive a change of operation both ways, members to seats and
 /// back; a pending pick survives the change too; and the union of the
@@ -4687,8 +4687,8 @@ fn a_boolean_reads_the_pattern_member_picked_in_the_viewport() {
     assert_volume(&mut session, cut, one - small, tol);
 }
 
-/// **A family picked in the tree is read whole, and a member chosen
-/// reads that member alone**: a tree pick names the node, so a boolean
+/// **A family picked in the graph is read whole, and a member chosen
+/// reads that member alone**: a graph pick names the node, so a boolean
 /// seat reads every member (`D10 [repetition]`) and the line says so;
 /// choosing a member, by the index values the family enumerates,
 /// re-reads the seat as that member, in a union and in a subtraction

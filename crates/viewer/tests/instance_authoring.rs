@@ -2,7 +2,7 @@
 //! (GAUTH-3). A directory of part documents, a new assembly authored
 //! into it through `SessionOp::AddInstance`, the two instances mated
 //! with the shipped op, saved, reloaded and re-evaluated — plus every
-//! refusal arm the door owns, and the tree badges an authored
+//! refusal arm the door owns, and the status badges an authored
 //! reference can end up wearing.
 //!
 //! The fixture is the gallery-shaped workspace the GUI-4 suites use
