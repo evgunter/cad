@@ -2,11 +2,11 @@
 id: an-interval-over-a-box-covers-far-more-than-the-configurations-a-document-reaches
 kind: issue
 title: An interval over a parameter box covers far more than the configurations the document reaches, and each over-wide reading has been repaired at its own site
-status: open
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: H
-design: true
+closed: 2026-12-06
 ---
 
 
@@ -104,3 +104,28 @@ width and whether `Sym<T>`'s `axis` builds its interval half through
 (the clearance's monotone oracle, unshipped and unmeasured); the
 census between carried members at plain `Interval` already has its
 row and moves to the pair with it; `Real::chosen_point` is PR 7835's.
+
+## Closed (2026-12-06): decided by Ev on PR 7852
+
+Ev took both decisions (PR 7852, 2026-12-06). The one answer this row
+asked for is ERROR-DESIGN E12's Decision: over a box a value is its
+expression and every read encloses it; no site is re-spelled for the
+box's sake. What it replaces is scheduled row by row:
+
+| what is replaced | row |
+|---|---|
+| a sign read at the value's interval alone | `a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice` (the read door) |
+| a validity check, an arm choice, an off-log check | `a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer` |
+| a reported range | `a-reported-measures-range-over-a-box-is-its-values-bracket`, `check-7s-volume-reading-is-loose-over-a-box` |
+| a document built over a box at plain `Interval`, and its tests | `a-document-can-still-be-built-over-a-parameter-box-at-plain-interval` |
+| sites re-spelled so a parameter enters once, landed and scheduled | `sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression` |
+| compensators (the point refuter, split budgets, registrations, slacks) | `compensators-built-for-wide-reads-are-not-re-measured-once-a-read-encloses-the-expression` |
+| a derivative's enclosure over a box (`Dual<Interval>`) | `a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters` |
+| the Boolean's census between carried members, run at plain `Interval` over a joint box | `the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart`, filed in PR 7723 |
+| a point picked out of an enclosure (`Real::chosen_point`) | `[ev]` PR 7835 |
+| text that still says a box is read at its interval | `code-docs-and-design-pages-off-pr-7852s-diff-still-say-a-box-is-read-at-its-interval` |
+| what stops a new reader | `nothing-stops-a-new-reader-from-consulting-a-box-values-bracket-outside-the-read-door` |
+
+Kept, and not scheduled: interval arithmetic itself; the enclosure of
+one real at a point; boxes in a chart's own coordinates; iteration
+enclosures; the value channel.

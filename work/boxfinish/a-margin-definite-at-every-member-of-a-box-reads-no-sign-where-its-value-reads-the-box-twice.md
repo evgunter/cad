@@ -1,13 +1,12 @@
 ---
 id: a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice
 kind: issue
-title: a margin whose parameter cancels in its expression reads undecided over a box where an enclosure of its form would decide it; whether any document's leaf needs that reading is being measured (M19)
+title: Over a box a read encloses the value's expression: the read door, signs first, with its cost measured as part of what it shows
 status: open
 opened: 2026-11-28
 priority: P1
 cost: H
 refs: [real-margin-dependency-widening, a-margin-whose-form-is-a-nonzero-constant-escalates-over-a-box]
-design: true
 pr: 7852
 ---
 
@@ -257,3 +256,49 @@ body carries the summary. For the unit, once Ev answers:
 - **Soundness evidence to keep as rows:** the tilted cut's certified set
   ends 1e-6 to 3e-6 short of the real change at offset 0.399575; the
   member rebuild at each certified leaf's ends is the regression.
+
+## Decided (Ev, 2026-12-06, PR 7852): the read door
+
+Ev took both decisions: over a parameter box a value is its
+expression and every read encloses it ("standardizing on this sounds
+good"), and `Interval` keeps three roles and loses the box ("it seems
+like it *can* work, and can work in a unified, comprehensive way,
+while intervals could not"). ERROR-DESIGN E1, E6 and E12 and DESIGN
+`[scalars]` carry the text.
+
+**This row is the first unit: the read door**, for signs.
+- One door at the pair's decision: a sign over a box is read on the
+  intersection of the value's enclosure and a certified enclosure of
+  the value's expression over the box's brackets. The first method
+  behind it is the first-order enclosure; the normal form is a method
+  behind the same door. The notes under "Measured 2026-12-05" are the
+  build's.
+- **Order.** The value's own interval settles 56.5 % of the tour's
+  first drive's 4.37 million reads and an exact symbolic zero 41.9 %
+  (M26 part 1); asking the expression before those cost 1.9 million
+  asks of about 60 µs for nothing. The door asks the expression only
+  where the cheap paths leave a read unsettled.
+- **Its cost is part of what it shows** (Ev, 2026-12-06: "i worry that
+  for some of these the compute time might be prohibitive, and it'd be
+  good to learn that and think about how to mitigate it early"): leaf
+  time and total time on the tour's drives and the tilted cut against
+  main, in the PR body, with M28's growth law (cost per read against
+  expression size, document size and parameter count). If M28 shows
+  growth that a larger document cannot pay, the mitigation is weighed
+  by the designers before the units below are cut.
+- With it: the gate that holds the line
+  (`nothing-stops-a-new-reader-from-consulting-a-box-values-bracket-outside-the-read-door`)
+  and the re-wording of text its change makes false
+  (`code-docs-and-design-pages-off-pr-7852s-diff-still-say-a-box-is-read-at-its-interval`).
+- Tier at dispatch: dual (H: every certified leaf reads through it).
+
+**What waits on it** (each parked on this row):
+`a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer`,
+`a-reported-measures-range-over-a-box-is-its-values-bracket`,
+`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`
+and the rows it lists,
+`compensators-built-for-wide-reads-are-not-re-measured-once-a-read-encloses-the-expression`,
+and the rows parked here before.
+**Beside it, not waiting:**
+`a-document-can-still-be-built-over-a-parameter-box-at-plain-interval`
+(the expression-off lane goes, after its differential).
