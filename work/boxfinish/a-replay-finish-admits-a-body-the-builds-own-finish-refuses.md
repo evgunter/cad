@@ -169,3 +169,43 @@ Every round's brief and reply is on `boxfinish/briefs` under
   answer (whether a payload-carrying scalar can hold certificates
   through `Real::Carries`; the memory and time numbers), and not
   before.
+
+## Rounds 16 to 18 (2026-12-06): the counts move the lean to a fixed count inside each number
+
+- **The counts** (probe 3, `probe/briefs/M27-Q6-report.md` on
+  `boxfinish/briefs`): over the dual corpus a build does about 2,600
+  arithmetic operations for each number it keeps (649 M against
+  316,574 over 124 runs; the largest step 29.7 M operations; the
+  largest document 104 M against 65,738).
+- **Round 16:** both, the counts end both earlier thresholds. A holds
+  the state if a step's tape is dropped at the step's end. B: to drop
+  it the build must LIST the numbers the step's result keeps, and
+  nothing in the tree lists a body's numbers; B moves toward the first
+  fallback.
+- **Round 17:** A concedes the listing point (`Real: Copy`, so a
+  number cannot release its row; registering at every mint door is the
+  hand-kept visitor both counted against a parallel table) and moves
+  its lean to the first fallback. Numbers that enter from concrete
+  `f64` code and are then stored separate neither state: today's dual
+  refuses typed there, and the hole belongs to one gated build at any
+  scalar that also runs the certifying code. One point for the state,
+  B's: a number with no identity has no row by construction, where
+  under the fallback a re-entry door that forgets to set a poison
+  derivative reads as zero.
+- **Round 18:** signed by both. The state's condition: "memory and
+  time hold: the build can list the numbers a step's result keeps, so
+  that each step's working rows or tape are dropped at the step's end;
+  with that, the largest single step's transient memory is at most
+  2 GB; and the build with its rows filled takes no longer, summed
+  over the tour and the dual corpus at each document's own n, than one
+  plain `f64` record plus n dual runs." What the probe must report, in
+  the order that decides: whether a payload-carrying scalar can hold
+  the gates' certificates; numbers entering from outside the generic
+  scalar (which make stored numbers, and what today's dual does at
+  each); whether a node value's numbers can be listed; today's dual
+  time against `f64`; the distribution of n; which certificate fields
+  hold scalar-typed numbers; bytes per tape entry.
+- **What Ev is asked now:** the rule (one gated build, gates on base
+  values, the derivatives kept in the first of the three places that
+  holds) and DL1's sentence in the part that holds under the state and
+  the first fallback. The state is called by the probe.
