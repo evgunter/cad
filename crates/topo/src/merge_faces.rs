@@ -24,13 +24,14 @@
 //! reads an operand the same way, so the ladder is consistent end to
 //! end). A pair a Boolean glued one carrier reaches the merge on one
 //! surface record already: the glue left its faces there
-//! ([`Body::one_record`]), so the one-key rung reads it. A run whose
-//! faces glue on their margins across distinct keys is the act that
-//! leaves them one record followed by the surgery
-//! ([`Body::one_record_of_run`]): the record kept is the one alone also
-//! worn by faces outside the run, else its arena-first member's, fixed
-//! rules that read no values; a curved run whose surgery the inventory
-//! stops is left on that record unmerged. Which face survives the surgery does not enter: a plug in
+//! ([`Body::one_record`]), so the one-key rung reads it. The pairs only
+//! propose a run; a run across distinct keys acts only where its class
+//! reading holds ([`Body::one_record_of_run`]): some record the run
+//! wears holds every cell the merge moves, its interior vertices
+//! included, within ε. The act leaves the run on the first such record
+//! by the key rule, then the surgery runs; a curved run whose surgery the
+//! inventory stops is left on that record unmerged. A run no record
+//! holds refuses typed ([`MergeCoplanarError::ClassUnheld`]). Which face survives the surgery does not enter: a plug in
 //! another member's hole is read like any other member
 //! ([`MergedGroup::kept`]). A face whose surface slot is pending
 //! is a THIRD kind ([`MergeKind::Placeholder`]): the door
@@ -1880,12 +1881,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// survivor), `kef` leaves the edge's vertex as a lone-vertex ring of
     /// the survivor, which `mekr` then `kev` delete.
     ///
-    /// **The merged face keeps one member's description**: the run's
-    /// faces are first left on one record (module docs), and the merged
-    /// face keeps its arena-first member's, a fixed rule that reads no
-    /// values. The face arena reuses freed slots, so arena-first is not
-    /// first-written. The survivor wears the description from before the
-    /// surgery, whether or not it is that member's face.
+    /// **The merged face keeps a record that holds every face of its
+    /// run.** The adjacent pairs only propose the run. Its class reading
+    /// ([`Body::one_record_of_run`]) reads every cell the merge moves
+    /// (each member's vertices, the interior ones the pruning deletes
+    /// included, and its edges) against each record the run wears, and
+    /// the run is left on the first that holds by the key rule
+    /// (module docs) before the surgery, so a deleted vertex was read
+    /// against the description that replaces it. A run no record holds
+    /// refuses ([`MergeCoplanarError::ClassUnheld`]). The survivor wears
+    /// that record, with its arena-first member's sense.
     ///
     /// **The kept faces' boundaries are re-described.** An absorbed
     /// face's boundary edges end on its survivor still described
@@ -2504,9 +2509,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     }
 
     /// **The description a group's merged face keeps**, `(surface,
-    /// sense)`: its arena-first member's, a fixed rule that reads no
-    /// values, once the run's act has left every member on one record
-    /// ([`Body::one_record_of_run`]).
+    /// sense)`: the record the run's class reading kept, which every
+    /// member wears once the act has run ([`Body::one_record_of_run`]),
+    /// with its arena-first member's sense.
     ///
     /// # Panics
     ///

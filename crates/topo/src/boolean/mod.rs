@@ -4624,10 +4624,9 @@ pub enum BooleanError {
     },
     /// A face a one-carrier glue moved onto the kept record has a
     /// boundary that does not certify there
-    /// ([`crate::Body::one_record`]): the glue decided the pair one
-    /// carrier over every face it moves, so the boundary lay within the
-    /// band of the kept carrier, and a certificate that refuses it
-    /// contradicts that verdict.
+    /// ([`crate::Body::one_record`]): the class reading held every cell
+    /// it moves within ε of the kept record, and a certificate that
+    /// refuses it contradicts that reading.
     ///
     /// An abort: a kernel fault (row 4).
     OneRecordUncertified {

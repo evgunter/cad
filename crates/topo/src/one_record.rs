@@ -487,9 +487,9 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     ///
     /// The re-chart door's
     /// ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing)).
-    /// After a verdict decided Zero over every face it moves, a boundary
-    /// that does not certify on the kept chart is a kernel defect, which
-    /// the caller types as one.
+    /// The token's reading held every cell it moves within ε of the kept
+    /// record ([`mint`]), so a boundary that does not certify on the kept
+    /// chart is a kernel defect, which the caller types as one.
     pub(crate) fn one_record(
         &mut self,
         site: crate::policy_lane::KernelSite,
@@ -626,13 +626,15 @@ impl<T: Decide> Body<T> {
 
 impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// **The two faces a smooth join was decided across, left on one
-    /// record**: the act ([`Body::one_record`]) on the token `verdict`
-    /// mints, and the row it records. The kept record is the one alone
-    /// also worn by faces outside the two ([`kept_of`]), else `first`'s,
-    /// the face the sweep wrote first; the moved face's closure under
-    /// same-record adjacency moves with it ([`moved_closure`]). A smooth
-    /// join that is no slit faces one way across the edge, so the two
-    /// faces' material sides agree.
+    /// record**: the act ([`Body::one_record`]) on the token the class
+    /// reading mints over the two faces ([`mint`]), and the row it
+    /// records. `verdict` proposes the pair. The kept record is, of the
+    /// two that hold every cell the act moves, the one alone also worn by
+    /// faces outside the two ([`kept_of`]), else `first`'s, the face the
+    /// sweep wrote first; the moved face's closure under same-record
+    /// adjacency moves with it ([`moved_closure`]). A smooth join that is
+    /// no slit faces one way across the edge, so the two faces' material
+    /// sides agree.
     ///
     /// Returns the row, its cells the two faces, `first`'s first; `None`,
     /// and nothing written, where they already wear one record.
@@ -641,7 +643,9 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     ///
     /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) where the
     /// verdict's edge no longer joins its two faces or `first` is not one
-    /// of them, and the re-chart's ([`Body::one_record`]).
+    /// of them; [`EulerOpError::ClassUnheld`] where neither record holds
+    /// the other face's cells ([`mint`]); the re-chart's
+    /// ([`Body::one_record`]).
     pub fn one_record_across(
         &mut self,
         verdict: SmoothAcross,

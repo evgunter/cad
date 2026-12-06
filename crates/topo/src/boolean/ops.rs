@@ -6511,8 +6511,9 @@ impl OneRecordTokens {
         Self::default()
     }
 
-    /// **Each glued one-carrier pair's token lowered to the result's
-    /// faces through the Boolean's face lineage**, never through records
+    /// **Each glued one-carrier pair's token, minted by the class reading
+    /// over the result's faces it moves and lowered to them through the
+    /// Boolean's face lineage**, never through records
     /// ([`lowered_faces`]): the kept and other records are the two
     /// decided faces' records in the result's keys, and the moved set is
     /// every result face the moved operand faces the glue read over
@@ -6534,10 +6535,13 @@ impl OneRecordTokens {
     ///
     /// # Errors
     ///
-    /// [`BooleanError::JoinDesync`] where a result face an edge joins on
-    /// the other record to a moved face is no lowered face: the lineage
-    /// lost a fragment of a face the verdict was read over, a kernel
-    /// defect.
+    /// [`BooleanError::ClassUnheld`] where the census's kept record does
+    /// not hold every cell of the result faces a pair's token moves
+    /// ([`crate::one_record::mint`], offered that record alone: the glue's
+    /// verdict was read over that move). [`BooleanError::JoinDesync`]
+    /// where a result face an edge joins on the other record to a moved
+    /// face is no lowered face: the lineage lost a fragment of a face the
+    /// verdict was read over, a kernel defect.
     pub(super) fn of_result<T: geom_brep::ScalarLanes>(
         op: BooleanOp,
         result: &Body<T>,
@@ -6641,8 +6645,8 @@ impl OneRecordTokens {
     /// # Errors
     ///
     /// [`BooleanError::OneRecordUncertified`]: a moved boundary that
-    /// does not certify on the kept record after the glue decided it one
-    /// carrier over every face it moves, a kernel defect.
+    /// does not certify on the kept record after the class reading held
+    /// every cell it moves there, a kernel defect.
     pub(super) fn act<T: Decide + crate::props::AtRestPolicy>(
         &self,
         body: &mut Body<T>,
