@@ -93,13 +93,13 @@ impl BoxWall {
     }
 
     /// Its place in [`Self::ALL`].
-    const fn index(self) -> usize {
-        let axis = match self.axis {
+    const fn slot(self) -> usize {
+        let first = match self.axis {
             BoxAxis::X => 0,
             BoxAxis::Y => 2,
             BoxAxis::Z => 4,
         };
-        if self.positive { axis } else { axis + 1 }
+        if self.positive { first } else { first + 1 }
     }
 
     /// A point's coordinate toward this face: its own along the axis, or
@@ -642,7 +642,7 @@ pub(crate) fn points_reach_in_session_box(
         .into_iter()
         .map(|p| Walls::by(|wall| unread(wall.along(p))))
         .fold(Walls::zero(), Walls::max);
-    match Walls::by(|wall| reach.0[wall.index()] + slack).past(SESSION_BOX_REACH, band) {
+    match Walls::by(|wall| reach.0[wall.slot()] + slack).past(SESSION_BOX_REACH, band) {
         None => Ok(()),
         Some(walls) => Err(ValidationError::OutsideSessionBox { walls }),
     }
