@@ -1,7 +1,9 @@
-//! **A fillet band whose meridian points fall between its rows** meshes,
-//! and every triangle beside them reaches no further than its own lattice
-//! and its meridian's chords allow: the curved lane's CDT runs in its
-//! lattice's metric (`curved`'s module docs, "The lattice metric").
+//! **A fillet band, a strip of a thin torus,** meshes on the chart
+//! lane's lattice, watertight and within δ by sampling, and every triangle
+//! beside its meridians reaches no further than its own lattice and its
+//! meridian's chords allow. The reach is measured, not proved: the lane's
+//! triangulation runs in the chart's metric, and the certificate is what
+//! holds a triangle.
 //!
 //! The band is a strip of a thin torus, built by two public doors: a
 //! revolve of a plate's section whose corner at the hole's rim is rounded
@@ -74,8 +76,6 @@ struct BandReading {
     rows: usize,
     /// The fewest chords on one of the band's meridian edges.
     meridian_chords: usize,
-    /// Meridian points strictly between two of the lattice's rows.
-    off_row_meridian_points: usize,
     /// The largest triangle `u` extent over the column width, and `v`
     /// extent over the row gap.
     reach: [f64; 2],
@@ -155,14 +155,6 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
         vspan / (rows.len() + 1) as f64,
         uspan / (columns.len() + 1) as f64,
     );
-    let on =
-        |x: f64, lines: &[f64], span: f64| lines.iter().any(|l| (x - l).abs() <= CHART_READ * span);
-    let inside = |b: &mesh::BoundaryPolyline| b.points[1..b.points.len() - 1].to_vec();
-    let off_row_meridian_points = meridians
-        .iter()
-        .flat_map(|b| inside(b))
-        .filter(|&i| !on(at(i)[1], &rows, vspan))
-        .count();
     let meridian_chords = meridians.iter().map(|b| b.points.len() - 1).min().unwrap();
     let mut reach = [0.0f64; 2];
     let mut deviation = 0.0f64;
@@ -178,7 +170,6 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
     BandReading {
         rows: rows.len() + 1,
         meridian_chords,
-        off_row_meridian_points,
         reach,
         deviation,
     }
@@ -186,12 +177,10 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
 
 /// The band's relation at `delta`: it meshes, watertight; every band
 /// triangle lies within δ of the torus by sampling, which reads no
-/// certificate; a meridian carries a point between two rows (the
-/// witness is in the class); and a triangle spans at most one lattice column and at
+/// certificate; and a triangle spans at most one lattice column and at
 /// most `max(1, nv/m)` row gaps, `nv` the band's rows and `m` the fewest
 /// chords on one of its meridians: a meridian chord spans `nv/m` gaps,
-/// and the triangles beside it reach no further (`curved`'s module docs,
-/// "What is measured and not proved").
+/// and the triangles beside it reach no further (measured).
 fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
     let mesh = mesh::tessellate(body, delta, Tol::witness())
         .unwrap_or_else(|e| panic!("{what}, δ = {delta}: the band meshes: {e:?}"));
@@ -201,10 +190,6 @@ fn assert_band(what: &str, body: &Body<f64>, delta: f64) {
         "{what}, δ = {delta}: watertight"
     );
     let band = read_band(body, &mesh);
-    assert!(
-        band.off_row_meridian_points > 0,
-        "{what}, δ = {delta}: a meridian carries a chord point between two rows"
-    );
     assert!(
         band.deviation <= delta,
         "{what}, δ = {delta}: a band triangle samples {:e} off the torus",

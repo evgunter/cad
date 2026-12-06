@@ -3768,7 +3768,6 @@ impl Creases {
 /// [`TessellateError::CertificateExceeded`],
 /// [`TessellateError::RoundingUnresolved`].
 #[allow(clippy::too_many_arguments)] // the face, its domain, and what the run shares
-#[allow(clippy::too_many_arguments)]
 fn walk_face(
     body: &Body<f64>,
     fk: FaceKey,
@@ -4815,11 +4814,14 @@ pub(super) mod tests {
                     if !matches!(
                         surface,
                         geom::Surface::Cone { .. } | geom::Surface::Torus { .. }
-                    ) || routes.lane(fk).unwrap()
-                        != crate::tessellate::Routed::To(crate::tessellate::Lane::Trimmed)
-                    {
+                    ) {
                         continue;
                     }
+                    assert_eq!(
+                        routes.lane(fk).unwrap(),
+                        crate::tessellate::Routed::To(crate::tessellate::Lane::Trimmed),
+                        "{name}: every cone and torus face is the chart lane's"
+                    );
                     faces += 1;
                     let row = crate::chart_table::AnalyticRow::of(&body, fk, surface).unwrap();
                     let (hu, hv) = super::arm_steps(&row, delta);
@@ -4906,9 +4908,8 @@ pub(super) mod tests {
                 }
             }
         }
-        // Three walls (one on the vessel, two on the elbow) and one cone
-        // face a half (a full revolve's wall is one face), at three δ.
-        assert_eq!(faces, 3 * (3 + 4), "the bodies' cone and torus faces");
+        // Every cone and torus face of the bodies, at three δ.
+        assert_eq!(faces, 3 * 10, "the bodies' cone and torus faces");
     }
 
     /// The form of a stored chart image, for a row's report.

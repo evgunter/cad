@@ -275,7 +275,7 @@ pub(crate) struct SizingTols {
     /// (`crate::chart_table::AnalyticRow::is_singular`) and its walk's
     /// apex read (`trimmed::walkable`), both of which hand it to
     /// `geom_brep::chart_singularity::vertex_at_singular_point`, and a
-    /// face's domain read at its turn (`tessellate::Route::ready`, which
+    /// face's domain read by its route (`tessellate::route_of`, which
     /// hands it to `topo::Body::face_lift`) — and
     /// by no rule of this crate's own: `mesh` decides nothing
     /// against it, it carries the band to geom-brep's predicates. Not an

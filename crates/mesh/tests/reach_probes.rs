@@ -1245,10 +1245,9 @@ fn a_slab_cut_by_an_ulp_tilted_ball_meshes_its_volume() {
 /// **A bar through a pipe's wall meshes in every op**, the three bars of
 /// `work/tesslane/a-notched-or-ringed-cylinder-wall-does-not-tessellate.md`
 /// and the brick turned 0.3 rad about `x` (`sweep`'s `verbs_germarms`).
-/// The notched walls, an iso domain that is no rectangle, are decided so
-/// at the curved lane's shape door (`props_rim_level`) and routed to the
-/// trimmed lane's cylinder arm; the holed walls, rings of rulings and
-/// arcs or of ellipse arcs alike, go there for their rings. ∩ and
+/// The notched walls, an iso domain that is no rectangle, and the holed
+/// walls, rings of rulings and arcs or of ellipse arcs alike, take the
+/// chart lane's cylinder lattice. ∩ and
 /// bar ∖ pipe mesh, the turned bar's through the same arm.
 #[test]
 fn a_notched_or_holed_pipe_wall_meshes() {
@@ -2129,13 +2128,13 @@ fn a_ringless_cone_face_near_its_apex_meshes_sound() {
 /// the edge crosses the cone's axis: in the ops that keep the cone's
 /// wall about that edge (both unions, cone ∖ box) the cone face is half
 /// the cone, apex to rim, each side ruling split where the box meets it.
-/// A straight side holding a point sends the face to the trimmed lane
-/// (`walk::splits_a_straight_side`), which walks it (`tessellate::Lane::Walked`):
-/// its triangles join its rim to the apex in order of angle, and no
-/// triangle takes three points of one ruling. The rectangle lane triangulated its chart, where
-/// the apex is a row and a ruling a column, and fanned the apex down the
-/// column beside the split side into triangles of no area, which the
-/// join refuses (`crates/mesh/README.md` `[mesh.winding]`).
+/// Its lift is two rows, the rim and the apex, so the chart lane walks it
+/// (`ruled_walk`): its triangles join its rim to the apex in order of
+/// angle, and no triangle takes three points of one ruling. A
+/// triangulation of its chart, where the apex is a row and a ruling a
+/// column, fans the apex down the column beside the split side into
+/// triangles of no area, which the join refuses (`crates/mesh/README.md`
+/// `[mesh.winding]`).
 ///
 /// **By ε.** Every cell meshes at the default, `10⁻⁶` and `10⁻¹²`.
 #[test]

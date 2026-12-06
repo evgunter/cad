@@ -478,13 +478,9 @@ fn report_band_arm_under_the_runs_eps() {
 /// unit sphere (issue 1598). The closed form's interior-side premise
 /// now refuses the complement by name instead, while the three-face
 /// split of the same sphere measures the exact 4π/3 — the rows above
-/// print both. What has changed at the WALK is that
-/// the BRANCH door now stands beside the shape door in front of the
-/// walk: `props::require_one_chart_branch` refuses the traversed arc
-/// typed, at every δ, before a mesh is minted, so the walk no longer
-/// reads the pole's `u` through `mid_azimuth` and no
-/// `CertificateExceeded` — a refusal about the chord budget standing
-/// in for a refusal about the premise — is reachable here.
+/// print both. `tessellate` asks neither door: the half-cap's stored
+/// lift has no reading in one sheet of the chart, and the chart lane's
+/// domain read refuses it typed, at every δ, before a mesh is minted.
 ///
 /// The refusal's own rows are
 /// `mesh/tests/mesh11_arc_branch.rs`; this one keeps the SEAM the
@@ -519,12 +515,10 @@ fn a_pole_crossing_arc_is_refused_by_the_branch_door_not_the_shape_door() {
     let got = mesh::tessellate(&body, 0.1, tol).map(|_| ());
     assert!(
         matches!(
-            got,
-            Err(TessellateError::UnsupportedCurvedShape {
-                source: geom_brep::props::PropsError::NotOneChartBranch { .. },
-                ..
-            })
+            &got,
+            Err(TessellateError::DomainUnread { cause, .. })
+                if matches!(**cause, topo::pcurves::RingPlacementError::OuterOpen { .. })
         ),
-        "issue 1571: the arc premise is verified at props and refused typed; got {got:?}"
+        "issue 1571: the arc that leaves its sheet is refused typed at the lift's door; got {got:?}"
     );
 }

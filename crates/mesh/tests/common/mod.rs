@@ -191,8 +191,8 @@ pub fn cone_wedge(s: f64, theta: f64) -> Body<f64> {
 /// A PARTIAL revolve of the unit half-disc — the ball's profile swept
 /// `theta` — so the sphere face carries BOTH poles as chart
 /// singularities and has a bounded azimuth span. The sphere twin of
-/// [`cone_wedge`], and the shape that reaches `curved::pole_columns`'s
-/// sphere arm.
+/// [`cone_wedge`], and the shape that reaches the chart lane's pole guard
+/// (`trimmed::repeat_columns`) on a sphere.
 pub fn sphere_wedge(theta: f64) -> Body<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(0.0, -1.0), 1.0),

@@ -432,7 +432,17 @@ fn tighten(
                 });
             }
         }
-        let count = ceil_count(su * span, hu)?.max(ceil_count(sv * span, hv)?);
+        // An axis the image does not move along asks nothing of it, at
+        // any step (a rim's `v` beside a lattice whose `h_v` underflows).
+        #[allow(clippy::float_cmp)]
+        let along = |s: f64, h: f64| {
+            if s == 0.0 {
+                Ok(1)
+            } else {
+                ceil_count(s * span, h)
+            }
+        };
+        let count = along(su, hu)?.max(along(sv, hv)?);
         asks.push((count, joints));
     }
     Ok(settle(n, &asks))

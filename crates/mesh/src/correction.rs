@@ -52,10 +52,8 @@
 //! rule's point is a free side's middle or a triangle's centroid, so in
 //! exact arithmetic it is never an existing vertex nor on a constraint;
 //! in f64 a centroid of a triangle under four epsilons high can round
-//! onto a side ([`chart_centroid`]). On valid bodies no row holds either
-//! arm: the one row that reaches the refusal is a body outside
-//! `tessellate`'s contract (`loops_the_meridian_guard_admits`' strutted
-//! cap).
+//! onto a side ([`chart_centroid`]). No row of the suites reaches either
+//! arm.
 //!
 //! [`TessellateError::CertificateExceeded`]: crate::types::TessellateError::CertificateExceeded
 //! [`TessellateError::RoundingUnresolved`]: crate::types::TessellateError::RoundingUnresolved

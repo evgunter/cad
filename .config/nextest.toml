@@ -522,7 +522,7 @@ failure-output = "immediate-final"
 # slab turned 0.3 is one sphere face where it was two, and that face's
 # trimmed-lane CDT bulk load costs 5.2e9 instructions against 1.5e8
 # (callgrind): 27,048 insertions where 14,373 were, each ~22x dearer.
-#    1.63 s  mesh::all route_rows::a_body_that_meshes_records_mains_k_stream
+#    1.63 s  mesh::all route_rows::a_body_that_meshes_records_its_pinned_k_stream_and_bytes
 # Reads of a family evaluated, edited and evaluated again over the
 # first run, each held to a fresh run on every node's whole result: both
 # schedules four rounds over; readers across ranks at f64 and Interval;
@@ -885,7 +885,7 @@ not (
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span)) |
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame)) |
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube)) |
-  (binary_id(mesh::all) & test(=route_rows::a_body_that_meshes_records_mains_k_stream)) |
+  (binary_id(mesh::all) & test(=route_rows::a_body_that_meshes_records_its_pinned_k_stream_and_bytes)) |
   (binary_id(sweep::all) & (test(=snowman::a_coaxial_torus_across_the_ball_builds_under_every_boolean) | test(=snowman::a_coaxial_rod_through_the_ball_builds_under_every_boolean) | test(=tilted_sphere_pair::a_section_through_a_pole_joins_under_every_op))) |
   (binary_id(topo::all) & (test(=review_m3_pr55::e_eight_collinear_sites) | test(=union_flush_onto_edge_contact::every_order_folds_a_flush_partner_onto_the_edge_contact) | test(=union_flush_onto_edge_contact::two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op) | test(=union_flush_onto_edge_contact::a_dangling_null_edge_holding_another_pairs_cut_builds_in_every_op) | test(=union_flush_onto_edge_contact::three_crossings_at_one_corner_build_in_every_op) | test(=union_flush_onto_edge_contact::three_pieces_two_of_whose_cuts_tie_build_in_every_op))) |
   (binary_id(sweep::all) & test(=review_approx_through_a_motion::an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap)) |

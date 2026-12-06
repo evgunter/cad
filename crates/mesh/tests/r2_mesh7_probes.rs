@@ -160,12 +160,8 @@ fn the_witness_bodies_are_topologically_valid_and_tier3_refuses_them() {
     }
 }
 
-/// **Ordering.** The doors route the face before `Chart::of` and before
-/// the walk, so a face they decide is no rectangle never reaches the
-/// walk (whose spatial check refused the keyway `UnsupportedCurvedDomain`
-/// before the doors existed). The doors decide the keyway on
-/// `props_rim_level` and the route sends it to the trimmed lane where
-/// that lane can read its domain:
+/// **The keyway on the chart lane**, which reads its domain from its
+/// stored lift:
 ///
 /// - **with its images minted** the keyway face meshes there, and the
 ///   first refusal in arena order is the sheet's other face, the
@@ -174,7 +170,7 @@ fn the_witness_bodies_are_topologically_valid_and_tier3_refuses_them() {
 /// - **as the Euler doors leave it**, with no image stored, the lane
 ///   has nothing to read, and the refusal is the domain read's.
 #[test]
-fn the_keyway_is_routed_before_the_spatial_check() {
+fn the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses() {
     let (body, face) = keyway();
     let got = mesh::tessellate(&minted(body.clone()), 0.05, Tol::witness()).map(|_| ());
     assert!(

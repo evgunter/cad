@@ -213,9 +213,8 @@ pub struct Tessellation {
 /// per lane). What a hit does NOT run is the lane itself, its per-patch
 /// census and, with the `budget` feature, its recording; the cross-face
 /// census at the end runs either way. A chart-lane face's domain read,
-/// made before its key is formed (`Route::ready`), is recorded on a hit
-/// as on a miss, since the read keys the patch as the lane's own read
-/// did. So a hit's stream is the chord pass's and each chart-lane face's
+/// made by the route (`route_of`), is recorded on a hit as on a miss,
+/// since the read keys the patch as the lane's own read did. So a hit's stream is the chord pass's and each chart-lane face's
 /// domain read.
 ///
 /// The memo's lifetime is the caller's: [`PatchMemo::end_picture`]
@@ -249,7 +248,9 @@ pub(crate) enum Lane {
 }
 
 /// **The dispatch**: a plane is the planar lane's, and every other face
-/// the chart lane's.
+/// the chart lane's, on its domain ([`read_domain`]), read here so that a
+/// face whose loops have no reading in one sheet of its chart refuses at
+/// the lift's door and sizes nothing.
 ///
 /// A described NURBS face and an approximating surface's fit are the
 /// chart lane's like any other non-planar face (M7 — the flip of the
@@ -264,21 +265,29 @@ pub(crate) enum Lane {
 ///
 /// Read once per face per run, by [`Routes::of`], and handed to the
 /// chord pass, the sizing and the lanes, so no two of them can answer
-/// it differently. A chart-lane face's domain is read at its turn
-/// ([`Route::ready`]).
-pub(crate) const fn route_of(surface: &Surface<f64>) -> Route {
+/// it differently. Answers the route and, where it read the domain, the
+/// K-funnel recording of that read, which the fold splices at the face's
+/// turn on every run (a memo hit too: the read keys the patch as the
+/// lane's own read would).
+pub(crate) fn route_of(
+    body: &Body<f64>,
+    fk: FaceKey,
+    surface: &Surface<f64>,
+    band: Band,
+) -> (Result<Route, TessellateError>, Option<Detached>) {
     match *surface {
-        Surface::Plane { .. } => Route::Planar,
-        _ => Route::Chart,
+        Surface::Plane { .. } => (Ok(Route::Planar), None),
+        _ => {
+            let (lift, read) = k_stats::detached(|| read_domain(body, fk, band));
+            (lift.map(Route::Chart), Some(read))
+        }
     }
 }
 
-/// **A face's route**: its lane. The chart lane runs on the face's
-/// domain, which [`Route::ready`] reads at the face's turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// **A face's route**: its lane, and the chart lane's domain.
 pub(crate) enum Route {
     Planar,
-    Chart,
+    Chart(topo::pcurves::FaceLift<f64>),
 }
 
 /// **The one read of a chart-lane face's domain**
@@ -295,32 +304,6 @@ fn read_domain(
 }
 
 impl Route {
-    /// **The route, ready to run**: a chart-lane face's domain, read here
-    /// ([`read_domain`]).
-    ///
-    /// # Errors
-    ///
-    /// The read's miss.
-    pub(crate) fn ready(
-        self,
-        body: &Body<f64>,
-        fk: FaceKey,
-        band: Band,
-    ) -> Result<Ready, TessellateError> {
-        Ok(match self {
-            Self::Planar => Ready::Planar,
-            Self::Chart => Ready::Chart(read_domain(body, fk, band)?),
-        })
-    }
-}
-
-/// A route with what its lane runs on: [`Route::ready`]'s answer.
-pub(crate) enum Ready {
-    Planar,
-    Chart(topo::pcurves::FaceLift<f64>),
-}
-
-impl Ready {
     /// The lane this runs.
     const fn lane(&self) -> Lane {
         match self {
@@ -347,11 +330,12 @@ pub(crate) enum Routed {
     Refused,
 }
 
-/// One face as [`Routes::of`] routed it: the face, and its route or the
-/// route's refusal.
+/// One face as [`Routes::of`] routed it: the face, its route or the
+/// route's refusal, and the K-funnel recording of its domain read.
 pub(crate) struct FaceRoute {
     pub(crate) face: FaceKey,
     pub(crate) route: Result<Route, TessellateError>,
+    pub(crate) read: Option<Detached>,
 }
 
 /// **Every face's lane, read once per run** ([`route_of`]), in face-arena
@@ -361,22 +345,28 @@ pub(crate) struct Routes {
 }
 
 impl Routes {
-    /// Routes every face of `body`: the table, and each face's route, in
-    /// arena order.
-    pub(crate) fn of(body: &Body<f64>) -> (Self, Vec<FaceRoute>) {
+    /// Routes every face of `body` at `band`: the table, and each face's
+    /// route with its recording, in arena order.
+    pub(crate) fn of(body: &Body<f64>, band: Band) -> (Self, Vec<FaceRoute>) {
         let routed: Vec<_> = body
             .faces()
-            .map(|(face, _)| FaceRoute {
-                face,
-                route: face_surface(body, face).map(route_of),
+            .map(|(face, _)| match face_surface(body, face) {
+                Ok(surface) => {
+                    let (route, read) = route_of(body, face, surface, band);
+                    FaceRoute { face, route, read }
+                }
+                Err(error) => FaceRoute {
+                    face,
+                    route: Err(error),
+                    read: None,
+                },
             })
             .collect();
         let faces = routed
             .iter()
             .map(|r| {
                 let entry = match &r.route {
-                    Ok(Route::Planar) => Routed::To(Lane::Planar),
-                    Ok(Route::Chart) => Routed::To(Lane::Trimmed),
+                    Ok(route) => Routed::To(route.lane()),
                     Err(_) => Routed::Refused,
                 };
                 (r.face, entry)
@@ -398,11 +388,16 @@ impl Routes {
             .ok_or(TessellateError::MissingEntity { what: "face" })
     }
 
-    /// The table alone: what a unit test of one pass reads in place of a
-    /// run's.
+    /// The table alone, at the witness tolerance's band: what a unit
+    /// test of one pass reads in place of a run's.
     #[cfg(test)]
+    #[allow(clippy::expect_used)]
     pub(crate) fn witness(body: &Body<f64>) -> Self {
-        Self::of(body).0
+        Self::of(
+            body,
+            Band::linear(Tol::witness()).expect("the witness band"),
+        )
+        .0
     }
 }
 
@@ -487,7 +482,7 @@ fn tessellate_impl(
     let mut bounds = FaceBounds::new();
 
     // Every face's route, read once, before anything sizes a face.
-    let (routes, routed) = Routes::of(body);
+    let (routes, routed) = Routes::of(body, band);
     // Chord pass: per-edge polylines, computed once (crate docs);
     // `chord_ts` is the matching parameter schedule (the trimmed lane
     // evaluates pcurves on it — one derivation, both consumers).
@@ -556,7 +551,10 @@ fn tessellate_impl(
         eps,
         band,
     };
-    let faces: Vec<_> = routed.into_iter().map(|r| (r.face, r.route)).collect();
+    let (faces, reads): (Vec<_>, Vec<_>) = routed
+        .into_iter()
+        .map(|r| ((r.face, r.route), r.read))
+        .unzip();
     // The meter's arming as a value: a lane runs on a worker thread,
     // which nobody armed (`budget`'s module docs).
     let arming = budget::arming();
@@ -593,9 +591,7 @@ fn tessellate_impl(
                         Ok(surface) => surface,
                         Err(error) => return (None, Err(error)),
                     };
-                    // The chart lane's domain, read once and handed to
-                    // the memo key and the lane alike (`Route::ready`).
-                    let route = match route.and_then(|route| route.ready(body, fk, tol.band)) {
+                    let route = match route {
                         Ok(route) => route,
                         Err(error) => {
                             if let Some(c) = census {
@@ -615,7 +611,7 @@ fn tessellate_impl(
                     // projects valid boundaries below spade's
                     // coordinate domain.
                     let run_lane = || match &route {
-                        Ready::Chart(lift) => crate::trimmed::tessellate_trimmed(
+                        Route::Chart(lift) => crate::trimmed::tessellate_trimmed(
                             body,
                             fk,
                             surface,
@@ -626,7 +622,7 @@ fn tessellate_impl(
                             lift,
                             crate::trimmed::BOUNDARY_CLEARANCE,
                         ),
-                        Ready::Planar => tessellate_planar(body, fk, &chords.ids, shared),
+                        Route::Planar => tessellate_planar(body, fk, &chords.ids, shared),
                     };
                     let run = || {
                         let ran = run_lane();
@@ -731,10 +727,15 @@ fn tessellate_impl(
     let mut pending: Vec<Option<FaceMemo>> = Vec::with_capacity(work.len());
     let mut split_at: Vec<usize> = Vec::new();
     let mut refusal = None;
-    for face in work {
+    for (face, read) in work.into_iter().zip(reads) {
         // Both channels, in arena order, up to AND INCLUDING the face
         // that refuses: the serial walk recorded whatever the refusing
-        // face decided before it refused, and nothing after it.
+        // face decided before it refused, and nothing after it. A face's
+        // domain is read by the route before its lane runs, so it is
+        // spliced first, on every run (`tessellate_with`).
+        if let Some(read) = read {
+            k_stats::splice(read);
+        }
         k_stats::splice(face.decided);
         budget::absorb(face.meter);
         pending.push(face.memo);

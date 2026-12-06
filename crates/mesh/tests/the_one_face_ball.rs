@@ -199,14 +199,13 @@ fn the_one_face_spindle_meshes_as_its_revolve() {
 /// meridian between them (a slit face). The ball
 /// face's loop runs pole to pole and back, its spurs ending on both
 /// poles, but its chart image keeps the slit's two arcs, so the face is
-/// not read as the strip: it is walked as any other rimless loop, its
-/// columns off its lift. The lift turns the face a whole turn round each
+/// not read as the strip. The lift turns the face a whole turn round each
 /// pole, the slit's two arcs a turn apart (`topo::pcurves`' slit rule), so
 /// the ball face meshes as the sphere cut by the slit, and the refusal is
-/// the slit face's: its two coincident arcs open one column
-/// (`SingleColumnCurvedFace`). The body is outside `tessellate`'s contract
-/// (tier 2 reads the spurs' ends as strut tips); the row pins which
-/// reading the walk takes of it.
+/// the slit face's: its two coincident arcs meet along their whole length,
+/// a loop that touches itself (`SelfTouchingTrimLoop`). The body is
+/// outside `tessellate`'s contract (tier 2 reads the spurs' ends as strut
+/// tips); the row pins which reading the chart lane takes of it.
 #[test]
 fn a_slit_between_the_tips_is_not_the_strip() {
     let mut body = ball();
@@ -252,10 +251,7 @@ fn a_slit_between_the_tips_is_not_the_strip() {
         .unwrap();
     assert_eq!(
         mesh::tessellate(&body, DELTA, tol()).map(|_| ()),
-        Err(mesh::TessellateError::SingleColumnCurvedFace {
-            face: slit_face,
-            surface: geom::SurfaceKind::Sphere,
-        })
+        Err(mesh::TessellateError::SelfTouchingTrimLoop { face: slit_face })
     );
 }
 
@@ -305,13 +301,11 @@ fn digest(mesh: &mesh::Mesh) -> u64 {
 
 /// **A wrap-tip cap meshes off its rim**: the hemisphere's and the cone's
 /// curved face, its pole or apex reached by one wrap edge from its rim,
-/// carries a rim, so its walk never reaches the wrap strip. Each cap is
-/// tier-3 valid and passes the acceptance battery, and its mesh is pinned
-/// to the bytes it had before the walk read a strip. A moved digest is a
-/// changed mesh: re-pin it with its cause, or fix the change. Re-pinned
-/// when the revolve came to build the cap's wall as one band (PR 7414):
-/// the body is the revolve's own rather than two bands merged by hand,
-/// so its keys and arena order moved.
+/// carries a rim. Each cap is tier-3 valid and passes the acceptance
+/// battery, and its mesh is pinned. A moved digest is a changed mesh:
+/// re-pin it with its cause, or fix the change. Re-pinned when every
+/// non-planar face moved to the chart lane (the hemisphere on the
+/// lattice, the cone walked).
 #[test]
 fn a_wrap_tip_cap_meshes_off_its_rim() {
     for (name, body, exact, pinned) in [
@@ -319,7 +313,7 @@ fn a_wrap_tip_cap_meshes_off_its_rim() {
             "hemisphere",
             one_wrap_edge(hemisphere(), NORTH),
             (2.0 * PI / 3.0, 3.0 * PI),
-            0xa788_be8c_4cab_dfcc_u64,
+            0xeafa_4aac_a981_9d9a_u64,
         ),
         (
             "cone",
@@ -334,6 +328,11 @@ fn a_wrap_tip_cap_meshes_off_its_rim() {
             "the {name} cap is tier-3 valid"
         );
         let m = common::check_mesh_acceptance(&body, DELTA, Some(exact));
-        assert_eq!(digest(&m), pinned, "the {name} cap's mesh bytes");
+        assert_eq!(
+            digest(&m),
+            pinned,
+            "the {name} cap's mesh bytes: {:#x}",
+            digest(&m)
+        );
     }
 }
