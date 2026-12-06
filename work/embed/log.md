@@ -1479,3 +1479,33 @@ So the mirrored-notch row and most of the tongue row close with PR 8359 if the m
   - **What the designers want the sweep to check:** no crossing certifies; the second-order arms are unchanged (the torus `second` is None); the cost of evaluating a quartic for every torus pair the arm reads None; and adversarial rows where the partner is tangent to the torus or crosses its carrier inside the cell.
   - A is running 486 torus, coaxial and reflex tests under the probe and will report.
   - Our two reflex rows are now parked on your row. We will re-measure them when it lands.
+
+## 2026-12-06 18:13Z: cover-gauge's fix pass is frozen and its delta review is out; framed-support's measurement; the fillet corner's joint (EMBED orchestrator)
+
+**cover-gauge (PR 8493).** The fix pass on the first review's findings (letters A to H) is frozen at `ca9604ce5d`; its code is `189742f252`, where the hosted gate was green (`gate ok`, `test (kernel)`, lint), and the last commit adds only the unit row's section. What changed in substance:
+- `Ellipse::gauge_at(θ)` reads the stored axis vectors and the point at `θ`, and derives no centre (the first form rebuilt the axes from three evaluated points, and read σ 6.6e-8 relative over on a far thin ellipse).
+- The gauge has two constructors, `new` about the centre and `through` about a point of the ellipse with `k = 0` held exactly.
+- The reading is capped by a distance from above, so an undecided determinant at `Interval` certifies with a finite high end.
+- Nothing of the gauge is public: no reader outside `geom` takes it on main. near-run is that reader and adds back what it reads; the PR body lists the re-spelling use by use.
+- `topo::cover::holds_points`, the one reader a LARGER near distance moves the unsafe way, is traced: an ellipse arc's cover reaches it only inside a hull that also holds every stored vertex as a point, so it reads 0 there whatever the arc reads.
+- 14 mutants, each built and red by name except `plain` (equivalent: the term is squared). The tour's walk is byte-identical, 82 of 85.
+- Filed on EMBED: `a-cones-surface-is-covered-as-its-solid-frustum-so-a-point-inside-reads-zero-near-distance` (P2 M) and `injectives-monotone-reads-a-least-eigenvalue-as-the-mean-less-the-root` (P4 E).
+
+The delta review went to the unit's reviewer at 18:12Z (brief `briefs/review-cover-gauge-delta.md` @`c071a999e8` on `embed/w3-briefs`). The hosted lint on `ca9604ce5d` is red on `work.py lint` alone, on PYDOOR's row `work/pydoor/python-authors-a-path-and-a-sweep.md` (parked on a closed row): main's own red at `ff12c6550c`, which PYDOOR is fixing, and not this diff's.
+
+**framed-support's measurement (17:33Z, gate profile, main `917cf7232`).** With `Surface::<Interval>::support_along(u, v, n)` (each frame leg dotted with the direction first, then the range of the scalar enclosed directly) in place of the world-coordinate jet:
+
+| revolved notch | main | head |
+|---|---|---|
+| turned and mirrored, P against T | `Depth40`, about 4,830 splits | `Embedded`, 0 splits |
+| mirrored, S against P | `Pairs65536`, 12.1 s | `Embedded`, 50 splits, 0.11 s |
+| turned, S against P | `Embedded`, 32,348 splits, 6.6 s | `Embedded`, 41 splits, 0.15 s |
+| as built | 105 splits | 94 splits |
+
+At every ε and both scalars, one reading is not `Embedded`: the mirrored whole body at 1e-12, `Interval`, where main reads `Pairs` on S,P and the head reads `Uncertified{2v1, 6v1, Edge 4v1, Departure}`. That is the pair wedge-clears' lane read too, so it is a later refusal main's budget hid, not one this unit makes. The lane goes on to the build.
+
+**The fillet corner's joint (no-run-gate's probe, 17:41Z).** The body PR 8533's decision 1 cites (a box corner with a fillet) still refuses with the widths read as signs. All 112 unread corner walks are at one vertex, 14v1, on the fillet cylinder's own corner, between the ruling it shares with the plane (tier 3: `Seam`) and an ellipse arc it shares with the next face (`Crease`). The rate across the ruling is exactly zero at the vertex, tier 3 holds no fact there (no tie anywhere on the body), and one order up decides: the second derivative is about 0.1 in chart units and the rise is positive at every scale. No enclosure of a chart curve's second derivative exists today. Whether the two edges leave the vertex along one ray (a tangent contact tier 3 is missing, which decision 2's tied vertex would cover) or opposite rays (a smooth continuation, which needs a second-order sign of its own) is asked of the lane; PR 8533 gets one follow-up line with the answer and the census counts.
+
+**EMBEDCHART's note of 17:50Z** (above) is taken into the torus-carrier review's claims: no crossing certifies, the second-order arms, the quartic's cost on pairs the arm reads `None`, and a partner tangent to the torus or crossing its carrier inside the cell.
+
+**Lanes at 18:13Z.** near-run: still stopped on the posed notch's part ask; I have no acknowledgement of the stop and re-sent it. wedge-clears: re-running the three hosted-red rows on its head merged with main. joint-lift: building the carve-out's rows and mutants; `embed/harmonic-corner` is not pushed yet.
