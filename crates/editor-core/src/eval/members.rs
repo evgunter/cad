@@ -302,13 +302,13 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
     id: RecipeNodeId,
     chain: &[VarId],
     results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
-    prior: Option<&Arc<Members<T>>>,
+    prior: super::FamilyPrior<'_, T>,
     cancel: &super::CancelToken,
     op_env: &super::wire::OpEnv<'_, T>,
     eval_member: impl Fn(
         &crate::expr::VarEnv<T>,
         &BTreeMap<RecipeNodeId, NodeResult<T>>,
-        Option<&NodeValue<T>>,
+        super::NodePrior<'_, T>,
         &super::wire::OpEnv<'_, T>,
         &[(VarId, i64)],
     ) -> NodeStep<T>,
@@ -321,6 +321,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             verdicts: std::sync::Arc::default(),
             marks: std::sync::Arc::default(),
             sym: Arc::default(),
+            keys: None,
         }),
         reused: false,
     };
@@ -334,6 +335,12 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             doc.bind_member(nominal, at);
         },
     );
+    // Each member is looked up at its own keys: in the evaluation's
+    // family by its values, or in the drive's store.
+    let prior_members = match prior {
+        super::FamilyPrior::Held(p) => Some(p),
+        super::FamilyPrior::None | super::FamilyPrior::Store(..) => None,
+    };
     let mut members = Vec::new();
     let mut reused = true;
     for member in listed {
@@ -372,7 +379,12 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             mints: op_env.mints,
         };
         let over = overlay(results, &bound);
-        let prior_member = prior.and_then(|m| m.at(&narrow));
+        let prior_member = match prior {
+            super::FamilyPrior::Store(store, box_) => super::NodePrior::Store(store, box_),
+            super::FamilyPrior::None | super::FamilyPrior::Held(_) => prior_members
+                .and_then(|m| m.at(&narrow))
+                .map_or(super::NodePrior::None, super::NodePrior::Held),
+        };
         let step = eval_member(&member_env, &over, prior_member, &member_op_env, &at);
         reused &= step.reused;
         match step.result {
@@ -576,7 +588,7 @@ mod tests {
             id,
             &[k],
             &BTreeMap::new(),
-            None,
+            crate::eval::FamilyPrior::None,
             cancel,
             &op_env,
             |_, _, _, _, at| {

@@ -223,6 +223,23 @@ change is narrow). The reader door is the second unit
 the remaining readers the third, the conversion the fourth.
 (BOXFINISH orchestrator)
 
+## A correction to "no decided leaf parts" (M20-pruning, 2026-12-05)
+
+"No decided leaf parts with no decision turned in any population
+measured" (above, rounds 8 to 13) was true of the populations then
+measured and is not true in general: with the side reader's casts off
+the record, a tilted cut with a pocket parts in 69 decided leaves
+through the Boolean's pair walk, its point-in-solid cast and
+`point_in_loop`'s arms, and in 62 of them the `f64` members' own
+records differ from the witness's with no decision turned
+(`the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`,
+"Measured"). Each cause is a route on the record of the kind the
+decision names and that row carries, so the decision stands as made:
+a typed `Parted` while those readers are outside the door, the panic
+only once they are in and the gates run. It was reported to Ev in the
+session, since PR 7700 was merged on the earlier sentence.
+(BOXFINISH orchestrator)
+
 ## Closed
 
 `boxfinish/parted-gate` (2026-12-06). A turn is `FlipCrossing` and

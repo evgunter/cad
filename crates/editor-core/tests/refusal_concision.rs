@@ -967,6 +967,7 @@ fn as_the_viewer_shows_it(e: topo::BooleanError) -> String {
         verdicts: std::sync::Arc::default(),
         marks: std::sync::Arc::default(),
         sym: std::sync::Arc::default(),
+        keys: None,
     }
     .to_string()
 }

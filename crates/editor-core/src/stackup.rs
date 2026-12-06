@@ -2354,6 +2354,7 @@ mod tests {
                 verdicts: std::sync::Arc::default(),
                 marks: std::sync::Arc::default(),
                 sym: std::sync::Arc::default(),
+                keys: None,
             }),
         );
         let mentions = |said: &crate::Sentence| {
@@ -2448,6 +2449,7 @@ mod tests {
                 verdicts: std::sync::Arc::default(),
                 marks: std::sync::Arc::default(),
                 sym: std::sync::Arc::default(),
+                keys: None,
             }),
         );
         let outcome = record

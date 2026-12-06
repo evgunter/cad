@@ -1716,7 +1716,7 @@ pub fn quieting(
 #[must_use]
 pub fn saying(
     row: &crate::coincide::NamedCoincidence,
-) -> Option<(&'static [crate::measure::MeasureVerb], bool)> {
+) -> Option<(&'static [crate::measure::PairMeasure], bool)> {
     crate::checks::at_rest::saying_of(row)
 }
 
@@ -1937,6 +1937,7 @@ pub fn lanes_at_the_nominal(
         type Out = crate::VerdictVector;
         fn read<T: topo::AtRestPolicy + geom_core::Decide>(
             self,
+            _: &crate::ParamBox,
             leaf: &crate::Evaluation<T>,
             _: geom_core::SymCounts,
         ) -> Self::Out {
@@ -1945,12 +1946,14 @@ pub fn lanes_at_the_nominal(
     }
     let stop = crate::Stop::default();
     let witness = crate::drive::witness_build(doc, analyzed, None, &stop, tol)?;
-    let memo = crate::drive::drive_memo(config.plain_memo, config.symbolic);
-    let lane = crate::drive::replay(
+    let opts = crate::drive::leaf_options(None, &stop);
+    let memo = crate::drive::DriveMemos::new(doc, config.memo, config.symbolic, &opts);
+    let (lane, _, _) = crate::drive::replay(
         doc,
-        &crate::drive::witness_options(analyzed, &stop),
+        &std::sync::Arc::new(crate::ParamBox::of(analyzed).at_nominal()),
         config.symbolic,
         &memo,
+        &opts,
         &stop,
         tol,
         Vector(doc),
