@@ -1850,8 +1850,9 @@ departure angle.
 ## 7. Explicitly out of scope
 
 Constraint-solver interactions (fillets/directors are closed
-forms, never iterative); 3-D paths — LIBRARY-DESIGN LQ3(a)
-ratifies the landing site as this layer, an open-chain vocabulary,
-and nothing is built; spline legs as junction-vocabulary
+forms, never iterative); paths that leave their plane (a helix
+leg, a `roll` between planar runs) — the planar open chain a
+sweep reads is in scope (DESIGN [variables.kinds], `Path`);
+spline legs as junction-vocabulary
 extensions (they join with their own continuity story when
 profiles grow them — PROFILES-V2 VQ7).

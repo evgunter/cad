@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: H
-branch: embed/wedge-trace
+branch: embed/wedge-clears
 ---
 
 ## Finding (2026-12-01, two designers; replaces the row's first reading)

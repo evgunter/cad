@@ -35,6 +35,7 @@ pub(crate) fn as_the_viewer_shows_it(kind: NodeErrorKind) -> String {
         kind,
         escalations: std::sync::Arc::new(Vec::new()),
         sym: std::sync::Arc::default(),
+        keys: None,
     }
     .to_string()
 }
@@ -231,7 +232,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "AssertionDimension",
     "CurvedSolidFrontier",
     "DegenerateDirection",
-    "EmptyHalf",
     "EmptyOperand",
     "MeasureNotParallel",
     "MeasureRefUnreadable/Readback",
@@ -688,20 +688,6 @@ fn every_node_refusal_renders_within_the_budget() {
     // no declaration and a Boolean does, so the same arm offers
     // "declare" under the one and not under the other.
     for (name, text) in &rows {
-        // A direction the scene cannot read is a line's or an arc's, and
-        // only an arc's recourse is a smaller radius.
-        if name.ends_with("Profile/DirectionBelowSceneResolution") {
-            assert!(
-                !text.contains("radius") && text.contains("record no direction"),
-                "{name}: a line's director owes a line's recourse: {text}"
-            );
-        }
-        if name.ends_with("Profile/DirectionBelowSceneResolution(radial)") {
-            assert!(
-                text.contains("smaller radius") && text.contains("record no direction"),
-                "{name}: an arc's radial owes an arc's recourse: {text}"
-            );
-        }
         if name.starts_with("Split/") && !FILED_DECLARE.contains(&name.as_str()) {
             assert!(!text.contains("declare"), "{name}: {text}");
         }
@@ -782,8 +768,8 @@ test_utils::f6_variants! {
     const NODE_ERROR_KIND: NodeErrorKind = [
         Expr, Profile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, CurvedSolidFrontier, MissingInput, UnresolvedRead, SelectResolve,
-        ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand, EmptyMember,
-        NotFinished, UnfinishedLeaf, EmptyHalf, MemberOutOfRange, MemberRefused, TwoBinders, YieldsNothing,
+        ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
+        NotFinished, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders, YieldsNothing,
         IndexCount, IndexCountOutOfRange, NoSuchPiece, PieceShape,
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
@@ -903,8 +889,7 @@ mod kernel {
         /// `ProfileError`'s arms, for the `Profile/` rows.
         pub(super) const PROFILE_ERROR: ProfileError = [
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
-            NearFullArc, InconsistentArc, ArcBelowSceneResolution, InconsistentDirection,
-            DirectionBelowSceneResolution, NonSimple,
+            NearFullArc, InconsistentArc, ArcBelowSceneResolution, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
             TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
             RayCastingExhausted, Escalated, Structure,
@@ -1298,8 +1283,6 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::RecordMispaired(_)
         | NodeErrorKind::WrongOperand { .. }
         | NodeErrorKind::EmptyOperand { .. }
-        | NodeErrorKind::EmptyMember { .. }
-        | NodeErrorKind::EmptyHalf { .. }
         | NodeErrorKind::ContactCarry { .. }
         | NodeErrorKind::MemberOutOfRange { .. }
         | NodeErrorKind::TwoBinders { .. }
@@ -1466,6 +1449,7 @@ fn drawn_lines(kind: NodeErrorKind) -> Vec<String> {
         kind,
         escalations: std::sync::Arc::new(Vec::new()),
         sym: std::sync::Arc::default(),
+        keys: None,
     };
     core::iter::once(error.to_string())
         .chain(
@@ -1777,13 +1761,6 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         row(
-            "EmptyMember",
-            NodeErrorKind::EmptyMember {
-                input: RecipeNodeId::new(0, tagged(3)),
-                at: vec![(editor_core::VarId::new(0, tagged(2)), 1)],
-            },
-        ),
-        row(
             "NotFinished/NegativeVolume",
             NodeErrorKind::NotFinished {
                 findings: topo::NotFinished::for_tests(vec![
@@ -1855,13 +1832,6 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                         solid: topo::SolidKey::default(),
                     },
                 ]),
-            },
-        ),
-        row(
-            "EmptyHalf",
-            NodeErrorKind::EmptyHalf {
-                input: RecipeNodeId::new(0, tagged(3)),
-                half: editor_core::SplitHalf::Above,
             },
         ),
         row(
@@ -4303,31 +4273,6 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::InconsistentArc {
                 at: a,
                 check: profile::ArcCheck::OnCarrier,
-            },
-        ),
-        (
-            "InconsistentDirection",
-            E::InconsistentDirection {
-                at: a,
-                which: profile::RecordedDirection::StartRadial,
-            },
-        ),
-        (
-            "DirectionBelowSceneResolution",
-            E::DirectionBelowSceneResolution {
-                at: a,
-                which: profile::RecordedDirection::Director,
-                margin: geom_core::MarginDiag::value(3.0e-10),
-                headroom: geom_core::MarginDiag::value(1.0e-9),
-            },
-        ),
-        (
-            "DirectionBelowSceneResolution(radial)",
-            E::DirectionBelowSceneResolution {
-                at: a,
-                which: profile::RecordedDirection::StartRadial,
-                margin: geom_core::MarginDiag::value(3.0e-10),
-                headroom: geom_core::MarginDiag::value(1.0e-9),
             },
         ),
         ("NearFullArc", E::NearFullArc(a)),

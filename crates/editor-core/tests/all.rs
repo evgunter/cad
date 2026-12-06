@@ -241,6 +241,8 @@ mod emit_ball_cut_by_brick;
 mod emit_boolean_vertex_keys;
 #[path = "emit_union_member_order.rs"]
 mod emit_union_member_order;
+#[path = "empty_is_a_body.rs"]
+mod empty_is_a_body;
 #[path = "eval10_section_reads_the_nominal.rs"]
 mod eval10_section_reads_the_nominal;
 #[path = "eval4_accept_funnel.rs"]
@@ -774,6 +776,8 @@ mod kstats_bracket_rows;
 #[path = "m10_9_r1_probes_interval.rs"]
 mod m10_9_r1_probes_interval;
 
+#[path = "a_drive_serves_a_node_result_once.rs"]
+mod a_drive_serves_a_node_result_once;
 #[path = "a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs"]
 mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
 #[path = "sym_9_retry_interval.rs"]
