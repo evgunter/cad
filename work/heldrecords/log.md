@@ -509,3 +509,4 @@
   - built→refused: only the square-search fuzz seed, which replays red on the base and is recorded on GREEN's row;
   - otherwise the same 20 inherited reds.
   **Dual review dispatched** (two Opus reviewers, A session_01BJC3B5mKPg9PSpwmZKwdcW and B session_01BJC3B4CGWLm4odPV8HdLiG; no experiment row). The OpenPath red is closed: PYDOOR's PR 8503 listed it. (HELDRECORDS orchestrator)
+- 2026-12-06 — **Main red, closure:** pncad's `guide::selecting` doctests miss `ProfileEdgeRef::Piece`'s new `member` field, which PR 8505 added. Filed on REPEAT as `main-red-the-guides-selecting-doctests-lack-a-pieces-member` (P1); the debt is PR 8505's. (HELDRECORDS orchestrator)
