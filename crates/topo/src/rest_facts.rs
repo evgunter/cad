@@ -18,6 +18,11 @@
 //!   leave it along one ray, decided apart one order down
 //!   ([`crate::tied_vertex`]).
 //!
+//! - **A solid's recorded ties** ([`RecordTies`]): tier 3′'s, read at
+//!   the gate on the records it confirmed between two cells of one solid
+//!   (`crate::census::self_ties`), and the runs of each face at a vertex
+//!   one of them ties.
+//!
 //! Every fact is keyed by entity and is a fact of the shape up to
 //! isometry, so a finished body moved by one keeps them, a tie's
 //! directions moved with it and, under a reflection, its sides read off
@@ -171,6 +176,30 @@ pub struct Tier3Facts<T: geom_core::Real> {
     vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Lever<T>>>,
     singular: SecondaryMap<FaceKey, Vec<VertexKey>>,
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
+    records: RecordTies,
+}
+
+/// **The ties a solid's confirmed records make, as the injectivity
+/// question reads them** (`[topology.tiers]`, the finished body): two
+/// vertices one shared vertex, two line edges end to end one shared
+/// edge. Derived at each finish from the records it confirmed; the
+/// records store no witness.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct RecordTies {
+    pub(crate) vertices: Vec<[VertexKey; 2]>,
+    pub(crate) edges: Vec<EdgeTie>,
+}
+
+/// **Two line edges a record ties end to end**: the second runs from the
+/// first's end to its start where `reversed`. Each face of either is
+/// read against each face of the other as two faces across one edge
+/// are, from its own side: `((face, other), class)`. A face of both
+/// edges holds no row against itself.
+#[derive(Clone, Debug)]
+pub(crate) struct EdgeTie {
+    pub(crate) edges: [EdgeKey; 2],
+    pub(crate) reversed: bool,
+    pub(crate) across: Vec<((FaceKey, FaceKey), EdgeClass)>,
 }
 
 impl<T: geom_core::Real> Default for Tier3Facts<T> {
@@ -181,6 +210,7 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             vertex_runs: SecondaryMap::new(),
             singular: SecondaryMap::new(),
             ties: SecondaryMap::new(),
+            records: RecordTies::default(),
         }
     }
 }
@@ -243,17 +273,58 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             .iter()
             .filter(|&(vertex, faces)| faces.len() > 3 || tied(vertex))
         {
-            let Some(&at) = body
-                .vertices
-                .get(vertex)
-                .and_then(|v| body.points.get(v.point))
-            else {
-                continue; // unreachable on tier-1 input
-            };
-            for &face in faces {
-                self.keep_vertex_run(face, vertex, wedges.run_from_vertex(face, at));
+            self.keep_runs_at(body, wedges, vertex, faces);
+        }
+    }
+
+    /// Each of `faces`' run from `vertex`.
+    fn keep_runs_at(
+        &mut self,
+        body: &Body<T>,
+        wedges: &crate::WedgeReach<'_, T>,
+        vertex: VertexKey,
+        faces: &[FaceKey],
+    ) where
+        T: geom_core::Decide,
+    {
+        let Some(&at) = body
+            .vertices
+            .get(vertex)
+            .and_then(|v| body.points.get(v.point))
+        else {
+            return; // unreachable on tier-1 input
+        };
+        for &face in faces {
+            self.keep_vertex_run(face, vertex, wedges.run_from_vertex(face, at));
+        }
+    }
+
+    /// **Keep tier 3′'s ties** ([`RecordTies`]) and each face's run from
+    /// each vertex one of them ties: the faces at either vertex meet the
+    /// other's there with no edge, as at a shared point key
+    /// ([`Self::keep_fan_runs`]).
+    pub(crate) fn keep_record_ties(&mut self, body: &Body<T>, ties: RecordTies, band: geom_core::Band)
+    where
+        T: geom_core::Decide,
+    {
+        if !ties.vertices.is_empty() {
+            let wedges = crate::WedgeReach::new(body, band);
+            for &v in ties.vertices.iter().flatten() {
+                let faces: Vec<FaceKey> = body
+                    .half_edges
+                    .iter()
+                    .filter(|(_, he)| he.start == v)
+                    .filter_map(|(k, _)| body.face_of_half_edge(k))
+                    .collect();
+                self.keep_runs_at(body, &wedges, v, &faces);
             }
         }
+        self.records = ties;
+    }
+
+    /// Tier 3′'s ties ([`Self::keep_record_ties`]).
+    pub(crate) fn record_ties(&self) -> &RecordTies {
+        &self.records
     }
 
     pub(crate) fn keep_singular(&mut self, face: FaceKey, vertex: VertexKey) {
