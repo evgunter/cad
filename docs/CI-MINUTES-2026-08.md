@@ -2420,3 +2420,68 @@ slack is the figure that carries the claim. Every sample is warm-cache; a cold
 `python` feature graph costs more than 125 s, and no cold sample was taken —
 the margin above is wide enough that this was judged not worth a run, which is
 a judgement and not a measurement. Nothing re-takes any of this.
+
+## 2026-12-05 — the gate tests the seeds; closure.yml tests the rest of the closure
+
+**The change** (Ev, 2026-12-05, on the tiered-CI proposal's option D:
+*"nonblocking ci that isn't cancelled when the pr merges ... sounds worth
+trying out"*). On a closure-tier PR, ci.yml's `test` job builds and runs the
+default-eps fast set of the SEEDS — the members whose own files changed —
+plus test-utils (`scripts/ci-filter.py`'s `GATE_SHARDS`). The rest of the
+dependent closure (`CLOSURE_SCOPE`) runs in `.github/workflows/closure.yml`,
+on the same test merge, outside `gate ok`, with the gate's 1 s fast-set bar
+(the 0.25 s bar for added tests stays with the seeds, where every added test
+is). It is triggered without `closed` and keyed on its own group, so merging
+the PR does not cancel it. A red is said on the PR; after the merge it also
+files an issue on GREEN's slate unless every failing test is already named by
+an open `work/` item (`scripts/closure-red.py`, in a job of its own: the job
+that runs the PR's code holds a read-only token). The item is pushed with the
+Actions token, which triggers no workflow, so `work/STATUS.md` shows it at the
+next push that touches `work/`. Clippy still reads the whole closure inside the
+gate (`cargo clippy --all-targets --all-features`, median 2.1 min), so an API
+break in a dependent still reds the gate. The `all` tier is unchanged: a
+workspace-level diff is tested whole before it merges.
+
+**What it was taken on** (estimates, sampled 2026-11-21 → 12-05: 260 failing
+and 90 green PR runs; the method is in the PR that landed this):
+
+- **Latency**: the longest job of a median closure-tier run goes from ~18.8 to
+  ~13.8 min. The lint job (~8–10 min) becomes the long pole, and many PRs seed
+  sweep or topo, whose own test binaries are the largest. Testing the seeds'
+  direct dependents as well would have saved almost nothing: low in the stack
+  they are nearly the whole closure (topo dev-depends on mesh, stl and
+  step-export, which depend on topo).
+- **Escapes**: of the PR-caused test reds in the sample (a failing test seen on
+  one branch only, ~93 runs), ~8% failed only in crates the PR did not seed;
+  2–3 of those runs were closure-tier and the rest `all`-tier, which still
+  gates whole. Scaled: **~0.5–1 extra main red a day**, against ~11
+  `main-red-*` items filed a day in the same window. Confidence low to
+  moderate: two annotated tests per step, a heuristic for "PR-caused", a 23%
+  sample.
+- **Runner load is not cut.** The closure is still tested on every PR, now
+  as one more job (`closure.yml`, a single runner, whose own filter pass also
+  runs on docs-tier PRs). The saving is time to merge, not job-minutes.
+
+**History this narrows, stated so it is not mistaken for consistent with it:**
+
+- **2026-09-04, full runs reinstated.** That ruling undid sampling because a
+  PR could go green carrying a break only a later run would see. This change
+  has the same shape in another dimension. It differs in that its subset is
+  the dependency graph, not a hash; in that the left-out tests run on the same
+  PR, so attribution is exact; and in that the trade is latency against a
+  measured escape rate, made on Ev's word. Attribution is exact up to what the
+  PR's last push was merged with: a red that comes from main moving under the
+  PR after that push is still the composition case below.
+- **F3's premise.** The post-merge run was declined because "the next PR's
+  merge-ref tests the landed tree anyway". The next PR now gates only its own
+  seeds; `closure.yml` carries that coverage instead, on the PR that caused
+  it. Composition defects between two PRs green on their own are what F3
+  accepted, and stay so: they surface on a later PR that seeds the affected
+  crate, in that PR's `closure.yml`, or in the nightly.
+- **2026-09-28, no read reach.** A tree-wide guard runs when its own crate is
+  in the closure, and nightly. Inside the gate it now runs when its crate is
+  seeded; in `closure.yml` when it is in the closure. test-utils' reader
+  ledger, 11 of the 18 recorded guard catches, is in every gate.
+
+**Re-open it** when `closure.yml` reds on merged PRs exceed about two a day
+(`work/green/closure-escapes-weekly-count.md`).
