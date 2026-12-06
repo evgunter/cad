@@ -722,6 +722,11 @@ BOUND_AS = {
     # map reads the word off the class, so the fieldless mirror asks
     # the Python caller no new question.
     "NodeErrorClass": "EvaluationError.kind",
+    # What stood a body past the session box, on `NodeErrorKind`'s
+    # `PastSessionBox`: one class per kind (`past_session_box_placement`,
+    # `_profile_frame`, `_lift`, `_reflection`, `_computing_frame`), the
+    # `PartFault` row's flattening one level in.
+    "StoodBy": "EvaluationError.kind",
     "NodeValue": "Value",
     # The gather's refusal class, flattened to the tag its carrier
     # already publishes — the `NodeErrorKind` row's shape exactly.

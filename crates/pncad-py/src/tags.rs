@@ -1022,6 +1022,13 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::SelectResolve => "select_resolve",
         C::EmptyOperand => "empty_operand",
         C::NotFinished => "not_finished",
+        // A door that moved a body stood it past the session box: which
+        // door, so a caller knows what to edit.
+        C::PastSessionBoxPlacement => "past_session_box_placement",
+        C::PastSessionBoxProfileFrame => "past_session_box_profile_frame",
+        C::PastSessionBoxLift => "past_session_box_lift",
+        C::PastSessionBoxReflection => "past_session_box_reflection",
+        C::PastSessionBoxComputingFrame => "past_session_box_computing_frame",
         C::UnfinishedLeaf => "unfinished_leaf",
         C::DegenerateDirection => "degenerate_direction",
         C::NonFiniteDirection => "non_finite_direction",
@@ -1166,6 +1173,9 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::SelectResolve { error, .. } => Some(resolve_error_tag(error)),
         NodeErrorKind::EmptyOperand { .. } => None,
         NodeErrorKind::NotFinished { .. } => None,
+        // Which door stood it is the class; the finding crosses in the
+        // message.
+        NodeErrorKind::PastSessionBox { .. } => None,
         NodeErrorKind::UnfinishedLeaf { .. } => None,
         NodeErrorKind::MemberOutOfRange { .. } => None,
         // The member's own refusal crosses in the message.
