@@ -144,6 +144,9 @@ pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport
         }
     };
     let kinds: Vec<String> = named.iter().map(|&f| kind(body, f)).collect();
+    if std::env::var_os("CAD_GATE_STDERR").is_some() && !matches!(r.verdict, Embedding::Embedded) {
+        eprintln!("GATE-NOT-EMBEDDED {verdict} {kinds:?} faces={faces} secs={secs:.3}");
+    }
     let rc = &r.receipt;
     write(&format!(
         "GATE\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.6}\t{}\t{}\t{}\t{}\n",
