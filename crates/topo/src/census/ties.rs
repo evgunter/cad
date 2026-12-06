@@ -172,7 +172,7 @@ fn edge_classes<S>(links: &[([EdgeKey; 2], bool, S)]) -> Vec<Vec<(EdgeKey, bool)
     classes
         .into_iter()
         .map(|c| {
-            let least = c.first_key_value().map_or(false, |(_, &o)| o);
+            let least = c.first_key_value().is_some_and(|(_, &o)| o);
             c.into_iter().map(|(e, o)| (e, o ^ least)).collect()
         })
         .collect()
@@ -275,3 +275,112 @@ fn across<T: geom_core::Decide>(
 const TIE_ACROSS_SIDE: &str = "pm_tie_across_side";
 /// [`across`]'s sign of the other sheet against this one, in one plane.
 const TIE_ACROSS_RAY: &str = "pm_tie_across_ray";
+
+#[cfg(test)]
+mod kind_rows {
+    #![allow(clippy::expect_used, clippy::panic)]
+
+    use super::self_ties;
+    use crate::boolean::{Contact, ContactRecords};
+    use crate::coincidence::{Backing, Cited, Cites};
+    use crate::validate::UnreadTie;
+    use crate::{Body, Cell};
+    use geom_core::{Band, Point3, Tol};
+
+    /// **Each kind a record inside one solid names is read or refused,
+    /// named**: on the unit cube, a record of two of its corners is a
+    /// vertex tie; one of two edges not end to end on one segment refuses
+    /// `EdgeSpan`; a corner on an edge, a corner on a face, an edge on a
+    /// face and two faces each refuse naming its kind; and where the
+    /// census held a record on its citation, every record refuses
+    /// `Held`. The records are not confirmed here: this reads only what
+    /// the gate does with a confirmed one.
+    #[test]
+    fn each_kind_inside_a_solid_is_read_or_refused_named() {
+        let body: Body<f64> =
+            crate::test_support::mapped_cube(|x, y, z| Point3::new(x, y, z), Tol::witness());
+        let band = Band::linear(Tol::witness()).expect("the witness tolerance has a band");
+        let at = |p: [f64; 3]| {
+            body.vertex_points()
+                .find(|(_, q)| q.equals_exactly(Point3::from_array(p)))
+                .map(|(v, _)| v)
+                .expect("a corner of the cube")
+        };
+        let (o, x, xy, xyz) = (
+            at([0.0, 0.0, 0.0]),
+            at([1.0, 0.0, 0.0]),
+            at([1.0, 1.0, 0.0]),
+            at([1.0, 1.0, 1.0]),
+        );
+        let edge = |a, b| {
+            body.edges()
+                .map(|(k, _)| k)
+                .find(|&k| {
+                    let (s, e) = crate::query::edge_ends(&body, k);
+                    (s, e) == (a, b) || (s, e) == (b, a)
+                })
+                .expect("an edge of the cube")
+        };
+        let face_off = |v| {
+            body.faces()
+                .map(|(k, _)| k)
+                .find(|&f| !crate::boolean::records::incident(&body, [Cell::Vertex(v), Cell::Face(f)]))
+                .expect("a face off the corner")
+        };
+        let (ox, top) = (edge(o, x), edge(xy, xyz));
+        let far = face_off(o);
+        let records = |pairs: &[(Cell, Cell)]| {
+            let mut out = ContactRecords::default();
+            for &(a, b) in pairs {
+                let contact = Contact::new(&body, a, b).expect("two cells apart");
+                out.push(Cited::new(contact, Cites::one(Backing::Decided(0))));
+            }
+            out
+        };
+        let rows = [
+            (Cell::Vertex(o), Cell::Vertex(xyz), None),
+            (Cell::Edge(ox), Cell::Edge(top), Some(UnreadTie::EdgeSpan)),
+            (Cell::Vertex(xyz), Cell::Edge(ox), Some(UnreadTie::VertexEdge)),
+            (Cell::Vertex(o), Cell::Face(far), Some(UnreadTie::VertexFace)),
+            (Cell::Edge(ox), Cell::Face(far), Some(UnreadTie::EdgeFace)),
+        ];
+        for (a, b, want) in rows {
+            let read = self_ties(&body, &records(&[(a, b)]), false, band);
+            let got = read.unread.first().map(|&(_, _, kind)| kind);
+            assert_eq!(got, want, "{a:?} against {b:?}: {read:?}");
+            assert_eq!(
+                read.ties.vertices.len(),
+                usize::from(want.is_none()),
+                "{a:?} against {b:?} ties a vertex only where it is two vertices: {read:?}"
+            );
+        }
+        let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+        let opposite = faces
+            .iter()
+            .flat_map(|&f| faces.iter().map(move |&g| (f, g)))
+            .find(|&(f, g)| f != g && Contact::new(&body, Cell::Face(f), Cell::Face(g)).is_ok())
+            .expect("two faces apart");
+        let read = self_ties(
+            &body,
+            &records(&[(Cell::Face(opposite.0), Cell::Face(opposite.1))]),
+            false,
+            band,
+        );
+        assert_eq!(
+            read.unread.first().map(|&(_, _, kind)| kind),
+            Some(UnreadTie::FaceFace),
+            "two faces: {read:?}"
+        );
+        let held = self_ties(
+            &body,
+            &records(&[(Cell::Vertex(o), Cell::Vertex(xyz))]),
+            true,
+            band,
+        );
+        assert!(
+            held.ties.vertices.is_empty()
+                && held.unread.iter().all(|&(_, _, kind)| kind == UnreadTie::Held),
+            "a held record is no tie: {held:?}"
+        );
+    }
+}

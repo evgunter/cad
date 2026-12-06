@@ -190,6 +190,23 @@ pub(crate) struct RecordTies {
     pub(crate) edges: Vec<EdgeTie>,
 }
 
+impl RecordTies {
+    /// Whether `face` holds a cell of one of these ties: a tied vertex or
+    /// a tied edge on its boundary.
+    pub(crate) fn touch<T: geom_core::Real>(&self, body: &Body<T>, face: FaceKey) -> bool {
+        if self.vertices.is_empty() && self.edges.is_empty() {
+            return false;
+        }
+        body.face(face).is_some_and(|f| {
+            f.boundary().any(|m| {
+                self.vertices.iter().flatten().any(|&v| v == m.vertex())
+                    || matches!(m, crate::live::BoundaryMember::Edge { edge, .. }
+                        if self.edges.iter().any(|t| t.edges.contains(&edge.key())))
+            })
+        })
+    }
+}
+
 /// **Two line edges a record ties end to end**: the second runs from the
 /// first's end to its start where `reversed`. Each face of either is
 /// read against each face of the other as two faces across one edge

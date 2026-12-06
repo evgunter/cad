@@ -170,6 +170,14 @@ fn curve<T: Real>(b: &Body<T>, e: EdgeKey) -> Option<(HalfEdgeKey, &geom_brep::E
 /// **Whether two faces read as one to the embedding question** (module
 /// docs): every input it reads of either, place for place, one value.
 fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
+    // A pair across a record's tie shares no cell, so nothing below would
+    // tell the tie apart: a face at one is asked again.
+    if [x, y]
+        .iter()
+        .any(|s| s.facts.record_ties().touch(s.body, s.face))
+    {
+        return false;
+    }
     let same = T::same_value;
     let (Ok(sx), Ok(sy)) = (x.body.face_surface(x.face), y.body.face_surface(y.face)) else {
         return false;
