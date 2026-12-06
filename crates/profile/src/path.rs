@@ -3242,6 +3242,36 @@ impl<T: Real> Leaving<T> {
     }
 }
 
+/// **A segment as its verb emits it**: a line verb's line, drawn along
+/// the director the verb held where it held one, or an arc verb's leg
+/// ([`Leaving`]: the arc it built, or the line its mode's lowering
+/// stores). The emitting verb's kind is read off it, so a line verb
+/// cannot emit an arc.
+#[derive(Clone, Copy, Debug)]
+enum Emitted<T: Real> {
+    Line { director: Option<UnitVec2<T>> },
+    ArcLeg(Leaving<T>),
+}
+
+impl<T: Real> Emitted<T> {
+    /// The emitting verb's kind: an arc verb's leg is an arc side
+    /// whatever its lowering stores ([`FirstSeg`]).
+    fn kind(self) -> FirstSeg {
+        match self {
+            Self::Line { .. } => FirstSeg::Line,
+            Self::ArcLeg(_) => FirstSeg::Arc,
+        }
+    }
+
+    /// The segment stored.
+    fn leaving(self) -> Leaving<T> {
+        match self {
+            Self::Line { director } => Leaving::Line { director },
+            Self::ArcLeg(leg) => leg,
+        }
+    }
+}
+
 impl<T: Real> Vertex<T> {
     /// A vertex at `at` with no segment set yet.
     fn at(at: Point2<T>) -> Self {
@@ -3538,15 +3568,11 @@ impl<T: Decide> Core<T> {
 
     /// Sets the segment leaving the current last vertex for `to` — a
     /// line, or the arc its construction built — plus the structural
-    /// first-segment kind pin, the emitting verb's `kind`. `to` is
-    /// where the segment ends: the vertex a push is about to append, or
-    /// the entry vertex a close returns to.
-    fn set_leaving(
-        &mut self,
-        leaving: Leaving<T>,
-        kind: FirstSeg,
-        to: Point2<T>,
-    ) -> Result<(), PathError<T>> {
+    /// first-segment kind pin, the emitting verb's kind
+    /// ([`Emitted::kind`]). `to` is where the segment ends: the vertex a
+    /// push is about to append, or the entry vertex a close returns to.
+    fn set_leaving(&mut self, emitted: Emitted<T>, to: Point2<T>) -> Result<(), PathError<T>> {
+        let (kind, leaving) = (emitted.kind(), emitted.leaving());
         if let Some(pending) = self.junction.take() {
             let from = self.head()?;
             let leaving_arm = leg_arm(carrier_of(leaving.arc()), (to - from).norm_squared().sqrt());
@@ -3571,9 +3597,9 @@ impl<T: Decide> Core<T> {
 
     /// Sets the CLOSING segment, the one leaving the last vertex for
     /// the entry vertex.
-    fn close_leaving(&mut self, leaving: Leaving<T>, kind: FirstSeg) -> Result<(), PathError<T>> {
+    fn close_leaving(&mut self, emitted: Emitted<T>) -> Result<(), PathError<T>> {
         let to = self.entry()?;
-        self.set_leaving(leaving, kind, to)
+        self.set_leaving(emitted, to)
     }
 
     /// **Names the segment leaving vertex `segment`** as the piece it
@@ -3624,28 +3650,9 @@ impl<T: Decide> Core<T> {
         Ok(())
     }
 
-    /// Appends a straight segment to `p` (the raw `line_to`), drawn
-    /// along `director` where its verb held one.
-    fn push_line(
-        &mut self,
-        p: Point2<T>,
-        director: Option<UnitVec2<T>>,
-    ) -> Result<(), PathError<T>> {
-        self.set_leaving(Leaving::Line { director }, FirstSeg::Line, p)?;
-        self.verts.push(Vertex::at(p));
-        Ok(())
-    }
-
-    /// Appends the arc segment its construction built, ending at `p`.
-    fn push_arc(&mut self, p: Point2<T>, arc: BuiltArc<T>) -> Result<(), PathError<T>> {
-        self.push_leg(p, Leaving::Arc(arc))
-    }
-
-    /// Appends an arc verb's leg ending at `p`: the arc its
-    /// construction built, or a line where the mode's lowering rule
-    /// stores one. Its first-segment kind is the verb's, an arc.
-    fn push_leg(&mut self, p: Point2<T>, leg: Leaving<T>) -> Result<(), PathError<T>> {
-        self.set_leaving(leg, FirstSeg::Arc, p)?;
+    /// Appends the segment a verb emits, ending at `p`.
+    fn push(&mut self, p: Point2<T>, emitted: Emitted<T>) -> Result<(), PathError<T>> {
+        self.set_leaving(emitted, p)?;
         self.verts.push(Vertex::at(p));
         Ok(())
     }
@@ -4432,7 +4439,7 @@ fn emit_straight_leg_at<T: Decide>(
     director: Option<UnitVec2<T>>,
 ) -> Result<Tip<T>, PathError<T>> {
     let head = core.head()?;
-    core.push_line(end, director)?;
+    core.push(end, Emitted::Line { director })?;
     let arm = (end - head).norm_squared().sqrt();
     Ok(directed_tip(end, Incoming::continuing(run, ang, arm)))
 }
@@ -4906,7 +4913,7 @@ impl<T: Decide> Core<T> {
                 // vertex retrims to its end and joint 0 is the
                 // constructed seam tangency (the straight seam's rule).
                 let leaving = self.record_fillet_arc(arc.radius, meta.bound_at)?;
-                self.set_leaving(Leaving::Arc(trims.fillet()), FirstSeg::Arc, trims.t2)?;
+                self.set_leaving(Emitted::ArcLeg(Leaving::Arc(trims.fillet())), trims.t2)?;
                 debug_assert_eq!(leaving, self.verts.len() - 1, "{PAIRED}");
                 match self.verts.first_mut() {
                     Some(v0) => v0.at = trims.t2,
@@ -5127,7 +5134,7 @@ impl<T: Decide> Core<T> {
         // the constructed seam tangency.
         let leaving = self.record_fillet_arc(pending.radius, meta.bound_at)?;
         if kind == ArrivalKind::Seam {
-            self.set_leaving(Leaving::Arc(built), FirstSeg::Arc, trims.t2)?;
+            self.set_leaving(Emitted::ArcLeg(Leaving::Arc(built)), trims.t2)?;
             match self.verts.first_mut() {
                 Some(v0) => v0.at = trims.t2,
                 None => {
@@ -5139,7 +5146,7 @@ impl<T: Decide> Core<T> {
             self.tangent.push(0);
             debug_assert_eq!(leaving, self.verts.len() - 1, "{PAIRED}");
         } else {
-            self.push_arc(trims.t2, built)?;
+            self.push(trims.t2, Emitted::ArcLeg(Leaving::Arc(built)))?;
             debug_assert_eq!(leaving, self.verts.len() - 2, "{PAIRED}");
             // The outgoing joint is declared only when something
             // tangent actually follows it (see [`ArrivalKind`]): a
@@ -5214,7 +5221,7 @@ impl<T: Decide> Core<T> {
             self.record_radius(meta.bound_at, crate::structure::RadiusRole::Carrier)?;
         }
         self.claim(meta.bound_at, crate::structure::PieceRole::RunIn);
-        self.push_arc(t1, arc)?;
+        self.push(t1, Emitted::ArcLeg(Leaving::Arc(arc)))?;
         self.construct_last();
         Ok(())
     }
@@ -5224,7 +5231,7 @@ impl<T: Decide> Core<T> {
     /// constructed — whatever leg the run departs from.
     fn push_straight_run_in(&mut self, bound_at: usize, t1: Point2<T>) -> Result<(), PathError<T>> {
         self.claim(bound_at, crate::structure::PieceRole::RunIn);
-        self.push_line(t1, None)?;
+        self.push(t1, Emitted::Line { director: None })?;
         self.construct_last();
         Ok(())
     }
@@ -5243,7 +5250,7 @@ impl<T: Decide> Core<T> {
         tol: Tol,
     ) -> Result<(), PathError<T>> {
         let leaving = self.record_fillet_arc(t.arc.radius, bound_at)?;
-        self.push_arc(t.t2, t.fillet())?;
+        self.push(t.t2, Emitted::ArcLeg(Leaving::Arc(t.fillet())))?;
         debug_assert_eq!(leaving, self.verts.len() - 2, "{PAIRED}");
         if let Some(carrier) = follows {
             self.construct_last();
@@ -6087,8 +6094,7 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
         // the joint at this vertex is tangent by construction, exactly
         // as `.tangent()`'s is, and validation verifies it.
         self.core.construct_last();
-        self.core
-            .close_leaving(Leaving::Line { director: None }, FirstSeg::Line)?;
+        self.core.close_leaving(Emitted::Line { director: None })?;
         self.core.build(tol)
     }
 }
@@ -6186,7 +6192,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         let g = self.tangent_arc_geom(p, tol)?;
-        self.core.push_leg(p, Leaving::of(g.arc))?;
+        self.core.push(p, Emitted::ArcLeg(Leaving::of(g.arc)))?;
         let arm = leg_arm(g.carrier, g.chord);
         Ok(in_state(self.core, leg_end_tip(p, g.end_ang, arm)))
     }
@@ -6219,7 +6225,8 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
             start_ang,
             tol,
         )?;
-        self.core.close_leaving(Leaving::of(g.arc), FirstSeg::Arc)?;
+        self.core
+            .close_leaving(Emitted::ArcLeg(Leaving::of(g.arc)))?;
         self.core.build(tol)
     }
 }
@@ -6256,7 +6263,12 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             }
         }
         let head = self.core.head()?;
-        self.core.push_line(p, Some(gamma))?;
+        self.core.push(
+            p,
+            Emitted::Line {
+                director: Some(gamma),
+            },
+        )?;
         let arm = (p - head).norm_squared().sqrt();
         Ok(in_state(self.core, leg_end_tip(p, gamma, arm)))
     }
@@ -6291,12 +6303,9 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             start_ang,
             tol,
         )?;
-        self.core.close_leaving(
-            Leaving::Line {
-                director: Some(gamma),
-            },
-            FirstSeg::Line,
-        )?;
+        self.core.close_leaving(Emitted::Line {
+            director: Some(gamma),
+        })?;
         self.core.build(tol)
     }
 
@@ -6501,7 +6510,8 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             self.core.start_ang = Some(start_t);
         }
         let carrier = carrier_of(leg);
-        self.core.push_leg(p, Leaving::directed(leg, start_t))?;
+        self.core
+            .push(p, Emitted::ArcLeg(Leaving::directed(leg, start_t)))?;
         let arm = leg_arm(carrier, chord);
         Ok(in_state(self.core, leg_end_tip(p, end_t, arm)))
     }
@@ -6540,7 +6550,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             tol,
         )?;
         self.core
-            .close_leaving(Leaving::directed(leg, start_t), FirstSeg::Arc)?;
+            .close_leaving(Emitted::ArcLeg(Leaving::directed(leg, start_t)))?;
         self.core.build(tol)
     }
 }
@@ -6567,7 +6577,7 @@ impl<T: Decide> PartialPath<T, NoPos, HasAng> {
         if fit_out == Sign::Positive {
             let head = self.core.head()?;
             let arm = (anchor - head).norm_squared().sqrt();
-            self.core.push_line(anchor, None)?;
+            self.core.push(anchor, Emitted::Line { director: None })?;
             Ok(in_state(self.core, leg_end_tip(anchor, dir, arm)))
         } else {
             // Exact fit: the trim reached the anchor, so the arc IS the
@@ -7365,7 +7375,8 @@ mod tests {
             let mut core = Core::<f64>::empty();
             core.seed(Point2::new(0.0, -1.0));
             core.record(Step::LineTo(Target::Point(head)));
-            core.push_line(head, None).expect("step 0's segment");
+            core.push(head, Emitted::Line { director: None })
+                .expect("step 0's segment");
             // The arrival ray: along +x through (0.5, 0).
             core.run_out = Some(PendingRunOut {
                 step: 0,
@@ -7374,11 +7385,17 @@ mod tests {
             });
             core.record(Step::LineTo(Target::Point(to)));
             if bulge == 0.0 {
-                core.push_line(to, None).expect("step 1's line");
+                core.push(to, Emitted::Line { director: None })
+                    .expect("step 1's line");
             } else {
-                core.push_arc(
+                core.push(
                     to,
-                    BuiltArc::lowered(head, to, bulge, ArcSweep::of_constant(bulge)),
+                    Emitted::ArcLeg(Leaving::Arc(BuiltArc::lowered(
+                        head,
+                        to,
+                        bulge,
+                        ArcSweep::of_constant(bulge),
+                    ))),
                 )
                 .expect("step 1's arc");
             }

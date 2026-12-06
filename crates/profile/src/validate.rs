@@ -1627,10 +1627,9 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
         // classification.
         let mut loop_segs: Vec<Vec<Seg<T>>> = Vec::with_capacity(loops_in.len());
         for (li, input) in loops_in.iter().enumerate() {
-            let kinds: Vec<Segment<T>> = input.stored().iter().map(|s| s.segment()).collect();
             loop_segs.push(build_loop_segs(
                 input.vertices(),
-                &kinds,
+                input.stored(),
                 li,
                 consistency,
                 band,
@@ -2021,9 +2020,9 @@ impl CanonGuide {
 /// Arity check + segment construction for one input loop. One vertex
 /// is enough: D1's full turn is one segment at one vertex
 /// ([`seg::build_loop_seg`]).
-pub(crate) fn build_loop_segs<T: Decide>(
+pub(crate) fn build_loop_segs<T: Decide, S: StoredSegment<T>>(
     vertices: &[Point2<T>],
-    segments: &[Segment<T>],
+    segments: &[S],
     loop_index: usize,
     consistency: Consistency,
     band: Band,
@@ -2043,7 +2042,11 @@ pub(crate) fn build_loop_segs<T: Decide>(
                 ProfileError::escalated(EscalationSite::Segment(at), source)
             })
         };
-        segs.push(build_loop_seg(vertices, segments, k, consistency, band).map_err(refuse)?);
+        segs.push(
+            build_loop_seg(vertices, segments, k, consistency, band)
+                .map_err(refuse)?
+                .seg,
+        );
     }
     Ok(segs)
 }
@@ -2424,7 +2427,6 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
         (vertices.to_vec(), stored.to_vec())
     };
     let n = vertices.len();
-    let stored: Vec<Segment<T>> = chain.iter().map(|s| s.segment()).collect();
     // The joints `judge_joints` decided on the INPUT chain, carried to
     // the canonical one by the reindexing `reversed()` applies (joint
     // j ↦ (n − j) mod n). Whether a joint is tangent, and whether it
@@ -2461,8 +2463,8 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     // whose input just passed — mapped defensively all the same.
     let mut segments = Vec::with_capacity(n);
     let mut shapes = Vec::with_capacity(n);
-    for (k, &as_stored) in chain.iter().enumerate() {
-        let s = build_loop_seg(&vertices, &stored, k, consistency, band).map_err(|issue| {
+    for k in 0..n {
+        let c = build_loop_seg(&vertices, &chain, k, consistency, band).map_err(|issue| {
             let at = SegmentRef {
                 loop_index,
                 segment_index: k,
@@ -2488,6 +2490,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
         // structure the lane is watching change under it. Read off the
         // classification before the directions are minted, so a flipped
         // shape refuses without the mint's readings.
+        let s = &c.seg;
         let shape = match &s.kind {
             seg::SegKind::Line => SegmentShape::Line,
             seg::SegKind::Arc(g) => SegmentShape::Arc { turn: g.turn },
@@ -2508,7 +2511,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
                 None => StructureRefusal::shape(rec.segments.len(), n),
             }));
         }
-        let kind = seg::validated_kind(&s, as_stored).map_err(|unsigned| {
+        let kind = seg::validated_kind(&c).map_err(|unsigned| {
             ProfileError::escalated(
                 EscalationSite::Segment(SegmentRef {
                     loop_index,
