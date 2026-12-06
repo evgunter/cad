@@ -954,7 +954,7 @@ fn a_mitre_between_two_cylinders_certifies_across_its_ellipse() {
 /// face's part of its cell, or a certificate that ignores it: the fold
 /// then holds.
 #[test]
-fn the_mitre_folded_back_through_the_wall_reads_violated() {
+fn the_mitre_folded_back_through_the_wall_is_refused_at_its_ellipse() {
     use topo::clearance::BoundVerdict;
     let tol = Tol::witness();
     let f = Frame::at(FRAMES[0].0, FRAMES[0].1);

@@ -33,10 +33,10 @@ witness at a subtree's root.
 
 | row | main | head |
 |---|---|---|
-| `self_intersection_proves_injectivity::the_carvetail_fold_reads_violated_at_its_middle_station` | `Violated` on walls 0 and 1, witness at `v ≈ ½` | `Refused(Uncertified { Departure })` on the two walls at their seam |
+| `self_intersection_proves_injectivity::the_carvetail_fold_is_refused_at_its_seam_and_never_holds` | `Violated` on walls 0 and 1, witness at `v ≈ ½` | `Refused(Uncertified { Departure })` on the two walls at their seam |
 | `self_intersection_proves_injectivity::a_base_tipped_through_a_cut_cones_wall_never_reads_embedded` (tipped by −0.05 and −0.01) | `Violated`, the wall against the base | `Refused(Uncertified { Departure })` on the base and the wall at a rim vertex, 17 886 splits |
 | `self_intersection_proves_injectivity::a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds` | `Violated`, the flap against the wall at `u = 5` (1 split) | `Refused(Uncertified { Departure })` on the wall and the flap at their strut (11 183 splits) |
-| `a_seamless_pipe_cut_by_an_oblique_plane_measures::the_mitre_folded_back_through_the_wall_reads_violated` (topo) | `Violated`, the band against the wall off the ellipse | `Refused(Uncertified { Departure })` on the wall and the band at the ellipse (16 029 splits) |
+| `a_seamless_pipe_cut_by_an_oblique_plane_measures::the_mitre_folded_back_through_the_wall_is_refused_at_its_ellipse` (topo) | `Violated`, the band against the wall off the ellipse | `Refused(Uncertified { Departure })` on the wall and the band at the ellipse (16 029 splits) |
 
 The three `a_flap_through_…` rows (faces that share a vertex only)
 are unrouted and keep `Crosses`. A valid body main convicted is now

@@ -577,7 +577,7 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
 /// convicts it yet (`work/embed/` "a real crossing between faces that
 /// meet is refused without a witness").
 #[test]
-fn the_carvetail_fold_reads_violated_at_its_middle_station() {
+fn the_carvetail_fold_is_refused_at_its_seam_and_never_holds() {
     fn fold<T: Scalar>() -> (sweep::Lofted<T, Body<T>>, Vec<FaceKey>) {
         let lofted = carvetail::<T>();
         // Walls 0 and 1: the two whose boundary holds the seam over (2, 0).
@@ -636,9 +636,17 @@ fn the_carvetail_fold_reads_violated_at_its_middle_station() {
         arm: read,
     }) = report.verdict
     else {
-        panic!("the fold is refused by the angle reading: {:?}", report.verdict)
+        panic!(
+            "the fold is refused by the angle reading: {:?}",
+            report.verdict
+        )
     };
-    assert_eq!(read, arm, "the fold's refusal at ε = {:e} is its seam class's arm", tol().eps());
+    assert_eq!(
+        read,
+        arm,
+        "the fold's refusal at ε = {:e} is its seam class's arm",
+        tol().eps()
+    );
     assert!(
         walls.contains(&a) && walls.contains(&b) && a != b && at == seam,
         "the fold is refused on its two walls {walls:?} at their seam {seam:?}: {a:?} {b:?} {at:?}"
@@ -2947,7 +2955,7 @@ fn a_closed_spine_reads_violated_top_against_bottom() {
 }
 
 /// **The carvetail loft reads `Violated` over the whole body**: the fold
-/// of [`the_carvetail_fold_reads_violated_at_its_middle_station`], every
+/// of [`the_carvetail_fold_is_refused_at_its_seam_and_never_holds`], every
 /// face asked. Wall 0 crosses wall 3.
 #[test]
 fn the_carvetail_loft_reads_violated_over_every_face() {
@@ -10442,7 +10450,10 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
         );
         match report.verdict {
             BoundVerdict::Violated(w) => panic!(
-                "{scalar}: by {angle}: the base and the wall share the rim, so no crossing between them is told: {w:?}"
+                "{scalar}: by {angle}: told a crossing between {:?} and {:?} (the base is {base:?}); \
+                 the tipped base crosses only the wall, which shares the rim with it and is never \
+                 told a crossing: {w:?}",
+                w.a, w.b
             ),
             BoundVerdict::Refused(EngineRefusal::Uncertified {
                 a,

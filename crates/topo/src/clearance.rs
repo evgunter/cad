@@ -3003,11 +3003,6 @@ fn ball_of(surface: &Surface<Interval>, c: Cell) -> Ball {
     Ball::holding(surface.point_eval(u, v), c.enc)
 }
 
-/// The ball of the chart rectangle `u × v`, as a cell's.
-pub(crate) fn ball_over(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> Ball {
-    ball_of(surface, Cell::on(surface, u, v))
-}
-
 // ------------------------------------- the minimum-separation door
 
 /// **A bracket on the minimum separation between two sides' FACES**,

@@ -1293,8 +1293,9 @@ pub(crate) fn certify_pair_in(
 ///
 /// **The hull.** For each shared edge, each piece's rectangle is grown
 /// to hold that edge's chart image on its own face ([`strip_rect`]),
-/// the grown piece's ball and [`Local`] are read afresh, and the pair is
-/// asked as any pair near a shared cell is: near the features
+/// the grown piece's ball ([`chart_ball`], read as a cell's is) and
+/// [`Local`] are read afresh, and the pair is asked as any pair near a
+/// shared cell is: near the features
 /// [`Near::of`] reads on the two grown locals, and levered by
 /// [`extent_of`] at the least run over every shared edge the grown
 /// balls take in. Both pieces are grown: a piece that holds
@@ -1327,10 +1328,7 @@ pub(crate) fn strip(
 ) -> Option<Outcome> {
     shared.edges.iter().find_map(|&(i, j)| {
         let ((ux, vx), (uy, vy)) = (strip_rect(x, i)?, strip_rect(y, j)?);
-        let (bx, by) = (
-            crate::clearance::ball_over(x.surface, ux, vx),
-            crate::clearance::ball_over(y.surface, uy, vy),
-        );
+        let (bx, by) = (chart_ball(x.surface, ux, vx), chart_ball(y.surface, uy, vy));
         let (lx, ly) = (
             Local::of(x.boundary, bx, band),
             Local::of(y.boundary, by, band),
@@ -20433,7 +20431,7 @@ mod presentation_rows {
         };
         let (b, on_face) = (&sliver, &on_sliver);
         for (what, (u, v)) in cases {
-            let ball = crate::clearance::ball_over(&plane, u, v);
+            let ball = chart_ball(&plane, u, v);
             let local = Local::of(b, ball, band());
             let cell = Piece {
                 face: FaceKey::default(),
@@ -20450,7 +20448,7 @@ mod presentation_rows {
                 "{what}: the cell is clear of the shared side"
             );
             let (gu, gv) = strip_rect(&cell, 3).expect("a plane's line side grows the cell");
-            let grown_ball = crate::clearance::ball_over(&plane, gu, gv);
+            let grown_ball = chart_ball(&plane, gu, gv);
             let grown_local = Local::of(b, grown_ball, band());
             let grown = cell.grown((gu, gv), &grown_local, grown_ball);
             let read = match present_plane(&grown, &[3], &[], band()) {
