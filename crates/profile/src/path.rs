@@ -3192,6 +3192,9 @@ struct PendingMeta {
     incoming_radius: bool,
 }
 
+/// A constructed loop's chain: each vertex with the segment leaving it.
+type ConstructedChain<T> = Vec<(Point2<T>, crate::ConstructedSegment<T>)>;
+
 /// **A chain vertex and the segment leaving it**, as its construction
 /// left it ([`Leaving`]); the chain's last vertex holds a line with no
 /// director until its segment is set.
@@ -3798,7 +3801,7 @@ impl<T: Real> Core<T> {
 
     /// The chain as (vertex, constructed segment) pairs, each arc's
     /// proved endpoint facts registered at `tol` when there is one.
-    fn stored_chain(&self, tol: Option<Tol>) -> Vec<(Point2<T>, crate::ConstructedSegment<T>)> {
+    fn stored_chain(&self, tol: Option<Tol>) -> ConstructedChain<T> {
         let n = self.verts.len();
         (0..n).map(|k| self.stored_segment(k, tol)).collect()
     }
@@ -5495,7 +5498,7 @@ fn circle_kernel<T: Decide>(
     center: Point2<T>,
     radius: T,
     tol: Tol,
-) -> Result<Vec<(Point2<T>, crate::ConstructedSegment<T>)>, PathError<T>> {
+) -> Result<ConstructedChain<T>, PathError<T>> {
     let band = linear_band(tol)?;
     match decide(Gate::PathCircleRadius, Margin::of(radius), band) {
         Ok(Sign::Positive) => {}
@@ -5540,7 +5543,7 @@ fn circle_split_kernel<T: Decide>(
     n: usize,
     phase: T,
     tol: Tol,
-) -> Result<Vec<(Point2<T>, crate::ConstructedSegment<T>)>, PathError<T>> {
+) -> Result<ConstructedChain<T>, PathError<T>> {
     let band = linear_band(tol)?;
     match decide(Gate::PathCircleRadius, Margin::of(radius), band) {
         Ok(Sign::Positive) => {}
@@ -5590,7 +5593,7 @@ fn rectangle_kernel<T: Decide>(
     width: T,
     height: T,
     tol: Tol,
-) -> Result<Vec<(Point2<T>, crate::ConstructedSegment<T>)>, PathError<T>> {
+) -> Result<ConstructedChain<T>, PathError<T>> {
     let band = linear_band(tol)?;
     for (side, length) in [("width", width), ("height", height)] {
         match decide(Gate::PathRectangleSide, Margin::of(length), band) {
@@ -5650,7 +5653,7 @@ fn circle_loop<T: Decide>(
     tol: Tol,
     band: Band,
     verb: program::Verb,
-) -> Result<Vec<(Point2<T>, crate::ConstructedSegment<T>)>, PathError<T>> {
+) -> Result<ConstructedChain<T>, PathError<T>> {
     let n = on_carrier.len();
     let (vertices, radials): (Vec<_>, Vec<_>) = on_carrier.iter().copied().unzip();
     let arc = BuiltArc::new(

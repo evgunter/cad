@@ -2423,7 +2423,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     // whose input just passed — mapped defensively all the same.
     let mut segments = Vec::with_capacity(n);
     let mut shapes = Vec::with_capacity(n);
-    for k in 0..n {
+    for (k, &as_stored) in chain.iter().enumerate() {
         let s = build_loop_seg(&vertices, &stored, k, consistency, band).map_err(|issue| {
             let at = SegmentRef {
                 loop_index,
@@ -2470,7 +2470,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
                 None => StructureRefusal::shape(rec.segments.len(), n),
             }));
         }
-        let kind = seg::validated_kind(&s, chain[k]).map_err(|unsigned| {
+        let kind = seg::validated_kind(&s, as_stored).map_err(|unsigned| {
             ProfileError::escalated(
                 EscalationSite::Segment(SegmentRef {
                     loop_index,

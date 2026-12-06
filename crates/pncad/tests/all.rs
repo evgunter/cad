@@ -1164,7 +1164,11 @@ fn the_polygon_door_emits_the_raw_vertex_table() {
     assert_eq!(got.len(), want.len(), "one vertex per authored point");
     for (i, (g, pos)) in got.iter().zip(&want).enumerate() {
         assert_eq!((g.x, g.y), (pos.x, pos.y), "vertex {i}");
-        assert_eq!(format!("{:?}", loop_.segments()[i].segment()), "Line", "segment {i}");
+        assert_eq!(
+            format!("{:?}", loop_.segments()[i].segment()),
+            "Line",
+            "segment {i}"
+        );
     }
     assert!(
         loop_.constructed_joints().is_empty(),
