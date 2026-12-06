@@ -1732,3 +1732,42 @@ I answered on the PR (comment 7448100032).
 - **Tier:** dual FULL. It replaces a vertex reading that certifies embedding, and a broad, hard-to-reverse design.
 - `briefs/review-carrier-outcome.md` is rewritten for (e′) at dispatch.
 - **8195** stays held until 8191 is measured on top of it. Its lane was told to merge 8188 and main if they have moved.
+
+## 2026-12-06T00:16Z — The 8188 → 8195 → 8191 stack is far behind main
+
+The 8191 lane merged 8195 (306707a9c6) and retargeted PR 8191's base to `embedcorner/two-shared-arcs`. It did not merge main, and I agreed.
+- **The conflict:** main is about 3700 commits ahead. Merging it conflicts in about 25 hunks of `injective.rs`, almost all of them 8188's and 8195's unmerged code against EMBEDCHART's landings (clip-end-k, curve-ulp-past-v, opposite-quadrant).
+- **The route:** main comes in through the bottom of the stack. The 8188 lane (session_013QoYWX3FXkVQdyX2JXofHb) merges main and lists each non-trivial resolution for my read. Then 8195's lane merges 8188, and 8191's merges 8195.
+- **8188's merge** still waits on Ev: my merge call at 12-04 11:21Z was refused.
+- **Class finding:** an approved PR whose merge waits on a person drifts away from main while the program lands around it. The stack above it then pays for the drift.
+
+## 2026-12-06T00:42Z — brick P0: the bisect pins PR 8309's corner cut; ours, (A) ruled
+
+The lane (session_013QoYWVYGjM9J6XZPUQGULD, row record ab44bb124) bisected and traced it.
+- **Bisect:** PR 7634 and PR 8302 pass; PR 8309 (embedchart/grid-on-line) fails. A split of 8309 shows the cause is `clearance::cut_at` / `injective::corner_cut`, not 8309's whole-turn window.
+- **Trace:** the cut puts a cell side exactly along face 10's line edge 24v1, at a non-dyadic v = −0.85. Cells below it meet the face only along their own top side, at vertex 18.
+  - There `present_quadrant` → `quadrant` sees `y.1 == 0` and refuses Local at both leans. The pair splits to depth 40.
+- **Whose it is:** ours. 8309's cut is right; it exposes a quadrant reading that never handled a cell meeting Q only along a leg on its own side. Before 8309 such sides were dyadic, and there is no witness of the dyadic case.
+  - It is none of the three rows the P0 cites. Its nearest relative is the closed `a-vertex-alone-quadrant-…-has-no-width-to-depart-across`.
+- **Ruled:**
+  - (A): present a non-degenerate R that contains the face's part, with the soundness argument at the site. Both legs, both leans, and `h` from the cell.
+  - (B), the walk-level coverage argument: declined for now, because it changes `Vacuous`. Logged in the row.
+  - (C), declining the cut: declined.
+  - The lane also sweeps every reading with the same zero-width shape that non-dyadic cuts can now reach.
+- **Tier:** dual FULL. It is a new presentation that reads over a superset of the cell.
+- **Class finding:** a change that makes cell sides land on arbitrary coordinate lines, not only dyadic ones, exposes every reading that assumed a face edge never lies on a cell side. Hence the sweep.
+
+## 2026-12-06T01:28Z — 8188 has main (ff91ae2bc1); 8195 next
+
+The 8188 lane merged main 6d5f6f239d. I read its resolutions and accept them:
+- main's `Corner.on: OnShared` (8129) is kept, with `lens: bool` beside it;
+- in `corner_of`, main's Both and Alone arms are guarded `!lens`;
+- `reading_in` gates the lens first;
+- main's `ends_at` is unchanged, since the lens exception was measured not load-bearing;
+- the lever counts are topo 365.
+
+CI is red only on `a_solid_holding_a_tied_vertex_is_read_at_second_order`, which is red on main. It bisects to PR 8129 (embedchart/both-shared). The lane filed it as P1 on EMBEDCHART's slate: `a-plane-tangent-to-a-hole-refuses-at-its-tied-vertex-since-both-shared`.
+
+The same merge moves the bore-rim half 0 to a vertex `Departure`. The lane re-pinned it to "refuse typed at an edge or a vertex": a disclosed widening, caused by main.
+
+The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (session_013QoYWXP1vJa3YU2zYPbVEH) now merges 8188, and 8191's then merges 8195.

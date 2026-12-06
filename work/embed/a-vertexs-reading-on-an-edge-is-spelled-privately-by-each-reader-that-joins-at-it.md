@@ -220,3 +220,13 @@ vertex** (`Graph::ends_at`, recorded in `graph_read`'s
   bound is the reading's width, enforced where the stop is recorded.
   A cell reaching past the reading records none
   (`a_curve_read_alone_through_a_corner_ends_at_the_vertex_by_key_within_its_reading`).
+
+## The tenth spelling (`embedcorner/two-shared-arcs`, PR 8195, 2026-12-04)
+
+`one_way` (`injective.rs`) asks which way a use runs at a vertex,
+`plus == (End::of(rim, v) == End::Finish)` for the edge arriving and
+`== End::Start` for the edge leaving. It decides whether a face's loop
+runs on from one shared arc into the other at their common end. It is
+the same question the `traversed` binding in `present_curves_corner` spells, and
+`left_is_above` reads the use's `plus` for the face's side. Nothing is
+bridged: both read keys and flags, no length. Not unified here.
