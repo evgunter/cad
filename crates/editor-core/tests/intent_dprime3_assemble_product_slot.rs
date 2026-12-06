@@ -1978,6 +1978,15 @@ fn probe_other_ops_over_a_nested_seat() {
             tool: t.into(),
         },
     );
+    let (doc, tool_cut) = put(doc, Node::Subtract { from: big.into(), tool: cut1.into() });
+    let (doc, union_cut) = put(doc, Node::Union { members: spelled(&[cut1, far]) });
+    let (doc, meet_cut) = put(doc, Node::Intersect { members: spelled(&[big, cut1, big2]) });
+    let (doc, cut1_w) = in_world(doc, cut1);
+    let (doc, cut_w) = put(doc, Node::Subtract { from: cut1_w.into(), tool: t_w.into() });
+    nodes.push(("cut big by cut-of-nested", tool_cut));
+    nodes.push(("union cut-of-nested,far", union_cut));
+    nodes.push(("meet big,cut-of-nested,big2", meet_cut));
+    nodes.push(("cut placed cut-of-nested", cut_w));
     nodes.push(("cut of cut", cut2));
     nodes.push(("cut of (cut ⊔ far)", cut3));
     let ev = run(&doc, &EvalOptions::default());
