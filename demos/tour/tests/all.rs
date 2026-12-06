@@ -32,6 +32,8 @@ mod impeller;
 mod k_probe_brackets;
 #[path = "klein.rs"]
 mod klein;
+#[path = "lanes_at_the_nominal.rs"]
+mod lanes_at_the_nominal;
 #[path = "lily.rs"]
 mod lily;
 #[path = "mate7a_r2_probes.rs"]

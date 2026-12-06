@@ -2,11 +2,12 @@
 id: containment-reads-a-flip-crossing-that-names-nothing-as-proof
 kind: issue
 title: The drive's containment reads boundary leaves refused FlipCrossing as proven off the witness's branch, including ones whose evidence names nothing
-status: parked
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
-blocked_on: [a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing]
+branch: boxfinish/parted-gate
+closed: 2026-12-06
 ---
 
 
@@ -30,3 +31,23 @@ names what differs, by type). Until that lands, the first step is a
 row pinning containment against a boundary leaf whose flip names
 nothing. P1: a containment claimed on nothing is a wrong answer a
 consumer reads. (BOXFINISH orchestrator)
+
+## Closed
+
+By the parted gate (`boxfinish/parted-gate`, 2026-12-06). What
+`drive::contained` reads, as fact on that head: a boundary leaf counts
+only when it is refused `RefusalReason::FlipCrossing`, and a
+`FlipEvidence` holds at least one named decision by type (a private
+first `Turn` beside the rest; no constructor takes none), so every leaf
+containment counts names a decision answered with the other definite
+sign. A leaf whose record parts with no decision turned is
+`RefusalReason::Parted`, and one such leaf on the boundary makes
+containment false. The range search reads a flip the same way: a
+difference only off the interval holding the current value, which is
+`Unproven::Floor` (`Unproven::FlipUnfounded` is gone), so the viewer's
+"it builds, differently" is said only of a named flip.
+
+What remains is not this row: whether a named flip that moves only
+coordinates proves the mass off the witness's branch (318 measured,
+`a-lane-choice-is-logged-as-a-choice-so-a-turned-one-refuses-a-leaf-the-general-lane-serves`).
+Containment's rule was not widened. (BOXFINISH parted-gate lane)
