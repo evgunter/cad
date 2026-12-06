@@ -318,3 +318,17 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
         }
     }
 }
+
+/// REVIEW-B probe: the lens halves alone, under the current `REVIEW_MUT`.
+#[test]
+fn review_b_lens_halves_alone() {
+    let mutant = std::env::var("REVIEW_MUT").unwrap_or_default();
+    let (halves, _) = bore_rim_halves();
+    for (i, half) in halves.iter().enumerate() {
+        for (label, body, _) in posed(&format!("half {i}"), half) {
+            for (solid, verdict) in at_its_ties(&label, &body) {
+                eprintln!("REVIEW-B[{mutant}] {label} {solid:?}: {verdict:?}");
+            }
+        }
+    }
+}

@@ -13715,9 +13715,20 @@ fn unsigned_against(
             let (near_at_v, shared_v) = near_at(b, near_edges, near_vertices, v);
             corner_of(b, &walls, &near_at_v, shared_v, core::slice::from_ref(v)).is_some_and(|c| {
                 c.on == OnShared::Both
-                    && [c.read, c.other]
-                        .iter()
-                        .any(|&i| b.edges.get(i).is_some_and(|r| is_curved(piece.surface, r)))
+                    && {
+                        let m = std::env::var("REVIEW_MUT").unwrap_or_default();
+                        let cv = |i: usize| b.edges.get(i).is_some_and(|r| is_curved(piece.surface, r));
+                        let cv3 = |i: usize| b.edges.get(i).is_some_and(|r| r.arc.as_ref().is_none_or(|(cc, _)| cc.is_curved()));
+                        match m.as_str() {
+                            "nocurve" => true,
+                            "noguard" => false,
+                            "readonly" => cv(c.read),
+                            "otheronly" => cv(c.other),
+                            "all" => cv(c.read) && cv(c.other),
+                            "curve3d" => cv3(c.read) || cv3(c.other),
+                            _ => [c.read, c.other].iter().any(|&i| cv(i)),
+                        }
+                    }
                     && !matches!(
                         reading_in(piece.surface, b, piece.whole, c, band),
                         Some(Reading::Conic)
@@ -24590,6 +24601,38 @@ mod presentation_rows {
             Some(Stuck::Vertices(vec![vertex(1)])),
             "two shared circles at 135°"
         );
+    }
+
+    /// REVIEW-B probe: a Both corner of one arc and one line, the arc or
+    /// the line the lower key (`read`), at a straight angle (G1) and at
+    /// 135°: each still typed stuck.
+    #[test]
+    fn review_b_a_corner_of_a_shared_arc_and_a_shared_line_stays_stuck() {
+        let s = floor();
+        let local = both_arcs();
+        let stuck_at = |b: &Boundary| {
+            unsigned_against(&piece_on(&s, b, &local, 1), &[0, 1], &[], &[vertex(1)], band())
+        };
+        let line = |dir: (f64, f64)| {
+            Curve3::line(
+                Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                geom_core::UnitVec3::checked(Vec3::new(iv0(dir.0), iv0(dir.1), iv0(0.0))),
+            )
+        };
+        let r = core::f64::consts::FRAC_1_SQRT_2;
+        let mut got = Vec::new();
+        for (name, dir) in [("straight", (0.0, -1.0)), ("135", (-r, -r))] {
+            // the line is the other (key 11 > 10)
+            let b = halves(true, 11, Some((line(dir), 1.0)));
+            got.push((name, "line other", stuck_at(&b)));
+            // the line is read (key 5 < 10)
+            let b = halves(true, 5, Some((line(dir), 1.0)));
+            got.push((name, "line read", stuck_at(&b)));
+        }
+        eprintln!("REVIEW-B mixed: {got:?}");
+        for (n, w, g) in &got {
+            assert_eq!(*g, Some(Stuck::Vertices(vec![vertex(1)])), "{n} {w}");
+        }
     }
 
     /// **The graph over two runs onto one edge holds both faces' reach of

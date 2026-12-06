@@ -362,3 +362,38 @@ fn a_plane_through_a_45_degree_cones_apex_cuts_its_closed_forms() {
 fn a_plane_through_a_60_degree_cones_apex_cuts_its_closed_forms() {
     every_pose_answers(60.0);
 }
+
+/// REVIEW-B probe: each side of a cone split by a plane through its apex
+/// along two rulings: its apex corner on the plane face is two shared
+/// lines at a decided angle. Prints the door's verdict and receipt.
+#[test]
+fn review_b_cone_split_through_its_apex_door() {
+    let mutant = std::env::var("REVIEW_MUT").unwrap_or_default();
+    let tol = Tol::witness();
+    for deg in [30.0_f64, 45.0, 60.0] {
+        let (r, body) = cone(deg.to_radians());
+        for pose in poses(r).into_iter().filter(|p| !p.near_tangent && p.label.contains("tilt 1,") || p.label.contains("tilt 0.4,") || p.label.contains("tilt 2,")) {
+            let plane = topo::test_support::split_plane(pose.foot, pose.normal, tol);
+            let Ok(res) = split(&body, &plane, tol) else { continue };
+            for (side, part) in [("above", &res.above), ("below", &res.below)] {
+                let Some(b) = part.body() else { continue };
+                let t0 = std::time::Instant::now();
+                let fb = sweep::test_support::finished("side", b.clone(), tol);
+                use topo::FinishedBody;
+                let report = topo::clearance::embedded(
+                    &fb.geometric(),
+                    fb.faces().map(|(f, _)| f).collect(),
+                    geom_core::Band::linear(tol).expect("a band"),
+                    topo::clearance::Budgets {
+                        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 65_536,
+                    },
+                );
+                eprintln!(
+                    "REVIEW-B[{mutant}] cone {deg}° {} {side}: {:?} {:?} ({:?})",
+                    pose.label, report.verdict, report.receipt, t0.elapsed()
+                );
+            }
+        }
+    }
+}

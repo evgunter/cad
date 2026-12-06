@@ -1397,3 +1397,40 @@ fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
     );
     assert!(read >= 20, "the ties read: {read}");
 }
+
+/// REVIEW-B probe: plate ∪ cutter, as built and perturbed, every pose;
+/// prints the verdict and receipt under the current `REVIEW_MUT`.
+#[test]
+fn review_b_plate_union_cutter_perturbed() {
+    use geom_core::Affine3;
+    let mutant = std::env::var("REVIEW_MUT").unwrap_or_default();
+    let plate = finished("the holed plate", plate_with_hole(), tol());
+    let rigid = |m: Affine3<f64>| geom_core::test_support::rigid(&m, tol());
+    let mut cases: Vec<(String, topo::AtRestBody<f64>)> = Vec::new();
+    for x0 in [1.0, 1.0 + f64::EPSILON, 1.0 - f64::EPSILON / 2.0, 1.0 + 1e-9, 1.0 - 1e-9] {
+        cases.push((
+            format!("x0 = {x0:e}"),
+            finished("cutter", brick::<f64>((x0, 4.0), (-4.0, 4.0), (-1.0, 2.0), tol()), tol()),
+        ));
+    }
+    let base = finished("cutter", brick::<f64>((1.0, 4.0), (-4.0, 4.0), (-1.0, 2.0), tol()), tol());
+    for a in [1e-15, -1e-15, 1e-9, -1e-9] {
+        let m = Affine3::rotation_about_axis(Point3::new(1.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0), a);
+        match topo::FinishedBody::moved(&base, &rigid(m), tol()) {
+            Ok(c) => cases.push((format!("cutter tilted {a:e} about the shared line"), c)),
+            Err(e) => eprintln!("REVIEW-B[{mutant}] tilt {a:e}: no move {e:?}"),
+        }
+    }
+    for (label, cutter) in cases {
+        match topo::union(&plate, &cutter, tol()) {
+            Ok(topo::BooleanResult::Body(b)) => {
+                let b = finished("u", b.body, tol());
+                for (pose, r) in crate::band_open_mixed_chain::door_in_every_pose(b) {
+                    eprintln!("REVIEW-B[{mutant}] {label} / {pose}: {:?} {:?}", r.verdict, r.receipt);
+                }
+            }
+            Ok(other) => eprintln!("REVIEW-B[{mutant}] {label}: {other:?}"),
+            Err(e) => eprintln!("REVIEW-B[{mutant}] {label}: union refused {e:?}"),
+        }
+    }
+}
