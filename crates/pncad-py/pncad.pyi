@@ -1826,11 +1826,12 @@ class TraceTarget:
     written sketch coordinate."""
 
     @staticmethod
-    def on_trace(face: int, passage: str, nth: int = 1) -> TraceTarget:
+    def on_trace(face: int, passage: str, nth: Optional[int] = None) -> TraceTarget:
         """The `nth` (from 1) crossing where the piece enters
         (`"enter"`), or leaves (`"leave"`), the material of traced face
-        `face` (its place in the profile's `faces`). A straight piece
-        runs along its heading to it, an arc about its centre."""
+        `face` (its place in the profile's `faces`); with no `nth`, the kernel's
+        `TraceCrossing::first`. A straight piece runs along its heading
+        to it, an arc about its centre."""
 
     @staticmethod
     def at_x(x: _LengthArg) -> TraceTarget:
@@ -3195,8 +3196,8 @@ DEFAULT_SEED: Final[int]
 class McConfig:
     """How one Monte-Carlo run is configured (ERROR-DESIGN E11.1).
 
-    `samples` defaults to DEFAULT_SAMPLES and `seed` to DEFAULT_SEED —
-    the shipped dials, recorded rather than drawn from the clock,
+    A knob not given is the kernel's `McConfig::default()`'s — the
+    shipped dials, the seed recorded rather than drawn from the clock,
     because an advisory number whose seed is not in the report is a
     number nobody can reproduce. A caller who wants a tail resolved
     further asks for more samples and pays linearly, one full document
@@ -3825,6 +3826,23 @@ class DocEdit:
         document does not hold (`unknown_node`) or an edit that would
         leave the label as it is (`label_unchanged`)."""
     @staticmethod
+    def set_bound_shape(
+        node: NodeId, shape: Literal["at_least", "at_most", "equal", "within"]
+    ) -> DocEdit:
+        """Write how an assertion bounds what it checks. A value claim
+        takes the relation and keeps its bound. A clearance keeps each
+        end both shapes hold, `"equal"` being both ends at its one
+        bound: made a band it reads that bound at both ends, and a band
+        made `"equal"` keeps its low end. An end it gains is written at
+        `0`, and an end it drops goes, reported `bound_dropped` where it
+        read a named variable.
+
+        Raises ValueError at this call for another word, and EditError
+        at `apply` for a node the document does not hold
+        (`unknown_node`) or one that cannot take the shape
+        (`bound_shape`: `not_an_assertion`, `band_over_value`,
+        `unchanged`: the shape it already has)."""
+    @staticmethod
     def set_members(node: NodeId, members: Sequence[_BodyArg] | _Operand) -> DocEdit:
         """Replace a node's whole LIST input — a `Node.union`'s or a
         `Node.intersect`'s members, a `Node.subtract`'s tools, a
@@ -4354,17 +4372,51 @@ class Doc:
     def constrain(self, placement: NodeId, mate: Mate) -> MateRef:
         """Add `mate` to `placement`'s bundle and answer the
         constraint's address: the gesture over `DocEdit.add_constraint`,
-        which writes the bundle whole again with the mate — each value
-        the mates then still leave kept, each freedom they leave that no
-        value sets written `0` — the id minted by the edit. The gesture
-        reads the copy's geometry for which slides those are; the raw
-        edit, which reads none, writes them in axis order, and the solve
-        refuses `slides_do_not_span` where they do not span, naming the
-        slides to write. Refuses typed on `EditError`:
+        which writes the bundle whole again with the mate, read off the
+        copy where it stands — a mate fixing a direction with no
+        `orient` written the orientation nearest where the least turn
+        carrying the copy's direction onto the mated one stands it (at
+        that turn's pole, the one the pole refusal names); each value
+        the mates then still leave kept; each number on a freedom new to
+        the bundle, or read through the chart the mate changes, written
+        the number it reads where the copy stands seated on the mates (a
+        number the bundle held reported `value_remeasured`), a named
+        variable or an expression kept — the id minted by the edit. The
+        gesture reads the copy's geometry for which slides those are;
+        the raw edit, which reads none, writes them in axis order and
+        the identity orientation, and the solve refuses
+        `slides_do_not_span` where they do not span, naming the slides
+        to write. Refuses typed on `EditError`:
         `constraint_on_non_placement`, `mate_refused` (the door's
         fault — `mate_not_on_the_copy`, `mate_kinds_differ`,
         `mate_overconstrained` where the other mates already fix what it
-        fixes), and the slot doors' refusals."""
+        fixes), `seat_unread` where the mate's `orient` is unwritten and
+        the copy reads no seat where it stands, and the slot doors'
+        refusals."""
+
+    def place_mated(
+        self,
+        source: _BodyArg,
+        target: _SpaceArg,
+        mates: list[Mate],
+        *,
+        label: Optional[str] = None,
+        resolver: Optional[Workspace] = None,
+    ) -> NodeId:
+        """Place a fresh copy of `source` into `target` on `mates` and
+        answer the placement: the gesture over `Doc.place` with mates.
+        The copy stands where its body's own coordinates put it, so a
+        mate fixing a direction with no `orient` is written the
+        orientation nearest where the least turn carrying its direction
+        onto the mated one stands it from the identity, as
+        `Doc.draw_on_face` writes a profile's; the slides
+        are the ones the mates leave read off the copy's geometry; and
+        every freedom is the constant `0`, so the copy stands at its
+        chart's zero. `resolver=` reads an instance's part. One action;
+        `label=` labels the placement. Refuses typed on `EditError`: the
+        insert door's refusals, `mate_refused` with the door's fault,
+        and `seat_unread` where that mate's `orient` is unwritten and the
+        copy reads no seat."""
 
     def remove_mate(self, mate: MateRef) -> list[MateRef]:
         """Remove the constraint `mate` addresses: the gesture over
@@ -4714,9 +4766,9 @@ class Doc:
         hold."""
     def var(self, name: VarName) -> Var | None:
         """The variable this document names `name`, or None."""
-    def output(self, node: NodeId, port: int = 0) -> Var | None:
-        """The variable port `port` of `node` defines: an operation's
-        output, which lives exactly as long as its node. None for a
+    def output(self, node: NodeId, port: Optional[int] = None) -> Var | None:
+        """The variable port `port` of `node` defines, or with no `port`
+        its first (`Doc::first_output`): an operation's output, which lives exactly as long as its node. None for a
         node the document does not hold; a port the live node's
         signature does not have raises ValueError."""
     def slot(self, node: NodeId, slot: str) -> Var | None:
@@ -6720,16 +6772,21 @@ class Mate:
     placed or built there, never the world's frame. The kind is the primitive: plane to
     plane rests, axis to axis is coaxial, frame to frame coincides,
     point to point is a ball, direction to direction is parallel. A
-    plain plane mate equates outward normals, so two faces resting
-    against each other carry a flip on the target
-    (`PoseDef.flip(PoseDef.plane(...))`). A mate holds no number: what
+    plain plane mate equates outward normals; a flip
+    (`PoseDef.flip(PoseDef.plane(...))`) on either side turns one round,
+    so two faces resting against each other are a plane mate with one
+    side flipped, either side, the one contact. A mate holds no number: what
     it leaves free is set by a `MateValue`, and a standoff is a slide of the
     target plane along its own normal.
 
-    `orient=` is the mate's `Orientation` (the identity when `None`):
-    where the copy's axes lie along the target space's, read beside a
-    mate fixing a direction (a plane, an axis, a direction); a point or
-    a frame mate written with any other refuses `mate_unoriented`.
+    `orient=` is the mate's `Orientation`: where the copy's axes lie
+    along the target space's, read beside a mate fixing a direction (a
+    plane, an axis, a direction); a point or a frame mate written with
+    any other refuses `mate_unoriented`. Unwritten (`None`), the
+    gestures `Doc.constrain` and `Doc.place_mated` write the one nearest
+    where the copy stands, turned toward the mated direction; every
+    other door (`Doc.place`, `Placed.of`, `DocEdit.add_constraint`)
+    reads no geometry and writes the identity.
 
     Where it is added, the door refuses an `on` that does not read the
     copy (`mate_not_on_the_copy`) and poses of two kinds
@@ -6753,11 +6810,11 @@ class Mate:
         """The pose the copy's is equated with: a `RoleRead` where it
         reads through a role."""
     @property
-    def orient(self) -> Orientation:
-        """The orientation, as written."""
+    def orient(self) -> Optional[Orientation]:
+        """The orientation, as written: `None` where none is."""
     def __eq__(self, other: object) -> bool:
         """BIT-exact: the same poses, the same class, the same
-        orientation."""
+        orientation, both unwritten or both written alike."""
 
 _SignedAxis = Literal["+x", "-x", "+y", "-y", "+z", "-z"]
 
@@ -7159,13 +7216,24 @@ class Maintenance:
     A `value_dropped` names, on `node`, a placement whose bundle an edit
     wrote whole (`add_constraint`, `remove_constraint`) without one of
     its values: a freedom the new mates fix, or a turn its chain already
-    makes. The variable it read stays; the copy no longer reads it."""
+    makes. The variable it read stays; the copy no longer reads it.
+
+    A `value_remeasured` names, on `node`, a placement whose number a
+    gesture (`Doc.constrain`) read through a chart it changed, and so
+    wrote instead the number its freedom reads where the copy stands.
+    The variable it read stays; the copy no longer reads it.
+
+    A `bound_dropped` names, on `node`, an assertion whose bound shape
+    an edit wrote (`DocEdit.set_bound_shape`) without an end of its band
+    that read a named variable or a node's output: the shape holds no
+    such end, so the end's formula went. The variables it read stay."""
 
     @property
     def variant(self) -> str:
         """`strand`, `stranded_read`, `stranded_selection`,
         `stranded_space`, `product_outside_world`, `stranded_appearance`,
-        `value_dropped`, or `anonymous_var_removed`."""
+        `value_dropped`, `value_remeasured`, `anonymous_var_removed`,
+        `yield_removed` or `bound_dropped`."""
 
     @property
     def node(self) -> Optional[NodeId]: ...
@@ -7716,7 +7784,8 @@ class Advisory:
 
 class ChecksConfig:
     """Per-run check configuration: a plain argument to the door, no
-    ambient state, nothing persisted.
+    ambient state, nothing persisted. A knob not given is the kernel's
+    `ChecksConfig::default()`'s.
 
     `expected_components` is the connectedness resident's
     acknowledgment record — `(placement, output_ix, expected)` triples,
@@ -7734,11 +7803,11 @@ class ChecksConfig:
 
     def __init__(
         self,
-        connectedness: Severity = ...,
+        connectedness: Optional[Severity] = None,
         expected_components: Optional[list[tuple[NodeId, int, int]]] = None,
-        unproven_coincidence: Advisory = ...,
-        at_rest: Severity = ...,
-        unused: Advisory = ...,
+        unproven_coincidence: Optional[Advisory] = None,
+        at_rest: Optional[Severity] = None,
+        unused: Optional[Advisory] = None,
     ) -> None: ...
     @property
     def connectedness(self) -> Severity: ...

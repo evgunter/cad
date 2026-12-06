@@ -23,7 +23,9 @@
 //! ([`RecipeGraph::upstream_cone`]) and what reads it
 //! ([`RecipeGraph::downstream_cone`]), the nodes an edit to it
 //! recomputes. That is not what deleting it takes with it, which
-//! splices.
+//! splices. A selection's neighbourhood ([`Around`]) is the selected
+//! box and its two cones, or for a selected variable the boxes reading
+//! it ([`Doc::var_readers`]) and their downstream cones.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
@@ -32,6 +34,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use pncad::document::{Doc, Evaluation, Node, ProfileProgram, RecipeNodeId};
 
+use crate::graph_layout::{self, Layout, Size, Spacing, Weight};
 use crate::parts::PartFiles;
 use crate::relations::Seat;
 use crate::seatclass::{self, SeatClass};
@@ -49,6 +52,8 @@ pub struct GraphBox {
     pub cause: Option<RecipeNodeId>,
     /// Whether nothing uses the node ([`Doc::unused`]'s operations).
     pub unused: bool,
+    /// What kind of node it is, at a glance ([`kind_glyph`]).
+    pub glyph: &'static str,
 }
 
 impl GraphBox {
@@ -82,6 +87,61 @@ pub enum ArrowClass {
     Seat(SeatClass),
     /// Through the reader's expressions.
     Observed,
+}
+
+impl ArrowClass {
+    /// **Whether the reader is built FROM what it reads**: material and
+    /// shape. A reference and an observed value it only looks AT. The
+    /// one grouping the layout's weight and the drawn line both read.
+    #[must_use]
+    pub fn builds(self) -> bool {
+        match self {
+            Self::Seat(SeatClass::Material | SeatClass::Shape) => true,
+            Self::Seat(SeatClass::Reference) | Self::Observed => false,
+        }
+    }
+
+    /// **How heavily the layout pulls an arrow of this class into
+    /// line**: solid for a read the reader is built from
+    /// ([`Self::builds`]).
+    #[must_use]
+    pub fn weight(self) -> Weight {
+        if self.builds() {
+            Weight::Solid
+        } else {
+            Weight::Reference
+        }
+    }
+}
+
+/// **The size of every box**, in layout units: one size whatever the
+/// box says, so no value of the document reaches the layout through
+/// it. What does not fit is elided where it is drawn.
+pub const BOX: Size = Size { w: 184, h: 46 };
+
+/// **How opaque a box nothing uses is drawn** ([`GraphBox::unused`]),
+/// its frame and any mark on it included.
+pub const UNUSED_OPACITY: f32 = 0.45;
+
+/// **What [`graph_layout::layout`] reads of a graph**: each box's size,
+/// in box order, and each arrow between two boxes, keyed by its place
+/// among its reader's reads, with the arrow it is in `drawn`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayoutInput {
+    /// Each box's size: [`BOX`].
+    pub sizes: Vec<Size>,
+    /// Each arrow, as the layout reads it.
+    pub arrows: Vec<graph_layout::Arrow>,
+    /// The graph's arrow each of `arrows` is.
+    pub drawn: Vec<Arrow>,
+}
+
+impl LayoutInput {
+    /// Where everything goes, at the default spacing.
+    #[must_use]
+    pub fn layout(&self) -> Layout {
+        graph_layout::layout(&self.sizes, &self.arrows, Spacing::default())
+    }
 }
 
 /// **One arrow**: `from` is read by `to`.
@@ -141,6 +201,7 @@ impl RecipeGraph {
                 row: tree::row(doc, &index, id, node, evaluation, files),
                 cause: evaluation.and_then(|ev| tree::cause_row(id, ev)),
                 unused: unused.contains(&id),
+                glyph: kind_glyph(node),
             });
             reads.push(arrows_into(doc, id, node));
         }
@@ -198,6 +259,52 @@ impl RecipeGraph {
             .map_or(&[], |&position| self.readers[position].as_slice())
     }
 
+    /// **Each box's row, to dress**: the tree's rows for the same run
+    /// carry what the session reads beside the evaluation
+    /// (`DocSession::recipe_graph`).
+    pub fn rows_mut(&mut self) -> impl Iterator<Item = &mut TreeRow> {
+        self.boxes.iter_mut().map(|held| &mut held.row)
+    }
+
+    /// **What the layout reads of this graph** ([`LayoutInput`]): a
+    /// function of the boxes' order and the arrows alone. Two seats of
+    /// one reader reading one box are told apart by their place in the
+    /// reader's field order, so each keeps its own lane however the
+    /// arrows are listed.
+    ///
+    /// # Panics
+    ///
+    /// On an arrow from a node that is no box, which [`Self::of`] never
+    /// builds: every arrow's source is a node the scheduler orders, and
+    /// the world and the space definers are no operation's read.
+    #[must_use]
+    pub fn layout_input(&self) -> LayoutInput {
+        let mut arrows = Vec::new();
+        let mut drawn = Vec::new();
+        for (reader, reads) in self.reads.iter().enumerate() {
+            for (key, arrow) in reads.iter().enumerate() {
+                let Some(&read) = self.at.get(&arrow.from) else {
+                    unreachable!("an arrow is drawn from a box: {arrow:?}")
+                };
+                let Ok(key) = u32::try_from(key) else {
+                    unreachable!("a reader has fewer than 2^32 reads")
+                };
+                arrows.push(graph_layout::Arrow {
+                    read,
+                    reader,
+                    weight: arrow.class().weight(),
+                    key,
+                });
+                drawn.push(*arrow);
+            }
+        }
+        LayoutInput {
+            sizes: vec![BOX; self.boxes.len()],
+            arrows,
+            drawn,
+        }
+    }
+
     /// **The nodes `id` reads, transitively**; empty for a node that is
     /// no box.
     #[must_use]
@@ -213,12 +320,169 @@ impl RecipeGraph {
     pub fn downstream_cone(&self, id: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
         cone(id, |at| self.readers_of(at).to_vec())
     }
+
+    /// **What the graph marks around the box of `id`**: its two cones.
+    /// Nothing for a node that is no box.
+    #[must_use]
+    pub fn around_node(&self, id: RecipeNodeId) -> Around {
+        if self.node_box(id).is_none() {
+            return Around::default();
+        }
+        Around {
+            anchored: true,
+            centre: Some(id),
+            upstream: self.upstream_cone(id),
+            downstream: self.downstream_cone(id),
+            readers: BTreeSet::new(),
+        }
+    }
+
+    /// **What the graph marks around a variable** that `readers` read:
+    /// the boxes among them, and downstream what reads those. A
+    /// variable is no box, so nothing is upstream of it.
+    #[must_use]
+    pub fn around_readers(&self, readers: impl IntoIterator<Item = RecipeNodeId>) -> Around {
+        let readers: BTreeSet<RecipeNodeId> = readers
+            .into_iter()
+            .filter(|&id| self.node_box(id).is_some())
+            .collect();
+        let downstream = readers
+            .iter()
+            .flat_map(|&id| self.downstream_cone(id))
+            .filter(|id| !readers.contains(id))
+            .collect();
+        Around {
+            anchored: true,
+            centre: None,
+            upstream: BTreeSet::new(),
+            downstream,
+            readers,
+        }
+    }
+}
+
+/// **Which mark a box or an arrow around a selection wears.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Cone {
+    /// What the selection reads, transitively.
+    Upstream,
+    /// What reads the selection, transitively: what an edit to it
+    /// recomputes.
+    Downstream,
+    /// A box reading the selected variable.
+    Reader,
+}
+
+/// **The selection's neighbourhood on the graph**: the selected box
+/// and its two cones ([`RecipeGraph::around_node`]), or the boxes
+/// reading a selected variable and what reads them
+/// ([`RecipeGraph::around_readers`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Around {
+    /// Whether a selection anchors it: a box or a variable. A
+    /// variable nothing reads anchors an empty neighbourhood.
+    pub anchored: bool,
+    /// The selected box.
+    pub centre: Option<RecipeNodeId>,
+    /// What the centre reads, transitively.
+    pub upstream: BTreeSet<RecipeNodeId>,
+    /// What reads the centre or a reader, transitively, the readers
+    /// themselves apart.
+    pub downstream: BTreeSet<RecipeNodeId>,
+    /// The boxes reading the selected variable.
+    pub readers: BTreeSet<RecipeNodeId>,
+}
+
+impl Around {
+    /// The mark the box of `id` wears; `None` for the centre and for a
+    /// box outside both cones.
+    #[must_use]
+    pub fn cone_of(&self, id: RecipeNodeId) -> Option<Cone> {
+        if self.upstream.contains(&id) {
+            Some(Cone::Upstream)
+        } else if self.readers.contains(&id) {
+            Some(Cone::Reader)
+        } else if self.downstream.contains(&id) {
+            Some(Cone::Downstream)
+        } else {
+            None
+        }
+    }
+
+    /// **Whether the box of `id` is drawn around the selection**: the
+    /// centre or a box in a cone.
+    #[must_use]
+    pub fn holds(&self, id: RecipeNodeId) -> bool {
+        self.centre == Some(id) || self.cone_of(id).is_some()
+    }
+
+    /// **The cone `arrow` lies within**: an arrow into the centre or an
+    /// upstream box is upstream, one out of the centre, a reader or a
+    /// downstream box downstream. Any other arrow is in neither. That
+    /// includes an arrow from an upstream box straight to a downstream
+    /// one: it is a read the centre is not on, so it belongs to no cone,
+    /// though both its boxes are in the neighbourhood and it is drawn
+    /// between them, unmarked.
+    #[must_use]
+    pub fn cone_of_arrow(&self, arrow: &Arrow) -> Option<Cone> {
+        let from_centre = self.centre == Some(arrow.from);
+        let to_centre = self.centre == Some(arrow.to);
+        match (self.cone_of(arrow.from), self.cone_of(arrow.to)) {
+            (Some(Cone::Upstream), Some(Cone::Upstream)) => Some(Cone::Upstream),
+            (Some(Cone::Upstream), None) if to_centre => Some(Cone::Upstream),
+            (Some(Cone::Reader | Cone::Downstream), Some(Cone::Reader | Cone::Downstream)) => {
+                Some(Cone::Downstream)
+            }
+            (None, Some(Cone::Downstream)) if from_centre => Some(Cone::Downstream),
+            _ => None,
+        }
+    }
 }
 
 /// **Whether `node` is a box**: every node but the world and a space's
 /// definer, which hold no value an operation reads.
 fn is_box(node: &Node<ProfileProgram>) -> bool {
     !matches!(node, Node::World | Node::Space)
+}
+
+/// **Every glyph [`kind_glyph`] answers.** The chrome draws only glyphs
+/// its bundled fonts hold (the rule beside `GLYPH_REMOVE`), and the
+/// pane's tests hold each of these to it.
+pub const KIND_GLYPHS: [&str; 9] = ["🖊", "⌖", "■", "⊞", "▣", "⊟", "🛠", "⬣", "⚖"];
+
+/// **What kind of node a box is, at a glance**, by what it makes: a
+/// profile, a datum, a body built from a shape, a combination of
+/// bodies, an assembly, a body split or mirrored, a finished body, a
+/// placed copy, an observation. The box's name says which kind exactly.
+#[must_use]
+pub fn kind_glyph(node: &Node<ProfileProgram>) -> &'static str {
+    let [
+        profile,
+        datum,
+        built,
+        combined,
+        assembled,
+        cut,
+        finished,
+        placed,
+        observed,
+    ] = KIND_GLYPHS;
+    match node {
+        Node::Profile(_) => profile,
+        Node::Datum { .. } | Node::World | Node::Space => datum,
+        Node::Extrude { .. }
+        | Node::Revolve { .. }
+        | Node::Tube { .. }
+        | Node::HollowTube { .. }
+        | Node::Loft { .. }
+        | Node::Sweep { .. } => built,
+        Node::Union { .. } | Node::Subtract { .. } | Node::Intersect { .. } => combined,
+        Node::Assemble { .. } => assembled,
+        Node::Split { .. } | Node::Mirror { .. } => cut,
+        Node::Fillet { .. } | Node::Chamfer { .. } | Node::Shell { .. } => finished,
+        Node::Place { .. } | Node::InstantiatePart { .. } => placed,
+        Node::Measure { .. } | Node::Assertion(_) => observed,
+    }
 }
 
 /// **The arrows into `id`**: one per node each of its operand seats
@@ -280,4 +544,78 @@ fn cone(
         }
     }
     seen
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use pncad::document::RecipeNodeId;
+
+    use super::{Around, Arrow, ArrowRead, Cone};
+
+    /// An arrow from `from` to `to`, read through the reader's
+    /// expressions.
+    fn arrow(from: RecipeNodeId, to: RecipeNodeId) -> Arrow {
+        Arrow {
+            from,
+            to,
+            read: ArrowRead::Observed,
+        }
+    }
+
+    /// **Where the arrow rule draws its lines**: an arrow that skips the
+    /// centre is in neither cone; around a variable, one reader read by
+    /// another, and a reader read by a downstream box, are downstream,
+    /// and an arrow into a reader from outside is in neither.
+    ///
+    /// *Breaks if* a skip arrow is counted to a cone (both its ends are
+    /// in one), or an arrow out of a reader or a downstream box that
+    /// lands on a reader is not downstream.
+    #[test]
+    fn the_arrow_rule_at_its_edges() {
+        let [profile, extrude, placed, tip] = [1, 2, 3, 4].map(|n| RecipeNodeId::new(0, n));
+        let node = Around {
+            anchored: true,
+            centre: Some(extrude),
+            upstream: BTreeSet::from([profile]),
+            downstream: BTreeSet::from([placed]),
+            readers: BTreeSet::new(),
+        };
+        assert_eq!(
+            node.cone_of_arrow(&arrow(profile, extrude)),
+            Some(Cone::Upstream)
+        );
+        assert_eq!(
+            node.cone_of_arrow(&arrow(extrude, placed)),
+            Some(Cone::Downstream)
+        );
+        assert_eq!(
+            node.cone_of_arrow(&arrow(profile, placed)),
+            None,
+            "a skip arrow"
+        );
+        let var = Around {
+            anchored: true,
+            centre: None,
+            upstream: BTreeSet::new(),
+            downstream: BTreeSet::from([placed]),
+            readers: BTreeSet::from([extrude, tip]),
+        };
+        assert_eq!(
+            var.cone_of_arrow(&arrow(extrude, tip)),
+            Some(Cone::Downstream),
+            "reader to reader"
+        );
+        assert_eq!(
+            var.cone_of_arrow(&arrow(placed, tip)),
+            Some(Cone::Downstream),
+            "downstream to reader"
+        );
+        assert_eq!(
+            var.cone_of_arrow(&arrow(profile, extrude)),
+            None,
+            "outside to reader"
+        );
+    }
 }

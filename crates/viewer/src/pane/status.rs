@@ -161,31 +161,45 @@ pub(crate) fn status_ui(
 /// the value is empty.
 pub(crate) fn verdict(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) {
     match &row.status {
-        RowStatus::Ok => match &row.readout {
-            Some(Readout::Value(value)) => {
-                ui.label(value.spelled(notation));
-            }
-            Some(Readout::Empty(emptiness)) => {
-                ui.label(emptiness.to_string());
-            }
-            Some(Readout::Asserted(asserted)) => {
-                ui.label(toned(asserted.verdict.label(), theme, row.tone()));
-                if let Some(comparison) = asserted.comparison(notation) {
-                    ui.label(comparison);
-                }
-            }
-            Some(Readout::Clearance(cleared)) => {
+        RowStatus::Ok => {
+            let Some(readout) = &row.readout else {
+                return;
+            };
+            if let Readout::Clearance(cleared) = readout {
                 ui.label(cleared.equation(notation));
-                ui.label(toned(cleared.state(), theme, row.tone()));
-                if let Some(detail) = cleared.detail(notation) {
-                    ui.label(detail);
-                }
             }
-            None => {}
-        },
+            ui.label(readout_said(readout, row.tone(), theme, notation));
+            let detail = match readout {
+                Readout::Asserted(asserted) => asserted.comparison(notation),
+                Readout::Clearance(cleared) => cleared.detail(notation),
+                Readout::Value(_) | Readout::Empty(_) => None,
+            };
+            if let Some(detail) = detail {
+                ui.label(detail);
+            }
+        }
         RowStatus::Unevaluated | RowStatus::Poisoned { .. } | RowStatus::Failed { .. } => {
             ui.label(toned(row.status.badge(), theme, row.tone()));
         }
+    }
+}
+
+/// **What an `Ok` value's readout says, in a word or a number**: a
+/// measure's value, which part of the value is empty, an assertion's
+/// verdict or a clearance's state in the row's `tone`. The status
+/// line's verdict draws it among the comparison and equation around it;
+/// a recipe graph box draws it alone.
+pub(crate) fn readout_said(
+    readout: &Readout,
+    tone: frame::Tone,
+    theme: &Theme,
+    notation: Notation,
+) -> egui::RichText {
+    match readout {
+        Readout::Value(value) => egui::RichText::new(value.spelled(notation)),
+        Readout::Empty(emptiness) => egui::RichText::new(emptiness.to_string()),
+        Readout::Asserted(asserted) => toned(asserted.verdict.label(), theme, tone),
+        Readout::Clearance(cleared) => toned(cleared.state(), theme, tone),
     }
 }
 

@@ -2108,3 +2108,17 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **What broke:** with `germ_section`, four `a_closed_conic_in_the_partners_face` crescent-tip rows refuse; without it, the mirror's 12 legs do. Traced: at a crescent's tip the germ's section IS the wall sector's bound edge, so its departure reads On and the germ lies within the sector along the bound, where germ pairing expects the jet's off-bound answer.
   - **The question for design:** a germ whose curve coincides with a sector's bound edge: is it on the edge or within the sector, and what do the germ readers do with it?
 - 2026-12-06 11:25Z — **Second fork to two designers** (both Opus 5.5, as before; same problem statement, no candidates), with the tilted-sphere refusal as a second question. Lane A holds and does housekeeping only.
+- 2026-12-06 12:35Z — **PR 8520 fix pass accepted** on the orchestrator's read (head `4e74d347`, CI 47647009462: `gate ok` green; probe 47643732307 at 1e-12, 460/461, its one move re-pinned tighter).
+  - **The closed forms are kept**, gated by an exact census per placement and scalar. P2 `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points` is filed as their new retirement gate.
+  - **One home:** `geom_core::spline::compose::TorusPose::of`. The k anchor comes from the f64 net, and no `chosen_point` caller is added.
+  - **The choice is pinned:** `each_torus_piece_is_posed_the_narrower_way` goes red under either fixed pose.
+  - **R2's probe is now a row:** `a_crossings_reach_holds_every_point_that_reads_on` at f64 and Interval, red under a reach 1% short.
+  - **The sweep:** `curved.rs` is re-posed; the other sites are on their owners' rows.
+  - **Widened, disclosed:** one Interval thin-torus row now accepts an `Unsettled::Tangency` end window beside `Reach`. It is still a refusal near an end.
+- 2026-12-06 12:35Z — **State sync for PR 8520.** It closes:
+  - `the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding` (claimed from SHELL);
+  - `the-ring-composites-reach-is-metered-through-the-forms-divisor`;
+  - `the-ring-composites-sign-change-stands-zero-bands-from-the-metred-residuals-on-a-thin-torus`;
+  - `lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus`.
+
+  Lily wall 8 at 1e-12 now stops at SECTARMS's P0 `a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`. There is no experiment row: the dual review ran in the Fable outage (`docs/SECOND-REVIEWER-PROTOCOL.md` rule 12).

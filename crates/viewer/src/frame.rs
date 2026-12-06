@@ -862,6 +862,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
+        | SessionOp::SetBoundShape { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::RepointPlacements { .. } => true,
@@ -1629,6 +1630,9 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // Said once per placement, with the edit's other dropped
         // values ([`maintenance_notices`]).
         Maintenance::ValueDropped { .. } => return None,
+        // The copy stands where it stood; the value it reads there is
+        // new, which nothing else says.
+        Maintenance::ValueRemeasured { .. } => Retold::Never,
         // An anonymous variable's removal is what rewriting or deleting
         // the slot it was written at means, and a typed value retires
         // one on almost every edit: one that carried no tolerance took
@@ -1641,6 +1645,9 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // A yield that went with its variable strands its readers
         // outside the binder, which say so where they read it.
         Maintenance::YieldRemoved { .. } => Retold::Never,
+        // The variables a dropped bound read stand; nothing reads them
+        // there to say so again.
+        Maintenance::BoundDropped { .. } => Retold::Never,
     };
     Some(Message::new(Subject::Document, row.to_string(), retold))
 }

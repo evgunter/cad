@@ -470,12 +470,12 @@ gate's own header states the rest of its blind spots.
 
 ### The drivers
 
-**Two drivers, twelve modules — and the table counts MODULES.** The
+**Two drivers, fourteen modules — and the table counts MODULES.** The
 rule above ratifies two drivers, `session` and `app`; the app driver is
-split for size across eleven of the rows below (*The app driver, split for
-size*), so the roster is twelve rows long. A reader who
+split for size across thirteen of the rows below (*The app driver, split for
+size*), so the roster is fourteen rows long. A reader who
 takes the two as a count over this table meets a contradiction, and the
-count that answers to it is **twelve**.
+count that answers to it is **fourteen**.
 
 **This table is the roster**, not a summary of one:
 `viewer-module-kinds.sh` reads it, requires every module in it to
@@ -485,7 +485,7 @@ side of that pairing — the modules that declare the kind:
 
     rg --files-with-matches '^//! Module kind: \*\*driver\*\*' crates/viewer/src | wc -l
 
-which prints **12**, one per row below; drop the `| wc -l` and it names
+which prints **14**, one per row below; drop the `| wc -l` and it names
 them. That pairing is exactly what the gate holds the two sides to. So a new module OF the app driver is a row
 here plus its own header; a third DRIVER is an amendment to the rule
 above as well, and neither is a header edit alone.
@@ -498,6 +498,7 @@ above as well, and neither is a header edit alone.
 | `pane` | the pane bodies' parent |
 | `pane::create` | the create pane |
 | `pane::features` | the feature-tree pane |
+| `pane::graph` | the Recipe graph pane |
 | `pane::profile` | the profile editor, opened on a profile from the Properties pane |
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section, at the top of the property pane: the one place a failure is said in words |
@@ -1441,7 +1442,7 @@ holds is the test, run against the site it has been run against.
 `app.rs` keeps `ViewerApp`, `ViewerBehavior`, the frame loop,
 `perform_batch`, `sync_scene`, `apply_status`, `Pane`,
 `initial_layout` and the entry points; `pane::{viewport, features,
-properties, create, view}` hold the `*_ui` functions that draw each
+graph, properties, create, view}` hold the `*_ui` functions that draw each
 pane, one module per pane; `widgets` holds the free helpers over
 `egui::Ui` that those panes share, and the one `app.rs` shares with them
 (`widgets::message`, below); and `gpu` holds the wgpu viewport
@@ -1659,6 +1660,71 @@ and its driver trading a minted value**, which is the boundary rule
 working rather than failing. Nothing in this section generalises to the
 second, and `work/view/seam-split-leaves-a-cycle-through-the-session`
 is where the question of whether it should be broken at all is kept.
+
+### The Recipe graph pane
+
+`pane::graph` draws `DocSession::recipe_graph`: `graph::RecipeGraph`
+over the pair the feature tree reads, each box wearing the row the
+tree draws for its node (`DocSession::tree_rows` and the graph share
+one dressing), so a box and its row say the same. It is a tab beside
+the Features pane in the starting layout (`app::initial_layout`), and
+like the viewport it is drawn outside the chrome's scroll container:
+it pans and zooms its own canvas. While the tree is the tab shown, the
+tab group is sized to the tree's content as the Features pane alone
+was (`ViewerApp::fit_features_share`); while the graph is, the group
+takes the cap, half the stack, since a graph has no content height to
+fit. A document opened or created starts the pane afresh, fitted.
+
+**Where the boxes go is a function of structure.**
+`RecipeGraph::layout_input` hands `graph_layout::layout` one size for
+every box (`graph::BOX`) and each arrow between two boxes, weighed by
+`graph::ArrowClass::weight` and keyed by its place among its reader's
+reads. A name or readout longer than the box is elided where it is
+drawn, never widening it, so a value edit moves no box
+(`tests/recipe_graph.rs`'
+`a_value_edit_leaves_every_box_size_and_the_layout`). The pane's
+`GraphView` keeps the layout beside the input it was laid out from and
+lays it out again when the graph's input differs: it is current or
+absent.
+
+**A box** draws, on its first line, its status indicator, its kind
+glyph (`graph::kind_glyph`) and its name (`tree::headline`); on its
+second, its readout (a measure's value, an assertion's or a
+clearance's verdict in its tone, an empty value's part) and its
+badges: the placed badge the tree draws, and `↻` on an instance whose
+part's file holds another version, whose words the box says on hover.
+A box nothing uses is drawn faded. **The indicator is a glyph, never
+a word**: filled for a node with a value, crossed for one whose own
+operation failed, half filled for one poisoned upstream, hollow for
+one never run. The shape says which; the row's tone, through
+`app::toned`, says how loud, so a failed node's is also the actionable
+colour. Its words
+are the status section's (`pane::status`), and `tree_badges`'
+`a_failures_words_have_one_drawer` admits the pane's one read of a
+failure, the glyph's, and holds the badge word to `pane::status`.
+
+**An arrow** is drawn solid for a read of material or shape, dashed
+for a reference seat's, dotted for an observed read
+(`pane::graph::Line::of`), with a head at its reader.
+
+**What a click does.** A click on a box hands the frame
+`SessionOp::Select` of its node, the pick a feature-tree row's click
+is, which an open tool takes; a click on its indicator hands
+`SessionOp::Follow`, a link followed, which opens the node's status in
+Properties and seats nothing. The pointer over a box writes
+`ViewerBehavior::row_hovered`, the slot a hovered tree row writes. The
+first frame fits the whole graph, as the pane's **Fit** button does; a
+drag pans and the wheel (at the viewport's rate per notch) or a pinch
+zooms about the pointer, unless a window or popup covers it. A
+selection made outside the pane centres its node's box, and one made
+by a click in it does not, the rule the tree's scroll follows.
+
+**The label driver reaches the boxes** as it reaches any row: each
+name, readout and glyph is a painted galley, which
+`app::drive::landed_in` reads off the frame, and a click at a name
+lands inside its box. A galley keeps the whole text it was laid out
+from, so a name the box elides is still found by the full name. While the Features tab is the one shown, the
+graph is not drawn and nothing of it is found.
 
 ### Zoom to fit frames what is drawn
 
@@ -2146,7 +2212,7 @@ A create gesture asks for two things and nothing else:
 - **which kind of node.** The button pressed says it. A choice that
   decides the node's kind, or which nodes exist, is a button and not a
   field: union, intersect or subtract; fillet or chamfer; a pattern's
-  rule and whether its copies are fused. A clearance bound's shape
+  rule and whether its copies are fused. An assertion's bound shape
   (at least, at most, exactly, between) is not one: it decides neither
   the node's kind nor which nodes exist, so it is a row on the
   requirement, and the create gesture inserts at least.
@@ -2259,9 +2325,8 @@ the pick.** The seated tools', the blend tool's, the shell tool's and
 the profile-on-a-face form's commits are drawn by one row
 (`pane::create`'s `withheld_commit_row`), which takes the op as the
 tool's door forms it and reads the fault off it: a pick not held — a
-`seats::SeatError`, its role named the way the panel line names it —
-or, on the assertion form, a band over a measure's value. While one
-stands the commit is disabled and the fault is said under it and on
+`seats::SeatError`, its role named the way the panel line names it.
+While one stands the commit is disabled and the fault is said under it and on
 its hover (`no mirror plane picked yet: pick a face`). A panel line says an open
 pick `role: none picked` (`seats::open_pick`), and a pick that leaves
 the document is said by `seats::pick_gone`. The placement editor, the
@@ -2305,19 +2370,36 @@ add-variable form and the selection's own buttons (re-point,
   `Distance` is the measure node over the seats and a value assertion
   over its output, inserted as one action; `solids` is the count over
   the first seat alone and the assertion over it, likewise one action,
-  and the two-seat door refuses it (`Refusal::OneSeatMeasure`). One
-  bound choice serves every measure (at least, at most, exactly,
-  between); a band bounds only a clearance, and the commit is withheld
-  for a band over a value. A value claim's insert writes the bound at
-  contact, `0`, and a `solids` claim's at existence, `1`. A holding
+  and the two-seat door refuses it (`Refusal::OneSeatMeasure`). The
+  form holds no bound choice: the insert bounds every measure at least
+  (`combine::AssertionTool::relation`), save a finding's lead to a
+  `Gap`, which bounds it at most, and a cleared tool inserts at least
+  again. How the claim bounds is then the
+  requirement's bound shape row (`pane::properties::bound_shape_row`,
+  `SessionOp::SetBoundShape`, one `DocEdit::SetBoundShape`): at least,
+  at most or exactly for every measure, and between for a clearance
+  alone, since a band bounds only a clearance's bounds; the door refuses
+  a band over a value (`EditError::BoundShape`). A value claim's insert
+  writes the bound at contact, `0`, and a `solids` claim's at
+  existence, `1`, and a change of its shape keeps the bound. A holding
   `= 0` over a measure that says what an unproven coincidence decided
   quiets it, by the rule `[assertions.quiet]` states
   (`checks::at_rest::saying`: a `Gap` over two faces at rest, a
   `Distance` between the poses read off two cells, a `Gap` or a
   `Distance` against a split's tool); a clearance quiets nothing. For a
-  clearance the bound choice decides how many bound slots the
-  requirement has. The insert writes every end at contact,
-  `0`. Each end is then a slot row of the requirement,
+  clearance the shape decides how many bound slots the requirement
+  has. The insert writes its end at contact, `0`. A change of shape
+  keeps each end both shapes hold (`≥ c` made a band keeps `c` as its
+  low end, a band made `≤` keeps its high end), writes an end it gains
+  at contact, and drops an end it does not hold. `= c` is both ends at
+  `c` (`ClearanceBounds::reshaped`): made `≥` or `≤` it keeps `c`, made
+  a band it is `[c, c]`, and `≥ c` or `≤ c` made `=` keeps `c`; a band
+  made `=` keeps its low end and drops its high one. The shape a claim
+  already has is no change, and the door refuses it
+  (`BoundShapeFault::Unchanged`). A dropped end that read
+  a variable is said, naming the variables it read
+  (`Maintenance::BoundDropped`); they stay, and undo restores the end.
+  Each end is then a slot row of the requirement,
   `SlotId::ClearanceBound` (`Low` or `High`; `= c` holds the low end),
   taking a number or a formula. The evaluator reads a bound slot with
   the measured values bound, as it reads a value claim's payload, and a
@@ -2682,12 +2764,16 @@ rule.
 The **value rows** are derived, never held: exactly the freedoms the
 live mates leave, by the kernel's rule (`Placed::freedoms`), the slides
 those the copy's geometry leaves (`editor_core::mate::slides_left_along`).
-Each is prefilled where the copy stands snapped onto the mates
-(`session/snap.rs`): the mate fixing a direction turns the copy's mated
-direction the least way onto the target's and moves its mated point the
-shortest way onto the target's plane or line, a point mate beside it
-carries the point onto the target's, and the orientation written is the
-one nearest the snapped turn. The numbers are read back where the snap
+Each is prefilled where the copy stands seated on the mates
+(`editor_core::mate::seat`, the step `Recording::constrain` and
+`Recording::place_mated` read too): the mate fixing a direction turns
+the copy's mated direction the least way onto the target's and moves
+its mated point the shortest way onto the target's plane or line, a
+point mate beside it carries the point onto the target's, and the
+orientation written is the one nearest where that least turn stands
+the copy, or where the least turn is undetermined (the copy's direction
+within the band of the target's reversed) the one a refusal at its pole
+names (`seat::seated`). The numbers are read back where the seat
 stands the copy through the chart that will place it
 (`editor_core::mate::read_back`). A number the person typed on a
 surviving freedom is kept, and so is a loaded value reading a named

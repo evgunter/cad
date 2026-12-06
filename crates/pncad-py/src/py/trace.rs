@@ -51,17 +51,16 @@ fn at(py: Python<'_>, arg: d::StepArg, value: &SlotArg) -> PyResult<d::Formula> 
 impl TraceTarget {
     /// The `nth` (from 1) crossing where the piece enters, or leaves,
     /// the material of traced face `face` (its place in the profile's
-    /// `faces`).
+    /// `faces`); with no `nth`, the kernel's
+    /// `TraceCrossing::first`.
     #[staticmethod]
-    #[pyo3(signature = (face, passage, nth = 1))]
-    fn on_trace(face: u32, passage: &str, nth: u32) -> PyResult<Self> {
-        Ok(Self(d::ProgramTarget::OnTrace {
-            face,
-            crossing: d::TraceCrossing {
-                passage: t::passage(passage).map_err(|e| word_err(&e))?,
-                nth,
-            },
-        }))
+    #[pyo3(signature = (face, passage, nth = None))]
+    fn on_trace(face: u32, passage: &str, nth: Option<u32>) -> PyResult<Self> {
+        let mut crossing = d::TraceCrossing::first(t::passage(passage).map_err(|e| word_err(&e))?);
+        if let Some(nth) = nth {
+            crossing.nth = nth;
+        }
+        Ok(Self(d::ProgramTarget::OnTrace { face, crossing }))
     }
 
     /// The point along the heading whose sketch `x` is `x`.
