@@ -3975,13 +3975,19 @@ fn torn_bodies_fail_reads_only_on_a_row_four_premise() {
     );
 }
 
-/// The minted cylinder-wall sheet of [`READ_FIXTURES`], which every
-/// pinned read row below tears by hand.
+/// The minted cylinder-wall sheet as [`READ_FIXTURES`] builds it, which
+/// the pinned read rows below tear by hand, and its wall face.
 #[cfg(not(debug_assertions))]
-fn torn_read_sheet() -> Body<f64> {
-    let (name, build) = READ_FIXTURES[5];
-    assert_eq!(name, "minted cylinder-wall sheet", "the pinned rows' fixture");
-    build(Tol::witness())
+fn torn_read_sheet() -> (Body<f64>, FaceKey) {
+    let mut body = Body::new();
+    let wall = crate::test_support_fixtures::cyl_wall_sheet(
+        &mut body,
+        crate::test_support_fixtures::CylFrame::canonical(1.0),
+        (0.2, 1.4),
+        (0.0, 1.0),
+        Tol::witness(),
+    );
+    (body, wall)
 }
 
 /// `classify_neighborhood` at every vertex of `body`, the plane and
@@ -4002,9 +4008,9 @@ fn neighborhood_panics(body: &Body<f64>, capture: &PanicCapture, label: &str) ->
         .collect();
     let mut reports = Vec::new();
     for (vertex, _) in body.vertices() {
-        if let Err(report) = capture.run(|| {
-            crate::splitting::classify_neighborhood(body, &plane, &sides, vertex, band)
-        }) {
+        if let Err(report) = capture
+            .run(|| crate::splitting::classify_neighborhood(body, &plane, &sides, vertex, band))
+        {
             assert!(
                 report.contains(ROW_FOUR),
                 "{label}: classify_neighborhood at {vertex:?} panicked naming no row-4 premise: \
@@ -4016,30 +4022,71 @@ fn neighborhood_panics(body: &Body<f64>, capture: &PanicCapture, label: &str) ->
     reports
 }
 
-/// **A half whose loop is gone fails the neighborhood read on its
-/// premise**: the counterexample
+/// **A rim half whose loop is gone fails the neighborhood read on its
+/// premise**: the two tears
 /// [`torn_bodies_fail_reads_only_on_a_row_four_premise`] drew at seeds
-/// `0x74818d5bf00d4475` (the edge's `he_minus`) and
-/// `0x2dc7388623d34e51` (its `he_plus`). Each of the sheet's loops is
-/// dropped in turn, which leaves the halves that claimed it naming a
-/// loop that does not resolve; the neighborhood read reaches an edge's
-/// two faces through those halves ([`crate::edge_faces`]), and the
-/// miss panics naming the `parent_loop` and the premise.
+/// `0x74818d5bf00d4475` and `0x2dc7388623d34e51`, spelled on the sheet.
+/// A rim's bound reads `On` at its corner with both rulings on one
+/// side, so the read levers the rim's wedge ([`crate::edge_wedge_reach`]),
+/// which reaches the rim's two faces through both its halves
+/// ([`crate::edge_faces`]); the torn half is one the corner's own star
+/// never reads, and its `parent_loop` names a loop that does not
+/// resolve.
+///
+/// - the wall's top-rim half names a dead loop, and the wall half
+///   before it names the other face's loop (the first seed's `he_minus`);
+/// - the other face's rulings are re-pointed to the wall's loop and its
+///   loop dropped, leaving that face's rim halves naming it (the second
+///   seed's `he_plus`).
 #[test]
 #[cfg(not(debug_assertions))]
-fn a_half_whose_loop_is_gone_fails_the_neighborhood_read_on_its_premise() {
-    let sheet = torn_read_sheet();
+fn a_rim_half_whose_loop_is_gone_fails_the_neighborhood_read_on_its_premise() {
+    let (sheet, wall) = torn_read_sheet();
     let capture = PanicCapture::install();
-    let loops: Vec<crate::entity::LoopKey> = sheet.loops().map(|(k, _)| k).collect();
-    assert!(loops.len() >= 2, "the sheet's two faces each hold a loop");
-    for dropped in loops {
-        let mut body = sheet.clone();
-        body.loops.remove(dropped);
-        let label = format!("the sheet with {dropped:?} dropped");
-        let reports = neighborhood_panics(&body, &capture, &label);
+    let wall_loop = sheet.faces[wall].outer;
+    let (other_loop, _) = sheet
+        .loops()
+        .find(|&(l, _)| l != wall_loop)
+        .expect("the sheet's other face holds a loop");
+    let dead = {
+        let mut scratch = sheet.clone();
+        let key = scratch.loops.insert(scratch.loops[wall_loop].clone());
+        scratch.loops.remove(key);
+        key
+    };
+    let height = |he: HalfEdgeKey| sheet.points[sheet.vertices[sheet.half_edges[he].start].point].z;
+    let halves_of = |l| -> Vec<HalfEdgeKey> {
+        sheet
+            .half_edges()
+            .filter(|(_, h)| h.parent_loop == l)
+            .map(|(k, _)| k)
+            .collect()
+    };
+    let is_rim = |he: HalfEdgeKey| height(he) == height(sheet.half_edges[he].next);
+    let top_rim = halves_of(wall_loop)
+        .into_iter()
+        .find(|&he| is_rim(he) && height(he) == 1.0)
+        .expect("the wall's top rim");
+
+    let mut first = sheet.clone();
+    let before = first.half_edges[top_rim].prev;
+    first.half_edges[top_rim].parent_loop = dead;
+    first.half_edges[before].parent_loop = other_loop;
+
+    let mut second = sheet.clone();
+    for he in halves_of(other_loop).into_iter().filter(|&he| !is_rim(he)) {
+        second.half_edges[he].parent_loop = wall_loop;
+    }
+    second.loops.remove(other_loop);
+
+    for (label, body) in [
+        ("the wall's top-rim half on a dead loop", &first),
+        ("the other face's loop dropped past its rulings", &second),
+    ] {
+        let reports = neighborhood_panics(body, &capture, label);
         assert!(
             reports.iter().any(|r| r.contains("parent_loop")),
-            "{label}: no neighborhood read met a half's dangling parent_loop: {reports:?}"
+            "{label}: no neighborhood read met the rim half's dangling parent_loop: {reports:?}"
         );
     }
 }
@@ -4055,7 +4102,7 @@ fn a_half_whose_loop_is_gone_fails_the_neighborhood_read_on_its_premise() {
 #[test]
 #[cfg(not(debug_assertions))]
 fn a_claimant_its_loops_walk_skips_fails_the_split_on_its_premise() {
-    let sheet = torn_read_sheet();
+    let (sheet, _) = torn_read_sheet();
     let capture = PanicCapture::install();
     let plane = crate::test_support_fixtures::split_plane(
         Point3::new(0.0, 0.0, 0.5),
