@@ -400,10 +400,12 @@ impl<T: geom_core::Real> OpInput<'_, T> {
     }
 
     /// The profile's or path's program resolved at the nominal, for the
-    /// content key.
-    pub(crate) fn resolved_program(&self) -> Option<&[Vec<profile::Step<f64>>]> {
+    /// content key, with a profile's written-address map (a path's is
+    /// its one chain's, the identity).
+    pub(crate) fn resolved_program(&self) -> Option<KeyedProgram<'_>> {
         match self {
-            Self::Profile { resolved, .. } | Self::Path { resolved, .. } => Some(resolved),
+            Self::Profile { resolved, pre, .. } => Some((resolved, Some(&pre.written))),
+            Self::Path { resolved, .. } => Some((resolved, None)),
             Self::Assertion { .. } | Self::Clearance { .. } | Self::Other(_) => None,
         }
     }
@@ -1969,6 +1971,7 @@ pub(crate) fn prepare_profile(
             let (lp, record) = profile::replay_recording(steps, tol).map_err(|error| {
                 NodeErrorKind::ProfileReplay {
                     loop_: at.loop_(),
+                    member: Box::new(at.member().clone()),
                     error,
                 }
             })?;
@@ -1980,7 +1983,7 @@ pub(crate) fn prepare_profile(
         let replayed = profile::ConstructedProfile::new(plane, loops);
         let (validated_f64, canonical) = replayed
             .validate_recording(tol)
-            .map_err(NodeErrorKind::Profile)?;
+            .map_err(|error| validation_refusal(error, &resolved.written))?;
         Ok::<_, NodeErrorKind>((replay_records, validated_f64, canonical))
     });
     let decided = unpinned(recording.recorded());
@@ -1999,6 +2002,71 @@ pub(crate) fn prepare_profile(
         written: resolved.written.clone(),
         decided,
     })
+}
+
+/// A program's kernel loops resolved at the nominal, with a profile's
+/// written-address map: what the content key reads
+/// ([`OpInput::resolved_program`]).
+pub(crate) type KeyedProgram<'a> = (&'a [Vec<profile::Step<f64>>], Option<&'a crate::WrittenAt>);
+
+/// **Validation's refusal as the node's**: as it stands where every
+/// kernel loop is its written loop drawn once, and otherwise with the
+/// written address of each kernel loop it names
+/// ([`NodeErrorKind::RepeatedProfile`]).
+fn validation_refusal(error: profile::ProfileError, written: &crate::WrittenAt) -> NodeErrorKind {
+    if written.is_identity() {
+        return NodeErrorKind::Profile(error);
+    }
+    let at = kernel_loops_named(&error)
+        .into_iter()
+        .filter_map(|kernel| {
+            let at = written.loop_(kernel)?;
+            Some((
+                crate::program::program_index(kernel),
+                at.loop_(),
+                at.member().clone(),
+            ))
+        })
+        .collect();
+    NodeErrorKind::RepeatedProfile {
+        error: Box::new(error),
+        at,
+    }
+}
+
+/// The kernel loops `error` names, ascending.
+fn kernel_loops_named(error: &profile::ProfileError) -> Vec<usize> {
+    use profile::ProfileError as E;
+    let mut out: Vec<usize> = match error {
+        E::EmptyLoop { loop_index }
+        | E::TangentJointOutOfRange { loop_index, .. }
+        | E::TangentJointOnFullTurn { loop_index }
+        | E::SliverLoop { loop_index }
+        | E::NestingTooDeep { loop_index, .. } => vec![*loop_index],
+        E::RayCastingExhausted {
+            loop_index,
+            against_loop,
+        } => vec![*loop_index, *against_loop],
+        E::DegenerateSegment(at)
+        | E::NearFullArc(at)
+        | E::InconsistentArc { at, .. }
+        | E::ArcBelowSceneResolution { at, .. } => vec![at.loop_index],
+        E::NonSimple { first, second, .. }
+        | E::TangentialContact { first, second }
+        | E::TangencyContradicted { first, second, .. } => {
+            vec![first.loop_index, second.loop_index]
+        }
+        E::MultipleOuterLoops { outer_loops } => outer_loops.clone(),
+        E::Escalated { site, .. } => match site {
+            profile::EscalationSite::Segment(at) => vec![at.loop_index],
+            profile::EscalationSite::SegmentPair(a, b) => vec![a.loop_index, b.loop_index],
+            profile::EscalationSite::Loop { loop_index } => vec![*loop_index],
+        },
+        E::Band(_) | E::PlaneNotFinite | E::Structure(_) => Vec::new(),
+    };
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// **What a guided second pass decides at `f64` over the nominal**: the
@@ -2045,8 +2113,11 @@ pub(crate) fn prepare_path(
         unreachable!("a path's one chain lowers to one kernel loop")
     };
     let (replayed, recording) = geom_core::k_stats::detached(|| {
-        profile::replay_open_recording(steps, tol)
-            .map_err(|error| NodeErrorKind::ProfileReplay { loop_: 0, error })
+        profile::replay_open_recording(steps, tol).map_err(|error| NodeErrorKind::ProfileReplay {
+            loop_: 0,
+            member: Box::default(),
+            error,
+        })
     });
     let decided = unpinned(recording.recorded());
     geom_core::k_stats::splice(recording);
@@ -2096,6 +2167,7 @@ fn lane_replay_refusal<T: geom_core::Real>(
     // A refusal names the written step by the lane's own map.
     NodeErrorKind::ProfileLaneReplay {
         loop_: at.loop_(),
+        member: Box::new(at.member().clone()),
         step: at.written_point(error.step()) as usize,
         structure: match &error.kind {
             profile::ReplayErrorKind::Path(source) => match source.refusal() {
@@ -2142,7 +2214,7 @@ pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
     }
     profile::ConstructedProfile::new(plane, loops)
         .validate_guided(tol, &pre.structure.canonical)
-        .map_err(NodeErrorKind::Profile)
+        .map_err(|error| validation_refusal(error, &resolved.written))
 }
 
 fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::ProfileLane>(

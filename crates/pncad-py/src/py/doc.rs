@@ -1140,7 +1140,7 @@ impl Doc {
     /// `Vanished` until they do.
     ///
     /// Raises what `Doc.step` raises, `StepHandleError`
-    /// `member_not_one` where a block repeats the loop, and
+    /// `repeated_loop` where a block repeats the loop, and
     /// `ValueError` for a piece a member of a block drew, which a
     /// `Piece` does not name.
     #[pyo3(signature = (profile, r#loop, role))]
