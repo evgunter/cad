@@ -3082,10 +3082,9 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         .ok_or(BooleanError::ClassificationInvariant {
             what: "a held face is read at a pierce whose run has no region",
         })?;
-    let extent = geom_brep::ConsumedExtent::new(
-        geom_brep::ExtentBall::enclosing(&regions)
-            .unwrap_or_else(|| unreachable!("a pierce with no run has refused at its arm above")),
-    );
+    let _ = &regions;
+    // PROBE: the ball shrunk to the bare point.
+    let extent = geom_brep::ConsumedExtent::new(geom_brep::ExtentBall::point(p));
     let read_face = |face| -> Result<Option<HeldRead<T>>, BooleanError> {
         // The face's outward normal at the point, its bend there (`None`
         // on a plane), and the reading that puts the point on it.
