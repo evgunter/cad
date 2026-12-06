@@ -381,7 +381,9 @@ fn another_lifts_joints_are_refused() {
 #[test]
 fn a_singular_joints_point_is_the_entering_value() {
     let lift = Lift::stated_for_tests(
-        vec![column::<f64>(1.0, (0.3, 0.0)), row::<f64>(0.0, (1.0, 2.0))],
+        // The row enters off the column's line (a stated loop need not
+        // meet), so its own value there is not the meet.
+        vec![column::<f64>(1.0, (0.3, 0.0)), row::<f64>(0.0, (1.5, 2.0))],
         None,
     );
     let on = lift.joints_stated_for_tests(&[false, true]);
