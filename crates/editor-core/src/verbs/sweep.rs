@@ -45,6 +45,10 @@ pub(crate) struct SweptOut<T: topo::AtRestPolicy> {
     pub(crate) table: Arc<NameTable>,
 }
 
+/// A profile verb's run: the resolved arguments, the operand profile and
+/// the tolerance in; the door's bundle, or its refusal verbatim, out.
+pub(crate) type ProfileRun<T, A, R> = fn(A, &ValidatedProfile<T>, Tol) -> Result<R, VerbError<T>>;
+
 /// **One profile-operand verb's correspondence**, as data — everything
 /// the generic lowering needs once the node's own semantics have been
 /// resolved to the verb's arguments.
@@ -56,7 +60,7 @@ pub(crate) struct ProfileVerb<T: topo::AtRestPolicy + Decide, A, R> {
     /// **Resolved arguments → the kernel verb, run at its door.** The one
     /// place a document's evaluated distance, or its resolved axis and
     /// classified revolution, becomes a payload.
-    pub(crate) run: fn(A, &ValidatedProfile<T>, Tol) -> Result<R, VerbError<T>>,
+    pub(crate) run: ProfileRun<T, A, R>,
     /// This verb's bundle reader: this node's id, the bundle, and the
     /// piece every canonical position of the operand profile is (what
     /// the emitter names by), in; the body and the names out.
@@ -65,6 +69,7 @@ pub(crate) struct ProfileVerb<T: topo::AtRestPolicy + Decide, A, R> {
 }
 
 /// The extrude's payload, run at its door.
+#[allow(clippy::result_large_err)] // the door's refusal, carried whole
 fn run_extrude<T: DoorScalar>(
     (distance, side): (T, sweep::ExtrudeSide),
     operand: &ValidatedProfile<T>,
@@ -74,6 +79,7 @@ fn run_extrude<T: DoorScalar>(
 }
 
 /// The revolve's payload, run at its door.
+#[allow(clippy::result_large_err)] // the door's refusal, carried whole
 fn run_revolve<T: DoorScalar>(
     (axis, revolution): (RevolveAxis<T>, Revolution<T>),
     operand: &ValidatedProfile<T>,
