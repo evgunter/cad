@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung, a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint, a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm, an-unread-rider-related-only-by-its-own-vertices-refuses, a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero]
+blocked_on: [a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung, a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm, an-unread-rider-related-only-by-its-own-vertices-refuses, a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero]
 ---
 
 
