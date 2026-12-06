@@ -753,4 +753,103 @@ mod review_probe {
         println!("pose worst disagreement {:e} at {}", worst.0, worst.1);
         assert!(worst.0 < 1e-11, "{worst:?}");
     }
+
+    /// Probe D: the support gap between two cells never exceeds a sampled
+    /// upper bound of their true distance: random curved carriers in
+    /// generic poses, near-touching families (a carrier against its own
+    /// offset by a fraction of 1e-8, and against itself), three
+    /// directions as the walk picks them.
+    #[test]
+    fn probe_d_the_support_gap_is_below_the_sampled_distance() {
+        let mut r = Rng(0xd15);
+        let (mut worst, mut cleared_touching, mut cases) = (f64::NEG_INFINITY, 0u32, 0u32);
+        let curved = ["cylinder", "cone", "sphere", "torus", "apple", "lemon"];
+        for round in 0..4000 {
+            let fr = rand_frame(&mut r, false);
+            let seed = r.next();
+            let wa = curved[round % curved.len()];
+            let a = carrier(wa, fr, &mut Rng(seed));
+            let family = round % 4;
+            // 0: the same carrier (overlapping or abutting cells); 1: the
+            // same kind and datums, origin moved 3e-10..3e-8 along a random
+            // direction; 2, 3: an unrelated carrier.
+            let (wb, b) = match family {
+                0 => (wa, carrier(wa, fr, &mut Rng(seed))),
+                1 => {
+                    let d = unitv([r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0)]);
+                    let m = r.pick(&[3e-10, 3e-9, 3e-8]);
+                    let o = [fr.0[0] + m * d[0], fr.0[1] + m * d[1], fr.0[2] + m * d[2]];
+                    (wa, carrier(wa, (o, fr.1, fr.2), &mut Rng(seed)))
+                }
+                _ => {
+                    let w = curved[(r.next() % 6) as usize];
+                    let mut f2 = rand_frame(&mut r, false);
+                    f2.0 = [fr.0[0] + r.range(-1.0, 1.0), fr.0[1] + r.range(-1.0, 1.0), fr.0[2] + r.range(-1.0, 1.0)];
+                    (w, carrier(w, f2, &mut r))
+                }
+            };
+            let cell = |r: &mut Rng| {
+                let wu = r.pick(&[1e-6, 1e-3, 0.05, 0.4, 1.5]);
+                let wv = r.pick(&[1e-6, 1e-3, 0.05, 0.4]);
+                let (u0, v0) = (r.range(-3.0, 3.0), r.range(0.1, 1.2));
+                ((u0, u0 + wu), (v0, v0 + wv))
+            };
+            let ca = cell(&mut r);
+            let cb = if family < 2 && round % 3 != 0 {
+                // a neighbour or an overlapping cell of the same window
+                let du = r.pick(&[0.0, 0.5, 1.0, 1.0 + 1e-9]) * (ca.0 .1 - ca.0 .0);
+                ((ca.0 .0 + du, ca.0 .1 + du), ca.1)
+            } else {
+                cell(&mut r)
+            };
+            const G: usize = 12;
+            let pts = |s: &Surface<Interval>, c: ((f64, f64), (f64, f64))| -> Vec<P> {
+                let mut v = Vec::new();
+                for i in 0..=G {
+                    for j in 0..=G {
+                        let p = s.point_eval(
+                            (c.0 .0 + (c.0 .1 - c.0 .0) * i as f64 / G as f64).clamp(c.0 .0, c.0 .1),
+                            (c.1 .0 + (c.1 .1 - c.1 .0) * j as f64 / G as f64).clamp(c.1 .0, c.1 .1),
+                        );
+                        let m = |i: Interval| f64::midpoint(i.lo(), i.hi());
+                        v.push([m(p.x), m(p.y), m(p.z)]);
+                    }
+                }
+                v
+            };
+            let (pa, pb) = (pts(&a, ca), pts(&b, cb));
+            let mut dist = f64::INFINITY;
+            for x in &pa {
+                for y in &pb {
+                    let d = [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
+                    dist = dist.min(dot(d, d).sqrt());
+                }
+            }
+            let normal = |s: &Surface<Interval>, c: ((f64, f64), (f64, f64))| {
+                let n = s.point_normal(f64::midpoint(c.0 .0, c.0 .1), f64::midpoint(c.1 .0, c.1 .1));
+                let m = |i: Interval| f64::midpoint(i.lo(), i.hi());
+                [m(n.x), m(n.y), m(n.z)]
+            };
+            let (ma, mb) = (pa[pa.len() / 2], pb[pb.len() / 2]);
+            let dirs = [normal(&a, ca), normal(&b, cb), [mb[0] - ma[0], mb[1] - ma[1], mb[2] - ma[2]]];
+            let mut best = f64::NEG_INFINITY;
+            for n in dirs {
+                let len = dot(n, n).sqrt();
+                if !(len.is_finite() && len > 0.0) { continue; }
+                let nv = Vec3::new(n[0], n[1], n[2]).map(Interval::from_f64);
+                let sa = a.support_along(iv(ca.0), iv(ca.1), nv).unwrap();
+                let sb = b.support_along(iv(cb.0), iv(cb.1), nv).unwrap();
+                best = best.max((sb.lo() - sa.hi()) / len).max((sa.lo() - sb.hi()) / len);
+            }
+            cases += 1;
+            let excess = best - dist;
+            if excess > worst { worst = excess; }
+            if excess > 1e-12 {
+                println!("EXCEEDS {wa} vs {wb} family {family} cells {ca:?} {cb:?}: gap {best:e} over sampled distance {dist:e}");
+            }
+            if dist < 1e-9 && best > 1e-9 { cleared_touching += 1; }
+        }
+        println!("probe D: cases {cases}, worst (gap - sampled distance) {worst:e}, touching pairs given a gap over 1e-9: {cleared_touching}");
+        assert!(worst <= 1e-12 && cleared_touching == 0);
+    }
 }
