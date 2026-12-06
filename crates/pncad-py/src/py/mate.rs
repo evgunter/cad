@@ -373,12 +373,6 @@ pub(crate) fn target_axis(axis: &str) -> PyResult<d::TargetAxis> {
 #[derive(Clone)]
 pub(crate) struct MateValue(pub(crate) d::Value<d::Formula>);
 
-/// The id a bundle written whole holds its entry at `at` under until
-/// its write mints one.
-fn placeholder(at: u32) -> d::ConstraintId {
-    d::ConstraintId::placeholder(at.saturating_add(1))
-}
-
 /// **One entry of a bundle as Python writes it**: a mate, or a value.
 #[derive(FromPyObject, Clone)]
 pub(crate) enum ConstraintArg {
@@ -404,13 +398,12 @@ pub(crate) enum BundleArg {
 pub(crate) fn bundle(entries: BundleArg) -> Vec<d::Constraint<d::Formula>> {
     match entries {
         BundleArg::Placed(placed) => placed.0.bundle(),
-        BundleArg::Entries(entries) => (0..)
-            .zip(entries)
-            .map(|(at, entry)| match entry {
-                ConstraintArg::Mate(mate) => d::Constraint::of_mate(placeholder(at), mate.raw()),
-                ConstraintArg::Value(value) => d::Constraint::of_value(placeholder(at), value.0),
-            })
-            .collect(),
+        BundleArg::Entries(entries) => {
+            d::Constraint::numbered(entries.into_iter().map(|entry| match entry {
+                ConstraintArg::Mate(mate) => d::ConstraintKind::Mate(mate.raw()),
+                ConstraintArg::Value(value) => d::ConstraintKind::Value(value.0),
+            }))
+        }
     }
 }
 
