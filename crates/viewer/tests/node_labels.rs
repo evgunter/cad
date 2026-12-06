@@ -595,12 +595,23 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             a: viewer::session::AssertedSeat::Face(cap(pncad::prelude::CapEnd::Start)),
             b: viewer::session::AssertedSeat::Face(cap(pncad::prelude::CapEnd::End)),
             claim: viewer::session::AssertedClaim::Value {
-                measure: pncad::document::MeasureVerb::Gap,
+                measure: pncad::document::PairMeasure::Gap,
                 relation: pncad::document::AssertionRelation::AtLeast,
                 bound: len(0.001),
             },
         },
         "measured",
+    );
+    // An existence claim writes the count of solids and the assertion
+    // over it, and the label lands on the assertion.
+    run(
+        &mut session,
+        SessionOp::AssertSolids {
+            of: viewer::session::AssertedSeat::Body(block.into()),
+            relation: pncad::document::AssertionRelation::AtLeast,
+            bound: pncad::document::Formula::count(1),
+        },
+        "exists",
     );
     // A finding's claim, authored from the value the kernel minted, on
     // a scene of its own: two blocks side by side rest on each other.

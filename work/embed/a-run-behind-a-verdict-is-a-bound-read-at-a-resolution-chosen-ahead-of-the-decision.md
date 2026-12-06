@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-05
 priority: P1
 cost: H
-design: true
 ---
 
 
@@ -43,16 +42,60 @@ then rests on piece counts chosen against the bodies in the suite.
   (`a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3`).
   `keep_fan_runs` guesses which vertices will need a run.
 
-## The design question
+## Ruling
 
-Put to the designers on 2026-12-05 (`log.md`, 21:22Z and after) and to
-Ev as an `[ev]` PR on `embed/ev-near-run`. Both designers recommend
-one final state: the question measures the run itself, on its interval
-lane, as a bracket (a low end from piece pairs, a high end from points
-on the two curves) that it refines until each margin the run enters
-resolves; tier 3 keeps no run; every piece count and the kept-run
-slots go. The answer turns this row into the unit that builds it.
+Ev on PR 8367 (2026-12-05), to both decisions as the two designers
+recommended them: "1. sounds great! 2. sure, sounds good".
 
-The near-run unit does not wait on the answer: it lands on its counts
-with the suite's bodies holding, and its tour guard goes when this
-row's unit lands.
+1. **The embedding question measures the run itself**, on its
+   interval lane, as an enclosure: a low end (the least piece-pair
+   distance from below) and a high end (the least distance between
+   points on the two curves), refined by cutting the pieces that hold
+   the low end until each margin the run enters resolves (the levered
+   product, and at a tangent contact the sagitta). Tier 3 keeps no
+   run. Every piece count goes, and so do the kept-run slots on tier
+   3's facts and `keep_fan_runs`' guess. The set-aside answer was a
+   keeper in tier 3 refined to a stated fraction of the run.
+2. **`[tolerance.measure]` binds any bound a kernel decision stands
+   on**: "it is refined against that decision, never to a resolution
+   chosen ahead of it."
+
+## What the build owes
+
+From both designers' closing statements (the rounds are in `log.md`,
+2026-12-05):
+
+- The margins are handed to the reader as closed data, one per margin
+  the run enters; done means all pass at the low end. The high end
+  alone within the band is the same decision's in-band arm, read
+  early: refused at once with the two parts and the length, justified
+  geometrically (a part within the band of a cell of the other face).
+- Refinement is deterministic and best-first from one initial state
+  per pair and shared cell, its cuts counted against the gate's fixed
+  constant per pair; a pass is monotone under refinement.
+- A face with no nearer part has only a low end; no high end is
+  invented for it.
+- Pins: a strip swept toward the band on a spline edge and on a conic
+  edge, passing wherever the true run times the sine exceeds the band
+  by a stated margin and refused at once inside it; one row at 1.5
+  bands on a curved edge; the rounded cylinder's 1.08e-4 edge.
+- Kernel cost, measured on the seam band, the tour's spring and the
+  thread-invariance walk.
+
+- From the review of `embed/conic-run` (PR 8394, 2026-12-06), for the
+  unit that rebuilds the far side: `Locus::Pieces(Pieced,
+  Option<Gauge>)` holds "a gauge exactly when the carrier is an
+  ellipse" by `Locus::of` alone, and is to be a type that says so;
+  and that unit owes the body
+  `no-negative-body-row-reaches-a-run-read-twice-too-long` asks for,
+  which neither the author nor the reviewer could build against the
+  far run on main.
+
+## How it is cut
+
+The near side lands first, in the unit on `embed/near-run`, which
+cannot land on fixed counts (`log.md`, 2026-12-05 22:35Z). This row is
+what remains behind it: tier 3's kept runs removed, the far side read
+by the same reader in the same place, and the far run's fixed covers
+gone. Its spec is cut when the near-run lane's kernel measurement of
+the search is in.

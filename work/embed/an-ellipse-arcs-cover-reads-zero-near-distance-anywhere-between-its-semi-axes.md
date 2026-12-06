@@ -4,7 +4,7 @@ kind: issue
 title: a centre-held ellipse arc's cover reads its near distance about its mean circle less half its axes' difference, so every reader of a near distance from an ellipse reads zero anywhere between its semi-axes
 status: open
 opened: 2026-12-05
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -59,9 +59,17 @@ over `crates/*/src`:
   piece's distance through the gauge (`Gauge::distance_below` takes a
   box at a box scalar).
 
-Not searched: readers that reach a conic's cover through a generic
-`Curve3::cover_over` call with no name above in the line; the pattern
-cannot see a `distance_range` call on a cover built three calls away.
+- `topo::boolean::glue` (`crossed`, `curve_beside_a_torus`): an edge
+  cover's `range_about(circle).0`, the same zero, read as a possible
+  crossing (conservative).
+- `sweep::blend::surgery::boxed_reach`: a cover's `distance_range`,
+  a bound whose near end has the same zero; its consumer's direction
+  was not traced.
+
+Those two came from a second pass over every production file calling
+`edge_cover(`, `arc_cover(` or `cover_over(` (31 files), each read
+for a distance, `range_about` or `nearest_from`; the rest read
+supports, far distances or azimuths.
 
 ## What a fix needs
 
@@ -70,3 +78,24 @@ The near reading of `Cover::arc` itself bounded by the ellipse's gauge
 at once, in `geom::cover`, which no program's paths cover. Its cost is
 a few flops per site; its risk is the cover's other readers (support,
 far distance), which it does not touch.
+
+## The least eigenvalue of a 2×2 Gram matrix, spelled three times (2026-12-06)
+
+The fix that matters here reads an ellipse's least semi-axis, the
+least eigenvalue of `[A B]`'s Gram matrix, and three spellings of it
+stand in the tree:
+
+- `geom::cover`'s `gram_low` (`crates/geom/src/cover.rs`, beside
+  `gram_top`): the mean less `√(((A − B)/2)² + C²)`, which cancels on a
+  thin ellipse and reads it above the true value at `f64`.
+- `geom_brep::extent::Gauge::of`: `det` over the greatest eigenvalue,
+  the greatest read as `gram_top` reads it. Neither a near circle nor a
+  thin ellipse cancels. Its first form read through `trace² − 4·det`,
+  which cancels on a near circle (`σ` over by `5·10⁻⁹` at
+  `a/b − 1 = 10⁻⁸`, found by review on `embed/conic-run`).
+- `crates/geom-brep/src/pcurve_cache/speed.rs`'s `gram_max` (the
+  greatest eigenvalue, at `pole_azimuth_speed`).
+
+A second lane is building on the gauge (`embed/near-run`), so the fix
+here should give the cover and the gauge one reading of the Gram
+matrix's two eigenvalues, the least as `det` over the greatest.

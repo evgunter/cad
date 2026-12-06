@@ -9,7 +9,7 @@ rust-version.workspace = true
 workspace = true
 
 [features]
-# Test-only. Four things ride it: the `test_support` module (the
+# Test-only. Five things ride it: the `test_support` module (the
 # suites' one reading of a reporting margin's upper end, and `rigid`,
 # their one admission of a fixture map at the decided rigidity door),
 # `PatchSpans::cell_coeffs` (one Bernstein coefficient, read by
@@ -20,8 +20,11 @@ workspace = true
 # discriminant enum (`strum::EnumDiscriminants`), so a variant added
 # here is a gap in that row by construction, not by a hand-kept list;
 # and `k_stats::margin_watch`, the funnel's reading of a margin a row
-# names, bit for bit, with no branch in the funnel when this is off.
-# Enabled by `topo`'s `test-support` and by geom-brep's dev-dependencies.
+# names, bit for bit, with no branch in the funnel when this is off;
+# and `sym::NodeRecord::read`, the reach of a record's `over` that
+# editor-core's node-store rows read.
+# Enabled by `topo`'s `test-support` and by geom-brep's and editor-core's
+# dev-dependencies.
 test-support = ["dep:strum"]
 # K-telemetry recording scalar (`k_stats::Probe`), opt-in. Probe is a
 # `Real` instantiation like `Interval`, so every generic-over-`Real` body

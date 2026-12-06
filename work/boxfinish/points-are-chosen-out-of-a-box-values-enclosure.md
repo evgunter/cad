@@ -1,0 +1,29 @@
+---
+id: points-are-chosen-out-of-a-box-values-enclosure
+kind: issue
+title: Kin of Real::chosen_point pick a point or re-enter an opaque from a box value's enclosure
+status: parked
+opened: 2026-12-06
+priority: P2
+cost: M
+blocked_on: [7835]
+---
+
+
+Found by the reach census (PR 7852). The reach census (`probe/reach-census.md` on `boxfinish/reach-census` at `365a6b5bc8`, 2026-12-06; read or swept, nothing built) holds the site lists with file and line (B-geom, B-topo).
+
+`Real::chosen_point` has one kernel caller (`geom`'s `extent.rs`),
+which is `[ev]` PR 7835's question (Ev leans to removing it). About
+twenty kin pick a point, or re-enter an opaque value, from a box
+value's enclosure: `SolveScalar::quoted`; `projection_policy::mid`'s
+Newton steps; `certify::admit_stored`; `general_chart_image`;
+`pcurve_end`; `limb2_twin`; eleven `from_computed` re-entries;
+`boundary_segments`; `interior_witness`; `spline_trim`'s midpoints.
+
+Ev asked on PR 7835 whether a fixed place is a one-case fix for a
+general issue; this is the general list. It is weighed with that PR's
+answer: which of these are an iteration's seed (any point serves, the
+enclosure is certified afterwards), and which read a place off a
+value as PR 7835's caller does.
+
+Signed: (BOXFINISH orchestrator)
