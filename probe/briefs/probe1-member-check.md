@@ -1,0 +1,12 @@
+(probe lane) The interval member check on the tilted cut and the corpus, and the corpus re-taken with the memo fix (observe, affine only; the form was not computed in this pass). Measured.
+
+MEMBER CHECK (each of 13 members read as an interval through the graph at its point, Hulls included, against the affine enclosure over the box):
+- Tilted cut: 708 undecided asks, 0 members outside, 0 unreadable. 9 invalid asks (5 decide): 0 outside, 26 member readings unreadable at their point.
+- Corpus (312 drives, every test included this time): 34,091 undecided asks, of them 8,828 through a Hull: 0 MEMBERS OUTSIDE on any; 11,193 of 443 thousand member readings unreadable at their point (an opaque or free node with no value there, or a domain at the point), all on asks with no Hull. 10,226 invalid asks: 0 members outside, 3,471 readings unreadable.
+- With the tour (72,430 asks, 0 outside, 0 unreadable): across the three populations no sampled member's reading leaves the first-order enclosure, on undecided or invalid asks, through Hulls or not. The residue of the blind spot is the unreadable member readings above (3 % on the corpus), where a point reading does not exist to compare.
+
+CORPUS RE-TAKEN WITH THE MEMO KEYED TO THE BOX: the 649 asks of `the_slabs_drives_contradict_nothing_leaf_by_leaf` are back in and clean. 34,091 undecided asks: affine decides 26,936, straddles 6,296, declines 859; 0 sign disagreements with the centred reading; 0 empty intersections with the value channel (were 144). So the earlier 24 disagreements and 144 empties were the stale memo, as inferred. The 859 declines (`period_near_mark` through an opaque node) remain: recording values at the leaf constructor did not reach them, so those opaque nodes are minted by another path; still a gap of the prototype.
+
+CORPUS, INVALID MARGINS UNDER THE FIRST-ORDER READING (this was "not measured" in M22b): 10,226 invalid asks; 9,942 decide (97.2 %); 17 valid but straddling; 267 decline: 188 `side_at_infinity_denom` (the value-channel operands are infinite, the plate's kind, which the form decides and affine does not) and 79 `side_at_infinity_winding` on an `atan2` truly over its cut. By predicate: `curve_carrier_clear` 4,608 of 4,608, `curve_pair_span_end_chord` 3,072 of 3,072, `curve_carrier_gap` 1,535 of 1,535, the winding 617 of 713, the three `props_chart_*` rows 110 of 110, `side_at_infinity_denom` 0 of 188.
+
+Running: M22d (wall-roots with the repairs kept, building now; then with the two reverted). After it, M26's remaining parts.
