@@ -1538,7 +1538,10 @@ fn p4_leaf<R, E>(
     if geom_core::p4::on() {
         let v = match &out {
             Ok((LeafVerdict::Certified(_), _, _)) => "certified".to_owned(),
-            Ok((LeafVerdict::Refused(r), _, _)) => format!("refused:{:?}", r.class()),
+            Ok((LeafVerdict::Refused(r), _, _)) => {
+                let t: String = format!("{r:?}").chars().take(2500).collect();
+                format!("refused:{:?}:{t}", r.class())
+            }
             Ok((LeafVerdict::Bisect { deciding, .. }, _, _)) => format!("bisect:{deciding:?}"),
             Err(_) => "stopped".to_owned(),
         };
