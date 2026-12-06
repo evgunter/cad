@@ -44,12 +44,7 @@ mod chrome {
     #[test]
     fn the_starting_layout_stacks_the_graph_over_properties() {
         let tree = initial_layout();
-        for pane in [
-            Pane::Viewport,
-            Pane::Graph,
-            Pane::Properties,
-            Pane::View,
-        ] {
+        for pane in [Pane::Viewport, Pane::Graph, Pane::Properties, Pane::View] {
             assert!(tree.tiles.find_pane(&pane).is_some(), "{pane:?} has a tile");
         }
         // The graph and Properties share one container — the tile the

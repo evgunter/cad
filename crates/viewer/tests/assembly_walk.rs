@@ -309,11 +309,7 @@ fn the_exit_demo_walk() {
         "the probe the mate superseded is not saved, so it does not reopen"
     );
     let rows = reopened.tree_rows();
-    assert_eq!(
-        rows.len(),
-        4,
-        "three instances and the product's ⊔"
-    );
+    assert_eq!(rows.len(), 4, "three instances and the product's ⊔");
     assert!(
         common::constraints_of(&reopened, bench.post_b)
             .iter()
