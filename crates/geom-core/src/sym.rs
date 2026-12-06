@@ -5725,6 +5725,7 @@ impl<T: Real> Real for Sym<T> {
     }
 
     fn is_uncertified(self) -> bool {
+        if jl_mut("M6") { return false; }
         self.value.is_uncertified()
     }
 
@@ -8336,3 +8337,6 @@ mod meet_rows {
         );
     }
 }
+
+#[allow(dead_code)]
+fn jl_mut(name: &str) -> bool { static M: std::sync::OnceLock<String> = std::sync::OnceLock::new(); M.get_or_init(|| std::env::var("JL_MUT").unwrap_or_default()).split(',').any(|m| m == name) }

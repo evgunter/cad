@@ -502,6 +502,8 @@ mod spiric_faces_fuzz;
 mod sym11_far_placement_rows;
 #[path = "the_door_reads_seam_regions_as_tier_3_does.rs"]
 mod the_door_reads_seam_regions_as_tier_3_does;
+#[path = "review_c1caeb_pole_band_probe.rs"]
+mod review_c1caeb_pole_band_probe;
 #[path = "the_lift_reads_one_held_line.rs"]
 mod the_lift_reads_one_held_line;
 #[path = "the_nary_door_reads_a_cut_in_accumulation_through_its_pieces.rs"]

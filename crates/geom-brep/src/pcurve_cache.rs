@@ -1692,12 +1692,13 @@ impl<T: SpanLocate> Pcurve<T> {
         let Pcurve::Harmonic { u, v } = *self else {
             return None;
         };
+        if jl_mut("A5") { return None; }
         // Zero by structure: the scalar IS zero, carrying nothing else
         // (`SpanLocate::plain_constant`), so a coefficient that moves with
         // a parameter of the scalar is no zero; and a certified zero, since
         // an uncertified `[0, 0]` encloses another expression
         // (`Real::is_uncertified`; `plain_constant` reads the bounds alone).
-        let zero = |x: T| x.plain_constant() == Some(0.0) && !x.is_uncertified();
+        let zero = |x: T| x.plain_constant() == Some(0.0) && (jl_mut("A6") || !x.is_uncertified());
         let constant = |ch: Channel<T>| match ch {
             Channel::Angle { phase, winding: 0 } => Some(phase),
             Channel::Free { c, a, b, l } if zero(a) && zero(b) && zero(l) => Some(c),
@@ -18695,3 +18696,6 @@ mod stretched_rows {
         assert!(conic.stretched(k).is_none(), "a cos term");
     }
 }
+
+#[allow(dead_code)]
+fn jl_mut(name: &str) -> bool { static M: std::sync::OnceLock<String> = std::sync::OnceLock::new(); M.get_or_init(|| std::env::var("JL_MUT").unwrap_or_default()).split(',').any(|m| m == name) }

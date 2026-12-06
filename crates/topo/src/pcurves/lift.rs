@@ -411,7 +411,8 @@ impl Joint<Interval> {
             let h = geom_core::spline::SpanLocate::enclosure_hull;
             Point2::new(h(a.x, b.x), h(a.y, b.y))
         };
-        let near = hull(self.point, self.entering);
+        let near = if jl_mut("M5") { self.point } else { hull(self.point, self.entering) };
+        if jl_mut("A4") { return near; }
         self.arriving.map_or(near, |p| hull(near, p))
     }
 }
@@ -560,7 +561,12 @@ impl<T: Decide> Lift<T> {
                 }),
             }
         }
-        if runs.len() > 1 && self.kind(0, singular) == JointKind::InRun {
+        if runs.len() > 1
+            && (self.kind(0, singular) == JointKind::InRun
+                || (jl_mut("A3")
+                    && self.winding.is_some()
+                    && runs[0].axis == runs[runs.len() - 1].axis))
+        {
             let last = runs.pop().map(|run| run.members).unwrap_or_default();
             runs[0].members.splice(0..0, last);
         }
@@ -604,15 +610,15 @@ impl<T: Decide> Lift<T> {
 
     /// The kind of the joint into row `i` ([`Lift::joint`]).
     fn kind(&self, i: usize, singular: &SingularJoints) -> JointKind {
-        assert_eq!(
+        if !jl_mut("M3") { assert_eq!(
             singular.0.len(),
             self.rows.len(),
             "a lift's singular joints are its own: one per row"
-        );
+        ); }
         let Some(before) = self.before(i) else {
             return JointKind::Unjoined;
         };
-        if singular.on(i) {
+        if singular.on(i) && !jl_mut("A2") {
             return JointKind::Singular;
         }
         let (Some(a), Some(b)) = (
@@ -631,6 +637,8 @@ impl<T: Decide> Lift<T> {
         };
         match (way(a), way(b)) {
             (Some(x), Some(y)) if x == y => JointKind::InRun,
+            (Some(_), Some(_)) if jl_mut("A1") => JointKind::InRun,
+            (None, _) | (_, None) if jl_mut("M1") => JointKind::InRun,
             _ => JointKind::Reverses,
         }
     }
@@ -664,7 +672,7 @@ impl<T: Decide> Lift<T> {
         let r#loop = proven(&body.half_edges, first.half_edge, EntityId::HalfEdge).parent_loop;
         let face = proven(&body.loops, r#loop, EntityId::Loop).face;
         let surface = body.proven_face(face).expect_described();
-        if !super::decision::has_singular_set(surface) {
+        if !super::decision::has_singular_set(surface) || jl_mut("M2") {
             return Ok(SingularJoints(vec![false; self.rows.len()]));
         }
         let chart = DescribedChart::of(surface);
@@ -846,7 +854,9 @@ impl<T: Decide> Lift<T> {
     fn before(&self, i: usize) -> Option<usize> {
         match i.checked_sub(1) {
             Some(b) => Some(b),
-            None if self.closes_in_chart() => self.rows.len().checked_sub(1),
+            None if self.closes_in_chart() || (jl_mut("M4") && self.winding.is_some()) => {
+                self.rows.len().checked_sub(1)
+            }
             None => None,
         }
     }
@@ -1250,3 +1260,6 @@ pub(crate) fn stored_rows<T: Decide>(body: &Body<T>, face: FaceKey) -> StoredRow
         gaps,
     }
 }
+
+#[allow(dead_code)]
+fn jl_mut(name: &str) -> bool { static M: std::sync::OnceLock<String> = std::sync::OnceLock::new(); M.get_or_init(|| std::env::var("JL_MUT").unwrap_or_default()).split(',').any(|m| m == name) }

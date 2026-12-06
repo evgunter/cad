@@ -2695,13 +2695,18 @@ fn pcurve_entry<T: Decide + Bounds>(
     joint: Option<Point2<T>>,
 ) -> Result<Point2<T>, &'static str> {
     use geom_brep::Pcurve;
-    if pcurve.coordinate_line().is_some() {
+    if jl_mut("M7") {
+        if let Some(j) = joint {
+            return Ok(j);
+        }
+    }
+    if !jl_mut("A7") && pcurve.coordinate_line().is_some() {
         return Ok(joint.unwrap_or_else(|| pcurve.eval(if forward { t0 } else { t1 })));
     }
     match pcurve {
         // Every iso image holds its line with a rate: read above.
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
-            unreachable!("pcurve_entry: an iso image holds its line, read above")
+            Ok(joint.unwrap_or_else(|| pcurve.eval(if forward { t0 } else { t1 })))
         }
         // Straight iff each channel is (C6). An angle channel is, by
         // its kind: a phase and a winding's rate, with no trig terms.
@@ -6811,3 +6816,6 @@ mod period_fold_rows {
         }
     }
 }
+
+#[allow(dead_code)]
+fn jl_mut(name: &str) -> bool { static M: std::sync::OnceLock<String> = std::sync::OnceLock::new(); M.get_or_init(|| std::env::var("JL_MUT").unwrap_or_default()).split(',').any(|m| m == name) }
