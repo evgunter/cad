@@ -25620,8 +25620,9 @@ mod presentation_rows {
     /// the clips' corner, two circles at 135° and an arc with a line
     /// (tangent to it, or at 135°, the line read or the other) are read by
     /// no carrier, so each is typed. On a cylinder, two collinear rulings
-    /// are not typed, and two harmonic arcs at a straight angle, straight
-    /// in space but not in the chart, are. Red if a straight angle of two
+    /// are not typed, and a ruling and a parallel at a right angle are,
+    /// as are two harmonic arcs at a straight angle, straight in space but
+    /// not in the chart. Red if a straight angle of two
     /// lines is typed, if any other corner is not, or if straightness is
     /// read off the carrier in space rather than the chart.
     #[test]
@@ -25768,6 +25769,39 @@ mod presentation_rows {
             [(1.0, 0.0), (1.0, 1.0)],
         );
         assert_eq!(on_cylinder(&rulings), None, "two collinear rulings");
+        let parallel = Rim {
+            stated: None,
+            key: edge(11),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    geom_core::Size::fixture(iv0(1.0)),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(1.0), iv0(1.3)),
+            )),
+            ends: [vertex(1), vertex(4)],
+            uses: vec![Use {
+                plus: true,
+                image: Some([p2((1.0, 0.5)), p2((1.3, 0.5))]),
+                iso: Some(Iso {
+                    held: Axis::V,
+                    at: iv0(0.5),
+                    full: false,
+                }),
+                curve: None,
+            }],
+        };
+        let square = on_chart(
+            vec![ruling(10, [3, 1], (0.0, 0.5)), parallel],
+            [(1.0, 0.0), (1.3, 0.5)],
+        );
+        assert_eq!(
+            on_cylinder(&square),
+            stuck,
+            "a ruling and a parallel at a right angle"
+        );
         let at = |t: f64, v: f64, a: f64| (1.0 + t, v + a * t.cos());
         let inflection = on_chart(
             vec![
