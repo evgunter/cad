@@ -1570,6 +1570,9 @@ fn tied_apart(
 /// tie's by the corner it is presented at. A curve on another conic,
 /// even one tangent to the tie's edge at the vertex, is not read.
 fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
+    if tmp_mut("mconic") {
+        return true;
+    }
     let Zero::Curve(_, c) = &p.zero else {
         return true;
     };
@@ -1670,14 +1673,14 @@ fn tied_parted(
         return false;
     };
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
-    let level = is_zero((y.slope - x.slope) * tie.arm.length(), band);
+    let level = is_zero((y.slope - x.slope) * tie.arm.length(), band) || tmp_mut("mlevel");
     opening(&x, &y, toward).is_some_and(|o| parts([o], &psi, Some(tie.arm), band))
         && level
         && x.bends.iter().all(|bx| {
             y.bends.iter().all(|by| {
                 definite_as(
                     SELF_INTERSECTION_SECOND_ORDER,
-                    Margin::sagitta((by - bx) * toward, tie.arm),
+                    Margin::sagitta((by - bx) * toward * at(if tmp_mut("msag") { 1.05 } else { 1.0 }), if tmp_mut("marm") { fixture_lever_tmp(tie.arm) } else { tie.arm }),
                     band,
                 ) == Some(Sign::Positive)
             })
@@ -1701,6 +1704,12 @@ fn opening(x: &TiedSide, y: &TiedSide, toward: Interval) -> Option<Interval> {
         return Some(x.sine + y.sine);
     }
     let excess = (y.lean - x.lean) * toward;
+    if tmp_mut("msameoff") {
+        return None;
+    }
+    if tmp_mut("mside") && x.side == y.side {
+        return Some(excess.abs());
+    }
     (x.side == y.side
         && definite_as(
             SELF_INTERSECTION_DEPARTURE_SIDE,
@@ -1851,7 +1860,10 @@ fn tied_curve(
     let Form::Harmonic { image, .. } = &c.form else {
         return None;
     };
-    if c.run.is_some() || !c.psi(psi).is_some_and(|x| is_zero(x, band)) {
+    if tmp_mut("mnocurve") {
+        return None;
+    }
+    if c.run.is_some() || !(tmp_mut("mpsi") || c.psi(psi).is_some_and(|x| is_zero(x, band))) {
         return None;
     }
     let f = p.leaving(s);
@@ -1862,7 +1874,7 @@ fn tied_curve(
     };
     let place = image.place(c.t, q, tie.ray, band)?;
     let (lo, hi) = c.t;
-    let arms = if lo < place && place < hi {
+    let arms = if lo < place && place < hi && !tmp_mut("mhull") {
         Arms::Through((lo, place), (place, hi))
     } else {
         Arms::Corner(c.t)
@@ -6193,7 +6205,7 @@ impl Trig {
             }
             geom::mid_param(lo, hi)
         };
-        is_zero((self.point(at(t)) - q).norm(), band).then_some(t)
+        (tmp_mut("mplace") || is_zero((self.point(at(t)) - q).norm(), band)).then_some(t)
     }
 }
 
@@ -8213,6 +8225,9 @@ fn join_of(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<Corner> {
+    if tmp_mut("mjoin") {
+        return None;
+    }
     let e = b.edges.get(ei)?;
     let v = vertex_alone(near_edges, near_vertices)?;
     (e.ends == [v, v] && join_smooth(surface, e, band)).then_some(Corner {
@@ -8232,6 +8247,9 @@ fn join_of(
 /// continued past its end is then its start, to within the band over the
 /// edge's own size, which [`join_of`]'s reading reads it as.
 fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
+    if tmp_mut("mg1") {
+        return true;
+    }
     let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref()) else {
         return false;
     };
@@ -42015,4 +42033,63 @@ mod review_probe_a {
         eprintln!("tied_parted = {read}");
         assert!(read, "P1: the crossing crease is certified");
     }
+    /// **P2, the lean projected square to the ray against the raw 3D
+    /// cosine.** X: a plane's corner whose straight side runs along the
+    /// ray, its chart skewed so it leaves along `10·x̂ + h_x`,
+    /// `h_x = (0, 0.1, −1)/|·|`. Y: the circle of radius 1 bending toward
+    /// `+y`, its face swept along `h_y = (0, 0.05, −1)/|·|`. In each slice
+    /// the faces are rays from `(0, 0)` along `h_x` and from `(s²/2, 0)`
+    /// along `h_y`: X leans further toward `+y`, so they meet at about
+    /// `t = 10·s²`, a crossing. Projected, the leans are 0.0995 and 0.0499
+    /// (refused); raw, 0.0099 and 0.0499 (would read apart).
+    #[test]
+    fn p2_the_projected_lean_refuses_where_the_raw_cosine_would_certify() {
+        let hx = unit([0.0, 0.1, -1.0]);
+        let hy = unit([0.0, 0.05, -1.0]);
+        let sx = plane_ud([1.0, 0.0, 0.0], hx);
+        let x = Presented {
+            surface: &sx,
+            map: Map::Affine {
+                o: [iv0(0.0), iv0(0.0)],
+                a: [iv0(1.0), iv0(0.0)],
+                b: [iv0(10.0), iv0(1.0)],
+            },
+            x: (0.0, 0.01),
+            y: (0.0, 0.01),
+            zero: Zero::Point(Side::YLo, Side::XLo, key(1)),
+            corner: true,
+            cache: Cache::default(),
+        };
+        let sy = plane_ud([1.0, 0.0, 0.0], hy);
+        let y_img = Trig {
+            c: Point3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+            a: v3(0.0, -1.0, 0.0),
+            b: v3(1.0, 0.0, 0.0),
+        };
+        let y = curve_on(&sy, y_img, (-0.01, 0.01), 2);
+        let t = tie();
+        let psi = Psi::Linear {
+            n: t.ray.cross(t.parting_dir),
+            q: origin(),
+        };
+        let tx = tied_side(&psi, &x, key(1), origin(), &t, band()).expect("x read");
+        let ty = tied_side(&psi, &y, key(1), origin(), &t, band()).expect("y read");
+        let fx = x.leaving(Side::YLo);
+        let raw = |f: Vec3<Interval>| f.dot(t.parting_dir) / (f.norm() * t.parting_dir.norm());
+        eprintln!("projected x {:?} y {:?}; raw x {:?}", tx.lean, ty.lean, raw(fx));
+        assert!((ty.lean - tx.lean).hi() < 0.0, "projected: y leans less");
+        assert!((ty.lean - raw(fx)).lo() > 0.0, "raw: y would lean further");
+        assert!(
+            !tied_parted(&x, &y, key(1), origin(), &t, Sign::Positive, band()),
+            "the projected form refuses"
+        );
+    }
+}
+
+fn tmp_mut(name: &str) -> bool {
+    std::env::var("TMP_MUT").is_ok_and(|m| m.split(',').any(|n| n == name))
+}
+
+fn fixture_lever_tmp(l: Lever<Interval>) -> Lever<Interval> {
+    Lever::of_consumed_extent(l.length() * at(1e3))
 }
