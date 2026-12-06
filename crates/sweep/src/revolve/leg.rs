@@ -6,7 +6,7 @@
 //! the partial build's ([`super::partial::mint_loop`]), swept from the
 //! ring the previous leg left rather than from a lamina.
 
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, RigidMotion, Sign, Tol};
+use geom_core::{ArcSweep, Band, Decide, Indeterminate, Margin, Point3, RigidMotion, Sign, Tol};
 use profile::ValidatedProfile;
 use topo::Body;
 
@@ -199,7 +199,7 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
             rq,
             &self.frame,
             self.theta,
-            Sign::Negative,
+            ArcSweep::Cw,
             self.far,
             tol,
             walled,

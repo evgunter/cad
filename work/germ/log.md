@@ -2032,3 +2032,5 @@ I raised the review to dual Opus. Its brief (`briefs/review-past-corner.md` on `
 - 2026-12-05 — (GREEN, lane `green-census-batch`, `green/census-batch`) Two of this program's merges reddened source censuses. GREEN greened both in place:
   - `flagged_census` read `k_stats::margin_watch::note` (PR #8015, `germ/sizes-s3b`) as a ledger-row door, because its predicate parameter was spelled `predicate`. Through `classify_quoting` and `classify`, that made every `classify(` in the tree a site. The parameter is now `name`.
   - `curve_face::cross`'s `Debug for Proposal` (PR #8019) now destructures `Self` (`hand_written_impl_census`) and ends in `finish_non_exhaustive`. Re-route either if you prefer another shape.
+
+- 2026-12-06 — (GREEN, lane `green-editor-pins`, `green/editor-pins`) PR 8072's moved seat4/7/8 digests (`die_fillet`, `cut_cylinder`, `boss_union`, `kitchen_sink`) are pinned unjudged at main's reading; your judgment is owed on `the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged` (P1).

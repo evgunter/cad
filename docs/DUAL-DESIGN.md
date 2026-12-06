@@ -19,7 +19,8 @@ this PR; the implementing unit dispatches after ratification.
 **Proposal**: a `Dual<T>` is the tangent bundle of the `T` build —
 its value channel IS the plain-`T` run bit-identically (the
 ratified dual contract), and its tangent channel transports
-derivative data alongside, consumed by exactly three uses: E4/E5
+derivative data alongside, in a count of slots per number fixed when
+the kernel is compiled, consumed by exactly three uses: E4/E5
 sensitivities (`Dual<f64>`), derivative *enclosures* for E7
 monotonicity pruning and E5 contribution bounds (`Dual<Interval>`),
 and nothing else. **A Dual never certifies — permanently.** D1's
@@ -28,7 +29,9 @@ certify (E4's certified tier consumes `Dual<Interval>` enclosures
 for pruning and advisory bounds, never for refusal — E9), and a
 future need would be a new design conversation on its own
 evidence, not a door left ajar. `CertifiedEnclosure` keeps no
-`Dual` impl; the compile-fail pins stay.
+`Dual` impl; the compile-fail pins stay. What is certified in a dual
+build is the base body each finish copies out of the dual body (DL3),
+at the base scalar, by that scalar's own gate.
 
 - Why close it rather than keep the hedge: a hedge with no expiry
   is the state the smell scan's closing rule refuses, and every
@@ -58,16 +61,16 @@ feeding both channels extends it verbatim. Under seed pᵢ vs. pⱼ:
   bits → distinct keys → no cross-pass contamination.
 
 So the failure #687 names (a memo serving one parameter's pass
-from another's) is unrepresentable, and E4's n-pass sweep gets
-cross-pass reuse of the parameter-independent subgraph for free —
-thread pass k−1's `Evaluation<Dual64>` as `prior` (the door already
-exists: `evaluate(doc, prior, …)`, `eval/mod.rs:1002`).
+from another's) is unrepresentable, and a document with more
+parameters n than the largest compiled slot count K, built ⌈n/K⌉
+times, reuses the parameter-independent subgraph across those builds
+the same way.
 
 - **Rejected — value-channel-only feed**: two seeds collide on
   every node; the memo becomes unsound the day a prior is passed.
   **Rejected — an explicit seed id in the key**: a second
   mechanism restating what the tangent bits already say, and wrong
-  under multi-seeded vectors later (E11.4's door).
+  where one number carries several seeded slots (DL3).
 - Recorded interaction, not a blocker: content keys also hash
   f64 recipe payload directly (placement frames, profile steps —
   `eval/mod.rs:1583-1592, 1721`). Placements are authored
@@ -78,8 +81,8 @@ exists: `evaluate(doc, prior, …)`, `eval/mod.rs:1002`).
   to their successor laws in the implementing unit, as both texts
   anticipate.
 
-## DL3 — A Dual evaluation does not run certified gates: validation
-## is the value lane's job, already done
+## DL3 — A dual never passes a gate: each finish copies the base out
+## and gates that
 
 **The measured problem**: if `evaluate::<Dual64>` compiled today, a
 corpus document with an ellipse-trimmed or spline face would FAIL
@@ -92,49 +95,50 @@ report `ApproxLaneUnsupported`; curved coincident pairs
 saying *a dual may not certify* — asking a dual evaluation to
 validate IS asking it to certify.
 
-**Proposal**: the E4 sensitivity pass evaluates WITHOUT the
-certified gates: the evaluation service gains a scalar-policy seam
-— certified validation (the product gather's `validate_geometric`,
-the offset fit's `OffsetFitLane::recertify`, the fitted pcurves'
-`FittedLane` — the door their certificate is derived through, which
-no `Dual` can hold, so the pcurve door is two functions as the edge
-door is, a dual derives the images construction can derive and holds no
-pcurve certificate, and the tier-3 pcurve pass has no dual caller — the
-hollowing verb's
-`ShellDoor`, the census door, and the whole edge certificate at every
-door that attaches an edge, the Euler attach gate included: a dual's
-door mints and never checks) runs
-at scalars with certification rights (f64's decide-with-escalation
-lane and `Interval`), and is
-structurally absent at `Dual` — absent by type, not by a runtime value:
-nothing a dual instantiates is bounded on a certifying trait. A dual
-keeps its values: each number is a value and its tangent, paired by
-construction, because the sensitivities are measurements taken in dual
-arithmetic over the dual body (and `Dual<Interval>`'s values are a box no
-`f64` anchor holds). Nothing pairs the two evaluations node by
-node. The report that reads a sensitivity takes a validated base-scalar
-evaluation and the dual passes, and refuses typed unless their build
-identities are equal: the document's content pin, the parameter bindings
-as bits, the tolerance and the resolved parts' pins. The claim to be of
-the certified shape belongs to that evaluation, where the gates ran; the
-dual contributes tangents and is never read as a shape. Drift is caught in
-production at the report: the value half of the quantity a pass measures is
-compared bit for bit with the base evaluation's measured value, and a
-mismatch refuses typed. Content keys stay the memo's business. This
-is sound because the sensitivity is OF THE AS-BUILT BODY: the
-dual's value channel is bit-identical to the f64 build (D9), which
-was already validated in the f64 evaluation E4 rides beside;
-re-validating the same bits through refusing arms adds no
-information and subtracts availability. The build-identity check and the report's
-comparison are how the E4 driver knows it is differentiating the build
-the f64 run validated.
+**Proposal**: a sensitivity request is one build at a dual whose
+numbers carry the derivatives along the document's toleranced
+parameters. No number carrying a derivative enters certifying code: a
+dual meets no certifying bound, and a dual's edge carries no
+certificate. A finding the base scalar's build makes at a door and its
+finish does not repeat (a proposed number's admission) is made at that
+door in a dual build too, once, by the base scalar's side of the door
+on the door's value channel; the dual side lifts what that side
+admits. Where the base scalar's side cannot be run on what the door
+holds on the value channel, the door refuses at a dual. At each finish
+the body's base values are copied out as a body at the base scalar, by
+the one scalar map every stored record derives. No certificate is
+copied from the dual body: each is earned at the base, or read from a
+finished base operand where its support is bit-identical, as at any
+finish. Then the base scalar's own finish, or its leaf at a door that
+returns one, runs on that body. What a door at a dual takes and
+returns is the pair: the base body, finished (or the base scalar's
+leaf, where its door returns one), and the dual body it was copied
+from, which claims nothing and is never itself finished. A reading of
+a verdict, a certificate or a tier-3 fact takes the base body; a
+door's arithmetic reads the dual body. The base is the dual body's
+value channel by copying, in the same build, so nothing is executed
+twice and nothing is paired, compared or looked up: there is no second
+evaluation, no build identity and no per-node refusal. An edge that
+fails certification is refused at its node's finish, where a
+base-scalar build refuses it at the door that attached it. The measure
+reads its value and its derivatives off one number. What may enter a
+dual from outside the scalar, and with what tangent, is DL5.2's: a
+number the model determines enters with the tangent of what determines
+it, or the dual build refuses there. A request reads an evaluation
+built at a dual, which states which parameter each derivative slot
+carries, and builds one where it is handed none that carries its
+parameters; it reuses no base-scalar evaluation. A body without
+derivatives is the base-scalar build.
 
-- Not a weakening: nothing a dual pass produces is consumed as a
-  certificate anywhere (DL1); its outputs are E4-marked
-  sensitivities, chamber-certified or `local_only` by M10-3's
-  leaves, which are Interval work.
-- Foreclosed by this shape: "tolerate refusals per-face and limp"
-  — availability by policy, not by swallowing typed errors.
+- Not a weakening: every body a door at a dual reads was gated at the
+  base scalar in the same build, where today a dual's operands are
+  gated only in another evaluation; and every finding a base-scalar
+  build makes at a door is made in the same build, at that door or at
+  the finish that repeats it, or the door refuses at a dual.
+- Foreclosed by this shape: a dual body held alone as a door's
+  operand; a certificate made at a dual, or copied from one; a base
+  matched to a dual body by comparison; a finding left to another
+  build.
 
 ## DL4 — `…Enclosure` names ride the allowlist gate (closes issue 701)
 
