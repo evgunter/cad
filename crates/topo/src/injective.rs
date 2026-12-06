@@ -24976,6 +24976,69 @@ mod presentation_rows {
         }
     }
 
+    /// **Two shared arcs of one ellipse stored a quarter turn apart are
+    /// read as one run, not as the ellipse** ([`one_conic`],
+    /// [`runs_through`]): the upper half on `+z` with `u_ref` along the
+    /// major axis, the lower on `−z` with the axes swapped, `u_ref` along
+    /// the minor one, over `(π/2, 3π/2)` — one point set, as a section
+    /// ellipse split at a seam vertex stores its arcs. `one_conic` says two
+    /// (a quarter turn rounds), so the two are not read as the conic; they
+    /// join G1, lean by no decided amount, and are read as one run through
+    /// either vertex, the upper arc then the lower run on along it, nothing
+    /// past. The control, both halves stated alike, is read as the ellipse.
+    /// Red if a quarter turn is read as one conic, or if the run reading
+    /// stops reading the pair.
+    #[test]
+    fn two_shared_arcs_of_an_ellipse_a_quarter_turn_apart_are_read_as_one_run() {
+        let s = floor();
+        let (pz, mz) = (
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+        );
+        let (x, y) = (
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+        );
+        let size = |a: f64| geom_core::Size::fixture(iv0(a));
+        let pi = core::f64::consts::PI;
+        let upper = Curve3::ellipse(origin(), pz, size(1.0), size(0.5), x).unwrap();
+        for (quarter, lower, span) in [
+            (
+                false,
+                Curve3::ellipse(origin(), mz, size(1.0), size(0.5), x).unwrap(),
+                (0.0, pi),
+            ),
+            (
+                true,
+                Curve3::ellipse(origin(), mz, size(0.5), size(1.0), y).unwrap(),
+                (pi / 2.0, 1.5 * pi),
+            ),
+        ] {
+            let mut b = halves(true, 11, None);
+            b.edges[0].arc = Some((upper.clone(), (iv0(0.0), iv0(pi))));
+            b.edges[1].arc = Some((lower, (iv0(span.0), iv0(span.1))));
+            let b = b.with_runs();
+            for x in [1.0, -1.0] {
+                let local = arcs_at(x);
+                let got = on_both(&s, &b, &local, x);
+                let side = if x > 0.0 { Side::XHi } else { Side::XLo };
+                assert!(
+                    matches!(&got, Ok(Presentation::Of(q)) if matches!(&q.zero,
+                        Zero::Curve(z_side, z) if *z_side == side
+                            && z.past.is_none()
+                            && z.along.edges == [edge(10)]
+                            && z.run.map(|r| r.edge) == quarter.then_some(edge(11)))),
+                    "quarter turn {quarter} at {x}: {}",
+                    if quarter {
+                        "one run, on along the lower arc"
+                    } else {
+                        "the ellipse"
+                    }
+                );
+            }
+        }
+    }
+
     /// **A curve run on past the shared cell reads only where admitted**
     /// ([`sign_on`], [`past_read`]): against a presentation whose zero set
     /// is on the shared cell, under a separator that lists the shared
