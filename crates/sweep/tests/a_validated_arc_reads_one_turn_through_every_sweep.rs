@@ -1,14 +1,13 @@
-//! **A validated arc's span, turn and derived sweep say one thing, and
-//! every sweep door reads it**: over profiles holding counterclockwise
+//! **A validated arc's turn is its sweep's sign, and every sweep door
+//! reads it**: over profiles holding counterclockwise
 //! arcs, clockwise arcs (a concave arc of an outer loop, a hole, an
 //! outer authored clockwise), full turns of either authored sense and a
 //! constructed fillet.
 //!
-//! The first row asserts, per validated arc, that the span is positive
-//! and is the derived sweep's magnitude to the bit, that the derived
-//! sweep's sign is the turn's, and that the plain arc value and a
-//! reversal agree with them; and that each blend arc is its segment's
-//! arc, turn and radials included.
+//! The first row asserts, per validated arc, that its turn is the sign
+//! of its stored sweep, that the span read through the turn is positive
+//! and is the sweep's magnitude to the bit; and that each blend arc is
+//! its segment's arc, turn and radials included.
 //!
 //! The second row is evidence for a differential between two trees: it
 //! prints a digest of every stored segment and of every body the
@@ -41,11 +40,11 @@ type ArcReading = (Point2<f64>, f64, f64, char, [Vec2<f64>; 2]);
 fn arc_reading(kind: &SegmentKind<f64>) -> Option<ArcReading> {
     match *kind {
         SegmentKind::Line { .. } => None,
-        SegmentKind::Arc { arc, radials } => Some((
+        SegmentKind::Arc { arc, turn, radials } => Some((
             arc.centre,
             arc.radius,
-            arc.sweep(),
-            match arc.turn {
+            arc.sweep,
+            match turn {
                 ArcSweep::Ccw => '+',
                 ArcSweep::Cw => '-',
             },
@@ -61,6 +60,7 @@ fn blend_readings(lp: &profile::ValidatedLoop<f64>) -> Vec<(usize, ArcReading)> 
         .map(|b| {
             let kind = SegmentKind::Arc {
                 arc: b.arc,
+                turn: b.turn,
                 radials: b.radials,
             };
             (b.segment, arc_reading(&kind).expect("an arc"))
@@ -224,40 +224,32 @@ fn stored(vp: &ValidatedProfile<f64>) -> String {
 }
 
 #[test]
-fn a_validated_arcs_span_turn_and_sweep_say_one_thing() {
+fn a_validated_arcs_turn_is_its_sweeps_sign() {
     let mut arcs = 0;
     let mut clockwise = 0;
     for (name, vp) in corpus(SketchPlane::xy()) {
         for lp in vp.loops() {
             for s in lp.segments() {
-                let SegmentKind::Arc { arc, .. } = s.kind else {
+                let SegmentKind::Arc { arc, turn, .. } = s.kind else {
                     continue;
                 };
                 arcs += 1;
-                assert!(arc.span > 0.0, "{name}: span {}", arc.span);
-                assert!(arc.span <= TAU, "{name}: span {} past a turn", arc.span);
+                let span = arc.span(turn);
+                assert!(span > 0.0, "{name}: span {span}");
+                assert!(span <= TAU, "{name}: span {span} past a turn");
                 assert_eq!(
-                    arc.span.to_bits(),
-                    arc.sweep().abs().to_bits(),
+                    span.to_bits(),
+                    arc.sweep.abs().to_bits(),
                     "{name}: the span is the sweep's magnitude"
                 );
-                let positive = arc.sweep() > 0.0;
-                match arc.turn {
+                let positive = arc.sweep > 0.0;
+                match turn {
                     ArcSweep::Ccw => assert!(positive, "{name}: a ccw arc's sweep"),
                     ArcSweep::Cw => {
                         clockwise += 1;
                         assert!(!positive, "{name}: a cw arc's sweep");
                     }
                 }
-                assert_eq!(arc.arc().sweep.to_bits(), arc.sweep().to_bits(), "{name}");
-                assert_eq!(arc.arc().radius.to_bits(), arc.radius.to_bits(), "{name}");
-                let back = arc.reversed();
-                assert_eq!(back.span.to_bits(), arc.span.to_bits(), "{name}");
-                assert_eq!(
-                    back.sweep().to_bits(),
-                    (-arc.sweep()).to_bits(),
-                    "{name}: a reversal negates the sweep"
-                );
             }
         }
     }
