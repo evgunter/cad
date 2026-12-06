@@ -39,6 +39,17 @@ Boolean's `gate` and `split`, plus `test_support::finished`. Examples:
   `a_doubled_line_does_not_revert`'s refusing rows,
   `three_solids_on_one_line::an_edge_crossing_both_wedges_refuses_typed_in_every_op_and_its_recourse_builds`.
 
+## The doors that build them
+
+Of the 83 planar rows: the Boolean's `gate` built 53 (45 through
+`boolean_pipeline`, 8 through its `fallback`), `split` built 23, and a
+test fixture (`test_support::finished`, `posed_crown_kept`) built 7.
+None of these doors writes a record of the meeting. If a door records
+the contacts it makes (HELDRECORDS' ground), the Boolean and `split`
+owe one here, and the gate would then refuse these bodies
+`SelfContactUnread` rather than `BoundaryMeetsItself`. The gate is not
+changed for them.
+
 ## The question
 
 The slit's two edges are distinct, coincident, and share their end
