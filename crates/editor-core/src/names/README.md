@@ -243,9 +243,16 @@ walls"):
   - a `rectangle` has `Piece(0)` to `Piece(3)`: its bottom, right, top and
     left sides, in that order from its lower-left corner (PATHS-DESIGN §1a).
 
-  A fillet's pieces belong to the step that authors its radius (the replay's
-  `RadiusEmission.step`), not to the later step whose arrival resolves the
-  corner.
+  **A piece, and any refusal about it, belongs to the step that owns its
+  drawing**: the verb that emits it, or, for a fillet's run in and arc, the
+  fillet that authored the radius, not the later step whose arrival
+  resolves the corner. Its role is on that step's list, and its member is
+  the one that step was drawn at. Nothing a step leaves pending for whatever
+  comes next, and no geometric reading, decides which piece a segment is.
+  The replay carries this as a value, not as state it reads: every emission
+  and every refusal is handed its owner, built only from the owning step's
+  own handle, and a fillet's pending record holds an owner that can emit
+  only that fillet's own roles.
 - **The locator.** `ProfileEdgeRef::Piece { step, role, member }` names the
   piece that role of that step drew, as the member `member` of the blocks
   enclosing the step drew it. `member` is keyed as a family's
