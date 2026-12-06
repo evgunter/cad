@@ -7,7 +7,7 @@ priority: P1
 cost: M
 opened: 2026-11-29
 branch: boxfinish/retry-rows
-blocked_on: [8364, 8365]
+blocked_on: [8365]
 ---
 
 
