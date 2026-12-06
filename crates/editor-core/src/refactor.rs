@@ -473,7 +473,7 @@ fn carry<E>(
                 source.operation_of(var).is_some_and(|n| later.contains(&n))
             }
             RemapError::Unmapped(Unmapped::Step(step)) => later.iter().any(|n| {
-                matches!(source.node(*n), Some(Node::Profile(p))
+                matches!(source.node(*n), Some(Node::Profile(p) | Node::Path(p))
                     if p.ids.iter().flatten().any(|s| *s == step))
             }),
             RemapError::Unmapped(Unmapped::Section(section)) => later.iter().any(|n| {
@@ -567,7 +567,9 @@ fn carry<E>(
                 yields.push((binder, minted));
             }
         }
-        if let (Node::Profile(from), Some(Node::Profile(to))) = (node, target.doc().node(new)) {
+        if let (Node::Profile(from) | Node::Path(from), Some(Node::Profile(to) | Node::Path(to))) =
+            (node, target.doc().node(new))
+        {
             let shape = |ids: &[Vec<StepId>]| ids.iter().map(Vec::len).collect::<Vec<_>>();
             if shape(&from.ids) != shape(&to.ids) {
                 unreachable!(
@@ -2657,15 +2659,21 @@ fn remap_node(
         // other document's insert door mints its own, and the names that
         // spell them cross through the step map read off that minting
         // ([`carry`]).
-        Node::Profile(p) => Node::Profile(ProfileProgram {
-            loops: p.loops.clone(),
-            ids: Vec::new(),
-            on: p
-                .on
-                .as_ref()
-                .map(|on| on.try_map(&mut |seat, &var| rd(seat, var)))
-                .transpose()?,
-        }),
+        Node::Profile(p) | Node::Path(p) => {
+            let carried = ProfileProgram {
+                loops: p.loops.clone(),
+                ids: Vec::new(),
+                on: p
+                    .on
+                    .as_ref()
+                    .map(|on| on.try_map(&mut |seat, &var| rd(seat, var)))
+                    .transpose()?,
+            };
+            match node {
+                Node::Path(_) => Node::Path(carried),
+                _ => Node::Profile(carried),
+            }
+        }
         Node::Extrude { profile, distance } => Node::Extrude {
             profile: rd(crate::OperandSlot::Profile, *profile)?,
             distance: *distance,
@@ -2708,13 +2716,11 @@ fn remap_node(
         Node::Sweep {
             profile,
             path,
-            stations,
-            v_degree,
+            heading,
         } => Node::Sweep {
             profile: rd(crate::OperandSlot::Profile, *profile)?,
             path: rd(crate::OperandSlot::Path, *path)?,
-            stations: *stations,
-            v_degree: *v_degree,
+            heading: *heading,
         },
         Node::Fillet { radius, selection } => Node::Fillet {
             radius: *radius,
@@ -4999,7 +5005,7 @@ pub fn inline(
     let mut host_sections = section_map.clone();
     for id in doc.ids() {
         match doc.node(id) {
-            Some(Node::Profile(program)) => {
+            Some(Node::Profile(program) | Node::Path(program)) => {
                 for &step in program.ids.iter().flatten() {
                     host_steps.entry(step).or_insert(step);
                 }

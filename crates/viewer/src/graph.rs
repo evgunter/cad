@@ -345,7 +345,7 @@ pub fn kind_glyph(node: &Node<ProfileProgram>) -> &'static str {
         observed,
     ] = KIND_GLYPHS;
     match node {
-        Node::Profile(_) => profile,
+        Node::Profile(_) | Node::Path(_) => profile,
         Node::Datum { .. } | Node::World | Node::Space => datum,
         Node::Extrude { .. }
         | Node::Revolve { .. }

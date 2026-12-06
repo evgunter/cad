@@ -527,8 +527,7 @@ id: 707770737640683a94be2cf7c9b90596
         "Sweep": {
           "profile": "46:19c6936b4cdc2892",
           "path": "20:d8a099f3b9fb93e6",
-          "stations": "59:a634344f9dd6dc46",
-          "v_degree": "60:a639b90651453d59"
+          "heading": "59:a634344f9dd6dc46"
         }
       },
       "67:08966239b3641f02": {
@@ -1174,21 +1173,13 @@ id: 707770737640683a94be2cf7c9b90596
         }
       },
       "59:a634344f9dd6dc46": {
-        "kind": "Count",
+        "kind": "Angle",
         "def": {
           "Free": {
-            "Count": {
-              "value": 4
-            }
-          }
-        }
-      },
-      "60:a639b90651453d59": {
-        "kind": "Count",
-        "def": {
-          "Free": {
-            "Count": {
-              "value": 3
+            "Continuous": {
+              "dim": "Angle",
+              "value": 0.0,
+              "display_unit": "rad"
             }
           }
         }

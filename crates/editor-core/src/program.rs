@@ -720,6 +720,17 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
     fn lattice(&self) -> Result<(), ProgramRefusal> {
         Ok(())
     }
+    /// **Whether this program is a path's** ([`crate::Node::Path`]):
+    /// one chain, drawn on no frame. Asked by the edit and load doors
+    /// of a path node beside [`ProfilePayload::lattice`]; no value
+    /// moves it. A payload with no program has nothing to ask.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgramRefusal::NotAPath`].
+    fn path_fault(&self) -> Result<(), ProgramRefusal> {
+        Ok(())
+    }
     /// **The loop programs this payload holds**, program order — the
     /// content [`crate::DocEdit::SetProgram`] replaces. `None` for a
     /// payload with no program, which is every `Doc<P>` test payload.
@@ -910,6 +921,46 @@ pub enum ProgramRefusal {
     /// A step lowering against the pen refused: outside an evaluation,
     /// [`crate::trace::TraceStepFault::Unevaluated`].
     Trace(crate::trace::TraceRefusal),
+    /// A path node's program is not one chain drawn on no frame
+    /// ([`ProfilePayload::path_fault`]).
+    NotAPath(PathFault),
+}
+
+/// **Why a program is not a path's** ([`ProgramRefusal::NotAPath`]):
+/// a path is one open chain of legs whose numbers are read only
+/// against each other (D10 `[variables.kinds]`, `Path`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathFault {
+    /// The program holds a number of loops other than one.
+    LoopCount {
+        /// How many it holds.
+        loops: usize,
+    },
+    /// The one loop is a complete-loop form (`circle`, `circle_split`
+    /// or `rectangle`), which is closed.
+    CompleteLoop,
+    /// The program is drawn on a frame.
+    DrawnOn,
+}
+
+impl core::fmt::Display for PathFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::LoopCount { loops } => {
+                write!(
+                    f,
+                    "a path is one chain of legs, and this program holds {loops} loops"
+                )
+            }
+            Self::CompleteLoop => f.write_str(
+                "a path is an open chain of legs, and a circle, split circle or rectangle is a \
+                 closed loop",
+            ),
+            Self::DrawnOn => f.write_str(
+                "a path is drawn on no frame: its numbers are read only against each other",
+            ),
+        }
+    }
 }
 
 // LIB-DOORS F6 (reopened on review): a human-readable rendering. Each
@@ -962,6 +1013,7 @@ impl core::fmt::Display for ProgramRefusal {
             ),
             Self::StepIds(fault) => write!(f, "the program's step ids are refused: {fault}"),
             Self::Trace(refusal) => write!(f, "{refusal}"),
+            Self::NotAPath(fault) => write!(f, "{fault}"),
         }
     }
 }
@@ -3029,6 +3081,15 @@ impl ProfilePayload for ProfileProgram {
 
     fn lattice(&self) -> Result<(), ProgramRefusal> {
         ProfileProgram::lattice(self)
+    }
+    fn path_fault(&self) -> Result<(), ProgramRefusal> {
+        let fault = match self.loops.as_slice() {
+            _ if self.on.is_some() => PathFault::DrawnOn,
+            [LoopProgram::Chain(_)] => return Ok(()),
+            [_] => PathFault::CompleteLoop,
+            loops => PathFault::LoopCount { loops: loops.len() },
+        };
+        Err(ProgramRefusal::NotAPath(fault))
     }
     fn partition(&self) -> Result<ProfilePartition, ProgramRefusal> {
         ProfileProgram::partition(self)

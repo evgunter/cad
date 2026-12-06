@@ -1029,6 +1029,10 @@ BOUND_AS = {
     # `LoftFault` is what `EditError::LoftShape` carries, and its arms
     # cross at the carrier's second word.
     "LoftFault": "EditError.inner_variant",
+    # `PathFault` is what `ProgramRefusal::NotAPath` carries: the
+    # refusal crosses as `not_a_path` at the carrier's second word, and
+    # which fault it was in the message.
+    "PathFault": "EditError.inner_variant",
     # Which primitive a measure is, without its references: Python reads
     # it as the primitive's verb word.
     "MeasureVerb": "MeasurePrimitive.verb",

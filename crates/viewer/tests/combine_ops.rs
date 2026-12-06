@@ -3196,6 +3196,8 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
     doc = next;
     let (next, profile_b) = common::inserted(&doc, common::square(0.02), tol);
     doc = next;
+    let (next, path) = common::inserted(&doc, common::straight_path(0.05), tol);
+    doc = next;
     let (next, ring) = common::inserted(
         &doc,
         Node::Profile(ProfileProgram {
@@ -3397,9 +3399,8 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
             "sweep",
             Node::Sweep {
                 profile: profile.into(),
-                path: profile_b.into(),
-                stations: Formula::count(8),
-                v_degree: Formula::count(3),
+                path: path.into(),
+                heading: common::ang(0.0),
             },
         ),
     ];

@@ -141,7 +141,8 @@ fn holds_body(doc: &Doc<ProfileProgram>, var: Option<VarId>) -> bool {
 pub(crate) fn seat_kind(node: &Node<ProfileProgram>) -> Option<NodeKindWanted> {
     match node {
         Node::Profile(_) => Some(NodeKindWanted::Profile),
-        Node::Split { .. }
+        Node::Path(_)
+        | Node::Split { .. }
         | Node::Mirror { .. }
         | Node::Extrude { .. }
         | Node::Revolve { .. }

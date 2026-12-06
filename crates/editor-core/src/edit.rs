@@ -7845,12 +7845,16 @@ fn check_written_node<P: crate::ProfilePayload>(
             b: Box::new(new.spoken_space(b)),
         });
     }
-    if let Node::Profile(p) = node {
-        p.lattice()
-            .map_err(|refusal| EditError::ProfileProgramRefused {
-                node: spoken(),
-                refusal: Box::new(refusal),
-            })?;
+    let program = match node {
+        Node::Profile(p) => Some(p.lattice()),
+        Node::Path(p) => Some(p.path_fault().and_then(|()| p.lattice())),
+        _ => None,
+    };
+    if let Some(program) = program {
+        program.map_err(|refusal| EditError::ProfileProgramRefused {
+            node: spoken(),
+            refusal: Box::new(refusal),
+        })?;
     }
     Ok(())
 }
@@ -8920,7 +8924,7 @@ fn insert_into<P: Clone + crate::ProfilePayload>(
     check_written_node(doc, new, id, node, Writes::Node)?;
     let entering = SpokenNode::entering(id, node);
     let mut node = node.clone();
-    if let Node::Profile(p) = &mut node {
+    if let Node::Profile(p) | Node::Path(p) = &mut node {
         p.mint_step_ids(&mut mint)
             .map_err(|fault| EditError::StepIdsRefused {
                 node: entering.clone(),
@@ -9549,13 +9553,16 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
             ids,
             fresh,
         } => {
-            let payload = match new.nodes.get(node) {
+            // A path's program is replaced as a profile's is, and asked
+            // what a path is asked besides.
+            let (payload, path) = match new.nodes.get(node) {
                 None => {
                     return Err(EditError::UnknownNode {
                         id: SpokenNode::absent(*node),
                     });
                 }
-                Some(Node::Profile(p)) => p.clone(),
+                Some(Node::Profile(p)) => (p.clone(), false),
+                Some(Node::Path(p)) => (p.clone(), true),
                 Some(_) => {
                     return Err(EditError::SetProgramOnNonProfile {
                         node: doc.spoken(*node),
@@ -9602,14 +9609,19 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
             // The rewritten node walks the insert door's own slot
             // checks — the same function, not a mirror: dimensions and
             // parameter references over every argument of every loop.
-            let probe = Node::Profile(rewritten);
-            check_node_slots(new, doc, *node, &probe)?;
-            let Node::Profile(rewritten) = &probe else {
-                unreachable!("the probe was built as a profile node two lines above")
+            let probe = if path {
+                Node::Path(rewritten)
+            } else {
+                Node::Profile(rewritten)
             };
-            // Then the lattice the insert door asks.
-            rewritten
-                .lattice()
+            check_node_slots(new, doc, *node, &probe)?;
+            let (Node::Profile(rewritten) | Node::Path(rewritten)) = &probe else {
+                unreachable!("the probe was built as a profile or path node above")
+            };
+            // Then what the insert door asks.
+            let shaped = if path { rewritten.path_fault() } else { Ok(()) };
+            shaped
+                .and_then(|()| rewritten.lattice())
                 .map_err(|refusal| EditError::ProfileProgramRefused {
                     node: doc.spoken(*node),
                     refusal: Box::new(refusal),
@@ -10953,7 +10965,7 @@ mod tests {
             },
             DocEdit::SetStructuralParam {
                 node: id,
-                slot: crate::node::SlotId::Stations,
+                slot: crate::node::SlotId::VDegree,
                 expr: crate::Formula::count(1),
                 fresh: Vec::new(),
             },

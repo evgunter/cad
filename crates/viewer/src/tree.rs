@@ -1252,6 +1252,7 @@ fn readout_of(
         ValuePayload::Body(_)
         | ValuePayload::Boolean(BooleanValue::Body { .. })
         | ValuePayload::Profile(_)
+        | ValuePayload::Path(_)
         | ValuePayload::Datum(_) => None,
     }
 }

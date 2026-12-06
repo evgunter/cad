@@ -2057,7 +2057,7 @@ fn a_parting_says_where_and_claims_no_cause() {
 fn the_path_and_upstream_scopes_state_which_one_answered() {
     use editor_core::{RecipeEditRef, UpstreamCause};
     use geom_core::predicate::Sign;
-    let count = SlotId::Stations.label();
+    let count = SlotId::VDegree.label();
     let path = [
         (
             Diagnosis::PredicateFlip {
@@ -2072,7 +2072,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
         (
             Diagnosis::StructuralParam {
                 node: RecipeNodeId::new(0, tagged(9)),
-                param: SlotId::Stations,
+                param: SlotId::VDegree,
             },
             format!(
                 "a structural parameter changed on the derivation path: slot {count} of node 000000000009"
@@ -2120,7 +2120,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
         (
             upstream(UpstreamCause::StructuralParam {
                 node: RecipeNodeId::new(0, tagged(10)),
-                param: SlotId::Stations,
+                param: SlotId::VDegree,
             }),
             format!("a structural parameter changed: slot {count} of node 00000000000a{tail}"),
         ),

@@ -270,7 +270,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
         (
             "StructuralSlotNeedsStructuralEdit",
             EditError::StructuralSlotNeedsStructuralEdit {
-                slot: SlotId::Stations,
+                slot: SlotId::VDegree,
             },
         ),
         (
