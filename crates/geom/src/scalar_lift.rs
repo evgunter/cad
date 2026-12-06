@@ -260,20 +260,11 @@ impl<T: Real> Surface<T> {
 }
 
 /// **A carrier in a record map** ([`geom_core::scalar_map`]): its own
-/// door ([`Curve3::map_scalar`]), a spline payload mapped once however
-/// many records hold it.
+/// door ([`Curve3::map_scalar`]).
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Curve3<T> {
     type At<U: Real> = Curve3<U>;
     fn map_scalar<U: Real>(&self, by: &mut geom_core::scalar_map::Mapping<'_, T, U>) -> Curve3<U> {
-        match self {
-            Curve3::Nurbs(n) => Curve3::Nurbs(by.shared(n, |n, by| n.map_scalar(|x| by.scalar(x)))),
-            Curve3::Periodic(n) => {
-                Curve3::Periodic(by.shared(n, |n, by| n.map_scalar(|x| by.scalar(x))))
-            }
-            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
-                Curve3::map_scalar(self, &*by)
-            }
-        }
+        Curve3::map_scalar(self, &*by)
     }
 }
 
@@ -286,13 +277,12 @@ pub enum SurfaceImage<T: Real> {
     /// An approximating surface's spec: its certificate is the
     /// certifier's at the target ([`ApproxSurface::certify`]), never the
     /// source's.
-    Approx(crate::surfaces::SurfaceSpec<T>),
+    Approx(Box<crate::surfaces::SurfaceSpec<T>>),
 }
 
-/// Its own door ([`Surface::map_scalar`]) but for the payloads it
-/// shares: a spline net mapped once however many records hold it, and
-/// an approximating surface's description and fit mapped, its
-/// certificate dropped ([`SurfaceImage::Approx`]).
+/// Its own door ([`Surface::map_scalar`]), but for an approximating
+/// surface: its description and fit mapped, its certificate dropped
+/// ([`SurfaceImage::Approx`]).
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
     type At<U: Real> = SurfaceImage<U>;
     fn map_scalar<U: Real>(
@@ -300,28 +290,16 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
         by: &mut geom_core::scalar_map::Mapping<'_, T, U>,
     ) -> SurfaceImage<U> {
         match self {
-            Surface::Nurbs(n) => SurfaceImage::Surface(Surface::Nurbs(net(n, by))),
             Surface::Approx(a) => {
-                let crate::surfaces::SurfaceSpec {
-                    description,
-                    fit,
-                    window,
-                } = a.spec();
-                let description = match description {
-                    crate::surfaces::SurfaceDescription::Offset { base, d } => {
-                        crate::surfaces::SurfaceDescription::Offset {
-                            base: net(&base, by),
-                            d: by.scalar(d),
-                        }
-                    }
-                };
-                SurfaceImage::Approx(crate::surfaces::SurfaceSpec {
-                    description,
-                    fit: fit.map_scalar(|x| by.scalar(x)),
-                    window,
-                })
+                let f = |x| by.scalar(x);
+                SurfaceImage::Approx(Box::new(crate::surfaces::SurfaceSpec {
+                    description: a.description().map_scalar(f),
+                    fit: a.fit().map_scalar(f),
+                    window: a.window(),
+                }))
             }
-            Surface::Plane { .. }
+            Surface::Nurbs(_)
+            | Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
@@ -329,12 +307,4 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
             | Surface::Spindle { .. } => SurfaceImage::Surface(Surface::map_scalar(self, &*by)),
         }
     }
-}
-
-/// A spline net through the map's sharing.
-fn net<T: Real, U: Real>(
-    n: &std::sync::Arc<crate::surfaces::NurbsSurface<T>>,
-    by: &mut geom_core::scalar_map::Mapping<'_, T, U>,
-) -> std::sync::Arc<crate::surfaces::NurbsSurface<U>> {
-    by.shared(n, |n, by| n.map_scalar(|x| by.scalar(x)))
 }

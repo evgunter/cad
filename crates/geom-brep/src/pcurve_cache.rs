@@ -5440,6 +5440,41 @@ pub struct PcurveCache<T: Real> {
 /// the door the image's kind names ([`RowImage::earned`]). The row's
 /// certificate and the support its checks read are named and dropped:
 /// each is earned again at the target.
+///
+/// **No certificate crosses, by type**: an edge, a row and a surface map
+/// to what their target certifies (an edge's spec, a row's image, an
+/// approximating surface's spec), and no certificate kind a body stores
+/// has a map of its own: an edge's certificate, its turn and its locus,
+/// a row's certificate.
+///
+/// ```compile_fail,E0277
+/// fn crosses<X: geom_core::scalar_map::MapScalar<f64>>() {}
+/// crosses::<geom_brep::Certificate<f64>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn crosses<X: geom_core::scalar_map::MapScalar<f64>>() {}
+/// crosses::<geom_brep::CertifiedTurn<f64>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn crosses<X: geom_core::scalar_map::MapScalar<f64>>() {}
+/// crosses::<geom_brep::LocusCertificate<f64>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn crosses<X: geom_core::scalar_map::MapScalar<f64>>() {}
+/// crosses::<geom_brep::PcurveCertificate<f64>>();
+/// ```
+///
+/// The records that hold them map to what the target certifies:
+///
+/// ```
+/// fn crosses<X: geom_core::scalar_map::MapScalar<f64>>() {}
+/// crosses::<geom_brep::EdgeCurve<f64>>();
+/// crosses::<geom_brep::PcurveCache<f64>>();
+/// crosses::<geom::Surface<f64>>();
+/// ```
 #[derive(Clone, Debug)]
 pub struct RowImage<T: Real> {
     pcurve: Pcurve<T>,

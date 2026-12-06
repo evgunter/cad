@@ -10,9 +10,10 @@
 //!
 //! - the topology arenas, the joints, the null-face records and the
 //!   provenance hold no scalar and are cloned;
-//! - points and surfaces are mapped, an `Arc` the body shares mapped
-//!   once; an approximating surface crosses as its spec and is certified
-//!   by the base's offset fit;
+//! - points and surfaces are mapped, a spline or approximating surface
+//!   two slots share mapped once and shared at the base, where a reader
+//!   names it by its address; an approximating surface crosses as its
+//!   spec and is certified by the base's offset fit;
 //! - each edge crosses as its spec ([`geom_brep::EdgeCurve`]'s map) and
 //!   is minted and certified by the base's own edge door
 //!   ([`crate::AtRestPolicy::attach_edge`]), its reach read on the
@@ -101,28 +102,38 @@ where
     let mut by = Mapping::new(&lift);
 
     let points = rekeyed(&body.points, |_, p| Ok(MapScalar::map_scalar(p, &mut by)))?;
-    // An approximating surface two slots share is certified once, and
-    // held by both, as the map keeps every other shared payload.
-    let mut fitted = std::collections::HashMap::new();
-    let surfaces = rekeyed(&body.surfaces, |key, slot| match slot {
-        SurfaceSlot::Pending => Ok(SurfaceSlot::Pending),
-        SurfaceSlot::Described(surface) => match MapScalar::map_scalar(surface, &mut by) {
-            geom::SurfaceImage::Surface(s) => Ok(SurfaceSlot::Described(s)),
+    // A spline payload two slots share is one payload at the base, read
+    // by its address (`geom::Surface::same_content_by`), and an
+    // approximating surface two slots share is certified once.
+    let mut shared: std::collections::HashMap<usize, geom::Surface<T::Value>> =
+        std::collections::HashMap::new();
+    let surfaces = rekeyed(&body.surfaces, |key, slot| {
+        let SurfaceSlot::Described(surface) = slot else {
+            return Ok(SurfaceSlot::Pending);
+        };
+        let payload = match surface {
+            geom::Surface::Nurbs(n) => Some(std::sync::Arc::as_ptr(n).cast::<()>() as usize),
+            geom::Surface::Approx(a) => Some(std::sync::Arc::as_ptr(a).cast::<()>() as usize),
+            geom::Surface::Plane { .. }
+            | geom::Surface::Cylinder { .. }
+            | geom::Surface::Cone { .. }
+            | geom::Surface::Sphere { .. }
+            | geom::Surface::Torus { .. }
+            | geom::Surface::Spindle { .. } => None,
+        };
+        if let Some(image) = payload.and_then(|p| shared.get(&p)) {
+            return Ok(SurfaceSlot::Described(image.clone()));
+        }
+        let image = match MapScalar::map_scalar(surface, &mut by) {
+            geom::SurfaceImage::Surface(s) => s,
             geom::SurfaceImage::Approx(spec) => {
-                let source = match surface {
-                    geom::Surface::Approx(a) => std::sync::Arc::as_ptr(a) as usize,
-                    _ => unreachable!("only an approximating surface maps to its spec"),
-                };
-                if let Some(approx) = fitted.get(&source) {
-                    return Ok(SurfaceSlot::Described(geom::Surface::Approx(
-                        std::sync::Arc::clone(approx),
-                    )));
-                }
-                let approx = approx_earned::<T::Value>(key, spec, tol)?;
-                fitted.insert(source, std::sync::Arc::clone(&approx));
-                Ok(SurfaceSlot::Described(geom::Surface::Approx(approx)))
+                geom::Surface::Approx(approx_earned::<T::Value>(key, *spec, tol)?)
             }
-        },
+        };
+        if let Some(p) = payload {
+            shared.insert(p, image.clone());
+        }
+        Ok(SurfaceSlot::Described(image))
     })?;
 
     let mut base = Body::<T::Value> {
@@ -279,14 +290,14 @@ fn rekeyed<K: Key, A, B: Clone, E>(
     let Some(filler) = values.first().map(|(_, v)| v.clone()) else {
         return Ok(SlotMap::with_key());
     };
-    let index = |k: K| k.data().as_ffi() & 0xffff_ffff;
-    let last = values.last().map_or(0, |(k, _)| index(*k));
+    let slot_of = |k: K| k.data().as_ffi() & 0xffff_ffff;
+    let highest = values.last().map_or(0, |(k, _)| slot_of(*k));
     let mut out = SlotMap::with_capacity_and_key(values.len());
-    let mut free = Vec::new();
+    let mut vacant = Vec::new();
     let mut values = values.into_iter().peekable();
-    for slot in 1..=last {
+    for slot in 1..=highest {
         let mut key = out.insert(filler.clone());
-        match values.next_if(|(k, _)| index(*k) == slot) {
+        match values.next_if(|(k, _)| slot_of(*k) == slot) {
             Some((wanted, value)) => {
                 while key != wanted {
                     out.remove(key);
@@ -294,10 +305,10 @@ fn rekeyed<K: Key, A, B: Clone, E>(
                 }
                 out[key] = value;
             }
-            None => free.push(key),
+            None => vacant.push(key),
         }
     }
-    for key in free.into_iter().rev() {
+    for key in vacant.into_iter().rev() {
         out.remove(key);
     }
     Ok(out)

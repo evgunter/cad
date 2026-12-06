@@ -17,26 +17,41 @@
 //!   `..`, so a field added there does not compile until it is mapped
 //!   or dropped by name.
 //!
-//! A certificate-kind type has no map, so a field holding one does not
-//! cross by type:
+//! A derived record whose field names the scalar through a type with no
+//! map does not compile:
 //!
 //! ```compile_fail,E0277
-//! use geom_core::scalar_map::MapScalar;
-//! fn crosses<X: MapScalar<f64>>() {}
-//! crosses::<geom_core::real::Uncertified>();
+//! use geom_core::Real;
+//! struct Unmapped<T>(T);
+//! #[derive(geom_core::MapScalar)]
+//! struct Held<T: Real> {
+//!     kept: Unmapped<T>,
+//! }
 //! ```
 //!
-//! **Sharing is kept** ([`Mapping::shared`]): an `Arc` the source holds
-//! twice is mapped once and held twice by the image, so a reader that
-//! names a payload by its address (one spline payload under two
-//! surface slots, `geom::Surface::same_content_by`) reads the image as
-//! it read the source.
+//! and the same record with a mapped field does:
+//!
+//! ```
+//! use geom_core::Real;
+//! #[derive(geom_core::MapScalar)]
+//! struct Held<T: Real> {
+//!     kept: geom_core::Point3<T>,
+//! }
+//! ```
+//!
+//! A certificate-kind type has no map, so a field holding one does not
+//! cross by type (each certifying crate pins its own).
+//!
+//! **An `Arc` maps to a new `Arc`**: two holders of one payload hold
+//! two images. A holder whose readers name a payload by its address
+//! (one spline surface under two surface slots,
+//! `geom::Surface::same_content_by`) keeps that sharing in its own map
+//! (`topo::copy_out`'s surface slots).
 //!
 //! The families that already crossed scalars by their own doors
 //! (`geom::Curve3::map_scalar`, `geom::Surface::map_scalar`, the NURBS
 //! nets', a chart row's image) are this map's leaves: their impls of
-//! [`MapScalar`] call those doors, through [`Mapping::shared`] where
-//! the family holds an `Arc`.
+//! [`MapScalar`] call those doors.
 //!
 //! **What it is at each scalar** (the lift the caller hands in): at a
 //! scalar that carries no tangent (`f64`, [`crate::Interval`],
@@ -45,8 +60,6 @@
 //! it is the value channel ([`crate::Real::without_tangent`]), bit for
 //! bit; at [`crate::Sym`] the value is `Sym<T::Value>`, node for node.
 
-use std::any::{Any, TypeId};
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::Real;
@@ -60,55 +73,25 @@ pub trait MapScalar<T: Real> {
     type At<U: Real>: 'static;
 
     /// This record with every scalar crossed by `by`'s lift, every
-    /// structure kept, every `Arc` it shares with another record mapped
-    /// once.
+    /// structure kept.
     fn map_scalar<U: Real>(&self, by: &mut Mapping<'_, T, U>) -> Self::At<U>;
 }
 
-/// **One map in progress**: the lift every scalar crosses by, and the
-/// image of every `Arc` already mapped, so that two holders of one
-/// payload hold one image.
+/// **One map in progress**: the lift every scalar crosses by.
 pub struct Mapping<'l, T, U> {
     lift: &'l dyn Lift<T, U>,
-    /// Keyed by the source payload's address and the image's type. The
-    /// source is borrowed for the whole map, so no address is reused
-    /// while it is held here.
-    shared: HashMap<(usize, TypeId), Box<dyn Any>>,
 }
 
 impl<'l, T: Real, U: Real> Mapping<'l, T, U> {
-    /// A map by `lift`, nothing shared yet.
+    /// A map by `lift`.
     #[must_use]
     pub fn new(lift: &'l dyn Lift<T, U>) -> Self {
-        Self {
-            lift,
-            shared: HashMap::new(),
-        }
+        Self { lift }
     }
 
     /// `x` at `U`.
     pub fn scalar(&self, x: T) -> U {
         self.lift.of(x)
-    }
-
-    /// **The image of a shared payload**: `map` of it the first time
-    /// this map meets `source`, and the same `Arc` every time after.
-    pub fn shared<X, Y: 'static>(
-        &mut self,
-        source: &Arc<X>,
-        map: impl FnOnce(&X, &mut Self) -> Y,
-    ) -> Arc<Y> {
-        let key = (Arc::as_ptr(source).cast::<()>() as usize, TypeId::of::<Y>());
-        if let Some(image) = self
-            .shared
-            .get(&key)
-            .and_then(|b| b.downcast_ref::<Arc<Y>>())
-        {
-            return Arc::clone(image);
-        }
-        let image = Arc::new(map(source, self));
-        self.shared.insert(key, Box::new(Arc::clone(&image)));
-        image
     }
 }
 
@@ -146,11 +129,11 @@ impl<T: Real, X: MapScalar<T>> MapScalar<T> for Vec<X> {
 // `Box` downstream and the scalar's own impl above would overlap. A
 // boxed field is mapped by its record's hand-written impl.
 
-/// An `Arc` maps once per payload ([`Mapping::shared`]).
+/// An `Arc`'s payload mapped into a new `Arc` (the module docs).
 impl<T: Real, X: MapScalar<T>> MapScalar<T> for Arc<X> {
     type At<U: Real> = Arc<X::At<U>>;
     fn map_scalar<U: Real>(&self, by: &mut Mapping<'_, T, U>) -> Self::At<U> {
-        by.shared(self, |x, by| x.map_scalar(by))
+        Arc::new((**self).map_scalar(by))
     }
 }
 
@@ -229,15 +212,14 @@ mod tests {
         weight: T,
         span: (T, T),
         name: &'static str,
-        shared: [Arc<Vec<T>>; 2],
+        net: [Arc<Vec<T>>; 2],
     }
 
-    /// **A dual record's image is its value channel, bit for bit, with
-    /// its sharing kept**: one `Arc` held twice maps once. Red with the
-    /// `Arc` impl mapping each holder afresh (`Arc::ptr_eq` on the
-    /// image), or with any field read off the tangent.
+    /// **A dual record's image is its value channel, bit for bit**: a
+    /// point, a bare scalar, a pair, a field with no scalar and an
+    /// `Arc`'s payload. Red with any field read off the tangent.
     #[test]
-    fn a_dual_record_maps_to_its_value_channel_sharing_kept() {
+    fn a_dual_record_maps_to_its_value_channel() {
         let net = Arc::new(vec![Dual64::new(0.1, 7.0), Dual64::new(-2.5, 1.0)]);
         let held = Held {
             at: Point3::new(
@@ -248,7 +230,7 @@ mod tests {
             weight: Dual64::new(3.25, 9.0),
             span: (Dual64::new(0.5, 1.0), Dual64::new(f64::INFINITY, 0.0)),
             name: "kept",
-            shared: [Arc::clone(&net), net],
+            net: [Arc::clone(&net), net],
         };
         let lift = crate::lift::Tangentless(|d: Dual64| d.without_tangent());
         let image: Held<f64> = held.map_scalar(&mut Mapping::new(&lift));
@@ -262,10 +244,6 @@ mod tests {
         assert_eq!(image.weight, 3.25, "a bare scalar");
         assert_eq!(image.span.1, f64::INFINITY, "a pair's second");
         assert_eq!(image.name, "kept", "a field with no scalar is cloned");
-        assert!(
-            Arc::ptr_eq(&image.shared[0], &image.shared[1]),
-            "one payload, one image"
-        );
-        assert_eq!(*image.shared[0], vec![0.1, -2.5], "the payload's values");
+        assert_eq!(*image.net[1], vec![0.1, -2.5], "the payload's values");
     }
 }

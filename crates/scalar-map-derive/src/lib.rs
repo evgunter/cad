@@ -15,6 +15,8 @@
 //! one the map cannot cross fails to compile until its record is written
 //! by hand, with every field mapped or dropped by name.
 
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, Span, TokenStream as Tokens, TokenTree};
 use quote::{format_ident, quote};
