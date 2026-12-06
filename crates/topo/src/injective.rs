@@ -4284,13 +4284,7 @@ fn present_chart_in<'a>(
     // A boundary edge whose image is no coordinate line: the curved
     // presentation, where it is the only one.
     if !piece.whole {
-        let walls: Vec<usize> = piece
-            .local
-            .edges
-            .iter()
-            .copied()
-            .filter(|&i| b.edges.get(i).is_some_and(|e| e.arc.is_some() && !seam(e)))
-            .collect();
+        let walls = chart_walls(piece);
         if let Some(read) = curved_walls(piece, &walls, sheet, near_edges, near_vertices, band) {
             return match read {
                 Err(Unpresented::Local) => {
@@ -5130,23 +5124,21 @@ fn poses_of<'f>(
             charted.push(p);
         }
     }
-    let walls: Vec<usize> = piece
-        .local
-        .edges
+    let poses: Vec<Chart<'_>> = all
         .iter()
-        .copied()
-        .filter(|&i| {
-            piece
-                .boundary
-                .edges
-                .get(i)
-                .is_some_and(|e| e.arc.is_some() && !seam(e))
+        .map(|p| Chart {
+            surface: &p.surface,
+            boundary: &p.boundary,
         })
         .collect();
-    let charts: Vec<Chart<'_>> = core::iter::once((piece.surface, piece.boundary, piece.whole))
-        .chain(all.iter().map(|p| (&p.surface, &p.boundary, false)))
-        .collect();
-    let unread = unread_corners(piece, &walls, &charts, near_edges, near_vertices, band);
+    let unread = unread_corners(
+        piece,
+        &chart_walls(piece),
+        &poses,
+        near_edges,
+        near_vertices,
+        band,
+    );
     let image = piece.surface.rect_enclosure(piece.u, piece.v);
     let mut unplaced = false;
     let mut out = Vec::new();
@@ -6832,32 +6824,59 @@ fn near_at<'v>(
     (at_v, shared_v)
 }
 
-/// A chart a face is read on: the surface, the face's boundary lifted
-/// into it, and whether the cell is the whole face.
-type Chart<'c> = (&'c Surface<Interval>, &'c Boundary, bool);
+/// **The walls of a cell on a chart**: the edges of its local boundary
+/// that bound the face there, each an arc and no seam.
+fn chart_walls(piece: &Piece<'_>) -> Vec<usize> {
+    piece
+        .local
+        .edges
+        .iter()
+        .copied()
+        .filter(|&i| {
+            piece
+                .boundary
+                .edges
+                .get(i)
+                .is_some_and(|e| e.arc.is_some() && !seam(e))
+        })
+        .collect()
+}
 
-/// **The vertices of `piece`'s cell at which no chart of `charts` reads
-/// the corner**: a vertex of the cell's local boundary on the shared cell
-/// (a shared vertex, or an end of a shared edge), where two or more of
-/// the walls `walls` meet, one of them curved on `piece`'s own chart, and
-/// where in every chart the walls at it are neither all coordinate lines
-/// nor a corner [`corner_read`] reads. Each corner is asked as the pair
-/// near its vertex alone asks it ([`corner_read`]), so the answer is a
-/// fact of the face, the vertex and the shared cells at it, not of the
-/// cell: what the cell contributes is only which vertices it holds.
+/// **A pose of a sphere face** a corner is asked in ([`unread_corners`]):
+/// the posed sphere and the face's boundary lifted into it.
+#[derive(Clone, Copy)]
+struct Chart<'c> {
+    surface: &'c Surface<Interval>,
+    boundary: &'c Boundary,
+}
+
+/// **The vertices of `piece`'s cell at which no chart of the face reads
+/// the corner**, the charts being `piece`'s own and the poses `poses`: a
+/// vertex of the cell's local boundary on the shared cell (a shared
+/// vertex, or an end of a shared edge), where two or more of the walls
+/// `walls` meet, one of them curved on `piece`'s own chart, and where no
+/// chart reads the corner. A chart reads it where the walls at it are all
+/// its coordinate lines, or where [`corner_read`] reads it, asked as the
+/// pair near the vertex alone asks it; a pose reads nothing at its own
+/// pole ([`places`]). So the answer is a fact of the face, the vertex and
+/// the shared cells at it, and of the set of poses: what the cell
+/// contributes is only which vertices it holds.
 ///
 /// That is what makes `Structural` at such a vertex true of every
-/// smaller cell holding it, provided `charts` does not depend on the
-/// cell either. [`beside_curve`] asks it of the one chart it reads on;
-/// [`poses_of`] asks it of the stored chart and EVERY pose of the face,
-/// not only the poses of the circles in the cell's reach: a cell's reach
-/// is not monotone under a split (a half-cell's ball is not inside its
-/// parent's), so a smaller cell may reach a circle its parent does not
-/// and be read in its pose.
+/// smaller cell holding it, provided `poses` does not depend on the cell
+/// either. [`beside_curve`] asks no pose; [`poses_of`] asks every pose of
+/// the face, not only the poses of the circles in the cell's reach: a
+/// cell's reach is not monotone under a split (a half-cell's ball is not
+/// inside its parent's), so a smaller cell may reach a circle its parent
+/// does not and be read in its pose. The one premise about reach this
+/// keeps is that a cell holding a vertex reaches every wall ending at it,
+/// as each passes through it; [`Local::of`] decides vertices and arcs
+/// apart, and a wall it leaves out makes the corner a candidate less
+/// often, never more.
 fn unread_corners(
     piece: &Piece<'_>,
     walls: &[usize],
-    charts: &[Chart<'_>],
+    poses: &[Chart<'_>],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     band: Band,
@@ -6872,22 +6891,45 @@ fn unread_corners(
         .vertices
         .iter()
         .copied()
-        .filter(|v| {
+        .filter(|&v| {
             let at_v: Vec<usize> = walls
                 .iter()
                 .copied()
-                .filter(|&w| ends(w).contains(v))
+                .filter(|&w| ends(w).contains(&v))
                 .collect();
             let curved = |&w: &usize| b.edges.get(w).is_some_and(|e| is_curved(piece.surface, e));
-            on_shared(v)
+            let reads = |s: &Surface<Interval>, cb: &Boundary, whole: bool| {
+                lines(cb, &at_v)
+                    || corner_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
+            };
+            on_shared(&v)
                 && at_v.len() > 1
                 && at_v.iter().any(curved)
-                && charts.iter().all(|&(s, cb, whole)| {
-                    !lines(cb, &at_v)
-                        && !corner_read(s, cb, whole, &at_v, near_edges, near_vertices, *v, band)
+                && !reads(piece.surface, b, piece.whole)
+                && poses.iter().all(|p| {
+                    !places(p.surface, p.boundary, v) || !reads(p.surface, p.boundary, false)
                 })
         })
         .collect()
+}
+
+/// **Whether a pose places a cell holding the vertex `v`**: not where `v`
+/// is the pose's pole, where every azimuth meets, so no rectangle holding
+/// `v` is placed in the pose ([`posed_cell`]) and nothing read there by
+/// coordinate lines or a corner reading presents a cell. Where the walls
+/// at the pole are the pose's meridians they are all its coordinate
+/// lines, and they meet only at its poles. The stored chart is not asked
+/// this: it places a cell holding its own pole, by a collapsed side, and
+/// where the walls at that pole are two of its meridians neither is
+/// curved, so the corner is no candidate ([`unread_corners`]).
+fn places(pose: &Surface<Interval>, b: &Boundary, v: VertexKey) -> bool {
+    match pose {
+        Surface::Sphere { frame, .. } => b
+            .vertices
+            .get(&v)
+            .is_some_and(|&p| frame.azimuth(p).about_middle().is_some()),
+        _ => true,
+    }
 }
 
 /// **Why a cell is not presented beside a curved edge that is not its
@@ -6911,14 +6953,7 @@ fn beside_curve(
         .copied()
         .filter(|&i| b.edges.get(i).is_some_and(|e| is_curved(piece.surface, e)))
         .collect();
-    let unread_at = unread_corners(
-        piece,
-        walls,
-        &[(piece.surface, b, piece.whole)],
-        near_edges,
-        near_vertices,
-        band,
-    );
+    let unread_at = unread_corners(piece, walls, &[], near_edges, near_vertices, band);
     if !unread_at.is_empty() {
         return Unpresented::Structural(Stuck::Vertices(unread_at));
     }
@@ -38642,6 +38677,103 @@ mod posed_rows {
         .with_runs()
     }
 
+    /// **A convex polygon of [`sphere`]**: the caps `n·p ≥ d` in the order
+    /// its boundary runs them, each circle counter-clockwise about its own
+    /// axis, its seam the cyclic-next axis of the normal's largest
+    /// component. Vertex `i + 1` is where circle `i` ends and circle
+    /// `i + 1` begins; edge `i` is circle `i`. Each use is the one the
+    /// mint stores ([`stored`]); the extent is the boundary's sampled hull
+    /// a hair wider.
+    fn polygon(planes: &[([f64; 3], f64)]) -> Boundary {
+        type V = [f64; 3];
+        let dot = |a: V, b: V| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let cross = |a: V, b: V| {
+            [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ]
+        };
+        let add = |a: V, b: V| [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+        let scale = |a: V, k: f64| [a[0] * k, a[1] * k, a[2] * k];
+        let unit = |a: V| scale(a, 1.0 / dot(a, a).sqrt());
+        let k = planes.len();
+        let ns: Vec<V> = planes.iter().map(|&(n, _)| unit(n)).collect();
+        let ds: Vec<f64> = planes.iter().map(|&(_, d)| d).collect();
+        let verts: Vec<V> = (0..k)
+            .map(|i| {
+                let j = (i + 1) % k;
+                let g = dot(ns[i], ns[j]);
+                let a = (ds[i] - g * ds[j]) / (1.0 - g * g);
+                let b = (ds[j] - g * ds[i]) / (1.0 - g * g);
+                let base = add(scale(ns[i], a), scale(ns[j], b));
+                let c = cross(ns[i], ns[j]);
+                add(base, scale(c, ((1.0 - dot(base, base)) / dot(c, c)).sqrt()))
+            })
+            .collect();
+        let mut hull = [(f64::INFINITY, f64::NEG_INFINITY); 2];
+        let mut edges = Vec::new();
+        for i in 0..k {
+            let (n, d) = (ns[i], ds[i]);
+            let (start, end) = (verts[(i + k - 1) % k], verts[i]);
+            let centre = scale(n, d);
+            let r = (1.0 - d * d).sqrt();
+            let big = (0..3).fold(0, |m, a| if n[a].abs() > n[m].abs() { a } else { m });
+            let mut e = [0.0; 3];
+            e[(big + 1) % 3] = 1.0;
+            let u = unit(add(e, scale(n, -dot(e, n))));
+            let w = cross(n, u);
+            let angle = |p: V| {
+                let q = add(p, scale(centre, -1.0));
+                dot(q, w).atan2(dot(q, u))
+            };
+            let (t0, mut t1) = (angle(start), angle(end));
+            if t1 <= t0 {
+                t1 += core::f64::consts::TAU;
+            }
+            for m in 0..=4000 {
+                let t = t0 + (t1 - t0) * f64::from(m) / 4000.0;
+                let p = add(centre, add(scale(u, r * t.cos()), scale(w, r * t.sin())));
+                for (axis, x) in [p[1].atan2(p[0]), p[2].clamp(-1.0, 1.0).asin()]
+                    .into_iter()
+                    .enumerate()
+                {
+                    hull[axis] = (hull[axis].0.min(x), hull[axis].1.max(x));
+                }
+            }
+            let mut rim = circle_rim(
+                (i + 1) as u64,
+                [((i + k - 1) % k + 1) as u64, (i + 1) as u64],
+                (
+                    pt(centre[0], centre[1], centre[2]),
+                    v3(n[0], n[1], n[2]),
+                    v3(u[0], u[1], u[2]),
+                    r,
+                ),
+                (t0, t1),
+                curve_use(true, (0.0, 0.0), (0.0, 0.0)),
+            );
+            rim.uses[0] = stored(&sphere(), &rim);
+            edges.push(rim);
+        }
+        let pad = 1e-5;
+        Boundary {
+            unmet: None,
+            corners: Vec::new(),
+            sense: true,
+            edges,
+            vertices: verts
+                .iter()
+                .enumerate()
+                .map(|(i, p)| (vertex((i + 1) as u64), pt(p[0], p[1], p[2])))
+                .collect(),
+            extent: Some(hull.map(|(lo, hi)| (lo - pad, hi + pad))),
+            outer: Some((0..k).map(|i| (i, true)).collect()),
+            facts: None,
+        }
+        .with_runs()
+    }
+
     /// The local boundary of `b` on `surface`'s cell `u × v`, and its ball.
     fn reach(
         surface: &Surface<Interval>,
@@ -38968,6 +39100,115 @@ mod posed_rows {
             }
         }
         assert!(held > 0, "a half holding the face and T its parent did not");
+    }
+
+    /// **The pie at the pole of `x`**: the cap `x ≥ 0.6` (edge 0, vertices
+    /// 1 and 3 its ends) between two great circles through the `x` axis at
+    /// the angles `a` and `b` from the equator (edges 1 and 2), which meet
+    /// at its apex `(1, 0, 0)`, vertex 2.
+    fn pie(a: f64, b: f64) -> Boundary {
+        polygon(&[
+            ([1.0, 0.0, 0.0], 0.6),
+            ([0.0, a.sin(), -a.cos()], 0.0),
+            ([0.0, -b.sin(), b.cos()], 0.0),
+        ])
+    }
+
+    /// What presenting `b` in the cell of half-width `w` about the stored
+    /// chart's `(0, 0)` came to, the pair sharing those of `shared` in
+    /// reach: `None` for a cell holding none of the face, `Some(Ok(()))`
+    /// for one presented.
+    fn at_apex(
+        b: &Boundary,
+        w: f64,
+        shared: (&[usize], &[VertexKey]),
+    ) -> Option<Result<(), Unpresented>> {
+        let s = sphere();
+        let cell = ((-w, w), (-w, w));
+        let (local, ball) = reach(&s, b, cell);
+        let ne: Vec<usize> = shared
+            .0
+            .iter()
+            .copied()
+            .filter(|e| local.edges.contains(e))
+            .collect();
+        let nv: Vec<VertexKey> = shared
+            .1
+            .iter()
+            .copied()
+            .filter(|v| local.vertices.contains(v))
+            .collect();
+        let piece = Piece {
+            face: face(1),
+            surface: &s,
+            whole: false,
+            boundary: b,
+            u: cell.0,
+            v: cell.1,
+            local: &local,
+            ball,
+        };
+        let face_poses = FacePoses::default();
+        let poses = Poses::of(&face_poses);
+        match present(&piece, &ne, &nv, band(), &poses) {
+            Ok(Presentation::Vacuous) => None,
+            Ok(_) => Some(Ok(())),
+            Err(e) => Some(Err(e)),
+        }
+    }
+
+    /// The half-widths a ladder of cells about the pie's apex is read at,
+    /// the first two reaching the cap circle and its two ends.
+    const LADDER: [f64; 10] = [1.2, 0.9, 0.6, 0.3, 0.1, 0.03, 0.01, 1e-3, 1e-4, 1e-6];
+
+    /// **A pose reads no corner at its own pole** ([`places`]). At the pie's
+    /// apex neither the stored chart nor either wall's own pose reads the
+    /// corner (in each, one wall is a line and the other a curve meeting
+    /// it at a vertex shared alone), and the cap circle's pose has both
+    /// walls for meridians, coordinate lines, meeting at its pole: where it
+    /// places no cell. So the face is stuck at the apex in every cell
+    /// holding it, the pair touching there alone or across the cap circle
+    /// too, the cells that reach the cap circle included. The same with one
+    /// wall the stored equator. Red if a pose is credited with reading a
+    /// corner at its pole: every cell `Local`.
+    #[test]
+    fn a_pies_apex_at_a_poses_pole_is_stuck_in_every_cell_holding_it() {
+        let apex = vertex(2);
+        let stuck = Some(Err(Unpresented::Structural(Stuck::Vertices(vec![apex]))));
+        for (name, b) in [
+            ("tilted walls", pie(1.1, 0.3)),
+            ("one wall the equator", pie(0.9, 0.0)),
+        ] {
+            for w in LADDER {
+                assert_eq!(
+                    at_apex(&b, w, (&[], &[apex])),
+                    stuck,
+                    "{name}, half-width {w}, the apex alone"
+                );
+                assert_eq!(
+                    at_apex(&b, w, (&[0], &[apex])),
+                    stuck,
+                    "{name}, half-width {w}, the apex and the cap circle"
+                );
+            }
+        }
+    }
+
+    /// **The pie with perpendicular walls is read at its apex**: each wall
+    /// is a meridian of the other's pose, so that pose reads the corner by
+    /// two coordinate lines off its pole, and a cell about the apex that
+    /// holds no other vertex is presented. Red if a pose off its pole is
+    /// denied the reading.
+    #[test]
+    fn a_pie_with_perpendicular_walls_is_read_at_its_apex() {
+        let b = pie(0.3 + core::f64::consts::FRAC_PI_2, 0.3);
+        for w in [0.3, 0.1, 0.03, 0.01, 1e-3, 1e-4, 1e-6] {
+            assert_eq!(
+                at_apex(&b, w, (&[], &[vertex(2)])),
+                Some(Ok(())),
+                "half-width {w}"
+            );
+        }
     }
 
     /// **A corner no chart reads is `Structural` only where the cell
