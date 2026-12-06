@@ -412,7 +412,7 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             let vals = slots::eval_slots(revolve, env)
                 .map_err(|(slot, source)| NodeErrorKind::Expr { slot, source })?;
             let origin = super::slot_point2(&vals, SlotId::Origin);
-            let dir = super::axis_heading(&vals);
+            let dir = super::heading(&vals, SlotId::AxisHeading);
             // The sweep's own arithmetic (`sweep::revolve`'s authored
             // axis frame): the origin placed as a point, the direction
             // decided in the sketch and turned by the plane's frame, so

@@ -520,7 +520,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::TubeWindowEnd => "tube_window_end",
         SlotId::TubeWall => "tube_wall",
         SlotId::VDegree => "v_degree",
-        SlotId::Stations => "stations",
+        SlotId::Heading => "heading",
         SlotId::Profile { .. } => "program",
         SlotId::Operand(operand) => operand_slot_tag(operand),
         SlotId::Index { .. } => "index",
@@ -2022,6 +2022,7 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::Unminted => "unminted",
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
+        ProgramRefusal::NotAPath(_) => "not_a_path",
     }
 }
 

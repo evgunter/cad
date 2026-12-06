@@ -2146,7 +2146,7 @@ fn a_reshapings_values_strand_nothing_and_its_count_strands_its_pieces() {
             &doc,
             &DocEdit::SetStructuralParam {
                 node: profile,
-                slot: SlotId::Stations,
+                slot: SlotId::VDegree,
                 expr: Formula::count(3),
                 fresh: Vec::new(),
             },
