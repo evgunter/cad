@@ -146,3 +146,36 @@ The refusals, as printed (each failing finish's error, `BOXFINISH_P4_FAILED`):
 
 Not taken: `a_boxed_rectangle_certifies_over_its_box` (M10's out-of-memory row; not in this row's sections); the docm9
 search rows' and the revolved circle's per-node split; a second run of any row (each time is one run).
+
+## M24c — what a finish adds (2026-12-06)
+New instruments (env-gated): `BOXFINISH_P4_DECLOG` (a line per `Sym` decision: predicate, phase, node, symbolic id,
+enclosure, path, sign, ns), `BOXFINISH_P4_BT` (the kernel frames that asked), `BOXFINISH_P4_FORM=<pred>` (that predicate's
+plain and early form, and its outcome at every scalar, `f64` included), `BOXFINISH_P4_CORNERS` (the document at `f64` at
+the corners of the first refused leaves and the root), RPROBE lines per `RangeSearch` replay, the revolved circle's split.
+Serial (`RAYON_NUM_THREADS=1`, `-j 1`), box idle. "Same" = same predicate on the same symbolic node id (a content hash of
+the expression), in the same leaf; the stricter of the two the tree offers (values were also logged).
+
+1. Slab (one leaf): switch on 936 decisions (440/496), all build. Arm off 936 build (the same) + 859 finish = 788/1007.
+   Of the 859: 732 the same as a build decision (0.62 ms of deciding), 127 new questions (2.90 ms). Finish 37.9 ms of a
+   54.7 ms Extrude (switch on: 13.3 ms); deciding is ~3.5 ms of it, the rest is outside `sign_within`, not split.
+   Repeats by path: check 2 `tier3_local_checks_marked → recertify_stated → certifying_reattach → run_checks` re-asks
+   `carrier_on_surface_1/2` 108+108, `carrier_endpoint_start/end` 12+12, `witness_*` 36, `interval_span_forward` 12 (build:
+   `certify_edge_spec → certifying_attach → certify_carrying`); the wedge reads `dihedral_arm/wedge` 168+168, `dihedral_sign`
+   84 via `tier3_local_checks_marked → edge_wedge_at` and inside reattach's `wedge_decide` (build: `edge_wedge_read`,
+   `edge_wedge_description`); `ssi_hull_sup` 24 via `read_or_derive` both times. New: `pcurve_line/point_chart_incident`
+   24+24 (2.8 ms, check `read_edge/point_incidence`), `tied_vertex_ray` 24, rays (`side_at_infinity_*`) 36,
+   `plane_eq_parallel` 12, `bool_ring_run_winding` 6, `session_box_reach` 1. The m10_8 pin's drive carries the same
+   788/1007.
+2. docm9 search rows: per probe 2 nodes built (Profile, Extrude; both read the axis), 0 served within a search; every probe
+   a new box; the Extrude's finish 17-26 ms a probe; arm off minus finish = the switch-on time. A `RangeSearch` holds its
+   own `DriveMemos` (store per search, not the drive's). `one_side_does_not_starve_the_other` runs two searches (depth 24,
+   then 64): the second rebuilds 210 keys the first held, 3.94 s (finish 3.06 s) of 8.0 s.
+3. `name_frag_on_member_edge` (`emit_union.rs`, a distance |p − q| between a union vertex and a member vertex): decision
+   #47 of each leaf; Sym enclosure [0, w]; climbs, unproved, undecided (not deferred, not refuted). Early form
+   `¼·sqrt(1 + 8x + 8x·sin(−atan2(1/16 + x/2 + x², 0)) + 16x² + 16x²·sin(−atan2(…,0)) + sin(−atan2(…,0)))·√2`, x the axis:
+   0 wherever atan2(y>0, 0) = π/2 folds (y = (x+¼)²). `f64` reads exactly 0.0 at the nominal and at all six corner
+   members taken (two refused leaves and the root). Decision #45, the same [0, w] enclosure, has form 0 and is proved.
+   On `boxfinish/read-door` (b23c54871c, merged locally; it does not build its test binary alone: `m10_10_pins_interval`'s
+   `SymRules` lack `read`, one line added locally): #47 is `read-door-decided Zero`; the level drive certifies 1 of 1
+   leaves (0.89 s) and the row fails its own premise at `docm9_range.rs:924` in 2.06 s.
+4. Revolved circle, mean of 3: see the M24c message table.
