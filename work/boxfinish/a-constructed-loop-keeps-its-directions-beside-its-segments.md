@@ -2,10 +2,11 @@
 id: a-constructed-loop-keeps-its-directions-beside-its-segments
 kind: issue
 title: ProfileLoop keeps a direction beside each segment's kind, in step by checks and by hand across reversal; for a constructed loop that is an invariant a type would hold
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: M
+branch: boxfinish/constructed-loop
 ---
 
 
