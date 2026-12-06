@@ -1001,19 +1001,27 @@ tiers".
   holds, and refined until each resolves against the band
   ([tolerance.measure]). A certified pair of
   cells is proved to meet only on what the cells share: no length gates
-  that proof, and it answers for no part of a boundary. Where the two
+  that proof, and it answers for no part of a boundary. Each reading it
+  stands on is a sign, read off its enclosure and held against no band,
+  or a distance, decided within ε where the proof concedes it beside
+  what the cells share and past the band where it stands a piece clear
+  of a separator; no rate in it is multiplied by a length. Where the two
   leave what they
   share along one tangent ray (an edge's end, a cusp or a knife slit; at a
   vertex, two faces' corners sharing a ray, or one face's two edges
   leaving it along one), the angle between them is zero and the parting
-  is read one order up: half the square of a face's run, how far it
-  reaches from what they share, times their relative curvature passes
-  by more than the band, the two curvatures decided apart. A
-  cell holding such a contact is read by that reading and never cut
-  down to the walk's floor; where the curvatures are not decided
-  apart it refuses at once as ambiguous, naming the contact, its
-  recourse the relative curvature's reciprocal ([tolerance.epsilon]). Where tier 3
-  holds no fact, that reading is the only one. A cell holds none of a
+  is read one order up, by two readings over each cell: their relative
+  curvature across the contact is decided one sign, as the first order
+  decides each face's side; and how deep the two could cross beside the
+  contact, for the angle the first order leaves there, is bounded as a
+  distance and decided within ε, a crossing the proof concedes. That
+  the two curvatures are apart is tier 3's fact where it holds one (an
+  end, a tied vertex), and how far the faces part is asked by the
+  distances above; neither is decided again over a cell. A cell where
+  either reading does not resolve is split, and where no smaller cell
+  can resolve it the question refuses naming the contact, its recourse
+  the relative curvature's reciprocal ([tolerance.epsilon]). Where tier 3
+  holds no fact, these readings are the only ones. A cell holds none of a
   face only where it lies off the face. A
   reading inside the band refuses as ambiguous, never as Holds or
   Violated. An exact
