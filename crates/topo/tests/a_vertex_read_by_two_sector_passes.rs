@@ -2040,10 +2040,6 @@ fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
         BooleanOp::Subtract,
         &cone,
         &tool,
-        &topo::BooleanInputs {
-            records_a: topo::OperandRecords::default(),
-            records_b: records.carried(),
-        },
         topo::SweepStrategy::Realized,
         t(),
     );

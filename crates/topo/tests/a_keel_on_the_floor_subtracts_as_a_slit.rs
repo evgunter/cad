@@ -576,7 +576,6 @@ fn a_face_glued_to_the_slit_floor_merges_its_two_edges() {
                         g.op,
                         a,
                         b,
-                        &topo::BooleanInputs::default(),
                         topo::SweepStrategy::Realized,
                         tol,
                     ) {
@@ -653,7 +652,6 @@ fn a_slab_flush_with_the_slit_floor_intersects_it_keeping_the_keel() {
                         topo::BooleanOp::Intersect,
                         a,
                         b,
-                        &topo::BooleanInputs::default(),
                         topo::SweepStrategy::Realized,
                         tol,
                     ) {
@@ -774,7 +772,6 @@ fn a_partner_flush_beside_the_keel_unions_with_the_slit_at_tier_three() {
                 topo::BooleanOp::Union,
                 &cut,
                 x,
-                &topo::BooleanInputs::default(),
                 topo::SweepStrategy::Realized,
                 tol,
             ) {
@@ -1456,31 +1453,25 @@ fn lump_in_box((polygon, z): Lump, b: [(f64, f64); 3]) -> f64 {
     area * (z.1.min(b[2].1) - z.0.max(b[2].0)).max(0.0)
 }
 
-/// `lumps` united in order at `pose`, with the records each step's
-/// result carries into the next op.
-fn lumps_united(lumps: &[Lump], pose: &Pose) -> (AtRestBody<f64>, topo::OperandRecords) {
+/// `lumps` united in order at `pose`, each step's result holding the
+/// records it carries into the next op.
+fn lumps_united(lumps: &[Lump], pose: &Pose) -> AtRestBody<f64> {
     let tol = t();
     let body = |(polygon, z): Lump| prism(pose, "a lump", polygon, z, &|x, y, z| [x, y, z]);
     let (first, rest) = lumps.split_first().expect("a lump");
-    let mut acc = (body(*first), topo::OperandRecords::default());
+    let mut acc = body(*first);
     for &lump in rest {
-        let inputs = topo::BooleanInputs {
-            records_a: acc.1,
-            ..topo::BooleanInputs::default()
-        };
         let r = topo::boolean_op_with(
             topo::BooleanOp::Union,
-            &acc.0,
+            &acc,
             &body(lump),
-            &inputs,
             topo::SweepStrategy::Realized,
             tol,
         );
         let Ok(BooleanResult::Body(r)) = r else {
             panic!("{}: the lumps unite, got {:?}", pose.label, r.map(|_| ()));
         };
-        let carried = r.contacts().carried();
-        acc = (r.body, carried);
+        acc = r.body;
     }
     acc
 }
@@ -1494,7 +1485,7 @@ fn lumps_united(lumps: &[Lump], pose: &Pose) -> (AtRestBody<f64>, topo::OperandR
 fn builds_against(
     what: &str,
     pose: &Pose,
-    (lumps, (x, records)): (&[Lump], &(AtRestBody<f64>, topo::OperandRecords)),
+    (lumps, x): (&[Lump], &AtRestBody<f64>),
     (partner, corners): ([(f64, f64); 3], &[Corner]),
     (op, partner_first): (topo::BooleanOp, bool),
 ) -> usize {
@@ -1512,17 +1503,8 @@ fn builds_against(
         (topo::BooleanOp::Intersect, _) => common,
         (topo::BooleanOp::Union, _) => total + whole - common,
     };
-    let (records_a, records_b) = if partner_first {
-        (topo::OperandRecords::default(), records.clone())
-    } else {
-        (records.clone(), topo::OperandRecords::default())
-    };
-    let inputs = topo::BooleanInputs {
-        records_a,
-        records_b,
-    };
     let (a, b) = if partner_first { (&y, x) } else { (x, &y) };
-    let r = topo::boolean_op_with(op, a, b, &inputs, topo::SweepStrategy::Realized, tol);
+    let r = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol);
     let Ok(BooleanResult::Body(r)) = r else {
         panic!("{what}: builds, got {:?}", r.map(|_| ()));
     };

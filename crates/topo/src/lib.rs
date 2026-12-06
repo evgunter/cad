@@ -1708,13 +1708,13 @@ pub(crate) mod vertex_section;
 pub use body::Body;
 pub use boolean::{
     AimedPair, AlongFace, Apart, BoolNullEdgeRecord, BooleanBody, BooleanDecision, BooleanError,
-    BooleanErrorKind, BooleanInputs, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp,
+    BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp,
     BooleanReduction, BooleanResult, BooleanResultKind, CarriedRecord, CarryRefusal, Cell,
     Coincide, CompletedPolygonPair, Contact, ContactKind, ContactPairError, ContactRecords,
     DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin,
     EdgePieceClass, EeContact, EfContact, FaceDescent, FaceSource, Fusions, GlueVerdict, Held,
     HeldRefusal, Holdings, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided,
-    JudgedRow, JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, MemberFace, MemberInputs,
+    JudgedRow, JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, MemberFace,
     NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun,
     NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys,
     OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,

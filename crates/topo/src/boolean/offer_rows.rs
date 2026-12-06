@@ -812,7 +812,6 @@ fn wedge_on_a_block(
         op,
         &block,
         &wedge,
-        &super::super::BooleanInputs::default(),
         super::super::SweepStrategy::Realized,
         tol,
     )
@@ -834,7 +833,6 @@ fn tool_on_a_block_corner(margin: f64) -> Result<(), BooleanError> {
                 op,
                 a,
                 b,
-                &super::super::BooleanInputs::default(),
                 super::super::SweepStrategy::Realized,
                 tol,
             )?;
@@ -877,7 +875,6 @@ fn sunk_wedge_in_a_block(opening_deg: f64, tilt: f64) -> Result<(), BooleanError
         super::super::BooleanOp::Union,
         &block,
         &wedge,
-        &super::super::BooleanInputs::default(),
         super::super::SweepStrategy::Realized,
         tol,
     )
@@ -909,7 +906,6 @@ fn wedge_in_band_every_op() {
             op,
             a,
             b,
-            &super::super::BooleanInputs::default(),
             super::super::SweepStrategy::Realized,
             tol,
         )
@@ -1620,7 +1616,6 @@ fn public_op(
         op,
         a,
         b,
-        &super::super::BooleanInputs::default(),
         super::super::SweepStrategy::Realized,
         Tol::witness(),
     )

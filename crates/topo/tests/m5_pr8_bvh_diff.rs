@@ -134,7 +134,6 @@ fn results_bit_equal_realized_vs_idealized() {
                 op,
                 &a,
                 &b,
-                &topo::BooleanInputs::default(),
                 SweepStrategy::Realized,
                 Tol::witness(),
             );
@@ -142,7 +141,6 @@ fn results_bit_equal_realized_vs_idealized() {
                 op,
                 &a,
                 &b,
-                &topo::BooleanInputs::default(),
                 SweepStrategy::Idealized,
                 Tol::witness(),
             );
@@ -400,7 +398,6 @@ fn grazing_infinite_plane_divergence_is_exactly_as_documented() {
                 op,
                 &a,
                 &b,
-                &topo::BooleanInputs::default(),
                 SweepStrategy::Realized,
                 Tol::witness(),
             );
@@ -408,7 +405,6 @@ fn grazing_infinite_plane_divergence_is_exactly_as_documented() {
                 op,
                 &a,
                 &b,
-                &topo::BooleanInputs::default(),
                 SweepStrategy::Idealized,
                 Tol::witness(),
             );

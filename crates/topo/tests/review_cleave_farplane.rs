@@ -257,7 +257,6 @@ fn booleans_beside_a_far_carrier_never_answer_wrong() {
                     op,
                     &l,
                     &c,
-                    &topo::BooleanInputs::default(),
                     topo::SweepStrategy::Realized,
                     tol,
                 );

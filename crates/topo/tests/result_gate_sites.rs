@@ -40,7 +40,6 @@ fn every_result_kind_carries_tier_3s_verdict() {
             op,
             a,
             b,
-            &topo::BooleanInputs::default(),
             topo::SweepStrategy::Realized,
             tol,
         )

@@ -229,10 +229,10 @@ fn none(_: &[usize]) -> Option<BooleanErrorKind> {
 }
 
 /// The left fold of `members` by union in `order`, or the step that
-/// refused and why, each step handed no record of its operands
-/// (`BooleanInputs::default()`, where the plain `union` hands the
-/// operands' own): the uncarried fold, whose contact record is its last
-/// step's.
+/// refused and why, each step's result finished again with no record
+/// before the next step takes it (its finish given up,
+/// `AtRestBody::into_body`, and paid again on a `Built` that holds none):
+/// the uncarried fold, whose contact record is its last step's.
 fn fold(
     members: &[AtRestBody<f64>],
     order: &[usize],
@@ -244,12 +244,12 @@ fn fold(
             topo::BooleanOp::Union,
             &body,
             &members[i],
-            &topo::BooleanInputs::default(),
             topo::SweepStrategy::Realized,
             t(),
         ) {
             Ok(BooleanResult::Body(r)) => {
-                body = r.body.clone();
+                body = topo::finish(topo::Built::of(r.body.clone().into_body()), t())
+                    .unwrap_or_else(|e| panic!("step {k} of {order:?} finishes unrecorded: {e}"));
                 last = Some(r);
             }
             Ok(BooleanResult::Empty) => panic!("step {k} of {order:?} is empty"),
@@ -743,12 +743,8 @@ fn an_edge_crossing_both_wedges_refuses_typed_in_every_op_and_its_recourse_build
 /// (`boolean::slit`). The bridge's own records are none.
 #[test]
 fn the_line_less_the_moved_bridge_passes_three_prime_with_its_records() {
-    let op = |kind, x: &AtRestBody<f64>, y: &AtRestBody<f64>, records_a| {
-        let inputs = topo::BooleanInputs {
-            records_a,
-            ..topo::BooleanInputs::default()
-        };
-        match topo::boolean_op_with(kind, x, y, &inputs, topo::SweepStrategy::Realized, t()) {
+    let op = |kind, x: &AtRestBody<f64>, y: &AtRestBody<f64>| {
+        match topo::boolean_op_with(kind, x, y, topo::SweepStrategy::Realized, t()) {
             Ok(BooleanResult::Body(r)) => r,
             other => panic!("{kind:?}: {:?}", other.map(|_| ())),
         }
@@ -767,13 +763,10 @@ fn the_line_less_the_moved_bridge_passes_three_prime_with_its_records() {
     ];
     for order in orders(3) {
         let mut line = members[order[0]].clone();
-        let mut records = topo::OperandRecords::default();
         for &i in &order[1..] {
-            let r = op(topo::BooleanOp::Union, &line, &members[i], records);
-            records = r.contacts().carried();
-            line = r.body;
+            line = op(topo::BooleanOp::Union, &line, &members[i]).body;
         }
-        let r = op(topo::BooleanOp::Subtract, &line, &bridge, records);
+        let r = op(topo::BooleanOp::Subtract, &line, &bridge);
         let what = format!("the line from {order:?} less the moved bridge");
         assert_eq!(
             validate_pseudomanifold(&r.body, r.contacts(), t()).err(),
@@ -1377,26 +1370,11 @@ fn a_contact_line_in_a_face_of_the_other_builds_in_every_op() {
 /// either way round.
 #[test]
 fn a_contact_line_beside_a_face_holding_it_builds_in_every_op() {
-    // A union of `x` and `y` carrying their records.
-    let carried_union =
-        |x: &AtRestBody<f64>, y: &AtRestBody<f64>, records: [topo::OperandRecords; 2]| {
-            let [records_a, records_b] = records;
-            let inputs = topo::BooleanInputs {
-                records_a,
-                records_b,
-            };
-            match topo::boolean_op_with(
-                topo::BooleanOp::Union,
-                x,
-                y,
-                &inputs,
-                topo::SweepStrategy::Realized,
-                t(),
-            ) {
-                Ok(BooleanResult::Body(r)) => r,
-                other => panic!("a carried union: {other:?}"),
-            }
-        };
+    // A union of `x` and `y`, carrying their records.
+    let carried_union = |x: &AtRestBody<f64>, y: &AtRestBody<f64>| match union(x, y, t()) {
+        Ok(BooleanResult::Body(r)) => r,
+        other => panic!("a carried union: {other:?}"),
+    };
     let p120 = Prism::on_line(120.0, 170.0, (0.47, 1.7));
     let plate = finished(
         "the plate",
@@ -1436,15 +1414,8 @@ fn a_contact_line_beside_a_face_holding_it_builds_in_every_op() {
                 Ok(r) => r.body,
             };
             let mut carried_body = members[order[0]].clone();
-            let mut records = topo::OperandRecords::default();
             for &i in &order[1..] {
-                let r = carried_union(
-                    &carried_body,
-                    &members[i],
-                    [records, topo::OperandRecords::default()],
-                );
-                records = r.contacts().carried();
-                carried_body = r.body.clone();
+                carried_body = carried_union(&carried_body, &members[i]).body;
             }
             let line = Closed {
                 body: &line_body,
@@ -1460,11 +1431,10 @@ fn a_contact_line_beside_a_face_holding_it_builds_in_every_op() {
                 let what = format!("{what}, the prism over {:?}", tool.foot);
                 let b = tool.body();
                 for line_first in [true, false] {
-                    let none = topo::OperandRecords::default;
                     let r = if line_first {
-                        carried_union(&carried_body, &b, [records.clone(), none()])
+                        carried_union(&carried_body, &b)
                     } else {
-                        carried_union(&b, &carried_body, [none(), records.clone()])
+                        carried_union(&b, &carried_body)
                     };
                     assert_eq!(
                         validate_pseudomanifold(&r.body, r.contacts(), t()).err(),
@@ -1724,25 +1694,12 @@ fn the_carried_fold_passes_three_prime_in_every_member_order() {
             let what = format!("{label}, member order {order:?}");
             let uncarried = shape(&fold(&members, &order).unwrap().body);
             let mut body = members[order[0]].clone();
-            let mut carried = topo::OperandRecords::default();
             let mut last = None;
             for (k, &i) in order.iter().enumerate().skip(1) {
-                let inputs = topo::BooleanInputs {
-                    records_a: carried,
-                    ..topo::BooleanInputs::default()
-                };
-                let r = match topo::boolean_op_with(
-                    topo::BooleanOp::Union,
-                    &body,
-                    &members[i],
-                    &inputs,
-                    topo::SweepStrategy::Realized,
-                    t(),
-                ) {
+                let r = match union(&body, &members[i], t()) {
                     Ok(BooleanResult::Body(r)) => r,
                     other => panic!("{what}: step {k}: {other:?}"),
                 };
-                carried = r.contacts().carried();
                 body = r.body.clone();
                 last = Some(r);
             }

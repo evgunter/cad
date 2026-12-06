@@ -244,7 +244,7 @@ pub use edge_join::{
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
 pub use nary::{
-    Apart, FaceDescent, FaceSource, JudgedRow, MemberFace, MemberInputs, NaryEnd, NaryJudgement,
+    Apart, FaceDescent, FaceSource, JudgedRow, MemberFace, NaryEnd, NaryJudgement,
     NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken,
     nary_boolean, nary_boolean_apart, nary_placed,
 };
@@ -1409,26 +1409,26 @@ impl FromIterator<CarriedRecord> for OperandRecords {
     }
 }
 
-/// **What a boolean is handed besides its two operands**: each
-/// operand's own contact records, carried into the result.
+/// **The records a pair boolean carries into its result**: each
+/// operand's own, read off it ([`Self::of`]) at every public door; a
+/// cut by a tool's material carries the material's records beside its
+/// fused body (`nary::cut_by_material`).
 ///
 /// Every key is validated at the op door (live) — a dangling key is a
 /// typed refusal ([`BooleanError::InvalidInput`]), never a silent drop.
 #[derive(Clone, Debug, Default)]
-pub struct BooleanInputs {
-    /// Operand A's own contact records, carried into the result.
-    pub records_a: OperandRecords,
-    /// Operand B's own contact records, carried into the result.
-    pub records_b: OperandRecords,
+pub(crate) struct BooleanInputs {
+    /// Operand A's records, carried into the result.
+    pub(crate) records_a: OperandRecords,
+    /// Operand B's records, carried into the result.
+    pub(crate) records_b: OperandRecords,
 }
 
 impl BooleanInputs {
     /// **The records two finished operands hold**
-    /// ([`crate::FinishedBody::records`]), carried in as each one's own:
-    /// what the plain doors (`union`, `subtract`, `intersect`) hand
-    /// their op, so a result reused as an operand keeps its records.
+    /// ([`crate::FinishedBody::records`]), carried in as each one's own.
     #[must_use]
-    pub fn of<F: crate::FinishedBody>(a: &F, b: &F) -> Self {
+    pub(crate) fn of<F: crate::FinishedBody>(a: &F, b: &F) -> Self {
         Self {
             records_a: a.records().carried(),
             records_b: b.records().carried(),
@@ -3971,7 +3971,7 @@ pub enum BooleanError {
         /// pierces of the operand holding one point in the face.
         placed: bool,
     },
-    /// A boolean's input ([`BooleanInputs`]) references an entity that
+    /// A boolean's input (a record it carries) references an entity that
     /// does not resolve in its operand (stale/foreign key, or a
     /// non-planar given face) — a caller bug, refused before any
     /// classification runs (M4 PR 5).
