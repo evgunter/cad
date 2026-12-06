@@ -1152,10 +1152,10 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     /// The censuses at `node`'s door that its pieces hold: a door that
     /// cut or met a piece holding pieces assembled what it made of
     /// that piece's pieces, and censused it, at this door.
-    fn within<'p>(
+    fn within(
         node: RecipeNodeId,
-        pieces: &'p crate::eval::Pieces<T>,
-    ) -> impl Iterator<Item = &'p Arc<Self>> {
+        pieces: &crate::eval::Pieces<T>,
+    ) -> impl Iterator<Item = &Arc<Self>> {
         pieces
             .pieces
             .iter()
