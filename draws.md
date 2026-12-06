@@ -60,3 +60,91 @@ Each shown the other's round-2 report in full; asked whether the wholeness readi
 - 05:5xZ: a measurement that finished after the PR opened (M3) posted on PR 8452 as a comment, then edited once to remove an overclaim on curved faces.
 - 06:07Z: the owner commented: "this broadly makes sense", and asked whether the nearest point on a curved, trimmed face is needed at all if only a distance bound is being proved.
 - 06:09Z: the orchestrator answered on the PR as its own reading (no nearest point; a bound from below over a cover of the face with cells outside its trim dropped), rewrote the `[topology.tiers]` sentence (`6c39f52586`) and the body's first unsettled item, and sent both designers the same follow-up asking them to check that answer (identical text; A and B as before). This is a follow-up round after AGREED, not a new fork: no draw.
+
+## Follow-up reports (2026-12-06 06:13Z)
+
+Both designers answered the follow-up; both say the orchestrator's answer holds (no nearest point), both withdraw the fallback. Corrections: read the part on its own pieces (both); "decided outside" and the refusing half in the sentence (B); state the quantity, and the later sentence no longer fits (both); the PR 7994 rule gains no case (A; B: do not word it as an exception); a fringe of about one band around a trim stays in the cover, so a part one to two bands from the face's edge over it is refused (A, read not run). Taken into the diff (`0aa9b887f6`), the PR body (decision 2 reworded; both For Ev sections appended verbatim) and a comment to the owner at 06:13Z.
+
+Tokens, tool uses, wall time as the harness reported them for the follow-up turn: A 269,673 / 2 / 114 s; B 282,353 / 1 / 44 s.
+
+### A, follow-up, verbatim
+
+## For Ev
+
+**Your point holds: no nearest point is needed (sure).** A bound from below on the distance from a stranger to the other face is enough to clear it, and covering that face with pieces gives one. The "foot" in the recommendation defines the quantity; it is not a step anything has to take. I had written it as a step, and that was more than the rule needs.
+
+**One limit, which costs a refusal and never a wrong pass (sure, read from the trim reading).**
+- A piece of the other face's surface is dropped from the cover only when it is decided outside the trim by more than the band. So surface within about one band outside the trim always stays in the cover.
+- Consequence: a stranger that lies over that fringe, and is between one and about two bands from the face's boundary, is valid but is refused. Finding a nearest point would narrow that window to about 1.4 bands, not close it.
+- The same holds wherever a face's trim cannot be decided over a wider region: the bound falls back to the surface there, and the body is refused.
+- Main already clears the 31 tour bodies with this same cover, so neither limit bites on them (likely).
+
+**The sentence.** I would state the quantity and leave the method out: "Each such part is asked its least distance to the other face itself, as trimmed, never to the surface or line it lies on ([topology.census]); a bound from below decides it." The later sentence, "enclosures the question measures from the faces' whole boundaries", no longer fits: the distance runs from a boundary part to the whole other face, inside included. It should say that both numbers are facts of the two faces, enclosed and refined until decided, and never a property of one cell.
+
+**The PR 7994 rule gains no case.** It speaks of a pair of the two faces' cells and stays whole. A stranger against the other face is a pair of pieces that do not meet, which the clause already says is asked "what it asks of pieces that do not meet". What is new for you to accept is only this: a body whose faces share an edge can now be refused by a distance, that of a stranger.
+
+**The fallback is withdrawn.** Its trigger was a nearest point that could not be found without the walk; nothing finds one now.
+
+## For the orchestrator
+
+Read, not run: `crates/topo/src/cell_region.rs` and the walk's `pair` in `clearance.rs` on `origin/embed/near-run`.
+
+**1. The listed cases.**
+- **Fold-back outside the trim:** those cells are decided `Outside` once clear of the trim and are dropped. Fine.
+- **Seamed or periodic chart:** a seam is no boundary to `cell_region`, and the window is the face's extent. It is as sound as the walk is today; not traced further.
+- **A straddling cell never decided:** this is the fringe case in Ev's section. `Outside` needs every edge and vertex "decided clear of that ball" (a definite `Positive`), so the kept set converges to the face plus about K·ε of surface around the trim, and around a cone's apex or a torus's axis.
+- **Trim placement undecided over a region:** a station the point door "does not read", or a refusal of either door, keeps the cell at every depth. The whole-carrier over-refusal returns locally. Refusal only.
+- **T near what the faces share:** on a valid body T is more than the band from the shared cell, which is part of A, so the cover clears. But T must be enclosed as its own curve piece. On a curved chart one cell of B can hold both the shared edge and T (`present_chart_in` clips by every near iso-line), and that cell's box touches A.
+
+**2. What it needs beyond the walk.** One thing: a pairing of an edge piece with a face cell.
+- The walk pairs face windows only. `arc_enclosure`, `arc_distance_floor`, `separation` and `RegionMemo::ask` exist.
+- On planes the existing arm on (B's cell holding T, A's cell) already gives the clearing half; that is why main passes strangers.
+- So "the stranger reader" is a routing rule plus that pairing: only a pair whose first member is a stranger's own curve piece may refuse by distance.
+
+**Naming a refusal.** The exhibit must be a point of an `Inside` cell or of A's boundary. A station of an `Undecided` cell must not count as on the face: that is the control tongue's P0 defect. Where the least falls in the fringe, the refusal stays unnamed, by budget.
+
+**Still unchecked.**
+- Depth cost along a trim when the margin over the band is small.
+- Whether wedge-clears' "never convicts" doc needs the scoping sentence.
+- The tour under the edge-piece pairing.
+
+### B, follow-up, verbatim
+
+## For Ev
+
+**Your question: no nearest point is needed (likely).**
+- **To clear a stranger T against face A**, a bound from below on its distance to A is enough. Cover A's surface with cells and drop each cell the trim reading decides is outside A. Keep every cell not so decided, which can only lower the bound. Refine until the bound passes the band.
+- **To refuse by name**, one point is needed that is certainly on A and within the band of T: a cell decided inside the trim, or a point of A's boundary.
+- **Failure is one-sided.** An undecided placement can only cause a refusal, never a wrong pass.
+
+**The hard cases:**
+- **A curved surface folding back near T outside the trim.** Its cells are decided outside and dropped. Near the trim the bound converges to T's distance from A's boundary edges, which on a valid body is past the band.
+- **A periodic or seamed chart.** The cover must hold every copy of A's surface the face uses. A sheet the chart cannot place is kept, so it refuses rather than passes.
+- **A cell straddling the trim.** It shrinks toward A's edge, which is part of A, so its bound tends to the true distance. A valid body refuses only where the walk's depth runs out first. That is a cost, not a wrong answer.
+- **T near what A and B share.** A stranger within the band of any part of A, near the shared edge or not, is the defect the clause names. On a valid body it is clear of all of A.
+  - One consequence: T must be read on its own pieces against A's cells. A cell of B holding T can also hold B's surface lying legitimately within the band of A beside the shared edge (for example, T over a small hole in A). Read as a cell of B, it never clears.
+
+**What it changes in the text.** The rule for distance between cells of two faces that meet (it may only clear) stays as it is. The case added is a different pair: a stranger's own pieces against the other face, which clears or convicts. The fallback I named, measuring from the edge itself if the nearest point could not be decided, is withdrawn: nothing needs that point decided.
+
+## For the orchestrator
+
+**1. Your answer holds,** with the one correction above: the pair to read is (piece of T, cell of A), not (cell of B, cell of A).
+- Checked in `clearance.rs` on near-run: the module doc says both readers "drop the cells decided outside their faces" via `crate::cell_region`, counted in the receipt's `outside`.
+- An undecided `CellRegion` is kept, which only lowers the bound.
+- The real risk is cost: depth, where T runs within the band of A's surface just outside A's trim.
+
+**2. Not a new geometric engine, but not a pure routing rule either.**
+- It is the walk's distance arm and `cell_region` placement, with one side a curve piece of T instead of a face cell.
+- Whether the walk already pairs an edge piece with a cell, I did not find. Read `clearance.rs`'s window kinds before saying it exists.
+- Decision 2 as put to Ev reads right ("a stranger's distance to the other face convicts"). Do not word it as an exception to the cell-pair rule: the walk's code keeps "only clears".
+
+**3. The fallback is withdrawn.** Its trigger was that the nearest point could not be decided without the walk, and no nearest point is needed.
+
+**4. The sentence is nearly right.**
+- **"With the surface outside its trim left out"** should say "decided outside": undecided surface is kept. Without that, an implementer may drop a straddling cell and pass a defect.
+- **It states only the clearing half.** The refusal needs an upper reading. Suggested: "… bounded from below over that face's surface less what is decided outside its trim, and from above by points decided on the face; nothing asks where the least is attained."
+- **It conflicts with the later sentence** ("enclosures … from the faces' whole boundaries, never from a cell of its own subdivision") in two ways:
+  - the surface half reads A's surface, not its boundary;
+  - the reader refines its own cells of A.
+  - Its intent is that the value is a fact of the two faces, not of a cell the walk holds. Suggested: "measured over the faces themselves, whatever cells the reading refines, never from a cell the walk holds".
+- **Unchecked:** how many depth levels the trim-hugging case needs on the tour's curved faces. That is the measurement to run before the build is costed.
