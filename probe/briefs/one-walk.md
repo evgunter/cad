@@ -1,0 +1,54 @@
+You are an IMPLEMENTER lane for the BOXFINISH program of this repo (a B-rep CAD kernel in Rust). You are a delegated lane, NOT an orchestrator: `memories/orchestration-model.md` is not about you. You were dispatched by the BOXFINISH orchestrator (session `session_013QoYWYDafoXFXBkoDoWM5w`), and this file is your brief: it authorizes you to commit and push to the ONE branch `boxfinish/one-walk` (cut from today's `origin/main`) and, when the work is done, to open ONE pull request from it into `main`.
+
+## Read first, in full
+- `CLAUDE.md`.
+- `docs/prompts/implementer-discipline.md`: binding standing discipline (output discipline, verification, baselines, comment style, sweeps, filing, citations, tests).
+- `memories/refusal-text-is-not-cause.md`, `memories/output-stability-as-justification.md`.
+- Your unit: `work/boxfinish/a-nodes-op-and-its-keys-walk-its-reads-separately.md`, whole file. It was written on 2026-11-23, before the node store landed (PR 7850, `eval::store::NodeStore`): **check every sentence of it against today's main before you build on it** and tell me what no longer holds.
+- `docs/DESIGN.md` `[unrepresentable]` (a signature is a claim: one sentence per type a generic signature admits), `[simple.checks]`, `[determinism]`, `[failure.taxonomy]` (no plain `assert!` in non-test code). `crates/editor-core/README.md` where it describes a node's keys and what a node's result is at the symbolic scalar.
+- The code: `crates/editor-core/src/eval/wire.rs` whole (`run_op`, `seen_reads` and `SeenRead`, `reads_projected`, `member_projected`, `project_selection`, `member_place`, `selection_table`, every `wire_*` reader, `NodeValue::whole` and `family`), `eval/wire/pose.rs` (`eval_posed`, `key_words`), `eval/store.rs`, `eval/mod.rs` where keys are made from the list, `trace::drawn` and `mate`'s fold where they read `results` below a seat. The rows that hold today's agreement: `crates/editor-core/tests/member_read_key.rs` (its census `every_read_past_the_value_that_stands_is_counted`), `member_read_shapes.rs`, `select_member_read.rs`, `a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs`.
+
+## The unit: one walk
+A node's keys are derived from one list of its reads (`seen_reads`: per read the variable, the operation and port, the value the read sees, the member's place). The node's op does not read through that list: `run_op` resolves the same reads again, and `pose::key_words` walks them a third time. Both sides call the same resolvers, so they agree today; what no type holds is that **the op reads past the value that stands only where the list says it does**. A read the op makes that the list lacks is a result that changes under an unchanged key: a stale answer served from the store. Today a census of `NodeValue::whole`'s callers and a set of rows hold it.
+
+Make it one walk: the op takes its operands' values from the list, so that an op cannot read a value its keys do not name. Whether that is `run_op` taking the `SeenRead` list (the row's sketch), or the list and the op's inputs being built by one function that returns both, or something else, is yours to design: the final state is judged by **what a reader in `eval/wire.rs` can still reach that the keys do not see**, and the answer wanted is "nothing, by type". Say for each remaining reach (poses below a seat read by `eval_posed`, `trace::drawn`, `mate`'s fold; anything else you find) whether the list names it, and if it does not, whether a key holds it some other way or it is a hit.
+- A projected member is built once, where the list is built. If `NodeValue::family` and `whole()` then have no reader outside that function, they go, and the census of their callers goes with them (a check the type has replaced is deleted, not kept).
+- `pose::key_words`: the third walk reads the list or says why it cannot.
+- If the two walks must stay for a reason you find, the unit becomes that reason written at `seen_reads` plus whatever type or row makes the agreement hold; tell me before you settle for it.
+
+**Send me a short interim note before you build past it** (≤ 50 lines; about forty call sites move, so I want the shape first): what of the row no longer holds on main; the shape you chose and what it makes unreachable; the signature each reader gets, with its one sentence per admitted scalar where it is generic; what remains reachable past the list and why; your estimate.
+
+**This changes no result and no key.** Hold that with:
+- a two-tree differential (main against your head) over `editor-core`'s suite and the tour's drives: every node's keys and every result's digest the same, every pinned receipt and store counter (hits, misses, evaluations) the same; anything that moves is named with its cause, and a key or a hit count that moves is a finding to bring to me, not a pin to re-cut;
+- rows, each red on main or under a mutant you run and name: an op that reads a value the list does not name does not compile (a `compile_fail` or the type's privacy: say which) or is red on a named row; the mutants PR 7512's rows were written against (a member read keyed on the family; a selection read keyed without its member's place) are still red on your head, each on the row that names it;
+- the rows of `member_read_key.rs`, `member_read_shapes.rs`, `select_member_read.rs` and `a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs` unchanged in what they assert; one you must re-spell for a signature is listed.
+Say what your sweep for readers of `results` was, what its pattern could not match, and what you found looking there by hand.
+
+## Shared ground, in flight
+- **`boxfinish/clearance-rebuild-keys`** (dispatched beside you; row `work/boxfinish/a-clearances-rebuild-is-fixed-by-its-point-only-while-expressions-agree.md`) changes what a clearance's rebuild is keyed on, in `eval/wire.rs`'s clearance path (`Witnessing`, `eval_node`'s guard over `clearance_point`) and possibly `eval/store.rs`. Coupled: you move how every reader gets its operand; it adds to what one node's key holds. Whichever lands second merges the first; say in your PR body what of the clearance path you touched.
+- **PR 7723** (`boxfinish/gather-carries`, fix pass in flight) changes what the Boolean's gather reads and touches `eval/wire.rs`. Coupled the same way.
+- `boxfinish/parted-gate` works in `drive.rs` and `resolve/vdiff.rs`; `boxfinish/reader-door` in `geom-core::k_stats` and `topo`. Not your files.
+- `[ev]` PRs 7852, 7835 and 8350 are open questions on what a leaf may read and what a dual run keeps; none is ratified; build to main.
+Say in the PR body under "Territory" what `python3 scripts/work.py territory --base origin/main` names (after `git fetch origin main`).
+
+## The fence
+`crates/editor-core/src/eval/` (wire, pose, store, mod where the list is consumed), `trace` and `mate` where a reader's signature moves, the rows above, pins that move, `crates/editor-core/README.md` where a sentence describes what moved (as fact). Not yours: what a key holds (no key gains or loses a word in this unit), the store's eviction or its identity rule, the clearance path's keys, the gather.
+
+## How to work
+- Merge-only: never rebase, amend pushed commits or force-push. Commit and push after every coherent step. Merge `origin/main` only when GitHub shows a conflict, or when one of the coupled units lands.
+- **NO Co-Authored-By trailer in your commits.** If one lands in a PUSHED commit, note it in the PR body and CARRY ON, never rewrite history. Do not name yourself, your model or any model anywhere: not in commits, the PR title or body, code, item files or your report. If the PR tool appends a generated-by footer or a session link to the PR body, remove it. No email addresses or personal identifiers in anything you write.
+- Your checkout is a shallow clone: `git fetch --unshallow origin` before any `git merge-base` or history search.
+- GitHub: `gh api` REST only (`gh pr …` porcelain is refused here): create the PR with `gh api repos/evgunter/cad/pulls -f title=… -f head=boxfinish/one-walk -f base=main -F body=@file`.
+- Local runs: `CARGO_INCREMENTAL=0` always; `CARGO_TARGET_DIR=/home/user/onewalk-target` (outside the checkout), a second tree for main with its own target; CI's profile is `CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_TEST_OPT_LEVEL=1` with `line-tables-only` debug. One heavy build at a time.
+- Foreground rule, both halves: never arm waiters or background chains for your own builds or tests; launch any job that would outlive a 600 s foreground call `setsid`-detached to a log file, record its PID, then poll it in the foreground. Never end your turn with a job still running.
+- **Read your queue (ReadNotifications, if you have it) between steps of any chain longer than ten minutes**: a message from the orchestrator otherwise reaches you only when your turn ends.
+- Private scratch: `/home/user/onewalk-scratch/`, never the session scratchpad.
+- Reds that are not yours: do not fix or skip them; list each with the OPEN `work/` row that holds it and show your diff does not reach it; one with no row is filed on GREEN in this PR. Main is known red on the retry rows (`work/boxfinish/a-retrying-drives-ladder-closes-no-decision-on-main.md`) and on some `editor-core` slow rows (`work/green/`).
+- A NEW or edited test that costs 0.25 s or more alone on the gate's build goes in the slow set (`.config/nextest.toml`'s `ci` filter) in this PR.
+- A finding off your fence is filed on the slate of the program whose ground it is, in this PR (`python3 scripts/work.py new …`; `python3 scripts/work.py lint` must pass).
+
+## The PR
+When the work is done and pushed: open ONE non-draft PR `boxfinish/one-walk` → `main`, titled `boxfinish: …` (what the change makes true). The body is the logical documentation of the change: what an op could read and what it can read now; the shape and what in the type holds it; each remaining reach past the list with its disposition; what went (the census, `whole`, `family`) and why nothing needs it; each row and the mutant it is red under; the differential (keys, digests, receipts, counters); the sweep's hit list with what its pattern could not match; the territory; what you did not run.
+
+## Report
+Send your report to the orchestrator with the `send_message` tool of the claude-code-remote MCP server (load it with ToolSearch if it is not listed), `session_id: session_013QoYWYDafoXFXBkoDoWM5w`, and print it as your final message: ≤150 lines; the PR number and head sha; what you built; every deviation from this brief, with its reason; what you ran locally on the final head (fmt, clippy as CI spells it, `scripts/run-gates.sh`, the doc gate, `work.py lint`, the suites) and what you did not; rows filed and where; what you are least sure of. The interim note goes the same way. After the report, hold: a review follows and its findings come to you in one message.
