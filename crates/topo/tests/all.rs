@@ -494,6 +494,8 @@ mod cleave_mint_doors;
 mod divided_cell_carry;
 #[path = "holes_meeting_at_a_vertex.rs"]
 mod holes_meeting_at_a_vertex;
+#[path = "merge_flatten_probe.rs"]
+mod merge_flatten_probe;
 #[path = "offer_keys_read_a_results_findings.rs"]
 mod offer_keys_read_a_results_findings;
 #[path = "pierce_strut_at_a_pinch.rs"]
@@ -532,5 +534,3 @@ mod the_placed_boolean_door_is_the_pair_door;
 mod three_solids_on_one_line;
 #[path = "two_copies_filling_one_volume.rs"]
 mod two_copies_filling_one_volume;
-#[path = "merge_flatten_probe.rs"]
-mod merge_flatten_probe;
