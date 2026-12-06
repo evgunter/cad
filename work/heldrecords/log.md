@@ -546,3 +546,9 @@
   - docs;
   - two P2 rows (a cut's census row the door cannot walk; census rows identified two ways).
   (HELDRECORDS orchestrator)
+- 2026-12-06 — **PR 8476 (held-tangency) review: NOT-MERGEABLE-AS-IS** (session_01BJC3B5tfA3cesjVoFwxvXU, FULL). Two blockers:
+  - **MAJOR-1 (demonstrated):** a TRUE skew-cylinder touch at φ 1e-5..1e-7 reads STALE, because κ in band was mapped to Apart.
+  - **MAJOR-2:** the at-rest reach over the covers' meet is a design fork the lane decided itself. The meet ball is neither of the row's options, and it confirms at a shorter lever than the minting door. Ev's merged `[ev]` PR 4951 says "a record is read where it is minted and carried by lineage"; the README sentence the lane leaned on is PR 8222's description of the code.
+  Clean: tilt, lies-in-face, glue unchanged, retry order, 0 flips at 20f6e84ea, the 1e-12 rows.
+  Fix pass sent: the skew verdict, pinning its arms, escalation refusing rather than holding, one crossing vocabulary, disclosure of the two other callers, docs.
+  **Designer pair dispatched on the reach fork** (two Opus: A session_01BJC3B562FRM3WHjywXvSDh, B session_01BJC3B15PCM5fe1EbB3cQFk, brief `fork-held-reach.md`). If they land on the meet ball against PR 4951's wording, it goes to Ev as an `[ev]` question on PR 8476. (HELDRECORDS orchestrator)
