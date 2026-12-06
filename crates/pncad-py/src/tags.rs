@@ -2061,6 +2061,7 @@ pub fn seed_error_tag(err: &SeedError) -> &'static str {
         SeedError::CountVar { .. } => "count_param",
         SeedError::SeedOnNonFreeVar { .. } => "seed_on_non_free_var",
         SeedError::TangentUnrepresentable { .. } => "tangent_unrepresentable",
+        SeedError::SlotUnrepresentable { .. } => "slot_unrepresentable",
     }
 }
 /// The stable tag for a mate-solve refusal. Each arm is

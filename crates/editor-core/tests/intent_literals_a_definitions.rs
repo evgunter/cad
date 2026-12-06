@@ -246,7 +246,7 @@ fn a_defined_variable_carries_its_inputs_derivative_and_takes_no_seed() {
         SensitivityOutcome::Derivative { value, .. } => assert_eq!(value, 2.0, "∂h/∂w"),
         ref other => panic!("{other:?}"),
     }
-    match seed_env::<f64, _>(&doc, doc.var_env(), h) {
+    match seed_env::<f64, _>(&doc, doc.var_env(), &editor_core::Seeding::one(h)) {
         Err(SeedError::SeedOnNonFreeVar { var }) => assert_eq!(var.id(), h),
         other => panic!("a seed on a defined variable refuses, got {other:?}"),
     }

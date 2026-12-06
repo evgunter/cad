@@ -5881,6 +5881,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "count_param",
             "seed_on_non_free_var",
+            "slot_unrepresentable",
             "tangent_unrepresentable",
             "unknown_param",
         ],

@@ -91,7 +91,9 @@ fn config(max_leaves: usize) -> DriveConfig {
 
 fn opts(doc: &ProfileDoc, seed: Option<&str>) -> EvalOptions {
     EvalOptions {
-        seed: seed.map(|n| doc.var_named(n).unwrap_or(editor_core::VarId::new(0, 0))),
+        seeding: seed.map_or_else(editor_core::Seeding::default, |n| {
+            editor_core::Seeding::one(doc.var_named(n).unwrap_or(editor_core::VarId::new(0, 0)))
+        }),
         ..EvalOptions::default()
     }
 }
@@ -518,8 +520,12 @@ fn sum(u: Distribution, n: Distribution, tn: Distribution) -> (ProfileDoc, VarId
 #[test]
 fn the_seed_rides_exactly_one_binding_on_an_aliasing_shaped_fixture() {
     let s = slab(None, None);
-    let env = seed_env::<Dual64, _>(&s.doc, s.doc.var_env::<Dual64>(), var(&s.doc, "w"))
-        .expect("w is continuous");
+    let env = seed_env::<Dual64, _>(
+        &s.doc,
+        s.doc.var_env::<Dual64>(),
+        &editor_core::Seeding::one(var(&s.doc, "w")),
+    )
+    .expect("w is continuous");
     let binding = |n: &'static str| match env.bindings[&var(&s.doc, n)] {
         ParamValue::Continuous { value, .. } => value,
         ParamValue::Count(_) => panic!("{n} is continuous"),

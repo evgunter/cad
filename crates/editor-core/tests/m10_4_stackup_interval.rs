@@ -1005,7 +1005,7 @@ fn the_binding_is_red_capable_on_a_stale_build() {
     let seeded = record_with(
         &doc,
         EvalOptions {
-            seed: Some(hole_r),
+            seeding: editor_core::Seeding::one(hole_r),
             ..EvalOptions::default()
         },
     );
@@ -1743,7 +1743,7 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
         None,
         &CancelToken::new(),
         &EvalOptions {
-            seed: Some(var(&doc, "r")),
+            seeding: editor_core::Seeding::one(var(&doc, "r")),
             ..EvalOptions::default()
         },
         Tol::witness(),

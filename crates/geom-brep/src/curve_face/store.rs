@@ -282,9 +282,9 @@ admits!(geom_core::Probe);
 
 impl<T> sealed::Sealed for Sym<T> {}
 
-impl<B> sealed::Sealed for Dual<B> {}
+impl<B, D> sealed::Sealed for Dual<B, D> {}
 
-impl<B: Decide> StoresCrossing for Dual<B>
+impl<B: Decide, D: geom_core::Tangent<B>> StoresCrossing for Dual<B, D>
 where
     Self: Decide<Value = B>,
 {
@@ -307,7 +307,7 @@ where
         match found.door() {
             Door::SplineComposite | Door::ConicQuadric | Door::ConicTorus => {
                 // `F` at the candidate held fixed: its tangent is `∂F/∂p`.
-                let held = crate::implicit_residual(surface, carrier.eval(Self::constant(value)));
+                let held = crate::implicit_residual(surface, carrier.eval(Self::still(value)));
                 let (on_surface, on_carrier) = (surface.value_view(), carrier.value_view());
                 let slope = crate::implicit_gradient(&on_surface, on_carrier.eval(value))
                     .dot(on_carrier.deriv(value));
@@ -323,7 +323,7 @@ where
                     Band::enclosure_sign(),
                 ) {
                     Ok(geom_core::Sign::Positive | geom_core::Sign::Negative) => {
-                        Ok((Self::new(value, -(held.deriv / slope)), bounded))
+                        Ok((Self::new(value, held.deriv.map(|d| -(d / slope))), bounded))
                     }
                     Ok(geom_core::Sign::Zero) => Err(StoreRefusal::FlatSlope(None)),
                     Err(diag) => Err(StoreRefusal::FlatSlope(Some(diag))),

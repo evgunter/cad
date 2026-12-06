@@ -189,18 +189,21 @@ impl ContentBits for f64 {
     }
 }
 
-/// Both channels, value first (trait docs): a dual's exact
-/// representation IS the pair, and the tangent bits are what keep two
-/// seeds' passes out of each other's memo entries. The `Real` bound on
-/// the where-clause is the trait's own (`ContentBits: Real`), stated
-/// on `Dual<T>` because the base scalar alone does not imply it.
-impl<T: ContentBits> ContentBits for geom_core::Dual<T>
+/// The value, then every slot of the tangent in slot order (trait
+/// docs): a dual's exact representation IS the value and its slots, and
+/// the tangent bits are what keep two seedings' passes out of each
+/// other's memo entries — two seedings share an entry only where every
+/// slot's bits agree. At one slot the feed is the value then the one
+/// derivative. The `Real` bound on the where-clause is the trait's own
+/// (`ContentBits: Real`), stated on the dual because the base scalar
+/// alone does not imply it.
+impl<T: ContentBits, D: geom_core::Tangent<T>> ContentBits for geom_core::Dual<T, D>
 where
-    geom_core::Dual<T>: Real,
+    geom_core::Dual<T, D>: Real,
 {
     fn feed(&self, h: &mut KeyHasher) {
         self.value.feed(h);
-        self.deriv.feed(h);
+        self.deriv.each(|d| d.feed(h));
     }
 }
 

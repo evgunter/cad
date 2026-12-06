@@ -209,6 +209,16 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
+    /// **Which parameter each slot of this run's tangent carries**
+    /// ([`EvalOptions::seeding`]): a derivative is read by parameter,
+    /// through [`crate::Seeding::tangent`].
+    #[must_use]
+    pub fn seeding(&self) -> &crate::analysis::Seeding {
+        &self.lane.seeding
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// **Which version of the document this run read**: its content pin,
     /// when the run was asked for one ([`EvalOptions::pin`]), or the
     /// document's refusal to canonicalize; `None` for a run that was not
@@ -3792,23 +3802,23 @@ pub struct EvalOptions {
     /// the whole evaluation, node by node, rather than quietly
     /// evaluating at the nominals.
     pub param_box: Option<Arc<crate::analysis::ParamBox>>,
-    /// The E4 SEED: which parameter's lift carries tangent `1.0` in
-    /// this evaluation — the `param_box` seam's twin. `None` — the
+    /// The E4 SEEDING: which parameter each slot of the tangent carries
+    /// in this evaluation — the `param_box` seam's twin. Empty — the
     /// default — is every build-path evaluation, bit for bit: the
     /// environment is left exactly as the box door (or the nominal
     /// door) built it.
     ///
-    /// Exactly one parameter per evaluation (E4: n parameters ⇒ n
-    /// independent passes; a multi-seed vector mode is E11.4's door,
-    /// deliberately not this field's). Scalar-free like the box: the
-    /// seed is a variable, and the evaluation's scalar decides whether it
-    /// can carry a tangent ([`crate::analysis::SeedScalar`]) — a
-    /// tangentless scalar refuses every node typed rather than silently
-    /// dropping the seed, and an unknown or `Count` variable refuses at env
+    /// At most as many parameters as the scalar has slots (DUAL-DESIGN
+    /// DL1: more parameters are more evaluations). Scalar-free like the
+    /// box: the seeding names variables, and the evaluation's scalar
+    /// decides whether it can carry them
+    /// ([`crate::analysis::SeedScalar`]) — a tangentless scalar, or one
+    /// with fewer slots, refuses every node typed rather than silently
+    /// dropping a seed, and an unknown or `Count` variable refuses at env
     /// construction, before any node runs. Seeding composes with
     /// `param_box` exactly where both capabilities meet
-    /// (`Dual<Interval>`: value channel the box, tangent the seed).
-    pub seed: Option<crate::var::VarId>,
+    /// (`Dual<Interval>`: value channel the box, tangent the seeds).
+    pub seeding: crate::analysis::Seeding,
     /// **Every continuous free variable a symbol**
     /// ([`crate::analysis::var_env_symbolic`]): the environment the
     /// coincidence door replays a document in. `false` — the default —
@@ -4112,7 +4122,7 @@ mod profile_lane {
     impl Sealed for geom_core::Probe {}
     impl Sealed for geom_core::Interval {}
     impl<T> Sealed for geom_core::Sym<T> where geom_core::Sym<T>: geom_core::Real {}
-    impl<T> Sealed for geom_core::Dual<T> where geom_core::Dual<T>: geom_core::Real {}
+    impl<T, D> Sealed for geom_core::Dual<T, D> where geom_core::Dual<T, D>: geom_core::Real {}
 }
 
 impl ProfileLane for f64 {
@@ -4166,8 +4176,10 @@ impl ProfileLane for geom_core::Interval {}
 
 impl<T: geom_core::Real> ProfileLane for geom_core::Sym<T> where geom_core::Sym<T>: geom_core::Real {}
 
-impl<T: geom_core::Real> ProfileLane for geom_core::Dual<T> where geom_core::Dual<T>: geom_core::Real
-{}
+impl<T: geom_core::Real, D> ProfileLane for geom_core::Dual<T, D> where
+    geom_core::Dual<T, D>: geom_core::Real
+{
+}
 
 /// **[`evaluate`] with the profile's second pass run at `f64` too** —
 /// the pass an `f64` lane over the nominal skips ([`ProfileLane`]),
@@ -4235,9 +4247,11 @@ impl crate::mate::SolveScalar for geom_core::Interval {
 /// lane's own number — and the angle's value channel is its lane's
 /// `solve_atan2` (the platform's over `f64`, `box_atan2` over an
 /// interval) with the dual's own tangent beside it.
-impl<T: crate::mate::SolveScalar> crate::mate::SolveScalar for geom_core::Dual<T>
+impl<T, D> crate::mate::SolveScalar for geom_core::Dual<T, D>
 where
-    geom_core::Dual<T>: geom_core::Decide,
+    T: crate::mate::SolveScalar,
+    D: geom_core::Tangent<T>,
+    geom_core::Dual<T, D>: geom_core::Decide,
 {
     fn quoted(self) -> f64 {
         self.value.quoted()
@@ -4257,10 +4271,12 @@ where
         self.value.exactly_zero()
     }
 
-    /// The value and the derivative both zero everywhere: a value zero
-    /// only at the seed's point is no zero of the function.
+    /// The value and every slot's derivative zero everywhere: a value
+    /// zero only at the seed's point is no zero of the function.
     fn zero_everywhere(self) -> bool {
-        self.value.zero_everywhere() && self.deriv.zero_everywhere()
+        let mut zero = self.value.zero_everywhere();
+        self.deriv.each(|d| zero &= d.zero_everywhere());
+        zero
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -4328,7 +4344,7 @@ impl Default for EvalOptions {
             boolean_sweep: topo::SweepStrategy::Realized,
             resolver: None,
             param_box: None,
-            seed: None,
+            seeding: crate::analysis::Seeding::default(),
             symbols: false,
             pin: false,
             computing_twist: None,
@@ -4712,7 +4728,7 @@ impl PriorRefusal {
             resolver: _,
             // Keyed: the box and the seed are in every slot's value.
             param_box: _,
-            seed: _,
+            seeding: _,
             // Compared: a part's own run binds its variables by it.
             symbols,
             // Read after the walk.
@@ -4738,7 +4754,7 @@ impl PriorRefusal {
 pub(crate) struct RunLane {
     param_box: Option<Arc<crate::analysis::ParamBox>>,
     symbols: bool,
-    seed: Option<crate::VarId>,
+    seeding: crate::analysis::Seeding,
     twist: Option<[u64; 7]>,
 }
 
@@ -4747,7 +4763,7 @@ impl RunLane {
         Self {
             param_box: opts.param_box.clone(),
             symbols: opts.symbols,
-            seed: opts.seed,
+            seeding: opts.seeding.clone(),
             twist: opts.computing_twist.map(|t| {
                 let [a0, a1, a2] = t.axis;
                 let [b0, b1, b2] = t.by;
@@ -4765,7 +4781,7 @@ impl EvalOptions {
     #[must_use]
     pub fn of_record(&self) -> Self {
         Self {
-            seed: None,
+            seeding: crate::analysis::Seeding::default(),
             pin: true,
             ..self.clone()
         }
@@ -4801,10 +4817,10 @@ pub trait BoundToRecord: EvalScalar {
 /// The one scalar whose finished body is [`topo::Replay`]: bounded on
 /// that `Finished`, so a scalar is bound to a record exactly where its
 /// own policy withholds tier 3, and never also its own record.
-impl<B> BoundToRecord for geom_core::Dual<B>
+impl<B, D> BoundToRecord for geom_core::Dual<B, D>
 where
-    geom_core::Dual<B>:
-        EvalScalar + topo::AtRestPolicy<Finished = topo::Replay<geom_core::Dual<B>>>,
+    geom_core::Dual<B, D>:
+        EvalScalar + topo::AtRestPolicy<Finished = topo::Replay<geom_core::Dual<B, D>>>,
     B: OwnRecord,
 {
     type Record = B;
@@ -4936,7 +4952,7 @@ impl RecordBinding {
         }
         if record.lane
             != RunLane::of(&EvalOptions {
-                seed: None,
+                seeding: crate::analysis::Seeding::default(),
                 ..opts.clone()
             })
         {
@@ -5277,12 +5293,13 @@ where
     // on the environment the box door built, never a property of the
     // box — `AxisScalar`'s dual impl states the boundary): exactly one
     // binding gains tangent 1.0, checked here, before any node runs.
-    let env = match opts.seed {
-        None => env,
-        Some(var) => match crate::analysis::seed_env(doc, env, var) {
+    let env = if opts.seeding.is_empty() {
+        env
+    } else {
+        match crate::analysis::seed_env(doc, env, &opts.seeding) {
             Ok(env) => env,
             Err(source) => return refuse_seed(doc, sched, opts, prior_refused, source, tol),
-        },
+        }
     };
     // The build of record's pairing, once the run's own up-front doors
     // have passed: a dual bound to a record that is not a build of this
@@ -5320,7 +5337,7 @@ where
     .then(|| {
         let nominal_opts = EvalOptions {
             param_box: None,
-            seed: None,
+            seeding: crate::analysis::Seeding::default(),
             symbols: false,
             pin: false,
             ..opts.clone()
@@ -5349,7 +5366,7 @@ where
         .map(|leaf| {
             let midpoint_opts = EvalOptions {
                 param_box: Some(Arc::new(crate::clearance::midpoint_of(leaf))),
-                seed: None,
+                seeding: crate::analysis::Seeding::default(),
                 symbols: false,
                 pin: false,
                 ..opts.clone()
@@ -9776,9 +9793,9 @@ pub mod testing {
         }
     }
 
-    impl<B> AnyEvaluate for geom_core::Dual<B>
+    impl<B, D> AnyEvaluate for geom_core::Dual<B, D>
     where
-        geom_core::Dual<B>: crate::eval::BoundToRecord,
+        geom_core::Dual<B, D>: crate::eval::BoundToRecord,
     {
         fn evaluate_here(
             doc: &crate::Doc<crate::ProfileProgram>,
