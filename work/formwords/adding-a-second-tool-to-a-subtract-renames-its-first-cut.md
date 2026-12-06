@@ -8,6 +8,7 @@ priority: P2
 cost: M
 branch: formwords/one-subtract-naming
 closed: 2026-12-06
+pr: 8420
 ---
 
 Found by the delta review of PR 7426 (a subtract's tool is a `Bodies`
