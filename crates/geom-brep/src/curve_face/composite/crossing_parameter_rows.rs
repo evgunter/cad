@@ -533,7 +533,8 @@ fn a_crossings_reach_holds_every_point_that_reads_on() {
         let fat_ring = ring.map_scalar(geom_core::lift::Stated(&point));
         let span = Span::new(&carrier, (point(0.0), point(1.0)));
         let walked = super::method(&span, &fat_ring, band());
-        let (&[root], &[reach]) = (&walked.roots[..], walked.reaches()) else {
+        let reaches = walked.reaches();
+        let (&[root], &[reach]) = (&walked.roots[..], &reaches[..]) else {
             panic!(
                 "{tag}: one crossing at Interval: {:?}, windows {:?}",
                 walked.roots, walked.windows

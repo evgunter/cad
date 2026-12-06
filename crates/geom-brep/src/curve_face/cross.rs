@@ -365,11 +365,10 @@ where
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self {
             t: _,
-            bracket: _,
+            held: _,
             point: _,
             door,
             rect,
-            along: _,
         } = self;
         f.debug_struct("Proposal")
             .field("candidate", &self.candidate())
