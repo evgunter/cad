@@ -2842,6 +2842,49 @@ fn cut_above(codes: SidePair) -> bool {
     codes.0 == SideCode::Out || codes.1 == SideCode::In
 }
 
+/// **Which ray of the pair's line `m = n_a × n_b` a cut sector's germ
+/// leaves along**, `true` for `+m`. A bound read `On` carries the ray
+/// along itself, so where one bound is `On` the ray is that bound's,
+/// read by its own direction: its departure can read the other bound
+/// past a joined run, on the side its first order does not, and the
+/// `above` end would then name the ray the bound does not run along
+/// (a hole's wall and a boss's wall nearly coplanar along their
+/// vertical edges, which leave the vertex one up and one down). Any
+/// other cut sector leaves from its `above` end ([`cut_above`]), along
+/// `n_s × n_d`: `+m` for A's sector, `−m` for B's (`a_side`).
+fn cut_ray<T: Decide>(
+    s: &BoolSector<T>,
+    codes: SidePair,
+    m: Vec3<T>,
+    a_side: bool,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let along = match codes {
+        (SideCode::On, SideCode::On) => None,
+        (SideCode::On, _) => Some(s.start),
+        (_, SideCode::On) => Some(s.end),
+        _ => None,
+    };
+    let Some(d) = along else {
+        return Ok(cut_above(codes) == a_side);
+    };
+    // A bound read `On` lies along the line, so its sense is the line's
+    // to within the band: its cosine against it is ±1.
+    match decide(
+        "bool_cut_on_ray",
+        Margin::of(d.normalize().dot(m.normalize())),
+        band,
+    )
+    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))?
+    {
+        Sign::Positive => Ok(true),
+        Sign::Negative => Ok(false),
+        Sign::Zero => Err(BooleanError::ClassificationInvariant {
+            what: "a bound read On against a face lies square to the faces' line",
+        }),
+    }
+}
+
 /// Whether a sector's two bounds lie definitely on one side of the
 /// other's plane: the sector meets that plane only at the vertex.
 pub(super) fn one_side(codes: SidePair) -> bool {
@@ -3142,14 +3185,16 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                         // sides of it, along the ray leaving its `above`
                         // side ([`crate::star::germ_line`]), a bound read On
                         // carrying the ray along itself. The pair meets in
-                        // a germ where the two cuts name one ray: `n_b × n_a`
-                        // is `−(n_a × n_b)`, so where their `above` ends
-                        // differ.
+                        // a germ where the two cuts name one ray of
+                        // `m = n_a × n_b` ([`cut_ray`]).
                         let (sa_codes, sb_codes) = pair_codes(sa, sb, band)?;
                         if one_side(sa_codes) || one_side(sb_codes) {
                             continue;
                         }
-                        if cut_above(sa_codes) == cut_above(sb_codes) {
+                        let m = sa.tangent().vec().cross(sb.tangent().vec());
+                        if cut_ray(sa, sa_codes, m, true, band)?
+                            != cut_ray(sb, sb_codes, m, false, band)?
+                        {
                             continue;
                         }
                         records.push(PairRecord {

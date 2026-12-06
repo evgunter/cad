@@ -348,12 +348,13 @@ fn review_curved_plate() {
     // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
     let straddle = " census=curve_pair_span_past_reach_straddle";
     report(bad, |b| {
-        let vertex = b.starts_with("plate r=0.05 lb=0.04 θ=0.0001: ")
+        let vertex = (b.starts_with("plate r=0.05 lb=0.04 θ=0.0001: ")
+            || b.starts_with("plate r=0.05 lb=0.04 θ=-0.0001: "))
             && b.contains("∪")
             && b.contains("t3p=false")
             && b.ends_with(straddle)
             && at_volume(b);
-        // At 1e-6, as in `review_curved`: these 6 runs.
+        // At 1e-6, as in `review_curved`: these 12 runs.
         let union: &[&str] = &["A ∪ B", "B ∪ A"];
         let coarse = straddles_at_coarse_band(
             b,
@@ -361,6 +362,9 @@ fn review_curved_plate() {
                 ("plate r=0.5 lb=0.4 θ=0.0001", union),
                 ("plate r=0.5 lb=0.4 θ=0.001", union),
                 ("plate r=0.05 lb=0.04 θ=0.001", union),
+                ("plate r=0.5 lb=0.4 θ=-0.0001", union),
+                ("plate r=0.5 lb=0.4 θ=-0.001", union),
+                ("plate r=0.05 lb=0.04 θ=-0.001", union),
             ],
         );
         vertex || coarse

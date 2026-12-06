@@ -364,6 +364,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "curve_face_departure" | "bool_departure_sense" => Coincide::SectorSide.subject(),
         "bool_sector_within"
         | "bool_sector_wall"
+        | "bool_cut_on_ray"
         | "bool_fan_side"
         | "bool_fan_nappe"
         | "bool_fans_coaxial"
