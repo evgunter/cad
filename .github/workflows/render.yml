@@ -536,7 +536,11 @@ jobs:
     # sheet, `wild` needs only the wild generator. The `*_WANTED` flags below
     # are what actually select, per step.
     if: ${{ needs.checkout-target.outputs.run_lanes == 'true' }}
-    timeout-minutes: 75
+    # The outer stop for a pathological run. The tour's teapot draws its
+    # pot, handle and spout as one union, whose evaluation, tier 3 and
+    # export, and the gallery document's evaluation of it again, cost the
+    # walk about half an hour at the default ε.
+    timeout-minutes: 130
     env:
       # WHICH HALVES THIS RUN WANTS. Written once here rather than repeated
       # in nine `if:` expressions — the previous arrangement had the same

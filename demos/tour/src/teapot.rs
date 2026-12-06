@@ -1814,12 +1814,9 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
         if let Err(e) = join_outcome(ev, r.joined) {
             panic!("{what}: the joined teapot refuses where the spout joins: {e:?}");
         }
+        // Tier 3 is the drawing's own: the tour validates every body it
+        // draws, so it is not asked twice here.
         let joined = body_at(ev, r.joined, tol);
-        assert_eq!(
-            pncad::topo::validate_geometric(&joined, tol),
-            Ok(()),
-            "{what}: tier 3"
-        );
         assert_eq!(
             (joined.solids().count(), joined.shells().count()),
             (1, 1),
