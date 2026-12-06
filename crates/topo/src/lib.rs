@@ -1705,6 +1705,8 @@ mod rest_facts;
 pub use rest_facts::{EdgeClass, Geometric, TiedVertex, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
+#[cfg(any(test, feature = "test-support"))]
+pub use wedge_reach::near_locus_probe;
 pub(crate) mod vertex_section;
 
 pub use body::Body;

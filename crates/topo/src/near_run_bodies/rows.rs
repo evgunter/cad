@@ -745,3 +745,92 @@ fn the_controls_are_embedded_whole() {
         &the_revolved_notch(clear(), [100.0, -100.0, 100.0]),
     );
 }
+
+/// **Measurement only (the near-locus probe, M2): the tongue.** A slab
+/// `[0,4]×[−1,1]×[−1,0]` whose top `A` (`z = 0`) carries a thin wedge
+/// under `B` (`z = t·y`, `t = h/y0`) over `[0,1]×[0,1] ∪ [1,4]×[y0,1]`.
+/// `A` and `B` share `S`, `(0,0,0)–(1,0,0)`; past `S`'s end the line
+/// `y = z = 0` runs on inside `A`. `B`'s edge `T`, `y = y0, z = h` over
+/// `x ∈ [1,4]`, meets nothing `A` and `B` share and stands `h` over `A`,
+/// `y0` from the carrier and about `y0` from `S`'s span, closed beneath
+/// by the wall `F` (`h` high, its foot on `A` at `y = y0·(1 + w)`:
+/// vertical at `w = 0`, an undercut sloping back under `B` past it) and
+/// the vertical triangle `G` (`S`'s end, `T`'s start and `F`'s foot
+/// there, on the line through the first two). `T` starts at `x = xt`:
+/// at `1` it meets the end of `S`'s span.
+fn the_tongue(h: f64, y0: f64, w: f64, xt: f64) -> Built {
+    let t = h / y0;
+    polyhedron(
+        &[
+            ("L0", [0.0, -1.0, -1.0]),
+            ("L1", [4.0, -1.0, -1.0]),
+            ("L2", [4.0, 1.0, -1.0]),
+            ("L3", [0.0, 1.0, -1.0]),
+            ("U0", [0.0, -1.0, 0.0]),
+            ("U1", [4.0, -1.0, 0.0]),
+            ("S0", [0.0, 0.0, 0.0]),
+            ("S1", [1.0, 0.0, 0.0]),
+            ("Ga", [1.0 + (xt - 1.0) * (1.0 + w), y0 * (1.0 + w), 0.0]),
+            ("Tb", [xt, y0, h]),
+            ("Fa", [4.0, y0 * (1.0 + w), 0.0]),
+            ("Te", [4.0, y0, h]),
+            ("K0", [0.0, 1.0, t]),
+            ("K1", [4.0, 1.0, t]),
+        ],
+        &[
+            ("bottom", &["L0", "L3", "L2", "L1"]),
+            ("front", &["L0", "L1", "U1", "U0"]),
+            ("back", &["L2", "L3", "K0", "K1"]),
+            ("left", &["L0", "U0", "S0", "K0", "L3"]),
+            ("right", &["L1", "L2", "K1", "Te", "Fa", "U1"]),
+            ("A", &["U0", "U1", "Fa", "Ga", "S1", "S0"]),
+            ("F", &["Ga", "Fa", "Te", "Tb"]),
+            ("G", &["S1", "Ga", "Tb"]),
+            ("B", &["S0", "S1", "Tb", "Te", "K1", "K0"]),
+        ],
+        POSES[0],
+    )
+}
+
+/// The tongue at `h` and `y0`: tier 3's verdict (its first finding where
+/// it refuses), the verdict door's over every face and over `A, B`, and
+/// the near-locus census row of `S` (`crate::near_locus_probe`).
+fn tongue_report(what: &str, h: f64, y0: f64, w: f64, xt: f64) {
+    let built = the_tongue(h, y0, w, xt);
+    let (a, b) = (built.faces["A"], built.faces["B"]);
+    let reach = crate::WedgeReach::for_runs(&built.body);
+    for row in reach.near_locus_census() {
+        if row.faces.contains(&a) && row.faces.contains(&b) {
+            println!("{what} {SCALAR}: {}", row.json("tongue"));
+        }
+    }
+    println!(
+        "{what} {SCALAR}: faces {:?}",
+        built.faces.iter().collect::<Vec<_>>()
+    );
+    match crate::geometric(&built.body, tol()) {
+        Err(findings) => println!("{what} {SCALAR}: tier 3 refuses: {findings:?}"),
+        Ok(geometric) => {
+            let band = Band::linear(tol()).unwrap();
+            let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
+            let whole = crate::clearance::embedded(&geometric, all, band, budgets());
+            let pair = crate::clearance::embedded(&geometric, vec![a, b], band, budgets());
+            println!("{what} {SCALAR}: body {:?}", whole.verdict);
+            println!("{what} {SCALAR}: A,B {:?}", pair.verdict);
+        }
+    }
+}
+
+/// Prints, asserts nothing: run with
+/// `cargo test -p topo --lib near_run_bodies -- --ignored --nocapture the_tongue`.
+#[test]
+#[ignore = "measurement: the near-locus probe's M2"]
+fn the_tongue_is_measured() {
+    let w = std::env::var("TONGUE_W").map_or(0.2, |w| w.parse().unwrap());
+    let y0 = std::env::var("TONGUE_Y0").map_or(1e-2, |w| w.parse().unwrap());
+    let xt = std::env::var("TONGUE_XT").map_or(1.5, |w| w.parse().unwrap());
+    // In band: `h` half a band over `A`.
+    tongue_report(&format!("tongue h=0.5band y0={y0} w={w} xt={xt}"), 0.5 * band(), y0, w, xt);
+    // Its control: `h` five bands.
+    tongue_report(&format!("tongue h=5band y0={y0} w={w} xt={xt}"), 5.0 * band(), y0, w, xt);
+}

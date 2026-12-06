@@ -1221,7 +1221,26 @@ fn a_stepped_rings_floor_holds_against_its_end_caps() {
 /// battery refuses for check 12 at exactly the edges the merge kills and
 /// for nothing else, is asked on the facts the battery kept
 /// ([`topo::test_support::geometric_but_mergeable`]).
+/// Measurement hook: with `NEAR_LOCUS_CENSUS` set, every body asked
+/// through this file's doors prints the near run of each face beside
+/// each edge read from three loci (`topo::near_locus_probe`), tagged
+/// with the test, the scalar and the face count.
+fn census<T: Scalar>(body: &Body<T>) {
+    if std::env::var_os("NEAR_LOCUS_CENSUS").is_some() {
+        let test = std::thread::current().name().unwrap_or("?").to_string();
+        let tag = format!(
+            "sweep/{test}/{}/{}",
+            std::any::type_name::<T>(),
+            body.faces().count()
+        );
+        for row in topo::WedgeReach::for_runs(body).near_locus_census() {
+            println!("{}", row.json(&tag));
+        }
+    }
+}
+
 fn geometric<T: Scalar>(body: &Body<T>) -> topo::Geometric<'_, T> {
+    census(body);
     topo::geometric(body, tol()).unwrap_or_else(|_| {
         topo::test_support::geometric_but_mergeable(body, tol()).unwrap_or_else(|findings| {
             panic!("tier 3's local battery refuses this body, so it is not asked: {findings:?}")
@@ -1362,6 +1381,7 @@ fn half_cone<T: Scalar>() -> topo::AtRestBody<T> {
 fn embedding_of_finished<T: Scalar + geom_core::Certifies>(
     body: &topo::AtRestBody<T>,
 ) -> topo::clearance::EmbeddingReport {
+    census(body);
     topo::clearance::embedded(
         &body.geometric(),
         body.faces().map(|(k, _)| k).collect(),

@@ -273,6 +273,18 @@ impl<T: geom_core::spline::SpanLocate> Keyed<T> {
         beside: &Beside<'_, T>,
     ) -> Option<Option<geom_core::Lever<T>>> {
         let from = self.edges.get(&edge)?.chords.as_deref()?;
+        self.near_from_edge_over(edge, beside, from)
+    }
+
+    /// [`Self::near_from_edge`] with the distance read from `from`, the
+    /// shared locus as its caller cuts it, in place of `edge`'s own span.
+    fn near_from_edge_over(
+        &self,
+        edge: EdgeKey,
+        beside: &Beside<'_, T>,
+        from: &geom_brep::Chords<T>,
+    ) -> Option<Option<geom_core::Lever<T>>> {
+        self.edges.get(&edge)?;
         let on_both = |key: EdgeKey, part: &Part<T>| match beside {
             Beside::Face(other) => other.edges.contains_key(&key),
             Beside::Itself => part.uses > 1,
@@ -308,6 +320,11 @@ impl<T: geom_core::spline::SpanLocate> Keyed<T> {
             .near_from_vertex(at)
     }
 }
+
+/// The near-locus census probe (measurement only).
+#[cfg(any(test, feature = "test-support"))]
+#[path = "near_locus_probe.rs"]
+pub mod near_locus_probe;
 
 /// One edge of a face's boundary as the crossing count reads it: its
 /// carrier, its span, and how many times the face uses it.
