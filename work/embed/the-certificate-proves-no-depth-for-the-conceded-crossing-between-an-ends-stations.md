@@ -8,6 +8,7 @@ priority: P2
 cost: M
 rides_with: no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question
 design: true
+refs: [8533]
 ---
 
 
