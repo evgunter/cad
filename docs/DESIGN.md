@@ -1812,9 +1812,11 @@ such poses, never a space and never a frame standing for a part's
 coordinates, and no space has roles a mate can read. A mate states a physical relation; a
 placement whose source touches nothing has none, and its values state
 the whole motion. A mate holds no number of its own, and its sense is
-a construction (`Flip`) on one side (a flag's `Flip` keeps its side:
-the half-turn about the line in its plane perpendicular to the flag's
-line); a number a kind's own equation fixes (a standoff along a
+its own, same or opposed; each side is a pose read as it is, and a
+side that resolves to a `Flip` that only reverses a sense is refused,
+at the edit door and again at evaluation (a flag's `Flip` keeps its
+side: the half-turn about the line in its plane perpendicular to the
+flag's line); a number a kind's own equation fixes (a standoff along a
 plane's normal) is a construction on the target, never a value. Which
 copy is defined is which placement reads it, and a pose of another
 copy is read as that copy carries it. A mate places and never checks.
@@ -1842,7 +1844,7 @@ placement, as a mate's target is; the
 one **spin** is the angle about the target's own direction (its
 outward normal for a plane), whatever the contact's sense, left after
 the least turn, so no reference axis is chosen on either side, a
-flip written on either side of a rest turns the spin the same way, and
+rest turns the spin the same way whatever its sense, and
 zero says the two spaces agree, up to the orientation, as far as the mates
 allow. The written slides are admitted only where they are
 independent and span what the mates leave: for carried axes decided
