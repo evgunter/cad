@@ -75,10 +75,10 @@ use geom_core::{
 use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
 
 use super::arms::{
-    ArmRecord, BallSection, BandRecord, Banded, BlendArm, Branch, Meridian, Regulated, Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted, Unregulated,
-    chamfer_feet, chamfer_frustum, chamfer_setback_point,
-    chamfer_strip, inward_unit, line_meet, offset_room, plane_plane_blend, plane_sphere_blend,
-    plane_sphere_room, refused_at,
+    ArmRecord, BallSection, BandRecord, Banded, BlendArm, Branch, Meridian, Regulated, Ruling,
+    Spine, SupportTrace, TrimRecord, TrimShape, Unminted, Unregulated, chamfer_feet,
+    chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room,
+    plane_plane_blend, plane_sphere_blend, plane_sphere_room, refused_at,
 };
 use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut};
 use super::build::fan_at;
@@ -293,6 +293,10 @@ pub struct BlendRequest<'a, T: Real> {
 /// arms' records.
 pub(crate) type RecordChain<T> = Chain<T, ArmRecord<T>>;
 
+/// The chains [`split_at_decided_turns`] broke at their turns, and the
+/// tangent joints it read where they do not break.
+pub(crate) type BrokenChains<T, B> = (Vec<Chain<T, B>>, Vec<topo::Coincidence>);
+
 impl<T: Decide + Bounds> Link<T, ArmRecord<T>> {
     /// **The link once predicate 3 has decided it**: a rolling ball's
     /// band decided on its own spine and ball on `band`
@@ -312,11 +316,9 @@ impl<T: Decide + Bounds> Link<T, ArmRecord<T>> {
         self.try_map_blend(|record| {
             let ball = record.band.ball();
             let decided = if rolling_ball {
-                record.regulated(
-                    BlendDecision::SpineRegularity.predicate(),
-                    band,
-                    |radius| straight_spine_regularity(radius, band),
-                )
+                record.regulated(BlendDecision::SpineRegularity.predicate(), band, |radius| {
+                    straight_spine_regularity(radius, band)
+                })
             } else {
                 record.ruled()
             };
@@ -2025,7 +2027,7 @@ pub(crate) fn split_at_decided_turns<T: Decide + Bounds, B: Banded<T>>(
     body: &Body<T>,
     chains: Vec<Chain<T, B>>,
     band: Band,
-) -> Result<(Vec<Chain<T, B>>, Vec<topo::Coincidence>), BlendError> {
+) -> Result<BrokenChains<T, B>, BlendError> {
     let mut broken: Vec<Chain<T, B>> = Vec::with_capacity(chains.len());
     let mut joints = Vec::new();
     for chain in chains {

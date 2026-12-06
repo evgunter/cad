@@ -256,7 +256,9 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
         Vec3::new(1.0, 0.0, 0.0),
         1.0,
     );
-    let regulated = record.ruled::<()>().expect("a chamfer's band asks predicate 3 nothing");
+    let regulated = record
+        .ruled::<()>()
+        .expect("a chamfer's band asks predicate 3 nothing");
     match regulated.mint(Band::linear(Tol::witness()).unwrap()) {
         Err(Unminted::Size(refused)) => {
             assert_eq!(refused.size, ArmSize::Trim);

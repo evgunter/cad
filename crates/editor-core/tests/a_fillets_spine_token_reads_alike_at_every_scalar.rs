@@ -90,7 +90,10 @@ fn filleted_lantern() -> (ProfileDoc, RecipeNodeId, VarId) {
 
 /// A box on the radius alone, offsets `[-w, w]`.
 fn on_radius(radius: VarId, w: f64) -> ParamBox {
-    ParamBox::from_axes(BTreeMap::from([(radius, BoxAxis::Varying { lo: -w, hi: w })]))
+    ParamBox::from_axes(BTreeMap::from([(
+        radius,
+        BoxAxis::Varying { lo: -w, hi: w },
+    )]))
 }
 
 fn opts(box_: Option<ParamBox>) -> EvalOptions {
@@ -126,7 +129,13 @@ fn at_sym(doc: &ProfileDoc, box_: ParamBox) -> Evaluation<Sym<Interval>> {
         max_degree: DEFAULT_SYM_MAX_DEGREE,
     };
     let (ev, _) = with_session_rules(budget, SymRules::shipped(), || {
-        evaluate::<Sym<Interval>>(doc, None, &CancelToken::new(), &opts(Some(box_)), Tol::witness())
+        evaluate::<Sym<Interval>>(
+            doc,
+            None,
+            &CancelToken::new(),
+            &opts(Some(box_)),
+            Tol::witness(),
+        )
     });
     ev
 }
@@ -149,7 +158,11 @@ fn a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal
     );
     assert_eq!(standing(&iv, fillet), Ok(()), "Interval at the nominal");
     let sy = at_sym(&doc, nominal);
-    assert_eq!(standing(&sy, fillet), Ok(()), "Sym<Interval> at the nominal");
+    assert_eq!(
+        standing(&sy, fillet),
+        Ok(()),
+        "Sym<Interval> at the nominal"
+    );
 }
 
 /// Over a box of real width on the radius (half-width 1e-11) the spine
