@@ -2,10 +2,12 @@
 id: a-section-ellipse-split-at-the-seam-stores-its-arcs-a-quarter-turn-apart-and-no-corner-reads-them-as-one
 kind: issue
 title: A section ellipse split at a seam vertex stores its two shared arcs a quarter turn apart, so one_conic says two and the pair refuses Structural at once
-status: open
+status: closed
 opened: 2026-12-04
 priority: P2
 cost: M
+closed: 2026-12-06
+pr: 8195
 ---
 
 
@@ -44,3 +46,25 @@ Either the split stores every arc of one section ellipse on one statement
 or `one_conic` reads a quarter-turn restatement as one conic within the
 band, which would be a new ε concession beside `one_stated_conic`'s
 "nothing a rounding apart is one", so a design question for Ev.
+
+## Closed (superseded by PR 8129, recorded in PR 8195)
+
+Main's PR 8129 reads two shared arcs that are not one conic, joined G1
+with their lean undecided within the band, as one run through the vertex
+(`reading_in`'s `OnShared::Both` arm, `runs_through`). The quarter-turned
+arcs are such a pair: `one_conic` still says two, by design, and the run
+reading reads them on a plane's chart, which the carrier arm needs alone.
+
+- Pinned by
+  `injective::presentation_rows::two_shared_arcs_of_an_ellipse_a_quarter_turn_apart_are_read_as_one_run`.
+  The quarter-turned halves are read as one run through either vertex,
+  nothing past. The control, stated alike, is read as the ellipse.
+- On the witness
+  (`split_across_a_revolve_seam::a_plane_touching_a_bore_rim_splits_alike_under_either_normal`),
+  the 8 asks this row listed no longer refuse at the shared edge. On 8188
+  merged with main they refuse further on, typed `Uncertified { Vertex,
+  Departure }` at the touch vertex: 49 E and 32 Vertex/Departure, the same
+  with or without 8195.
+
+The design question this row asked (read a quarter turn as one conic within
+the band) no longer gates any ask. It is left unasked.
