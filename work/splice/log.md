@@ -2146,3 +2146,11 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - The cause: the pair whose bounds are both On (the hole's vertical edge collinear with the boss's) is skipped by the cut rule but still folded in by recl (`EdgeGerm::Folded`), which leaves three survivors.
     - Bisected: with `rays_within` restored, the plate behaves as on main.
   - **Sent back to both fork-2 designers (Opus) as round 2:** the cut rule's On case against recl's fold.
+- 2026-12-06 17:40Z — **Fork 2, round 2 (the plate pose): the two designers converged independently.**
+  - **The fault.** The cut rule stands; its `cut_above` shortcut is what fails. Where a sector has exactly one On bound, the ray is that bound's own direction along m = n_a × n_b. At the plate (θ=+1e-4, the tangent planes 1e-4 rad apart), the departure of A3's other bound reads opposite to its first order, so (A3, B0) was recorded although the two sectors share no ray. recl's fold correctly moved it onto (A3, B2), giving the third survivor. recl needs no change.
+  - **The rule:** a sector with one On bound names ±m by that bound's sign; record the pair iff both sectors name the same ray.
+  - **Measured by both designers:**
+    - the plate at ±θ, all six ops: no odd-records refusal;
+    - the −θ unions, which main refused with `UnpairedLooseEnds`, now build at volume with the filed straddle;
+    - the crescent rows, the mirror pose and `review_curved` at both ε are unchanged.
+  - Designer B's diff (`cut_ray`, a SITES line, the widened plate filter) was sent to lane A. No ratified text changes.
