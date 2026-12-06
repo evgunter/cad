@@ -56,3 +56,22 @@
   its merge: `graph-pane` and `graph-status-in-properties` open; the
   tree's retirement, cones and find-node re-parked on the units they
   need.
+- 2026-12-05 — Ev signed off G6 on PR 8380 ("looks good!"); merged,
+  with the nesting row closed as answered. Dispatched
+  `graph-status-in-properties` (`graph/status-in-properties`; single
+  FULL, Opus 5.5): it moves rather than copies the tree's failure
+  words, so G4 holds while the tree still stands. `graph-pane` waits
+  for the model and layout lanes to land rather than stacking on them,
+  since their APIs can still move in review.
+- 2026-12-05 — PR 8403 (`graph-seat-class-vocabulary` +
+  `graph-recipe-graph-model`) merged on green CI after a single FULL
+  review on Opus 5.5 (mergeable, no MAJOR; two MINORs and the style
+  points fixed in one pass, read by the orchestrator). `crate::seatclass`
+  replaces `world::reads_as_body` (material / shape / reference;
+  `Tool` is a split's plane, so Reference); `crate::graph` gives boxes,
+  arrows equal to `Doc::upstream`, and `upstream_cone`/`downstream_cone`.
+  Class finding, logged here: a test moved to the slow set by the
+  0.25 s rule leaves the property it guards unguarded at the PR gate
+  for edits to the code it covers; the fix here was a fast-set guard on
+  one small fixture beside the corpus row. Lanes landing a slow corpus
+  row should ship that pair.
