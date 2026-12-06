@@ -2,7 +2,9 @@
 id: main-red-the-binding-census-does-not-list-openpath
 kind: issue
 title: main red: the binding census finds pncad's OpenPath re-export neither bound nor listed
-status: open
+status: closed
+closed: 2026-12-06
+pr: 8503
 opened: 2026-12-06
 priority: P1
 cost: E
@@ -36,3 +38,9 @@ census but does not list `OpenPath`.
 reason: `SHAPE` beside `PartialPath`, or a `GAP` naming its owner if
 Python should get a path door. Which of the two is PYDOOR's call. The
 python suite must be green on the PR that does it.
+
+## Closed (2026-12-06)
+
+PYDOOR's PR 8503 (`pydoor/seat`, commit `a3f23af4f2b`) lists `OpenPath`
+in the census, and the census-rows lane saw the python suite green on
+PR 8490 after merging it.
