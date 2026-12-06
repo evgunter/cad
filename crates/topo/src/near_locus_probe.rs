@@ -628,7 +628,28 @@ impl WedgeReach<'_, f64> {
                         }
                     }
                 }
-                return odd.then_some((h.abs(), "plane foot inside (even-odd)"));
+                if !odd {
+                    return None;
+                }
+                // A second reading of inside, the kernel's own, kept in
+                // the label: the even-odd count is the measurement's.
+                let mut errors = Vec::new();
+                let held = crate::census::face_holds(
+                    body,
+                    other,
+                    Point3::new(f[0], f[1], f[2]),
+                    band,
+                    "near_locus_probe",
+                    &mut errors,
+                );
+                let how = match held {
+                    Some(Some(crate::FaceContainment::In)) => "plane foot inside (even-odd; face_holds In)",
+                    // The two readings disagree: the foot is not counted.
+                    Some(Some(crate::FaceContainment::Out)) => return None,
+                    Some(Some(_)) => "plane foot inside (even-odd; face_holds ON boundary)",
+                    _ => "plane foot inside (even-odd; face_holds undecided)",
+                };
+                return Some((h.abs(), how));
             }
             let s = surface.as_ref()?;
             let mut q = Point3::new(p[0], p[1], p[2]);
