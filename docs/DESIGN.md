@@ -979,8 +979,9 @@ tiers".
   wholly within the band of the other. It reads both as distances to the
   other face itself, never to the surface or the curve a cell lies on
   continued past it ([topology.census]). Each such part is asked its
-  least distance to the other face: to that face's boundary, and to its
-  surface where the nearest point of the surface lies in the face. More
+  least distance to the other face as trimmed, bounded from below over
+  the whole of that face with the surface outside its trim left out, so
+  nothing asks where on the face the least is attained. More
   than the band clears it, and a reading inside the band refuses, naming
   the part, the face and the gap; between two faces that meet this is
   the one distance that refuses, since between their cells a distance
