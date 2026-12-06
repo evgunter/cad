@@ -2902,11 +2902,8 @@ NOT_BOUND = {
     # `inconsistent_arc` with its check left behind. `Gate`,
     # `EscalatedAt` and `ArcRead` are the same footing: the escalation
     # arms' gate and site, and the read-back arms' read, crossing as
-    # the arm's word with the field left behind. `RecordedDirection`
-    # is `InconsistentDirection`'s and `DirectionBelowSceneResolution`'s,
-    # on `ArcCheck`'s footing.
+    # the arm's word with the field left behind.
     "ArcCheck": INTERIOR,
-    "RecordedDirection": INTERIOR,
     "ArcRead": INTERIOR,
     "ContactKind": INTERIOR,
     "EscalatedAt": INTERIOR,
@@ -3635,6 +3632,9 @@ NOT_BOUND = {
     "DivergedAt": SHAPE,
     "DEFAULT_MAX_DEPTH": SHAPE,
     "DEFAULT_MAX_LEAVES": SHAPE,
+    "DEFAULT_SYM_MAX_DEGREE": SHAPE,
+    "DEFAULT_SYM_MAX_TERMS": SHAPE,
+    "DEFAULT_SYM_RETRY": SHAPE,
     "DriveConfig": SHAPE,
     "DriveRefusal": SHAPE,
     "HistogramRow": SHAPE,
@@ -3661,6 +3661,7 @@ NOT_BOUND = {
     "SensitivityRefusal": SHAPE,
     "Stackup": SHAPE,
     "StackupRefusal": SHAPE,
+    "SymbolicDials": SHAPE,
     "Unavailable": SHAPE,
     "Unsettled": SHAPE,
     "WorstCase": SHAPE,

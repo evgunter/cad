@@ -35,10 +35,16 @@ fn ipt(p: Point3<f64>) -> Point3<Interval> {
 
 /// The old reading: the pieces cut over the edge's own span.
 fn old_reading<T: SpanLocate>(c: &Curve3<T>, span: (T, T), p: Point3<T>) -> T {
-    Locus::Pieces(span_pieced(c, span).1, Gauge::of(c)).distance_below(p)
+    Locus::Pieces { over: span, pieces: span_pieced(c, span).1, gauge: Gauge::of(c) }.distance_below(p)
 }
 fn new_reading<T: SpanLocate>(c: &Curve3<T>, span: (T, T), p: Point3<T>) -> T {
-    Locus::of(c, span).distance_below(p)
+    Locus::of_m(c, span, 0).distance_below(p)
+}
+fn locus_span<T: SpanLocate>(c: &Curve3<T>, span: (T, T)) -> (T, T) {
+    match Locus::of_m(c, span, 0) {
+        Locus::Pieces { over, .. } => over,
+        _ => span,
+    }
 }
 
 /// Sampled distance from `p` to `c` over `(t0, t1)`: never under the true one.
@@ -305,7 +311,7 @@ fn probe_c_the_periodic_arm_across_turns() {
                 };
                 let truth = sampled(&c, (0.0, period), s, 8000);
                 let new = new_reading(&c, span, s);
-                let from_zero = Locus::Pieces(span_pieced(&c, (0.0, period)).1, None).distance_below(s);
+                let from_zero = Locus::Pieces { over: (0.0, period), pieces: span_pieced(&c, (0.0, period)).1, gauge: None }.distance_below(s);
                 let inew = new_reading(&lc, ispan, ipt(s));
                 if new > truth * (1.0 + 1e-9) + 1e-12 || inew.lo() > truth * (1.0 + 1e-9) + 1e-12 {
                     bad += 1;
@@ -371,4 +377,45 @@ fn probe_d_what_the_units_periodic_row_reads() {
         inew.lo(),
         inew.hi()
     );
+}
+
+/// Delta probe: a periodic cubic whose base knot is not 0 and whose
+/// period is not 1 (`PeriodicNurbs3::new`), as built and run back.
+#[test]
+fn probe_e_a_periodic_loop_off_the_unit_turn() {
+    for (u0, period) in [(0.0, 1.0), (0.1, 0.7), (-3.7, 7.25), (5.0, 1.0 / 3.0)] {
+        let n = 24;
+        let knots: Vec<f64> = (0..n).map(|i| u0 + period * (i as f64) / (n as f64)).collect();
+        let control: Vec<Point3<f64>> = (0..n)
+            .map(|i| {
+                let a = core::f64::consts::TAU * (i as f64) / (n as f64);
+                Point3::new(a.cos(), a.sin(), 0.0)
+            })
+            .collect();
+        let Ok(built) = geom::PeriodicNurbs3::new(knots, control, period) else {
+            println!("[probe E] ({u0}, {period}) refused");
+            continue;
+        };
+        for (how, spline) in [("as built", built.clone()), ("run back", built.reversed())] {
+            let c = Curve3::Periodic(std::sync::Arc::new(spline));
+            let lc = lift(&c);
+            let s = Point3::new(0.85, 0.0, 0.0);
+            let truth = sampled(&c, (u0, u0 + period), s, 20000);
+            let truth_back = sampled(&c, (-u0 - period, -u0), s, 20000);
+            let span = (u0 + 0.37 * period, u0 + 0.45 * period);
+            let over = locus_span(&c, span);
+            let new = new_reading(&c, span, s);
+            let ispan = (Interval::from_f64(span.0), Interval::from_f64(span.1));
+            let inew = new_reading(&lc, ispan, ipt(s));
+            let cuts = span_cuts(locus_span(&lc, ispan));
+            let nonpoint = cuts
+                .iter()
+                .filter(|(a, b)| a.point_value().is_none() || b.point_value().is_none())
+                .count();
+            println!(
+                "[probe E] base {u0}, period {period}, {how}: over {over:?}; sampled {truth:.6} (other sense {truth_back:.6}); f64 {new:.6}; Interval [{:.6}, {:.6}]; pieces off a point {nonpoint} of {}",
+                inew.lo(), inew.hi(), cuts.len()
+            );
+        }
+    }
 }

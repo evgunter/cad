@@ -1276,10 +1276,10 @@ fn place<T: topo::AtRestPolicy + Decide>(
 fn family_of<T: topo::AtRestPolicy + Decide>(
     results: &Results<T>,
     at: RecipeNodeId,
-) -> Option<&super::FamilyResult<T>> {
+) -> Option<&Arc<super::FamilyResult<T>>> {
     match results.get(&at)? {
         super::NodeResult::Members(family) => Some(family),
-        super::NodeResult::Ok(value) => value.whole().map(Arc::as_ref),
+        super::NodeResult::Ok(value) => value.whole(),
         super::NodeResult::Failed(_) | super::NodeResult::Poisoned { .. } => None,
     }
 }
@@ -1302,9 +1302,9 @@ fn placed_family<T: topo::AtRestPolicy + Decide>(results: &Results<T>, at: Recip
 fn family_holding<T: topo::AtRestPolicy + Decide>(
     results: &Results<T>,
     at: RecipeNodeId,
-) -> Option<&super::FamilyResult<T>> {
+) -> Option<&Arc<super::FamilyResult<T>>> {
     family_of(results, at).or_else(|| match results.get(&at)? {
-        super::NodeResult::Ok(value) => value.projected_from.as_deref(),
+        super::NodeResult::Ok(value) => value.projected_from.as_ref(),
         _ => None,
     })
 }
@@ -1392,7 +1392,7 @@ fn value_as<'v, T: topo::AtRestPolicy + Decide>(
             let found = results
                 .get(&input)
                 .and_then(super::NodeResult::family)
-                .map(super::FamilyResult::kind_name)
+                .map(|family| family.kind_name())
                 .unwrap_or_else(|| unreachable!("`usable_in` reads the family it names"));
             Err(operand_refusal(input, expected, found))
         }
@@ -3059,7 +3059,7 @@ fn wire_clearance<'r, T>(
 where
     T: Decide + topo::AtRestPolicy,
 {
-    use crate::clearance::{ClearanceRefusal, ClearanceReport};
+    use crate::clearance::{ClearanceRefusal, ClearanceReport, RebuildHold};
     let answer = |report: ClearanceReport| {
         Ok(OpOut::plain(
             ValuePayload::Assertion(crate::measure::AssertionVerdict::Clearance(Box::new(
@@ -3146,9 +3146,10 @@ where
         (Err(r), _) | (_, Err(r)) => return answer(ClearanceReport::refused(refused(r))),
     };
     // The `f64` bodies the verifier reads, in the same frame.
-    let rebuilt = witness
+    let bodies = witness
         .ok_or_else(|| "no f64 rebuild stands beside this evaluation".to_owned())
         .and_then(|w| w.bodies([sides[0], sides[1]]));
+    let verified = std::cell::Cell::new(false);
     let sweep = topo::clearance::Sweep {
         bound: bounds.sweep_bound(),
         band: b,
@@ -3156,7 +3157,8 @@ where
     };
     let report = lane.sweep(&sweep, &wa, &wb, sa.same_body(&sb), |candidate| {
         let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());
-        let [bx, by] = rebuilt.as_ref().map_err(Clone::clone)?;
+        verified.set(true);
+        let [bx, by] = bodies.as_ref().map_err(Clone::clone)?;
         crate::clearance::closest_pair(
             (*bx, *by),
             faces,
@@ -3189,7 +3191,12 @@ where
         );
     }
     let verdict = crate::clearance::verdict_of(report.verdict.clone(), param, sides, refused);
-    answer(ClearanceReport::of(verdict, &report))
+    let read = verified.get().then(|| {
+        witness
+            .and_then(|w| w.read(sides))
+            .map_or(RebuildHold::Unkeyed, RebuildHold::Stood)
+    });
+    answer(ClearanceReport::of(verdict, &report).having_read(read))
 }
 
 /// **The `f64` rebuild a clearance's verifier reads**, and the parameter
@@ -3206,6 +3213,26 @@ pub(crate) struct Witnessing<'a> {
 }
 
 impl Witnessing<'_> {
+    /// **What a verifier reading `sides` of this rebuild stands on**
+    /// ([`crate::clearance::RebuildRead`]): its point, and the rebuild's
+    /// content key at each side. `None` where a side has no key: the
+    /// verifier reads no body there.
+    pub(crate) fn read(
+        &self,
+        sides: [(RecipeNodeId, u32); 2],
+    ) -> Option<crate::clearance::RebuildRead> {
+        let key = |(at, _): (RecipeNodeId, u32)| {
+            self.results
+                .get(&at)
+                .and_then(super::NodeResult::content_key)
+        };
+        Some(crate::clearance::RebuildRead {
+            param: self.param.clone(),
+            sides,
+            keys: [key(sides[0])?, key(sides[1])?],
+        })
+    }
+
     /// The two seats' bodies in the rebuild — output `index` of node
     /// `at`, each — read into the frame the lane's pair is decided in.
     ///
@@ -3981,7 +4008,7 @@ fn reads_projected<T: topo::AtRestPolicy + Decide>(
 /// holds** ([`member_projected`], `xs[i]`): for the test support only.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
-    family: &super::FamilyResult<T>,
+    family: &Arc<super::FamilyResult<T>>,
     port: u8,
     at: &[i64],
 ) -> Result<Arc<NameTable>, NodeErrorKind> {
@@ -4003,7 +4030,7 @@ pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
 /// [`NodeErrorKind::MemberOutOfRange`] where no member stands at `at`;
 /// [`member_port`]'s refusal of a member that holds no body.
 fn member_projected<T: topo::AtRestPolicy + Decide>(
-    family: &super::FamilyResult<T>,
+    family: &Arc<super::FamilyResult<T>>,
     port: u8,
     at: &[i64],
 ) -> Result<(RecipeNodeId, u32, super::NodeValue<T>), NodeErrorKind> {
@@ -4019,7 +4046,7 @@ fn member_projected<T: topo::AtRestPolicy + Decide>(
             index,
             super::NodeValue {
                 family: None,
-                projected_from: Some(Arc::new(family.clone())),
+                projected_from: Some(Arc::clone(family)),
                 ..OpOut::empty_in(member, place.carry)
             },
         ));
@@ -4040,7 +4067,7 @@ fn member_projected<T: topo::AtRestPolicy + Decide>(
             outputs: Arc::new([names]),
             carry: place.carry,
             family: None,
-            projected_from: Some(Arc::new(family.clone())),
+            projected_from: Some(Arc::clone(family)),
             ..member.clone()
         },
     ))
@@ -4374,8 +4401,11 @@ impl<T: Decide + topo::AtRestPolicy> MemberRead<T> {
 /// `from` its first member: judged pairwise, folded in list order, named
 /// by the union's end pass, so neither the names nor the judged rows say
 /// in which order the tools were listed (a fold step's rows follow it,
-/// as a union's do). A `from` that holds pieces is cut
-/// piece by piece ([`distribute`]).
+/// as a union's do). The pair run and the fold name an entity alike
+/// (`names/README.md`: the face rule is one for the union, the
+/// intersect and the subtract), so a tool added or dropped renames
+/// nothing the other tools' cuts made. A `from` that holds pieces is
+/// cut piece by piece ([`distribute`]).
 fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     verb: &crate::verbs::boolean::PairVerb<T>,
     id: RecipeNodeId,

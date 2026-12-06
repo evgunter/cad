@@ -2,13 +2,15 @@
 id: graph-seat-class-vocabulary
 kind: unit
 title: graph: lift world::reads_as_body into a viewer seat-class vocabulary (material / shape / reference)
-status: dispatched
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: E
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
 branch: graph/seat-class-and-model
+closed: 2026-12-05
+pr: 8403
 ---
 
 
@@ -29,3 +31,9 @@ that it moves to editor-core if a second client needs it.
 `world`'s hiding rule reads `material` only, behaviour unchanged. No
 copy of the old table remains in `world.rs`. No editor-core edit.
 Review: single (STYLE), Opus 5.5 (sitting is Opus-only).
+
+## Closed
+
+PR 8403: `crate::seatclass`, with `world`'s hiding rule reading
+`Material`. The `reads_as_body` citations in other programs' rows go
+stale, which their owners accept.

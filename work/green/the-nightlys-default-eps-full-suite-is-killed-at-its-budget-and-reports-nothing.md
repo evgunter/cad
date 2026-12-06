@@ -2,8 +2,9 @@
 id: the-nightlys-default-eps-full-suite-is-killed-at-its-budget-and-reports-nothing
 kind: issue
 title: The nightly's default-eps full suite is killed at its 105-minute budget and writes no report, so a default-eps slow-set red on main shows nowhere
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-06
 priority: P1
 cost: M
 ---
@@ -51,3 +52,36 @@ one) or a hung test is the cause; the log's last lines before the kill
 say which.
 
 Signed: (BOXFINISH orchestrator)
+
+## Closed (2026-12-06, `green/nightly-default-shards`)
+
+Measured from the nightly's own logs. **No hang**, though one row nearly
+is one, and **plain growth** on top of it. The suite also has a broken stop.
+
+- **Growth.** The default-ε row summed 18,575 s of test time on 11-26
+  (it finished in 78 minutes). On 12-05 it summed at least 22,645 s, with
+  2,600 tests unreached at the kill, so the whole row is about 7.5 hours,
+  over what four threads get through in 105 minutes. The growth is
+  `sweep::all` at the default ε, from PR 7801. That is INSIDE's open P0
+  `main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours`,
+  and the nightly's numbers are added to it. The 1e-6 row did not grow.
+- **The stop never worked.** On every budget hit, 11-26 to 12-05,
+  `timeout --signal=INT --kill-after=5m 105m` returned 137 within two
+  seconds of the budget, before nextest printed anything. So no leg that
+  ran out of time wrote a report. The same nextest version under GNU
+  `timeout` stops cleanly (124, junit written), and the runner image is
+  now ubuntu-26.04. The budget is now `scripts/budgeted-run.sh`, and on
+  the dispatched run it stopped three legs at 105 minutes with 124 and a
+  junit report each.
+- **Fix.** The default row runs as three `hash:k/3` shards and 1e-12 as
+  five. Every leg gets 12 GB of swap and the resource sampler. The cone
+  row, `reach_cone_root_lane::every_op_on_a_cone_wall_…`, joins the
+  priority list. `[profile.ci]` ends any test at 30 minutes, because at
+  the default ε that cone row alone ran 5,932 s unfinished.
+
+Dispatched nightly 47580649805, at `2f4cb3e17c` (three default shards and
+four 1e-12 shards, with no 30-minute end yet). The default row reported
+all 22,445 tests, 3/3 legs, in `full suite coverage`. The 1e-12 row did
+not: two legs hit their budget behind the cone row and the other
+PR-7801 runaways, and one lost its runner. The runner losses are filed
+on CIW as `the-nightlys-1e-12-legs-lose-their-runner-mid-suite` (P1).

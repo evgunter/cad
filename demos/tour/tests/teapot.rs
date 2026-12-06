@@ -62,9 +62,7 @@ mod spout_union_runs {
     //! between two walls keeps an arc of its spline and the rest of the
     //! curve runs on inside the belly, where the walls met before the
     //! cut. A wall's boundary runs on beside that continuation, and its
-    //! run from the seam is read across it, from the whole carrier: on
-    //! four seams the arc alone reads the wall's far stations up to an
-    //! eighth farther than the carrier does.
+    //! run from the seam is read across it, from the whole carrier.
 
     use demo_tour::teapot::*;
     use pncad::geom::Curve3;
@@ -88,26 +86,20 @@ mod spout_union_runs {
             .fold(0.0, f64::max)
     }
 
-    /// Each run tier 3 keeps from a seam whose span is short of its
-    /// carrier's domain is never past the run its stations show sampled
-    /// against the whole carrier, and not under 98 hundredths of it; the
-    /// population holds 32 such runs, 8 of them where the arc alone
-    /// reads more than a twentieth past the carrier.
+    /// Each run tier 3 keeps from a seam whose span is not its carrier's
+    /// domain is never past the run its stations show sampled against
+    /// the whole carrier, and not under 98 hundredths of it. The
+    /// population is asserted whole: 32 such runs, 8 of them where the
+    /// arc alone reads more than a twentieth past the carrier, so a seam
+    /// that joins or leaves it (a span one ulp short of its domain among
+    /// them) turns the row red.
     #[test]
     fn the_spout_unions_seams_run_from_their_whole_carriers() {
         let tol = Tol::witness();
-        let t0 = std::time::Instant::now();
         let body = spout_union_body(tol).expect("the spout's union builds at the default eps");
-        eprintln!("[review] spout_union_body {:?}", t0.elapsed());
-        let t1 = std::time::Instant::now();
         let geometric = pncad::topo::geometric(&body, tol).expect("tier 3 holds the spout's union");
-        eprintln!("[review] geometric {:?}", t1.elapsed());
-        let t2 = std::time::Instant::now();
-        let listed = geometric.edge_runs_beside_their_stations();
-        eprintln!("[review] door {:?}, {} runs", t2.elapsed(), listed.len());
-        let t3 = std::time::Instant::now();
         let (mut short, mut over) = (0, 0);
-        for run in listed {
+        for run in geometric.edge_runs_beside_their_stations() {
             let Curve3::Nurbs(spline) = &run.carrier else {
                 continue;
             };
@@ -122,17 +114,12 @@ mod spout_union_runs {
                 over += 1;
             }
             let kept = run.kept.length();
-            eprintln!(
-                "[review] span {:?} of {domain:?}: kept {kept:.6e} whole {whole:.6e} arc {arc:.6e} kept/whole {:.4} arc/whole {:.4} stations {}",
-                run.span, kept / whole, arc / whole, run.stations.len()
-            );
             assert!(
                 (0.98 * whole..=whole).contains(&kept),
                 "a seam over {:?} of {domain:?}: kept {kept}, sampled {whole}, the arc alone {arc}",
                 run.span
             );
         }
-        eprintln!("[review] sampling loop {:?}", t3.elapsed());
         assert_eq!(
             (short, over),
             (32, 8),

@@ -70,17 +70,23 @@ samples of each):
   foot is inside the span and the arc and the carrier read alike.
 - No `Periodic` locus in either population.
 
-**Landed**: `locus_span` cuts a clamped spline over its domain as held
-and a periodic one over one period from the edge's start, and
-`Locus::of` and the cover-by-cover reference both read it. The
-carrier is where the two walls' surfaces meet, past the cut as before
-it, so it is the clause's locus, as the line and circle arms read
-theirs.
+**Landed**: `Locus::of` names every kind's locus in one roster: a
+clamped spline is pieced over its domain as held and a periodic one
+over its base turn, whose ends are held points (any one period is the
+whole loop), and the cover-by-cover reference cuts the same span.
+Reading the whole carrier is the conservative choice, a lever no
+longer than the arc alone reads; that the carrier is where the two
+walls' surfaces meet past the cut is so of the seams measured and
+checked by nothing.
 
 **Rows**: `extent::tests::a_strip_along_a_spline_runs_its_width_from_a_short_arc_of_it`
 (a strip 0.05 wide on a clamped and on a periodic spline, read from a
-short arc, at `f64` and `Interval`; the arc alone read 3.73) and
-`a_spline_edge_over_its_whole_domain_reads_its_run_unchanged` in the
+short arc, at `f64` and `Interval`; the arc alone read 3.73),
+`a_station_in_a_splines_plane_reads_its_distance_from_the_whole_curve`
+(a station inside the curve's hull, which a whole-net reading reads
+as nothing: a clamped wave, and a periodic hoop as built and run back
+from arcs in, past and before its base turn, at both scalars) and
+`a_strip_on_an_uncut_spline_foot_runs_its_width_to_the_bit` in the
 fast set; the tour's
 `teapot::spout_union_runs::the_spout_unions_seams_run_from_their_whole_carriers`
 (the 32 kept runs against their stations sampled along the whole
@@ -98,7 +104,6 @@ is the locus and 0.4 to 0.6% is cover fatness (64 pieces over the
 whole domain are coarser than 64 over the arc), and on the other 12
 the 0.2 to 0.5% is fatness alone.
 
-**Residue, not this unit's**: a face running on along the tangent past
-a clamped spline's domain end has no carrier there to be read against,
-so it reads its distance to the curve's end, where a line would read
-none.
+**Residue, not this unit's**: a face running on past a clamped
+spline's domain end reads its distance to the curve's end
+(`a-face-past-a-clamped-splines-domain-end-reads-its-distance-to-the-curves-end`).
