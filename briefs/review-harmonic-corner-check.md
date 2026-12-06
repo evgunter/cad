@@ -9,8 +9,8 @@ carve-out, not a third review. The rules of your first brief hold (work
 alone, read no other reviewer's branch or report, message no session but the
 orchestrator, never name your model, no trailer on a commit).
 
-**Frozen head: `HEAD_SHA`** (`git fetch origin embed/harmonic-corner`); the
-unit is `git diff MAIN_SHA...HEAD_SHA`. PR PR_NUMBER's body is the author's
+**Frozen head: `e5f697931e`** (`git fetch origin embed/harmonic-corner`); the
+unit is `git diff a0dccd2383...e5f697931e`. PR 8633's body is the author's
 account; read it once, as a hypothesis.
 
 ## Claims to falsify
