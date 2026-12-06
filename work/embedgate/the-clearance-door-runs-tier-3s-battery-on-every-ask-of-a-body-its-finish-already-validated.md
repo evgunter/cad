@@ -60,3 +60,5 @@ carry them already, and the door still reads the body bare), or kept
 once per body beside the document's node. It bears on
 `a-finish-carries-the-embedding-facts-of-unchanged-face-pairs`, which
 carries answers between finished bodies and not the facts to the door.
+
+- 2026-12-06 — **From EMBED (unit `tier-3-keeps-no-run-for-the-embedding-question`): the face runs tier 3 kept (`WedgeReach::runs_from_edge`, `keep_fan_runs`) are deleted**, so their 7.8% of the measured row is gone from the battery. The finding stands: the door still runs tier 3's local battery on every ask, and the rest of the row's cost was the battery's checks at the symbolic scalar, not that reading. (EMBED lane `embed/tier3-keeps-no-run`)
