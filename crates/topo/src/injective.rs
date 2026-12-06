@@ -41879,4 +41879,168 @@ mod crease_rows {
             "opposite sides"
         );
     }
+
+    // ---- review probes (embedcorner/review-one-vertex-reading-b) ----
+
+    /// Probe 7: a circle read over a wide span, a radian each side of the
+    /// vertex. Its run along the ray (`cos t`) keeps one sign across the
+    /// vertex, but its velocity across the ray (`sin t`) does not: read
+    /// whole, the bend's product term loses its sign past `t = π/4`.
+    #[test]
+    fn probe_a_curve_over_a_wide_span_is_read_on_its_arms() {
+        let s = plane(dir(WALL.0, WALL.1));
+        let x = plane(dir(CAP.0, CAP.1));
+        let cx = corner(&x);
+        for half in [0.5, 0.9, 1.2] {
+            let mut y = curve(&s, 1.0, 1.0, 0.0);
+            let Zero::Curve(_, c) = &mut y.zero else {
+                unreachable!()
+            };
+            c.t = (-half, half);
+            assert!(
+                tied_parted(&cx, &y, key(1), origin(), &tie(1.0, 1.0), Sign::Positive, band()),
+                "span ±{half}"
+            );
+        }
+    }
+
+    /// The first face's corner presented on a chart skewed along the ray:
+    /// `(x, y) ↦ (x + k·y, y)`, the same plane, its leaving direction
+    /// `k·x̂ + h`.
+    fn skewed(s: &Surface<Interval>, k: f64) -> Presented<'_> {
+        Presented {
+            surface: s,
+            map: Map::Affine {
+                o: [iv0(0.0), iv0(0.0)],
+                a: [iv0(1.0), iv0(0.0)],
+                b: [iv0(k), iv0(1.0)],
+            },
+            x: (0.0, 0.01),
+            y: (0.0, 0.01),
+            zero: Zero::Point(Side::YLo, Side::XLo, key(1)),
+            corner: true,
+            cache: Cache::default(),
+        }
+    }
+
+    /// Probe 4a: the first face leans 0.5 along the parting, the second
+    /// 0.2, the second standing past along `+y`: in the slice the first's
+    /// ray runs into the second's, a crossing. Unskewed and skewed, the
+    /// projected lean refuses it; the raw 3D cosine of the skewed chart's
+    /// direction (0.5/√101) would read the order the other way.
+    #[test]
+    fn probe_a_crossing_on_a_chart_skewed_along_the_ray_is_refused() {
+        let sx = plane(dir(0.5, -(0.75f64).sqrt()));
+        let sy = plane(dir(0.2, -(0.96f64).sqrt()));
+        let y = curve(&sy, 1.0, 1.0, 0.0);
+        for k in [0.0, 10.0] {
+            let x = skewed(&sx, k);
+            assert!(
+                !tied_parted(&x, &y, key(1), origin(), &tie(1.0, 1.0), Sign::Positive, band()),
+                "skew {k}"
+            );
+        }
+        // The control: the leans the other way round part, skewed or not.
+        let sx = plane(dir(0.2, -(0.96f64).sqrt()));
+        let sy = plane(dir(0.5, -(0.75f64).sqrt()));
+        let y = curve(&sy, 1.0, 1.0, 0.0);
+        for k in [0.0, 10.0] {
+            let x = skewed(&sx, k);
+            assert!(
+                tied_parted(&x, &y, key(1), origin(), &tie(1.0, 1.0), Sign::Positive, band()),
+                "control, skew {k}"
+            );
+        }
+    }
+
+    /// Probe 4b: the parting the right way for the leans, but the bend
+    /// against tier 3's `toward`: refused, either face first.
+    #[test]
+    fn probe_a_bend_against_toward_is_refused() {
+        let (sx, sy) = (plane(dir(CAP.0, CAP.1)), plane(dir(WALL.0, WALL.1)));
+        let x = corner(&sx);
+        for bend in [1.0, -1.0] {
+            let y = curve(&sy, 1.0, bend, 0.0);
+            let against = if bend > 0.0 { Sign::Negative } else { Sign::Positive };
+            assert!(
+                !tied_parted(&x, &y, key(1), origin(), &tie(1.0, 1.0), against, band()),
+                "bend {bend}"
+            );
+            assert!(
+                !tied_parted(&y, &x, key(1), origin(), &tie(1.0, 1.0), flip(against), band()),
+                "swapped, bend {bend}"
+            );
+        }
+    }
+
+    /// Probe 4c: a leaving direction all but along the ray (skew 10⁹):
+    /// the sine off `ψ` is 10⁻⁹ and decided, the projection is `h`.
+    #[test]
+    fn probe_a_leaving_direction_along_the_ray_reads_its_projection() {
+        let sx = plane(dir(CAP.0, CAP.1));
+        let sy = plane(dir(WALL.0, WALL.1));
+        let y = curve(&sy, 1.0, 1.0, 0.0);
+        let x = skewed(&sx, 1e9);
+        let got = tied_parted(&x, &y, key(1), origin(), &tie(1.0, 1.0), Sign::Positive, band());
+        eprintln!("along the ray: {got}");
+    }
+
+    /// Probe 9: a side through the vertex on a cylinder's circle
+    /// (`v = 0`), curved in space, straight in its chart, against a
+    /// plane's corner on the other side of `ψ` (`z = 0`). The tie: ray
+    /// `+y`, parting `−x`, toward the circle's centre.
+    #[test]
+    fn probe_a_curved_side_through_the_vertex_is_read_by_the_through_arm() {
+        let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let cyl = Surface::Cylinder {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        };
+        let q = p(1.0, 0.0, 0.0);
+        let y = Presented {
+            surface: &cyl,
+            map: Map::Chart,
+            x: (-0.01, 0.01),
+            y: (0.0, 0.01),
+            zero: Zero::Through(
+                Side::YLo,
+                Along {
+                    edges: vec![key(2)],
+                    ..Along::default()
+                },
+                key(1),
+            ),
+            corner: true,
+            cache: Cache::default(),
+        };
+        let pl = Surface::Plane {
+            frame: geom::Frame::new(q, v3(-1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0)),
+        };
+        let x = Presented {
+            surface: &pl,
+            map: Map::Chart,
+            x: (0.0, 0.01),
+            y: (0.0, 0.01),
+            zero: Zero::Point(Side::YLo, Side::XLo, key(1)),
+            corner: true,
+            cache: Cache::default(),
+        };
+        let t = Tie {
+            edges: [key(1), key(2)],
+            ray: v3(0.0, 1.0, 0.0),
+            parting_dir: v3(-1.0, 0.0, 0.0),
+            arm: fixture_lever(iv0(1.0)),
+        };
+        let psi = Psi::Linear {
+            n: t.ray.cross(t.parting_dir),
+            q,
+        };
+        let side = tied_side(&psi, &y, key(1), q, &t, band());
+        eprintln!("through side on a circle: {side:?}");
+        let xs = tied_side(&psi, &x, key(1), q, &t, band());
+        eprintln!("plane corner: {xs:?}");
+        let got = tied_parted(&x, &y, key(1), q, &t, Sign::Positive, band());
+        eprintln!("tied_parted: {got}");
+        assert!(side.is_some());
+    }
 }
