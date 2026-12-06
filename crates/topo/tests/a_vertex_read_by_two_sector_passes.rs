@@ -468,7 +468,10 @@ fn a_cut_parted_onto_the_top_at_a_resting_vertex_lands_the_vertex_pair() {
         .into_iter()
         .find(|(label, _)| *label == "under the lying pyramid's ray")
         .expect("the scene names the cut under the ray");
-    let r = built("the cut under the ray", subtract(&y, &tet(under, &pose), t()));
+    let r = built(
+        "the cut under the ray",
+        subtract(&y, &tet(under, &pose), t()),
+    );
     let meet = at(pose.at(MEET));
     let point = |v| at(readback::vertex_point(&r, v).unwrap());
     let records = r.records();
