@@ -1836,3 +1836,5 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - The seed is recorded on charttail's P2.
   - CI on run 47668711555: kernel red only on the plate row (checked in the job log); app, corrupt input, lint and mesh budget green.
   - **8191 is review-complete.** It merges after 8188 (Ev's) and 8195. After 8195 lands, the lane merges main and re-runs the rows first.
+
+- 2026-12-06 17:15Z — **8188 is `dirty` against main; its lane re-merges.** Main took EMBEDCHART's PR 8469 (`65cbbeea8f`), which narrows `unsigned_against` and re-pins the plate row's half 0 at `Budget { Depth 40, 4v1, 7v1 }`. 8469 also added evidence to our lens P0: "a reading of this lens … would end the walk". The 8188 lane (session_013QoYWX3FXkVQdyX2JXofHb) merges main, lists its resolutions, and runs the plate row on the merge: does 8188's lens reading move half 0? If it does, it re-pins the row to 8188's reading without weakening it. Then CI, so that Ev's merge is clean. 8195 and 8191 follow 8188 as before.

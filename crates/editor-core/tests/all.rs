@@ -63,6 +63,8 @@ mod wire;
 mod a_blend_refusal_names_its_edge;
 #[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
 mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
+#[path = "a_census_row_is_among_the_values_coincidences.rs"]
+mod a_census_row_is_among_the_values_coincidences;
 #[path = "a_check_carries_the_assertion_that_quiets_it.rs"]
 mod a_check_carries_the_assertion_that_quiets_it;
 #[path = "a_document_sweeps_along_its_path.rs"]

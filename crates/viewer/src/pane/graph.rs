@@ -258,6 +258,7 @@ fn cone_colour(cone: Cone, theme: &Theme) -> egui::Color32 {
         Cone::Upstream => theme.cones.upstream,
         Cone::Downstream => theme.cones.downstream,
         Cone::Reader => theme.cones.reader,
+        Cone::Space => theme.cones.space,
     })
 }
 
@@ -367,15 +368,17 @@ pub(crate) fn arrow_shapes(
 
 /// **A status indicator's glyph**: filled for a node with a value,
 /// crossed for one whose own operation failed, half filled for one
-/// poisoned upstream, hollow for one never run. The shape says which;
+/// poisoned upstream, hollow for one never run; none for one with no
+/// result to wear (a `new_space()`). The shape says which;
 /// the row's tone says how loud (G5), and the words are the node's
 /// status's.
-pub(crate) fn status_glyph(status: &RowStatus) -> &'static str {
+pub(crate) fn status_glyph(status: &RowStatus) -> Option<&'static str> {
     match status {
-        RowStatus::Ok => "⏺",
-        RowStatus::Failed { .. } => "⊗",
-        RowStatus::Poisoned { .. } => "◑",
-        RowStatus::Unevaluated => "○",
+        RowStatus::Ok => Some("⏺"),
+        RowStatus::Failed { .. } => Some("⊗"),
+        RowStatus::Poisoned { .. } => Some("◑"),
+        RowStatus::Unevaluated => Some("○"),
+        RowStatus::NoResult => None,
     }
 }
 
@@ -730,14 +733,17 @@ fn draw_box(
     let first = rect.top() + pad;
     let second = first + LINE * zoom;
 
-    let indicator = galley(
-        toned(status_glyph(&row.status), theme, row.tone()),
-        f32::INFINITY,
-    );
-    let indicator_at = egui::pos2(rect.left() + pad, first);
-    let indicator_rect = egui::Rect::from_min_size(indicator_at, indicator.size());
-    painter.galley(indicator_at, indicator, visuals.text_color());
-    let mut x = indicator_rect.right() + 4.0 * zoom;
+    let mut x = rect.left() + pad;
+    let indicator_rect = status_glyph(&row.status).map(|glyph| {
+        let indicator = galley(toned(glyph, theme, row.tone()), f32::INFINITY);
+        let at = egui::pos2(x, first);
+        let drawn = egui::Rect::from_min_size(at, indicator.size());
+        painter.galley(at, indicator, visuals.text_color());
+        drawn
+    });
+    if let Some(drawn) = indicator_rect {
+        x = drawn.right() + 4.0 * zoom;
+    }
     let glyph = galley(egui::RichText::new(held.glyph).weak(), f32::INFINITY);
     let glyph_width = glyph.size().x;
     painter.galley(egui::pos2(x, first), glyph, visuals.text_color());
@@ -777,19 +783,21 @@ fn draw_box(
         );
     }
 
-    let status = ui.interact(
-        indicator_rect.expand(2.0 * zoom),
-        id.with("status"),
-        egui::Sense::click(),
-    );
+    let status = indicator_rect.map(|drawn| {
+        ui.interact(
+            drawn.expand(2.0 * zoom),
+            id.with("status"),
+            egui::Sense::click(),
+        )
+    });
     let response = match behind {
         Some(words) => response.on_hover_text(words),
         None => response,
     };
     BoxDrawn {
         clicked: response.clicked(),
-        followed: status.clicked(),
-        hovered: response.hovered() || status.hovered(),
+        followed: status.as_ref().is_some_and(egui::Response::clicked),
+        hovered: response.hovered() || status.as_ref().is_some_and(egui::Response::hovered),
     }
 }
 
@@ -913,7 +921,8 @@ mod tests {
                 through: RecipeNodeId::new(0, 1),
                 message: None,
             }),
-        ];
+        ]
+        .map(|glyph| glyph.expect("each wears an indicator"));
         let glyphs: Vec<&str> = KIND_GLYPHS
             .into_iter()
             .chain(statuses)
@@ -1116,7 +1125,7 @@ mod tests {
 
         let indicator = drawn
             .iter()
-            .filter(|l| l.text == status_glyph(&extrude.status))
+            .filter(|l| Some(l.text.as_str()) == status_glyph(&extrude.status))
             .map(|l| l.allocated.center())
             .find(|centre| (centre.y - spot.y).abs() < 4.0)
             .expect("the extrude's indicator is on its name's line");
@@ -1135,6 +1144,122 @@ mod tests {
         });
         assert!(ops.contains(&("follow", extrude.id)), "{ops:?}");
         assert!(!ops.iter().any(|(what, _)| *what == "select"), "{ops:?}");
+    }
+
+    /// **A space nothing reads is a box the pane reaches**: on the
+    /// startup plate beside a `new_space()`, the count says every node
+    /// but the world, the space's box wears no status indicator, a
+    /// click on it picks it, and the find field answers it by name.
+    ///
+    /// *Breaks if* a space is drawn as no box, the count is not of what
+    /// is drawn, the space wears an indicator, or its box cannot be
+    /// picked or found.
+    #[test]
+    fn an_orphan_space_is_a_box_picked_and_found() {
+        let tol = pncad::tolerance::witness();
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (doc, space) = crate::test_support::inserted(&doc, Node::Space, tol);
+        let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
+        let held = graph.node_box(space).expect("the space is a box");
+        let drawn = painted(&graph, 1, &Selection::None);
+        let rows = doc
+            .ids()
+            .into_iter()
+            .filter(|&id| doc.node(id).is_some_and(tree::has_row))
+            .count();
+        at(&drawn, &format!("{rows} nodes"));
+        let name = label(&held.row);
+        let spot = at(&drawn, &name);
+        let name_rect = drawn
+            .iter()
+            .find(|l| l.text == name)
+            .expect("the space's name is painted")
+            .allocated;
+        let glyphs: Vec<&str> = [
+            RowStatus::Ok,
+            failed(),
+            RowStatus::Unevaluated,
+            RowStatus::Poisoned {
+                through: RecipeNodeId::new(0, 1),
+                message: None,
+            },
+        ]
+        .iter()
+        .filter_map(status_glyph)
+        .collect();
+        assert!(
+            !drawn.iter().any(|l| glyphs.contains(&l.text.as_str())
+                && (l.allocated.center().y - spot.y).abs() < 4.0
+                && l.allocated.right() <= name_rect.left()
+                && name_rect.left() - l.allocated.left() < 60.0),
+            "the space's box wears no indicator: {drawn:?}"
+        );
+        let mut view = GraphView::default();
+        let ops = ops_after_clicking_at(spot, |ui| {
+            named(draw_graph(
+                ui,
+                &graph,
+                &mut view,
+                &Selection::None,
+                &super::around(&graph, &Selection::None, |_| Vec::new()),
+                &Theme::DEFAULT,
+                Notation::DEFAULT,
+                RATE,
+            ))
+        });
+        assert!(ops.contains(&("select", space)), "{name}: {ops:?}");
+        assert_eq!(super::find_box(&graph, &name, None), Some(space), "{name}");
+    }
+
+    /// **A space's membership is painted in its own mark, both ways**:
+    /// the startup extrude placed into a `new_space()`; selecting the
+    /// space frames the placement in the space mark, selecting the
+    /// placement frames the space, and no arrowhead wears it.
+    ///
+    /// *Breaks if* the membership is not painted, painted in another
+    /// cone's colour, or painted on an arrow.
+    #[test]
+    fn a_spaces_membership_is_painted_both_ways() {
+        use pncad::document::stand;
+        let tol = pncad::tolerance::witness();
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let extrude = plate().boxes()[1].id();
+        let (doc, room) = crate::test_support::inserted(&doc, Node::Space, tol);
+        let room_space = doc.output(room, 0).expect("a new space defines its space");
+        let (doc, placed) = crate::test_support::inserted(
+            &doc,
+            Node::place(
+                BodyRead::plain(Operand::Node(extrude)),
+                Operand::Var(room_space),
+                stand().bundle(),
+            ),
+            tol,
+        );
+        let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
+        let ctx = egui::Context::default();
+        for (selected, marked) in [(room, placed), (placed, room)] {
+            let selection = Selection::Node(selected);
+            let drawn = painted_on(
+                &ctx,
+                Vec::new(),
+                &graph,
+                &mut GraphView::default(),
+                &selection,
+                None,
+            );
+            assert_eq!(
+                framed(&drawn, &graph, Cone::Space),
+                BTreeSet::from([marked]),
+                "{selection:?}: the space mark"
+            );
+            assert!(
+                !drawn
+                    .heads(&graph)
+                    .iter()
+                    .any(|(fill, _)| wears(*fill, Cone::Space)),
+                "{selection:?}: no arrow wears the space mark"
+            );
+        }
     }
 
     /// One frame of the graph in a `size` window on `ctx`, fed
@@ -1381,7 +1506,7 @@ mod tests {
             let name = at(&drawn, &label(row));
             let indicator = drawn
                 .iter()
-                .filter(|l| l.text == status_glyph(&row.status))
+                .filter(|l| Some(l.text.as_str()) == status_glyph(&row.status))
                 .map(|l| l.allocated.center())
                 .find(|centre| (centre.y - name.y).abs() < 4.0)
                 .expect("the indicator is on its name's line");
@@ -1504,13 +1629,13 @@ mod tests {
                     .ink
             };
             assert_eq!(
-                ink(status_glyph(&failed())),
+                ink(status_glyph(&failed()).expect("a failure wears one")),
                 Some(voices.actionable),
                 "{}: the failed indicator is actionable",
                 theme.name
             );
             assert_eq!(
-                ink(status_glyph(&RowStatus::Ok)),
+                ink(status_glyph(&RowStatus::Ok).expect("a value wears one")),
                 Some(voices.weak),
                 "{}: the healthy indicator is weak",
                 theme.name

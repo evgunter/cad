@@ -6460,12 +6460,13 @@ class Evaluation:
 
     def coincidences(self, node: NodeId) -> list[Coincidence]:
         """The coincidences `node` decided from values (D10), in
-        decision order, each with what the coincidence door decided
-        about it. A node with no value raises as `value` does. The
-        door replays on the token the run was evaluated with
-        (`evaluate`'s `cancel=`): once that token is canceled, whether
-        before the run finished or after, it raises `ChecksError` with
-        `variant == "canceled"`, as `run_checks` does."""
+        decision order, a `⊔`'s census's rows between its members among
+        them, each with what the coincidence door decided about it. A
+        node with no value raises as `value` does. The door replays on
+        the token the run was evaluated with (`evaluate`'s `cancel=`):
+        once that token is canceled, whether before the run finished or
+        after, it raises `ChecksError` with `variant == "canceled"`, as
+        `run_checks` does."""
 
     def succeeded(self, node: NodeId) -> bool: ...
     def order(self) -> list[NodeId]:

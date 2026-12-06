@@ -6719,6 +6719,65 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A `new_space()` nothing reads is renamed and deleted from
+    /// Properties**: selected, its heading offers the label field and
+    /// the node's Delete, a label typed there lands on it, and the
+    /// Delete removes it. The whole app, the real pane.
+    ///
+    /// Red if a selected orphan space draws no label field or no live
+    /// Delete, or either door misses it.
+    #[test]
+    fn an_orphan_space_is_renamed_and_deleted_from_properties() {
+        let tol = pncad::tolerance::witness();
+        let (document, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (document, space) =
+            crate::test_support::inserted(&document, pncad::document::Node::Space, tol);
+        let mut session = crate::session::DocSession::inline(document, tol);
+        session.pump();
+        session.perform(SessionOp::Select(Selection::Node(space)));
+        let ctx = egui::Context::default();
+        ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+        let mut app =
+            ViewerApp::assemble(&ctx, tol).expect("startup that needs no graphics device");
+        app.session = session;
+        let mut pane = Driven {
+            ctx,
+            app,
+            frame: eframe::Frame::_new_kittest(),
+            time: 0.0,
+            window: WINDOW,
+        };
+        let painted = pane.quiet();
+        let field = Driven::only(&painted, "label") + egui::vec2(60.0, 0.0);
+        pane.click_at(field);
+        pane.frame(vec![egui::Event::Text("room".to_owned())]);
+        pane.frame(vec![egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::default(),
+        }]);
+        pane.settle();
+        assert_eq!(
+            pane.app
+                .session
+                .committed_doc()
+                .label(space)
+                .map(|label| label.as_str().to_owned()),
+            Some("room".to_owned()),
+            "the label typed in Properties lands on the space"
+        );
+        assert!(pane.app.session.delete_refusal(space).is_none());
+        let delete = pane.app.session.delete_affordance(space).label;
+        pane.click(&delete);
+        pane.settle();
+        assert!(
+            pane.app.session.committed_doc().node(space).is_none(),
+            "the Delete removed the space"
+        );
+    }
+
     /// `node`'s loop count, as the committed document holds it.
     fn loop_count(driven: &Driven, node: RecipeNodeId) -> usize {
         match driven.app.session.committed_doc().node(node) {
@@ -9085,7 +9144,8 @@ mod properties_pane_tests {
             .find(|landed| landed.text.starts_with(&name))
             .unwrap_or_else(|| panic!("the extrude's box is painted"))
             .clone();
-        let glyph = crate::pane::graph::status_glyph(&failed.status);
+        let glyph = crate::pane::graph::status_glyph(&failed.status)
+            .unwrap_or_else(|| panic!("a failed row wears an indicator"));
         let indicator = landed
             .iter()
             .filter(|landed| landed.text == glyph)
