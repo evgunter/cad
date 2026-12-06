@@ -20639,13 +20639,13 @@ mod two_carrier_records {
         );
     }
 
-    /// Two cylinder sheets with crossing axes have no closed-form
-    /// tangent locus: their face-face record is refused typed, naming
-    /// the pair and the contact lane. Pins `confirm_face_pair`'s
-    /// `NotCertifiable` arm, which no other row in the topo suite
-    /// reaches (a mutant that drops it is green there).
+    /// Two cylinder sheets whose axes cross at the origin are read as a
+    /// point touch on the axes' common perpendicular, which has no length
+    /// here: the walls cross, and their face–face record is stale. Pins
+    /// `confirm_face_pair`'s skew arm ([`point::skew_cylinders`]); red
+    /// where the pair is held as one no lane reads.
     #[test]
-    fn a_two_carrier_record_with_no_closed_form_locus_refuses_typed() {
+    fn a_record_of_two_walls_on_crossing_axes_reads_stale() {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
         let a = cyl_wall_sheet(
@@ -20672,12 +20672,21 @@ mod two_carrier_records {
         assert!(
             errors.iter().any(|e| matches!(
                 e,
+                ValidationError::StaleContactDeclaration {
+                    declaration: StaleDeclaration::Patch { face_a, face_b },
+                } if (*face_a, *face_b) == (a, b)
+            )),
+            "{errors:?}"
+        );
+        assert!(
+            !errors.iter().any(|e| matches!(
+                e,
                 ValidationError::CensusUnsupported {
-                    subject: CensusSubject::FacePair(x, y),
                     cause: CensusUnsupportedCause::ContactLane(
                         crate::contact::ContactRefusal::NotCertifiable { .. }
                     ),
-                } if (*x, *y) == (a.min(b), a.max(b)) || (*x, *y) == (a, b) || (*x, *y) == (b, a)
+                    ..
+                }
             )),
             "{errors:?}"
         );
