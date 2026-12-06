@@ -1965,9 +1965,11 @@ impl<T: SpanLocate> BoundaryStations<T> {
         &self.0
     }
 
-    /// The face's run from the edge on `carrier` over `span`, from
-    /// below: the farthest of its stations from the carrier's locus
+    /// The face's run from the edge on `carrier`, from below: the
+    /// farthest of its stations from the carrier's locus
     /// (`Locus::distance_below`). Zero for a face with no station.
+    /// `span` is unread: the run is from the carrier whole, and a caller
+    /// wanting a run from an arc of it does not get one here.
     pub fn run_from_edge(&self, carrier: &Curve3<T>, span: (T, T)) -> Lever<T> {
         self.run_from(&EdgeLocus::of(carrier, span))
     }
