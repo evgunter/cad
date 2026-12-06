@@ -1888,6 +1888,9 @@ impl Sweep {
             let mut frontier: Vec<Task> = Vec::with_capacity(candidates.len());
             // The candidate the sweep ended on, before any walk.
             let mut ended_at = None;
+            // The first part an ask read within the band, held for the walk
+            // to outrank with a crossing.
+            let mut held: Option<EngineRefusal> = None;
             for (k, &(i, j)) in candidates.iter().enumerate() {
                 let (Some(x), Some(y), Some(&a), Some(&b), Some(sh)) = (
                     wa.get(i),
@@ -1984,18 +1987,26 @@ impl Sweep {
                 }
                 // **Beside what two faces share, the two asks**, before any
                 // cell of the pair is read ([`part_distance`]).
-                if injective
-                    && x.face != y.face
-                    && !sh.is_empty()
-                    && let Some(r) =
-                        part_distance::ask((x, i), (y, j), sh, &mut q.region, self.band)
-                {
-                    receipt.refused += 1;
-                    if q.refuse_below(r).is_break() {
-                        ended_at = Some(k);
-                        break;
+                if injective && x.face != y.face && !sh.is_empty() {
+                    match part_distance::ask((x, i), (y, j), sh, &mut q.region, self.band) {
+                        None => {}
+                        // **A proved crossing outranks a part in the band**
+                        // (the orchestrator's ruling B, 2026-12-06): the
+                        // named refusal is held and the pair is walked; the
+                        // verdict is the walk's crossing where it proves one,
+                        // else the held refusal.
+                        Some(r @ EngineRefusal::Sliver { near: Some(_), .. }) => {
+                            held.get_or_insert(r);
+                        }
+                        Some(r) => {
+                            receipt.refused += 1;
+                            if q.refuse_below(r).is_break() {
+                                ended_at = Some(k);
+                                break;
+                            }
+                            continue;
+                        }
                     }
-                    continue;
                 }
                 frontier.push(Task {
                     k,
@@ -2028,6 +2039,14 @@ impl Sweep {
                 ..
             } = q;
             widths.deepest = deepest;
+            if std::env::var_os("PD_DEBUG").is_some() && held.is_some() {
+                eprintln!(
+                    "PD held: walk violation {} walk refusal {:?}",
+                    violation.is_some(),
+                    lower_refusal
+                );
+            }
+            let lower_refusal = held.or(lower_refusal);
             // One count per window the sweep ran over, both sides: a query
             // against itself was handed two copies of one list and counts
             // each face twice, which is what "per window" means here.
