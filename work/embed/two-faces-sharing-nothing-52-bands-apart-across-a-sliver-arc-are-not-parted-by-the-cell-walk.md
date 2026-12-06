@@ -2,11 +2,12 @@
 id: two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk
 kind: issue
 title: Two faces that share nothing and stand 52ε apart across a 5.2e-8 m arc are parted by no cell the walk reaches, so a valid filleted corner refuses on the depth budget
-status: open
+status: parked
 opened: 2026-12-06
 priority: P1
 cost: M
 refs: [nested-tori-a-thin-gap-apart-spend-the-pair-budget-on-box-distance, a-corner-of-one-face-whose-edges-meet-at-a-straight-angle-is-read-at-first-order-and-never-decided]
+blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs]
 ---
 
 
@@ -68,3 +69,43 @@ something, so it is never asked here.
 Count, over the census and the tour, the pairs that end on
 `Budget { Depth }` with an empty shared set, and for each the measured
 gap against the band.
+
+## 2026-12-06: the count (second measurement)
+
+`embed/corner-run-probe` @ `2e89e84530`, `probes/corner-run/README.md`
+(commands, patches, the list of pairs). A hook in
+`clearance::embedded` asks every pair of a scope's faces that share no
+vertex alone, with the door's own verifier, so an earlier refusal
+hides nothing. Gate `test` env.
+
+- **The witness is the only pair of its class in what was run.** Over
+  the sweep rows that ask the embedding door (297 tests in 16 files)
+  and the tour walk, the only pair that shares nothing, is joined by a
+  short chain of edges and ends on `Depth` is `6v1` × `9v1` here.
+  - Sweep rows: 49 other share-nothing pairs end on `Depth { 40 }`,
+    in 8 tests. Every one is between two connected components of a
+    body its row builds to cross or to refuse.
+  - Tour walk: no `Depth` at all.
+  - **Not run: the census.** On main `finish` does not ask the door;
+    the per-finish ask is `embed/gate`'s.
+- **`embed/near-run`'s part reading clears the pair, at about 50 ms
+  per order.** All 16 parts of each face read clear of the other face
+  (`distance_to_face`, called directly). Two things stand between that
+  and a verdict:
+  - Its door `part_distance::ask` starts from what the pair shares,
+    so it answers nothing for a pair that shares nothing.
+  - Every part clear does not alone part two faces: a closed
+    intersection curve could lie inside both. A door needs that step
+    (here the heights show there is none).
+- **`clearance::min_separation` does not bracket the gap**: 13 refused
+  cell pairs at depth 40, cells about 1 mm, low end 0. Two of the
+  zero-reading cells lie wholly off `9v1`'s trim (u past π/2), which
+  the region reader left undecided.
+
+**What this row waits on.** The part reading is
+`the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`'s
+(PR 8408), not yet landed, so the row is parked on it. The remedy then
+is a unit of its own: ask the part reading of a pair that shares
+nothing when the cell walk ends on its depth budget, with the step
+that excludes an intersection curve interior to both faces. Whether
+that step can be had at the gate's cost is not measured.
