@@ -3343,6 +3343,21 @@ impl SectionUnbuilt {
 geom_brep::ended_by_write!(SectionUnbuilt);
 
 /// The datum a [`BooleanError::PoisonedCarrierDatum`] could not read.
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph as its home). A Rust
+/// caller can already name and match it — `pncad` re-exports `topo`
+/// whole — and the Python door says which refusal it rides in
+/// (`poisoned_carrier_datum`) and carries its sentence, which names the
+/// datum. Publishing it owes the CUR3 property row
+/// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
+/// Python word per arm, both the façade crate's to write.
+///
+/// **The falsifier is a Python caller who must tell a poisoned normal
+/// from a poisoned coincidence datum** without reading the sentence.
+/// When the façade carries the reading, delete this paragraph and the
+/// disposition row with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PoisonedDatum {
     /// A plane's normal, read by the plane ladder's parallelism rung.
