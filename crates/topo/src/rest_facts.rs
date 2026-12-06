@@ -320,8 +320,12 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// each vertex one of them ties: the faces at either vertex meet the
     /// other's there with no edge, as at a shared point key
     /// ([`Self::keep_fan_runs`]).
-    pub(crate) fn keep_record_ties(&mut self, body: &Body<T>, ties: RecordTies, band: geom_core::Band)
-    where
+    pub(crate) fn keep_record_ties(
+        &mut self,
+        body: &Body<T>,
+        ties: RecordTies,
+        band: geom_core::Band,
+    ) where
         T: geom_core::Decide,
     {
         if !ties.vertices.is_empty() {

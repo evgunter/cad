@@ -324,7 +324,9 @@ mod kind_rows {
         let face_off = |v| {
             body.faces()
                 .map(|(k, _)| k)
-                .find(|&f| !crate::boolean::records::incident(&body, [Cell::Vertex(v), Cell::Face(f)]))
+                .find(|&f| {
+                    !crate::boolean::records::incident(&body, [Cell::Vertex(v), Cell::Face(f)])
+                })
                 .expect("a face off the corner")
         };
         let (ox, top) = (edge(o, x), edge(xy, xyz));
@@ -340,8 +342,16 @@ mod kind_rows {
         let rows = [
             (Cell::Vertex(o), Cell::Vertex(xyz), None),
             (Cell::Edge(ox), Cell::Edge(top), Some(UnreadTie::EdgeSpan)),
-            (Cell::Vertex(xyz), Cell::Edge(ox), Some(UnreadTie::VertexEdge)),
-            (Cell::Vertex(o), Cell::Face(far), Some(UnreadTie::VertexFace)),
+            (
+                Cell::Vertex(xyz),
+                Cell::Edge(ox),
+                Some(UnreadTie::VertexEdge),
+            ),
+            (
+                Cell::Vertex(o),
+                Cell::Face(far),
+                Some(UnreadTie::VertexFace),
+            ),
             (Cell::Edge(ox), Cell::Face(far), Some(UnreadTie::EdgeFace)),
         ];
         for (a, b, want) in rows {
@@ -379,7 +389,10 @@ mod kind_rows {
         );
         assert!(
             held.ties.vertices.is_empty()
-                && held.unread.iter().all(|&(_, _, kind)| kind == UnreadTie::Held),
+                && held
+                    .unread
+                    .iter()
+                    .all(|&(_, _, kind)| kind == UnreadTie::Held),
             "a held record is no tie: {held:?}"
         );
     }

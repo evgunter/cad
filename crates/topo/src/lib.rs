@@ -240,14 +240,14 @@ pub mod pcurves;
 pub mod pieces;
 #[cfg(test)]
 mod point_key_ties;
-#[cfg(test)]
-mod record_ties;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
 pub mod query;
 pub(crate) mod ray_walk;
 pub mod readback;
+#[cfg(test)]
+mod record_ties;
 pub mod replace_face;
 #[cfg(test)]
 pub(crate) mod revalue_pin;
@@ -1979,8 +1979,8 @@ pub use validate::geometric;
 pub use validate::{
     AtRestBody, Bar, CensusContact, CensusSubject, CensusUnsupportedCause, ContactMark,
     CrossingSideVerdict, INSIDE_OUT_REFUSAL, OrientationUnread, RingContact, RingPairContact,
-    SCAFFOLDING_RECOURSE, SingularityLies, StaleDeclaration, UncoveredCause, Undecidable, UnreadTie,
-    ValidationError, WedgeCheck, contact_marks, contact_marks_structural, validate,
+    SCAFFOLDING_RECOURSE, SingularityLies, StaleDeclaration, UncoveredCause, Undecidable,
+    UnreadTie, ValidationError, WedgeCheck, contact_marks, contact_marks_structural, validate,
     validate_closed, validate_geometric, validate_geometric_certificate,
     validate_geometric_certificate_structural, validate_geometric_structural,
     validate_pseudomanifold, validate_pseudomanifold_certificate,

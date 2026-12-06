@@ -4397,7 +4397,10 @@ impl PointTies {
 
     /// The point-key classes joined by the vertex ties `records` keeps,
     /// and its edge ties ([`crate::Tier3Facts`]'s record ties).
-    pub(crate) fn of_tied<T: Real>(body: &Body<T>, records: &crate::rest_facts::RecordTies) -> Self {
+    pub(crate) fn of_tied<T: Real>(
+        body: &Body<T>,
+        records: &crate::rest_facts::RecordTies,
+    ) -> Self {
         let mut on: BTreeMap<(crate::SolidKey, crate::PointKey), Vec<VertexKey>> = BTreeMap::new();
         for (v, vertex) in body.vertices() {
             if let Some(s) = crate::census::census_entity_solid(body, EntityId::Vertex(v)) {
@@ -4619,7 +4622,11 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     Use {
                         plus: plus != reversed,
                         image: found.map(|(image, ..)| {
-                            if reversed { [image[1], image[0]] } else { *image }
+                            if reversed {
+                                [image[1], image[0]]
+                            } else {
+                                *image
+                            }
                         }),
                         curve: found
                             .filter(|_| own == ek)
