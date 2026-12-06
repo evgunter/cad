@@ -595,8 +595,8 @@ recorded ([coincidence]), in band refuses with the decision's own lever ([tolera
 at the reading or at the result's finished-body gate, and definite
 keeps apart. An act on a class of cells whose links each read Zero but
 which no one description holds refuses, in band or definite alike,
-with the class's lever, naming the worst cell: keeping the cells apart
-would leave a pair the act itself glues. At rest, only a definite contradiction of what is stored
+with the class's lever, naming the worst cell: which link to leave
+unglued would be a guess ([intrinsic.no-guess]). At rest, only a definite contradiction of what is stored
 is a defect.
 
 ### Tolerance `[tolerance]`
