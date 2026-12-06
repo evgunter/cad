@@ -1,0 +1,80 @@
+M25 mask 110 half 0.05: receipt Receipt { certified: 1, refused: 0, splits: 0 }; 0.1 s; by class {"Certified": (1, 1.0)}; refused {}
+M25 mask 101 half 0.05: receipt Receipt { certified: 1, refused: 0, splits: 0 }; 0.1 s; by class {"Certified": (1, 1.0)}; refused {}
+M25 mask 011 half 0.05: receipt Receipt { certified: 1, refused: 0, splits: 0 }; 0.1 s; by class {"Certified": (1, 1.0)}; refused {}
+M25 mask 111 half 0.05: receipt Receipt { certified: 1, refused: 0, splits: 0 }; 0.1 s; by class {"Certified": (1, 1.0)}; refused {}
+M25 mask 110 half 0.1: receipt Receipt { certified: 1, refused: 0, splits: 0 }; 0.1 s; by class {"Certified": (1, 1.0)}; refused {}
+M25 mask 101 half 0.1: receipt Receipt { certified: 6, refused: 0, splits: 5 }; 0.4 s; by class {"Certified": (6, 1.0)}; refused {}
+M25 mask 011 half 0.1: receipt Receipt { certified: 1, refused: 0, splits: 0 }; 0.1 s; by class {"Certified": (1, 1.0)}; refused {}
+M25 mask 111 half 0.1: receipt Receipt { certified: 12, refused: 0, splits: 11 }; 0.6 s; by class {"Certified": (12, 1.0)}; refused {}
+M25 mask 110 half 0.05: receipt Receipt { certified: 1, refused: 0, splits: 0 }; 0.1 s; by class {"Certified": (1, 1.0)}; refused {}
+M25 mask 101 half 0.05: receipt Receipt { certified: 1, refused: 0, splits: 0 }; 0.1 s; by class {"Certified": (1, 1.0)}; refused {}
+M25 mask 011 half 0.05: receipt Receipt { certified: 1, refused: 0, splits: 0 }; 0.1 s; by class {"Certified": (1, 1.0)}; refused {}
+M25 mask 111 half 0.05: receipt Receipt { certified: 1, refused: 0, splits: 0 }; 0.1 s; by class {"Certified": (1, 1.0)}; refused {}
+M25 mask 110 half 0.1: receipt Receipt { certified: 1, refused: 0, splits: 0 }; 0.1 s; by class {"Certified": (1, 1.0)}; refused {}
+M25 mask 101 half 0.1: receipt Receipt { certified: 6, refused: 0, splits: 5 }; 0.4 s; by class {"Certified": (6, 1.0)}; refused {}
+M25 mask 011 half 0.1: receipt Receipt { certified: 1, refused: 0, splits: 0 }; 0.1 s; by class {"Certified": (1, 1.0)}; refused {}
+M25 mask 111 half 0.1: receipt Receipt { certified: 12, refused: 0, splits: 11 }; 0.7 s; by class {"Certified": (12, 1.0)}; refused {}
+M25 member 100 0.02 leaf 0 [(-0.02, 0.02)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Poisoned { through: RecipeNodeId(MintId { ordinal: 13, digest: 5723338408197592722 }) }")
+M25 member 100 0.02 leaf 0 [(-0.02, 0.02)] Sym<Interval> volume [1.860252960021e0, 1.942140862069e0] width 8.189e-2: members contained 7 of 7, outside []
+M25 member 100 0.02 leaf 0: member vectors equal to the witness 7 of 7
+M25 member mask 100 half 0.02 total: contained 7, outside 0, unread 1
+M25 member 100 0.05 leaf 0 [(-0.05, 0.05)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Poisoned { through: RecipeNodeId(MintId { ordinal: 13, digest: 5723338408197592722 }) }")
+M25 member 100 0.05 leaf 0 [(-0.05, 0.05)] Sym<Interval> volume [1.795538361199e0, 2.000258116318e0] width 2.047e-1: members contained 7 of 7, outside []
+M25 member 100 0.05 leaf 0: member vectors equal to the witness 7 of 7
+M25 member mask 100 half 0.05 total: contained 7, outside 0, unread 1
+M25 member 010 0.02 leaf 0 [(-0.02, 0.02)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Failed(NodeError { node: RecipeNodeId(MintId { ordinal: 21, digest: 15687578060494969652 }), kind: Extrude(Op { source: DescriptionUncertified { edge: Minted, error: Escalated { check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.04000000000000021, tag")
+M25 member 010 0.02 leaf 0 [(-0.02, 0.02)] Sym<Interval> volume [8.726770033771e-1, 2.930973455774e0] width 2.058e0: members contained 7 of 7, outside []
+M25 member 010 0.02 leaf 0: member vectors equal to the witness 7 of 7
+M25 member mask 010 half 0.02 total: contained 7, outside 0, unread 1
+M25 member 010 0.05 leaf 0 [(-0.05, 0.05)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Failed(NodeError { node: RecipeNodeId(MintId { ordinal: 21, digest: 15687578060494969652 }), kind: Extrude(Op { source: DescriptionUncertified { edge: Minted, error: Escalated { check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.10000000000000023, tag")
+M25 member 010 0.05 leaf 0 [(-0.05, 0.05)] Sym<Interval> volume unread: not finished: face: FaceKey(7v1), source: Escalated { cause: Indeterminate predicate: Some("props_chart_junction_closed") }, check: Inv MarginDiag(Invalid), terminal_sliver: false, band: Band { ze
+M25 member 010 0.05 leaf 0: member vectors equal to the witness 7 of 7
+M25 member mask 010 half 0.05 total: contained 0, outside 0, unread 2
+M25 member 001 0.02 leaf 0 [(-0.02, 0.02)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Poisoned { through: RecipeNodeId(MintId { ordinal: 13, digest: 5723338408197592722 }) }")
+M25 member 001 0.02 leaf 0 [(-0.02, 0.02)] Sym<Interval> volume [1.875158562909e0, 1.928491896242e0] width 5.333e-2: members contained 7 of 7, outside []
+M25 member 001 0.02 leaf 0: member vectors equal to the witness 7 of 7
+M25 member mask 001 half 0.02 total: contained 7, outside 0, unread 1
+M25 member 001 0.05 leaf 0 [(-0.05, 0.05)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Poisoned { through: RecipeNodeId(MintId { ordinal: 13, digest: 5723338408197592722 }) }")
+M25 member 001 0.05 leaf 0 [(-0.05, 0.05)] Sym<Interval> volume [1.835158562909e0, 1.968491896242e0] width 1.333e-1: members contained 7 of 7, outside []
+M25 member 001 0.05 leaf 0: member vectors equal to the witness 7 of 7
+M25 member mask 001 half 0.05 total: contained 7, outside 0, unread 1
+M25 member 110 0.02 leaf 0 [(-0.02, 0.02), (-0.02, 0.02)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Poisoned { through: RecipeNodeId(MintId { ordinal: 13, digest: 5723338408197592722 }) }")
+M25 member 110 0.02 leaf 0 [(-0.02, 0.02), (-0.02, 0.02)] Sym<Interval> volume [8.147967701526e-1, 2.972023012097e0] width 2.157e0: members contained 9 of 9, outside []
+M25 member 110 0.02 leaf 0: member vectors equal to the witness 9 of 9
+M25 member mask 110 half 0.02 total: contained 9, outside 0, unread 1
+M25 member 110 0.05 leaf 0 [(-0.05, 0.05), (-0.05, 0.05)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Poisoned { through: RecipeNodeId(MintId { ordinal: 13, digest: 5723338408197592722 }) }")
+M25 member 110 0.05 leaf 0 [(-0.05, 0.05), (-0.05, 0.05)] Sym<Interval> volume unread: not finished: face: FaceKey(7v1), source: Escalated { cause: Indeterminate predicate: Some("props_chart_junction_closed") }, check: Inv MarginDiag(Invalid), terminal_sliver: false, band: Band { ze
+M25 member 110 0.05 leaf 0: member vectors equal to the witness 9 of 9
+M25 member mask 110 half 0.05 total: contained 0, outside 0, unread 2
+M25 member 100 0.02 leaf 0 [(-0.02, 0.02)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Poisoned { through: RecipeNodeId(MintId { ordinal: 13, digest: 5723338408197592722 }) }")
+M25 member 100 0.02 leaf 0 [(-0.02, 0.02)] Sym<Interval> volume [1.860252960021e0, 1.942140862069e0] width 8.189e-2: members contained 7 of 7, outside []
+M25 member 100 0.02 leaf 0: member vectors equal to the witness 7 of 7
+M25 member mask 100 half 0.02 total: contained 7, outside 0, unread 1
+M25 member 100 0.05 leaf 0 [(-0.05, 0.05)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Poisoned { through: RecipeNodeId(MintId { ordinal: 13, digest: 5723338408197592722 }) }")
+M25 member 100 0.05 leaf 0 [(-0.05, 0.05)] Sym<Interval> volume [1.795538361199e0, 2.000258116318e0] width 2.047e-1: members contained 7 of 7, outside []
+M25 member 100 0.05 leaf 0: member vectors equal to the witness 7 of 7
+M25 member mask 100 half 0.05 total: contained 7, outside 0, unread 1
+M25 member 010 0.02 leaf 0 [(-0.02, 0.02)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Failed(NodeError { node: RecipeNodeId(MintId { ordinal: 21, digest: 15687578060494969652 }), kind: Extrude(Op { source: DescriptionUncertified { edge: Minted, error: Escalated { check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.04000000000000021, tag")
+M25 member 010 0.02 leaf 0 [(-0.02, 0.02)] Sym<Interval> volume unread: not finished: face: FaceKey(7v1), source: Escalated { cause: Indeterminate predicate: Some("props_chart_junction_closed") }, check: Inv MarginDiag(Invalid), terminal_sliver: false, band: Band { ze
+M25 member 010 0.02 leaf 0: member vectors equal to the witness 7 of 7
+M25 member mask 010 half 0.02 total: contained 0, outside 0, unread 2
+M25 member 010 0.05 leaf 0 [(-0.05, 0.05)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Failed(NodeError { node: RecipeNodeId(MintId { ordinal: 21, digest: 15687578060494969652 }), kind: Extrude(Op { source: DescriptionUncertified { edge: Minted, error: Escalated { check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 0.10000000000000023, tag")
+M25 member 010 0.05 leaf 0 [(-0.05, 0.05)] Sym<Interval> volume unread: not finished: face: FaceKey(7v1), source: Escalated { cause: Indeterminate predicate: Some("props_chart_junction_closed") }, check: Inv MarginDiag(Invalid), terminal_sliver: false, band: Band { ze
+M25 member 010 0.05 leaf 0: member vectors equal to the witness 7 of 7
+M25 member mask 010 half 0.05 total: contained 0, outside 0, unread 2
+M25 member 001 0.02 leaf 0 [(-0.02, 0.02)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Poisoned { through: RecipeNodeId(MintId { ordinal: 13, digest: 5723338408197592722 }) }")
+M25 member 001 0.02 leaf 0 [(-0.02, 0.02)] Sym<Interval> volume [1.875158562909e0, 1.928491896242e0] width 5.333e-2: members contained 7 of 7, outside []
+M25 member 001 0.02 leaf 0: member vectors equal to the witness 7 of 7
+M25 member mask 001 half 0.02 total: contained 7, outside 0, unread 1
+M25 member 001 0.05 leaf 0 [(-0.05, 0.05)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Poisoned { through: RecipeNodeId(MintId { ordinal: 13, digest: 5723338408197592722 }) }")
+M25 member 001 0.05 leaf 0 [(-0.05, 0.05)] Sym<Interval> volume [1.835158562909e0, 1.968491896242e0] width 1.333e-1: members contained 7 of 7, outside []
+M25 member 001 0.05 leaf 0: member vectors equal to the witness 7 of 7
+M25 member mask 001 half 0.05 total: contained 7, outside 0, unread 1
+M25 member 110 0.02 leaf 0 [(-0.02, 0.02), (-0.02, 0.02)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Poisoned { through: RecipeNodeId(MintId { ordinal: 13, digest: 5723338408197592722 }) }")
+M25 member 110 0.02 leaf 0 [(-0.02, 0.02), (-0.02, 0.02)] Sym<Interval> volume unread: not finished: face: FaceKey(7v1), source: Escalated { cause: Indeterminate predicate: Some("props_chart_junction_closed") }, check: Inv MarginDiag(Invalid), terminal_sliver: false, band: Band { ze
+M25 member 110 0.02 leaf 0: member vectors equal to the witness 9 of 9
+M25 member mask 110 half 0.02 total: contained 0, outside 0, unread 2
+M25 member 110 0.05 leaf 0 [(-0.05, 0.05), (-0.05, 0.05)] Interval volume unread: node 21:d9b5792132039b34 has no value: Some("Poisoned { through: RecipeNodeId(MintId { ordinal: 13, digest: 5723338408197592722 }) }")
+M25 member 110 0.05 leaf 0 [(-0.05, 0.05), (-0.05, 0.05)] Sym<Interval> volume unread: not finished: face: FaceKey(7v1), source: Escalated { cause: Indeterminate predicate: Some("props_chart_junction_closed") }, check: Inv MarginDiag(Invalid), terminal_sliver: false, band: Band { ze
+M25 member 110 0.05 leaf 0: member vectors equal to the witness 9 of 9
+M25 member mask 110 half 0.05 total: contained 0, outside 0, unread 2

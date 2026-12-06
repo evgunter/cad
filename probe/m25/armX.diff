@@ -1,0 +1,14 @@
+diff --git a/crates/geom-brep/src/extent.rs b/crates/geom-brep/src/extent.rs
+index 4195b04e8a..30768cbc1e 100644
+--- a/crates/geom-brep/src/extent.rs
++++ b/crates/geom-brep/src/extent.rs
+@@ -142,7 +142,8 @@ pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>
+ /// itself.
+ #[must_use]
+ pub fn surface_anchored_at<T: Real>(surface: &geom::Surface<T>, at: Point3<T>) -> geom::Surface<T> {
+-    let at = at.map(Real::chosen_point);
++    // PROBE (M25 arm X): `at` as it is, no chosen point.
++    let at = at;
+     let mut out = surface.clone();
+     match &mut out {
+         geom::Surface::Plane { frame, .. } => {
