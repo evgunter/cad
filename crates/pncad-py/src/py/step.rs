@@ -396,7 +396,8 @@ pub(crate) fn handle_err(py: Python<'_>, refusal: &d::StepHandleRefusal) -> PyEr
             Ok(role) => (None, None, role.into_any()),
             Err(failed) => return failed,
         },
-        d::StepHandleRefusal::MemberNotOne { loop_, .. } => (Some(*loop_), None, py.None()),
+        d::StepHandleRefusal::MemberNotOne { loop_, .. }
+        | d::StepHandleRefusal::Repeated { loop_, .. } => (Some(*loop_), None, py.None()),
         d::StepHandleRefusal::Unminted | d::StepHandleRefusal::StepIds(_) => {
             (None, None, py.None())
         }
