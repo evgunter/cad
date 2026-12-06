@@ -353,8 +353,9 @@ fn a_stored_corner_is_the_neighbours_stored_value_moved_between_the_decks() {
 /// image's own value there, through its map, is not the meet, so a
 /// reader of the map is told apart from a reader of the meet.
 ///
-/// Red under `Pcurve::coordinate_line` reading iso images alone ("the
-/// joint into row 0 is the meet", at `Interval`).
+/// Red under `Pcurve::coordinate_line` reading iso images alone, and
+/// under `Lift::joint_point` reading the entering image's own value at a
+/// corner ("the joint into row 0 is the meet", at `f64`).
 #[test]
 fn a_harmonic_row_meets_a_harmonic_column_at_the_meet() {
     use geom_brep::Channel;
