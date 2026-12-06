@@ -46,3 +46,9 @@ Verbatim beside this file (`-A-r2.md`, `-B-r2.md`, `-C-r2.md`). Tokens as the ha
 - The sentence of principle: all three say owed, and that it must name both kinds of reading (signs; distances conceded within ε). C would leave out the clause on tier 3's facts as already ratified nearby.
 
 **Still apart after round 2:** (i) whether the depth and the shared edge's own offset are decided within ε each (A, C: total 2ε) or as one sum (B: ε); (ii) the refusal when a reading does not resolve: split to the walk's stop and refuse there, at once only where no smaller cell can help (B, C), or also at once where the relative curvature at a point of the contact is not decided one sign (A); whether "never cut down to the walk's floor" stays; (iii) tier 3 refusing an in-band tie (A yes, as its own row; C against; B withdrawn), which no one makes part of this fork's text.
+
+## Closing round (dispatched 2026-12-06T09:21Z)
+
+Dispatched to: A, B, C, concurrently, one identical message (the label and the two file paths apart). Shown: the other two designers' round-2 reports, and ONE assembled draft (`-draft-passage.md` beside this file): six points taken as agreed, one draft of the DESIGN text, two marked choices ([REFUSE] R1/R2; [DEPTH] D1/D2), the sentence of principle, and the tier-3 tie question set outside the fork. Asked: agree or correct each point; sign or amend the text; choose on each marked choice; a final complete `For Ev`. Told not to move in order to converge.
+
+Also sent to the measuring lane at the same time: a probe of the proposed depth distance at every end and tie read (how many reads pass on sign and would fail depth ≤ ε).
