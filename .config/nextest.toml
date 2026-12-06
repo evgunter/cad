@@ -78,8 +78,8 @@ failure-output = "immediate-final"
 # The recipe graph read both ways over the whole corpus, one graph per
 # document: its arrows against `Doc::upstream`'s edges and its cones
 # against their closures, and against its parameter-edited twin's
-# structure (PR 8403's hosted run, the 1e-12 row):
-#    1.00 s  viewer::all recipe_graph::the_graph_is_the_schedulers_dag_over_the_corpus
+# structure (PR 8403, two hosted runs at the 1e-12 row: 1.00 s, 1.39 s):
+#    1.39 s  viewer::all recipe_graph::the_graph_is_the_schedulers_dag_over_the_corpus
 # Eight collinear sites through every op, and every order of the flush
 # partner's fold onto the edge contact (PR 7782's hosted run):
 #    0.29 s  topo::all review_m3_pr55::e_eight_collinear_sites

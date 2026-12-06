@@ -86,18 +86,18 @@ fn a_run_dresses_the_boxes_and_moves_no_structure() {
         structure(&RecipeGraph::of(&doc, None, &files)),
         "a run moves no box and no arrow"
     );
-    let cause = |id| run.node_box(id).expect("a box").cause;
+    let cause = |id| run.node_box(id).map(|held| held.cause);
     assert_eq!(
         cause(extrude),
-        Some(extrude),
+        Some(Some(extrude)),
         "the failed extrude is its own cause"
     );
     assert_eq!(
         cause(moved),
-        Some(extrude),
+        Some(Some(extrude)),
         "the poisoned copy sends the eye to the extrude"
     );
-    assert_eq!(cause(tip), None, "the healthy tip has no cause");
+    assert_eq!(cause(tip), Some(None), "the healthy tip has no cause");
     let unused: Vec<RecipeNodeId> = run
         .boxes()
         .iter()
