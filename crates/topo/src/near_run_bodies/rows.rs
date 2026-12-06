@@ -579,18 +579,20 @@ fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embeddi
     )
 }
 
-/// The pair holding the shared edge refuses of its own reading: across
-/// the edge at the departure, or on the walk's budget where the cells
-/// beside the edge are never signed (an ε of `1e-6`, where the in-band
-/// stretch is wide).
+/// The pair holding the shared edge refuses of its own reading: a part
+/// of `S` within the band of `P`, by name (the asks beside what the two
+/// share, before the walk); or, where the asks do not decide it, across
+/// the edge at the departure, or on a budget.
 fn refuses_at_the_edge(verdict: &Embedding) -> bool {
     matches!(
         verdict,
         Embedding::Refused(
-            EngineRefusal::Uncertified {
-                arm: CertificateArm::Departure,
-                ..
-            } | EngineRefusal::Budget { .. }
+            EngineRefusal::Sliver { near: Some(_), .. }
+                | EngineRefusal::Uncertified {
+                    arm: CertificateArm::Departure,
+                    ..
+                }
+                | EngineRefusal::Budget { .. }
         )
     )
 }
@@ -927,4 +929,99 @@ fn probe_the_fixtures() {
             );
         }
     }
+}
+
+/// The pair `faces` of `built`, and the whole body, as the door reads
+/// them.
+fn read_pair_whole(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embedding) {
+    read_pair(what, built, faces)
+}
+
+/// Whether `verdict` refuses a part within the band by name, at a
+/// distance found inside the band and no less than `least`.
+fn names_a_part_in_band(verdict: &Embedding, least: f64) -> bool {
+    matches!(
+        verdict,
+        Embedding::Refused(EngineRefusal::Sliver { near: Some(part), .. })
+            if part.length.1 >= least * (1.0 - 1e-9) && part.length.1 < band()
+    )
+}
+
+/// **A part of one face within the band of the other refuses by name,
+/// before the walk** (`docs/DESIGN.md` `[topology.tiers]`: each part of
+/// either face's boundary that does not meet what they share is asked its
+/// distance to the other face as trimmed). The tongue whose edge `T`
+/// hangs half a band over `A` past the shared edge's end, and the same
+/// with the wall under `T` set back twice as far (`w = 2`): the pair
+/// `A`, `B` refuses as a part in the band (`T`, or `F`'s foot under `B`,
+/// whichever the reading meets first), at a distance found between the
+/// part and the face no less than `T`'s height; so does the whole body.
+/// Lifted to five bands, the pair is `Embedded`. A flap five micrometres
+/// wide leaving `A` at a sine of `1e-3` over `A` refuses the same way;
+/// with `A` cut away beneath it (it ends at the shared edge) the body is
+/// `Embedded`, its far edge five micrometres from `A`.
+///
+/// Red where the reading takes a distance to the other face's surface
+/// run on past its trim (the cut-away flap stands half a band off `A`'s
+/// plane), where the other face's boundary is not read from above (the
+/// tongue's `T` stands nearest `A` over `A`'s own edge, which no cell
+/// decided inside reaches), or where the asks are not asked (the pairs
+/// run to their budget, naming nothing).
+#[test]
+fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
+    let h = 0.5 * band();
+    for (what, built) in [
+        ("the tongue", the_tongue(h, 1e-2, 0.2, 1.5)),
+        ("the tongue set back", the_tongue(h, 1e-2, 2.0, 1.5)),
+        ("the flap over A", the_tongue(h, 5e-6, 0.2, 1.5)),
+    ] {
+        let (pair, body) = read_pair_whole(what, &built, ["A", "B"]);
+        assert!(
+            names_a_part_in_band(&pair, h),
+            "{what} at {SCALAR}: A, B: {pair:?}"
+        );
+        assert!(
+            names_a_part_in_band(&body, h),
+            "{what} at {SCALAR}: whole: {body:?}"
+        );
+    }
+    for (what, built) in [
+        (
+            "the tongue lifted",
+            the_tongue(5.0 * band(), 1e-2, 0.2, 1.5),
+        ),
+        (
+            "the set-back tongue lifted",
+            the_tongue(5.0 * band(), 1e-2, 2.0, 1.5),
+        ),
+    ] {
+        let (pair, _) = read_pair_whole(what, &built, ["A", "B"]);
+        assert!(
+            matches!(pair, Embedding::Embedded),
+            "{what} at {SCALAR}: A, B: {pair:?}"
+        );
+    }
+    let (_, body) = read_pair_whole("the flap cut away", &the_flap(5e-6, 5e-9), ["A", "B"]);
+    assert!(
+        matches!(body, Embedding::Embedded),
+        "the flap cut away at {SCALAR}: {body:?}"
+    );
+}
+
+/// **The fringe: a part a band and a half past the other face's edge**,
+/// the flap a band and a half wide leaving `A` at its edge at a sine of
+/// `1e-3`. Its far edge stands 1.5 bands from `A`, over no point of `A`.
+/// `A` is a plane trimmed by straight edges, so the cells beside its edge
+/// that its region does not decide shrink to the rounding and the low end
+/// reaches the edge's own distance: the body is `Embedded`. The stated
+/// limit (surface kept up to a band from a trim it cannot decide) is not
+/// met on such a face; a curved trim is the open case, filed.
+#[test]
+fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
+    let w = 1.5 * band();
+    let (_, body) = read_pair_whole("the fringe", &the_flap(w, w * 1e-3), ["A", "B"]);
+    assert!(
+        matches!(body, Embedding::Embedded),
+        "the fringe at {SCALAR}: {body:?}"
+    );
 }

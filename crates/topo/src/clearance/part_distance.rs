@@ -18,7 +18,10 @@
 //! holds the face ([`window_of`]), a cell decided outside holds no point
 //! of it, so every point of the face lies in a kept cell, and a kept
 //! cell's enclosure holds its points. Cells neither decided are kept,
-//! which only lowers the bound. The high end is a distance between a
+//! which only lowers the bound. On a plane face each piece is also read
+//! off the face's carrier plane, a distance to the whole plane and so to
+//! any part of it from below, which reads a straight piece exactly in
+//! any pose where its box does not. The high end is a distance between a
 //! point of the part and a point certainly on the face: a point of the
 //! face's boundary ([`NearRun`]'s high end, over every boundary edge and
 //! vertex of the face, each over its own span), or the centre station
@@ -60,6 +63,9 @@ struct Piece {
     t: Option<(f64, f64)>,
     enc: Point3<Interval>,
     on: Point3<Interval>,
+    /// Its distance from the other face's carrier plane, from below:
+    /// zero where the face is no plane.
+    floor: f64,
 }
 
 /// A live pair: a piece and a kept cell, and their separation's low end.
@@ -172,7 +178,11 @@ fn keep_least(h: Interval, high: &mut Option<Interval>) {
 }
 
 /// The piece of `carrier` over `t`, enclosed.
-fn piece_of(carrier: &geom::Curve3<Interval>, (t0, t1): (f64, f64)) -> Piece {
+fn piece_of(
+    carrier: &geom::Curve3<Interval>,
+    (t0, t1): (f64, f64),
+    plane: Option<&geom::Frame<Interval>>,
+) -> Piece {
     let enc = match carrier {
         geom::Curve3::Nurbs(n) => n.span_enclosure(t0, t1).unwrap_or_else(|| {
             let line = Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY);
@@ -180,10 +190,37 @@ fn piece_of(carrier: &geom::Curve3<Interval>, (t0, t1): (f64, f64)) -> Piece {
         }),
         _ => carrier.eval(Interval::from_bounds(t0, t1)),
     };
+    let floor = plane.map_or(0.0, |frame| match carrier {
+        geom::Curve3::Line(_) => {
+            let ends = [t0, t1].map(|t| carrier.eval(Interval::from_f64(t)));
+            off_plane(frame, &ends)
+        }
+        _ => off_plane(frame, &[enc]),
+    });
     Piece {
         t: Some((t0, t1)),
         enc,
         on: carrier.eval(Interval::from_f64(geom::mid_param(t0, t1))),
+        floor,
+    }
+}
+
+/// **How far the points `ends` (or the segment between two of them, or
+/// the boxes they enclose) stand off the plane of `frame`, from below**:
+/// the least magnitude of their signed heights where every one is
+/// certainly on one side, else zero. A segment's height is affine along
+/// it, so its least is at an end. A distance to the whole plane is a
+/// distance to any part of it from below: it may clear a part of a plane
+/// face, never refuse one.
+fn off_plane(frame: &geom::Frame<Interval>, ends: &[Point3<Interval>]) -> f64 {
+    let (o, n) = (frame.origin(), frame.axis_unit().get());
+    let heights: Vec<Interval> = ends.iter().map(|p| (*p - o).dot(n)).collect();
+    if heights.iter().all(|h| lo_signed(*h) > 0.0) {
+        heights.iter().map(|h| lo_signed(*h)).fold(f64::INFINITY, f64::min)
+    } else if heights.iter().all(|h| hi(*h) < 0.0) {
+        heights.iter().map(|h| -hi(*h)).fold(f64::INFINITY, f64::min)
+    } else {
+        0.0
     }
 }
 
@@ -200,10 +237,14 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
     band: Band,
 ) -> Read {
     let (w, side_b, index) = face;
+    let plane = match &w.surface {
+        geom::Surface::Plane { frame } => Some(frame),
+        _ => None,
+    };
     let (from, first) = match at {
         PartAt::Edge(carrier, span) => {
             let t = (lo_signed(span.0), hi(span.1));
-            (RunFrom::Span(carrier, *span), piece_of(carrier, t))
+            (RunFrom::Span(carrier, *span), piece_of(carrier, t, plane))
         }
         PartAt::Point(p) => (
             RunFrom::Point(*p),
@@ -211,6 +252,7 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
                 t: None,
                 enc: *p,
                 on: *p,
+                floor: plane.map_or(0.0, |frame| off_plane(frame, &[*p])),
             },
         ),
     };
@@ -250,7 +292,9 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
             }
             CellRegion::Undecided => {}
         }
-        let low = lo(separation(&piece.enc, &cell.enc)).max(floor);
+        let low = lo(separation(&piece.enc, &cell.enc))
+            .max(piece.floor)
+            .max(floor);
         live.push(Pair {
             piece: piece.clone(),
             cell,
@@ -293,7 +337,7 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
                     false
                 } else {
                     for half in [(*t0, tm), (tm, *t1)] {
-                        let piece = piece_of(carrier, half);
+                        let piece = piece_of(carrier, half, plane);
                         place(pair.cell, &piece, pair.low, region, &mut high, &mut live);
                     }
                     true
