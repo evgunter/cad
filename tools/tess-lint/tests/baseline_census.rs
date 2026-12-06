@@ -686,9 +686,9 @@ fn these_identity_entries_discriminate_nothing_among_the_sized_rows() {
 /// census asserts its scene list: a count is the weaker pin, and this
 /// one is already asserted 130 lines up over an identical predicate
 /// over the identical corpus, so a second count here would exercise
-/// nothing. The note count is the scene count less the gating list's by construction — every scene
-/// is one or the other — so it is arithmetic and is stated in this
-/// sentence rather than asserted. An assertion no perturbation can
+/// nothing. The note count is the scene count less the gating list's
+/// by construction — every scene is one or the other — so it is
+/// arithmetic and is stated in this sentence rather than asserted. An assertion no perturbation can
 /// reach is the defect this file exists to keep out of its own
 /// numbers, and `scenes.difference(&gating).len()` would have been
 /// one.

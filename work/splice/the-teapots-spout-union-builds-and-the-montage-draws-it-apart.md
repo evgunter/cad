@@ -66,7 +66,7 @@ With the projected-spline unit merged onto main at `080fefddfe`, the spout's joi
 
 ## Closed
 
-PR 8540 (2026-12-06). The montage, the STL/STEP exports and the gallery document draw the spout JOINED at ε 1e-6 and 1e-9: one `Node::Union` of the vessel, the handle and the spout (`teapot::build_doc`, the recipe's `joined`), held by `teapot::wall_probes` on every pass to build, pass tier 3, be one solid with one shell, and mesh closed and wound at δ 2e-4. The caption counts two solids there and four at 1e-12, where the spout's join stops (wall 3, unchanged). The gallery row is `gallery::tests::the_teapot_document_denotes_its_scene`: two placements, product (2 solids, 37 faces), no at-rest finding at 1e-6 and 1e-9; at 1e-12 the four-placement row as before.
+PR 8540 (2026-12-06). The montage, the STL/STEP exports and the gallery document draw the spout JOINED at ε 1e-6 and 1e-9: one `Node::Union` of the vessel, the handle and the spout (`teapot::build_doc`, the recipe's `joined`), held by `teapot::wall_probes` on every pass to build, be one solid with one shell of genus 1, and mesh closed and wound at δ 2e-4. Tier 3′ of the drawn body, against the union's own contact records, is the tour's `run_body`, which validates every body a stop draws. The caption counts two solids there and four at 1e-12, where the spout's join stops (wall 3, unchanged). The gallery row is `gallery::tests::the_teapot_document_denotes_its_scene`: two placements, product (2 solids, 37 faces), no at-rest finding at 1e-6 and 1e-9; at 1e-12 the four-placement row as before.
 
 Measured on main at `2202db67a`, one release run per cell:
 

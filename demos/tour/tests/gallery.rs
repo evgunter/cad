@@ -188,8 +188,9 @@ mod tests {
 
     /// One gallery row's claims, held: its world placements, nothing
     /// unused, its product where the row pins one, and its at-rest
-    /// findings, none of which refuses at Error.
-    fn holds(shape: &Shape, tol: Tol) {
+    /// findings, none of which refuses at Error. Returns the report's
+    /// unproven-coincidence findings, for a row whose `why` counts on them.
+    fn holds(shape: &Shape, tol: Tol) -> usize {
         {
             let evaluation = evaluate::<f64>(
                 &shape.doc,
@@ -266,6 +267,11 @@ mod tests {
                 .err()
                 .map(|refusal| refusal.findings.len());
             assert_eq!(refused, None, "{}: refused at Error", shape.name);
+            report
+                .findings
+                .iter()
+                .filter(|finding| finding.check == CheckId::UnprovenCoincidence)
+                .count()
         }
     }
 
@@ -276,7 +282,7 @@ mod tests {
     fn the_teapot_document_denotes_its_scene() {
         let tol = Tol::witness();
         let doc = demo_tour::teapot::gallery_document(tol);
-        let shape = if tol.eps() == 1e-12 {
+        let shape = if !demo_tour::teapot::spout_joins(tol) {
             Shape {
                 name: "teapot",
                 doc,
@@ -312,13 +318,29 @@ mod tests {
                 }),
                 why: "TWO placements: the pot with its handle and spout joined in one \
                       union, and the lid lifted above the mouth. Nothing at rest: the parts \
-                      that stood in the vessel are the vessel now. The union does report \
-                      unproven coincidences, not at rest: the handle and the spout lie in \
-                      the pot's plane of symmetry, which holds its revolve seam, so their \
-                      section edges meet that seam where the join decided it by value",
+                      that stood in the vessel are the vessel now. The union's unproven \
+                      coincidences, which are not at rest, are pinned below",
             }
         };
-        holds(&shape, tol);
+        let (coincidences, why) = if demo_tour::teapot::spout_joins(tol) {
+            (
+                40,
+                "the union's unproven coincidences, each read twice, once by the pair's \
+                 judgement and once by the fold: 32 where the spout's loft seams meet the \
+                 belly's sphere face, 8 where the handle's section circle meets the \
+                 belly's revolve seam meridian, each a vertex the join fused by value",
+            )
+        } else {
+            (
+                0,
+                "no union in the document, so no coincidence a union decided",
+            )
+        };
+        assert_eq!(
+            holds(&shape, tol),
+            coincidences,
+            "teapot: unproven-coincidence findings ({why})"
+        );
     }
 
     /// **The plate with its holes cut is its product.** The web

@@ -25,17 +25,21 @@ Measured 2026-12-06 (local release, one run per cell, main at `2202db67a`):
 the document holding only the three-member union evaluates in 773 s at ε
 1e-9 and 310 s at 1e-6. The same document holding instead
 `(handle ∪ vessel)` and `(handle ∪ vessel) ∪ spout` as two nodes evaluates in
-185 s at 1e-6. Hosted, the teapot scene's evaluation went from 8.7 min to
-22.3 min on the render runner (render.yml runs 47614673529 on main and
-47637079448 on the branch). Two more costs come from drawing the joined body
-rather than its parts: tier 3 at 9.5 min, and the STEP export at 4.3 min.
-The gallery document evaluates the union again: 1051 s locally at 1e-9.
-Then `run_checks` spends 595 s on it, finding 40 unproven coincidences. That
-step took 33 min hosted, against 23 s on main. The viewer's gallery probe
-evaluates the document once more. With all of it, the render's
-`scene inputs` job outgrew its 75-minute stop twice (runs 47637079448 and
-47645373908, the second at a 130-minute stop). PR 8540 raises the stop to
-200 minutes; the job ran about 70 minutes on main.
+185 s at 1e-6.
+
+Hosted, on the render's `scene inputs` job (render.yml):
+
+| run | teapot evaluation | joined body's tier 3 | its STEP export | job |
+|---|---|---|---|---|
+| 47614673529 (main) | 8.7 min | — | — | about 70 min |
+| 47637079448 | 22.3 min | 9.5 min | 4.3 min | cancelled at the 75-minute stop |
+| 47645373908 | 25.5 min | 10.4 min | 4.5 min | cancelled at the 130-minute stop |
+| 47669448276 | — | — | — | 111 min, green |
+
+On run 47645373908 the gallery step took 33 min, against 23 s on main.
+Locally at 1e-9, that step's teapot document evaluates in 1051 s, and
+`run_checks` then spends 595 s on it. The viewer's gallery probe evaluates
+the document once more. PR 8540 sets the job's stop to 200 minutes.
 
 ## Fix
 

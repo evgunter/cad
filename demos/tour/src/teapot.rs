@@ -821,7 +821,8 @@ pub struct Recipe {
     bellied: RecipeNodeId,
     /// The sealed hollow: a wall and a cavity in ONE solid.
     pot: RecipeNodeId,
-    /// The opened hollow — the body the montage draws.
+    /// The opened hollow: the vessel the joined teapot is made of, and
+    /// the body the montage draws where the spout does not join.
     cup: RecipeNodeId,
     /// The lid before its rims roll.
     plain_lid: RecipeNodeId,
@@ -1037,7 +1038,7 @@ fn build_doc(tol: Tol) -> Recipe {
     let handle_union = union_node(&mut doc, handle.into());
     let spout_union = union_node(&mut doc, spout.into());
 
-    // ---- the teapot, joined: the body the montage ships ----
+    // ---- the teapot, joined ----
     // The vessel, its handle, its spout. Spelled spout before handle,
     // the fold refuses (wall 4,
     // `work/splice/a-union-folding-the-handle-onto-the-spouted-teapot-refuses-a-keys-only-mint`).
@@ -1151,10 +1152,12 @@ pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
 }
 
 /// **Where the spout joins the pot**, as measured: at ε 1e-6 and 1e-9,
-/// and not at 1e-12 ([`wall3_probe`] holds both halves on every pass).
-/// The gallery's document is written before anything evaluates, so it
-/// reads the measurement rather than the outcome.
-fn spout_joins(tol: Tol) -> bool {
+/// and not at 1e-12. The one home of that fact: the walls' pins, the
+/// scene and the gallery document read it, and [`wall3_probe`] holds
+/// both halves on every pass. The gallery's document is written before
+/// anything evaluates, so it reads the measurement rather than the
+/// outcome.
+pub fn spout_joins(tol: Tol) -> bool {
     tol.eps() != 1e-12
 }
 
@@ -1193,6 +1196,14 @@ fn body_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> Body<f64> {
     match value.payload.one_body() {
         Some(Some(b)) => crate::world::in_its_space(b, tol),
         _ => panic!("expected a body, got {:?}", value.payload),
+    }
+}
+
+/// The contact records the body a node evaluated to holds.
+fn records_at(ev: &Evaluation<f64>, id: RecipeNodeId) -> pncad::topo::ContactRecords {
+    match ev.value(id).map(|v| v.payload.one_body()) {
+        Some(Some(Some(b))) => b.holding().records().clone(),
+        _ => panic!("node {id:?} evaluated to a body, got {}", describe(ev, id)),
     }
 }
 
@@ -1748,6 +1759,12 @@ fn per_rim_answers(tol: Tol) -> Vec<(&'static str, String, Option<Census>)> {
 /// `klein::wall_probes` carry theirs. Wall 4, the joined teapot spelled
 /// spout first, takes a document of its own ([`wall4_probe`]).
 ///
+/// Tier 3 of the drawn joined teapot is not asked here: the tour's
+/// `run_body` validates every body a stop draws, the joined teapot at
+/// tier 3′ against the union's own contact records (`SceneBody::seamed`),
+/// and this probe's suite test (`tests/teapot.rs`) does not draw. The
+/// tour's own runs hold it (`tests/eps_regression.rs`, each ε).
+///
 /// It takes the scene's evaluation rather than building one of its
 /// own: each union is a NODE of the document and refuses at
 /// `evaluate`, with the kernel's payload carried unaltered into the
@@ -1814,13 +1831,18 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
         if let Err(e) = join_outcome(ev, r.joined) {
             panic!("{what}: the joined teapot refuses where the spout joins: {e:?}");
         }
-        // Tier 3 is the drawing's own: the tour validates every body it
-        // draws, so it is not asked twice here.
         let joined = body_at(ev, r.joined, tol);
         assert_eq!(
             (joined.solids().count(), joined.shells().count()),
             (1, 1),
             "{what}: the vessel, the handle and the spout are ONE solid with one boundary"
+        );
+        // The handle is the one loop: the spout's bore, plugged by the
+        // belly wall, makes none.
+        assert_eq!(
+            euler_counts(&joined).h(),
+            Ok(1),
+            "{what}: genus 1, the handle's loop"
         );
         joined_pot_meshes(what, &joined, tol);
     } else {
@@ -1893,7 +1915,7 @@ fn wall4_pinned(kind: &NodeErrorKind, tol: Tol) -> bool {
             let BooleanError::Join(join) = error.as_ref() else {
                 return false;
             };
-            tol.eps() != 1e-12
+            spout_joins(tol)
                 && matches!(
                     join.error(),
                     JoinError::Euler(EulerOpError::PcurveMint {
@@ -1919,7 +1941,7 @@ fn wall4_pinned(kind: &NodeErrorKind, tol: Tol) -> bool {
 /// was not measured at.
 fn wall3_probe(what: &str, ev: &Evaluation<f64>, union: RecipeNodeId, tol: Tol) {
     let eps = tol.eps();
-    if eps == 1e-12 {
+    if !spout_joins(tol) {
         crate::walls::join_wall(
             "teapot",
             3,
@@ -2009,7 +2031,7 @@ pub fn wall3_pinned(e: &BooleanError, tol: Tol) -> bool {
     let BooleanError::Join(join) = e else {
         return false;
     };
-    tol.eps() == 1e-12
+    !spout_joins(tol)
         && matches!(
             join.error(),
             JoinError::Euler(EulerOpError::DescriptionUncertified {
@@ -2297,11 +2319,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
     let capacity_l = v_cav * 1000.0;
 
-    // ---- the opened hollow: the body the scene SHIPS ----
+    // ---- the opened hollow: the vessel the joined teapot is made of ----
     //
     // The SEALED census above is the sealed arm's own evidence and
     // stays: it is where the two-shell insertion, the decided Void
-    // role and the capacity are read. What the montage draws is the
+    // role and the capacity are read. What the teapot is made of is the
     // OPENED pot, because a teapot has a mouth. Both hollows are the
     // SAME operand and the SAME wall through the same node kind; what
     // separates them is the open list, which is empty for one and the
@@ -2860,7 +2882,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
          sphere, its deepest point {root_clearance} m clear of the cavity"
     );
 
-    // ---- the handle JOINED to the pot: the body the montage ships ----
+    // ---- the handle JOINED to the pot, its volume held ----
     //
     // The union is the document's own node, the vessel's chorded sphere
     // face against the handle's chorded torus face through the section
@@ -2960,8 +2982,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // was wall 2: `shell_open` returned a body that passed tiers 1-3
     // while each designated half-disc carried its cavity counterpart's
     // own boundary as a ring, and the CDT refused it (#1082). It is
-    // measured here rather than cited, because the pot the montage
-    // ships is now this body.
+    // measured here rather than cited, because the joined teapot is
+    // made of this body.
     assert_eq!(
         pncad::topo::validate_geometric(&cup, tol),
         Ok(()),
@@ -3234,9 +3256,16 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         // opaque render.
         bodies: match joined {
             Some(joined) => vec![
-                SceneBody::plain("teapotvessel", [0.72, 0.70, 0.66], joined)
-                    .transparent(45)
-                    .named(&ev, r.joined),
+                // A union's result, so validated against its own contact
+                // records (tier 3′).
+                SceneBody::seamed(
+                    "teapotvessel",
+                    [0.72, 0.70, 0.66],
+                    joined,
+                    records_at(&ev, r.joined),
+                )
+                .transparent(45)
+                .named(&ev, r.joined),
                 SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled).named(&ev, r.lid),
             ],
             None => vec![

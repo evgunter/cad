@@ -19,8 +19,9 @@ The spout's root station `SPOUT_ROOT` (`demos/tour/src/teapot.rs`) is at
 say. Where the bore crosses the belly wall, the wall's material fills it,
 so the bore is plugged at the outer sphere. Inside the cavity, the spout's
 tube stands on as a stub that ends at its root annulus. The union is right
-for these operands, and the tour holds it closed, wound, one solid and of
-genus 1: the handle is the one loop, and the plugged bore makes none. It is
+for these operands, and `teapot::wall_probes` holds it closed, wound, one
+solid and of genus 1: the handle is the one loop, and the plugged bore
+makes none. It is
 not a teapot that pours.
 
 When the spout was drawn apart, the operands did not have to make sense as
