@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{Node, ProfileProgram, RecipeNodeId};
-use viewer::graph::{ArrowClass, ArrowRead, RecipeGraph};
+use viewer::graph::{Arrow, ArrowClass, ArrowRead, RecipeGraph};
 use viewer::parts::PartFiles;
 use viewer::seatclass::SeatClass;
 
@@ -27,20 +27,26 @@ fn scheduled(doc: &Doc) -> BTreeSet<(RecipeNodeId, RecipeNodeId)> {
 
 /// **The graph is the scheduler's DAG**, over the corpus, one graph
 /// per document read both ways ([`arrows_disagree`], [`cones_disagree`]).
-/// Each of the four arrow classes is drawn somewhere in the corpus, and
-/// some box has a reader, so neither half passes over nothing.
+/// A parameter edit (each document's `bump`) leaves the structure as
+/// it was, since the graph reads no value. Each of the four arrow
+/// classes is drawn somewhere in the corpus, and some box has a
+/// reader, so neither half passes over nothing.
 #[test]
 fn the_graph_is_the_schedulers_dag_over_the_corpus() {
     let mut bad = Vec::new();
     let mut classes = BTreeMap::<ArrowClass, usize>::new();
     let mut downstream_seen = 0;
     for d in corpus() {
-        let graph = RecipeGraph::of(&d.doc, None, &PartFiles::default());
+        let files = PartFiles::default();
+        let graph = RecipeGraph::of(&d.doc, None, &files);
         let edges = scheduled(&d.doc);
         for arrow in graph.arrows() {
             *classes.entry(arrow.class()).or_default() += 1;
         }
         bad.extend(arrows_disagree(&d.doc, &graph, &edges).map(|e| format!("{}: {e}", d.name)));
+        if structure(&graph) != structure(&RecipeGraph::of(&d.bumped(), None, &files)) {
+            bad.push(format!("{}: a parameter edit moved the structure", d.name));
+        }
         let (cones, readers) = cones_disagree(&graph, &edges);
         downstream_seen += readers;
         bad.extend(cones.into_iter().map(|e| format!("{}: {e}", d.name)));
@@ -63,6 +69,18 @@ fn the_graph_is_the_schedulers_dag_over_the_corpus() {
         );
     }
     assert!(downstream_seen > 0, "the corpus has readers to walk");
+}
+
+/// **The graph's structure**: its boxes in order and its arrows in
+/// order, each with its seat and class.
+fn structure(graph: &RecipeGraph) -> (Vec<RecipeNodeId>, Vec<(Arrow, ArrowClass)>) {
+    (
+        graph.boxes().iter().map(|held| held.id()).collect(),
+        graph
+            .arrows()
+            .map(|arrow| (*arrow, arrow.class()))
+            .collect(),
+    )
 }
 
 /// **The graph draws exactly the scheduler's edges**: its arrows'
