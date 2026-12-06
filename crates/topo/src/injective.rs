@@ -46906,6 +46906,104 @@ mod torus_carrier_rows {
         }
     }
 
+    /// The ring `(2, ½)` about `z` through the origin, as the carrier arm
+    /// reads it.
+    fn upright() -> Psi {
+        Psi::Carrier(Implicit::Torus {
+            c: pt(zero()),
+            axis: geom_core::UnitVec3::exact_z(),
+            major: iv0(BIG),
+            minor: iv0(SMALL),
+        })
+    }
+
+    /// A plane cell on `frame`'s chart over `x × y`, no zero on its sides.
+    fn cell(surface: &Surface<Interval>, x: (f64, f64), y: (f64, f64)) -> Presented<'_> {
+        Presented {
+            surface,
+            map: Map::Chart,
+            x,
+            y,
+            zero: Zero::None,
+            corner: false,
+            cache: Cache::default(),
+        }
+    }
+
+    /// **Item: the carrier arm's negatives, beside the arm.** On the
+    /// meridian plane `y = 0` (chart `(u, v) ↦ (R + u, 0, −v)`), a plane
+    /// cell crossing the tube's meridian circle, at the outer equator and
+    /// at `30°` up it, is not signed against the torus's carrier; the
+    /// cells beside it are, outside the tube positive and inside it
+    /// negative. On the plane `z = r` tangent to the torus along its top
+    /// parallel, a cell across the parallel is not signed (`ψ` is not
+    /// negative on either side of the contact, and zero on it), nor one
+    /// that reaches it from one side; one clear of the tube is, positive.
+    /// Red if `ψ`'s sign is flipped (the cells beside the tube read the
+    /// other sides), if the minor radius is dropped from it (the
+    /// meridian cells all read positive, the crossing ones signed), or if
+    /// a contact is read off a first-order sign.
+    #[test]
+    fn a_plane_cell_crossing_or_touching_the_tube_is_not_signed() {
+        let psi = upright();
+        let arm = super::presentation_rows::arm(1.0);
+        let read = |p: &Presented<'_>| signed(&psi, None, p, None, arm, band());
+        let meridian = Surface::Plane {
+            frame: geom::Frame::new(
+                pt(Vec3::new(BIG, 0.0, 0.0)),
+                Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        };
+        let k = 2e-3;
+        for theta in [0.0, core::f64::consts::FRAC_PI_6] {
+            // The circle's point at `theta`, and its outward normal there.
+            let (s, c) = f64::sin_cos(theta);
+            let at = |along: f64| (SMALL + along) * c;
+            let up = |along: f64| -(SMALL + along) * s;
+            let square = |along: f64, h: f64| {
+                (
+                    (at(along) - h, at(along) + h),
+                    (up(along) - h, up(along) + h),
+                )
+            };
+            for (what, (x, y), want) in [
+                ("across the circle", square(0.0, k), None),
+                ("outside the tube", square(3.0 * k, k), Some(Sign::Positive)),
+                ("inside the tube", square(-3.0 * k, k), Some(Sign::Negative)),
+            ] {
+                assert_eq!(
+                    read(&cell(&meridian, x, y)),
+                    want,
+                    "the meridian plane at {theta}, a cell {what}"
+                );
+            }
+        }
+        let tangent = Surface::Plane {
+            frame: geom::Frame::new(
+                pt(Vec3::new(0.0, 0.0, SMALL)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        };
+        for (what, x, want) in [
+            ("across the parallel", (BIG - k, BIG + k), None),
+            ("reaching it from outside", (BIG, BIG + 2.0 * k), None),
+            ("reaching it from inside", (BIG - 2.0 * k, BIG), None),
+            (
+                "clear of the tube",
+                (BIG + 0.7, BIG + 0.9),
+                Some(Sign::Positive),
+            ),
+        ] {
+            assert_eq!(
+                read(&cell(&tangent, x, (-k, k))),
+                want,
+                "the tangent plane, a cell {what}"
+            );
+        }
+    }
+
     /// The exact factor `|Q|/|ψ|` over the bound's divisor:
     /// `(d + r)(d̄² − r²) / (r(R² − r²))`.
     fn slack(q: Vec3<f64>) -> f64 {
