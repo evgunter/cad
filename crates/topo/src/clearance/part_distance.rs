@@ -278,6 +278,11 @@ fn off_plane(frame: &geom::Frame<Interval>, ends: &[Point3<Interval>]) -> f64 {
     }
 }
 
+/// **How many times the wholeness ask halves the face's own window each
+/// way** for its witness points: a grid of `4^WITNESS_HALVINGS` cells,
+/// each decided inside the face giving its centre station.
+const WITNESS_HALVINGS: u32 = 3;
+
 /// **How far the part `at` stands from the face of window `face`**,
 /// bounded from below over the face's kept cells and from above by
 /// points certainly on it ([module docs](self)). `boundary` is that
@@ -427,18 +432,51 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
 
 /// **Whether the face of `mine` has a point certified more than the band
 /// from the face of `other`**: its boundary's vertices and edge middles,
-/// tried farthest from what the two share first, each read as a part
-/// ([`distance_to_face`]) until one clears.
+/// and the centre stations of the cells of a shallow grid on its own
+/// window decided [`CellRegion::Inside`] (points certainly on it), tried
+/// farthest from what the two share first, each read as a part
+/// ([`distance_to_face`]) until one clears. A station of a cell not
+/// decided inside is never a witness.
 fn a_point_clear_of<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
-    mine: &Keyed<Interval>,
+    mine: (&Keyed<Interval>, &Window<'_, T>, bool, usize),
     shared: &[Point3<Interval>],
     other: (&Window<'_, T>, bool, usize),
     other_keyed: &Keyed<Interval>,
     region: &mut RegionMemo,
     band: Band,
 ) -> bool {
+    let (mine, mine_w, mine_side_b, mine_index) = mine;
     let mid = |p: &Point3<Interval>| p.map(|c| geom::mid_param(lo_signed(c), hi(c)));
     let mut witnesses: Vec<Point3<Interval>> = mine.vertices.values().copied().collect();
+    // The centre stations of the cells of a shallow grid on the face's
+    // own window that its region decides inside: points of the face
+    // away from its boundary, which a face whose boundary lies wholly
+    // within the band of the other (a disc on a rim it shares) needs.
+    let mut grid = vec![Cell::of(mine_w)];
+    for _ in 0..WITNESS_HALVINGS {
+        grid = grid
+            .into_iter()
+            .flat_map(|c| {
+                let (mu, mv) = (geom::mid_param(c.u.0, c.u.1), geom::mid_param(c.v.0, c.v.1));
+                [
+                    ((c.u.0, mu), (c.v.0, mv)),
+                    ((mu, c.u.1), (c.v.0, mv)),
+                    ((c.u.0, mu), (mv, c.v.1)),
+                    ((mu, c.u.1), (mv, c.v.1)),
+                ]
+            })
+            .map(|(u, v)| Cell::on(&mine_w.surface, u, v))
+            .collect();
+    }
+    for cell in grid {
+        if matches!(
+            region.ask(mine_side_b, mine_index, mine_w, cell),
+            CellRegion::Inside
+        ) {
+            let (cu, cv) = centre(cell.u, cell.v);
+            witnesses.push(mine_w.surface.point_jet(cu, cv).point);
+        }
+    }
     for part in mine.edges.values() {
         if let Some((carrier, span)) = &part.arc {
             let t = geom::mid_param(lo_signed(span.0), hi(span.1));
@@ -486,10 +524,11 @@ pub(super) fn ask<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
         b: y.face,
     };
     let sides = [
-        (&kx, (y, true, iy), &ky, Which::First),
-        (&ky, (x, false, ix), &kx, Which::Second),
+        (&kx, (x, false, ix), (y, true, iy), &ky, Which::First),
+        (&ky, (y, true, iy), (x, false, ix), &kx, Which::Second),
     ];
-    for (mine, face, theirs, of) in sides {
+    for (mine, (w, side_b, index), face, theirs, of) in sides {
+        let own = (mine, w, side_b, index);
         let parts = mine.parts_beside(theirs);
         if parts.is_empty() {
             let at: Vec<Point3<Interval>> = mine
@@ -498,7 +537,7 @@ pub(super) fn ask<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
                 .filter(|(v, _)| theirs.vertices.contains_key(v))
                 .map(|(_, &p)| p)
                 .collect();
-            if !a_point_clear_of(mine, &at, face, theirs, region, band) {
+            if !a_point_clear_of(own, &at, face, theirs, region, band) {
                 return Some(budget);
             }
             continue;
