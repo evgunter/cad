@@ -1417,18 +1417,18 @@ impl FromIterator<CarriedRecord> for OperandRecords {
 /// Every key is validated at the op door (live) — a dangling key is a
 /// typed refusal ([`BooleanError::InvalidInput`]), never a silent drop.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct BooleanInputs {
+pub(in crate::boolean) struct BooleanInputs {
     /// Operand A's records, carried into the result.
-    pub(crate) records_a: OperandRecords,
+    pub(in crate::boolean) records_a: OperandRecords,
     /// Operand B's records, carried into the result.
-    pub(crate) records_b: OperandRecords,
+    pub(in crate::boolean) records_b: OperandRecords,
 }
 
 impl BooleanInputs {
     /// **The records two finished operands hold**
     /// ([`crate::FinishedBody::records`]), carried in as each one's own.
     #[must_use]
-    pub(crate) fn of<F: crate::FinishedBody>(a: &F, b: &F) -> Self {
+    pub(in crate::boolean) fn of<F: crate::FinishedBody>(a: &F, b: &F) -> Self {
         Self {
             records_a: a.records().carried(),
             records_b: b.records().carried(),

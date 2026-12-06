@@ -736,7 +736,10 @@ fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_las
     let pocketed_volume = box_in_disc(pocket_x, pocket_y) * (pocket_z.1 - pocket_z.0);
     let three_prime = |what: &str, body: &AtRestBody<f64>| {
         let records = topo::FinishedBody::records(body);
-        assert!(!records.is_empty(), "{what}: the ruling's contact is recorded");
+        assert!(
+            !records.is_empty(),
+            "{what}: the ruling's contact is recorded"
+        );
         assert_eq!(
             topo::validate_pseudomanifold(body, records, tol()),
             Ok(()),
