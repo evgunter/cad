@@ -1558,6 +1558,11 @@ fn a_failures_words_have_one_drawer() {
              entry lights nothing into the row the status draws; neither says the words",
         ),
         (
+            "pane/graph.rs",
+            1,
+            "`status_glyph` reads which glyph a box's indicator is; it says no word",
+        ),
+        (
             "pane/status.rs",
             2,
             "the one drawer: the failure's words, carried refusals and site, and its badge",
@@ -1636,6 +1641,12 @@ fn a_failures_words_have_one_drawer() {
         ["pane/properties.rs"],
         "and that method once, under the node's heading in Properties"
     );
+    assert_eq!(
+        calls("status.badge"),
+        ["pane/status.rs"],
+        "a status's badge word is drawn by the status line's verdict alone, which the \
+         tree and the status section call; the graph's indicator is a glyph"
+    );
 }
 
 /// **Only a pick feeds an open tool, and every other door that moves
@@ -1665,6 +1676,11 @@ fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
             "pane/features.rs",
             1,
             "a feature-tree row's own label clicked: the tree-row pick",
+        ),
+        (
+            "pane/graph.rs",
+            1,
+            "a recipe graph's box clicked: the same pick a feature-tree row's is",
         ),
         (
             "pane/properties.rs",
@@ -1706,6 +1722,7 @@ fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
         "app.rs",
         "frame.rs",
         "pane/features.rs",
+        "pane/graph.rs",
         "pane/properties.rs",
         "pane/view.rs",
     ] {

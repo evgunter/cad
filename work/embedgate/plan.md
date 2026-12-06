@@ -19,12 +19,12 @@ is a reason to re-measure, not a blocker by name.
    and what it costs, over the tour, `demos/wild` and the suites. It
    lands when it refuses no valid body and its price is under the CI
    bar, which the census of 18 Nov says needs the carry.
-2. `the-f64-cavity-gate-refuses-thirty-two-valid-shells` (P0, E): the
-   last measured refusers are closed or retired, so the switch is
-   re-measured on main and lands if clean.
-3. `an-op-over-an-assembly-answers-only-for-what-it-made` (P1, H): its
-   "facts the unit settles first" are read now, read-only; the unit is
-   specced on them once the gate's per-solid ask has its final shape.
+2. `the-f64-cavity-gate-refuses-thirty-two-valid-shells` (P0, E) is
+   parked: on main it refuses two valid shells (EMBEDCHART's shallow
+   dome, EMBEDWALK's near-pinched torus, both P0 on their slates).
+
+The assembly row (P1) and its probe findings are BYPIECE's
+(`work/bypiece/`); only its pin 4 reads lane C.
 
 **Next:** `a-finish-carries-the-embedding-facts-of-unchanged-face-pairs`
 (P0, H) stacks on `embedgate/gate` once that branch is current and

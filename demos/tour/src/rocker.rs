@@ -34,8 +34,7 @@ use pncad::prelude::{
     mass_properties, query, validate_geometric,
 };
 use pncad::profile::{
-    ArcSide, ArcSweep, Center, ConstructedLoop, Open, Radius, SegmentKind, SketchPlane, Start,
-    ValidatedProfile,
+    ArcSide, ArcSweep, Center, ConstructedLoop, Open, Radius, SketchPlane, Start, ValidatedProfile,
 };
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::{Extruded, Extrusion, extrude};
@@ -449,13 +448,7 @@ fn eye_pick_narration(vp: &ValidatedProfile<f64>) -> String {
             blends.len()
         )
     };
-    let SegmentKind::Arc {
-        arc: Arc2 { centre, radius, .. },
-        ..
-    } = blend.kind
-    else {
-        panic!("a fillet is an arc")
-    };
+    let Arc2 { centre, radius, .. } = blend.arc;
     assert!(
         (radius - R_EYE).abs() < 1e-12,
         "the eye fillet is authored at R_EYE"
