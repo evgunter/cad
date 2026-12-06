@@ -299,10 +299,53 @@ pub enum PathSweepError {
 }
 
 impl PathSweepError {
+    /// The authored leg this refusal is about, where it is about one.
+    #[must_use]
+    pub fn leg(&self) -> Option<usize> {
+        match self {
+            Self::Line { leg, .. }
+            | Self::Turn { leg, .. }
+            | Self::TurnsBack { leg }
+            | Self::TouchesAxis { leg, .. }
+            | Self::NotPlanar { leg }
+            | Self::PlanarUndecided { leg, .. }
+            | Self::CoaxialUndecided { leg, .. }
+            | Self::JointUnstated { leg, .. } => Some(*leg),
+            Self::Band(_)
+            | Self::EmptyProfile
+            | Self::NoLegs
+            | Self::Section { .. }
+            | Self::FullTurnLoop { .. }
+            | Self::SliverRim { .. }
+            | Self::SmoothJoinRefuted { .. }
+            | Self::NotFinished { .. }
+            | Self::Op { .. } => None,
+        }
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
         at: Option<geom_brep::recourse::ReadAt>,
+    ) -> core::fmt::Result {
+        self.write_labelled(f, at, &|leg| format!("leg {leg}"))
+    }
+
+    /// **This refusal's text with its leg spelled by `label`**: the
+    /// refusal [`Self::write`] renders, each mention of its authored leg
+    /// (`leg k`, counted from zero over the slice the chain sweep was
+    /// handed) replaced by `label(k)`, so a door that drew the legs in
+    /// another count can name the leg in its own. `at` reads the ending
+    /// as `render` does; `None` is the payload alone.
+    ///
+    /// # Errors
+    ///
+    /// What `f` returns.
+    pub fn write_labelled(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        at: Option<geom_brep::recourse::ReadAt>,
+        label: &dyn Fn(usize) -> String,
     ) -> core::fmt::Result {
         match self {
             Self::Band(e) => write!(f, "{e}"),
@@ -316,18 +359,19 @@ impl PathSweepError {
                 None => write!(f, "the section: {source}"),
             },
             Self::Line { leg, source } => match at {
-                Some(at) => write!(f, "leg {leg}: {}", source.render(at)),
-                None => write!(f, "leg {leg}: {source}"),
+                Some(at) => write!(f, "{}: {}", label(*leg), source.render(at)),
+                None => write!(f, "{}: {source}", label(*leg)),
             },
             Self::Turn { leg, source } => match at {
-                Some(at) => write!(f, "leg {leg}: {}", source.render(at)),
-                None => write!(f, "leg {leg}: {source}"),
+                Some(at) => write!(f, "{}: {}", label(*leg), source.render(at)),
+                None => write!(f, "{}: {source}", label(*leg)),
             },
             Self::TurnsBack { leg } => write!(
                 f,
-                "leg {leg} turns the section back against its direction of travel: the \
+                "{} turns the section back against its direction of travel: the \
                  whole section lies on the inner side of the bend. Recourse: turn the \
-                 other way, or move the axis past the section"
+                 other way, or move the axis past the section",
+                label(*leg)
             ),
             Self::TouchesAxis {
                 leg,
@@ -335,21 +379,26 @@ impl PathSweepError {
                 vertex_index,
             } => write!(
                 f,
-                "leg {leg}'s axis passes through loop {loop_index} vertex {vertex_index}, which \
+                "{}'s axis passes through loop {loop_index} vertex {vertex_index}, which \
                  the turn holds fixed; a section touching a turn's axis is not swept along a \
-                 path yet. Recourse: move the axis clear of the section"
+                 path yet. Recourse: move the axis clear of the section",
+                label(*leg)
             ),
             Self::NotPlanar { leg } => write!(
                 f,
-                "leg {leg} turns about an axis not parallel to the first turn's, so the path \
+                "{} turns about an axis not parallel to the first turn's, so the path \
                  leaves its plane; a path is planar. Recourse: give every turn an axis \
-                 parallel to the first turn's"
+                 parallel to the first turn's",
+                label(*leg)
             ),
             Self::PlanarUndecided { leg, source } => write!(
                 f,
                 "{}",
                 source.undecided(
-                    format_args!("whether leg {leg}'s axis is parallel to the first turn's"),
+                    format_args!(
+                        "whether {}'s axis is parallel to the first turn's",
+                        label(*leg)
+                    ),
                     source.lever_ending(geom_core::COINCIDENCE_RECOURSE),
                 )
             ),
@@ -357,7 +406,10 @@ impl PathSweepError {
                 f,
                 "{}",
                 source.undecided(
-                    format_args!("whether leg {leg} turns about the previous leg's axis"),
+                    format_args!(
+                        "whether {} turns about the previous leg's axis",
+                        label(*leg)
+                    ),
                     source.lever_ending(geom_core::COINCIDENCE_RECOURSE),
                 )
             ),
@@ -372,8 +424,9 @@ impl PathSweepError {
                 segment_index,
             } => write!(
                 f,
-                "the joint before leg {leg} along loop {loop_index} segment {segment_index} \
+                "the joint before {} along loop {loop_index} segment {segment_index} \
                  does not certify as a row of both walls it joins. {}",
+                label(*leg),
                 geom_core::MOVE_RECOURSE
             ),
             Self::SliverRim {

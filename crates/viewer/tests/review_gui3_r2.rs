@@ -603,7 +603,7 @@ fn a_parameterless_expression_is_driven_and_offers_no_navigation_target() {
     ));
 }
 
-// --- tree badges ----------------------------------------------------
+// --- status badges ----------------------------------------------------
 
 /// **Badges are the typed payload's own rendering, byte for byte**, on
 /// a document whose failure is reached a different way from the unit's

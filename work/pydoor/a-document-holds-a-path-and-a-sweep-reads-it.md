@@ -2,7 +2,8 @@
 id: a-document-holds-a-path-and-a-sweep-reads-it
 kind: unit
 title: editor-core: a Path kind and node, and Node::Sweep reads a profile, a path and a heading
-status: open
+status: closed
+closed: 2026-12-06
 opened: 2026-12-05
 priority: P1
 cost: M
@@ -21,3 +22,5 @@ The document half of the ruling on PR 8438.
 **Ground.** DOCTAIL's (`crates/editor-core`), BIND's (`crates/pncad-py/src/py/*`), and the viewer's: crossings; announce them in the PR.
 
 **Tier.** Single FULL review on Opus 5.5. A new kind threads through the kind system, the edit door and serialization.
+
+- 2026-12-06 — closed by PR 8548: `VarKind::Path` and `Node::Path` hold a PATHS program ending open (one chain, no frame, checked by `path_fault` at insert, `SetProgram` and load), evaluated per lane like a profile. `Node::Sweep` is `{ profile, path, heading }` and still refuses at `SWEEP_FRONTIER`. Full Opus review; fix pass taken (path words for a path's refusals, a separate `Closes` fault, a shared lane-refusal helper, `pre_b_families.json` deleted). (PYDOOR orchestrator)

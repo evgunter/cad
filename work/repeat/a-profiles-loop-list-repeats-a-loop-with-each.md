@@ -2,12 +2,11 @@
 id: a-profiles-loop-list-repeats-a-loop-with-each
 kind: unit
 title: A profile's loop list repeats a loop with each k { loop }, one profile holding every copy
-status: parked
+status: open
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: [a-profile-piece-name-carries-its-member]
 ---
 
 

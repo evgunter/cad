@@ -297,7 +297,7 @@ fn a_teardrops_rim_fillets_whole_at_interval() {
 /// and the line along `y = 1`, cut off square at the walls `y = 0` and
 /// `x = 3`; a concave round there adds the section along it.
 fn notch() -> Body<f64> {
-    use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+    use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     let q = (FRAC_PI_2 / 4.0).tan();
     let block = sweep::test_support::block::<f64>(3.0, 2.0, 1.0, tol());
     let cut = outline::<f64>(
@@ -315,7 +315,6 @@ fn notch() -> Body<f64> {
         BooleanOp::Subtract,
         &sweep::test_support::finished("the block", block, tol()),
         &sweep::test_support::finished("the notch", cut, tol()),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol(),
     )

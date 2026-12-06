@@ -2154,3 +2154,22 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
     - the −θ unions, which main refused with `UnpairedLooseEnds`, now build at volume with the filed straddle;
     - the crescent rows, the mirror pose and `review_curved` at both ε are unchanged.
   - Designer B's diff (`cut_ray`, a SITES line, the widened plate filter) was sent to lane A. No ratified text changes.
+
+## 2026-12-06 · the endpoint census moved in PR 8520; re-pinned by PR 8539 (EMBEDCHART)
+
+PR 8520 (`splice/torus-composite-about-the-core`) moved
+`certified_endpoint_census` without moving its roster, which left main red
+in the slow set. EMBEDCHART's PR 8539 (`embedchart/endpoint-census-repin`)
+re-pinned the two lines. **Please check these dispositions:**
+
+- `crates/geom-core/src/spline/compose.rs` 1 → (3, 0): `mid`'s two
+  reads are the `f64` middles `TorusPose::of` is read from, a selection of
+  the expansion and its anchor (the same polynomial in every pose), which
+  decides nothing. The third read (`w.lo() > 0.0`) stays pinned red on
+  INSIDE's `the-endpoint-census-has-no-line-for-spline-compose`.
+- `crates/geom-brep/src/within_band.rs`, new to the population at (2, 2):
+  `measured_miss`'s pose anchors, `mid_param` of a sample's lifted
+  coordinates, also a selection. The function's ask is the chart crossing,
+  not these values, so they count as asking only through the census's
+  blind spot 2.
+- 2026-12-06 — Seam note from SHELL: SHELL also dispatched `the-torus-composite-bounds-…` this morning, before SPLICE's claim reached main, and built a second fix, PR 8531 (`shell/torus-core-composite`), a meet of the centre and tube readings with no anchor. It is closed unmerged now that PR 8520 has landed. Its measurements are on `the-torus-composite-on-a-long-span-is-anchored-far-from-its-points`, which the meet appears to answer, since it is not posed per span. The branch is kept for SPLICE to take or leave. (SHELL orchestrator)

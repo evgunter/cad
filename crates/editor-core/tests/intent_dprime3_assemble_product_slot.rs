@@ -1810,15 +1810,21 @@ fn a_census_row_is_cited_only_at_its_own_seat() {
                 [c[0] + p[0] / n, c[1] + p[1] / n, c[2] + p[2] / n]
             }))
         };
-        let own = value.coincidences.len();
+        // The value lists every row its records cite, a census's among
+        // them.
+        let listed = &value.coincidences;
         let records = value.carry.contacts(body.holding().records()).into_owned();
         let mut cited: std::collections::BTreeMap<u32, std::collections::BTreeSet<&str>> =
             Default::default();
         for (record, kind) in records.rows().iter().zip(records.kinds()) {
             for backing in record.cites.iter() {
-                if let topo::Backing::Decided(k) = backing
-                    && k as usize >= own
-                {
+                let topo::Backing::Decided(k) = backing else {
+                    continue;
+                };
+                let row = listed.get(k as usize).unwrap_or_else(|| {
+                    panic!("{cut:?}: a record cites row {k} of {} listed", listed.len())
+                });
+                if row.site == topo::DecisionSite::CensusAtRest {
                     cited.entry(k).or_default().insert(seat_of(kind));
                 }
             }

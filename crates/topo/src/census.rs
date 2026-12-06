@@ -7824,7 +7824,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) {
-    use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
+    use crate::contact::TangentVerdict;
     let (carrier, overlap) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
         Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
         Ok(_) => return,
@@ -7863,23 +7863,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
             witness: at,
             margin: None,
         }),
-        TangentVerdict::Ruled(TangentRuling::Row {
-            row: TangentRow::Overlap,
-            ..
-        }) => errors.push(ValidationError::CuspEdgesMissing { a, b, witness: at }),
-        TangentVerdict::Ruled(
-            ruling @ (TangentRuling::Row {
-                row: TangentRow::SensesAligned,
-                ..
-            }
-            | TangentRuling::SidesMixed { .. }),
-        ) => errors.push(ValidationError::MaterialOnBothSides {
-            a,
-            b,
-            witness: at,
-            ruling,
-        }),
-        TangentVerdict::Ruled(TangentRuling::Row { .. }) => {}
+        TangentVerdict::Ruled(ruling) => errors.extend(sides_defect(a, b, at, ruling)),
         TangentVerdict::InBand(cause) => errors.push(ValidationError::CensusEscalated { cause }),
         TangentVerdict::NotCertifiable(why) => errors.push(pair_lane_refused(
             a,
@@ -7889,6 +7873,40 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
                 reach: why.reach(),
             },
         )),
+    }
+}
+
+/// **The body's defect a tangent ruling of two faces of one solid
+/// reads** (D1 tier 3, C7), whether or not a record names the pair: a
+/// crescent both sheets' material holds owes two coincident cusp edges
+/// ([`ValidationError::CuspEdgesMissing`]), and outward normals that
+/// agree, or agree at one sample and oppose at another, put the solid's
+/// material on both sides of a face
+/// ([`ValidationError::MaterialOnBothSides`]). Any other ruling is no
+/// defect of the body: the pair does not touch as a tangency.
+fn sides_defect(
+    a: FaceKey,
+    b: FaceKey,
+    witness: String,
+    ruling: crate::contact::TangentRuling,
+) -> Option<ValidationError> {
+    use crate::contact::{TangentRow, TangentRuling};
+    match ruling {
+        TangentRuling::Row {
+            row: TangentRow::Overlap,
+            ..
+        } => Some(ValidationError::CuspEdgesMissing { a, b, witness }),
+        TangentRuling::Row {
+            row: TangentRow::SensesAligned,
+            ..
+        }
+        | TangentRuling::SidesMixed { .. } => Some(ValidationError::MaterialOnBothSides {
+            a,
+            b,
+            witness,
+            ruling,
+        }),
+        TangentRuling::Row { .. } => None,
     }
 }
 
@@ -11728,7 +11746,10 @@ enum Reading {
 ///   line misses does not meet. Some station inside both reads the
 ///   table along it, sides included
 ///   ([`crate::boolean::tangent_table_at_rest`]), which confirms or
-///   contradicts the record. Refused typed where no line derives.
+///   contradicts the record; inside one solid, a ruling the body's
+///   sides make a defect ([`sides_defect`]: a material crescent, or
+///   material on both sides of a face) is that defect, which no record
+///   answers for. Refused typed where no line derives.
 fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -11820,6 +11841,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             return;
         }
     };
+    let at = witness(carrier.eval(geom::mid_param(overlap.0, overlap.1)));
     let through = crate::boolean::rest_line_in_both_faces(
         body,
         [a, b],
@@ -11843,9 +11865,16 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         return;
     }
     use crate::contact::{ContactVerdict, TangentVerdict};
+    let one_solid =
+        body.solid_of_face(a).is_some() && body.solid_of_face(a) == body.solid_of_face(b);
     match crate::boolean::tangent_table_at_rest(&line, band) {
         TangentVerdict::Touch(_) => {}
-        TangentVerdict::Ruled(ruling) => errors.push(contradicted(ContactVerdict::Tangent(ruling))),
+        TangentVerdict::Ruled(ruling) => {
+            errors.push(match one_solid.then(|| sides_defect(a, b, at, ruling)) {
+                Some(Some(defect)) => defect,
+                _ => contradicted(ContactVerdict::Tangent(ruling)),
+            })
+        }
         TangentVerdict::InBand(cause) => errors.push(ValidationError::CensusEscalated { cause }),
         TangentVerdict::NotCertifiable(why) => errors.push(pair_lane_refused(
             a,
@@ -12408,8 +12437,8 @@ pub(crate) const fn result_face(face: FaceKey) -> crate::RowCell {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RecordedAtRest {
     /// A record for each touch between two groups that no record
-    /// backed, each citing the rows of [`Self::rows`] that decided its
-    /// pair, numbered from the caller's `first_row`. They certify the
+    /// backed, each citing the row of [`Self::rows`] that decided its
+    /// pair, numbered from 0. They certify the
     /// body only beside empty [`Self::findings`]: a refusal leaves them
     /// as far as the census got.
     pub records: ContactRecords,
@@ -12461,7 +12490,6 @@ pub fn record_at_rest<T: Real>(
     contacts: &ContactRecords,
     mut census: impl FnMut(&ContactRecords) -> Vec<ValidationError>,
     group: &dyn Fn(crate::SolidKey) -> Option<u32>,
-    first_row: u32,
 ) -> RecordedAtRest {
     let groups = |x: crate::SolidKey, y: crate::SolidKey| -> Option<GroupPair> {
         let (gx, gy) = (group(x)?, group(y)?);
@@ -12472,7 +12500,7 @@ pub fn record_at_rest<T: Real>(
     let mut findings = Vec::new();
     let mut read = 0;
     for pass in 1..=RECORDING_PASSES {
-        let records = cite_minted(contacts, &minted, first_row);
+        let records = cite_minted(contacts, &minted);
         read = minted.len();
         findings = census(&records);
         let found = findings
@@ -12509,29 +12537,27 @@ pub fn record_at_rest<T: Real>(
     // after the census read them, so its touches are in no finding: read
     // the census once more over what is kept, and report what it finds.
     if minted.len() != read {
-        findings = census(&cite_minted(contacts, &minted, first_row));
+        findings = census(&cite_minted(contacts, &minted));
     }
     RecordedAtRest {
-        records: cite_minted(&ContactRecords::default(), &minted, first_row),
+        records: cite_minted(&ContactRecords::default(), &minted),
         rows: minted.into_iter().map(|(_, row, _)| row).collect(),
         findings,
     }
 }
 
-/// `contacts`, then each of `minted` citing its row, numbered from
-/// `first_row`.
+/// `contacts`, then each of `minted` citing its row, numbered from 0.
 fn cite_minted(
     contacts: &ContactRecords,
     minted: &[(GroupPair, crate::Coincidence, crate::Contact)],
-    first_row: u32,
 ) -> ContactRecords {
     let mut records = contacts.clone();
-    records.extend(minted.iter().zip(0u32..).map(|((_, _, contact), k)| {
-        let row = first_row
-            .checked_add(k)
-            .unwrap_or_else(|| unreachable!("a body's rows number fewer than u32"));
-        crate::Cited::new(*contact, crate::Cites::decided(row))
-    }));
+    records.extend(
+        minted
+            .iter()
+            .zip(0u32..)
+            .map(|((_, _, contact), row)| crate::Cited::new(*contact, crate::Cites::decided(row))),
+    );
     records
 }
 

@@ -63,7 +63,7 @@ fn on_the_world(body: RecipeNodeId) -> editor_core::Mate<Formula> {
         )))
         .into(),
         to: moved(body, len(0.3)).into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     }
 }
 
@@ -250,18 +250,13 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
             .expect("the block holds it")
     };
     let profile = held(|n| matches!(n, Node::Profile(_)));
-    // The slot types no corpus document holds: a shell, a sweep, a windowed
+    // The slot types no corpus document holds: a shell, a path, a windowed
     // tube, an instance's mate, a placement's mate and a value beside
     // it. Each operand reads a live output of the kind its slot
     // admits, so the refusal is the formula's.
     let edges: Vec<AuthoredNode> = vec![
         Node::shell(b, len(0.01), Vec::new()),
-        Node::Sweep {
-            profile: profile.into(),
-            path: profile.into(),
-            stations: Formula::count(4),
-            v_degree: Formula::count(3),
-        },
+        editor_core::test_support::straight_path(1.0),
         Node::Tube {
             major_radius: len(0.5),
             minor_radius: len(0.1),
@@ -301,6 +296,24 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
         .into_iter()
         .map(|node| ("edge".to_owned(), edge_doc.clone(), node))
         .collect();
+    // A sweep reads a path, which the block does not hold: the block
+    // with one inserted beside it.
+    let pathed = apply(
+        &edge_doc,
+        &insert(editor_core::test_support::straight_path(1.0)),
+        Tol::witness(),
+    )
+    .expect("a straight path inserts");
+    let path = pathed.record.minted.expect("an insert mints a node");
+    cases.push((
+        "edge".to_owned(),
+        pathed.doc,
+        Node::Sweep {
+            profile: profile.into(),
+            path: path.into(),
+            heading: crate::fixture::ang(0.0),
+        },
+    ));
     for d in corpus::documents() {
         for id in d.doc.ids() {
             let node = d
@@ -428,9 +441,10 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
     // that no corpus document holds owes an edge above. D′3's `⊔`
     // joined it: every assembly's product reads one.
     // A pattern is a `Place` over an index, its member an indexed read.
+    // A path and the sweep reading it are edges below the corpus.
     assert_eq!(
         kinds.len(),
-        20,
+        21,
         "a node kind the sweep does not reach: {kinds:?}"
     );
 }
