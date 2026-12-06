@@ -660,7 +660,7 @@ mod tests {
                 (0, Vec::new(), vec![0, 1, 2]),
             ],
         )
-        .expect("every kernel step names a written step of its loop");
+        .unwrap_or_else(|e| panic!("every kernel step names a written step of its loop: {e}"));
         let record = |n: usize| ReplayStructure {
             pieces: (0..n)
                 .map(|step| Piece {
