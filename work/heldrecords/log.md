@@ -534,3 +534,15 @@
   - wire.rs's `acc_records` is left, with a dated line on ONECOPY's row.
   - The stripped-operand bar promotion is added to the gate-flip row.
   (HELDRECORDS orchestrator)
+- 2026-12-06 — **Census-rows review A: APPROVE, no MAJOR** (session_01BJC3B5mKPg9PSpwmZKwdcW). With B, **both approve**.
+  - Citations resolve over 9 probe families (copies and families included).
+  - Five env-gated mutants each go loud at their ruled site, except one: a nested distribute's re-cite is caught only by the outer `unreachable!`.
+  - Reports are byte-identical to base, and the slow rows selected by the diff show 0 flips.
+  One short fix pass before merge:
+  - a range check at the nested re-cite (ruling point 3);
+  - the arrival↔copy pairing asserted or made structural, which both reviewers flagged independently;
+  - the topo pin made specific;
+  - a Python pin for the ⊔ listing;
+  - docs;
+  - two P2 rows (a cut's census row the door cannot walk; census rows identified two ways).
+  (HELDRECORDS orchestrator)
