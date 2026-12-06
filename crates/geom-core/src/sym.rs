@@ -1107,7 +1107,11 @@ mod trig;
 mod turn;
 
 use form::{Form, Poly, powi_form, within};
+/// **The read door** (ERROR-DESIGN E12): what a margin over a box
+/// reads where its value leaves its sign unsettled.
+mod read;
 pub use memo::{DriveMemo, MemoSize};
+pub use read::LaneBox;
 pub use mint::{MintGuard, MintScope};
 use rational::Rat;
 
@@ -1142,6 +1146,11 @@ impl SymId {
         self.0
     }
 }
+
+/// The tag an opaque node's enclosure ends carry in their child slots
+/// ([`SymNode::opaque`]): the bit above an `f64`'s 64, so no end is the
+/// unrecorded slot, whatever its bits.
+const OPAQUE_END: u128 = 1 << 64;
 
 /// A 128-bit FNV-1a over the little-endian bytes of the words fed to it
 /// — a fixed, platform-independent mixer, which is what D9 asks of an
@@ -1377,17 +1386,36 @@ impl SymNode {
         &self.kids[..self.op.arity()]
     }
 
-    /// An opaque value's node: its ordinal in the payload and its mint
-    /// scope's name in the first child slot. The slot holds no node:
-    /// the op's arity is zero, so [`Self::kids`], which is what a walk
-    /// of a node's children reads, is empty, and a reader of the raw
-    /// slots reads them by an op that has children.
-    fn opaque(scope: u128, ordinal: u64) -> Self {
+    /// An opaque value's node: its ordinal in the payload, its mint
+    /// scope's name in the first child slot, and, where its lane value
+    /// is an enclosure over the box ([`LaneBox`]), that enclosure's ends
+    /// in the other two. The slots hold no node: the op's arity is zero,
+    /// so [`Self::kids`], which is what a walk of a node's children
+    /// reads, is empty, and a reader of the raw slots reads them by an op
+    /// that has children.
+    ///
+    /// The ends are in the content key, so the node carries its
+    /// enclosure wherever it travels (a leaf's cache, the drive's table)
+    /// and one id names one enclosure. The name still separates two
+    /// opaque values with equal ends, and the indeterminate the form
+    /// reads is the name's alone ([`Self::opaque_indet`]).
+    fn opaque(scope: u128, ordinal: u64, bracket: Option<(f64, f64)>) -> Self {
+        let end = |x: f64| SymId(OPAQUE_END | u128::from(x.to_bits()));
+        let [lo, hi] = bracket.map_or([SymId::UNRECORDED; 2], |(lo, hi)| [end(lo), end(hi)]);
         SymNode {
             op: SymOp::Opaque,
             payload: ordinal,
-            kids: [SymId(scope), SymId::UNRECORDED, SymId::UNRECORDED],
+            kids: [SymId(scope), lo, hi],
         }
+    }
+
+    /// The enclosure an [`SymOp::Opaque`] node was minted with, where
+    /// its lane value is one over the box.
+    fn opaque_bracket(&self) -> Option<(f64, f64)> {
+        let end = |k: SymId| {
+            (k.0 & OPAQUE_END != 0).then(|| f64::from_bits(k.0 as u64))
+        };
+        Some((end(self.kids[1])?, end(self.kids[2])?))
     }
 
     /// The indeterminate an [`SymOp::Opaque`] node is.
@@ -2510,6 +2538,11 @@ struct Session {
     /// brackets, so a bracket recorded or moved clears it
     /// ([`Sym::param_over`]).
     points: IdMap<Option<crate::interval::Interval>>,
+    /// **The read door's first-order enclosures** ([`read`]), one per
+    /// node and domain rule, over this leaf's brackets: a function of the
+    /// node and the brackets, so a bracket recorded or moved clears it
+    /// with `points`.
+    reads: read::Memo,
     /// Times the retry ladder's growth guard withheld an attempt (read
     /// by the contradiction instrument's report).
     #[cfg(feature = "sym-revalue-testing")]
@@ -3194,6 +3227,7 @@ impl Session {
             unknown: IdSet::default(),
             table,
             points: IdMap::default(),
+            reads: read::Memo::default(),
             #[cfg(feature = "sym-revalue-testing")]
             withheld: 0,
             #[cfg(feature = "sym-revalue-testing")]
@@ -5217,13 +5251,16 @@ impl<T> Sym<T> {
     /// why the name is the same under every schedule and in every
     /// replay (D9).
     #[must_use]
-    pub fn opaque(value: T) -> Self {
+    pub fn opaque(value: T) -> Self
+    where
+        T: LaneBox,
+    {
         let (scope, ordinal) = mint::take();
         #[cfg(feature = "sym-profile-testing")]
         profile::record_opaque(indet_opaque(scope, ordinal));
         Self {
             value,
-            node: intern(SymNode::opaque(scope, ordinal)),
+            node: intern(SymNode::opaque(scope, ordinal, value.over_a_box().and_then(read::bracket))),
         }
     }
 
@@ -5259,6 +5296,7 @@ impl<T> Sym<T> {
             if let Some(sess) = s.borrow_mut().as_mut() {
                 if sess.params.insert(indet_param(symbol.0), (lo, hi)) != Some((lo, hi)) {
                     sess.points.clear();
+                    sess.reads = read::Memo::default();
                 }
                 if !sess.outer.is_empty() {
                     // One scope holds at most one environment (a part's
@@ -6046,6 +6084,19 @@ impl<T: Decide> Sym<T> {
         } else {
             discharge_checked(self.node, self.value.enclosure_probe())
         };
+        // **The read door**, for a margin the value and the identity test
+        // leave unsettled, or whose value is invalid, over a box
+        // ([`read`]). A value's in-band zero stands, as a definite sign does.
+        if answered.is_none() && numeric.is_err() {
+            if let Some(over) = self.value.over_a_box() {
+                let climbed = !(domain_violation || refuted);
+                if let Some(read) = read::read(self.node, over, band, climbed) {
+                    count_decision(false);
+                    report::record(&read, false, None, self.value.enclosure_probe());
+                    return read;
+                }
+            }
+        }
         count_decision(answered.is_some());
         if answered.is_some() {
             #[cfg(feature = "probe")]

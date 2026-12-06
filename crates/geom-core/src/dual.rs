@@ -967,6 +967,15 @@ where
     }
 }
 
+/// **A dual reads its value alone at a decision**: value-part delegation,
+/// and a dual may not certify, so no decision of `Sym<Dual<_>>` is read
+/// through the read door (`crate::sym::LaneBox`).
+impl<T: Copy> crate::sym::LaneBox for Dual<T> {
+    fn over_a_box(self) -> Option<crate::Interval> {
+        None
+    }
+}
+
 /// **The bracket is the value channel; the tangent is not in it.**
 ///
 /// Ruled by Ev, 2026-08-19: *a `Dual` may not certify — at least for
