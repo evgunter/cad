@@ -33,3 +33,20 @@ that PR does not touch (it changes no `profile` code):
 
 (`crates/profile/tests/chain_shape_random.rs:583`). The chain opens
 `At(4, 5)`, `LineTo` the same point, then tangent lines and an arc.
+
+## Another seed (PYDOOR's PR 8464 gate, run 47614268320, 2026-12-05)
+
+The PR adds the open-chain lowering beside the loop's. The loop's
+lowering output is unchanged, and `chain_shape` is untouched. This seed
+reads piece 0 against its replay on a chain that a fused fillet opens
+and `LineTo(StartArriving)` closes (eps row of `test (kernel)`):
+
+    the shape says piece 0 continues the one before it (false), against the
+    replay's construction: [false, false, false, false]
+    [Toward { dx: 0.0, dy: 0.5 }, At(Point2 { x: 1.0, y: -2.0 }), FilletArc { radius: 0.7217297840225327, spec: Via { q: Point2 { x: -5.0, y: 0.0 }, target: Point(Point2 { x: 1.0, y: -5.0 }) } }, Toward { dx: -1.0, dy: -0.5 }, LineTo(StartArriving)]
+    reproduce with CAD_FUZZ_SEED=0x7df3af42a0e9010d CAD_FUZZ_EFFORT=1
+
+Piece 0 is the fillet's straight run in and the closing leg is a
+straight line along it, so the seam is the one joint
+`StartArriving` constructs. `joint_agrees` reads it as continuing
+(constructed, dot > 0), and `chain_shape` says it does not.
