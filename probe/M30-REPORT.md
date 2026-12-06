@@ -258,6 +258,70 @@ chosen for its relevance to the escalating site.
       on `carrier_on_surface_2`.
 - **Times** (measured, alone): 0.3 ms to 2.1 s per widened replay.
 
+## 6. Standing that differs at `Sym<Interval>` with no escalation logged (the orchestrator's addition)
+
+Trace prints are in `geom`'s `SpineRegular::certifies` (`surfaces.rs`),
+`geom`'s `net::weight_channel`, and `sweep`'s `skin.rs` arc weight. Outputs
+are in `out/fillet-loft-traces.txt`.
+
+**Fillet, `SurgeryInvariant` "no spine-regularity token" (18 in
+`editor-core`, 33 on the tour). One cause, traced.**
+
+- **Measured in 10 of 10 `editor-core` test files** (one test each: the
+  `blend5_*` rows, `edit_ladder_rim`, `edit_bore_two_rims`, the die's
+  composed selection, `m6_composed_node` and others). Not traced on the
+  tour's 33 (teapot and gallery), which only share the refusal text.
+- **Where the lanes part**: predicate 3 (`spine_regularity`,
+  `sweep/src/blend/battery.rs:736`) mints a `SpineRegular` token at every
+  scalar. The post-battery mint (`ArmRecord::mint`, `blend/arms.rs:443-460`)
+  takes the token only if `token.certifies(spine, tube, band)`
+  (`geom/src/surfaces.rs:659`), which compares the record's spine and tube
+  with the token's by `same_number`: `Real::same_value`, else `a − b`
+  read ≤ 0 both ways.
+- **What each scalar answered** (representative
+  `blend5_r1_probes::a_cone_on_cone_rim...`): the spine radius encloses
+  [0.94572843310698 48, ...884], the token the same enclosure, and the tube
+  [0.04, 0.04] in both.
+  - `f64`: same bits, true.
+  - `Interval`: `same_value` is `same_enclosure`, true.
+  - `Sym<Interval>`: `same_value` is false by its impl
+    (`geom-core/src/sym.rs:5548`: "a scalar whose derivations are its
+    record ... answers false"). The fallback `a − b` reads
+    [-3.55e-15, 3.55e-15], which `le_zero` does not decide. The spine does
+    not certify, though the tube does ([0, 0]), so the mint refuses
+    `Unminted::Unregulated` with nothing logged.
+- **Across the 10 files**: every one fails on the spine, with a symmetric
+  difference of ±2.1e-16 to ±6.2e-15 (the spine's own rounding width); the
+  tube is a point every time. No `Interval` `certifies` returns false.
+- **Held**: **no open row.** The row naming the token's refusal words
+  (`germ/the-post-battery-mint-and-p3s-spine-refusal-name-their-edge-on-no-row`)
+  is about naming the edge. The nearest neighbour,
+  `inlane/held-value-equalities-decided-on-the-value-channel` ("at `Sym`
+  they hold only at the witness"), is about NURBS value equalities, not
+  this site.
+
+**Loft, `CarrierWeightNotAPoint` (6) and `CarrierKnotNotAPoint` (1). It fails
+at both box scalars (`Interval` too), so it parts from `f64`, not between the
+box lanes. Traced for the weight.**
+
+- **Measured in 3 of 3 weight files** (`loft_section_ids::a_lofted_half_turn...`,
+  `e6_split_reads_interval::a_deciding_node...`,
+  `eval10_section_reads_the_nominal::...`).
+- **What each scalar answered**: an arc section's sweep θ = π.
+  - `f64`: θ = 3.141592653589793 and the weight cos(Δ/2) = 0.7071067811865476,
+    a point.
+  - `Interval` and `Sym`: θ encloses [3.1415926535897913, 3.141592653589795]
+    (π's enclosure), Δ = θ/2 encloses
+    [1.5707963267948957, 1.5707963267948974], and the weight encloses
+    [0.7071067811865468, 0.7071067811865482].
+  - `geom::net::weight_channel` (`net.rs:200-216`) takes only point weights,
+    so weight 1 refuses (`skin.rs:783-785` says so: "until C6's S4/S5").
+- **The knot case** (`names::emit_topo::rim_holding_rows::a_spline_edge_is_a_line_of_its_own`):
+  not traced. *Read*: `geom-core/src/spline/knot_values.rs:289`, an interior
+  averaged knot wider than a point.
+- **Held**: `inlane/an-enclosure-carrier-holds-point-weights-and-knots`
+  (open), for both.
+
 ## Not measured, and why
 
 - **CI sets only.** The 604 slow `editor-core` rows and the 12 nightly tour
@@ -265,6 +329,6 @@ chosen for its relevance to the escalating site.
 - **No M13-keyed count**: the record instrument was not ported.
 - **Partly traced**: why the circle foot encloses a whole turn; which door
   reads `chart_singularity_in_span`, `curve_pair_pose_clear` and
-  `curve_carrier_piece_clear_by` off the `Sym` path; and the cause of the
-  Fillet `SurgeryInvariant` at `Sym`.
+  `curve_carrier_piece_clear_by` off the `Sym` path; the tour's 33 Fillets;
+  and the Loft's knot case.
 - **Hosted CI**: local runs only.

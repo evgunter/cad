@@ -657,9 +657,24 @@ impl<T: Real> SpineRegular<T> {
     /// dual's value channel, which its decision read).
     #[must_use]
     pub fn certifies(&self, spine: T, tube: T, band: Band) -> bool {
-        band == self.band
+        let out = band == self.band
             && same_number(spine, self.spine.get())
-            && same_number(tube, self.tube.get())
+            && same_number(tube, self.tube.get());
+        if std::env::var_os("M30_TRACE").is_some() {
+            let (ts, tt) = (self.spine.get(), self.tube.get());
+            eprintln!(
+                "M30TRACE certifies T={} out={out} band_eq={} spine_same_value={} spine_same_number={} tube_same_value={} tube_same_number={} spine={spine:?} token_spine={ts:?} tube={tube:?} token_tube={tt:?} spine_diff={:?} tube_diff={:?}",
+                core::any::type_name::<T>(),
+                band == self.band,
+                spine.same_value(ts),
+                same_number(spine, ts),
+                tube.same_value(tt),
+                same_number(tube, tt),
+                spine - ts,
+                tube - tt
+            );
+        }
+        out
     }
 }
 

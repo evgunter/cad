@@ -784,6 +784,12 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
             // (at an enclosure scalar, by rounding alone), the carrier's
             // door refuses it (`CarrierWeightNotAPoint`) until C6's S4/S5.
             let (_, half_w) = (delta * half).sin_cos();
+            if std::env::var_os("M30_TRACE").is_some() {
+                eprintln!(
+                    "M30TRACE arc_weight T={} theta={theta:?} delta={delta:?} half_w={half_w:?}",
+                    core::any::type_name::<T>()
+                );
+            }
             // An arc that ends where it starts lands there after whole
             // turns, and converts only as ONE (D1's full turn): its
             // sweep is nearer one turn than none or two. An arc between

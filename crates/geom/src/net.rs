@@ -208,6 +208,12 @@ pub(crate) fn weight_channel<T: SpanLocate>(weights: &[T]) -> Result<Vec<f64>, S
     if let Some(channel) = channel {
         return Ok(channel);
     }
+    if std::env::var_os("M30_TRACE").is_some() {
+        eprintln!(
+            "M30TRACE weight_channel T={} weights={weights:?}",
+            core::any::type_name::<T>()
+        );
+    }
     let held = Weights::new(weights.to_vec())?;
     // Certified, so no weight is poison: the wide one is the one that
     // has no point.
