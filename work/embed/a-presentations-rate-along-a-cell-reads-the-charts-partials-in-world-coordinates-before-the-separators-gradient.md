@@ -40,12 +40,31 @@ the same body as built, by about the cell's width times `|Φ_u|` along
 each axis the frame is off. A departure that certifies as built may
 need more splits, or the depth floor, turned or mirrored.
 
+Two more readers of the same `rect_jet` (found by PR 8643's review;
+read, not measured):
+
+- `monotone` (called from `clearance.rs`'s distance arm for a cell
+  paired with itself): `Φ_u`, `Φ_v` from `rect_jet` over the cell,
+  dotted with two directions fixed at the centre (`l1`, `l2`), and the
+  least eigenvalue's sign decided at `SELF_INTERSECTION_MONOTONE`. The
+  dots are of world-coordinate enclosures, so the least eigenvalue is
+  lower on a posed cell than on the same cell as built.
+- The norm shape, `speeds(rect_jet(..))` (`[|Φ_u|.hi, |Φ_v|.hi]`), at
+  six sites: `present_walls`, `wedge_advances`, `leaving`,
+  `leaves_curve`, and `graph_read` twice. Each is an upper bound on a
+  speed; a norm of a per-component enclosure is larger on a posed cell
+  than as built (the components' widths add in quadrature), so the
+  bound is pose-dependent, sound and loose. No dot with a direction, so
+  a pattern for `⟨·, n⟩` does not match it.
+
 Not measured: no fixture here is known to refuse on it. The revolved
 notch turned and mirrored reads `Embedded` on `embed/framed-support`
 without it, except the reading in
 `the-mirrored-revolved-notch-at-interval-and-1e-12-is-refused-at-a-departure-between-its-flat-cone-and-a-step-wall`,
 which is a departure and is the first place to look.
 
-A fix in the same shape: the chart's partial dotted with a direction as
-a scalar of the chart (the derivative along `u` or `v` of the scalar
-`Surface::cover_over`'s support reads), in `geom` beside it.
+A fix in the same shape: the chart's partials over a cell read as a
+region in the cover (`geom::cover`, beside `Surface::cover_over`'s
+rectangle), each frame leg dotted with the direction before the
+parameters' functions multiply it, and the rate and speed readers
+reading that region's support and reach through its methods.
