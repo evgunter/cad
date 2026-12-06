@@ -6962,13 +6962,16 @@ struct Chart<'c> {
 /// vertex of the cell's local boundary on the shared cell (a shared
 /// vertex, or an end of a shared edge), where two or more of the walls
 /// `walls` meet, one of them curved on `piece`'s own chart, and where no
-/// chart reads the corner. A chart is taken to read it where it places a
-/// cell holding the vertex and there the walls at it are all its
-/// coordinate lines, or [`corner_read`], asked as the pair near the
-/// vertex alone asks it, finds a corner reading: the stored chart places
-/// one everywhere, a pose nowhere at its own pole ([`places`]). So the answer is a fact of the face, the vertex and
-/// the shared cells at it, and of the set of poses: what the cell
-/// contributes is only which vertices it holds.
+/// chart reads the corner. A chart reads it where the walls at it are
+/// all its coordinate lines, or where [`corner_read`], asked as the pair
+/// near the vertex alone asks it, finds a corner reading; a pose reads
+/// nothing where two of those walls are its meridians, which meet at its
+/// pole alone ([`at_its_pole`]). On `piece`'s own chart the walls at a
+/// candidate are never all coordinate lines, as one is curved there, a
+/// use no line holds: its reading comes through [`corner_read`] alone.
+/// So the answer is a fact of the face, the vertex and the shared cells
+/// at it, and of the set of poses: what the cell contributes is only
+/// which vertices it holds.
 ///
 /// That is what makes `Structural` at such a vertex true of every
 /// smaller cell holding it, provided `poses` does not depend on the cell
@@ -7014,30 +7017,42 @@ fn unread_corners(
                 && at_v.len() > 1
                 && at_v.iter().any(curved)
                 && !reads(piece.surface, b, piece.whole)
-                && poses.iter().all(|p| {
-                    !places(p.surface, p.boundary, v) || !reads(p.surface, p.boundary, false)
-                })
+                && poses
+                    .iter()
+                    .all(|p| at_its_pole(p.boundary, &at_v) || !reads(p.surface, p.boundary, false))
         })
         .collect()
 }
 
-/// **Whether a pose places a cell holding the vertex `v`**: not where `v`
-/// is the pose's pole, where every azimuth meets, so no rectangle holding
-/// `v` is placed in the pose ([`posed_cell`]) and nothing read there by
-/// coordinate lines or a corner reading presents a cell. Where the walls
-/// at the pole are the pose's meridians they are all its coordinate
-/// lines, and they meet only at its poles. The stored chart is not asked
-/// this: it places a cell holding its own pole, by a collapsed side, and
-/// where the walls at that pole are two of its meridians neither is
-/// curved, so the corner is no candidate ([`unread_corners`]).
-fn places(pose: &Surface<Interval>, b: &Boundary, v: VertexKey) -> bool {
-    match pose {
-        Surface::Sphere { frame, .. } => b
-            .vertices
-            .get(&v)
-            .is_some_and(|&p| frame.azimuth(p).about_middle().is_some()),
-        _ => true,
-    }
+/// **Whether the walls `walls` meet at the chart's pole**: two of them are
+/// its meridians on two great circles, longitudes decided apart from
+/// one another by other than a whole number of half turns. Meridians on
+/// two great circles meet at the poles alone, where every azimuth meets,
+/// so [`posed_cell`] places no rectangle holding the meeting point. The
+/// decision is the one [`lines`] reads, each wall's use a coordinate line
+/// held on `u` ([`posed_use`]), and nothing reads the vertex's own point:
+/// a vertex computed a rounding off the pole is at the pole wherever its
+/// walls are decided meridians, so a pose that would read the corner by
+/// those lines reads it at no depth.
+fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
+    let meridians: Vec<Interval> = walls
+        .iter()
+        .filter_map(|&i| match b.edges.get(i)?.uses.as_slice() {
+            [u] => u.iso.filter(|iso| iso.held == Axis::U).map(|iso| iso.at),
+            _ => None,
+        })
+        .collect();
+    let half_turn = Interval::tau() * at(0.5);
+    let apart = |x: Interval, y: Interval| {
+        [-2.0, -1.0, 0.0, 1.0, 2.0].into_iter().all(|k| {
+            let d = x - y - half_turn * at(k);
+            d.lo() > 0.0 || d.hi() < 0.0
+        })
+    };
+    meridians
+        .iter()
+        .enumerate()
+        .any(|(k, &x)| meridians[k + 1..].iter().any(|&y| apart(x, y)))
 }
 
 /// **Why a cell is not presented beside a curved edge that is not its
@@ -39692,24 +39707,43 @@ mod posed_rows {
     /// the angles `a` and `b` from the equator (edges 1 and 2), which meet
     /// at its apex `(1, 0, 0)`, vertex 2.
     fn pie(a: f64, b: f64) -> Boundary {
-        polygon(&[
-            ([1.0, 0.0, 0.0], 0.6),
-            ([0.0, a.sin(), -a.cos()], 0.0),
-            ([0.0, -b.sin(), b.cos()], 0.0),
-        ])
+        pie_turned(a, b, 0.0)
     }
 
-    /// What presenting `b` in the cell of half-width `w` about the stored
-    /// chart's `(0, 0)` came to, the pair sharing those of `shared` in
-    /// reach: `None` for a cell holding none of the face, `Some(Ok(()))`
-    /// for one presented.
+    /// [`pie`] with its two walls through the axis `(1, delta, 0)`, a
+    /// turn of `delta` off the cap circle's axis: its apex lies `delta`
+    /// off the cap's pose's pole.
+    fn pie_turned(a: f64, b: f64, delta: f64) -> Boundary {
+        let n = (1.0 + delta * delta).sqrt();
+        let w = [1.0 / n, delta / n, 0.0];
+        // `z × w` and `w × (z × w)`: the walls' great circles' frame.
+        let e1 = [-w[1], w[0], 0.0];
+        let e2 = [0.0, 0.0, 1.0];
+        let tilt = |t: f64| {
+            [
+                -t.sin() * e1[0] + t.cos() * e2[0],
+                -t.sin() * e1[1] + t.cos() * e2[1],
+                -t.sin() * e1[2] + t.cos() * e2[2],
+            ]
+        };
+        let neg = |v: [f64; 3]| [-v[0], -v[1], -v[2]];
+        polygon(&[([1.0, 0.0, 0.0], 0.6), (neg(tilt(a)), 0.0), (tilt(b), 0.0)])
+    }
+
+    /// What presenting `b` in the cell of half-width `w` about its apex
+    /// (vertex 2) on the stored chart came to, the pair sharing those of
+    /// `shared` in reach: `None` for a cell holding none of the face,
+    /// `Some(Ok(()))` for one presented.
     fn at_apex(
         b: &Boundary,
         w: f64,
         shared: (&[usize], &[VertexKey]),
     ) -> Option<Result<(), Unpresented>> {
         let s = sphere();
-        let cell = ((-w, w), (-w, w));
+        let p = b.vertices[&vertex(2)];
+        let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
+        let (u, v) = (mid(p.y).atan2(mid(p.x)), mid(p.z).asin());
+        let cell = ((u - w, u + w), (v - w, v + w));
         let (local, ball) = reach(&s, b, cell);
         let ne: Vec<usize> = shared
             .0
@@ -39746,7 +39780,7 @@ mod posed_rows {
     /// the first two reaching the cap circle and its two ends.
     const LADDER: [f64; 10] = [1.2, 0.9, 0.6, 0.3, 0.1, 0.03, 0.01, 1e-3, 1e-4, 1e-6];
 
-    /// **A pose reads no corner at its own pole** ([`places`]). At the pie's
+    /// **A pose reads no corner at its own pole** ([`at_its_pole`]). At the pie's
     /// apex neither the stored chart nor either wall's own pose reads the
     /// corner (in each, one wall is a line and the other a curve meeting
     /// it at a vertex shared alone), and the cap circle's pose has both
@@ -39774,6 +39808,34 @@ mod posed_rows {
                     at_apex(&b, w, (&[0], &[apex])),
                     stuck,
                     "{name}, half-width {w}, the apex and the cap circle"
+                );
+            }
+        }
+    }
+
+    /// **A pose reads no corner at its pole when the vertex is a rounding
+    /// off it** ([`at_its_pole`]): the pie with its walls turned `delta`
+    /// off the cap circle's axis, the pair touching at the apex alone. Up
+    /// to `1e-9` the cap circle's pose still holds both walls as its
+    /// meridians, so they meet at its pole and it reads nothing there,
+    /// whatever the computed apex: stuck at every width. At `1e-6` the
+    /// walls are no meridians of that pose, which then reads no line at
+    /// the apex, and no other chart reads the corner (in each wall's own
+    /// pose one wall is a line and the other a curve meeting it at a vertex
+    /// shared alone): stuck at every width again, by no pole. Red if the
+    /// pose's pole is read off the vertex's own point: then every turned
+    /// pie up to `1e-9` is `Local`, its apex decided off the axis.
+    #[test]
+    fn a_pies_apex_a_rounding_off_a_poses_pole_is_stuck_in_every_cell() {
+        let apex = vertex(2);
+        let stuck = Some(Err(Unpresented::Structural(Stuck::Vertices(vec![apex]))));
+        for delta in [0.0, 1e-15, 1e-13, 1e-11, 1e-9, 1e-6] {
+            let b = pie_turned(1.1, 0.3, delta);
+            for w in LADDER {
+                assert_eq!(
+                    at_apex(&b, w, (&[], &[apex])),
+                    stuck,
+                    "turned {delta}, half-width {w}"
                 );
             }
         }
