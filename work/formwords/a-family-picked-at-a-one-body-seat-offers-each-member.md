@@ -2,11 +2,12 @@
 id: a-family-picked-at-a-one-body-seat-offers-each-member
 kind: issue
 title: A family picked at a one-body seat offers 'each member', which writes a binder; today the seat only refuses
-status: open
+status: dispatched
 opened: 2026-12-01
 priority: P2
 cost: M
 refs: [a-family-read-at-a-body-seat-maps-implicitly]
+branch: formwords/each-member-at-a-one-body-seat
 ---
 
 
