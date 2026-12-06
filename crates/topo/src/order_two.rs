@@ -1,22 +1,19 @@
-//! **A side read at order two: the depth** (`docs/DESIGN.md`
-//! `[topology.tiers]`, "A side, and the order it is read at").
+//! **The depth read beside a tangent contact** (`docs/DESIGN.md`
+//! `[topology.tiers]`: where two cells leave what they share along one
+//! tangent ray, the parting is read one order up, and how deep the two could
+//! cross beside the contact, for the rate the first order leaves there, is
+//! bounded as a distance and decided within ε, a crossing the proof
+//! concedes).
 //!
-//! A piece leaves what it shares with a separator, and the function whose
-//! zero set the separator is, followed along the piece, vanishes there. Where
-//! its first derivative's enclosure holds zero at a point of what is shared,
-//! the side is read at order two: the second derivative's sign over the
-//! piece (the caller's reading), and how far the first order could carry the
-//! piece across the separator before the second turns it back, the **depth**,
-//! decided within ε here.
-//!
-//! With `s` the distance from the shared point along the piece and `b` the
-//! least second derivative's magnitude over the piece, Taylor's theorem puts
-//! the function at `s` at least `r·s + b·s²/2` past its value at the point,
-//! on the second derivative's side, for a first derivative `r` there, whose
-//! least over `s ≥ 0` is `−r²/(2b)`. The depth is that, `r` taken at the
-//! first derivative's larger magnitude, in metres through
-//! `metres_per_unit`. It knows nothing of what the piece and the separator
-//! are.
+//! A function vanishes on what is shared and its first derivative's
+//! enclosure holds zero there. With `s` the distance from the shared point
+//! along the piece and `b` the least magnitude of its second derivative over
+//! the piece, whose sign the caller reads, Taylor's theorem puts the function
+//! at `s` at least `r·s + b·s²/2` past its value at the point, on the second
+//! derivative's side, for a first derivative `r` there, whose least over
+//! `s ≥ 0` is `−r²/(2b)`. The depth is that, `r` taken at the first
+//! derivative's larger magnitude, in metres through `metres_per_unit`. It
+//! knows nothing of what the piece and the function are.
 
 use geom_core::{Band, Bounds, Interval, Margin, Real, Sign};
 
