@@ -258,6 +258,8 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         SessionOp::AddBoolean { .. } => Some(ToolKind::Boolean),
         SessionOp::AddSplit { .. } => Some(ToolKind::Split),
         SessionOp::AddMirror { .. } => Some(ToolKind::Mirror),
+        // Each member is the refused commit's creation, written per member.
+        SessionOp::EachMember(each) => committed_by(&each.op()),
         SessionOp::AddAssertion { .. } | SessionOp::AssertSolids { .. } => {
             Some(ToolKind::Assertion)
         }
