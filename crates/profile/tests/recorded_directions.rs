@@ -1895,3 +1895,99 @@ fn a_bulge_of_zero_records_the_hops_minted_director() {
         assert_eq!(side, AXIS_UP, "{kind:?}");
     }
 }
+
+/// A value's enclosure as bits, `lo` and `hi`: the exact comparison at
+/// any scalar (a point's two are its one value).
+fn enclosure_bits<T: Bounds>(v: Vec2<T>) -> [u64; 4] {
+    [v.x.lo(), v.x.hi(), v.y.lo(), v.y.hi()].map(f64::to_bits)
+}
+
+/// A clockwise loop that records a direction on every segment: three
+/// hops' directors (two oblique, one along the axis back to the start)
+/// and a bulge arc's radials (its lowering's).
+fn clockwise<T: Decide>(l: impl Fn(f64) -> T) -> ConstructedLoop<T> {
+    let p = |x: f64, y: f64| Point2::new(l(x), l(y));
+    let t = tol();
+    Open.at(p(0.0, 0.0))
+        .line_to(p(0.3, 2.0), t)
+        .unwrap()
+        .line_to(p(2.0, 2.4), t)
+        .unwrap()
+        .arc_to(
+            profile::Bulge {
+                p: p(2.0, 0.0),
+                b: l(0.2),
+            },
+            t,
+        )
+        .unwrap()
+        .line_to(Start, t)
+        .unwrap()
+        .loop_
+}
+
+/// **A reversed constructed loop validates to the reversed loop's
+/// kinds**: `c` is authored clockwise, so `c.reversed()` is an outer
+/// loop validation keeps as it is, and each validated segment `k` holds
+/// the directions `c` recorded on segment `n − k − 1`, turned by hand
+/// here (a director negated, the radials swapped), bit for bit, at
+/// `f64` and over a box at `Sym<Interval>`. A reversal that turned a
+/// segment and not its directions validates to the unturned ones.
+#[test]
+fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
+    fn check<T: Decide + Bounds>(c: &ConstructedLoop<T>, what: &str) {
+        let n = c.vertices().len();
+        let (mut directors, mut arcs) = (0, 0);
+        let canonical = validated(vec![c.reversed()]);
+        let got = canonical.loops()[0].segments();
+        assert_eq!(got.len(), n, "{what}: the segment count");
+        for (k, s) in got.iter().enumerate() {
+            match (c.segments()[(n - k - 1) % n], s.kind) {
+                (
+                    ConstructedSegment::Line { director: Some(d) },
+                    profile::SegmentKind::Line { director },
+                ) => {
+                    directors += 1;
+                    assert_eq!(
+                        enclosure_bits(director.get()),
+                        enclosure_bits((-d).get()),
+                        "{what} segment {k}: the director negated"
+                    );
+                }
+                (
+                    ConstructedSegment::Line { director: None },
+                    profile::SegmentKind::Line { .. },
+                ) => {}
+                (
+                    ConstructedSegment::Arc {
+                        radials: Some([start, end]),
+                        ..
+                    },
+                    profile::SegmentKind::Arc { radials, .. },
+                ) => {
+                    arcs += 1;
+                    assert_eq!(
+                        radials.map(|r| enclosure_bits(r.get())),
+                        [end, start].map(|r| enclosure_bits(r.get())),
+                        "{what} segment {k}: the radials swapped"
+                    );
+                }
+                (recorded, kind) => {
+                    panic!("{what} segment {k}: {recorded:?} validated as {kind:?}")
+                }
+            }
+        }
+        assert_eq!((directors, arcs), (3, 1), "{what}: each kind recorded");
+    }
+    check(&clockwise(|x| x), "f64");
+    in_session(|| {
+        let named = core::cell::Cell::new(0);
+        check(
+            &clockwise(|x| {
+                named.set(named.get() + 1);
+                param(&format!("v{}", named.get()), x, small())
+            }),
+            "Sym<Interval>",
+        );
+    });
+}
