@@ -1,23 +1,27 @@
-//! **One row per chart**: what the mesh knows about the chart a curved
-//! face is meshed on. A row is built once per face ([`ChartRow::of`]),
-//! and the curved lane, the trimmed lane and the chord pass read it:
+//! **One row per chart**: what the mesh knows about the chart a face
+//! that is not a plane is meshed on. A row is built once per face
+//! ([`ChartRow::of`]), and the chart lane and the chord pass read it.
+//! The table states once:
 //!
 //! - its **steps** for a deviation target ([`ChartRow::steps`]): on each
 //!   chart axis, the step the chart's cell bound needs, `+∞` along a
 //!   ruling (a cylinder's or a cone's `v`), where no cell bound reads the
 //!   extent. The chord pass's one rule (`chords::tighten`) holds every
 //!   boundary chord to one step;
-//! - on an analytic chart, the **lattice** a lane lays from those steps
-//!   ([`AnalyticRow::lattice_steps`]: rows every `ρ_max·h_u` on a cone,
-//!   square in 3-D at the face's widest radius; periodic steps capped at
-//!   `sizing::MAX_ANGULAR_STEP`), the rows the trimmed lane lays over a
-//!   face's `v` window ([`AnalyticRow::lattice_rows`]: that step's, on the
-//!   cone graded to the row's own radius, and none on the cylinder) and the
-//!   plane the trimmed
-//!   lane's triangulation runs in: the chart in its **metric**
-//!   ([`AnalyticRow::trimmed_metric`]; the curved lane's is the lattice's
-//!   own, [`AnalyticRow::cell_metric`]), or on the cone its **development**
-//!   ([`AnalyticRow::development`]);
+//! - on an analytic chart, the **lattice** the chart lane lays from those
+//!   steps ([`AnalyticRow::lattice_steps`]: rows every `ρ_max·h_u` on a
+//!   cone, square in 3-D at the face's widest radius; periodic steps
+//!   capped at `sizing::MAX_ANGULAR_STEP`), the rows it lays over a face's
+//!   `v` window ([`AnalyticRow::lattice_rows`]: that step's, on the cone
+//!   graded to the row's own radius, and none on the cylinder), with
+//!   **the floor of one row** on a strip whose boundary lies on one
+//!   meridian, and the plane its triangulation runs in: the chart in its
+//!   **metric** ([`AnalyticRow::trimmed_metric`]), or on the cone its
+//!   **development** ([`AnalyticRow::development`]);
+//! - **the pole guard** on its columns: no vertex at two chart places
+//!   with exactly one lattice column between them, cured by the least
+//!   column count that clears it (`trimmed::repeat_columns`, which reads
+//!   the trim polygon and states the argument);
 //! - the per-triangle **certificate** ([`ChartRow::cert`], `crate::cert`
 //!   and the spline cell table), with the magnitude it rounds at;
 //! - on an analytic chart, its **singular points** and the rows they are
@@ -40,7 +44,7 @@
 //! `geom_brep::chart_singularity`, and adds what is the mesh's: where the
 //! row sits in the chart's `v` domain ([`RowEnd`]). A cylinder and a
 //! torus have none. A spline chart's are its collapsed sides, which the
-//! row does not carry: the trimmed lane reads them from the home
+//! row does not carry: the chart lane reads them from the home
 //! (`trimmed::CollapsedSides`).
 //!
 //! Whether a loop vertex IS a singular point is a fact about the body,
@@ -48,12 +52,10 @@
 //! `geom_brep::chart_singularity::vertex_at_singular_point`, their 3-D
 //! distance against the run's band ([`AnalyticRow::is_singular`]). It is
 //! the decision the loop's lift takes when it turns the face there
-//! (`topo::pcurves`' `singular_at`), so the trimmed lane reads the lift's
+//! (`topo::pcurves`' `singular_at`), so the chart lane reads the lift's
 //! own structure and no threshold of its own, in a quantity that moves
-//! with neither scale nor pose. The trimmed lane's rule at such a vertex
-//! is `trimmed::singular_row_shape`'s. The curved lane meets the same
-//! points through its walk (`walk`'s pole entries, read off
-//! `Chart::poles` at `eps`).
+//! with neither scale nor pose. The chart lane's rule at such a vertex
+//! is `trimmed::singular_row_shape`'s.
 
 use geom::Surface;
 use geom_brep::OutwardNormal;
@@ -487,8 +489,8 @@ impl<'a> AnalyticRow<'a> {
     /// `(Δu/nu)/(Δv/nv)` to the nearest power of two, on every chart. A
     /// cone's lattice square in 3-D is a strip of aspect about `1/ρ_max` in
     /// the chart, a torus's is `√(r/(R + r))`, and a sphere's is within
-    /// `2√2` of one (`sizing::sphere_grid_steps`). The curved lane's CDT
-    /// runs in it. A cylinder lays no row, so the trimmed lane reads this
+    /// `2√2` of one (`sizing::sphere_grid_steps`). A cylinder lays no
+    /// row, so the chart lane reads this
     /// at `nv = 1` and its aspect is the column step over the window's
     /// whole height ([`Self::trimmed_metric`] says what that plane is
     /// for).

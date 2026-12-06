@@ -98,11 +98,8 @@ more than the work of running it.
   first guess is then rarely corrected there. The chord pass states this once
   (`chords::tighten`): on each chart axis, a boundary's chord count is
   at least its image's speed along that axis times the parameter span,
-  over the face's lattice step on that axis. The image is the one the
-  face's lane reads: on the curved lane an iso circle, which moves at
-  unit speed along its own axis; on the trimmed lane's cone, sphere,
-  torus and spindle arms and the NURBS lane the stored row, whose speed
-  is `geom_brep::Pcurve::speed_bound`.
+  over the face's lattice step on that axis. The image is the face's
+  stored row, whose speed is `geom_brep::Pcurve::speed_bound`.
 - **The lattice keeps clear of the boundary.** The relation between a
   face's boundary and its lattice runs both ways. A boundary chord
   spans at most one lattice step (the rim-chord rule above). A lattice

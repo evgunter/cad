@@ -1,56 +1,40 @@
-//! **Trimmed curved-face tessellation** (M5 PR 11, C12.6): faces that
-//! are no swept UV rectangle — a conic or B-spline trim carrier, a
-//! notch, a ring — cannot be traversed by the iso walk; instead the
-//! face's **domain** provides the trim polygon in UV:
-//! every loop's lift, the rings placed in the outer loop's sheet
-//! (`topo::Body::face_lift`), each half-edge's image evaluated at exactly
-//! the shared per-edge chord parameters; and the CDT + even-odd
-//! machinery of the planar lane (#116: combinatorial flood fill, no
-//! geometric classification) picks the interior, which is the outer
-//! loop's region less each ring's. A face whose loops have no reading in
-//! one sheet (a loop that does not close in the chart, a ring with no one
-//! place) refuses with the door's cause
-//! ([`TessellateError::DomainUnread`]).
+//! **The chart lane**: every face that is not a plane. The face's
+//! **domain** provides the trim polygon in its chart: every loop's lift,
+//! the rings placed in the outer loop's sheet (`topo::Body::face_lift`),
+//! each half-edge's image evaluated at exactly the shared per-edge chord
+//! parameters; and the CDT + even-odd machinery of the planar lane (#116:
+//! combinatorial flood fill, no geometric classification) picks the
+//! interior, which is the outer loop's region less each ring's. A face
+//! whose loops have no reading in one sheet (a loop that winds its chart,
+//! a ring with no one place) refuses with the door's cause, and a face
+//! with no stored row refuses `Gap` ([`TessellateError::DomainUnread`]).
 //!
-//! One class of face here is not triangulated: a cylinder or cone face
-//! that is an iso rectangle of its chart but for a point on a straight
-//! side (`walk::splits_a_straight_side`), whose loop is the walk's
-//! ([`walkable`]), is **walked** (`tessellate::Lane::Walked`,
-//! `crate::ruled_walk`): no lattice and no CDT, its triangles written along
-//! its two rows in order of angle, each triangle read by the row's
-//! certificate. Every face here sizes at δ: a walked face by
-//! the theorems at `sizing::sagitta_step` and `sizing::cone_grid_step`,
-//! every other from its chart's cell bound as a first guess the
-//! certificate corrects (below, "The correction").
+//! **Two emitters.** A cylinder or cone face whose lift is two rows (its
+//! rims, or a rim and the apex) is **walked** ([`walkable`],
+//! `crate::ruled_walk`): no lattice and no CDT, its triangles written
+//! along its two rows in order of angle, each triangle read by the row's
+//! certificate. Every other face takes the **lattice**: nodes laid in its
+//! chart at its row's steps and triangulated with its boundary. Every
+//! face here sizes at δ: a walked face by the theorems at
+//! `sizing::sagitta_step` and `sizing::cone_grid_step`, every other from
+//! its chart's cell bound as a first guess the certificate corrects
+//! (below, "The correction").
 //!
 //! # Watertightness is inherited, not re-derived
 //!
 //! The polygon's mesh-vertex ids are the per-edge chord ids computed
-//! once in 3-D (`crate::chords`) and consumed by both adjacent faces —
-//! including the curved-curved shared case. UV coordinates only shape
-//! THIS face's triangulation; the 3-D identification is by id.
+//! once in 3-D (`crate::chords`) and consumed by both adjacent faces.
+//! Chart coordinates only shape THIS face's triangulation; the 3-D
+//! identification is by id.
 //!
 //! # Chart scope, stated
 //!
 //! Every chart constructs here, from the face's chart row
-//! (`crate::chart_table`): the analytic charts — **cylinder** (M5 PR 11 —
-//! the tiltedcut walls; a split cylinder wall is walked), **cone** (a frustum
-//! cut by a tilted plane), **sphere** (a sphere face a circle tilted
-//! against its chart bounds — the sphere pairs, a ball cut by a tilted
-//! plane, the oblique fillet corners), **torus** (a hollowed partial
-//! revolve's spiric-bounded wall) and **spindle sheet** (no door builds a
-//! trimmed spindle face yet: a spindle operand refuses at the boolean and
-//! split gates,
-//! `work/tesslane/no-door-builds-a-trimmed-spindle-face.md`) — and, since M7's
-//! montage skin-scenes unit, **described NURBS** (the loft/sweep walls;
-//! NURBS faces route here unconditionally, iso-rectangle or not, because
-//! the swept-rectangle walk has no NURBS chart; RATIONAL faces since
-//! M8-5, whose Hessian bound is the second-order quotient statement over
-//! the homogeneous nets). An analytic face routes here when it holds a
-//! ring, stores an image of no iso form, or the curved lane's doors decide
-//! it is no iso-rectangle of its chart; or when it is a ruled rectangle
-//! whose straight side holds a point, which the route marks walked where
-//! its loop is the walk's (`crate::tessellate::route_of`; module header).
+//! (`crate::chart_table`): the analytic charts — **cylinder**, **cone**,
+//! **sphere**, **torus** and **spindle sheet** — and, since M7's montage
+//! skin-scenes unit, **described NURBS** (the loft/sweep walls; RATIONAL
+//! faces since M8-5, whose Hessian bound is the second-order quotient
+//! statement over the homogeneous nets).
 //! The NURBS lane's certificate is the
 //! hull-derived Hessian interpolation bound (`crate::nurbs_cert`:
 //! derivation, covered-vs-refused inventory). Its boundary pcurves
@@ -339,8 +323,7 @@
 //! each triangle read over δ adds one point and the face is triangulated
 //! again, under its own round budget. The rule, the budget, the verdict
 //! that fires it and what becomes of a point that cannot be inserted are
-//! [`crate::correction`]'s, which this lane and the rectangle lane both
-//! read. This lane's part is where a side's middle is taken
+//! [`crate::correction`]'s. This lane's part is where a side's middle is taken
 //! ([`TrimmedFace::correction_point`]: in the chart, or in the cone's
 //! development) and where the round stands in the retry loop (above,
 //! "The order of the two cures").
@@ -1196,7 +1179,7 @@ impl TrimmedFace<'_> {
                     over.is_none(),
                     "face {fk:?}: identified-vertex fan edge {:?} used {} times in one trimmed \
                      patch; the duplicate-id drop left something other than a fan — see \
-                     curved::pole_columns, issue #678",
+                     repeat_columns, issue #678",
                     over.map(|(e, _)| e),
                     over.map_or(0, |(_, n)| n)
                 );
@@ -1453,7 +1436,7 @@ impl TrimmedFace<'_> {
         // every normal run.
         // NURBS ONLY, and that is a coverage gap rather than a
         // subtlety: `cert::cert_cylinder` certifies every cylinder
-        // triangle in BOTH lanes and no build samples one against it.
+        // triangle and no build samples one against it.
         // Left open rather than closed here because closing it changes
         // what a `FaceMeasure` means, which reaches the consumers of
         // `budget` in `tools/`.
@@ -2618,7 +2601,7 @@ fn singular_vertices(
 /// a singular point the loop passes through is a vertex where two of its
 /// edges meet from different `u` (one of the `singular` ids), and the
 /// polygon holds it twice, once at each ([`flat_points`]), so the point's
-/// row is a side of the polygon, as it is of the curved lane's walk. A CDT
+/// row is a side of the polygon. A CDT
 /// triangle on two of that side's points has two corners on the one vertex
 /// and the emit pass drops it. The triangles left there are manifold about
 /// the vertex unless exactly one lattice column lies between the side's
@@ -2691,7 +2674,12 @@ fn singular_row_shape(
 /// count at or above `nu` at which no mesh id the polygon holds at two UV
 /// locations ([`crate::cdt::ids_at_two_uvs`]) has exactly one lattice
 /// column strictly between two of its `u`s — the shape #678's
-/// non-manifold fan needs (`curved::pole_columns` carries the argument).
+/// non-manifold fan needs: that one column is the nearest of both
+/// copies, the triangulation fans both over it, and the side from the
+/// vertex to the column is used four times (`check_mesh` reports
+/// `NonManifoldEdge`). With no column between them the copies fan over
+/// the boundary, and with two or more each copy's nearest column
+/// occludes the other's.
 /// The guard is not a bound (`[mesh.sizing]`), so it adds no column
 /// past the first count that clears it. Once the spacing is under half
 /// the shortest span every span holds at least two columns, so the
@@ -2759,10 +2747,8 @@ fn repeat_columns(
 /// same invariant.
 ///
 /// At `nu == 1` (or no row) a range below is empty and the other axis'
-/// computed count is dropped — a member of the sibling class
-/// `curved::grid_counts`' doc records (issue 685 decided only the
-/// cone's `nu == 1` case; here the candidates are heuristic seeds and
-/// the per-triangle certificate is the stated guarantee).
+/// computed count is dropped (issue 685): the candidates are seeds, and
+/// the per-triangle certificate is the stated guarantee.
 fn lattice_candidates(u: (f64, f64), v: (f64, f64), nu: usize, rows: &[f64]) -> Vec<Node> {
     #[allow(clippy::cast_precision_loss)]
     let hu = (u.1 - u.0) / nu as f64;
@@ -3890,12 +3876,12 @@ pub(super) mod tests {
 
     /// Whether any mesh id appears at two DIFFERENT UV locations in the
     /// trim polygon — the second ingredient of #678's non-manifold fan
-    /// (`curved::pole_columns` carries the argument; the first ingredient
-    /// is a single interior column between them, which no lattice node
-    /// of this lane's cylinder can make, since it lays none).
+    /// ([`super::repeat_columns`] carries the argument; the first
+    /// ingredient is a single interior column between them, which no
+    /// lattice node of this lane's cylinder can make, since it lays none).
     ///
     /// The rule for "different" is spade's and is stated once, at
-    /// `crate::cdt::ids_at_two_uvs`, which both lanes' censuses call; this
+    /// `crate::cdt::ids_at_two_uvs`, which the lane's census calls; this
     /// is that set's emptiness, for the rows here that hold the rule's two
     /// edges (an ulp apart reads apart, `-0.0` against `0.0` does not).
     fn id_repeats_apart(polygon: &[(f64, f64, u32)]) -> bool {

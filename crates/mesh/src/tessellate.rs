@@ -72,8 +72,8 @@ impl PatchVertex {
 }
 
 /// A triangle's corners as the patch holds them: reversed where the
-/// lane flips its chart's counter-clockwise order. The curved and trimmed
-/// lanes both emit through it.
+/// lane flips its chart's counter-clockwise order. The chart lane emits
+/// through it.
 #[derive(Clone, Copy)]
 pub(crate) struct Wound(pub(crate) bool);
 

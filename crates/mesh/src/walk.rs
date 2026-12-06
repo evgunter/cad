@@ -55,14 +55,13 @@ pub(crate) fn loop_half_edges(
 ///
 /// One home for the spelling every edge census in this crate uses —
 /// the two in [`mod@crate::tessellate`], the pole/seam one in
-/// [`crate::curved`] and [`crate::trimmed`], `planar`'s crossing
+/// [`crate::trimmed`], `planar`'s crossing
 /// bookkeeping and [`crate::validate::check_mesh`]'s manifoldness
 /// census. The censuses themselves are deliberately NOT unified: they
 /// ask different questions (which edges to count at all, what count is
 /// legal, whether winding is tracked), and folding them together would
 /// state a shared conclusion they do not share. What they do share is
-/// this key, and a key spelled six ways is six chances to spell it
-/// wrong.
+/// this key.
 pub(crate) const fn edge_key(a: u32, b: u32) -> (u32, u32) {
     if a < b { (a, b) } else { (b, a) }
 }

@@ -17,15 +17,14 @@
 //!   from each kind's closed-form or hull `sup|C″|`.
 //!
 //! **The one rule** ([`tighten`]): a face whose lattice the rule reads
-//! ([`FaceLattice::of`]: the curved lane's and every trimmed arm's but the
-//! cylinder's, which lays none) certifies triangles about that lattice's cells, so a
+//! ([`FaceLattice::of`]: every chart-lane arm's but the cylinder's, which
+//! lays none) certifies triangles about that lattice's cells, so a
 //! boundary chord beside it spans at most one lattice step on each chart
 //! axis: `n ≥ ⌈s_u·Δt/h_u⌉` and `⌈s_v·Δt/h_v⌉`, with `(h_u, h_v)` the
 //! face's lattice steps (its chart row's at its target, the spline arm's
 //! at its lattice share of it) and `(s_u, s_v)` the per-axis speed of the
-//! image the face's lane reads ([`FaceLattice::speeds`]): the iso image
-//! on the curved lane, the stored row's [`Pcurve::speed_bound`] on the
-//! trimmed lane's arms. This is `crates/mesh/README.md` `[mesh.sizing]`'s
+//! face's stored row ([`FaceLattice::speeds`], [`Pcurve::speed_bound`]).
+//! This is `crates/mesh/README.md` `[mesh.sizing]`'s
 //! *rim chords use the face's grid step*, stated once.
 //!
 //! **The short-loop floor** ([`short_loop_floors`]): a loop whose

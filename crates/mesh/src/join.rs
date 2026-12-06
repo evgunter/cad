@@ -388,8 +388,8 @@ pub(crate) fn split(
             })
         };
         // An end at a singular point is one end whatever `u` its copies
-        // carry (the rectangle lane keeps the apex as one chart vertex per
-        // column); any other end is one chart point in both triangles. Two
+        // carry (the lane holds a pole or an apex once at each side that
+        // meets it); any other end is one chart point in both triangles. Two
         // triangles holding a regular end at two chart points would be the
         // two sides of a seam, whose chord is the face's own boundary: the
         // census never splits a side its face's chord carries.
@@ -451,9 +451,7 @@ pub(crate) fn split(
             tests::MADE.with(|n| n.set(n.get() + 1));
             corners.map(|c| (positions[c.id as usize], c.uv, c.singular))
         });
-    // A piece is not a lattice triangle, so the rectangle lane's reason to
-    // read no fold on its own does not reach it: every analytic face's
-    // pieces are fold-read. A spline face's are held to its certificate
+    // Every analytic face's pieces are fold-read. A spline face's are held to its certificate
     // alone, as the spline arm holds its own triangles: that arm reads no
     // fold either (its winding census is the analytic arms'), so a split
     // piece there is held to what every other triangle of its face is.

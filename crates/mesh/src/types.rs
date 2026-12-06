@@ -68,7 +68,7 @@ pub struct FacePatch {
     /// tessellator reaches that without consulting the bit on this
     /// path — the winding comes from the loop's stored traversal,
     /// which interior-left already ties to the outward normal (see
-    /// `planar`/`curved`) — so the guarantee holds for either sense
+    /// `planar`/`trimmed`) — so the guarantee holds for either sense
     /// with no per-consumer correction. Downstream consumers (STL
     /// facet normals, signed volumes) may therefore keep deriving
     /// orientation from this winding alone, and must NOT re-apply the
@@ -166,11 +166,9 @@ pub enum TessellateError {
     /// chart. This is the lane's one refusal of a loop that does not
     /// close: the door's cause, carried whole.
     ///
-    /// The curved lane reads the same door for a rimless loop, a wrap
-    /// strip or a pole-to-pole band, whose columns are its lift's
-    /// (`walk::wrap_strip`, `walk::band_columns`): such a face on a body
-    /// whose rows were never completed (built through the Euler doors and
-    /// never finished, `topo::finish`) refuses here too.
+    /// A face with no stored row, on a body whose rows were never
+    /// completed (built through the Euler doors and never finished,
+    /// `topo::finish`), refuses here too (`Gap`).
     DomainUnread {
         /// The offending face.
         face: FaceKey,
@@ -216,8 +214,8 @@ pub enum TessellateError {
     /// certified-conservative promise could not be established, and an
     /// uncertified mesh is never shipped. What it means is the lane's:
     ///
-    /// - **The rectangle lane and the chart lane's triangulated arms**
-    ///   treat their step as a first guess, and a triangle read over δ
+    /// - **The chart lane's lattice arms** treat their step as a first
+    ///   guess, and a triangle read over δ
     ///   adds a point (`crates/mesh/README.md` `[mesh.sizing]`,
     ///   `crate::correction`). There this is a face whose correction's
     ///   round budget ended (`correction::MAX_CORRECTION_ROUNDS`) with a
@@ -286,9 +284,7 @@ pub enum TessellateError {
     /// bounds: in the planar and trimmed lanes, the sector's two sides
     /// belong to two different passes, as where the boundary crosses
     /// itself at the point or a ring touches its face's outer loop
-    /// there. The curved lane meshes only a walk that is its own UV box,
-    /// and refuses any point two mesh ids reach (two vertices, or the
-    /// chord points of two coincident edges).
+    /// there.
     PinchWedge {
         /// The face whose boundary meets the point.
         face: FaceKey,
@@ -363,17 +359,17 @@ pub enum TessellateError {
     ///
     /// Raised in two places, by the one definition
     /// (`validate::resolved_normal`): where a face's patch joins the
-    /// mesh, for every lane (the planar lane's, the rectangle lane's, a
-    /// patch the memo answers), and by the trimmed lane itself as soon as
+    /// mesh, for every lane (the planar lane's, the chart lane's, a patch
+    /// the memo answers), and by the chart lane itself as soon as
     /// an attempt holds such a triangle, since none of its retries is
     /// built to resolve one.
     ///
     /// It says what the triangle is, not why. Bodies that reach it: the
     /// plane cap of a frustum whose small rim inherits its cone's columns,
     /// on three boundary chord points, at a δ near `10⁻⁸` of the body;
-    /// and, on the rectangle lane, a cone face through its apex with a
-    /// split straight side, on the apex and two lattice nodes of one
-    /// column
+    /// and, as measured before the chart lane walked a cone face through
+    /// its apex with a split straight side, such a face's lattice, on the
+    /// apex and two lattice nodes of one column
     /// (`work/tesslane/a-cone-face-met-on-its-axis-meshes-a-triangle-wound-against-it.md`).
     UnresolvedWinding {
         /// The face whose patch holds the triangle.
@@ -639,8 +635,7 @@ impl TessellateError {
                 "tessellate: a face's boundary passes several vertices at one \
                  point, and a triangle there lies in a sector no single pass of \
                  the boundary bounds: the boundary crosses itself at the point, \
-                 or a ring touches the face's outer loop there (the curved lane \
-                 meshes no such point)",
+                 or a ring touches the face's outer loop there",
             ),
             Self::Band { error } => write!(
                 f,
