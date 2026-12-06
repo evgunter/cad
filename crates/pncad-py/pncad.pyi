@@ -1826,11 +1826,12 @@ class TraceTarget:
     written sketch coordinate."""
 
     @staticmethod
-    def on_trace(face: int, passage: str, nth: int = 1) -> TraceTarget:
+    def on_trace(face: int, passage: str, nth: Optional[int] = None) -> TraceTarget:
         """The `nth` (from 1) crossing where the piece enters
         (`"enter"`), or leaves (`"leave"`), the material of traced face
-        `face` (its place in the profile's `faces`). A straight piece
-        runs along its heading to it, an arc about its centre."""
+        `face` (its place in the profile's `faces`); with no `nth`, the kernel's
+        `TraceCrossing::first`. A straight piece runs along its heading
+        to it, an arc about its centre."""
 
     @staticmethod
     def at_x(x: _LengthArg) -> TraceTarget:
@@ -3195,8 +3196,8 @@ DEFAULT_SEED: Final[int]
 class McConfig:
     """How one Monte-Carlo run is configured (ERROR-DESIGN E11.1).
 
-    `samples` defaults to DEFAULT_SAMPLES and `seed` to DEFAULT_SEED —
-    the shipped dials, recorded rather than drawn from the clock,
+    A knob not given is the kernel's `McConfig::default()`'s — the
+    shipped dials, the seed recorded rather than drawn from the clock,
     because an advisory number whose seed is not in the report is a
     number nobody can reproduce. A caller who wants a tail resolved
     further asks for more samples and pays linearly, one full document
@@ -4731,9 +4732,9 @@ class Doc:
         hold."""
     def var(self, name: VarName) -> Var | None:
         """The variable this document names `name`, or None."""
-    def output(self, node: NodeId, port: int = 0) -> Var | None:
-        """The variable port `port` of `node` defines: an operation's
-        output, which lives exactly as long as its node. None for a
+    def output(self, node: NodeId, port: Optional[int] = None) -> Var | None:
+        """The variable port `port` of `node` defines, or with no `port`
+        its first (`Doc::first_output`): an operation's output, which lives exactly as long as its node. None for a
         node the document does not hold; a port the live node's
         signature does not have raises ValueError."""
     def slot(self, node: NodeId, slot: str) -> Var | None:
@@ -7739,7 +7740,8 @@ class Advisory:
 
 class ChecksConfig:
     """Per-run check configuration: a plain argument to the door, no
-    ambient state, nothing persisted.
+    ambient state, nothing persisted. A knob not given is the kernel's
+    `ChecksConfig::default()`'s.
 
     `expected_components` is the connectedness resident's
     acknowledgment record — `(placement, output_ix, expected)` triples,
@@ -7757,11 +7759,11 @@ class ChecksConfig:
 
     def __init__(
         self,
-        connectedness: Severity = ...,
+        connectedness: Optional[Severity] = None,
         expected_components: Optional[list[tuple[NodeId, int, int]]] = None,
-        unproven_coincidence: Advisory = ...,
-        at_rest: Severity = ...,
-        unused: Advisory = ...,
+        unproven_coincidence: Optional[Advisory] = None,
+        at_rest: Optional[Severity] = None,
+        unused: Optional[Advisory] = None,
     ) -> None: ...
     @property
     def connectedness(self) -> Severity: ...
