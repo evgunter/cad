@@ -7,7 +7,7 @@ opened: 2026-11-02
 priority: P0
 cost: H
 design: true
-branch: embed/gate
+branch: embedgate/gate
 ---
 
 
@@ -1364,3 +1364,145 @@ refusals. Crossings are cheap: an ask that ends in a verified crossing
 after it already kept a refusal happened 38 times, for 5 s in all. So
 nearly all of the refusal seconds are on valid bodies the engine refuses
 (class 2), not on the bodies that truly cross.
+
+## Measured (lane C, 2026-12-06)
+
+**What was measured.** `embedgate/gate`: `embed/gate` with main merged
+on 2026-12-06 (after PRs 7124, 7319 and 7666). The gate is re-shaped
+onto main as `AtRestBody::embedded`, at `validate` and
+`validate_assembled`. Per solid, it asks `clearance::embedded` over the
+verdict the body holds (`AtRestBody::geometric`), at `GATE_BUDGETS`. A
+solid that holds a record between two of its own cells is not asked and
+refuses `SelfContactUnread`. The harness is `embedgate/gate-measure`,
+whose commits are MEASUREMENT ONLY: one `GATE` row per solid ask
+(scalar, faces, receipt, seconds, verdict, the named faces' kinds, the
+finish site off the stack), plus `CAD_GATE_PASS` and `CAD_GATE_OFF`.
+`measure/`-style data is not committed.
+
+**How.** `cargo nextest run --workspace --profile ci
+--ignore-default-filter --no-fail-fast`, in CI's build configuration
+(libraries at opt 1, test crates at opt 0, line tables) on 4 cores. Each
+test is capped at 900 s, a local override: uncapped, `sweep::all`'s slow
+tests ran past 900 s each. Every binary was run in full except
+`sweep::all`. There, 402 of 4,169 tests were run (a 1-in-10 sample, by
+the SHA-1 of the name mod 10) and multiplied by 10.37. The 143 `sweep::all`
+reds seen outside the sample are named below but not counted. Every red
+test was then run again with `CAD_GATE_OFF`. The 48 still red without
+the gate are not the gate's: source censuses that read the harness file,
+and main's own reds. The tour walk (`demo-tour <dir>`, release) and
+`demos/wild` ran with the gate logging and passing.
+
+### (a) Valid bodies the gate refuses
+
+**Workspace: about 733 of 22,540 tests go red with the gate on and green
+with it off.** That is 256 outside `sweep::all`, plus 46 of its sample
+(143 observed in all).
+
+| class | outside `sweep::all` | `sweep::all` seen / in sample | workspace (est.) |
+|---|---:|---:|---:|
+| engine refusal: departure at an edge | 58 | 53 / 17 | 234 |
+| engine refusal: departure at a vertex | 12 | 17 / 7 | 85 |
+| engine refusal: pair budget | 3 | 6 / 2 | 24 |
+| engine refusal: depth budget | 11 | 15 / 1 | 21 |
+| engine refusal: second order at an edge | 1 | 0 / 0 | 1 |
+| crossing at an unrecorded in-solid meeting (slit, keel, pinch, line; ≤ 4e-11 m) | 73 | 10 / 6 | 135 |
+| crossing between a pinned-corner loft's walls (NURBS, distance 0) | 10 | 1 / 1 | 20 |
+| recorded self-contact (`SelfContactUnread`): vertex–vertex | 21 | 21 / 7 | 94 |
+| — vertex–face | 25 | 9 / 3 | 56 |
+| — vertex–edge | 32 | 1 / 0 | 32 |
+| — edge–edge | 2 | 6 / 2 | 23 |
+| — face–face | 0 | 1 / 0 | — |
+| ran out its 900 s inside an ask (no finding logged) | 7 | 3 / 0 | 7 |
+| a refusal in a child process (`the_corners_offer_executes`) | 1 | 0 / 0 | 1 |
+
+- **Engine refusals** are on valid bodies. By arm and kinds:
+  `embedchart/the-departure-arm-refuses-valid-bodies-at-the-merged-gate`
+  and `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`.
+- **Crossings at unrecorded in-solid meetings** are valid bodies that
+  meet themselves where the door recorded nothing:
+  `embedgate/a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate`,
+  a design question. Named for a refusal, and so possibly a true
+  crossing whose pin must move (untraced):
+  `a_face_inside_an_edges_wedge_refuses_at_tier_3_prime::the_keel_in_the_floor_refuses_at_tier_3_prime`,
+  `a_doubled_line_does_not_revert`'s five refusing rows,
+  `three_solids_on_one_line::an_edge_crossing_both_wedges_refuses_typed_in_every_op_and_its_recourse_builds`.
+  No other crossing is a body the gate rightly catches.
+- **Pinned-corner lofts**:
+  `embedchart/a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero`.
+- **Recorded self-contacts** refuse as ratified (Ev, PR 7068): 118
+  tests observed, about 205 workspace-wide. The demos hold none, as the
+  fork expected. They are mostly `names::emit_topo` and Boolean rows whose
+  result touches itself at a point.
+
+**Tour walk: 24,084 asks, 5 not embedded** (logged with the gate
+passing; scenes named from a second walk that marks each ask in the
+walk's own output). **`demos/wild`:
+7 cells build, 10 asks, all embedded.** The two cells pinned as refusing
+refuse at import, as before.
+
+| scene | body | refusal | faces' kinds | ask s |
+|---|---|---|---|---:|
+| `teapot` | the lid, filleted (flange rim, dome foot, knob top), twice | `Uncertified` departure at an edge | Torus/Torus | 4.4, 4.3 |
+| `teapot` | the handle joining the pot | `Uncertified` departure at an edge | Sphere/Nurbs | 1.8 |
+| `projectbox` | the round-wire spring (`sweep_body` on a 6-turn helix), twice | `Budget(Pairs)` | Nurbs/Nurbs | 33.7, 33.2 |
+
+So with the gate refusing, 2 of the walk's 34 sections stop (`teapot`, and
+`projectbox`'s spring). The rest of the tour's bodies are embedded,
+`bench`, `bench60` and `bench90` among them (each solid asked alone).
+
+### (b) The price
+
+**Workspace: about 421,000 asks and 80,200 gate-seconds against
+113,800 test-seconds with the gate on (71%).** On 18 Nov it was 247,480
+asks and 27,344 s. Refusals are 49,100 s of the 80,200 (61%). Timeouts
+truncate both, so both are low.
+
+| binary | tests | asks | gate s | test s (gate on) | gate share | tests at the 900 s cap |
+|---|---:|---:|---:|---:|---:|---:|
+| `sweep::all` (×10.37) | 4,169 | 146,516 | 68,997 | 81,969 | 84% | 31 |
+| `mesh::all` | 325 | 7,822 | 4,967 | 15,154 | 33% | 15 |
+| `editor-core::all` | 3,417 | 221,152 | 4,546 | 8,511 | 53% | 1 |
+| `step-import::all` | 335 | 1,591 | 721 | 1,012 | 71% | 0 |
+| `viewer::all` | 1,237 | 16,818 | 445 | 904 | 49% | 0 |
+| `topo::all` | 1,314 | 20,084 | 294 | 1,920 | 15% | 0 |
+| `step-export::all` | 60 | 4,635 | 201 | 1,123 | 18% | 1 |
+| the other 25 binaries | 11,683 | 2,834 | 75 | 3,225 | 2% | 0 |
+| **all** | 22,540 | 421,452 | 80,245 | 113,818 | 71% | 48 |
+
+The tour walk is 632 gate-seconds of a 1,636 s walk (39%), and
+`demos/wild` 2 of 2.4 s.
+
+**By finish site** (from the stack; `sweep::all` weighted):
+
+| door | kind (fork `embed-price`) | asks | gate s | of which refusing |
+|---|---|---:|---:|---:|
+| Boolean `gate` | deciding | 160,621 | 53,023 | 42,364 |
+| blend surgery | deciding | 12,987 | 12,319 | 5,331 |
+| test fixtures, direct `finish` | leaf | 70,648 | 10,496 | 96 |
+| extrude | leaf | 111,349 | 1,188 | 68 |
+| split | deciding | 9,281 | 1,073 | 427 |
+| revolve | leaf | 13,212 | 789 | 280 |
+| STEP import | leaf | 825 | 619 | 465 |
+| product gather | regrouping | 6,080 | 328 | 0 |
+| `⊔` graft, distribute | regrouping | 31,020 | 120 | 0 |
+| framed move | regrouping | 3,438 | 101 | 76 |
+| loft, sweep | leaf | 668 | 100 | 5 |
+| shell | deciding | 1,102 | 89 | 0 |
+
+**What a carry of unchanged face pairs would save**
+(`a-finish-carries-the-embedding-facts-of-unchanged-face-pairs`): at
+most about 18,900 s of the 80,200 (24%). That counts every embedded
+second at the regrouping doors (470 s) and every embedded second at the
+deciding doors (18,400 s), an upper bound: a deciding door still asks its
+new, trimmed and cross-operand pairs. A carry saves nothing at a leaf
+door, and nothing of a refusal: a pair that refuses is never a
+certified fact to carry. The price is the refusals first (61%, mostly
+`embedwalk/a-refusing-departure-ask-spends-minutes-before-it-refuses`),
+then the deciding doors' embedded asks.
+
+**Against the CI bar.** The gate adds about 80,000 s of test time to a
+suite that takes about 34,000 s without it, and `sweep::all` alone goes
+from about 13,000 s to 82,000 s. That is far above the bar. Take away every
+refusal's seconds and the most a carry saves, and about 12,200 gate-seconds
+remain (the suite ×1.36). That is before the refused pairs pay for
+whatever reading certifies them.
