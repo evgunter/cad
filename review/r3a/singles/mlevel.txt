@@ -1,0 +1,3 @@
+injective::crease_rows::a_curve_leaving_off_the_ray_is_not_read_apart
+injective::tied_rows::a_side_leaving_off_the_ray_is_not_read_apart
+injective::tied_rows::a_side_through_the_vertex_leaving_off_the_ray_is_not_read_apart

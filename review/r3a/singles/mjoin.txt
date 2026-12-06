@@ -1,0 +1,2 @@
+injective::crease_rows::a_closed_edge_beside_the_vertex_or_turned_back_is_no_join
+injective::crease_rows::a_closed_edge_whose_join_is_not_smooth_is_not_read_through_it

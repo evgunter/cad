@@ -1677,6 +1677,9 @@ fn tied_apart(
 /// tie's by the corner it is presented at. A curve on another conic,
 /// even one tangent to the tie's edge at the vertex, is not read.
 fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
+    if tmp_mut("mconic") {
+        return true;
+    }
     let Zero::Curve(_, c) = &p.zero else {
         return true;
     };
@@ -1829,14 +1832,14 @@ fn tied_parted(
         return false;
     };
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
-    let level = is_zero((y.slope - x.slope) * tie.arm.length(), band);
-    opening(&x, &y, toward, band).is_some_and(|o| parts([o], &psi, Some(tie.arm), band))
+    let level = is_zero((y.slope - x.slope) * tie.arm.length(), band) || tmp_mut("mlevel");
+    opening(&x, &y, toward, tie, band).is_some_and(|o| parts([o], &psi, Some(tie.arm), band))
         && level
         && x.bends.iter().all(|bx| {
             y.bends.iter().all(|by| {
                 definite_as(
                     SELF_INTERSECTION_SECOND_ORDER,
-                    Margin::sagitta((by - bx) * toward, tie.arm),
+                    Margin::sagitta((by - bx) * toward * at(if tmp_mut("msag") { 1.05 } else { 1.0 }), if tmp_mut("marm") { Lever::of_consumed_extent(tie.arm.length() * at(1e3)) } else { tie.arm }),
                     band,
                 ) == Some(Sign::Positive)
             })
@@ -1865,26 +1868,45 @@ fn tied_parted(
 /// since both of its terms are magnitudes.
 ///
 /// `None` where neither holds.
-fn opening(x: &TiedSide, y: &TiedSide, toward: Interval, band: Band) -> Option<Interval> {
+fn opening(x: &TiedSide, y: &TiedSide, toward: Interval, tie: &Tie, band: Band) -> Option<Interval> {
     if x.side == flip(y.side) {
         return Some(x.sine + y.sine);
     }
     if x.side != y.side {
         return None;
     }
-    let square = |t: &TiedSide| is_zero(t.off * t.reach, band);
+    if tmp_mut("msameoff") {
+        return None;
+    }
+    let square = |t: &TiedSide| {
+        tmp_mut("mnoguard")
+            || if tmp_mut("mreach") {
+                is_zero(t.off * tie.arm.length(), band)
+            } else {
+                is_zero(t.off * t.reach, band)
+            }
+    };
     if !(square(x) && square(y)) {
         return None;
     }
     let steep = x.steep.max(y.steep);
     let shift = |t: &TiedSide| t.off.abs() / t.sine;
-    let excess = (y.lean - x.lean) * toward - steep * (shift(x) + shift(y));
+    let excess = if tmp_mut("mfold") {
+        (y.lean - x.lean) * toward
+    } else if tmp_mut("mS") {
+        (y.lean - x.lean) * toward - x.steep * shift(x) - y.steep * shift(y)
+    } else {
+        (y.lean - x.lean) * toward - steep * (shift(x) + shift(y))
+    };
+    if tmp_mut("mside") {
+        return Some(excess.abs());
+    }
     (definite_as(
         SELF_INTERSECTION_DEPARTURE_SIDE,
         Margin::sign_of(excess),
         Band::enclosure_sign(),
     ) == Some(Sign::Positive))
-    .then_some(excess)
+    .then_some(if tmp_mut("mleanband") { at(1.0) } else { excess })
 }
 
 /// **A tied side's arms out of the vertex**: a corner's side is one, a
@@ -2018,12 +2040,15 @@ fn tied_curve(
     let Form::Harmonic { image, .. } = &c.form else {
         return None;
     };
-    if c.run.is_some() || !c.psi(psi).is_some_and(|x| is_zero(x, band)) {
+    if tmp_mut("mnocurve") {
+        return None;
+    }
+    if c.run.is_some() || !(tmp_mut("mpsi") || c.psi(psi).is_some_and(|x| is_zero(x, band))) {
         return None;
     }
     let place = image.place(c.t, q, tie.ray, band)?;
     let (lo, hi) = c.t;
-    let arms = if lo < place && place < hi {
+    let arms = if lo < place && place < hi && !tmp_mut("mhull") {
         Arms::Through((lo, place), (place, hi))
     } else {
         Arms::Corner(c.t)
@@ -2086,21 +2111,8 @@ fn tied_read(
 /// projected square to the tie's ray and made unit, against the parting
 /// made unit — the cosine of the angle between them in that plane
 /// ([`TiedSide::lean`]).
-///
-/// **The projection is what the argument reads.** Along a line of the
-/// face, place over depth is `(f·â)/(f·n̂)`, `h`'s cotangent, and the lean
-/// orders it ([`tied_parted`]). The raw cosine `(f·â)/|f|` is `h`'s lean
-/// times `|h|/|f| = √(1 − η²)`, less by at most `η²/2`, with `η` the
-/// face's `|f·r̂|/|f|`. Read raw, a crossing would certify only where that
-/// gap carries a projected excess of at most the fold past the band's
-/// threshold at the arm, `K·zero/arm`. Under the guard `η ≤ zero/reach`,
-/// so that needs `zero·arm ≥ 2K·reach²`: a cell shorter than
-/// `√(zero·arm/2K)`, a few micrometres at a metre's arm. Elsewhere the raw
-/// cosine moves only band-edge reads
-/// (`a_lean_at_the_bands_threshold_is_read_square_to_the_ray`,
-/// `a_skewed_faces_lean_at_the_threshold_is_read_square_to_the_ray`).
 fn lean(f: Vec3<Interval>, tie: &Tie) -> Interval {
-    let h = square_to(tie.ray, f);
+    let h = if tmp_mut("mraw") { f } else { square_to(tie.ray, f) };
     h.dot(tie.parting_dir) / (h.norm() * tie.parting_dir.norm())
 }
 
@@ -6749,7 +6761,7 @@ impl Trig {
             }
             geom::mid_param(lo, hi)
         };
-        is_zero((self.point(at(t)) - q).norm(), band).then_some(t)
+        (tmp_mut("mplace") || is_zero((self.point(at(t)) - q).norm(), band)).then_some(t)
     }
 }
 
@@ -8885,10 +8897,13 @@ fn join_of(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<Corner> {
+    if tmp_mut("mjoin") {
+        return None;
+    }
     let e = b.edges.get(ei)?;
     let v = vertex_alone(near_edges, near_vertices)?;
-    let conic = matches!(e.arc, Some((Curve3::Circle(_) | Curve3::Ellipse(_), _)));
-    (e.ends == [v, v] && conic && join_smooth(surface, e, band)).then_some(Corner {
+    let conic = matches!(e.arc, Some((Curve3::Circle(_) | Curve3::Ellipse(_), _))) || tmp_mut("mjconic");
+    ((e.ends == [v, v] || tmp_mut("mends")) && conic && join_smooth(surface, e, band)).then_some(Corner {
         vertex: v,
         read: ei,
         other: ei,
@@ -8910,6 +8925,9 @@ fn join_of(
 /// The closed form continued past its end then runs on as its start
 /// does, which [`join_of`]'s reading reads it as.
 fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
+    if tmp_mut("mg1") {
+        return true;
+    }
     let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref()) else {
         return false;
     };
@@ -8928,7 +8946,7 @@ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
     let (half, _) = jet(at(geom::mid_param(t0.lo(), t1.hi())));
     let chord = (half - p0).norm();
     let sine = d0.cross(d1).norm() / (d0.norm() * d1.norm());
-    d0.dot(d1).lo() > 0.0
+    (d0.dot(d1).lo() > 0.0 || tmp_mut("mopp"))
         && matches!(
             decide(SELF_INTERSECTION_CORNER, Margin::of(sine * chord), band),
             Ok(Sign::Zero)
@@ -46645,4 +46663,322 @@ mod crease_rows {
             "opposite sides"
         );
     }
+
+    /// Review 3a's probes (`embedcorner/review-one-vertex-reading-3-a`).
+    mod review_probe_3a {
+        use super::*;
+
+        struct Rng(u64);
+        impl Rng {
+            fn next(&mut self) -> f64 {
+                self.0 ^= self.0 << 13;
+                self.0 ^= self.0 >> 7;
+                self.0 ^= self.0 << 17;
+                (self.0 >> 11) as f64 / (1u64 << 53) as f64
+            }
+            fn log(&mut self, lo: f64, hi: f64) -> f64 {
+                (lo.ln() + self.next() * (hi.ln() - lo.ln())).exp()
+            }
+            fn sign(&mut self) -> f64 {
+                if self.next() < 0.5 { -1.0 } else { 1.0 }
+            }
+        }
+
+        /// A ruled face: the ellipse `(α sin t, bs·β(1 − cos t), 0)` over
+        /// `t`, swept `L ∈ [0, len]` along unit `d`.
+        #[derive(Clone, Copy, Debug)]
+        pub(super) struct Ruled {
+            pub al: f64,
+            pub be: f64,
+            pub bs: f64,
+            pub t: (f64, f64),
+            pub d: [f64; 3],
+            pub len: f64,
+        }
+
+        impl Ruled {
+            fn at(&self, t: f64, l: f64) -> [f64; 3] {
+                [
+                    self.al * t.sin() + l * self.d[0],
+                    self.bs * self.be * (1.0 - t.cos()) + l * self.d[1],
+                    l * self.d[2],
+                ]
+            }
+            /// `p` slid along `d` to `z = 0`: the ellipse's implicit
+            /// there, and whether that lies on the face.
+            fn implicit(&self, p: [f64; 3]) -> (f64, bool) {
+                let mu = p[2] / self.d[2];
+                let q = [p[0] - mu * self.d[0], p[1] - mu * self.d[1]];
+                let (sx, cx) = (q[0] / self.al, 1.0 - q[1] / (self.bs * self.be));
+                let tp = sx.atan2(cx);
+                let f = sx * sx + cx * cx - 1.0;
+                (f, mu >= 0.0 && mu <= self.len && tp >= self.t.0 && tp <= self.t.1)
+            }
+        }
+
+        pub(super) fn present<'s>(s: &'s Surface<Interval>, r: &Ruled, edge: u64) -> Presented<'s> {
+            let mut p = conic_on(
+                s,
+                [0.0, r.bs * r.be, 0.0],
+                [0.0, -r.bs * r.be, 0.0],
+                [r.al, 0.0, 0.0],
+                r.t,
+                edge,
+            );
+            p.y = (0.0, r.len);
+            p
+        }
+
+        pub(super) fn surface(d: [f64; 3]) -> Surface<Interval> {
+            let e = unit([1.0 - d[0] * d[0], -d[0] * d[1], -d[0] * d[2]]);
+            plane_ud(e, d)
+        }
+
+        pub(super) fn parted(x: &Ruled, y: &Ruled, arm: f64) -> bool {
+            let (sx, sy) = (surface(x.d), surface(y.d));
+            tied_parted(
+                &present(&sx, x, 1),
+                &present(&sy, y, 2),
+                key(1),
+                origin(),
+                &tie(arm, 1.0),
+                Sign::Positive,
+                band(),
+            )
+        }
+
+        /// A transversal common point of the two faces, if the grid finds
+        /// one: X's lines walked in `L`, each sign change of Y's implicit
+        /// between two points on Y's face bisected.
+        pub(super) fn crossing(x: &Ruled, y: &Ruled) -> Option<([f64; 3], f64)> {
+            let nt = 41;
+            let nl = 200;
+            for i in 0..nt {
+                let t = x.t.0 + (x.t.1 - x.t.0) * i as f64 / (nt - 1) as f64;
+                let mut prev: Option<(f64, f64)> = None;
+                for j in 0..=nl {
+                    let l = x.len * (j as f64 / nl as f64);
+                    let (f, on) = y.implicit(x.at(t, l));
+                    if on && f.abs() > 1e-9 {
+                        if let Some((l0, f0)) = prev {
+                            if (f0 > 0.0) != (f > 0.0) {
+                                let (mut a, mut b) = (l0, l);
+                                for _ in 0..100 {
+                                    let m = 0.5 * (a + b);
+                                    let (fm, _) = y.implicit(x.at(t, m));
+                                    if (fm > 0.0) == (f0 > 0.0) { a = m } else { b = m }
+                                }
+                                let p = x.at(t, 0.5 * (a + b));
+                                let (_, on) = y.implicit(p);
+                                if on && l0 > 0.0 {
+                                    return Some((p, t));
+                                }
+                            }
+                        }
+                        prev = Some((l, f));
+                    } else if !on {
+                        prev = None;
+                    }
+                }
+            }
+            None
+        }
+
+        fn ruled(r: &mut Rng) -> Ruled {
+            let rad = r.log(1e-6, 1e2);
+            let ratio = r.log(1e-2, 1e2);
+            let al = rad.sqrt() * ratio.sqrt() * rad.sqrt();
+            let be = al * al / rad;
+            let t1 = r.log(1e-7, 1.4);
+            let t0 = if r.next() < 0.3 { 0.0 } else { -r.log(1e-7, 1.4) };
+            let kx = if r.next() < 0.2 { 0.0 } else { r.sign() * r.log(1e-9, 20.0) };
+            let ly = r.sign() * r.log(1e-4, 0.95);
+            let d = unit([kx, ly, -(1.0 - ly * ly).sqrt()]);
+            Ruled {
+                al,
+                be,
+                bs: r.sign(),
+                t: (t0, t1),
+                d,
+                len: r.log(1e-4, 10.0),
+            }
+        }
+
+        pub(super) fn b_arm_end(k: f64) -> (Ruled, Ruled) {
+            let (lx, ly) = (-0.006f64, 0.006f64);
+            let x = Ruled {
+                al: 1e-5,
+                be: 1e-5,
+                bs: -1.0,
+                t: (-1e-2, 1e-2),
+                d: unit([k, lx, -(1.0 - lx * lx).sqrt()]),
+                len: 3.0,
+            };
+            let ty = 0.6f64.asin();
+            let y = Ruled {
+                al: 4.5e-3,
+                be: 0.2,
+                bs: -1.0,
+                t: (-ty, ty),
+                d: [0.0, ly, -(1.0 - ly * ly).sqrt()],
+                len: 3.0,
+            };
+            (x, y)
+        }
+
+        /// The checker finds B's crossing, and none at `k = 0`; and the
+        /// reading at each `k` (printed).
+        #[test]
+        fn the_checker_finds_bs_arm_end_crossing() {
+            for i in 0..=48 {
+                let k = 1e-7 * 10f64.powf(i as f64 / 8.0);
+                let (x, y) = b_arm_end(k);
+                eprintln!("k={k:e} parted={} crossing={:?}", parted(&x, &y, 1e-6), crossing(&x, &y));
+            }
+            let (x, y) = b_arm_end(0.9e-3);
+            assert!(crossing(&x, &y).is_some());
+            let (x, y) = b_arm_end(0.0);
+            assert!(crossing(&x, &y).is_none());
+        }
+
+        /// The `mraw` pair in a micrometre cell: X a near-straight corner
+        /// (radius `1e8`) skewed `k = 1e-3` along the ray, its lines
+        /// `w = 5e-7` long (guard: `k·w = 5e-10`), leaning `0.5`; Y a
+        /// circle of radius `1e4` bending `+y` over `±1e-8` rad (slices
+        /// `±1e-4`), square to the ray, leaning `0.5 − d`. Projected, Y
+        /// leans less: the order is reversed and the faces cross. Raw,
+        /// X's cosine is `2.5e-7` less, so Y leans past by `2.5e-7 − d`.
+        pub(super) fn raw_cell(d: f64) -> (Ruled, Ruled) {
+            let k = 1e-3;
+            let (lx, ly) = (0.5f64, 0.5 - d);
+            let x = Ruled {
+                al: 1e8,
+                be: 1e8,
+                bs: 1.0,
+                t: (0.0, 1e-2 / 1e8),
+                d: unit([k, lx, -(1.0 - lx * lx).sqrt()]),
+                len: 5e-7,
+            };
+            let y = Ruled {
+                al: 1e4,
+                be: 1e4,
+                bs: 1.0,
+                t: (-1e-8, 1e-8),
+                d: [0.0, ly, -(1.0 - ly * ly).sqrt()],
+                len: 0.01,
+            };
+            (x, y)
+        }
+
+        /// The deepest X point past Y's circle, slid along Y's lines to
+        /// `z = 0` and on Y's face: its signed distance inside the circle
+        /// (positive: X has passed Y), and where.
+        pub(super) fn deepest(x: &Ruled, y: &Ruled) -> (f64, [f64; 3]) {
+            let mut best = (f64::NEG_INFINITY, [0.0; 3]);
+            for i in 0..=400 {
+                let t = x.t.0 + (x.t.1 - x.t.0) * (i as f64 / 400.0).powi(3);
+                for j in 1..=200 {
+                    let l = x.len * j as f64 / 200.0;
+                    let p = x.at(t, l);
+                    let mu = p[2] / y.d[2];
+                    let q = [p[0] - mu * y.d[0], p[1] - mu * y.d[1]];
+                    let c = [0.0, y.bs * y.be];
+                    let tp = q[0].atan2(y.bs * (c[1] - q[1]));
+                    if mu < 0.0 || mu > y.len || tp < y.t.0 || tp > y.t.1 {
+                        continue;
+                    }
+                    let dist = ((q[0] - c[0]).powi(2) + (q[1] - c[1]).powi(2)).sqrt();
+                    // ρ − dist, without cancellation (Y a circle, α = β = ρ).
+                    let g = (2.0 * y.bs * y.be * q[1] - q[0] * q[0] - q[1] * q[1]) / (y.al + dist);
+                    if g > best.0 {
+                        best = (g, p);
+                    }
+                }
+            }
+            best
+        }
+
+        #[test]
+        fn mraw_in_a_micrometre_cell() {
+            for d in [-1e-7, 0.0, 5e-8, 1e-7, 2e-7] {
+                let (x, y) = raw_cell(d);
+                let (g, p) = deepest(&x, &y);
+                let (sx, sy) = (surface(x.d), surface(y.d));
+                let t = tie(1.0, 1.0);
+                let psi = Psi::Linear { n: t.ray.cross(t.parting_dir), q: origin() };
+                eprintln!("  X {:?}", tied_side(&psi, &present(&sx, &x, 1), key(1), origin(), &t, band()));
+                eprintln!("  Y {:?}", tied_side(&psi, &present(&sy, &y, 2), key(1), origin(), &t, band()));
+                // X as the fixtures' straight corner on the ray, skewed.
+                let k = 1e-3;
+                let sxp = plane(dir(0.5, -(0.75f64).sqrt()));
+                let mut xc = skew(corner(&sxp), k);
+                xc.y = (0.0, 5e-7);
+                let syp = surface(y.d);
+                let px = tied_parted(&xc, &present(&syp, &y, 2), key(1), origin(), &tie(1.0, 1.0), Sign::Positive, band());
+                eprintln!("  X corner {:?}", tied_side(&psi, &xc, key(1), origin(), &t, band()).map(|s| (s.lean, s.off, s.reach)));
+                eprintln!("d={d:e} corner-parted={px} parted={} deepest past={g:e} at {p:?} (|p|={:e})", parted(&x, &y, 1.0),
+                    (p[0]*p[0]+p[1]*p[1]+p[2]*p[2]).sqrt());
+            }
+        }
+
+        /// The search: under `TMP_MUT=mnoguard` (or at the head), random
+        /// ruled pairs read apart, each checked for a common point.
+        #[test]
+        fn search_for_a_certified_crossing() {
+            let seed: u64 = std::env::var("PROBE_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+            let n: usize = std::env::var("PROBE_N").ok().and_then(|s| s.parse().ok()).unwrap_or(20000);
+            let mut r = Rng(0x9e3779b97f4a7c15 ^ seed.wrapping_mul(0x2545F4914F6CDD1D));
+            let (mut reads, mut hits, mut past) = (0, 0, 0);
+            let b_like = std::env::var("PROBE_B").is_ok();
+            for _ in 0..n {
+                let mut x = ruled(&mut r);
+                let mut y = ruled(&mut r);
+                if b_like {
+                    // B's shape: X tight and short, Y flatter and long,
+                    // both bending one way, Y past X; the skew on either.
+                    let bs = r.sign();
+                    let rx = r.log(1e-7, 1e-2);
+                    x.al = rx;
+                    x.be = rx;
+                    x.bs = bs;
+                    x.t = (-r.log(1e-4, 0.5), r.log(1e-4, 0.5));
+                    y.al = r.log(rx, 1.0);
+                    y.be = y.al * y.al / (rx * r.log(2.0, 1e4));
+                    y.bs = bs;
+                    y.t = (-r.log(1e-3, 1.3), r.log(1e-3, 1.3));
+                    if r.next() < 0.5 {
+                        std::mem::swap(&mut x, &mut y);
+                    }
+                    let len = r.log(0.1, 10.0);
+                    x.len = len;
+                    y.len = len * r.log(0.5, 2.0);
+                }
+                // Bias Y's lean just past X's, the interesting edge.
+                if r.next() < 0.7 {
+                    let lx = x.d[1] / (x.d[1] * x.d[1] + x.d[2] * x.d[2]).sqrt();
+                    let ly = (lx + r.log(1e-7, 0.3)).min(0.99);
+                    let k = y.d[0] / (y.d[1] * y.d[1] + y.d[2] * y.d[2]).sqrt();
+                    y.d = unit([k * 1.0, ly, -(1.0 - ly * ly).sqrt()]);
+                }
+                let arm = r.log(1e-8, 1.0);
+                if !parted(&x, &y, arm) {
+                    continue;
+                }
+                reads += 1;
+                if x.d[0].abs() * x.len > 1e-7 || y.d[0].abs() * y.len > 1e-7 {
+                    past += 1;
+                }
+                if let Some((p, t)) = crossing(&x, &y).or_else(|| crossing(&y, &x)) {
+                    hits += 1;
+                    eprintln!("HIT arm={arm:e} p={p:?} t={t:e}\n  X={x:?}\n  Y={y:?}");
+                }
+            }
+            eprintln!("search: {n} pairs, {reads} read ({past} past the guard), {hits} with a crossing");
+            assert_eq!(hits, 0);
+        }
+    }
+}
+
+fn tmp_mut(name: &str) -> bool {
+    std::env::var("TMP_MUT").is_ok_and(|m| m.split(',').any(|n| n == name))
 }

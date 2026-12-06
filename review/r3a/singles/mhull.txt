@@ -1,0 +1,4 @@
+injective::crease_rows::a_curve_over_a_wide_span_is_read_on_its_arms
+injective::crease_rows::a_same_side_excess_within_the_fold_is_not_read_apart
+injective::crease_rows::an_excess_inside_the_bridge_by_the_steeper_side_is_not_read_apart
+injective::crease_rows::the_fold_reads_an_excess_by_its_side_of_the_fold

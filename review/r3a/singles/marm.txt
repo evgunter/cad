@@ -1,0 +1,4 @@
+injective::crease_rows::a_curves_bend_one_band_apart_reads_by_its_true_sign
+injective::tied_rows::a_bend_one_band_either_side_of_the_band_is_read_by_its_true_sign
+injective::tied_rows::a_bend_through_the_vertex_under_the_band_at_the_ties_arm_is_not_read_apart
+injective::tied_rows::a_bend_under_the_band_at_the_ties_arm_is_not_read_apart

@@ -1,0 +1,4 @@
+injective::crease_rows::a_lean_at_the_bands_threshold_is_read_square_to_the_ray
+injective::crease_rows::a_skewed_faces_lean_at_the_threshold_is_read_square_to_the_ray
+injective::crease_rows::same_side_leans_one_band_apart_are_read_by_their_true_order
+injective::crease_rows::the_fold_reads_an_excess_by_its_side_of_the_fold
