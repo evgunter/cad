@@ -2196,8 +2196,8 @@ impl<P> Doc<P> {
         let mut at = var;
         let mut seen = BTreeSet::new();
         while seen.insert(at) {
-            if let Some(pick) = self.pick(at) {
-                at = pick.placement;
+            if let Some((copy, _)) = self.pick_path(at) {
+                at = copy;
             } else if self.source(at).is_some() {
                 at = self.source_root(at)?;
             } else {
@@ -2482,16 +2482,23 @@ impl<P> Doc<P> {
             // alone ([`Self::spaces_read`]).
             _ if space_definer(held).is_some() => None,
             VarDef::Output { node, port } => Some((*node, *port)),
-            // A selection of a source reaches what the source reads, as
-            // a read of the source does: `shell(bracket.top)` depends on
-            // `bracket`'s body, so redefining `bracket` downstream of the
-            // shell is a cycle and the shell evaluates after the body.
-            VarDef::Select(select) if self.source(select.body.read).is_some() => {
+            // A selection reaches what its body read reaches, as a read
+            // of that body does: `shell(bracket.top)` of a source depends
+            // on `bracket`'s body, so redefining `bracket` downstream of
+            // the shell is a cycle and the shell evaluates after the body;
+            // a selection of a pick, on the copy the pick reads.
+            VarDef::Select(select) => {
                 self.push_read_ports(select.body.read, out, seen);
                 None
             }
-            VarDef::Select(select) => self.defined_by(select.body.read),
-            VarDef::Pick(pick) => self.defined_by(pick.placement),
+            // A pick reaches what the copy it reads into reaches: through
+            // a pick of a pick, the outermost copy ([`Self::pick_path`]).
+            VarDef::Pick(_) => {
+                if let Some((copy, _)) = self.pick_path(var) {
+                    self.push_read_ports(copy, out, seen);
+                }
+                None
+            }
             // A source reaches what it reads: through another source, to
             // the operation defining the body.
             VarDef::Source(body) => {
