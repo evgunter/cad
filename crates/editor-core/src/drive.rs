@@ -2256,12 +2256,33 @@ pub(crate) fn classify(
     );
     if geom_core::k_stats::m20::on() {
         geom_core::k_stats::m20::line(&format!(
-            "SPLIT\t{}|d{}|p\t{}\t{}\t0\t0\t{:?}\tevals=1",
+            "SPLIT\t{}|d{}|p\t{}\t{}\t0\t0\t{:?}\tevals=1\t{}",
             M19_NAME.get().map_or("?", String::as_str),
             M16_DRIVE.load(std::sync::atomic::Ordering::Relaxed),
             m20_spans(box_),
             matches!(m26_verdict, LeafVerdict::Certified(_)),
             geom_core::k_stats::m26::take(),
+            match &m26_verdict {
+                LeafVerdict::Certified(_) => "CERTIFIED".to_owned(),
+                LeafVerdict::Bisect { deciding, .. } => {
+                    let log = match leaf.result(*deciding) {
+                        Some(NodeResult::Ok(v)) => Some(&v.escalations),
+                        Some(NodeResult::Failed(e)) => Some(&e.escalations),
+                        _ => None,
+                    };
+                    format!(
+                        "BISECT at {} {}",
+                        deciding.0,
+                        log.and_then(|l| l.first())
+                            .map_or(String::new(), |e| format!("{:?}", e.source))
+                            .chars()
+                            .take(330)
+                            .collect::<String>()
+                            .replace(['\n', '\t'], " ")
+                    )
+                }
+                LeafVerdict::Refused(r) => format!("REFUSED {:?}", r.class()),
+            },
         ));
     }
     Ok((m26_verdict, counts))

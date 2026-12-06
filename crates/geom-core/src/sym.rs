@@ -6099,6 +6099,13 @@ impl<T: Decide> Sym<T> {
                 Err(e) if e.margin.is_invalid() => 6,
                 Err(_) => 5,
             });
+            if m16::on() {
+                if let Err(e) = &numeric {
+                    if !e.margin.is_invalid() {
+                        m16::tier_zero(self.node);
+                    }
+                }
+            }
         }
         if let Some(level) = std::env::var("BOXFINISH_M15").ok() {
             let name = crate::k_stats::current_predicate();

@@ -2303,6 +2303,65 @@ fn affine(sess: &Session, node: SymId, boxes: &[(u128, (f64, f64))]) -> Result<A
     })
 }
 
+/// PROBE (M26): a sample of the reads the plain interval left undecided
+/// and the tier proved zero, read from the expression alone by the
+/// affine form: its range, centre, largest coefficient and remainder.
+pub(super) fn tier_zero(node: SymId) {
+    use crate::real::Bounds;
+    static EVERY: OnceLock<u64> = OnceLock::new();
+    let every = *EVERY.get_or_init(|| {
+        std::env::var("BOXFINISH_M26Z")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    });
+    if every == 0 {
+        return;
+    }
+    thread_local! {
+        static SEEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+    let n = SEEN.with(|c| {
+        c.set(c.get() + 1);
+        c.get()
+    });
+    if n % every != 0 {
+        return;
+    }
+    let Some(f) = sink() else { return };
+    SESSION.with(|s| {
+        let slot = s.borrow();
+        let Some(sess) = slot.as_ref() else { return };
+        let boxes = moving(sess);
+        if boxes.is_empty() {
+            return;
+        }
+        memo_guard(&boxes);
+        let width = boxes
+            .iter()
+            .map(|(_, (lo, hi))| hi - lo)
+            .fold(0.0f64, f64::max);
+        let body = match affine(sess, node, &boxes) {
+            Ok(a) => format!(
+                "{}\t{:e}\t{:e}\t{:e}\t{:e}\t{:e}",
+                a.flags,
+                a.v.lo(),
+                a.v.hi(),
+                a.c,
+                a.k.iter().fold(0.0f64, |m, x| m.max(x.abs())),
+                a.r
+            ),
+            Err(why) => format!("declines:{why}"),
+        };
+        let line = format!(
+            "TZ4\t{}\t{}\t{width:e}\t{body}\n",
+            CONTEXT.with(|c| c.borrow().clone()),
+            crate::k_stats::current_predicate()
+        );
+        let _ = f.lock().unwrap().write_all(line.as_bytes());
+    });
+}
+
 /// PROBE (M26): the affine enclosure of a reported value's expression.
 pub fn m26_measure(id: u128) -> String {
     SESSION.with(|s| {
