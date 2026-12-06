@@ -1,0 +1,126 @@
+reachable scalar-generic types from ['Body'] : 62
+Affine3                      struct geom-core  direct_T=True  private_fields=False map=False 
+ApproxSurface                struct geom       direct_T=True  private_fields=True  map=False 
+Arc                          struct geom       direct_T=True  private_fields=True  map=False 
+Arc2                         struct geom-core  direct_T=True  private_fields=False map=False 
+Body                         struct topo       direct_T=True  private_fields=False map=False 
+Certificate                  struct geom-brep  direct_T=True  private_fields=False map=False certificate
+CertifiedTurn                struct geom-brep  direct_T=True  private_fields=True  map=False certificate
+Channel                      enum   geom-brep  direct_T=True  private_fields=False map=False 
+ChartCurve                   struct geom-brep  direct_T=True  private_fields=False map=False 
+ChartLine                    struct geom-brep  direct_T=True  private_fields=False map=False 
+Circle                       struct geom       direct_T=True  private_fields=True  map=False 
+Curve3                       enum   geom       direct_T=True  private_fields=False map=True  
+CurveGeom                    enum   topo       direct_T=True  private_fields=False map=False 
+CurveSelector                enum   geom-brep  direct_T=True  private_fields=False map=False 
+EdgeAuthority                enum   geom-brep  direct_T=True  private_fields=False map=False 
+EdgeCurve                    struct geom-brep  direct_T=True  private_fields=True  map=False 
+EdgeDescription              enum   geom-brep  direct_T=True  private_fields=False map=False 
+Ellipse                      struct geom       direct_T=True  private_fields=True  map=False 
+Evidence                     struct geom-core  direct_T=True  private_fields=True  map=False 
+Extent                       struct geom-core  direct_T=True  private_fields=False map=False 
+FocalImage                   struct geom-brep  direct_T=True  private_fields=False map=False 
+Frame                        struct geom       direct_T=True  private_fields=True  map=False 
+FramedCarrier                enum   geom-brep  direct_T=True  private_fields=False map=False 
+HalfAngle                    struct geom       direct_T=True  private_fields=False map=False 
+Held                         struct geom-core  direct_T=True  private_fields=True  map=False 
+Knots                        struct geom-core  direct_T=True  private_fields=True  map=False 
+Line                         struct geom       direct_T=True  private_fields=False map=False 
+LocusCertificate             struct geom-brep  direct_T=True  private_fields=False map=False certificate
+MappedCurve                  struct geom-brep  direct_T=True  private_fields=False map=False 
+MappedSource                 enum   geom-brep  direct_T=True  private_fields=False map=False 
+Mat3                         struct geom-core  direct_T=True  private_fields=False map=False 
+NurbsSurface                 struct geom       direct_T=True  private_fields=True  map=False 
+ParamWindow                  struct geom       direct_T=True  private_fields=False map=False cache
+Pcurve                       enum   geom-brep  direct_T=True  private_fields=False map=True  
+PcurveCache                  struct geom-brep  direct_T=True  private_fields=True  map=False cache
+PcurveCertificate            struct geom-brep  direct_T=True  private_fields=False map=False certificate
+PeriodicNurbs3               struct geom       direct_T=True  private_fields=True  map=False 
+Point2                       struct geom-core  direct_T=True  private_fields=False map=False 
+Point3                       struct geom-core  direct_T=True  private_fields=False map=False 
+PoleEnd                      struct geom-brep  direct_T=True  private_fields=False map=False 
+ProjectedChart               enum   geom-brep  direct_T=True  private_fields=False map=False 
+ProjectedImage               struct geom-brep  direct_T=True  private_fields=False map=True  
+Radius                       struct geom       direct_T=True  private_fields=False map=False 
+RigidMotion                  struct geom-core  direct_T=True  private_fields=True  map=False 
+RingTorus                    struct geom       direct_T=True  private_fields=True  map=False 
+RowSupport                   struct geom-brep  direct_T=True  private_fields=True  map=False cache
+SharedRow                    struct geom-brep  direct_T=True  private_fields=True  map=False 
+Size                         struct geom-core  direct_T=True  private_fields=False map=False 
+SketchSegment                enum   geom-brep  direct_T=True  private_fields=False map=False 
+SpindleSheet                 struct geom       direct_T=True  private_fields=True  map=False 
+SpiricImage                  enum   geom-brep  direct_T=True  private_fields=False map=False 
+Structural                   enum   geom-brep  direct_T=True  private_fields=False map=False 
+SubRange                     struct geom-brep  direct_T=True  private_fields=True  map=False 
+SupSpeed                     struct geom-core  direct_T=True  private_fields=False map=False 
+Support                      struct geom-brep  direct_T=True  private_fields=True  map=False cache
+Surface                      enum   geom       direct_T=True  private_fields=False map=True  
+SurfaceDescription           enum   geom       direct_T=True  private_fields=False map=True  
+SurfaceSlot                  enum   topo       direct_T=True  private_fields=False map=False 
+UnitVec3                     struct geom-core  direct_T=True  private_fields=False map=False 
+Vec2                         struct geom-core  direct_T=True  private_fields=False map=False 
+Vec3                         struct geom-core  direct_T=True  private_fields=False map=False 
+Weights                      struct geom-core  direct_T=True  private_fields=True  map=False 
+
+COVERED by an existing scalar map (reachable from a mapped root): 37
+   ApproxSurface, Arc, Channel, ChartLine, Circle, Curve3, Ellipse, Evidence, FocalImage, Frame, FramedCarrier, HalfAngle, Held, Knots, Line, NurbsSurface, ParamWindow, Pcurve, PeriodicNurbs3, Point2, Point3, PoleEnd, ProjectedChart, ProjectedImage, Radius, RigidMotion, RingTorus, Size, SpindleSheet, SpiricImage, SupSpeed, Surface, SurfaceDescription, UnitVec3, Vec2, Vec3, Weights
+NOT COVERED: 25
+  linalg value (pub fields)     4: Affine3(geom-core), Arc2(geom-core), Extent(geom-core), Mat3(geom-core)
+  record type, pub fields/enum 11: Body(topo), ChartCurve(geom-brep), CurveGeom(topo), CurveSelector(geom-brep), EdgeAuthority(geom-brep), EdgeDescription(geom-brep), MappedCurve(geom-brep), MappedSource(geom-brep), SketchSegment(geom-brep), Structural(geom-brep), SurfaceSlot(topo)
+  certificate/witness           4: Certificate(geom-brep), CertifiedTurn(geom-brep), LocusCertificate(geom-brep), PcurveCertificate(geom-brep)
+  record type, private fields   1: EdgeCurve(geom-brep)
+  cache/support                 5: PcurveCache(geom-brep), RowSupport(geom-brep), SharedRow(geom-brep), SubRange(geom-brep), Support(geom-brep)
+
+reachable scalar-generic types from ['NodeValue'] : 43
+Arc                          struct geom       direct_T=True  private_fields=True  map=False 
+ArcWindow                    struct geom       direct_T=True  private_fields=True  map=False cache
+AssembleGather               struct editor-core direct_T=True  private_fields=False map=False 
+AssertionVerdict             enum   editor-core direct_T=True  private_fields=False map=False 
+AxisLine                     struct editor-core direct_T=True  private_fields=True  map=False 
+BooleanValue                 enum   editor-core direct_T=True  private_fields=False map=False 
+Carry                        struct editor-core direct_T=True  private_fields=False map=False 
+Census                       struct editor-core direct_T=True  private_fields=True  map=False 
+DatumChart                   struct editor-core direct_T=True  private_fields=True  map=False 
+DatumFrame                   struct editor-core direct_T=True  private_fields=True  map=False 
+Decided                      struct editor-core direct_T=True  private_fields=False map=False 
+DrawnFrame                   enum   editor-core direct_T=True  private_fields=False map=False 
+Evidence                     struct geom-core  direct_T=True  private_fields=True  map=False 
+FaceChart                    struct editor-core direct_T=True  private_fields=True  map=False 
+FamilyBodies                 struct editor-core direct_T=True  private_fields=False map=False 
+FamilyPlace                  struct editor-core direct_T=True  private_fields=False map=False 
+FamilyResult                 struct editor-core direct_T=True  private_fields=False map=False 
+Frame                        struct geom       direct_T=True  private_fields=True  map=False 
+Framed                       struct editor-core direct_T=True  private_fields=True  map=False 
+Gathered                     struct editor-core direct_T=True  private_fields=False map=False 
+GatheredCopy                 struct editor-core direct_T=True  private_fields=False map=False 
+Held                         struct geom-core  direct_T=True  private_fields=True  map=False 
+Lever                        struct geom-core  direct_T=True  private_fields=False map=False 
+Members                      struct editor-core direct_T=True  private_fields=False map=False 
+MintedChart                  struct editor-core direct_T=True  private_fields=True  map=False 
+NodeValue                    struct editor-core direct_T=True  private_fields=True  map=False 
+ParallelAxes                 struct geom-brep  direct_T=True  private_fields=False map=False 
+ParamWindow                  struct geom       direct_T=True  private_fields=False map=False cache
+Pending                      enum   geom-brep  direct_T=True  private_fields=False map=False 
+Pieces                       enum   geom       direct_T=True  private_fields=False map=False 
+PlaneCylinder                struct geom-brep  direct_T=True  private_fields=False map=False 
+Point3                       struct geom-core  direct_T=True  private_fields=False map=False 
+PoseValue                    enum   editor-core direct_T=True  private_fields=False map=False 
+Product                      struct editor-core direct_T=True  private_fields=False map=False 
+ProfileValue                 struct editor-core direct_T=True  private_fields=False map=False 
+ReadValue                    struct editor-core direct_T=True  private_fields=False map=False 
+RigidMotion                  struct geom-core  direct_T=True  private_fields=True  map=False 
+RuledFrame                   struct geom-brep  direct_T=True  private_fields=False map=False 
+Size                         struct geom-core  direct_T=True  private_fields=False map=False 
+SplitSide                    enum   editor-core direct_T=True  private_fields=False map=False 
+UnitVec3                     struct geom-core  direct_T=True  private_fields=False map=False 
+ValuePayload                 enum   editor-core direct_T=True  private_fields=False map=False 
+Vec3                         struct geom-core  direct_T=True  private_fields=False map=False 
+
+COVERED by an existing scalar map (reachable from a mapped root): 0
+   
+NOT COVERED: 43
+  record type, private fields  11: Arc(geom), AxisLine(editor-core), Census(editor-core), DatumChart(editor-core), DatumFrame(editor-core), FaceChart(editor-core), Frame(geom), Framed(editor-core), MintedChart(editor-core), NodeValue(editor-core), RigidMotion(geom-core)
+  cache/support                 2: ArcWindow(geom), ParamWindow(geom)
+  record type, pub fields/enum 23: AssembleGather(editor-core), AssertionVerdict(editor-core), BooleanValue(editor-core), Carry(editor-core), Decided(editor-core), DrawnFrame(editor-core), FamilyBodies(editor-core), FamilyPlace(editor-core), FamilyResult(editor-core), Gathered(editor-core), GatheredCopy(editor-core), Members(editor-core), ParallelAxes(geom-brep), Pending(geom-brep), Pieces(geom), PlaneCylinder(geom-brep), PoseValue(editor-core), Product(editor-core), ProfileValue(editor-core), ReadValue(editor-core), RuledFrame(geom-brep), SplitSide(editor-core), ValuePayload(editor-core)
+  certificate/witness           2: Evidence(geom-core), Held(geom-core)
+  linalg value (pub fields)     5: Lever(geom-core), Point3(geom-core), Size(geom-core), UnitVec3(geom-core), Vec3(geom-core)
