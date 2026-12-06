@@ -286,7 +286,7 @@ fn review_curved() {
             && at_volume(b);
         // At 1e-6 the same straddle reaches both discs' crossings within
         // 1e-3 rad of the edge, where the boss bends into the disc: these
-        // 20 runs, each a body at its volume.
+        // 24 runs, each a body at its volume.
         let up: &[&str] = &["A ∪ B", "B ∪ A", "B ∖ A"];
         let down: &[&str] = &["A ∪ B", "B ∪ A"];
         let coarse = straddles_at_coarse_band(
@@ -294,6 +294,8 @@ fn review_curved() {
             &[
                 ("r=0.5 c=0.5 lb=0.4 θ=0.0001", up),
                 ("r=0.5 c=0.5 lb=0.4 θ=0.001", up),
+                ("r=0.5 c=0.5 lb=0.4 θ=-0.0001", down),
+                ("r=0.5 c=0.5 lb=0.4 θ=-0.001", down),
                 ("r=0.5 c=-0.5 lb=0.4 θ=-0.0001", down),
                 ("r=0.5 c=-0.5 lb=0.4 θ=-0.001", down),
                 ("r=0.05 c=0.05 lb=0.04 θ=0.001", up),
