@@ -9065,6 +9065,19 @@ fn door<P: Clone + crate::ProfilePayload, T>(
             });
         }
     }
+    // On every arm, a profile's blocks (`Doc::block_fault`): a slot set
+    // or a variable redefined can make a read outside a block's braces
+    // reach its index, which the insert door alone would not see.
+    for (&id, node) in &new.nodes {
+        if let Node::Profile(program) = node
+            && let Some(refusal) = new.block_fault(program)
+        {
+            return Err(EditError::ProfileProgramRefused {
+                node: spoken_before_else_after(doc, &new, id),
+                refusal: Box::new(refusal),
+            });
+        }
+    }
     // VR2, on EVERY arm: an anonymous variable has one reader, so the
     // edit that gave it a second, or cleared the name two share, refuses
     // until it is named.

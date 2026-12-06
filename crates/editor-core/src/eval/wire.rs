@@ -1969,7 +1969,10 @@ fn validation_refusal(error: profile::ProfileError, written: &crate::WrittenAt) 
             ))
         })
         .collect();
-    NodeErrorKind::RepeatedProfile { error, at }
+    NodeErrorKind::RepeatedProfile {
+        error: Box::new(error),
+        at,
+    }
 }
 
 /// The kernel loops `error` names, ascending.

@@ -1138,9 +1138,8 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
 pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
     match kind {
         NodeErrorKind::Expr { source, .. } => Some(eval_error_tag(source)),
-        NodeErrorKind::Profile(inner) | NodeErrorKind::RepeatedProfile { error: inner, .. } => {
-            Some(profile_error_tag(inner))
-        }
+        NodeErrorKind::Profile(inner) => Some(profile_error_tag(inner)),
+        NodeErrorKind::RepeatedProfile { error, .. } => Some(profile_error_tag(error)),
         NodeErrorKind::ProfileReplay { error, .. } => Some(replay_error_tag(&error.kind)),
         // The lane's own geometry refusing carries no record, and
         // `None` says so rather than naming a decision nothing

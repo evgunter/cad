@@ -259,6 +259,8 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Profile/RayCastingExhausted",
     "Profile/SliverLoop",
     "Profile/TangencyContradicted",
+    // Its sample is `Profile/NonSimple`'s refusal, which is filed above.
+    "RepeatedProfile",
     "ProfileReplay/Path/ArcCenterNotEquidistant",
     "ProfileReplay/Path/ArcLegOnOpenFillet",
     "ProfileReplay/Path/ArcViaCollinear",
@@ -1744,7 +1746,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "RepeatedProfile",
             NodeErrorKind::RepeatedProfile {
-                error: profile::ProfileError::NonSimple {
+                error: Box::new(profile::ProfileError::NonSimple {
                     first: profile::SegmentRef {
                         loop_index: 0,
                         segment_index: 1,
@@ -1754,7 +1756,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                         segment_index: 0,
                     },
                     kind: profile::ContactKind::Crossing,
-                },
+                }),
                 at: vec![
                     (0, 0, Vec::new()),
                     (3, 1, vec![(editor_core::VarId::new(4, tagged(4)), 2)]),

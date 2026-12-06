@@ -2559,7 +2559,9 @@ fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRe
     use crate::ProfilePayload as _;
     snapshot.nodes.iter().find_map(|(&id, node)| {
         let checked = match node {
-            Node::Profile(program) => program.lattice(),
+            Node::Profile(program) => program
+                .lattice()
+                .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,
         };

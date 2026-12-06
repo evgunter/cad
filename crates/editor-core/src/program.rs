@@ -1534,7 +1534,7 @@ impl core::fmt::Display for StraySeat {
             Self::Slot(slot) => write!(f, "slot {}", slot.label()),
             Self::Operand(crate::OperandSlot::Frame) => f.write_str("the frame it is drawn on"),
             Self::Operand(crate::OperandSlot::Traced(i)) => write!(f, "traced face {i}"),
-            Self::Operand(other) => write!(f, "the read at {other:?}"),
+            Self::Operand(other) => write!(f, "the read at {other}"),
         }
     }
 }
@@ -2660,11 +2660,20 @@ impl core::fmt::Display for ProgramResolveFault {
         match self {
             Self::Expr { slot, source } => write!(f, "slot {}: {source}", slot.label()),
             Self::Trace(refusal) => write!(f, "{refusal}"),
-            Self::Members { loop_, fault } => write!(
-                f,
-                "loop {loop_} repeats over index {}, whose members could not be listed: {fault:?}",
-                fault.index()
-            ),
+            Self::Members { loop_, fault } => match fault {
+                crate::MemberCountFault::Count { index, source } => write!(
+                    f,
+                    "loop {loop_} repeats over index {index}, whose count did not evaluate: \
+                     {source}"
+                ),
+                crate::MemberCountFault::OutOfRange { index, count } => write!(
+                    f,
+                    "loop {loop_} repeats over index {index}, whose count {count} is not between \
+                     {} and {}",
+                    crate::MemberCountFault::ADMITS.start(),
+                    crate::MemberCountFault::ADMITS.end()
+                ),
+            },
         }
     }
 }

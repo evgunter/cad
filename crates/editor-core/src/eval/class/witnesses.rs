@@ -213,7 +213,7 @@ fn witness(class: C, tol: Tol) -> K {
         },
         C::Profile => K::Profile(profile::ProfileError::PlaneNotFinite),
         C::RepeatedProfile => K::RepeatedProfile {
-            error: profile::ProfileError::SliverLoop { loop_index: 1 },
+            error: Box::new(profile::ProfileError::SliverLoop { loop_index: 1 }),
             at: vec![(1, 1, vec![(crate::VarId::new(1, 1), 0)])],
         },
         C::ProfileReplay => K::ProfileReplay {

@@ -2082,7 +2082,7 @@ pub enum NodeErrorKind {
     /// address.
     RepeatedProfile {
         /// The refusal, its loop indices the kernel's.
-        error: ProfileError,
+        error: Box<ProfileError>,
         /// Each kernel loop `error` names, ascending: its index, the
         /// written loop it draws, and the member it draws.
         at: Vec<(u32, u32, crate::names::MemberAt)>,

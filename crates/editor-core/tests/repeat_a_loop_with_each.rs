@@ -360,35 +360,39 @@ fn a_bolt_reading_the_same_index_is_a_family_on_the_holes() {
         .and_then(NodeResult::members)
         .expect("the bolt is a family");
     assert_eq!(members.members.len(), 6, "one bolt per member");
-    // Every hole's one vertex, off the plate's value.
-    let holes: Vec<geom_core::Point2<f64>> = match &ev.value(p.profile).unwrap().payload {
+    // Every hole's vertices, off the plate's value.
+    let holes: Vec<Vec<geom_core::Point2<f64>>> = match &ev.value(p.profile).unwrap().payload {
         ValuePayload::Profile(v) => v
             .validated
             .loops()
             .iter()
-            .filter(|lp| lp.vertices().len() == 1)
-            .map(|lp| lp.vertices()[0])
+            .filter(|lp| lp.role() == profile::LoopRole::Hole)
+            .map(|lp| lp.vertices().to_vec())
             .collect(),
         other => panic!("a profile, got {}", other.kind_name()),
     };
     assert_eq!(holes.len(), 6, "six holes");
+    let near = |a: &geom_core::Point2<f64>, b: &geom_core::Point2<f64>| {
+        (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9
+    };
     for (at, value) in &members.members {
         let ValuePayload::Profile(v) = &value.payload else {
             panic!("a bolt member is a profile")
         };
-        let vertex = v.validated.loops()[0].vertices()[0];
+        let bolt = v.validated.loops()[0].vertices();
         let k = f64::from(at[0]);
         let angle = k * std::f64::consts::TAU / 6.0;
-        let want = (BOLT_CIRCLE * angle.cos() + HOLE, BOLT_CIRCLE * angle.sin());
+        let c = (BOLT_CIRCLE * angle.cos(), BOLT_CIRCLE * angle.sin());
         assert!(
-            (vertex.x - want.0).abs() < 1e-9 && (vertex.y - want.1).abs() < 1e-9,
-            "bolt {k} starts at c({k}) + r: {vertex:?}, want {want:?}"
+            bolt.iter()
+                .all(|p| ((p.x - c.0).hypot(p.y - c.1) - HOLE).abs() < 1e-9),
+            "bolt {k} is the circle of radius r about c({k}): {bolt:?}"
         );
         assert!(
             holes
                 .iter()
-                .any(|h| (h.x - vertex.x).abs() < 1e-9 && (h.y - vertex.y).abs() < 1e-9),
-            "bolt {k} sits on a hole: {vertex:?} among {holes:?}"
+                .any(|hole| bolt.iter().all(|p| hole.iter().any(|h| near(h, p)))),
+            "bolt {k} sits on a hole: {bolt:?} among {holes:?}"
         );
     }
     let zero = fixture::step(

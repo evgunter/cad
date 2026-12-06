@@ -1083,10 +1083,10 @@ fn literal_count(program: &ProfileProgram) -> usize {
         match v {
             serde_json::Value::Object(map) => {
                 for (key, value) in map {
-                    // A split circle's piece count, and a trace
-                    // target's face and crossing count, are structural
-                    // fields, not slots.
-                    if !matches!(key.as_str(), "n" | "face" | "nth") {
+                    // A split circle's piece count, a trace target's
+                    // face and crossing count, and a block's index are
+                    // structural fields, not slots.
+                    if !matches!(key.as_str(), "n" | "face" | "nth" | "index") {
                         walk(value, out);
                     }
                 }
