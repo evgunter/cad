@@ -270,26 +270,24 @@ impl MemoDial {
 ///
 /// # What the tier COSTS, measured
 ///
-/// `enabled` is on by default, so every `DriveConfig::default()` drive
-/// pays this. The bill, release profile, one machine, from
+/// Every drive pays this. The bill against the pair with every
+/// symbolic rule off (a zero budget, `SymRules::none()`,
+/// `SymRetry::none()`), from
 /// `editor-core/tests/m10_7_probe_interval.rs::m10_7_what_the_tier_costs`
-/// (run it rather than trusting the numbers — the ratios are what
-/// travels):
+/// at CI's profile (opt-level 1), one take on a four-core machine (run
+/// it rather than trusting the numbers — the ratios are what travels):
 ///
-/// | fixture | tier ON | tier OFF | |
+/// | fixture | tier ON | rules OFF | |
 /// | --- | --- | --- | --- |
-/// | slab, macroscopic box, 32 leaves | 17.1 ms, **certifies** | 5.4 ms, certifies nothing | 3.2x |
-/// | slab, macroscopic box, 256 leaves | 9.8 ms, **certifies** | 36.1 ms, certifies nothing | **0.27x** |
-/// | filleted bracket (CURVED), 32 leaves | 43.1 ms, certifies nothing | 2.5 ms, certifies nothing | **17x** |
+/// | slab, macroscopic box, 32 leaves | 17.9 ms, **certifies** | 25.1 ms, certifies nothing | 0.71x |
+/// | slab, macroscopic box, 256 leaves | 14.6 ms, **certifies** | 158.8 ms, certifies nothing | **0.09x** |
+/// | filleted bracket (CURVED), 32 leaves | 230.8 ms, **certifies** | 44.8 ms, certifies nothing | **5.2x** |
 ///
-/// Three different answers, and the middle one is not a typo. Where the
-/// tier CERTIFIES, it certifies in one leaf and the numeric lane
-/// subdivides to its budget and fails, so a larger leaf budget makes the
-/// tier the FASTER lane — the work it saves is the subdivision it makes
-/// unnecessary. Where it cannot certify, it is pure overhead, and the
-/// worst measured case is curved geometry: 17x for nothing, because the
-/// arc family it cannot discharge (M10-8) means the box
-/// refuses either way.
+/// Where the tier certifies in one leaf, the rules-off pair subdivides
+/// to its leaf budget and certifies nothing, so a larger budget makes
+/// the tier the FASTER lane: the work it saves is the subdivision it
+/// makes unnecessary. On curved geometry it costs more per leaf, and
+/// what the 5.2x buys is the certification.
 ///
 /// Two things keep that bill down. A margin the numeric channel has
 /// already proved NON-ZERO asks the tier nothing (`geom_core::sym`'s
@@ -299,10 +297,6 @@ impl MemoDial {
 /// `Poly::mul` refuses on pre-bounds instead of building a product and
 /// discarding it, so an over-budget multiplication costs its two
 /// operands' sizes rather than their product.
-///
-/// The residual worry is the curved case, and the honest statement is
-/// that it is a real 17x paid for nothing on documents the tier cannot
-/// help — which is an argument for M10-8, not for a dial.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SymbolicDials {
     /// The most terms one normal form may hold before it freezes.
