@@ -40,3 +40,16 @@ Not traced further. The raising site is the depth floor, not a
 
 Reproduction: `cargo test -p topo --lib the_clear_tongues_pair_is_read
 -- --ignored --nocapture` on `embed/near-locus-probe`.
+
+### The revolved notch turned (EMBEDCHART, 2026-12-06)
+
+The same shape on cones: the revolved notch's control
+(`crates/topo/src/revolved_notch_bodies/rows.rs`, `the_revolved_notch(clear(), pose)`),
+built turned 0.7 rad about `(1, 2, 3)` through `(0.3, −0.2, 0.1)`, is
+`Refused(Budget { Depth { 40 }, a: P 4v1, b: T 7v1 })` over every face
+pair at ε 1e-9 and 1e-12, both scalars, and `Embedded` at 1e-6. `T`
+rises from `S`'s narrow rim, five bands over `P`. As built, a hundred
+units out and at non-dyadic coordinates it is `Embedded`. A midpoint
+`cut_at` reads the same. Pinned there by
+`the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose`.
+

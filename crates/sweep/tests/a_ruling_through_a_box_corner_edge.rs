@@ -147,7 +147,9 @@ fn refuses_the_ring(what: &str, r: Result<BooleanResult<f64>, BooleanError>) {
 }
 
 /// The result's volume, after checking it passes tiers 2 and 3′ against
-/// its own records and carries none.
+/// its own records, carries none, and is `Embedded` through the door
+/// over every face pair (the walk cuts the wall's cells at its chart
+/// corners' lines, `topo::injective`'s `corner_cut`).
 fn checked(what: &str, r: Result<BooleanResult<f64>, BooleanError>) -> f64 {
     let t = tol();
     let bb = match r {
@@ -162,6 +164,21 @@ fn checked(what: &str, r: Result<BooleanResult<f64>, BooleanError>) -> f64 {
         0,
         "{what}: no record: {:?}",
         bb.contacts()
+    );
+    let finished = finished(what, bb.body.clone(), t);
+    let verdict = topo::clearance::embedded(
+        &finished.geometric(),
+        finished.faces().map(|(f, _)| f).collect(),
+        geom_core::Band::linear(t).expect("a band"),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    )
+    .verdict;
+    assert!(
+        matches!(verdict, topo::clearance::Embedding::Embedded),
+        "{what}: embedded: {verdict:?}"
     );
     topo::test_support::pinned_volume("the measured body", &bb.body, t).volume
 }

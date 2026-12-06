@@ -2,7 +2,7 @@
 id: a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents
 kind: issue
 title: The walk's cut at a reflex chart corner runs along the corner's own edge, so the half beyond holds the edge's far vertex, a convex corner, on its side and is never presented: the revolved notch refuses at the depth floor at f64
-status: dispatched
+status: review
 branch: embedchart/corner-cut-far-vertex
 opened: 2026-12-06
 priority: P0
@@ -223,3 +223,42 @@ reached here by the cut. Not checked: whether the side at `6.99e-15`
 is the cut's, at the line moved by whole turns to the cell's middle
 (`corner_cut`'s `wrap`), which is not the stored value. `corner_cut`'s
 doc says such a cut "only costs the cell its halving".
+
+### Trace (`embedchart/corner-cut-far-vertex`, 2026-12-06)
+
+On `origin/main` `e0acee482`, the revolved notch a hundred units out at
+`f64`, `S`'s cells past the cut at θ = −0.9 (`u = 5.383185307179583`),
+every depth from 9 to 40:
+
+- `present_chart_in` reads `S`'s sheet `Within(1.00000000125,
+  2.0000000025000007)` on `v`, so the rectangle stops at the extent's
+  top, not the window's (the 2.5e-9 slack is clipped off since PR 8424).
+- The ruling `B1–N1` (`u` line, face below in `u`) is `outside`, at
+  the cell's low side by the touch. Its `v` range ends at
+  `2.0000000024999958`: **4.9e-15 under the rectangle's top**, more
+  than `few_ulps(2) = 3.6e-15`. That end and the extent's are two
+  enclosures of `B1`.
+- The arc `B2–B1` (`v = 2.0000000025`, face below) is `beside`: its
+  edge meets the cell's `u` span only at `B1`, so the cell is on no
+  line's face side.
+- `vacuous` asks the ruling to cover the rectangle's side by its own
+  range. It falls 4.9e-15 short at `B1`, so the cell is `Local`, at
+  every depth, beside `back`'s cell at `B1`.
+
+**The fix is (b)**: `vacuous` runs the touching line's edges on past a
+convex corner to the other line's far bound ([`run_on`], the run-on
+`sides_are_the_faces` already reads), so the cell is `Vacuous`. The cut
+stays. It is where the defect starts: a cell past a convex corner whose
+side edge ends a rounding short of the other line holds none of the
+face however the walk reached it.
+
+**Why the planar notch holds, and the revolved notch as built**: there
+the edge's end and the extent agree within `few_ulps`, so the edge
+covers the side unaided. A hundred units out the cone's lift rounds
+them 4.9e-15 apart. The slack hypothesis above is not it.
+
+**The census bodies** (box corner, the rod over a long wall) are
+`Embedded` on `e0acee482` before this fix, over every ask through the
+door. A merge between `f6f1dd25ae` and it moved them (PR 8424's clipped
+rectangle is the likely one; not bisected).
+
