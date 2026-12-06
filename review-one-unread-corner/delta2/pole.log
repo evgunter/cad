@@ -1,0 +1,106 @@
+    --> crates/topo/src/injective.rs:7032:19
+     |
+     |                   ^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.15s
+    Starting 1 test across 2 binaries (5250 tests skipped)
+       START [         ] (1/1) topo injective::posed_rows::uc_review::at_its_pole_against_what_a_pose_places
+D2 pie of two great circles, turned 0e0
+   own: lines false corner false
+   pose of [0]: at_its_pole true lines true corner false apex decided off its axis false iso [Some(U), Some(U)]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of two great circles, turned 1e-15
+   own: lines false corner false
+   pose of [0]: at_its_pole true lines true corner false apex decided off its axis true iso [Some(U), Some(U)]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of two great circles, turned 1e-12
+   own: lines false corner false
+   pose of [0]: at_its_pole true lines true corner false apex decided off its axis true iso [Some(U), Some(U)]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of two great circles, turned 1e-9
+   own: lines false corner false
+   pose of [0]: at_its_pole true lines true corner false apex decided off its axis true iso [Some(U), Some(U)]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of two great circles, turned 3e-9
+   own: lines false corner false
+   pose of [0]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(U)]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of two great circles, turned 1e-8
+   own: lines false corner false
+   pose of [0]: at_its_pole false lines false corner false apex decided off its axis true iso [None, None]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of two great circles, turned 1e-7
+   own: lines false corner false
+   pose of [0]: at_its_pole false lines false corner false apex decided off its axis true iso [None, None]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of two great circles, turned 1e-6
+   own: lines false corner false
+   pose of [0]: at_its_pole false lines false corner false apex decided off its axis true iso [None, None]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of a great circle and a small circle (t 0.5) through the pole, turned 0e0
+   own: lines false corner false
+   pose of [0]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(U), None]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of a great circle and a small circle (t 0.1) through the pole, turned 0e0
+   own: lines false corner false
+   pose of [0]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(U), None]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of a great circle and a small circle (t 0.5) through the pole, turned 1e-15
+   own: lines false corner false
+   pose of [0]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(U), None]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of a great circle and a small circle (t 0.1) through the pole, turned 1e-15
+   own: lines false corner false
+   pose of [0]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(U), None]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of a great circle and a small circle (t 0.5) through the pole, turned 1e-9
+   own: lines false corner false
+   pose of [0]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(U), None]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of a great circle and a small circle (t 0.1) through the pole, turned 1e-9
+   own: lines false corner false
+   pose of [0]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(U), None]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of a great circle and a small circle (t 0.5) through the pole, turned 1e-6
+   own: lines false corner false
+   pose of [0]: at_its_pole false lines false corner false apex decided off its axis true iso [None, None]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+D2 pie of a great circle and a small circle (t 0.1) through the pole, turned 1e-6
+   own: lines false corner false
+   pose of [0]: at_its_pole false lines false corner false apex decided off its axis true iso [None, None]
+   pose of [1]: at_its_pole false lines false corner false apex decided off its axis true iso [Some(V), None]
+   pose of [2]: at_its_pole false lines false corner false apex decided off its axis true iso [None, Some(V)]
+   ladder 1.2..1e-6: SSSSSSSSSS   placed in the cap pose: ----------
+        PASS [   1.235s] (1/1) topo injective::posed_rows::uc_review::at_its_pole_against_what_a_pose_places
+     Summary [   1.259s] 1 test run: 1 passed, 5250 skipped

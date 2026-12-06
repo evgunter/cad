@@ -1,0 +1,5 @@
+thread	injective::posed_rows::uc_review::the_scan_once_more
+count	po.NO_POLE_RULE_DIFF	924
+count	po.POINT_POLE_RULE_DIFF	231
+count	po.calls	15249
+count	po.head_nonempty	5590

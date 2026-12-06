@@ -1,0 +1,34 @@
+== UC_MUTANT=0
+     Summary [   2.126s] 448 tests run: 448 passed, 4803 skipped
+== UC_MUTANT=1
+     Summary [   2.210s] 448 tests run: 446 passed, 2 failed, 4803 skipped
+injective::posed_rows::a_corner_no_chart_of_the_face_reads_is_structural_at_its_own_vertex
+injective::posed_rows::the_corner_at_t_is_stuck_down_a_halving_and_in_halves_reaching_t_anew
+== UC_MUTANT=2
+     Summary [   2.427s] 448 tests run: 443 passed, 5 failed, 4803 skipped
+injective::posed_rows::a_corner_no_chart_of_the_face_reads_is_structural_at_its_own_vertex
+injective::posed_rows::a_corner_only_a_pose_reads_is_presented_in_the_pose
+injective::posed_rows::a_pie_with_perpendicular_walls_is_read_at_its_apex
+injective::posed_rows::a_pose_reads_a_corner_zero
+injective::posed_rows::the_corner_at_t_is_stuck_down_a_halving_and_in_halves_reaching_t_anew
+== UC_MUTANT=3
+     Summary [   2.059s] 448 tests run: 442 passed, 6 failed, 4803 skipped
+injective::posed_rows::a_corner_no_chart_of_the_face_reads_is_structural_at_its_own_vertex
+injective::posed_rows::a_corner_only_a_pose_reads_is_presented_in_the_pose
+injective::posed_rows::a_pie_with_perpendicular_walls_is_read_at_its_apex
+injective::posed_rows::a_pose_reads_a_corner_zero
+injective::posed_rows::a_pose_reads_a_side_run_on_past_the_shared_cell
+injective::posed_rows::the_corner_at_t_is_stuck_down_a_halving_and_in_halves_reaching_t_anew
+== UC_MUTANT=5
+     Summary [   2.130s] 448 tests run: 448 passed, 4803 skipped
+== UC_MUTANT=6
+     Summary [   2.075s] 448 tests run: 448 passed, 4803 skipped
+== UC_MUTANT=7
+     Summary [   2.085s] 448 tests run: 446 passed, 2 failed, 4803 skipped
+injective::posed_rows::a_pies_apex_a_rounding_off_a_poses_pole_is_stuck_in_every_cell
+injective::posed_rows::a_pies_apex_at_a_poses_pole_is_stuck_in_every_cell_holding_it
+== UC_MUTANT=8
+     Summary [   2.118s] 448 tests run: 447 passed, 1 failed, 4803 skipped
+injective::posed_rows::a_pies_apex_a_rounding_off_a_poses_pole_is_stuck_in_every_cell
+== UC_MUTANT=9
+     Summary [   2.362s] 448 tests run: 448 passed, 4803 skipped
