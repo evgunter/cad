@@ -2012,10 +2012,11 @@ impl<T: Real> HeldArc<T> {
     ///
     /// From a point the near end is also the ellipse's gauge, read from
     /// the window's middle ([`Ellipse::gauge_at`]), which a long piece's
-    /// bulge cannot reach below: the greater of the two. Its rounding is
-    /// ulps of the site's offset from that middle point, so it scales
-    /// with the window's length and not with the arc's distance from the
-    /// anchor or the centre.
+    /// bulge cannot reach below: the greater of the two. Any point of the
+    /// ellipse is a sound base, the gauge bounding the whole ellipse; the
+    /// reading's rounding is ulps of the site's offset from the base, and
+    /// the window's middle keeps that within the window's own reach for
+    /// every site beside the arc, wherever the anchor and the centre lie.
     fn range(&self, site: &Site<T>) -> (T, T) {
         let piece = |(x0, x1, bulge): (Point3<T>, Point3<T>, Vec3<T>)| {
             let near = chord_near(x0, x1, bulge.norm(), site);

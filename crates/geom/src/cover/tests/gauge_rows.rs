@@ -259,8 +259,9 @@ fn a_point_between_the_semi_axes_reads_its_distance() {
 /// within `σ/σ_max` of it.** Random ellipses (near circles, `a/b − 1`
 /// down to `10⁻¹²`; thin ones, `b/a` down to `10⁻⁹`; ordinary) in random
 /// frames, held at their centres or on their arcs, over random windows,
-/// and points inside, between the semi-axes, outside, beside the curve
-/// and off the plane. Each reading (the cover's and the least of eight
+/// and points inside, between the semi-axes, outside, beside the curve,
+/// just inside a major vertex (`10⁻⁶` to `10⁻²` of `a`, where the gauge
+/// is loosest) and off the plane. Each reading (the cover's and the least of eight
 /// pieces', at `f64` and at `Interval`'s low end) is at most the distance
 /// to the arc, plus `10⁻¹²·(a + |p − c| + |c|)` of rounding (the
 /// coordinates' own scale), and at least
@@ -323,6 +324,10 @@ fn an_arcs_near_reading_is_under_the_distance_and_within_its_factor() {
             ("beside the curve", {
                 let r = 1.0 + rng.range(-1.0, 1.0) * rng.log_uniform(1e-9, 1e-4);
                 point(r * cos, r * sin, 0.0)
+            }),
+            ("just inside a major vertex", {
+                let side = if rng.below(2) == 0 { 1.0 } else { -1.0 };
+                point(side * (1.0 - rng.log_uniform(1e-6, 1e-2)), 0.0, 0.0)
             }),
             ("off the plane", {
                 let r = rng.range(0.0, 2.0);
@@ -635,6 +640,8 @@ fn the_gauges_sigma_is_the_least_semi_axis_on_a_near_circle_and_a_thin_ellipse()
             let out = c + b_vec * 2.0;
             let (float, (lo, _)) = gauge_both(c, a_vec, b_vec, out);
             let oracle = (ipt(out) - (ipt(c) + ivec(b_vec))).norm().hi();
+            // The Cramer reading rounds at ulps of the site's coordinates,
+            // `|c| + 2b`; one or two over its Interval oracle is seen.
             let ulps = 4.0 * f64::EPSILON * 0.5 * ((c - Point3::origin()).norm() + 2.0 * b);
             assert!(
                 float <= oracle + ulps && float >= b * (1.0 - 1e-6) && lo <= oracle,
@@ -692,7 +699,9 @@ fn a_thin_ellipses_cover_reads_its_minor_semi_axis_beside_its_minor_vertex() {
             let site = oval.c + oval.b * k;
             let (near, _) = nears(&e, (0.0, TAU), site);
             let (inear, _) = nears(&ie, (iv(0.0), iv(TAU)), ipt(site));
-            let rounding = 16.0 * f64::EPSILON * 0.5 * 3.8;
+            // The sites' coordinates round at ulps of the centre's `|o|`;
+            // the reading's chain adds a few: 16 in all.
+            let rounding = 16.0 * f64::EPSILON * 0.5 * (o - Point3::origin()).norm();
             for (what, read) in [("f64", near), ("Interval", inear.lo())] {
                 assert!(
                     read >= want * (1.0 - 1e-6) - rounding
@@ -725,7 +734,9 @@ fn a_site_beside_the_curve_reads_its_distance_to_its_rounding() {
     for (a, b) in [(3.0, 1.0), (2.0, 1.9), (2.0, 2.0 - 1e-9)] {
         for on_arc in [false, true] {
             let (e, ie, oval) = ellipse(o, n, u, (a, b), on_arc);
-            let scale = 16.0 * f64::EPSILON * 0.5 * (4.0 + a);
+            // The site's coordinates round at ulps of `|o| + a`; the
+            // reading's chain adds a few: 16 in all.
+            let scale = 16.0 * f64::EPSILON * 0.5 * ((o - Point3::origin()).norm() + a);
             for t in [0.3, 1.2, 2.9, 4.4] {
                 let x = oval.at(t);
                 let normal = (oval.a * t.cos() * (1.0 / (a * a))
@@ -798,7 +809,7 @@ fn an_undecided_determinant_reads_zero_from_below_and_keeps_its_decoration() {
 }
 
 /// **A thin arc-held ellipse far from the origin reads its minor
-/// semi-axis at or under the truth**: anchored up to `3.7·10⁴` m out,
+/// semi-axis to an ulp of it**: anchored up to `3.7·10⁴` m out,
 /// semi-axes 20 and `2·10⁻⁵` (and `2·10⁻⁸`, and 1 and 0.5), the gauge
 /// read from its point at `θ = 1` at the site half the minor semi-axis
 /// inside its minor vertex, `b/2` from the ellipse. Its semi-axis
@@ -807,13 +818,15 @@ fn an_undecided_determinant_reads_zero_from_below_and_keeps_its_decoration() {
 /// reading's truth is the rounded site's offset from the stored minor
 /// vertex along `v_ref`, in double-double (the curve's curvature there
 /// moves it by `(off-axis)²·b/a²`, under an ulp of `b`): at `f64` within
-/// 8 ulps of the coordinates' scale of it (the base point's own
-/// rounding), and at `Interval` its low end at most it. Red if the axes
-/// are read as
+/// 8 ulps of the coordinates' scale of it either way (the base point's
+/// own rounding; up to `+1.8` ulps over), and at `Interval` its low end,
+/// the bound a reader certifies on, at or under it. Red if the axes are
+/// read as
 /// differences of the curve's points (`6.6·10⁻⁸` relative over at
 /// `3.7·10⁴` out, `a` 20, `b` `2·10⁻⁵`).
 #[test]
-fn a_thin_far_arc_held_ellipse_reads_its_minor_semi_axis_at_or_under_the_truth() {
+fn a_thin_far_arc_held_ellipse_reads_its_minor_semi_axis_to_an_ulp_and_its_interval_low_end_under_the_truth()
+ {
     let (n, u) = (
         Vec3::new(1.0, 2.0, 2.0) / 3.0,
         Vec3::new(2.0, 1.0, -2.0) / 3.0,
@@ -832,17 +845,22 @@ fn a_thin_far_arc_held_ellipse_reads_its_minor_semi_axis_at_or_under_the_truth()
             let truth = minor_vertex_offset(el, site);
             let gauge = el.gauge_at(1.0);
             let sigma = gauge.sigma();
+            // σ is a root and a quotient of the stored vectors' products:
+            // two roundings of `b`.
             assert!(
                 sigma <= b * (1.0 + 2.0 * f64::EPSILON) && sigma >= b * (1.0 - 2.0 * f64::EPSILON),
                 "|o| {:e}, a {a}, b {b:e}: σ reads {sigma:e}",
                 (o - Point3::origin()).norm()
             );
+            // The base point `point_at(1)` and the site carry the
+            // coordinates' rounding, a few ulps each, through the offsets.
             let coords = 8.0 * f64::EPSILON * 0.5 * ((o - Point3::origin()).norm() + a);
             let read = gauge.distance_below(site);
             let iread = iel.gauge_at(iv(1.0)).distance_below(ipt(site)).lo();
             assert!(
                 read <= truth + coords
                     && read >= truth * (1.0 - 1e-6) - coords
+                    // The double-double truth is itself rounded once to f64.
                     && iread <= truth * (1.0 + 2.0 * f64::EPSILON),
                 "|o| {:e}, a {a}, b {b:e}: the gauge reads {read:e} (Interval low {iread:e}) against {truth:e}",
                 (o - Point3::origin()).norm()

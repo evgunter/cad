@@ -2217,6 +2217,41 @@ mod tests {
         );
     }
 
+    /// **The cover of an ellipse held on its arc alone clears a ball in
+    /// its annulus far from it** ([`arc_distance_floor`]): the ellipse of
+    /// semi-axes 2 along x and 0.2 along y about the origin, held at its
+    /// vertex `(2, 0, 0)`, over its whole turn, and the ball of radius
+    /// 1e-2 about `(0.5, 0.025, 0)`, inside the annulus and about 0.17
+    /// from the ellipse. The arc-held cover's four chords less their
+    /// bulges read it at zero (a quarter turn's bulge, 0.29 of the point
+    /// at its middle, passes over it); the ellipse's gauge reads it at
+    /// `0.2·(1 − √(0.25² + 0.125²)) = 0.144`, so the cover's nearest
+    /// distance clears it before any piece is read. Red if the gauge
+    /// leaves the arc-held cover.
+    #[test]
+    fn the_cover_of_an_arc_held_ellipse_alone_clears_a_ball_in_its_annulus() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let e = geom::Curve3::ellipse_anchored(
+            Point3::new(2.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            (geom_core::Size::fixture(2.0), geom_core::Size::fixture(0.2)),
+        )
+        .expect("an ellipse");
+        let floor = arc_distance_floor(
+            &e,
+            (0.0, core::f64::consts::TAU),
+            Point3::new(0.5, 0.025, 0.0),
+        )
+        .expect("an ellipse's arc has a cover");
+        let want = 0.2 * (1.0 - 0.25_f64.hypot(0.125));
+        assert!(
+            (floor.near - want).abs() < 1e-12 && floor.near - 1e-2 > band.zero(),
+            "the arc-held cover reads the ball in the annulus at {}, not the gauge's {want}",
+            floor.near
+        );
+    }
+
     /// **A grazing arc that exhausts the piece walk is not cleared**
     /// ([`ArcPieces`]): the ellipse of semi-axes 1 and 0.9999 in `z = 0`,
     /// over `[0, π/2]`, against the ball about `(0, 0, 1)` whose radius is

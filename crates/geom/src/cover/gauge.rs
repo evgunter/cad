@@ -91,26 +91,24 @@ pub(crate) struct EllipseGauge<T: Real> {
 impl<T: Real> EllipseGauge<T> {
     /// The gauge of `c + A·cos t + B·sin t`, read from its centre.
     pub(crate) fn new(centre: Point3<T>, a: Vec3<T>, b: Vec3<T>) -> Self {
-        Self {
-            reach: a.norm() + b.norm(),
-            ..Self::read_from(centre, (T::zero(), T::zero()), -T::one(), a, b)
-        }
+        let reach = a.norm() + b.norm();
+        Self::read_from(centre, (T::zero(), T::zero()), -T::one(), reach, a, b)
     }
 
     /// The gauge of the ellipse `x + A·(cos t − cos θ) + B·(sin t − sin θ)`,
     /// read from its point `x` at `θ`.
     pub(crate) fn through(x: Point3<T>, theta: T, a: Vec3<T>, b: Vec3<T>) -> Self {
         let (sin, cos) = theta.sin_cos();
-        Self::read_from(x, (cos, sin), T::zero(), a, b)
+        Self::read_from(x, (cos, sin), T::zero(), T::zero(), a, b)
     }
 
-    fn read_from(at: Point3<T>, phase: (T, T), k: T, a: Vec3<T>, b: Vec3<T>) -> Self {
+    fn read_from(at: Point3<T>, phase: (T, T), k: T, reach: T, a: Vec3<T>, b: Vec3<T>) -> Self {
         let normal = a.cross(b);
         Self {
             at,
             phase,
             k,
-            reach: T::zero(),
+            reach,
             a,
             b,
             normal,
