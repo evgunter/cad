@@ -325,18 +325,24 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         .skip(cites.len())
     {
         let recited = minted.try_map(|b| match b {
-            topo::Backing::Decided(k) => names::narrow(first + k as usize, names::Numbered::Row)
-                .map(|k| [topo::Backing::Decided(k)])
-                .map_err(NodeErrorKind::Naming),
+            topo::Backing::Decided(k) if (k as usize) < rows.len() => {
+                names::narrow(first + k as usize, names::Numbered::Row)
+                    .map(|k| [topo::Backing::Decided(k)])
+                    .map_err(NodeErrorKind::Naming)
+            }
+            topo::Backing::Decided(k) => unreachable!(
+                "a record this door's census minted cites its row {k}, though the census \
+                 returns {}",
+                rows.len()
+            ),
             topo::Backing::Carried { .. } => {
                 unreachable!("a record the census minted cites its own row")
             }
         })?;
         cites.push(recited.unwrap_or_else(|| unreachable!("a renumbered citation names a row")));
     }
-    let (census_rows, between) = arrivals.named(&fused, &table, rows);
-    coincidences.extend(census_rows);
-    let coincidences: Arc<[crate::coincide::NamedCoincidence]> = coincidences.into();
+    let (census_rows, reads) = arrivals.named(&fused, &table, rows);
+    coincidences.extend(census_rows.iter().map(|row| row.row.clone()));
     let fused = Arc::new(fused);
     let pieces = Arc::new(Pieces { by: id, pieces });
     // What it made is the `⊔` of what each piece's boolean made, so the
@@ -347,8 +353,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         Arc::clone(&pieces),
         Some(crate::product::Decided::new(
             crate::eval::Held::Finished(Arc::clone(&fused)),
-            (Arc::clone(&coincidences), first),
-            between,
+            (census_rows, reads),
             findings,
         )),
     )));

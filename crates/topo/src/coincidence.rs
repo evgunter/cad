@@ -352,6 +352,22 @@ pub enum Backing {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Cites(Vec<Backing>);
 
+/// [`Cites::decided`], one body at either visibility: public as a test
+/// door, the kernel's own otherwise.
+macro_rules! decided {
+    ($(#[$attr:meta])* $vis:vis) => {
+        /// Row `row` of the operation's own coincidences: a door's,
+        /// which hands that row back beside its body. Outside this
+        /// crate, a test door: a citation that names a row no gate
+        /// returns is what the gates refuse.
+        $(#[$attr])*
+        #[must_use]
+        $vis fn decided(row: u32) -> Self {
+            Self::one(Backing::Decided(row))
+        }
+    };
+}
+
 impl Cites {
     /// The one decision `backing`.
     #[must_use]
@@ -359,23 +375,10 @@ impl Cites {
         Self(vec![backing])
     }
 
-    /// Row `row` of the operation's own coincidences: a door's, which
-    /// hands that row back beside its body. Outside this crate, a test
-    /// door: a citation that names a row no gate returns is what the
-    /// gates refuse.
     #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
-    #[doc(hidden)]
-    #[must_use]
-    pub fn decided(row: u32) -> Self {
-        Self::one(Backing::Decided(row))
-    }
-
-    /// Row `row` of the operation's own coincidences.
+    decided!(#[doc(hidden)] pub);
     #[cfg(not(any(test, feature = "test-support", feature = "sweep-testing")))]
-    #[must_use]
-    pub(crate) fn decided(row: u32) -> Self {
-        Self::one(Backing::Decided(row))
-    }
+    decided!(pub(crate));
 
     /// The set of `backings`, or `None` when there is none: a record
     /// with nothing to cite cannot be built.

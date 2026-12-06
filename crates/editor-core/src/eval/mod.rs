@@ -1353,7 +1353,9 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// ([`topo::Backing::Decided`]`(k)` is row `k`): a `⊔`'s census
     /// rows, each cell named by the read its member entered through; a
     /// cut of a `⊔`'s pieces lists each piece's rows, then its census's.
-    /// A function of the evaluation, as
+    /// At a family it is each member's own: a member's records cite its
+    /// own list, and the family's ([`FamilyResult::coincidences`]) is
+    /// the members' lists one after another. A function of the evaluation, as
     /// the verdicts are, so no content key reads it; it rides the value
     /// with the names it is spelled in.
     pub coincidences: Arc<[crate::coincide::NamedCoincidence]>,

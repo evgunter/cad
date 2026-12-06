@@ -1084,55 +1084,40 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
 /// **What a `⊔` door's finish decided over its graft**
 /// (`topo::AtRestPolicy::finish_assembled`): the body it finished, which
 /// holds the records, the census's rows as the door's value lists them,
-/// and its findings.
+/// each with the two arrivals it is between, the read each arrival
+/// entered through, and the census's findings.
 #[derive(Debug)]
 pub struct Decided<T: topo::AtRestPolicy + Decide> {
     /// The door's body.
     pub body: crate::eval::Held<T>,
-    /// The door's value's coincidences ([`crate::eval::NodeValue::coincidences`]),
-    /// whose rows from `from` on are the census's, in its order.
-    rows: Arc<[crate::coincide::NamedCoincidence]>,
-    from: usize,
-    /// The two arrivals each census row is between, the lesser first.
-    arrivals: Vec<(u32, u32)>,
+    rows: Vec<crate::checks::at_rest::ArrivalRow>,
+    reads: Vec<crate::VarId>,
     /// What the census reports and does not record.
     pub findings: Vec<ValidationError>,
 }
 
-/// **A door's census as its gather reads it**: the body its gate
-/// finished, the census's rows off the door's value, each with the two
-/// arrivals it is between, and its findings.
+/// **A door's census as its gather reads it** ([`Decided`]), over the
+/// body its gate finished.
 pub(crate) struct DoorCensus<T: topo::AtRestPolicy + Decide> {
     body: T::Finished,
     rows: Vec<crate::checks::at_rest::ArrivalRow>,
+    reads: Vec<crate::VarId>,
     findings: Vec<ValidationError>,
 }
 
 impl<T: topo::AtRestPolicy + Decide> Decided<T> {
-    /// What the door's finish decided over `body`: the census's rows
-    /// `rows[from..]` of the value's list, between `arrivals`, and
-    /// `findings`.
-    ///
-    /// # Panics
-    ///
-    /// Where `arrivals` does not name a pair for each census row: an
-    /// evaluator bug.
+    /// What the door's finish decided over `body`: the census's `rows`,
+    /// named as the value lists them, between arrivals each of which
+    /// entered through its read in `reads`; and `findings`.
     pub(crate) fn new(
         body: crate::eval::Held<T>,
-        (rows, from): (Arc<[crate::coincide::NamedCoincidence]>, usize),
-        arrivals: Vec<(u32, u32)>,
+        (rows, reads): (Vec<crate::checks::at_rest::ArrivalRow>, Vec<crate::VarId>),
         findings: Vec<ValidationError>,
     ) -> Self {
-        assert_eq!(
-            rows.len().checked_sub(from),
-            Some(arrivals.len()),
-            "a door's census names two arrivals for each row it lists"
-        );
         Self {
             body,
             rows,
-            from,
-            arrivals,
+            reads,
             findings,
         }
     }
@@ -1146,14 +1131,8 @@ impl<T: topo::AtRestPolicy + Decide> Decided<T> {
         };
         Some(DoorCensus {
             body,
-            rows: self.rows[self.from..]
-                .iter()
-                .zip(&self.arrivals)
-                .map(|(row, &arrivals)| crate::checks::at_rest::ArrivalRow {
-                    arrivals,
-                    row: row.clone(),
-                })
-                .collect(),
+            rows: self.rows.clone(),
+            reads: self.reads.clone(),
             findings: self.findings.clone(),
         })
     }
@@ -1632,6 +1611,7 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         Some(DoorCensus {
             body,
             rows,
+            reads,
             findings,
         }) => {
             assert!(
@@ -1640,7 +1620,7 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                  every name, record and census row below is keyed through the first \
                  onto the second"
             );
-            (body, Recorded::Named(rows), findings)
+            (body, Recorded::Named(rows, reads), findings)
         }
         // Each source's records rode the aggregate across the key bridge
         // its graft minted, each citing the source by its position among
@@ -1758,7 +1738,22 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     // row of `coincidences`; the flush rows follow, which no record
     // cites.
     let mut coincidences = match recorded_rows {
-        Recorded::Named(rows) => crate::checks::at_rest::of_copies(&copies, rows),
+        Recorded::Named(rows, reads) => {
+            // The door's arrival `k` is the gather's copy `k`: one graft
+            // of one source list, in its order.
+            assert!(
+                copies.len() == reads.len()
+                    && copies
+                        .iter()
+                        .zip(&reads)
+                        .all(|(copy, &read)| copy.var == read),
+                "a door's census names {} arrivals, entered through {reads:?}, and its gather \
+                 grafts {} copies",
+                reads.len(),
+                copies.len()
+            );
+            crate::checks::at_rest::of_copies(&copies, rows)
+        }
         Recorded::Kernel(rows) => {
             crate::checks::at_rest::copy_rows(&aggregate, &names, &copies, rows)
         }
@@ -1808,8 +1803,9 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 /// **The census rows a gather reads**: named off the door's value, or
 /// as its own finish decided them.
 enum Recorded {
-    /// A door's, off its value ([`Decided`]).
-    Named(Vec<crate::checks::at_rest::ArrivalRow>),
+    /// A door's, as its value lists them ([`Decided`]), and the read
+    /// each of its arrivals entered through.
+    Named(Vec<crate::checks::at_rest::ArrivalRow>, Vec<crate::VarId>),
     /// The gather's own finish's.
     Kernel(Vec<topo::Coincidence>),
 }

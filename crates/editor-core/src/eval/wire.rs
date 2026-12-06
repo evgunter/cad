@@ -6174,15 +6174,16 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
     // Its census's rows are the value's coincidences, numbered as the
     // census numbered them, so a record it minted cites its row there.
-    let (rows, between) = arrivals.named(&fused, &table, rows);
-    let rows: Arc<[crate::coincide::NamedCoincidence]> = rows.into();
+    let (census, reads) = arrivals.named(&fused, &table, rows);
+    let rows: Arc<[crate::coincide::NamedCoincidence]> =
+        census.iter().map(|row| row.row.clone()).collect();
     let fused = Arc::new(fused);
     let pieces = Arc::new(super::Pieces { by: id, pieces });
     Ok(OpOut::plain(
         ValuePayload::Body(super::Framed::in_frame_leaf(Arc::clone(&fused), frame)),
         table,
     )
-    .with_coincidences(Arc::clone(&rows))
+    .with_coincidences(rows)
     .carrying(super::Carry {
         citing: super::Citing::Own,
         cited_inputs: citing.into(),
@@ -6195,8 +6196,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
             Arc::clone(&pieces),
             Some(crate::product::Decided::new(
                 super::Held::Leaf(fused),
-                (rows, 0),
-                between,
+                (census, reads),
                 findings,
             )),
         ))),
@@ -6242,15 +6242,16 @@ impl Arrivals {
         Self { of_solid, reads }
     }
 
-    /// `rows`, decided over `body`, named in `table`, and the two
-    /// arrivals each is between.
+    /// `rows`, decided over `body`, named in `table`, each with the two
+    /// arrivals it is between; and the read each arrival entered
+    /// through, in arrival order.
     pub(super) fn named<T: geom_core::Real>(
-        &self,
+        self,
         body: &topo::Body<T>,
         table: &names::NameTable,
         rows: Vec<topo::Coincidence>,
-    ) -> (Vec<crate::coincide::NamedCoincidence>, Vec<(u32, u32)>) {
-        crate::checks::at_rest::arrival_rows(
+    ) -> (Vec<crate::checks::at_rest::ArrivalRow>, Vec<crate::VarId>) {
+        let named = crate::checks::at_rest::arrival_rows(
             body,
             table,
             &|solid| self.of_solid.get(&solid).copied(),
@@ -6260,10 +6261,8 @@ impl Arrivals {
                 })
             },
             rows,
-        )
-        .into_iter()
-        .map(|row| (row.row, row.arrivals))
-        .unzip()
+        );
+        (named, self.reads)
     }
 }
 
