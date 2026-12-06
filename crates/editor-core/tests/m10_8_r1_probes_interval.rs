@@ -378,7 +378,7 @@ fn r1_annulus_end_to_end() {
                         v.receipt(),
                         v.decisions()
                     );
-                    if scale == 1.0 || name == "TIER OFF" {
+                    if scale == 1.0 || name == "RULES OFF" {
                         println!("{}", v.render(&doc, &analyzed));
                     }
                     let stack = editor_core::stackup::stackup(

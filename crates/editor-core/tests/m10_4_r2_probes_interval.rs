@@ -1082,8 +1082,8 @@ fn the_shared_prior_does_not_move_the_hull() {
     for leaf in verdict.certified() {
         // The re-derivation runs on the LANE the drive certified on
         // (E12): a leaf the symbolic tier certified can carry a node a
-        // numeric-only replay refuses, so a prior-free re-derivation at
-        // plain `Interval` would be re-deriving a different build.
+        // replay at narrower dials refuses, so a re-derivation there
+        // would be re-deriving a different build.
         let (bracket, _) = geom_core::sym::with_session(
             geom_core::SymBudget {
                 max_terms: dials.max_terms,

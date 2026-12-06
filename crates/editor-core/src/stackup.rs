@@ -1140,9 +1140,9 @@ fn bind_verdict(
         return Ok(Chamber::LocalOnly);
     };
     // At the tier the drive ran (`ParamBoxVerdict::symbolic`): a leaf
-    // certified with the symbolic tier on can carry a node a
-    // numeric-only replay refuses, and the tie would then report a
-    // perfectly good build as "not of this build".
+    // certified with the symbolic rules on can carry a node a replay
+    // with them off refuses, and the tie would then report a perfectly
+    // good build as "not of this build".
     let readback = crate::eval::replay_leaf(
         doc,
         &leaf_opts(tied.box_.clone(), resolver, stop),

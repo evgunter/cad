@@ -121,7 +121,7 @@ fn census_which_predicates_decide_symbolically() {
 
 /// **The re-measured ceiling, on the tour's own two-hole plate.**
 ///
-/// EVIDENCE-ONLY (it prints the number, the tier-off comparison, and
+/// EVIDENCE-ONLY (it prints the number, the rules-off comparison, and
 /// the over-band SET at ceiling + δ). The measurement is the WIDEST BOX THAT
 /// CERTIFIES WHOLE — `max_depth = 0`, so exactly one leaf and no
 /// subdivision — which is the same shape `m10_3_driver_interval`'s own

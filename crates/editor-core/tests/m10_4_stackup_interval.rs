@@ -28,9 +28,8 @@
 //! with `CAD_M10_10_CEILINGS`), so the `ε/8` rows certify in ONE leaf
 //! and the rows whose subject is a split (the band-totality row) are
 //! scaled to a real ±0.05 study. The no-third-state row drives its
-//! slab with the tier OFF (its subject is the refusal's shape, and
-//! since E12 that box certifies with the tier on), which the row says
-//! at the site.
+//! slab on a budget of no leaves (its subject is the refusal's shape,
+//! and since E12 that box certifies), which the row says at the site.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;

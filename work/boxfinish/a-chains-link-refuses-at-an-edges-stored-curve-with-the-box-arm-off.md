@@ -2,11 +2,12 @@
 id: a-chains-link-refuses-at-an-edges-stored-curve-with-the-box-arm-off
 kind: issue
 title: The tour's one-link chain refuses at plain Interval with the box arm off: the gather re-certifies its turned members' edges from values
-status: parked
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
-blocked_on: [the-gathers-finish-re-derives-certificates-its-moved-members-carry]
+closed: 2026-12-06
+branch: boxfinish/plain-box-lane
 ---
 
 
@@ -67,3 +68,18 @@ this row is parked on it and closes when the tour's chain certifies at
 plain `Interval` with the box arm off. Not put to Ev: no ratified text
 changes (DESIGN `[one-way.places]` already states the carry) and the
 designers agree.
+
+## Closed (2026-12-06): its subject left with the plain-`Interval` box
+
+`boxfinish/plain-box-lane` (ERROR-DESIGN E1, E6, Ev on PR 7852): no
+document is built over a parameter box of width at plain `Interval`
+any more (`AxisScalar` for `Interval` binds a span of no width alone),
+so "the tour's chain certifies at plain `Interval`" names a state that
+cannot be built, and the tour's chain cell drops its `Interval` column
+(`demos/tour/src/chaintol.rs`). What remains true at the pair: the
+chain certifies its whole study at every link count at
+`Sym<Interval>` (`demos/tour/tests/chaintol.rs`'s
+`the_whole_study_certifies_at_every_link_count`), and the gather
+re-deriving its moved members' certificates is
+`the-gathers-finish-re-derives-certificates-its-moved-members-carry`'s
+own subject (PR 7723), which does not need this row.
