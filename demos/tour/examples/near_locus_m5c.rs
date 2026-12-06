@@ -5,7 +5,7 @@
 //! middle, moved `k` bands off the cylinder along its normal (outward
 //! from the axis), for `k` in 2, 5, 20 and 100. One `M5C` line each.
 use pncad::geom_core::{Band, Point3, Tol};
-use pncad::topo::clearance::part_distance_probe::{Part, part_to_face};
+use pncad::topo::clearance::part_distance_probe::{Part, boundary_then_point, part_to_face};
 
 fn main() {
     let tol = Tol::witness();
@@ -40,11 +40,23 @@ fn main() {
                     let n = g * (1.0 / g.norm());
                     let ks: Vec<f64> = std::env::var("M5C_KS").map_or(vec![2.0, 5.0, 20.0, 100.0], |s| s.split(',').map(|k| k.parse().unwrap()).collect());
                     for &k in &ks {
-                        for sign in [1.0] {
-                            let off = n * (sign * k * band.escalate());
+                        for sign in [1.0, -1.0] {
+                            // `M5C_MODE=lateral`: across the trim on the
+                            // cylinder's tangent plane (`n × d`), not off it.
+                            let lateral = std::env::var("M5C_MODE").is_ok_and(|m| m == "lateral");
+                            let dir = if lateral { n.cross(d) } else { n };
+                            let off = dir * (sign * k * band.escalate());
                             let c = p + off;
                             let a: Point3<f64> = c - d * (0.5 * len);
                             let b: Point3<f64> = c + d * (0.5 * len);
+                            if std::env::var("M6_READER").is_ok_and(|r| r == "b") {
+                                let r = boundary_then_point(body, Part::Segment([a.x, a.y, a.z], [b.x, b.y, b.z]), face, band, cap).unwrap();
+                                println!(
+                                    "M6B {kind} {face:?} at {frac} len {len} k {k} side {sign} lateral {lateral}: {} boundary lower {:e} pairs {} placed {} surface {:?} {:.4}s",
+                                    r.verdict, r.boundary_lower, r.pairs, r.placed, r.surface, r.seconds
+                                );
+                                continue;
+                            }
                             let r = part_to_face(body, Part::Segment([a.x, a.y, a.z], [b.x, b.y, b.z]), face, band, 60, cap).unwrap();
                             println!(
                                 "M5C {kind} {face:?} at {frac} len {len} k {k} side {sign}: {} lower {:e} upper {:e} exhibit {:?} depth {}/{} pairs {} cells {}/{}/{} {:.3}s",

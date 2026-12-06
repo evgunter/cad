@@ -639,7 +639,8 @@ pub struct BoundaryReading {
 /// point is placed: on a plane face, the foot of the part's point nearest
 /// the plane; the kernel places it (`contfp` at `band`). `In` reads the
 /// part's distance to the plane; `Out` clears; anything else is
-/// undecided. Plane faces only.
+/// undecided. A curved face's foot is Newton's on its implicit residual
+/// and is placed by the kernel's curved door.
 ///
 /// # Errors
 ///
@@ -654,8 +655,9 @@ pub fn boundary_then_point<T: geom_brep::ScalarLanes + CertifiedBounds + Decide>
     let started = std::time::Instant::now();
     let top = band.escalate();
     let stored = body.face(face).and_then(|f| f.surface().ok()).ok_or("no stored surface")?;
-    let geom::Surface::Plane { frame, .. } = stored else {
-        return Err("not a plane".into());
+    let plane_frame = match stored {
+        geom::Surface::Plane { frame, .. } => Some(*frame),
+        _ => None,
     };
     let lift3 = |p: [f64; 3]| Point3::new(Interval::from_f64(p[0]), Interval::from_f64(p[1]), Interval::from_f64(p[2]));
     let arcs: Vec<(Curve3<Interval>, (f64, f64))> = lift_boundary(body, face)
@@ -757,31 +759,54 @@ pub fn boundary_then_point<T: geom_brep::ScalarLanes + CertifiedBounds + Decide>
             }
         }
     }
-    // The one placed point: the part's point nearest the plane, its foot.
-    let n = frame.axis().map(|x| Interval::from_certified(x));
-    let n = [mid(n.x), mid(n.y), mid(n.z)];
-    let o = f3(frame.origin().map(Interval::from_certified));
-    let height = |q: [f64; 3]| (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2];
+    // The one placed point: the part's point nearest the carrier, its
+    // foot. A plane's foot is the projection; any other carrier's is
+    // twenty Newton steps on its implicit residual (f64).
     let samples: Vec<[f64; 3]> = (0..=1024)
-        .map(|i| f3(piece_mid((span.0 + (span.1 - span.0) * f64::from(i) / 1024.0, span.0 + (span.1 - span.0) * f64::from(i) / 1024.0))))
+        .map(|i| {
+            let t = span.0 + (span.1 - span.0) * f64::from(i) / 1024.0;
+            f3(piece_mid((t, t)))
+        })
         .collect();
-    let (h, q) = samples
+    let foot_of = |q: [f64; 3]| -> Option<([f64; 3], f64)> {
+        if let Some(frame) = &plane_frame {
+            let n = frame.axis().map(|x| Interval::from_certified(x));
+            let n = [mid(n.x), mid(n.y), mid(n.z)];
+            let o = f3(frame.origin().map(Interval::from_certified));
+            let h = (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2];
+            return Some(([q[0] - h * n[0], q[1] - h * n[1], q[2] - h * n[2]], h.abs()));
+        }
+        let s = stored.map_scalar(geom_core::lift::Certified);
+        let mut f = q;
+        for _ in 0..20 {
+            let at = lift3(f);
+            let r = mid(geom_brep::implicit::implicit_residual(&s, at));
+            let g = geom_brep::implicit::implicit_gradient(&s, at);
+            let g = [mid(g.x), mid(g.y), mid(g.z)];
+            let gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2];
+            if !(gg > 0.0) || !r.is_finite() {
+                return None;
+            }
+            f = [f[0] - g[0] * r / gg, f[1] - g[1] * r / gg, f[2] - g[2] * r / gg];
+        }
+        let d = ((q[0] - f[0]).powi(2) + (q[1] - f[1]).powi(2) + (q[2] - f[2]).powi(2)).sqrt();
+        Some((f, d))
+    };
+    let (foot, h) = samples
         .iter()
-        .map(|&q| (height(q), q))
-        .min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
-        .ok_or("no sample")?;
-    let foot = [q[0] - h * n[0], q[1] - h * n[1], q[2] - h * n[2]];
+        .filter_map(|&q| foot_of(q))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .ok_or("no foot")?;
     out.foot = Some(foot);
     // A part more than the band's top from the carrier itself is more
     // than that from the face: no point is placed.
-    if h.abs() > top {
+    if h > top {
         out.placed = "not needed (carrier past the band)";
-        out.surface = Some(h.abs());
+        out.surface = Some(h);
         out.seconds = started.elapsed().as_secs_f64();
         return Ok(out);
     }
     let at = Point3::new(T::from_f64(foot[0]), T::from_f64(foot[1]), T::from_f64(foot[2]));
-    let normal = frame.axis();
     // `M6B_MARGIN=error`: the point placed at the trim's certified error
     // (the band's zero, `ε`) instead of the band, as `margined_region`'s
     // `a2`.
@@ -790,17 +815,25 @@ pub fn boundary_then_point<T: geom_brep::ScalarLanes + CertifiedBounds + Decide>
     } else {
         band
     };
-    out.placed = match crate::contain::contfp(body, face, normal, at, place_band) {
-        Ok(crate::FaceContainment::In) => "In",
-        Ok(crate::FaceContainment::Out) => "Out",
-        Ok(crate::FaceContainment::OnEdge(_)) => "OnEdge",
-        Ok(crate::FaceContainment::OnVertex(_)) => "OnVertex",
-        Err(_) => "refused (escalated)",
+    let placed = match stored {
+        geom::Surface::Plane { frame, .. } => crate::contain::contfp(body, face, frame.axis(), at, place_band).ok(),
+        _ => match crate::contain::curved_face_placement(body, face, at, place_band) {
+            Ok(crate::contain::CurvedPlacement::Trim(at)) => at,
+            Ok(crate::contain::CurvedPlacement::OffCarrier) => Some(crate::FaceContainment::Out),
+            Err(_) => None,
+        },
+    };
+    out.placed = match placed {
+        Some(crate::FaceContainment::In) => "In",
+        Some(crate::FaceContainment::Out) => "Out",
+        Some(crate::FaceContainment::OnEdge(_)) => "OnEdge",
+        Some(crate::FaceContainment::OnVertex(_)) => "OnVertex",
+        None => "refused (escalated or unread)",
     };
     match out.placed {
         "In" => {
-            out.surface = Some(h.abs());
-            if h.abs() <= top {
+            out.surface = Some(h);
+            if h <= top {
                 out.verdict = "Refuses";
             }
         }
