@@ -1904,7 +1904,7 @@ impl<T: Real> Reach<T> {
 
 /// **How far a face runs from what it shares with another**: the
 /// supremum, over the face, of the distance from the shared locus (a
-/// shared edge's whole carrier line or conic; a shared vertex). Two faces
+/// shared edge's whole carrier; a shared vertex). Two faces
 /// are compared only where both exist, so a reading of how they part is
 /// levered at the lesser of their two runs
 /// (`docs/DESIGN.md` `[topology.tiers]`).
@@ -1959,9 +1959,17 @@ impl<T: SpanLocate> BoundaryStations<T> {
         Self(stations)
     }
 
-    /// The face's run from the edge on `carrier` over `span`, from
-    /// below: the farthest of its stations from the carrier's locus
+    /// The stations, in the order they were placed.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn points(&self) -> &[Point3<T>] {
+        &self.0
+    }
+
+    /// The face's run from the edge on `carrier`, from below: the
+    /// farthest of its stations from the carrier's locus
     /// (`Locus::distance_below`). Zero for a face with no station.
+    /// `span` is unread: the run is from the carrier whole, and a caller
+    /// wanting a run from an arc of it does not get one here.
     pub fn run_from_edge(&self, carrier: &Curve3<T>, span: (T, T)) -> Lever<T> {
         self.run_from(&EdgeLocus::of(carrier, span))
     }
@@ -1981,15 +1989,18 @@ impl<T: SpanLocate> BoundaryStations<T> {
     /// [`Pieced`] shares the work of: a reference a row holds the run
     /// to, value for value.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn run_from_edge_by_covers(&self, carrier: &Curve3<T>, span: (T, T)) -> Lever<T> {
-        let locus = Locus::of(carrier, span);
-        let covers: Vec<Option<Cover<T>>> = span_pieces(carrier, locus_span(carrier, span))
-            .into_iter()
-            .map(|(_, cover)| cover)
-            .collect();
+    pub fn run_from_edge_by_covers(&self, carrier: &Curve3<T>, _span: (T, T)) -> Lever<T> {
+        let locus = Locus::of(carrier);
+        let covers: Vec<Option<Cover<T>>> = match &locus {
+            Locus::About(_) => Vec::new(),
+            Locus::Pieces { over, .. } => span_pieces(carrier, *over)
+                .into_iter()
+                .map(|(_, cover)| cover)
+                .collect(),
+        };
         let below = |p: Point3<T>| match &locus {
             Locus::About(_) => locus.distance_below(p),
-            Locus::Pieces(_, gauge) => {
+            Locus::Pieces { gauge, .. } => {
                 let near = covers
                     .iter()
                     .map(|cover| {
@@ -2063,7 +2074,7 @@ pub fn oval_clearance<T: SpanLocate>(carrier: &Curve3<T>, line: Line<T>) -> Opti
     if !is_centred_oval(carrier) {
         return None;
     }
-    span_pieced(carrier, (T::zero(), T::tau()))
+    span_pieced(carrier, one_turn())
         .1
         .nearest_from(&Site::Line(line))
         .into_iter()
@@ -2133,9 +2144,10 @@ const LOCUS_HALVINGS: u32 = 6;
 pub struct EdgeLocus<T: Real>(Locus<T>);
 
 impl<T: SpanLocate> EdgeLocus<T> {
-    /// The locus of the edge on `carrier` over `span`.
-    pub fn of(carrier: &Curve3<T>, span: (T, T)) -> Self {
-        Self(Locus::of(carrier, span))
+    /// The locus of an edge on `carrier`: the carrier whole, whatever
+    /// the edge's span on it.
+    pub fn of(carrier: &Curve3<T>, _span: (T, T)) -> Self {
+        Self(Locus::of(carrier))
     }
 }
 
@@ -2149,15 +2161,11 @@ enum Locus<T: Real> {
     /// exact. A face's run along the line or round the circle is no
     /// distance from it.
     About(Around<T>),
-    /// Any other carrier, in `2^` [`LOCUS_HALVINGS`] pieces: the
-    /// nearest any piece's cover stands to the station. A cover holds
-    /// its piece, so that is never past the distance from the curve. A
-    /// piece with no cover reads zero.
-    ///
-    /// An ellipse and a spiric oval are read over their whole turn. A
-    /// spline is read over the edge's own span: there the locus is the
-    /// edge's arc, not the carrier past its ends, so a face's run along
-    /// a spline edge past an end still counts.
+    /// Any other carrier, over the span `over` of its parameter that
+    /// holds the whole curve once ([`Locus::of`]), in `2^`
+    /// [`LOCUS_HALVINGS`] pieces: the nearest any piece's cover stands
+    /// to the station. A cover holds its piece, so that is never past
+    /// the distance from the curve. A piece with no cover reads zero.
     ///
     /// An ellipse's pieces read it about its mean circle, within half
     /// the difference of its semi-axes ([`Cover::arc`]): each piece's
@@ -2167,7 +2175,11 @@ enum Locus<T: Real> {
     /// long ellipse). So an ellipse is read by its [`Gauge`] too, and
     /// a station's distance is the greater of the two readings, each a
     /// distance from below.
-    Pieces(Pieced<T>, Option<Gauge<T>>),
+    Pieces {
+        over: (T, T),
+        pieces: Pieced<T>,
+        gauge: Option<Gauge<T>>,
+    },
 }
 
 /// **An ellipse's gauge, as a distance from below is read from it**.
@@ -2270,34 +2282,49 @@ impl<T: SpanLocate> Gauge<T> {
     }
 }
 
-/// The span a pieced locus is cut over: an ellipse and a spiric oval
-/// close over one turn of their parameter, and are read whole, as a
-/// line and a circle are; any other carrier over the edge's own span.
-fn locus_span<T: Real>(carrier: &Curve3<T>, span: (T, T)) -> (T, T) {
-    if is_centred_oval(carrier) {
-        (T::zero(), T::tau())
-    } else {
-        span
-    }
+/// One turn of a closed conic's or a spiric oval's parameter.
+fn one_turn<T: Real>() -> (T, T) {
+    (T::zero(), T::tau())
 }
 
 impl<T: SpanLocate> Locus<T> {
-    fn of(carrier: &Curve3<T>, span: (T, T)) -> Self {
-        if let Some(line) = carrier.as_line() {
-            return Self::About(Around::Line(line));
+    /// **A shared edge's locus is its carrier whole**, whatever the
+    /// edge's span on it: a station's distance from the curve, wherever
+    /// along it the station's foot lies, so a face's extent along the
+    /// edge is no lever. Reading the whole carrier is the conservative
+    /// choice, a lever no longer than the edge's arc alone would read:
+    /// where the carrier lies on both faces' surfaces past the edge's
+    /// ends it is what they share there, which is so of the spline seams
+    /// measured and checked by nothing here.
+    ///
+    /// A line and a circle are read about themselves, exactly. A closed
+    /// conic and a spiric oval are pieced over one turn of their
+    /// parameter, a clamped spline over its domain as held, and a
+    /// periodic one over its base turn, whose ends are held points: any
+    /// one period is the whole loop.
+    fn of(carrier: &Curve3<T>) -> Self {
+        let pieced = |over: (T, T)| Self::Pieces {
+            over,
+            pieces: span_pieced(carrier, over).1,
+            gauge: Gauge::of(carrier),
+        };
+        match carrier {
+            Curve3::Line(line) => Self::About(Around::Line(*line)),
+            // A circle's axis is read off its own points, as any closed
+            // curve's centre line is, and not off its stored frame.
+            Curve3::Circle(circle) => centre_line(carrier).map_or_else(
+                || pieced(one_turn()),
+                |axis| {
+                    Self::About(Around::Circle(Core {
+                        axis,
+                        radius: circle.radius(),
+                    }))
+                },
+            ),
+            Curve3::Ellipse(_) | Curve3::Spiric { .. } => pieced(one_turn()),
+            Curve3::Nurbs(spline) => pieced(spline.knot_values().domain()),
+            Curve3::Periodic(spline) => pieced(spline.base_span_in()),
         }
-        // A circle's axis is read off its own points, as any closed
-        // curve's centre line is, and not off its stored frame.
-        if let (Some(circle), Some(axis)) = (carrier.as_circle(), centre_line(carrier)) {
-            return Self::About(Around::Circle(Core {
-                axis,
-                radius: circle.radius(),
-            }));
-        }
-        Self::Pieces(
-            span_pieced(carrier, locus_span(carrier, span)).1,
-            Gauge::of(carrier),
-        )
     }
 
     /// A distance `p` stands from the locus, never past the true one.
@@ -2308,7 +2335,7 @@ impl<T: SpanLocate> Locus<T> {
             Self::About(around) => {
                 Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
             }
-            Self::Pieces(pieces, gauge) => {
+            Self::Pieces { pieces, gauge, .. } => {
                 let near = pieces
                     .nearest_from(&Site::Point(p))
                     .into_iter()
@@ -3426,14 +3453,31 @@ mod tests {
         let spline = Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(knots, control, vec![1.0, 2.0, 0.5, 1.0, 1.0]).unwrap(),
         ));
+        // A skew periodic loop, run back, read from an arc starting a
+        // turn and a half before its base turn.
+        let points: Vec<Point3<f64>> = (0..23)
+            .map(|i| {
+                let a = TAU * f64::from(i) / 23.0;
+                p(
+                    2.0 * a.cos(),
+                    a.sin() + 0.3 * (2.0 * a).cos(),
+                    0.5 * (3.0 * a).sin(),
+                )
+            })
+            .collect();
+        let skew = geom::PeriodicNurbs3::interpolate(&points)
+            .unwrap()
+            .reversed();
+        let start = -1.5 * skew.period();
+        let skew_span = (start, start + 0.2 * skew.period());
         let carriers = vec![
             (ellipse(3.0, 1.0), (0.2, 1.9)),
             (ellipse(1.0, 3.0), (PI, TAU)),
             (ellipse(2.0, 1.999), (0.0, TAU)),
             (held, (-0.4, 0.7)),
             (oval, (0.0, PI)),
-            (spline.clone(), (0.0, 1.0)),
             (spline, (0.25, 0.8)),
+            (Curve3::Periodic(std::sync::Arc::new(skew)), skew_span),
         ];
         let stations = vec![
             p(0.3, -0.2, 0.1),
@@ -3448,9 +3492,10 @@ mod tests {
     /// **The run is the reading against each piece's whole cover, bit
     /// for bit** ([`BoundaryStations::run_from_edge_by_covers`]): over
     /// an ellipse held at its centre and one held on its arc, a spiric
-    /// oval and a rational spline, at `f64` and at `Interval`, with
-    /// each station a point and each a box. A run past the reference
-    /// anywhere levers a pair further than the covers support.
+    /// oval, a rational spline and a skew periodic loop run back, at
+    /// `f64` and at `Interval`, with each station a point and each a
+    /// box. A run past the reference anywhere levers a pair further than
+    /// the covers support.
     #[test]
     fn a_pieced_locus_reads_each_stations_distance_as_its_covers_do() {
         use geom_core::{Bounds, Interval};
@@ -3568,6 +3613,177 @@ mod tests {
         assert!(
             (5.0 - 1e-9..=top).contains(&up) && lo >= 5.0 - 1e-9 && hi <= top + 1e-9,
             "a segment 5 above an ellipse's plane: {up}, [{lo}, {hi}]"
+        );
+    }
+
+    /// A clamped planar cubic in the `xy` plane, 4 long, over `(0, 1)`,
+    /// raised `z` off it.
+    fn wave(z: f64) -> Curve3<f64> {
+        let knots = geom_core::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap();
+        let control = vec![
+            p(0.0, 0.0, z),
+            p(1.5, 0.4, z),
+            p(2.5, -0.4, z),
+            p(4.0, 0.0, z),
+        ];
+        Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap(),
+        ))
+    }
+
+    /// A closed periodic cubic through forty points of a unit circle in
+    /// the plane `z`.
+    fn hoop(z: f64) -> Curve3<f64> {
+        let points: Vec<Point3<f64>> = (0..40)
+            .map(|i| {
+                let a = core::f64::consts::TAU * f64::from(i) / 40.0;
+                p(a.cos(), a.sin(), z)
+            })
+            .collect();
+        Curve3::Periodic(std::sync::Arc::new(
+            geom::PeriodicNurbs3::interpolate(&points).unwrap(),
+        ))
+    }
+
+    /// **A spline edge's locus is its carrier over the whole domain, so a
+    /// face's run along it is no distance from it.** A strip 0.05 wide
+    /// standing square on a spline 4 long, its foot cut at `1/16` into a
+    /// short arc and the rest: every point of the strip is its height
+    /// from the carrier, so its run from the short arc is 0.05. Read from
+    /// the arc alone the strip's far stations stand up to 4 from it.
+    ///
+    /// The same strip on a closed periodic spline (a band of height 0.05
+    /// round a unit hoop), its foot cut into an arc of `1/16` of the turn
+    /// from `0.37` of it and the rest: run 0.05, where the arc alone
+    /// reads up to the hoop's diameter.
+    ///
+    /// At `f64` and at `Interval`, never past the width and not under
+    /// 99 hundredths of it.
+    #[test]
+    fn a_strip_along_a_spline_runs_its_width_from_a_short_arc_of_it() {
+        let w = 0.05;
+        let rung = |c: &Curve3<f64>, t: f64| segment(c.eval(t), c.eval(t) + v(0.0, 0.0, w));
+        let (foot, top) = (wave(0.0), wave(w));
+        let cut = 1.0 / 16.0;
+        let strip = [
+            (foot.clone(), (0.0, cut)),
+            (foot.clone(), (cut, 1.0)),
+            rung(&foot, 1.0),
+            (top, (0.0, 1.0)),
+            rung(&foot, 0.0),
+        ];
+        let (foot, top) = (hoop(0.0), hoop(w));
+        let Curve3::Periodic(turn) = &foot else {
+            unreachable!("a hoop is periodic")
+        };
+        let (start, turn) = (0.37 * turn.period(), turn.period());
+        let band = [
+            (foot.clone(), (start, start + turn / 16.0)),
+            (foot.clone(), (start + turn / 16.0, start + turn)),
+            (top, (0.0, turn)),
+        ];
+        for (what, edges) in [
+            ("a clamped spline", &strip[..]),
+            ("a periodic one", &band[..]),
+        ] {
+            let (run, (lo, hi)) = run_both(edges, 0);
+            assert!(
+                (0.99 * w..=w + 1e-12).contains(&run) && lo >= 0.99 * w && hi <= w + 1e-9,
+                "{what}: a strip {w} wide runs {run}, [{lo}, {hi}] from a short arc"
+            );
+        }
+    }
+
+    /// **A station in a spline's own plane reads its distance from the
+    /// whole curve**, where a hull of the curve holds the station and
+    /// reads nothing. A station 0.12 off a clamped wave toward its chord,
+    /// read from an arc of it; a station 0.1 inside a periodic hoop, read
+    /// from arcs a sixteenth of the turn long starting in the base turn,
+    /// past it and before it, on the hoop as built and on it run back.
+    /// At `f64` and at `Interval` (a point station): never past the
+    /// distance sampled at 20 001 points of the curve, and not under 99
+    /// hundredths of it (each reads 0.997 to 0.998).
+    #[test]
+    fn a_station_in_a_splines_plane_reads_its_distance_from_the_whole_curve() {
+        use geom_core::{Bounds, Interval};
+        let sampled = |c: &Curve3<f64>, (t0, t1): (f64, f64), at: Point3<f64>| {
+            (0..=20_000)
+                .map(|k| (c.eval(t0 + (t1 - t0) * f64::from(k) / 20_000.0) - at).norm())
+                .fold(f64::INFINITY, f64::min)
+        };
+        let wave = wave(0.0);
+        let near = wave.eval(0.2);
+        let beside = p(near.x, near.y - 0.12, 0.0);
+        let mut cases = vec![(
+            "a clamped wave",
+            wave.clone(),
+            (0.5, 0.75),
+            beside,
+            (0.0, 1.0),
+        )];
+        let Curve3::Periodic(built) = hoop(0.0) else {
+            unreachable!("a hoop is periodic")
+        };
+        let turn = built.period();
+        for (how, loop_) in [
+            ("as built", (*built).clone()),
+            ("run back", built.reversed()),
+        ] {
+            let carrier = Curve3::Periodic(std::sync::Arc::new(loop_));
+            for start in [0.37, 5.25, -2.75] {
+                let from = start * turn;
+                cases.push((
+                    how,
+                    carrier.clone(),
+                    (from, from + turn / 16.0),
+                    p(0.9, 0.0, 0.0),
+                    (0.0, turn),
+                ));
+            }
+        }
+        for (what, carrier, span, at, whole) in cases {
+            let truth = sampled(&carrier, whole, at);
+            let run = BoundaryStations(vec![at])
+                .run_from_edge(&carrier, span)
+                .length();
+            let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+            let boxed = BoundaryStations(vec![Point3::new(
+                Interval::from_f64(at.x),
+                Interval::from_f64(at.y),
+                Interval::from_f64(at.z),
+            )])
+            .run_from_edge(
+                &lifted,
+                (Interval::from_f64(span.0), Interval::from_f64(span.1)),
+            )
+            .length();
+            let (lo, hi) = (boxed.lo(), boxed.hi());
+            assert!(
+                (0.99 * truth..=truth).contains(&run) && lo >= 0.99 * truth && hi <= truth,
+                "{what} over {span:?}: {at:?} stands {truth} from the curve, read {run}, [{lo}, {hi}]"
+            );
+        }
+    }
+
+    /// **A strip on an uncut spline foot runs its width exactly**: the
+    /// strip above read from its whole foot, at `f64` to the bit.
+    #[test]
+    fn a_strip_on_an_uncut_spline_foot_runs_its_width_to_the_bit() {
+        let w = 0.05;
+        let rung = |c: &Curve3<f64>, t: f64| segment(c.eval(t), c.eval(t) + v(0.0, 0.0, w));
+        let foot = wave(0.0);
+        let strip = [
+            (foot.clone(), (0.0, 1.0)),
+            rung(&foot, 1.0),
+            (wave(w), (0.0, 1.0)),
+            rung(&foot, 0.0),
+        ];
+        let (run, _) = run_both(&strip, 0);
+        assert_eq!(
+            run.to_bits(),
+            0.05_f64.to_bits(),
+            "the strip runs {run} from its foot"
         );
     }
 

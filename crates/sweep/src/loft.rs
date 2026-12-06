@@ -1172,15 +1172,14 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
         }
         profile::SegmentKind::Arc {
             arc,
+            turn,
             radials: [start_radial, end_radial],
-            ..
         } => {
             // The skin decided the sub-arc count over the sweep's bracket
             // (`segment_curve`) before this arc reached a wall, so a
             // sweep with no bracket here is the two disagreeing.
             let (lo, _) = arc
-                .sweep
-                .abs()
+                .angle_swept(turn)
                 .structure_bracket()
                 .ok_or(LoftError::SectionStructure)?;
             let m = crate::skin::sub_arc_count(lo);

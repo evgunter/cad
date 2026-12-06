@@ -12,7 +12,7 @@
 use crate::common;
 
 use common::{annulus, lift, near_tangent_hole, profile, rect, tangent_hole, tol};
-use geom_core::{ErrorTextReading, Interval, Real, Sign};
+use geom_core::{ArcSweep, ErrorTextReading, Interval, Real, Sign};
 use geom_core::{Point2, Tol};
 use profile::{LoopRole, ProfileError, SegmentKind};
 
@@ -43,7 +43,7 @@ fn annulus_validates_at_interval_with_roles_and_turns() {
         .expect("annulus must validate at Interval");
     assert_eq!(vp.loops()[0].role(), LoopRole::Outer);
     assert_eq!(vp.loops()[1].role(), LoopRole::Hole);
-    for (li, want) in [(0usize, Sign::Positive), (1, Sign::Negative)] {
+    for (li, want) in [(0usize, ArcSweep::Ccw), (1, ArcSweep::Cw)] {
         for s in vp.loops()[li].segments() {
             match s.kind {
                 SegmentKind::Arc { turn, .. } => assert_eq!(turn, want),
