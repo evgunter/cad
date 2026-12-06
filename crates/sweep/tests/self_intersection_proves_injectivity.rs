@@ -1688,17 +1688,13 @@ fn a_bevel_inside_the_band_is_not_built_and_one_past_it_holds() {
 }
 
 /// **A cone that owns its apex, cut through its axis, holds in every
-/// pose.** Tier 3 classes each ruling a convex crease and keeps one
-/// extent for it (the narrower face's run from the ruling's line, 0.70
-/// against the cone's 1.39), which does not shrink toward the apex as
-/// the cone's curvature radius does; the apex is the vertex tier 3
-/// placed it at, by key, and the cells at its collapsed side are read
-/// there. As built, turned, mirrored and a hundred units out, at both
-/// scalars.
+/// pose.** Tier 3 classes each ruling a convex crease; the apex is the
+/// vertex tier 3 placed it at, by key, and the cells at its collapsed
+/// side are read there. As built, turned, mirrored and a hundred units
+/// out, at both scalars.
 ///
-/// Red if a pose refuses while another holds, if the apex is found by
-/// anything but the verdict's key, or if a ruling's extent is read off
-/// the cone's own cell.
+/// Red if a pose refuses while another holds, or if the apex is found by
+/// anything but the verdict's key.
 #[test]
 fn a_cone_cut_through_its_axis_holds_at_its_apex_in_every_pose() {
     for pose in FOUR_POSES {

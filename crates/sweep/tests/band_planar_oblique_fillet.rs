@@ -629,11 +629,6 @@ fn a_brick_through_a_steep_elliptic_end_builds_in_every_op() {
 /// there the row asserts each pose `Embedded` or refused across a
 /// straight chord (`split_section_rings::refused_across_a_straight_chord`),
 /// and any other refusal, one across the arc among them, is red.
-///
-/// Red, that face against the fillet cylinder split to the depth floor
-/// across the arc, if the face's run from the arc is read about the
-/// ellipse's mean circle alone, which reads it zero
-/// (`work/embed/a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs.md`).
 #[test]
 fn within_a_brick_the_steep_end_plane_is_embedded_beside_its_arc_in_every_pose() {
     use topo::boolean::{SweepStrategy, boolean_op_with};

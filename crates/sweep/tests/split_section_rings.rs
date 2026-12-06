@@ -1517,10 +1517,8 @@ fn a_split_across_a_ringed_wall_mints_each_segment_on_one_curve() {
 /// half's section face is a strip of a long ellipse (semi-axes up to
 /// `1/cos 1.4` and 1) between two of its arcs and two cap chords, so
 /// every point of the face lies between the ellipse's two semi-axes
-/// from its centre. Each face's run from either arc is read off the
-/// chords' points, and the chords cross the ellipse's inside. Asked
-/// as built, turned, mirrored and a hundred units out
-/// ([`crate::band_open_mixed_chain::door_in_every_pose`]); the corner
+/// from its centre. Asked as built, turned, mirrored and a hundred
+/// units out ([`crate::band_open_mixed_chain::door_in_every_pose`]); the corner
 /// at `(cos 1, sin 1, ·)` is off the dyadic grid.
 ///
 /// At `Interval` below `ε = 10⁻¹¹` a cap and the section face refuse
@@ -1602,8 +1600,7 @@ const FRAC_PI_2_OFF: f64 = core::f64::consts::FRAC_PI_2 + 0.05;
 /// ellipse on an arc both the section face and a wall face hold. The
 /// block passes through both faces beside that arc, and the door reads
 /// `Crosses`: the crossing of the block's faces with the section face,
-/// found by its own witness. It does not ask the lever beside the arc,
-/// and holds with every kept run read a thousand times too long. Below
+/// found by its own witness. Below
 /// `ε = 10⁻¹¹` the walk refuses before the witness (on the pair budget,
 /// or across the cap's straight chord,
 /// `work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`),
