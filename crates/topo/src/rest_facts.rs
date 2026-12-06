@@ -6,17 +6,12 @@
 //!   read there. An edge check 4 exempts by kind (one beside a spline
 //!   face) has none.
 //! - **A face's run from each edge and vertex of its boundary**
-//!   ([`geom_brep::Run`]): how far the face runs out from that cell to
-//!   where it first ends, at the nearest part of its boundary that does
-//!   not meet what it shares there or at its own far side, each from
-//!   below. The two lengths are kept apart: the question raises the far
-//!   one for a face that spans a rim before it takes the lesser, and the
-//!   lesser of a raised far run and the near run is not a function of
-//!   the lesser of the two kept. Two faces that share the cell part
-//!   over the lesser of their two runs. An edge's are read by check 2,
-//!   which reads every certified edge; a vertex's where more than three
-//!   edges meet, the only vertices two faces can share without an edge
-//!   on them.
+//!   ([`geom_brep::BoundaryStations`]): how far the face runs from that
+//!   cell, measured across it and from below. Two faces that share the
+//!   cell part over the lesser of their two runs. An edge's are read by
+//!   check 2, which reads every certified edge; a vertex's where more
+//!   than three edges meet, the only vertices two faces can share
+//!   without an edge on them.
 //! - **A face's singular vertices**: each pole or apex of its chart that
 //!   check 6 placed on a vertex of its boundary.
 //! - **A vertex's ties** ([`TiedVertex`]): each pair of its edges that
@@ -31,7 +26,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use geom_brep::Run;
+use geom_core::Lever;
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
@@ -80,7 +75,7 @@ pub struct TiedVertex<T: geom_core::Real> {
     pub(crate) kappa_rel: T,
     pub(crate) parting: geom_core::Vec3<T>,
     pub(crate) parting_dir: geom_core::Vec3<T>,
-    pub(crate) arm: geom_core::Lever<T>,
+    pub(crate) arm: Lever<T>,
     pub(crate) horn: Option<Horn<T>>,
 }
 
@@ -153,7 +148,7 @@ impl<T: geom_core::Real> TiedVertex<T> {
 
     /// The arm it was decided at: the shorter side's extent from below.
     #[must_use]
-    pub fn arm(&self) -> geom_core::Lever<T> {
+    pub fn arm(&self) -> Lever<T> {
         self.arm
     }
 
@@ -167,13 +162,13 @@ impl<T: geom_core::Real> TiedVertex<T> {
 }
 
 /// Tier 3's kept facts on one body (module docs), at the body's scalar:
-/// a run's lengths are as the body states them, values at a point scalar
-/// and the family's enclosures at a box scalar.
+/// a run is a length as the body states it, a value at a point scalar
+/// and the family's enclosure at a box scalar.
 #[derive(Clone, Debug)]
 pub struct Tier3Facts<T: geom_core::Real> {
     classes: SecondaryMap<EdgeKey, EdgeClass>,
-    edge_runs: SecondaryMap<FaceKey, BTreeMap<EdgeKey, Run<T>>>,
-    vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Run<T>>>,
+    edge_runs: SecondaryMap<FaceKey, BTreeMap<EdgeKey, Lever<T>>>,
+    vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Lever<T>>>,
     singular: SecondaryMap<FaceKey, Vec<VertexKey>>,
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
 }
@@ -195,14 +190,14 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.classes.insert(edge, class);
     }
 
-    pub(crate) fn keep_edge_run(&mut self, face: FaceKey, edge: EdgeKey, run: Run<T>) {
+    pub(crate) fn keep_edge_run(&mut self, face: FaceKey, edge: EdgeKey, run: Lever<T>) {
         if !self.edge_runs.contains_key(face) {
             self.edge_runs.insert(face, BTreeMap::new());
         }
         self.edge_runs[face].insert(edge, run);
     }
 
-    pub(crate) fn keep_vertex_run(&mut self, face: FaceKey, vertex: VertexKey, run: Run<T>) {
+    pub(crate) fn keep_vertex_run(&mut self, face: FaceKey, vertex: VertexKey, run: Lever<T>) {
         if !self.vertex_runs.contains_key(face) {
             self.vertex_runs.insert(face, BTreeMap::new());
         }
@@ -239,7 +234,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 continue; // unreachable on tier-1 input
             };
             for &face in faces {
-                self.keep_vertex_run(face, vertex, wedges.run_from_vertex(face, vertex, at));
+                self.keep_vertex_run(face, vertex, wedges.run_from_vertex(face, at));
             }
         }
     }
@@ -332,14 +327,14 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// (`injective::Facts::of`), the one place the raise is made, and
     /// no other reader should lever at this value for such a face.
     #[must_use]
-    pub fn edge_run(&self, face: FaceKey, edge: EdgeKey) -> Option<Run<T>> {
+    pub fn edge_run(&self, face: FaceKey, edge: EdgeKey) -> Option<Lever<T>> {
         self.edge_runs.get(face)?.get(&edge).copied()
     }
 
     /// How far `face` runs from its `vertex`; `None` for a vertex off
     /// its boundary, or one no two faces share alone.
     #[must_use]
-    pub fn vertex_run(&self, face: FaceKey, vertex: VertexKey) -> Option<Run<T>> {
+    pub fn vertex_run(&self, face: FaceKey, vertex: VertexKey) -> Option<Lever<T>> {
         self.vertex_runs.get(face)?.get(&vertex).copied()
     }
 
@@ -399,12 +394,8 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
                 continue;
             };
             let faces = crate::edge_faces(body, edge);
-            let runs = wedges.runs_from_edge(faces, edge, curve.carrier(), curve.params());
-            for (face, run) in faces
-                .into_iter()
-                .zip(runs)
-                .filter_map(|(f, r)| Some((f, r?)))
-            {
+            let runs = wedges.runs_from_edge(faces, curve.carrier(), curve.params());
+            for (face, run) in faces.into_iter().zip(runs) {
                 facts.keep_edge_run(face, edge, run);
             }
         }
@@ -413,16 +404,14 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
     }
 
     /// **Every kept edge run beside its reference**: for each face
-    /// beside each certified edge, the edge's carrier's kind, the far
-    /// run tier 3 kept, and the far run read with every station against each
+    /// beside each certified edge, the edge's carrier's kind, the run
+    /// tier 3 kept, and the run read with every station against each
     /// piece's whole cover
     /// ([`crate::WedgeReach::run_from_edge_by_covers`]). A slot tier 3
     /// kept no run on is not listed.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn edge_runs_beside_their_reference(
-        &self,
-    ) -> Vec<(geom::CurveKind, geom_core::Lever<T>, geom_core::Lever<T>)>
+    pub fn edge_runs_beside_their_reference(&self) -> Vec<(geom::CurveKind, Lever<T>, Lever<T>)>
     where
         T: geom_core::Decide,
     {
@@ -441,7 +430,7 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
                 if let Some(kept) = self.facts.edge_run(face, edge) {
                     let reference =
                         wedges.run_from_edge_by_covers(face, curve.carrier(), curve.params());
-                    runs.push((curve.carrier().kind(), kept.far(), reference));
+                    runs.push((curve.carrier().kind(), kept, reference));
                 }
             }
         }
@@ -489,7 +478,7 @@ mod rows {
                 "{edge:?}"
             );
             for face in crate::edge_faces(&brick, edge) {
-                runs.push(facts.edge_run(face, edge).expect("a run").lever().length());
+                runs.push(facts.edge_run(face, edge).expect("a run").length());
             }
         }
         for width in [2.0, 3.0, 5.0] {

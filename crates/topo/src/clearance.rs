@@ -610,6 +610,11 @@ pub enum EngineRefusal {
         a: FaceKey,
         /// Its face on the second side.
         b: FaceKey,
+        /// Where the injectivity question found it beside a cell the two
+        /// faces share: a part of one face's boundary that does not meet
+        /// that cell, within the band of it ([`NearPart`]). `None` where
+        /// the separation is of two cells that do not meet.
+        near: Option<NearPart>,
     },
     /// A budget was exhausted, typed and named, on a cell pair of two
     /// faces: the pair whose split it refused, or the first pair of a
@@ -733,7 +738,24 @@ impl EngineRefusal {
     /// different evidence do not serialize alike.
     pub fn payload(&self) -> String {
         match self {
-            Self::Sliver { predicate, a, b } => format!("{predicate} first={a:?} second={b:?}"),
+            Self::Sliver {
+                predicate,
+                a,
+                b,
+                near,
+            } => {
+                let near = near.map_or_else(String::new, |n| {
+                    format!(
+                        " {} {} {:?} [{}, {}]",
+                        n.shared.payload(),
+                        n.of.name(),
+                        n.stranger,
+                        n.length.0,
+                        n.length.1
+                    )
+                });
+                format!("{predicate} first={a:?} second={b:?}{near}")
+            }
             Self::Budget { stop, a, b } => format!("{stop:?} first={a:?} second={b:?}"),
             Self::Unsupported {
                 carrier,
@@ -797,7 +819,12 @@ impl EngineRefusal {
     ) -> core::fmt::Result {
         let [first, second] = sides;
         match self {
-            Self::Sliver { predicate, a, b } => {
+            Self::Sliver {
+                predicate,
+                a,
+                b,
+                near: None,
+            } => {
                 write!(f, "the separation of face {a:?} of ")?;
                 first(f)?;
                 write!(f, " and face {b:?} of ")?;
@@ -806,6 +833,26 @@ impl EngineRefusal {
                     f,
                     " sits wholly inside {predicate}'s ambiguity band, so no refinement can \
                      decide it"
+                )
+            }
+            Self::Sliver {
+                predicate,
+                a,
+                b,
+                near: Some(n),
+            } => {
+                write!(f, "beside {} of face {a:?} of ", n.shared.payload())?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    ", the part {:?} of the {} face stands {:e} to {:e} from it, wholly \
+                     inside {predicate}'s ambiguity band, so no refinement can decide it",
+                    n.stranger,
+                    n.of.name(),
+                    n.length.0,
+                    n.length.1
                 )
             }
             Self::Budget { stop, a, b } => {
@@ -839,6 +886,16 @@ impl EngineRefusal {
                         f.write_str(
                             " could not be bisected: its midpoint lands on an endpoint, so the \
                              f64 grid itself is the bound",
+                        )
+                    }
+                    CellBudget::RunCuts { max_run_cuts } => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        write!(
+                            f,
+                            ", the run to the nearest part of a face's boundary that does not \
+                             meet it was cut {max_run_cuts} times, its budget, and the margin \
+                             it enters is still undecided"
                         )
                     }
                 }
@@ -1066,6 +1123,33 @@ impl core::fmt::Display for MinSeparationRefusal {
 
 impl core::error::Error for MinSeparationRefusal {}
 
+/// **A part of a face within the band of a cell it shares with
+/// another** ([`EngineRefusal::Sliver`]): beside the shared cell, the
+/// nearest part of one face's boundary that does not meet it (a
+/// stranger) stands within the band of it. The cell is the other face's
+/// too, so a part of one face stands within the band of the other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NearPart {
+    /// The cell the two faces share.
+    pub shared: SharedCell,
+    /// The side whose face the stranger bounds.
+    pub of: Which,
+    /// The stranger.
+    pub stranger: StrangerPart,
+    /// The distance between the two points found, one on the shared
+    /// cell and one on the stranger, `(lo, hi)`.
+    pub length: (f64, f64),
+}
+
+/// A part of a face's boundary, by key ([`NearPart`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StrangerPart {
+    /// An edge.
+    Edge(EdgeKey),
+    /// A vertex.
+    Vertex(VertexKey),
+}
+
 /// Which bound stopped the subdivision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellBudget {
@@ -1086,6 +1170,13 @@ pub enum CellBudget {
     /// work bound like the other two, typed separately because widening
     /// a budget does not move it.
     Resolution,
+    /// The injectivity question's run beside a shared cell, a bracket of
+    /// one face's distance to its nearest stranger, was cut this many
+    /// times, its constant, and the margin it enters is still undecided.
+    RunCuts {
+        /// The bound.
+        max_run_cuts: u32,
+    },
 }
 
 /// The predicate name of an escalation whose enclosure sits WHOLLY
@@ -1824,6 +1915,7 @@ impl Sweep {
                             predicate: source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
                             a: x.face,
                             b: y.face,
+                            near: None,
                         }),
                         _ => None,
                     };
@@ -2221,7 +2313,12 @@ impl<W, F> Bound<'_, W, F> {
             // did not evaluate. Its own class.
             Some(EngineRefusal::PoisonEnclosure { a, b })
         } else {
-            sliver(source).map(|predicate| EngineRefusal::Sliver { predicate, a, b })
+            sliver(source).map(|predicate| EngineRefusal::Sliver {
+                predicate,
+                a,
+                b,
+                near: None,
+            })
         }
     }
 

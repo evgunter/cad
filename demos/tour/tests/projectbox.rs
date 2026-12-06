@@ -50,18 +50,14 @@ mod tests {
         assert_eq!(above.body.solids().count(), 3, "one solid per piece");
     }
 
-    /// **The spring is embedded, and each of its strips between two
-    /// spline edges has a near run.** Each of the coil's faces is a
-    /// strip `0.05` wide between two spline edges. The near run reads a
-    /// spline piece through its control net's bulge, and with too few
-    /// pieces to a span the bulge is wider than the strip: the run out
-    /// from one edge to the other then reads zero, the pair levered at
-    /// it cannot be certified, and the body runs out of its pair budget
-    /// (measured at thirty-two pieces: eight strips read zero and the
-    /// door refused). Red where a spline's pieces are that few
-    /// (`work/embed/a-curved-edge-that-is-no-circle-is-read-through-its-pieces-bulge-so-a-strip-narrower-than-it-has-no-near-run.md`).
+    /// **The spring is embedded.** Each of the coil's faces is a strip
+    /// `0.05` wide between two spline edges, narrower than a spline
+    /// piece's bulge at any fixed number of pieces the old reader tried
+    /// short of sixty-four: the question reads how far each strip runs
+    /// to its far edge by cutting until its decision resolves. The cuts
+    /// it made are printed for the cost table; none reached the constant.
     #[test]
-    fn the_spring_is_embedded_where_its_spline_strips_read_no_near_run() {
+    fn the_spring_is_embedded() {
         use pncad::geom_core::Band;
         use pncad::topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
         let tol = Tol::witness();
@@ -69,14 +65,7 @@ mod tests {
         let spring = &stop.bodies[1];
         let geometric = pncad::topo::geometric(&spring.body, tol)
             .unwrap_or_else(|findings| panic!("{}: {findings:?}", spring.name));
-        let mut runs = Vec::new();
-        for (edge, _) in spring.body.edges() {
-            for face in pncad::topo::edge_faces(&spring.body, edge) {
-                if let Some(run) = geometric.facts().edge_run(face, edge) {
-                    runs.push((run.near().map(|near| near.length()), run.far().length()));
-                }
-            }
-        }
+        let _ = pncad::topo::test_support::take_run_tally();
         let report = embedded(
             &geometric,
             spring.body.faces().map(|(k, _)| k).collect(),
@@ -93,8 +82,13 @@ mod tests {
             report.verdict,
             report.receipt
         );
-        let unread = runs.iter().filter(|(near, _)| *near == Some(0.0)).count();
-        assert_eq!(unread, 0, "{}: strips with no near run: {runs:?}", spring.name);
+        let tally = pncad::topo::test_support::take_run_tally();
+        println!("{}: near runs {tally:?}", spring.name);
+        assert_eq!(
+            tally.capped, 0,
+            "{}: a run at its constant: {tally:?}",
+            spring.name
+        );
     }
 
     /// The round-wire coil BODY's own volume and area, from an

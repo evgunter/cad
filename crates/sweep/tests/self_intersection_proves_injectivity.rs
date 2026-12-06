@@ -8192,7 +8192,13 @@ fn two_bricks_a_band_apart_refuse_as_a_sliver_and_end_the_ask() {
     topo::instance::graft_disjoint(&mut body, &tiny(0.5 + s + 3.0 * e, 0.5 + 0.3 * s))
         .expect("the bricks are disjoint");
     let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
-    let Embedding::Refused(EngineRefusal::Sliver { predicate, a, b }) = report.verdict else {
+    let Embedding::Refused(EngineRefusal::Sliver {
+        predicate,
+        a,
+        b,
+        near: None,
+    }) = report.verdict
+    else {
         panic!("the gap refuses as a sliver: {:?}", report.verdict)
     };
     assert_eq!(predicate, SELF_INTERSECTION_GAP);
