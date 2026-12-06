@@ -23,9 +23,10 @@ use crate::verb::{Blend, Boolean, Extrude, Members, Revolve, Shell, Split};
 /// door with no edit, and a consumer holds its family's record with
 /// nothing to project and no other family to refuse. A record GROWN at
 /// the top level (a new `BooleanBody` field, a new blend record beside
-/// `naming`) is a compile-time visit at the door instead: each door
-/// destructures its op's result exhaustively, so a grown field cannot
-/// vanish in the move.
+/// `naming`) is a compile-time visit at the door instead: a door that
+/// takes its op's result apart destructures it exhaustively, and the
+/// sweep doors move theirs across whole, so a grown field cannot vanish
+/// in the move.
 ///
 /// The blend doors also hand back their solid, shell and per-role face
 /// lists. Those are geometry a caller who wants them reads off the door
@@ -215,10 +216,23 @@ impl<T: DoorScalar> Blend<T> {
             }
         }
         .map_err(VerbError::Blend)?;
+        // Exhaustive destructure, deliberately: a field grown onto
+        // `Blended` breaks this door at compile time, so whether it rides
+        // in the verb result is decided here instead of by omission. The
+        // solid, shell and per-role face lists stay on the op door.
+        let sweep::blend::build::Blended {
+            body,
+            shells: _,
+            blend_faces: _,
+            corner_faces: _,
+            band_faces: _,
+            naming,
+            coincidences,
+        } = blended;
         Ok(VerbOut {
-            body: blended.body,
-            record: blended.naming,
-            coincidences: blended.coincidences,
+            body,
+            record: naming,
+            coincidences,
         })
     }
 }

@@ -16,10 +16,12 @@
 //! here — it stays in the lowering's per-node arms.
 //!
 //! What that means for the shape below: the correspondence is generic
-//! in the ARGUMENT its `run` takes (`A`), because the two verbs'
-//! payloads are genuinely different — a distance for one, an axis and
-//! a classified revolution for the other — and in the BUNDLE its door
-//! hands back (`R`), `Extruded` for one and `Revolved` for the other.
+//! in the ARGUMENT its `build` takes (`A`) and the PAYLOAD it builds
+//! (`P`), because the two verbs' payloads are genuinely different — a
+//! distance for one, an axis and a classified revolution for the other
+//! — and in the BUNDLE the payload's door hands back (`R`), `Extruded`
+//! for one and `Revolved` for the other. `build` is pure construction;
+//! `run` is the kernel verb's own `run_profile`, named by path.
 //! Each family's door returns its own bundle, so [`ProfileVerb::read`]
 //! takes it typed: it calls that family's emitter and hands back the
 //! two things the generic lowering needs, the body and the table.
@@ -45,47 +47,30 @@ pub(crate) struct SweptOut<T: topo::AtRestPolicy> {
     pub(crate) table: Arc<NameTable>,
 }
 
-/// A profile verb's run: the resolved arguments, the operand profile and
-/// the tolerance in; the door's bundle, or its refusal verbatim, out.
-pub(crate) type ProfileRun<T, A, R> = fn(A, &ValidatedProfile<T>, Tol) -> Result<R, VerbError<T>>;
+/// A profile verb's run: its kernel payload, the operand profile and the
+/// tolerance in; the door's bundle, or its refusal verbatim, out.
+pub(crate) type ProfileRun<T, P, R> = fn(&P, &ValidatedProfile<T>, Tol) -> Result<R, VerbError<T>>;
 
 /// **One profile-operand verb's correspondence**, as data — everything
 /// the generic lowering needs once the node's own semantics have been
 /// resolved to the verb's arguments.
 ///
-/// `A` is the argument shape of this verb's payload and `R` the bundle
-/// its door returns (module docs). Both fields are function pointers per
-/// instance, no match over the kernel's verb vocabulary.
-pub(crate) struct ProfileVerb<T: topo::AtRestPolicy + Decide, A, R> {
-    /// **Resolved arguments → the kernel verb, run at its door.** The one
-    /// place a document's evaluated distance, or its resolved axis and
-    /// classified revolution, becomes a payload.
-    pub(crate) run: ProfileRun<T, A, R>,
+/// `A` is the argument shape of this verb's payload, `P` the payload
+/// itself and `R` the bundle its door returns (module docs). Every field
+/// is a function pointer per instance, no match over the kernel's verb
+/// vocabulary.
+pub(crate) struct ProfileVerb<T: topo::AtRestPolicy + Decide, A, P, R> {
+    /// **Resolved arguments → the kernel verb's payload.** The one place
+    /// a document's evaluated distance, or its resolved axis and
+    /// classified revolution, becomes a payload; it decides nothing.
+    pub(crate) build: fn(A) -> P,
+    /// **The payload's own door** — the kernel verb's `run_profile`.
+    pub(crate) run: ProfileRun<T, P, R>,
     /// This verb's bundle reader: this node's id, the bundle, and the
     /// piece every canonical position of the operand profile is (what
     /// the emitter names by), in; the body and the names out.
     pub(crate) read:
         fn(RecipeNodeId, R, &crate::eval::ProfilePieces) -> Result<SweptOut<T>, NodeErrorKind>,
-}
-
-/// The extrude's payload, run at its door.
-#[allow(clippy::result_large_err)] // the door's refusal, carried whole
-fn run_extrude<T: DoorScalar>(
-    (distance, side): (T, sweep::ExtrudeSide),
-    operand: &ValidatedProfile<T>,
-    tol: Tol,
-) -> Result<Extruded<T>, VerbError<T>> {
-    Extrude { distance, side }.run_profile(operand, tol)
-}
-
-/// The revolve's payload, run at its door.
-#[allow(clippy::result_large_err)] // the door's refusal, carried whole
-fn run_revolve<T: DoorScalar>(
-    (axis, revolution): (RevolveAxis<T>, Revolution<T>),
-    operand: &ValidatedProfile<T>,
-    tol: Tol,
-) -> Result<Revolved<T>, VerbError<T>> {
-    Revolve { axis, revolution }.run_profile(operand, tol)
 }
 
 /// The extrude's reader. Names FIRST — the emitter reads the whole
@@ -117,18 +102,21 @@ fn read_revolve<T: topo::AtRestPolicy + Decide>(
 /// A function rather than a `const` because the struct is generic in
 /// the lane scalar and a module-level const cannot be; the call is
 /// monomorphized and inlined.
-pub(crate) fn extrude<T: DoorScalar>() -> ProfileVerb<T, (T, sweep::ExtrudeSide), Extruded<T>> {
+pub(crate) fn extrude<T: DoorScalar>()
+-> ProfileVerb<T, (T, sweep::ExtrudeSide), Extrude<T>, Extruded<T>> {
     ProfileVerb {
-        run: run_extrude,
+        build: |(distance, side)| Extrude { distance, side },
+        run: Extrude::run_profile,
         read: read_extrude,
     }
 }
 
 /// The revolve's correspondence.
 pub(crate) fn revolve<T: DoorScalar>()
--> ProfileVerb<T, (RevolveAxis<T>, Revolution<T>), Revolved<T>> {
+-> ProfileVerb<T, (RevolveAxis<T>, Revolution<T>), Revolve<T>, Revolved<T>> {
     ProfileVerb {
-        run: run_revolve,
+        build: |(axis, revolution)| Revolve { axis, revolution },
+        run: Revolve::run_profile,
         read: read_revolve,
     }
 }

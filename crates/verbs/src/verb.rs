@@ -1,15 +1,16 @@
 //! **The kernel's verbs, one payload type per run door, and the closed
 //! vocabulary they project onto** ([`VerbKind`]).
 //!
-//! Each payload holds one operation's parameters as data. Scalars sit
-//! at `T`; entity references are arena keys, resolved by whoever built
-//! the value. The OPERANDs are not here — they are borrowed at the run
-//! doors ([`Blend::run`], [`Boolean::run_pair`], [`Members::run_members`],
+//! Each payload holds one operation's parameters as data. Scalars sit at
+//! `T`; entity references are arena keys, resolved by whoever built the
+//! value. The OPERANDs are not here — they are borrowed at the run doors
+//! ([`Blend::run`], [`Boolean::run_pair`], [`Members::run_members`],
 //! [`Extrude::run_profile`], [`Revolve::run_profile`],
-//! [`Split::run_split`], [`Shell::run_shell`]), because an operand is not
-//! a parameter of the operation, it is the thing operated on, and putting
-//! it in the payload would make every declaration own a clone of it. That holds for the sweeps' validated PROFILE exactly as it
-//! holds for a body: it is borrowed at the door and never stored.
+//! [`Split::run_split`], [`Shell::run_shell`]), because an operand is not a
+//! parameter of the operation, it is the thing operated on, and putting it
+//! in the payload would make every declaration own a clone of it. That
+//! holds for the sweeps' validated PROFILE exactly as it holds for a body:
+//! it is borrowed at the door and never stored.
 //!
 //! **Each door is a method of its own payload type**, so a verb cannot
 //! be handed to a door that does not answer it: there is no mismatch to
@@ -202,9 +203,10 @@ pub struct Shell<T: Real> {
 /// scalars and the entity references, the halves of a payload no
 /// commitment is a function of.
 ///
-/// This is a projection, not a twin: each payload type's `kind` is
-/// where the mapping is written, each is exhaustive, and a new verb therefore cannot compile until it has a
-/// `VerbKind` and every match over `VerbKind` has been visited.
+/// This is a projection, not a twin: each payload type's `kind` is where
+/// the mapping is written, each is exhaustive, and a new verb therefore
+/// cannot compile until it has a `VerbKind` and every match over `VerbKind`
+/// has been visited.
 ///
 /// `sweep::blend::BlendKind` is a different thing that looks like this
 /// one: it is the label a blend REFUSAL carries, enumerating the two

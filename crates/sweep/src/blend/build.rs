@@ -103,9 +103,9 @@ pub struct Blended<T: topo::AtRestPolicy> {
     pub band_faces: Vec<FaceKey>,
     /// **Per-entity birth records**: what the blend minted and which
     /// source entity each mint was made for. The surgery writes the rows
-    /// as it mutates and is their only producer: a record starts empty
-    /// only inside this crate (`BlendNaming::unwritten`), so a caller
-    /// holds one only as a blend wrote it.
+    /// as it mutates. A record that leaves the body uncovered is refused
+    /// where it is read: the editor's blend naming (`name_blend`) checks
+    /// coverage and answers `NamingError::Unnamed`.
     pub naming: super::naming::BlendNaming,
     /// The coincidences the battery decided from values, in its order
     /// ([`super::BatteryVerdict::coincidences`]) and the source body's

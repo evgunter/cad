@@ -7,6 +7,7 @@ opened: 2026-10-20
 closed: 2026-12-05
 priority: P3
 cost: M
+parent: correspondence-structs-coincide
 ---
 
 

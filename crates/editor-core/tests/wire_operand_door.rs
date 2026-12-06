@@ -439,6 +439,7 @@ mod source_rules {
 
     const WIRE: &str = include_str!("../src/eval/wire.rs");
     const MOD: &str = include_str!("../src/eval/mod.rs");
+    const POSE: &str = include_str!("../src/eval/wire/pose.rs");
 
     /// The byte range of the operand door, located once.
     fn door() -> std::ops::Range<usize> {
@@ -569,7 +570,10 @@ mod source_rules {
     ///
     /// One argument is admitted without naming the vocabulary, as a
     /// FORWARDED LABEL rather than a fresh word: a door's own `expected`
-    /// parameter, inside the sentinels and only there.
+    /// parameter, inside the sentinels and only there. One mention is
+    /// admitted outside a door call: inside an `unreachable!` message,
+    /// which reports a kernel bug in the vocabulary's words rather than
+    /// refusing a document.
     #[test]
     fn every_expected_phrase_comes_from_the_vocabulary() {
         let code = source::blanked(source::code_and_literals, "eval/wire.rs", WIRE);
@@ -579,6 +583,19 @@ mod source_rules {
         for prefix in ["super::family::", "super::phrase::"] {
             vocabulary.extend(source::required_matches(&code, "eval/wire.rs", prefix));
         }
+        // A kernel-bug panic's message is no refusal: it may name a
+        // phrase to say what the door admitted, and decides no word.
+        // Its span is read in the code-only view, where every bracket
+        // is a real one.
+        let bare = source::blanked(source::code_only, "eval/wire.rs", WIRE);
+        let panics: Vec<std::ops::Range<usize>> = bare
+            .match_indices("unreachable!(")
+            .map(|(at, _)| {
+                let open = at + "unreachable!".len();
+                open..source::balanced_end(&bare, open).expect("the panic's paren closes")
+            })
+            .collect();
+        vocabulary.retain(|at| !panics.iter().any(|p| p.contains(at)));
         // Set B: every door call's `expected` argument that names one.
         let doors = doors(&code);
         assert!(
@@ -642,6 +659,46 @@ mod source_rules {
             "every `family::`/`phrase::` const in eval/wire.rs is a door call's `expected` \
              argument and every such argument is one of them; the lines above are the \
              vocabulary's, the lines below are the door calls'"
+        );
+    }
+
+    /// **A split's tool refusal says "plane pose", byte for byte.**
+    ///
+    /// A split's tool seat admits a plane pose alone, and the refusal a
+    /// read there gets when it carries some other pose is built in
+    /// `eval/wire/pose.rs`, outside the door census above. Two links pin
+    /// its words: the plane arm of that refusal names
+    /// `phrase::PLANE_POSE`, and the const is declared as `"plane "`
+    /// before the `pose` family word, whose spelling
+    /// `every_family_word_has_exactly_one_const` pins to its arm head.
+    #[test]
+    fn the_plane_pose_refusal_says_plane_pose() {
+        let pose = source::blanked(source::code_and_literals, "eval/wire/pose.rs", POSE);
+        let arm = "crate::SlotKind::Is(K::Plane) => ";
+        let at: Vec<usize> = pose.match_indices(arm).map(|(at, _)| at).collect();
+        assert_eq!(
+            at.len(),
+            1,
+            "eval/wire/pose.rs: the pose refusal's plane arm appears {} times, not once",
+            at.len()
+        );
+        let said = pose[at[0] + arm.len()..]
+            .split(',')
+            .next()
+            .expect("the arm has a value")
+            .trim();
+        assert_eq!(
+            said,
+            "phrase::PLANE_POSE",
+            "eval/wire/pose.rs line {}: a plane seat's refusal names the vocabulary's phrase",
+            line(POSE, at[0])
+        );
+        let text = source::blanked(source::code_and_literals, "eval/mod.rs", MOD);
+        let decl = "pub(crate) const PLANE_POSE: &str = concat!(\"plane \", family_word!(pose));";
+        assert_eq!(
+            text.matches(decl).count(),
+            1,
+            "eval/mod.rs: `PLANE_POSE` is spelled `{decl}`, once"
         );
     }
 

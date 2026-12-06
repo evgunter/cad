@@ -2030,8 +2030,8 @@ fn edge_radii(program: &ProfileProgram, pre: &ProfilePre) -> Vec<Vec<Option<crat
 /// The body and the name table (profile refs in canonical numbering).
 /// The body stands in the profile's frame, `lift` along the profile's
 /// `z` where it is lifted ([`super::ProfileValue::lifted`]).
-fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPolicy, A, R>(
-    verb: &crate::verbs::sweep::ProfileVerb<T, A, R>,
+fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPolicy, A, P, R>(
+    verb: &crate::verbs::sweep::ProfileVerb<T, A, P, R>,
     args: A,
     id: RecipeNodeId,
     profile: RecipeNodeId,
@@ -2045,7 +2045,8 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
             _ => None,
         }
     })?;
-    let bundle = (verb.run)(args, &vp.validated, tol).map_err(verb_refused)?;
+    let payload = (verb.build)(args);
+    let bundle = (verb.run)(&payload, &vp.validated, tol).map_err(verb_refused)?;
     // Eager N4 emission, BEFORE the structural handoff is taken apart.
     let out = (verb.read)(id, bundle, &vp.pieces)?;
     let body = Arc::new(out.body);
@@ -3316,7 +3317,8 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let tool = &tool.read_into(operand.frame(), band(tol)?)?;
     let plane = crate::verbs::split::plane_of(tool).unwrap_or_else(|| {
         unreachable!(
-            "the door admits a plane pose alone at a split's tool, not {}",
+            "the door admits a {} alone at a split's tool, not {}",
+            super::phrase::PLANE_POSE,
             tool.kind()
         )
     });

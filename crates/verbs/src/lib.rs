@@ -62,12 +62,12 @@
 //! # What the birth record is for
 //!
 //! Each door hands back its own family's per-entity birth record, typed:
-//! [`VerbOut`] carries it beside the body, [`SplitOut`] beside the
-//! split's two sides, and a sweep's bundle is its record with the body
-//! inside. A verb without a birth record cannot join this vocabulary: the record is what lets the document layer mint
-//! derivation-path names for what the operation created, and an
-//! operation whose output cannot be named is one no recipe can build
-//! on.
+//! [`VerbOut`] carries it beside the body, [`SplitOut`] beside the split's
+//! two sides, and a sweep's bundle is its record with the body inside. A
+//! verb without a birth record cannot join this vocabulary: the record is
+//! what lets the document layer mint derivation-path names for what the
+//! operation created, and an operation whose output cannot be named is one
+//! no recipe can build on.
 //!
 //! # The name
 //!

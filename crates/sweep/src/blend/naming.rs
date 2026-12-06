@@ -168,9 +168,11 @@ pub struct Retired {
 /// leaving every rim field empty;
 /// a closed (rim) chain fills the rim phase as well.
 ///
-/// There is no public empty record: a record starts empty only inside
-/// this crate ([`BlendNaming::unwritten`]), so one a caller holds is one
-/// a blend wrote.
+/// The fields are public, so a caller can assemble a record by hand;
+/// what a blend run returns is one its surgery wrote. What keeps a
+/// hand-built or partial record from naming a document is the reader:
+/// the editor's blend naming (`name_blend`) refuses a result the record
+/// leaves uncovered (`NamingError::Unnamed`).
 #[derive(Clone, Debug)]
 pub struct BlendNaming {
     // ---- The open bands: the blank phase (plane–plane chains between
