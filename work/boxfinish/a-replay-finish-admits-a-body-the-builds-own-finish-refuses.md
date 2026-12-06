@@ -150,3 +150,22 @@ Every round's brief and reply is on `boxfinish/briefs` under
   scalar that carries a payload can hold certificates through
   `Real::Carries`, which certificate fields are scalar-typed, and the
   distribution of n.
+
+## Rounds 13 to 15 (2026-12-06): one rule, one text
+
+- **Round 13:** each signed the other's rule; how a step's rows are
+  filled is the unit's. The state and DL1's sentence went to Ev as two
+  yes/no questions (PR 8350's body).
+- **Round 14:** both signed the rule and the sentence as put. The
+  `Dual` compile-fail pins go with the type they name; today's
+  `Dual<T>` leaves the tree as a scalar under the state, its
+  derivative rules moving into the recording scalar; nothing in
+  `memories/` or `docs/prompts/` is made false.
+- **Round 15:** one text for DL1, DL2 (struck), DL3, DESIGN
+  `[scalars]` and `[topology.tiers]`, assembled at
+  `probe/briefs/fork-replay-finish/state-1-text.md` on
+  `boxfinish/briefs`, with which sentences survive under each
+  fallback. It goes into this PR's diff on Ev's yes and probe 3's
+  answer (whether a payload-carrying scalar can hold certificates
+  through `Real::Carries`; the memory and time numbers), and not
+  before.
