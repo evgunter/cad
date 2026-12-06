@@ -3621,7 +3621,10 @@ pub(crate) mod leaf {
     /// picked its own scalar would be deciding, per file, which build it is
     /// reading — which is exactly the drift that made a perfectly good
     /// verdict report as "not of this build".
-    #[expect(clippy::disallowed_methods, reason = "a replayed leaf's results are handed to their consumers at the lane's interval; no margin is decided on them here, and the range a measure reports is `a-reported-measures-range-over-a-box-is-its-values-bracket`'s")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a replayed leaf's results are handed to their consumers at the lane's interval; no margin is decided on them here, and the range a measure reports is `a-reported-measures-range-over-a-box-is-its-values-bracket`'s"
+    )]
     pub(crate) fn replay_leaf(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         opts: &EvalOptions,
@@ -4285,17 +4288,26 @@ impl<T: crate::mate::SolveScalar> crate::mate::SolveScalar for geom_core::Sym<T>
 where
     geom_core::Sym<T>: geom_core::Decide,
 {
-    #[expect(clippy::disallowed_methods, reason = "the solver's f64 proposal reads the value's number; its admitting check runs at the lane")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the solver's f64 proposal reads the value's number; its admitting check runs at the lane"
+    )]
     fn quoted(self) -> f64 {
         self.value().quoted()
     }
 
-    #[expect(clippy::disallowed_methods, reason = "the solver's f64 bound reads the value's upper end; it decides no margin")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the solver's f64 bound reads the value's upper end; it decides no margin"
+    )]
     fn upper(self) -> f64 {
         self.value().upper()
     }
 
-    #[expect(clippy::disallowed_methods, reason = "an enclosure of exactly [0, 0] is zero at every member: a definite answer of the value, which the door never re-asks")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an enclosure of exactly [0, 0] is zero at every member: a definite answer of the value, which the door never re-asks"
+    )]
     fn exactly_zero(self) -> bool {
         self.value().exactly_zero()
     }
@@ -4306,7 +4318,10 @@ where
     /// claim ranges over every value of the symbols and the number is the
     /// nominal's alone (DESIGN `[scalars]`). The form's own zero is the
     /// follow-up (BOXFINISH's EX1, `Expression::proves_zero`).
-    #[expect(clippy::disallowed_methods, reason = "an enclosure of exactly [0, 0] is zero at every member: a definite answer of the value, which the door never re-asks")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an enclosure of exactly [0, 0] is zero at every member: a definite answer of the value, which the door never re-asks"
+    )]
     fn zero_everywhere(self) -> bool {
         self.value().exactly_zero()
     }

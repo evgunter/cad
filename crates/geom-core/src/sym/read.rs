@@ -188,7 +188,10 @@ fn moves(sess: &mut Session, root: SymId) -> bool {
                 .params
                 .get(&indet_param(n.payload))
                 .is_some_and(|&(lo, hi)| lo < hi);
-        let out = own || n.kids().iter().any(|k| memo.get(k).copied().unwrap_or(false));
+        let out = own
+            || n.kids()
+                .iter()
+                .any(|k| memo.get(k).copied().unwrap_or(false));
         memo.insert(id, out);
     }
     let out = memo.get(&root).copied().unwrap_or(false);
@@ -390,7 +393,7 @@ fn first_order(sess: &mut Session, node: SymId, domain: Domain) -> Option<Interv
 }
 
 fn iv(x: f64) -> Interval {
-    Interval::from_f64(x)
+    Interval::from_bounds(x, x)
 }
 
 /// The larger magnitude of `x`'s ends.
@@ -400,7 +403,7 @@ fn mag(x: Interval) -> f64 {
 
 /// The midpoint of `x` and an upper bound on its distance to either end.
 fn mid(x: Interval) -> (f64, f64) {
-    let m = 0.5 * x.lo() + 0.5 * x.hi();
+    let m = crate::mid_param(x.lo(), x.hi());
     let d = (iv(x.hi()) - iv(m)).hi().max((iv(m) - iv(x.lo())).hi());
     (m, d.max(0.0))
 }
@@ -600,7 +603,7 @@ fn node(
                     let (lo, hi) = axes[i].1;
                     let mut k = vec![Interval::zero(); np];
                     k[i] = (iv(hi) - iv(lo)) * iv(0.5);
-                    let c = (iv(hi) + iv(lo)) * iv(0.5);
+                    let c = crate::mid_param(iv(lo), iv(hi));
                     make(c, &k, Interval::zero(), Interval::from_bounds(lo, hi))
                 }
                 // A parameter of no width is its point; one with no
@@ -638,9 +641,8 @@ fn node(
         SymOp::Mul => {
             let (a, b) = (kid(0)?, kid(1)?);
             // a·b = ac·bc + ac·(b − bc) + bc·(a − ac) + (a − ac)(b − bc)
-            let cross = Interval::from_bounds(-1.0, 1.0)
-                * iv(radius(&a.k, a.r))
-                * iv(radius(&b.k, b.r));
+            let cross =
+                Interval::from_bounds(-1.0, 1.0) * iv(radius(&a.k, a.r)) * iv(radius(&b.k, b.r));
             let (ac, bc) = (iv(a.c), iv(b.c));
             lin(&[(bc, &a), (ac, &b)], cross - ac * bc, a.v * b.v, np)
         }
@@ -649,7 +651,7 @@ fn node(
             if a.v.lo() <= 0.0 && a.v.hi() >= 0.0 {
                 return None;
             }
-            unary(&a, np, &|x| one / x, &|x| -(one / (x * x)))
+            unary(&a, np, &|x| one / x, &|x| -(one / Real::powi(x, 2)))
         }
         SymOp::Powi => {
             let a = kid(0)?;
@@ -657,12 +659,9 @@ fn node(
             if e == 0 {
                 return fresh(one, np);
             }
-            unary(
-                &a,
-                np,
-                &|x| Real::powi(x, e),
-                &|x| iv(f64::from(e)) * Real::powi(x, e - 1),
-            )
+            unary(&a, np, &|x| Real::powi(x, e), &|x| {
+                iv(f64::from(e)) * Real::powi(x, e - 1)
+            })
         }
         SymOp::Sqrt => {
             let a = kid(0)?;
@@ -702,14 +701,14 @@ fn node(
             -Real::sin_cos(x).0
         }),
         SymOp::Tan => unary(&*kid(0)?, np, &|x| Real::tan(x), &|x| {
-            one + Real::tan(x) * Real::tan(x)
+            one + Real::powi(Real::tan(x), 2)
         }),
-        SymOp::Atan => unary(&*kid(0)?, np, &|x| Real::atan(x), &|x| one / (one + x * x)),
+        SymOp::Atan => unary(&*kid(0)?, np, &|x| Real::atan(x), &|x| one / (one + Real::powi(x, 2))),
         SymOp::Asin => unary(&*kid(0)?, np, &|x| Real::asin(x), &|x| {
-            one / Real::sqrt(one - x * x)
+            one / Real::sqrt(one - Real::powi(x, 2))
         }),
         SymOp::Acos => unary(&*kid(0)?, np, &|x| Real::acos(x), &|x| {
-            -(one / Real::sqrt(one - x * x))
+            -(one / Real::sqrt(one - Real::powi(x, 2)))
         }),
         SymOp::LessSin => unary(&*kid(0)?, np, &|x| Real::less_sin(x), &|x| {
             one - Real::sin_cos(x).1
@@ -735,7 +734,7 @@ fn node(
                 return None;
             }
             let (yr, xr) = (hull(y.v, iv(y.c)), hull(x.v, iv(x.c)));
-            let den = xr * xr + yr * yr;
+            let den = Real::powi(xr, 2) + Real::powi(yr, 2);
             let f0 = Real::atan2(iv(y.c), iv(x.c));
             if (xr.lo() <= 0.0 && yr.lo() <= 0.0 && yr.hi() >= 0.0)
                 || den.lo() <= 0.0
@@ -767,12 +766,7 @@ fn node(
                 } else {
                     Real::max(a.v, b.v)
                 };
-                let d = lin(
-                    &[(one, &a), (-one, &b)],
-                    Interval::zero(),
-                    a.v - b.v,
-                    np,
-                )?;
+                let d = lin(&[(one, &a), (-one, &b)], Interval::zero(), a.v - b.v, np)?;
                 let s = Interval::from_bounds(0.0, mag(d.v)) * iv(0.5);
                 let half = iv(0.5);
                 lin(&[(half, &a), (half, &b)], if min { -s } else { s }, nat, np)
@@ -846,7 +840,7 @@ pub mod tally {
         pub paths: std::collections::BTreeMap<Path, (u64, Duration)>,
         /// Door asks by the log₂ bucket of the node count under the
         /// margin (its history): asks, nodes the walk computed (memo
-        /// misses), time. Filled only under `READ_DOOR_REACH`.
+        /// misses), time. Filled only while [`measure_reach`] is armed.
         pub reach: std::collections::BTreeMap<u32, (u64, u64, Duration)>,
         /// Asks the door answered on a leaf with no moving parameter (a
         /// zero-width replay), by predicate.
@@ -932,10 +926,17 @@ pub mod tally {
         });
     }
 
-    /// Whether the reach instrument is on (`READ_DOOR_REACH`).
+    static REACH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// Arms (or disarms) the reach instrument: each door ask then walks
+    /// its margin's whole graph once more to count it.
+    pub fn measure_reach(on: bool) {
+        REACH.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Whether the reach instrument is armed ([`measure_reach`]).
     pub(super) fn reach_on() -> bool {
-        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ON.get_or_init(|| std::env::var_os("READ_DOOR_REACH").is_some())
+        REACH.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub(super) fn reached(nodes: usize, walked: usize, spent: Duration) {
@@ -952,8 +953,13 @@ pub mod tally {
     #[must_use]
     pub fn take() -> Tally {
         let mut out = Tally::default();
-        for t in ALL.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter() {
-            let t = core::mem::take(&mut *t.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+        for t in ALL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+        {
+            let t =
+                core::mem::take(&mut *t.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
             for (k, v) in t.paths {
                 let e = out.paths.entry(k).or_default();
                 e.0 += v.0;
@@ -1161,7 +1167,11 @@ mod tests {
             let o = S::opaque(Interval::from_bounds(-1.0, 1.0));
             decided((x + o) - o - lit(0.25))
         });
-        assert_eq!(out.map(|d| d.sign), Ok(Sign::Positive), "with width, the door reads it");
+        assert_eq!(
+            out.map(|d| d.sign),
+            Ok(Sign::Positive),
+            "with width, the door reads it"
+        );
     }
 
     /// **With the door's dial shut, a decision reads its value**: the
@@ -1186,14 +1196,49 @@ mod tests {
         let rows: [(&str, Expr, (f64, f64), (f64, f64)); 10] = [
             ("x·y − x", |x, y| x * y - x, (0.5, 1.5), (-1.0, 1.0)),
             ("(x − y)²", |x, y| (x - y) * (x - y), (0.0, 1.0), (0.2, 0.9)),
-            ("sqrt(x² + y²)", |x, y| (x * x + y * y).sqrt(), (0.5, 1.5), (-1.0, 1.0)),
-            ("1/(x + 2) − y", |x, y| lit(1.0) / (x + lit(2.0)) - y, (-0.5, 0.5), (0.0, 0.1)),
-            ("sin(x)·cos(y)", |x, y| x.sin() * y.cos(), (-1.0, 1.0), (0.0, 2.0)),
-            ("atan2(y, x)", |x, y| Real::atan2(y, x), (0.5, 1.5), (-0.5, 0.5)),
+            (
+                "sqrt(x² + y²)",
+                |x, y| (x * x + y * y).sqrt(),
+                (0.5, 1.5),
+                (-1.0, 1.0),
+            ),
+            (
+                "1/(x + 2) − y",
+                |x, y| lit(1.0) / (x + lit(2.0)) - y,
+                (-0.5, 0.5),
+                (0.0, 0.1),
+            ),
+            (
+                "sin(x)·cos(y)",
+                |x, y| x.sin() * y.cos(),
+                (-1.0, 1.0),
+                (0.0, 2.0),
+            ),
+            (
+                "atan2(y, x)",
+                |x, y| Real::atan2(y, x),
+                (0.5, 1.5),
+                (-0.5, 0.5),
+            ),
             ("|x − y|", |x, y| (x - y).abs(), (0.0, 1.0), (0.0, 1.0)),
-            ("max(x, y) − min(x, y)", |x, y| Real::max(x, y) - Real::min(x, y), (0.0, 1.0), (0.2, 0.8)),
-            ("select(x − y, x, y)", |x, y| (x - y).select_le_zero(x, y), (0.0, 1.0), (0.4, 0.6)),
-            ("x³ − y·x", |x, y| Real::powi(x, 3) - y * x, (-1.0, 1.0), (-1.0, 1.0)),
+            (
+                "max(x, y) − min(x, y)",
+                |x, y| Real::max(x, y) - Real::min(x, y),
+                (0.0, 1.0),
+                (0.2, 0.8),
+            ),
+            (
+                "select(x − y, x, y)",
+                |x, y| (x - y).select_le_zero(x, y),
+                (0.0, 1.0),
+                (0.4, 0.6),
+            ),
+            (
+                "x³ − y·x",
+                |x, y| Real::powi(x, 3) - y * x,
+                (-1.0, 1.0),
+                (-1.0, 1.0),
+            ),
         ];
         const GRID: [f64; 5] = [0.0, 0.25, 0.5, 0.83, 1.0];
         for (what, f, (xl, xh), (yl, yh)) in rows {
@@ -1235,7 +1280,8 @@ mod tests {
                 SESSION.with(|s| {
                     let mut slot = s.borrow_mut();
                     let sess = slot.as_mut().expect("a session");
-                    first_order(sess, m.node(), Domain::Held).map(|v| (v.lo().to_bits(), v.hi().to_bits()))
+                    first_order(sess, m.node(), Domain::Held)
+                        .map(|v| (v.lo().to_bits(), v.hi().to_bits()))
                 })
             };
             (read(), read())

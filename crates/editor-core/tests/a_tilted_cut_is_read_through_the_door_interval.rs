@@ -12,8 +12,8 @@ use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, certifying_vector, drive};
 use editor_core::{
-    Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeResult,
-    Operand, ProfileDoc, ProfileProgram, UnitSym, VarName,
+    Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeResult, Operand,
+    ProfileDoc, ProfileProgram, UnitSym, VarName,
 };
 use geom_core::Tol;
 

@@ -1,6 +1,6 @@
 //! **What the read door costs**: drives of the documents its brief names,
 //! timed, with the decisions of each by the path that settled them and,
-//! under `READ_DOOR_REACH=1`, the door's asks by the size of the
+//! with `READ_DOOR_REACH` set, the door's asks by the size of the
 //! expression beneath them. An instrument, not a gate: it prints.
 //!
 //! `cargo nextest run -p editor-core read_door_cost --run-ignored all --no-capture`
@@ -72,9 +72,10 @@ fn read_door_cost() {
         ("plate3 ± 0.05".into(), three_parameter_plate(0.05), 256),
         ("plate3 ± 0.1".into(), three_parameter_plate(0.1), 256),
     ];
+    geom_core::sym::read_tally::measure_reach(std::env::var_os("READ_DOOR_REACH").is_some());
     for (name, doc, max_leaves) in docs {
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let _ = tally(); // TALLY
+        let _ = tally();
         let t0 = std::time::Instant::now();
         let v = drive(
             &doc,
@@ -97,27 +98,44 @@ fn read_door_cost() {
             r.splits,
             1e3 * secs / leaves as f64
         );
-        println!("COST {name}: {}", tally()); // TALLY
-        let _ = leaves;
+        println!("COST {name}: {}", tally());
     }
 }
 
-// The door's instrument since the last call: the decisions by path // TALLY
-// (count, µs each) and the door's methods. // TALLY
-fn tally() -> String { // TALLY
-    let t = geom_core::sym::read_tally::take(); // TALLY
-    let paths: Vec<String> = t // TALLY
-        .paths // TALLY
-        .iter() // TALLY
-        .map(|(p, (n, d))| format!("{p:?} {n} ({:.2} µs)", d.as_secs_f64() * 1e6 / (*n).max(1) as f64)) // TALLY
-        .collect(); // TALLY
-    let reach: Vec<String> = t // TALLY
-        .reach // TALLY
-        .iter() // TALLY
-        .map(|(b, (n, w, d))| format!("<2^{b}: {n} asks, {w} walked, {:.2} µs", d.as_secs_f64() * 1e6 / (*n).max(1) as f64)) // TALLY
-        .collect(); // TALLY
-    format!("paths [{}]; door first-order {:?} form {:?} unsettled {:?}; zero-width {:?}; reach [{}]", paths.join(", "), t.first_order, t.form, t.declined, t.zero_width, reach.join("; ")) // TALLY
-} // TALLY
+/// The door's instrument since the last call: the decisions by path
+/// (count, µs each), the door's methods and its asks by reach.
+fn tally() -> String {
+    let t = geom_core::sym::read_tally::take();
+    let paths: Vec<String> = t
+        .paths
+        .iter()
+        .map(|(p, (n, d))| {
+            format!(
+                "{p:?} {n} ({:.2} µs)",
+                d.as_secs_f64() * 1e6 / (*n).max(1) as f64
+            )
+        })
+        .collect();
+    let reach: Vec<String> = t
+        .reach
+        .iter()
+        .map(|(b, (n, w, d))| {
+            format!(
+                "<2^{b}: {n} asks, {w} walked, {:.2} µs",
+                d.as_secs_f64() * 1e6 / (*n).max(1) as f64
+            )
+        })
+        .collect();
+    format!(
+        "paths [{}]; door first-order {:?} form {:?} unsettled {:?}; zero-width {:?}; reach [{}]",
+        paths.join(", "),
+        t.first_order,
+        t.form,
+        t.declined,
+        t.zero_width,
+        reach.join("; ")
+    )
+}
 
 /// Where the tilted cut's `f64` build changes its decisions between
 /// offsets 0.399574 and 0.399576, bisected to the `f64`.
@@ -212,17 +230,35 @@ fn read_door_plate_seeds() {
         doc.var_named(crate::corpus::plate_param::HOLE_R)
             .expect("the fixture declares it"),
     );
-    for hi in [32.0 * tol.eps(), 1.0e-4, 2.0e-4, 5.0e-4, 1.0e-3, 3.0e-3, 1.0e-2] {
+    for hi in [
+        32.0 * tol.eps(),
+        1.0e-4,
+        2.0e-4,
+        5.0e-4,
+        1.0e-3,
+        3.0e-3,
+        1.0e-2,
+    ] {
         let stop = editor_core::Stop::default();
         let budget = editor_core::range::RangeBudget::new(12, 26);
         let mut search = editor_core::range::RangeSearch::new(
-            &doc, &field, RangeSeed { lo: 0.0, hi }, &budget, None, &stop, tol,
+            &doc,
+            &field,
+            RangeSeed { lo: 0.0, hi },
+            &budget,
+            None,
+            &stop,
+            tol,
         )
         .expect("admitted");
         while search.answer().nothing_proven()
             && search.step(&stop) == editor_core::range::Step::Advanced
         {}
-        println!("SEARCH {hi:e}: {} replays, {:?}", search.steps(), search.answer().hi());
+        println!(
+            "SEARCH {hi:e}: {} replays, {:?}",
+            search.steps(),
+            search.answer().hi()
+        );
         let derived = derive(&doc, &field, RangeSeed { lo: 0.0, hi }, tol).expect("admitted");
         let analyzed = analyzed_box(&derived.doc, &AnalysisPolicy::default());
         let v = drive(

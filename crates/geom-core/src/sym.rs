@@ -1111,12 +1111,12 @@ use form::{Form, Poly, powi_form, within};
 /// reads where its value leaves its sign unsettled.
 mod read;
 pub use memo::{DriveMemo, MemoSize};
+pub use mint::{MintGuard, MintScope};
+use rational::Rat;
 pub use read::LaneBox;
 /// The read door's instrument: asks by the method that settled them.
 #[cfg(feature = "sym-profile-testing")]
 pub use read::tally as read_tally;
-pub use mint::{MintGuard, MintScope};
-use rational::Rat;
 
 // ---------------------------------------------------------------- ids
 
