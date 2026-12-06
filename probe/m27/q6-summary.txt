@@ -1,0 +1,62 @@
+doc-runs 572 distinct docs 124
+totals {'addsub': 290201854, 'mul': 184738061, 'div': 11695898, 'neg': 12572682, 'sqrt': 19713702, 'trans': 65402785, 'other': 64123196, 'composite': 373579, 'decide': 2786374} arith 648821757 stored 316574
+time us f64 2306384 probe_off 3294722 probe_on 6589587  ratio on/f64 2.86 off/f64 1.43 on/off 2.00
+per doc (arith ops, decisions, stored numbers, nodes, first test file, doc, us_f64): largest 8, median, smallest
+  (104298224, 352371, 65738, 57, 'm10_4_r2_probes_interval', '304876090', 339231)
+  (63817059, 206800, 18801, 31, 'm10_di_dual_corpus', '224429877', 257419)
+  (63817058, 206800, 18801, 31, 'm10_4_r2_probes_interval', '224429877', 255013)
+  (44244263, 144905, 10423, 9, 'm10_4_r2_probes_interval', '304876090', 119797)
+  (23312343, 153614, 9654, 20, 'm10_4_r2_probes_interval', '304876090', 83217)
+  (17154551, 62899, 5737, 19, 'm10_4_r2_probes_interval', '304876090', 59552)
+  (12986575, 144873, 2362, 6, 'm10_4_r2_probes_interval', '304876090', 38060)
+  (12834919, 142041, 2362, 6, 'm10_di_dual_corpus', '304876090', 36781)
+  median (1339695, 7648, 1383, 3, 'msolve14_run_scalar', '259541565', 7625)
+  min (1, 0, 0, 0, 'intent_literals_a_definitions', '328161182', 4)
+per step kind (depth 0): steps, arith, decisions, stored, largest step arith
+  Assemble       n=  37 arith= 168385694 (+-76597686 * 46753955 / 3431153 sqrt 4974268 trans 16464682 other 16927848 comp 97420) dec= 876884 stored=  48100 max=29654338
+  Subtract       n=  33 arith= 142075541 (+-68693323 * 35905600 / 2277380 sqrt 4186464 trans 13391690 other 14519783 comp 90430) dec= 502637 stored=  61676 max=11615932
+  Fillet         n=  11 arith= 121928816 (+-48331492 * 41281371 / 2092659 sqrt 3882553 trans 13578538 other 10431794 comp 10299) dec= 364790 stored=  26427 max=19206194
+  Union          n=  31 arith=  93113337 (+-41756386 * 27541006 / 1570089 sqrt 2719342 trans 9067957 other 8564066 comp 61857) dec= 481286 stored=  19306 max=13795881
+  Extrude        n= 173 arith=  45138609 (+-19777814 * 11801383 / 1285392 sqrt 1580097 trans 5140808 other 4814416 comp 77356) dec= 310651 stored=  42173 max=1157017
+  Place          n= 308 arith=  17920125 (+-7963686 * 5640447 / 101800 sqrt 472014 trans 1612659 other 1732286 comp 0) dec=  13089 stored=  99843 max=1965163
+  Intersect      n=   2 arith=  15145888 (+-7837527 * 3274585 / 88052 sqrt 416987 trans 1297916 other 1647848 comp 8642) dec=  44865 stored=   1062 max=10534217
+  Split          n=   7 arith=  10921628 (+-4492921 * 3581075 / 131800 sqrt 368572 trans 1227350 other 981820 comp 5286) dec=  31352 stored=   3916 max=2126129
+  Revolve        n=  23 arith=   7991040 (+-3193791 * 2898271 / 142216 sqrt 211439 trans 777689 other 615502 comp 4477) dec=  43323 stored=   4563 max=816521
+  Loft           n=   4 arith=   7654385 (+-3307208 * 816077 / 187598 sqrt 289445 trans 880675 other 2118273 comp 36) dec=  21407 stored=   6008 max=2759563
+  Shell          n=   3 arith=   3101262 (+-1285635 * 991707 / 54504 sqrt 99853 trans 339732 other 271161 comp 2250) dec=  14027 stored=   1262 max=2194982
+  HollowTube     n=   3 arith=   2917223 (+-1154534 * 1068899 / 35628 sqrt 92033 trans 308515 other 201137 comp 970) dec=  12743 stored=   1303 max=1037763
+  Tube           n=   5 arith=   1758995 (+-701598 * 656878 / 21009 sqrt 54269 trans 182574 other 110986 comp 552) dec=   7660 stored=    856 max=481108
+  InstantiatePart n=  44 arith=   1056155 (+-557789 * 275613 / 3374 sqrt 18438 trans 59973 other 116361 comp 0) dec=    233 stored=   9207 max=30662
+  Chamfer        n=   1 arith=   1001014 (+-441737 * 224633 / 38345 sqrt 39485 trans 129060 other 115075 comp 2124) dec=   8283 stored=    885 max=1001014
+  Mirror         n=   1 arith=    289086 (+-135541 * 65334 / 7942 sqrt 10671 trans 32954 other 31842 comp 360) dec=   1284 stored=    327 max=289086
+  Measure        n=  29 arith=    267973 (+-118121 * 80721 / 831 sqrt 7638 trans 25772 other 28352 comp 0) dec=     19 stored=     28 max=23061
+  Profile        n= 205 arith=    196477 (+-71979 * 43165 / 13473 sqrt 12174 trans 27437 other 27084 comp 0) dec=  11230 stored=   9370 max=14311
+  Assertion      n=  12 arith=        20 (+-20 * 0 / 0 sqrt 0 trans 0 other 0 comp 0) dec=     11 stored=     22 max=3
+largest single step (29654338, 'Assemble', '304876090', 'm10_4_r2_probes_interval::the_guided_dual_pass_evaluates_the_build_paths_nodes_over_the_corpus')
+tape bytes at 16 B/op: 10381148112 (10381.1 MB) vs stored numbers*8 = 2532592 B
+tape bytes at 24 B/op: 15571722168 (15571.7 MB) vs stored numbers*8 = 2532592 B
+tape bytes at 32 B/op: 20762296224 (20762.3 MB) vs stored numbers*8 = 2532592 B
+depth-0 node arith sum 640863268 of doc total 648821757 98.8%
+per doc tape16/stored8 ratio median 2619
+
+doc-runs 3 distinct docs 2
+totals {'addsub': 2991941, 'mul': 2352664, 'div': 92737, 'neg': 150285, 'sqrt': 209405, 'trans': 724472, 'other': 653439, 'composite': 3205, 'decide': 24725} arith 7178148 stored 4788
+time us f64 24464 probe_off 38205 probe_on 75845  ratio on/f64 3.10 off/f64 1.56 on/off 1.99
+per doc (arith ops, decisions, stored numbers, nodes, first test file, doc, us_f64): largest 8, median, smallest
+  (6132773, 20316, 3199, 13, 'main', '102714026', 19264)
+  (1045375, 4409, 1589, 11, 'main', '102714026', 5200)
+  median (1045375, 4409, 1589, 11, 'main', '102714026', 5200)
+  min (1045375, 4409, 1589, 11, 'main', '102714026', 5200)
+per step kind (depth 0): steps, arith, decisions, stored, largest step arith
+  Subtract       n=   2 arith=   5007940 (+-2098709 * 1650266 / 57645 sqrt 143699 trans 498824 other 450019 comp 1893) dec=  15907 stored=   1146 max=3038090
+  Extrude        n=   6 arith=   1840846 (+-759542 * 594792 / 33638 sqrt 55450 trans 190418 other 170104 comp 1312) dec=   8580 stored=   1462 max=351835
+  Place          n=   6 arith=    279668 (+-113986 * 91662 / 984 sqrt 8580 trans 29538 other 28258 comp 0) dec=      0 stored=   1926 max=98718
+  Measure        n=   2 arith=     45144 (+-17948 * 14928 / 176 sqrt 1444 trans 4960 other 4608 comp 0) dec=      2 stored=      2 max=22572
+  Profile        n=   6 arith=      4344 (+-1566 * 1016 / 280 sqrt 232 trans 732 other 450 comp 0) dec=    234 stored=    248 max=774
+  Assertion      n=   2 arith=         6 (+-6 * 0 / 0 sqrt 0 trans 0 other 0 comp 0) dec=      2 stored=      4 max=3
+largest single step (3038090, 'Subtract', '102714026', 'main')
+tape bytes at 16 B/op: 114850368 (114.9 MB) vs stored numbers*8 = 38304 B
+tape bytes at 24 B/op: 172275552 (172.3 MB) vs stored numbers*8 = 38304 B
+tape bytes at 32 B/op: 229700736 (229.7 MB) vs stored numbers*8 = 38304 B
+depth-0 node arith sum 7177948 of doc total 7178148 100.0%
+per doc tape16/stored8 ratio median 2575
