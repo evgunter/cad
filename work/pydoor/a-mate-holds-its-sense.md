@@ -2,8 +2,7 @@
 id: a-mate-holds-its-sense
 kind: unit
 title: A plane, axis or direction mate holds its sense; a reversing flip on its side is refused
-status: parked
-blocked_on: [a-rest-on-a-face-has-no-facade-gesture]
+status: open
 priority: P2
 cost: H
 opened: 2026-12-06
