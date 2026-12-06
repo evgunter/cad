@@ -74,6 +74,24 @@ pub fn len2(v: [f64; 2]) -> [Formula; 2] {
     [len(v[0]), len(v[1])]
 }
 
+/// **A straight path** ([`Node::Path`]): one line leg `metres` long,
+/// from its own origin along its own x — the least path a sweep reads.
+///
+/// # Panics
+///
+/// If `metres` is not finite.
+pub fn straight_path(metres: f64) -> crate::AuthoredNode {
+    Node::Path(ProfileProgram {
+        loops: vec![LoopProgram::Chain(vec![
+            crate::ProgramStep::At(len2([0.0, 0.0])),
+            crate::ProgramStep::Angle(ang(0.0)),
+            crate::ProgramStep::Line(len(metres)),
+        ])],
+        ids: Vec::new(),
+        on: None,
+    })
+}
+
 // --- the stored form ------------------------------------------------
 
 /// **Every member's body of a family of bodies**, in member order: the

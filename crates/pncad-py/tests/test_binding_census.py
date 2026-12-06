@@ -1034,6 +1034,10 @@ BOUND_AS = {
     # `LoftFault` is what `EditError::LoftShape` carries, and its arms
     # cross at the carrier's second word.
     "LoftFault": "EditError.inner_variant",
+    # `PathFault` is what `ProgramRefusal::NotAPath` carries: the
+    # refusal crosses as `not_a_path` at the carrier's second word, and
+    # which fault it was in the message.
+    "PathFault": "EditError.inner_variant",
     # Which primitive a measure is, without its references: Python reads
     # it as the primitive's verb word.
     "MeasureVerb": "MeasurePrimitive.verb",
@@ -4599,6 +4603,9 @@ MEMBERS_NOT_BOUND = {
     # kernel-owned), so the door could not succeed. `sweep_body` carries
     # the same citation in `NOT_BOUND`.
     "Node::Sweep": f"{GAP}: G2 sweep — no `Node.sweep`, `wire_sweep` refusing",
+    # The path a sweep reads: bound with the sweep, which reads it, and
+    # not before, since a path alone builds nothing.
+    "Node::Path": f"{GAP}: G2 sweep — no `Node.path`, bound with `Node.sweep`",
 }
 
 

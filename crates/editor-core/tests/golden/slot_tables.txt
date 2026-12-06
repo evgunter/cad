@@ -7,6 +7,11 @@ Profile(ProfileProgram { loops: [Chain([At([#0, #1]), LineTo(Point([#2, #3])), L
   #5 Profile { loop_: 0, step: 2, arg: TargetY }
   #6 Profile { loop_: 0, step: 3, arg: TargetX }
   #7 Profile { loop_: 0, step: 3, arg: TargetY }
+Path(ProfileProgram { loops: [Chain([At([#0, #1]), Angle(#2), Line(#3)])], ids: [], on: None })
+  #0 Profile { loop_: 0, step: 0, arg: PointX }
+  #1 Profile { loop_: 0, step: 0, arg: PointY }
+  #2 Profile { loop_: 0, step: 1, arg: AngleVal }
+  #3 Profile { loop_: 0, step: 2, arg: Length }
 Extrude { profile: @0, distance: #0 }
   #0 Distance
   @0 Operand(Profile)
@@ -35,9 +40,8 @@ Loft { first: @0, first_id: None, then: [LoftSection { profile: @1, station: [Sl
   #1 VDegree
   @0 Operand(Section(0))
   @1 Operand(Section(1))
-Sweep { profile: @0, path: @1, stations: #0, v_degree: #1 }
-  #0 Stations
-  #1 VDegree
+Sweep { profile: @0, path: @1, heading: #0 }
+  #0 Heading
   @0 Operand(Profile)
   @1 Operand(Path)
 Fillet { radius: #0, selection: @0 }

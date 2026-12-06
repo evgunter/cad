@@ -1806,3 +1806,16 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - 2026-12-06 11:50Z — **8191 round-2 MAJOR-1 ruled: the S-fold, with the guard kept at the cell's reach as a narrowing.** The lane's corrected argument: bridge through whichever tied side is defined. Both s-ranges hold the vertex, so some s* between the two tied points lies in both. The place error is then at most S·|Δs₀|, with S = max(steep_X, steep_Y), and the fold is S·(|off_X|/σ_X + |off_Y|/σ_Y). Only the sides' own spans are used. B's crossing: the fold ≈ 0.03 against an excess of 0.012, refused. In the probe tree the S-fold alone is sound even with no guard; only the k=10 skewed control, sound, starts reading. I ruled to keep the guard (b), levered at the cell's reach, not the arm, as a narrowing with a threshold row: the argument has been wrong twice in this PR, no measured ask needs the reach, and two layers are kept. The P3 general-bound row is re-scoped to "drop the narrowing once witnessed". Mutants `mS`, `mreach`, guard-off, fold-off. The lane builds now; A's review is folded in as a delta when it lands.
 
 - 2026-12-06 12:12Z — **8191 round 2, review A: APPROVE-WITH-FIXES** (`00c7097843`). `mraw` goes red with the guard intact (arm 5e-4, η = 1e-6), as B also found. It is completeness only: by A's algebra, `mraw` cannot certify a crossing. A's MINOR-1 (the fold past a face's tied side) is B's MAJOR-1 found by inspection, and the S-fold answers it. A also asks for second rows for `mfr`, `mfold` and `mleanband`, a fold-edge row, and stale cites fixed. A re-ran the full census door itself (3159 asks, base = head = the lane's files; Crosses byte-identical); the 16 alone go 8 Budget + 8 Vertex → 16 Embedded. Union: NOT-MERGEABLE until the S-fold lands; A's items folded into the lane's pass. Both round-2 reviewers archived. A focused delta review follows on the new head.
+
+- 2026-12-06 14:05Z — **8191's S-fold pass reported; round 3 dispatched.** Head `ecb3abda32`:
+  - the fold `S·(|offₓ|/σₓ + |off_y|/σ_y)`, with S the steeper side's slope;
+  - the bridge written once in `tied_parted`'s doc;
+  - the guard levered at the face's reach, kept as a narrowing;
+  - 21 mutants and 210 pairs, all red;
+  - A's and B's rows in, and every `injective::` row green at ε = 1e-6, 1e-9 and 1e-12.
+
+  The census door is identical to the merged base, and the 16 asks taken alone are Embedded. CI is kernel-red only on the base's plate row. The earlier head's corrupt-input red was a varying fuzz seed, which the lane says replays on the base and main's P2 charttail row owns.
+
+  The lane noted that A's round-2 corollary (guard + `parts` give η < excess/K) holds for the guard at the arm and not at reach, so it did not write it.
+
+  **Tier: dual (two Opus), focused on the delta from `0d8f3fc5cd`**, because each of the last two rounds found a crossing certified. The reviewers apply `mnoguard` and try to certify a crossing on the bridge alone, since the guard is claimed not to be needed. A: session_013QoYWVjomhsqyun98frDn5; B: session_013QoYWXb6wdq9U9Qu1AvzvP. Brief: `briefs/review-one-vertex-reading-3.md` (39f32ae511).

@@ -7600,6 +7600,7 @@ fn puts_an_instance(node: &Node<ProfileProgram>) -> bool {
         // Where copies stand, or a frame there; it puts nothing in.
         Node::World | Node::Space | Node::Datum { .. } => false,
         Node::Profile(_)
+        | Node::Path(_)
         | Node::Extrude { .. }
         | Node::Revolve { .. }
         | Node::Tube { .. }
