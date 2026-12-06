@@ -88,14 +88,26 @@ pub enum ArrowClass {
 }
 
 impl ArrowClass {
+    /// **Whether the reader is built FROM what it reads**: material and
+    /// shape. A reference and an observed value it only looks AT. The
+    /// one grouping the layout's weight and the drawn line both read.
+    #[must_use]
+    pub fn builds(self) -> bool {
+        match self {
+            Self::Seat(SeatClass::Material | SeatClass::Shape) => true,
+            Self::Seat(SeatClass::Reference) | Self::Observed => false,
+        }
+    }
+
     /// **How heavily the layout pulls an arrow of this class into
-    /// line**: a box is built FROM material and shape, and looks AT a
-    /// reference and an observed value.
+    /// line**: solid for a read the reader is built from
+    /// ([`Self::builds`]).
     #[must_use]
     pub fn weight(self) -> Weight {
-        match self {
-            Self::Seat(SeatClass::Material | SeatClass::Shape) => Weight::Solid,
-            Self::Seat(SeatClass::Reference) | Self::Observed => Weight::Reference,
+        if self.builds() {
+            Weight::Solid
+        } else {
+            Weight::Reference
         }
     }
 }
@@ -253,6 +265,12 @@ impl RecipeGraph {
     /// one reader reading one box are told apart by their place in the
     /// reader's field order, so each keeps its own lane however the
     /// arrows are listed.
+    ///
+    /// # Panics
+    ///
+    /// On an arrow from a node that is no box, which [`Self::of`] never
+    /// builds: every arrow's source is a node the scheduler orders, and
+    /// the world and the space definers are no operation's read.
     #[must_use]
     pub fn layout_input(&self) -> LayoutInput {
         let mut arrows = Vec::new();
@@ -260,13 +278,16 @@ impl RecipeGraph {
         for (reader, reads) in self.reads.iter().enumerate() {
             for (key, arrow) in reads.iter().enumerate() {
                 let Some(&read) = self.at.get(&arrow.from) else {
-                    continue;
+                    unreachable!("an arrow is drawn from a box: {arrow:?}")
+                };
+                let Ok(key) = u32::try_from(key) else {
+                    unreachable!("a reader has fewer than 2^32 reads")
                 };
                 arrows.push(graph_layout::Arrow {
                     read,
                     reader,
                     weight: arrow.class().weight(),
-                    key: u32::try_from(key).unwrap_or(u32::MAX),
+                    key,
                 });
                 drawn.push(*arrow);
             }
@@ -304,7 +325,7 @@ fn is_box(node: &Node<ProfileProgram>) -> bool {
 /// **Every glyph [`kind_glyph`] answers.** The chrome draws only glyphs
 /// its bundled fonts hold (the rule beside `GLYPH_REMOVE`), and the
 /// pane's tests hold each of these to it.
-pub const KIND_GLYPHS: [&str; 9] = ["🖊", "⌖", "■", "⊗", "▣", "⊟", "🛠", "⬣", "⚖"];
+pub const KIND_GLYPHS: [&str; 9] = ["🖊", "⌖", "■", "⊞", "▣", "⊟", "🛠", "⬣", "⚖"];
 
 /// **What kind of node a box is, at a glance**, by what it makes: a
 /// profile, a datum, a body built from a shape, a combination of

@@ -157,8 +157,8 @@ fn the_graph_is_the_schedulers_dag_over_the_corpus() {
 /// with its hole radius changed, hands the layout the same sizes and
 /// arrows, so the same layout, while a box's readout says another value.
 ///
-/// *Breaks if* a box's size is read off anything its row says (its
-/// readout, its name's length), or an arrow's key or weight off a value.
+/// *Breaks if* a box's size is read off what its row says of its value,
+/// or an arrow's key or weight off a value.
 #[test]
 // Panicking is a test's failure mechanism (workspace lint note).
 #[allow(clippy::expect_used)]

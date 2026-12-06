@@ -1669,7 +1669,11 @@ tree draws for its node (`DocSession::tree_rows` and the graph share
 one dressing), so a box and its row say the same. It is a tab beside
 the Features pane in the starting layout (`app::initial_layout`), and
 like the viewport it is drawn outside the chrome's scroll container:
-it pans and zooms its own canvas.
+it pans and zooms its own canvas. While the tree is the tab shown, the
+tab group is sized to the tree's content as the Features pane alone
+was (`ViewerApp::fit_features_share`); while the graph is, the group
+takes the cap, half the stack, since a graph has no content height to
+fit. A document opened or created starts the pane afresh, fitted.
 
 **Where the boxes go is a function of structure.**
 `RecipeGraph::layout_input` hands `graph_layout::layout` one size for
@@ -1690,9 +1694,11 @@ clearance's verdict in its tone, an empty value's part) and its
 badges: the placed badge the tree draws, and `↻` on an instance whose
 part's file holds another version, whose words the box says on hover.
 A box nothing uses is drawn faded. **The indicator is a glyph, never
-a word**: filled for a node with a value, half filled for one poisoned
-upstream, hollow for one never run, in the row's tone through
-`app::toned`, so a failed node's is the actionable colour. Its words
+a word**: filled for a node with a value, crossed for one whose own
+operation failed, half filled for one poisoned upstream, hollow for
+one never run. The shape says which; the row's tone, through
+`app::toned`, says how loud, so a failed node's is also the actionable
+colour. Its words
 are the status section's (`pane::status`), and `tree_badges`'
 `a_failures_words_have_one_drawer` admits the pane's one read of a
 failure, the glyph's, and holds the badge word to `pane::status`.
@@ -1708,14 +1714,16 @@ is, which an open tool takes; a click on its indicator hands
 Properties and seats nothing. The pointer over a box writes
 `ViewerBehavior::row_hovered`, the slot a hovered tree row writes. The
 first frame fits the whole graph, as the pane's **Fit** button does; a
-drag pans and the wheel or a pinch zooms about the pointer. A
+drag pans and the wheel (at the viewport's rate per notch) or a pinch
+zooms about the pointer, unless a window or popup covers it. A
 selection made outside the pane centres its node's box, and one made
 by a click in it does not, the rule the tree's scroll follows.
 
 **The label driver reaches the boxes** as it reaches any row: each
 name, readout and glyph is a painted galley, which
 `app::drive::landed_in` reads off the frame, and a click at a name
-lands inside its box. While the Features tab is the one shown, the
+lands inside its box. A galley keeps the whole text it was laid out
+from, so a name the box elides is still found by the full name. While the Features tab is the one shown, the
 graph is not drawn and nothing of it is found.
 
 ### Zoom to fit frames what is drawn

@@ -1416,8 +1416,11 @@ impl ViewerApp {
         self.sync_scene();
     }
 
-    /// Give the Features tile the height its content wants, capped at
+    /// Give the tree's tile ([`tree_tile`]: the tab group it shares
+    /// with the graph) the height the tree's content wants, capped at
     /// [`FEATURES_SHARE_CAP`] of the stack it shares with Properties.
+    /// Run only on a frame that drew the tree; a frame that drew the
+    /// graph instead gives the group the cap ([`Self::graph_share`]).
     ///
     /// The two panes are read TOGETHER — selecting in the tree is what
     /// fills the properties — so a three-row tree that pushes the
@@ -1431,7 +1434,7 @@ impl ViewerApp {
     /// read; the frame after has both. The caller owns the check that
     /// the user has not taken the divider over.
     fn fit_features_share(&mut self, wanted: f32) {
-        let tiles = &mut self.tree.tiles;
+        let tiles = &self.tree.tiles;
         let (Some(features), Some(upper), Some(properties)) = (
             tiles.find_pane(&Pane::Features),
             tree_tile(tiles),
@@ -1452,10 +1455,28 @@ impl ViewerApp {
         if stack <= 0.0 {
             return;
         }
-        let Some(stacked) = model_stack(tiles) else {
-            return;
-        };
-        let Some(fraction) = features_fraction(wanted, stack) else {
+        if let Some(fraction) = features_fraction(wanted, stack) {
+            self.set_model_share(fraction);
+        }
+    }
+
+    /// **The graph's height in the model stack**: the cap, whatever the
+    /// tree's content asked for while it was the tab shown. A graph has
+    /// no content height to fit; it pans and zooms inside what it has.
+    fn graph_share(&mut self) {
+        self.set_model_share(FEATURES_SHARE_CAP);
+    }
+
+    /// Split the model stack ([`model_stack`]) at `fraction`, the tree's
+    /// tile above and Properties below; nothing when the two are not
+    /// stacked together.
+    fn set_model_share(&mut self, fraction: f32) {
+        let tiles = &mut self.tree.tiles;
+        let (Some(upper), Some(properties), Some(stacked)) = (
+            tree_tile(tiles),
+            tiles.find_pane(&Pane::Properties),
+            model_stack(tiles),
+        ) else {
             return;
         };
         if let Some(Tile::Container(egui_tiles::Container::Linear(linear))) = tiles.get_mut(stacked)
@@ -1507,6 +1528,8 @@ impl ViewerApp {
     /// keep their chrome (typed text, which tool is open) across it.
     fn document_replaced(&mut self) {
         self.derived = DocumentDerived::owed();
+        // Another document's graph is fitted afresh, as its picture is.
+        self.graph = crate::pane::graph::GraphView::default();
         self.drafts.document_replaced();
         self.tools.document_replaced();
     }
@@ -2686,6 +2709,7 @@ impl eframe::App for ViewerApp {
         self.viewport_reads = ViewportReads::default();
         let mut delta_request: Option<DisplayTolerance> = None;
         let mut features_content_height: Option<f32> = None;
+        let mut graph_drawn = false;
         let mut split_dragged = self.split_dragged;
         // The working notation the panes read and the forms' pickers
         // write, taken from the session and given back after the
@@ -2750,6 +2774,7 @@ impl eframe::App for ViewerApp {
                     offered: &mut self.offered,
                     delta_request: &mut delta_request,
                     features_content_height: &mut features_content_height,
+                    graph_drawn: &mut graph_drawn,
                     split_dragged: &mut split_dragged,
                 };
                 self.tree.ui(&mut behavior, ui);
@@ -2790,10 +2815,12 @@ impl eframe::App for ViewerApp {
         // the user's mouse moved rather than one frame later, having
         // overwritten it once.
         self.split_dragged = split_dragged;
-        if !self.split_dragged
-            && let Some(height) = features_content_height
-        {
-            self.fit_features_share(height);
+        if !self.split_dragged {
+            if graph_drawn {
+                self.graph_share();
+            } else if let Some(height) = features_content_height {
+                self.fit_features_share(height);
+            }
         }
         if let Some(delta) = delta_request {
             self.set_delta(delta);
@@ -2986,6 +3013,8 @@ pub(crate) struct ViewerBehavior<'a> {
     /// What the Features pane's content laid out to this frame, once
     /// it has drawn.
     pub(crate) features_content_height: &'a mut Option<f32>,
+    /// Set when the Recipe graph pane drew this frame.
+    pub(crate) graph_drawn: &'a mut bool,
     /// Set when the user resized a tile themselves.
     pub(crate) split_dragged: &'a mut bool,
 }
@@ -3043,6 +3072,7 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         }
         // So is the graph: it pans and zooms its own canvas.
         if *pane == Pane::Graph {
+            *self.graph_drawn = true;
             self.graph_ui(ui);
             return UiResponse::None;
         }
@@ -3159,8 +3189,10 @@ fn features_fraction(wanted: f32, stack: f32) -> Option<f32> {
     Some(((wanted + FEATURES_SLACK) / stack).clamp(0.0, FEATURES_SHARE_CAP))
 }
 
-/// The container holding the feature tree and the properties — the
-/// document's MODEL, as against the View pane's display settings.
+/// The container holding the feature tree's tile ([`tree_tile`]: the
+/// tree, or the tab group it shares with the recipe graph) and the
+/// properties — the document's MODEL, as against the View pane's
+/// display settings.
 ///
 /// Found by content rather than remembered by id: the layout is a
 /// value the user rearranges, so a stored id would sooner or later
@@ -8691,13 +8723,14 @@ mod properties_pane_tests {
     /// off its heading while the tree is scrolled to its top.
     fn tree_clip(driven: &mut Driven) -> egui::Rect {
         // The pane's heading, not its tab's title above it.
-        driven
+        let mut runs: Vec<_> = driven
             .landed()
             .into_iter()
             .filter(|landed| landed.text == "Features")
-            .max_by(|a, b| a.allocated.top().total_cmp(&b.allocated.top()))
-            .expect("the tree's heading is painted")
-            .clip
+            .collect();
+        assert_eq!(runs.len(), 2, "the tab's title and the pane's heading");
+        runs.sort_by(|a, b| a.allocated.top().total_cmp(&b.allocated.top()));
+        runs[1].clip
     }
 
     /// **Where the tree drew `node`'s row on screen**, if it is on
@@ -16423,7 +16456,13 @@ mod properties_pane_tests {
             let mut driven = Driven::with(Vec::new());
             driven.select(Selection::None);
             driven.click(crate::app::GRAPH_TAB_TITLE);
-            driven.quiet();
+            let painted = driven.quiet();
+            let count = |text: &str| painted.iter().filter(|(run, _)| run == text).count();
+            assert_eq!(
+                (count(crate::pane::graph::FIT), count("Features")),
+                (1, 1),
+                "the graph is the pane drawn: its Fit, and of the tree only its tab's title"
+            );
             driven
         }
 

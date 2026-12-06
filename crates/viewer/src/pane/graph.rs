@@ -20,10 +20,9 @@ use crate::frame::Tone;
 use crate::graph::{ArrowClass, GraphBox, LayoutInput, RecipeGraph};
 use crate::graph_layout::{Layout, Point, Rect};
 use crate::props::Notation;
-use crate::seatclass::SeatClass;
 use crate::session::{Selection, SessionOp};
 use crate::theme::Theme;
-use crate::tree::{self, Readout, RowStatus, TreeRow};
+use crate::tree::{self, RowStatus, TreeRow};
 
 /// What the button that frames the whole graph says.
 pub(crate) const FIT: &str = "Fit";
@@ -155,8 +154,8 @@ impl Line {
     /// The line an arrow of `class` is drawn in.
     pub(crate) fn of(class: ArrowClass) -> Self {
         match class {
-            ArrowClass::Seat(SeatClass::Material | SeatClass::Shape) => Self::Solid,
-            ArrowClass::Seat(SeatClass::Reference) => Self::Dashed,
+            _ if class.builds() => Self::Solid,
+            ArrowClass::Seat(_) => Self::Dashed,
             ArrowClass::Observed => Self::Dotted,
         }
     }
@@ -190,11 +189,14 @@ pub(crate) fn arrow_shapes(
 }
 
 /// **A status indicator's glyph**: filled for a node with a value,
-/// half filled for one poisoned upstream, hollow for one never run. The
-/// row's tone says how loud it is; the words are the node's status's.
+/// crossed for one whose own operation failed, half filled for one
+/// poisoned upstream, hollow for one never run. The shape says which;
+/// the row's tone says how loud (G5), and the words are the node's
+/// status's.
 pub(crate) fn status_glyph(status: &RowStatus) -> &'static str {
     match status {
-        RowStatus::Ok | RowStatus::Failed { .. } => "⏺",
+        RowStatus::Ok => "⏺",
+        RowStatus::Failed { .. } => "⊗",
         RowStatus::Poisoned { .. } => "◑",
         RowStatus::Unevaluated => "○",
     }
@@ -212,12 +214,13 @@ fn readout(row: &TreeRow, theme: &Theme, notation: Notation) -> Option<egui::Ric
     if !matches!(row.status, RowStatus::Ok) {
         return None;
     }
-    Some(match row.readout.as_ref()? {
-        Readout::Value(value) => egui::RichText::new(value.spelled(notation)),
-        Readout::Empty(emptiness) => egui::RichText::new(emptiness.to_string()),
-        Readout::Asserted(asserted) => toned(asserted.verdict.label(), theme, row.tone()),
-        Readout::Clearance(cleared) => toned(cleared.state(), theme, row.tone()),
-    })
+    let readout = row.readout.as_ref()?;
+    Some(crate::pane::status::readout_said(
+        readout,
+        row.tone(),
+        theme,
+        notation,
+    ))
 }
 
 /// What a click in the graph asked for, and where the pointer is.
@@ -238,7 +241,8 @@ pub(crate) struct GraphClicks {
 /// reach it (`crate::pane::headless`).
 ///
 /// The first frame fits the whole graph, as [`FIT`] does; after that a
-/// drag pans and the wheel zooms about the pointer. A selection made
+/// drag pans and the wheel zooms about the pointer, at the viewport's
+/// rate per notch (`zoom_rate_per_notch`, [`crate::input::InputMap`]). A selection made
 /// outside the pane — a viewport pick, a tree row, a link — centres its
 /// node's box; one made by a click in the pane leaves the box under the
 /// pointer.
@@ -249,10 +253,14 @@ pub(crate) fn draw_graph(
     selection: &Selection,
     theme: &Theme,
     notation: Notation,
+    zoom_rate_per_notch: f64,
 ) -> GraphClicks {
     let refit = ui
         .horizontal(|ui| {
-            ui.label(format!("{} nodes", graph.boxes().len()));
+            ui.label(match graph.boxes().len() {
+                1 => "1 node".to_owned(),
+                n => format!("{n} nodes"),
+            });
             ui.button(FIT).clicked()
         })
         .inner;
@@ -286,12 +294,17 @@ pub(crate) fn draw_graph(
     if response.dragged() {
         cam.pan += response.drag_delta();
     }
+    // Layer-aware: a window or popup over the pane takes its own wheel.
     if let Some(pointer) = ui
         .input(|input| input.pointer.hover_pos())
-        .filter(|at| canvas.contains(*at))
+        .filter(|_| ui.rect_contains_pointer(canvas))
     {
-        let (scroll, pinch) = ui.input(|input| (input.smooth_scroll_delta.y, input.zoom_delta()));
-        let factor = pinch * libm::expf(scroll * 0.002);
+        let (scroll, pinch) = ui.input(|input| (input.smooth_scroll_delta, input.zoom_delta()));
+        let notches = match crate::pane::viewport::scroll_event(scroll) {
+            Some(crate::input::ViewportEvent::Scroll { units }) => units,
+            _ => 0.0,
+        };
+        let factor = pinch * libm::exp(notches * zoom_rate_per_notch) as f32;
         if factor != 1.0 {
             cam = cam.zoomed(factor, pointer - canvas.min);
         }
@@ -475,6 +488,7 @@ impl ViewerBehavior<'_> {
             self.session.selection(),
             &self.theme,
             *self.notation,
+            self.input.zoom_rate_per_notch,
         );
         if clicks.hovered.is_some() {
             *self.row_hovered = clicks.hovered;
@@ -509,6 +523,9 @@ mod tests {
     use crate::theme::Theme;
     use crate::tree::{self, RowStatus, TreeRow};
 
+    /// The viewport's wheel rate, which the graph zooms at.
+    const RATE: f64 = crate::input::InputMap::DEFAULT.zoom_rate_per_notch;
+
     /// A failure's words, of the shape a refusal has.
     const FAILURE: &str = "the offset is 0.30000000000000004 mm, which the solver refused";
 
@@ -518,6 +535,45 @@ mod tests {
         let (doc, _) = crate::scene::plate_with_hole(pncad::tolerance::witness())
             .expect("the startup document");
         RecipeGraph::of(&doc, None, &crate::parts::PartFiles::Unscanned)
+    }
+
+    /// A failed status, its words [`FAILURE`].
+    fn failed() -> RowStatus {
+        RowStatus::Failed {
+            message: FAILURE.into(),
+            carried: Vec::new(),
+            site: Vec::new(),
+        }
+    }
+
+    /// One frame of the graph on `ctx`, fed `events`: what it answered
+    /// and what it painted.
+    fn frame_on(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        graph: &RecipeGraph,
+        view: &mut GraphView,
+        selection: &Selection,
+    ) -> (GraphClicks, Vec<Landed>) {
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let mut clicks = GraphClicks::default();
+        let mut output = ctx.run_ui(input, |ui| {
+            clicks = draw_graph(
+                ui,
+                graph,
+                view,
+                selection,
+                &Theme::DEFAULT,
+                Notation::DEFAULT,
+                RATE,
+            );
+        });
+        let landed = crate::pane::headless::landed_in(&output.shapes);
+        output.textures_delta.clear();
+        (clicks, landed)
     }
 
     /// The name a box draws for its row.
@@ -537,6 +593,7 @@ mod tests {
                 selection,
                 &Theme::DEFAULT,
                 Notation::DEFAULT,
+                RATE,
             );
         })
     }
@@ -555,6 +612,7 @@ mod tests {
     fn every_glyph_the_graph_draws_is_in_the_bundled_fonts() {
         let statuses = [
             status_glyph(&RowStatus::Ok),
+            status_glyph(&failed()),
             status_glyph(&RowStatus::Unevaluated),
             status_glyph(&RowStatus::Poisoned {
                 through: RecipeNodeId::new(0, 1),
@@ -564,7 +622,7 @@ mod tests {
         let glyphs: Vec<&str> = KIND_GLYPHS
             .into_iter()
             .chain(statuses)
-            .chain([BEHIND_GLYPH])
+            .chain([BEHIND_GLYPH, crate::app::GLYPH_WORLD])
             .collect();
         let mut missing = Vec::new();
         landed_after(1, |ui| {
@@ -707,6 +765,7 @@ mod tests {
                 &Selection::None,
                 &Theme::DEFAULT,
                 Notation::DEFAULT,
+                RATE,
             ))
         });
         assert!(ops.contains(&("hover", extrude.id)), "{ops:?}");
@@ -728,6 +787,7 @@ mod tests {
                 &Selection::None,
                 &Theme::DEFAULT,
                 Notation::DEFAULT,
+                RATE,
             ))
         });
         assert!(ops.contains(&("follow", extrude.id)), "{ops:?}");
@@ -752,6 +812,7 @@ mod tests {
                     selection,
                     &Theme::DEFAULT,
                     Notation::DEFAULT,
+                    RATE,
                 );
                 canvas = ui.min_rect();
             })
@@ -770,5 +831,115 @@ mod tests {
             "the selected box moved toward the middle ({fitted:?} to {followed:?}, middle {middle:?})"
         );
         assert_eq!(followed, still, "a selection drawn twice moves nothing");
+    }
+
+    /// **A pan after a followed selection is kept**: the follow centres
+    /// the box once, on the frame the selection changed, and never undoes
+    /// a pan made after it.
+    #[test]
+    fn a_pan_after_a_followed_selection_is_kept() {
+        let graph = plate();
+        let profile = graph.boxes()[0].row.id;
+        let ctx = egui::Context::default();
+        let mut view = GraphView::default();
+        frame_on(&ctx, Vec::new(), &graph, &mut view, &Selection::None);
+        let selection = Selection::Node(profile);
+        frame_on(&ctx, Vec::new(), &graph, &mut view, &selection);
+        let camera = view.camera.as_mut().expect("drawn");
+        camera.pan += egui::vec2(40.0, 25.0);
+        let panned = camera.pan;
+        frame_on(&ctx, Vec::new(), &graph, &mut view, &selection);
+        assert_eq!(
+            view.camera.expect("drawn").pan,
+            panned,
+            "the follow does not undo a pan"
+        );
+    }
+
+    /// **A box clicked in the pane is not centred**: the selection the
+    /// click made is the pane's own, so the box stays under the pointer.
+    #[test]
+    fn a_box_clicked_in_the_pane_is_not_centred() {
+        let graph = plate();
+        let profile = &graph.boxes()[0].row;
+        let ctx = egui::Context::default();
+        let mut view = GraphView::default();
+        let (_, laid) = frame_on(&ctx, Vec::new(), &graph, &mut view, &Selection::None);
+        let label = at(&laid, &name(profile));
+        let press = |pressed| egui::Event::PointerButton {
+            pos: label,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        frame_on(
+            &ctx,
+            vec![egui::Event::PointerMoved(label)],
+            &graph,
+            &mut view,
+            &Selection::None,
+        );
+        let (clicks, _) = frame_on(
+            &ctx,
+            vec![press(true), press(false)],
+            &graph,
+            &mut view,
+            &Selection::None,
+        );
+        assert_eq!(clicks.select, Some(profile.id), "the click picks the box");
+        let before = view.camera.expect("drawn").pan;
+        let (_, after) = frame_on(
+            &ctx,
+            Vec::new(),
+            &graph,
+            &mut view,
+            &Selection::Node(profile.id),
+        );
+        assert_eq!(view.camera.expect("drawn").pan, before, "nothing pans");
+        assert_eq!(at(&after, &name(profile)), label, "the box stays put");
+    }
+
+    /// **The indicator wears the row's tone**: a failed box's glyph is
+    /// painted in the theme's actionable colour, a healthy box's in the
+    /// weak voice.
+    #[test]
+    fn a_failed_boxs_indicator_is_actionable_and_a_healthy_ones_is_not() {
+        let mut graph = plate();
+        let mut rows = graph.rows_mut();
+        rows.next().expect("the profile").status = failed();
+        rows.next().expect("the extrude").status = RowStatus::Ok;
+        drop(rows);
+        for theme in Theme::ALL {
+            let (painted, voices) = crate::pane::headless::landed_voiced(theme, |ui, theme| {
+                draw_graph(
+                    ui,
+                    &graph,
+                    &mut GraphView::default(),
+                    &Selection::None,
+                    theme,
+                    Notation::DEFAULT,
+                    RATE,
+                );
+            });
+            let ink = |glyph: &str| {
+                painted
+                    .iter()
+                    .find(|l| l.text == glyph)
+                    .unwrap_or_else(|| panic!("{glyph} is painted"))
+                    .ink
+            };
+            assert_eq!(
+                ink(status_glyph(&failed())),
+                Some(voices.actionable),
+                "{}: the failed indicator is actionable",
+                theme.name
+            );
+            assert_eq!(
+                ink(status_glyph(&RowStatus::Ok)),
+                Some(voices.weak),
+                "{}: the healthy indicator is weak",
+                theme.name
+            );
+        }
     }
 }
