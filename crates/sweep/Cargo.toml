@@ -9,6 +9,8 @@ rust-version.workspace = true
 workspace = true
 
 [features]
+# PROBE (boxfinish/probe-6): the box-scalar switch's box arm off.
+probe-box-arm-off = ["topo/probe-box-arm-off"]
 # Makes `test_support` — the fixtures this crate's tests build on —
 # nameable from this crate's `tests/` binaries. A `tests/` file is a
 # SEPARATE crate, so it can name neither a `#[cfg(test)]` item nor a

@@ -15,6 +15,8 @@ rust-version.workspace = true
 workspace = true
 
 [features]
+# PROBE (boxfinish/probe-6): the box-scalar switch's box arm off.
+probe-box-arm-off = ["topo/probe-box-arm-off"]
 # Forwards `topo`'s per-operator postcondition scalpel so a consumer of
 # the façade — the demos, the GUI, a Python caller through `pncad-py` —
 # can localize a door-level tier-1 failure to the operator that caused
