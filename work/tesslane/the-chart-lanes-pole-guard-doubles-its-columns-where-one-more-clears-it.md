@@ -2,12 +2,14 @@
 id: the-chart-lanes-pole-guard-doubles-its-columns-where-one-more-clears-it
 kind: issue
 title: the chart lane's pole guard doubles its columns where one more clears it
-status: review
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: E
 parent: rectangle-faces-move-to-the-chart-lane
 branch: tesslane/pole-least-count
+pr: 8606
+closed: 2026-12-06
 ---
 
 
