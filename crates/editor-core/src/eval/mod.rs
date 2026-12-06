@@ -2129,7 +2129,8 @@ pub enum NodeErrorKind {
         loop_: u32,
         /// The member of the block it is that refused
         /// ([`crate::LoopProgram::Each`]); empty outside any block.
-        member: crate::names::MemberAt,
+        /// Boxed, so a refusal stays small.
+        member: Box<crate::names::MemberAt>,
         /// The driver's refusal, unaltered.
         error: profile::ReplayError<f64>,
     },
@@ -2148,7 +2149,8 @@ pub enum NodeErrorKind {
         loop_: u32,
         /// The member of the block it is that refused
         /// ([`crate::LoopProgram::Each`]); empty outside any block.
-        member: crate::names::MemberAt,
+        /// Boxed, so a refusal stays small.
+        member: Box<crate::names::MemberAt>,
         /// The step it refused at.
         step: usize,
         /// The consumed decision, when the wall was the record.

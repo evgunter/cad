@@ -1971,7 +1971,7 @@ pub(crate) fn prepare_profile(
             let (lp, record) = profile::replay_recording(steps, tol).map_err(|error| {
                 NodeErrorKind::ProfileReplay {
                     loop_: at.loop_(),
-                    member: at.member().clone(),
+                    member: Box::new(at.member().clone()),
                     error,
                 }
             })?;
@@ -2115,7 +2115,7 @@ pub(crate) fn prepare_path(
     let (replayed, recording) = geom_core::k_stats::detached(|| {
         profile::replay_open_recording(steps, tol).map_err(|error| NodeErrorKind::ProfileReplay {
             loop_: 0,
-            member: Vec::new(),
+            member: Box::default(),
             error,
         })
     });
@@ -2167,7 +2167,7 @@ fn lane_replay_refusal<T: geom_core::Real>(
     // A refusal names the written step by the lane's own map.
     NodeErrorKind::ProfileLaneReplay {
         loop_: at.loop_(),
-        member: at.member().clone(),
+        member: Box::new(at.member().clone()),
         step: at.written_point(error.step()) as usize,
         structure: match &error.kind {
             profile::ReplayErrorKind::Path(source) => match source.refusal() {
