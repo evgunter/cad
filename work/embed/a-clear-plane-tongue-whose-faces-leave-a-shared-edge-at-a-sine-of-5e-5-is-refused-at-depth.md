@@ -54,3 +54,12 @@ units out and at non-dyadic coordinates it is `Embedded`. A midpoint
 `cut_at` reads the pair the same. Pinned there by
 `the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose`.
 
+## 2026-12-06: not the shallow dome's root (EMBEDCHART)
+
+The curved shallow-angle neighbour
+(`work/embedchart/a-sphere-meeting-a-cylinder-at-a-shallow-angle-splits-to-the-depth-floor-at-the-circles-seam-vertex.md`)
+was traced to a sphere cell wholly off its face that the face's extent
+did not read missed (`Extent::Wraps` dropped `v` on a chart with
+poles), not to a separator at a shallow crease. A plane face takes no
+`Wraps` arm, so that fix does not reach this row, and its trace stays
+to be done.

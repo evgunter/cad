@@ -83,3 +83,44 @@ bound, so that it holds the whole enclosure, `1.76e-14` wide
 (`[4.712388980384681, 4.7123889803846986]`, past the touch); zero
 `None`, the meridian's plane `None`/`None`, the graph `None`/`Negative`. The coaxial seam's and the
 bar's `Interval` rows are unchanged.
+
+## Re-measured and traced on main (`embedchart/reflex-corner-few-ulps`, 2026-12-06)
+
+Main `a1e38e0f`, `embedchart/reflex-corner-few-ulps-measure` (`TMP_TR`,
+`TMP_PC`), dev opt-level 1. Still refusing: the coaxial seam's 10, the
+bar's 10, the mirrored vertex-on-the-face's 2 (22 of the 30; the other
+8 embed since `grid-on-line`). Census door at `Interval`: coaxial seam
+8/10, bar 8/18, vertex on the face 0/18.
+
+**Traced.** The refusing cell is corner_cut's **non-face half**: cut at
+the line's face-side bound, it holds the line's whole enclosure. The
+coaxial seam's `A ∪ B` as built: torus `4v3`,
+`u ∈ (0.7850146682004804, 0.7853981633974518)`,
+`v ∈ (−0.5246214294567257, −0.521553467880954)`; the meridian `[6]`
+enclosed `[0.7853981633974446, 0.7853981633974518]` (about 65 ulps,
+`few_ulps` 1.78e-15), the cell's side at its high bound. Past the
+touch, it clips `XLo`: the rectangle is the enclosure itself, the
+parallel `[7]` clips `YHi`, and the meridian's edge, running up from
+`7v1`, does not cover the sliver's side: `Local` at
+`sides_are_the_faces`. `B − A` is the same on `3v1`; the bar's at
+`u = 3π` on `5v3`. The mirrored vertex on the face also fails on the
+**face** half: its line `[7.853981633974474, 7.853981633974493]` lies
+wholly outside the cell, but about 21 ulps out, past `on_cell_side`'s
+`few_ulps` bound, so the open side is refused.
+
+**Option 2 moves nothing.** Reading an open side with no bound past
+the cell where the line lies wholly at or outside it (sound by
+`rect_corners`' own argument; `PROBE_O` on the measure branch) leaves
+every pin unchanged, the mirrored vertex-on-the-face pair included:
+its non-face half refuses still.
+
+**The non-face half waits on a design ruling**, which two designers
+are weighing (`briefs/design-interval-reflex-line.md` on
+`embedchart/briefs`): a concession at the enclosure's width (read the
+touch at its far bound, or cut at both bounds and read the sliver), a
+line exact at a stored coordinate, or a refusal with its own reason.
+A's companion cause (no separator where a partner lies in the
+meridian's plane,
+`work/embed/a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier.md`)
+may meet this row's `f64` reading where the seam's end cap lies in the
+meridian's plane.

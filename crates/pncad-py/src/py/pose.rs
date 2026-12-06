@@ -296,7 +296,11 @@ impl PoseDef {
 
     /// **The opposite sense** of a direction, an axis, a plane or a
     /// frame. A flip of a flip is the pose it flips: the edit door
-    /// normalises it there, and a point, which has no sense, refuses.
+    /// normalises it there, and a point, which has no sense, refuses. A
+    /// plane, axis or direction mate holds its own sense (`MateSense`),
+    /// so a flip on such a mate's side, or a frame's flip read through a
+    /// plane or axis it reverses, refuses `mate_reversed`; a frame
+    /// turned over is a flip on a frame mate's side.
     #[staticmethod]
     fn flip(pose: PoseArg) -> Self {
         def(Def::Flip { pose: pose.read() })

@@ -1827,7 +1827,8 @@ fn blamed_mates(fault: &MateFault) -> Vec<RecipeNodeId> {
         | MateFault::Unleverable { mate, .. }
         | MateFault::KindsDiffer { mate, .. }
         | MateFault::Backwards { mate, .. }
-        | MateFault::Unoriented { mate }
+        | MateFault::Unoriented { mate, .. }
+        | MateFault::Reversed { mate, .. }
         | MateFault::SideUnevaluated { mate, .. } => vec![mate.placement],
         MateFault::NoChart { value, .. } | MateFault::ReadUnevaluated { value, .. } => {
             vec![value.placement]

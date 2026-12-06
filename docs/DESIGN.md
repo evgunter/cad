@@ -1880,7 +1880,7 @@ that chord, passes the run's rounding reach (`crates/geom-core/README.md`,
 leaves the lever past the rounding reach, no orientation clears it,
 and the chart refuses as its lever does, naming none. So no edit that keeps the face outside that band
 moves a held value's meaning, or the copy's place on the face. The
-orientation and a mate's `Flip` are two facts, the copy's attitude and
+orientation and a mate's sense are two facts, the copy's attitude and
 the contact's sense; only the pole band refuses. Where no direction is
 fixed (no mate, or a lone point mate), there is no orientation: a
 slide runs along one of the target space's own axes or a read
@@ -1942,10 +1942,10 @@ are carried with it and reported once, as that document's.
 A plate with a pocket, a rib and a hole, held by a bolt and a nut:
 
     base   = extrude(profile, t)                       -- in base.space
-    pocket = place pocket_tool {target base.space; plane ≡ base.top (flip);
+    pocket = place pocket_tool {target base.space; plane ≡ base.top (opposed);
                                 x = px, y = py, spin = 0}
     rib    = place rib_body    {target base.space;
-                                plane ≡ (base − pocket).From{pocket}.floor (flip);
+                                plane ≡ (base − pocket).From{pocket}.floor (opposed);
                                 x = rx, y = 0, spin = 0}
     hole   = place drill       {target base.space; axis ⟂ base.top;
                                 x = hx, y = hy}
@@ -1954,7 +1954,7 @@ A plate with a pocket, a rib and a hole, held by a bolt and a nut:
     bolt   = place bolt_doc {target world; pivot ≡ p.From{hole}.rim (flip);
                              spin = 0}
     nut    = place nut_doc  {target world; axis ≡ bolt.axis;
-                             face ≡ p.bottom (flip); spin = 0}
+                             face ≡ p.bottom (opposed); spin = 0}
     product: p ⊔ bolt ⊔ nut
 
 The rib mates to the floor of `base − pocket`, a body in the target
