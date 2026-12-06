@@ -1339,6 +1339,15 @@ pub(super) fn probe17(
             }
             _ => 0,
         });
+        let (aff_out2, aff_unread2) = if hullcheck() {
+            let enc_a = M22_MEMO.with(|m| match m.borrow().get(&node.bits()) {
+                Some(Ok(a)) => Some(a.v),
+                _ => None,
+            });
+            enc_a.map_or((0, NM), |e| member_intervals(sess, node, &boxes, e))
+        } else {
+            (0, 0)
+        };
         if let Some(f) = sink() {
             let form_t0 = std::time::Instant::now();
             let form = if m17_form() {
@@ -1359,7 +1368,7 @@ pub(super) fn probe17(
             };
             let (clo, chi, radius) = detail.unwrap_or((f64::NAN, f64::NAN, f64::NAN));
             let line = format!(
-                "ASK3\t{}\t{name}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{:e}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{}\t{ns}\t{}\t{}\t{:e}\t{:e}\t{aff_ns}\t{aff_flags}\t{form_ns}\t{aff_out}\n",
+                "ASK3\t{}\t{name}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{:e}\t{:e}\t{:e}\t{:e}\t{:e}\t{}\t{}\t{}\t{}\t{}\t{ns}\t{}\t{}\t{:e}\t{:e}\t{aff_ns}\t{aff_flags}\t{form_ns}\t{aff_out}\t{aff_out2}\t{aff_unread2}\n",
                 CONTEXT.with(|c| c.borrow().clone()),
                 enc.0,
                 enc.1,
@@ -1688,6 +1697,47 @@ pub(super) fn first(node: SymId, enc: Option<(f64, f64)>, band: Band) -> Option<
     })
 }
 
+/// PROBE (M22, `BOXFINISH_M22_HULLCHECK`): the 13 members of the box,
+/// each read as an INTERVAL through the graph at that point (a `Hull`
+/// node reads the hull of its two arms there, a straddling selector
+/// both arms), against the affine enclosure `enc`: how many members'
+/// readings are not inside it, and how many could not be read.
+fn member_intervals(
+    sess: &Session,
+    node: SymId,
+    boxes: &[(u128, (f64, f64))],
+    enc: Interval,
+) -> (usize, usize) {
+    use crate::real::Bounds;
+    let (mut out, mut unread) = (0, 0);
+    for j in 0..NM {
+        let point: Vec<(u128, (f64, f64))> = boxes
+            .iter()
+            .enumerate()
+            .map(|(i, (k, (lo, hi)))| {
+                let m = lo + frac(j, i) * (hi - lo);
+                (*k, (m, m))
+            })
+            .collect();
+        let n = forward(sess, node, &point, 100 + j as u8);
+        match n.v {
+            Some(v) => {
+                let slack = 1e-9 * (1.0 + enc.lo().abs().max(enc.hi().abs()));
+                if v.lo() < enc.lo() - slack || v.hi() > enc.hi() + slack {
+                    out += 1;
+                }
+            }
+            None => unread += 1,
+        }
+    }
+    (out, unread)
+}
+
+fn hullcheck() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("BOXFINISH_M22_HULLCHECK").is_some())
+}
+
 /// The graph readings' memos hold one box: another box clears them.
 fn memo_guard(boxes: &[(u128, (f64, f64))]) {
     let key: Vec<(u128, (u64, u64))> = boxes
@@ -1722,6 +1772,15 @@ pub(super) fn invalid_read(node: SymId, band: Band) -> Option<crate::predicate::
         let name = crate::k_stats::current_predicate();
         let enc = (f64::NEG_INFINITY, f64::INFINITY);
         let (aff, aff_ns, aff_flags) = m22_read(sess, node, enc, band);
+        let (inv_out, inv_unread) = if hullcheck() {
+            let enc_a = M22_MEMO.with(|m| match m.borrow().get(&node.bits()) {
+                Some(Ok(a)) => Some(a.v),
+                _ => None,
+            });
+            enc_a.map_or((0, NM), |e| member_intervals(sess, node, &boxes, e))
+        } else {
+            (0, 0)
+        };
         let want_form = m17_form() || m22b_mode() >= 2;
         let t0 = std::time::Instant::now();
         let form = want_form.then(|| {
@@ -1745,7 +1804,7 @@ pub(super) fn invalid_read(node: SymId, band: Band) -> Option<crate::predicate::
         let form_ns = t0.elapsed().as_nanos();
         if let Some(f) = sink() {
             let line = format!(
-                "INV4\t{}\t{name}\t{}\t{}\t{:e}\t{:e}\t{aff_ns}\t{aff_flags}\t{form_ns}\t{:e}\t{:e}\t{}\n",
+                "INV4\t{}\t{name}\t{}\t{}\t{:e}\t{:e}\t{aff_ns}\t{aff_flags}\t{form_ns}\t{:e}\t{:e}\t{}\t{inv_out}\t{inv_unread}\n",
                 CONTEXT.with(|c| c.borrow().clone()),
                 form.as_ref().map_or("-", |r| r.class.as_str()),
                 aff.class,
