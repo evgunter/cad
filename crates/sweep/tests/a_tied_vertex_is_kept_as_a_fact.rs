@@ -201,9 +201,43 @@ fn a_plane_touching_a_bore_rim_keeps_the_lens_ties() {
     assert!(at_p > 0, "a tie at the touching point");
 }
 
+/// **A plane touching a bore's rim is read at its touching point in every
+/// half, on and off the bore's seam, under either normal**: the cap's
+/// chord touches the bore wall's section ellipse at the vertex the two
+/// share alone, both faces on one side of the plane of the tie's ray and
+/// parting, the wall's side there its ellipse read on through the vertex
+/// (an arc of the conic, or the closed ellipse's own join at the seam).
+/// Each solid holding a tied vertex is embedded in every pose. Red if
+/// the arm reads only faces on opposite sides of its plane, or no curve
+/// through the vertex as a tied side.
+#[test]
+fn a_plane_touching_a_bore_rim_is_embedded_at_its_touch_in_every_half() {
+    for az in [0.3, 0.0] {
+        for s in [1.0, -1.0] {
+            let (halves, _) = bore_rim_halves_at(az, s);
+            for (i, half) in halves.iter().enumerate() {
+                for (label, body, _) in posed(&format!("azimuth {az}, s = {s}, half {i}"), half) {
+                    for (solid, verdict) in at_its_ties(&label, &body) {
+                        assert!(
+                            matches!(verdict, Embedding::Embedded),
+                            "{label}, {solid:?}: {verdict:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The tube's two halves split by a plane touching its bore's rim at
 /// the point it returns, the lens's tied vertex.
 fn bore_rim_halves() -> (Vec<AtRestBody<f64>>, Point3<f64>) {
+    bore_rim_halves_at(0.3, 1.0)
+}
+
+/// [`bore_rim_halves`] with the plane through the rim at azimuth `az`
+/// (`0` the bore's seam), its normal turned by `s`.
+fn bore_rim_halves_at(az: f64, s: f64) -> (Vec<AtRestBody<f64>>, Point3<f64>) {
     let lp = bulge_loop(
         [(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0)]
             .iter()
@@ -221,11 +255,11 @@ fn bore_rim_halves() -> (Vec<AtRestBody<f64>>, Point3<f64>) {
         .unwrap()
         .body
         .into_body();
-    let (t, az) = (0.2_f64, 0.3_f64);
+    let t = 0.2_f64;
     let d = Vec3::new(az.cos(), 0.0, az.sin());
     let n = Vec3::new(0.0, 1.0, 0.0) * t.cos() - d * t.sin();
     let p = Point3::new(0.5 * d.x, 1.0, 0.5 * d.z);
-    let plane = topo::test_support::split_plane(p, n, tol());
+    let plane = topo::test_support::split_plane(p, n * s, tol());
     let halves: [Body<f64>; 2] = halves_at_rest("the bore rim", &tube, &plane);
     (
         halves
@@ -320,14 +354,13 @@ fn embedded_of(label: &str, body: &Body<f64>, faces: Vec<topo::FaceKey>) -> Embe
 /// lens, its curve tangent to its straight side at both ends, both in
 /// one cell, is read at both ends at second order. In half 0 the bore
 /// wall and the section share both arcs of the section ellipse, read as
-/// the one conic, so the walk goes on to the cap's chord touching the
-/// wall's ellipse at the vertex they share alone, where no reading reads
-/// the wall's curve through that vertex at second order, and the half
-/// refuses at the depth budget on that pair
-/// (`work/embedcorner/a-curve-read-through-a-vertex-shared-alone-is-not-read-at-its-tie.md`).
+/// the one conic, and the cap's chord touches the wall's ellipse at the
+/// vertex they share alone, the two faces on one side of the plane of
+/// the tie's ray and parting: the arm reads the wall's curve through
+/// that vertex as its tied side, and the half is embedded in every pose.
 /// The wall and the section, asked alone, are embedded. Red if a tie
-/// refuses at once where the arm reads it, the lens half is not read, or
-/// the shared arcs are not read as their one conic.
+/// refuses at once where the arm reads it, a half is not read, or the
+/// shared arcs are not read as their one conic.
 #[test]
 fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (label, body, _) in posed("plate ∪ cutter", &plane_tangent_to_a_hole()) {
@@ -344,29 +377,11 @@ fn a_solid_holding_a_tied_vertex_is_read_at_second_order() {
     for (i, half) in halves.iter().enumerate() {
         for (label, body, _) in posed(&format!("half {i}"), half) {
             for (solid, verdict) in at_its_ties(&label, &body) {
-                if i == 1 {
-                    assert!(
-                        matches!(verdict, Embedding::Embedded),
-                        "{label}, {solid:?}: the lens half is read: {verdict:?}"
-                    );
-                } else {
-                    let Embedding::Refused(EngineRefusal::Budget {
-                        stop: CellBudget::Depth { .. },
-                        a,
-                        b,
-                    }) = verdict
-                    else {
-                        panic!(
-                            "{label}, {solid:?}: the cap and the wall at the depth budget: {verdict:?}"
-                        );
-                    };
-                    assert!(
-                        matches!(
-                            kinds(&body, [a, b]),
-                            ["plane", "cylinder"] | ["cylinder", "plane"]
-                        ) && shared(&body, a, b) == 0,
-                        "{label}, {solid:?}: the cap's plane and the bore wall, no edge shared"
-                    );
+                assert!(
+                    matches!(verdict, Embedding::Embedded),
+                    "{label}, {solid:?}: half {i} is read: {verdict:?}"
+                );
+                if i == 0 {
                     // The two faces sharing both arcs of the section
                     // ellipse, asked alone, are read as its one conic.
                     let faces = body.faces_of_solid(solid).unwrap();
