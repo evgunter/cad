@@ -122,3 +122,30 @@
   `graph-find-node` as one lane (`graph/cones-and-find`; single FULL,
   Opus 5.5). The second lane builds nothing locally: CI is its
   compiler, which keeps the shared laptop's disk and CPU flat.
+- 2026-12-06 — PR 8536 (`graph-cones-and-focus` + `graph-find-node`)
+  merged. Single FULL review: mergeable, no MAJOR. One fix pass:
+  - the variable readers now come from the drawn (landed) document;
+  - an arrow that skips the selected node is drawn plain in "Around
+    the selection", not hidden (G6: an arrow is one read);
+  - new rows for the arrow rule's edges, the toggle's refit, find's
+    wrap, and the marks against a plain border and dimmed boxes.
+
+  The lane never built locally (CI was its compiler); its clone is
+  reclaimed. PR 8538 (`graph-retire-the-features-pane`) is in review.
+- 2026-12-06 — PR 8538 (`graph-retire-the-features-pane`) merged: the
+  recipe graph replaces the feature tree. It had a single FULL review
+  (one MAJOR: on-screen pick prompts still said "in the tree") and one
+  fix pass, which:
+  - reworded the prompts and added a guard row;
+  - capped the graph share so Properties keeps its room at 1280×800,
+    and reverted the test-window workarounds;
+  - made follow-selection a least pan, not a centring;
+  - gave boxes AccessKit names and Tab reach;
+  - pointed a poisoned indicator at its cause;
+  - spelled row membership once.
+
+  The main row `the-viewer-has-no-graph-view-of-the-document` is closed.
+  The lane filed `graph-draws-no-space-node` (P1/M), now dispatched
+  (`graph/space-boxes`, single FULL, Opus 5.5, reusing the pane lane's
+  clone and target), and `rename-tree-to-nodes` (P3/E). The
+  orchestrator filed `the-graph-pane-starts-as-a-sliver` (P2/E).

@@ -1633,6 +1633,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                             editor_core::ProfileEdgeRef::Piece {
                                 step: StepId::new(0, tagged(8)),
                                 role: editor_core::PieceRole::Leg,
+                                member: Vec::new(),
                             }
                             .into(),
                         )],
@@ -1885,6 +1886,7 @@ fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
             ProfileVertexRef::Piece {
                 step: StepId::new(0, tagged(1)),
                 role: editor_core::PieceRole::Leg,
+                member: Vec::new(),
             },
         )],
     };
@@ -1895,6 +1897,7 @@ fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
             ProfileEdgeRef::Piece {
                 step: StepId::new(0, tagged(step)),
                 role: editor_core::PieceRole::Leg,
+                member: Vec::new(),
             }
             .into(),
         )],
@@ -2057,7 +2060,7 @@ fn a_parting_says_where_and_claims_no_cause() {
 fn the_path_and_upstream_scopes_state_which_one_answered() {
     use editor_core::{RecipeEditRef, UpstreamCause};
     use geom_core::predicate::Sign;
-    let count = SlotId::Stations.label();
+    let count = SlotId::VDegree.label();
     let path = [
         (
             Diagnosis::PredicateFlip {
@@ -2072,7 +2075,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
         (
             Diagnosis::StructuralParam {
                 node: RecipeNodeId::new(0, tagged(9)),
-                param: SlotId::Stations,
+                param: SlotId::VDegree,
             },
             format!(
                 "a structural parameter changed on the derivation path: slot {count} of node 000000000009"
@@ -2120,7 +2123,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
         (
             upstream(UpstreamCause::StructuralParam {
                 node: RecipeNodeId::new(0, tagged(10)),
-                param: SlotId::Stations,
+                param: SlotId::VDegree,
             }),
             format!("a structural parameter changed: slot {count} of node 00000000000a{tail}"),
         ),
@@ -2631,6 +2634,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                             editor_core::ProfileVertexRef::Piece {
                                 step: StepId::new(0, tagged(0)),
                                 role: editor_core::PieceRole::Leg,
+                                member: Vec::new(),
                             },
                         )],
                     })
@@ -2702,6 +2706,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                     path: vec![RoleSeg::LateralEdge(editor_core::ProfileVertexRef::Piece {
                         step: StepId::new(0, tagged(2)),
                         role: editor_core::PieceRole::Leg,
+                        member: Vec::new(),
                     })],
                 }),
             },
@@ -2881,6 +2886,7 @@ test_utils::f6_variants! {
         StrandedSpace,
         ProductOutsideWorld,
         ValueDropped,
+        ValueRemeasured,
         AnonymousVarRemoved,
         YieldRemoved,
         BoundDropped,
@@ -3007,6 +3013,17 @@ fn maintenance_display_says_what_the_edit_did() {
             vec![
                 "Place 000000000005's spin about x read #0:0000000000070000",
                 "this edit dropped the value",
+            ],
+        ),
+        (
+            Maintenance::ValueRemeasured {
+                placement: held(5, "Place"),
+                coord: editor_core::Coord::slide(editor_core::TargetAxis::Y),
+                by: editor_core::SpokenVar::new(editor_core::VarId::new(0, tagged(7)), None),
+            },
+            vec![
+                "Place 000000000005's slide along y read #0:0000000000070000",
+                "it measured the freedom again where the copy stands",
             ],
         ),
         (
@@ -3216,6 +3233,7 @@ fn a_step_id_fault_names_the_id_or_the_count() {
                         editor_core::ProfileEdgeRef::Piece {
                             step: StepId::new(0, tagged(9)),
                             role: editor_core::PieceRole::Leg,
+                            member: Vec::new(),
                         }
                         .into(),
                     )],
@@ -3238,7 +3256,7 @@ fn a_step_id_fault_names_the_id_or_the_count() {
             node: held(4, "Extrude"),
         },
         &[
-            "Extrude 000000000004 holds no profile program",
+            "Extrude 000000000004 holds no profile or path program",
             "no program to set",
         ],
         &["SetProgramOnNonProfile"],

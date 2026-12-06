@@ -2,8 +2,7 @@
 id: node-sweep-evaluates-along-its-path
 kind: unit
 title: wire_sweep places the path on the profile and builds the chain sweep, named per leg
-status: parked
-blocked_on: [a-planar-chain-sweeps-as-one-body-of-extrude-and-revolve-walls, a-document-holds-a-path-and-a-sweep-reads-it]
+status: open
 opened: 2026-12-05
 priority: P1
 cost: M

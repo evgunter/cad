@@ -2,7 +2,8 @@
 id: a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner
 kind: issue
 title: At Interval a chart line through a reflex corner is enclosed about a hundred ulps wide, past the touch, so the cell beside the corner is cut by it and refused at every depth
-status: open
+status: dispatched
+branch: embedchart/reflex-corner-few-ulps
 opened: 2026-12-05
 priority: P1
 cost: M
