@@ -40,9 +40,8 @@ use geom_brep::{NearRun, RunFrom, RunPart};
 use geom_core::Real as _;
 
 use super::{
-    Band, Cell, CellBudget, CellRegion, EngineRefusal, FaceContainment, Interval, Margin, NearPart,
-    Point3, RegionMemo, SELF_INTERSECTION_GAP, Shared, Sign, Which, Window, WindowScalar,
-    separation,
+    Band, Cell, CellBudget, CellRegion, EngineRefusal, FaceContainment, FaceRead, Interval, Margin,
+    NearPart, Point3, Regions, SELF_INTERSECTION_GAP, Shared, Sign, Which, separation,
 };
 use crate::cell_region::centre;
 use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
@@ -214,17 +213,17 @@ const PLACEMENT_PIECES: u32 = 1 << 16;
 /// station on the chart's singular set or not within `L` of the piece,
 /// the door answering neither `In` nor `Out`, a window read through a
 /// motion, or [`PLACEMENT_PIECES`] read; the cell reading then runs.
-fn by_placement<T: WindowScalar>(
+fn by_placement(
     at: &PartAt<'_, Interval>,
-    (w, side_b, index): (&Window<'_, T>, bool, usize),
+    w: &FaceRead<'_>,
     trim_low: f64,
-    region: &mut RegionMemo,
+    region: &mut Regions<'_>,
     band: Band,
 ) -> Option<Read> {
-    if w.placed.is_some() {
+    if w.posed {
         return None;
     }
-    let surface = &w.surface;
+    let surface = w.surface;
     let reach = geom::cover::carrier_reach(surface)?;
     let l = trim_low.min(0.25 * reach);
     if !past_the_band(l, band) {
@@ -304,7 +303,7 @@ fn by_placement<T: WindowScalar>(
                 {
                     return None;
                 }
-                match region.station(side_b, index, w, uv)? {
+                match region.station(w, uv)? {
                     p @ (FaceContainment::In | FaceContainment::Out) => p,
                     _ => return None,
                 }
@@ -434,20 +433,19 @@ const WITNESS_TRIES: usize = 16;
 /// points certainly on it ([module docs](self)). `boundary` is that
 /// face's boundary by key; `(side_b, index)` the window's place in the
 /// region memo.
-pub(super) fn distance_to_face<T: WindowScalar>(
+pub(super) fn distance_to_face(
     at: &PartAt<'_, Interval>,
-    face: (&Window<'_, T>, bool, usize),
+    w: &FaceRead<'_>,
     boundary: &Keyed<Interval>,
-    region: &mut RegionMemo,
+    region: &mut Regions<'_>,
     band: Band,
 ) -> Read {
-    let (w, side_b, index) = face;
     let (from, first) = match at {
         PartAt::Edge(carrier, span) => {
             let t = (lo_signed(span.0), hi(span.1));
             (
                 RunFrom::Span(carrier, *span),
-                piece_of(carrier, t, &w.surface),
+                piece_of(carrier, t, w.surface),
             )
         }
         PartAt::Point(p) => (
@@ -456,7 +454,7 @@ pub(super) fn distance_to_face<T: WindowScalar>(
                 t: None,
                 enc: *p,
                 on: *p,
-                floor: geom::cover::carrier_floor(&w.surface, p),
+                floor: geom::cover::carrier_floor(w.surface, p),
             },
         ),
     };
@@ -497,26 +495,26 @@ pub(super) fn distance_to_face<T: WindowScalar>(
         };
         if let Some(trim_low) = trim_low
             && past_the_band(trim_low, band)
-            && let Some(read) = by_placement(at, face, trim_low, region, band)
+            && let Some(read) = by_placement(at, w, trim_low, region, band)
         {
             return read;
         }
     }
-    let root = Cell::of(w);
+    let root = w.root;
     let mut live: Vec<Pair> = Vec::new();
     let place = |cell: Cell,
                  piece: &Piece,
                  floor: f64,
-                 region: &mut RegionMemo,
+                 region: &mut Regions<'_>,
                  high: &mut Option<Interval>,
                  live: &mut Vec<Pair>| {
-        match region.ask(side_b, index, w, cell) {
+        match region.ask(w, cell) {
             CellRegion::Outside => return,
             CellRegion::Inside => {
                 let (cu, cv) = centre(cell.u, cell.v);
                 let toward = w.surface.point_jet(cu, cv).point;
                 let on = point_on(at, piece, &toward);
-                let (u, v) = nearest_in(&w.surface, cell, &on);
+                let (u, v) = nearest_in(w.surface, cell, &on);
                 let station = w.surface.point_jet(u, v).point;
                 keep_least(separation(&on, &station), high);
             }
@@ -567,7 +565,7 @@ pub(super) fn distance_to_face<T: WindowScalar>(
                     false
                 } else {
                     for half in [(*t0, tm), (tm, *t1)] {
-                        let piece = piece_of(carrier, half, &w.surface);
+                        let piece = piece_of(carrier, half, w.surface);
                         place(pair.cell, &piece, pair.low, region, &mut high, &mut live);
                     }
                     true
@@ -585,7 +583,7 @@ pub(super) fn distance_to_face<T: WindowScalar>(
                 match halves {
                     Some(halves) => {
                         for (u, v) in halves {
-                            let cell = Cell::on(&w.surface, u, v);
+                            let cell = Cell::on(w.surface, u, v);
                             place(cell, &pair.piece, pair.low, region, &mut high, &mut live);
                         }
                         true
@@ -610,15 +608,15 @@ pub(super) fn distance_to_face<T: WindowScalar>(
 /// farthest from what the two share first, each read as a part
 /// ([`distance_to_face`]) until one clears. A station of a cell not
 /// decided inside is never a witness.
-fn a_point_clear_of<T: WindowScalar>(
-    mine: (&Keyed<Interval>, &Window<'_, T>, bool, usize),
+fn a_point_clear_of(
+    mine: (&Keyed<Interval>, &FaceRead<'_>),
     shared: &[Point3<Interval>],
-    other: (&Window<'_, T>, bool, usize),
+    other: &FaceRead<'_>,
     other_keyed: &Keyed<Interval>,
-    region: &mut RegionMemo,
+    region: &mut Regions<'_>,
     band: Band,
 ) -> bool {
-    let (mine, mine_w, mine_side_b, mine_index) = mine;
+    let (mine, mine_w) = mine;
     let mid = |p: &Point3<Interval>| p.map(|c| geom::mid_param(lo_signed(c), hi(c)));
     let reach = |p: &Point3<Interval>| {
         let p = mid(p);
@@ -627,7 +625,7 @@ fn a_point_clear_of<T: WindowScalar>(
             .map(|q| (p - mid(q)).norm())
             .fold(f64::INFINITY, f64::min)
     };
-    let clears = |mut witnesses: Vec<Point3<Interval>>, region: &mut RegionMemo| {
+    let clears = |mut witnesses: Vec<Point3<Interval>>, region: &mut Regions<'_>| {
         witnesses.sort_by(|a, b| reach(b).total_cmp(&reach(a)));
         witnesses.into_iter().take(WITNESS_TRIES).any(|p| {
             matches!(
@@ -652,7 +650,7 @@ fn a_point_clear_of<T: WindowScalar>(
     // shares) needs: the centre stations of cells of the face's own
     // window its region decides inside, found by halving the cells it
     // leaves undecided, level by level.
-    let mut undecided = vec![Cell::of(mine_w)];
+    let mut undecided = vec![mine_w.root];
     for _ in 0..WITNESS_HALVINGS {
         let mut inside = Vec::new();
         let mut next = Vec::new();
@@ -664,8 +662,8 @@ fn a_point_clear_of<T: WindowScalar>(
                 ((c.u.0, mu), (mv, c.v.1)),
                 ((mu, c.u.1), (mv, c.v.1)),
             ] {
-                let cell = Cell::on(&mine_w.surface, u, v);
-                match region.ask(mine_side_b, mine_index, mine_w, cell) {
+                let cell = Cell::on(mine_w.surface, u, v);
+                match region.ask(mine_w, cell) {
                     CellRegion::Inside => {
                         let (cu, cv) = centre(cell.u, cell.v);
                         inside.push(mine_w.surface.point_jet(cu, cv).point);
@@ -694,15 +692,14 @@ fn a_point_clear_of<T: WindowScalar>(
 /// key and the distance found; a reading undecided at its budget, or a
 /// face with no part and no point found clear, as
 /// [`CellBudget::RunCuts`] on the two faces, which names no part.
-pub(super) fn ask<T: WindowScalar>(
-    (x, ix): (&Window<'_, T>, usize),
-    (y, iy): (&Window<'_, T>, usize),
+pub(super) fn ask(
+    (x, y): (&FaceRead<'_>, &FaceRead<'_>),
     sh: &Shared,
-    region: &mut RegionMemo,
+    region: &mut Regions<'_>,
     band: Band,
 ) -> Option<EngineRefusal> {
-    let shared = sh.cell(&x.boundary)?;
-    let (kx, ky) = (Keyed::of(&x.boundary), Keyed::of(&y.boundary));
+    let shared = sh.cell(x.boundary)?;
+    let (kx, ky) = (Keyed::of(x.boundary), Keyed::of(y.boundary));
     let budget = EngineRefusal::Budget {
         stop: CellBudget::RunCuts {
             max_run_cuts: RUN_CUTS,
@@ -711,11 +708,11 @@ pub(super) fn ask<T: WindowScalar>(
         b: y.face,
     };
     let sides = [
-        (&kx, (x, false, ix), (y, true, iy), &ky, Which::First),
-        (&ky, (y, true, iy), (x, false, ix), &kx, Which::Second),
+        (&kx, x, y, &ky, Which::First),
+        (&ky, y, x, &kx, Which::Second),
     ];
-    for (mine, (w, side_b, index), face, theirs, of) in sides {
-        let own = (mine, w, side_b, index);
+    for (mine, w, face, theirs, of) in sides {
+        let own = (mine, w);
         let parts = mine.parts_beside(theirs);
         if parts.is_empty() {
             let at: Vec<Point3<Interval>> = mine

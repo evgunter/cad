@@ -165,3 +165,15 @@ demos/tour/src/rocker.rs	1	owed(the-tour-authors-its-numbers-through-the-bare-do
 demos/tour/src/twopeg.rs	1	owed(the-tour-authors-its-numbers-through-the-bare-door)	peg	h	a number the demo's program wrote or computed at f64, entered at the scene's scalar
 demos/tour/src/twopeg.rs	1	owed(the-tour-authors-its-numbers-through-the-bare-door)	plate	PLATE.2	a number the demo's program wrote or computed at f64, entered at the scene's scalar
 demos/tour/src/twopeg.rs	1	owed(the-tour-authors-its-numbers-through-the-bare-door)	plate_with_holes	PLATE.2	a number the demo's program wrote or computed at f64, entered at the scene's scalar
+crates/geom-brep/src/extent.rs	1	owed(the-near-runs-cutter-lifts-its-f64-parameters-to-the-runs-scalar)	cut_middle	geom::mid_param(a, b)	a cut's middle between two held points, a parameter (the near run's cutter)
+crates/geom-brep/src/extent.rs	1	owed(the-near-runs-cutter-lifts-its-f64-parameters-to-the-runs-scalar)	held_span	a - shift	a periodic span's first end moved into its base turn, a parameter (the near run's cutter, read at the span's own scalar)
+crates/geom-brep/src/extent.rs	1	owed(the-near-runs-cutter-lifts-its-f64-parameters-to-the-runs-scalar)	held_span	b - shift	a periodic span's last end moved into its base turn, a parameter (the near run's cutter, read at the span's own scalar)
+crates/geom/src/cover/carrier.rs	1	concrete	carrier_piece_floor	t	a line piece's end parameter, where its height off a plane is read (concrete Interval, never the lane scalar)
+crates/topo/src/clearance/part_distance.rs	1	concrete	a_point_clear_of	t	an edge's middle parameter, where its witness point is evaluated (concrete Interval, never the lane scalar)
+crates/topo/src/clearance/part_distance.rs	1	concrete	by_placement	geom::mid_param(t0, t1)	a piece's middle parameter, where its point is evaluated (concrete Interval, never the lane scalar)
+crates/topo/src/clearance/part_distance.rs	1	concrete	off_carrier_along	tm	the piece's middle parameter the mean value is read about (concrete Interval, never the lane scalar)
+crates/topo/src/clearance/part_distance.rs	1	concrete	past_the_band	d	a distance from below decided against the band at the gap's site, an f64 bound read exactly (concrete Interval, never the lane scalar)
+crates/topo/src/clearance/part_distance.rs	1	concrete	piece_of	geom::mid_param(t0, t1)	a piece's middle parameter, a point of the part in it (concrete Interval, never the lane scalar)
+crates/topo/src/clearance/part_distance.rs	1	concrete	point_on	t0	a piece's first end, a parameter (concrete Interval, never the lane scalar)
+crates/topo/src/clearance/part_distance.rs	1	concrete	point_on	t0 + (t1 - t0) * f	a point of a piece toward a station, a parameter within the piece's span (concrete Interval, never the lane scalar)
+crates/topo/src/clearance/part_distance.rs	1	concrete	point_on	t1	a piece's last end, a parameter (concrete Interval, never the lane scalar)
