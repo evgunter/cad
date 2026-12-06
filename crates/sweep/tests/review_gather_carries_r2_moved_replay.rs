@@ -172,3 +172,43 @@ fn review_at_interval_a_moved_gathers_ties_are_the_moved_arrivals() {
         );
     }
 }
+
+/// The verdicts a `⊔` of two bricks logs where it is built, moved by a
+/// turn, and taken: at `f64` the moved leaf is finished again on its
+/// image (held, relogged by the taker); at a box scalar its replay is
+/// moved and its taker's gate runs.
+fn moved_gather_log<T: AtRestPolicy + geom_core::Decide>(
+    angle: T,
+) -> Vec<geom_core::k_stats::Verdict> {
+    let b = |x: f64| {
+        fin::<T>(
+            brick::<T>((x, x + 0.01), (-0.005, 0.005), (0.0, 0.01), tol()),
+            "a brick",
+        )
+    };
+    let (a, c) = (b(0.0), b(0.03));
+    let bracket = geom_core::k_stats::Bracket::open();
+    let mut assembled = topo::Assembled::<T>::new();
+    assembled.graft_finished(&a, None, tol()).unwrap();
+    assembled.graft_finished(&c, None, tol()).unwrap();
+    let leaf = T::leaf_assembled(assembled, tol()).expect("the leaf").leaf;
+    let turn = RigidMotion::rotation(UnitVec3::exact_z(), angle).unwrap();
+    let moved = LeafBody::moved_by(&leaf, &Isometry::Proper(turn), tol()).expect("moves");
+    topo::take::<T>(&Arc::new(moved), tol()).expect("taken");
+    bracket.finish().verdicts
+}
+
+/// A moved `⊔` logs one vector at `f64` and at plain `Interval` on a
+/// point turn, as a drive's witness and leaf must.
+#[test]
+fn review_a_moved_gather_logs_one_vector_at_every_lane() {
+    let point = moved_gather_log::<f64>(0.02);
+    let enclosed =
+        moved_gather_log::<geom_core::Interval>(geom_core::Interval::from_bounds(0.02, 0.02));
+    eprintln!(
+        "PROBE moved ⊔ log: f64 {} verdicts, Interval {}",
+        point.len(),
+        enclosed.len()
+    );
+    assert_eq!(point, enclosed, "a moved `⊔`'s log at f64 and at Interval");
+}
