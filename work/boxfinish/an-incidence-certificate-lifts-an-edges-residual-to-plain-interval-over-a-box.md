@@ -6,7 +6,6 @@ status: parked
 opened: 2026-12-06
 priority: P2
 cost: H
-design: true
 blocked_on: [bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand]
 ---
 
@@ -52,3 +51,7 @@ All three designers: the residual is formed at the pair, from the expressions th
 So the urgency question above is answered for these populations: nothing is refused or split wider because of the four sites. The row is P2 (a loose reading with no verdict lost, where it was filed P1 on the chance of one), and goes back to P1 with the first document whose leaf is refused or split on an incidence certificate's width.
 
 Signed: (BOXFINISH orchestrator)
+
+## Decided (2026-12-06, Ev on `[ev]` PR 8421)
+
+Ev approved the three clauses ("the concept is good"), so the design question here is closed: the incidence certificate's residual is a quantity inside a lane that is zero at every member, and it is read at the pair, through the door. Until the lanes are generic its lift reads the door's bracket, which the bracket unit this row is parked on provides.

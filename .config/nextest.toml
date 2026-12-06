@@ -75,6 +75,9 @@ failure-output = "immediate-final"
 # two catalogue reads moved onto the chooser); the gate's build, three
 # runs alone at 0.317, 0.311, 0.753 s on a runner at 1.225x the median:
 #    0.25 s  viewer::all story_assembly::the_windmill_story
+# A mate refusal drawn on every copy it does not reach, read at the gate
+# when a diff edited a README its file spells (hosted, alone):
+#    0.376 s  viewer::all frame_policy::a_mate_refusal_draws_every_copy_it_does_not_reach
 # The recipe graph read both ways over the whole corpus, one graph per
 # document: its arrows against `Doc::upstream`'s edges and its cones
 # against their closures, and against its parameter-edited twin's
@@ -839,6 +842,7 @@ not (
   (binary_id(sweep::all) & (test(=a_rim_arc_on_a_cylinder_beside_a_spline_wall::the_tube_walls_sub_arc_joints_are_smooth_edges) | test(=degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two) | test(=encl_curved_loft_shell::shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row) | test(=one_segment_loop::a_lofted_one_segment_section_is_four_quarter_walls) | test(=one_segment_loop::every_one_segment_circle_stack_builds_at_every_degree) | test(=pinned_corners_at_the_loft_door::a_full_turns_pinned_vertex_builds) | test(=pinned_corners_build::a_pinned_sub_arc_joint_builds_as_a_pinned_corner))) |
   (binary_id(sweep::all) & (test(=pair_doors_read_apart::a_spline_cap_beside_a_rods_wall_unions_until_it_touches) | test(=pair_doors_read_apart::the_lumps_of_a_bar_through_a_ball_union_with_a_spline_cap_between_them) | test(=pair_doors_read_apart::a_split_between_the_lumps_clears_their_sphere_patches))) |
   (binary_id(viewer::all) & test(=story_assembly::the_windmill_story)) |
+  (binary_id(viewer::all) & test(=frame_policy::a_mate_refusal_draws_every_copy_it_does_not_reach)) |
   (binary_id(viewer::all) & test(=recipe_graph::the_graph_is_the_schedulers_dag_over_the_corpus)) |
   (binary_id(viewer::all) & (test(=failure_site::a_folds_accumulated_shell_lights_its_members_faces) | test(=failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader))) |
   (binary_id(editor-core::all) & (test(=a_node_failure_carries_its_site::a_fold_steps_accumulated_shell_reads_back_to_its_members_faces) | test(=a_node_failure_carries_its_site::a_folded_crossing_reads_as_member_cells_and_a_minted_vertex_is_said))) |
@@ -1280,6 +1284,7 @@ filter = '''(binary_id(sweep::all) & (
   test(=germ_tilted_rod::other_spins_and_steeper_tilts_refuse_at_their_germs) |
   test(=germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint) |
   test(=germ_torus_components::two_donuts_in_general_pose_pass_the_germ_mint) |
+  test(=reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed) |
   test(=spline_subtract_intersect_census::every_op_of_a_spline_operand_refuses_typed_or_builds_right) |
   test(=verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly) |
   test(=verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume) |
