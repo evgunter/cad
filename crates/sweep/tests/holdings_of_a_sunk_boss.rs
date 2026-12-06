@@ -225,14 +225,9 @@ fn every_op_over_cut_in_balls_reads_every_holding() {
         topo::BooleanOp::Union,
         topo::BooleanOp::Intersect,
     ] {
-        let Ok(topo::BooleanResult::Body(out)) = topo::boolean_op_with(
-            op,
-            &slab,
-            &pair,
-            &topo::BooleanInputs::default(),
-            topo::SweepStrategy::Realized,
-            t,
-        ) else {
+        let Ok(topo::BooleanResult::Body(out)) =
+            topo::boolean_op_with(op, &slab, &pair, topo::SweepStrategy::Realized, t)
+        else {
             panic!("{op:?}: the op builds");
         };
         cut += usize::from(closes_a_cut(&out, 1));

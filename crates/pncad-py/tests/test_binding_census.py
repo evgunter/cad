@@ -722,6 +722,11 @@ BOUND_AS = {
     # map reads the word off the class, so the fieldless mirror asks
     # the Python caller no new question.
     "NodeErrorClass": "EvaluationError.kind",
+    # What stood a body past the session box, on `NodeErrorKind`'s
+    # `PastSessionBox`: one class per kind (`past_session_box_placement`,
+    # `_profile_frame`, `_lift`, `_reflection`, `_computing_frame`), the
+    # `PartFault` row's flattening one level in.
+    "StoodBy": "EvaluationError.kind",
     "NodeValue": "Value",
     # The gather's refusal class, flattened to the tag its carrier
     # already publishes — the `NodeErrorKind` row's shape exactly.
@@ -1029,6 +1034,10 @@ BOUND_AS = {
     # `LoftFault` is what `EditError::LoftShape` carries, and its arms
     # cross at the carrier's second word.
     "LoftFault": "EditError.inner_variant",
+    # `PathFault` is what `ProgramRefusal::NotAPath` carries: the
+    # refusal crosses as `not_a_path` at the carrier's second word, and
+    # which fault it was in the message.
+    "PathFault": "EditError.inner_variant",
     # Which primitive a measure is, without its references: Python reads
     # it as the primitive's verb word.
     "MeasureVerb": "MeasurePrimitive.verb",
@@ -1153,6 +1162,9 @@ BOUND_AS = {
     "SlideAxes": "MateFault.slides",
     # An orientation's axes are the words `Orientation` takes.
     "SignedAxis": "Orientation",
+    # A mate as a gesture takes it, its orientation unwritten where
+    # `Mate(on, to)` is given no `orient=`: `Mate` is it.
+    "Mating": "Mate",
     # A body's own frame at a corner it has, as a pose to read; a frame
     # it cannot read raises `EditError` under the pin refusal's own
     # word.
@@ -2661,6 +2673,10 @@ NOT_BOUND = {
     # `FreeVar.__repr__` prints.
     "UnitSym": SHAPE,
     "PartialPath": SHAPE,
+    # An ended path's result (`crate::profile`): Python reads a path's
+    # chain through the sweep and profile doors that consume it, never as
+    # a value of its own, as `PartialPath`.
+    "OpenPath": SHAPE,
     # The fillet refusal envelope's entry types. A Python caller reads
     # the same content off `PathError.corners` — one `(x, y, reason)`
     # row per refusing corner, the reason its stable tag — so the Rust
@@ -3838,6 +3854,7 @@ MEMBERS_BOUND_AS = {
     "Maintenance::YieldRemoved": "Maintenance.variant",
     "Maintenance::ValueDropped": "Maintenance.variant",
     "Maintenance::BoundDropped": "Maintenance.variant",
+    "Maintenance::ValueRemeasured": "Maintenance.variant",
     "DistributionFault::NonFinite": "DistributionFault.variant",
     "DistributionFault::SigmaNotPositive": "DistributionFault.variant",
     "DistributionFault::NominalOutsideSupport": "DistributionFault.variant",
@@ -3942,6 +3959,7 @@ MEMBERS_BOUND_AS = {
     "EditError::PinUnchanged": "EditError.variant",
     "EditError::LabelUnchanged": "EditError.variant",
     "EditError::BoundShape": "EditError.variant",
+    "EditError::SeatUnread": "EditError.variant",
     "EvalError::UnresolvedVar": "EvalError.variant",
     "EvalError::OutputRead": "EvalError.variant",
     "EvalError::VarKindMismatch": "EvalError.variant",
@@ -4567,6 +4585,9 @@ MEMBERS_NOT_BOUND = {
     # kernel-owned), so the door could not succeed. `sweep_body` carries
     # the same citation in `NOT_BOUND`.
     "Node::Sweep": f"{GAP}: G2 sweep — no `Node.sweep`, `wire_sweep` refusing",
+    # The path a sweep reads: bound with the sweep, which reads it, and
+    # not before, since a path alone builds nothing.
+    "Node::Path": f"{GAP}: G2 sweep — no `Node.path`, bound with `Node.sweep`",
 }
 
 

@@ -659,14 +659,7 @@ pub fn union<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_op_with(
-        BooleanOp::Union,
-        a,
-        b,
-        &BooleanInputs::of(a, b),
-        SweepStrategy::Realized,
-        tol,
-    )
+    boolean_op_with(BooleanOp::Union, a, b, SweepStrategy::Realized, tol)
 }
 
 /// A ∩* B (module docs).
@@ -688,14 +681,7 @@ pub fn intersect<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_op_with(
-        BooleanOp::Intersect,
-        a,
-        b,
-        &BooleanInputs::of(a, b),
-        SweepStrategy::Realized,
-        tol,
-    )
+    boolean_op_with(BooleanOp::Intersect, a, b, SweepStrategy::Realized, tol)
 }
 
 /// A ∖* B (module docs).
@@ -717,24 +703,54 @@ pub fn subtract<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_op_with(
-        BooleanOp::Subtract,
-        a,
-        b,
-        &BooleanInputs::of(a, b),
-        SweepStrategy::Realized,
-        tol,
-    )
+    boolean_op_with(BooleanOp::Subtract, a, b, SweepStrategy::Realized, tol)
 }
 
-/// The shared pipeline (module docs), with an explicit
-/// [`SweepStrategy`] — the idealized/realized door (PERF-PLAN §4.4):
+/// The shared pipeline (module docs), each operand's own records
+/// ([`crate::FinishedBody::records`]) carried into the result, with an
+/// explicit [`SweepStrategy`] — the idealized/realized door (PERF-PLAN §4.4):
 /// the tree only changes candidate GENERATION, so both strategies
 /// produce bit-identical results; the differential suite runs full
 /// ops through both and pins exactly that. Production wrappers pass
 /// [`SweepStrategy::Realized`]. It is the placed door
 /// ([`boolean_placed`]) over two operands already in the computing
 /// frame, so the two are one implementation.
+///
+/// # The records are the operands'
+///
+/// No caller hands the op a record: the door takes none, and the type
+/// the op carries them in is the boolean engine's own.
+///
+/// ```compile_fail,E0603
+/// let _: Option<topo::boolean::BooleanInputs> = None;
+/// ```
+///
+/// ```compile_fail,E0061
+/// fn op(a: &topo::AtRestBody<f64>, records: &topo::OperandRecords) {
+///     let _ = topo::boolean_op_with(
+///         topo::BooleanOp::Union,
+///         a,
+///         a,
+///         records,
+///         topo::SweepStrategy::Realized,
+///         geom_core::Tol::witness(),
+///     );
+/// }
+/// ```
+///
+/// The same call without the records compiles:
+///
+/// ```
+/// fn op(a: &topo::AtRestBody<f64>) {
+///     let _ = topo::boolean_op_with(
+///         topo::BooleanOp::Union,
+///         a,
+///         a,
+///         topo::SweepStrategy::Realized,
+///         geom_core::Tol::witness(),
+///     );
+/// }
+/// ```
 ///
 /// # Panics
 ///
@@ -749,14 +765,13 @@ pub fn boolean_op_with<F: crate::FinishedBody>(
     op: BooleanOp,
     a: &F,
     b: &F,
-    inputs: &BooleanInputs,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<F::Scalar>, BooleanError>
 where
     F::Scalar: Decide + Bounds,
 {
-    boolean_placed(op, (Placed::own(a), Placed::own(b)), inputs, strategy, tol)
+    boolean_placed(op, (Placed::own(a), Placed::own(b)), strategy, tol)
         .map(|(result, _)| result)
         .map_err(|refusal| match refusal {
             PlacedBooleanError::Boolean(error) => error,
@@ -872,7 +887,8 @@ pub enum PlacedBooleanError {
 
 /// **The pair Boolean over two placed operands**: each taken into the
 /// computing frame by its placement ([`Placed::taken`], `a` first), then
-/// the shared pipeline over the two (module docs; a subtract whose tool
+/// the shared pipeline over the two, each one's own records carried
+/// (module docs; a subtract whose tool
 /// is cut by material first, `nary::cut_by_material`), returned with the
 /// two it read ([`PairTaken`]). The moves are the
 /// door's, so an operand's data is read into another's frame here and
@@ -892,7 +908,6 @@ pub enum PlacedBooleanError {
 pub fn boolean_placed<'p, F: crate::FinishedBody>(
     op: BooleanOp,
     (a, b): (Placed<'p, F>, Placed<'p, F>),
-    inputs: &BooleanInputs,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<(BooleanResult<F::Scalar>, PairTaken<'p, F>), PlacedBooleanError>
@@ -909,6 +924,7 @@ where
         b: taken(b, super::Operand::B)?,
     };
     let (a, b) = (&*read.a, &*read.b);
+    let inputs = &BooleanInputs::of(a, b);
     let result = match op {
         BooleanOp::Subtract => super::nary::cut_by_material(a, b, inputs, strategy, tol)
             .map_err(PlacedBooleanError::Boolean)?,

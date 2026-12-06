@@ -1196,23 +1196,161 @@ pub fn canonical_composite(
             ),
             den: squared(),
         },
-        CanonicalSurface::Torus { major, minor } => {
-            let w2 = squared();
-            let shifted = ch_add(
-                &sum_of_squares(&g),
-                &ch_scale_left(major.sqr() - minor.sqr(), &w2),
-            );
-            let four_r2 = Interval::point(4.0) * major.sqr();
-            CompositeForm {
-                num: ch_sub(
-                    &ch_mul(&shifted, &shifted),
-                    &ch_scale_left(four_r2, &ch_mul(&radial(), &w2)),
-                ),
-                den: ch_mul(&w2, &w2),
-            }
-        }
+        CanonicalSurface::Torus { major, minor } => torus_by_span(&g, &w, major, minor),
     };
     Ok(form)
+}
+
+/// **How one span of a net is posed against the canonical torus**: about
+/// the torus's centre, or about a point `k` of the tube's core. Both are
+/// the same polynomial, so the pose decides nothing; it picks the
+/// association whose terms are the smaller on the span
+/// ([`TorusPose::of`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TorusPose {
+    /// `f = (|q|² + R² − r²)² − 4R²·(q_x² + q_y²)`.
+    Centre,
+    /// With `q = k + p`, `k = (k_x, k_y, 0)` an exact point:
+    /// `f = (C + 2k·p + |p|²)² + 4R²·(p_z² − r²)`, `C = |k|² − R² − r²`.
+    Core([f64; 2]),
+}
+
+impl TorusPose {
+    /// **The pose of one span**, read from its own `f64` control data:
+    /// `g` its weighted coordinate rows in the torus's frame and `w` its
+    /// weight row. At the span's middle control ratio `q`, `k` is `q`
+    /// pushed to radius `R` in its meridian plane, and the span is posed
+    /// about `k` where the terms there are the smaller, each read as the
+    /// sum of its terms' magnitudes: about the core
+    /// `(|C| + 2|k·p| + |p|²)² + 4R²(p_z² + r²)`, about the centre
+    /// `(|q|² + |R² − r²|)² + 4R²ρ²`. On a thin tube far from the axis the
+    /// core's are of size `R²r²` and the centre's `R⁴`; near the axis (a
+    /// horn's or a spindle's apex, a fat ring's inner equator) the
+    /// centre's are the smaller. Off the meridian planes (`q` on the
+    /// axis) and on data that is not finite, the centre. A schedule's
+    /// reading: any pose is the same form.
+    #[must_use]
+    pub fn of(g: [&[f64]; 3], w: &[f64], (major, minor): (f64, f64)) -> Self {
+        let m = w.len() / 2;
+        let (Some(&wm), Some(&x), Some(&y), Some(&z)) =
+            (w.get(m), g[0].get(m), g[1].get(m), g[2].get(m))
+        else {
+            return Self::Centre;
+        };
+        let q = [x / wm, y / wm, z / wm];
+        let rho2 = q[0].powi(2) + q[1].powi(2);
+        let rho = rho2.sqrt();
+        if !(rho > 0.0 && rho.is_finite() && q[2].is_finite() && major.is_finite()) {
+            return Self::Centre;
+        }
+        let k = [major * q[0] / rho, major * q[1] / rho];
+        let p = [q[0] - k[0], q[1] - k[1], q[2]];
+        let (r2, big2) = (minor.powi(2), major.powi(2));
+        let p2 = p[0].powi(2) + p[1].powi(2) + p[2].powi(2);
+        let c = k[0].powi(2) + k[1].powi(2) - big2 - r2;
+        let dot = 2.0 * (k[0] * p[0] + k[1] * p[1]);
+        let core = (c.abs() + dot.abs() + p2).powi(2) + 4.0 * big2 * (p[2].powi(2) + r2);
+        let centre = (rho2 + q[2].powi(2) + (big2 - r2).abs()).powi(2) + 4.0 * big2 * rho2;
+        if core < centre {
+            Self::Core(k)
+        } else {
+            Self::Centre
+        }
+    }
+}
+
+/// The canonical torus's form along a net written in its frame, each
+/// span posed as [`TorusPose::of`] reads it at the span's coefficient
+/// brackets' middles: about the centre, or about a point `k` of the
+/// tube's core, where no term of the numerator is larger than `R²·r²`
+/// on a span near `k`, and the `R⁴` the form about the centre carries
+/// and cancels never enters. `k` is an exact point, and only `C`
+/// carries its distance from the core.
+fn torus_by_span(
+    g: &[BernsteinSpans; 3],
+    w: &BernsteinSpans,
+    major: Interval,
+    minor: Interval,
+) -> CompositeForm {
+    let degree = w.degree;
+    let four_r2 = Interval::point(4.0) * major.sqr();
+    let r2 = minor.sqr();
+    let lin = bern_weights(degree, degree);
+    let quad = bern_weights(2 * degree, 2 * degree);
+    let sq = |a: &[Interval]| bern_mul_row_with(a, a, &lin);
+    let (mut num, mut den) = (Vec::new(), Vec::new());
+    for (j, wj) in w.spans.iter().enumerate() {
+        let (gx, gy, gz) = (&g[0].spans[j], &g[1].spans[j], &g[2].spans[j]);
+        let middles = |row: &[Interval]| row.iter().map(|x| mid(*x)).collect::<Vec<_>>();
+        let pose = TorusPose::of(
+            [&middles(gx), &middles(gy), &middles(gz)],
+            &middles(wj),
+            (mid(major), mid(minor)),
+        );
+        let w2 = sq(wj);
+        let sz = sq(gz);
+        let row = match pose {
+            TorusPose::Centre => {
+                let (sx, sy) = (sq(gx), sq(gy));
+                let shifted: Vec<Interval> = (0..w2.len())
+                    .map(|i| (sx[i] + sy[i] + sz[i]) + (major.sqr() - r2) * w2[i])
+                    .collect();
+                let radial: Vec<Interval> = (0..w2.len()).map(|i| sx[i] + sy[i]).collect();
+                let first = bern_mul_row_with(&shifted, &shifted, &quad);
+                let second = bern_mul_row_with(&radial, &w2, &quad);
+                first
+                    .iter()
+                    .zip(&second)
+                    .map(|(a, b)| *a - four_r2 * *b)
+                    .collect()
+            }
+            TorusPose::Core(k) => {
+                let kx = (Interval::point(k[0]), Interval::point(k[1]));
+                let c = kx.0.sqr() + kx.1.sqr() - major.sqr() - r2;
+                let shift = |gd: &[Interval], kd: Interval| -> Vec<Interval> {
+                    gd.iter().zip(wj).map(|(g, w)| *g - kd * *w).collect()
+                };
+                let (px, py) = (shift(gx, kx.0), shift(gy, kx.1));
+                let two = Interval::point(2.0);
+                let dot: Vec<Interval> = px
+                    .iter()
+                    .zip(&py)
+                    .map(|(x, y)| two * kx.0 * *x + two * kx.1 * *y)
+                    .collect();
+                let dot_w = bern_mul_row_with(&dot, wj, &lin);
+                let (sx, sy) = (sq(&px), sq(&py));
+                let a: Vec<Interval> = (0..w2.len())
+                    .map(|i| c * w2[i] + dot_w[i] + (sx[i] + sy[i] + sz[i]))
+                    .collect();
+                let axial: Vec<Interval> = sz.iter().zip(&w2).map(|(z, w)| *z - r2 * *w).collect();
+                let a2 = bern_mul_row_with(&a, &a, &quad);
+                let tube = bern_mul_row_with(&axial, &w2, &quad);
+                a2.iter()
+                    .zip(&tube)
+                    .map(|(a, t)| *a + four_r2 * *t)
+                    .collect()
+            }
+        };
+        num.push(row);
+        den.push(bern_mul_row_with(&w2, &w2, &quad));
+    }
+    let shaped = |spans| BernsteinSpans {
+        degree: 4 * degree,
+        breaks: w.breaks.clone(),
+        spans,
+    };
+    CompositeForm {
+        num: shaped(num),
+        den: shaped(den),
+    }
+}
+
+/// A bracket's middle: the `f64` control data a span's torus pose is read
+/// from ([`TorusPose::of`]). The pose's anchor is built from it, and the
+/// form is the same polynomial whichever pose and anchor are read.
+fn mid(x: Interval) -> f64 {
+    use crate::real::Bounds;
+    crate::mid_param(x.lo(), x.hi())
 }
 
 /// The exact-rational oracle the containment rows below compare against,

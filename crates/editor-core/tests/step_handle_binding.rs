@@ -124,7 +124,8 @@ fn a_handle_binds_to_the_id_its_placement_minted() {
         wall,
         ProfileEdgeRef::Piece {
             step: p.ids[0][2],
-            role: PieceRole::RunOut
+            role: PieceRole::RunOut,
+            member: Vec::new(),
         }
     );
     let drawn = p.pieces(&doc.var_env(), tol()).unwrap();

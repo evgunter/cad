@@ -13,9 +13,9 @@
 //!   face's own cover (`cover::face_cover`, its proven constraints met
 //!   in). A face with no cover is a region the box cannot bound.
 //! - **From inside, by points known to lie on it**: each vertex, each
-//!   certified edge's own points over its span
-//!   (`geom_brep::edge_coordinate_reach_below`, exact on lines and circle
-//!   arcs), and each face's points where its extremes need not be on its
+//!   certified edge's own points over its span, toward each face of
+//!   the box (`geom_brep::edge_coordinate_along_below`, exact on lines
+//!   and circle arcs), and each face's points where its extremes need not be on its
 //!   boundary (`cover::face_extreme_points`, each placed on the face).
 //!
 //! A body is in the box only where its cover is (`session_box_reach`).
@@ -57,21 +57,279 @@ use crate::cover::EdgeUncovered;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::validate::ValidationError;
 
+/// **One axis of the world**, as a face of the session box is named.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BoxAxis {
+    /// `x`.
+    X,
+    /// `y`.
+    Y,
+    /// `z`.
+    Z,
+}
+
+/// **One face of the session box**: an axis, and which end of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BoxWall {
+    /// The axis the face is square to.
+    pub axis: BoxAxis,
+    /// Whether the face is at the axis's positive end.
+    pub positive: bool,
+}
+
+impl BoxWall {
+    /// The six faces, `+x`, `-x`, `+y`, `-y`, `+z`, `-z`.
+    pub const ALL: [Self; 6] = [
+        Self::of(BoxAxis::X, true),
+        Self::of(BoxAxis::X, false),
+        Self::of(BoxAxis::Y, true),
+        Self::of(BoxAxis::Y, false),
+        Self::of(BoxAxis::Z, true),
+        Self::of(BoxAxis::Z, false),
+    ];
+
+    const fn of(axis: BoxAxis, positive: bool) -> Self {
+        Self { axis, positive }
+    }
+
+    /// Its place in [`Self::ALL`].
+    const fn slot(self) -> usize {
+        let first = match self.axis {
+            BoxAxis::X => 0,
+            BoxAxis::Y => 2,
+            BoxAxis::Z => 4,
+        };
+        if self.positive { first } else { first + 1 }
+    }
+
+    /// A point's coordinate toward this face: its own along the axis, or
+    /// that negated at the negative end.
+    fn along<T: Decide>(self, p: Point3<T>) -> T {
+        let c = match self.axis {
+            BoxAxis::X => p.x,
+            BoxAxis::Y => p.y,
+            BoxAxis::Z => p.z,
+        };
+        if self.positive { c } else { -c }
+    }
+}
+
+impl core::fmt::Display for BoxWall {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let sign = if self.positive { '+' } else { '-' };
+        let axis = match self.axis {
+            BoxAxis::X => 'x',
+            BoxAxis::Y => 'y',
+            BoxAxis::Z => 'z',
+        };
+        write!(f, "{sign}{axis}")
+    }
+}
+
+/// **A face of the session box a body reaches past, and by how much**:
+/// the box's decision on that face, its margin the box's extent less the
+/// body's farthest coordinate toward it (negative). A reporting value: it
+/// says which way the body went out, since a refused body is not drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PastWall {
+    /// The face.
+    pub wall: BoxWall,
+    /// The box's extent less the reach toward it, metres (negative).
+    pub margin: geom_core::MarginDiag,
+}
+
+/// **Every face of the session box a body reaches past**, in
+/// [`BoxWall::ALL`]'s order: never empty.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PastWalls(Vec<PastWall>);
+
+impl PastWalls {
+    /// The faces, `None` where there are none.
+    #[must_use]
+    pub fn new(walls: Vec<PastWall>) -> Option<Self> {
+        (!walls.is_empty()).then_some(Self(walls))
+    }
+
+    /// Each face, in [`BoxWall::ALL`]'s order.
+    pub fn iter(&self) -> impl Iterator<Item = &PastWall> {
+        self.0.iter()
+    }
+}
+
+impl core::fmt::Display for PastWalls {
+    /// "+x by 40 m, -y by 3 m": each face, and how far past it.
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        for (i, past) in self.0.iter().enumerate() {
+            let join = if i == 0 { "" } else { ", " };
+            write!(
+                f,
+                "{join}{} by {} m",
+                past.wall,
+                past.margin.readable_below_zero()
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// **Where the session box found a body past it**
+/// ([`crate::ValidationError::OutsideSessionBox`],
+/// [`crate::ValidationError::SessionBoxUnshown`]): the faces it reaches
+/// past, and whether a point of the body was shown past them or only the
+/// kernel's bound on its faces reaches there.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BoxFinding {
+    /// A point known to lie on the body is past these faces.
+    Outside(PastWalls),
+    /// The kernel's bound on the body's faces reaches past these faces,
+    /// and no point it reads on the body does: the body may lie inside.
+    Unshown(PastWalls),
+}
+
+impl BoxFinding {
+    /// The faces the body, or the kernel's bound on it, reaches past.
+    #[must_use]
+    pub fn walls(&self) -> &PastWalls {
+        match self {
+            Self::Outside(walls) | Self::Unshown(walls) => walls,
+        }
+    }
+
+    /// The finding, as the gate reports it.
+    #[must_use]
+    pub fn into_finding(self) -> ValidationError {
+        match self {
+            Self::Outside(walls) => ValidationError::OutsideSessionBox { walls },
+            Self::Unshown(walls) => ValidationError::SessionBoxUnshown { walls },
+        }
+    }
+}
+
+impl core::fmt::Display for BoxFinding {
+    /// What the box found, with no recourse: the recourse is the door's
+    /// that put the body there.
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let extent = geom_core::tolerance::SESSION_BOX_EXTENT;
+        match self {
+            Self::Outside(walls) => write!(
+                f,
+                "the body reaches past the {extent:e} m session box ({walls}), which no \
+                 coordinate of a model may exceed (D4 ¶4)"
+            ),
+            Self::Unshown(walls) => write!(
+                f,
+                "the kernel's bound on the body's faces reaches past the {extent:e} m session \
+                 box ({walls}), though no point read on the body does: the body may lie inside \
+                 it, and a tighter bound is not built yet"
+            ),
+        }
+    }
+}
+
+impl crate::NotFinished {
+    /// **The box's finding, where it is all this refusal holds**: a body
+    /// or its cover past the session box, reported alone. Otherwise the
+    /// refusal itself, a face with no cover among it, whose recourse is
+    /// its cause's.
+    ///
+    /// # Errors
+    ///
+    /// The refusal, unchanged, where it holds anything else.
+    pub fn into_box_finding(self) -> Result<BoxFinding, Self> {
+        match self.as_slice() {
+            [
+                ValidationError::OutsideSessionBox { .. }
+                | ValidationError::SessionBoxUnshown { .. },
+            ] => match self.into_findings().pop() {
+                Some(ValidationError::OutsideSessionBox { walls }) => {
+                    Ok(BoxFinding::Outside(walls))
+                }
+                Some(ValidationError::SessionBoxUnshown { walls }) => {
+                    Ok(BoxFinding::Unshown(walls))
+                }
+                _ => unreachable!("the one finding was matched above"),
+            },
+            _ => Err(self),
+        }
+    }
+}
+
+/// **A body's farthest coordinate toward each face of the session box**
+/// ([`BoxWall::ALL`]'s order), each never below zero: the per-face read
+/// of a reach the box's refusal reports.
+#[derive(Clone, Copy, Debug)]
+struct Walls<T>([T; 6]);
+
+impl<T: Decide> Walls<T> {
+    fn zero() -> Self {
+        Self([T::zero(); 6])
+    }
+
+    fn by(f: impl Fn(BoxWall) -> T) -> Self {
+        Self(BoxWall::ALL.map(f))
+    }
+
+    fn of_point(p: Point3<T>) -> Self {
+        Self::by(|w| w.along(p))
+    }
+
+    /// The farthest of a world box's two corners toward each face.
+    fn of_box((lo, hi): (Point3<T>, Point3<T>)) -> Self {
+        Self::by(|w| w.along(lo).max(w.along(hi)))
+    }
+
+    fn max(self, other: Self) -> Self {
+        let (a, b) = (self.0, other.0);
+        Self(core::array::from_fn(|i| a[i].max(b[i])))
+    }
+
+    fn is_bounded(&self) -> bool {
+        self.0.iter().all(|&x| x.is_bounded())
+    }
+
+    /// The farthest toward any face: the largest `|coordinate|`.
+    #[cfg(test)]
+    fn farthest(self) -> T {
+        self.0.into_iter().fold(T::zero(), T::max)
+    }
+
+    /// **The faces `name`'s decision finds definitely past**, each with
+    /// its margin: the box decided face by face, as it bounds each
+    /// coordinate. `None` where none is.
+    fn past(self, name: &'static str, band: Band) -> Option<PastWalls> {
+        PastWalls::new(
+            BoxWall::ALL
+                .into_iter()
+                .zip(self.0)
+                .filter_map(|(wall, reach)| {
+                    past(crate::validate::decide_reported(
+                        name,
+                        box_margin(reach),
+                        band,
+                    ))
+                    .map(|margin| PastWall { wall, margin })
+                })
+                .collect(),
+        )
+    }
+}
+
 /// **`body`'s largest `|coordinate|`, bounded from below**: each vertex's
 /// point and each certified edge's largest `|coordinate|` over its own
 /// span, every one a coordinate of a point of the body. The fold's
 /// inside read of the vertices and edges ([`Reads::points`]).
 #[cfg(test)]
 fn body_reach<T: geom_brep::ScalarLanes>(body: &Body<T>) -> T {
-    unmoved_reads(body, edge_cover_where).points
+    unmoved_reads(body, edge_cover_where).points.farthest()
 }
 
 /// **What the one fold reads of a body as it stands.**
 #[derive(Clone, Debug)]
 struct Reads<T> {
-    /// The largest `|coordinate|` of points known to lie on the body:
-    /// its vertices and its certified edges' own points.
-    points: T,
+    /// The farthest coordinate toward each face of the box of points
+    /// known to lie on the body: its vertices and its certified edges'
+    /// own points.
+    points: Walls<T>,
     /// The largest `|coordinate|` of its vertices and of each face's
     /// region bounded by its carrier and boundary alone; every face with
     /// no such cover where one has none.
@@ -175,8 +433,8 @@ fn cover_reach<T: Decide>(cover: &Cover<T>) -> T {
 /// and `surface_of` carry it into the space it is read in: each vertex's
 /// placed point; each certified edge's cover `cover_of_edge` of the edge
 /// with its two placed ends ([`edge_cover_where`] in every caller but a
-/// row's), and its largest `|coordinate|` over its span read from below
-/// off it (`geom_brep::edge_coordinate_reach_below`); and each face's
+/// row's), and its farthest coordinate toward each face of the box over
+/// its span, read from below off it (`geom_brep::edge_coordinate_along_below`); and each face's
 /// region bounded by its placed carrier and its boundary, the hull of
 /// those edges' covers and its placed points
 /// (`cover::face_cover_unproven`). `curve_of` and `surface_of` give the
@@ -194,7 +452,7 @@ fn reach_of<T: geom_brep::ScalarLanes, E>(
     ) -> Result<Cover<T>, EdgeUncovered>,
 ) -> Result<Reads<T>, E> {
     let vertices = points_only(body, &place);
-    let mut points = vertices;
+    let mut points = vertex_walls(body, &place);
     let mut covers: SecondaryMap<EdgeKey, Result<Cover<T>, EdgeUncovered>> = SecondaryMap::new();
     for view in body.edge_views() {
         let (e, data) = (view.key(), view.record());
@@ -206,11 +464,7 @@ fn reach_of<T: geom_brep::ScalarLanes, E>(
         let end = |he, which| place(crate::cover::edge_end_point(body, e, he, which));
         let ends = (end(data.he_plus, "he_plus"), end(data.he_minus, "he_minus"));
         let cover = cover_of_edge(curve, ends);
-        points = points.max(geom_brep::edge_coordinate_reach_below(
-            curve.carrier(),
-            curve.params(),
-            cover.as_ref().ok().map(|c| c.box_in(&BoxAxes::World)),
-        ));
+        points = points.max(edge_walls(curve, cover.as_ref().ok()));
         covers.insert(e, cover);
     }
     let cover = faces_reach(body, vertices, |f| {
@@ -237,7 +491,7 @@ fn reach_of<T: geom_brep::ScalarLanes, E>(
 }
 
 /// **The largest `|coordinate|` of every face's cover**, as `read`
-/// reads each, from `from` up: the one fold over a body's faces. Where a
+/// reads each, from `from` up: the fold over a body's faces that admits. Where a
 /// face has no cover, every such face, each with its cover's refusal.
 fn faces_reach<T: geom_brep::ScalarLanes, E>(
     body: &Body<T>,
@@ -259,6 +513,30 @@ fn faces_reach<T: geom_brep::ScalarLanes, E>(
     })
 }
 
+/// **A certified edge's own points, toward each face of the box**
+/// (`geom_brep::edge_coordinate_along_below`), off its cover's box where
+/// it has one.
+fn edge_walls<T: geom_brep::ScalarLanes>(
+    curve: &geom_brep::EdgeCurve<T>,
+    cover: Option<&Cover<T>>,
+) -> Walls<T> {
+    let alongs = BoxWall::ALL.map(|wall| move |p| wall.along(p));
+    let [a, b, c, d, e, f] = &alongs;
+    Walls(geom_brep::edge_coordinate_along_below(
+        curve.carrier(),
+        curve.params(),
+        cover.map(|c| c.box_in(&BoxAxes::World)),
+        [a, b, c, d, e, f],
+    ))
+}
+
+/// `body`'s vertices as `place` sets them, toward each face of the box.
+fn vertex_walls<T: Decide>(body: &Body<T>, place: impl Fn(Point3<T>) -> Point3<T>) -> Walls<T> {
+    body.vertices()
+        .map(|(v, data)| Walls::of_point(place(body.point_of(v, data))))
+        .fold(Walls::zero(), Walls::max)
+}
+
 /// The largest `|coordinate|` of `body`'s vertices as `place` sets them.
 fn points_only<T: Decide>(body: &Body<T>, place: impl Fn(Point3<T>) -> Point3<T>) -> T {
     let origin = Point3::origin();
@@ -268,12 +546,13 @@ fn points_only<T: Decide>(body: &Body<T>, place: impl Fn(Point3<T>) -> Point3<T>
 }
 
 /// The session box's decision on a region's cover: its margin the box's
-/// extent less the cover's largest `|coordinate|`.
+/// extent less the cover's largest `|coordinate|`, or, where the box
+/// asks which faces a body's cover reaches past, its reach toward one.
 pub(crate) const SESSION_BOX_REACH: &str = "session_box_reach";
 
 /// The session box's decision on points known to lie on a body, asked
-/// where its cover reaches past the box: its margin the box's extent
-/// less their largest `|coordinate|`.
+/// where its cover reaches past the box, face by face: its margin the
+/// box's extent less their reach toward one face.
 pub(crate) const SESSION_BOX_POINT: &str = "session_box_point";
 
 /// **`session_box_reach`**: whether `body` lies in the session box
@@ -283,9 +562,10 @@ pub(crate) const SESSION_BOX_POINT: &str = "session_box_point";
 ///
 /// # Errors
 ///
-/// [`ValidationError::OutsideSessionBox`], with the points' margin, or a
-/// limit ([`ValidationError::SessionBoxUnshown`],
-/// [`ValidationError::SessionBoxUncovered`]).
+/// [`ValidationError::OutsideSessionBox`], naming each face of the box
+/// a point on the body is definitely past and its margin there, or a
+/// limit: [`ValidationError::SessionBoxUnshown`], naming each face the
+/// cover is definitely past, or [`ValidationError::SessionBoxUncovered`].
 pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
@@ -337,21 +617,29 @@ fn within<T: Decide>(
     })
 }
 
-/// **`session_box_reach` of a reach the caller measured**, bounded from
-/// above: the one decision [`in_session_box`] makes, over geometry that
-/// is no body ([`crate::points_in_session_box`]).
+/// **`session_box_reach` of points the caller measured**, each reach
+/// toward a face of the box bounded from above by `slack` past them: the
+/// one decision [`in_session_box`] makes, over geometry that is no body
+/// ([`crate::points_in_session_box`]). A NaN coordinate reads as past
+/// both faces of its axis, never as no reach.
 ///
 /// # Errors
 ///
-/// [`ValidationError::OutsideSessionBox`], with the margin.
-pub(crate) fn reach_in_session_box(reach: f64, band: Band) -> Result<(), ValidationError> {
-    match past(crate::validate::decide_reported(
-        SESSION_BOX_REACH,
-        box_margin(reach),
-        band,
-    )) {
+/// [`ValidationError::OutsideSessionBox`], with the faces it reaches
+/// past.
+pub(crate) fn points_reach_in_session_box(
+    points: impl IntoIterator<Item = Point3<f64>>,
+    slack: f64,
+    band: Band,
+) -> Result<(), ValidationError> {
+    let unread = |c: f64| if c.is_nan() { f64::INFINITY } else { c };
+    let reach = points
+        .into_iter()
+        .map(|p| Walls::by(|wall| unread(wall.along(p))))
+        .fold(Walls::zero(), Walls::max);
+    match Walls::by(|wall| reach.0[wall.slot()] + slack).past(SESSION_BOX_REACH, band) {
         None => Ok(()),
-        Some(margin) => Err(ValidationError::OutsideSessionBox { margin }),
+        Some(walls) => Err(ValidationError::OutsideSessionBox { walls }),
     }
 }
 
@@ -375,55 +663,53 @@ fn past(
 
 /// **The box past `body`'s carriers and boundaries**, which reach past
 /// it: each face's own cover ([`crate::cover::face_cover`]) bounds the
-/// body from outside, and where that too reaches past the box, the
-/// points known to lie on it decide which refusal it is. `points` is the
-/// fold's inside read of the vertices and edges ([`Reads::points`]); each
-/// face's extremes are read here ([`crate::cover::face_extreme_points`]).
+/// body from outside, and where that too reaches past a face of the box,
+/// the points known to lie on it decide which refusal it is. `points` is
+/// the fold's inside read of the vertices and edges ([`Reads::points`]);
+/// each face's extremes are read here
+/// ([`crate::cover::face_extreme_points`]). The box is decided face by
+/// face, so each refusal says which faces it reaches past.
 fn past_its_carriers<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    points: T,
+    points: Walls<T>,
     band: Band,
 ) -> Result<(), Vec<ValidationError>> {
-    let cover = faces_reach::<T, core::convert::Infallible>(body, points_only(body, |p| p), |f| {
-        Ok(crate::cover::face_cover(body, f.key(), band))
-    })
-    .unwrap_or_else(|never| match never {});
-    let unshown = match cover {
-        Ok(reach) => match past(crate::validate::decide_reported(
-            SESSION_BOX_REACH,
-            box_margin(reach),
-            band,
-        )) {
+    let mut cover = vertex_walls(body, |p| p);
+    let mut uncovered = Vec::new();
+    for (face, _) in body.faces() {
+        match crate::cover::face_cover(body, face, band) {
+            Ok(c) => cover = cover.max(Walls::of_box(c.box_in(&BoxAxes::World))),
+            Err(why) => uncovered.push((face, why)),
+        }
+    }
+    let unshown = if uncovered.is_empty() {
+        match cover.past(SESSION_BOX_REACH, band) {
             None => return Ok(()),
-            Some(margin) => vec![ValidationError::SessionBoxUnshown { margin }],
-        },
-        Err(faces) => faces
+            Some(walls) => vec![ValidationError::SessionBoxUnshown { walls }],
+        }
+    } else {
+        uncovered
             .into_iter()
             .map(|(face, why)| ValidationError::SessionBoxUncovered {
                 face,
                 cause: crate::validate::UncoveredCause::of(body, face, &why),
                 why,
             })
-            .collect(),
+            .collect()
     };
-    let origin = Point3::origin();
     let inside = body
         .faces()
         .flat_map(|(face, _)| crate::cover::face_extreme_points(body, face, band))
-        .map(|q| (q - origin).norm_inf())
-        .fold(points, T::max);
+        .map(Walls::of_point)
+        .fold(points, Walls::max);
     // A point that is no finite number is no point past the box: moving
     // the geometry is no way through it, so the faces it leaves with no
     // cover say why instead.
     if !inside.is_bounded() {
         return Err(unshown);
     }
-    match past(crate::validate::decide_reported(
-        SESSION_BOX_POINT,
-        box_margin(inside),
-        band,
-    )) {
-        Some(margin) => Err(vec![ValidationError::OutsideSessionBox { margin }]),
+    match inside.past(SESSION_BOX_POINT, band) {
+        Some(walls) => Err(vec![ValidationError::OutsideSessionBox { walls }]),
         None => Err(unshown),
     }
 }
@@ -454,6 +740,46 @@ mod tests {
         );
     }
 
+    /// **The box's refusal names each face it reaches past, in
+    /// `BoxWall::ALL`'s order, and by how much**: points 40 m past the
+    /// `+x` face and 3 m past the `-y` face, and none past the others,
+    /// read as exactly those two, and the sentence says both.
+    #[test]
+    fn the_refusal_names_each_face_and_its_overshoot() {
+        let tol = geom_core::Tol::witness();
+        let points = [
+            Point3::new(1040.0, 0.0, 999.0),
+            Point3::new(0.0, -1003.0, -999.0),
+        ];
+        let found = crate::points_in_session_box(points, 0.0, tol).unwrap_err();
+        let [ValidationError::OutsideSessionBox { walls }] = found.as_slice() else {
+            panic!("the box's finding alone: {found:?}");
+        };
+        let read: Vec<_> = walls
+            .iter()
+            .map(|p| {
+                (
+                    p.wall.to_string(),
+                    p.margin.readable_below_zero().to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            read,
+            [
+                ("+x".to_owned(), "40".to_owned()),
+                ("-y".to_owned(), "3".to_owned())
+            ],
+            "{found}"
+        );
+        assert!(
+            found
+                .to_string()
+                .contains("session box (+x by 40 m, -y by 3 m)"),
+            "{found}"
+        );
+    }
+
     use super::*;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
@@ -478,17 +804,25 @@ mod tests {
         let tol = Tol::witness();
         let far = brick::<f64>((2e3, 2e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let errors = crate::validate::validate_geometric(&far, tol).unwrap_err();
-        let [ValidationError::OutsideSessionBox { margin }] = &errors[..] else {
+        let [ValidationError::OutsideSessionBox { walls }] = &errors[..] else {
             panic!("the box refusal, alone: {errors:?}");
         };
         let said = errors[0].to_string();
         assert!(
-            said.contains("session box") && said.contains("1e3 m") && said.contains("1001 m"),
-            "{said}"
+            said.contains("1e3 m session box (+x by 1001 m),"),
+            "the sentence names the face and the overshoot: {said}"
         );
+        let [past] = &walls.iter().collect::<Vec<_>>()[..] else {
+            panic!("the +x face alone: {walls:?}");
+        };
         assert!(
-            margin.readable_below_zero().to_string().starts_with("1001"),
-            "{said}"
+            past.wall == BoxWall::ALL[0]
+                && past
+                    .margin
+                    .readable_below_zero()
+                    .to_string()
+                    .starts_with("1001"),
+            "the +x face, by 1001 m: {said}"
         );
         for x in [0.0, 950.0, -950.0] {
             let near = brick::<f64>((x, x + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
@@ -546,7 +880,9 @@ mod tests {
     fn an_uncovered_edge_leaves_the_rest_of_the_reach() {
         let tol = Tol::witness();
         let far = brick::<f64>((1.1e3, 1.1e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-        let reach = unmoved_reads(&far, |_, _| Err(EdgeUncovered::Ends)).points;
+        let reach = unmoved_reads(&far, |_, _| Err(EdgeUncovered::Ends))
+            .points
+            .farthest();
         assert!(reach >= 1.1e3 + 1.0, "{reach}");
     }
 
@@ -603,9 +939,9 @@ mod tests {
                 unmoved_reads(&image, edge_cover_where),
             );
             assert_eq!(
-                placed.points.to_bits(),
-                imaged.points.to_bits(),
-                "the placement reads its image's points"
+                placed.points.0.map(f64::to_bits),
+                imaged.points.0.map(f64::to_bits),
+                "the placement reads its image's points toward each face"
             );
             assert_eq!(
                 placed.cover.unwrap().to_bits(),
@@ -707,20 +1043,16 @@ mod tests {
                 panic!("span {k}: the image holds the edge's curve");
             };
             let reach = |c: &geom_brep::EdgeCurve<f64>| {
-                geom_brep::edge_coordinate_reach_below(
-                    c.carrier(),
-                    c.params(),
-                    edge_cover_where(c, ends)
-                        .ok()
-                        .map(|c| c.box_in(&BoxAxes::World)),
-                )
+                edge_walls(c, edge_cover_where(c, ends).ok().as_ref())
+                    .0
+                    .map(f64::to_bits)
             };
             let placed = reach(&placed_edge(&iso, &curve).unwrap());
             let imaged = reach(image);
-            assert_eq!(placed.to_bits(), imaged.to_bits(), "span {k}");
+            assert_eq!(placed, imaged, "span {k}");
             let viewed = crate::transform::map_carrier(&iso, curve.carrier()).unwrap();
             let viewed = curve.carried(viewed, 1.0, curve.description().clone(), curve.authority());
-            if reach(&viewed).to_bits() != imaged.to_bits() {
+            if reach(&viewed) != imaged {
                 view_differs += 1;
             }
         }
@@ -818,13 +1150,17 @@ mod tests {
                         ("gate", gate.err().and_then(|f| f.into_iter().next())),
                         ("door", door.and_then(|f| f.into_iter().next())),
                     ] {
-                        let Some(ValidationError::OutsideSessionBox { margin }) = got else {
+                        let Some(ValidationError::OutsideSessionBox { walls }) = got else {
                             panic!("{what}: the apex is {past} m past: {got:?}");
                         };
-                        let said = margin.readable_below_zero().to_string();
+                        let [wall] = &walls.iter().collect::<Vec<_>>()[..] else {
+                            panic!("{what}: the -z face alone: {walls:?}");
+                        };
+                        let said = wall.margin.readable_below_zero().to_string();
                         assert!(
-                            said.parse::<f64>().is_ok_and(|m| (m - past).abs() < 1e-9),
-                            "{what}: {said}"
+                            wall.wall == BoxWall::ALL[5]
+                                && said.parse::<f64>().is_ok_and(|m| (m - past).abs() < 1e-9),
+                            "{what}: the -z face, by {past} m: {said}"
                         );
                     }
                 }

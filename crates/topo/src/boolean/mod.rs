@@ -244,9 +244,9 @@ pub use edge_join::{
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
 pub use nary::{
-    Apart, FaceDescent, FaceSource, JudgedRow, MemberFace, MemberInputs, NaryEnd, NaryJudgement,
-    NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken,
-    nary_boolean, nary_boolean_apart, nary_placed,
+    Apart, FaceDescent, FaceSource, JudgedRow, MemberFace, NaryEnd, NaryJudgement, NaryMember,
+    NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken, nary_boolean,
+    nary_boolean_apart, nary_placed,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use ops::refused_face_kind;
@@ -1409,26 +1409,26 @@ impl FromIterator<CarriedRecord> for OperandRecords {
     }
 }
 
-/// **What a boolean is handed besides its two operands**: each
-/// operand's own contact records, carried into the result.
+/// **The records a pair boolean carries into its result**: each
+/// operand's own, read off it ([`Self::of`]) at every public door; a
+/// cut by a tool's material carries the material's records beside its
+/// fused body (`nary::cut_by_material`).
 ///
 /// Every key is validated at the op door (live) — a dangling key is a
 /// typed refusal ([`BooleanError::InvalidInput`]), never a silent drop.
 #[derive(Clone, Debug, Default)]
-pub struct BooleanInputs {
-    /// Operand A's own contact records, carried into the result.
-    pub records_a: OperandRecords,
-    /// Operand B's own contact records, carried into the result.
-    pub records_b: OperandRecords,
+pub(in crate::boolean) struct BooleanInputs {
+    /// Operand A's records, carried into the result.
+    pub(in crate::boolean) records_a: OperandRecords,
+    /// Operand B's records, carried into the result.
+    pub(in crate::boolean) records_b: OperandRecords,
 }
 
 impl BooleanInputs {
     /// **The records two finished operands hold**
-    /// ([`crate::FinishedBody::records`]), carried in as each one's own:
-    /// what the plain doors (`union`, `subtract`, `intersect`) hand
-    /// their op, so a result reused as an operand keeps its records.
+    /// ([`crate::FinishedBody::records`]), carried in as each one's own.
     #[must_use]
-    pub fn of<F: crate::FinishedBody>(a: &F, b: &F) -> Self {
+    pub(in crate::boolean) fn of<F: crate::FinishedBody>(a: &F, b: &F) -> Self {
         Self {
             records_a: a.records().carried(),
             records_b: b.records().carried(),
@@ -1652,7 +1652,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
 
     /// The glue `inputs` carries, with `given`'s pairs under their
     /// classes, or none, to be decided ([`glue::decided_glue`]).
-    pub(crate) fn of(inputs: &BooleanInputs, given: Option<&[GluedPair<T>]>) -> Self {
+    pub(in crate::boolean) fn of(inputs: &BooleanInputs, given: Option<&[GluedPair<T>]>) -> Self {
         let BooleanInputs {
             records_a,
             records_b,
@@ -2023,9 +2023,11 @@ pub(crate) fn readable_coincidence(
     pair: [(Operand, FaceKey); 2],
 ) -> Result<Indeterminate, BooleanError> {
     match coincidence {
-        CoincidenceMeasure::Unreadable(diag) => {
-            Err(BooleanError::PoisonedCarrierDatum { pair, diag })
-        }
+        CoincidenceMeasure::Unreadable(diag) => Err(BooleanError::PoisonedCarrierDatum {
+            pair,
+            datum: PoisonedDatum::Coincidence,
+            diag,
+        }),
         CoincidenceMeasure::Undecided(diag) => Ok(diag),
     }
 }
@@ -3346,6 +3348,32 @@ impl SectionUnbuilt {
 
 geom_brep::ended_by_write!(SectionUnbuilt);
 
+/// The datum a [`BooleanError::PoisonedCarrierDatum`] could not read.
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph as its home). A Rust
+/// caller can already name and match it — `pncad` re-exports `topo`
+/// whole — and the Python door says which refusal it rides in
+/// (`poisoned_carrier_datum`) and carries its sentence, which names the
+/// datum. Publishing it owes the CUR3 property row
+/// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
+/// Python word per arm, both the façade crate's to write.
+///
+/// **The falsifier is a Python caller who must tell a poisoned normal
+/// from a poisoned coincidence datum** without reading the sentence.
+/// When the façade carries the reading, delete this paragraph and the
+/// disposition row with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PoisonedDatum {
+    /// A plane's normal, read by the plane ladder's parallelism rung.
+    Normal,
+    /// A datum the pair's coincidence is measured on: a plane's offset,
+    /// or a curved carrier's axis, centre or radius
+    /// ([`geom_brep::CoincidenceMeasure::Unreadable`]).
+    Coincidence,
+}
+
 /// Typed failure of [`boolean_reduce`]; the operands are never touched.
 #[derive(Debug, Clone)]
 pub enum BooleanError {
@@ -3895,6 +3923,8 @@ pub enum BooleanError {
         /// The face pair compared, each face with its operand: a face of
         /// each, or two neighbours of one at the maximal-faces gate.
         pair: [(Operand, FaceKey); 2],
+        /// Which datum the comparison could not read.
+        datum: PoisonedDatum,
         /// The datum's predicate, with its poisoned margin.
         diag: Indeterminate,
     },
@@ -3977,7 +4007,7 @@ pub enum BooleanError {
         /// pierces of the operand holding one point in the face.
         placed: bool,
     },
-    /// A boolean's input ([`BooleanInputs`]) references an entity that
+    /// A boolean's input (a record it carries) references an entity that
     /// does not resolve in its operand (stale/foreign key, or a
     /// non-planar given face) — a caller bug, refused before any
     /// classification runs (M4 PR 5).
@@ -6164,12 +6194,34 @@ impl BooleanError {
                 offset.payload(),
                 refusal_routes::neighbour_ending(offset)
             ),
-            Self::PoisonedCarrierDatum { .. } => write!(
-                f,
-                "a surface datum two faces of the operands are compared on is not finite, so \
-                 the faces describe no shape to compare. {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
-            ),
+            Self::PoisonedCarrierDatum {
+                pair: [(a, _), (b, _)],
+                datum,
+                ..
+            } => {
+                let faces = if a == b {
+                    format!("two faces of the {} operand", operand_word(*a))
+                } else {
+                    "a face of each operand".to_owned()
+                };
+                match datum {
+                    PoisonedDatum::Normal => {
+                        write!(
+                            f,
+                            "{faces} are compared on a plane normal that is not finite"
+                        )?;
+                    }
+                    PoisonedDatum::Coincidence => write!(
+                        f,
+                        "the coincidence of {faces} is measured on a datum that is not finite"
+                    )?,
+                }
+                write!(
+                    f,
+                    ", so the faces describe no shape to compare. {}",
+                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                )
+            }
             Self::TangencyUnsupported => write!(
                 f,
                 "a glued tangency lies outside the envelope this op's classification acts \
@@ -10530,12 +10582,23 @@ mod tests {
             panic!("the door's reading of the pair is undecided: {read:?}");
         };
         let pair = [(Operand::A, fa), (Operand::B, fb)];
-        let Err(BooleanError::PoisonedCarrierDatum { diag, .. }) =
-            readable_coincidence(coincidence, pair)
-        else {
+        let poisoned = readable_coincidence(coincidence, pair);
+        let Err(BooleanError::PoisonedCarrierDatum { diag, .. }) = &poisoned else {
             panic!("the reading is the poisoned datum: {coincidence:?}");
         };
         assert_eq!(diag.predicate, Some("plane_eq_offset"), "{diag:?}");
+        let text = poisoned
+            .expect_err("the poisoned datum")
+            .render(geom_brep::recourse::Reading::Build);
+        assert_eq!(
+            text,
+            format!(
+                "the coincidence of a face of each operand is measured on a datum that is not \
+                 finite, so the faces describe no shape to compare. {}",
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+            ),
+            "a pair across the operands names a face of each"
+        );
     }
 
     /// The non-finite chord arm gives the cause and a recourse that can
