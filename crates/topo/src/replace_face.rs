@@ -3773,21 +3773,25 @@ fn derive_edge<'w, 's, T: Decide>(
     // A derived section is a new curve running with the old carrier: the
     // old edge's parameters name nothing on it. A spline spans its own
     // domain, and a closed form the feet of the old edge's ends, read on
-    // the new carrier alone: the old middle's foot picks the turn, so a
+    // the new carrier alone: each quarter point's foot is read near the
+    // last, a step well short of the half turn `param_near` ties at, so a
     // closed edge keeps its full turn and the old carrier's parameter
     // rate enters nothing. The span is the region a corner's root along
     // it is levered by, until `read_ends` reads the corners.
     let (t0, t1) = match (&carrier, &refused) {
         (Curve3::Nurbs(spline), None) => spline.knot_values().domain(),
         (c, None) => {
-            let foot = |p, near| {
-                c.param_near(p, near).unwrap_or_else(|| {
+            let foot = |t, near| {
+                c.param_near(old.eval(t), near).unwrap_or_else(|| {
                     unreachable!("a derived closed form has a closed-form parameter")
                 })
             };
-            let s0 = foot(old.eval(t0), T::zero());
-            let middle = foot(old.mid_point(t0, t1), s0);
-            (s0, foot(old.eval(t1), middle + (middle - s0)))
+            let quarter = (t1 - t0) / T::from_f64(4.0);
+            let s0 = foot(t0, T::zero());
+            let s1 = [quarter, quarter + quarter, t1 - t0 - quarter]
+                .into_iter()
+                .fold(s0, |near, at| foot(t0 + at, near));
+            (s0, foot(t1, s1))
         }
         (_, Some(_)) => (t0, t1),
     };
@@ -5736,6 +5740,14 @@ mod pose_reach_rows {
             ("a sixth", (0.0, FRAC_PI_3)),
             ("across the seam", (-2.0 * FRAC_PI_3, -FRAC_PI_3)),
             ("a whole turn", (0.0, 2.0 * PI)),
+            (
+                "a whole turn from a third",
+                (2.0 * FRAC_PI_3, 2.0 * FRAC_PI_3 + 2.0 * PI),
+            ),
+            (
+                "a whole turn from minus a third",
+                (-FRAC_PI_3, -FRAC_PI_3 + 2.0 * PI),
+            ),
         ] {
             let extent = super::corner_arm(&old, t0, t1);
             let plan = super::derive_edge(
@@ -5775,6 +5787,62 @@ mod pose_reach_rows {
                 ((s1 - s0) - (t1 - t0)).abs() < 1e-12,
                 "({label}): the span keeps the old turn, {s0}..{s1}"
             );
+        }
+    }
+
+    /// **A derived whole turn keeps its turn whatever its seam and start**:
+    /// the rim lifted `0.1` along a unit cylinder, from an old rim turned
+    /// to 90 seams over 9 starts each, every span a whole turn. Its middle
+    /// stands on `param_near`'s half-turn tie, where rounding picks a side;
+    /// red where the span is read through it and comes back `−2π`.
+    #[test]
+    fn a_derived_whole_turn_keeps_its_turn_at_every_seam_and_start() {
+        use core::f64::consts::{PI, TAU};
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let lifted = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.1), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let key = crate::geometry::SurfaceKey::default;
+        for i in 0..90 {
+            let th = TAU * f64::from(i) / 90.0 + 1e-3 * f64::from(i % 7);
+            let old = Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::new(1.0).expect("a unit radius"),
+                Vec3::new(th.cos(), th.sin(), 0.0),
+            );
+            let description = geom_brep::EdgeDescription::Intersection {
+                pair: geom_brep::SurfacePair::new(key(), key()),
+                selector: geom_brep::CurveSelector::Witness(old.eval(0.0)),
+            };
+            for j in 0..9 {
+                let phi = if j == 0 {
+                    0.0
+                } else {
+                    -PI + TAU * f64::from(j) / 9.0 + 0.37 * f64::from(i % 3)
+                };
+                let extent = super::corner_arm(&old, phi, phi + TAU);
+                let plan = super::derive_edge(
+                    (
+                        crate::entity::EdgeKey::default(),
+                        crate::entity::VertexKey::default(),
+                        crate::entity::VertexKey::default(),
+                        [key(); 2],
+                    ),
+                    (&old, &description, (phi, phi + TAU)),
+                    Ok(span(&old, (phi, phi + TAU))),
+                    (key(), key(), &lifted, &cylinder),
+                    (extent, geom_brep::ReachBounds::exact(extent)),
+                    band(),
+                    (None::<crate::SectionLane<f64>>, (None, None)),
+                )
+                .unwrap_or_else(|e| panic!("θ {th} φ {phi}: the rim derives, got {e:?}"));
+                let turn = plan.spec.param_end - plan.spec.param_start;
+                assert!((turn - TAU).abs() < 1e-9, "θ {th} φ {phi}: span {turn}");
+            }
         }
     }
 

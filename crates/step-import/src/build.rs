@@ -855,7 +855,9 @@ fn plane_normals(a: &Surface<f64>, b: &Surface<f64>) -> Option<(Vec3<f64>, Vec3<
 /// classification at the file band, and the run's carried component
 /// through the printed middle. The edge is the pair's tangency only where
 /// a tangency decided the arm and the printed middle lies on no crossing
-/// component. A pair the section value reads elsewhere is `elsewhere`'s.
+/// component. It reads every refusal of the offset's lane on a pair the
+/// section value builds, a miss or a tie among them. A pair the section
+/// value reads elsewhere is `elsewhere`'s.
 fn served_pair(
     id: u64,
     spec: &EdgeSpec,
