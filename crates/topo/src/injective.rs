@@ -1005,7 +1005,11 @@ impl Shared {
     pub(crate) fn as_near(&self) -> Near {
         Near {
             edges: self.edges.clone(),
-            vertices: Vec::new(),
+            vertices: if wc("jv") {
+                self.vertices.clone()
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -1074,6 +1078,11 @@ pub(crate) struct Local {
 }
 
 impl Local {
+    /// REVIEW PROBE: the cell holds no boundary of its face.
+    pub(crate) fn holds_nothing(&self) -> bool {
+        self.edges.is_empty() && self.vertices.is_empty()
+    }
+
     /// Every feature of `b` the ball is not decided clear of.
     pub(crate) fn of(b: &Boundary, ball: Ball, band: Band) -> Self {
         let vertices: Vec<VertexKey> = b
@@ -1311,6 +1320,12 @@ pub(crate) fn certify_pair_in(
     departure(x, y, near, band, true, faces)
 }
 
+/// REVIEW PROBE: the mutant named by `WC_MUT`.
+pub(crate) fn wc(m: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("WC_MUT").unwrap_or_default()) == m
+}
+
 /// **The strip**: a pair of two faces that share an edge, whose two
 /// cells hold no shared feature in common (`Near::of` of their locals is
 /// empty: one piece may hold the edge and the other not), certified on
@@ -1377,6 +1392,8 @@ pub(crate) fn strip(
         let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
         match certify_pair_in(&hx, &hy, &near, band, faces) {
             certified @ Outcome::Certified { .. } => Some(certified),
+            other if wc("m5") => Some(other),
+            Outcome::Split { .. } if wc("x8") => Some(Outcome::Certified { corner: false }),
             _ => None,
         }
     })
@@ -1396,6 +1413,12 @@ fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
     }
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
     let (mut u, mut v) = (p.u, p.v);
+    if wc("a4") {
+        (u, v) = (
+            (f64::INFINITY, f64::NEG_INFINITY),
+            (f64::INFINITY, f64::NEG_INFINITY),
+        );
+    }
     for t in [*t0, *t1] {
         let d = carrier.eval(t) - origin;
         let (cu, cv) = (d.dot(u_ref), d.dot(v_ref));

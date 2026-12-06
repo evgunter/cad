@@ -209,7 +209,7 @@ const POSES: [(&str, Pose); 3] = [
 /// face's corners are not decided on one plane (`newell_plane_residual`)
 /// and the fixture does not build.
 fn poses() -> &'static [(&'static str, Pose)] {
-    if SCALAR == "Interval" && tol().eps() < 1e-10 {
+    if std::env::var("WC_NOSKIP").is_err() && SCALAR == "Interval" && tol().eps() < 1e-10 {
         &POSES[..1]
     } else {
         &POSES
@@ -477,7 +477,7 @@ fn the_pair_asked(built: &Built) -> crate::clearance::EmbeddingReport {
 /// wedge at `S` in the band, and the fixture escalates (`dihedral_wedge`)
 /// before it builds.
 fn read_at_this_eps(t: f64) -> bool {
-    tol().eps() < 1e-7 || t >= 0.1
+    std::env::var("WC_NOSKIP").is_ok() || tol().eps() < 1e-7 || t >= 0.1
 }
 
 /// **A face passing through its neighbour along the line of their edge,
@@ -599,7 +599,9 @@ fn a_dip_through_a_neighbour_past_their_edge_is_never_embedded() {
     ] {
         // At a coarse ε a dip of a millimetre leaves `B`'s outline a wedge
         // in the band at `Tb2`, and the fixture escalates before it builds.
-        if !read_at_this_eps(t) || (tol().eps() >= 1e-7 && d < 1e-2) {
+        if !read_at_this_eps(t)
+            || (std::env::var("WC_NOSKIP").is_err() && tol().eps() >= 1e-7 && d < 1e-2)
+        {
             continue;
         }
         for &(name, pose) in poses() {

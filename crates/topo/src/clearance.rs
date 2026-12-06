@@ -2482,6 +2482,7 @@ where
                 }
             };
             if meet || near.is_some() {
+              'cert: {
                 let outcome = if meet {
                     let hull = (
                         (pair.a.u.0.min(pair.b.u.0), pair.a.u.1.max(pair.b.u.1)),
@@ -2516,9 +2517,34 @@ where
                         // vertices a piece holds; `extent_of` levers at
                         // the least run over the near edges, a smaller
                         // margin, never a larger one.
-                        injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
-                            injective::certify_pair_in(&px, &py, near, band, faces)
-                        })
+                        if injective::wc("a1")
+                            || (injective::wc("y1") && la.holds_nothing() && lb.holds_nothing())
+                            || (injective::wc("y2") && (la.holds_nothing() || lb.holds_nothing()))
+                        {
+                            Outcome::Certified { corner: false }
+                        } else {
+                            let stripped = if injective::wc("s0") {
+                                None
+                            } else {
+                                injective::strip(&px, &py, sh, band, faces)
+                            };
+                            match stripped {
+                                Some(o) => o,
+                                None if injective::wc("m9") => break 'cert,
+                                None => {
+                                    let o =
+                                        injective::certify_pair_in(&px, &py, near, band, faces);
+                                    if injective::wc("x3")
+                                        && pair.depth >= 30
+                                        && matches!(o, Outcome::Split { .. })
+                                    {
+                                        Outcome::Certified { corner: false }
+                                    } else {
+                                        o
+                                    }
+                                }
+                            }
+                        }
                     } else {
                         injective::certify_pair_in(&px, &py, near, band, faces)
                     }
@@ -2601,6 +2627,7 @@ where
                     }
                 }
                 return ControlFlow::Continue(());
+              }
             }
         }
 
