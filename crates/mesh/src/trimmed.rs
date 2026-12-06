@@ -2679,12 +2679,12 @@ fn singular_row_shape(
 /// vertex to the column is used four times (`check_mesh` reports
 /// `NonManifoldEdge`). With no column between them the copies fan over
 /// the boundary, and with two or more each copy's nearest column
-/// occludes the other's.
-/// The guard is not a bound (`[mesh.sizing]`), so it adds no column
-/// past the first count that clears it. Once the spacing is under half
-/// the shortest span every span holds at least two columns, so the
-/// least clearing count is at most the first count that small;
-/// [`ceil_count`] caps the search.
+/// occludes the other's. The step bound sets the count; the guard only
+/// keeps the lattice off a shape, so it adds no column past the first
+/// count that clears it. Once the spacing is under half the shortest
+/// span every span holds at least two columns, so the least clearing
+/// count is at most the first count that small; [`ceil_count`] caps the
+/// search.
 ///
 /// Those ids are of two kinds. A singular vertex's copies (a pole side,
 /// [`singular_row_shape`]) span any `u` interval, and the search is
@@ -5357,6 +5357,29 @@ pub(super) mod tests {
             );
         }
 
+        // A column ON a side's end is not between its ends. The side over
+        // `[0.3, 0.5]` has its end on ½ at 2 and 4 columns, so it clears
+        // at 2, and handed 3 (one column, at ⅓) the least count is 4, an
+        // even one; the side over `[0.5, 0.7]` has its other end on ½.
+        let side = |a: f64, b: f64| {
+            super::TrimPolygon::of_loops(
+                &[
+                    (0.0, 0.0, 1u32),
+                    (a, half_pi, 7),
+                    (b, half_pi, 7),
+                    (1.0, 0.0, 2),
+                ],
+                &[],
+            )
+        };
+        for (a, b, start, least) in [(0.3, 0.5, 2, 2), (0.3, 0.5, 3, 4), (0.5, 0.7, 2, 2)] {
+            assert_eq!(
+                super::repeat_columns(&side(a, b), (0.0, 1.0), start).unwrap(),
+                least,
+                "a side over [{a}, {b}] handed {start}: a column on an end is not between"
+            );
+        }
+
         let tau = core::f64::consts::TAU;
         let band = [
             (0.0, 0.0, 1u32),
@@ -5388,13 +5411,12 @@ pub(super) mod tests {
     /// narrow and wide, single and several, at both ends of the box and
     /// beside seam copies a period apart, from every starting count to
     /// 16: the count `repeat_columns` answers leaves no pole side one
-    /// column, and is never below the least count at or above the start
-    /// that clears the pole sides alone.
+    /// column. That it is the least such count is the row above's.
     #[test]
     fn repeat_columns_holds_every_pole_side() {
         use core::f64::consts::{FRAC_PI_2, TAU};
-        // The pole-side rule, read here as the oracle: the sides between
-        // two copies of a singular id that sit at two `u`s.
+        // The pole sides: the sides between two copies of a singular id
+        // that sit at two `u`s.
         let pole_sides = |p: &super::TrimPolygon, singular: &HashSet<u32>| {
             (0..p.points.len())
                 .map(|i| (p.points[i], p.points[p.next(i)]))
@@ -5410,12 +5432,6 @@ pub(super) mod tests {
                     u > a && u < b
                 })
                 .count()
-        };
-        let oracle = |sides: &[(f64, f64)], window: (f64, f64), mut nu: usize| {
-            while sides.iter().any(|&side| between(window, nu, side) == 1) {
-                nu += 1;
-            }
-            nu
         };
         let pole = |u: f64, at: f64| [(u, at, 7u32)];
         type Case = (&'static str, (f64, f64), Vec<(f64, f64, u32)>);
@@ -5478,11 +5494,6 @@ pub(super) mod tests {
                 assert!(
                     sides.iter().all(|&side| between(window, nu, side) != 1),
                     "{what}, from {start}: nu {nu} leaves a pole side one column"
-                );
-                assert!(
-                    nu >= oracle(&sides, window, start),
-                    "{what}, from {start}: nu {nu} below the pole sides' least {}",
-                    oracle(&sides, window, start)
                 );
             }
         }

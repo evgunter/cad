@@ -2,7 +2,8 @@
 id: main-red-three-embedding-rows-refuse-plane-against-torus-turned-since-the-square-run-reading
 kind: issue
 title: main red (slow set): three sweep embedding rows refuse Departure, plane against torus across an edge, in turned and mirrored poses since PR 8450
-status: open
+status: dispatched
+branch: embedchart/plane-torus-turned
 opened: 2026-12-06
 priority: P0
 cost: M

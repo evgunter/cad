@@ -54,6 +54,8 @@
 mod common;
 mod euler_cube_support;
 
+#[path = "a_cut_sphere_wedge_meshes.rs"]
+mod a_cut_sphere_wedge_meshes;
 #[path = "a_remnant_keeps_its_seam.rs"]
 mod a_remnant_keeps_its_seam;
 #[path = "budget_meter.rs"]
