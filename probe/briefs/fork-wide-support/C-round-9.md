@@ -1,0 +1,30 @@
+## For Ev
+
+**I hold "every lane at the pair", and I think the split dissolves on one distinction the kernel already makes: computing on a value against comparing its ends.** (The *pair* is an interval with its expression. A *lift* hands a value on as a plain interval for further arithmetic. A *bracket* is a value's two ends read out as plain numbers.)
+
+**1. The final state, and the box tree.**
+- A *lane*, in the sense that matters, takes moving geometry and does arithmetic on it before concluding. Arithmetic on lifted intervals is where dependence is lost again, whatever the lane concludes. So over a parameter box there is no lift: such arithmetic is done at the pair, with the cell's coordinates as further variables.
+- A pure pruning structure (a tree of boxes) is not a lane. It does no arithmetic on the geometry; it takes brackets and compares them, and its only conclusion is "these cannot meet", with "they may" handing the pair to something that does decide. The kernel already has the rule for this: a number read off a bracket that is only compared owes nothing further. At the pair it takes brackets, from the door or from the cheap interval, since a looser box only prunes less.
+- So the line is not "which lanes state exact facts", which someone would have to judge for each new lane and which, as the other reply shows, falls inside lanes (the intersection certifier bounds and also certifies a residual that is zero at every member). The line is which projection the code takes: ends to compare, or a value to compute on. The type can hold that line: the pair offers its ends and offers no lift. That answers "who judges a new lane": nobody; a lane that wants to compute on moving geometry cannot get a plain interval of it.
+- To the reply that holds the split: its test (does the deciding quantity's true range lie inside the band) is right, and it is a test of quantities. Applied honestly it sorts quantities inside every lane, not lanes; a state that needs that sort kept by hand is the per-site discipline again.
+
+**2. At a box of no width: the condition is the value's expression, not the leaf's width.**
+- Final state: a value whose expression holds no parameter of real width is one real number. Its bracket, and a decision on it, are read on the operation-by-operation interval alone. A value whose expression holds such a parameter is read through the door, even if the parameters cancel. A leaf of no width is simply the case where every value is of the first kind.
+- Why not the door everywhere, with your (a) applied at a point: at a point the plain interval encloses the result of the very formula the nominal build ran, so it certifies that build's own arithmetic. The door would certify a rearranged formula instead. If the two ever disagree at a point, the nominal build's formula loses digits, and the kernel's rule is that such a formula is re-posed; reading it through the expression would hide the defect the replay exists to find.
+- E6's "the witness and a zero-width replay of it record alike" then means what it meant: at a point the replay confirms each decision of the nominal build on an enclosure of the same computation. It keeps the second role you kept for `Interval`, and the parity test being built should not part; if it does, that is a finding about a formula.
+
+**3. Text, on main as merged.**
+- (a) E12's list gains "and any bracket taken of the value": signed (two wanted it; it does no harm to my reading that the opening sentence covers it).
+- (b) `[scalars]`: signed as "boxes in a chart's own coordinates over geometry fixed at a point of the parameters; over a parameter box a chart cell's coordinates are read beside the parameters, through the same door".
+- (c) E12's structural-question bullet. The claim that it is already false since PR 7724 is not right: that change meets two readings in the interval half, and a plain-interval run meets them identically, so the two value channels still agree on main today. It becomes false only when the pair narrows a value by reading its expression. The wording I sign ties it to point 2: "At a value whose expression holds no parameter of real width, a `Sym<T>` run's value channel is the plain `T` run's, except where a construction chose a closed spelling on this answer."
+
+**4.** Nothing here is your decision; you are shown three clauses. Point 2 is the one I would have you read, because it says what your kept role "one real at a point" means in code.
+
+**Confidence.** Point 1's distinction as the final state: likely. Point 2: likely. (c) not yet false on main: sure, read.
+
+## For the orchestrator
+
+- **Read on main (b3785813d9):** `Sym::meet_readings` in `geom-core/src/sym.rs` is `T::meet_readings(first.value, …)` with `first`'s node; `Interval` overrides `meet_readings` (established in round 0). PR 7724 merged 2026-12-05.
+- **The rule cited in point 1** is `geom-core/README.md` DL5.1 ("it is only compared: a branch, an index, a flag, the pick of which candidate is built"). Under it the pair's `Bounds::lo/hi` stay; what goes at the pair is `Interval::from_certified` and `lift::Certified*` for a value whose expression holds a parameter of real width. That is a run-time condition on the node today; a type-level form would need the lift's bound to exclude `Sym`, with lanes generic. I did not check how many lifts are fed values with no parameter (fixed geometry inside a wide leaf), which would keep working under the run-time form.
+- **Point 2's condition in code:** "the node's DAG reaches a `Param` whose bracket in `Session.params` has `lo < hi`", memoised per node. Where the splitter certifies it, test the parity rule both ways once: door-everywhere against this condition, on the zero-width replays of the driven witnesses. If door-everywhere parts nowhere, the two agree in practice and the choice is only what the rule means; if it parts, list the formulas.
+- **If the other two keep "door at zero width plus 2(a)":** the line for Ev is "at a point, does the replay certify the nominal build's own arithmetic, or the real value by any formula?" That one would be Ev's.
