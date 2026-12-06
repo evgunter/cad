@@ -58,7 +58,7 @@ pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
 impl<T: Decide + topo::AtRestPolicy> Operand<T> {
     /// The body `node` defines, read through `read`.
     pub(super) fn read(
-        results: &super::Results<T>,
+        results: &super::Results<'_, T>,
         node: RecipeNodeId,
         read: crate::VarId,
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
@@ -199,7 +199,9 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
 /// it cited there: its rows renumbered onto the assembled rows and its
 /// inputs onto the assembled inputs ([`crate::eval::Citing::Each`]). A
 /// touch the door's census records between two pieces cites the
-/// census's row, which the value lists after every piece's row.
+/// census's row, which the value lists after every piece's rows. A
+/// piece that is itself an assembly of pieces this door cut lists its
+/// own census's rows among its rows, so they are renumbered with them.
 /// Nothing left is the typed empty result.
 pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     id: RecipeNodeId,
@@ -225,9 +227,12 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     let mut cites: Vec<topo::Cites> = Vec::new();
     let mut kinds = Vec::new();
     let mut parts = 0;
+    let outs: Vec<_> = outs
+        .into_iter()
+        .filter(|(_, out)| !matches!(out.payload, ValuePayload::Boolean(BooleanValue::Empty)))
+        .collect();
     for (read, out) in outs {
         let (body, kind) = match &out.payload {
-            ValuePayload::Boolean(BooleanValue::Empty) => continue,
             ValuePayload::Boolean(BooleanValue::Body { body, kind }) => (body.clone(), *kind),
             ValuePayload::Body(body) => (body.clone(), topo::BooleanResultKind::OperandA),
             _ => unreachable!("a boolean of one piece makes a body or nothing"),
@@ -263,7 +268,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
                 topo::Backing::Decided(k) => vec![topo::Backing::Decided(
                     rows.get(k as usize).copied().unwrap_or_else(|| {
                         unreachable!(
-                            "a piece's record cites its row {k}, though its boolean decided {}",
+                            "a piece's record cites its row {k}, though it lists {}",
                             rows.len()
                         )
                     }),

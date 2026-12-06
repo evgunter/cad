@@ -983,18 +983,27 @@ pub fn assemble_gathers<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             // source's. A family of doors is a door per member, each
             // censused at its own; the product's gather reads each
             // member as one arrival, so it reads none of theirs.
-            let own = |carry: &'_ crate::Carry<T>| {
-                carry
-                    .census
-                    .as_ref()
-                    .filter(|census| census.node == id)
-                    .cloned()
-            };
+            let own = |carry: &'_ crate::Carry<T>| carry.census_at(id).cloned();
+            // A census a door ran over a piece's pieces is the door's
+            // too, which neither the product nor the door's own reads.
             let censuses: Vec<Arc<Census<T>>> = match &carry.members {
-                Some(members) => members.iter().filter_map(own).collect(),
+                Some(members) => members
+                    .iter()
+                    .filter_map(own)
+                    .flat_map(|census| {
+                        let nested = census.nested();
+                        core::iter::once(census).chain(nested)
+                    })
+                    .collect(),
                 None => own(carry)
-                    .filter(|_| Some(var) != product)
                     .into_iter()
+                    .flat_map(|census| {
+                        let nested = census.nested();
+                        (Some(var) != product)
+                            .then_some(census)
+                            .into_iter()
+                            .chain(nested)
+                    })
                     .collect(),
             };
             censuses.into_iter().map(move |census| (var, census))
@@ -1037,9 +1046,17 @@ pub struct AssembleGather<T: topo::AtRestPolicy + Decide> {
 /// censused one group per arrival ([`topo::record_at_rest`],
 /// `flush_at_rest`), each piece's records carried and each touch
 /// between two arrivals recorded. A copy or a pick of the door's body
-/// carries the same census, so every reader of the door's meetings
-/// reads one verdict ([`Self::verdict`]): the product's gather, the
-/// at-rest check, a boolean reading the body, an outer `⊔`.
+/// carries the same census, so every reader of one census reads one
+/// verdict ([`Self::verdict`]): the product's gather, the at-rest
+/// check, a boolean reading the body, an outer `⊔`.
+///
+/// One door can hold several. A cut or a meet over a piece that holds
+/// pieces assembles what it made of that piece's pieces and censuses
+/// it at the same door, so the door's own census reads that piece as
+/// one arrival and the census over its pieces rides in the piece
+/// ([`Self::nested`]). The at-rest check reads every one of them
+/// ([`assemble_gathers`]); the product's gather, a boolean and an
+/// outer `⊔` read the door's own.
 ///
 /// The census is the door's, but it does not run at the door: the
 /// wire only sets it on the value, and it runs lazily, once, the first
@@ -1172,6 +1189,19 @@ impl<T: Decide + AtRestPolicy> Census<T> {
             decided,
             verdict: std::sync::OnceLock::new(),
         }
+    }
+
+    /// **Every census at this door held inside its pieces**, at any
+    /// depth, depth first in piece order: each is reported where this
+    /// one is ([`assemble_gathers`]).
+    #[must_use]
+    pub fn nested(&self) -> Vec<Arc<Self>> {
+        self.pieces
+            .pieces
+            .iter()
+            .filter_map(|piece| piece.carry.census_at(self.node))
+            .flat_map(|census| core::iter::once(Arc::clone(census)).chain(census.nested()))
+            .collect()
     }
 
     /// **The door's verdict**: run the first time it is asked for and
@@ -1320,44 +1350,42 @@ fn gather_value<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 ) -> Result<Product<T>, ProductError> {
     let value = evaluation.usable(node).map_err(ProductError::Read)?;
     let carry = &value.carry;
-    Ok(
-        match carry.census.as_ref().filter(|census| census.node == node) {
-            // A door that assembled pieces: its own census, as it kept it.
-            Some(census) => census.verdict(doc, tol)?.fresh(),
-            None => {
-                let Some(bodies) = sources_of(value) else {
-                    return Err(ProductError::Read(NodeStanding::NotEvaluated { node }));
-                };
-                // A split's port is its own half.
-                let half = matches!(doc.node(node), Some(crate::node::Node::Split { .. }))
-                    .then(|| SplitHalf::of_output_body(u32::from(port)))
-                    .flatten()
-                    .map(SplitHalf::output_body);
-                let table = evaluation
-                    .shared_table_at(var)
-                    .unwrap_or_else(crate::names::empty);
-                // A split's half brings its own carry, at its port: an empty
-                // half holds none and shifts no other body onto it.
-                let sources = bodies
-                    .into_iter()
-                    .filter(|(ix, ..)| half.is_none_or(|h| h == *ix))
-                    .map(|(ix, body, _, rows)| {
-                        let member = carry.member(ix as usize);
-                        Source {
-                            node,
-                            var,
-                            ix,
-                            body,
-                            table: Arc::clone(&table),
-                            rows,
-                            censused: member.censused,
-                        }
-                    })
-                    .collect();
-                sourced(doc, tol, sources, carry)?
-            }
-        },
-    )
+    Ok(match carry.census_at(node) {
+        // A door that assembled pieces: its own census, as it kept it.
+        Some(census) => census.verdict(doc, tol)?.fresh(),
+        None => {
+            let Some(bodies) = sources_of(value) else {
+                return Err(ProductError::Read(NodeStanding::NotEvaluated { node }));
+            };
+            // A split's port is its own half.
+            let half = matches!(doc.node(node), Some(crate::node::Node::Split { .. }))
+                .then(|| SplitHalf::of_output_body(u32::from(port)))
+                .flatten()
+                .map(SplitHalf::output_body);
+            let table = evaluation
+                .shared_table_at(var)
+                .unwrap_or_else(crate::names::empty);
+            // A split's half brings its own carry, at its port: an empty
+            // half holds none and shifts no other body onto it.
+            let sources = bodies
+                .into_iter()
+                .filter(|(ix, ..)| half.is_none_or(|h| h == *ix))
+                .map(|(ix, body, _, rows)| {
+                    let member = carry.member(ix as usize);
+                    Source {
+                        node,
+                        var,
+                        ix,
+                        body,
+                        table: Arc::clone(&table),
+                        rows,
+                        censused: member.censused,
+                    }
+                })
+                .collect();
+            sourced(doc, tol, sources, carry)?
+        }
+    })
 }
 
 /// **A product gathered from its sources**, carrying the pieces and the

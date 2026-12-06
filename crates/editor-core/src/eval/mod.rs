@@ -32,10 +32,12 @@ pub(crate) mod parts;
 use crate::say;
 use crate::sentence;
 pub use parts::PartFault;
+mod results;
 pub(crate) mod schedule;
 mod site;
 pub(crate) mod slots;
 pub(crate) mod store;
+pub(crate) use results::Results;
 mod wire;
 pub(crate) use wire::pose::{read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
@@ -479,7 +481,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// The node's [`NodeStanding`]: no result in this evaluation,
     /// failed, or poisoned through its nearest failed ancestor.
     pub fn usable(&self, id: RecipeNodeId) -> Result<&NodeValue<T>, NodeStanding> {
-        usable_in(&self.nodes, id, || {
+        usable_in(self.nodes.get(&id), id, || {
             if self.order.contains(&id) {
                 NodeStanding::NotEvaluated { node: id }
             } else {
@@ -543,7 +545,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         let dim = doc.var(var).and_then(|v| v.kind().dimension()).ok_or(
             measure::ObservedRefusal::Expr(EvalError::UnresolvedVar { var }),
         )?;
-        measure::observe(doc, &self.env, &self.nodes, var, dim)
+        measure::observe(doc, &self.env, &Results::of(&self.nodes), var, dim)
     }
 
     /// **`formula` read in this evaluation**, measured values bound:
@@ -558,7 +560,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         doc: &Doc<P>,
         formula: &crate::Formula,
     ) -> Result<T, measure::ObservedRefusal> {
-        measure::observe_formula(doc, &self.env, &self.nodes, formula)
+        measure::observe_formula(doc, &self.env, &Results::of(&self.nodes), formula)
     }
 
     /// [`Self::reading`], its refusal rendered with the node it came
@@ -801,17 +803,17 @@ impl NodeStanding {
 
 impl core::error::Error for NodeStanding {}
 
-/// [`Evaluation::usable`]'s ladder over a result map, for the readers
-/// that hold the map before the [`Evaluation`] exists: the op wiring's
-/// input read and the appearance pass. `absent` answers an id the map
-/// has no entry for, because only the caller knows whether that id is
-/// in the run's order.
+/// [`Evaluation::usable`]'s ladder over `node`'s entry in a reader's
+/// results, `found`, for the readers that hold them before the
+/// [`Evaluation`] exists: the op wiring's input read and the appearance
+/// pass. `absent` answers an id the results have no entry for, because
+/// only the caller knows whether that id is in the run's order.
 pub(crate) fn usable_in<T: topo::AtRestPolicy + Decide>(
-    nodes: &BTreeMap<RecipeNodeId, NodeResult<T>>,
+    found: Option<&NodeResult<T>>,
     node: RecipeNodeId,
     absent: impl FnOnce() -> NodeStanding,
 ) -> Result<&NodeValue<T>, NodeStanding> {
-    match nodes.get(&node) {
+    match found {
         Some(NodeResult::Ok(value)) => Ok(value),
         Some(NodeResult::Members(_)) => Err(NodeStanding::Members { node }),
         Some(NodeResult::Failed(_)) => Err(NodeStanding::Failed { node }),
@@ -4097,11 +4099,12 @@ pub trait ProfileLane: profile_lane::Sealed {
     /// (`wire::trace`). `None` on every other scalar, which reads an
     /// `f64` evaluation of the nominal built beside it
     /// ([`wire::LaneEnv::nominal_results`]).
+    #[allow(private_interfaces)] // sealed: no reader outside the crate holds results
     fn nominal_results<'r>(
-        _results: &'r BTreeMap<RecipeNodeId, NodeResult<Self>>,
+        _results: &'r results::Results<'_, Self>,
         _params: &crate::expr::VarEnv<Self>,
         _nominal: &crate::expr::VarEnv<f64>,
-    ) -> Option<&'r BTreeMap<RecipeNodeId, NodeResult<f64>>>
+    ) -> Option<&'r results::Results<'r, f64>>
     where
         Self: Decide + topo::AtRestPolicy,
     {
@@ -4130,11 +4133,12 @@ impl ProfileLane for f64 {
         binds_nominal(params, nominal).then_some(validated)
     }
 
+    #[allow(private_interfaces)] // the trait's own
     fn nominal_results<'r>(
-        results: &'r BTreeMap<RecipeNodeId, NodeResult<f64>>,
+        results: &'r results::Results<'_, f64>,
         params: &crate::expr::VarEnv<f64>,
         nominal: &crate::expr::VarEnv<f64>,
-    ) -> Option<&'r BTreeMap<RecipeNodeId, NodeResult<f64>>> {
+    ) -> Option<&'r results::Results<'r, f64>> {
         binds_nominal(params, nominal).then_some(results)
     }
 }
@@ -4360,7 +4364,14 @@ pub fn bound_pose<T: EvalScalar>(
     read: impl Into<crate::pose::RoleRead<crate::VarId>>,
     tol: Tol,
 ) -> Result<PoseValue<T>, NodeErrorKind> {
-    wire::pose::eval_pose(doc, &ev.nodes, slot, read.into(), &probe_env(doc, ev), tol)
+    wire::pose::eval_pose(
+        doc,
+        &Results::of(&ev.nodes),
+        slot,
+        read.into(),
+        &probe_env(doc, ev),
+        tol,
+    )
 }
 
 /// **The faces `program` traces, read against an evaluation** as its
@@ -4412,7 +4423,7 @@ fn traced_faces_in<T: EvalScalar + crate::mate::SolveScalar>(
 ) -> Result<Vec<crate::trace::TracedFace<T>>, NodeErrorKind> {
     let env = probe_env(doc, ev);
     Ok(
-        wire::trace::drawn_in(doc, &ev.nodes, program, decided, &env, tol)?
+        wire::trace::drawn_in(doc, &Results::of(&ev.nodes), program, decided, &env, tol)?
             .map_or_else(Vec::new, |d| d.faces),
     )
 }
@@ -4544,7 +4555,7 @@ pub(crate) fn read_pose_in<T: EvalScalar>(
     read: crate::pose::RoleRead<crate::VarId>,
     tol: Tol,
 ) -> Result<PoseValue<T>, NodeErrorKind> {
-    wire::pose::read_pose(doc, &ev.nodes, read, &ev.env, tol)
+    wire::pose::read_pose(doc, &Results::of(&ev.nodes), read, &ev.env, tol)
 }
 
 /// **Why an evaluation is not a dual run's build of record**
@@ -5322,7 +5333,8 @@ where
     // way), so it runs out at the node this run runs out at.
     let asserts_clearance = T::clearance_lane().is_some() && doc_asserts_a_clearance(doc);
     let nominal_ev = ((doc_reads_a_trace(doc) || (asserts_clearance && opts.param_box.is_none()))
-        && T::nominal_results(&BTreeMap::new(), &env, &nominal_env).is_none())
+        && T::nominal_results(&results::Results::of(&BTreeMap::new()), &env, &nominal_env)
+            .is_none())
     .then(|| {
         let nominal_opts = EvalOptions {
             param_box: None,
@@ -5378,11 +5390,11 @@ where
     let witness = match (&midpoint_ev, &nominal_ev) {
         _ if !asserts_clearance => None,
         (Some((ev, param)), _) => Some(wire::Witnessing {
-            results: &ev.nodes,
+            results: results::Results::of(&ev.nodes),
             param: param.clone(),
         }),
         (None, Some(ev)) => Some(wire::Witnessing {
-            results: &ev.nodes,
+            results: results::Results::of(&ev.nodes),
             param: crate::clearance::ParamWitness::nominal(),
         }),
         (None, None) => None,
@@ -5455,6 +5467,9 @@ where
     // (INTENT stage 3 C): every pose a mate reads is then a value of
     // this run, at its scalar over the lane environment (A11 (5)), so a
     // seed or a box that binds what a mate reads moves the copy with it.
+    let nominal_results = nominal_ev
+        .as_ref()
+        .map(|ev| results::Results::of(&ev.nodes));
     let op_env = wire::OpEnv {
         twist: opts.computing_twist,
         boolean_sweep: opts.boolean_sweep,
@@ -5462,7 +5477,7 @@ where
         lane: wire::LaneEnv {
             params: &env,
             nominal: &nominal_env,
-            nominal_results: nominal_ev.as_ref().map(|ev| &ev.nodes),
+            nominal_results: nominal_results.as_ref(),
             witness: witness.as_ref(),
             pass_two,
         },
@@ -5975,7 +5990,9 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
                     .collect();
                 return (id, Ok(tables));
             }
-            let state = usable_in(nodes, id, || NodeStanding::NotEvaluated { node: id });
+            let state = usable_in(nodes.get(&id), id, || NodeStanding::NotEvaluated {
+                node: id,
+            });
             (
                 id,
                 state.map(|v| {
@@ -6111,7 +6128,16 @@ where
             }
             family
         }
-        _ => eval_node(doc, env, id, results, prior, op_env, &[], tol),
+        _ => eval_node(
+            doc,
+            env,
+            id,
+            &results::Results::of(results),
+            prior,
+            op_env,
+            &[],
+            tol,
+        ),
     };
     #[cfg(debug_assertions)]
     own_bodies(id, &step);
@@ -6247,7 +6273,7 @@ fn eval_node<T>(
     doc: &Doc<ProfileProgram>,
     env: &crate::expr::VarEnv<T>,
     id: RecipeNodeId,
-    results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
+    results: &results::Results<'_, T>,
     prior: NodePrior<'_, T>,
     op_env: &wire::OpEnv<'_, T>,
     at: &[(crate::VarId, i64)],
@@ -6319,7 +6345,7 @@ fn eval_node_in<'a, T>(
     doc: &Doc<ProfileProgram>,
     env: &crate::expr::VarEnv<T>,
     id: RecipeNodeId,
-    results: &BTreeMap<RecipeNodeId, NodeResult<T>>,
+    results: &results::Results<'_, T>,
     prior: NodePrior<'a, T>,
     op_env: &wire::OpEnv<'_, T>,
     at: &[(crate::VarId, i64)],
@@ -6377,7 +6403,7 @@ where
     for input in doc.upstream_of(id, node) {
         // Every input the document has precedes this node in the
         // order and so has its result: an absent one is not in it.
-        match usable_in(results, input, || NodeStanding::NotInDocument {
+        match usable_in(results.get(&input), input, || NodeStanding::NotInDocument {
             node: input,
         }) {
             Ok(v) => {
@@ -6518,7 +6544,7 @@ where
             };
             wire::OpInput::Profile {
                 program,
-                resolved,
+                resolved: resolved.loops,
                 pre: Box::new(pre),
                 form,
                 frame: drawn.map(|d| d.on),

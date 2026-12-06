@@ -143,6 +143,8 @@ mod bool13r2_probes;
 mod boolean_op_wire;
 #[path = "boss_flush_offer.rs"]
 mod boss_flush_offer;
+#[path = "bound_shape_door.rs"]
+mod bound_shape_door;
 #[path = "cascade_delete.rs"]
 mod cascade_delete;
 #[path = "cert3r1_dump.rs"]
@@ -637,6 +639,8 @@ mod product_finishes_once;
 #[path = "props_verdict_shapes.rs"]
 mod props_verdict_shapes;
 
+#[path = "ops_over_an_overlapping_assemble.rs"]
+mod ops_over_an_overlapping_assemble;
 #[path = "peg_in_bore_union.rs"]
 mod peg_in_bore_union;
 #[path = "r1_bool11_ec_probe.rs"]

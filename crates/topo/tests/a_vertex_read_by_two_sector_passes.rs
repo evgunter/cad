@@ -423,13 +423,6 @@ fn builds_along(
 ///   wedges overlap, which every tier passed. They return with the
 ///   re-pairing
 ///   (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
-/// - `ResultInvalid`: in `y − x` the cutter's apex is at the point
-///   where the lying pyramid's vertex rests on the top, and lands on the
-///   top's boundary there. Both recorded cells keep their keys, the
-///   cut's carry lands their record again, and the result's gate reads
-///   it stale, that finding alone ([`pinned`]): the touch is on the
-///   face's boundary now
-///   (`work/heldrecords/a-cut-that-trims-a-kept-face-leaves-a-record-on-it-stale.md`).
 /// - `EdgeInFace`: an edge lies in a face whose material parts it, and
 ///   the parting is not built. The pyramid out the bottom of the glued
 ///   blocks: `y − x` leaves an edge in the glued face, which its
@@ -452,34 +445,94 @@ const REFUSING: &[(&str, BooleanErrorKind)] = &[
         "a pyramid through the glued faces, out the bottom, y − x",
         BooleanErrorKind::EdgeInFace,
     ),
-    (
-        "under the lying pyramid's ray, y − x",
-        BooleanErrorKind::ResultInvalid,
-    ),
-    (
-        "continuing the lying pyramid's face, y − x",
-        BooleanErrorKind::ResultInvalid,
-    ),
 ];
+
+/// **A cut whose parting puts its edge on the top carries every record
+/// on the top through it**: the plate and a lying pyramid (or a pyramid
+/// standing on its apex on the top), less a pyramid hanging under the
+/// lying one's ray with its apex at the lying one's resting vertex, at
+/// rest. The cutter's edge along the ray parts into a ring of the top,
+/// so the edge, its twin and their ends bound the top now. In each scene
+/// the result builds and passes tier 3′ against its own records, and:
+///
+/// - the cut under the ray: the lying pyramid's vertex on the apex's
+///   point rests on the apex, a vertex pair, not on the top;
+/// - the cutter's edge reaching past the ray's far end: that end rests
+///   on the parted edges, not on the top;
+/// - a pyramid standing on its apex on the top away from the ring: its
+///   record on the top is read again there and lands as it was;
+/// - a pyramid standing on its apex inside the ring, with no lying one:
+///   the apex rests on the parted edges, not on the top.
+///
+/// Red on a carry that keeps a record on the top the ring made false (the
+/// result gate refuses it stale), or that drops a record the re-read
+/// should land (tier 3′ finds the touch unrecorded).
+#[test]
+fn a_cut_parted_into_the_top_carries_the_records_on_it() {
+    let pose = Pose::rest();
+    let plate = posed_box("the plate", PLATE, &pose, t());
+    let y = built(
+        "the plate and a lying pyramid",
+        union(&plate, &tet(lying(0.0), &pose), t()),
+    );
+    let under = |reach: f64| {
+        [
+            bearing(60.0, reach, 0.0),
+            bearing(100.0, 0.4, -0.3),
+            bearing(20.0, 0.4, -0.3),
+        ]
+    };
+    let away = Pose::turn("away", [0.0, 0.0, 1.0], 0.0, [-0.8, -0.5, 0.0]);
+    let standing_away = built(
+        "the plate, a lying pyramid and one standing away",
+        union(&y, &tet(corners(200.0, 0.5, 0.3), &away), t()),
+    );
+    let in_ring = Pose::turn(
+        "in the ring",
+        [0.0, 0.0, 1.0],
+        0.0,
+        bearing(60.0, 0.15, 0.0),
+    );
+    let standing_in = built(
+        "the plate and a pyramid standing in the ring",
+        union(&plate, &tet(corners(200.0, 0.5, 0.3), &in_ring), t()),
+    );
+    let point = |p: [f64; 3]| at(pose.at(p));
+    let [dx, dy, dz] = bearing(60.0, 0.5, 0.0);
+    let lying_end = point([MEET[0] + dx, MEET[1] + dy, MEET[2] + dz]);
+    for (label, y, reach, resting) in [
+        ("under the ray", &y, 0.3, point(MEET)),
+        ("past the ray's end", &y, 0.7, lying_end),
+        ("a pyramid standing away", &standing_away, 0.3, point(MEET)),
+        (
+            "a pyramid standing in the ring",
+            &standing_in,
+            0.3,
+            at(in_ring.at(MEET)),
+        ),
+    ] {
+        let r = built(label, subtract(y, &tet(under(reach), &pose), t()));
+        let records = r.records();
+        assert_eq!(
+            validate_pseudomanifold(&r, records, t()),
+            Ok(()),
+            "{label}: tier 3′ against the result's records"
+        );
+        let at_point = |v| at(readback::vertex_point(&r, v).unwrap());
+        assert!(
+            records.vertex_face().all(|(v, _)| at_point(v) != resting),
+            "{label}: no vertex at {resting:?} rests on a face: {:?}",
+            records.rows()
+        );
+    }
+}
 
 /// Whether `e` is the refusal [`REFUSING`] names for the cell.
 fn pinned(label: &str, op: &str, e: &BooleanError) -> bool {
     let key = format!("{label}, {op}");
-    // The result gate's pins are on one finding alone, the record read
-    // stale: the day either reader of that pair changes its answer, the
-    // cell refuses on something else and the pin goes red.
-    let stale = matches!(
-        e,
-        BooleanError::ResultInvalid { findings } if matches!(
-            findings.as_slice(),
-            [topo::ValidationError::StaleContactDeclaration {
-                declaration: topo::StaleDeclaration::VertexOnFace { .. },
-            }]
-        )
-    );
-    REFUSING.iter().any(|&(cell, kind)| {
-        cell == key && e.kind() == kind && (kind != BooleanErrorKind::ResultInvalid || stale)
-    })
+    REFUSING
+        .iter()
+        .any(|&(cell, kind)| cell == key && e.kind() == kind)
 }
 
 /// A cell [`REFUSING`] names that builds is a pin gone stale.
@@ -1907,15 +1960,7 @@ fn a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose() {
             .chain(s.along_ray.iter().map(|(label, x)| (*label, x, false)))
             {
                 let inside = label.starts_with("inside");
-                // Off the top past the band the apex still rests on it,
-                // recorded, so the cut under it refuses as it does in
-                // band (`REFUSING`'s `ResultInvalid` cells).
-                let stale = [
-                    "under the lying pyramid's ray",
-                    "continuing the lying pyramid's face",
-                ]
-                .contains(&label);
-                let pins = (f64::abs(k) < 1.0 || stale).then_some(label);
+                let pins = (f64::abs(k) < 1.0).then_some(label);
                 let label = format!("{label}, the pyramid lying {k}ε off the top");
                 built += builds_or_refuses((&label, pins), x, &y, &pose, &|e| {
                     matches!(e, BooleanError::Escalated { .. })
