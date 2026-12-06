@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 76;
+const OP_COUNT: usize = 79;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -238,6 +238,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             save_to.with_file_name("forked-anyway.pncad"),
         ),
         SessionOp::SetBodyOn { node, on: false },
+        SessionOp::ShowBefore { node: Some(node) },
         SessionOp::SetSpaceHidden {
             space: VarId::WORLD,
             hidden: true,
@@ -361,6 +362,17 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::SetLabel {
             node,
             label: Some(pncad::document::Label::new("renamed").expect("a label")),
+        },
+        SessionOp::SetBoundShape {
+            node,
+            shape: pncad::document::BoundShape::AtMost,
+        },
+        SessionOp::Repick {
+            node,
+            slot: pncad::document::OperandSlot::Target,
+            pick: viewer::session::Repicked::Read(pncad::document::BodyRead::plain(
+                pncad::document::Operand::from(node),
+            )),
         },
         SessionOp::CreateLabelled {
             creation: viewer::session::Creation::of(SessionOp::AddProfile { loops: vec![] })
@@ -585,6 +597,15 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // A rename is a document edit, fenced for `SetVariable`'s reason,
         // and a labelled creation is a creation.
         SessionOp::SetLabel { .. } => (47, false),
+        // An assertion's shape written: a document edit, fenced for
+        // `SetVariable`'s reason.
+        SessionOp::SetBoundShape { .. } => (76, false),
+        // A re-pick writes one slot: a document edit, fenced for
+        // `SetVariable`'s reason.
+        SessionOp::Repick { .. } => (77, false),
+        // A display operation, as `SetBodyOn` is: the picture the
+        // re-pick tool picks on.
+        SessionOp::ShowBefore { .. } => (78, true),
         SessionOp::CreateLabelled { .. } => (48, false),
         // A variable's rename and delete are document edits, fenced
         // for `SetVariable`'s reason.
@@ -1142,6 +1163,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::SaveAsNewDocument(_)
         | SessionOp::SaveAnyway(..)
         | SessionOp::SetBodyOn { .. }
+        | SessionOp::ShowBefore { .. }
         | SessionOp::SetSpaceHidden { .. }
         | SessionOp::BeginFreeMove { .. }
         | SessionOp::PreviewFreeMove { .. }
@@ -1173,6 +1195,8 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
+        | SessionOp::SetBoundShape { .. }
+        | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::RepointPlacements { .. }

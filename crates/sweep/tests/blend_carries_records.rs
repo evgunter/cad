@@ -262,11 +262,7 @@ fn a_turns_third_edge_lands_a_resting_corners_record_on_the_surviving_piece() {
             chamfer_edges(&base.body, &[y, z], R, tol()).expect("the chamfer builds"),
         ),
     ] {
-        let remnants = &out
-            .naming
-            .as_ref()
-            .expect("birth records")
-            .meridian_remnants;
+        let remnants = &out.naming.meridian_remnants;
         assert_eq!(
             carried_through(&out, &records),
             Err(topo::CarryRefusal::Stale { record: 3 }),

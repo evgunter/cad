@@ -96,7 +96,7 @@ fn sunk(a: impl crate::fixture::Sited, b: impl crate::fixture::Sited, depth: f64
         by: len(-depth),
     }));
     Seat {
-        mate: fixture::mate(fixture::plane(fixture::head(b)), fixture::flip(under)),
+        mate: fixture::opposed(fixture::plane(fixture::head(b)), under),
         apart: 0.0,
     }
 }

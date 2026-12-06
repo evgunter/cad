@@ -2,7 +2,7 @@
 id: embedgate
 kind: program
 title: EMBEDGATE — the at-rest gate that asks the embedding question, and what a finished body carries so it is not asked twice
-status: ready
+status: active
 opened: 2026-11-22
 group: api/assembly
 prefix: embedgate/

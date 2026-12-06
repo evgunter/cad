@@ -57,11 +57,11 @@ the mesh as a whole encloses the body.
 
 `[mesh.sizing]`
 
-**Make the mesh as coarse as possible without extra work.** Each lane
-(curved, trimmed, NURBS) chooses its grid step from the bound on a
-triangle inside one cell of its grid, and takes the coarsest step that
-bound allows at δ. The step chooses how dense the mesh is. What holds
-a triangle within δ is its certificate.
+**Make the mesh as coarse as possible without extra work.** Each
+chart's lattice step comes from the bound on a triangle inside one cell
+of that lattice, the coarsest the bound allows at δ. The step chooses
+how dense the mesh is. What holds a triangle within δ is its
+certificate.
 
 "Without extra work" means: where refining to exactly δ would be more
 work than refining slightly past it, the lane refines slightly past
@@ -139,14 +139,23 @@ defined:
   where this constant goes. At 1/2 the worst triangle beside the
   boundary is larger and more certificates add a point; what that
   costs is not measured, and the constant moves when it is.
+- **quality, and a debt:** the rows a cone face's lattice lays
+  (`chart_table::AnalyticRow::lattice_rows`, graded by
+  `trimmed::reach_graded` at `GAP_TURNS`). They are not sizing: a
+  cone's cell bound reads no extent along a ruling, and the rows move
+  no bound. They shape the triangulation so that the correction ends
+  inside its budget. Measured without them: about four such faces in
+  ten refuse typed with a round budget spent, and of the rest those
+  through or near the apex mesh at a small share of the triangles.
+  They go when a cone face meshes without them.
 - **termination:** `trimmed::MAX_FOLD_ROUNDS` (32) decides when the
   fold's cure stops and the face refuses, and never changes a mesh's
   shape. It is the most rounds a face that meshes was measured to take
   (12, beside a sphere's pole) twice over, rounded up to a power of
   two.
 - **termination:** `correction::MAX_CORRECTION_ROUNDS` (6) is the rounds a
-  face's triangles read over δ may add points before it refuses typed,
-  on the trimmed and the curved lane. It is a budget, not a proof:
+  face's triangles read over δ may add points before it refuses typed.
+  It is a budget, not a proof:
   nothing bounds the rounds a face needs. Measured, and held by no
   row: no natural face of the suites came near it (the table is in
   PR 7615's body; `correction::MAX_CORRECTION_ROUNDS` says what a

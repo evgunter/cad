@@ -2,13 +2,15 @@
 id: graph-cones-and-focus
 kind: unit
 title: graph: upstream/downstream cones of the selection and the around-the-selection toggle
-status: parked
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: M
 parent: the-viewer-has-no-graph-view-of-the-document
 refs: [8380]
-blocked_on: [graph-pane]
+branch: graph/cones-and-find
+closed: 2026-12-06
+pr: 8536
 ---
 
 

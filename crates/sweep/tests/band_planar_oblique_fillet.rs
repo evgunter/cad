@@ -73,7 +73,7 @@ fn a_pocket_floor_edge_at_slanted_walls_adds_its_section_on_both_verbs() {
             "a slanted pocket's floor edge",
         );
         if let Verb::Fillet = verb {
-            let rec = out.naming.as_ref().expect("births");
+            let rec = &out.naming;
             let ellipses = rec
                 .arcs
                 .iter()
@@ -137,7 +137,7 @@ fn a_near_perpendicular_end_builds_its_ellipse_or_decides_the_circle() {
         removed,
         &format!("a definite lean of {s}"),
     );
-    for (arc, _, _) in &out.naming.as_ref().expect("births").arcs {
+    for (arc, _, _) in &out.naming.arcs {
         assert!(
             matches!(carrier(&out, *arc), Some(Curve3::Ellipse(..))),
             "a definite lean of {s} is the ellipse"
@@ -164,7 +164,7 @@ fn a_near_perpendicular_end_builds_its_ellipse_or_decides_the_circle() {
         (dv - removed).abs() < 10.0 * s * Verb::Fillet.section(),
         "a lean of {s}: ΔV {dv} vs the closed form {removed}"
     );
-    for (arc, _, _) in &out.naming.as_ref().expect("births").arcs {
+    for (arc, _, _) in &out.naming.arcs {
         let c = out.body.get_edge(*arc).unwrap().curve;
         assert!(
             matches!(
@@ -295,7 +295,7 @@ fn the_oblique_fillet_carves_at_the_certified_scalar() {
     .expect("carves at Interval");
     validate_geometric(&out.body, tol()).expect("tier 3 at Interval");
     assert_naming_totality(&body, &out, &[e], "the oblique fillet at Interval");
-    for (arc, _, _) in &out.naming.as_ref().expect("births").arcs {
+    for (arc, _, _) in &out.naming.arcs {
         let c = out.body.get_edge(*arc).unwrap().curve;
         assert!(
             matches!(
@@ -424,7 +424,7 @@ fn a_drafted_wall_builds_its_ellipse() {
             pad < pad_ceiling() && (dv - removed).abs() < 1e-12 + pad,
             "{deg}°: ΔV {dv:e} ± {pad:e} vs the closed form {removed:e}"
         );
-        let arcs = &out.naming.as_ref().expect("births").arcs;
+        let arcs = &out.naming.arcs;
         assert!(!arcs.is_empty(), "{deg}°: the band ends in arcs");
         for (arc, _, _) in arcs {
             let c = out.body.get_edge(*arc).unwrap().curve;
@@ -613,6 +613,100 @@ fn a_brick_through_a_steep_elliptic_end_builds_in_every_op() {
     );
 }
 
+/// **Within a brick through a steep elliptic end, the end plane is
+/// embedded beside its arc, in every pose, at both scalars**: the
+/// `s = 3` filleted parallelogram met with the brick of
+/// [`a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose`],
+/// on the grid and moved off it by `(0.13, 1/3)`. The meet keeps the
+/// band's end plane as a face between an arc of its ellipse and two
+/// short chords near the ellipse's vertex, every point of it between the
+/// ellipse's two semi-axes from its centre.
+///
+/// At `Interval` below `ε = 10⁻¹¹` the end plane refuses against a
+/// brick face across its short straight chord in two poses, another
+/// reading's, where main refuses across the arc in every pose
+/// (`work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`):
+/// there the row asserts each pose `Embedded` or refused across a
+/// straight chord (`split_section_rings::refused_across_a_straight_chord`),
+/// and any other refusal, one across the arc among them, is red.
+///
+/// Red, that face against the fillet cylinder split to the depth floor
+/// across the arc, if the face's run from the arc is read about the
+/// ellipse's mean circle alone, which reads it zero
+/// (`work/embed/a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs.md`).
+#[test]
+fn within_a_brick_the_steep_end_plane_is_embedded_beside_its_arc_in_every_pose() {
+    use topo::boolean::{SweepStrategy, boolean_op_with};
+    use topo::clearance::Embedding;
+    fn row<T>(scalar: &str, size: fn(f64) -> T)
+    where
+        T: geom_core::Decide + Bounds + geom_core::CertifiedBounds + topo::CertifiedPolicy,
+        T: geom_core::Certifies + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    {
+        for (grid, (sx, sy)) in [
+            ("on the grid", (0.0, 0.0)),
+            ("off the grid", (0.13, 1.0 / 3.0)),
+        ] {
+            let body = topo::test_support::finished(
+                "the s = 3 parallelogram",
+                leaning_at::<T>(3.0, (sx, sy)),
+                tol(),
+            );
+            let e = edge(&body, [sx, sy, 1.0], [2.0 + sx, sy, 1.0]);
+            let out = fillet_edges(
+                &sweep::test_support::at_rest(&body, tol()),
+                &[e],
+                size(D),
+                tol(),
+            )
+            .unwrap_or_else(|e| panic!("{grid}, at {scalar}: the s = 3 fillet builds: {e:?}"));
+            let filleted = topo::test_support::finished("the filleted body", out.body, tol());
+            let cutter = topo::test_support::finished(
+                "the brick",
+                sweep::test_support::brick::<T>(
+                    (-0.5 + sx, 0.15 + sx),
+                    (-0.5 + sy, 0.05 + sy),
+                    (0.92, 1.5),
+                    tol(),
+                ),
+                tol(),
+            );
+            let what = format!("the brick's meet {grid}, at {scalar}");
+            let built = boolean_op_with(
+                BooleanOp::Intersect,
+                &filleted,
+                &cutter,
+                SweepStrategy::Realized,
+                tol(),
+            )
+            .unwrap_or_else(|e| panic!("{what}: builds: {e:?}"))
+            .body()
+            .expect("a body")
+            .body
+            .clone();
+            let shape = built.clone().into_body();
+            for (pose, report) in crate::band_open_mixed_chain::door_in_every_pose(built) {
+                // At `Interval` below `ε = 10⁻¹¹` the end plane and a brick
+                // face refuse across their straight chord.
+                let chord = scalar == "Interval"
+                    && tol().eps() < 1e-11
+                    && crate::split_section_rings::refused_across_a_straight_chord(
+                        &shape,
+                        &report.verdict,
+                    );
+                assert!(
+                    matches!(report.verdict, Embedding::Embedded) || chord,
+                    "{what}, {pose}: {:?} {:?}",
+                    report.verdict,
+                    report.receipt
+                );
+            }
+        }
+    }
+    row::<f64>("f64", |x| x);
+    row::<Interval>("Interval", iv);
+}
+
 /// **A brick through a steep elliptic end is embedded in every pose, at
 /// both scalars**: the `s = 3` filleted parallelogram less the brick, and
 /// with it, on the grid and moved off it by `(0.13, 1/3)`, in the poses of
@@ -630,7 +724,7 @@ fn a_brick_through_a_steep_elliptic_end_builds_in_every_op() {
 /// (`work/embedcorner/a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns.md`).
 #[test]
 fn a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose() {
-    use topo::boolean::{BooleanInputs, SweepStrategy, boolean_op_with};
+    use topo::boolean::{SweepStrategy, boolean_op_with};
     use topo::clearance::Embedding;
     fn row<T>(scalar: &str, size: fn(f64) -> T)
     where
@@ -667,19 +761,12 @@ fn a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose() {
             );
             for op in [BooleanOp::Subtract, BooleanOp::Union] {
                 let what = format!("the brick's {op:?} {grid}, at {scalar}");
-                let built = boolean_op_with(
-                    op,
-                    &filleted,
-                    &cutter,
-                    &BooleanInputs::default(),
-                    SweepStrategy::Realized,
-                    tol(),
-                )
-                .unwrap_or_else(|e| panic!("{what}: builds: {e:?}"))
-                .body()
-                .expect("a body")
-                .body
-                .clone();
+                let built = boolean_op_with(op, &filleted, &cutter, SweepStrategy::Realized, tol())
+                    .unwrap_or_else(|e| panic!("{what}: builds: {e:?}"))
+                    .body()
+                    .expect("a body")
+                    .body
+                    .clone();
                 for (pose, report) in crate::band_open_mixed_chain::door_in_every_pose(built) {
                     assert!(
                         matches!(report.verdict, Embedding::Embedded),

@@ -2886,6 +2886,13 @@ impl<P> Doc<P> {
         (found != rank).then_some(rank)
     }
 
+    /// **The variable `node`'s first port defines** ([`Self::output`]
+    /// at port `0`), if `node` is live and has a port.
+    #[must_use]
+    pub fn first_output(&self, node: RecipeNodeId) -> Option<VarId> {
+        self.output(node, 0)
+    }
+
     /// **The variable port `port` of `node` defines**
     /// ([`crate::VarDef::Output`]), if `node` is live and has that port.
     pub fn output(&self, node: RecipeNodeId, port: u8) -> Option<VarId> {
