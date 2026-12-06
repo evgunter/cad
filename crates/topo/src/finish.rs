@@ -607,7 +607,10 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
     }
 
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
-        AtRestBody::moved_by(self, iso, tol)
+        let p6 = crate::p6::start();
+        let r = AtRestBody::moved_by(self, iso, tol);
+        crate::p6::log::<T, _>(p6, "Finished", iso, &r);
+        r
     }
 }
 
@@ -1287,12 +1290,15 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for AtRestBody<T> {
     /// decisions off the log as the leaf's rule says
     /// ([`Self::MOVE_LOGS_ITS_ASK`]).
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
+        let p6 = crate::p6::start();
         let image = moved_body(self, iso).map_err(MoveError::Map)?;
         // The image's gate reads its records again; the bar is its
         // source's, which an isometry does not change.
-        T::leaf(Built::of(image).recording(self.records().clone()), tol)
+        let r = T::leaf(Built::of(image).recording(self.records().clone()), tol)
             .map(|image| image.at_the_bar_of(self))
-            .map_err(MoveError::NotFinished)
+            .map_err(MoveError::NotFinished);
+        crate::p6::log::<T, _>(p6, "AtRestBody-leaf", iso, &r);
+        r
     }
 }
 
@@ -1309,7 +1315,10 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for Replay<T> {
     }
 
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
-        Replay::moved_by(self, iso, tol)
+        let p6 = crate::p6::start();
+        let r = Replay::moved_by(self, iso, tol);
+        crate::p6::log::<T, _>(p6, "Replay-leaf", iso, &r);
+        r
     }
 }
 
@@ -1326,7 +1335,10 @@ pub fn take<T: AtRestPolicy>(
     leaf: &Arc<T::Leaf>,
     tol: Tol,
 ) -> Result<Arc<T::Finished>, NotFinished> {
-    T::take(leaf, tol)
+    let p6 = crate::p6::start();
+    let r = T::take(leaf, tol);
+    crate::p6::log_take::<T, _>(p6, &r);
+    r
 }
 
 #[cfg(debug_assertions)]

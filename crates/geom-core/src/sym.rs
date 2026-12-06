@@ -6074,6 +6074,9 @@ impl<T: Decide> Sym<T> {
             #[cfg(feature = "sym-profile-testing")]
             profile::set_origin(origin);
             report::record(&numeric, false, text, self.value.enclosure_probe());
+            // PROBE (boxfinish/probe-6, M31): the blocked margin's DAG census.
+            #[cfg(feature = "probe")]
+            report::p6_note(self.node);
         }
         numeric
     }

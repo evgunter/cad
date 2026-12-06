@@ -176,6 +176,9 @@ pub mod face_boxes;
 pub mod face_normal;
 pub(crate) mod face_reach;
 mod finish;
+// PROBE (boxfinish/probe-6, M31): env-gated move log.
+#[doc(hidden)]
+pub mod p6;
 #[cfg(test)]
 pub(crate) mod fixtures;
 pub(crate) mod fuse;

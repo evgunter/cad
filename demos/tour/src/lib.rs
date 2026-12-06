@@ -75,6 +75,8 @@ pub mod patch_quadrature;
 pub mod plate;
 #[cfg(feature = "probe")]
 mod probe;
+#[cfg(feature = "probe6")]
+mod probe6;
 pub mod projectbox;
 pub mod ring;
 mod rocker;
@@ -1031,6 +1033,13 @@ pub fn cli() {
         return;
     }
     // The certified cells ([`certified_cells`]) and nothing else.
+    // PROBE (boxfinish/probe-6, M31).
+    #[cfg(feature = "probe6")]
+    if outdir == "probe6" {
+        let links = std::env::args().nth(2).map_or(crate::chain::LINKS, |s| s.parse().unwrap());
+        probe6::run(links, tol);
+        return;
+    }
     if outdir == "certified" {
         certified_cells(tol);
         return;

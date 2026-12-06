@@ -828,3 +828,119 @@ fn render_rat(c: &Rat) -> String {
     }
     format!("{}/{}·2^{}", c.num, c.den, c.exp2)
 }
+
+/// PROBE (boxfinish/probe-6, M31), `probe` feature only: the DAG below
+/// `root` in the installed session — distinct nodes, the op histogram,
+/// and per parameter symbol (`ParamSymbol` id) the distinct `Param`
+/// nodes and the occurrences counted with path multiplicity (the
+/// expression as a tree). Opaque leaves are counted as their own row.
+#[cfg(feature = "probe")]
+#[must_use]
+pub fn p6_dag(root: SymId) -> Option<String> {
+    use std::collections::HashMap;
+    SESSION.with(|s| {
+        let slot = s.borrow();
+        let sess = slot.as_ref()?;
+        let mut order: Vec<SymId> = Vec::new();
+        let mut seen: HashMap<SymId, ()> = HashMap::new();
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            if seen.insert(id, ()).is_some() {
+                continue;
+            }
+            order.push(id);
+            if let Some(node) = sess.node_of(id) {
+                stack.extend(node.kids().iter().copied());
+            }
+        }
+        let mut ops: BTreeMap<String, usize> = BTreeMap::new();
+        let mut params: BTreeMap<u64, usize> = BTreeMap::new();
+        let mut opaque = 0usize;
+        let mut lits = 0usize;
+        for id in &order {
+            match sess.node_of(*id) {
+                Some(node) => {
+                    *ops.entry(format!("{:?}", node.op)).or_default() += 1;
+                    match node.op {
+                        SymOp::Param => *params.entry(node.payload).or_default() += 1,
+                        SymOp::Opaque => opaque += 1,
+                        SymOp::Lit => lits += 1,
+                        _ => {}
+                    }
+                }
+                None => *ops.entry("unrecorded".to_owned()).or_default() += 1,
+            }
+        }
+        // occurrences with multiplicity, memoised bottom-up
+        let mut occ: HashMap<SymId, BTreeMap<u64, u128>> = HashMap::new();
+        let mut opq: HashMap<SymId, u128> = HashMap::new();
+        for id in order.iter().rev() {
+            let mut m: BTreeMap<u64, u128> = BTreeMap::new();
+            let mut o: u128 = 0;
+            if let Some(node) = sess.node_of(*id) {
+                match node.op {
+                    SymOp::Param => {
+                        m.insert(node.payload, 1);
+                    }
+                    SymOp::Opaque => o = 1,
+                    _ => {
+                        for k in node.kids() {
+                            if let Some(km) = occ.get(k) {
+                                for (p, c) in km {
+                                    let e = m.entry(*p).or_default();
+                                    *e = e.saturating_add(*c);
+                                }
+                            }
+                            o = o.saturating_add(opq.get(k).copied().unwrap_or(0));
+                        }
+                    }
+                }
+            }
+            occ.insert(*id, m);
+            opq.insert(*id, o);
+        }
+        let names = NAMES.with(|n| n.borrow().clone());
+        let pname = |p: u64| {
+            names
+                .get(&indet_param(p))
+                .cloned()
+                .unwrap_or_else(|| format!("param#{p}"))
+        };
+        let tree = occ.get(&root).cloned().unwrap_or_default();
+        let mut out = format!(
+            "nodes {} lits {lits} opaque(distinct) {opaque} opaque(tree) {} ops {ops:?}\n",
+            order.len(),
+            opq.get(&root).copied().unwrap_or(0)
+        );
+        for (p, distinct) in &params {
+            out.push_str(&format!(
+                "  {}: distinct Param nodes {distinct}, tree occurrences {}\n",
+                pname(*p),
+                tree.get(p).copied().unwrap_or(0)
+            ));
+        }
+        Some(out)
+    })
+}
+
+#[cfg(feature = "probe")]
+thread_local! {
+    static P6: RefCell<Vec<(&'static str, String)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// PROBE (boxfinish/probe-6): stash [`p6_dag`] of a blocked residual
+/// beside the shape just recorded.
+#[cfg(feature = "probe")]
+pub(super) fn p6_note(id: SymId) {
+    let dag = p6_dag(id).unwrap_or_default();
+    P6.with(|p| {
+        p.borrow_mut()
+            .push((crate::k_stats::current_predicate(), dag));
+    });
+}
+
+/// PROBE (boxfinish/probe-6): the stashed DAG censuses, in decision order.
+#[cfg(feature = "probe")]
+pub fn p6_take() -> Vec<(&'static str, String)> {
+    P6.with(|p| core::mem::take(&mut *p.borrow_mut()))
+}
