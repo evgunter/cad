@@ -1843,6 +1843,12 @@ fn tied_parted(
 ///   each face's `|off|·steep/sine` ([`tied_parted`]'s same-side
 ///   argument), decided one strict sign toward `toward`.
 ///
+/// The one-sided form is decided twice, for two different things. The
+/// sign, at the enclosure's own width, says which way the excess points:
+/// a lean order toward `toward` or against it. [`parts`] then bands its
+/// size at the tie's arm. The opposite-side sum needs only the second,
+/// since both of its terms are magnitudes.
+///
 /// `None` where neither holds.
 fn opening(
     x: &TiedSide,
@@ -1924,7 +1930,7 @@ struct TiedSide {
 
 /// **A face's tied side under [`tied_parted`]'s plane**: its side on
 /// `ψ` at the band ([`side_on`]), of its corner at `v` or running
-/// through `v`; the side of `ψ` the face leaves it to and at what sine;
+/// through `v`, or its curve read past `v` ([`tied_curve`]); the side of `ψ` the face leaves it to and at what sine;
 /// and the side's height along the tie's parting as a graph over its
 /// ray: its slope at the vertex, and its second derivative over each arm
 /// of the side out of the vertex,
@@ -1940,10 +1946,6 @@ struct TiedSide {
 /// Both arms are read: a partner may cross the side on one arm alone (a
 /// corner on a spline chart against a circle past a quarter turn, which
 /// the arm after the vertex alone would read apart).
-///
-/// Of the census's bodies only the boss over a hole
-/// (`a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose`)
-/// reaches a side through a tied vertex.
 fn tied_side(
     psi: &Psi,
     p: &Presented<'_>,
@@ -8862,9 +8864,12 @@ fn join_of(
 /// the surface's metric, the sine between the two, times the chord from
 /// the start to the curve's point half its span on, decided `Zero`
 /// ([`SELF_INTERSECTION_CORNER`]), and the two not opposed. It is one
-/// value of the edge, the same at every depth. The curve's closed form
-/// continued past its end is then its start, to within the band over the
-/// edge's own size, which [`join_of`]'s reading reads it as.
+/// value of the edge, the same at every depth. G1 says nothing of where
+/// the ends are: that the curve's end is its start is the edge's
+/// `ends == [v, v]` ([`join_of`]), held by the body's own check that an
+/// edge's curve ends at its vertices, and the closed form continued past
+/// its end then runs on as its start does, which [`join_of`]'s reading
+/// reads it as.
 fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
     let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref()) else {
         return false;
@@ -44448,9 +44453,11 @@ mod tied_rows {
         assert!(parted(&x, &y, &tie(1.0)), "the control");
     }
 
-    /// **The faces must leave the plane to opposite sides**: the cylinder
-    /// above it too, beside the plane: the two meet along the `z` axis,
-    /// off their tied sides. Red if the sides are not compared.
+    /// **Two faces on one side of the plane, neither leaning past the
+    /// other, are not read apart**: the cylinder above it too, beside the
+    /// plane, both leaving straight up, so the lean excess is zero: the
+    /// two meet along the `z` axis, off their tied sides. Red if the
+    /// same-side case reads without a lean excess decided past the band.
     #[test]
     fn two_faces_on_one_side_of_the_plane_are_not_read_apart() {
         let (w, b) = (wall(), bore(v3(1.0, 0.0, 0.0), 1.0));
@@ -45518,7 +45525,13 @@ mod crease_rows {
     //! face leaving it along `h_y`. With `z < 0` in both directions the two
     //! faces lie on one side of `ψ`, a crease, as the cap and the bore wall
     //! at a plane touching a bore's rim. These are presentation fixtures:
-    //! a body crossing itself so is refused by tier 3 before the arm.
+    //! a body crossing itself so is refused by tier 3 before the arm. The
+    //! surfaces need not hold the curves: the reading takes the side's jets
+    //! from the curve's image and the leaving direction from the chart, and
+    //! no step asks that one lies on the other. So these rows pin the
+    //! reading's arithmetic. What the faces themselves must be is pinned by
+    //! the body rows (`a_tied_vertex_is_kept_as_a_fact`) and by the oblique
+    //! crease, whose leaving directions and images are the true faces' own.
     use super::margin_rows::{band, iv0, key};
     use super::*;
     use geom_core::test_support::fixture_lever;

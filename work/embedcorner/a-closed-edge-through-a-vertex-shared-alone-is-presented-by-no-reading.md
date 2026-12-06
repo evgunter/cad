@@ -45,8 +45,14 @@ than the rim.
 
 ## Closed (PR 8191)
 
-Built as `join_of` / `join_smooth` and `through_of`'s join branch, read
-by the tie reading's curve side (`tied_curve`). The join's G1 is pinned
-(`crease_rows::a_closed_edge_whose_join_is_not_smooth_is_not_read_through_it`),
-and the join is load-bearing on the every-half body row at the bore's
-seam (mutant `mjoin`).
+Built as `join_of` (`crates/topo/src/injective.rs:8842`), `join_smooth`
+(`:8873`) and `through_of`'s join branch (`:7302`), and read by the tie
+reading's curve side (`tied_curve`, `:1996`).
+- **G1** is pinned by
+  `crease_rows::a_closed_edge_whose_join_is_not_smooth_is_not_read_through_it`.
+- **The rest of the join's guards** are pinned by
+  `crease_rows::a_closed_edge_beside_the_vertex_or_turned_back_is_no_join`:
+  its ends at the vertex, its end tangents not opposed, and its carrier
+  one simple conic, which `past_read` needs.
+- **The join is load-bearing** on the 16 cap × wall asks at the bore
+  (mutant `mjoin`).

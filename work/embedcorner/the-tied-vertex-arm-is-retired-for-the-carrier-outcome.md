@@ -62,6 +62,8 @@ this: the corners fail at `Zero::Point` already.
 
 ## Closed (PR 8191): superseded
 
-Ev re-ruled on 2026-12-06: one vertex reading, the tie reading
-(`tied_parted`) extended to a curve through the vertex and the same-side
-case; the carrier outcome does not land. Nothing is retired.
+Ev re-ruled on 2026-12-06: one vertex reading, and the carrier outcome
+does not land. The tie reading (`tied_parted`,
+`crates/topo/src/injective.rs:1798`) is extended to a curve through
+the vertex (`tied_curve`, `:1996`) and to the same-side case
+(`opening`, `:1853`). Nothing is retired.

@@ -117,9 +117,19 @@ The join presentation is a separate row.
 
 ## Closed (PR 8191)
 
-Read by the tie reading (Ev, 2026-12-06): the closed curve's join is
-presented as a corner of the edge with itself (`join_of`), and the
-crease at the touch point, the cap and the wall on one side of the tie's
-plane, is read by `tied_parted`'s same-side case with the wall's curve
-as its tied side (`tied_curve`). Every vertex ask on both witnesses is
-`Embedded`; the census, the tour and the mutant table are in the PR.
+Read by the tie reading (Ev, 2026-12-06).
+- **The join.** The closed curve's join is presented as a corner of the
+  edge with itself: `join_of` (`crates/topo/src/injective.rs:8842`),
+  `join_smooth` (`:8873`), and `through_of`'s join branch (`:7302`).
+- **The crease.** At the touch point the cap and the wall are on one side
+  of the tie's plane. That crease is read by `tied_parted`'s same-side
+  case (`:1798`, `opening` `:1853`), with the wall's curve as its tied
+  side (`tied_curve`, `:1996`). The case reads only where each face
+  leaves square to the ray to the band.
+- **Measured.** The 16 cap × wall pairs at the touch, asked alone, are
+  `Embedded`
+  (`crates/sweep/tests/a_tied_vertex_is_kept_as_a_fact.rs:218`). The
+  whole-body asks stop first at the cap × section pair since main's
+  PR 8129. That refusal is
+  `work/embedchart/a-plane-tangent-to-a-hole-refuses-at-its-tied-vertex-since-both-shared.md`.
+  The census, the tour and the mutant table are in the PR.
