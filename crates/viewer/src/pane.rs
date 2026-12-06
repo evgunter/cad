@@ -18,6 +18,7 @@ pub(crate) const INDENT_STEP: f32 = 12.0;
 
 pub mod create;
 pub mod features;
+pub mod graph;
 pub mod profile;
 pub mod properties;
 pub mod status;

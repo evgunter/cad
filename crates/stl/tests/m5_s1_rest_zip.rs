@@ -19,7 +19,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common;
+use topo::test_support as common;
 
 use common::{brick, finished};
 use geom_core::Decide;

@@ -2,8 +2,7 @@
 id: a-document-holds-a-path-and-a-sweep-reads-it
 kind: unit
 title: editor-core: a Path kind and node, and Node::Sweep reads a profile, a path and a heading
-status: parked
-blocked_on: [a-paths-program-ends-open-as-a-planar-chain]
+status: open
 opened: 2026-12-05
 priority: P1
 cost: M
