@@ -448,6 +448,8 @@ mod review_5956_r2_probes;
 mod review_approx_through_a_motion;
 #[path = "review_arm_vs_reach_probes.rs"]
 mod review_arm_vs_reach_probes;
+#[path = "review_gather_carries_r2_moved_replay.rs"]
+mod review_gather_carries_r2_moved_replay;
 #[path = "review_r2_vv_probes.rs"]
 mod review_r2_vv_probes;
 #[path = "review_sixx_r2_probes.rs"]
