@@ -6,7 +6,7 @@
 use eframe::egui;
 use pncad::document::{
     Axis3, BoundShape, Claim, Dimension, Doc, Evaluation, Frame, HeldNodes, MateRef, Node,
-    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, VarId, VarName,
+    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, VarId, VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -21,6 +21,7 @@ use crate::session::{
     NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName, admits,
 };
 use crate::theme::Theme;
+use crate::tools::ToolKind;
 use crate::tree::PickedName;
 use crate::widgets::{
     CANCEL, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH, commit_row,
@@ -56,6 +57,7 @@ impl ViewerBehavior<'_> {
         ui.heading("Properties");
         ui.separator();
         self.create_ui(ui);
+        self.repick_tool_ui(ui);
         let standing = self.session.standing();
         self.standing_ui(ui, &standing);
         // Under the node's name, above everything that edits it: what
@@ -102,8 +104,21 @@ impl ViewerBehavior<'_> {
                     node,
                     self.session.part_files(),
                 );
-                relation_rows(ui, doc, Direction::Reads, &related.reads, self.ops);
-                relation_rows(ui, doc, Direction::ReadBy, &related.read_by, self.ops);
+                let committed = self.session.committed_doc();
+                let aim = |slot| crate::combine::RepickTool::aimed(committed, node, slot);
+                let repick =
+                    relation_rows(ui, doc, Direction::Reads, &related.reads, self.ops, aim);
+                relation_rows(
+                    ui,
+                    doc,
+                    Direction::ReadBy,
+                    &related.read_by,
+                    self.ops,
+                    |_| None,
+                );
+                if let Some(tool) = repick {
+                    self.tools.open_repick(tool);
+                }
             }
             // Slot rows for the feature that MADE the picked entity —
             // the node `slot_groups` itself answered for, so the rows
@@ -1649,16 +1664,22 @@ pub(crate) fn placement_controls(
 /// then `through` and the named variable read, where there is one. Each
 /// entry is a link that selects what it names, or words where it names
 /// nothing this document holds. Nothing at all for no rows.
+///
+/// **A row whose seat `aim` opens the re-pick tool on carries the
+/// tool's button** ([`ToolKind::button`]), and the answer is the tool a
+/// click opened.
 pub(crate) fn relation_rows(
     ui: &mut egui::Ui,
     on_screen: &Doc<ProfileProgram>,
     direction: Direction,
     rows: &[crate::relations::RelationRow],
     ops: &mut Vec<SessionOp>,
-) {
+    aim: impl Fn(OperandSlot) -> Option<crate::combine::RepickTool>,
+) -> Option<crate::combine::RepickTool> {
     if rows.is_empty() {
-        return;
+        return None;
     }
+    let mut opened = None;
     ui.weak(direction.heading());
     for row in rows {
         ui.horizontal_wrapped(|ui| {
@@ -1670,8 +1691,24 @@ pub(crate) fn relation_rows(
                 ui.label(THROUGH);
                 related_entry(ui, on_screen, through, ops);
             }
+            let tool = match row.seat {
+                crate::relations::Seat::Operand(slot) => aim(slot),
+                crate::relations::Seat::Part | crate::relations::Seat::Constraint { .. } => None,
+            };
+            if let Some(tool) = tool
+                && ui
+                    .small_button(ToolKind::Repick.button())
+                    .on_hover_text(format!(
+                        "pick what the {} reads from now on",
+                        row.seat.label()
+                    ))
+                    .clicked()
+            {
+                opened = Some(tool);
+            }
         });
     }
+    opened
 }
 
 /// The word between what a read reaches and the named variable it

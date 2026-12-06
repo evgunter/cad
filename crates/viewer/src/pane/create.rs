@@ -2139,6 +2139,33 @@ impl ViewerBehavior<'_> {
         self.tool_commit_row(ui, ToolKind::Split, None, formed(tool.op()));
     }
 
+    /// **The re-pick tool's panel**, drawn above every section while it
+    /// is open, since it is opened from a node's reads row rather than a
+    /// section's button: the slot and the node, what is held for it
+    /// ([`crate::combine::RepickTool`]), a split's half where the seat
+    /// holds a split, and the one committed edit, withheld while the
+    /// pick is missing.
+    pub(crate) fn repick_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.repick().cloned() else {
+            return;
+        };
+        let by = frame::landed_speaker(self.session.landed_pair());
+        crate::widgets::message(
+            ui,
+            ToolKind::Repick.says(&format_args!(
+                "pick what the {} of {} reads from now on",
+                tool.slot().label(),
+                pncad::document::sentence!(by.node(tool.node())),
+            )),
+        );
+        crate::widgets::message_toned(ui, tool.line(by), &self.theme, Tone::Advisory);
+        let waiting = tool.awaits_half().then(|| (0, tool.slot().label()));
+        if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
+            self.tools.choose_half(seat, half);
+        }
+        self.tool_commit_row(ui, ToolKind::Repick, None, formed(tool.op()));
+    }
+
     /// The mirror tool's panel: the body and the plane it is reflected
     /// across, held as picks ([`crate::combine::MirrorTool`]), and the
     /// one committed edit, withheld while a pick is missing.
@@ -2391,7 +2418,8 @@ impl ViewerBehavior<'_> {
     /// it reads into.
     fn tool_noun(&self, kind: ToolKind) -> Option<&'static str> {
         Some(match kind {
-            ToolKind::Place => return None,
+            // A re-pick writes a slot; it creates no node.
+            ToolKind::Place | ToolKind::Repick => return None,
             ToolKind::Boolean => match self.tools.boolean().map(|tool| tool.operation()) {
                 Some(BooleanOp::Union) | None => "Union",
                 Some(BooleanOp::Intersect) => "Intersect",

@@ -2362,8 +2362,8 @@ add-variable form and the selection's own buttons (re-point,
   selects the split. Nothing is staged before it: the split's own
   evaluation, read on its tree row, says whether a side is empty.
   After the insert the plane is the split's `OperandSlot::Tool`, which
-  only the operand slot door (`DocEdit::SetParam` with a read)
-  re-points; no row of the viewer writes it.
+  the re-pick tool re-points (below), as it does the mirror's
+  `OperandSlot::Plane`.
 - **Pattern.** The form asks for the body, the rule (linear or
   circular) and the output (instances or fused). The insert writes the
   defaults the code owns (`combine::PATTERN_COUNT` and the rest beside
@@ -2409,6 +2409,42 @@ it against the list are gone with the hand-written list they existed to
 check. `ALL` stays `pub`: the suites that read it are integration
 tests, which see only this crate's public surface, and a suite-local
 copy would be the hand-written list again with nothing forcing it.
+
+### The re-pick tool writes a live node's operand slot
+
+A node's operand slots are written after its insert by the **re-pick
+tool** (`ToolKind::Repick`, `combine::RepickTool`). Its door is the
+Properties pane's reads rows: each `Seat::Operand` row whose slot the
+tool covers carries a `Re-pick tool…` button, which opens the tool
+aimed at that node and slot (`Tools::open_repick`); it has no button
+of its own in the palette, and `Tools::open` by kind opens nothing for
+it, because a re-pick with no slot has nothing to aim at. The tool
+holds its pick the way the seated tools hold theirs
+(`combine::Repicking`, chosen by the slot):
+
+- a body or profile seat (`Target`, `Body`, `From`; `Profile`,
+  `Section`, `Path`) holds one `Seats` seat;
+- a plane (`Tool`, `Plane`) holds a `PlaneSeat`, the plane half of the
+  mirror's and the split's `PlaneSeats`: a face read as its plane, a
+  `Plane` variable, or a datum read as its frame;
+- a face reference (`Frame`, `Traced`, `Cleared`, `Measured`) holds a
+  face pick and the body it was picked on; `Frame` is written as the
+  chart the profile form lays on a face;
+- an edge set (`Selection`) holds a `BlendTool`, a face list (`Open`) a
+  `ShellTool`.
+
+It commits one `SessionOp::Repick`, which the session lowers against
+the document it enters (`DocSession::repicked`, through the same
+`require_read`, `tool_plane`, `asserted` and selection doors the
+inserts use) into one `DocEdit::SetParam` with a `SlotValue::Read` on
+`SlotId::Operand` — one undo step. A refused pick is the door's own
+refusal. A boolean's members and cuts are `DocEdit::SetMembers`'s, a
+placement's seats the placement editor's, and a profile's source its
+source field's; the tool is not offered on those rows. Its cursor rule
+is the open tool's, not its kind's: `Tools::pick_kinds` asks the held
+pick (faces and datums for a plane, edges for a selection, any for a
+seat). The slot door clears a seat's role, so a plane re-picked onto a
+frame's `xy` is refused by kind rather than written.
 
 ### The boolean tool takes N picks, or two seats
 

@@ -665,6 +665,74 @@ fn a_body_mirrored_across_another_bodys_face_reads_that_faces_plane() {
     );
 }
 
+/// **A live mirror's plane re-picks onto another face, and the image
+/// moves**: the block mirrored across its `−x` wall, then its mirror's
+/// plane slot re-picked onto its `+x` wall through the re-pick tool,
+/// which takes a face as the mirror tool takes its plane. The commit is
+/// one `SetParam` with the read, and the image stands across
+/// `x = +20 mm` from then on.
+///
+/// *Breaks if* the re-pick stops writing the mirror's plane slot, or
+/// writes it as anything but the picked face's plane.
+#[test]
+fn a_live_mirrors_plane_re_picks_onto_another_face() {
+    let tol = Tol::witness();
+    let (mut session, block) = unplaced_block(tol);
+    let near = face_toward(&session, 1.0);
+    let far = face_toward(&session, -1.0);
+    let op = mirror_op(&mirror_tool_picking(&session, &[near]));
+    let (image, _) = mirror_in(&mut session, op);
+    let source = corners(&mut session, block);
+    let inserted = corners(&mut session, image);
+    assert!(
+        same_points(&inserted, &reflected(&source, -HALF_X)),
+        "inserted across x = −20 mm: {inserted:?}"
+    );
+
+    let mut tools = Tools::new();
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            image,
+            pncad::document::OperandSlot::Plane,
+        )
+        .expect("a mirror's plane re-picks"),
+    );
+    let declined = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(Selection::Face(far))],
+    );
+    assert!(
+        declined.is_empty(),
+        "the face is taken as the plane: {declined:?}"
+    );
+    let op = tools
+        .repick()
+        .expect("the re-pick tool is open")
+        .op()
+        .expect("a plane is held");
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(
+        matches!(
+            &outcome.committed[..],
+            [DocEdit::SetParam {
+                node,
+                slot: SlotId::Operand(pncad::document::OperandSlot::Plane),
+                ..
+            }] if *node == image
+        ),
+        "one write of the mirror's plane slot: {:?}",
+        outcome.committed
+    );
+    let moved = corners(&mut session, image);
+    assert!(
+        same_points(&moved, &reflected(&source, HALF_X)),
+        "the image stands across x = +20 mm: {moved:?}"
+    );
+}
+
 /// **A face with no plane refuses typed, on the mirror's own row**: a
 /// torus mirrored across its curved wall. Whether a face is planar
 /// is the evaluation's to say (`PoseReadFault::NotPlanar`), as it is
