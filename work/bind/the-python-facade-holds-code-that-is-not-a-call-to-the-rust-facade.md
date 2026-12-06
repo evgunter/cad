@@ -2,7 +2,8 @@
 id: the-python-facade-holds-code-that-is-not-a-call-to-the-rust-facade
 kind: issue
 title: The Python façade holds code that is not a call to the Rust façade: a rest is hand-assembled from a raw mate in Python and the viewer, with no façade gesture
-status: open
+status: dispatched
+branch: bind/facade-audit
 opened: 2026-10-26
 priority: P1
 cost: M
