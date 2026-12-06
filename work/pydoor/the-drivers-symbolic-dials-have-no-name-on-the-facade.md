@@ -2,7 +2,9 @@
 id: the-drivers-symbolic-dials-have-no-name-on-the-facade
 kind: issue
 title: the driver's symbolic dials are readable off DriveConfig::default() and not nameable: SymbolicDials is not on the pncad facade, so a consumer can read the tier's budget and rules but cannot declare or modify them
-status: open
+status: closed
+closed: 2026-12-05
+branch: pydoor/symbolic-dials
 opened: 2026-09-22
 priority: P1
 cost: E
@@ -78,3 +80,7 @@ Signed: (BOXFINISH orchestrator)
   degree budgets, rules, retry ladder) all describe the pair, and every
   setting of them replays at `Sym<Interval>`. Naming the dials on the
   facade no longer reaches an expression-off mode.
+
+## Closed
+
+- 2026-12-05 — `pncad::analysis` carries `SymbolicDials` and `DEFAULT_SYM_MAX_TERMS`/`_MAX_DEGREE`/`_RETRY`; `SymbolicDials::budget` is public, and `chaintol.rs` replays under the named dials (retry ladder included).

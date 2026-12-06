@@ -102,3 +102,21 @@ point 2 is over that lineage.
   finding.
 - A fillet whose added material reaches the neighbouring piece
   finishes, with a new interference finding at the fillet.
+
+## The first facts, read on main `b4d0615bba` (EMBEDGATE, read-only lane, 2026-12-06)
+
+Read from code, not run. PR 7124 put records on the finished body; "waits on `embed/records`" no longer holds.
+
+1. **Lineage per door.** `topo::Lineage` (`lineage.rs`) keys input cells to `Fate::{Kept, Substituted, Divided, Removed}`; `Lineage::from_source` tells a cell moved under its key. It says nothing about solids.
+   - **Boolean** (`boolean_placed`, `nary`): publishes no `Lineage` (one is built inside `ops::carried` for carried records' cells and dropped). Made-vs-carried is derivable from `BooleanNaming` (fragment, seam, merge rows), `Holdings` and `FaceDescent::source`, with no named reader. **No solid descent** (a piece bounded only by tool faces, inside a hollow tool, has no operand face to read it through). Sure.
+   - **Shell**: `Shelled::lineage` tells kept, divided, minted, removed and moved; `ShellNaming::thickened` maps solids. Sure.
+   - **Split**: `SplitResult::lineage` tells made from carried; **no solid descent**, since `split` files every shell under one solid first and `topo::pieces` re-sorts. Sure.
+   - **Blend**: `BlendNaming::lineage` with `from_source` tells carried, moved and minted; solid keys kept in place. Likely.
+   - **Editor `wire_subtract` → `distribute::assembled`**: pieces are known by construction (`Assembled::arrival_of`), but the reassembly's fresh `product::Census` decides every pair again (the 1 → 6 findings defect), and the ⊔'s cross-piece records are dropped (`Operand::units` takes no doc).
+2. **Touch or overlap on curved pieces: partly.** Planar `link::rest::judge`; a planar link against a sphere or cylinder face interior via `rest::by_round`. Two round faces, a curved face at a corner, cone, torus and spline faces read `TouchUnread::Curved(..)`, which the census renders `Undecided`; curved edge–edge meetings are found (`census/curved.rs`) but not sided. So the fillet case and curved crossed bars read unread today.
+3. **"Did these pieces already meet here" for a part-old face: no.** Touches re-land through the records carry (`ContactRecords::carried_through`, `landings`); overlaps are recorded nowhere (`Censused.findings` is dropped; the editor's census keeps them at the ⊔ node), `AtRestBody` keeps no arrival map, and no code asks the operand whether a new cell lay inside another piece (`solid_contain` is the nearest machinery).
+4. **Records through each door** exist (Boolean `Ledger::carried` with `minted_meeting` deciding a meeting of minted cells only where a record already sat; shell `carried_through`; split `Sides::carried_across`; blend `carry_contacts`; ⊔ `graft_finished`). The gate confirms records (`census::confirm_only`) and searches for no meeting. So at the whole-assembly doors (shell, split, blend) "carried, not read again" holds by absence, and **what the op made is read by nothing**: a fillet reaching the neighbour builds with no finding, and the crossed-bar stubs get no record.
+5. **Coupled work, live 2026-12-06:** HELDRECORDS `nested-cut` (`a-cut-of-a-nested-assemble-piece-reads-its-own-records-not-its-census`, same `distribute.rs`), `records-on-operand` (`BooleanInputs`), `zip-stale`, PRs 7421 and 7481, and its held gate flip (`the-gate-raises-no-unbacked-meeting-…`), which needs the carried-pair exemption in place before finishes search for meetings. TALLY's distribution retirement needs the Boolean's solid descent.
+6. **Lane C** is needed only for pin 4 (a `∪` fusing overlapping pieces refuses).
+
+**The cut, from these facts:** (A) kernel solid descent for the Boolean and split; (B) one reader of made-vs-carried cells per door; (C) the distribution keeps the ⊔'s records and reads only made cells (after A, B; beside HELDRECORDS' `nested-cut`); (D) a made-cell read at shell, split and blend, planar first, with a findings channel the shell and blend lack; (E) pin 4 after lane C; (F) first, probes: the split of an overlapping ⊔, and a Boolean whose A holds two crossing solids, through `topo::pieces::sort` (two crossing `Outer` shells may refuse `PieceSortError`; read, not run).

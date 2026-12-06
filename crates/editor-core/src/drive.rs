@@ -410,7 +410,8 @@ pub const DEFAULT_SYM_RETRY: geom_core::SymRetry = geom_core::SymRetry::kept_ato
 
 impl SymbolicDials {
     /// The budget as the scalar's own type.
-    fn budget(self) -> geom_core::SymBudget {
+    #[must_use]
+    pub fn budget(self) -> geom_core::SymBudget {
         geom_core::SymBudget {
             max_terms: self.max_terms,
             max_degree: self.max_degree,
