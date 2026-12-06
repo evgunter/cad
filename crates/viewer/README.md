@@ -1510,8 +1510,8 @@ inside a number `readout` renders. `widgets::message`'s doc says why the space
 is there and what the floor does not cover, and states the rule for
 which texts are bounded by characters and which by their region.
 
-Its call sites are `app.rs`, `pane/create.rs`, `pane/features.rs`,
-`pane/profile.rs`, `pane/properties.rs` and `pane/view.rs` — a roster
+Its call sites are `app.rs`, `pane/create.rs`, `pane/profile.rs`,
+`pane/properties.rs`, `pane/status.rs` and `pane/view.rs` — a roster
 this page states twice (here and in the module table above) and
 therefore does not keep by hand:
 `widgets::roster_tests::the_message_roster_is_what_the_crate_actually_calls`

@@ -1578,6 +1578,14 @@ fn a_failures_words_have_one_drawer() {
             "the one drawer: the failure's words, carried refusals and site, and its badge",
         ),
         (
+            "props.rs",
+            3,
+            "`MemberFault::node_error` is a slot fault's own method of the same name, speaking \
+             the refusal a family over unlistable indices gets; its slot row saying the node's \
+             words a second time is `work/chrome/a-family-slots-member-fault-repeats-the-nodes-\
+             failure-words-in-properties.md`",
+        ),
+        (
             "session.rs",
             3,
             "`Current::node` and the tree rows' offers read the error's recourse, which the \
@@ -1585,14 +1593,11 @@ fn a_failures_words_have_one_drawer() {
         ),
         (
             "tree.rs",
-            TREE_SITES,
+            7,
             "the reading itself: builds the row's status from the run and asks which node a \
              failure is",
         ),
     ];
-    /// `tree.rs`'s sites: the row's construction, its badge and tone,
-    /// and the cause and repair readings.
-    const TREE_SITES: usize = 0;
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let sites = test_utils::source::production_sites(
         &src,
