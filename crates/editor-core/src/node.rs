@@ -1329,7 +1329,7 @@ impl SitedRef {
 /// ```
 /// use editor_core::pose::PoseDef;
 /// use editor_core::{
-///     EntityKind, FaceName, Formula, Mate, Operand, RecipeNodeId, SitedFace,
+///     EntityKind, FaceName, Formula, Mate, Operand, RecipeNodeId, MateSense, Sensed, SitedFace,
 ///     StableName,
 /// };
 /// let face = FaceName::new(StableName {
@@ -1343,13 +1343,10 @@ impl SitedRef {
 ///         face: SitedFace::at_mint(face).into(),
 ///     }))
 /// };
-/// let flipped = Operand::Pose(Box::new(PoseDef::Flip {
-///     pose: plane(face.clone()).into(),
-/// }));
 /// let _: Mate<Formula> = Mate {
-///     on: plane(face).into(),
-///     to: flipped.into(),
-///     orient: editor_core::Orientation::IDENTITY,
+///     on: plane(face.clone()).into(),
+///     to: plane(face).into(),
+///     sensed: Some(Sensed::new(MateSense::Opposed)),
 /// };
 /// ```
 ///

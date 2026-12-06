@@ -1056,6 +1056,10 @@ where
                 continue;
             }
         };
+        // A sense held against the mate's kind, or a side reversed under
+        // a sensed mate by a definition rewritten after it was written.
+        crate::mate::solve::held_as_kind(doc, mate, m).map_err(|f| fault(*f))?;
+        crate::mate::solve::admit_sides(doc, mate, m).map_err(|f| fault(*f))?;
         let unevaluated = |side, kind| {
             fault(MateFault::SideUnevaluated {
                 mate,
@@ -1072,14 +1076,18 @@ where
         let on = crate::mate::solve::tightened(on);
         let to = pose::eval_pose(doc, to_results, seat(MateSide::To), m.to, params, tol)
             .map_err(|kind| unevaluated(MateSide::To, kind))?;
-        let to = crate::mate::solve::tightened(to);
+        // The target's pose as the mate equates the copy's with it.
+        let to = match m.sense() {
+            Some(sense) => sense.mated(crate::mate::solve::tightened(to)),
+            None => crate::mate::solve::tightened(to),
+        };
         passed.extend(pose::datum_charts(doc, to_results, m.to));
         charted.push((
             mate,
             on.clone(),
             to.clone(),
-            crate::mate::flipped(doc, m.to),
-            m.orient,
+            crate::mate::value::against(doc, m),
+            m.orient(),
         ));
         mates.push(crate::mate::solve::ReadMate { mate, on, to });
     }
@@ -1135,10 +1143,10 @@ where
         ),
         _ => None,
     };
-    for (mate, on, to, to_flipped, orient) in charted.iter().filter(|_| !values.is_empty()) {
+    for (mate, on, to, against, orient) in charted.iter().filter(|_| !values.is_empty()) {
         let found = match carried_arm {
             Some(arm) => {
-                crate::mate::value::Chart::of(*mate, on, to, *to_flipped, *orient, arm, b, tol)?
+                crate::mate::value::Chart::of(*mate, on, to, *against, *orient, arm, b, tol)?
             }
             None => {
                 let slides = values.iter().filter(|v| v.coord.is_slide()).map(|v| v.by);
@@ -1151,7 +1159,7 @@ where
                     *mate,
                     on,
                     to,
-                    *to_flipped,
+                    *against,
                     *orient,
                     arm,
                     b,
@@ -1161,7 +1169,7 @@ where
                     own = Some(crate::mate::value::DatumChart::new(
                         *mate,
                         (on.clone(), to.clone()),
-                        *to_flipped,
+                        *against,
                         *orient,
                         values.clone(),
                     ));
