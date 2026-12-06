@@ -50,6 +50,6 @@ Each designer was resumed and shown the measurement lane's four messages verbati
 
 **All three agree on the final state.** Order-up first at a straight-angle corner (the bend's sign over the piece at the vertex; the dip within ε); bend toward the face reads from the shared edge; bend away or undecided reads as one run where that reading exists, else unread; nothing new in tier 3; the run on curved charts is EMBEDCHART's row; the sibling row is a different question; words added to `[topology.tiers]`, for Ev.
 
-Tokens in total: A 216,973; B 224,642; C to be read from the harness when its round-three notification arrives.
+Tokens in total: A 216,973; B 224,642; C 321,975.
 
 **Closing round:** one assembled draft (`-draft-passage.md`) to all three, to sign or amend.
