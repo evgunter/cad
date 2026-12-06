@@ -17,7 +17,7 @@ use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Rigid
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, fillet_edges};
 use sweep::test_support::{at_rest, extruded, finished};
-use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, EdgeKey, FinishedBody as _, validate_geometric};
 
 use crate::band_closed_mixed_chain_shapes::{
@@ -50,7 +50,6 @@ fn subtract<T: Decide + Bounds + topo::AtRestPolicy>(a: Body<T>, b: Body<T>) -> 
         BooleanOp::Subtract,
         &finished("the stock", a, tol()),
         &finished("the cutter", b, tol()),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol(),
     )
@@ -256,7 +255,6 @@ fn the_holed_plate_intersected_carves_its_ladders_first_at_the_closed_form() {
             prism::<f64>(&outline(), 0.0, 0.5),
             tol(),
         ),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol(),
     )

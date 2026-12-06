@@ -2,10 +2,13 @@
 id: no-viewer-row-re-points-a-live-nodes-read
 kind: issue
 title: No viewer row writes a live node's operand slot, so a split's or mirror's plane cannot be re-picked after insert
-status: open
+status: closed
 opened: 2026-11-03
 priority: P2
 cost: M
+branch: formwords/operand-slots-re-pick
+closed: 2026-12-06
+pr: 8515
 ---
 
 

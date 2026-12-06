@@ -1399,7 +1399,7 @@ impl core::error::Error for ObservedRefusal {}
 pub(crate) fn observe<T: topo::AtRestPolicy + Decide, P>(
     doc: &crate::Doc<P>,
     env: &crate::expr::VarEnv<T>,
-    results: &std::collections::BTreeMap<crate::RecipeNodeId, super::NodeResult<T>>,
+    results: &super::results::Results<'_, T>,
     var: crate::VarId,
     dim: crate::Dimension,
 ) -> Result<T, ObservedRefusal> {
@@ -1466,7 +1466,7 @@ pub(crate) fn observe<T: topo::AtRestPolicy + Decide, P>(
 pub(crate) fn observe_formula<T: topo::AtRestPolicy + Decide, P>(
     doc: &crate::Doc<P>,
     env: &crate::expr::VarEnv<T>,
-    results: &std::collections::BTreeMap<crate::RecipeNodeId, super::NodeResult<T>>,
+    results: &super::results::Results<'_, T>,
     formula: &crate::Formula,
 ) -> Result<T, ObservedRefusal> {
     let mut reads = Vec::new();
@@ -1510,7 +1510,7 @@ fn definitions_under<P>(
 /// **What the measure defining `output` computed in this run.**
 fn measured<T: topo::AtRestPolicy + Decide, P>(
     doc: &crate::Doc<P>,
-    results: &std::collections::BTreeMap<crate::RecipeNodeId, super::NodeResult<T>>,
+    results: &super::results::Results<'_, T>,
     output: crate::VarId,
 ) -> Result<T, ObservedRefusal> {
     let Some(node) = doc.operation_of(output) else {
@@ -1518,8 +1518,10 @@ fn measured<T: topo::AtRestPolicy + Decide, P>(
             crate::expr::EvalError::UnresolvedVar { var: output },
         ));
     };
-    let value = super::usable_in(results, node, || super::NodeStanding::NotEvaluated { node })
-        .map_err(ObservedRefusal::Measure)?;
+    let value = super::usable_in(results.get(&node), node, || {
+        super::NodeStanding::NotEvaluated { node }
+    })
+    .map_err(ObservedRefusal::Measure)?;
     match &value.payload {
         super::ValuePayload::Measure { value, .. } => Ok(*value),
         _ => Err(ObservedRefusal::Expr(crate::expr::EvalError::OutputRead {
