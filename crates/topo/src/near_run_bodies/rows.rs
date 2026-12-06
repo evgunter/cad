@@ -1139,6 +1139,19 @@ fn m5b_the_part_reader_is_read() {
             band,
         );
     }
+    if on("d") {
+        // M5d, synthetically: the rest of an edge of `B` past where it
+        // first clears the band, read as a straight piece from 2 bands
+        // over `A` down to half a band over `A`'s interior.
+        let built = the_box([0.0, 0.0, -1.0], [1.0, 1.0, 0.0]);
+        report_part(
+            "(M5d) the rest of the edge, 2e-8 down to 5e-9 over the top",
+            &built.body,
+            crate::clearance::part_distance_probe::Part::Segment([0.3, 0.5, 2e-8], [0.6, 0.5, 5e-9]),
+            built.faces["top"],
+            band,
+        );
+    }
     if on("5") {
         // The fringe: the top of an L-shaped prism, its notch
         // `[1, 2] × [1, 2]`; the part on the face's plane over the notch,
