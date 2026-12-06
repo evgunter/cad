@@ -41880,3 +41880,139 @@ mod crease_rows {
         );
     }
 }
+
+#[cfg(test)]
+mod review_probe_a {
+    //! Review probes (PR 8191, reviewer a). Not for merge.
+    use super::margin_rows::{band, iv0, key};
+    use super::*;
+    use geom_core::test_support::fixture_lever;
+
+    fn v3(x: f64, y: f64, z: f64) -> Vec3<Interval> {
+        Vec3::new(iv0(x), iv0(y), iv0(z))
+    }
+    fn origin() -> Point3<Interval> {
+        Point3::new(iv0(0.0), iv0(0.0), iv0(0.0))
+    }
+    fn unit(v: [f64; 3]) -> [f64; 3] {
+        let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        [v[0] / n, v[1] / n, v[2] / n]
+    }
+    /// A plane through the origin whose chart's `v` axis is `d` and `u`
+    /// axis `e` (both unit, square): its leaving direction across `YLo`
+    /// is `d`.
+    fn plane_ud(e: [f64; 3], d: [f64; 3]) -> Surface<Interval> {
+        let (e, d) = (v3(e[0], e[1], e[2]), v3(d[0], d[1], d[2]));
+        Surface::Plane {
+            frame: geom::Frame::new(origin(), e.cross(d), e),
+        }
+    }
+    fn curve_on(s: &Surface<Interval>, image: Trig, t: (f64, f64), edge: u64) -> Presented<'_> {
+        let chart = ChartCurve::harmonic_for_tests(Harmonic {
+            p0: [iv0(0.0); 2],
+            pa: [iv0(0.0); 2],
+            pb: [iv0(0.0); 2],
+            pl: [iv0(1.0), iv0(0.0)],
+        });
+        Presented {
+            surface: s,
+            map: Map::Chart,
+            x: (-0.01, 0.01),
+            y: (0.0, 0.01),
+            zero: Zero::Curve(
+                Side::YLo,
+                Box::new(Curved {
+                    form: Form::Harmonic {
+                        chart,
+                        image: Box::new(image),
+                    },
+                    t,
+                    along: Along {
+                        edges: vec![key(edge)],
+                        ..Along::default()
+                    },
+                    past: Some(key(1)),
+                    run: None,
+                }),
+            ),
+            corner: true,
+            cache: Cache::default(),
+        }
+    }
+    fn tie() -> Tie {
+        Tie {
+            edges: [key(1), key(2)],
+            ray: v3(1.0, 0.0, 0.0),
+            parting_dir: v3(0.0, 1.0, 0.0),
+            arm: fixture_lever(iv0(1.0)),
+        }
+    }
+
+    /// **P1, the crease's slice argument at a finite cell.** X: the
+    /// cylinder of radius 1 about the line `(0, 1, z)`, its face below
+    /// `z = 0`, leaving the circle along `−z` (lean 0). Y: the circular
+    /// cylinder of radius 0.25 about the axis `d = (1, 0.001, −1)/|·|`,
+    /// cut by `z = 0` in an ellipse tangent to `+x` at the origin, curving
+    /// toward `+y` at 2; its face leaves the ellipse along `d` (lean
+    /// 0.001, further toward `+y` than X's). Same side of `ψ`, Y past X
+    /// toward `+y`, Y leaning further: every premise holds. The two faces
+    /// cross transversally at about `(0.00248, 3.08e-6, −0.00106)`, X's
+    /// angle 0.00248 and Y's ruling 0.0015 from the ellipse (checked
+    /// outside the kernel, `review/probe-geo.py`), inside both cells.
+    #[test]
+    fn p1_an_oblique_crease_that_crosses_is_certified() {
+        let d = unit([1.0, 0.001, -1.0]);
+        // X's surface: leaving along -z.
+        let sx = plane_ud([1.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
+        let x_img = Trig {
+            c: Point3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+            a: v3(0.0, -1.0, 0.0),
+            b: v3(1.0, 0.0, 0.0),
+        };
+        let x = curve_on(&sx, x_img, (-0.01, 0.01), 1);
+        // Y's surface: leaving along d; u axis square to d in the plane of x and d.
+        let dot = d[0];
+        let e = unit([1.0 - dot * d[0], -dot * d[1], -dot * d[2]]);
+        let sy = plane_ud(e, d);
+        // The ellipse (numbers from review/probe-geo.py, R = 0.25), at u* the vertex.
+        let ustar = 0.001_414_212_973_117_834_3;
+        let y_img = Trig {
+            c: Point3::new(iv0(2.500_001_25e-4), iv0(2.500_003_75e-1), iv0(0.0)),
+            a: v3(0.00025, -0.250_000_12, 0.0),
+            b: v3(-0.353_553_66, -0.000_353_55, 0.0),
+        };
+        let _ = &y_img;
+        // Rebuild exactly from the cylinder so the ellipse passes q at the band.
+        let dv = d;
+        let mut e1 = [dv[1] * 1.0 - 0.0, -(dv[0] * 1.0), 0.0];
+        e1 = unit(e1);
+        let e2 = [
+            dv[1] * e1[2] - dv[2] * e1[1],
+            dv[2] * e1[0] - dv[0] * e1[2],
+            dv[0] * e1[1] - dv[1] * e1[0],
+        ];
+        let r = 0.25;
+        let a = [0, 1, 2].map(|i| r * (e1[i] - e1[2] / dv[2] * dv[i]));
+        let b = [0, 1, 2].map(|i| r * (e2[i] - e2[2] / dv[2] * dv[i]));
+        let us = b[1].atan2(a[1]) + std::f64::consts::PI;
+        let p = [0, 1, 2].map(|i| a[i] * us.cos() + b[i] * us.sin());
+        let y_img = Trig {
+            c: Point3::new(iv0(-p[0]), iv0(-p[1]), iv0(-p[2])),
+            a: v3(a[0], a[1], a[2]),
+            b: v3(b[0], b[1], b[2]),
+        };
+        let _ = ustar;
+        let y = curve_on(&sy, y_img, (us - 0.01, us + 0.01), 2);
+        let t = tie();
+        let psi = Psi::Linear {
+            n: t.ray.cross(t.parting_dir),
+            q: origin(),
+        };
+        let tx = tied_side(&psi, &x, key(1), origin(), &t, band());
+        let ty = tied_side(&psi, &y, key(1), origin(), &t, band());
+        eprintln!("x {tx:?}\ny {ty:?}");
+        let read = tied_parted(&x, &y, key(1), origin(), &t, Sign::Positive, band());
+        eprintln!("tied_parted = {read}");
+        assert!(read, "P1: the crossing crease is certified");
+    }
+}
