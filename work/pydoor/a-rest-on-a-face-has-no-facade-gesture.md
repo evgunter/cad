@@ -2,8 +2,8 @@
 id: a-rest-on-a-face-has-no-facade-gesture
 kind: unit
 title: Resting a part on a face has no façade gesture: Python, the viewer's mate row, the face chart and the snap each spell the flip, orientation and values their own way
-status: dispatched
-branch: pydoor/seat
+status: closed
+closed: 2026-12-06
 opened: 2026-12-05
 priority: P1
 cost: M
@@ -56,3 +56,5 @@ Python baselines move where a rest was written unflipped-orientation onto a non-
 **Split, to Ev separately (does not block this unit):** whether a mate holds its sense as a field (`Same | Opposed`) instead of a `Flip` on a side. It changes `[placement.mates]` and the file format.
 
 **Tier.** Single FULL review on Opus 5.5 (it moves gesture logic between crates, changes behaviour for Python callers, and carries a geometry rule).
+
+- 2026-12-06 — closed by PR 8503: one `editor_core::mate::seat` step decides where a mated copy stands. `constrain`, `place_mated`, `chart_on_face` and the viewer preview all call it. Full Opus review; in the fix pass the nearest rule reverted to `nearest(least·r0)`, with `toward` only where the least turn is undetermined. Unseated gestures refuse (`SeatUnread`), and re-measured constants are reported (`ValueRemeasured`). (PYDOOR orchestrator)
