@@ -11928,6 +11928,15 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
         } else {
             past.leaves(step) && past.short_of(reading)
         };
+        if std::env::var_os("TMP_CES").is_some() {
+            let ulps = |x: f64, y: f64| ((x - y).abs() / (f64::EPSILON * y.abs().max(1e-300))).round();
+            eprintln!(
+                "TMPCEO plane along={along} placed={placed} high={} x=({:e},{:e}) vc=({:e},{:e}) out_lo={} out_hi={}",
+                past.high, reading.lo(), reading.hi(), past.vc.lo(), past.vc.hi(),
+                if reading.lo() < past.vc.lo() { ulps(reading.lo(), past.vc.lo()) } else { 0.0 },
+                if reading.hi() > past.vc.hi() { ulps(reading.hi(), past.vc.hi()) } else { 0.0 },
+            );
+        }
         if !placed {
             return false;
         }
@@ -11943,6 +11952,12 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
         } else {
             iso.at
         };
+        if std::env::var_os("TMP_CES").is_some() {
+            eprintln!(
+                "TMPCEO iso within={} held=({:e},{:e}) vc=({:e},{:e})",
+                past.within(held), held.lo(), held.hi(), past.vc.lo(), past.vc.hi()
+            );
+        }
         past.within(held)
             && face_side(u, iso, b.orientation()) == Some(if past.high { -1.0 } else { 1.0 })
     }
