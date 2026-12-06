@@ -788,7 +788,11 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
         // finite: the operand's datum, poisoned at rest.
         UnmergedReading::Unread(ContinuationUnread::Carrier(
             geom_brep::CarrierEqError::Escalated { diag, .. },
-        )) if diag.margin.is_invalid() => BooleanError::PoisonedCarrierDatum { pair: sides, diag },
+        )) if diag.margin.is_invalid() => BooleanError::PoisonedCarrierDatum {
+            pair: sides,
+            datum: super::PoisonedDatum::Normal,
+            diag,
+        },
         UnmergedReading::Unread(ContinuationUnread::Carrier(
             geom_brep::CarrierEqError::Escalated { rung, diag },
         )) => BooleanError::plane_identity(rung, diag),

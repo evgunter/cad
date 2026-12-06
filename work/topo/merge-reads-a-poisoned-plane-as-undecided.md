@@ -44,12 +44,26 @@ lists it beside `PoisonedSurfaceDatum` was not checked.
 
 ## Fix shape
 
-Screen every described surface's datums at `MergeKind::of`
-(`validate::poisoned_datums` already reads them), so a poisoned plane
-refuses as the net does, before any group forms, and widen
-`PoisonedSurfaceDescription`'s text, which today names a Nurbs net
-only. Alternatively, split the invalid margin in `carrier_refusal` the
-way the Boolean's gate does (`reduce.rs` `gate_maximal_faces`, the
-`is_invalid()` arm). Pin the text with a row on a NaN-normal half of
-a split brick top (`boolean::refusal_routes` `top_split_redescribed`
-builds one).
+The poison should have one typed route. Today the offset reaches the
+ladder's consumers as `CoincidenceMeasure::Unreadable`, but the normal
+reaches them only as `CarrierEqError::Escalated { rung: Parallel, .. }`
+with an invalid margin. PR 8526 split that inline at the Boolean's
+gate (`reduce.rs` `gate_maximal_faces`, the `is_invalid()` arm). The
+fix is for the plane ladder (`geom-brep` `plane_eq.rs`) to say so in
+its error type, so that `carrier_refusal` and the gate both match one
+variant. That change is geom-brep's, and the ladder error has 19
+`Escalated` match sites in 16 files. PR 8526's fix pass left it to a
+row of its own (orchestrator to file). Build this row's fix on that
+route, not on a second inline `is_invalid()` split.
+
+The datum the merge reads reaches it through `Body::pair_continues`
+(`continues(oriented_plane_eq(…))` and `carrier_pair_relation`). The
+same feed serves `unmerged_pairs`, and so check 12 and the gate.
+
+Screening at `MergeKind::of` (`validate::poisoned_datums` reads every
+datum) would also refuse a poisoned plane before any group forms, as
+`PoisonedSurfaceDescription` already does for a net. That variant's
+text names a Nurbs net only and would need widening.
+
+Pin the text with a row on a NaN-normal half of a split brick top
+(`boolean::refusal_routes` `top_split_redescribed` builds one).

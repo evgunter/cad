@@ -2023,9 +2023,11 @@ pub(crate) fn readable_coincidence(
     pair: [(Operand, FaceKey); 2],
 ) -> Result<Indeterminate, BooleanError> {
     match coincidence {
-        CoincidenceMeasure::Unreadable(diag) => {
-            Err(BooleanError::PoisonedCarrierDatum { pair, diag })
-        }
+        CoincidenceMeasure::Unreadable(diag) => Err(BooleanError::PoisonedCarrierDatum {
+            pair,
+            datum: PoisonedDatum::Coincidence,
+            diag,
+        }),
         CoincidenceMeasure::Undecided(diag) => Ok(diag),
     }
 }
@@ -3340,6 +3342,17 @@ impl SectionUnbuilt {
 
 geom_brep::ended_by_write!(SectionUnbuilt);
 
+/// The datum a [`BooleanError::PoisonedCarrierDatum`] could not read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PoisonedDatum {
+    /// A plane's normal, read by the plane ladder's parallelism rung.
+    Normal,
+    /// A datum the pair's coincidence is measured on: a plane's offset,
+    /// or a curved carrier's axis, centre or radius
+    /// ([`geom_brep::CoincidenceMeasure::Unreadable`]).
+    Coincidence,
+}
+
 /// Typed failure of [`boolean_reduce`]; the operands are never touched.
 #[derive(Debug, Clone)]
 pub enum BooleanError {
@@ -3889,6 +3902,8 @@ pub enum BooleanError {
         /// The face pair compared, each face with its operand: a face of
         /// each, or two neighbours of one at the maximal-faces gate.
         pair: [(Operand, FaceKey); 2],
+        /// Which datum the comparison could not read.
+        datum: PoisonedDatum,
         /// The datum's predicate, with its poisoned margin.
         diag: Indeterminate,
     },
@@ -6158,12 +6173,34 @@ impl BooleanError {
                 offset.payload(),
                 refusal_routes::neighbour_ending(offset)
             ),
-            Self::PoisonedCarrierDatum { .. } => write!(
-                f,
-                "a surface datum two faces of the operands are compared on is not finite, so \
-                 the faces describe no shape to compare. {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
-            ),
+            Self::PoisonedCarrierDatum {
+                pair: [(a, _), (b, _)],
+                datum,
+                ..
+            } => {
+                let faces = if a == b {
+                    format!("two faces of the {} operand", operand_word(*a))
+                } else {
+                    "a face of each operand".to_owned()
+                };
+                match datum {
+                    PoisonedDatum::Normal => {
+                        write!(
+                            f,
+                            "{faces} are compared on a plane normal that is not finite"
+                        )?;
+                    }
+                    PoisonedDatum::Coincidence => write!(
+                        f,
+                        "the coincidence of {faces} is measured on a datum that is not finite"
+                    )?,
+                }
+                write!(
+                    f,
+                    ", so the faces describe no shape to compare. {}",
+                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                )
+            }
             Self::TangencyUnsupported => write!(
                 f,
                 "a glued tangency lies outside the envelope this op's classification acts \
@@ -10521,12 +10558,23 @@ mod tests {
             panic!("the door's reading of the pair is undecided: {read:?}");
         };
         let pair = [(Operand::A, fa), (Operand::B, fb)];
-        let Err(BooleanError::PoisonedCarrierDatum { diag, .. }) =
-            readable_coincidence(coincidence, pair)
-        else {
+        let poisoned = readable_coincidence(coincidence, pair);
+        let Err(BooleanError::PoisonedCarrierDatum { diag, .. }) = &poisoned else {
             panic!("the reading is the poisoned datum: {coincidence:?}");
         };
         assert_eq!(diag.predicate, Some("plane_eq_offset"), "{diag:?}");
+        let text = poisoned
+            .expect_err("the poisoned datum")
+            .render(geom_brep::recourse::Reading::Build);
+        assert_eq!(
+            text,
+            format!(
+                "the coincidence of a face of each operand is measured on a datum that is not \
+                 finite, so the faces describe no shape to compare. {}",
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+            ),
+            "a pair across the operands names a face of each"
+        );
     }
 
     /// The non-finite chord arm gives the cause and a recourse that can
