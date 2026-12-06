@@ -2051,6 +2051,24 @@ impl<T: SpanLocate> BoundaryStations<T> {
     }
 }
 
+/// **The least length of `w0 + t·(w1 − w0)` over `t` in `[0, 1]`**:
+/// the length at the foot of the perpendicular from the origin, clamped
+/// to the segment. Exact for a point (`w0 = w1`) and a segment through
+/// the origin alike, at any lean.
+///
+/// The foot's parameter is a quotient by the segment's length squared,
+/// floored at the least positive number so that a divisor whose
+/// enclosure holds zero (a segment shorter than its ends' enclosures
+/// are wide) still reads an ordinary enclosure, and clamped to the
+/// segment. The floor moves the foot only where the segment is shorter
+/// than `1e-154`, and the length by no more than that.
+fn least_norm<T: Real>(w0: Vec3<T>, w1: Vec3<T>) -> T {
+    let d = w1 - w0;
+    let dd = d.dot(d).max(T::from_f64(f64::MIN_POSITIVE));
+    let t = ((T::zero() - w0.dot(d)) / dd).max(T::zero()).min(T::one());
+    (w0 + d * t).norm()
+}
+
 /// **One piece of an edge read as a segment**: the chord between the
 /// carrier's points at the piece's ends, run on to the piece's cover's
 /// range along it, with the piece's bulge off the chord's line. Every
@@ -2154,10 +2172,10 @@ impl<T: SpanLocate> Chord<T> {
     /// The least distance between this piece and `other`, from below,
     /// read off this chord's line, differences first. A point of
     /// `other`'s segment has an offset off the line that is affine along
-    /// the segment, so its length is at least its part along any one
-    /// direction, taken here as the two ends' offsets' mean; and its
-    /// coordinate along the line stands outside this chord's own range by
-    /// at least the gap between the two ranges. The two are square to one
+    /// the segment, so its length is at least the least of that affine
+    /// map's ([`least_norm`]); and its coordinate along the line stands
+    /// outside this chord's own range by at least the gap between the
+    /// two ranges. The two are square to one
     /// another. Each piece is within its bulge of its segment, so both
     /// bulges come off. Exact for a point and for a parallel segment.
     ///
@@ -2170,13 +2188,7 @@ impl<T: SpanLocate> Chord<T> {
         };
         let (line, (lo, hi)) = self.line();
         let u = line.dir.get();
-        let (w0, w1) = (line.offset(other.a), line.offset(other.b));
-        let toward = w0 + w1;
-        // A mean offset of no length names no direction and reads no
-        // distance off the line; the floor only keeps the quotient a
-        // number there.
-        let perp = w0.dot(toward).min(w1.dot(toward)).max(T::zero())
-            / toward.norm().max(T::from_f64(f64::MIN_POSITIVE));
+        let perp = least_norm(line.offset(other.a), line.offset(other.b));
         let (c0, c1) = ((other.a - self.a).dot(u), (other.b - self.a).dot(u));
         let out = (c0.min(c1) - hi).max(lo - c0.max(c1)).max(T::zero());
         ((perp.powi(2) + out.powi(2)).sqrt() - mine - theirs).max(T::zero())
@@ -2185,8 +2197,8 @@ impl<T: SpanLocate> Chord<T> {
     /// **The least distance between this piece and the circle `core`,
     /// from below**, for a straight piece (a curved one is read by its
     /// cover, [`Strangers::near_from_edge`]). Off the circle's axis a
-    /// point of the segment has an offset affine along it, at least its
-    /// part along the two ends' offsets' mean and at most the longer
+    /// point of the segment has an offset affine along it, at least the
+    /// least of that affine map's ([`least_norm`]) and at most the longer
     /// end's; along the axis its height lies between the two ends'. The
     /// circle is `|ρ − r|` off radially and the height off axially, the
     /// two square to one another. Differences first, and no quotient by
@@ -2202,9 +2214,7 @@ impl<T: SpanLocate> Chord<T> {
         };
         let u = axis.dir.get();
         let (w0, w1) = (axis.offset(self.a), axis.offset(self.b));
-        let toward = w0 + w1;
-        let inner = w0.dot(toward).min(w1.dot(toward)).max(T::zero())
-            / toward.norm().max(T::from_f64(f64::MIN_POSITIVE));
+        let inner = least_norm(w0, w1);
         let outer = w0.norm().max(w1.norm());
         let r = core.radius.abs();
         let radial = (inner - r).max(r - outer).max(T::zero());
@@ -2699,6 +2709,43 @@ impl<T: SpanLocate> Gauge<T> {
         let height = (w - foot).norm();
         let across = self.least.sqrt() * (T::one() - gauge).abs();
         (height * height + across * across).sqrt()
+    }
+
+    /// `p`'s foot coordinates `(s, t)` on `A` and `B`, and its signed
+    /// height off the ellipse's plane, along `A × B`. Each is affine in
+    /// `p`, so along a segment each runs affinely between its values at
+    /// the ends.
+    fn coords(&self, p: Point3<T>) -> (T, T, T) {
+        let w = p - self.centre;
+        let (aa, ab, bb) = self.gram;
+        let (wa, wb) = (w.dot(self.a), w.dot(self.b));
+        let s = (bb * wa - ab * wb) / self.det;
+        let t = (aa * wb - ab * wa) / self.det;
+        let up = UnitVec3::chord(self.a.cross(self.b)).0.get();
+        (s, t, w.dot(up))
+    }
+
+    /// **How far a piece stands from the ellipse, from below**: every
+    /// point of the piece within `bulge` of the segment `a..b`
+    /// ([`Chord`]). Along the segment the foot's coordinates run
+    /// affinely, so its gauge `g` is at least their least norm
+    /// ([`least_norm`]) and at most the greater end's, and `|1 − g|` is
+    /// at least how far that range stands from one; its height is at
+    /// least the nearer end's where both ends are on one side of the
+    /// plane, and zero otherwise. With those two the point form
+    /// ([`Self::distance_below`]) bounds each point of the segment, and
+    /// a point of the piece stands at most `bulge` nearer.
+    pub(crate) fn piece_below(&self, a: Point3<T>, b: Point3<T>, bulge: T) -> T {
+        let ((s0, t0, h0), (s1, t1, h1)) = (self.coords(a), self.coords(b));
+        let zero = T::zero();
+        let least = least_norm(Vec3::new(s0, t0, zero), Vec3::new(s1, t1, zero));
+        let most = (s0 * s0 + t0 * t0)
+            .sqrt()
+            .max((s1 * s1 + t1 * t1).sqrt());
+        let off = (least - T::one()).max(T::one() - most).max(zero);
+        let height = h0.min(h1).max((zero - h0).min(zero - h1)).max(zero);
+        let across = self.least.sqrt() * off;
+        ((height * height + across * across).sqrt() - bulge).max(zero)
     }
 }
 
@@ -4289,6 +4336,144 @@ mod tests {
             (5.0 - 1e-9..=top).contains(&up) && lo >= 5.0 - 1e-9 && hi <= top + 1e-9,
             "a segment 5 above an ellipse's plane: {up}, [{lo}, {hi}]"
         );
+    }
+
+    /// A straight piece from `a` to `b` at either scalar.
+    fn segment_piece<T: SpanLocate>(a: Point3<T>, b: Point3<T>) -> Chord<T> {
+        Chord::straight(a, b, UnitVec3::chord(b - a).0)
+    }
+
+    fn boxed(q: Point3<f64>) -> Point3<geom_core::Interval> {
+        q.map(geom_core::Interval::from_f64)
+    }
+
+    /// **The clamped foot reads a segment at its nearest, and certifies
+    /// at a box scalar** ([`least_norm`]). Two shapes the two ends'
+    /// mean direction read zero on: a segment crossing over a line a
+    /// half off it, its ends' offsets on either side (a long ruling past
+    /// a stranger's end), and a segment beside a circle's axis whose
+    /// centre is off the segment's middle (a hole a millimetre from a
+    /// fillet strip). Each reads its true distance, 0.5 and 0.4, to a
+    /// rounding. At `Interval`, in a generic pose a hundred units out, a
+    /// segment parallel to a line and one parallel to a circle's axis
+    /// (a divisor whose enclosure holds zero) read certified enclosures
+    /// of their distances, 2e-8 and 0.5.
+    ///
+    /// Red where the foot is read by the mean direction (0 on the first
+    /// two), where its quotient is not floored (no certified reading on
+    /// the last two), or where the foot is not clamped to the segment
+    /// (a reading past the distance).
+    #[test]
+    fn the_clamped_foot_reads_a_segment_at_its_nearest_at_either_scalar() {
+        use geom_core::Bounds as _;
+        let x_axis = segment_piece(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
+        let over = segment_piece(p(0.5, 0.5, -1.0), p(0.5, 0.5, 3.0));
+        let crossed = x_axis.below(&over);
+        assert!(
+            (crossed - 0.5).abs() <= 1e-12,
+            "a segment crossing over a line half a unit off it: {crossed}"
+        );
+        let z = Line {
+            origin: p(0.0, 0.0, 0.0),
+            dir: UnitVec3::exact_z(),
+        };
+        let core = Core {
+            axis: z,
+            radius: 0.1,
+        };
+        let beside = segment_piece(p(-1.0, 0.5, 0.0), p(3.0, 0.5, 0.0)).below_circle(&core);
+        assert!(
+            (beside - 0.4).abs() <= 1e-12,
+            "a segment beside a circle whose centre is off its middle: {beside}"
+        );
+        let width = 2e-8;
+        let floor = segment_piece(boxed(posed(p(0.0, 0.0, 0.0))), boxed(posed(p(1.0, 0.0, 0.0))));
+        let wall = segment_piece(
+            boxed(posed(p(1.0, width, 0.0))),
+            boxed(posed(p(0.0, width, 0.0))),
+        );
+        let strip = floor.below(&wall);
+        assert!(strip.is_certified(), "certified: {strip:?}");
+        assert!(
+            strip.lo() > width * 0.999 && strip.hi() <= width * 1.001,
+            "a strip 2e-8 wide: {strip:?}"
+        );
+        let posed_dir = posed(p(0.0, 0.0, 1.0)) - posed(p(0.0, 0.0, 0.0));
+        let ring = Core {
+            axis: Line {
+                origin: boxed(posed(p(0.0, 0.0, 0.0))),
+                dir: UnitVec3::chord(posed_dir.map(geom_core::Interval::from_f64)).0,
+            },
+            radius: geom_core::Interval::from_f64(1.0),
+        };
+        let post = segment_piece(
+            boxed(posed(p(1.5, 0.0, -1.0))),
+            boxed(posed(p(1.5, 0.0, 1.0))),
+        )
+        .below_circle(&ring);
+        assert!(post.is_certified(), "certified: {post:?}");
+        assert!(
+            post.lo() > 0.5 - 1e-9 && post.hi() < 0.5 + 1e-9,
+            "a segment parallel to a circle's axis, half a unit out: {post:?}"
+        );
+    }
+
+    /// **The gauge reads a piece at its nearest, and certifies at a box
+    /// scalar** ([`Gauge::piece_below`]). On an ellipse of semi-axes 2
+    /// and 1 in a generic pose: a piece six long across the minor
+    /// vertex, 0.3 out in the plane and 0.2 off it, under a bulge of
+    /// 0.01, reads `√(0.3² + 0.2²) − 0.01`, its distance less the bulge
+    /// (the minor vertex is its nearest point); a piece over the centre,
+    /// 0.5 off the plane, whose gauge runs over `[0, 0.25]`, reads
+    /// `√(0.75² + 0.5²)`, short of its distance `√1.25`; a piece
+    /// crossing the ellipse in its plane reads zero. At `Interval` the
+    /// first two are certified enclosures of the same.
+    ///
+    /// Red where the gauge's least along the segment is read at its ends
+    /// (the first reads 0.98 out, past its distance), where the height
+    /// is read by an end where the ends straddle the plane, or where the
+    /// bulge is not taken off.
+    #[test]
+    fn the_gauges_piece_form_reads_a_piece_at_its_nearest_at_either_scalar() {
+        use geom_core::Bounds as _;
+        let n = v(1.0, 2.0, 3.0).normalize();
+        let u = n.cross(v(1.0, 0.0, 0.0)).normalize();
+        let w = n.cross(u);
+        let centre = p(100.0, -100.0, 100.0);
+        let carrier = ellipse_at(centre, n, (2.0, 1.0), u);
+        let at = |x: f64, y: f64, h: f64| centre + u * x + w * y + n * h;
+        let cases = [
+            (
+                "across the minor vertex",
+                at(-3.0, 1.3, 0.2),
+                at(3.0, 1.3, 0.2),
+                0.01,
+                0.3_f64.hypot(0.2) - 0.01,
+            ),
+            (
+                "over the centre",
+                at(-0.3, -0.2, 0.5),
+                at(0.3, 0.2, 0.5),
+                0.0,
+                0.75_f64.hypot(0.5),
+            ),
+            ("crossing the ellipse", at(1.5, 0.0, 0.0), at(2.5, 0.0, 0.0), 0.0, 0.0),
+        ];
+        let gauge = Gauge::of(&carrier).expect("an ellipse");
+        let lifted = carrier.map_scalar(geom_core::lift::Stated(geom_core::Interval::from_f64));
+        let boxed_gauge = Gauge::of(&lifted).expect("an ellipse");
+        for (what, a, b, bulge, want) in cases {
+            let got = gauge.piece_below(a, b, bulge);
+            assert!((got - want).abs() <= 1e-9, "{what}: {got} against {want}");
+            let enc = boxed_gauge.piece_below(boxed(a), boxed(b), geom_core::Interval::from_f64(bulge));
+            if want > 0.0 {
+                assert!(enc.is_certified(), "{what}: certified: {enc:?}");
+            }
+            assert!(
+                enc.lo() >= want - 1e-9 && enc.lo() <= want + 1e-12,
+                "{what}: {enc:?} against {want}"
+            );
+        }
     }
 
     /// An ellipse of semi-axes `a` and `b` about `centre`, square to
