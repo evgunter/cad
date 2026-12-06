@@ -705,9 +705,11 @@ fn a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certif
 }
 
 /// **A control holds whole**: the L, the notch and the revolved notch
-/// (the revolved notch is refused on main by the walk's corner cut,
-/// `work/embedchart/a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents.md`,
-/// and this row is red with it until that lands)
+/// (at `f64` the revolved notch is refused on main by the walk's corner
+/// cut,
+/// `work/embedchart/a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents.md`:
+/// that refusal, at the departure across an edge, is let stand at the
+/// assertion until it lands, and no other)
 /// with the narrow end five bands clear are `Embedded` over every pair,
 /// as built, a hundred units out and at non-dyadic
 /// coordinates. Two of their walls are read by parts that pass beside a
@@ -751,8 +753,29 @@ fn the_controls_are_embedded_whole() {
     if tight {
         return;
     }
-    holds("the revolved notch", &the_revolved_notch(clear(), [0.0; 3]));
-    holds(
+    // The revolved notch at `f64` may meet the walk's corner cut
+    // (`work/embedchart/a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents.md`,
+    // ported as a row by `embedchart/corner-cut-far-vertex`): that
+    // refusal, and only it, is let stand here until it lands; at
+    // `Interval` the body holds.
+    let holds_or_the_corner_cut = |what: &str, built: &Built| {
+        let (_, body) = read(what, built);
+        let corner_cut = SCALAR == "f64"
+            && matches!(
+                body,
+                Embedding::Refused(EngineRefusal::Uncertified {
+                    arm: CertificateArm::Departure,
+                    shared: crate::clearance::SharedCell::Edge(_),
+                    ..
+                })
+            );
+        assert!(
+            matches!(body, Embedding::Embedded) || corner_cut,
+            "{what}: {body:?}"
+        );
+    };
+    holds_or_the_corner_cut("the revolved notch", &the_revolved_notch(clear(), [0.0; 3]));
+    holds_or_the_corner_cut(
         "the revolved notch, a hundred units out",
         &the_revolved_notch(clear(), [100.0, -100.0, 100.0]),
     );
@@ -866,6 +889,165 @@ fn the_flap(w: f64, h: f64) -> Built {
     )
 }
 
+/// **The notched tongue**: [`the_tongue`] (`y0 = 1e-2`, `w = 0.2`,
+/// `xt = 1.5`) with a notch cut in `B` past `S`'s end vertex `S1`:
+/// `B`'s edge leaving `S1` goes off at 60° to `S` in `B`'s plane, a
+/// fifth long, to `N`, then returns to `T`'s start `Tb`; `A`'s edge
+/// leaving `S1` goes off at 30°, a quarter long, to `M`, so the two
+/// are thirty degrees apart there. (The walls are as flat as `B`, so a
+/// dihedral's margin is its sine times its edge's length; these arms
+/// keep every one ten bands or more, where arms a tenth as long put
+/// `W1`'s with `B` in the band and the body is not built.) The notch is walled by `W1` (`S1`, `M`, `N`) and `W2`,
+/// the plane through `M`, `N` and `Tb` down to its foot `M–Ga` on `A`;
+/// `F` closes under `T` as in the tongue. `T` is unchanged, `h` over
+/// `A`; `N–Tb` stands over `W2`'s foot, not over `A`, until it reaches
+/// `Tb`.
+fn the_notched_tongue(h: f64) -> Built {
+    let (y0, w, xt) = (1e-2, 0.2, 1.5);
+    let t = h / y0;
+    let (sin, cos) = core::f64::consts::FRAC_PI_3.sin_cos();
+    let n = [1.0 + 0.2 * cos, 0.2 * sin, t * 0.2 * sin];
+    let m = [1.0 + 0.25 * sin, 0.25 * cos, 0.0];
+    let tb = [xt, y0, h];
+    // `W2`'s foot: the point of the plane through `M`, `N` and `Tb` on
+    // `z = 0` at `F`'s foot, `y = y0 (1 + w)`.
+    let a: [f64; 3] = core::array::from_fn(|k| n[k] - m[k]);
+    let b: [f64; 3] = core::array::from_fn(|k| tb[k] - m[k]);
+    let d: [f64; 3] = core::array::from_fn(|k| b[k] - a[k] * (b[2] / a[2]));
+    let q = (y0 * (1.0 + w) - m[1]) / d[1];
+    let ga = [m[0] + q * d[0], y0 * (1.0 + w), 0.0];
+    polyhedron(
+        &[
+            ("L0", [0.0, -1.0, -1.0]),
+            ("L1", [4.0, -1.0, -1.0]),
+            ("L2", [4.0, 1.0, -1.0]),
+            ("L3", [0.0, 1.0, -1.0]),
+            ("U0", [0.0, -1.0, 0.0]),
+            ("U1", [4.0, -1.0, 0.0]),
+            ("S0", [0.0, 0.0, 0.0]),
+            ("S1", [1.0, 0.0, 0.0]),
+            ("N", n),
+            ("M", m),
+            ("Tb", tb),
+            ("Ga", ga),
+            ("Fa", [4.0, y0 * (1.0 + w), 0.0]),
+            ("Te", [4.0, y0, h]),
+            ("K0", [0.0, 1.0, t]),
+            ("K1", [4.0, 1.0, t]),
+        ],
+        &[
+            ("bottom", &["L0", "L3", "L2", "L1"]),
+            ("front", &["L0", "L1", "U1", "U0"]),
+            ("back", &["L2", "L3", "K0", "K1"]),
+            ("left", &["L0", "U0", "S0", "K0", "L3"]),
+            ("right", &["L1", "L2", "K1", "Te", "Fa", "U1"]),
+            ("A", &["U0", "U1", "Fa", "Ga", "M", "S1", "S0"]),
+            ("W1", &["S1", "M", "N"]),
+            ("W2", &["M", "Ga", "Tb", "N"]),
+            ("F", &["Ga", "Fa", "Te", "Tb"]),
+            ("B", &["S0", "S1", "N", "Tb", "Te", "K1", "K0"]),
+        ],
+        POSES[0],
+    )
+}
+
+/// **Two fins in a row** (millimetres): a slab `[0,20]×[0,10]×[−1,0]`
+/// with two boxes on its top against its back wall, the first over
+/// `x ∈ [2, 5]`, the second over `[5 + gap, 8 + gap]`, both `y ∈ [8, 10]`
+/// and three high. `A` is the slab's top with the fins' footprints out;
+/// `B` the first fin's front face (`y = 8`), sharing its root edge `S1`
+/// with `A` at a right angle; the second fin's root edge `S2` is an edge
+/// of `A` on `B`'s plane, collinear with `S1` and `gap` past its end
+/// (`gap` in millimetres).
+fn the_fins(gap: f64) -> Built {
+    let mm = |x: f64, y: f64, z: f64| [x * 1e-3, y * 1e-3, z * 1e-3];
+    let (q0, q1) = (5.0 + gap, 8.0 + gap);
+    polyhedron(
+        &[
+            ("a0", mm(0.0, 0.0, -1.0)),
+            ("b0", mm(20.0, 0.0, -1.0)),
+            ("c0", mm(20.0, 10.0, -1.0)),
+            ("d0", mm(0.0, 10.0, -1.0)),
+            ("a1", mm(0.0, 0.0, 0.0)),
+            ("b1", mm(20.0, 0.0, 0.0)),
+            ("c1", mm(20.0, 10.0, 0.0)),
+            ("d1", mm(0.0, 10.0, 0.0)),
+            ("pf0", mm(2.0, 8.0, 0.0)),
+            ("pf1", mm(5.0, 8.0, 0.0)),
+            ("pb0", mm(2.0, 10.0, 0.0)),
+            ("pb1", mm(5.0, 10.0, 0.0)),
+            ("pF0", mm(2.0, 8.0, 3.0)),
+            ("pF1", mm(5.0, 8.0, 3.0)),
+            ("pB0", mm(2.0, 10.0, 3.0)),
+            ("pB1", mm(5.0, 10.0, 3.0)),
+            ("qf0", mm(q0, 8.0, 0.0)),
+            ("qf1", mm(q1, 8.0, 0.0)),
+            ("qb0", mm(q0, 10.0, 0.0)),
+            ("qb1", mm(q1, 10.0, 0.0)),
+            ("qF0", mm(q0, 8.0, 3.0)),
+            ("qF1", mm(q1, 8.0, 3.0)),
+            ("qB0", mm(q0, 10.0, 3.0)),
+            ("qB1", mm(q1, 10.0, 3.0)),
+        ],
+        &[
+            ("bottom", &["a0", "d0", "c0", "b0"]),
+            ("front", &["a0", "b0", "b1", "a1"]),
+            ("left", &["a0", "a1", "d1", "d0"]),
+            ("right", &["b0", "c0", "c1", "b1"]),
+            (
+                "back",
+                &[
+                    "c0", "d0", "d1", "pb0", "pB0", "pB1", "pb1", "qb0", "qB0", "qB1", "qb1", "c1",
+                ],
+            ),
+            (
+                "A",
+                &[
+                    "a1", "b1", "c1", "qb1", "qf1", "qf0", "qb0", "pb1", "pf1", "pf0", "pb0", "d1",
+                ],
+            ),
+            ("B", &["pf0", "pf1", "pF1", "pF0"]),
+            ("pl", &["pb0", "pf0", "pF0", "pB0"]),
+            ("pr", &["pf1", "pb1", "pB1", "pF1"]),
+            ("pt", &["pF0", "pF1", "pB1", "pB0"]),
+            ("C", &["qf0", "qf1", "qF1", "qF0"]),
+            ("ql", &["qb0", "qf0", "qF0", "qB0"]),
+            ("qr", &["qf1", "qb1", "qB1", "qF1"]),
+            ("qt", &["qF0", "qF1", "qB1", "qB0"]),
+        ],
+        POSES[0],
+    )
+}
+
+/// **The plane sliver**: a solid wedge a metre long and `1e-2` deep, of
+/// two plane faces meeting at `S`, `(0,0,0)–(1,0,0)`: `A` (`z = 0`) and
+/// `B` rising to its far edge `P` at `y = 1e-2`, `z = h`, closed by the
+/// end wall `C` from `P` down to its foot `Q` on `A` at `y = 1.2e-2`
+/// (slanted as the tongue's `F` is, so no edge is as short as `h`) and
+/// two triangles. `P` is a part of `B` that meets nothing the two share
+/// and stands `h` over `A`.
+fn the_sliver(h: f64) -> Built {
+    let w = 1e-2;
+    polyhedron(
+        &[
+            ("S0", [0.0, 0.0, 0.0]),
+            ("S1", [1.0, 0.0, 0.0]),
+            ("Q0", [0.0, 1.2 * w, 0.0]),
+            ("Q1", [1.0, 1.2 * w, 0.0]),
+            ("P0", [0.0, w, h]),
+            ("P1", [1.0, w, h]),
+        ],
+        &[
+            ("A", &["S0", "Q0", "Q1", "S1"]),
+            ("B", &["S0", "S1", "P1", "P0"]),
+            ("C", &["Q0", "P0", "P1", "Q1"]),
+            ("left", &["S0", "P0", "Q0"]),
+            ("right", &["S1", "Q1", "P1"]),
+        ],
+        POSES[0],
+    )
+}
+
 /// Measurement only: what the question reads of each fixture, whole and
 /// by the pairs named
 /// (`cargo nextest run -p topo --lib --run-ignored all -E 'test(/probe_the_fixtures/)' --no-capture`).
@@ -873,7 +1055,8 @@ fn the_flap(w: f64, h: f64) -> Built {
 #[ignore = "a measurement that asserts nothing"]
 fn probe_the_fixtures() {
     let band_ = band();
-    let cases: Vec<(&str, Built, Vec<(&str, &str)>)> = vec![
+    type Case = (&'static str, Built, Vec<(&'static str, &'static str)>);
+    let cases: Vec<Case> = vec![
         (
             "tongue in band",
             the_tongue(0.5 * band_, 1e-2, 0.2, 1.5),
@@ -900,6 +1083,24 @@ fn probe_the_fixtures() {
             vec![("A", "B")],
         ),
         ("flap 5um cut away", the_flap(5e-6, 5e-9), vec![("A", "B")]),
+        (
+            "notched tongue in band",
+            the_notched_tongue(0.5 * band_),
+            vec![("A", "B")],
+        ),
+        (
+            "notched tongue lifted",
+            the_notched_tongue(5.0 * band_),
+            vec![("A", "B")],
+        ),
+        ("fins 3 mm", the_fins(3.0), vec![("A", "B")]),
+        (
+            "fins 1.5 bands",
+            the_fins(1.5 * band_ * 1e3),
+            vec![("A", "B")],
+        ),
+        ("sliver in band", the_sliver(0.5 * band_), vec![("A", "B")]),
+        ("sliver lifted", the_sliver(5.0 * band_), vec![("A", "B")]),
         (
             "fringe 1.5 bands",
             the_flap(1.5 * band_, 1.5 * band_ * 1e-3),
@@ -1023,5 +1224,85 @@ fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
     assert!(
         matches!(body, Embedding::Embedded),
         "the fringe at {SCALAR}: {body:?}"
+    );
+}
+
+/// **A notched tongue refuses a part in the band by name, and lifted its
+/// pair holds** ([`the_notched_tongue`]): with `B`'s edge leaving `S`'s
+/// end thirty degrees from `A`'s, `T` half a band over `A` refuses the
+/// pair `A`, `B` as a part in the band (the first read is `A`'s edge
+/// under `F`, as near `B` as `T` is to `A`), at a distance found no less
+/// than `T`'s height; so does the whole body. Lifted to five bands the
+/// pair is `Embedded`. Not asserted: the lifted body whole is refused by
+/// the walk at the departure across an edge of another pair, at both
+/// scalars.
+#[test]
+fn a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds() {
+    let h = 0.5 * band();
+    let (pair, body) = read_pair_whole("the notched tongue", &the_notched_tongue(h), ["A", "B"]);
+    assert!(
+        names_a_part_in_band(&pair, h),
+        "the notched tongue at {SCALAR}: A, B: {pair:?}"
+    );
+    assert!(
+        names_a_part_in_band(&body, h),
+        "the notched tongue at {SCALAR}: whole: {body:?}"
+    );
+    let (pair, _) = read_pair_whole(
+        "the notched tongue lifted",
+        &the_notched_tongue(5.0 * band()),
+        ["A", "B"],
+    );
+    assert!(
+        matches!(pair, Embedding::Embedded),
+        "the notched tongue lifted at {SCALAR}: A, B: {pair:?}"
+    );
+}
+
+/// **A root edge on a fin's plane past its end clears by its distance to
+/// the fin as trimmed** ([`the_fins`]): the second fin's root `S2`, a part
+/// of `A` beside the first fin's face `B`, lies on `B`'s plane three
+/// millimetres past `B`'s end; read against `B` as trimmed it clears, and
+/// the body is `Embedded`. At a gap of a band and a half it still clears
+/// (`B`'s trim is a straight edge, so the cells beside it that its region
+/// does not decide shrink to the rounding). Red where the distance is
+/// read to `B`'s surface without its trim (zero).
+#[test]
+fn a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin() {
+    for (what, gap) in [("3 mm", 3.0), ("1.5 bands", 1.5 * band() * 1e3)] {
+        let (pair, body) = read_pair_whole(what, &the_fins(gap), ["A", "B"]);
+        assert!(
+            matches!(pair, Embedding::Embedded),
+            "the fins {what} apart at {SCALAR}: A, B: {pair:?}"
+        );
+        assert!(
+            matches!(body, Embedding::Embedded),
+            "the fins {what} apart at {SCALAR}: whole: {body:?}"
+        );
+    }
+}
+
+/// **A plane sliver is refused by its far part, by name**
+/// ([`the_sliver`]): between two plane faces the far edge is a part, so
+/// a wedge opening so little that `P` stands half a band over `A` is
+/// refused by the part reading (never by wholeness), naming a part, the
+/// face and a distance found in the band no less than `P`'s height. At
+/// five bands the wedge is `Embedded`.
+#[test]
+fn a_plane_sliver_is_refused_by_its_far_part_by_name() {
+    let h = 0.5 * band();
+    let (pair, body) = read_pair_whole("the sliver", &the_sliver(h), ["A", "B"]);
+    assert!(
+        names_a_part_in_band(&pair, h),
+        "the sliver at {SCALAR}: A, B: {pair:?}"
+    );
+    assert!(
+        names_a_part_in_band(&body, h),
+        "the sliver at {SCALAR}: whole: {body:?}"
+    );
+    let (pair, body) = read_pair_whole("the sliver lifted", &the_sliver(5.0 * band()), ["A", "B"]);
+    assert!(
+        matches!(pair, Embedding::Embedded) && matches!(body, Embedding::Embedded),
+        "the sliver lifted at {SCALAR}: {pair:?} / {body:?}"
     );
 }

@@ -405,10 +405,10 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
                 let (u, v) = (pair.cell.u, pair.cell.v);
                 let halves = if u.1 - u.0 >= v.1 - v.0 {
                     let m = geom::mid_param(u.0, u.1);
-                    (m > u.0 && m < u.1).then(|| [((u.0, m), v), ((m, u.1), v)])
+                    (m > u.0 && m < u.1).then_some([((u.0, m), v), ((m, u.1), v)])
                 } else {
                     let m = geom::mid_param(v.0, v.1);
-                    (m > v.0 && m < v.1).then(|| [(u, (v.0, m)), (u, (m, v.1))])
+                    (m > v.0 && m < v.1).then_some([(u, (v.0, m)), (u, (m, v.1))])
                 };
                 match halves {
                     Some(halves) => {

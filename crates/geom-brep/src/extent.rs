@@ -2730,10 +2730,10 @@ impl<T: SpanLocate> NearRun<T> {
             .flat_map(|p| to.on.iter().map(move |q| (*p - *q).norm()))
             .filter(|h| h.structure_bracket().is_some())
             .reduce(|x, y| if key_hi(y) < key_hi(x) { y } else { x });
-        if let Some(h) = high {
-            if self.high.is_none_or(|(best, _)| key_hi(h) < key_hi(best)) {
-                self.high = Some((h, of));
-            }
+        if let Some(h) = high
+            && self.high.is_none_or(|(best, _)| key_hi(h) < key_hi(best))
+        {
+            self.high = Some((h, of));
         }
         RunPair {
             from,
@@ -4789,12 +4789,15 @@ mod tests {
         (circle, (t0, t1))
     }
 
+    /// A curve over a span.
+    type Arc = (Curve3<f64>, (f64, f64));
+
     /// The rounded cylinder's shape: a line a metre long from the
     /// origin, and a quarter arc of radius one half that ends `1.08e-4`
     /// off the line's start and turns away. The arc's whole circle comes
     /// within `1.2e-8` of the line, so no reading about it carries the
     /// gap.
-    fn cylinder_shape() -> ((Curve3<f64>, (f64, f64)), (Curve3<f64>, (f64, f64))) {
+    fn cylinder_shape() -> (Arc, Arc) {
         let line = segment(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
         let arc = arc_of(
             p(-0.5, 1.08e-4, 0.0),
@@ -5050,7 +5053,7 @@ mod tests {
             .unwrap();
             let (low, cuts) = settled(run);
             assert!(
-                low >= 1.08e-4 * (1.0 - 1e-6) && low <= 1.08e-4,
+                (1.08e-4 * (1.0 - 1e-6)..=1.08e-4).contains(&low),
                 "from {} pieces, {cuts} cuts: {low:e}",
                 1 << halvings
             );
