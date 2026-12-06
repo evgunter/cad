@@ -464,6 +464,7 @@ fn every_node_shape_states_its_signature() {
         .collect();
     let want = [
         "Profile -> [profile:Profile]",
+        "Path -> [path:Path]",
         "Extrude -> [body:Body, space:Space]",
         "Revolve -> [body:Body, axis:Axis, space:Space]",
         "Tube -> [body:Body, space:Space]",
