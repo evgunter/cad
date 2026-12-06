@@ -2,10 +2,13 @@
 id: baseline-census-test-name-encodes-a-moving-reading
 kind: issue
 title: A #[test] name states a census reading a re-cut moves, and two sites quote the name
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-06
 priority: P3
 cost: D
+pr: 8540
+branch: splice/teapot-joined-pot
 ---
 
 
@@ -45,3 +48,7 @@ this is a row rather than a fix inside unit 4's fence.
 ## Was
 
 Disclosed by INSTR unit 4's style review (`instr/u4-census-partition-assert`).
+
+## Closed
+
+PR 8540 (2026-12-06), whose re-cut of the teapot's rows moved the reading the name stated: the joined teapot's cut spout walls put `v0`/`v1` on the discriminating list. The test is `these_identity_entries_discriminate_nothing_among_the_sized_rows`, and `tools/tess-lint/src/lib.rs`'s "The SHAPE of the hole" paragraph no longer counts the entries. `work/instr/C15.md`'s `S73` already points at the census rather than restating the split.
