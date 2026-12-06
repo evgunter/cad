@@ -160,6 +160,20 @@ fn at_interval(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Result<usize, St
     }
 }
 
+/// The shell count of each solid of `id`'s output `port` at Interval,
+/// or its refusal.
+fn shells_at_interval(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Result<Vec<usize>, String> {
+    let ev = crate::corpus::eval::<Interval>(doc);
+    match refusal(&ev, id) {
+        Some(why) => Err(why),
+        None => Ok(framed(&ev, id, port)
+            .body()
+            .solids()
+            .map(|(_, solid)| solid.shells.len())
+            .collect()),
+    }
+}
+
 /// The interference findings of the at-rest check over `doc` (every
 /// `⊔` in it, and the product) with `id`'s output `port` its product.
 fn interference(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> usize {
@@ -417,8 +431,9 @@ fn the_centre_cut_out_of_the_crossed_bars_leaves_four_stubs_touching_along_four_
 
 /// **A shell of the crossed bars hollows each bar, at f64 and at
 /// Interval** (`shell(p ⊔ q)` is `shell(p) ⊔ shell(q)`): two solids of
-/// 4 − 3.8 × 0.8 × 0.8 each, and the `⊔`'s one finding kept. Each
-/// bar's cavity is read against its own walls only; where the cavities
+/// 4 − 3.8 × 0.8 × 0.8 each at f64, two solids of an outer shell and a
+/// cavity each at Interval, and the `⊔`'s one finding kept. Each bar's
+/// cavity is read against its own walls only; where the cavities
 /// overlap, the bars already did. Red at Interval on a cavity gate that
 /// reads one bar's cavity against the other's walls (`CavityCrosses`).
 #[test]
@@ -427,6 +442,11 @@ fn a_shell_of_the_crossed_bars_hollows_each_bar_at_f64_and_at_interval() {
     let (doc, _, _, asm) = crossed("crossed-bars-shell");
     let (whole, s) = shell(doc, asm);
     assert_built("the shell of the ⊔", &whole, s, 0, 2, 2.0 * hollow);
+    assert_eq!(
+        shells_at_interval(&whole, s, 0),
+        Ok(vec![2, 2]),
+        "Interval: each bar an outer shell and its cavity"
+    );
     assert_eq!(interference(&whole, s, 0), 1, "the ⊔'s one finding");
 }
 
