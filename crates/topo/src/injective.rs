@@ -12859,9 +12859,10 @@ fn left_is_above(forward: bool, column: Axis) -> bool {
 
 /// A face's analytic carrier as a function of space, in metres, zero on
 /// the carrier (the face's nappe, on a cone). Each is a distance from the
-/// carrier's axis, centre, nappe or spine, less a radius, so a reading
-/// of it is a length (`geom_core`'s polynomial `ImplicitSurface` has no
-/// such worth: its torus is the quartic, whose value is no distance).
+/// carrier's axis, centre, nappe or spine, less a radius, so a difference
+/// in it is a length ([`Psi::lipschitz`]); `geom_core::spline::compose`'s
+/// implicit forms are residuals in metres² or metres⁴, whose values are
+/// not.
 #[derive(Clone, Copy, Debug)]
 enum Implicit {
     Plane {
@@ -46742,7 +46743,8 @@ mod torus_carrier_rows {
     /// `(ρ − R)/(ρ·d)`. The arm at a point holds the closed form to 1e-9
     /// and is a point to 1e-9; over a box of half-width `η` on the point,
     /// the velocity and the acceleration it holds the closed form and is
-    /// no wider than `WIDE·η` (the widest of the 25, measured, is 175). Red if a term is dropped or its weight is
+    /// no wider than `WIDE·η` (the widest of the 25, measured, is 175).
+    /// Red if a term is dropped or its weight is
     /// (a point off by `ρ″`'s or the half-plane's term), or the
     /// enclosure degrades past the factor.
     #[test]
