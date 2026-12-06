@@ -70,3 +70,13 @@ Tokens at stop: A 362,059 after round 3 (5 tool uses, 291 s); B 354,541 after ro
 ## Closing round (2026-12-06, out 08:27Z) — one draft to sign
 
 Because the texts crossed twice, both were handed the SAME draft of the edited passage (`…-draft-passage.md`, assembled by the orchestrator from the two round-3 reports: the parts sentence kept plus the rest of each meeting edge from each place it meets what is shared; one wholeness sentence), each shown the other's round-3 report, and asked to sign or amend it and to state its own view, without deferring, on two choices: the bound sentence left as ratified or rewritten to the two-reading form; `[tolerance.measure]` unchanged or with A's sentence. "Indifferent" allowed; a difference goes to Ev as a one-line choice.
+
+**Closing round, back by 08:31Z** (verbatim: `…-A-closing.md`, `…-B-closing.md`).
+- **Frame.** B signed the draft as written. A signed it with one sentence amended, frame kept: "the rest of each unshared edge that does meet it, past where the edge, followed from each of its ends on what they share, first leaves the band of that face (an edge that never leaves it refuses)". Reasons: as drafted a shared edge "does meet" what is shared and never clears, so every adjacent pair refuses; "clears the band from each place it meets" can be read as distance from the shared vertex; a closed edge through one shared vertex has two ends there.
+- **[BOUND]: crossed a third time.** B chose 2 (rewrite), saying its round-3 position was a move to converge. A chose 1 (leave as ratified) for a new reason: the ratified sentence stays true under the two-reading form (surface decided off the face a connected piece at a time is still "what is decided outside its trim"), so it is true in every outcome of the measurement; the rewrite names a method before it is measured beside curved trims and drops the answer to Ev's question on PR 8452.
+- **`[tolerance.measure]`: agreed**, both choose the added sentence ("A reading that only builds such a bound keeps or drops what it reads on certified error, and asks no band of its own.").
+- Tokens at stop, as the harness reports them: A 97,512 (5 tool uses, 279 s; the figure dropped, so the agent's context was compacted on resume); B 366,397 (1 tool use, 55 s).
+
+## Last round (2026-12-06, out 08:32Z)
+
+B shown A's closing report, asked to sign A's amended sentence or amend it, and to hold or move on [BOUND] given A's new reason. A shown B's closing report, asked to hold or move on [BOUND] given B's reasons. Both told a remaining split goes to Ev as a one-line choice.
