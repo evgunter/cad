@@ -67,7 +67,7 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         "tube_window_end" => SlotId::TubeWindowEnd,
         "tube_wall" => SlotId::TubeWall,
         "v_degree" => SlotId::VDegree,
-        "stations" => SlotId::Stations,
+        "heading" => SlotId::Heading,
         "clearance_low" => SlotId::ClearanceBound(BoundEnd::Low),
         "clearance_high" => SlotId::ClearanceBound(BoundEnd::High),
         // The operands, by their field's word (D10: an operand is a

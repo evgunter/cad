@@ -1198,7 +1198,7 @@ fn rim_circle(
     vertex: u32,
 ) -> (f64, f64) {
     let start = vertex_at(doc, node, vertex, Tol::witness());
-    let names = rim_names(node, start);
+    let names = rim_names(node, start.clone());
     let seeds: Vec<_> = query::all_edges(body)
         .into_iter()
         .filter(|&k| edge_name(ev, node, 0, k).ok() == Some(&names[0]))

@@ -136,7 +136,6 @@ mod certified {
                 Tol::witness(),
             ),
             &finished("the pip ball", pip_ball(), Tol::witness()),
-            &topo::BooleanInputs::default(),
             SweepStrategy::Realized,
             Tol::witness(),
         )

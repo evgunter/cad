@@ -1747,7 +1747,7 @@ fn a_count_slot_refuses_a_value_that_is_not_a_number() {
     // Every Count-dimensioned slot, so the refusal is the DIMENSION's
     // and not one slot's: `SlotId::is_structural` is defined as this
     // dimension, so these are exactly the structural slots.
-    for slot in [SlotId::VDegree, SlotId::Stations, INDEX] {
+    for slot in [SlotId::VDegree, INDEX] {
         assert!(slot.is_structural(), "{slot:?} is not a structural slot");
         assert!(
             SlotValue::of(slot.expr_dimension(), f64::INFINITY).is_err(),

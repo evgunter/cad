@@ -170,6 +170,7 @@ fn var_kind_tags_are_stable() {
             VarKind::Body,
             VarKind::Bodies,
             VarKind::Profile,
+            VarKind::Path,
             VarKind::Face,
             VarKind::Edge,
             VarKind::Vertex,
@@ -187,6 +188,7 @@ fn var_kind_tags_are_stable() {
             "body",
             "bodies",
             "profile",
+            "path",
             "face",
             "edge",
             "vertex",
@@ -883,6 +885,23 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
     );
     carries(&F::NotOnTheCopy { mate: m(1) }, &["mate"]);
     carries(&F::NotTheDatumsOwn { mate: m(1) }, &["mate"]);
+    carries(
+        &F::Unoriented {
+            mate: m(1),
+            kind: VarKind::Point,
+        },
+        &["mate", "on_kind"],
+    );
+    carries(
+        &F::Reversed {
+            mate: m(1),
+            side: MateSide::To,
+            var: pncad::document::VarId::new(0, 6),
+            both: false,
+            write: pncad::document::MateSense::Opposed,
+        },
+        &["mate", "side", "sense", "var"],
+    );
     carries(
         &F::KindsDiffer {
             mate: m(1),
@@ -2337,6 +2356,7 @@ fn node_error_tags_are_the_published_words() {
         MateNoChart => "mate_no_chart",
         MateBackwards => "mate_backwards",
         MateUnoriented => "mate_unoriented",
+        MateReversed => "mate_reversed",
         CrossingUnverified => "crossing_unverified",
         SpaceMismatch => "space_mismatch",
         MeasureRefUnreadable => "measure_ref_unreadable",
@@ -5532,6 +5552,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "mate_not_the_datums_own",
             "mate_overconstrained",
             "mate_poses_of_another_document",
+            "mate_reversed",
             "mate_side_unevaluated",
             "mate_unleverable",
             "mate_unoriented",
@@ -5892,6 +5913,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "program_refusal_tag",
         values: &[
             "geometry",
+            "not_a_path",
             "order",
             "resolve",
             "step_ids",
@@ -6236,6 +6258,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "clearance_high",
             "clearance_low",
             "distance",
+            "heading",
             "index",
             "origin_x",
             "origin_y",
@@ -6246,7 +6269,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "shell_thickness",
             "station_slide",
             "station_spin",
-            "stations",
             "tube_major_radius",
             "tube_minor_radius",
             "tube_wall",
@@ -8704,10 +8726,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 14,
+        literals: 15,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the fourteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the fifteen words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];
@@ -10740,6 +10762,7 @@ const NODE_KIND_ROSTER: &[&str] = &[
     "loft",
     "measure",
     "mirror",
+    "path",
     "place",
     "profile",
     "revolve",
