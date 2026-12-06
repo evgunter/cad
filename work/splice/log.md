@@ -2017,3 +2017,7 @@ general regularity sweep. SECTARMS's cylinder × cylinder unit adopts
   - **Unit B** takes all three: `splice/torus-composite-about-the-core`. The P0 re-pose comes first, then the two ring rows are re-measured on it and fixed where they stand. **Tier: dual, both reviewers on Opus 5.5.** The reason: a geom-core composite under every torus carrier, with certified-bound arithmetic, where a reach that comes out too short is a silent wrong answer.
   - **`the-teapots-spout-union-…` and `the-teapots-handle-union-…` (P1, M each)** are one unit, C, `splice/teapot-joined-pot`: draw the joined pot in the montage, the exports and the gallery where it builds and meshes. **Tier: single STYLE review on Opus 5.5.** The reason: demo plumbing that can be believed by reading it; whether the body meshes is measured.
 - 2026-12-06 — **Load.** The track is over budget (36/30 before the claim). Splitting it would be a sitting's work, and latency comes first, so the split is left until the P0/P1 units are in flight.
+- 2026-12-06 05:55Z — **Three units dispatched**, each as its own cloud session with an Opus 5.5 implementer:
+  - A (germ plane) — `session_01BJC3B4wdifcW75dfHDeEG7`, `splice/germ-plane-since-7920`;
+  - B (torus composite and the ring rows) — `session_01BJC3B1BrdG96vYbr5VqoUm`, `splice/torus-composite-about-the-core`;
+  - C (teapot joined pot) — `session_01BJC3B2Fg5t7rWFH9mZgWWD`, `splice/teapot-joined-pot`.
