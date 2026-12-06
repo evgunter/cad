@@ -1,5 +1,5 @@
-//! **A cone against an oblique cylinder, another cone or a sphere on
-//! the section value** (C5): the pose decided once on closed-form margins
+//! **A cone against a cylinder, another cone or a sphere on the section
+//! value** (C5): the pose decided once on closed-form margins
 //! over the operation's region (a sphere's pair over the sphere's own
 //! ball, which holds its whole section), and the section's components
 //! the ruling sweep along the cone's rulings counts and cuts by that
@@ -12,7 +12,10 @@
 //! where it was read before) and whether their axes are parallel with one
 //! aperture (the plane conic, likewise); for a cylinder, whether a
 //! generator runs along its axis (refused, [`SectionError::Pinched`]:
-//! the clearance has no divisor there); for a sphere, its radius positive
+//! the clearance has no divisor there) and whether it shares the cone's
+//! axis (the coaxial circles, [`crate::cone_cylinder_section`]'s, read
+//! at the region's far side from the apex and listed in closed form,
+//! [`ClassCarrier::Closed`]); for a sphere, its radius positive
 //! and whether its centre lies on the cone's axis (the coaxial circles,
 //! [`crate::cone_sphere_section`]'s, read where they were read before);
 //! then the **apex margin**, the partner's residual at the ruled cone's
@@ -59,7 +62,7 @@
 //! Every component is the general rung's ([`ClassCarrier::General`]),
 //! marched from its witness by [`PairSection::carry`]
 //! (`ssi::march_cone_ruled`), save the points a tangency or a touch
-//! lists. A crossing tangency is a node (C5), its arcs ending at it, one
+//! lists and a coaxial cylinder's circles. A crossing tangency is a node (C5), its arcs ending at it, one
 //! node-joined set; the apex on the partner is another. The ℝ³ march
 //! ends no branch at a node, so a section that lists a node is
 //! classified and its carry refuses ([`super::NoCarrier::ConeNode`]).
@@ -195,6 +198,9 @@ pub struct ConeRuledPose<T: Real> {
     stance: ConeStance<T>,
     /// A sphere partner's closed-form tangency, where one is decided.
     tangent: Option<SphereTangency<T>>,
+    /// A cylinder partner on the cone's axis: the circles it admits, the
+    /// one on the cone's `v > 0` nappe first ([`Self::coaxial_wall`]).
+    coaxial: Option<Vec<geom::Curve3<T>>>,
     /// Each whole loop whose winding about the partner did not settle,
     /// by the margin that failed ([`Self::unclaimed_windings`]).
     unclaimed: Vec<&'static str>,
@@ -376,6 +382,7 @@ impl<T: Decide> ConeRuledPose<T> {
         let (one, two) = (carrier(a, region, band)?, carrier(b, region, band)?);
         let coaxial = |cone| ConeRead::Elsewhere(super::ClosedDoor::ConeSphereCoaxial { cone });
         let mut tangent = None;
+        let mut circles = None;
         let mut sphere = |cone, s: &Surface<T>| -> Result<_, SectionError> {
             match Self::against_sphere(cone, s, region, band)? {
                 Some((ruled, apex, touch)) => {
@@ -394,8 +401,14 @@ impl<T: Decide> ConeRuledPose<T> {
                 Some(read) => (false, read),
                 None => return Ok(coaxial(super::PairSide::Second)),
             },
-            (Some(cone), None) => (true, Self::against_wall(cone, b, region, band)?),
-            (None, Some(cone)) => (false, Self::against_wall(cone, a, region, band)?),
+            (Some(cone), None) => {
+                circles = Self::coaxial_wall((a, cone.apex), b, region, band)?;
+                (true, Self::against_wall(cone, b, region, band)?)
+            }
+            (None, Some(cone)) => {
+                circles = Self::coaxial_wall((b, cone.apex), a, region, band)?;
+                (false, Self::against_wall(cone, a, region, band)?)
+            }
             (Some(one), Some(two)) => match Self::against_cone(one, two, region, band)? {
                 Some((first, ruled, apex)) => (first, (ruled, apex)),
                 None => {
@@ -420,8 +433,32 @@ impl<T: Decide> ConeRuledPose<T> {
             apex,
             stance,
             tangent,
+            coaxial: circles,
             unclaimed: Vec::new(),
         }))
+    }
+
+    /// **A cylinder on the cone's axis**: its two circles where the closed
+    /// form ([`crate::cone_cylinder_section`], read at the region's far
+    /// side from the apex) decides it coaxial and admits their station
+    /// inside that reach, none where it decides it coaxial and the station
+    /// past it, and `None` where it routes the pose to the sweep. In band,
+    /// its rows escalate.
+    fn coaxial_wall(
+        (cone, apex): (&Surface<T>, Point3<T>),
+        wall: &Surface<T>,
+        region: ExtentBall<T>,
+        band: Band,
+    ) -> Result<Option<Vec<geom::Curve3<T>>>, SectionError> {
+        let extent = region.lever_from(apex);
+        match crate::intersect::cone_cylinder_section(cone, wall, extent, band) {
+            Ok(crate::intersect::ConeCylinderSection::CoaxialCircles { c1, c2 }) => {
+                Ok(Some(vec![c1, c2]))
+            }
+            Err(SectionError::BeyondOperandExtent { .. }) => Ok(Some(Vec::new())),
+            Err(SectionError::RoutesToGeneralRung { .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// **The cone's rulings against the sphere `ball`**, the apex margin
@@ -867,6 +904,19 @@ pub(crate) fn cone_ruled<T: Decide>(
     };
     let unclaimed;
     let (arcs, found) = match pose.stance {
+        // The coaxial circles, winding about both axes.
+        ConeStance::Sheets if let Some(circles) = &pose.coaxial => {
+            for circle in circles {
+                listed.push(SectionComponent::closed_form(
+                    ComponentShape::Loop,
+                    [true, true],
+                    Some(circle.eval(T::zero())),
+                    ClassCarrier::Closed(circle.clone()),
+                ));
+            }
+            unclaimed = Vec::new();
+            (Vec::new(), Found::Crossings)
+        }
         ConeStance::Sheets if pose.tangent.is_some() => {
             let Some(SphereTangency::Touches(points)) = &pose.tangent else {
                 return Err(SectionError::Pinched {

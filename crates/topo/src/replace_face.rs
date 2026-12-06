@@ -5888,6 +5888,14 @@ mod pose_reach_rows {
         }
     }
 
+    /// **A cone × cylinder pose is read at the apex.** A radius-½
+    /// cylinder tilted by `θ` about a stored origin 1000 m up the cone's
+    /// axis stands, at the apex, as far off the axis as a parallel
+    /// cylinder offset by `1000·sin θ`. The closed form refuses both with
+    /// one ground (a tilt levered from the stored origin would read the
+    /// first as tilted instead), and the gate reads both on the section
+    /// value, which builds the quartic: served, in both orders. Red where
+    /// the gate reads the coaxial closed form instead of the value.
     #[test]
     fn a_cone_cylinder_pose_is_read_at_the_apex() {
         let theta: f64 = 0.5 * band().zero() / 1.5;
@@ -5921,11 +5929,16 @@ mod pose_reach_rows {
             refusal(&parallel),
             "the tilted cylinder is refused by the offset row"
         );
-        for (label, a, b) in [("cone, cyl", &cone, &cyl), ("cyl, cone", &cyl, &cone)] {
+        for (label, a, b) in [
+            ("cone, cyl", &cone, &cyl),
+            ("cyl, cone", &cyl, &cone),
+            ("cone, parallel", &cone, &parallel),
+            ("parallel, cone", &parallel, &cone),
+        ] {
             let got = pose_route(a, b, &span(&edge, (0.0, 0.1)), band());
             assert!(
-                matches!(got, Ok(ref r) if !r.implemented && r.note == refusal(&parallel)),
-                "({label}): axes apart at the apex refuse the pose, got {got:?}"
+                matches!(got, Ok(ref r) if r.implemented),
+                "({label}): the value builds the pose, served, got {got:?}"
             );
         }
     }
