@@ -20,7 +20,7 @@ fn names_a_part(verdict: &Embedding) -> bool {
 }
 
 /// **A narrow arm within the band of its partner is refused by the asks,
-/// naming the part.** The L, the notch and the taper with `S` cut back to
+/// naming the part.** The L and the notch with `S` cut back to
 /// [`in_band`], as built and in every pose of [`poses`]: the pair `S`, `P`
 /// refuses as a part of one face within the band of the other, and the
 /// whole body is never `Embedded`. The tongue whose edge `T` hangs half a
@@ -28,29 +28,49 @@ fn names_a_part(verdict: &Embedding) -> bool {
 /// (`a_part_within_the_band_of_the_other_face_refuses_by_name`).
 ///
 /// Red where the asks are not asked: the certificate signs every cell
-/// pair of these bodies on its sides, so the pair is `Embedded`
-/// (measured with the asks skipped, PR body). Red too where a run gates
-/// the certificate again and refuses first, at the departure, naming no
-/// part.
+/// pair of these bodies on its sides, so the pair is `Embedded`. Red too
+/// where a run gates the certificate again and refuses first, at the
+/// departure, naming no part.
 #[test]
 fn a_narrow_arm_in_the_band_is_refused_by_the_asks_by_name() {
-    let arms: [(&str, fn(f64, Pose) -> Built); 3] = [
-        ("the L", the_l),
-        ("the notch", the_notch),
-        ("the taper", the_taper),
-    ];
+    let arms: [(&str, fn(f64, Pose) -> Built); 2] = [("the L", the_l), ("the notch", the_notch)];
     for pose in poses() {
         for (shape, build) in arms {
-            let what = format!("{shape}, {}", pose.name);
-            let (pair, body) = read(&what, &build(in_band(), pose));
-            assert!(
-                names_a_part(&pair),
-                "{what} at {SCALAR}: S, P refuse a part in the band by name: {pair:?}"
-            );
-            assert!(
-                !matches!(body, Embedding::Embedded),
-                "{what} at {SCALAR}: the body is never embedded: {body:?}"
-            );
+            refused_by_name(&format!("{shape}, {}", pose.name), &build(in_band(), pose));
         }
     }
+}
+
+/// **An edge that leaves the shared vertex and lies within the band of
+/// the other face is refused by the asks, naming the part.** The taper
+/// with `S` cut back to [`in_band`]: `S`'s edge from `P0`, a vertex of
+/// the shared edge, runs to `S4`, which hangs within the band over `P`.
+/// The certificate signs the pair's cells on their sides, as the cell
+/// row `a_partner_on_one_edge_crossing_the_other_piece_is_never_parted`
+/// pins a half-plane along an edge a rounding off at exactly 180°, so
+/// what refuses the body is `S4`'s distance to `P`, a vertex off what the
+/// two share. Red where the asks are not asked: the pair is then
+/// `Embedded`.
+#[test]
+fn an_edge_from_the_shared_vertex_within_the_band_is_refused_by_the_asks_by_name() {
+    for pose in poses() {
+        refused_by_name(
+            &format!("the taper, {}", pose.name),
+            &the_taper(in_band(), pose),
+        );
+    }
+}
+
+/// The pair `S`, `P` of `built` refuses a part in the band by name, and
+/// the whole body is never `Embedded`.
+fn refused_by_name(what: &str, built: &Built) {
+    let (pair, body) = read(what, built);
+    assert!(
+        names_a_part(&pair),
+        "{what} at {SCALAR}: S, P refuse a part in the band by name: {pair:?}"
+    );
+    assert!(
+        !matches!(body, Embedding::Embedded),
+        "{what} at {SCALAR}: the body is never embedded: {body:?}"
+    );
 }

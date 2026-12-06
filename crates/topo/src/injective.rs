@@ -19588,12 +19588,12 @@ mod presentation_rows {
     /// side it does not have, and sign the crossing away. Red if the
     /// off-edge piece takes a side whenever either corner edge is shared.
     ///
-    /// A face to exactly 180° is not among them: its `-x` edge is stored
-    /// a rounding above the line (`sin π` in `f64`), so the half-plane
-    /// meets it nowhere but the vertex and the pair is parted on the
-    /// sides alone. That edge's far vertex stands within the band of the
-    /// half-plane, which is the asks' reading of a part
-    /// (`clearance::part_distance`), not the certificate's.
+    /// A face to exactly 180° is parted, and pinned so: its `-x` edge is
+    /// stored a rounding above the line (`sin π` in `f64`), so the
+    /// half-plane meets it nowhere but the vertex, and the pair is parted
+    /// on the sides alone. That edge's far vertex stands within the band
+    /// of the half-plane, which is the asks' reading of a part; its body
+    /// row is `near_run_bodies`' `no_lever::an_edge_from_the_shared_vertex_within_the_band_is_refused_by_the_asks_by_name`.
     #[test]
     fn a_partner_on_one_edge_crossing_the_other_piece_is_never_parted() {
         for end in [180.0001, 200.0, 300.0, 350.0] {
@@ -19606,6 +19606,16 @@ mod presentation_rows {
                     "face to {end}: a half-plane {what} on its +x edge, through -x, parted"
                 );
             }
+        }
+        let f = sector_at_vertex_1(PZ, PX, heading(180.0), (1, 2));
+        for (what, g) in [
+            ("above", sector_at_vertex_1(MY, PX, MX, (1, 80))),
+            ("below", sector_at_vertex_1(PY, PX, MX, (1, 81))),
+        ] {
+            assert!(
+                parted_at_vertex_1(&f, &g, &[(1, 1)]),
+                "face to 180: a half-plane {what} on its +x edge, along -x a rounding off, parted"
+            );
         }
     }
 
