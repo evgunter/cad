@@ -23754,6 +23754,24 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW-A PROBE: (c) is the only test refusing this reflex corner.
+    #[test]
+    fn revA_reflex_corner_with_the_strip_in_the_faces_union_is_not_stopped() {
+        let s = floor();
+        let vc = Interval::from_bounds(-1.0, 1.0);
+        // A reflex corner whose union of face sides holds the strip:
+        // O reaches the vertex from (0, 0.5) heading (1, -0.5), its face
+        // on its left (normal (0.5, 1), leaving the strip below); the
+        // curve leaves up-left (-1, 0.1), its face side below it. The
+        // face near the vertex is the union, which holds straight down:
+        // R past the reading is face. Only (c) refuses it.
+        let reflex = quarter(segment(20, [3, 1], (0.0, 0.5), (1.0, 0.0)), Vec::new());
+        assert!(
+            !stops_below(&s, &reflex, 0.0, [iv0(-1.0), iv0(0.1)], vc, -2.0),
+            "reflex, the strip inside the face's union"
+        );
+    }
+
     #[test]
     fn a_line_within_the_reading_with_its_face_on_the_strips_side_takes_the_stop_away() {
         let s = floor();
