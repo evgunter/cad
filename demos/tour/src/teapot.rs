@@ -220,18 +220,13 @@
 //!    root radius, and thins as it goes — reachable by no revolve
 //!    about any axis, and by no extrude.
 //!
-//!    **The true half, narrowed to what it is.** The RECIPE door is
-//!    what is missing: `wire_sweep` refuses unconditionally, and that
-//!    door is banked (`SWEEP_FRONTIER`, U4/LQ3), so a swept spout
-//!    cannot be said in a document and a loft of enough sections is an
-//!    approximation of that rather than the thing. The bend is not
-//!    the obstacle — the library's `sweep_body` turns a section
-//!    through any bend short of doubling back, and refuses only where
-//!    a station's tangent opposes the start tangent (the klein scene's
-//!    U-turn loop is lofted through stated normal planes for that
-//!    reason), and this spout turns half a right angle — so what a
-//!    recipe door would buy here is the spine in the document, not a
-//!    shape the kernel cannot build.
+//!    **The true half, narrowed to what it is.** A swept spout is
+//!    sayable as a recipe now: `Node::Sweep` carries a section along
+//!    a `Node::Path` of lines and arcs, and this spout's spine is one
+//!    arc. What a sweep cannot say is THIS spout: it carries its
+//!    section rigidly, and the spout tapers to half its root radius
+//!    and thins as it goes. So the loft is the door for the shape, not
+//!    a stand-in for a sweep.
 //!
 //!    **What the loft costs instead, and it is a different debt.** The
 //!    SPINE IS NOT IN THE DOCUMENT. `spout_stations` computes six
@@ -1198,7 +1193,7 @@ fn rim_circle(
     vertex: u32,
 ) -> (f64, f64) {
     let start = vertex_at(doc, node, vertex, Tol::witness());
-    let names = rim_names(node, start);
+    let names = rim_names(node, start.clone());
     let seeds: Vec<_> = query::all_edges(body)
         .into_iter()
         .filter(|&k| edge_name(ev, node, 0, k).ok() == Some(&names[0]))
@@ -3041,11 +3036,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              the document. Wall 3 matches its refusal's typed variant and, for the mesh \
              stop, the surface kinds either side of the edge it names and the note's \
              text, never a key's value. The lofted canal above \
-             is what a potter would draw and it IS authorable; what is not is a SWEPT \
-             spout said as a recipe (`wire_sweep` refuses unconditionally, U4/LQ3 \
-             banked — the library sweep itself turns a bend like this one, short of a U-turn) \
-             and, one level \
-             down, the SPINE ITSELF — the loft's placements are \
+             is what a potter would draw and it IS authorable; a path sweep (Node::Sweep \
+             along a Node::Path) carries its section rigidly, so it cannot taper or thin \
+             the spout. What is not in the document is the SPINE ITSELF — the loft's placements are \
              {SPOUT_STATIONS} literal frames this file derives, so the saved document carries no \
              arc and moving the bend re-derives all seven",
             props.enclosure.volume,

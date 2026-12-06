@@ -2055,7 +2055,6 @@ fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
-        0,
     )
     .records;
     assert!(

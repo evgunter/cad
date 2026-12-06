@@ -1872,6 +1872,8 @@ pub(super) mod tests {
                 R::LoftSectionVertex(SectionId::new(3, 3), v()),
                 R::SubArc(1),
                 R::SubArcJoint(2),
+                R::Leg(3),
+                R::LegJoint(4),
                 R::Band(e().into()),
                 R::BandRim(v()),
                 R::Meridian(MeridianEnd::Seam, e().into()),

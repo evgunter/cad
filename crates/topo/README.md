@@ -97,7 +97,10 @@ operands. Three objects carry the design:
   rows of the producing operation's own coincidences
   (`Backing::Decided`), or a record of an input it carries in
   (`Backing::Carried`, which cites its own). A record cannot be built
-  without one (D1 (ii)).
+  without one that names a row its door returns (D1 (ii)): row `k` of
+  the rows the gate hands back beside the body (a Boolean's
+  coincidences, a `⊔`'s census rows, numbered from 0), and a gate
+  refuses a record that cites past them.
 
 The coincidence ladder (D10): at the Boolean, a margin decided Zero
 glues, and the decision is recorded where the two faces meet, at a
@@ -1003,6 +1006,12 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      defect. Near what two cells share, every pair is within the band
      whatever its angle. That neighbourhood is not a coincidence, and
      its extent is not a number the census reads.
+     A pair's number is read over the extent its verdict is used over
+     (`crates/geom-core/README.md`, the consumed extent). A touch is
+     used only on its locus, so a face–face tangency is read over the
+     two faces' meet (the region both can occupy), at the door that
+     records it and at rest alike. A coincidence makes the two cells
+     one over all of both, so it is read over their union.
    - Certification runs **both directions and never scans-to-bless in
      either**: a census finding with no backing record is never
      silently blessed ((iii) below); a record with no geometric witness

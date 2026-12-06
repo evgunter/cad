@@ -123,22 +123,20 @@ fn on_floor(
     );
     let bottom = fixture::fname(body, RoleSeg::Cap(CapEnd::Start));
     let mut mate = if direction {
-        let n = |p: Operand| {
-            Operand::Pose(Box::new(PoseDef::Flip {
-                pose: RoleRead::through(p, PoseRole::Normal),
-            }))
-        };
-        // A direction mate: the bottom's normal flipped (`+z`) on the
-        // flipped floor's normal flipped back (the floor's `+z`), so the
-        // copy stands upright as the plane rest stands it.
-        let to = Operand::Pose(Box::new(PoseDef::Flip {
-            pose: RoleRead::through(fixture::flip(floor), PoseRole::Normal),
-        }));
-        fixture::mate(n(fixture::plane(head(bottom))), to)
+        // A direction mate: the bottom's normal (`−z`) opposed to the
+        // floor's (`+z`), so the copy stands upright as the plane rest
+        // stands it.
+        fixture::opposed(
+            RoleRead::through(fixture::plane(head(bottom)), PoseRole::Normal),
+            RoleRead::through(floor, PoseRole::Normal),
+        )
     } else {
-        fixture::mate(fixture::plane(head(bottom)), fixture::flip(floor))
+        fixture::opposed(fixture::plane(head(bottom)), floor)
     };
-    mate.orient = orient;
+    mate.sensed = Some(editor_core::Sensed {
+        sense: editor_core::MateSense::Opposed,
+        orient,
+    });
     place(
         doc,
         placement,
@@ -214,7 +212,10 @@ fn hung_bundle(
     );
     let top = fixture::fname(boss, RoleSeg::Cap(CapEnd::End));
     let mut mate = fixture::rest(head(top), head_at(b, bottom));
-    mate.orient = orient;
+    mate.sensed = Some(editor_core::Sensed {
+        sense: editor_core::MateSense::Opposed,
+        orient,
+    });
     (
         doc,
         placement,
@@ -492,7 +493,7 @@ fn every_orientation_written_backwards_refuses_and_its_write_places() {
     let mut bad = Vec::new();
     for o in Orientation::all() {
         // The pole for this orientation is where O·z = −d, d the plate's
-        // flipped bottom's normal = R·z. Level plate: pole iff O·z = −z.
+        // bottom's normal reversed = R·z. Level plate: pole iff O·z = −z.
         let level = hung(vec![], o, std_values_for(o));
         let backwards = o.z() == SignedAxis::MinusZ;
         match (&level, backwards) {
@@ -572,8 +573,11 @@ fn wedge_on_the_floor(
         doc,
         fixture::stood(editor_core::BodyRead::plain(Operand::from(wedge))),
     );
-    let mut mate = fixture::mate(fixture::plane(head(slope)), fixture::flip(floor));
-    mate.orient = o;
+    let mut mate = fixture::opposed(fixture::plane(head(slope)), floor);
+    mate.sensed = Some(editor_core::Sensed {
+        sense: editor_core::MateSense::Opposed,
+        orient: o,
+    });
     place(
         doc,
         placement,

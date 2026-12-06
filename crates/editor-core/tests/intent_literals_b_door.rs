@@ -63,7 +63,7 @@ fn on_the_world(body: RecipeNodeId) -> editor_core::Mate<Formula> {
         )))
         .into(),
         to: moved(body, len(0.3)).into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     }
 }
 

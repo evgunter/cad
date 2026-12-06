@@ -388,6 +388,22 @@ class TestTheUnionGluesItsContacts(unittest.TestCase):
         relations = [row.relation for row in ev.coincidences(fused)]
         self.assertEqual(relations, ["same_opposite"] + ["on_carrier"] * 4)
 
+    def test_an_assembly_lists_its_census_row(self):
+        """The same two slabs assembled, not fused: the `⊔`'s census
+        records the resting contact between its members, and the row
+        it decided is among the node's coincidences, the lower's top
+        against the upper's bottom, each named by its member's read."""
+        doc, lower, upper = self.stacked()
+        joined = doc.insert(Node.assemble([lower, upper]))
+        ev = evaluate(doc)
+        rows = ev.coincidences(joined)
+        self.assertEqual(
+            [(row.relation, row.site) for row in rows],
+            [("same_opposite", "census_at_rest")],
+        )
+        reads = {read for read, _ in rows[0].cells}
+        self.assertEqual(len(reads), 2, "one cell of each member")
+
     def test_a_stepped_pyramid_glues(self):
         """Three slabs stacked as a stepped pyramid meet in two resting
         contacts, and the union glues both, recording each and the four
@@ -1310,6 +1326,7 @@ EDIT_ATTRS = (
     "value_path",
     "pin",
     "fault",
+    "path_fault",
 )
 
 
