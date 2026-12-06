@@ -2,8 +2,8 @@
 id: a-rest-on-a-face-has-no-facade-gesture
 kind: unit
 title: Resting a part on a face has no façade gesture: Python, the viewer's mate row, the face chart and the snap each spell the flip, orientation and values their own way
-status: dispatched
-branch: pydoor/seat
+status: closed
+closed: 2026-12-06
 opened: 2026-12-05
 priority: P1
 cost: M
@@ -41,7 +41,7 @@ Two Opus designers, over two rounds, agreed on the following (one point split; s
    - the orientation for the direction-fixing mate;
    - the slide axes left;
    - `read(orient, coords)`, each freedom's number there.
-2. **One nearest rule:** `Orientation::nearest(r0).toward(copy_dir, d)`, where `r0` is where the copy stands. It is the rule the pole refusal names, and it clears the pole by construction. At `r0` = identity it is `nearest_to_face`, which becomes the seat at the identity instead of a second function. Pin, with a row, that the refusal's suggested orientation and the gesture's agree.
+2. **One nearest rule:** `Orientation::nearest(least · r0)`, where `r0` is where the copy stands and `least` the least turn carrying `r0 · copy_dir` onto `d` (the snap's old rule). Only where that turn is undetermined (`r0 · copy_dir` within the band of `−d`, where the snap wrote nothing) is it `Orientation::nearest(r0).toward(copy_dir, d)`, the rule the pole refusal names. Either way the copy's direction stands within about 63° of `d`, clear of the pole. At `r0` = identity it is `nearest_to_face`, which becomes the seat at the identity instead of a second function. Pin, with rows, that the two rules differ on a copy tilted past 45° (the residual spin stays within 45°) and that at the pole the gesture writes the refusal's suggestion.
 3. **`Recording::constrain`:**
    - For a mate whose orientation is unwritten, it writes the seat's orientation. The input says "unwritten" as `OnFace.orient: Option` does; Python's `Mate(on, to)` without `orient=` is unwritten at this gesture. Raw edits (`AddConstraint`, `Placed.of`) still write the identity.
    - For constants on a freedom that is new or whose chart changed, it writes the read-back number. Named variables and expressions are kept.
@@ -56,3 +56,5 @@ Python baselines move where a rest was written unflipped-orientation onto a non-
 **Split, to Ev separately (does not block this unit):** whether a mate holds its sense as a field (`Same | Opposed`) instead of a `Flip` on a side. It changes `[placement.mates]` and the file format.
 
 **Tier.** Single FULL review on Opus 5.5 (it moves gesture logic between crates, changes behaviour for Python callers, and carries a geometry rule).
+
+- 2026-12-06 — closed by PR 8503: one `editor_core::mate::seat` step decides where a mated copy stands. `constrain`, `place_mated`, `chart_on_face` and the viewer preview all call it. Full Opus review; in the fix pass the nearest rule reverted to `nearest(least·r0)`, with `toward` only where the least turn is undetermined. Unseated gestures refuse (`SeatUnread`), and re-measured constants are reported (`ValueRemeasured`). (PYDOOR orchestrator)

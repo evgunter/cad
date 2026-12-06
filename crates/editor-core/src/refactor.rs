@@ -2304,7 +2304,8 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::UpdateOnNonInstance { .. }
             | EditError::PinUnchanged { .. }
             | EditError::LabelUnchanged { .. }
-            | EditError::BoundShape { .. } => defect(f),
+            | EditError::BoundShape { .. }
+            | EditError::SeatUnread { .. } => defect(f),
         }
     }
 }

@@ -2881,6 +2881,7 @@ test_utils::f6_variants! {
         StrandedSpace,
         ProductOutsideWorld,
         ValueDropped,
+        ValueRemeasured,
         AnonymousVarRemoved,
         YieldRemoved,
         BoundDropped,
@@ -3007,6 +3008,17 @@ fn maintenance_display_says_what_the_edit_did() {
             vec![
                 "Place 000000000005's spin about x read #0:0000000000070000",
                 "this edit dropped the value",
+            ],
+        ),
+        (
+            Maintenance::ValueRemeasured {
+                placement: held(5, "Place"),
+                coord: editor_core::Coord::slide(editor_core::TargetAxis::Y),
+                by: editor_core::SpokenVar::new(editor_core::VarId::new(0, tagged(7)), None),
+            },
+            vec![
+                "Place 000000000005's slide along y read #0:0000000000070000",
+                "it measured the freedom again where the copy stands",
             ],
         ),
         (
