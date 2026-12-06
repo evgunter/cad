@@ -335,8 +335,7 @@ fn sphere_faces(body: &Body<f64>) -> Vec<FaceKey> {
 /// - moved by an infinite distance, the offset's radius is no size
 ///   (`Offset { RadiusBeyondRange }`);
 /// - the zone, moved by `1e306` or `MAX`, has no circle to meet its cap
-///   in: the section circle's mint refuses, through the section value
-///   (`EdgeSection { Value(Refused(Size)) }`);
+///   in: the section circle's mint refuses (`EdgeSection { Closed(Size) }`);
 /// - the dome, moved as far, solves its pole's points finite and past
 ///   the range apart, which the corner agreement reads first
 ///   (`VertexBeyondRange`), where it escalated on an infinite margin.
@@ -375,12 +374,10 @@ fn a_sphere_face_moved_past_every_finite_radius_refuses() {
                         Err(
                             e @ ReplaceFaceError::EdgeSection {
                                 verdict:
-                                    topo::SectionVerdict::Value(topo::ValueAnswer::Refused(
-                                        geom_brep::SectionError::Size {
-                                            refusal: geom_core::SizeRefusal::Unbounded { .. },
-                                            ..
-                                        },
-                                    )),
+                                    topo::SectionVerdict::Closed(geom_brep::SectionError::Size {
+                                        refusal: geom_core::SizeRefusal::Unbounded { .. },
+                                        ..
+                                    }),
                                 ..
                             },
                         ),

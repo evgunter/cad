@@ -806,25 +806,28 @@ fn analytic_pair(
             )),
             Err(source) => Err(escalated(file, id, source)),
         },
-        Err(V::Tangent) => tangent(id, spec, (sa, sb), region, extent, (file, eps_band)),
-        // Two planes the file's band reads parallel meet in no line: the
-        // file's statements are no description there.
-        Err(V::Unsupported { .. }) if let Some(normals) = plane_normals(sa, sb) => {
-            let crossing = normals.0.cross(normals.1).norm() * extent.below().length();
-            Err(file.refused(id, file.touching(STEP_PLANES_CROSS, crossing)))
-        }
-        // The section reading built the pair's section and the lane does
-        // not carry it: the reading's own consumer does.
-        Err(V::Value(_)) => served_pair(id, spec, (sa, sb), region, extent, (file, eps_band)),
-        Err(verdict) => Err(unbuilt(
-            file,
-            id,
-            format!(
-                "the section of {} near it, read at the file's band: {verdict}",
-                pair_names(sa, sb)
-            ),
-            SECTION_LANE,
-        )),
+        // Any other answer is the section reading's consumer's to read;
+        // a pair the reading reads elsewhere is the closed forms'.
+        Err(verdict) => served_pair(id, spec, (sa, sb), region, extent, (file, eps_band), || {
+            match verdict {
+                V::Tangent => tangent(id, spec, (sa, sb), region, extent, (file, eps_band)),
+                // Two planes the file's band reads parallel meet in no
+                // line: the file's statements are no description there.
+                V::Unsupported { .. } if let Some(normals) = plane_normals(sa, sb) => {
+                    let crossing = normals.0.cross(normals.1).norm() * extent.below().length();
+                    Err(file.refused(id, file.touching(STEP_PLANES_CROSS, crossing)))
+                }
+                verdict => Err(unbuilt(
+                    file,
+                    id,
+                    format!(
+                        "the section of {} near it, read at the file's band: {verdict}",
+                        pair_names(sa, sb)
+                    ),
+                    SECTION_LANE,
+                )),
+            }
+        }),
     }
 }
 
@@ -848,12 +851,11 @@ fn plane_normals(a: &Surface<f64>, b: &Surface<f64>) -> Option<(Vec3<f64>, Vec3<
     }
 }
 
-/// A pair whose section the section reading builds and the offset's
-/// closed forms do not carry ([`topo::SectionVerdict::Value`]): the pair section's
+/// A pair the offset's closed forms do not carry: the pair section's
 /// classification at the file band, and the run's carried component
 /// through the printed middle. The edge is the pair's tangency only where
 /// a tangency decided the arm and the printed middle lies on no crossing
-/// component.
+/// component. A pair the section value reads elsewhere is `elsewhere`'s.
 fn served_pair(
     id: u64,
     spec: &EdgeSpec,
@@ -861,6 +863,7 @@ fn served_pair(
     region: &geom_brep::Reach<f64>,
     extent: geom_brep::LeverBounds<f64>,
     (file, eps_band): (FileBand, geom_core::Band),
+    elsewhere: impl FnOnce() -> Result<Chosen, StepImportError>,
 ) -> Result<Chosen, StepImportError> {
     let ball = Some(region.ball());
     let classified =
@@ -891,15 +894,7 @@ fn served_pair(
             }
         };
     let Some(at_file) = classified(file.band(), true)? else {
-        return Err(unbuilt(
-            file,
-            id,
-            format!(
-                "an edge between {}, a pair whose section the kernel does not build",
-                pair_names(sa, sb)
-            ),
-            SECTION_LANE,
-        ));
+        return elsewhere();
     };
     let tangency = at_file
         .decided()

@@ -62,6 +62,12 @@ pub enum SectionVerdict {
     /// The section reading answered this, and this lane does not carry
     /// it.
     Value(ValueAnswer),
+    /// The section reading classifies no section of this kind pair in
+    /// this pose, and no closed form serves it.
+    Unclassified {
+        /// The two kinds, in the order the section was asked of.
+        kinds: (geom::SurfaceKind, geom::SurfaceKind),
+    },
     /// The door does not derive this section, in its own words.
     Unsupported {
         /// What the door could not do.
@@ -109,13 +115,11 @@ impl SectionVerdict {
                  carries only in closed form",
             ),
             Self::Value(ValueAnswer::Unminted(why)) => write!(f, "{why}"),
-            Self::Value(ValueAnswer::NoComponent) => {
-                f.write_str("the surfaces' section lists no component: they do not meet")
-            }
-            Self::Value(ValueAnswer::Refused(e)) => write!(
+            Self::Unclassified { kinds: (a, b) } => write!(
                 f,
-                "the section reading refused: {}",
-                geom_brep::recourse::read_at(e, at)
+                "the section reading classifies no {}×{} section in this pose",
+                a.name(),
+                b.name()
             ),
             Self::Unsupported { what } => f.write_str(what),
             Self::OpenConic { conic } => write!(
@@ -130,22 +134,17 @@ impl SectionVerdict {
 geom_brep::ended_by_write!(SectionVerdict);
 
 /// **What the section reading answered** where [`section_closed`] carries
-/// none of it ([`SectionVerdict::Value`]): the value
-/// ([`geom_brep::pair_section()`]) built the pair's section, and this lane
-/// carries only the closed forms it lists.
+/// none of it ([`SectionVerdict::Value`]): a section that is no closed
+/// form's.
 #[derive(Clone, Debug)]
 pub enum ValueAnswer {
-    /// A component on the general rung (marched, or fitted by its own
-    /// reading), or components only the march lists: no closed form
-    /// states the section.
+    /// The pose is the general rung's: a component marched or fitted by
+    /// its own reading, components only the march lists, or a closed-form
+    /// door routing the pose to the general rung.
     GeneralRung,
     /// A component the value mints no carrier for, for the reason given:
-    /// a tangency among them.
+    /// any but a tangency, which is [`SectionVerdict::Tangent`].
     Unminted(geom_brep::NoCarrier),
-    /// No component: the surfaces do not meet.
-    NoComponent,
-    /// The value refused the pair, verbatim.
-    Refused(geom_brep::SectionError),
 }
 
 /// Why a moved corner is not a root of a surface along an edge.
@@ -804,36 +803,18 @@ fn nearest<T: Decide>(
 
 /// **The closed-form section** of the moved analytic surface `new` and
 /// the held analytic surface `held`, nearest the old carrier on
-/// `[t0, t1]` and running with it: the section value's
-/// ([`geom_brep::pair_section()`]) where it builds the pair, read over
-/// the ball about `region`, and the closed form `route`'s arm names
-/// where the value reads the pair elsewhere (two planes, a plane and a
-/// cone, a cone and a coaxial cylinder, sphere or torus, a plane and a
-/// torus on an axis-aligned pose). This door carries closed forms only:
-/// a section the value lists with a component it does not state in
-/// closed form refuses, typed by what the value answered
-/// ([`SectionVerdict::Value`]).
-///
-/// The plane × cylinder pair reads its closed form
-/// ([`geom_brep::plane_cylinder_section`], the door the value's arm reads)
-/// over `region` itself rather than its ball: its tilt is acted on
-/// definite, which a lever past the consumed region would grant. A cone
-/// against a cylinder reads the coaxial closed form `route_pose` reads
-/// ([`geom_brep::cone_cylinder_section`]). A line is placed at the foot
-/// of the old carrier's middle.
+/// `[t0, t1]` and running with it: a closed form the section reading
+/// states, through the section value ([`geom_brep::pair_section()`], over
+/// the ball about `region`) or, where the value reads the pair elsewhere,
+/// the closed form `route`'s arm names. A section that is no closed
+/// form's refuses as [`SectionVerdict::Value`]. Plane × cylinder and cone
+/// × cylinder read their closed forms over `region` itself. Two planes'
+/// line is placed at the old carrier's middle.
 ///
 /// `extent` is the old edge's extent from below
-/// ([`geom_brep::edge_extent_inf`]), which the plane pair's parallelism
-/// reads: its Zero refuses and its Positive certifies the crossing. The
-/// cone and cylinder are handed both bounds ([`geom_brep::LeverBounds`]):
-/// their parallelism and coaxial swing act on a Zero and read the bound
-/// from above ([`geom_brep::edge_extent_sup`]), their convention guards
-/// and station admission act on a Positive and read the bound from
-/// below ([`geom_brep::intersect::cone_cylinder_section`]). The two
-/// bounds are of whatever each was read over: a caller whose `extent` is
-/// not the seed's own (the import's, the seed's two faces' run) can hand
-/// a `below` past this `above`, and a reading taken at both still acts
-/// only where they agree.
+/// ([`geom_brep::edge_extent_inf`]), read where a Positive is acted on
+/// (the plane pair's crossing); the cone's coaxial readings take both
+/// bounds ([`geom_brep::LeverBounds`]) and act only where they agree.
 pub(crate) fn section_closed<T: Decide>(
     new: &Surface<T>,
     held: &Surface<T>,
@@ -846,25 +827,16 @@ pub(crate) fn section_closed<T: Decide>(
         Ok(Ok(candidates)) => candidates,
         Ok(Err(verdict)) => return Ok(Err(verdict)),
         Err(geom_brep::SectionError::Escalated(source)) => return Err(source),
+        Err(geom_brep::SectionError::RoutesToGeneralRung { .. }) => {
+            return Ok(Err(SectionVerdict::Value(ValueAnswer::GeneralRung)));
+        }
         Err(e) => return Ok(Err(SectionVerdict::Closed(e))),
     };
     let chosen = match nearest(candidates, old, span, band)? {
         Ok(c) => c,
         Err(v) => return Ok(Err(v)),
     };
-    // A line is the door's wherever its origin stands; it is read from
-    // the foot of the old carrier's middle, where the edge is.
-    Ok(running_with(chosen, old, span, band)?.map(|c| match c {
-        Curve3::Line(line) => {
-            let mid = old.mid_point(span.0, span.1);
-            let dir = line.dir.get();
-            Curve3::Line(geom::Line {
-                origin: line.origin + dir * dir.dot(mid - line.origin),
-                dir: line.dir,
-            })
-        }
-        c => c,
-    }))
+    running_with(chosen, old, span, band)
 }
 
 /// The closed-form carriers [`section_closed`] picks among, or the
@@ -918,18 +890,14 @@ fn closed_candidates<T: Decide>(
         (Surface::Cylinder { .. }, Surface::Cone { .. }) => return cone_with(held, new),
         _ => {}
     }
-    let read = match geom_brep::pair_section_held(
+    let read = geom_brep::pair_section_held(
         new,
         held,
         Some(region.ball()),
         None::<geom_core::NoLane>,
         band,
-    ) {
-        Ok(read) => read,
-        Err(e @ geom_brep::SectionError::Escalated(_)) => return Err(e),
-        Err(e) => return Ok(Err(SectionVerdict::Value(ValueAnswer::Refused(e)))),
-    };
-    let route = match read {
+    )?;
+    match read {
         HeldRead::Read(SectionRead::Built(section)) => return Ok(listed(&section)),
         HeldRead::ClosedPlaneTorus(pose) => {
             return Ok(match pose.closed_form()? {
@@ -942,11 +910,10 @@ fn closed_candidates<T: Decide>(
                 c5::PlaneTorusSection::Empty => Err(SectionVerdict::NoBranch),
             });
         }
-        HeldRead::Read(SectionRead::Elsewhere(route)) => route,
-    };
+        HeldRead::Read(SectionRead::Elsewhere(_)) => {}
+    }
     // The pairs the value reads elsewhere, each through the closed form
-    // its `route` arm names; a pair `route` does not implement refuses in
-    // that arm's words.
+    // its `route` arm names; any other the value does not classify.
     match (new, held) {
         (Surface::Plane { .. }, Surface::Plane { .. }) => Ok(
             match c5::plane_plane_section(new, held, extent, old.mid_point(span.0, span.1), band)? {
@@ -988,7 +955,9 @@ fn closed_candidates<T: Decide>(
                 cone_with(held, new)
             }
         }
-        _ => Ok(Err(SectionVerdict::Unsupported { what: route.note })),
+        _ => Ok(Err(SectionVerdict::Unclassified {
+            kinds: (new.kind(), held.kind()),
+        })),
     }
 }
 
@@ -996,7 +965,9 @@ fn closed_candidates<T: Decide>(
 /// form states, whole or over a span. A section with a component it does
 /// not state in closed form holds none this lane can carry, wherever that
 /// component lies, since no closed-form distance to it ranks it against
-/// the rest: the value's answer is the verdict ([`ValueAnswer`]).
+/// the rest: a tangency is [`SectionVerdict::Tangent`], no component
+/// [`SectionVerdict::NoBranch`], and any other the value's answer
+/// ([`ValueAnswer`]).
 fn listed<T: Decide>(
     section: &geom_brep::PairSection<T>,
 ) -> Result<Vec<Curve3<T>>, SectionVerdict> {
@@ -1012,14 +983,14 @@ fn listed<T: Decide>(
             ClassCarrier::General | ClassCarrier::Fitted(_) => {
                 return Err(answer(ValueAnswer::GeneralRung));
             }
-            ClassCarrier::Tangent(_) => {
-                return Err(answer(ValueAnswer::Unminted(NoCarrier::Tangent)));
+            ClassCarrier::Tangent(_) | ClassCarrier::Unminted(NoCarrier::Tangent) => {
+                return Err(SectionVerdict::Tangent);
             }
             &ClassCarrier::Unminted(why) => return Err(answer(ValueAnswer::Unminted(why))),
         }
     }
     if carriers.is_empty() {
-        return Err(answer(ValueAnswer::NoComponent));
+        return Err(SectionVerdict::NoBranch);
     }
     Ok(carriers)
 }

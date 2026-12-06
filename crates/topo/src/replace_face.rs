@@ -974,11 +974,6 @@ impl<T: Real> ReplaceFaceError<T> {
                 verdict:
                     crate::offset_derive::SectionVerdict::Closed(
                         refused @ geom_brep::SectionError::Size { .. },
-                    )
-                    | crate::offset_derive::SectionVerdict::Value(
-                        crate::offset_derive::ValueAnswer::Refused(
-                            refused @ geom_brep::SectionError::Size { .. },
-                        ),
                     ),
                 ..
             } => refused.refusal(),
@@ -3082,7 +3077,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         if !crate::offset_derive::holds_the_move(old_surface, held, None, d, band) {
             return derive_edge(
                 (edge, start, end, sides),
-                (curve, &description, (t0, t1)),
+                (curve.carrier(), &description, (t0, t1)),
                 region_reach(edge, crate::cover::edge_cover_linked(body, edge_data)),
                 (old_key, other_key, new_surface, held),
                 (
@@ -3555,7 +3550,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
     let extent = geom_brep::edge_extent_inf(old, t0, t1);
     derive_edge(
         (edge, start, end, sides),
-        (curve, &description, (t0, t1)),
+        (curve.carrier(), &description, (t0, t1)),
         region,
         (a.old_key, b.old_key, &a.new_surface, &b.new_surface),
         (extent, reach),
@@ -3672,7 +3667,7 @@ fn untilted<T: Real>(
 /// Its ends are its corners', read once those are solved.
 fn derive_edge<'w, 's, T: Decide>(
     (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
-    (curve, description, (t0, t1)): (&geom_brep::EdgeCurve<T>, &EdgeDescription<T>, (T, T)),
+    (old, description, (t0, t1)): (&Curve3<T>, &EdgeDescription<T>, (T, T)),
     region: Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,
     (old_key, other_key, new_surface, neighbour): (
         SurfaceKey,
@@ -3706,7 +3701,6 @@ fn derive_edge<'w, 's, T: Decide>(
     if matches!(description, EdgeDescription::TangentIntersection { .. }) {
         return Err(refused(SectionVerdict::Tangent));
     }
-    let old = curve.carrier();
     // The kind pair routes; the arm is asked whether it serves this
     // pose, over the edge's region.
     let region = region?;
@@ -3778,20 +3772,22 @@ fn derive_edge<'w, 's, T: Decide>(
     };
     // A derived section is a new curve running with the old carrier: the
     // old edge's parameters name nothing on it. A spline spans its own
-    // domain, and a closed form the span its feet of the old ends name,
-    // the end read from the start across the old span so a closed edge
-    // keeps its turn, as `read_ends` reads the corners. Until then the
-    // span is the region a corner's root along it is levered by.
+    // domain, and a closed form the feet of the old edge's ends, read on
+    // the new carrier alone: the old middle's foot picks the turn, so a
+    // closed edge keeps its full turn and the old carrier's parameter
+    // rate enters nothing. The span is the region a corner's root along
+    // it is levered by, until `read_ends` reads the corners.
     let (t0, t1) = match (&carrier, &refused) {
         (Curve3::Nurbs(spline), None) => spline.knot_values().domain(),
         (c, None) => {
-            let foot = |t, near| {
-                c.param_near(old.eval(t), near).unwrap_or_else(|| {
+            let foot = |p, near| {
+                c.param_near(p, near).unwrap_or_else(|| {
                     unreachable!("a derived closed form has a closed-form parameter")
                 })
             };
-            let s0 = foot(t0, T::zero());
-            (s0, foot(t1, s0 + (t1 - t0)))
+            let s0 = foot(old.eval(t0), T::zero());
+            let middle = foot(old.mid_point(t0, t1), s0);
+            (s0, foot(old.eval(t1), middle + (middle - s0)))
         }
         (_, Some(_)) => (t0, t1),
     };
@@ -5701,6 +5697,125 @@ mod pose_reach_rows {
                     )))
                 ),
                 "({label}): the off-axis section is the march's, got {got:?}"
+            );
+        }
+    }
+
+    /// **A derived arc spans the feet of the old edge's ends** before
+    /// `read_ends`: a rim circle the move derives on a plane lifted
+    /// `0.1` along a unit cylinder's axis, from an old rim whose `u_ref`
+    /// is turned a quarter turn from the cylinder's. The old span names
+    /// parameters of the old circle, so the new one is read at the feet of
+    /// the old ends: a sixth of a turn, one straddling the new circle's
+    /// seam, and a whole turn. Red where the old parameters are kept.
+    #[test]
+    fn a_derived_arcs_span_is_its_old_ends_feet() {
+        use core::f64::consts::{FRAC_PI_3, PI};
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let lifted = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.1), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let old = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::new(1.0).unwrap(),
+            Vec3::unit_y(),
+        );
+        let lift = |p: Point3<f64>| Point3::new(p.x, p.y, 0.1);
+        let description = geom_brep::EdgeDescription::Intersection {
+            pair: geom_brep::SurfacePair::new(
+                crate::geometry::SurfaceKey::default(),
+                crate::geometry::SurfaceKey::default(),
+            ),
+            selector: geom_brep::CurveSelector::Witness(old.eval(0.0)),
+        };
+        for (label, (t0, t1)) in [
+            ("a sixth", (0.0, FRAC_PI_3)),
+            ("across the seam", (-2.0 * FRAC_PI_3, -FRAC_PI_3)),
+            ("a whole turn", (0.0, 2.0 * PI)),
+        ] {
+            let extent = super::corner_arm(&old, t0, t1);
+            let plan = super::derive_edge(
+                (
+                    crate::entity::EdgeKey::default(),
+                    crate::entity::VertexKey::default(),
+                    crate::entity::VertexKey::default(),
+                    [crate::geometry::SurfaceKey::default(); 2],
+                ),
+                (&old, &description, (t0, t1)),
+                Ok(span(&old, (t0, t1))),
+                (
+                    crate::geometry::SurfaceKey::default(),
+                    crate::geometry::SurfaceKey::default(),
+                    &lifted,
+                    &cylinder,
+                ),
+                (extent, geom_brep::ReachBounds::exact(extent)),
+                band(),
+                (None::<crate::SectionLane<f64>>, (None, None)),
+            )
+            .unwrap_or_else(|e| panic!("({label}): the rim derives, got {e:?}"));
+            assert!(plan.refused.is_none(), "({label}): {:?}", plan.refused);
+            let new = &plan.spec.carrier;
+            let (s0, s1) = (plan.spec.param_start, plan.spec.param_end);
+            for (what, got, want) in [
+                ("start", new.eval(s0), lift(old.eval(t0))),
+                ("middle", new.mid_point(s0, s1), lift(old.mid_point(t0, t1))),
+                ("end", new.eval(s1), lift(old.eval(t1))),
+            ] {
+                assert!(
+                    got.distance(want) < 1e-12,
+                    "({label}): the {what} is the old {what}'s foot {want:?}, got {got:?}"
+                );
+            }
+            assert!(
+                ((s1 - s0) - (t1 - t0)).abs() < 1e-12,
+                "({label}): the span keeps the old turn, {s0}..{s1}"
+            );
+        }
+    }
+
+    /// **Two cones through one apex are served by no reading.** The
+    /// section value reads the pair elsewhere and no closed form serves
+    /// it, so the gate refuses the pose and the offset lane refuses it
+    /// typed, in either order. Red where the gate serves what nothing
+    /// classifies.
+    #[test]
+    fn two_cones_through_one_apex_are_served_by_no_reading() {
+        let cone = |axis: Vec3<f64>, u: Vec3<f64>, half: f64| Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), axis, u),
+            half_angle: geom::HalfAngle::fixture(half),
+        };
+        let (a, b) = (
+            cone(Vec3::unit_z(), Vec3::unit_x(), 0.5),
+            cone(Vec3::unit_x(), Vec3::unit_y(), 0.4),
+        );
+        let edge = Curve3::line(Point3::new(0.5, 0.0, 1.0), geom_core::UnitVec3::exact_y());
+        for (label, x, y) in [("a, b", &a, &b), ("b, a", &b, &a)] {
+            let got = pose_route(x, y, &span(&edge, (0.0, 0.1)), band());
+            assert!(
+                matches!(got, Ok(ref r) if !r.implemented),
+                "({label}): the gate refuses the pose, got {got:?}"
+            );
+            let derived = crate::offset_derive::section_closed(
+                x,
+                y,
+                (&edge, (0.0, 0.1)),
+                &span(&edge, (0.0, 0.1)),
+                super::corner_arm(&edge, 0.0, 0.1),
+                band(),
+            );
+            assert!(
+                matches!(
+                    derived,
+                    Ok(Err(
+                        crate::offset_derive::SectionVerdict::Unclassified { .. }
+                    ))
+                ),
+                "({label}): the lane refuses it typed, got {derived:?}"
             );
         }
     }
