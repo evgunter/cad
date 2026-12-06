@@ -1,0 +1,222 @@
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index a2239f70f..d8e27c63a 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -8663,3 +8663,42 @@ mod first_finding_rows {
+         assert!(r.holds(), "{r:?}");
+     }
+ }
++
++/// MEASUREMENT ONLY: the embedding question asked of every solid of a
++/// body at rest, printed, never acted on.
++pub(crate) fn tmp_gate<
++    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
++>(
++    of: &crate::Geometric<'_, T>,
++    band: Band,
++    door: &str,
++) {
++    let body = of.body();
++    let scalar = std::any::type_name::<T>()
++        .rsplit("::")
++        .next()
++        .unwrap_or("?")
++        .to_string();
++    let test = std::thread::current().name().unwrap_or("?").to_string();
++    for (solid, _) in body.solids() {
++        let faces = body.faces_of_solid(solid).unwrap_or_default();
++        if faces.is_empty() {
++            continue;
++        }
++        let r = embedded(
++            of,
++            faces.clone(),
++            band,
++            Budgets {
++                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
++                max_cell_pairs: 1 << 16,
++            },
++        );
++        eprintln!(
++            "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} verdict={:?} receipt={:?}",
++            faces.len(),
++            r.verdict,
++            r.receipt,
++        );
++    }
++}
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 9c3df4616..69235c7dd 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -1570,6 +1570,9 @@ fn tied_apart(
+ /// tie's by the corner it is presented at. A curve on another conic,
+ /// even one tangent to the tie's edge at the vertex, is not read.
+ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
++    if tmp_mut("mconic") {
++        return true;
++    }
+     let Zero::Curve(_, c) = &p.zero else {
+         return true;
+     };
+@@ -1670,14 +1673,14 @@ fn tied_parted(
+         return false;
+     };
+     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
+-    let level = is_zero((y.slope - x.slope) * tie.arm.length(), band);
+-    opening(&x, &y, toward).is_some_and(|o| parts([o], &psi, Some(tie.arm), band))
++    let level = is_zero((y.slope - x.slope) * tie.arm.length(), band) || tmp_mut("mlevel");
++    opening(&x, &y, toward).is_some_and(|o| parts([o], &psi, Some(if tmp_mut("marmopen") { fixture_lever_tmp(tie.arm) } else { tie.arm }), band))
+         && level
+         && x.bends.iter().all(|bx| {
+             y.bends.iter().all(|by| {
+                 definite_as(
+                     SELF_INTERSECTION_SECOND_ORDER,
+-                    Margin::sagitta((by - bx) * toward, tie.arm),
++                    Margin::sagitta((if tmp_mut("mbendabs") { ((by - bx) * toward).abs() } else { (by - bx) * toward }) * at(if tmp_mut("msag") { 1.05 } else { 1.0 }), if tmp_mut("marm") { fixture_lever_tmp(tie.arm) } else { tie.arm }),
+                     band,
+                 ) == Some(Sign::Positive)
+             })
+@@ -1701,13 +1704,19 @@ fn opening(x: &TiedSide, y: &TiedSide, toward: Interval) -> Option<Interval> {
+         return Some(x.sine + y.sine);
+     }
+     let excess = (y.lean - x.lean) * toward;
++    if tmp_mut("msameoff") {
++        return None;
++    }
++    if tmp_mut("mside") && x.side == y.side {
++        return Some(excess.abs());
++    }
+     (x.side == y.side
+         && definite_as(
+             SELF_INTERSECTION_DEPARTURE_SIDE,
+             Margin::sign_of(excess),
+             Band::enclosure_sign(),
+         ) == Some(Sign::Positive))
+-    .then_some(excess)
++    .then_some(if tmp_mut("mleanband") { at(1.0) } else { excess })
+ }
+ 
+ /// **A tied side's arms out of the vertex**: a corner's side is one, a
+@@ -1851,7 +1860,10 @@ fn tied_curve(
+     let Form::Harmonic { image, .. } = &c.form else {
+         return None;
+     };
+-    if c.run.is_some() || !c.psi(psi).is_some_and(|x| is_zero(x, band)) {
++    if tmp_mut("mnocurve") {
++        return None;
++    }
++    if c.run.is_some() || !(tmp_mut("mpsi") || c.psi(psi).is_some_and(|x| is_zero(x, band))) {
+         return None;
+     }
+     let f = p.leaving(s);
+@@ -1862,7 +1874,7 @@ fn tied_curve(
+     };
+     let place = image.place(c.t, q, tie.ray, band)?;
+     let (lo, hi) = c.t;
+-    let arms = if lo < place && place < hi {
++    let arms = if lo < place && place < hi && !tmp_mut("mhull") {
+         Arms::Through((lo, place), (place, hi))
+     } else {
+         Arms::Corner(c.t)
+@@ -1890,7 +1902,7 @@ fn tied_curve(
+ /// ([`TiedSide::lean`]).
+ fn lean(f: Vec3<Interval>, tie: &Tie) -> Interval {
+     let r = tie.ray.normalize();
+-    let h = f - r * f.dot(r);
++    let h = if tmp_mut("mraw") { f } else { f - r * f.dot(r) };
+     h.dot(tie.parting_dir) / (h.norm() * tie.parting_dir.norm())
+ }
+ 
+@@ -6193,7 +6205,7 @@ impl Trig {
+             }
+             geom::mid_param(lo, hi)
+         };
+-        is_zero((self.point(at(t)) - q).norm(), band).then_some(t)
++        (tmp_mut("mplace") || is_zero((self.point(at(t)) - q).norm(), band)).then_some(t)
+     }
+ }
+ 
+@@ -8213,9 +8225,12 @@ fn join_of(
+     near_vertices: &[VertexKey],
+     band: Band,
+ ) -> Option<Corner> {
++    if tmp_mut("mjoin") {
++        return None;
++    }
+     let e = b.edges.get(ei)?;
+     let v = vertex_alone(near_edges, near_vertices)?;
+-    (e.ends == [v, v] && join_smooth(surface, e, band)).then_some(Corner {
++    ((e.ends == [v, v] || tmp_mut("mends")) && join_smooth(surface, e, band)).then_some(Corner {
+         vertex: v,
+         read: ei,
+         other: ei,
+@@ -8232,6 +8247,9 @@ fn join_of(
+ /// continued past its end is then its start, to within the band over the
+ /// edge's own size, which [`join_of`]'s reading reads it as.
+ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
++    if tmp_mut("mg1") {
++        return true;
++    }
+     let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref()) else {
+         return false;
+     };
+@@ -8250,7 +8268,7 @@ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
+     let (half, _) = jet(at(geom::mid_param(t0.lo(), t1.hi())));
+     let chord = (half - p0).norm();
+     let sine = d0.cross(d1).norm() / (d0.norm() * d1.norm());
+-    d0.dot(d1).lo() > 0.0
++    (d0.dot(d1).lo() > 0.0 || tmp_mut("mopp"))
+         && matches!(
+             decide(SELF_INTERSECTION_CORNER, Margin::of(sine * chord), band),
+             Ok(Sign::Zero)
+@@ -41880,6 +41898,7 @@ mod crease_rows {
+         );
+     }
+ 
++
+     /// Probe 5a: a closed edge whose one vertex is not the vertex the
+     /// pair shares alone is no join corner.
+     #[test]
+@@ -42118,3 +42137,11 @@ mod crease_rows {
+         assert!(side.is_some());
+     }
+ }
++
++fn tmp_mut(name: &str) -> bool {
++    std::env::var("TMP_MUT").is_ok_and(|m| m.split(',').any(|n| n == name))
++}
++
++fn fixture_lever_tmp(l: Lever<Interval>) -> Lever<Interval> {
++    Lever::of_consumed_extent(l.length() * at(1e3))
++}
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index af0ed8265..21126bb80 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -11244,6 +11244,16 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+             )
+             .map(|(certificate, facts)| (certificate.into_parts(), facts))
+         })?;
++        let facts = std::sync::Arc::new(facts);
++        if std::env::var_os("TMP_GATE").is_some()
++            && let Ok(band) = linear_band(tol)
++        {
++            crate::clearance::tmp_gate(
++                &crate::Geometric::new(&body, facts.clone()),
++                band,
++                "validate",
++            );
++        }
+         // The records, each read where it lies: one the census read and
+         // did not confirm refuses; one no lane reads is held on its
+         // citation, and the bar says so.
+@@ -11262,7 +11272,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+             records,
+             bar,
+             sign: std::sync::Arc::new(sign),
+-            facts: std::sync::Arc::new(facts),
++            facts,
+             held: None,
+         })
+     }
