@@ -2,7 +2,8 @@
 id: a-cell-a-few-ulps-short-of-a-shared-edges-line-reads-its-end-with-no-zero
 kind: issue
 title: A cell a few ulps short of the line a shared edge lies on, cut by a clip through the edge's end, is presented with no zero: the end lies at the rectangle's corner and no zero names it
-status: open
+status: dispatched
+branch: embedchart/reflex-corner-few-ulps
 opened: 2026-12-05
 priority: P1
 cost: M
