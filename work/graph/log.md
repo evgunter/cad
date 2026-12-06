@@ -99,3 +99,14 @@
   of a ratified design and it decides how selection, hover and the
   label driver reach the graph, which later units build on). It builds
   on PRs 8403 (model) and 8405 (layout), both merged.
+- 2026-12-06 — The machine crashed (a bus error, likely a full disk;
+  WSL's df over-reports free space). This program's lanes held about
+  110 GB, because seeding each lane's target with
+  `cp --reflink=auto` fully copies 21 GB on a filesystem without
+  reflinks. Rule for the rest of this track: at most ONE target per
+  unit. A reviewer builds only in the finished implementer's clone and
+  target, or reads only, and finished lanes are reclaimed at once. PR
+  8462 (`graph-pane`) had a dual review on Opus 5.5: both reviewers
+  found it mergeable with no MAJOR, and agreed on four MINORs (the
+  tab's height, a failed glyph told by colour alone, no refit on
+  open, a follow test that cannot see a re-centre). A fix pass is out.
