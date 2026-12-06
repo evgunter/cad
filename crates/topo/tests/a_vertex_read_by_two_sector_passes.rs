@@ -423,13 +423,6 @@ fn builds_along(
 ///   wedges overlap, which every tier passed. They return with the
 ///   re-pairing
 ///   (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
-/// - `ResultInvalid`: in `y − x` the cutter's apex is at the point
-///   where the lying pyramid's vertex rests on the top, and lands on the
-///   top's boundary there. Both recorded cells keep their keys, the
-///   cut's carry lands their record again, and the result's gate reads
-///   it stale, that finding alone ([`pinned`]): the touch is on the
-///   face's boundary now
-///   (`work/heldrecords/a-cut-that-trims-a-kept-face-leaves-a-record-on-it-stale.md`).
 /// - `EdgeInFace`: an edge lies in a face whose material parts it, and
 ///   the parting is not built. The pyramid out the bottom of the glued
 ///   blocks: `y − x` leaves an edge in the glued face, which its
@@ -452,34 +445,14 @@ const REFUSING: &[(&str, BooleanErrorKind)] = &[
         "a pyramid through the glued faces, out the bottom, y − x",
         BooleanErrorKind::EdgeInFace,
     ),
-    (
-        "under the lying pyramid's ray, y − x",
-        BooleanErrorKind::ResultInvalid,
-    ),
-    (
-        "continuing the lying pyramid's face, y − x",
-        BooleanErrorKind::ResultInvalid,
-    ),
 ];
 
 /// Whether `e` is the refusal [`REFUSING`] names for the cell.
 fn pinned(label: &str, op: &str, e: &BooleanError) -> bool {
     let key = format!("{label}, {op}");
-    // The result gate's pins are on one finding alone, the record read
-    // stale: the day either reader of that pair changes its answer, the
-    // cell refuses on something else and the pin goes red.
-    let stale = matches!(
-        e,
-        BooleanError::ResultInvalid { findings } if matches!(
-            findings.as_slice(),
-            [topo::ValidationError::StaleContactDeclaration {
-                declaration: topo::StaleDeclaration::VertexOnFace { .. },
-            }]
-        )
-    );
-    REFUSING.iter().any(|&(cell, kind)| {
-        cell == key && e.kind() == kind && (kind != BooleanErrorKind::ResultInvalid || stale)
-    })
+    REFUSING
+        .iter()
+        .any(|&(cell, kind)| cell == key && e.kind() == kind)
 }
 
 /// A cell [`REFUSING`] names that builds is a pin gone stale.
@@ -1907,15 +1880,7 @@ fn a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose() {
             .chain(s.along_ray.iter().map(|(label, x)| (*label, x, false)))
             {
                 let inside = label.starts_with("inside");
-                // Off the top past the band the apex still rests on it,
-                // recorded, so the cut under it refuses as it does in
-                // band (`REFUSING`'s `ResultInvalid` cells).
-                let stale = [
-                    "under the lying pyramid's ray",
-                    "continuing the lying pyramid's face",
-                ]
-                .contains(&label);
-                let pins = (f64::abs(k) < 1.0 || stale).then_some(label);
+                let pins = (f64::abs(k) < 1.0).then_some(label);
                 let label = format!("{label}, the pyramid lying {k}ε off the top");
                 built += builds_or_refuses((&label, pins), x, &y, &pose, &|e| {
                     matches!(e, BooleanError::Escalated { .. })
