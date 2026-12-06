@@ -30,3 +30,4 @@
   - the keel rows are line contacts inside the slit (edge–edge record, then the record unit);
   - `three_solids_on_one_line` ×11 is vertex-on-face or vertex-on-edge (a record's case);
   - the figure-eight is a fixture that gives its lobes' meeting line two point keys and no record. Filed as `the-figure-eight-fixture-mints-two-point-keys-and-no-record-at-its-pinch` (P1, E).
+- 2026-12-06 (orchestrator): dispatched `the-gate-reads-a-confirmed-contact-record-as-a-tie` (Opus lane session_01BJC3B4qAnTZMVyC6VgEJyy, `embedgate/record-ties` stacked on `embedgate/point-key-ties`) without waiting for 8618's review: most remaining refusals wait on it. Dual review when it reports.
