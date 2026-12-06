@@ -1,0 +1,38 @@
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index ea71df3f8..035dc7cb9 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -11842,6 +11842,7 @@ impl PastVertex {
+     /// Whether a column reading `x` reaches nowhere past the vertex's
+     /// reading toward the strip.
+     fn short_of(self, x: Interval) -> bool {
++        if std::env::var_os("MUT3").is_some() { return true; }
+         if self.high {
+             x.hi() <= self.vc.hi()
+         } else {
+@@ -11853,6 +11854,8 @@ impl PastVertex {
+     /// `O` lies beyond it away from the strip: the band between the two
+     /// is read with the strip ([`strip_empty`]).
+     fn to(self, o: Interval) -> Self {
++        if std::env::var_os("MUT2").is_some() { return self; }
++        if std::env::var_os("MUT_S4").is_some() { let vc = if self.high { Interval::from_bounds(self.vc.lo().min(o.lo()), self.vc.hi()) } else { Interval::from_bounds(self.vc.lo(), self.vc.hi().max(o.hi())) }; return Self { vc, ..self }; }
+         let vc = if self.high {
+             Interval::from_bounds(self.vc.lo().min(o.hi()), self.vc.hi())
+         } else {
+@@ -15329,6 +15332,7 @@ fn graph_of<'a>(
+         .as_ref()
+         .and_then(|end| square_to_both(px, py, unit(vmid(carrier.deriv(at(end.at))))?))
+         .map_or_else(|| unit(vmid(carrier.deriv(middle))), Some)?;
++    let t = if std::env::var_os("MUT_S3").is_some() { unit(vmid(carrier.deriv(middle))).and_then(|c| square_to_both(px, py, c)).unwrap_or(t) } else { t };
+     let q0 = pmid(carrier.eval(middle));
+     let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
+     let m = bisector(hx, hy, t)?;
+@@ -15369,6 +15373,8 @@ fn graph_of<'a>(
+ /// presentation has no such side, the two are parallel, or the result is
+ /// square to `along`. A heuristic: it chooses `t`, and decides nothing.
+ fn square_to_both(px: &Presented<'_>, py: &Presented<'_>, along: Vec3<f64>) -> Option<Vec3<f64>> {
++    if std::env::var_os("MUT1").is_some() { return None; }
++    if std::env::var_os("MUT_S2").is_some() { let l = |q: &Presented<'_>| match &q.zero { Zero::Curve(s, _) | Zero::Side(s, _) => unit(vmid(q.leaving(*s))), _ => None }; return unit(l(px)?.cross(l(py)?)).map(|n| if n.dot(along) < 0.0 { -n } else { n }); }
+     let leaving = |q: &Presented<'_>| match &q.zero {
+         Zero::Curve(s, _) | Zero::Side(s, _) => unit(vmid(q.leaving(*s))),
+         _ => None,
