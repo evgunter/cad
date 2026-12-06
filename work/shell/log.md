@@ -1600,3 +1600,4 @@ Ev said go.
     - This PR corrects the three contradicting texts and pins today's rule.
   - MINOR-2: the Coincidence gap is recorded now if contained, otherwise filed P2.
   - Also taken: a countersink end-to-end row against closed-form volumes (it must catch a dropped nappe), a re-pin of the apex row so it can go red, doc renames, and a check that the dev-profile cylinder×sphere red exists on main.
+- 23:2xZ: PR 8611 merged at 39374f32 with CI green. The lane is merging main into 8639 and doing its fix pass.
