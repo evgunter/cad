@@ -1,0 +1,49 @@
+**Not one unit. Seven, in three stages.** The reason it must be cut: the pair (unit 5) is sound to land only while the record still protects a dual run, and the request (unit 7) is what removes the record. Everything before 5 is a pure addition that changes no behaviour a user sees.
+
+**Pages.** They already lead the code on main (PR 8350 merged present-tense text). So no unit can keep every sentence true; each unit's PR should name the sentences it makes true. DL3's "there is no second evaluation, no build identity and no per-node refusal", E4's Mechanism and E5's `nominal` stay false until unit 7. DL5.2's storing-door paragraph becomes true at unit 3; `[scalars]` and `[topology.tiers]` at unit 5; DL1's slots phrase and DL2 at unit 6. Nothing needs re-editing in between.
+
+**1. The units, in order.**
+
+*Stage 1, additions (no behaviour change).*
+1. **The body's scalar map.** Makes true: every stored record of a body maps to its base scalar by one derive (`MapScalar`) in its defining crate, and no certificate-kind record crosses. Touches the 25 unreached types of the probe's map note: `Body`, `CurveGeom`, `SurfaceSlot` (topo); `EdgeCurve` and its description types, `PcurveCache`, `RowSupport`, `SharedRow`, `SubRange`, the four certificate/witness types (geom-brep); `Affine3`, `Mat3`, `Arc2`, `Extent` (geom-core). It includes re-minting an edge at the base (`EdgeCurve::mint`, then the base's certify). No caller yet beyond tests.
+2. **Value views for what a door holds at a dual.** Makes true: `Proposal`, `Along`, `Span`, `InfSpeed` have a view at `T::Value` (the census: "plain fields of the scalar with no value view yet"). Small; it uses unit 1's derive.
+3. **The storing door admits at a dual.** Makes true: `impl StoresCrossing for Dual<B>` hands the value-channel proposal to `B`'s side (`admit_stored`, `admit_in_box`), keeps the admitted bits and the base's `Bounded::Admitted` reach, and adds the tangent. One entry, `Place::stored`; three callers (a split's section vertex, the reduce's placed crossing, a traced profile step).
+4. **The piece sort reads shell roles on the value channel.** Makes true: `sort_into_pieces` at a dual decides through the base's quadrature lane on the value view, so an undecided shell is the base's verdict and not "moves nothing" (`splitting/mod.rs`, `pieces.rs`; census row 7).
+
+*Stage 2, the reshapes.*
+5. **The pair.** Makes true: `AtRestPolicy for Dual`'s `Finished` and `Leaf` are the pair (base body finished, or the base's leaf; the dual body beside it); `finish`, `finish_assembled`, `leaf`, `take` copy out by unit 1 and run the base's; `census_at_rest` and `flush_at_rest` at a dual read the base; a move keeps the base's verdict and asks nothing more. Touches `props.rs` (the dual impl), `finish.rs` (`FinishedBody`/`LeafBody` impls, `Replay`), `editor-core`'s `BoundToRecord` bound, which is spelled on `Finished = Replay`. The record path stays.
+6. **Several slots.** Makes true: the dual's tangent is a type parameter (`Dual<T, D>`), compiled at the chosen counts; `ContentBits` feeds every slot; an evaluation states which parameter each slot carries (`EvalOptions::seed` becomes a list). Touches `dual.rs` whole, the dual impls the probe listed (geom-brep 4, topo 1, editor-core about 10).
+
+*Stage 3, the request.*
+7. **One build per request.** Makes true: `stackup::sensitivities` reads a dual evaluation or builds one, all parameters seeded; the chamber verdict binds to the build's own base; the product's at-rest report is the base's. Deletes the record (item 6 below).
+
+**2. Parallel and serial.**
+- 1 and 6 are independent and can start together. 6 reshapes only the scalar; 1 reshapes only the records.
+- 2 follows 1. 3 follows 2. 4 follows 1 (it needs a face's value view). 3 and 4 are parallel.
+- 5 is serial after 1, 3 and 4. Without 4, a dual pass refuses where the plain build completes, the availability loss the census names. Without 3, removing the record later would leave the admission made nowhere.
+- 7 is serial after 5 and 6.
+- Between 5 and 7 every dual pass runs the gate while the record also exists, so a request costs about one plain build per parameter on top of the record. That window should be short: have 6 ready before 5 merges.
+
+**3. What each review must try to falsify, and the measurement owed.**
+1. (a) Copy-out of a dual build's body equals the `f64` build's body bit for bit over the corpus, in a *typed* comparison that includes the four fields `Debug` elides (`EdgeCurve.reading`, `.locus`, `AtRestBody.facts`, the held log). (b) A new scalar field added to a mapped record fails to compile unless mapped; it is never silently skipped. (c) No certificate-kind value reaches the copy: name each type and show it (`Certificate`, `PcurveCertificate`, `LocusCertificate`, `CertifiedTurn`, `OffsetCertificate`; settle whether `SsiCertificate` is ever stored). *Owes:* copy-out time per body, the one part of the bound the probe could not measure.
+2. (a) Each view is the value, bit for bit. (b) No view hands back a `T`.
+3. (a) The dual refuses exactly where the `f64` door refuses: plant a candidate off its surface. (b) No searched crossing that stores at a dual today stops storing (count them before and after, by door). (c) `Bounded::Lifted` has no maker and no dual-typed number reaches `decide_admit` (the compile-fail pins stand). *Also the three claims the probe read and did not trace*, since two of them are this door's: every traced profile step is admitted in the profile's `f64` first pass; a refused section verdict's consumer.
+4. (a) The dual sort moves the same shells as `f64` on the corpus and on `hollow_island`. (b) An undecided role still refuses typed. (c) No derivative enters the quadrature lane.
+5. (a) The row's reproduction and my two (the split brick, the inside-out brick, the far brick) refuse at `Dual64`. (b) No corpus document refuses at a dual where `f64` completes, and none completes where `f64` refuses: run census rows 4 to 8 one by one. (c) Every inner finish copies out: the finish count of a dual build equals the `f64` build's (`finishes_on_this_thread`). (d) The failing edge: its refusal is a gate finding at the node's finish; check what the editor shows for it. *Owes:* gate share and copy-out share of a dual pass; the list of test fixtures that now refuse (53 files call doors at a dual directly).
+6. (a) One slot is bit-identical to today's dual, value and tangent. (b) A K-slot build's slot i equals the one-slot build seeded with parameter i, bit for bit, kinks included (`abs`, `min`, `max`, `select_le_zero` choose once, on the value). (c) Two seedings never share a memo entry unless every slot's bits agree. *Owes:* build time at each compiled count against `f64`, the prototype the probe scoped and did not build.
+7. (a) Every sensitivity on the corpus equals today's, bit for bit. (b) Nothing reads another evaluation: no record type, no binding, no pin comparison left. (c) A handed dual evaluation with other seeds is rebuilt, not misread. (d) n above the largest count builds ⌈n/K⌉ times and agrees. *Owes:* **the undertaking to Ev**, both cases, corpus and tour. This is the first unit where a request is one build, so the first where the 1.1 to 1.5 figure is measurable as itself; units 1, 5 and 6 give its three parts earlier.
+
+**4. The first unit's main risk, and what to prototype before committing.**
+- *Risk:* the re-minted base edge is not the `f64` build's edge. The map carries description, authority, carrier and parameters; `reading`, `locus` and the certificate are made again at the base. If `mint` plus certify does not reproduce them bit for bit, unit 5's base differs from a plain build's and every downstream comparison is noise. The probe did not compare those fields.
+- *Prototype first:* (i) the derive on `EdgeCurve` and `PcurveCache` alone, with the typed comparison over the corpus, before deriving the other 23; (ii) the timed K = 1, 2, 4 scalar (the probe's 4 to 6 hours), since it decides which counts unit 6 compiles and whether the window after 5 is tolerable; (iii) whether `Arc`-shared row supports stay shared through the map or are duplicated per row (memory and identity, both); (iv) the memo's keys with several slots on one document, hit rates before and after.
+
+**5. Cost and reviewers.** I take E, M, H as easy, medium, hard; correct me if `work/README.md` means otherwise.
+1 H, two reviewers (everything stands on it). 2 E. 3 M, two (a soundness door). 4 M. 5 H, two (hard to change later: it is the finished type at a scalar). 6 H, two (every derivative formula). 7 H, two (deletes public surface: `pncad` exports the record door, `pncad-py` publishes `record_refused` and `record_mispaired`).
+
+**6. Delete, do not adapt.**
+- Unit 3: `Bounded::Lifted` and its reader arm in `Bounded::candidates` (`Reach::restated` there).
+- Unit 5: `Replay` as a dual's finished type (`impl FinishedBody for Replay`, its "A tier-3 premise at a dual" doc), the dual policy's tier-2 `finish_completed`, the session-box ask in a dual's move (`MOVE_LOGS_ITS_ASK` at a dual; the riding row). `Replay` the type stays for the box scalars' leaf.
+- Unit 7: `evaluate_recorded`, `BoundToRecord`, `RecordBinding`, `PartRecords`' refusal sets, `NodeErrorKind::RecordRefused` and `RecordMispaired`, `sensitivities`' `of_record`, `BindingViolation`, `MeasuredValueDrift`, the pass-to-pass `prior` threading in `stackup.rs`, `test_support::evaluate_bound`, and `scripts/gates/dual-doors-only-through-the-record.sh`. `OwnRecord` either goes or is renamed for what it then means (a scalar `evaluate` admits); do not leave it bounded on a type equation that no longer distinguishes anything.
+- Stays: the dual policy's nine `None` lanes and their typed refusals; the profile's guided pass.
+
+**Not read by me:** `work/README.md`'s definitions of the cost letters; the census appendix; `probe3-bound-both-cases.md` beyond your summary of it.
