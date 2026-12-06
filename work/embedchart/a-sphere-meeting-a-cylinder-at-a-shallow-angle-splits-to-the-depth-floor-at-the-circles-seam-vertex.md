@@ -2,8 +2,9 @@
 id: a-sphere-meeting-a-cylinder-at-a-shallow-angle-splits-to-the-depth-floor-at-the-circles-seam-vertex
 kind: issue
 title: A sphere meeting a cylinder along a full-turn circle at a shallow angle (sine about 3e-4 or less) is split to the depth floor at the circle's seam vertex and refuses Uncertified Departure: the nearly domed vessel's cavity at f64
-status: review
-branch: embedchart/shallow-seam-vertex
+status: closed
+closed: 2026-12-06
+pr: 8558
 opened: 2026-12-06
 priority: P0
 ---
@@ -82,3 +83,7 @@ in. The cylinder's carrier then signs the sphere piece across the circle
 at any cell size. Embedded at 52 discharged / 47 splits in about 30 ms
 (opt 1) at every gap from 1e-12 to 1e-4, against 18,429 / 26,615 refused
 in about 5 s.
+
+## Closed (2026-12-06, PR 8558)
+
+A seamed face's closed outer loop bounds its latitude on a chart with poles, so the shallow dome holds. Dual review; mutants M1–M5 red. The Unknown-arm instance of a wrapping face is recorded on its own row.
