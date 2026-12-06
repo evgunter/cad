@@ -27,6 +27,14 @@ use crate::types::TessellateError;
 
 thread_local! {
     static NESTED: Cell<bool> = const { Cell::new(false) };
+    static WALKED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The chart lane walked the face whose lane runs on this thread.
+pub(crate) fn walked() {
+    if cfg!(feature = "face-census") {
+        WALKED.with(|w| w.set(true));
+    }
 }
 
 /// One `tessellate` run's identity in the census.
@@ -185,7 +193,14 @@ pub(crate) fn record(
         .face_surface(fk)
         .map(|s| format!("{:?}", s.kind()))
         .unwrap_or_default();
-    let lane = lane.map_or("none".to_string(), |l| format!("{l:?}"));
+    let walked = WALKED.with(|w| w.replace(false));
+    let lane = lane.map_or("none".to_string(), |l| {
+        if walked {
+            "Walked".to_string()
+        } else {
+            format!("{l:?}")
+        }
+    });
     let (tris, err, rest) = match got {
         Ok(n) => (n.to_string(), "null".to_string(), "null".to_string()),
         Err(e) => (

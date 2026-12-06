@@ -28,8 +28,8 @@
 //!
 //! Common to every lane:
 //! - δ (the chordal tolerance; every lane's step and the certificates'
-//!   bar derive from it) and the ambient tolerance's ε and k (the lanes' `Eps` and the
-//!   shape band the curved lane and the dispatch read derive from those);
+//!   bar derive from it) and the ambient tolerance's ε and k (the lanes'
+//!   `Eps` and the chart lane's band derive from those);
 //! - the surface's KIND (the dispatch reads it);
 //! - for each loop in face order (outer, then rings), for each edge in
 //!   walk order: its traversal direction, its certified carrier
@@ -39,14 +39,7 @@
 //! The planar lane reads nothing more: its chart frame comes from the
 //! boundary, not from the stored plane.
 //!
-//! The curved lane additionally reads the surface's fields (the chart),
-//! the face's `sense` (the pole-to-pole band's azimuth choice) and the
-//! identity structure of the edges' split-lineage carriers (`geom_brep::props`' torus folding
-//! asks whether two arcs are pieces of one original edge) — the last
-//! folded as a relabeling, like the chord ids, since a root edge key
-//! is an arena key.
-//!
-//! The trimmed lane additionally reads the surface's fields (an
+//! The chart lane additionally reads the surface's fields (an
 //! `Approx` face through its fit, which is the geometry the lane
 //! meshes), the face's `sense` (its polygon's orientation check,
 //! `trimmed::trim_orientation`, and its outward normal), each edge's
@@ -767,10 +760,6 @@ pub(crate) struct EdgeInputs {
     pub(crate) chord_params: Vec<f64>,
     /// The half-edge's stored pcurve, if any (the trimmed lane's).
     pub(crate) pcurve: Option<Pcurve<f64>>,
-    /// The edge's split-lineage root, as an identity: `None` where the
-    /// lineage does not resolve. Folded as a relabeling, never as the
-    /// key it is.
-    pub(crate) lineage: Option<u32>,
 }
 
 /// Everything a face's lane reads — the memo key, as a value. The
@@ -816,9 +805,6 @@ impl FaceInputs {
             .face(fk)
             .ok_or(TessellateError::MissingEntity { what: "face" })?;
         let mut loops = Vec::new();
-        // Split-lineage roots relabeled by first occurrence over the
-        // whole face, the way the chord ids are.
-        let mut roots: HashMap<topo::EdgeKey, u32> = HashMap::new();
         // Each half-edge's image where the trimmed lane reads it: the
         // face's domain (`trimmed::face_domain`), the one value the lane
         // reads, every loop. A moved ring's image is read afresh from its
@@ -872,10 +858,6 @@ impl FaceInputs {
                         what: "edge chord parameters",
                     })?
                     .clone();
-                let root = body.split_root(ek, |_| false).ok();
-                #[allow(clippy::cast_possible_truncation)]
-                let next = roots.len() as u32;
-                let lineage = root.map(|r| *roots.entry(r).or_insert(next));
                 edges.push(EdgeInputs {
                     forward,
                     carrier: curve.carrier().clone(),
@@ -884,7 +866,6 @@ impl FaceInputs {
                     ids,
                     chord_params,
                     pcurve: lifted.remove(&hek),
-                    lineage,
                 });
             }
             loops.push(edges);
@@ -937,28 +918,21 @@ impl FaceInputs {
         w.tag(b"pncad-patch-key-1");
         w.u8(match self.lane {
             Lane::Planar => 0,
-            Lane::Curved => 1,
             Lane::Trimmed => 2,
-            Lane::Walked => 3,
         });
         w.f64(self.chordal);
         w.f64(self.eps);
         w.f64(self.k);
-        let (curved, trimmed) = match self.lane {
-            Lane::Planar => (false, false),
-            Lane::Curved => (true, false),
-            Lane::Trimmed | Lane::Walked => (false, true),
-        };
-        // The dispatch reads the surface's kind on every lane; the
-        // curved and trimmed lanes read its fields.
+        let trimmed = self.lane == Lane::Trimmed;
+        // The dispatch reads the surface's kind on every lane; the chart
+        // lane reads its fields.
         w.surface_kind(&self.surface);
-        if curved || trimmed {
+        if trimmed {
             w.surface(&self.surface);
         }
-        // The curved lane reads the sense for its pole band's azimuth;
-        // the trimmed lane for its polygon's orientation check
-        // (`trimmed::trim_orientation`) and its outward normal.
-        if curved || trimmed {
+        // The chart lane reads the sense for its polygon's orientation
+        // check (`trimmed::trim_orientation`) and its outward normal.
+        if trimmed {
             w.bool(self.sense);
         }
         // The identity relabeling over the whole face's sequence.
@@ -983,15 +957,6 @@ impl FaceInputs {
                     w.len(e.positions.len());
                     for p in &e.positions {
                         w.p3(*p);
-                    }
-                    if curved {
-                        match e.lineage {
-                            None => w.u8(0),
-                            Some(c) => {
-                                w.u8(1);
-                                w.u32(c);
-                            }
-                        }
                     }
                     if trimmed {
                         w.len(e.chord_params.len());

@@ -396,21 +396,11 @@ fn tighten(
             // arena order, and sizes nothing: the run does not mesh it.
             crate::tessellate::Routed::Refused => continue,
         };
-        // The curved lane's lattice is sized against its iso sides, its
-        // rims and meridians: a ruling moves along a ruled axis only, and
-        // the route sends a face carrying any other carrier to the
-        // trimmed lane.
-        if !matches!(curve.carrier(), Curve3::Circle(..)) && lane == crate::tessellate::Lane::Curved
-        {
-            continue;
-        }
         let lattice = match lattices.entry(s.face) {
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
             std::collections::hash_map::Entry::Vacant(e) => {
                 let surface = crate::tessellate::face_surface(body, s.face)?;
-                e.insert(FaceLattice::of(
-                    body, routes, s.face, surface, lane, delta, bounds,
-                )?)
+                e.insert(FaceLattice::of(body, s.face, surface, lane, delta, bounds)?)
             }
         };
         let Some(lattice) = lattice.as_ref() else {
@@ -482,12 +472,6 @@ struct FaceLattice {
 
 /// Which image of a half-edge a face's lane reads.
 enum Reads {
-    /// The curved lane walks its boundary at the iso family the shape
-    /// door certified for each half-edge (`crate::curved::Rectangle`) and
-    /// reads no stored row, so the rule reads that image too
-    /// (`work/tesslane/rectangle-faces-move-to-the-chart-lane.md` retires
-    /// this reader).
-    Iso(crate::curved::Rectangle),
     /// The trimmed lane's analytic arms read the stored row: a rim's, a
     /// meridian's or a ruling's harmonic image, a tilted circle's or a
     /// spline section's projected one, a section conic's focal-section one,
@@ -513,12 +497,7 @@ impl FaceLattice {
     ///
     /// Every lattice is sized at δ.
     ///
-    /// - **Curved lane**, beside a circle (its rims and meridians, the iso
-    ///   sides its lattice is sized against: a ruling moves along a ruled
-    ///   axis only, and any other carrier is no iso side the walk reads,
-    ///   so the lane refuses that face at its own guard). Uncapped; why
-    ///   the cap moves no count is at [`crate::sizing::torus_grid_steps`].
-    /// - **Trimmed lane's cone, sphere, torus and spindle arms**:
+    /// - **Chart lane's cone, sphere, torus and spindle arms**:
     ///   [`crate::trimmed::arm_steps`].
     /// - **Spline arm** (a described NURBS face or an approximating
     ///   surface's fit): the face's whole-patch certificate steps at the
@@ -527,7 +506,6 @@ impl FaceLattice {
     ///   run.
     fn of(
         body: &Body<f64>,
-        routes: &crate::tessellate::Routes,
         fk: topo::FaceKey,
         surface: &geom::Surface<f64>,
         lane: crate::tessellate::Lane,
@@ -537,21 +515,7 @@ impl FaceLattice {
         use crate::tessellate::Lane;
         Ok(match lane {
             Lane::Planar => None,
-            Lane::Curved => {
-                let rectangle = routes.rectangle(fk).ok_or(TessellateError::MissingEntity {
-                    what: "a curved-lane face the doors gave no rectangle (router defect)",
-                })?;
-                Some(Self {
-                    // The lane's own first guess
-                    // (`correction::first_guess_target`, δ outside a row's
-                    // seam), so the rims are tightened to the lattice the
-                    // lane lays.
-                    steps: AnalyticRow::of(body, fk, surface)?
-                        .steps(crate::correction::first_guess_target(delta)),
-                    reads: Reads::Iso(rectangle.clone()),
-                })
-            }
-            Lane::Trimmed | Lane::Walked => {
+            Lane::Trimmed => {
                 // The spline row borrows the face's cell table, which this
                 // pass is the one to assemble (`face_bound`).
                 if let Some(payload) = surface.spline_chart() {
@@ -589,25 +553,6 @@ impl FaceLattice {
         let (t0, t1) = curve.params();
         let refuse = |note| TessellateError::UnsupportedCurve { edge: ek, note };
         let (cache, joints) = match self.reads {
-            // The iso image of a circle, exactly: a rim's carrier
-            // parameter is its azimuth, a meridian's its minor angle or
-            // latitude. The family is the one the shape door certified
-            // for this half-edge; a half-edge it was not asked about is
-            // surfaced typed rather than defaulted, so no direction is
-            // picked for it.
-            Reads::Iso(ref rectangle) => {
-                let speeds = match rectangle.side(hek) {
-                    Some(geom_brep::IsoFamily::V) => (1.0, 0.0),
-                    Some(geom_brep::IsoFamily::U) => (0.0, 1.0),
-                    None => {
-                        return Err(TessellateError::MissingEntity {
-                            what: "a half-edge the shape door did not certify reached a \
-                                   curved-lane face's lattice (router defect)",
-                        });
-                    }
-                };
-                return Ok(Ask { speeds, joints: 1 });
-            }
             Reads::ChartRows { .. } => {
                 let cache = body.pcurve(hek).ok_or_else(|| {
                     refuse(

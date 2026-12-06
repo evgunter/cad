@@ -356,10 +356,9 @@ impl<'a> AnalyticRow<'a> {
     /// `sizing::MAX_ANGULAR_STEP`; on a sphere the steps as they are, both
     /// capped already.
     ///
-    /// A cone's row step has one reader: the trimmed lane lays
-    /// [`Self::lattice_rows`] from it, graded. The curved lane lays no
-    /// rows on a ruled chart (`curved::grid_counts`), and the trimmed lane
-    /// lays none on a face it walks (`crate::ruled_walk`).
+    /// A cone's row step has one reader: the chart lane lays
+    /// [`Self::lattice_rows`] from it, graded. It lays none on a face it
+    /// walks (`crate::ruled_walk`).
     pub(crate) fn lattice_steps(&self, (hu, hv): (f64, f64)) -> (f64, f64) {
         match self.kind() {
             Analytic::Cylinder { .. } => (hu, hv),
@@ -430,10 +429,34 @@ impl<'a> AnalyticRow<'a> {
     /// the sum), so where that is within the lattice's own sag at its
     /// widest radius, a row adds triangles and moves no bound.
     ///
+    /// **The floor: one row on a strip whose boundary lies on one
+    /// meridian** (`one_meridian`: every boundary point at one end of the
+    /// box in `u`, and the same points at both ends, so the box is one
+    /// meridian seen at both ends of the chart). With no row every
+    /// triangle of such a strip joins copies of one point, and the face
+    /// has none; one row at the middle of the window puts the columns'
+    /// nodes off that meridian, and one is all it takes: no margin
+    /// (`[mesh.sizing]`).
+    ///
     /// # Errors
     ///
     /// `sizing::ceil_count`'s, for a count past `sizing::MAX_COUNT`.
     pub(crate) fn lattice_rows(
+        &self,
+        (v0, v1): (f64, f64),
+        (hu, hv): (f64, f64),
+        one_meridian: bool,
+    ) -> Result<Vec<f64>, TessellateError> {
+        let rows = self.rows_at_steps((v0, v1), (hu, hv))?;
+        Ok(if one_meridian && rows.is_empty() {
+            vec![0.5 * (v0 + v1)]
+        } else {
+            rows
+        })
+    }
+
+    /// The rows [`Self::lattice_rows`] lays before its floor.
+    fn rows_at_steps(
         &self,
         (v0, v1): (f64, f64),
         (hu, hv): (f64, f64),
@@ -898,7 +921,7 @@ mod tests {
                 let (sin, cos) = half_angle.sin_cos();
                 let row = AnalyticRow::new(&cone, widest * sin).unwrap();
                 let (hu, hv) = row.lattice_steps(row.steps(target));
-                let rows = row.lattice_rows((low, widest), (hu, hv)).unwrap();
+                let rows = row.lattice_rows((low, widest), (hu, hv), false).unwrap();
                 // The lattice's own sag at its widest radius: the rim
                 // chord across one column there.
                 let lattice_sag = sag(half_angle, (0.0, widest), (hu, widest));
@@ -978,7 +1001,7 @@ mod tests {
                         rows[0]
                     );
                 }
-                let mirrored = row.lattice_rows((-widest, -low), (hu, hv)).unwrap();
+                let mirrored = row.lattice_rows((-widest, -low), (hu, hv), false).unwrap();
                 assert!(
                     mirrored.len() == rows.len()
                         && mirrored
@@ -1000,7 +1023,7 @@ mod tests {
         };
         let row = AnalyticRow::new(&cylinder, f64::NAN).unwrap();
         assert_eq!(
-            row.lattice_rows((1.0, 2.0), (0.1, 0.3)).unwrap(),
+            row.lattice_rows((1.0, 2.0), (0.1, 0.3), false).unwrap(),
             Vec::<f64>::new(),
             "a cylinder lays no row"
         );
