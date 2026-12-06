@@ -3166,17 +3166,47 @@ def gate_shards(tier: str, cargo_scope: str, seeds: str, run_build: str) -> tupl
     names = [s for s in seeds.split(",") if s]
     if not names:
         raise ShardError(f"a closure with no seed (scope: '{cargo_scope}'): the gate would test nothing")
-    return test_shards(tier, " ".join(f"-p {s}" for s in names), run_build)
+    scope, shards = test_shards(tier, " ".join(f"-p {s}" for s in names), run_build)
+    return with_gate_features(scope), json.dumps(
+        [{**s, "scope": with_gate_features(s["scope"])} for s in json.loads(shards)],
+        separators=(",", ":"),
+    )
+
+
+# THE GATE'S ONE FEATURE SET (Ev, 2026-12-06: "it's fine to have all of
+# those on, i think? nightly could maybe catch it if something would break
+# because of that?"). Cargo unifies features over the packages a build
+# selects, dev-dependencies included, so a seed-scoped build resolved the
+# lower crates with only the testing features that seed's dev-dependencies
+# named. `gate-features` is an empty member whose dev-dependencies name the
+# `--workspace` set; every `-p` scope the gate (`gate_shards`) and closure.yml
+# (`closure_scope`) build selects it, last, and
+# scripts/check-gate-features.py, run on each scope before it is built,
+# holds the resolve to `--workspace`'s. TEST_SCOPE (clippy's) is left as the
+# closure: `clippy --lib --bins` there is the features-off compile.
+GATE_FEATURES = "gate-features"
+
+
+def with_gate_features(scope: str) -> str:
+    """A `-p` scope with `-p gate-features` moved to its end; a `--workspace`
+    scope, or an empty one, unchanged."""
+    if not scope or scope.startswith("--workspace"):
+        return scope
+    pkgs = [p for p in scope.replace("-p ", "").split() if p != GATE_FEATURES]
+    return " ".join(f"-p {p}" for p in [*pkgs, GATE_FEATURES])
 
 
 def closure_scope(tier: str, cargo_scope: str, gate_scope: str) -> str:
     """CLOSURE_SCOPE: the closure's members the gate does not test, as `-p`
-    flags, for closure.yml. Empty off the closure tier, where the gate tests
-    everything the tier scopes."""
+    flags, for closure.yml, with `-p gate-features` added
+    (`with_gate_features`). Empty off the closure tier, where the gate tests
+    everything the tier scopes, and empty when nothing but `gate-features`
+    (which has no test) is left."""
     if tier != "closure":
         return ""
-    gated = set(gate_scope.replace("-p ", "").split())
-    return " ".join(f"-p {p}" for p in cargo_scope.replace("-p ", "").split() if p not in gated)
+    gated = set(gate_scope.replace("-p ", "").split()) | {GATE_FEATURES}
+    rest = " ".join(f"-p {p}" for p in cargo_scope.replace("-p ", "").split() if p not in gated)
+    return with_gate_features(rest)
 
 
 def decorate(
@@ -4331,7 +4361,9 @@ def _selftest_app_shard_premise() -> None:
     rather than leaving a ballast line that moves nothing."""
     try:
         members, deps = _members(_repo_root())
-        dependents = set(_closure({APP_ROOT}, deps))
+        # gate-features dev-depends on members to fix their features and
+        # has no test, so it is in no shard's roster: it rides in both.
+        dependents = set(_closure({APP_ROOT}, deps)) - {GATE_FEATURES}
     except Bail as exc:
         raise SystemExit(f"SELFTEST FAILED: the app shard's roster cannot be derived: {exc}") from exc
     for b in APP_BALLAST:
@@ -4376,12 +4408,14 @@ def _selftest_test_shards(t: str) -> None:
     # THE GATE TESTS THE SEEDS; closure.yml tests the rest of the closure.
     for what, files, gate, rest in (
         ("a leaf seeds the gate alone", ["crates/geom-core/src/lib.rs"],
-         shards(("kernel", "-p geom-core -p test-utils")), "-p stl -p topo"),
+         shards(("kernel", "-p geom-core -p test-utils -p gate-features")),
+         "-p stl -p topo -p gate-features"),
         ("a seed with no dependents leaves closure.yml nothing", ["crates/stl/src/lib.rs"],
-         shards(("kernel", "-p stl -p test-utils")), ""),
+         shards(("kernel", "-p stl -p test-utils -p gate-features")), ""),
         ("two seeds, one of them in the other's closure",
          ["crates/geom-core/src/lib.rs", "crates/topo/src/lib.rs"],
-         shards(("kernel", "-p geom-core -p topo -p test-utils")), "-p stl"),
+         shards(("kernel", "-p geom-core -p topo -p test-utils -p gate-features")),
+         "-p stl -p gate-features"),
         ("a workspace-level diff gates the whole workspace", ["Cargo.toml"],
          shards(("kernel", kernel), ("app", app)), ""),
         ("a docs change gates nothing", ["docs/DESIGN.md"], "[]", ""),
@@ -4391,10 +4425,19 @@ def _selftest_test_shards(t: str) -> None:
     # seeded test-utils is gated once and left out of closure.yml's scope.
     scope, _ = gate_shards("closure", "-p test-utils -p topo", "test-utils", "true")
     rest = closure_scope("closure", "-p test-utils -p topo", scope)
-    if (scope, rest) != ("-p test-utils", "-p topo"):
+    if (scope, rest) != ("-p test-utils -p gate-features", "-p topo -p gate-features"):
         raise SystemExit(f"ci-filter selftest FAILED: gate shards: a seeded test-utils: {scope!r} / {rest!r}")
     if closure_scope("all", "--workspace", "--workspace") != "":
         raise SystemExit("ci-filter selftest FAILED: gate shards: closure.yml has a scope on the all tier")
+    # gate-features has no test: a closure it alone is left of has no scope,
+    # and each gate shard selects it once, last.
+    scope, shards_got = gate_shards("closure", "-p mesh -p topo -p gate-features", "mesh,topo", "true")
+    rest = closure_scope("closure", "-p mesh -p topo -p gate-features", scope)
+    want = shards(("kernel", "-p topo -p test-utils -p gate-features"), ("app", "-p mesh -p gate-features"))
+    if (shards_got, rest) != (want, ""):
+        raise SystemExit(f"ci-filter selftest FAILED: gate features: {shards_got!r} / {rest!r}")
+    if with_gate_features("--workspace") != "--workspace" or with_gate_features("") != "":
+        raise SystemExit("ci-filter selftest FAILED: gate features: a --workspace or empty scope was changed")
     try:
         got = gate_shards("closure", "-p geom-core", "", "true")
     except ShardError:

@@ -85,6 +85,13 @@ jobs:
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
+      - name: the scope resolves every member with the --workspace features
+        if: steps.classify.outputs.CLOSURE_SCOPE != ''
+        env:
+          SCOPE: ${{ steps.classify.outputs.CLOSURE_SCOPE }}
+        run: |
+          # shellcheck disable=SC2086 # SCOPE is a list of -p flags
+          python3 scripts/check-gate-features.py $SCOPE
       - name: build
         id: build
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
