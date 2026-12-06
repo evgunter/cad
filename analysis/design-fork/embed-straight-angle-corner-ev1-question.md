@@ -1,0 +1,22 @@
+Ev has answered the straight-angle corner PR (8624) with a question, and the fork is open again for one round on it.
+
+Ev's comment, verbatim (2026-12-06T20:25Z):
+"this is really specific. what are the underlying principles? does it generalize to cases other than the one you describe here?"
+
+What Ev was shown: the paragraph in /root/embed-fork-corner/analysis/design-fork/embed-straight-angle-corner-final-passage.md (the merge of your three closing reports), under a PR body that states four decisions (one order up at a straight angle: the bend's sign and the dip within eps; the dip on its own beside the vertex's gap; order-up first, the one-curve reading after; an unread corner refuses as unread, not as a tangent contact). The paragraph sits directly after the tangent-contact sentences Ev ratified on PR 8533 (docs/DESIGN.md [topology.tiers], from "Where the two leave what they share along one tangent ray" to "these readings are the only ones"), and after the sentence of principle ("Each reading it stands on is a sign, read off its enclosure and held against no band, or a distance, decided within eps ...; no rate in it is multiplied by a length").
+
+Ev's two questions are the problem. Treat them as questions about the design, not about the wording alone: Ev's profile says they probe asymmetries, prefer "define what something is", and want the differential-geometry statement. Check everything against the tree (/home/user/cad is read-only for you; crates/topo/src/injective.rs, clearance.rs, part_distance.rs, tier 3's rest_facts.rs and tied_vertex.rs; work/embed/ and work/embedchart/ rows), not against the reports of earlier rounds.
+
+Answer, in at most 70 lines, in the usual two sections (## For Ev, ## For the orchestrator):
+
+1. THE PRINCIPLE. What general fact about the certificate do the ratified tangent-contact reading and this corner reading both follow from? State it as a definition a reader could apply to a site they have not seen: what the certificate is reading, when the order it reads at is not enough, what it reads then, and what it concedes. If you hold there are two principles and not one, or that the two readings only look alike, say so and why.
+
+2. WHERE ELSE. Take an inventory from the tree: every place the certificate (or a reading it stands on) decides something from a first-order quantity at or beside a point where that quantity can vanish on a VALID body. For each: the function, what it reads, what happens today when the quantity vanishes there (refuses, splits without end, another reading takes it), whether a pinned body or a filed row reaches it, and whether your principle applies there, meaning the next order proves the fact that site's consumer needs. Places to look, not a list to confirm: the other corner readers; a straight edge leaving a curve; the row about a curve tangent to a chart axis's columns at a vertex; the readings that a chart curve advances one way or is a graph; the lens node and pencil; a face tangent to its separator away from an edge; a joint where the next order vanishes as well (a curvature-continuous joint). Say which of these are the same reading, which are a different question, and which no body reaches.
+
+3. HOW FAR. Does the principle stop at "one order up", or does it recurse (read the first order that is decided over the piece, bound what the lower orders could do as a distance)? Say what the final state of the code should be and what the text should promise, and where a valid body would still refuse.
+
+4. THE WORDS. Given 1 to 3, what should [topology.tiers] say? The options are yours: for instance whether the principle is stated once with the tangent contact and the corner as cases of it, or the cases stay separate. Whatever you choose changes or adds ratified text, and Ev signed the tangent-contact sentences today, so say exactly what you would change in them and why. Short sentences (none over about 25 words), lists where they help, every term defined before use. Give the text.
+
+5. THE UNIT. Does your answer change what the lane on embed/corner-order-up builds (it has an enclosure of a chart curve's second derivative on main's Pcurve, and is building the corner reader), or what the lane on embed/contact-depth builds (the depth beside a tangent contact of two faces)? One paragraph.
+
+Do not defend the paragraph because you signed it. If Ev's question shows it was the wrong thing to write, say so. A split among you is a legitimate result.
