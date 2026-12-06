@@ -15,6 +15,7 @@ case $ARM in
   vals) envs+=(BOXFINISH_M17=/dev/null BOXFINISH_M16_VALUES=1);;
   on1) envs+=(BOXFINISH_M17=/dev/null BOXFINISH_M22_ON=1 BOXFINISH_M16_VALUES=1);;
   onnv) envs+=(BOXFINISH_M17=/dev/null BOXFINISH_M22_ON=1 BOXFINISH_M22B_ON=1);;
+  sel) envs+=(BOXFINISH_M17=/dev/null BOXFINISH_M22_ON=1 BOXFINISH_M22B_ON=1 BOXFINISH_M28_SEL=1);;
   all) envs+=(BOXFINISH_M17=/dev/null BOXFINISH_M22_ON=1 BOXFINISH_M22B_ON=1 BOXFINISH_M16_VALUES=1 BOXFINISH_M28_ALL=1);;
 esac
 env "${envs[@]}" $BIN --ignored --exact boxfinish_m28_probe::m28_drive --nocapture --test-threads 1 > $out.out 2>&1
