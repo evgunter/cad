@@ -1,4 +1,4 @@
-# Review: PR 8490 (`heldrecords/census-rows`), frozen head `HEAD_SHA`, base `main` — dual review (reviewer A or B, independent; FULL)
+# Review: PR 8490 (`heldrecords/census-rows`), frozen head `60584e997f`, base `main` — dual review (reviewer A or B, independent; FULL)
 
 Read first:
 - `CLAUDE.md`, and `docs/prompts/reviewer-style-lane.md` IN FULL.
@@ -6,7 +6,7 @@ Read first:
 - The row `work/heldrecords/is-a-row-a-joins-census-mints-among-the-values-coincidences.md` (its dated sections).
 - `docs/DESIGN.md` and `crates/topo/README.md` `[topology.records]`; `crates/editor-core/ASSEMBLY.md`.
 
-Review `git diff origin/main...HEAD_SHA` and the PR body. Another reviewer reads the same head independently; do not coordinate.
+Review `git diff origin/main...60584e997f` and the PR body. Another reviewer reads the same head independently; do not coordinate.
 
 **What it claims:**
 - The census numbers rows from 0, and `numbering_from`/`first_row` are gone.
