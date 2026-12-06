@@ -1,7 +1,7 @@
 ---
 id: a-path-swept-arc-wall-does-not-build-at-interval
 kind: issue
-title: path_sweep of a section with an arc wall along an L refuses at Interval: an edge's crossing description does not certify
+title: path_sweep of a section with an arc wall along an L refuses to build at Interval at ε = 1e-12
 status: open
 opened: 2026-12-06
 priority: P2
@@ -48,7 +48,13 @@ Not yet known:
 - whether `revolve` (partial) of the bowed square at `Interval` refuses
   the same way.
 
-The suite's row `an_l_of_a_bowed_square_states_its_joints_at_interval`
-is pinned red at this refusal and cites this row.
+**Narrowed after a merge of main** (run 47639236639, same PR). The bowed
+square now builds at `Interval` at the default ε and at 1e-6, and every
+joint states a touching shared row. It still refuses to build at ε = 1e-12. The pin reads only that the
+build refused, not what the refusal says, so the first step here is to
+read that refusal. The
+D was not re-run after the merge. The suite's row
+`an_l_of_a_bowed_square_states_its_joints_at_interval` is pinned red at
+ε = 1e-12 alone and cites this row.
 
 Signed (PYDOOR chain-sweep lane, PR 8475).

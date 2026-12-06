@@ -592,15 +592,15 @@ fn the_unbuilt_cases_refuse_typed() {
 /// plane-to-cylinder ones state the same shared rows, touching, as at
 /// `f64`.
 ///
-/// Pinned red at what main produces: at `Interval` the build refuses on
-/// an edge stated as a crossing whose angle's box holds zero,
-/// work/pydoor/a-path-swept-arc-wall-does-not-build-at-interval.md.
-/// The pin goes red the day it builds.
+/// Pinned red at what main produces at ε = 1e-12 alone, where the build
+/// refuses, work/pydoor/a-path-swept-arc-wall-does-not-build-at-interval.md.
+/// The pin goes red the day it builds there; at the default ε and 1e-6
+/// the row runs as written.
 #[test]
 fn an_l_of_a_bowed_square_states_its_joints_at_interval() {
     test_utils::pinned_red::row(
         tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &[1e-12],
         "the bowed square's L at Interval",
         &["Interval: the L of the bowed square builds: "],
         bowed_l_at_interval,
