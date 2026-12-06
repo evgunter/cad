@@ -385,7 +385,12 @@ fn merge_flatten_probe_a_dome() {
     let tol = Tol::witness();
     let eps = tol.eps();
     for &(t, d) in &[(5usize, 0.05f64), (5, 0.1), (12, 0.05)] {
-        scene(&format!("a dome t={t} d={d}"), M, &dome(t, d * eps, 1, 4.0), tol);
+        scene(
+            &format!("a dome t={t} d={d}"),
+            M,
+            &dome(t, d * eps, 1, 4.0),
+            tol,
+        );
     }
 }
 
@@ -397,7 +402,12 @@ fn merge_flatten_probe_b_bump() {
     let tol = Tol::witness();
     let eps = tol.eps();
     for &(t, d) in &[(4usize, 0.1f64), (7, 0.1)] {
-        scene(&format!("b bump t={t} d={d}"), M, &bump(t, d * eps, 2, 2.0), tol);
+        scene(
+            &format!("b bump t={t} d={d}"),
+            M,
+            &bump(t, d * eps, 2, 2.0),
+            tol,
+        );
     }
 }
 

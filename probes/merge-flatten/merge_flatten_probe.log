@@ -1,0 +1,96 @@
+## CAD_TOLERANCE_EPS=default
+PROBE [a dome t=5 d=0.05] eps=1e-9 K=10 m=96 levels=7 faces=674 top faces=577 heights/eps=[0.00, 0.00, 0.25, 0.45, 0.60, 0.70, 0.75] peak=0.75eps pair proxy: corner 0.40eps, levered 0.43eps
+PROBE [a dome t=5 d=0.05] input tier3: ERR kinds {"MergeableFacesAtRest": 1152, "ScaffoldAtRest": 1152}
+PROBE [a dome t=5 d=0.05] merge Ok: 1 groups, sizes [577], skipped 0
+PROBE [a dome t=5 d=0.05]   group kept FaceKey(1v1) (top face: true), kept plane n=[1.279819929937307e-41, -7.313256742498896e-41, 1.0] o.z=7.500000000000021e-10; absorbed 576 (576 top), killed vertices 576, max killed-vertex dist 0.750eps, max constituent-corner dist 0.750eps, rim dist 0.750eps, surviving top-vertex dist 0.750eps
+PROBE [a dome t=5 d=0.05] result faces 98 vertices 192 tier3 ok
+PROBE [a dome t=5 d=0.1] eps=1e-9 K=10 m=96 levels=7 faces=674 top faces=577 heights/eps=[0.00, 0.00, 0.50, 0.90, 1.20, 1.40, 1.50] peak=1.50eps pair proxy: corner 0.80eps, levered 0.87eps
+PROBE [a dome t=5 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 1152, "ScaffoldAtRest": 1152}
+PROBE [a dome t=5 d=0.1] merge REFUSED: merge_coplanar_faces: a face the merge decided one carrier with its run does not certify on the record the run was left on: edge EdgeKey(193v1)'s description does not certify: the residual against one of the edge's surfaces at sample 0 escalated: margin -1.5000000000000041e-9 lies inside the ambiguity band (1e-9, 1e-8). There is no way through: this is a kernel defect; report it
+PROBE [a dome t=12 d=0.05] eps=1e-9 K=10 m=96 levels=14 faces=1346 top faces=1249 heights/eps=[0.00, 0.00, 0.60, 1.15, 1.65, 2.10, 2.50, 2.85, 3.15, 3.40, 3.60, 3.75, 3.85, 3.90] peak=3.90eps pair proxy: corner 0.60eps, levered 0.84eps
+PROBE [a dome t=12 d=0.05] input tier3: ERR kinds {"MergeableFacesAtRest": 2496, "ScaffoldAtRest": 2496}
+PROBE [a dome t=12 d=0.05] merge REFUSED: merge_coplanar_faces: a face the merge decided one carrier with its run does not certify on the record the run was left on: edge EdgeKey(193v1)'s description does not certify: the residual against one of the edge's surfaces at sample 0 escalated: margin -3.899999999999992e-9 lies inside the ambiguity band (1e-9, 1e-8). There is no way through: this is a kernel defect; report it
+PROBE [b bump t=4 d=0.1] eps=1e-9 K=10 m=96 levels=17 faces=1634 top faces=1537 heights/eps=[0.00, 0.00, 0.10, 0.30, 0.60, 1.00, 1.30, 1.50, 1.60, 1.60, 1.50, 1.30, 1.00, 0.60, 0.30, 0.10, 0.00] peak=1.60eps pair proxy: corner 0.40eps, levered 0.48eps
+PROBE [b bump t=4 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 3072, "ScaffoldAtRest": 3072}
+PROBE [b bump t=4 d=0.1] merge Ok: 1 groups, sizes [1537], skipped 0
+PROBE [b bump t=4 d=0.1]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=0e0; absorbed 1536 (1536 top), killed vertices 1536, max killed-vertex dist 1.600eps, max constituent-corner dist 1.600eps, rim dist 0.000eps, surviving top-vertex dist 0.000eps
+PROBE [b bump t=4 d=0.1] result faces 98 vertices 192 tier3 ok
+PROBE [b bump t=7 d=0.1] eps=1e-9 K=10 m=96 levels=29 faces=2786 top faces=2689 heights/eps=[0.00, 0.00, 0.10, 0.30, 0.60, 1.00, 1.50, 2.10, 2.80, 3.40, 3.90, 4.30, 4.60, 4.80, 4.90, 4.90, 4.80, 4.60, 4.30, 3.90, 3.40, 2.80, 2.10, 1.50, 1.00, 0.60, 0.30, 0.10, 0.00] peak=4.90eps pair proxy: corner 0.40eps, levered 0.48eps
+PROBE [b bump t=7 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 5376, "ScaffoldAtRest": 5376}
+PROBE [b bump t=7 d=0.1] merge Ok: 1 groups, sizes [2689], skipped 0
+PROBE [b bump t=7 d=0.1]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=0e0; absorbed 2688 (2688 top), killed vertices 2688, max killed-vertex dist 4.900eps, max constituent-corner dist 4.900eps, rim dist 0.000eps, surviving top-vertex dist 0.000eps
+PROBE [b bump t=7 d=0.1] result faces 98 vertices 192 tier3 ok
+PROBE [b bump t=11 d=0.1] eps=1e-9 K=10 m=96 levels=45 faces=4322 top faces=4225 heights/eps=[0.00, 0.00, 0.10, 0.30, 0.60, 1.00, 1.50, 2.10, 2.80, 3.60, 4.50, 5.50, 6.60, 7.60, 8.50, 9.30, 10.00, 10.60, 11.10, 11.50, 11.80, 12.00, 12.10, 12.10, 12.00, 11.80, 11.50, 11.10, 10.60, 10.00, 9.30, 8.50, 7.60, 6.60, 5.50, 4.50, 3.60, 2.80, 2.10, 1.50, 1.00, 0.60, 0.30, 0.10, 0.00] peak=12.10eps pair proxy: corner 0.40eps, levered 0.48eps
+PROBE [b bump t=11 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 8448, "ScaffoldAtRest": 8448}
+PROBE [b bump t=11 d=0.1] merge Ok: 1 groups, sizes [4225], skipped 0
+PROBE [b bump t=11 d=0.1]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=0e0; absorbed 4224 (4224 top), killed vertices 4224, max killed-vertex dist 12.100eps, max constituent-corner dist 12.100eps, rim dist 0.000eps, surviving top-vertex dist 0.000eps
+PROBE [b bump t=11 d=0.1] result faces 98 vertices 192 tier3 ok
+PROBE [c bump t=3 d=0.1] eps=1e-9 K=10 m=96 levels=13 faces=1250 top faces=1153 heights/eps=[0.00, 0.00, 0.10, 0.30, 0.60, 0.80, 0.90, 0.90, 0.80, 0.60, 0.30, 0.10, 0.00] peak=0.90eps pair proxy: corner 0.40eps, levered 0.48eps
+PROBE [c bump t=3 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 2304, "ScaffoldAtRest": 2304}
+PROBE [c bump t=3 d=0.1] merge Ok: 1 groups, sizes [1153], skipped 0
+PROBE [c bump t=3 d=0.1]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=0e0; absorbed 1152 (1152 top), killed vertices 1152, max killed-vertex dist 0.900eps, max constituent-corner dist 0.900eps, rim dist 0.000eps, surviving top-vertex dist 0.000eps
+PROBE [c bump t=3 d=0.1] result faces 98 vertices 192 tier3 ok
+## CAD_TOLERANCE_EPS=1e-6
+PROBE [a dome t=5 d=0.05] eps=1e-6 K=10 m=96 levels=7 faces=674 top faces=577 heights/eps=[0.00, 0.00, 0.25, 0.45, 0.60, 0.70, 0.75] peak=0.75eps pair proxy: corner 0.40eps, levered 0.43eps
+PROBE [a dome t=5 d=0.05] input tier3: ERR kinds {"MergeableFacesAtRest": 1152, "ScaffoldAtRest": 1152}
+PROBE [a dome t=5 d=0.05] merge Ok: 1 groups, sizes [577], skipped 0
+PROBE [a dome t=5 d=0.05]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=7.5e-7; absorbed 576 (576 top), killed vertices 576, max killed-vertex dist 0.750eps, max constituent-corner dist 0.750eps, rim dist 0.750eps, surviving top-vertex dist 0.750eps
+PROBE [a dome t=5 d=0.05] result faces 98 vertices 192 tier3 ok
+PROBE [a dome t=5 d=0.1] eps=1e-6 K=10 m=96 levels=7 faces=674 top faces=577 heights/eps=[0.00, 0.00, 0.50, 0.90, 1.20, 1.40, 1.50] peak=1.50eps pair proxy: corner 0.80eps, levered 0.87eps
+PROBE [a dome t=5 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 1152, "ScaffoldAtRest": 1152}
+PROBE [a dome t=5 d=0.1] merge REFUSED: merge_coplanar_faces: a face the merge decided one carrier with its run does not certify on the record the run was left on: edge EdgeKey(193v1)'s description does not certify: the residual against one of the edge's surfaces at sample 0 escalated: margin -1.5e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6). There is no way through: this is a kernel defect; report it
+PROBE [a dome t=12 d=0.05] eps=1e-6 K=10 m=96 levels=14 faces=1346 top faces=1249 heights/eps=[0.00, 0.00, 0.60, 1.15, 1.65, 2.10, 2.50, 2.85, 3.15, 3.40, 3.60, 3.75, 3.85, 3.90] peak=3.90eps pair proxy: corner 0.60eps, levered 0.84eps
+PROBE [a dome t=12 d=0.05] input tier3: ERR kinds {"MergeableFacesAtRest": 2496, "ScaffoldAtRest": 2496}
+PROBE [a dome t=12 d=0.05] merge REFUSED: merge_coplanar_faces: a face the merge decided one carrier with its run does not certify on the record the run was left on: edge EdgeKey(193v1)'s description does not certify: the residual against one of the edge's surfaces at sample 0 escalated: margin -3.899999999999991e-6 lies inside the ambiguity band (1e-6, 9.999999999999999e-6). There is no way through: this is a kernel defect; report it
+PROBE [b bump t=4 d=0.1] eps=1e-6 K=10 m=96 levels=17 faces=1634 top faces=1537 heights/eps=[0.00, 0.00, 0.10, 0.30, 0.60, 1.00, 1.30, 1.50, 1.60, 1.60, 1.50, 1.30, 1.00, 0.60, 0.30, 0.10, 0.00] peak=1.60eps pair proxy: corner 0.40eps, levered 0.48eps
+PROBE [b bump t=4 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 3072, "ScaffoldAtRest": 3072}
+PROBE [b bump t=4 d=0.1] merge Ok: 1 groups, sizes [1537], skipped 0
+PROBE [b bump t=4 d=0.1]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=0e0; absorbed 1536 (1536 top), killed vertices 1536, max killed-vertex dist 1.600eps, max constituent-corner dist 1.600eps, rim dist 0.000eps, surviving top-vertex dist 0.000eps
+PROBE [b bump t=4 d=0.1] result faces 98 vertices 192 tier3 ok
+PROBE [b bump t=7 d=0.1] eps=1e-6 K=10 m=96 levels=29 faces=2786 top faces=2689 heights/eps=[0.00, 0.00, 0.10, 0.30, 0.60, 1.00, 1.50, 2.10, 2.80, 3.40, 3.90, 4.30, 4.60, 4.80, 4.90, 4.90, 4.80, 4.60, 4.30, 3.90, 3.40, 2.80, 2.10, 1.50, 1.00, 0.60, 0.30, 0.10, 0.00] peak=4.90eps pair proxy: corner 0.40eps, levered 0.48eps
+PROBE [b bump t=7 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 5376, "ScaffoldAtRest": 5376}
+PROBE [b bump t=7 d=0.1] merge Ok: 1 groups, sizes [2689], skipped 0
+PROBE [b bump t=7 d=0.1]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=0e0; absorbed 2688 (2688 top), killed vertices 2688, max killed-vertex dist 4.900eps, max constituent-corner dist 4.900eps, rim dist 0.000eps, surviving top-vertex dist 0.000eps
+PROBE [b bump t=7 d=0.1] result faces 98 vertices 192 tier3 ok
+PROBE [b bump t=11 d=0.1] eps=1e-6 K=10 m=96 levels=45 faces=4322 top faces=4225 heights/eps=[0.00, 0.00, 0.10, 0.30, 0.60, 1.00, 1.50, 2.10, 2.80, 3.60, 4.50, 5.50, 6.60, 7.60, 8.50, 9.30, 10.00, 10.60, 11.10, 11.50, 11.80, 12.00, 12.10, 12.10, 12.00, 11.80, 11.50, 11.10, 10.60, 10.00, 9.30, 8.50, 7.60, 6.60, 5.50, 4.50, 3.60, 2.80, 2.10, 1.50, 1.00, 0.60, 0.30, 0.10, 0.00] peak=12.10eps pair proxy: corner 0.40eps, levered 0.48eps
+PROBE [b bump t=11 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 8448, "ScaffoldAtRest": 8448}
+PROBE [b bump t=11 d=0.1] merge Ok: 1 groups, sizes [4225], skipped 0
+PROBE [b bump t=11 d=0.1]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=0e0; absorbed 4224 (4224 top), killed vertices 4224, max killed-vertex dist 12.100eps, max constituent-corner dist 12.100eps, rim dist 0.000eps, surviving top-vertex dist 0.000eps
+PROBE [b bump t=11 d=0.1] result faces 98 vertices 192 tier3 ok
+PROBE [c bump t=3 d=0.1] eps=1e-6 K=10 m=96 levels=13 faces=1250 top faces=1153 heights/eps=[0.00, 0.00, 0.10, 0.30, 0.60, 0.80, 0.90, 0.90, 0.80, 0.60, 0.30, 0.10, 0.00] peak=0.90eps pair proxy: corner 0.40eps, levered 0.48eps
+PROBE [c bump t=3 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 2304, "ScaffoldAtRest": 2304}
+PROBE [c bump t=3 d=0.1] merge Ok: 1 groups, sizes [1153], skipped 0
+PROBE [c bump t=3 d=0.1]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=0e0; absorbed 1152 (1152 top), killed vertices 1152, max killed-vertex dist 0.900eps, max constituent-corner dist 0.900eps, rim dist 0.000eps, surviving top-vertex dist 0.000eps
+PROBE [c bump t=3 d=0.1] result faces 98 vertices 192 tier3 ok
+## CAD_TOLERANCE_EPS=1e-12
+PROBE [a dome t=5 d=0.05] eps=1e-12 K=10 m=96 levels=7 faces=674 top faces=577 heights/eps=[0.00, 0.00, 0.25, 0.45, 0.60, 0.70, 0.75] peak=0.75eps pair proxy: corner 0.40eps, levered 0.43eps
+PROBE [a dome t=5 d=0.05] input tier3: ERR kinds {"MergeableFacesAtRest": 1152, "ScaffoldAtRest": 1152}
+PROBE [a dome t=5 d=0.05] merge Ok: 1 groups, sizes [577], skipped 0
+PROBE [a dome t=5 d=0.05]   group kept FaceKey(1v1) (top face: true), kept plane n=[-5.80275498367222e-45, -4.642203986937776e-44, 1.0] o.z=7.499999999999986e-13; absorbed 576 (576 top), killed vertices 576, max killed-vertex dist 0.750eps, max constituent-corner dist 0.750eps, rim dist 0.750eps, surviving top-vertex dist 0.750eps
+PROBE [a dome t=5 d=0.05] result faces 98 vertices 192 tier3 ok
+PROBE [a dome t=5 d=0.1] eps=1e-12 K=10 m=96 levels=7 faces=674 top faces=577 heights/eps=[0.00, 0.00, 0.50, 0.90, 1.20, 1.40, 1.50] peak=1.50eps pair proxy: corner 0.80eps, levered 0.87eps
+PROBE [a dome t=5 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 1152, "ScaffoldAtRest": 1152}
+PROBE [a dome t=5 d=0.1] merge REFUSED: merge_coplanar_faces: a face the merge decided one carrier with its run does not certify on the record the run was left on: edge EdgeKey(193v1)'s description does not certify: the residual against one of the edge's surfaces at sample 0 escalated: margin -1.4999999999999972e-12 lies inside the ambiguity band (1e-12, 1e-11). There is no way through: this is a kernel defect; report it
+PROBE [a dome t=12 d=0.05] eps=1e-12 K=10 m=96 levels=14 faces=1346 top faces=1249 heights/eps=[0.00, 0.00, 0.60, 1.15, 1.65, 2.10, 2.50, 2.85, 3.15, 3.40, 3.60, 3.75, 3.85, 3.90] peak=3.90eps pair proxy: corner 0.60eps, levered 0.84eps
+PROBE [a dome t=12 d=0.05] input tier3: ERR kinds {"MergeableFacesAtRest": 2496, "ScaffoldAtRest": 2496}
+PROBE [a dome t=12 d=0.05] merge REFUSED: merge_coplanar_faces: a face the merge decided one carrier with its run does not certify on the record the run was left on: edge EdgeKey(193v1)'s description does not certify: the residual against one of the edge's surfaces at sample 0 escalated: margin -3.900000000000004e-12 lies inside the ambiguity band (1e-12, 1e-11). There is no way through: this is a kernel defect; report it
+PROBE [b bump t=4 d=0.1] eps=1e-12 K=10 m=96 levels=17 faces=1634 top faces=1537 heights/eps=[0.00, 0.00, 0.10, 0.30, 0.60, 1.00, 1.30, 1.50, 1.60, 1.60, 1.50, 1.30, 1.00, 0.60, 0.30, 0.10, 0.00] peak=1.60eps pair proxy: corner 0.40eps, levered 0.48eps
+PROBE [b bump t=4 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 3072, "ScaffoldAtRest": 3072}
+PROBE [b bump t=4 d=0.1] merge Ok: 1 groups, sizes [1537], skipped 0
+PROBE [b bump t=4 d=0.1]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=0e0; absorbed 1536 (1536 top), killed vertices 1536, max killed-vertex dist 1.600eps, max constituent-corner dist 1.600eps, rim dist 0.000eps, surviving top-vertex dist 0.000eps
+PROBE [b bump t=4 d=0.1] result faces 98 vertices 192 tier3 ok
+PROBE [b bump t=7 d=0.1] eps=1e-12 K=10 m=96 levels=29 faces=2786 top faces=2689 heights/eps=[0.00, 0.00, 0.10, 0.30, 0.60, 1.00, 1.50, 2.10, 2.80, 3.40, 3.90, 4.30, 4.60, 4.80, 4.90, 4.90, 4.80, 4.60, 4.30, 3.90, 3.40, 2.80, 2.10, 1.50, 1.00, 0.60, 0.30, 0.10, 0.00] peak=4.90eps pair proxy: corner 0.40eps, levered 0.48eps
+PROBE [b bump t=7 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 5376, "ScaffoldAtRest": 5376}
+PROBE [b bump t=7 d=0.1] merge Ok: 1 groups, sizes [2689], skipped 0
+PROBE [b bump t=7 d=0.1]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=0e0; absorbed 2688 (2688 top), killed vertices 2688, max killed-vertex dist 4.900eps, max constituent-corner dist 4.900eps, rim dist 0.000eps, surviving top-vertex dist 0.000eps
+PROBE [b bump t=7 d=0.1] result faces 98 vertices 192 tier3 ok
+PROBE [b bump t=11 d=0.1] eps=1e-12 K=10 m=96 levels=45 faces=4322 top faces=4225 heights/eps=[0.00, 0.00, 0.10, 0.30, 0.60, 1.00, 1.50, 2.10, 2.80, 3.60, 4.50, 5.50, 6.60, 7.60, 8.50, 9.30, 10.00, 10.60, 11.10, 11.50, 11.80, 12.00, 12.10, 12.10, 12.00, 11.80, 11.50, 11.10, 10.60, 10.00, 9.30, 8.50, 7.60, 6.60, 5.50, 4.50, 3.60, 2.80, 2.10, 1.50, 1.00, 0.60, 0.30, 0.10, 0.00] peak=12.10eps pair proxy: corner 0.40eps, levered 0.48eps
+PROBE [b bump t=11 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 8448, "ScaffoldAtRest": 8448}
+PROBE [b bump t=11 d=0.1] merge Ok: 1 groups, sizes [4225], skipped 0
+PROBE [b bump t=11 d=0.1]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=0e0; absorbed 4224 (4224 top), killed vertices 4224, max killed-vertex dist 12.100eps, max constituent-corner dist 12.100eps, rim dist 0.000eps, surviving top-vertex dist 0.000eps
+PROBE [b bump t=11 d=0.1] result faces 98 vertices 192 tier3 ok
+PROBE [c bump t=3 d=0.1] eps=1e-12 K=10 m=96 levels=13 faces=1250 top faces=1153 heights/eps=[0.00, 0.00, 0.10, 0.30, 0.60, 0.80, 0.90, 0.90, 0.80, 0.60, 0.30, 0.10, 0.00] peak=0.90eps pair proxy: corner 0.40eps, levered 0.48eps
+PROBE [c bump t=3 d=0.1] input tier3: ERR kinds {"MergeableFacesAtRest": 2304, "ScaffoldAtRest": 2304}
+PROBE [c bump t=3 d=0.1] merge Ok: 1 groups, sizes [1153], skipped 0
+PROBE [c bump t=3 d=0.1]   group kept FaceKey(1v1) (top face: true), kept plane n=[0.0, 0.0, 1.0] o.z=0e0; absorbed 1152 (1152 top), killed vertices 1152, max killed-vertex dist 0.900eps, max constituent-corner dist 0.900eps, rim dist 0.000eps, surviving top-vertex dist 0.000eps
+PROBE [c bump t=3 d=0.1] result faces 98 vertices 192 tier3 ok

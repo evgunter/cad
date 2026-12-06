@@ -104,7 +104,14 @@ fn step_text(verts: &[[f64; 3]], faces: &[Vec<usize>], eps: f64) -> String {
         id
     };
     let r = |v: f64| fmt_real(v, "probe").unwrap();
-    let pt = |p: [f64; 3]| format!("CARTESIAN_POINT('', ({}, {}, {}))", r(p[0]), r(p[1]), r(p[2]));
+    let pt = |p: [f64; 3]| {
+        format!(
+            "CARTESIAN_POINT('', ({}, {}, {}))",
+            r(p[0]),
+            r(p[1]),
+            r(p[2])
+        )
+    };
     let dir = |d: [f64; 3]| format!("DIRECTION('', ({}, {}, {}))", r(d[0]), r(d[1]), r(d[2]));
     let mut vid = Vec::new();
     for &p in verts {
@@ -129,7 +136,10 @@ fn step_text(verts: &[[f64; 3]], faces: &[Vec<usize>], eps: f64) -> String {
         let o = ent(&mut out, pt(verts[f[0]]));
         let a = ent(&mut out, dir(n));
         let b = ent(&mut out, dir(u));
-        let ax = ent(&mut out, format!("AXIS2_PLACEMENT_3D('', #{o}, #{a}, #{b})"));
+        let ax = ent(
+            &mut out,
+            format!("AXIS2_PLACEMENT_3D('', #{o}, #{a}, #{b})"),
+        );
         let pl = ent(&mut out, format!("PLANE('', #{ax})"));
         let mut oes = Vec::new();
         for (i, &a) in f.iter().enumerate() {
@@ -151,23 +161,49 @@ fn step_text(verts: &[[f64; 3]], faces: &[Vec<usize>], eps: f64) -> String {
                 e
             };
             let sense = if a < b { ".T." } else { ".F." };
-            oes.push(ent(&mut out, format!("ORIENTED_EDGE('', *, *, #{e}, {sense})")));
+            oes.push(ent(
+                &mut out,
+                format!("ORIENTED_EDGE('', *, *, #{e}, {sense})"),
+            ));
         }
-        let list = oes.iter().map(|e| format!("#{e}")).collect::<Vec<_>>().join(", ");
+        let list = oes
+            .iter()
+            .map(|e| format!("#{e}"))
+            .collect::<Vec<_>>()
+            .join(", ");
         let lp = ent(&mut out, format!("EDGE_LOOP('', ({list}))"));
         let fb = ent(&mut out, format!("FACE_OUTER_BOUND('', #{lp}, .T.)"));
-        face_ids.push(ent(&mut out, format!("ADVANCED_FACE('', (#{fb}), #{pl}, .T.)")));
+        face_ids.push(ent(
+            &mut out,
+            format!("ADVANCED_FACE('', (#{fb}), #{pl}, .T.)"),
+        ));
     }
-    let list = face_ids.iter().map(|e| format!("#{e}")).collect::<Vec<_>>().join(", ");
+    let list = face_ids
+        .iter()
+        .map(|e| format!("#{e}"))
+        .collect::<Vec<_>>()
+        .join(", ");
     let sh = ent(&mut out, format!("CLOSED_SHELL('', ({list}))"));
     let brep = ent(&mut out, format!("MANIFOLD_SOLID_BREP('part', #{sh})"));
     let o = ent(&mut out, pt([0.0; 3]));
     let z = ent(&mut out, dir([0.0, 0.0, 1.0]));
     let x = ent(&mut out, dir([1.0, 0.0, 0.0]));
-    let ax = ent(&mut out, format!("AXIS2_PLACEMENT_3D('', #{o}, #{z}, #{x})"));
-    let lu = ent(&mut out, "( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($, .METRE.) )".into());
-    let au = ent(&mut out, "( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($, .RADIAN.) )".into());
-    let su = ent(&mut out, "( NAMED_UNIT(*) SI_UNIT($, .STERADIAN.) SOLID_ANGLE_UNIT() )".into());
+    let ax = ent(
+        &mut out,
+        format!("AXIS2_PLACEMENT_3D('', #{o}, #{z}, #{x})"),
+    );
+    let lu = ent(
+        &mut out,
+        "( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($, .METRE.) )".into(),
+    );
+    let au = ent(
+        &mut out,
+        "( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($, .RADIAN.) )".into(),
+    );
+    let su = ent(
+        &mut out,
+        "( NAMED_UNIT(*) SI_UNIT($, .STERADIAN.) SOLID_ANGLE_UNIT() )".into(),
+    );
     let un = ent(
         &mut out,
         format!(
@@ -192,16 +228,36 @@ fn step_text(verts: &[[f64; 3]], faces: &[Vec<usize>], eps: f64) -> String {
     );
     ent(
         &mut out,
-        format!("APPLICATION_PROTOCOL_DEFINITION('international standard', 'automotive_design', 2000, #{ac})"),
+        format!(
+            "APPLICATION_PROTOCOL_DEFINITION('international standard', 'automotive_design', 2000, #{ac})"
+        ),
     );
-    let pc = ent(&mut out, format!("PRODUCT_CONTEXT('', #{ac}, 'mechanical')"));
+    let pc = ent(
+        &mut out,
+        format!("PRODUCT_CONTEXT('', #{ac}, 'mechanical')"),
+    );
     let pr = ent(&mut out, format!("PRODUCT('part', 'part', '', (#{pc}))"));
-    let pf = ent(&mut out, format!("PRODUCT_DEFINITION_FORMATION('', '', #{pr})"));
-    let pdc = ent(&mut out, format!("PRODUCT_DEFINITION_CONTEXT('part definition', #{ac}, 'design')"));
-    let pd = ent(&mut out, format!("PRODUCT_DEFINITION('design', '', #{pf}, #{pdc})"));
+    let pf = ent(
+        &mut out,
+        format!("PRODUCT_DEFINITION_FORMATION('', '', #{pr})"),
+    );
+    let pdc = ent(
+        &mut out,
+        format!("PRODUCT_DEFINITION_CONTEXT('part definition', #{ac}, 'design')"),
+    );
+    let pd = ent(
+        &mut out,
+        format!("PRODUCT_DEFINITION('design', '', #{pf}, #{pdc})"),
+    );
     let ps = ent(&mut out, format!("PRODUCT_DEFINITION_SHAPE('', '', #{pd})"));
-    ent(&mut out, format!("SHAPE_DEFINITION_REPRESENTATION(#{ps}, #{rep})"));
-    ent(&mut out, format!("PRODUCT_RELATED_PRODUCT_CATEGORY('part', $, (#{pr}))"));
+    ent(
+        &mut out,
+        format!("SHAPE_DEFINITION_REPRESENTATION(#{ps}, #{rep})"),
+    );
+    ent(
+        &mut out,
+        format!("PRODUCT_RELATED_PRODUCT_CATEGORY('part', $, (#{pr}))"),
+    );
     format!(
         "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''), '2;1');\n\
          FILE_NAME('part.step', '1970-01-01T00:00:00', (''), (''), 'probe', '', '');\n\
@@ -272,6 +328,11 @@ fn merge_flatten_import_probe() {
     let eps = tol.eps();
     let m = 96;
     for &(t, d) in &[(3usize, 0.05f64), (5, 0.05), (7, 0.05), (10, 0.05)] {
-        scene(&format!("bump t={t} d={d}"), m, &bump(t, d * eps, 2, 2.0), tol);
+        scene(
+            &format!("bump t={t} d={d}"),
+            m,
+            &bump(t, d * eps, 2, 2.0),
+            tol,
+        );
     }
 }
