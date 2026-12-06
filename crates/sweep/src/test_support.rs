@@ -1491,6 +1491,13 @@ pub fn faces_around<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<FaceKey> {
     out
 }
 
+/// **A blend record no surgery wrote**, for a row that plants its own
+/// rows to reach a reading no blend run makes.
+#[must_use]
+pub fn unwritten_blend_naming() -> crate::blend::BlendNaming {
+    crate::blend::BlendNaming::unwritten()
+}
+
 /// **Naming totality on any blend result — open bands, corners and
 /// closed-rim bands — in every direction the birth records owe.**
 ///
@@ -1518,10 +1525,7 @@ pub fn assert_naming_totality<T: topo::AtRestPolicy>(
     requested: &[EdgeKey],
     what: &str,
 ) {
-    let rec = out
-        .naming
-        .as_ref()
-        .unwrap_or_else(|| panic!("{what}: the surgery records its births"));
+    let rec = &out.naming;
     // Every birth row of every band — the blank phase's, the ruled
     // band's and the rim phase's — so the walk is total over whatever
     // the request carved.

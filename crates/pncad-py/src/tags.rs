@@ -126,7 +126,6 @@ use pncad::analysis::{
     AnalysisPolicyError, BudgetKind, DifferenceKind, DriveRefusal, McRefusal, MeasureUnavailable,
     ParamBoxError, RangeRefusal, RefusalReason, SeedError, Unproven,
 };
-use pncad::document::LabelFault;
 use pncad::document::{
     AtRestEvidence, AttrKind, Axis3, BoundEnd, CheckEvidence, ChecksError, Coord, DimensionError,
     Distribution, DistributionFault, DistributionField, EditError, EvalError, FlattenError,
@@ -136,6 +135,7 @@ use pncad::document::{
     ResolveFault, SectionIdFault, ShellClassifyError, SlotId, SnapshotError, SplitError,
     StepHandleRefusal, StepIdFault, TargetAxis, Unlocalized, UpdateError,
 };
+use pncad::document::{LabelFault, PathSweepRefusal};
 use pncad::geom_core::{BandError, BandField, FrameError, FrameInput};
 use pncad::mesh::TessellateError;
 use pncad::profile::{
@@ -154,7 +154,8 @@ use pncad::step_import::{
 };
 use pncad::sweep::blend::{BlendError, UnbuiltEnd};
 use pncad::sweep::{
-    ExtrudeError, LoftError, ProfileRefusal, RevolveError, SegmentError, SkinError, TubeError,
+    ExtrudeError, LoftError, PathSweepError, ProfileRefusal, RevolveError, SegmentError, SkinError,
+    TubeError,
 };
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
@@ -964,6 +965,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
     match class {
         C::Expr => "expr",
         C::Profile => "profile",
+        C::RepeatedProfile => "repeated_profile",
         C::ProfileReplay => "profile_replay",
         C::ProfileLaneReplay => "profile_lane_replay",
         C::Trace => "trace",
@@ -990,7 +992,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::Motion => "motion",
         C::Skin => "skin",
         C::Loft => "loft",
-        C::CurvedSolidFrontier => "curved_solid_frontier",
+        C::PathSweep => "path_sweep",
         C::MissingInput => "missing_input",
         C::MeasureRefUnreadable => "measure_ref_unreadable",
         C::MeasureUnsupported => "measure_unsupported",
@@ -1139,6 +1141,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
     match kind {
         NodeErrorKind::Expr { source, .. } => Some(eval_error_tag(source)),
         NodeErrorKind::Profile(inner) => Some(profile_error_tag(inner)),
+        NodeErrorKind::RepeatedProfile { error, .. } => Some(profile_error_tag(error)),
         NodeErrorKind::ProfileReplay { error, .. } => Some(replay_error_tag(&error.kind)),
         // The lane's own geometry refusing carries no record, and
         // `None` says so rather than naming a decision nothing
@@ -1161,7 +1164,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::Motion(inner) => Some(rigid_motion_error_tag(inner)),
         NodeErrorKind::Skin(inner) => Some(skin_error_tag(inner)),
         NodeErrorKind::Loft(inner) => Some(loft_error_tag(inner)),
-        NodeErrorKind::CurvedSolidFrontier { .. } => None,
+        NodeErrorKind::PathSweep(inner) => Some(path_sweep_refusal_tag(inner)),
         NodeErrorKind::MissingInput { .. } => None,
         NodeErrorKind::ToleranceConflict { .. } => None,
         NodeErrorKind::ParamBox { source } => Some(param_box_error_tag(source)),
@@ -1839,6 +1842,47 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
     }
 }
 
+/// The stable tag for a path sweep's refusal — the inner arm of
+/// [`NodeErrorKind::PathSweep`]: the document's own two (a cusp, a
+/// section not wholly outside a corner's bend), or the chain sweep's.
+pub fn path_sweep_refusal_tag(err: &PathSweepRefusal) -> &'static str {
+    match err {
+        PathSweepRefusal::Cusp { .. } => "cusp",
+        PathSweepRefusal::Corner { .. } => "corner",
+        PathSweepRefusal::Build { source, .. } => path_sweep_error_tag(source),
+    }
+}
+
+/// The stable tag for the chain sweep's refusal (`sweep::path_sweep`),
+/// the `Build` arm of [`path_sweep_refusal_tag`]. A turn whose section
+/// reaches across its axis is `crosses_axis`; a turn's other refusals
+/// are `turn`, its message carrying the revolve's own.
+pub fn path_sweep_error_tag(err: &PathSweepError) -> &'static str {
+    match err {
+        PathSweepError::Band(_) => "band",
+        PathSweepError::EmptyProfile => "empty_profile",
+        PathSweepError::NoLegs => "no_legs",
+        PathSweepError::Section { .. } => "section",
+        PathSweepError::Line { .. } => "line",
+        PathSweepError::Turn {
+            source: RevolveError::VertexCrossesAxis { .. },
+            ..
+        } => "crosses_axis",
+        PathSweepError::Turn { .. } => "turn",
+        PathSweepError::TurnsBack { .. } => "turns_back",
+        PathSweepError::TouchesAxis { .. } => "touches_axis",
+        PathSweepError::NotPlanar { .. } => "not_planar",
+        PathSweepError::PlanarUndecided { .. } => "planar_undecided",
+        PathSweepError::CoaxialUndecided { .. } => "coaxial_undecided",
+        PathSweepError::FullTurnLoop { .. } => "full_turn_loop",
+        PathSweepError::JointUnstated { .. } => "joint_unstated",
+        PathSweepError::SliverRim { .. } => "sliver_rim",
+        PathSweepError::SmoothJoinRefuted { .. } => "smooth_join_refuted",
+        PathSweepError::NotFinished { .. } => "not_finished",
+        PathSweepError::Op { .. } => "op",
+    }
+}
+
 /// The stable tag for a classification band that could not be formed
 /// — the inner arm of [`NodeErrorKind::Band`], and the arm a dozen
 /// op refusals carry under their own `band` word one level down.
@@ -2023,6 +2067,10 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::Unminted => "unminted",
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
+        ProgramRefusal::Unlisted { .. } => "unlisted",
+        ProgramRefusal::NestedBlock { .. } => "nested_block",
+        ProgramRefusal::NotAnIndex { .. } => "not_an_index",
+        ProgramRefusal::StrayIndexRead { .. } => "stray_index_read",
         ProgramRefusal::NotAPath(_) => "not_a_path",
     }
 }
@@ -3622,7 +3670,7 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::Unminted => "unminted",
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
-        StepHandleRefusal::MemberNotOne { .. } => "member_not_one",
+        StepHandleRefusal::Repeated { .. } => "repeated_loop",
     }
 }
 

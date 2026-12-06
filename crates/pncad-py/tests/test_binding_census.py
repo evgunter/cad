@@ -1038,6 +1038,10 @@ BOUND_AS = {
     # refusal crosses as `not_a_path` at the carrier's second word, and
     # which fault it was in the message.
     "PathFault": "EditError.inner_variant",
+    # `StraySeat` is what `ProgramRefusal::StrayIndexRead` carries: the
+    # refusal crosses as `stray_index_read` at the carrier's second
+    # word, and which seat read the index in the message.
+    "StraySeat": "EditError.inner_variant",
     # Which primitive a measure is, without its references: Python reads
     # it as the primitive's verb word.
     "MeasureVerb": "MeasurePrimitive.verb",
@@ -2525,6 +2529,15 @@ NOT_BOUND = {
     # `EvaluationError.kind` — the same flattening the `UnitVec3`
     # bullet's `UnitVec3Error` records, one level in.
     "DirectionRefusal": SHAPE,
+    # A path sweep's refusal (`NodeErrorKind::PathSweep`'s payload): a
+    # cusp, or the kernel's chain sweep refusing. It crosses as the node
+    # error it is carried in, the tag `path_sweep` on
+    # `EvaluationError.kind`, its prose the failure's own `str()`.
+    "PathSweepRefusal": SHAPE,
+    # Where along the path a path sweep refused: a drawn leg, or the
+    # corner after one. It crosses inside its refusal's message, which
+    # spells the leg in the author's count.
+    "PathPlace": SHAPE,
     # `SnapshotError::InputList`'s payload: which of a node's own list
     # or designation rules a file broke. It crosses as its carrier does,
     # `PersistError.inner_variant == "input_list"` with the sentence in

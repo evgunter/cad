@@ -148,9 +148,10 @@ pub use eval::{
     Citing, ComputingTwist, ContentBits, ContentKey, DEFAULT_MEMBER_BUDGET, DirectionRefusal,
     Epoch, EvalCounters, EvalOptions, EvalOutcome, EvalScalar, Evaluation, FamilyBodies,
     FamilyPlace, FamilyResult, Framed, Held, NamingKey, NaryAt, NodeError, NodeErrorClass,
-    NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, NotNamed, PartFault, Piece,
-    Pieces, PoseValue, ProfileLane, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand,
-    SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate, traced_faces,
+    NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, NotNamed, PartFault,
+    PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, ProfileLane, ProfilePieces, Site,
+    SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, StoodBy, Stop, Stopped, ValuePayload,
+    evaluate, traced_faces,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
@@ -227,11 +228,11 @@ pub use product::{
     product, product_named, product_recorded,
 };
 pub use program::{
-    DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfilePartition, ProfilePayload,
-    ProfileProgram, ProgramArcData, ProgramRefusal, ProgramResolveFault, ProgramStep,
-    ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram, SlotPayload,
-    StepIdFault, StepSegmentsError, TraceCrossing, TracePassage, TraceSense, WrittenAt,
-    WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
+    BlockMembers, DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfilePartition,
+    ProfilePayload, ProfileProgram, ProgramArcData, ProgramRefusal, ProgramResolveFault,
+    ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram,
+    SlotPayload, StepIdFault, StepSegmentsError, StraySeat, TraceCrossing, TracePassage,
+    TraceSense, WrittenAt, WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,

@@ -2276,6 +2276,7 @@ fn node_error_tags_are_the_published_words() {
     published! {
         Expr => "expr",
         Profile => "profile",
+        RepeatedProfile => "repeated_profile",
         ProfileReplay => "profile_replay",
         Trace => "trace",
         ProfileLaneReplay => "profile_lane_replay",
@@ -2292,7 +2293,7 @@ fn node_error_tags_are_the_published_words() {
         Motion => "motion",
         Skin => "skin",
         Loft => "loft",
-        CurvedSolidFrontier => "curved_solid_frontier",
+        PathSweep => "path_sweep",
         MissingInput => "missing_input",
         ToleranceConflict => "tolerance_conflict",
         ParamBox => "param_box",
@@ -2431,6 +2432,26 @@ fn inner_arm_tags_are_stable() {
     assert_eq!(
         pair(&NodeErrorKind::Profile(ProfileError::PlaneNotFinite)),
         ("profile", Some("plane_not_finite"))
+    );
+    // A path sweep's corner refuses under its own word; the chain
+    // sweep's refusals cross under theirs.
+    assert_eq!(
+        pair(&NodeErrorKind::PathSweep(
+            pncad::document::PathSweepRefusal::Corner {
+                after: 0,
+                source: std::sync::Arc::new(pncad::sweep::PathSweepError::TurnsBack { leg: 1 }),
+            }
+        )),
+        ("path_sweep", Some("corner"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::PathSweep(
+            pncad::document::PathSweepRefusal::Build {
+                place: None,
+                source: std::sync::Arc::new(pncad::sweep::PathSweepError::NoLegs),
+            }
+        )),
+        ("path_sweep", Some("no_legs"))
     );
     // The blend's carrier word is the VERB, so the two words here are
     // "which blend" and "what it refused about" — the clearest case
@@ -5534,7 +5555,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "contact_carry",
             "count_out_of_range",
             "crossing_unverified",
-            "curved_solid_frontier",
             "degenerate_direction",
             "empty_operand",
             "escalated",
@@ -5585,6 +5605,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "past_session_box_placement",
             "past_session_box_profile_frame",
             "past_session_box_reflection",
+            "path_sweep",
             "payload_expr",
             "piece_shape",
             "pose_degenerate",
@@ -5595,6 +5616,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "profile_replay",
             "record_mispaired",
             "record_refused",
+            "repeated_profile",
             "revolve",
             "seed",
             "select_resolve",
@@ -5645,7 +5667,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "loft_error_tag",
             "naming_error_tag",
             "param_box_error_tag",
+            "path_sweep_refusal_tag",
             "pose_read_fault_tag",
+            "profile_error_tag",
             "profile_error_tag",
             "replay_error_tag",
             "resolve_error_tag",
@@ -5801,6 +5825,35 @@ const TAG_INVENTORY: &[TagEntry] = &[
         delegates: &[],
     },
     TagEntry {
+        function: "path_sweep_error_tag",
+        values: &[
+            "band",
+            "coaxial_undecided",
+            "crosses_axis",
+            "empty_profile",
+            "full_turn_loop",
+            "joint_unstated",
+            "line",
+            "no_legs",
+            "not_finished",
+            "not_planar",
+            "op",
+            "planar_undecided",
+            "section",
+            "sliver_rim",
+            "smooth_join_refuted",
+            "touches_axis",
+            "turn",
+            "turns_back",
+        ],
+        delegates: &[],
+    },
+    TagEntry {
+        function: "path_sweep_refusal_tag",
+        values: &["corner", "cusp"],
+        delegates: &["path_sweep_error_tag"],
+    },
+    TagEntry {
         function: "persist_error_tag",
         values: &[
             "dimension",
@@ -5913,12 +5966,16 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "program_refusal_tag",
         values: &[
             "geometry",
+            "nested_block",
             "not_a_path",
+            "not_an_index",
             "order",
             "resolve",
             "step_ids",
+            "stray_index_read",
             "trace",
             "transition",
+            "unlisted",
             "unminted",
             "validate",
         ],
@@ -6389,7 +6446,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "step_handle_refusal_tag",
         values: &[
             "handle_off_program",
-            "member_not_one",
+            "repeated_loop",
             "role_not_drawn",
             "step_ids",
             "unminted",
@@ -6779,7 +6836,7 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // name that nothing reads.
     ("anonymous_var_unread", 2),
     ("assertion_dimension", 2),
-    ("band", 17),
+    ("band", 18),
     // A coincidence: an analysis refinement that ran out of its budget
     // (`refusal_reason_tag`), and a measurement whose stated budget the
     // door refuses as no budget, under one reading or not finite
@@ -6798,8 +6855,14 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // other, so no pin is owed.
     ("coaxial", 2),
     ("containment", 2),
+    // A coincidence: a path sweep's section not wholly outside a
+    // corner's bend (`path_sweep_refusal_tag`), and a shell's corner.
+    ("corner", 2),
     ("corrupt", 2),
     ("cosurface_escalated", 2),
+    // A coincidence: a path's cusp a sweep cannot turn through
+    // (`path_sweep_refusal_tag`), and a declared coincidence's.
+    ("cusp", 2),
     // One fact (VR3) at the edit and load doors: a definition that
     // reads its own variable back.
     ("definition_cycle", 2),
@@ -6840,7 +6903,7 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // One fact: the extrude, the revolve and the loft or path sweep each
     // refuse a profile with no loops at their own door;
     // `an_empty_profile_is_one_word_at_every_sweep` pins them.
-    ("empty_profile", 3),
+    ("empty_profile", 4),
     ("escalated", 11),
     ("euler", 2),
     ("evaluation_of_another_document", 6),
@@ -6875,6 +6938,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // (`product_read_fault_tag`), and a source read of one
     // (`edit_inner_variant_tag`'s `SourceFault::Kind`).
     ("kind", 3),
+    // A coincidence: a path sweep's line leg refusing, and a promoted
+    // curve's kind.
+    ("line", 2),
     // One fact at the edit and load doors: a loft written as no loft
     // can be. The edit door publishes its fault on `inner_variant`;
     // the load door says it in the message alone.
@@ -6902,13 +6968,16 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // One fact (`topo::NotFinished`) at every door that finishes its own
     // result: an operation's node, and the extrude, revolve, loft and
     // blend doors, each refusing a result whose finish found findings.
-    ("not_finished", 5),
+    ("not_finished", 6),
+    // A coincidence: a path leaving its plane, and a pose read off a
+    // face that is not a plane.
+    ("not_planar", 2),
     ("null_scaffold_edge", 2),
     // A coincidence: a coincidence record's relation of a point lying
     // on a carrier, and a sketch piece lying on the carrier it would
     // cross (`trace_step_fault_tag`).
     ("on_carrier", 2),
-    ("op", 3),
+    ("op", 4),
     ("part_unresolved", 2),
     // A coincidence: a sweep's path operand and a replay's path fault.
     ("path", 2),
@@ -6959,6 +7028,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // (`topo::Relation::RimJunction` at `topo::DecisionSite::RimJunction`),
     // as `coaxial` is one fact across the coincidence and snap maps.
     ("rim_junction", 2),
+    // A coincidence: a path sweep's section refusing, and an operand
+    // slot's name.
+    ("section", 2),
     // One fact at the edit and load doors: a selection not in its
     // kind's stored form.
     ("selection_shape", 2),
@@ -6973,10 +7045,10 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     ("shell", 2),
     ("skin", 2),
     ("sliver_join", 2),
-    ("sliver_rim", 2),
+    ("sliver_rim", 3),
     // The slot-addressed half of the two above, same pin.
     ("slot_var_kind", 2),
-    ("smooth_join_refuted", 2),
+    ("smooth_join_refuted", 3),
     // One fact (D10 `[placement.spaces]`): a node whose reads lie in two
     // spaces, refused at the edit door or, a re-target having left it
     // so, at evaluation;
@@ -7005,6 +7077,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // the program's own check alike.
     ("trace", 2),
     ("transition", 2),
+    // A coincidence: a path sweep's turn leg refusing, and a revolve's
+    // rotation refusing to form.
+    ("turn", 2),
     // One fact (D10 `[repetition]`) at the edit and evaluate doors: one
     // reader reads the indices of two binders.
     ("two_binders", 2),
