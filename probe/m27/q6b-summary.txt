@@ -1,0 +1,25 @@
+distinct runs 124 distinct doc ids 44
+sum us: f64 2470234 (gate 1363524 = 55%, f64 w/o gate 1106710)  dual 1164039
+ratio dual/f64 0.47   dual/(f64-gate) 1.05
+per run (f64>1ms, n=113) dual/f64 median 0.42 min 0.04 max 1.38; dual/(f64-gate) median 1.04
+  f64 365684 gate 171829 dual 237894  m10_4_r2_probes_interval 304876090 dual_failed=0 free=106 axes=0
+  f64 276618 gate 134036 dual 133110  m10_4_r2_probes_interval 224429877 dual_failed=0 free=165 axes=0
+  f64 276609 gate 134066 dual 132750  m10_di_dual_corpus 224429877 dual_failed=0 free=165 axes=0
+  f64 120524 gate 79140 dual 42906  m10_4_r2_probes_interval 304876090 dual_failed=0 free=21 axes=0
+  f64 71704 gate 55944 dual 15626  m10_4_r2_probes_interval 304876090 dual_failed=0 free=38 axes=1
+  f64 60613 gate 11643 dual 57783  m10_4_r2_probes_interval 304876090 dual_failed=0 free=49 axes=0
+docs 44 toleranced axes: min 0 median 0.0 max 3 hist [(0, 35), (1, 7), (2, 1), (3, 1)]
+free vars: min 0 median 9.0 max 165 hist [(0, 6), (1, 2), (2, 1), (3, 1), (4, 8), (5, 1), (6, 1), (8, 1), (9, 5), (10, 2), (11, 4), (12, 1), (14, 1), (15, 1), (16, 2), (18, 1), (19, 2), (20, 2), (30, 1), (165, 1)]
+PER RUN (n=124): axes min 0 median 0.0 max 3 hist [(0, 95), (1, 20), (2, 7), (3, 2)]
+PER RUN free vars: min 0 median 12.5 max 165; >8: 85 runs; hist [(0, 7), (1, 7), (2, 3), (3, 2), (4, 11), (5, 3), (6, 3), (7, 1), (8, 2), (9, 6), (10, 9), (11, 6), (12, 2), (13, 3), (14, 4), (15, 3), (16, 3), (17, 4), (18, 7), (19, 6), (20, 5), (21, 4), (22, 1), (23, 1), (24, 2), (27, 2), (29, 3), (30, 1), (31, 2), (33, 1), (38, 1), (39, 4), (49, 1), (50, 1), (106, 1), (165, 2)]
+
+distinct runs 2 distinct doc ids 1
+sum us: f64 26343 (gate 11295 = 43%, f64 w/o gate 15048)  dual 17843
+ratio dual/f64 0.68   dual/(f64-gate) 1.19
+per run (f64>1ms, n=2) dual/f64 median 0.59 min 0.44 max 0.75; dual/(f64-gate) median 1.12
+  f64 20335 gate 7877 dual 15212  main 102714026 dual_failed=0 free=15 axes=3
+  f64 6008 gate 3418 dual 2631  main 102714026 dual_failed=0 free=15 axes=3
+docs 1 toleranced axes: min 3 median 3 max 3 hist [(3, 1)]
+free vars: min 15 median 15 max 15 hist [(15, 1)]
+PER RUN (n=2): axes min 3 median 3.0 max 3 hist [(3, 2)]
+PER RUN free vars: min 15 median 15.0 max 15; >8: 2 runs; hist [(15, 2)]
