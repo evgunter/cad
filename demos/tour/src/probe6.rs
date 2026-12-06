@@ -199,6 +199,34 @@ fn sym_part(built: &crate::chain::Chain, joints: &[(VarId, String, f64, f64, f64
                         );
                     }
                 }
+                // Taken first, then moved: the public doors' spelling.
+                if let Some(map) = pncad::document::in_space(body) {
+                    report::start_shape_report();
+                    let t = std::time::Instant::now();
+                    let taken = held.finished(Tol::witness());
+                    let after = taken.as_ref().map(|f| {
+                        pncad::topo::FinishedBody::moved(&**f, &map, Tol::witness())
+                    });
+                    let secs = t.elapsed().as_secs_f64();
+                    let shapes = report::take_shape_report();
+                    let _ = report::p6_take();
+                    let mut counts: std::collections::BTreeMap<(&str, String), usize> =
+                        std::collections::BTreeMap::new();
+                    for s in &shapes {
+                        *counts
+                            .entry((s.predicate, format!("{:?}", s.outcome)))
+                            .or_default() += 1;
+                    }
+                    println!(
+                        "P6 PIN {k} TAKEN-THEN-MOVED take {} move {} in {secs:.3} s decisions {counts:?}",
+                        if taken.is_ok() { "ok" } else { "REFUSED" },
+                        match &after {
+                            Ok(Ok(_)) => "ok".to_owned(),
+                            Ok(Err(e)) => format!("REFUSED {e:?}"),
+                            Err(_) => "-".to_owned(),
+                        }
+                    );
+                }
                 match moved {
                     Ok(_) => println!("P6 PIN {k} body_in_space OK"),
                     Err(e) => {
