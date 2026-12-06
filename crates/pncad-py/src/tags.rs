@@ -520,7 +520,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::TubeWindowEnd => "tube_window_end",
         SlotId::TubeWall => "tube_wall",
         SlotId::VDegree => "v_degree",
-        SlotId::Stations => "stations",
+        SlotId::Heading => "heading",
         SlotId::Profile { .. } => "program",
         SlotId::Operand(operand) => operand_slot_tag(operand),
         SlotId::Index { .. } => "index",
@@ -715,6 +715,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::PinUnchanged { .. } => "pin_unchanged",
         EditError::LabelUnchanged { .. } => "label_unchanged",
         EditError::BoundShape { .. } => "bound_shape",
+        EditError::SeatUnread { .. } => "seat_unread",
         // The solve's own per-mate admission, met at the door: the
         // word is the door's, the fault's word rides `inner_variant`.
         EditError::MateRefused { .. } => "mate_refused",
@@ -1021,6 +1022,13 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::SelectResolve => "select_resolve",
         C::EmptyOperand => "empty_operand",
         C::NotFinished => "not_finished",
+        // A door that moved a body stood it past the session box: which
+        // door, so a caller knows what to edit.
+        C::PastSessionBoxPlacement => "past_session_box_placement",
+        C::PastSessionBoxProfileFrame => "past_session_box_profile_frame",
+        C::PastSessionBoxLift => "past_session_box_lift",
+        C::PastSessionBoxReflection => "past_session_box_reflection",
+        C::PastSessionBoxComputingFrame => "past_session_box_computing_frame",
         C::UnfinishedLeaf => "unfinished_leaf",
         C::DegenerateDirection => "degenerate_direction",
         C::NonFiniteDirection => "non_finite_direction",
@@ -1165,6 +1173,9 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::SelectResolve { error, .. } => Some(resolve_error_tag(error)),
         NodeErrorKind::EmptyOperand { .. } => None,
         NodeErrorKind::NotFinished { .. } => None,
+        // Which door stood it is the class; the finding crosses in the
+        // message.
+        NodeErrorKind::PastSessionBox { .. } => None,
         NodeErrorKind::UnfinishedLeaf { .. } => None,
         NodeErrorKind::MemberOutOfRange { .. } => None,
         // The member's own refusal crosses in the message.
@@ -1360,6 +1371,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::UpdateOnNonInstance { .. } => None,
         EditError::PinUnchanged { .. } => None,
         EditError::LabelUnchanged { .. } => None,
+        EditError::SeatUnread { .. } => None,
         EditError::BoundShape { fault, .. } => Some(match fault {
             pncad::document::BoundShapeFault::NotAnAssertion => "not_an_assertion",
             pncad::document::BoundShapeFault::BandOverValue => "band_over_value",
@@ -2010,6 +2022,7 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::Unminted => "unminted",
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
+        ProgramRefusal::NotAPath(_) => "not_a_path",
     }
 }
 
@@ -3554,6 +3567,7 @@ pub fn maintenance_tag(maintenance: &Maintenance) -> &'static str {
         Maintenance::StrandedSpace { .. } => "stranded_space",
         Maintenance::ProductOutsideWorld { .. } => "product_outside_world",
         Maintenance::ValueDropped { .. } => "value_dropped",
+        Maintenance::ValueRemeasured { .. } => "value_remeasured",
         Maintenance::AnonymousVarRemoved { .. } => "anonymous_var_removed",
         Maintenance::YieldRemoved { .. } => "yield_removed",
         Maintenance::BoundDropped { .. } => "bound_dropped",
@@ -3607,6 +3621,7 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::Unminted => "unminted",
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
+        StepHandleRefusal::MemberNotOne { .. } => "member_not_one",
     }
 }
 

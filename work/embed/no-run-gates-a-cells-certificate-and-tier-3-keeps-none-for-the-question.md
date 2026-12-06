@@ -2,11 +2,12 @@
 id: no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question
 kind: unit
 title: no run gates a cell's certificate, and tier 3 keeps no run for the embedding question
-status: parked
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: H
 blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs]
+branch: embed/no-run-gate
 ---
 
 
@@ -69,3 +70,41 @@ the unit's measure-first says what the second-order arm's reach IS
 once the lever goes (a length of the cell, a distance the asks already
 certify, or nothing), and if that is a choice with several answers it
 is weighed by designers before anything is cut.
+
+## Not to land before this is settled: a neighbour edge that returns into the band (2026-12-06)
+
+An edge that leaves a shared vertex is not a boundary part by
+`[topology.tiers]` (it meets what the two share), so the asks do not
+read it. If it clears the band and then comes back to within the band
+of the other face without touching, nothing names it: the walk's
+certificate proves only that cells do not cross. Today main's lever
+may refuse such a body by accident of its run; once the lever is out,
+it would be certified. Measured on a synthetic piece (the probe's
+M5d): the rest of such an edge past where it first clears the band,
+asked as a part, refuses at about half a band. The text has no rule
+for where a part that meets what is shared is cut, or for asking its
+rest. That question goes to designers and Ev with the fringe; this
+unit's build does not merge until it is answered.
+
+## Carried from the near-run row: the far run's doors take a span nothing reads
+
+The far run's public doors (`EdgeLocus::of`,
+`BoundaryStations::run_from_edge`, `run_from_edge_by_covers`, and
+`WedgeReach::run_from_edge` / `runs_from_edge`) take the shared edge's
+span and do not read it. With tier 3 keeping no run for the question,
+each of these doors either goes with its last caller or keeps a caller
+outside the question; the unit's measure-first lists which, and a door
+that stays loses the unread argument.
+
+## Measure-first (2026-12-06, read-only) and how the build is cut
+
+The lane read every site on main, near-run and wedge-clears.
+
+- **Run-levered, all through `extent_of`:** `first_order`'s carrier arm and `apart` (`parts`), `second_order_edge` → `end_parted` → `curves_off`, the pencil's `curves_off`; the strip has no lever of its own.
+- **Lengths that are not the run:** a tie's arm (`tied_parted`), and the five-more sites with the corner leans and `CORNER_VERTEX`'s gap × speed.
+- **Measured:** with every run-levered `parts` true and `curves_off` the curvature's sign (tie arm untouched), 269 rows holding every pinned Departure, SecondOrder and Budget refusal found: no pinned verdict moves; receipts move on Embedded bodies only. So no row goes red if the lever goes without the asks, and the build adds one. The control tongue does not certify with the gate off: its finding moves to A,G at `Edge(S1–Ga)`, `Departure`, identical gate on; cause untraced, not the lever.
+- **On the second-order arm's own test body** (the declared wedge-0 kiss) the reach decided nothing: every Parted read had a sagitta of 2·10⁷ bands, every Undecided read a curvature straddling zero.
+
+**Cut in two (sequencing, mine).** Part one, building now on `embed/no-run-gate` stacked on `embed/near-run`: the first-order lever out of `first_order` and `apart`, with body rows that must still refuse by the asks and the mutants that show it. Part two, after a ruling: what the second-order reading and the pencil read, and then the deletion of tier 3's kept runs (about 2.5 to 3 thousand lines, 700 of source). The second-order reach, the tie's arm and the five-more widths are one fork with three designers (`analysis/design-fork/what-the-certificate-may-multiply-by-a-length-once-no-run-is-kept`). Not chosen: holding the whole unit for that ruling (the first-order removal is settled by PR 8452 and is where the must-refuse rows are owed).
+
+Review tier: dual, letter H (the certificate's proof obligation changes; a missed case certifies a crossing).

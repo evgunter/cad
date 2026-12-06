@@ -1811,10 +1811,17 @@ defines and that does not read this placement. A mate reads only
 such poses, never a space and never a frame standing for a part's
 coordinates, and no space has roles a mate can read. A mate states a physical relation; a
 placement whose source touches nothing has none, and its values state
-the whole motion. A mate holds no number of its own, and its sense is
-a construction (`Flip`) on one side (a flag's `Flip` keeps its side:
-the half-turn about the line in its plane perpendicular to the flag's
-line); a number a kind's own equation fixes (a standoff along a
+the whole motion. A mate holds no number of its own. A plane, axis or direction mate
+holds its sense, same or opposed, beside its orientation; a point or
+frame mate holds neither, and a frame turned over is a `Flip` on its
+side, which is another pose, not a sense (a flag's `Flip` keeps its
+side: the half-turn about the line in its plane perpendicular to the
+flag's line). A side of a sensed mate that reads its plane, axis or
+direction reversed, by an odd count of flips along its definition in
+this placement's own document up to a copy's carried pose, is
+refused, at the edit door and typed at evaluation, naming the
+variable and the sense to write; a flip inside a copy's source is
+that pose's own; a number a kind's own equation fixes (a standoff along a
 plane's normal) is a construction on the target, never a value. Which
 copy is defined is which placement reads it, and a pose of another
 copy is read as that copy carries it. A mate places and never checks.
@@ -1840,9 +1847,10 @@ and a slide is a coordinate on the target's own axes; or a `Direction`
 or `Axis` read off a body in the target space that does not read this
 placement, as a mate's target is; the
 one **spin** is the angle about the target's own direction (its
-outward normal for a plane), whatever the contact's sense, left after
+outward normal for a plane, every flip along its definition undone,
+carried or not), whatever the contact's sense, left after
 the least turn, so no reference axis is chosen on either side, a
-flip written on either side of a rest turns the spin the same way, and
+rest turns the spin the same way whatever its sense, and
 zero says the two spaces agree, up to the orientation, as far as the mates
 allow. The written slides are admitted only where they are
 independent and span what the mates leave: for carried axes decided
@@ -2559,7 +2567,7 @@ Each layer depends only on the layers below it.
 | `quantity` | Typed quantities at the API boundary ([units]): `Length`, `Angle`, the unit table and the written forms |
 | `editor-core` | Headless document/editor layer AND the parametric layer: document-as-value (recipe + metadata), typed edit vocabulary (`DocEdit` + `apply`, pure over the document and, where an inserted mate's datum needs them, the mated parts' reach — a function of the parts' pinned content; no edit records a frame, so the log is the edits themselves and replay is pure over the log), parameter expressions, feature DAG evaluation, persistent naming, stable-reference/selection model, incremental evaluation (preview/commit, epochs, cancelation), assemblies, distributions and the subdivision driver, the checks registry. No rendering dependency. See `crates/editor-core/README.md` |
 | `pncad` / `pncad-py` | The authoring façade (LIBRARY-DESIGN U1 — one crate to depend on, a prelude, f64-first signatures) and its PyO3 bindings, which speak the document layer |
-| `viewer` | The interaction layer over `editor-core`: `Camera`/`CameraOp` and `DocSession`/`SessionOp` as values with one `apply`/`perform` each, feature tree, property panel, selection, open/save, scene extraction — renderer-free and headless-tested; the eframe/wgpu application lives behind the non-default `app` feature. See `crates/viewer/README.md` |
+| `viewer` | The interaction layer over `editor-core`: `Camera`/`CameraOp` and `DocSession`/`SessionOp` as values with one `apply`/`perform` each, recipe graph, property panel, selection, open/save, scene extraction — renderer-free and headless-tested; the eframe/wgpu application lives behind the non-default `app` feature. See `crates/viewer/README.md` |
 
 Every layer below `viewer` *is* the product, exercised by tests and
 code-driven models. The regression suite is mass-property checks
@@ -2695,7 +2703,7 @@ framing because that is what they still cost.
   over-/under-constraint feedback. [open.sketch-solver]'s ecosystem gap (no
   DOF-diagnosis solver in Rust) becomes user-facing here, converting
   that solver from optional to mandatory.
-- **Feature tree UI**: rollback, reorder, suppress, edit-in-place —
+- **Recipe graph UI**: rollback, reorder, suppress, edit-in-place —
   [recipe]'s recipe-as-DAG is the substrate.
 - **Error UX.** [tolerance.typed-failure]'s typed errors are correct for a kernel and brutal
   in a GUI if presented raw; `ResidualExceeded { check, sample }` must

@@ -59,6 +59,11 @@ all_classes! {
     WrongOperand,
     EmptyOperand,
     NotFinished,
+    PastSessionBoxPlacement,
+    PastSessionBoxProfileFrame,
+    PastSessionBoxLift,
+    PastSessionBoxReflection,
+    PastSessionBoxComputingFrame,
     UnfinishedLeaf,
     MemberOutOfRange,
     MemberRefused,
@@ -165,6 +170,20 @@ fn part(fault: crate::PartFault) -> K {
     K::Part {
         doc_ref: doc_ref(),
         fault,
+    }
+}
+
+/// The box's refusal of a body 40 m past its `+x` face, stood by
+/// `stood`.
+fn past(stood: super::super::StoodBy) -> K {
+    let walls = topo::PastWalls::new(vec![topo::PastWall {
+        wall: topo::BoxWall::ALL[0],
+        margin: MarginDiag::value(-40.0),
+    }])
+    .expect("one face");
+    K::PastSessionBox {
+        stood,
+        found: topo::BoxFinding::Outside(walls),
     }
 }
 
@@ -288,6 +307,15 @@ fn witness(class: C, tol: Tol) -> K {
                 edge: topo::EdgeKey::default(),
             }]),
         },
+        C::PastSessionBoxPlacement => past(super::super::StoodBy::Placement { placement: n(3) }),
+        C::PastSessionBoxProfileFrame => {
+            past(super::super::StoodBy::ProfileFrame { datum: Some(n(3)) })
+        }
+        C::PastSessionBoxLift => past(super::super::StoodBy::Lift),
+        C::PastSessionBoxReflection => past(super::super::StoodBy::Reflection),
+        C::PastSessionBoxComputingFrame => past(super::super::StoodBy::ComputingFrame {
+            operands: Some([n(3), n(4)]),
+        }),
         C::UnfinishedLeaf => K::UnfinishedLeaf {
             input: n(3),
             into: None,
@@ -354,7 +382,7 @@ fn witness(class: C, tol: Tol) -> K {
             source: EvalError::NonFiniteResult,
         },
         C::CountOutOfRange => K::CountOutOfRange {
-            slot: crate::node::SlotId::Stations,
+            slot: crate::node::SlotId::VDegree,
             count: 0,
             admits: 1..=i64::MAX,
         },

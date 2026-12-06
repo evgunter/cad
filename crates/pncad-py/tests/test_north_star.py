@@ -2175,7 +2175,7 @@ class TestCrosslapExploded(unittest.TestCase):
     it is what makes it the scene's own statement.
 
     The scene's oracle, per beam: BEAM_VOL - NOTCH_VOL = 0.9375,
-    exactly (crates/topo/tests/crosslap_rest.rs asserts equality)."""
+    exactly (crates/stl/tests/crosslap_rest.rs asserts equality)."""
 
     def test_the_lift_is_a_placement_and_preserves_the_beam(self):
         doc = Doc()
@@ -3944,9 +3944,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # missing ARM behind a bound name. `union` is the n-ary fold
         # over a member LIST, `set_members` the edit that rewrites
         # one, and `bind_v_degree_param` the third door naming a
-        # structural slot. `Stations` is the fourth such slot and has
-        # no door: its only node is the sweep, which has no
-        # constructor to aim an edit at. The positive forms are
+        # structural slot. The positive forms are
         # `tests/test_union.py` and `TestTheVDegreeParamBinding`
         # above.
         #

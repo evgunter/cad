@@ -9520,8 +9520,10 @@ fn a_far_turned_copy_refuses_at_its_placement_and_exports_nothing() {
     assert!(
         matches!(
             &refused.kind,
-            pncad::document::NodeErrorKind::NotFinished { findings }
-                if matches!(&findings[..], [pncad::topo::ValidationError::OutsideSessionBox { .. }])
+            pncad::document::NodeErrorKind::PastSessionBox {
+                stood: pncad::document::StoodBy::Placement { placement: at },
+                found: pncad::topo::BoxFinding::Outside(_),
+            } if *at == placement
         ),
         "at its placement, with the session box's finding alone: {:?}",
         refused.kind

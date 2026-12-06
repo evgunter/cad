@@ -816,6 +816,32 @@ pub enum ReplaceFaceError<T: Real> {
         /// Which shape it is.
         what: &'static str,
     },
+    /// **An offset that changes the body's topology where no corner or
+    /// edge reads it.** Two moved planes parallel to the axis that share
+    /// no edge meet in a line parallel to it, and the offset carries
+    /// that line into another region of a coaxial curved wall — across
+    /// one of the radii at which a line parallel to the axis touches the
+    /// wall's surface, as the fat klein elbow's caps come to meet inside
+    /// its grown tube. The true offset gains an edge along that line and
+    /// a second region on each plane, while every corner and edge still
+    /// solves locally; refused rather than built with the operand's
+    /// topology, which is a strict subset of the offset.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    TogetherAxialMeetingLine {
+        /// A face of each of the two planes.
+        caps: [FaceKey; 2],
+        /// A face of the wall the line crosses.
+        wall: FaceKey,
+        /// The moved line's distance from the axis less the wall's
+        /// boundary radius it crossed (or reads in band against), in
+        /// meters, for every wall kind alike: positive where the line
+        /// stands farther from the axis than that radius. A cylinder or a
+        /// sphere centred on the axis has one boundary radius, its own; a
+        /// torus has two, `R − r` and `R + r`, and a line that crossed
+        /// both names the one nearer it.
+        clearance: T,
+    },
     /// **An edge the axial door carries along an open conic that does not
     /// certify.** A cone wall's section with a plane parallel to the axis
     /// that stands off the moved apex is a hyperbola, minted as a
@@ -929,7 +955,8 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::MovedCircleBeyondRange { .. }
             | Self::VertexBeyondRange { .. }
             | Self::NurbsLaneUnsupported { .. }
-            | Self::TogetherAxialUnsupported { .. } => Ok(geom_brep::ladder::Refusal::Limit),
+            | Self::TogetherAxialUnsupported { .. }
+            | Self::TogetherAxialMeetingLine { .. } => Ok(geom_brep::ladder::Refusal::Limit),
             // An over-range offset is a limit (DESIGN `[sizes]` Q6): the
             // offset's radius past the range, and a section's size past
             // it, take the inner refusal's own standing. Every other
@@ -1211,6 +1238,13 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::TogetherAxialEdge { what, .. } => write!(
                 f,
                 "an edge of the body cannot follow the offset: {what}. {NOT_YET_ENDING}"
+            ),
+            Self::TogetherAxialMeetingLine { .. } => write!(
+                f,
+                "the offset carries the line where two flat faces meet across a curved face, \
+                 which gives the body a new edge and splits those faces, and this offset keeps \
+                 the body's faces and edges as they were. Recourse: choose an offset that \
+                 leaves that line on the side of the curved face it started on"
             ),
             Self::TogetherConicArc { conic, .. } => write!(
                 f,

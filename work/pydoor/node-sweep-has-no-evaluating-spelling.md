@@ -2,7 +2,8 @@
 id: node-sweep-has-no-evaluating-spelling
 kind: issue
 title: Node::Sweep evaluates to a refusal for every document: its path operand is a profile loop and the rigid-profile sweep needs one open curve
-status: open
+status: parked
+blocked_on: [node-sweep-evaluates-along-its-path]
 opened: 2026-12-04
 priority: P1
 cost: H

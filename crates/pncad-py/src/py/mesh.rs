@@ -392,7 +392,7 @@ impl Mesh {
     /// How many triangles the mesh carries in total.
     #[getter]
     fn triangle_count(&self) -> usize {
-        self.inner.patches.iter().map(|p| p.triangles.len()).sum()
+        pncad::mesh::validate::triangle_count(&self.inner)
     }
 
     /// **Every edge's chord polyline**, as index sequences into

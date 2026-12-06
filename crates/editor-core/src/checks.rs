@@ -563,7 +563,7 @@ impl crate::finding::Finding for SaidFinding<'_> {
         }?;
         // A part's finding is acted on in the part: its recourse, there,
         // where it is loud.
-        if finding.quiet.is_some() {
+        if !finding.is_loud() {
             return Ok(());
         }
         match &finding.evidence {
@@ -785,7 +785,7 @@ impl SaidFinding<'_> {
             // A quiet finding is one an assertion already says: it
             // offers nothing.
             CheckEvidence::Interference { .. } | CheckEvidence::UnprovenCoincidence { .. }
-                if self.0.quiet.is_some() =>
+                if !self.0.is_loud() =>
             {
                 told("")
             }
@@ -939,6 +939,12 @@ pub enum CarriedAssertion<'a> {
 }
 
 impl CheckFinding {
+    /// Whether no assertion quiets it ([`Self::quiet`]).
+    #[must_use]
+    pub fn is_loud(&self) -> bool {
+        self.quiet.is_none()
+    }
+
     /// **The assertion this finding carries**, the one source of
     /// whether it offers one: a loud unproven coincidence's claim or a
     /// loud interference's pair. `None` for a quiet finding (an
@@ -946,7 +952,7 @@ impl CheckFinding {
     /// part's carried finding, which is answered in the part.
     #[must_use]
     pub fn carried_assertion(&self) -> Option<CarriedAssertion<'_>> {
-        if self.quiet.is_some() {
+        if !self.is_loud() {
             return None;
         }
         match &self.evidence {
@@ -2185,7 +2191,7 @@ pub fn enforce_checks(report: &ChecksReport, cfg: &ChecksConfig) -> Result<(), C
         .iter()
         .filter(|finding| {
             cfg.severity(finding.check) == Severity::Error
-                && finding.quiet.is_none()
+                && finding.is_loud()
                 && !finding.evidence.never_refuses()
         })
         .cloned()
