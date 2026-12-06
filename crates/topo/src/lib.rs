@@ -403,6 +403,66 @@ pub mod test_support {
         crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
     }
 
+    /// **Each face pair of a finished body asked alone agrees with the
+    /// whole ask** (`[topology.tiers]`'s per-pair certificate): for each
+    /// solid, the at-rest gate's question over all its faces, then over
+    /// each pair of them (a face against itself too) alone. Every lone
+    /// verdict holds where the whole holds, and the lone receipts sum to
+    /// the whole's. `Ok` is how many pairs were asked.
+    ///
+    /// # Errors
+    ///
+    /// The first solid whose whole ask does not hold, a lone verdict that
+    /// does not hold, or receipts that do not sum, in words.
+    pub fn lone_pairs_agree(
+        finished: &crate::AtRestBody<f64>,
+        tol: geom_core::Tol,
+    ) -> Result<usize, String> {
+        use crate::clearance::{CellReceipt, Embedding, GATE_BUDGETS, embedded, embedded_asking};
+        let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
+        let geometric = finished.geometric();
+        let body: &Body<f64> = finished;
+        let mut asked = 0;
+        for (solid, _) in body.solids() {
+            let faces = body.faces_of_solid(solid).unwrap_or_default();
+            let whole = embedded(&geometric, faces.clone(), band, GATE_BUDGETS);
+            if !matches!(whole.verdict, Embedding::Embedded) {
+                return Err(format!(
+                    "solid {solid:?} does not hold whole: {:?}",
+                    whole.verdict
+                ));
+            }
+            let mut sum = CellReceipt::default();
+            for (i, &a) in faces.iter().enumerate() {
+                for &b in &faces[i..] {
+                    let lone = embedded_asking(
+                        &geometric,
+                        faces.clone(),
+                        Some([(a, b)].into_iter().collect()),
+                        band,
+                        GATE_BUDGETS,
+                    );
+                    if !matches!(lone.verdict, Embedding::Embedded) {
+                        return Err(format!(
+                            "solid {solid:?}: the pair {a:?}, {b:?} holds in the whole ask and \
+                             alone reads {:?}",
+                            lone.verdict
+                        ));
+                    }
+                    sum = sum.plus(lone.receipt);
+                    asked += 1;
+                }
+            }
+            if sum != whole.receipt {
+                return Err(format!(
+                    "solid {solid:?}: the lone receipts sum to {sum:?}, the whole is {:?}",
+                    whole.receipt
+                ));
+            }
+        }
+        Ok(asked)
+    }
+
     /// The at-rest window's reasons for an incidence refusal, one per
     /// read (`validate::incidence_reasons`): a test outside this crate
     /// reads them rather than copying their words.

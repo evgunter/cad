@@ -464,7 +464,7 @@ impl<'b, T: Decide + CertifiedBounds> Side<'b, T> {
             .iter()
             .map(|&k| window_of(self.body, k, which, at))
             .collect::<Result<_, _>>()?;
-        Ok(Windows { of })
+        Ok(Windows { of, asked: None })
     }
 
     /// **`faces` of a body read into windows that carry tier 3's facts
@@ -521,6 +521,35 @@ impl Which {
 #[derive(Debug, Clone)]
 pub struct Windows<'b, T: Real> {
     of: Vec<Window<'b, T>>,
+    /// The face pairs a question over one body asks of these windows,
+    /// each as `(lesser, greater)`: every pair where `None`
+    /// ([`Self::asking`]).
+    asked: Option<BTreeSet<(FaceKey, FaceKey)>>,
+}
+
+impl<T: Real> Windows<'_, T> {
+    /// **These windows, a question over one body asking only `pairs` of
+    /// them**, each pair in either order and a face against itself as
+    /// `(f, f)`. The walk is the whole question's with every other
+    /// candidate dropped before its first level: a pair is classified as
+    /// it is in the whole ask, and the budget counts only these.
+    #[must_use]
+    pub fn asking(mut self, pairs: impl IntoIterator<Item = (FaceKey, FaceKey)>) -> Self {
+        self.asked = Some(
+            pairs
+                .into_iter()
+                .map(|(a, b)| (a.min(b), a.max(b)))
+                .collect(),
+        );
+        self
+    }
+
+    /// Whether a question over one body asks the pair of `a` and `b`.
+    fn asks(&self, a: FaceKey, b: FaceKey) -> bool {
+        self.asked
+            .as_ref()
+            .is_none_or(|asked| asked.contains(&(a.min(b), a.max(b))))
+    }
 }
 
 impl<T: CertifiedBounds> Windows<'_, T> {
@@ -1715,6 +1744,7 @@ impl Sweep {
             "two sides of one body are read through no motion"
         );
         k_stats::unlogged("F41", move || {
+            let asks = |x: FaceKey, y: FaceKey| wa.asks(x, y) && wb.asks(x, y);
             let (wa, wb) = (&wa.of[..], &wb.of[..]);
             let injective = same_body && matches!(self.bound, ClearanceBound::StrictlyPositive);
             // **The prune threshold carries the BAND.** The tree excludes a
@@ -1746,7 +1776,9 @@ impl Sweep {
                     let (Some(x), Some(y)) = (wa.get(i), wb.get(j)) else {
                         return false;
                     };
-                    !same_body || seen.insert((x.face.min(y.face), x.face.max(y.face)))
+                    !same_body
+                        || (asks(x.face, y.face)
+                            && seen.insert((x.face.min(y.face), x.face.max(y.face))))
                 })
                 .collect();
             // What each candidate's two faces share, in M.
@@ -5821,13 +5853,39 @@ pub fn embedded<
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
+    embedded_asking(of, faces, None, band, budgets)
+}
+
+/// **[`embedded`] asking only `asked` of `faces`' pairs** (a face against
+/// itself as `(f, f)`), every pair where `None`: the at-rest gate's ask
+/// of the pairs a finish did not carry (`[topology.tiers]`). A face in no
+/// asked pair is not read. Each pair is walked as it is in the whole
+/// question, in the order of `faces`, and `budgets` counts only these.
+pub fn embedded_asking<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'_, T>,
+    mut faces: Vec<FaceKey>,
+    asked: Option<BTreeSet<(FaceKey, FaceKey)>>,
+    band: Band,
+    budgets: Budgets,
+) -> EmbeddingReport {
     let lane = ClearanceLane::<T>::certified();
+    if let Some(asked) = &asked {
+        faces.retain(|f| asked.iter().any(|&(a, b)| a == *f || b == *f));
+    }
     let side = Side {
         body: of.body(),
         faces,
     };
     let windows = match k_stats::unlogged("F41", || lane.windows(&side, Which::First)) {
-        Ok(windows) => lane.reading(windows, of),
+        Ok(windows) => lane.reading(
+            match asked {
+                Some(asked) => windows.asking(asked),
+                None => windows,
+            },
+            of,
+        ),
         Err(refusal) => {
             return EmbeddingReport {
                 verdict: Embedding::Refused(refusal),
