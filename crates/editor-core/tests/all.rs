@@ -141,6 +141,8 @@ mod bool13r2_probes;
 mod boolean_op_wire;
 #[path = "boss_flush_offer.rs"]
 mod boss_flush_offer;
+#[path = "bound_shape_door.rs"]
+mod bound_shape_door;
 #[path = "cascade_delete.rs"]
 mod cascade_delete;
 #[path = "cert3r1_dump.rs"]
@@ -241,6 +243,8 @@ mod emit_ball_cut_by_brick;
 mod emit_boolean_vertex_keys;
 #[path = "emit_union_member_order.rs"]
 mod emit_union_member_order;
+#[path = "empty_is_a_body.rs"]
+mod empty_is_a_body;
 #[path = "eval10_section_reads_the_nominal.rs"]
 mod eval10_section_reads_the_nominal;
 #[path = "eval4_accept_funnel.rs"]
@@ -633,6 +637,8 @@ mod product_finishes_once;
 #[path = "props_verdict_shapes.rs"]
 mod props_verdict_shapes;
 
+#[path = "ops_over_an_overlapping_assemble.rs"]
+mod ops_over_an_overlapping_assemble;
 #[path = "peg_in_bore_union.rs"]
 mod peg_in_bore_union;
 #[path = "r1_bool11_ec_probe.rs"]
@@ -774,6 +780,8 @@ mod kstats_bracket_rows;
 #[path = "m10_9_r1_probes_interval.rs"]
 mod m10_9_r1_probes_interval;
 
+#[path = "a_drive_serves_a_node_result_once.rs"]
+mod a_drive_serves_a_node_result_once;
 #[path = "a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs"]
 mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
 #[path = "sym_9_retry_interval.rs"]

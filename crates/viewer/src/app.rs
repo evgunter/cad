@@ -148,6 +148,9 @@ const CONTROLS: &str = "Controls";
 /// display settings.
 const MODEL_TAB_TITLE: &str = "Model";
 
+/// The Recipe graph pane's tab.
+pub(crate) const GRAPH_TAB_TITLE: &str = "Recipe graph";
+
 /// A container's tab title, in words.
 ///
 /// A tab title is prose a person reads, so the layout vocabulary is
@@ -215,6 +218,62 @@ pub(crate) fn voiced(text: egui::RichText, theme: &Theme, tone: frame::Tone) -> 
     match tone {
         frame::Tone::Advisory => text.weak(),
         frame::Tone::Actionable => text.color(chrome(theme.actionable)),
+    }
+}
+
+/// **Which document the session commits to, as a key**
+/// ([`ViewerApp::document_key`]).
+type DocumentKey = (
+    pncad::document::DocumentId,
+    crate::history::HistoryId,
+    usize,
+);
+
+/// **A refusal whose drawn offers stand**, and the document it was
+/// raised over: its offers were read off that document, so it stands
+/// only while the session commits to it.
+struct Standing {
+    refusal: Refusal,
+    over: DocumentKey,
+}
+
+/// **`next` kept as the batch's refusal** where it outranks the one kept
+/// ([`Refusal::preferred`]), with `over`, the document it was raised
+/// over, kept beside it.
+fn keep_refusal(
+    kept: &mut Option<Refusal>,
+    kept_over: &mut Option<DocumentKey>,
+    next: Refusal,
+    over: DocumentKey,
+) {
+    if kept.as_ref().is_none_or(|shown| shown.rank() > next.rank()) {
+        *kept_over = Some(over);
+    }
+    *kept = Refusal::preferred(kept.take(), next);
+}
+
+/// **A standing refusal's offers and its Dismiss**, drawn on the
+/// toolbar. A taken offer joins the frame's `offered`, so it runs only
+/// while the document is the one it was drawn over
+/// ([`ViewerApp::perform_batch`]'s batch rule).
+fn standing_controls(
+    ui: &mut egui::Ui,
+    slot: &mut Option<Standing>,
+    theme: &Theme,
+    offered: &mut Vec<SessionOp>,
+) {
+    let Some(standing) = slot.as_ref() else {
+        return;
+    };
+    ui.separator();
+    let offers =
+        crate::recourse::offers(crate::recourse::Failure::Refused(&standing.refusal)).drawn;
+    if let Some(crate::widgets::Taken::Op(op)) = crate::widgets::offer_controls(ui, &offers, theme)
+    {
+        offered.push(op);
+    }
+    if ui.button("Dismiss").clicked() {
+        *slot = None;
     }
 }
 
@@ -337,6 +396,8 @@ pub enum Pane {
     Viewport,
     /// The feature tree over the evaluation's result DAG.
     Features,
+    /// The recipe graph (`crate::pane::graph`), a tab beside the tree.
+    Graph,
     /// The selected node's (or variable's) properties.
     Properties,
     /// View settings: display δ and the camera's state.
@@ -482,9 +543,18 @@ pub struct ViewerApp {
     /// trace, and the profile editor (`ViewerBehavior::edit_profile_ui`).
     profile_drawn: ProfileDoors<bool>,
     /// **The feature-tree row the pointer was over on the last frame**,
-    /// set by the Features pane while it draws: the viewport marks a
-    /// clearance row's witness while it is ([`crate::marks::witness`]).
+    /// set by the Features pane and the graph's boxes while they draw:
+    /// the viewport marks a clearance row's witness while it is
+    /// ([`crate::marks::witness`]).
     row_hovered: Option<pncad::document::RecipeNodeId>,
+    /// **Where the Recipe graph pane looks, and the layout it drew**
+    /// ([`crate::pane::graph::GraphView`]). Chrome state, as the tile
+    /// layout is: a pan and zoom the person set, and the selection the
+    /// pane last drew. The layout it keeps is held beside the input it
+    /// was laid out from and laid out again when the graph's differs,
+    /// so it is current or absent and is never a second opinion about
+    /// the document.
+    graph: crate::pane::graph::GraphView,
     /// The profile step the editor held on the last frame
     /// ([`ViewerBehavior::step_edited`]).
     step_edited: Option<marks::EditedStep>,
@@ -546,9 +616,15 @@ pub struct ViewerApp {
     /// **The refused save whose choice stands** — the event its two
     /// saves are read off ([`crate::recourse::offers`]), held here and
     /// only here: drawn on the toolbar until the person picks one of
-    /// them, dismisses it, or a later save, open or new document answers
-    /// it.
-    standing_save: Option<Refusal>,
+    /// them, dismisses it, a later save answers it, or the document
+    /// moves ([`Standing`]).
+    standing_save: Option<Standing>,
+    /// **A refused edit whose offers stand** — any refusal but a save's
+    /// that draws an offer ([`crate::recourse::offers`]), such as a
+    /// family handed to a seat for one body, which offers each member:
+    /// drawn on the toolbar until the person takes one, dismisses it, a
+    /// later refusal replaces it, or the document moves ([`Standing`]).
+    standing_offer: Option<Standing>,
     /// **The document-editing offers taken this frame** (a finding's,
     /// the product fault's, a tree row's): performed after the frame's
     /// other ops, and only while the document is still the one they were
@@ -1059,6 +1135,7 @@ impl ViewerApp {
             part_chooser: None,
             profile_drawn: ProfileDoors::default(),
             row_hovered: None,
+            graph: crate::pane::graph::GraphView::default(),
             step_edited: None,
             step_note: None,
             checks_shown: false,
@@ -1077,6 +1154,7 @@ impl ViewerApp {
             notices: Vec::new(),
             chooser: platform::chooser_backend(),
             standing_save: None,
+            standing_offer: None,
             offered: Vec::new(),
             store,
             keys_pref: saved.keys,
@@ -1401,8 +1479,11 @@ impl ViewerApp {
         self.sync_scene();
     }
 
-    /// Give the Features tile the height its content wants, capped at
+    /// Give the tree's tile ([`tree_tile`]: the tab group it shares
+    /// with the graph) the height the tree's content wants, capped at
     /// [`FEATURES_SHARE_CAP`] of the stack it shares with Properties.
+    /// Run only on a frame that drew the tree; a frame that drew the
+    /// graph instead gives the group the cap ([`Self::graph_share`]).
     ///
     /// The two panes are read TOGETHER — selecting in the tree is what
     /// fills the properties — so a three-row tree that pushes the
@@ -1416,24 +1497,49 @@ impl ViewerApp {
     /// read; the frame after has both. The caller owns the check that
     /// the user has not taken the divider over.
     fn fit_features_share(&mut self, wanted: f32) {
-        let tiles = &mut self.tree.tiles;
-        let (Some(features), Some(properties)) = (
+        let tiles = &self.tree.tiles;
+        let (Some(features), Some(upper), Some(properties)) = (
             tiles.find_pane(&Pane::Features),
+            tree_tile(tiles),
             tiles.find_pane(&Pane::Properties),
         ) else {
             return;
         };
-        let (Some(above), Some(below)) = (tiles.rect(features), tiles.rect(properties)) else {
+        let (Some(pane), Some(above), Some(below)) = (
+            tiles.rect(features),
+            tiles.rect(upper),
+            tiles.rect(properties),
+        ) else {
             return;
         };
+        // The tab bar the tree shares with the graph is the tile's too.
+        let wanted = wanted + (above.height() - pane.height());
         let stack = above.height() + below.height();
         if stack <= 0.0 {
             return;
         }
-        let Some(stacked) = model_stack(tiles) else {
-            return;
-        };
-        let Some(fraction) = features_fraction(wanted, stack) else {
+        if let Some(fraction) = features_fraction(wanted, stack) {
+            self.set_model_share(fraction);
+        }
+    }
+
+    /// **The graph's height in the model stack**: the cap, whatever the
+    /// tree's content asked for while it was the tab shown. A graph has
+    /// no content height to fit; it pans and zooms inside what it has.
+    fn graph_share(&mut self) {
+        self.set_model_share(FEATURES_SHARE_CAP);
+    }
+
+    /// Split the model stack ([`model_stack`]) at `fraction`, the tree's
+    /// tile above and Properties below; nothing when the two are not
+    /// stacked together.
+    fn set_model_share(&mut self, fraction: f32) {
+        let tiles = &mut self.tree.tiles;
+        let (Some(upper), Some(properties), Some(stacked)) = (
+            tree_tile(tiles),
+            tiles.find_pane(&Pane::Properties),
+            model_stack(tiles),
+        ) else {
             return;
         };
         if let Some(Tile::Container(egui_tiles::Container::Linear(linear))) = tiles.get_mut(stacked)
@@ -1441,7 +1547,7 @@ impl ViewerApp {
             // Shares are relative, so a pair summing to 2 states the
             // fraction directly — the spelling `Linear::new_binary`
             // itself uses.
-            linear.shares.set_share(features, 2.0 * fraction);
+            linear.shares.set_share(upper, 2.0 * fraction);
             linear.shares.set_share(properties, 2.0 * (1.0 - fraction));
         }
     }
@@ -1485,6 +1591,8 @@ impl ViewerApp {
     /// keep their chrome (typed text, which tool is open) across it.
     fn document_replaced(&mut self) {
         self.derived = DocumentDerived::owed();
+        // Another document's graph is fitted afresh, as its picture is.
+        self.graph = crate::pane::graph::GraphView::default();
         self.drafts.document_replaced();
         self.tools.document_replaced();
     }
@@ -1505,13 +1613,7 @@ impl ViewerApp {
     /// **Which document the session commits to, as a key**: its identity
     /// and where its history stands. Two keys differ when any op
     /// committed, stepped the history or replaced the document.
-    fn document_key(
-        &self,
-    ) -> (
-        pncad::document::DocumentId,
-        crate::history::HistoryId,
-        usize,
-    ) {
+    fn document_key(&self) -> DocumentKey {
         let history = self.session.history();
         (
             self.session.committed_doc().id(),
@@ -1591,6 +1693,8 @@ impl ViewerApp {
         // module docs).
         let mut performed: Vec<SessionOp> = Vec::with_capacity(ops.len());
         let mut answered_save_choice = false;
+        // The document the kept refusal was raised over.
+        let mut refused_over = None;
         for (i, op) in ops.into_iter().enumerate() {
             if i >= first_offer && self.document_key() != drawn_over {
                 notices.push(frame::Message::new(
@@ -1684,7 +1788,10 @@ impl ViewerApp {
                     .datum_made(&accepted_op, made, self.session.committed_doc());
             }
             match outcome.refusal {
-                Some(next) => refusal = Refusal::preferred(refusal, next),
+                Some(next) => {
+                    let over = self.document_key();
+                    keep_refusal(&mut refusal, &mut refused_over, next, over);
+                }
                 None if replaced => self.document_replaced(),
                 // A modal tool closes when its edit actually
                 // COMMITS, not when its button is clicked — a refusal
@@ -1717,7 +1824,8 @@ impl ViewerApp {
                     .perform(SessionOp::Select(crate::session::Selection::Node(node)));
                 notices.extend(frame::outcome_notices(&selected));
                 if let Some(next) = selected.refusal {
-                    refusal = Refusal::preferred(refusal, next);
+                    let over = self.document_key();
+                    keep_refusal(&mut refusal, &mut refused_over, next, over);
                 }
             }
             // After the match, so a replaced document's held picks are
@@ -1767,7 +1875,19 @@ impl ViewerApp {
         // A refusal that offers a save stands it up; a save, fork or
         // replacement that LANDED answers it; any other refusal leaves
         // the standing one where it is. Its leads were taken as each
-        // op's refusal was heard.
+        // op's refusal was heard. Any other refusal that draws an offer
+        // stands it up in its own slot. A standing refusal is read off
+        // the document it was raised over, so any move of the document
+        // since — an edit, an undo or redo, a replacement — takes it
+        // down, and a refusal an op later in its batch outran stands
+        // nothing up.
+        let now = self.document_key();
+        for slot in [&mut self.standing_save, &mut self.standing_offer] {
+            if slot.as_ref().is_some_and(|standing| standing.over != now) {
+                *slot = None;
+            }
+        }
+        let refusal = refusal.filter(|_| refused_over == Some(now));
         if matches!(
             &refusal,
             Some(Refusal::Workspace(error))
@@ -1777,9 +1897,21 @@ impl ViewerApp {
                         | pncad::workspace::WorkspaceError::HeadMoved { .. }
                 )
         ) {
-            self.standing_save = refusal;
-        } else if answered_save_choice {
-            self.standing_save = None;
+            self.standing_save = refusal.map(|refusal| Standing { refusal, over: now });
+        } else {
+            if answered_save_choice {
+                self.standing_save = None;
+            }
+            if let Some(refused) = refusal.filter(|refused| {
+                !crate::recourse::offers(crate::recourse::Failure::Refused(refused))
+                    .drawn
+                    .is_empty()
+            }) {
+                self.standing_offer = Some(Standing {
+                    refusal: refused,
+                    over: now,
+                });
+            }
         }
         self.apply_status(verdict);
     }
@@ -2219,19 +2351,8 @@ impl ViewerApp {
                     ops.push(SessionOp::Save(path));
                 }
             }
-            if let Some(refused) = &self.standing_save {
-                ui.separator();
-                let offers =
-                    crate::recourse::offers(crate::recourse::Failure::Refused(refused)).drawn;
-                if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme)
-                {
-                    ops.push(op);
-                }
-                if ui.button("Dismiss").clicked() {
-                    self.standing_save = None;
-                }
-            }
+            standing_controls(ui, &mut self.standing_save, &self.theme, &mut self.offered);
+            standing_controls(ui, &mut self.standing_offer, &self.theme, &mut self.offered);
             ui.separator();
             // **The history controls**, drawn at rest as well, and
             // disabled rather than absent when they can do nothing: the
@@ -2406,9 +2527,10 @@ impl ViewerApp {
             {
                 self.checks_shown = !self.checks_shown;
             }
-            // The nodes the landed run failed, each a link to its row:
-            // the row can be scrolled away while the picture loses the
-            // geometry, and this stands until a run lands without them.
+            // The nodes the landed run failed, each a link that selects
+            // the node and so opens its status: the row can be scrolled
+            // away while the picture loses the geometry, and this
+            // stands until a run lands without them.
             if let Some(badge) = frame::failed_badge(self.session.landed_pair()) {
                 draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
             }
@@ -2663,6 +2785,7 @@ impl eframe::App for ViewerApp {
         self.viewport_reads = ViewportReads::default();
         let mut delta_request: Option<DisplayTolerance> = None;
         let mut features_content_height: Option<f32> = None;
+        let mut graph_drawn = false;
         let mut split_dragged = self.split_dragged;
         // The working notation the panes read and the forms' pickers
         // write, taken from the session and given back after the
@@ -2713,6 +2836,7 @@ impl eframe::App for ViewerApp {
                     profile_was_drawn: self.profile_drawn,
                     row_hovered: &mut row_hovered,
                     row_was_hovered: self.row_hovered,
+                    graph: &mut self.graph,
                     step_edited: &mut step_edited,
                     step_note: self.step_note,
                     pending_fit: &mut self.pending_fit,
@@ -2726,6 +2850,7 @@ impl eframe::App for ViewerApp {
                     offered: &mut self.offered,
                     delta_request: &mut delta_request,
                     features_content_height: &mut features_content_height,
+                    graph_drawn: &mut graph_drawn,
                     split_dragged: &mut split_dragged,
                 };
                 self.tree.ui(&mut behavior, ui);
@@ -2766,10 +2891,12 @@ impl eframe::App for ViewerApp {
         // the user's mouse moved rather than one frame later, having
         // overwritten it once.
         self.split_dragged = split_dragged;
-        if !self.split_dragged
-            && let Some(height) = features_content_height
-        {
-            self.fit_features_share(height);
+        if !self.split_dragged {
+            if graph_drawn {
+                self.graph_share();
+            } else if let Some(height) = features_content_height {
+                self.fit_features_share(height);
+            }
         }
         if let Some(delta) = delta_request {
             self.set_delta(delta);
@@ -2908,12 +3035,14 @@ pub(crate) struct ViewerBehavior<'a> {
     /// are on screen, the one read every preview and mark of a door
     /// follows.
     pub(crate) profile_was_drawn: ProfileDoors<bool>,
-    /// Set by the Features pane to the row the pointer is over while it
-    /// draws; read next frame.
+    /// Set by the Features pane and the graph to the row or box the
+    /// pointer is over while they draw; read next frame.
     pub(crate) row_hovered: &'a mut Option<pncad::document::RecipeNodeId>,
     /// What [`Self::row_hovered`] said on the last frame: the row whose
     /// clearance witness the viewport marks as hovered.
     pub(crate) row_was_hovered: Option<pncad::document::RecipeNodeId>,
+    /// Where the Recipe graph pane looks ([`ViewerApp`]'s `graph`).
+    pub(crate) graph: &'a mut crate::pane::graph::GraphView,
     /// Set by the profile editor to the step being edited while it
     /// draws; the focus reads it next frame ([`marks::panel_focus`]).
     pub(crate) step_edited: &'a mut Option<marks::EditedStep>,
@@ -2960,6 +3089,8 @@ pub(crate) struct ViewerBehavior<'a> {
     /// What the Features pane's content laid out to this frame, once
     /// it has drawn.
     pub(crate) features_content_height: &'a mut Option<f32>,
+    /// Set when the Recipe graph pane drew this frame.
+    pub(crate) graph_drawn: &'a mut bool,
     /// Set when the user resized a tile themselves.
     pub(crate) split_dragged: &'a mut bool,
 }
@@ -2969,6 +3100,7 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         match pane {
             Pane::Viewport => "Viewport".into(),
             Pane::Features => "Features".into(),
+            Pane::Graph => GRAPH_TAB_TITLE.into(),
             Pane::Properties => "Properties".into(),
             Pane::View => "View".into(),
         }
@@ -3014,6 +3146,12 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
             self.viewport_ui(ui);
             return UiResponse::None;
         }
+        // So is the graph: it pans and zooms its own canvas.
+        if *pane == Pane::Graph {
+            *self.graph_drawn = true;
+            self.graph_ui(ui);
+            return UiResponse::None;
+        }
         // Every CHROME pane scrolls its own overflow — the class of
         // panes, not the one that happened to clip. First light
         // (#1097): the Properties pane's lower content was unreachable
@@ -3033,7 +3171,7 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
             .id_salt(tile_id)
             .show(ui, |ui| match pane {
                 // Handled above; this arm cannot be reached.
-                Pane::Viewport => {}
+                Pane::Viewport | Pane::Graph => {}
                 Pane::Features => self.features_ui(ui),
                 Pane::Properties => self.properties_ui(ui),
                 Pane::View => self.view_ui(ui),
@@ -3127,8 +3265,10 @@ fn features_fraction(wanted: f32, stack: f32) -> Option<f32> {
     Some(((wanted + FEATURES_SLACK) / stack).clamp(0.0, FEATURES_SHARE_CAP))
 }
 
-/// The container holding the feature tree and the properties — the
-/// document's MODEL, as against the View pane's display settings.
+/// The container holding the feature tree's tile ([`tree_tile`]: the
+/// tree, or the tab group it shares with the recipe graph) and the
+/// properties — the document's MODEL, as against the View pane's
+/// display settings.
 ///
 /// Found by content rather than remembered by id: the layout is a
 /// value the user rearranges, so a stored id would sooner or later
@@ -3136,12 +3276,33 @@ fn features_fraction(wanted: f32, stack: f32) -> Option<f32> {
 /// not currently stacked together, which is a layout the user is
 /// entitled to and which nothing here needs to name.
 pub fn model_stack(tiles: &Tiles<Pane>) -> Option<TileId> {
-    let features = tiles.find_pane(&Pane::Features)?;
+    let features = tree_tile(tiles)?;
     let properties = tiles.find_pane(&Pane::Properties)?;
     tiles.tile_ids().find(|&id| {
         matches!(tiles.get(id), Some(Tile::Container(container))
             if container.has_child(features) && container.has_child(properties))
     })
+}
+
+/// **The tile the feature tree stands in**: the tab group it shares
+/// with the graph while it is in one, and the Features pane itself
+/// otherwise.
+fn tree_tile(tiles: &Tiles<Pane>) -> Option<TileId> {
+    let features = tiles.find_pane(&Pane::Features)?;
+    Some(
+        tiles
+            .parent_of(features)
+            .filter(|&parent| {
+                matches!(
+                    tiles.get(parent),
+                    Some(Tile::Container(egui_tiles::Container::Tabs(tabs)))
+                        if tabs.children.iter().any(|&child| {
+                            matches!(tiles.get(child), Some(Tile::Pane(Pane::Graph)))
+                        })
+                )
+            })
+            .unwrap_or(features),
+    )
 }
 
 /// The toolbar's name for the open document: the file stem of the
@@ -3165,15 +3326,15 @@ pub fn initial_layout() -> Tree<Pane> {
     let mut tiles = Tiles::default();
     let viewport = tiles.insert_pane(Pane::Viewport);
     let features = tiles.insert_pane(Pane::Features);
+    let graph = tiles.insert_pane(Pane::Graph);
     let properties = tiles.insert_pane(Pane::Properties);
     let view = tiles.insert_pane(Pane::View);
-    // The tree above the properties: selecting in one drives the
-    // other, so they are visible together rather than tabbed apart.
-    let stack = egui_tiles::Linear::new_binary(
-        egui_tiles::LinearDir::Vertical,
-        [features, properties],
-        0.5,
-    );
+    // The tree, with the graph as a tab beside it, above the
+    // properties: selecting in one drives the other, so they are
+    // visible together rather than tabbed apart.
+    let model = tiles.insert_tab_tile(vec![features, graph]);
+    let stack =
+        egui_tiles::Linear::new_binary(egui_tiles::LinearDir::Vertical, [model, properties], 0.5);
     let stacked = tiles.insert_container(egui_tiles::Container::Linear(stack));
     let side = tiles.insert_tab_tile(vec![stacked, view]);
     // Two thirds of the width to the viewport: the panels are this
@@ -4384,7 +4545,8 @@ mod tests {
             app.standing_save
                 .iter()
                 .flat_map(|refused| {
-                    crate::recourse::offers(crate::recourse::Failure::Refused(refused)).drawn
+                    crate::recourse::offers(crate::recourse::Failure::Refused(&refused.refusal))
+                        .drawn
                 })
                 .collect()
         };
@@ -4405,6 +4567,167 @@ mod tests {
         assert!(app.standing_save.is_none(), "the fork answered the choice");
         assert_eq!(app.session.path(), Some(copy.as_path()));
         removed.expect("the fixture removes its folder");
+    }
+
+    /// **A family handed to a seat for one body leaves "Each member" on
+    /// the toolbar**: the mirror of the startup body's pattern refuses by
+    /// kind, its offer stands, and taking it lands the mirror once per
+    /// member and takes the offer down.
+    #[test]
+    fn a_mirror_of_a_pattern_leaves_each_member_on_the_toolbar() {
+        use pncad::document::{Node, Operand};
+        let mirror = |app: &mut ViewerApp| -> SessionOp {
+            let doc = app.session.committed_doc();
+            let body = doc
+                .ids()
+                .into_iter()
+                .find(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+                .expect("the startup document holds an extrude");
+            let pattern = app
+                .session
+                .perform(SessionOp::AddPattern {
+                    input: body.into(),
+                    count: 2,
+                    rule: crate::session::PatternRuleSpec::Linear {
+                        direction: crate::session::PatternDirection::Axis(
+                            pncad::document::TargetAxis::X,
+                        ),
+                        spacing: crate::test_support::len(1.0),
+                    },
+                })
+                .made
+                .expect("the pattern lands");
+            let cap = Operand::select(
+                body,
+                vec![pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Face,
+                    node: body,
+                    path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                }],
+            );
+            SessionOp::AddMirror {
+                body: pattern.into(),
+                plane: crate::session::ToolPlane::Read(pncad::document::pose::RoleRead::plain(
+                    crate::placement::plane_of(cap),
+                )),
+            }
+        };
+        let row = toolbar_drawn(
+            NARROW,
+            |app| {
+                let op = mirror(app);
+                app.perform_batch(vec![op]);
+            },
+            None,
+        );
+        assert!(
+            row.painted
+                .iter()
+                .any(|text| text == crate::recourse::EACH_MEMBER),
+            "the toolbar offers each member: {:?}",
+            row.painted
+        );
+        let ctx = egui::Context::default();
+        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+            .expect("startup that needs no graphics device");
+        let op = mirror(&mut app);
+        app.perform_batch(vec![op]);
+        let each = app
+            .standing_offer
+            .iter()
+            .flat_map(|refused| {
+                crate::recourse::offers(crate::recourse::Failure::Refused(&refused.refusal)).drawn
+            })
+            .find_map(|offer| match offer {
+                crate::recourse::Offer::Commit(commit) => Some(commit.op),
+                _ => None,
+            })
+            .expect("the refusal's offer stands");
+        assert!(
+            matches!(each, SessionOp::EachMember(_)),
+            "the offer is each member: {each:?}"
+        );
+        let before = app.session.committed_doc().ids().len();
+        app.perform_batch(vec![each]);
+        assert!(app.standing_offer.is_none(), "taking the offer answers it");
+        assert_eq!(
+            app.session.committed_doc().ids().len(),
+            before + 1,
+            "each member lands one node"
+        );
+    }
+
+    /// **A standing offer goes with the document it was read off**: an
+    /// undo after it takes it down, and so does an undo later in the
+    /// refusal's own batch, so no offer is taken against a document it
+    /// was not read off. The save choice stands in the same slot kind
+    /// (`Standing`) and goes the same way.
+    #[test]
+    fn an_undo_takes_a_standing_offer_down() {
+        use pncad::document::{Node, Operand};
+        let ctx = egui::Context::default();
+        let mut app = ViewerApp::assemble(&ctx, pncad::tolerance::witness())
+            .expect("startup that needs no graphics device");
+        let doc = app.session.committed_doc();
+        let body = doc
+            .ids()
+            .into_iter()
+            .find(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+            .expect("the startup document holds an extrude");
+        // An unrelated edit, then the pattern: two states to step back over.
+        app.perform_batch(vec![SessionOp::SetLabel {
+            node: body,
+            label: Some(pncad::document::Label::new("undone plate").expect("a label")),
+        }]);
+        app.perform_batch(vec![SessionOp::AddPattern {
+            input: body.into(),
+            count: 2,
+            rule: crate::session::PatternRuleSpec::Linear {
+                direction: crate::session::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: crate::test_support::len(1.0),
+            },
+        }]);
+        let pattern = app
+            .session
+            .committed_doc()
+            .ids()
+            .into_iter()
+            .find(|&id| {
+                id != body
+                    && crate::session::admits(
+                        app.session.committed_doc(),
+                        id,
+                        crate::session::NodeKindWanted::Instances,
+                    )
+            })
+            .expect("the pattern landed");
+        let cap = Operand::select(
+            body,
+            vec![pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: body,
+                path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+            }],
+        );
+        let mirror = SessionOp::AddMirror {
+            body: pattern.into(),
+            plane: crate::session::ToolPlane::Read(pncad::document::pose::RoleRead::plain(
+                crate::placement::plane_of(cap),
+            )),
+        };
+        app.perform_batch(vec![mirror.clone()]);
+        assert!(
+            app.standing_offer.is_some(),
+            "the mirror of a family offers each member"
+        );
+        app.perform_batch(vec![SessionOp::Undo]);
+        assert!(app.standing_offer.is_none(), "an undo takes the offer down");
+        app.perform_batch(vec![SessionOp::Redo]);
+        app.perform_batch(vec![mirror, SessionOp::Undo]);
+        assert!(
+            app.standing_offer.is_none(),
+            "an undo later in the refusal's batch stands nothing up"
+        );
     }
 
     /// **Two startups are two documents**: the startup plate mints its
@@ -8637,7 +8960,15 @@ mod properties_pane_tests {
     /// **The clip the feature tree is drawn under**: its pane's, read
     /// off its heading while the tree is scrolled to its top.
     fn tree_clip(driven: &mut Driven) -> egui::Rect {
-        crate::pane::headless::find(&driven.landed(), "Features").clip
+        // The pane's heading, not its tab's title above it.
+        let mut runs: Vec<_> = driven
+            .landed()
+            .into_iter()
+            .filter(|landed| landed.text == "Features")
+            .collect();
+        assert_eq!(runs.len(), 2, "the tab's title and the pane's heading");
+        runs.sort_by(|a, b| a.allocated.top().total_cmp(&b.allocated.top()));
+        runs[1].clip
     }
 
     /// **Where the tree drew `node`'s row on screen**, if it is on
@@ -8724,13 +9055,22 @@ mod properties_pane_tests {
         );
     }
 
-    /// **A node a failed row's line names is a link to it**: the
-    /// startup extrude set to no distance fails, the line under its row
-    /// names it, and a click on the name there selects it.
+    /// **A failure is said in words once, in its node's status, and the
+    /// failed badge leads there** (GUI-DESIGN G4, G6): the startup
+    /// extrude set to no distance fails; while the placement is
+    /// selected no surface of the whole frame paints the extrude's
+    /// words — nor does a hover over its tree row, its row's badge or
+    /// the toolbar's failed badge — a click on the extrude's name in
+    /// that badge selects it, and then the frame paints them exactly
+    /// once, in its status at the top of the Properties pane.
     ///
-    /// *Breaks if* the failure line reaches the tree as text.
+    /// *Breaks if* any second surface (the tree's row, a hover over the
+    /// row or a badge, a badge) spells the words, or the status stops
+    /// drawing them. An extrude with no distance has no site, so the
+    /// hover on a lit site entity is `failure_site.rs`'s row
+    /// (`marks::site_said` says where, never what).
     #[test]
-    fn a_node_a_failure_line_names_is_a_link_to_it() {
+    fn a_failure_is_said_once_in_the_whole_frame_and_the_failed_badge_leads_to_it() {
         let mut driven = Driven::with(vec![
             SessionOp::SetSlot {
                 node: extrude(),
@@ -8750,20 +9090,63 @@ mod properties_pane_tests {
         };
         let text = message.to_string();
         let name = crate::tree::spelled(&driven.app.session.doc().spoken(extrude()));
-        assert!(
-            message
-                .mentions()
-                .any(|mention| mention.node().is_some_and(|node| node.id() == extrude())),
-            "the line mentions the extrude: {message:?}"
-        );
+        let said = |landed: &[crate::pane::headless::Landed]| {
+            landed
+                .iter()
+                .filter(|landed| landed.text.contains(&text))
+                .count()
+        };
         let landed = driven.landed();
-        let line = crate::pane::headless::find(&landed, &text);
-        driven.click_at(line.at(&name).expect("the line names the extrude"));
+        assert_eq!(
+            said(&landed),
+            0,
+            "with another node selected, no surface says the extrude's words"
+        );
+        let badge = landed
+            .iter()
+            .find(|landed| landed.text.starts_with("failed: ") && landed.text.contains(&name))
+            .unwrap_or_else(|| panic!("the failed badge names the extrude"))
+            .clone();
+        let row = landed
+            .iter()
+            .find(|landed| landed.text.starts_with(&name))
+            .unwrap_or_else(|| panic!("the extrude's tree row is painted"))
+            .clone();
+        let row_badge = landed
+            .iter()
+            .find(|landed| landed.text == "FAILED")
+            .unwrap_or_else(|| panic!("the extrude's row wears its badge"))
+            .clone();
+        for (hovered, at) in [
+            ("the tree row", row.rows[0].center()),
+            ("the row's badge", row_badge.rows[0].center()),
+            (
+                "the failed badge",
+                badge.at(&name).expect("the badge names the extrude"),
+            ),
+        ] {
+            let painted = driven.hovered(at);
+            assert_eq!(
+                painted
+                    .iter()
+                    .filter(|(painted, _)| painted.contains(&text))
+                    .count(),
+                0,
+                "a hover over {hovered} does not say the words"
+            );
+        }
+        driven.click_at(badge.at(&name).expect("the badge names the extrude"));
         driven.quiet();
         assert_eq!(
             driven.app.session.selection(),
             &Selection::Node(extrude()),
-            "the click selects the node the line names"
+            "the badge's name selects the node"
+        );
+        let landed = driven.landed();
+        assert_eq!(
+            said(&landed),
+            1,
+            "the selected node's status says its words, and nothing else does"
         );
     }
 
@@ -16298,6 +16681,80 @@ mod properties_pane_tests {
             "twenty points is about twenty: {dragged}"
         );
     }
+
+    /// **The Recipe graph pane, in the whole app**: its tab beside the
+    /// tree, a box clicked with a tool open, a box hovered.
+    mod graph_pane {
+        use super::{Driven, placement};
+        use crate::session::Selection;
+
+        /// The startup app settled, with the graph's tab shown in place
+        /// of the tree by a click on its title.
+        fn graph_shown() -> Driven {
+            let mut driven = Driven::with(Vec::new());
+            driven.select(Selection::None);
+            driven.click(crate::app::GRAPH_TAB_TITLE);
+            let painted = driven.quiet();
+            let count = |text: &str| painted.iter().filter(|(run, _)| run == text).count();
+            assert_eq!(
+                (count(crate::pane::graph::FIT), count("Features")),
+                (1, 1),
+                "the graph is the pane drawn: its Fit, and of the tree only its tab's title"
+            );
+            driven
+        }
+
+        /// The name the placement's box draws.
+        fn placement_name(driven: &Driven) -> String {
+            let row = driven
+                .app
+                .session
+                .tree_rows()
+                .into_iter()
+                .find(|row| row.id == placement())
+                .expect("the startup placement has a row");
+            crate::tree::headline(&row.spoken, row.which.as_deref()).lead
+        }
+
+        /// **A box hovered is the row hovered, and a click on it seats
+        /// an open tool as a tree-row click does**: the slot the
+        /// viewport lights a clearance's witness by names the box's
+        /// node while the pointer rests on it; then, with the boolean
+        /// tool open, the box clicked selects the placement and is the
+        /// tool's pick. One app for both, since it is the cost.
+        #[test]
+        fn a_box_hovered_is_the_row_hovered_and_clicked_seats_the_open_tool() {
+            let mut driven = graph_shown();
+            let name = placement_name(&driven);
+            let painted = driven.quiet();
+            assert_eq!(driven.app.row_hovered, None, "nothing is hovered");
+            driven.hovered(Driven::only(&painted, &name));
+            assert_eq!(
+                driven.app.row_hovered,
+                Some(placement()),
+                "the box hovered is the row hovered"
+            );
+
+            driven.app.tools.open(crate::tools::ToolKind::Boolean);
+            driven.click(&name);
+            driven.quiet();
+            assert_eq!(
+                driven.app.session.selection(),
+                &Selection::Node(placement()),
+                "the box selects its node"
+            );
+            assert_eq!(
+                driven
+                    .app
+                    .tools
+                    .boolean()
+                    .expect("the tool is open")
+                    .picks(),
+                vec![placement()],
+                "and the open tool takes it as a pick"
+            );
+        }
+    }
 }
 
 /// **A click in the viewport while the index seam is busy**, driven
@@ -16420,7 +16877,7 @@ mod lead_tests {
     /// another measure or relation; or if the form opens elsewhere.
     #[test]
     fn a_lead_opens_its_form_filled_with_what_the_failure_determines() {
-        use crate::combine::{AssertionMeasure, BoundChoice};
+        use crate::combine::AssertionMeasure;
         use crate::recourse::{Failure, Lead, Offer, offers};
         use crate::test_support::{CLEARANCE_SIDE as SIDE, inserted, len, placed, rectangle};
         use pncad::document::{Doc, Node, ProfileProgram};
@@ -16465,7 +16922,7 @@ mod lead_tests {
         // own references, outer then inner.
         let bound = len(-0.001);
         let claim = crate::session::AssertedClaim::Value {
-            measure: pncad::document::MeasureVerb::Gap,
+            measure: pncad::document::PairMeasure::Gap,
             relation: pncad::document::AssertionRelation::AtMost,
             bound: bound.clone(),
         };
@@ -16483,8 +16940,16 @@ mod lead_tests {
             "the tool is seated with the pair, outer then inner"
         );
         assert_eq!(
-            (drafts.assertion_measure, drafts.assertion_bound),
-            (AssertionMeasure::Gap, BoundChoice::AtMost),
+            (
+                drafts.assertion_measure,
+                tools
+                    .assertion()
+                    .map(crate::combine::AssertionTool::relation)
+            ),
+            (
+                AssertionMeasure::Gap,
+                Some(pncad::document::AssertionRelation::AtMost)
+            ),
             "a Gap bounded from above, its value the person's"
         );
 

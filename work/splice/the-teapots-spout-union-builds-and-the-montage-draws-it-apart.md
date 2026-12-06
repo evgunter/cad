@@ -2,11 +2,10 @@
 id: the-teapots-spout-union-builds-and-the-montage-draws-it-apart
 kind: issue
 title: The teapot's spout ∪ vessel builds at ε 1e-6 and 1e-9, and the montage still draws the spout as its own body
-status: parked
+status: open
 opened: 2026-11-29
 priority: P1
 cost: M
-blocked_on: [cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm]
 ---
 
 
@@ -55,3 +54,9 @@ for the drawing at 1e-6 and 1e-9 through `walls::join_wall`, pinned by
 entry names the tesslane row. This row is parked on it: when the
 sphere arm meshes a projected spline image, the probe fails and the fix
 above is the work.
+
+## 2026-12-04 — the joined pot meshes (TESSLANE, `tesslane/projected-spline-trims`)
+
+With the projected-spline unit merged onto main at `080fefddfe`, the spout's joined pot meshes closed and wound at δ 2e-4 at ε 1e-9, both member orders (`teapot::wall3_probe` asserts it). The mesh stop that `walls::CURVED_JOIN_STOPS` named for wall 3 at 1e-6 and 1e-9 is retired with it. What this row asks is unchanged and is now unblocked by the mesh at those ε: the montage, the STL/STEP exports and the gallery document still carry the spout as its own body.
+
+- 2026-12-05 — (TESSLANE, PR 8033) **Un-parked: its trigger closed.** `cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm` closes with PR 8033, and nothing else gated this row, so it is `open`: the montage, the exports and the gallery document can carry the spout joined at ε 1e-6 and 1e-9.

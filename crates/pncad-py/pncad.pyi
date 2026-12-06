@@ -1826,11 +1826,12 @@ class TraceTarget:
     written sketch coordinate."""
 
     @staticmethod
-    def on_trace(face: int, passage: str, nth: int = 1) -> TraceTarget:
+    def on_trace(face: int, passage: str, nth: Optional[int] = None) -> TraceTarget:
         """The `nth` (from 1) crossing where the piece enters
         (`"enter"`), or leaves (`"leave"`), the material of traced face
-        `face` (its place in the profile's `faces`). A straight piece
-        runs along its heading to it, an arc about its centre."""
+        `face` (its place in the profile's `faces`); with no `nth`, the kernel's
+        `TraceCrossing::first`. A straight piece runs along its heading
+        to it, an arc about its centre."""
 
     @staticmethod
     def at_x(x: _LengthArg) -> TraceTarget:
@@ -2123,9 +2124,10 @@ class MeasurePrimitive:
     """Which closed-form measurement a measure computes, and of which
     two references.
 
-    Three verbs: `distance` and `angle` are the geometric readings, and
-    `gap` is CONTACT-DESIGN C5's signed mating gap. A clearance is not
-    a measure but a requirement, `Node.clearance`.
+    Four verbs: `distance` and `angle` are the geometric readings,
+    `gap` is CONTACT-DESIGN C5's signed mating gap, and `solids` counts
+    a body's solids. A clearance is not a measure but a requirement,
+    `Node.clearance`.
 
     Each reference is a `(node, name)` pair: the entity's stable name
     and the node its carrier is READ AT; or `(xs[i], name)`, one member
@@ -2170,19 +2172,32 @@ class MeasurePrimitive:
         material reads the other in either seat; between two edges or
         two vertices the outer's reads the inner."""
 
+    @staticmethod
+    def solids(of: NodeId | Var | IndexedRead) -> MeasurePrimitive:
+        """The number of solids in a body — a count: `0` for the empty
+        value, the body of no solids, which every body seat reads by its
+        algebra. An assertion over it states that a body exists
+        (`solids(x) >= 1`) or is one piece (`solids(x) = 1`). The body
+        is a node, a variable, or one member of a family, `xs[k]`, so
+        inside a binder `solids(xs[k])` counts each member in turn. A
+        reference that is no body refuses `slot_var_kind` at insert."""
+
     @property
     def verb(self) -> str:
-        """`distance`, `angle` or `gap` — the same word this
+        """`distance`, `angle`, `gap` or `solids` — the same word this
         primitive's refusals name themselves with."""
 
     @property
     def dimension(self) -> str:
-        """`length` or `angle`. Fixed per verb."""
+        """`length`, `angle` or `count`. Fixed per verb."""
 
     @property
-    def refs(self) -> tuple[_MeasureRef, _MeasureRef]:
-        """The two references, in ARGUMENT order and as they were passed
-        — a gap's pair reads `(outer, inner)` and is not re-sorted."""
+    def refs(
+        self,
+    ) -> tuple[_MeasureRef, _MeasureRef] | tuple[NodeId | Var | IndexedRead]:
+        """The references, in ARGUMENT order and as they were passed
+        — a gap's pair reads `(outer, inner)` and is not re-sorted, and
+        a `solids` its one body."""
 
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
@@ -2363,8 +2378,8 @@ class Node:
         through its role, `RoleRead(frame, "xy")`). The value is a split — read it with
         `Value.split()`, not `Value.body()`. Its two outputs are its
         halves, read by port (`doc.output(split, 0)` is the half above
-        the plane's normal); a read of a half the cut left with no
-        material refuses at `evaluate` (`empty_half`)."""
+        the plane's normal); a half the cut left with no material is
+        the empty value, which every body seat reads by its algebra."""
 
     @staticmethod
     def drawn_profile(
@@ -3181,8 +3196,8 @@ DEFAULT_SEED: Final[int]
 class McConfig:
     """How one Monte-Carlo run is configured (ERROR-DESIGN E11.1).
 
-    `samples` defaults to DEFAULT_SAMPLES and `seed` to DEFAULT_SEED —
-    the shipped dials, recorded rather than drawn from the clock,
+    A knob not given is the kernel's `McConfig::default()`'s — the
+    shipped dials, the seed recorded rather than drawn from the clock,
     because an advisory number whose seed is not in the report is a
     number nobody can reproduce. A caller who wants a tail resolved
     further asks for more samples and pays linearly, one full document
@@ -3810,6 +3825,23 @@ class DocEdit:
         `label_direction_control`), and at `apply` for a node the
         document does not hold (`unknown_node`) or an edit that would
         leave the label as it is (`label_unchanged`)."""
+    @staticmethod
+    def set_bound_shape(
+        node: NodeId, shape: Literal["at_least", "at_most", "equal", "within"]
+    ) -> DocEdit:
+        """Write how an assertion bounds what it checks. A value claim
+        takes the relation and keeps its bound. A clearance keeps each
+        end both shapes hold, `"equal"` being both ends at its one
+        bound: made a band it reads that bound at both ends, and a band
+        made `"equal"` keeps its low end. An end it gains is written at
+        `0`, and an end it drops goes, reported `bound_dropped` where it
+        read a named variable.
+
+        Raises ValueError at this call for another word, and EditError
+        at `apply` for a node the document does not hold
+        (`unknown_node`) or one that cannot take the shape
+        (`bound_shape`: `not_an_assertion`, `band_over_value`,
+        `unchanged`: the shape it already has)."""
     @staticmethod
     def set_members(node: NodeId, members: Sequence[_BodyArg] | _Operand) -> DocEdit:
         """Replace a node's whole LIST input — a `Node.union`'s or a
@@ -4700,9 +4732,9 @@ class Doc:
         hold."""
     def var(self, name: VarName) -> Var | None:
         """The variable this document names `name`, or None."""
-    def output(self, node: NodeId, port: int = 0) -> Var | None:
-        """The variable port `port` of `node` defines: an operation's
-        output, which lives exactly as long as its node. None for a
+    def output(self, node: NodeId, port: Optional[int] = None) -> Var | None:
+        """The variable port `port` of `node` defines, or with no `port`
+        its first (`Doc::first_output`): an operation's output, which lives exactly as long as its node. None for a
         node the document does not hold; a port the live node's
         signature does not have raises ValueError."""
     def slot(self, node: NodeId, slot: str) -> Var | None:
@@ -7145,13 +7177,19 @@ class Maintenance:
     A `value_dropped` names, on `node`, a placement whose bundle an edit
     wrote whole (`add_constraint`, `remove_constraint`) without one of
     its values: a freedom the new mates fix, or a turn its chain already
-    makes. The variable it read stays; the copy no longer reads it."""
+    makes. The variable it read stays; the copy no longer reads it.
+
+    A `bound_dropped` names, on `node`, an assertion whose bound shape
+    an edit wrote (`DocEdit.set_bound_shape`) without an end of its band
+    that read a named variable or a node's output: the shape holds no
+    such end, so the end's formula went. The variables it read stay."""
 
     @property
     def variant(self) -> str:
         """`strand`, `stranded_read`, `stranded_selection`,
         `stranded_space`, `product_outside_world`, `stranded_appearance`,
-        `value_dropped`, or `anonymous_var_removed`."""
+        `value_dropped`, `anonymous_var_removed`, `yield_removed` or
+        `bound_dropped`."""
 
     @property
     def node(self) -> Optional[NodeId]: ...
@@ -7702,7 +7740,8 @@ class Advisory:
 
 class ChecksConfig:
     """Per-run check configuration: a plain argument to the door, no
-    ambient state, nothing persisted.
+    ambient state, nothing persisted. A knob not given is the kernel's
+    `ChecksConfig::default()`'s.
 
     `expected_components` is the connectedness resident's
     acknowledgment record — `(placement, output_ix, expected)` triples,
@@ -7720,11 +7759,11 @@ class ChecksConfig:
 
     def __init__(
         self,
-        connectedness: Severity = ...,
+        connectedness: Optional[Severity] = None,
         expected_components: Optional[list[tuple[NodeId, int, int]]] = None,
-        unproven_coincidence: Advisory = ...,
-        at_rest: Severity = ...,
-        unused: Advisory = ...,
+        unproven_coincidence: Optional[Advisory] = None,
+        at_rest: Optional[Severity] = None,
+        unused: Optional[Advisory] = None,
     ) -> None: ...
     @property
     def connectedness(self) -> Severity: ...

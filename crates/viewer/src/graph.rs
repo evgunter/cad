@@ -1,0 +1,424 @@
+//! **The recipe graph** (`crates/viewer/GUI-DESIGN.md` G6): the
+//! document as boxes and arrows, before anything is drawn of it.
+//!
+//! A box is one recipe node evaluation schedules, wearing the tree's
+//! row for it ([`crate::tree::row`]): its name, its status and the row
+//! a failure sends the eye to ([`crate::tree::cause_row`]), its readout
+//! and its placed badge, and whether nothing uses it
+//! ([`Doc::unused`]). The world and the space definers are no boxes:
+//! a space is read by name, and no operation's value depends on one.
+//!
+//! An arrow is one read, from the node read to its reader: one per
+//! node an operand seat reaches ([`Doc::operand_reads`]), with the seat
+//! and its class ([`crate::seatclass`]), and one per node
+//! [`Doc::upstream`] schedules the reader after that no seat reaches,
+//! classed [`ArrowClass::Observed`]: the reader's expressions read a
+//! measure's value, directly or through definitions. A seat reading a
+//! space draws no arrow, since the scheduler has no edge for it, so the
+//! arrows' endpoint pairs are exactly the scheduler's edges: the graph
+//! cannot draw an edge evaluation does not have.
+//!
+//! The cones are transitive closures over the arrows, where
+//! [`Doc::upstream`] is one step: what a node reads
+//! ([`RecipeGraph::upstream_cone`]) and what reads it
+//! ([`RecipeGraph::downstream_cone`]), the nodes an edit to it
+//! recomputes. That is not what deleting it takes with it, which
+//! splices.
+//!
+//! Module kind: **vocabulary** — it names no driver type and no
+//! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
+
+use std::collections::{BTreeSet, HashMap};
+
+use pncad::document::{Doc, Evaluation, Node, ProfileProgram, RecipeNodeId};
+
+use crate::graph_layout::{self, Layout, Size, Spacing, Weight};
+use crate::parts::PartFiles;
+use crate::relations::Seat;
+use crate::seatclass::{self, SeatClass};
+use crate::tree::{self, TreeRow};
+
+/// **One box**: a recipe node, as the tree's row says it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GraphBox {
+    /// The node's row: its name, status, readout and placements.
+    pub row: TreeRow,
+    /// **The box a failure of this node sends the eye to**
+    /// ([`tree::cause_row`]): the node itself when its own operation
+    /// refused, the node it is downstream of when it is poisoned, and
+    /// `None` when it has a value, never ran or there is no evaluation.
+    pub cause: Option<RecipeNodeId>,
+    /// Whether nothing uses the node ([`Doc::unused`]'s operations).
+    pub unused: bool,
+    /// What kind of node it is, at a glance ([`kind_glyph`]).
+    pub glyph: &'static str,
+}
+
+impl GraphBox {
+    /// The node this box is.
+    #[must_use]
+    pub fn id(&self) -> RecipeNodeId {
+        self.row.id
+    }
+}
+
+/// **What an arrow is a read through.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ArrowRead {
+    /// An operand seat of the reader, and the seat's class.
+    Seat {
+        /// The seat, as the reader's Properties name it.
+        seat: Seat,
+        /// What the seat reads its operand as.
+        class: SeatClass,
+    },
+    /// The reader's expressions, which read a measure's value directly
+    /// or through definitions: an edge the scheduler has that no
+    /// operand seat accounts for.
+    Observed,
+}
+
+/// **How an arrow reads its source.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ArrowClass {
+    /// Through a seat, as its class says.
+    Seat(SeatClass),
+    /// Through the reader's expressions.
+    Observed,
+}
+
+impl ArrowClass {
+    /// **Whether the reader is built FROM what it reads**: material and
+    /// shape. A reference and an observed value it only looks AT. The
+    /// one grouping the layout's weight and the drawn line both read.
+    #[must_use]
+    pub fn builds(self) -> bool {
+        match self {
+            Self::Seat(SeatClass::Material | SeatClass::Shape) => true,
+            Self::Seat(SeatClass::Reference) | Self::Observed => false,
+        }
+    }
+
+    /// **How heavily the layout pulls an arrow of this class into
+    /// line**: solid for a read the reader is built from
+    /// ([`Self::builds`]).
+    #[must_use]
+    pub fn weight(self) -> Weight {
+        if self.builds() {
+            Weight::Solid
+        } else {
+            Weight::Reference
+        }
+    }
+}
+
+/// **The size of every box**, in layout units: one size whatever the
+/// box says, so no value of the document reaches the layout through
+/// it. What does not fit is elided where it is drawn.
+pub const BOX: Size = Size { w: 184, h: 46 };
+
+/// **What [`graph_layout::layout`] reads of a graph**: each box's size,
+/// in box order, and each arrow between two boxes, keyed by its place
+/// among its reader's reads, with the arrow it is in `drawn`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayoutInput {
+    /// Each box's size: [`BOX`].
+    pub sizes: Vec<Size>,
+    /// Each arrow, as the layout reads it.
+    pub arrows: Vec<graph_layout::Arrow>,
+    /// The graph's arrow each of `arrows` is.
+    pub drawn: Vec<Arrow>,
+}
+
+impl LayoutInput {
+    /// Where everything goes, at the default spacing.
+    #[must_use]
+    pub fn layout(&self) -> Layout {
+        graph_layout::layout(&self.sizes, &self.arrows, Spacing::default())
+    }
+}
+
+/// **One arrow**: `from` is read by `to`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Arrow {
+    /// The node read.
+    pub from: RecipeNodeId,
+    /// The reader.
+    pub to: RecipeNodeId,
+    /// What the read goes through.
+    pub read: ArrowRead,
+}
+
+impl Arrow {
+    /// The arrow's class: its seat's, or observed.
+    #[must_use]
+    pub fn class(&self) -> ArrowClass {
+        match self.read {
+            ArrowRead::Seat { class, .. } => ArrowClass::Seat(class),
+            ArrowRead::Observed => ArrowClass::Observed,
+        }
+    }
+}
+
+/// **A document as its recipe graph** ([`RecipeGraph::of`]).
+#[derive(Clone, Debug)]
+pub struct RecipeGraph {
+    boxes: Vec<GraphBox>,
+    /// Each box's position in `boxes`.
+    at: HashMap<RecipeNodeId, usize>,
+    /// Each box's incoming arrows, by position: its seats' in field
+    /// order, then its observed ones in schedule order.
+    reads: Vec<Vec<Arrow>>,
+    /// Each box's readers, by position, each once, in box order.
+    readers: Vec<Vec<RecipeNodeId>>,
+}
+
+impl RecipeGraph {
+    /// **The recipe graph of `doc`**, its boxes wearing `evaluation`'s
+    /// results (every one unevaluated without one), in document order.
+    /// `files` names the parts the document instantiates.
+    #[must_use]
+    pub fn of(
+        doc: &Doc<ProfileProgram>,
+        evaluation: Option<&Evaluation<f64>>,
+        files: &PartFiles,
+    ) -> Self {
+        let index = doc.read_index();
+        let unused: BTreeSet<RecipeNodeId> = doc.unused().operations.into_iter().collect();
+        let mut boxes = Vec::new();
+        let mut reads = Vec::new();
+        for id in doc.ids() {
+            let Some(node) = doc.node(id).filter(|node| is_box(node)) else {
+                continue;
+            };
+            boxes.push(GraphBox {
+                row: tree::row(doc, &index, id, node, evaluation, files),
+                cause: evaluation.and_then(|ev| tree::cause_row(id, ev)),
+                unused: unused.contains(&id),
+                glyph: kind_glyph(node),
+            });
+            reads.push(arrows_into(doc, id, node));
+        }
+        let at: HashMap<RecipeNodeId, usize> = boxes
+            .iter()
+            .enumerate()
+            .map(|(position, held)| (held.id(), position))
+            .collect();
+        let mut readers: Vec<Vec<RecipeNodeId>> = vec![Vec::new(); boxes.len()];
+        for arrow in reads.iter().flatten() {
+            if let Some(&read) = at.get(&arrow.from)
+                && !readers[read].contains(&arrow.to)
+            {
+                readers[read].push(arrow.to);
+            }
+        }
+        Self {
+            boxes,
+            at,
+            reads,
+            readers,
+        }
+    }
+
+    /// The boxes, in document order.
+    #[must_use]
+    pub fn boxes(&self) -> &[GraphBox] {
+        &self.boxes
+    }
+
+    /// The box of `id`, if it is one.
+    #[must_use]
+    pub fn node_box(&self, id: RecipeNodeId) -> Option<&GraphBox> {
+        self.at.get(&id).map(|&position| &self.boxes[position])
+    }
+
+    /// Every arrow, grouped by reader in box order.
+    pub fn arrows(&self) -> impl Iterator<Item = &Arrow> {
+        self.reads.iter().flatten()
+    }
+
+    /// The arrows into `id`: what it reads.
+    #[must_use]
+    pub fn reads_of(&self, id: RecipeNodeId) -> &[Arrow] {
+        self.at
+            .get(&id)
+            .map_or(&[], |&position| self.reads[position].as_slice())
+    }
+
+    /// The nodes reading `id`, one step: each once, in box order.
+    #[must_use]
+    pub fn readers_of(&self, id: RecipeNodeId) -> &[RecipeNodeId] {
+        self.at
+            .get(&id)
+            .map_or(&[], |&position| self.readers[position].as_slice())
+    }
+
+    /// **Each box's row, to dress**: the tree's rows for the same run
+    /// carry what the session reads beside the evaluation
+    /// (`DocSession::recipe_graph`).
+    pub fn rows_mut(&mut self) -> impl Iterator<Item = &mut TreeRow> {
+        self.boxes.iter_mut().map(|held| &mut held.row)
+    }
+
+    /// **What the layout reads of this graph** ([`LayoutInput`]): a
+    /// function of the boxes' order and the arrows alone. Two seats of
+    /// one reader reading one box are told apart by their place in the
+    /// reader's field order, so each keeps its own lane however the
+    /// arrows are listed.
+    ///
+    /// # Panics
+    ///
+    /// On an arrow from a node that is no box, which [`Self::of`] never
+    /// builds: every arrow's source is a node the scheduler orders, and
+    /// the world and the space definers are no operation's read.
+    #[must_use]
+    pub fn layout_input(&self) -> LayoutInput {
+        let mut arrows = Vec::new();
+        let mut drawn = Vec::new();
+        for (reader, reads) in self.reads.iter().enumerate() {
+            for (key, arrow) in reads.iter().enumerate() {
+                let Some(&read) = self.at.get(&arrow.from) else {
+                    unreachable!("an arrow is drawn from a box: {arrow:?}")
+                };
+                let Ok(key) = u32::try_from(key) else {
+                    unreachable!("a reader has fewer than 2^32 reads")
+                };
+                arrows.push(graph_layout::Arrow {
+                    read,
+                    reader,
+                    weight: arrow.class().weight(),
+                    key,
+                });
+                drawn.push(*arrow);
+            }
+        }
+        LayoutInput {
+            sizes: vec![BOX; self.boxes.len()],
+            arrows,
+            drawn,
+        }
+    }
+
+    /// **The nodes `id` reads, transitively**; empty for a node that is
+    /// no box.
+    #[must_use]
+    pub fn upstream_cone(&self, id: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
+        cone(id, |at| {
+            self.reads_of(at).iter().map(|arrow| arrow.from).collect()
+        })
+    }
+
+    /// **The nodes reading `id`, transitively**: what an edit to it
+    /// recomputes. Empty for a node that is no box.
+    #[must_use]
+    pub fn downstream_cone(&self, id: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
+        cone(id, |at| self.readers_of(at).to_vec())
+    }
+}
+
+/// **Whether `node` is a box**: every node but the world and a space's
+/// definer, which hold no value an operation reads.
+fn is_box(node: &Node<ProfileProgram>) -> bool {
+    !matches!(node, Node::World | Node::Space)
+}
+
+/// **Every glyph [`kind_glyph`] answers.** The chrome draws only glyphs
+/// its bundled fonts hold (the rule beside `GLYPH_REMOVE`), and the
+/// pane's tests hold each of these to it.
+pub const KIND_GLYPHS: [&str; 9] = ["🖊", "⌖", "■", "⊞", "▣", "⊟", "🛠", "⬣", "⚖"];
+
+/// **What kind of node a box is, at a glance**, by what it makes: a
+/// profile, a datum, a body built from a shape, a combination of
+/// bodies, an assembly, a body split or mirrored, a finished body, a
+/// placed copy, an observation. The box's name says which kind exactly.
+#[must_use]
+pub fn kind_glyph(node: &Node<ProfileProgram>) -> &'static str {
+    let [
+        profile,
+        datum,
+        built,
+        combined,
+        assembled,
+        cut,
+        finished,
+        placed,
+        observed,
+    ] = KIND_GLYPHS;
+    match node {
+        Node::Profile(_) => profile,
+        Node::Datum { .. } | Node::World | Node::Space => datum,
+        Node::Extrude { .. }
+        | Node::Revolve { .. }
+        | Node::Tube { .. }
+        | Node::HollowTube { .. }
+        | Node::Loft { .. }
+        | Node::Sweep { .. } => built,
+        Node::Union { .. } | Node::Subtract { .. } | Node::Intersect { .. } => combined,
+        Node::Assemble { .. } => assembled,
+        Node::Split { .. } | Node::Mirror { .. } => cut,
+        Node::Fillet { .. } | Node::Chamfer { .. } | Node::Shell { .. } => finished,
+        Node::Place { .. } | Node::InstantiatePart { .. } => placed,
+        Node::Measure { .. } | Node::Assertion(_) => observed,
+    }
+}
+
+/// **The arrows into `id`**: one per node each of its operand seats
+/// reaches but a space's, in field order, then one per node
+/// [`Doc::upstream`] has that no seat reaches, observed.
+fn arrows_into(
+    doc: &Doc<ProfileProgram>,
+    id: RecipeNodeId,
+    node: &Node<ProfileProgram>,
+) -> Vec<Arrow> {
+    let spaces: BTreeSet<_> = doc
+        .spaces_read(node)
+        .into_iter()
+        .map(|(slot, _)| slot)
+        .collect();
+    let mut arrows: Vec<Arrow> = doc
+        .operand_reads(id)
+        .into_iter()
+        .filter(|read| !spaces.contains(&read.seat))
+        .flat_map(|read| {
+            let read_at = ArrowRead::Seat {
+                seat: Seat::of(node, read.seat),
+                class: seatclass::class(read.seat),
+            };
+            read.reaches.into_iter().map(move |from| Arrow {
+                from,
+                to: id,
+                read: read_at,
+            })
+        })
+        .collect();
+    let seated: BTreeSet<RecipeNodeId> = arrows.iter().map(|arrow| arrow.from).collect();
+    arrows.extend(
+        doc.upstream(id)
+            .into_iter()
+            .filter(|from| !seated.contains(from))
+            .map(|from| Arrow {
+                from,
+                to: id,
+                read: ArrowRead::Observed,
+            }),
+    );
+    arrows
+}
+
+/// **Everything `step` reaches from `id`, transitively**, `id` itself
+/// only where a cycle returns to it.
+fn cone(
+    id: RecipeNodeId,
+    step: impl Fn(RecipeNodeId) -> Vec<RecipeNodeId>,
+) -> BTreeSet<RecipeNodeId> {
+    let mut seen = BTreeSet::new();
+    let mut next = vec![id];
+    while let Some(at) = next.pop() {
+        for reached in step(at) {
+            if seen.insert(reached) {
+                next.push(reached);
+            }
+        }
+    }
+    seen
+}

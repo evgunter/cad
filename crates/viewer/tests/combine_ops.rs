@@ -545,7 +545,7 @@ fn the_boolean_door_refuses_a_non_body_operand_and_glues_a_repeated_body() {
             assert!(
                 matches!(
                     &refused.refusal,
-                    Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body })
+                    Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body, each: None })
                         if node.id() == wrong
                 ),
                 "{:?}",
@@ -603,7 +603,7 @@ fn the_split_door_takes_a_body_and_a_plane_in_its_space() {
     assert!(
         matches!(
             &refused.refusal,
-            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body }) if node.id() == profile
+            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body, each: None }) if node.id() == profile
         ),
         "{:?}",
         refused.refusal
@@ -871,7 +871,7 @@ fn several_bodies_are_not_one_body_at_a_seat() {
             assert!(
                 matches!(
                     &refused.refusal,
-                    Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body })
+                    Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body, each: None })
                         if node.id() == wrong
                 ),
                 "{:?}",
@@ -1226,6 +1226,40 @@ fn a_patterns_step_clear_is_not_one_body_not_no_value() {
     let step =
         viewer::combine::step_clear_of(doc, eval, &body.into(), tol).expect("the box is one body");
     assert!(step > 0.0, "the box has a width: {step}");
+}
+
+/// **∅ has no material to step clear of, and the step says so**
+/// (`combine::step_clear_of`): `A ∖ A` is the empty value, which is
+/// `StepClearFault::Empty`, worded as the empty value, never
+/// `NotOneBody`'s "several bodies". Red if ∅ falls to the several-bodies
+/// fault, or its sentence stops naming the empty value.
+#[test]
+fn the_empty_values_step_clear_says_it_is_the_empty_value() {
+    use viewer::combine::StepClearFault;
+    let tol = Tol::witness();
+    let (mut session, a, _) = two_boxes(tol);
+    let empty = session_insert(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec: BooleanSpec::Subtract {
+                from: a.into(),
+                tool: vec![a.into()],
+            },
+        },
+    );
+    session.pump();
+    let (doc, eval) = session.landed_pair().expect("the cut landed");
+    let fault = viewer::combine::step_clear_of(doc, eval, &empty.into(), tol)
+        .expect_err("∅ is no body to step clear of");
+    assert!(
+        matches!(&fault, StepClearFault::Empty { .. }),
+        "∅ is its own fault: {fault:?}"
+    );
+    let said = fault.to_string();
+    assert!(
+        said.contains("is the empty value") && !said.contains("several bodies"),
+        "the fault says ∅, not several bodies: {said}"
+    );
 }
 
 /// The pattern door declares an index of the count it was handed, and
@@ -2798,7 +2832,11 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
         };
         let out = session.perform(op);
         match out.refusal {
-            Some(Refusal::WrongNodeKind { node, wanted }) => {
+            Some(Refusal::WrongNodeKind {
+                node,
+                wanted,
+                each: None,
+            }) => {
                 assert_eq!(
                     wanted,
                     seat.wants(),
@@ -2828,7 +2866,7 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
     assert!(
         matches!(
             &out.refusal,
-            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile }) if node.id() == body
+            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Profile, each: None }) if node.id() == body
         ),
         "a loft's first section refuses a body: {:?}",
         out.refusal
@@ -2886,7 +2924,7 @@ fn a_pick_both_seats_admit_and_a_pick_neither_does_follow_the_plain_rule() {
     assert!(
         matches!(
             &refused.refusal,
-            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body }) if node.id() == profile
+            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body, each: None }) if node.id() == profile
         ),
         "and is refused at the commit door, not here: {:?}",
         refused.refusal

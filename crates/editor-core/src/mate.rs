@@ -373,6 +373,21 @@ pub enum ConstraintKind<S: crate::Slot = crate::VarId> {
 }
 
 impl<S: crate::Slot> Constraint<S> {
+    /// **A bundle as written**: each of `kinds`, in order, under its
+    /// placeholder id ([`crate::node::ConstraintId::placeholder`]), the
+    /// first `1`: the id it holds until the edit writing the bundle
+    /// mints its own.
+    #[must_use]
+    pub fn numbered(kinds: impl IntoIterator<Item = ConstraintKind<S>>) -> Vec<Self> {
+        (1..)
+            .zip(kinds)
+            .map(|(i, kind)| Self {
+                id: crate::node::ConstraintId::placeholder(i),
+                kind,
+            })
+            .collect()
+    }
+
     /// A mate, under `id`.
     #[must_use]
     pub fn of_mate(id: crate::node::ConstraintId, mate: Mate<S>) -> Self {
@@ -822,9 +837,11 @@ pub enum NoChartWhy {
     },
     /// The written slides, one or more along a direction read off a
     /// body, do not span what the mates leave where they evaluate: a
-    /// read direction runs across the plane or the line the mates leave,
-    /// or along another slide. Decided at evaluation, since a read
-    /// direction moves with its body.
+    /// read slide's stand-off, the length its value would leave the copy
+    /// off the plane or the line the mates leave (the value times the
+    /// direction's tilt out of it), is not within the band, or a read
+    /// direction runs along another slide. Decided at evaluation, since
+    /// a read direction moves with its body.
     ReadSlidesDoNotSpan,
 }
 
@@ -1244,7 +1261,7 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
     ),
     (
         MATE_READ_SLIDE_WITHIN,
-        "whether a placement's slide along a read direction lies in what its mates leave",
+        "whether a placement's slide along a read direction stands off what its mates leave by no more than the tolerance",
     ),
     (
         MATE_SLIDES_INDEPENDENT,
@@ -1252,7 +1269,9 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
     ),
 ];
 
-/// The predicate deciding a read direction lies in what the mates leave.
+/// The predicate deciding a read slide's stand-off is within the band:
+/// the length its value would leave the copy off what the mates leave,
+/// its value times its direction's tilt out of it.
 pub(crate) const MATE_READ_SLIDE_WITHIN: &str = "mate_read_slide_within";
 
 /// The predicate deciding a bundle's slides, along the directions they
@@ -1397,10 +1416,12 @@ impl crate::spoken::Say for MateFault {
             } => say!(
                 f,
                 mate_(*value),
-                "'s slides do not span what its mates leave where they evaluate: a direction \
-                 read off a body runs across the plane or the line the mates leave, or along \
-                 another slide. Recourse: read a direction that lies in what the mates leave, \
-                 or slide along a target axis or the mated direction"
+                "'s slides do not span what its mates leave where they evaluate: a slide along \
+                 a direction read off a body would stand the copy off the plane or the line the \
+                 mates leave by more than the tolerance (its value times the direction's tilt \
+                 out of it), or runs along another slide. Recourse: write a shorter slide, read \
+                 a direction that lies in what the mates leave, or slide along a target axis or \
+                 the mated direction"
             ),
             Self::Backwards {
                 mate,
@@ -1471,3 +1492,44 @@ impl MateFault {
 }
 
 impl core::error::Error for MateFault {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::node::ConstraintId;
+
+    /// [`Constraint::numbered`] keeps the kinds in the order written,
+    /// mates and values interleaved, each under the placeholder of its
+    /// position from `1`.
+    #[test]
+    fn numbered_holds_each_kind_in_order_under_its_placeholder() {
+        let var = |i| crate::VarId::new(i, 0);
+        let mate: Mate = Mate {
+            on: crate::pose::RoleRead::plain(var(1)),
+            to: crate::pose::RoleRead::plain(var(2)),
+            orient: Orientation::IDENTITY,
+        };
+        let value = |axis| {
+            ConstraintKind::Value(Value {
+                coord: Coord::slide(axis),
+                by: var(3),
+            })
+        };
+        let kinds = vec![
+            value(TargetAxis::X),
+            ConstraintKind::Mate(mate),
+            value(TargetAxis::Y),
+        ];
+        let numbered = Constraint::numbered(kinds.clone());
+        assert_eq!(
+            numbered.iter().map(|c| c.id).collect::<Vec<_>>(),
+            (1..=3).map(ConstraintId::placeholder).collect::<Vec<_>>(),
+            "each kind under the placeholder of its position, from 1"
+        );
+        assert_eq!(
+            numbered.into_iter().map(|c| c.kind).collect::<Vec<_>>(),
+            kinds,
+            "the kinds in the order written"
+        );
+    }
+}

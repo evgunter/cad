@@ -81,6 +81,7 @@ use crate::evalseam::{
 };
 use crate::g1;
 use crate::generation::Generation;
+use crate::graph::RecipeGraph;
 use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
 use crate::parts::{self, PartFiles};
@@ -97,11 +98,11 @@ pub mod refuse;
 pub mod select;
 pub(crate) mod snap;
 
-pub use author::{BooleanSpec, PartSelectSpec, PatternDirection, PatternRuleSpec};
+pub use author::{BooleanSpec, EachMember, PartSelectSpec, PatternDirection, PatternRuleSpec};
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, FreeMoveName, GestureName, OpOutcome,
-    PlaceTarget, PlacementBase, SaveAct, SessionOp, ToolPlane, ValueGestureName, measured,
+    PlaceTarget, PlacementBase, SaveAct, SessionOp, ToolPlane, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -2046,66 +2047,87 @@ impl DocSession {
         match &self.derived.landed {
             Some(run) => {
                 let mut rows = tree::rows(&run.doc, Some(&run.evaluation), self.part_files());
-                // A clearance row reads what the certifying scalar said
-                // of this landing, or that it is still saying it.
-                for row in &mut rows {
-                    let Some(tree::Readout::Clearance(cleared)) = &mut row.readout else {
-                        continue;
-                    };
-                    match &run.clearances {
-                        Clearances::None => {}
-                        Clearances::Certifying => cleared.answer = tree::Certified::Certifying,
-                        Clearances::Stopped => cleared.answer = tree::Certified::Stopped,
-                        Clearances::OutOfBudget(sentence) => {
-                            cleared.answer = tree::Certified::OutOfBudget {
-                                sentence: sentence.clone(),
-                            };
-                        }
-                        Clearances::Settled(answers) => {
-                            if let Some(answer) = answers.iter().find(|a| a.assertion == row.id) {
-                                cleared.answer = tree::Certified::Answered(answer.answer.clone());
-                            }
-                        }
-                    }
-                }
-                // An offer acts on the COMMITTED document, so it is read
-                // only off a run of that document: one read off an older
-                // run could be the edit that run is still answering.
-                // Words answer the failure, not the document, so they are
-                // read off any run.
-                //
-                // A reference's standing is the same: it says what the
-                // read holds against the run's document, read off any
-                // run, and what it offers is read only off a current one.
-                let current = self.current();
-                for row in &mut rows {
-                    row.offers = match current.and_then(|current| current.node(row.id)) {
-                        Some(ran) => {
-                            crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn
-                        }
-                        None => tree::own_error(row.id, &run.evaluation)
-                            .map(|error| crate::recourse::node_words(&error.kind))
-                            .into_iter()
-                            .flatten()
-                            .map(crate::recourse::Offer::Unoffered)
-                            .collect(),
-                    };
-                    let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(row.id) else {
-                        continue;
-                    };
-                    row.standing = self.store.standing(doc_ref);
-                    if let (Some(current), Some(standing)) = (current, row.standing) {
-                        row.offers.extend(crate::recourse::standing_offers(
-                            current, doc_ref.id, standing,
-                        ));
-                    }
-                }
+                self.dress(run, rows.iter_mut());
                 rows
             }
             // Nothing has landed: the shown document with no
             // evaluation, which renders every row `Unevaluated`, and
             // no scan of the directory, which names a part as unread.
             None => tree::rows(self.doc(), None, &PartFiles::Unscanned),
+        }
+    }
+
+    /// **The recipe graph of the shown document** ([`RecipeGraph`]),
+    /// each box wearing the row the feature tree draws for its node
+    /// ([`Self::tree_rows`]): the landed pair's, or the shown document
+    /// unevaluated while nothing has landed.
+    pub fn recipe_graph(&self) -> RecipeGraph {
+        match &self.derived.landed {
+            Some(run) => {
+                let mut graph = RecipeGraph::of(&run.doc, Some(&run.evaluation), self.part_files());
+                self.dress(run, graph.rows_mut());
+                graph
+            }
+            None => RecipeGraph::of(self.doc(), None, &PartFiles::Unscanned),
+        }
+    }
+
+    /// **What a landed run's rows read beside the evaluation**: a
+    /// clearance's certified answer, the acts a row offers and an
+    /// instance's standing.
+    fn dress<'r>(&self, run: &LandedRun, rows: impl Iterator<Item = &'r mut TreeRow>) {
+        let mut rows: Vec<&mut TreeRow> = rows.collect();
+        // A clearance row reads what the certifying scalar said
+        // of this landing, or that it is still saying it.
+        for row in &mut rows {
+            let Some(tree::Readout::Clearance(cleared)) = &mut row.readout else {
+                continue;
+            };
+            match &run.clearances {
+                Clearances::None => {}
+                Clearances::Certifying => cleared.answer = tree::Certified::Certifying,
+                Clearances::Stopped => cleared.answer = tree::Certified::Stopped,
+                Clearances::OutOfBudget(sentence) => {
+                    cleared.answer = tree::Certified::OutOfBudget {
+                        sentence: sentence.clone(),
+                    };
+                }
+                Clearances::Settled(answers) => {
+                    if let Some(answer) = answers.iter().find(|a| a.assertion == row.id) {
+                        cleared.answer = tree::Certified::Answered(answer.answer.clone());
+                    }
+                }
+            }
+        }
+        // An offer acts on the COMMITTED document, so it is read
+        // only off a run of that document: one read off an older
+        // run could be the edit that run is still answering.
+        // Words answer the failure, not the document, so they are
+        // read off any run.
+        //
+        // A reference's standing is the same: it says what the
+        // read holds against the run's document, read off any
+        // run, and what it offers is read only off a current one.
+        let current = self.current();
+        for row in &mut rows {
+            row.offers = match current.and_then(|current| current.node(row.id)) {
+                Some(ran) => crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn,
+                None => tree::own_error(row.id, &run.evaluation)
+                    .map(|error| crate::recourse::node_words(&error.kind))
+                    .into_iter()
+                    .flatten()
+                    .map(crate::recourse::Offer::Unoffered)
+                    .collect(),
+            };
+            let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(row.id) else {
+                continue;
+            };
+            row.standing = self.store.standing(doc_ref);
+            if let (Some(current), Some(standing)) = (current, row.standing) {
+                row.offers.extend(crate::recourse::standing_offers(
+                    current, doc_ref.id, standing,
+                ));
+            }
         }
     }
 
@@ -2732,8 +2754,10 @@ impl DocSession {
             | SessionOp::AddBoolean { .. }
             | SessionOp::AddSplit { .. }
             | SessionOp::AddMirror { .. }
+            | SessionOp::EachMember(_)
             | SessionOp::AddAssertion { .. }
             | SessionOp::AssertQuieting { .. }
+            | SessionOp::AssertSolids { .. }
             | SessionOp::Place { .. }
             | SessionOp::AddPattern { .. }
             | SessionOp::AddFusedPattern { .. }
@@ -2770,6 +2794,9 @@ impl DocSession {
                 outcome
             }
             SessionOp::AcceptPartVersion { id } => self.accept_part_version(id),
+            SessionOp::SetBoundShape { node, shape } => {
+                self.commit_written(DocEdit::SetBoundShape { node, shape })
+            }
             SessionOp::SetLabel { node, label } => {
                 self.commit_written(DocEdit::SetLabel { node, label })
             }
@@ -2828,8 +2855,14 @@ impl DocSession {
             SessionOp::AddBoolean { spec } => self.add_boolean(spec),
             SessionOp::AddSplit { target, plane } => self.add_split(target, &plane),
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),
+            SessionOp::EachMember(each) => self.each_member(each),
             SessionOp::AddAssertion { a, b, claim } => self.add_assertion(a, b, claim),
             SessionOp::AssertQuieting { quieting } => self.assert_quieting(quieting),
+            SessionOp::AssertSolids {
+                of,
+                relation,
+                bound,
+            } => self.assert_solids(of, relation, bound),
             SessionOp::Place { body, target, name } => self.place(body, target, name),
             SessionOp::AddPattern { input, count, rule } => {
                 self.add_pattern(input, count, rule, PatternOutputChoice::Instances)
@@ -4282,35 +4315,26 @@ impl DocSession {
     /// part door's gate; a member out of range refuses at evaluation.
     fn add_boolean(&self, spec: BooleanSpec) -> Result<Creating, Refusal> {
         let doc = self.committed_doc();
-        let spec = spec.with_operands(
-            spec.operands()
-                .into_iter()
-                .map(|read| {
-                    if read.is_indexed() {
-                        read
-                    } else {
-                        pncad::document::BodyRead::plain(as_body(doc, read.read))
-                    }
-                })
-                .collect(),
-        );
+        let spec = boolean_reads(doc, &spec);
         // A union's and an intersect's members, and a subtract's tools,
         // are a list seat, which takes a family whole as well as one body
         // (D10 `[repetition]`); a subtract's `from` is a seat for one.
-        let from_seat = matches!(spec, BooleanSpec::Subtract { .. });
-        for (i, seat) in spec.operands().into_iter().enumerate() {
-            let wanted = if seat.is_indexed() {
-                NodeKindWanted::Instances
+        if let BooleanSpec::Subtract { from, tool } = &spec {
+            if from.is_indexed() {
+                self.require_read(&from.read, NodeKindWanted::Instances)?;
             } else {
-                NodeKindWanted::Body
-            };
-            let list = !(from_seat && i == 0);
-            let family = list
-                && !seat.is_indexed()
-                && admits_read(doc, &seat.read, NodeKindWanted::Instances);
-            if !family {
-                self.require_read(&seat.read, wanted)?;
+                self.require_one_body(&from.read, || EachMember::Subtract {
+                    from: from.read.clone(),
+                    tool: tool.clone(),
+                })?;
             }
+        }
+        let list = match &spec {
+            BooleanSpec::Union(members) | BooleanSpec::Intersect(members) => members,
+            BooleanSpec::Subtract { tool, .. } => tool,
+        };
+        for seat in list {
+            self.require_list_seat(seat)?;
         }
         // A node spelled twice is not refused: a repeated read glues
         // (A∪A = A∩A = A, A−A the typed empty body), so it is a
@@ -4318,10 +4342,7 @@ impl DocSession {
         copy_off_space(doc, &spec.operands())?;
         let takeover = self.combine_in_world(&spec.operands())?;
         Ok(taking_over(takeover, move |run| {
-            let operands = in_one_space(run, &spec.operands())?;
-            let node = splice_families(run.doc(), spec.with_operands(operands).node());
-            let node = run.insert(node)?;
-            Ok(Wrote::one(node))
+            Ok(Wrote::one(insert_boolean(run, &spec)?))
         }))
     }
 
@@ -4336,7 +4357,10 @@ impl DocSession {
     fn add_split(&self, target: Operand, plane: &ToolPlane) -> Result<Creating, Refusal> {
         let doc = self.committed_doc();
         let target = as_body(doc, target);
-        self.require_read(&target, NodeKindWanted::Body)?;
+        self.require_one_body(&target, || EachMember::Split {
+            target: target.clone(),
+            plane: plane.clone(),
+        })?;
         let tool = self.tool_plane(plane)?;
         let takeover = self.takeover(&target)?;
         // Where placements read the body, the `⊔` is written too: what
@@ -4394,7 +4418,10 @@ impl DocSession {
     /// there, and its rows hold what the gesture read.
     fn add_mirror(&self, body: Operand, plane: &ToolPlane) -> Result<Creating, Refusal> {
         let body = as_body(self.committed_doc(), body);
-        self.require_read(&body, NodeKindWanted::Body)?;
+        self.require_one_body(&body, || EachMember::Mirror {
+            body: body.clone(),
+            plane: plane.clone(),
+        })?;
         let plane = self.tool_plane(plane)?;
         let takeover = self.takeover(&body)?;
         let node = Node::mirror(body.clone(), plane);
@@ -4412,6 +4439,63 @@ impl DocSession {
                 whole: None,
                 intact: Vec::new(),
             })
+        }))
+    }
+
+    /// **A creation once per member of a family**
+    /// ([`SessionOp::EachMember`], D10 `[repetition]`):
+    /// `{k in xs: op(xs[k])}`, the creation inserted with its seat for
+    /// one body reading the member at the indices of the binder the
+    /// family is yielded from, and every output it defines added to
+    /// that binder's yields ([`DocEdit::yielding_more`], as the pattern
+    /// tool's pattern of a pattern). Nothing reading the family is taken
+    /// over.
+    fn each_member(&self, each: EachMember) -> Result<Creating, Refusal> {
+        let doc = self.committed_doc();
+        let family = as_body(doc, each.family().clone());
+        let Some((binder, indices)) = family_binder(doc, &family) else {
+            // No family: the gate's own refusal. A family no binder
+            // yields (a step inside one) has no keys to range over: it
+            // is no pattern either.
+            required_read(doc, &family, NodeKindWanted::Instances)?;
+            return Err(match crate::world::read_output(doc, &family) {
+                Some((node, _)) => Refusal::WrongNodeKind {
+                    node: doc.spoken(node),
+                    wanted: NodeKindWanted::Instances,
+                    each: None,
+                },
+                None => Refusal::NotABodyRead {
+                    read: Box::new(family),
+                },
+            });
+        };
+        let member = member_at(family, &indices);
+        let node = match each {
+            EachMember::Split { plane, .. } => Node::Split {
+                target: member,
+                tool: self.tool_plane(&plane)?,
+            },
+            EachMember::Mirror { plane, .. } => Node::Mirror {
+                body: member,
+                plane: self.tool_plane(&plane)?,
+            },
+            EachMember::Subtract { tool, .. } => {
+                let spec = boolean_reads(doc, &BooleanSpec::Subtract { from: member, tool });
+                if let BooleanSpec::Subtract { tool, .. } = &spec {
+                    for seat in tool {
+                        self.require_list_seat(seat)?;
+                    }
+                }
+                copy_off_space(doc, &spec.operands())?;
+                return Ok(creating(move |run| {
+                    let made = insert_boolean(run, &spec)?;
+                    yield_outputs(run, binder, made)
+                }));
+            }
+        };
+        Ok(creating(move |run| {
+            let made = run.insert(node)?;
+            yield_outputs(run, binder, made)
         }))
     }
 
@@ -4437,30 +4521,7 @@ impl DocSession {
         b: AssertedSeat,
         claim: AssertedClaim,
     ) -> Result<Creating, Refusal> {
-        let doc = self.committed_doc();
-        let read = |seat: AssertedSeat| -> Result<Operand, Refusal> {
-            match seat {
-                AssertedSeat::Body(read) => {
-                    let read = as_body(doc, read);
-                    self.require_read(&read, NodeKindWanted::Body)?;
-                    Ok(drawn_copy(doc, &read).unwrap_or(read))
-                }
-                AssertedSeat::Face(face) => {
-                    let body = crate::world::body_read(doc, face.node, Some(face.body))
-                        .ok_or_else(|| Refusal::NotABodyRead {
-                            read: Box::new(Operand::Node(face.node)),
-                        })?;
-                    let (body, names) =
-                        picked_selection(doc, self.evaluation(), body, vec![face.name])
-                            .ok_or_else(|| Refusal::PickedMember {
-                                node: doc.spoken(face.node),
-                            })?;
-                    Ok(Operand::select(body, names))
-                }
-                AssertedSeat::Minted(reference) => Ok(reference.operand(doc)),
-            }
-        };
-        let (a, b) = (read(a)?, read(b)?);
+        let (a, b) = (self.asserted(a)?, self.asserted(b)?);
         Ok(match claim {
             AssertedClaim::Clearance(bounds) => {
                 let node = Node::clearance(a, b, bounds);
@@ -4470,28 +4531,52 @@ impl DocSession {
                 measure,
                 relation,
                 bound,
-            } => {
-                let primitive = measured(measure, a, b);
-                creating(move |run| {
-                    let measured = run.measure(std::slice::from_ref(&primitive))?;
-                    let [output] = measured.outputs[..] else {
-                        unreachable!("one primitive measured defines one output")
-                    };
-                    // The output read at its own kind's dimension, so a
-                    // bound of another is the door's `assertion_dimension`.
-                    let dim = run
-                        .doc()
-                        .var(output)
-                        .and_then(|var| var.kind().dimension())
-                        .unwrap_or_else(|| bound.dim());
-                    run.insert(Node::Assertion(pncad::document::Claim::Value {
-                        value: Formula::var(output, dim),
-                        bound,
-                        relation,
-                    }))
-                })
-            }
+            } => asserting(measure.over(a, b), relation, bound),
         })
+    }
+
+    /// **Assert how many solids a body is** ([`SessionOp::AssertSolids`]):
+    /// the seat read as [`Self::add_assertion`] reads one, the count over
+    /// it, and the assertion over the count, in one action.
+    fn assert_solids(
+        &self,
+        of: AssertedSeat,
+        relation: pncad::document::AssertionRelation,
+        bound: Formula,
+    ) -> Result<Creating, Refusal> {
+        let of = self.asserted(of)?;
+        Ok(asserting(
+            pncad::document::MeasurePrimitive::Solids { of },
+            relation,
+            bound,
+        ))
+    }
+
+    /// **One seat of an assertion, read** where it is drawn
+    /// ([`Self::add_assertion`]).
+    fn asserted(&self, seat: AssertedSeat) -> Result<Operand, Refusal> {
+        let doc = self.committed_doc();
+        match seat {
+            AssertedSeat::Body(read) => {
+                let read = as_body(doc, read);
+                self.require_read(&read, NodeKindWanted::Body)?;
+                Ok(drawn_copy(doc, &read).unwrap_or(read))
+            }
+            AssertedSeat::Face(face) => {
+                let body =
+                    crate::world::body_read(doc, face.node, Some(face.body)).ok_or_else(|| {
+                        Refusal::NotABodyRead {
+                            read: Box::new(Operand::Node(face.node)),
+                        }
+                    })?;
+                let (body, names) = picked_selection(doc, self.evaluation(), body, vec![face.name])
+                    .ok_or_else(|| Refusal::PickedMember {
+                        node: doc.spoken(face.node),
+                    })?;
+                Ok(Operand::select(body, names))
+            }
+            AssertedSeat::Minted(reference) => Ok(reference.operand(doc)),
+        }
     }
 
     /// **Author a finding's assertion** ([`SessionOp::AssertQuieting`]):
@@ -4540,28 +4625,9 @@ impl DocSession {
         // A pattern of a pattern is one binder (D10 `[repetition]`): its
         // index comes after the inner binder's, and it places each
         // member, `{i, j: place(xs[i])}`, which the binder yields.
-        let inner = match &input {
-            Operand::Var(var) => Some(*var),
-            Operand::Node(id) => doc.outputs(*id).first().copied(),
-            Operand::Output { node, port } => doc.output(*node, *port),
-            _ => None,
-        }
-        .filter(|&var| doc.family_through_sources(var))
-        .and_then(|var| doc.yielding(doc.through_sources(var).read));
-        let inner_indices = inner
-            .map(|binder| doc.binder_indices(binder))
-            .unwrap_or_default();
-        let source = if inner_indices.is_empty() {
-            pncad::document::BodyRead::plain(input.clone())
-        } else {
-            pncad::document::BodyRead::indexed(
-                input.clone(),
-                inner_indices
-                    .iter()
-                    .map(|&at| Formula::var(at, pncad::document::Dimension::Count))
-                    .collect(),
-            )
-        };
+        let (inner, inner_indices) = family_binder(doc, &input).unzip();
+        let inner_indices = inner_indices.unwrap_or_default();
+        let source = member_at(input.clone(), &inner_indices);
         let after = inner_indices.last().copied();
         let placement = match rule {
             PatternRuleSpec::Linear { direction, spacing } => {
@@ -5018,6 +5084,56 @@ impl DocSession {
         required_read(self.committed_doc(), read, wanted)
     }
 
+    /// **The gate a seat for one body asks**: [`Self::require_read`] at a
+    /// body, a family a binder yields refused by kind with the offer of
+    /// `each`, the creation once per member (D10 `[repetition]`) — only
+    /// where taking it lands ([`Self::lands`]): an offer whose op the
+    /// door would refuse for its other seats is no offer.
+    fn require_one_body(
+        &self,
+        read: &Operand,
+        each: impl FnOnce() -> EachMember,
+    ) -> Result<(), Refusal> {
+        let doc = self.committed_doc();
+        required_read(doc, read, NodeKindWanted::Body).map_err(|refusal| match refusal {
+            Refusal::WrongNodeKind {
+                node,
+                wanted,
+                each: None,
+            } if family_binder(doc, read).is_some() => {
+                let each = each();
+                Refusal::WrongNodeKind {
+                    node,
+                    wanted,
+                    each: self.lands(&each).then(|| Box::new(each)),
+                }
+            }
+            other => other,
+        })
+    }
+
+    /// **Whether `each` lands on the committed document**: its door and
+    /// its whole run, staged on a scratch copy and dropped.
+    fn lands(&self, each: &EachMember) -> bool {
+        self.each_member(each.clone())
+            .and_then(|action| self.stage_run(|run| action(run, &|_| false)))
+            .is_ok()
+    }
+
+    /// **The gate a list seat asks** (a union's or an intersect's member,
+    /// a subtract's tool): a family read whole is every member (D10
+    /// `[repetition]`), a member read `xs[i]` wants a family, and any
+    /// other read one body.
+    fn require_list_seat(&self, seat: &pncad::document::BodyRead<Formula>) -> Result<(), Refusal> {
+        if seat.is_indexed() {
+            self.require_read(&seat.read, NodeKindWanted::Instances)
+        } else if admits_read(self.committed_doc(), &seat.read, NodeKindWanted::Instances) {
+            Ok(())
+        } else {
+            self.require_read(&seat.read, NodeKindWanted::Body)
+        }
+    }
+
     /// **The gate a placer's input asks**: a body, or a placement's
     /// copies ([`moves_copies`]) — a pattern of an instance places its
     /// copies, which the kernel's placer seat admits
@@ -5045,6 +5161,7 @@ impl DocSession {
             Err(Refusal::WrongNodeKind {
                 node: doc.spoken(node),
                 wanted,
+                each: None,
             })
         }
     }
@@ -5119,6 +5236,11 @@ impl DocSession {
             ),
             // The rename field's text, against the label the node has.
             DocEdit::SetLabel { node, label } => doc.label(*node) == label.as_ref(),
+            // The shape row's choice, against the shape the claim has.
+            DocEdit::SetBoundShape { node, shape } => matches!(
+                doc.node(*node),
+                Some(Node::Assertion(claim)) if claim.shape() == *shape
+            ),
             // Every other edit submits. The structure of the recipe and
             // the shape of the product: a node inserted, deleted,
             // re-parented or re-pointed has no standing value of its
@@ -6083,6 +6205,32 @@ fn taking_over(
     })
 }
 
+/// **A measure and the assertion over its output**, one action: the
+/// output read at its own kind's dimension, so a bound of another is the
+/// door's `assertion_dimension`.
+fn asserting(
+    primitive: pncad::document::MeasurePrimitive<Operand>,
+    relation: pncad::document::AssertionRelation,
+    bound: Formula,
+) -> Creating {
+    creating(move |run| {
+        let measured = run.measure(std::slice::from_ref(&primitive))?;
+        let [output] = measured.outputs[..] else {
+            unreachable!("one primitive measured defines one output")
+        };
+        let dim = run
+            .doc()
+            .var(output)
+            .and_then(|var| var.kind().dimension())
+            .unwrap_or_else(|| bound.dim());
+        run.insert(Node::Assertion(pncad::document::Claim::Value {
+            value: Formula::var(output, dim),
+            bound,
+            relation,
+        }))
+    })
+}
+
 /// `action` as a [`Creating`] run that takes nothing over: [`taking_over`]
 /// with a takeover of nothing.
 fn creating(
@@ -6606,6 +6754,72 @@ fn body_outputs(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Vec<VarId> {
         .collect()
 }
 
+/// **A boolean's operands as its door reads them**: each plain read as
+/// the body it defines ([`as_body`]), a member read `xs[i]` as written.
+fn boolean_reads(doc: &Doc<ProfileProgram>, spec: &BooleanSpec) -> BooleanSpec {
+    spec.with_operands(
+        spec.operands()
+            .into_iter()
+            .map(|read| {
+                if read.is_indexed() {
+                    read
+                } else {
+                    pncad::document::BodyRead::plain(as_body(doc, read.read))
+                }
+            })
+            .collect(),
+    )
+}
+
+/// **A boolean inserted**: its operands in the first one's space
+/// ([`in_one_space`]), each family a list seat reads spliced in whole
+/// ([`splice_families`]).
+fn insert_boolean(
+    run: &mut Recording<'_, ProfileProgram>,
+    spec: &BooleanSpec,
+) -> Result<RecipeNodeId, EditError> {
+    let operands = in_one_space(run, &spec.operands())?;
+    let node = splice_families(run.doc(), spec.with_operands(operands).node());
+    run.insert(node)
+}
+
+/// **`made`'s outputs added to `binder`'s yields**, after what it yields
+/// already ([`DocEdit::yielding_more`]); answers `made`.
+fn yield_outputs(
+    run: &mut Recording<'_, ProfileProgram>,
+    binder: VarId,
+    made: RecipeNodeId,
+) -> Result<RecipeNodeId, EditError> {
+    let outputs = run.doc().outputs(made);
+    run.apply(DocEdit::yielding_more(run.doc(), binder, &outputs))?;
+    Ok(made)
+}
+
+/// **The binder the family `read` reads is yielded from, and its
+/// indices**, outermost first; `None` for a read of no such family. A
+/// copy of a family is read through its source.
+fn family_binder(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<(VarId, Vec<VarId>)> {
+    let var = crate::world::read_var(doc, read).filter(|&var| doc.family_through_sources(var))?;
+    let binder = doc.yielding(doc.through_sources(var).read)?;
+    Some((binder, doc.binder_indices(binder)))
+}
+
+/// **`read` at the member its binder's own `indices` name**, `xs[k]`;
+/// `read` as it is with none.
+fn member_at(read: Operand, indices: &[VarId]) -> pncad::document::BodyRead<Formula> {
+    if indices.is_empty() {
+        pncad::document::BodyRead::plain(read)
+    } else {
+        pncad::document::BodyRead::indexed(
+            read,
+            indices
+                .iter()
+                .map(|&at| Formula::var(at, pncad::document::Dimension::Count))
+                .collect(),
+        )
+    }
+}
+
 /// **The gate a seat reading `read` as `wanted` asks**
 /// ([`DocSession::require_read`]), of `doc`.
 fn required_read(
@@ -6620,6 +6834,7 @@ fn required_read(
         Some((node, _)) => Err(Refusal::WrongNodeKind {
             node: doc.spoken(node),
             wanted,
+            each: None,
         }),
         None => match read {
             Operand::Var(var) => Err(Refusal::NoSuchVariable(*var)),

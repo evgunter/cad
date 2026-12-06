@@ -2,13 +2,13 @@
 id: two-shared-walls-converging-are-presented-on-one-and-never-parted
 kind: issue
 title: a cell holding two shared walls that converge with no vertex in reach is presented by one of them, its zero that one alone, so no separator parts the pair at any depth
-status: parked
+status: closed
 opened: 2026-12-02
+closed: 2026-12-06
 priority: P0
 cost: M
-blocked_on: [a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs]
-pr: 8064
-branch: embedcorner/shared-walls
+pr: 8471
+branch: embedcorner/shared-walls-remeasure
 ---
 
 ## Finding
@@ -93,15 +93,35 @@ and no verdict moved. The separators that vanish on both are every one
 the departure lists for a cell near two shared edges: a carrier, a
 conic's own plane; the graph separator reads one shared edge only.
 
-**What remains, unwitnessed.** A pair in which both faces read both
-walls across such a fold (a plane against a sphere or cone across two
-arcs of one circle, no vertex in reach) is signed by no reading today.
-Two shapes would read it, and the choice is a design question: three
-pieces (one per wall, read by the derivative near it, and the middle
-read by value, which needs a presentation of more than two pieces); or
-one presentation between two curved zeros, signed by the separator's
-second derivative along the columns being of one sign (strictly convex
-along each column and zero at both walls, so of one sign strictly
-between), which needs a margin argument the departure's lever does not
-have yet. Parked on the run row: once it lands, the witnesses are
-measured again, and this row closes if none is left.
+**What remains, unwitnessed** (both faces reading both walls across a
+fold, and the two shapes that would read it) is re-homed on
+`both-faces-reading-both-shared-walls-across-a-fold-are-signed-by-no-reading`
+(P3).
+
+## Closed (2026-12-06)
+
+Re-measured after the run row
+(`a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs`,
+PR 8394) landed, through the census door on main `1fbb4577f`, the
+harness of `embedcorner/shared-walls-measure` ported, f64, opt-1 test
+build, a private target directory. No refusal of this row's shape is
+left in either witness.
+
+- `split_section_rings::a_plane_through_a_seam_corner_is_one_section_face_per_half`:
+  28 bodies at the census door, 28 `Embedded`, 0 refused (was 24 E,
+  4 R).
+- `band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_builds_in_every_op`:
+  17 bodies, 15 `Embedded`, 2 refused, both the brick's union on the
+  grid (13 faces): the cylinder `10v1` against the plane `12v1`,
+  sharing the vertex `18v1` alone and no edge, the cylinder `Local`
+  (its walls the ellipse `10v3` and the circle `24v1`), the plane
+  `Pair(Point, Point)`, refused at depth 40 at the unpresented exit.
+  A vertex corner, not this row's shape: it is
+  `main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-vertex-at-f64`
+  (PR 8433), the same refusal and the same receipt. On main merged with
+  `embedcorner/brick-steep-end` (`e664974a2`): 17 bodies, 17
+  `Embedded`; the seam witness 28/28 there too.
+
+The brick's 4 `Local` refusals of the earlier trace
+(`a-cell-a-shared-curve-passes-beyond-its-corner-meets-no-run-in-its-columns`)
+and its 2 at the plane cap's kept run are gone with them.
