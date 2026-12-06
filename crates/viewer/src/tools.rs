@@ -277,6 +277,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         // A labelled creation is its creation's commit, labelled.
         SessionOp::CreateLabelled { creation, .. } => committed_by(creation.op()),
         SessionOp::SetLabel { .. }
+        | SessionOp::SetBoundShape { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::RepointPlacements { .. }

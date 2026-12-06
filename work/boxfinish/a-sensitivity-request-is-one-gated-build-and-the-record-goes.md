@@ -31,3 +31,5 @@ Cut from `a-replay-finish-admits-a-body-the-builds-own-finish-refuses` (Ev, PR 8
 **The undertaking to Ev**: a request's cost in both of today's cases (a plain build in hand or not), on the corpus and the tour, at the chosen count. Worse than 1.1 to 1.5 plain builds goes back to Ev before it merges.
 
 **Tier**: letter H; dual review. It deletes published surface and re-binds a verdict a user reads.
+
+**How the undertaking's second case is taken.** No production code hands a plain build to `sensitivities` or the stack-up door (tests only; the tour passes none), and this unit deletes the parameter. "A plain build in hand" is therefore measured as a plain build followed by a request, in a test. And check which names actually leave the Python surface: the error kinds may be published there while the doors are not bound.
