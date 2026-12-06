@@ -82,3 +82,42 @@ to `injective.rs` or `clearance.rs` beyond `iso_of` becoming a call.
 Letter H. Tier: dual (the lift is read by the volume certificate, the
 region reader, the spline trim and the boolean, so a change to what a
 coordinate line is reaches all of them and is hard to take back).
+
+## 2026-12-06: what landed (`embed/joint-lift`, PR 8362)
+
+Measured against main `c7fa0a7c5`, CI's test profile (opt 1, line
+tables, LTO off, `CARGO_INCREMENTAL=0`).
+
+- **One held line.** EMBEDCHART's `clip-end-k` (PR 8328) landed item 1
+  while this unit was in flight, as `geom_brep::Pcurve::coordinate_line`:
+  an iso image's stored line, or a harmonic image one of whose channels
+  is constant by structure beside one that moves linearly. This unit
+  keeps that definition and adds a certified zero at `Interval`
+  (`Real::is_uncertified`). Where a definition admitting a constant
+  channel beside a non-linear one would differ, the population is 82
+  stored images, every one a cylinder ruling at the symbolic scalar
+  whose axial terms are a symbolic zero that is no literal; none in the
+  tour's 85 stops (5827 harmonic rows certified); one test reads any of
+  them, through `Lift::read`'s stored line, and no answer depends on it.
+- **Runs are read off joint kinds** (`Lift::joint`, `JointKind`): a run
+  goes on only across a joint `InRun` (one axis, both rates shown one
+  way, off the singular set) and breaks at a corner, a reversal or an
+  unshown way, a singular joint, an unheld image and an unjoined joint
+  (an open run's first row, a winding loop's closure). The singular set
+  is the caller's, made only by `Lift::singular_joints` at its band
+  (none, structurally, on a chart with none).
+- **A joint whole**: `Joint { point, arriving, entering, kind }` and
+  `Joint<Interval>::enclosure`, the hull of the three;
+  `props::quad_lane::joint_defect` reads it, its values unmoved.
+- **`chart_region`** reads the joint for every image on a coordinate
+  line. One verdict turned: the pole-slit row's face 6 periods below,
+  whose `TouchingBoundary` was a rounding of its seat corner, now reads
+  as its principal twin.
+
+What else moved: nothing measured. The reader rows of topo and the
+sweep injectivity, volume and quadrature rows turn no verdict at three
+ε; every volume bound and joint defect they log is the same but for a
+fuzzer's random motions; the fast sets of topo, sweep, mesh and
+editor-core are green; the tour walk is main's, 82 of 85, line for line.
+`trim_rectangle` with `singular_joints` at the band was never
+indeterminate (rows, fast sets, tour).
