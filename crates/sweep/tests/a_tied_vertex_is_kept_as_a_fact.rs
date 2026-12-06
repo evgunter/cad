@@ -391,11 +391,14 @@ fn embedded_of(label: &str, body: &Body<f64>, faces: Vec<topo::FaceKey>) -> Embe
 /// lens, its curve tangent to its straight side at both ends, both in
 /// one cell, is read at both ends at second order. In half 0 the bore
 /// wall and the section share both arcs of the section ellipse, read as
-/// the one conic, so the walk goes on to the cap's chord touching the
-/// wall's ellipse at the vertex they share alone, where no reading reads
-/// the faces through that vertex at second order, and the half refuses
-/// typed at that vertex
-/// (`work/embedcorner/a-curve-read-through-a-vertex-shared-alone-is-not-read-at-its-tie.md`).
+/// the one conic. The half refuses typed at the touch vertex, on the cap
+/// and the section (`4v1` × `9v1` at `7v3`), since main's both-shared
+/// reading (PR 8129). The cap and the wall there are read apart when
+/// asked alone
+/// (`a_bore_rims_cap_and_wall_asked_alone_are_embedded_at_their_touch`).
+/// The refusal, and the plate's at its tied vertex (`11v1`), which reds
+/// this row, are
+/// `work/embedchart/a-plane-tangent-to-a-hole-refuses-at-its-tied-vertex-since-both-shared.md`.
 /// The wall and the section, asked alone, are embedded. Red if a tie
 /// refuses at once where the arm reads it, the lens half is not read, or
 /// the shared arcs are not read as their one conic.
