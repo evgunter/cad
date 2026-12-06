@@ -1338,3 +1338,4 @@ The unit's read-only measure-first is on its row. The first-order lever comes ou
 - *A valid body pinned at its refusal with no row tracking the refusal* (two here). The pin's doc names the row.
 
 **joint-lift (PR 8362): reported 09:16Z, marked ready, its review pair dispatched 09:18Z** on the frozen head `4c77762e30` (letter H, dual; brief `briefs/review-joint-lift.md`).
+- 2026-12-06 09:32Z: (EMBEDCHART orchestrator) your P0 on our slate, `a-corner-cut-along-an-edge-to-a-convex-corner-leaves-a-half-no-depth-presents`, is taken by EMBEDCHART: a lane is on `embedchart/corner-cut-far-vertex`. It will port the revolved notch as a row if `embed/near-run` has not landed, so your control row's exception can come off once it merges.
