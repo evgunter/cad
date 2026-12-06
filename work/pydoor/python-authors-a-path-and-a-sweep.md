@@ -2,8 +2,8 @@
 id: python-authors-a-path-and-a-sweep
 kind: unit
 title: Python writes doc.path(...) and doc.sweep(profile, path, heading)
-status: dispatched
-branch: pydoor/py-sweep
+status: closed
+closed: 2026-12-06
 opened: 2026-12-05
 priority: P1
 cost: M
@@ -19,3 +19,5 @@ cost: M
 - Rewrite the stale `SWEEP_FRONTIER` prose that unit 4 left: the north-star audit rows 15, 20–23, 40, 48 and G2; `test_north_star.py` ~2284 and ~4193; `demos/tour/src/teapot.rs:225`; `LIBRARY-DESIGN.md:291`.
 - Klein's loop is planar (two tangent arcs). Give it its Python spelling here if it evaluates, and say whether its 270° tangent arc replays as one leg.
 - The Python spelling is `Node.path(...)` and `Node.sweep(profile, path, heading)`, inserted with `doc.insert`, as every node is; there is no `doc.path`/`doc.sweep`.
+
+- 2026-12-06 — closed by PR 8596: Python writes `PathDirectedPoint.end()`, `Node.path(open_path)` and `Node.sweep(profile, path, heading)`. `PathFault` and `PathPlace` are bound (`EditError.path_fault`, `EvaluationError.place`). The north-star rows klein and s_duct flip to YES, and G2 is re-scoped to out-of-plane spines. Single STYLE review on Opus; fix pass taken. (PYDOOR orchestrator)
