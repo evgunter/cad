@@ -1035,9 +1035,9 @@ BOUND_AS = {
     # cross at the carrier's second word.
     "LoftFault": "EditError.inner_variant",
     # `PathFault` is what `ProgramRefusal::NotAPath` carries: the
-    # program refusal hands its word to the fault, so which fault it was
-    # crosses at the carrier's second word (`closes`, `lattice`, ...).
-    "PathFault": "EditError.inner_variant",
+    # refusal crosses as `not_a_path` at the carrier's second word, and
+    # which fault it was on its own attribute (`closes`, `lattice`, ...).
+    "PathFault": "EditError.path_fault",
     # Which primitive a measure is, without its references: Python reads
     # it as the primitive's verb word.
     "MeasureVerb": "MeasurePrimitive.verb",
@@ -4377,6 +4377,10 @@ MEMBERS_BOUND_AS = {
     "RangeRefusal::MoreThanOneAxisVaries": "RangeRefusal.variant",
     "RangeRefusal::EvaluationOfAnotherDocument": "RangeRefusal.variant",
     "RangeRefusal::Drive": "RangeRefusal.variant",
+    # A place's arm crosses as its word (`"leg"`, `"corner_after"`),
+    # its leg as `index`.
+    "PathPlace::Leg": "PathPlace.variant",
+    "PathPlace::CornerAfter": "PathPlace.variant",
     # --- an arm or a field that crosses as a DOOR ------------------
     # An analyzed axis's DIMENSION, which is the parameter's own — the
     # field is `dim` in the kernel and the reader is `dimension`, the
@@ -4480,10 +4484,6 @@ ARMS_SPELLED_BY_A_PROPERTY = {
     # "read_failed"`, `"read_poisoned"`, `"unknown_node"`), with its
     # node as `node`.
     "ProductError::Read": "ProductError.read",
-    # The arm's PAYLOAD, whole: the leg, or the leg before the corner,
-    # `None` on the other arm. Which one is set IS the arm.
-    "PathPlace::Leg": "PathPlace.leg",
-    "PathPlace::CornerAfter": "PathPlace.corner_after",
 }
 
 #: Members with no Python spelling at all, by family — `NOT_BOUND`'s three

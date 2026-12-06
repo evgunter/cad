@@ -586,7 +586,7 @@ try:
     evaluate(doc).value(bent)
 except EvaluationError as refused:
     assert (refused.kind, refused.inner_kind) == ("path_sweep", "corner")
-    assert refused.place.corner_after == 0
+    assert (refused.place.variant, refused.place.index) == ("corner_after", 0)
 else:
     raise AssertionError("a section across a corner swept")
 ```

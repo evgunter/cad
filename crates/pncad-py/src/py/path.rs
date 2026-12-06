@@ -286,61 +286,131 @@ impl OpenPath {
 /// Where along its path a path sweep refused: a drawn leg, or the
 /// corner after one.
 ///
-/// Legs count from zero in the order the path draws them, corners not
-/// counted, as `PathPlace` counts in Rust; the refusal's message spells
-/// the same place from one. Exactly one of `leg` and `corner_after` is
-/// set.
+/// `variant` is which (`"leg"` or `"corner_after"`), and `index` the
+/// drawn leg, or the drawn leg before the corner. Legs count from zero
+/// in the order the path draws them, corners not counted, as
+/// `PathPlace` counts in Rust; the refusal's message spells the same
+/// place from one.
 #[pyclass(frozen, eq, hash, module = "pncad", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct PathPlace {
-    leg: Option<usize>,
-    corner_after: Option<usize>,
+    variant: &'static str,
+    index: usize,
 }
 
-#[pymethods]
 impl PathPlace {
-    /// The drawn leg, where the place is one.
-    #[getter]
-    fn leg(&self) -> Option<usize> {
-        self.leg
-    }
-
-    /// The drawn leg before the corner, where the place is a corner.
-    #[getter]
-    fn corner_after(&self) -> Option<usize> {
-        self.corner_after
-    }
-
-    fn __repr__(&self) -> String {
-        match (self.leg, self.corner_after) {
-            (Some(leg), _) => format!("PathPlace(leg={leg})"),
-            (None, Some(after)) => format!("PathPlace(corner_after={after})"),
-            (None, None) => "PathPlace()".to_owned(),
+    fn of(place: d::PathPlace) -> Self {
+        let index = match place {
+            d::PathPlace::Leg { leg } => leg,
+            d::PathPlace::CornerAfter { after } => after,
+        };
+        Self {
+            variant: crate::tags::path_place_tag(&place),
+            index,
         }
     }
 }
 
-/// The place along its path a node's refusal names: `Some` only for a
-/// path sweep's refusal, and there wherever the refusal names a leg.
-pub(crate) fn path_place(kind: &d::NodeErrorKind) -> Option<PathPlace> {
-    let d::NodeErrorKind::PathSweep(refusal) = kind else {
-        return None;
-    };
-    let place = match refusal {
-        d::PathSweepRefusal::Cusp { leg } => d::PathPlace::Leg { leg: *leg },
-        d::PathSweepRefusal::Corner { after, .. } => d::PathPlace::CornerAfter { after: *after },
-        d::PathSweepRefusal::Build { place, .. } => (*place)?,
-    };
-    Some(match place {
-        d::PathPlace::Leg { leg } => PathPlace {
-            leg: Some(leg),
-            corner_after: None,
-        },
-        d::PathPlace::CornerAfter { after } => PathPlace {
-            leg: None,
-            corner_after: Some(after),
-        },
-    })
+#[pymethods]
+impl PathPlace {
+    /// Which place: `"leg"` or `"corner_after"`.
+    #[getter]
+    fn variant(&self) -> &'static str {
+        self.variant
+    }
+
+    /// The drawn leg, or the drawn leg before the corner, from zero.
+    #[getter]
+    fn index(&self) -> usize {
+        self.index
+    }
+
+    fn __repr__(&self) -> String {
+        format!("PathPlace({}={})", self.variant, self.index)
+    }
+}
+
+/// The place along its path a node's refusal names: a path sweep's
+/// refusal wherever it names a leg or a corner, and no other refusal.
+pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
+    use d::NodeErrorKind as K;
+    match kind {
+        K::PathSweep(refusal) => match refusal {
+            d::PathSweepRefusal::Cusp { leg } => Some(d::PathPlace::Leg { leg: *leg }),
+            d::PathSweepRefusal::Corner { after, .. } => {
+                Some(d::PathPlace::CornerAfter { after: *after })
+            }
+            d::PathSweepRefusal::Build { place, .. } => *place,
+        }
+        .map(PathPlace::of),
+        K::Expr { .. }
+            | K::Profile(_)
+            | K::ProfileReplay { .. }
+            | K::ProfileLaneReplay { .. }
+            | K::Trace(_)
+            | K::Extrude(_)
+            | K::Revolve(_)
+            | K::Tube(_)
+            | K::Split(_)
+            | K::ContactCarry { .. }
+            | K::Blend { .. }
+            | K::Boolean { .. }
+            | K::Transform(_)
+            | K::Mirror(_)
+            | K::Motion(_)
+            | K::Skin(_)
+            | K::Loft(_)
+            | K::MissingInput { .. }
+            | K::ToleranceConflict { .. }
+            | K::ParamBox { .. }
+            | K::Seed { .. }
+            | K::RecordRefused
+            | K::RecordMispaired(_)
+            | K::WrongOperand { .. }
+            | K::NoSuchPiece { .. }
+            | K::PieceShape { .. }
+            | K::UnresolvedRead { .. }
+            | K::SelectResolve { .. }
+            | K::EmptyOperand { .. }
+            | K::NotFinished { .. }
+            | K::PastSessionBox { .. }
+            | K::UnfinishedLeaf { .. }
+            | K::MemberOutOfRange { .. }
+            | K::MemberRefused { .. }
+            | K::TwoBinders { .. }
+            | K::YieldsNothing { .. }
+            | K::IndexCount { .. }
+            | K::IndexCountOutOfRange { .. }
+            | K::DegenerateDirection { .. }
+            | K::NonFiniteDirection { .. }
+            | K::UnderflowedDirection { .. }
+            | K::Band(_)
+            | K::MissingSlot { .. }
+            | K::Escalated { .. }
+            | K::MeasureEscalated { .. }
+            | K::PlacementAxisEscalated { .. }
+            | K::PoseDirectionEscalated { .. }
+            | K::PoseRead { .. }
+            | K::PoseDegenerate { .. }
+            | K::PoseScalar { .. }
+            | K::CountOutOfRange { .. }
+            | K::UnschedulableCycle
+            | K::Naming(_)
+            | K::FoldStep { .. }
+            | K::Shell(_)
+            | K::ShellLaneUnsupported { .. }
+            | K::WitnessBifurcation(_)
+            | K::Part { .. }
+            | K::Mate(_)
+            | K::CrossingUnverified { .. }
+            | K::SpaceMismatch { .. }
+            | K::MeasureRefUnreadable { .. }
+            | K::MeasureNonFinite { .. }
+            | K::MeasureNotParallel { .. }
+            | K::MeasureUnsupported(_)
+            | K::PayloadExpr { .. }
+            | K::AssertionDimension { .. } => None,
+    }
 }
 
 /// A leg's target: an authored absolute point, `Start`, or `Start`

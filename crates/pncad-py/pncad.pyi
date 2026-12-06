@@ -178,7 +178,10 @@ class EditError(PncadError):
     its `MateFault` WHOLE — the type `SolvedPoses.fault` answers in —
     so its payload and its recourse are read off the type a caller
     already knows, and `inner_variant` is that fault's word
-    (`mate_kinds_differ`, `mate_overconstrained`, …).
+    (`mate_kinds_differ`, `mate_overconstrained`, …). The other is a
+    program that is no path's: `inner_variant` is `not_a_path`, and
+    `path_fault` says why (`loop_count`, `complete_loop`, `closes`,
+    `lattice`, `drawn_on`).
     """
 
     variant: str
@@ -208,6 +211,7 @@ class EditError(PncadError):
     value_path: Optional[str]
     pin: Optional[ContentPin]
     fault: Optional[MateFault]
+    path_fault: Optional[str]
 
 class EvaluationError(PncadError):
     """A node produced no value, or produced the wrong kind.
@@ -1456,14 +1460,16 @@ class PathPlace:
     """Where along its path a path sweep refused: a drawn leg, or the
     corner after one (`EvaluationError.place`).
 
-    Legs count from zero in the order the path draws them, corners not
-    counted; the refusal's message spells the same place from one.
-    Exactly one of the two is set. A frozen value with no constructor."""
+    `variant` is which (`"leg"` or `"corner_after"`), and `index` the
+    drawn leg, or the drawn leg before the corner. Legs count from zero
+    in the order the path draws them, corners not counted; the refusal's
+    message spells the same place from one. A frozen value with no
+    constructor."""
 
     @property
-    def leg(self) -> Optional[int]: ...
+    def variant(self) -> Literal["leg", "corner_after"]: ...
     @property
-    def corner_after(self) -> Optional[int]: ...
+    def index(self) -> int: ...
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 

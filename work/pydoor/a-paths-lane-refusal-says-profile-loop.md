@@ -32,9 +32,9 @@ that introduced `Node::Path` left it alone.
 Two more things were recorded at that unit's review, for later:
 
 - **`PathFault` crossed to Python only as prose.** Done by
-  `python-authors-a-path-and-a-sweep`: `tags::program_refusal_tag` hands
-  `NotAPath` to `tags::path_fault_tag`, so `EditError.inner_variant` is
-  the fault's own word (`closes`, `lattice`, `loop_count`,
+  `python-authors-a-path-and-a-sweep`: `EditError.inner_variant` stays
+  `not_a_path` and the new `EditError.path_fault` is the fault's own
+  word (`tags::path_fault_tag`: `closes`, `lattice`, `loop_count`,
   `complete_loop`, `drawn_on`).
 - **The viewer has no path picture.** It draws a path node with the
   profile glyph (`graph::kind_glyph`) and draws no wire for it

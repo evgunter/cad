@@ -59,7 +59,7 @@ fn edit_fields(
     variant: &str,
     inner: Option<&'static str>,
     payload: &crate::edit_payload::EditPayload<'_>,
-) -> [(&'static str, Py<PyAny>); 27] {
+) -> [(&'static str, Py<PyAny>); 28] {
     let none = || py.None();
     // A field whose own construction failed degrades to `None` rather
     // than replacing the kernel's refusal with a boundary one: the
@@ -153,6 +153,7 @@ fn edit_fields(
                 Py::new(py, super::mate::MateFault(fault.clone(), voice)).map(Py::into_any)
             })),
         ),
+        ("path_fault", word(payload.path_fault)),
     ]
 }
 
@@ -5224,8 +5225,8 @@ impl DocEdit {
     /// through the same door, so what this writes is what that mints.
     /// A path's program is replaced the same way, by the ended chain
     /// `Node.path` takes, and a program that is no path refuses
-    /// `profile_program_refused` with the path's fault on
-    /// `inner_variant`.
+    /// `profile_program_refused` with `inner_variant` `not_a_path` and
+    /// the path's fault on `path_fault`.
     /// `keep` is one dict per new loop, in `outline`'s order, mapping
     /// the handle of a step of that loop's NEW program (the `.step` its
     /// verb returned) to the `StepId` of the old step it keeps

@@ -11,6 +11,7 @@ import math
 import unittest
 
 from pncad import (
+    ArcSide,
     Doc,
     DocEdit,
     EditError,
@@ -19,6 +20,7 @@ from pncad import (
     Open,
     PathPlace,
     Start,
+    Sweep,
     deg,
     evaluate,
     m,
@@ -32,6 +34,11 @@ def square(doc, x, y):
     return doc.insert(
         Node.polygon([(a * m, b * m) for a, b in ((x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1))])
     )
+
+
+def square_body(doc):
+    """A unit cube, for a node downstream of a sweep to read."""
+    return doc.insert(Node.extrude(square(doc, 3.0, 3.0), 1 * m))
 
 
 def corner_path(first=2.0, second=2.0):
@@ -61,8 +68,46 @@ class TestPathSweep(unittest.TestCase):
         err = refused.exception
         self.assertEqual((err.kind, err.inner_kind), ("path_sweep", "corner"))
         self.assertIsInstance(err.place, PathPlace)
-        self.assertEqual((err.place.leg, err.place.corner_after), (None, 0))
+        self.assertEqual((err.place.variant, err.place.index), ("corner_after", 0))
         self.assertIn("fillet", str(err))
+
+    def test_a_poisoned_node_carries_its_failed_ancestors_place(self):
+        doc = Doc()
+        bent = doc.insert(Node.sweep(square(doc, -0.5, -0.5), doc.insert(Node.path(corner_path())), 0 * deg))
+        joined = doc.insert(Node.union([bent, square_body(doc)]))
+        with self.assertRaises(EvaluationError) as refused:
+            evaluate(doc).value(joined)
+        err = refused.exception
+        self.assertEqual((err.reason, err.kind, err.inner_kind), ("poisoned", "path_sweep", "corner"))
+        self.assertEqual((err.place.variant, err.place.index), ("corner_after", 0))
+
+    def test_a_cusp_refuses_at_the_leg_it_turns_back_into(self):
+        doc = Doc()
+        path = Open.at((0 * m, 0 * m)).angle(0 * deg).line(1 * m).cusp().tangent_arc_to((-1 * m, 2 * m)).end()
+        body = doc.insert(Node.sweep(square(doc, -0.5, -0.5), doc.insert(Node.path(path)), 0 * deg))
+        with self.assertRaises(EvaluationError) as refused:
+            evaluate(doc).value(body)
+        err = refused.exception
+        self.assertEqual((err.kind, err.inner_kind), ("path_sweep", "cusp"))
+        self.assertEqual((err.place.variant, err.place.index), ("leg", 1))
+
+    def test_a_section_across_an_arcs_axis_refuses_at_the_arc(self):
+        """The kernel's own refusal, placed on the drawn leg it names."""
+        doc = Doc()
+        path = (
+            Open.at((0 * m, 0 * m))
+            .angle(0 * deg)
+            .line(2 * m)
+            .tangent()
+            .arc_to(Sweep(0.25 * m, ArcSide.Left, 90 * deg))
+            .end()
+        )
+        body = doc.insert(Node.sweep(square(doc, -0.5, -0.5), doc.insert(Node.path(path)), 0 * deg))
+        with self.assertRaises(EvaluationError) as refused:
+            evaluate(doc).value(body)
+        err = refused.exception
+        self.assertEqual((err.kind, err.inner_kind), ("path_sweep", "crosses_axis"))
+        self.assertEqual((err.place.variant, err.place.index), ("leg", 1))
 
     def test_a_refusal_with_no_path_has_no_place(self):
         doc = Doc()
@@ -85,8 +130,9 @@ class TestPathSweep(unittest.TestCase):
             doc.apply(DocEdit.set_program(path, closed, [{}]))
         self.assertEqual(
             (refused.exception.variant, refused.exception.inner_variant),
-            ("profile_program_refused", "closes"),
+            ("profile_program_refused", "not_a_path"),
         )
+        self.assertEqual(refused.exception.path_fault, "closes")
 
 
 if __name__ == "__main__":

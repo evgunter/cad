@@ -54,10 +54,11 @@ fn inner_kind(py: Python<'_>, kind: &d::NodeErrorKind) -> Py<PyAny> {
 
 /// Where along its path a path sweep's refusal is, as the exception
 /// carries it: `None` for every other refusal.
-fn path_place(py: Python<'_>, kind: &d::NodeErrorKind) -> Py<PyAny> {
-    super::path::path_place(kind)
-        .and_then(|place| Py::new(py, place).ok())
-        .map_or_else(|| py.None().into_any(), Py::into_any)
+fn place_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
+    match super::path::place_of(kind) {
+        Some(place) => Ok(Py::new(py, place)?.into_any()),
+        None => Ok(py.None().into_any()),
+    }
 }
 
 /// Raise `EvaluationError` with a stable `reason` tag.
@@ -197,6 +198,10 @@ pub(crate) fn refused(
         Ok(bound) => bound.unbind().into_any(),
         Err(failed) => return failed,
     };
+    let place = match place_attr(py, kind) {
+        Ok(place) => place,
+        Err(failed) => return failed,
+    };
     let document = match document {
         Some(doc_ref) => match super::store::DocRef(*doc_ref).into_pyobject(py) {
             Ok(bound) => bound.unbind().into_any(),
@@ -219,7 +224,7 @@ pub(crate) fn refused(
                     .into_any(),
             ),
             ("inner_kind", inner_kind(py, kind)),
-            ("place", path_place(py, kind)),
+            ("place", place),
             ("through", py.None().into_any()),
             ("document", document),
         ],
@@ -332,7 +337,10 @@ fn poisoning(
                     .into_any(),
             ));
             fields.push(("inner_kind", inner_kind(py, &error.kind)));
-            fields.push(("place", path_place(py, &error.kind)));
+            match place_attr(py, &error.kind) {
+                Ok(place) => fields.push(("place", place)),
+                Err(failed) => return failed,
+            }
             format!(
                 "{}; the failure there: {}",
                 standing.spoken(doc),

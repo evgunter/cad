@@ -18,3 +18,4 @@ cost: M
 - Bind `PathFault` (it reaches Python only as prose today) and `PathPlace`.
 - Rewrite the stale `SWEEP_FRONTIER` prose that unit 4 left: the north-star audit rows 15, 20–23, 40, 48 and G2; `test_north_star.py` ~2284 and ~4193; `demos/tour/src/teapot.rs:225`; `LIBRARY-DESIGN.md:291`.
 - Klein's loop is planar (two tangent arcs). Give it its Python spelling here if it evaluates, and say whether its 270° tangent arc replays as one leg.
+- The Python spelling is `Node.path(...)` and `Node.sweep(profile, path, heading)`, inserted with `doc.insert`, as every node is; there is no `doc.path`/`doc.sweep`.
