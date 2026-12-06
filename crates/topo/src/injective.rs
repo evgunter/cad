@@ -920,8 +920,16 @@ impl Shared {
     /// Every shared feature, as the cells a pair is near.
     pub(crate) fn as_near(&self) -> Near {
         Near {
-            edges: self.edges.clone(),
-            vertices: self.vertices.clone(),
+            edges: if wc("m7e") {
+                Vec::new()
+            } else {
+                self.edges.clone()
+            },
+            vertices: if wc("m7v") {
+                Vec::new()
+            } else {
+                self.vertices.clone()
+            },
         }
     }
 
@@ -1222,6 +1230,18 @@ pub(crate) fn certify_pair_in(
     departure(x, y, near, band, true, faces)
 }
 
+/// REVIEW PROBE: the mutant named by `WC_MUT`, and `WC_TRACE`.
+pub(crate) fn wc(m: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("WC_MUT").unwrap_or_default()) == m
+}
+pub(crate) fn wc_trace(what: &str) {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *T.get_or_init(|| std::env::var("WC_TRACE").is_ok()) {
+        eprintln!("WCTRACE {what}");
+    }
+}
+
 /// **The strip**: a pair of two faces that share an edge, neither of
 /// whose pieces holds it, certified on the two pieces grown to hold it.
 ///
@@ -1277,14 +1297,46 @@ pub(crate) fn strip(
             Local::of(x.boundary, bx, band),
             Local::of(y.boundary, by, band),
         );
-        let near = Near::of(shared, &lx, &ly);
+        // a2: the grown piece's ball and Local not recomputed.
+        let (bx, by, lx, ly) = if wc("a2") {
+            (x.ball, y.ball, x.local.clone(), y.local.clone())
+        } else {
+            (bx, by, lx, ly)
+        };
+        // m8: the second piece is not grown.
+        let ((uy, vy), by, ly) = if wc("m8") {
+            ((y.u, y.v), y.ball, y.local.clone())
+        } else {
+            ((uy, vy), by, ly)
+        };
+        let near = if wc("a2") || wc("m8") {
+            shared.as_near()
+        } else {
+            Near::of(shared, &lx, &ly)
+        };
         if near.is_empty() {
+            wc_trace("strip:near-empty");
             return None;
         }
         let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
         match certify_pair_in(&hx, &hy, &near, band, faces) {
-            certified @ Outcome::Certified { .. } => Some(certified),
-            _ => None,
+            certified @ Outcome::Certified { .. } => {
+                wc_trace("strip:certified");
+                Some(certified)
+            }
+            other if wc("m5") => Some(other),
+            other => {
+                wc_trace(&format!(
+                    "strip:grown-{}",
+                    match other {
+                        Outcome::Split { .. } => "split",
+                        Outcome::Refuse(_) => "refuse",
+                        Outcome::Cusp { .. } => "cusp",
+                        Outcome::Certified { .. } => "certified",
+                    }
+                ));
+                None
+            }
         }
     })
 }
@@ -1303,6 +1355,12 @@ fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
     }
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
     let (mut u, mut v) = (p.u, p.v);
+    if wc("a4") {
+        (u, v) = (
+            (f64::INFINITY, f64::NEG_INFINITY),
+            (f64::INFINITY, f64::NEG_INFINITY),
+        );
+    }
     for t in [*t0, *t1] {
         let d = carrier.eval(t) - origin;
         let (cu, cv) = (d.dot(u_ref), d.dot(v_ref));
@@ -13072,6 +13130,7 @@ fn first_order(
         }
     }
     if matches!(px, Ok(Presentation::Vacuous)) || matches!(py, Ok(Presentation::Vacuous)) {
+        wc_trace("cert:vacuous");
         return Outcome::Certified { corner: false };
     }
     // What tier 3 decided on the shared edges the pair is near, and the
@@ -13197,6 +13256,7 @@ fn first_order(
                     }
                 }
             }
+            wc_trace("cert:carrier");
             return Outcome::Certified {
                 corner: corner(&pieces),
             };
@@ -13295,6 +13355,7 @@ fn first_order(
             || tied_apart(x, y, near, qx, qy, band)
     };
     if every_piece_pair(&qxs, &qys, parted) {
+        wc_trace("cert:planes-or-graph");
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };

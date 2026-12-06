@@ -713,6 +713,7 @@ fn a_flat_cone_on_its_base_is_never_told_it_crosses() {
                 injective(&cone::<Interval>(Some(turn)), None, BUDGET),
             ),
         ] {
+            println!("[selfx] flat cone turned {turn:?} {scalar}: {:?} {:?}", report.verdict, report.receipt);
             assert!(
                 !matches!(report.verdict, BoundVerdict::Violated(_)),
                 "the flat cone turned by {turn:?} at {scalar} is never told it crosses: {:?}",

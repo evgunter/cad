@@ -2455,7 +2455,10 @@ where
                 let near = Near::of(sh, &la, &lb);
                 if !near.is_empty() {
                     Some((near, la, lb))
-                } else if !same && sh.shares_edge() {
+                } else if !same
+                    && !injective::wc("a3")
+                    && (sh.shares_edge() || (injective::wc("m6") && !sh.is_empty()))
+                {
                     routed = true;
                     Some((sh.as_near(), la, lb))
                 } else {
@@ -2463,6 +2466,7 @@ where
                 }
             };
             if meet || near.is_some() {
+              'cert: {
                 let outcome = if meet {
                     let hull = (
                         (pair.a.u.0.min(pair.b.u.0), pair.a.u.1.max(pair.b.u.1)),
@@ -2483,9 +2487,29 @@ where
                     if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else if routed {
-                        injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
-                            injective::certify_pair_in(&px, &py, near, band, faces)
-                        })
+                        if injective::wc("a1") {
+                            Outcome::Certified { corner: false }
+                        } else {
+                            match injective::strip(&px, &py, sh, band, faces) {
+                                Some(o) => o,
+                                None if injective::wc("m9") => break 'cert,
+                                None => {
+                                    injective::wc_trace("routed:fallback");
+                                    let o =
+                                        injective::certify_pair_in(&px, &py, near, band, faces);
+                                    injective::wc_trace(&format!(
+                                        "fallback:{}",
+                                        match &o {
+                                            Outcome::Split { .. } => "split",
+                                            Outcome::Refuse(_) => "refuse",
+                                            Outcome::Cusp { .. } => "cusp",
+                                            Outcome::Certified { .. } => "certified",
+                                        }
+                                    ));
+                                    o
+                                }
+                            }
+                        }
                     } else {
                         injective::certify_pair_in(&px, &py, near, band, faces)
                     }
@@ -2568,6 +2592,7 @@ where
                     }
                 }
                 return ControlFlow::Continue(());
+              }
             }
         }
 
