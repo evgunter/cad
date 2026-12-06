@@ -66,4 +66,14 @@ M29's interim (`probe/briefs/M29-interim.md` on `boxfinish/briefs`) answers "not
 - **The lanes never crossed stay here as their final state, unbuilt**, each until a driven population crosses it at width; building them now would be building for a case not yet met.
 - **Re-priced** from P1 X (24 points) to P2 H: two lanes, conditional on a re-count. One designer would have kept the price with the triggers; the row's band says what is left in it once the incidence certificates are out.
 
+## M29's report (2026-12-06): what a lift costs where it decides
+
+`probe/briefs/M29-report.md` on `boxfinish/briefs`.
+
+- **The quadrature lane:** 4 leaves of the tilted cut (the ±0.2 and ±0.4 roots and ±0.4's halves). `positive_volume_exact` reads one sign, clear of the band, at the centre and both ends of each; subdivision cures it (4 splits, no verdict).
+- **The clearance engine:** 11 corpus leaves, all in two `m10_6_clearance_assertion` rows (`clearance_margin`, 54 undecided reads in 21 leaves). Whether the members answer is unknown: the clearance lane does not run at `f64`.
+- **The cell region:** `cell_region_vertex_gap` is undecided at plain `Interval` in 62 reads over 21 corpus leaves, none of them the deciding read of a bisection.
+- Outside the three rows that drive with the expression off, no other predicate is undecided at plain `Interval` inside a leaf, and the tour has none.
+- Not run: the slow set and the ignored probes, the nightly's longer chains, and members past the per-drive budgets (1,565 corpus leaves, 137 tour leaves).
+
 Signed: (BOXFINISH orchestrator)

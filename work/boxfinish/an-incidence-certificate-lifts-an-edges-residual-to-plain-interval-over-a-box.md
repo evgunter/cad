@@ -4,7 +4,7 @@ kind: issue
 title: An incidence certificate lifts an edge's residual on its face to plain Interval, so over a box an identity that is zero at every member is read as wide as the box
 status: parked
 opened: 2026-12-06
-priority: P1
+priority: P2
 cost: H
 design: true
 blocked_on: [bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand]
@@ -39,5 +39,16 @@ All three designers: the residual is formed at the pair, from the expressions th
 **Owed with it:** how the lanes no population crosses today are noticed on the day one is crossed (the designers ask for M29's condition kept as a standing census with those sites as its expected zeroes; whether that is a counter, a type or a debug check is the unit's to say, under DESIGN `[simple.checks]`).
 
 `design: true` clears with PR 8421 (its clause 3 is what this unit builds).
+
+## M29's report (2026-12-06): the lifted residuals always concluded; re-banded P2
+
+`probe/briefs/M29-report.md` on `boxfinish/briefs`; `probe/M29-REPORT.md` on `boxfinish/reach-census` at `e251920f46`.
+
+- **No incidence lane left an undecided read in any leaf of any population.** Where such a leaf did not certify, a read at `Sym` decided it (the read door's ground).
+- **At the members:** no lifted lane's deciding quantity is inside the band at every member. The exact facts that ARE read wide (`arc_span` 32 leaves, `collinear_overlap` 9, `carrier_matches_mapped_source` 7, `carrier_endpoint_end` 7, `line_span` 2) are all reads at `Sym`, none in a lifted lane.
+- **What the four sites cost today is reads, not verdicts:** of 56.0 M bracket reads in the corpus, `within_band` makes 12.4 M, `pcurve_cache` 9.8 M, `carrier_net` 8.1 M and `edge_nurbs` 6.0 M.
+- **Least sure (the lane's):** whether incidence width ever costs a certificate on a curved document over a wider box. None is in these populations; the tilted cut is planar.
+
+So the urgency question above is answered for these populations: nothing is refused or split wider because of the four sites. The row is P2 (a loose reading with no verdict lost, where it was filed P1 on the chance of one), and goes back to P1 with the first document whose leaf is refused or split on an incidence certificate's width.
 
 Signed: (BOXFINISH orchestrator)
