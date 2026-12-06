@@ -1,13 +1,13 @@
 //! Where the recipe graph's boxes and arrows go: a layered layout of a
 //! DAG, as plain values (`crates/viewer/GUI-DESIGN.md` G6).
 //!
-//! [`layout`] takes the graph's STRUCTURE alone — box sizes in
-//! evaluation order and the arrows between them, each [`Weight`]ed
-//! solid or reference — and answers a [`Layout`]: one rectangle per box
-//! and one routed polyline per arrow, in integer layout units. Nothing
-//! in its input is a value of the document, so the layout is a function
-//! of the recipe's structure and never of what it evaluates to; it is
-//! cheap enough to recompute rather than store.
+//! [`layout`] takes box sizes in evaluation order and the arrows
+//! between them, each [`Weight`]ed solid or reference, and answers a
+//! [`Layout`]: one rectangle per box and one routed polyline per arrow,
+//! in integer layout units. It reads nothing else, so the layout is a
+//! function of the structure and the sizes; whether a box's size may
+//! depend on a value of the document is the caller's decision, and a
+//! layout invariant under values needs sizes that are.
 //!
 //! # What it guarantees
 //!
@@ -21,12 +21,23 @@
 //! - **The same input gives the same layout**, bit for bit, on every
 //!   platform: the arithmetic is integer, every ordering decision is a
 //!   total order over integers, and the arrows are taken in a canonical
-//!   order, so the order the caller lists them in does not matter.
-//! - **A solid read is straightened before a reference one.** Where a
-//!   box reads something solidly, where it sits is decided by its solid
-//!   reads alone and its reference reads only weigh in where it has no
-//!   solid one, so a chain of solid reads (a fillet of a fillet) draws
-//!   as one vertical line even when each link also reads a reference.
+//!   order. Permuting the arrows permutes the paths with them and moves
+//!   no box; the one exception is arrows equal in every field, `key`
+//!   included, which are interchangeable and may exchange paths.
+//! - **A solid read is straightened before a reference one, across a
+//!   whole layer.** Each placement pass places a layer in two stages.
+//!   First the SOLID nodes — boxes with a solid read on the side the pass
+//!   reads, and lanes of solid arrows — are placed among themselves,
+//!   with room left between them for everything the order puts there.
+//!   Then every other node is fitted into the room left, never moving a
+//!   solid one. So no reference read, reference lane or free box can pull
+//!   a solid node off its spot, and a chain of solid reads (a fillet of a
+//!   fillet) draws as one vertical line however many references it, or
+//!   anything beside it, also reads. What is not decided lexicographically
+//!   is solid against solid: two solid nodes in one layer that want the
+//!   same spot compromise by hold weight, so two boxes that each read one
+//!   box solidly and nothing else straddle it rather than one of them
+//!   standing under it.
 //!
 //! # How
 //!
@@ -36,7 +47,7 @@
 //! with the fewest crossings; then a fixed number of coordinate sweeps,
 //! each of which places one layer at a time by weighted least squares
 //! against the layer it reads from, subject to the spacing — solved
-//! exactly by pooling adjacent violators.
+//! exactly by pooling adjacent violators, solid nodes first.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
@@ -52,7 +63,8 @@ pub enum Weight {
 
 /// One arrow: `reader` reads `read`. Both are indices into the box
 /// sizes handed to [`layout`]; the arrow is drawn from `read` down to
-/// `reader`. Two arrows may join the same pair of boxes.
+/// `reader`. Two arrows may join the same pair of boxes; `key` tells
+/// them apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Arrow {
     /// The box read, drawn above.
@@ -61,6 +73,11 @@ pub struct Arrow {
     pub reader: usize,
     /// How the reader reads it.
     pub weight: Weight,
+    /// The caller's tiebreak between arrows that agree on the fields
+    /// above (two seats of one reader reading one box): the last key of
+    /// the canonical order, so a distinct `key` keeps each such arrow's
+    /// path its own whatever order the arrows are listed in.
+    pub key: u32,
 }
 
 /// A box's size in layout units.
@@ -136,12 +153,25 @@ pub struct Layout {
 }
 
 /// Barycentre sweeps of the in-layer order, alternating down and up.
+/// The count is fixed so that neither the cost nor the output hangs on a
+/// convergence test. It is a budget, not a proof of convergence: the
+/// order with the fewest crossings seen is kept, so a sweep past the
+/// point where the order settles costs one sort per layer and changes
+/// nothing.
 const ORDER_SWEEPS: usize = 12;
-/// Coordinate sweeps, alternating down and up; an odd count ends on a
-/// downward sweep, so the last word on where a box sits is what it reads.
+/// Coordinate sweeps, alternating down and up. Fixed for the same
+/// reason. A solid chain is straightened by one downward sweep, since
+/// each link is placed at what it reads before anything else in its
+/// layer; the rest is the reference fit settling. The count is odd so
+/// the last sweep runs downward, and the last word on where a box sits
+/// is what it reads.
 const PLACE_SWEEPS: usize = 9;
 
-/// How heavily one arrow of each weight counts in a barycentre.
+/// How heavily one arrow of each weight counts in a barycentre. The
+/// order decides only left from right. Straightness is the placement's
+/// stages' business, so a ratio is enough here, and this one lets a
+/// box's solid reads outvote up to three references on which side it
+/// goes.
 fn order_weight(w: Weight) -> i64 {
     match w {
         Weight::Solid => 4,
@@ -149,14 +179,17 @@ fn order_weight(w: Weight) -> i64 {
     }
 }
 
-/// How firmly a node holds the spot its reads ask for, per read, when
-/// the spacing makes neighbours compete. A lane outranks a box so long
-/// arrows stay straight; a node with nothing to read keeps where it is
-/// at the lowest weight.
-const HOLD_LANE_SOLID: i64 = 32;
-const HOLD_LANE_REFERENCE: i64 = 8;
-const HOLD_SOLID: i64 = 16;
-const HOLD_REFERENCE: i64 = 4;
+/// How firmly a node holds the spot its reads ask for when the spacing
+/// makes neighbours of ONE class compete. Solid nodes are placed before
+/// the rest and are never moved by them, so these weights never trade
+/// solid against reference. A box holds per read, so a box placed by two
+/// reads stands firmer than one placed by one.
+const HOLD_READ: i64 = 4;
+/// A lane holds as a box with two reads would: a long arrow's bend shows
+/// in every layer it crosses, a box's offset only once.
+const HOLD_LANE: i64 = 2 * HOLD_READ;
+/// A node with no read on the side being placed still prefers where it
+/// is, but at a quarter of one read it yields to anything that reads.
 const HOLD_FREE: i64 = 1;
 
 /// A node of the layered graph: a box, or one layer of a long arrow's
@@ -164,7 +197,7 @@ const HOLD_FREE: i64 = 1;
 #[derive(Clone, Copy)]
 enum Node {
     Box(usize),
-    Lane { weight: Weight },
+    Lane,
 }
 
 /// The layered graph: every edge spans exactly one layer.
@@ -246,8 +279,8 @@ fn layered(sizes: &[Size], arrows: &[Arrow], layers: &[usize]) -> Layered {
         chains: vec![Vec::new(); arrows.len()],
         seed: (0..n).map(|v| (v, 0)).collect(),
     };
-    // Canonical order: arrows that tie are identical, so which of them
-    // takes which lane cannot show in the output.
+    // Canonical order: only arrows equal in every field, `key` included,
+    // tie, and those are interchangeable.
     let mut canonical: Vec<usize> = (0..arrows.len()).collect();
     canonical.sort_by_key(|&i| (arrows[i], i));
     for (rank, &i) in canonical.iter().enumerate() {
@@ -255,7 +288,7 @@ fn layered(sizes: &[Size], arrows: &[Arrow], layers: &[usize]) -> Layered {
         let mut chain = vec![a.read];
         for l in layers[a.read] + 1..layers[a.reader] {
             let v = g.nodes.len();
-            g.nodes.push(Node::Lane { weight: a.weight });
+            g.nodes.push(Node::Lane);
             g.layer.push(l);
             g.half.push(0);
             g.above.push(Vec::new());
@@ -390,14 +423,14 @@ fn place(g: &Layered, order: &[Vec<usize>], spacing: Spacing) -> Vec<i64> {
             (0..depth.saturating_sub(1)).rev().collect()
         };
         for l in rows {
-            let wants: Vec<(i64, i64)> = order[l]
+            let wants: Vec<Want> = order[l]
                 .iter()
                 .map(|&v| want(g, v, if down { &g.above[v] } else { &g.below[v] }, &x))
                 .collect();
             for ((&v, &o), y) in order[l]
                 .iter()
                 .zip(&offsets[l])
-                .zip(pool_adjacent_violators(&wants, &offsets[l]))
+                .zip(fit_layer(&wants, &offsets[l]))
             {
                 x[v] = y + o;
             }
@@ -425,36 +458,80 @@ fn offsets(g: &Layered, row: &[usize], spacing: Spacing) -> Vec<i64> {
     out
 }
 
-/// Where node `v` wants its centre, and how firmly: at the mean of its
-/// solid reads on this side if it has any, else of its reference reads,
-/// else where it is.
-fn want(g: &Layered, v: usize, nbrs: &[(usize, Weight)], x: &[i64]) -> (i64, i64) {
-    let class = if nbrs.iter().any(|&(_, w)| w == Weight::Solid) {
-        Some(Weight::Solid)
-    } else if nbrs.is_empty() {
-        None
-    } else {
-        Some(Weight::Reference)
-    };
-    let Some(class) = class else {
-        return (x[v], HOLD_FREE);
-    };
+/// Where one node wants its centre, how firmly, and in which class it
+/// is placed.
+#[derive(Clone, Copy)]
+struct Want {
+    at: i64,
+    hold: i64,
+    solid: bool,
+}
+
+/// Where node `v` wants its centre: at the mean of its solid reads on
+/// this side if it has any, and it is then placed with the solid class;
+/// else at the mean of its reference reads; else where it is. A lane's
+/// one read on each side has its arrow's weight.
+fn want(g: &Layered, v: usize, nbrs: &[(usize, Weight)], x: &[i64]) -> Want {
+    let solid = nbrs.iter().any(|&(_, w)| w == Weight::Solid);
     let xs: Vec<i64> = nbrs
         .iter()
-        .filter(|&&(_, w)| w == class)
+        .filter(|&&(_, w)| (w == Weight::Solid) == solid)
         .map(|&(u, _)| x[u])
         .collect();
+    if xs.is_empty() {
+        return Want {
+            at: x[v],
+            hold: HOLD_FREE,
+            solid: false,
+        };
+    }
     let count = xs.len() as i64;
-    let at = round_div(i128::from(xs.iter().sum::<i64>()), i128::from(count));
-    let hold = match (g.nodes[v], class) {
-        (Node::Lane { weight }, _) => match weight {
-            Weight::Solid => HOLD_LANE_SOLID,
-            Weight::Reference => HOLD_LANE_REFERENCE,
-        },
-        (Node::Box(_), Weight::Solid) => HOLD_SOLID * count,
-        (Node::Box(_), Weight::Reference) => HOLD_REFERENCE * count,
+    let hold = match g.nodes[v] {
+        Node::Lane => HOLD_LANE,
+        Node::Box(_) => HOLD_READ * count,
     };
-    (at, hold)
+    Want {
+        at: round_div(i128::from(xs.iter().sum::<i64>()), i128::from(count)),
+        hold,
+        solid,
+    }
+}
+
+/// Each node's `y = x − offset` for one layer, `y` non-decreasing along
+/// the row so the spacing holds, placed lexicographically by class:
+/// first the solid nodes alone, by [`pool_adjacent_violators`] over
+/// their own targets (the offsets already leave room for every node
+/// between them), then each run of other nodes between two solid ones
+/// by the same fit, clamped between those two `y`s. The clamp is the
+/// exact least-squares fit under the bound, because a bound shared by a
+/// whole run commutes with isotonic regression, and it never moves a
+/// solid node.
+fn fit_layer(wants: &[Want], offsets: &[i64]) -> Vec<i64> {
+    let target = |i: usize| (wants[i].at - offsets[i], wants[i].hold);
+    let mut y = vec![0i64; wants.len()];
+    let solid: Vec<usize> = (0..wants.len()).filter(|&i| wants[i].solid).collect();
+    let fitted = pool_adjacent_violators(&solid.iter().map(|&i| target(i)).collect::<Vec<_>>());
+    for (&i, yi) in solid.iter().zip(fitted) {
+        y[i] = yi;
+    }
+    let mut i = 0;
+    while i < wants.len() {
+        if wants[i].solid {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < wants.len() && !wants[i].solid {
+            i += 1;
+        }
+        let lo = start.checked_sub(1).map_or(i64::MIN, |p| y[p]);
+        let hi = if i < wants.len() { y[i] } else { i64::MAX };
+        let run: Vec<(i64, i64)> = (start..i).map(target).collect();
+        for (k, yk) in pool_adjacent_violators(&run).into_iter().enumerate() {
+            y[start + k] = yk.clamp(lo, hi);
+        }
+    }
+    y
 }
 
 /// `num / den` rounded to the nearest integer, halves up; `den > 0`.
@@ -462,17 +539,17 @@ fn round_div(num: i128, den: i128) -> i64 {
     (2 * num + den).div_euclid(2 * den) as i64
 }
 
-/// The `x`s minimising `Σ hold·(x − want)²` subject to each node sitting
-/// at least its offset's distance right of the one before: with
-/// `y = x − offset` the constraint is `y` non-decreasing, which is
-/// isotonic regression, solved exactly by pooling adjacent blocks whose
-/// means are out of order. Returns each `y`.
-fn pool_adjacent_violators(wants: &[(i64, i64)], offsets: &[i64]) -> Vec<i64> {
+/// The `y`s minimising `Σ hold·(y − target)²` subject to `y`
+/// non-decreasing (isotonic regression), each from a `(target, hold)`,
+/// solved exactly by pooling adjacent blocks whose means are out of
+/// order. With `y = x − offset`, "non-decreasing" is "each node at least
+/// its offset's distance right of the one before".
+fn pool_adjacent_violators(items: &[(i64, i64)]) -> Vec<i64> {
     // A block: Σ hold·target, Σ hold, and how many nodes it pools.
-    let mut blocks: Vec<(i128, i128, usize)> = Vec::with_capacity(wants.len());
-    for (&(at, hold), &o) in wants.iter().zip(offsets) {
+    let mut blocks: Vec<(i128, i128, usize)> = Vec::with_capacity(items.len());
+    for &(target, hold) in items {
         let mut cur = (
-            i128::from(hold) * i128::from(at - o),
+            i128::from(hold) * i128::from(target),
             i128::from(hold),
             1usize,
         );
@@ -515,7 +592,7 @@ fn geometry(
             .iter()
             .filter_map(|&v| match g.nodes[v] {
                 Node::Box(b) => Some(i64::from(sizes[b].h)),
-                Node::Lane { .. } => None,
+                Node::Lane => None,
             })
             .max()
             .unwrap_or(0);
@@ -588,6 +665,7 @@ mod tests {
             read,
             reader,
             weight: Weight::Solid,
+            key: 0,
         }
     }
 
@@ -596,6 +674,7 @@ mod tests {
             read,
             reader,
             weight: Weight::Reference,
+            key: 0,
         }
     }
 
@@ -852,6 +931,136 @@ mod tests {
             "the readers sit in their reads' order: {:?}",
             out.boxes
         );
+    }
+
+    /// A reference reader beside a solid chain does not pull the chain
+    /// off its column: the class rule holds across the layer, not only
+    /// in each node's own target.
+    #[test]
+    fn a_reference_sibling_does_not_bend_a_solid_chain() {
+        let sizes = vec![BOX; 4];
+        let arrows = vec![solid(0, 1), solid(1, 2), reference(0, 3)];
+        let out = layout(&sizes, &arrows, Spacing::default());
+        check_invariants(&sizes, &arrows, &out);
+        let c: Vec<i64> = (0..3)
+            .map(|v| out.boxes[v].min.x + out.boxes[v].max.x)
+            .collect();
+        assert!(
+            c.iter().all(|&x| x == c[0]),
+            "chain bent by a reference sibling: {c:?}"
+        );
+    }
+
+    /// Reference lanes from the chain's base pass every link; they fit
+    /// around the chain rather than bending it.
+    #[test]
+    fn reference_lanes_from_the_base_do_not_bend_the_chain() {
+        let links = 6;
+        let sizes = vec![BOX; links];
+        let mut arrows = Vec::new();
+        for k in 1..links {
+            arrows.push(solid(k - 1, k));
+            if k >= 2 {
+                arrows.push(reference(0, k));
+            }
+        }
+        let out = layout(&sizes, &arrows, Spacing::default());
+        check_invariants(&sizes, &arrows, &out);
+        let c: Vec<i64> = (0..links)
+            .map(|v| out.boxes[v].min.x + out.boxes[v].max.x)
+            .collect();
+        assert!(
+            c.iter().all(|&x| x == c[0]),
+            "chain bent by reference lanes: {c:?}"
+        );
+    }
+
+    /// Counterexample search over random DAGs (shape 1): the seed only
+    /// picks which DAGs are tried, and every one must hold. Each arrow
+    /// carries a distinct `key`, so a shuffle must carry each path with
+    /// its arrow, twin arrows included.
+    #[test]
+    fn random_dags_keep_the_invariants_in_any_arrow_order() {
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut rnd = |m: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % m
+        };
+        let spacings = [
+            Spacing::default(),
+            Spacing {
+                box_gap: 0,
+                lane_gap: 0,
+                layer_gap: 1,
+            },
+            Spacing {
+                box_gap: 1,
+                lane_gap: 1,
+                layer_gap: 1,
+            },
+        ];
+        for case in 0..20 {
+            let n = 5 + rnd(40) as usize;
+            let sizes: Vec<Size> = (0..n)
+                .map(|_| Size {
+                    w: 1 + rnd(400) as u32,
+                    h: 1 + rnd(120) as u32,
+                })
+                .collect();
+            let mut arrows = Vec::new();
+            for r in 1..n {
+                for _ in 0..rnd(4) {
+                    let read = rnd(r as u64) as usize;
+                    let weight = if rnd(2) == 0 {
+                        Weight::Solid
+                    } else {
+                        Weight::Reference
+                    };
+                    arrows.push(Arrow {
+                        read,
+                        reader: r,
+                        weight,
+                        key: arrows.len() as u32,
+                    });
+                }
+            }
+            for r in 1..n {
+                if rnd(3) == 0 {
+                    // A twin of an existing arrow but for its key.
+                    arrows.push(Arrow {
+                        key: arrows.len() as u32,
+                        ..reference(0, r)
+                    });
+                    arrows.push(Arrow {
+                        key: arrows.len() as u32,
+                        ..reference(0, r)
+                    });
+                }
+            }
+            for sp in spacings {
+                let out = layout(&sizes, &arrows, sp);
+                check_invariants(&sizes, &arrows, &out);
+                let mut perm: Vec<usize> = (0..arrows.len()).collect();
+                for i in (1..perm.len()).rev() {
+                    perm.swap(i, rnd(i as u64 + 1) as usize);
+                }
+                let shuffled: Vec<Arrow> = perm.iter().map(|&i| arrows[i]).collect();
+                let again = layout(&sizes, &shuffled, sp);
+                assert_eq!(
+                    out.boxes, again.boxes,
+                    "case {case} {sp:?}: boxes depend on arrow order"
+                );
+                for (j, &i) in perm.iter().enumerate() {
+                    assert_eq!(
+                        out.paths[i], again.paths[j],
+                        "case {case} {sp:?}: the path of {:?} moved",
+                        arrows[i]
+                    );
+                }
+            }
+        }
     }
 
     /// The layout's cost at the corpus scale. It asserts nothing, so it
