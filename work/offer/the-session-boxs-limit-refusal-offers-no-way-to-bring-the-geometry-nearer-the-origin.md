@@ -2,12 +2,13 @@
 id: the-session-boxs-limit-refusal-offers-no-way-to-bring-the-geometry-nearer-the-origin
 kind: unit
 title: The session box's limit refusal says 'place the geometry nearer the origin' and the viewer offers no way to do it
-status: dispatched
+status: review
 opened: 2026-11-24
 priority: P1
 cost: H
 refs: [a-refusal-offers-no-action-in-the-viewer, an-operation-over-far-apart-copies-has-no-conditioned-computing-frame, a-spindle-faces-cover-is-its-whole-tube, a-sphere-face-through-both-poles-reads-its-whole-ball]
 branch: offer/the-box-refusal-leads-to-the-placement
+pr: 8504
 ---
 
 
