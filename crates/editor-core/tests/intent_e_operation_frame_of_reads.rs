@@ -770,7 +770,8 @@ fn an_angle_to_a_turned_copys_edge_reads_the_turn() {
 
 /// The one node of `doc` whose refusal every refusal reports (a node
 /// reading a refused one reports that node's refusal), and its refusal:
-/// the session box's finding alone.
+/// the session box's finding alone, naming the door that stood the body
+/// there: its own placement, or a mirror's reflection.
 fn the_one_box_refusal(doc: &ProfileDoc, ev: &Evaluation<f64>) -> RecipeNodeId {
     let mut refusals: Vec<_> = doc
         .ids()
@@ -788,8 +789,14 @@ fn the_one_box_refusal(doc: &ProfileDoc, ev: &Evaluation<f64>) -> RecipeNodeId {
                 stood: editor_core::StoodBy::Placement { placement },
                 found: topo::BoxFinding::Outside(_),
             } if *placement == refused.node
+        ) || matches!(
+            &refused.kind,
+            editor_core::NodeErrorKind::PastSessionBox {
+                stood: editor_core::StoodBy::Reflection,
+                found: topo::BoxFinding::Outside(_),
+            }
         ),
-        "with the session box's finding alone, naming its placement: {refused:?}"
+        "with the session box's finding alone, naming its placement or its reflection: {refused:?}"
     );
     refused.node
 }

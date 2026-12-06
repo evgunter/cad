@@ -1837,13 +1837,13 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "PastSessionBox/Placement",
             past(StoodBy::Placement {
-                placement: RecipeNodeId::new(0, tagged(3)),
+                placement: RecipeNodeId::new(0, tagged(2)),
             }),
         ),
         row(
             "PastSessionBox/ProfileFrame(Datum)",
             past(StoodBy::ProfileFrame {
-                datum: Some(RecipeNodeId::new(0, tagged(3))),
+                datum: Some(RecipeNodeId::new(0, tagged(2))),
             }),
         ),
         row(
@@ -1856,8 +1856,8 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             "PastSessionBox/ComputingFrame(Operands)",
             past(StoodBy::ComputingFrame {
                 operands: Some([
-                    RecipeNodeId::new(0, tagged(3)),
-                    RecipeNodeId::new(0, tagged(4)),
+                    RecipeNodeId::new(0, tagged(2)),
+                    RecipeNodeId::new(0, tagged(6)),
                 ]),
             }),
         ),
@@ -1869,7 +1869,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             "PastSessionBox/Placement(Unshown)",
             NodeErrorKind::PastSessionBox {
                 stood: StoodBy::Placement {
-                    placement: RecipeNodeId::new(0, tagged(3)),
+                    placement: RecipeNodeId::new(0, tagged(2)),
                 },
                 found: topo::BoxFinding::Unshown(past_walls()),
             },

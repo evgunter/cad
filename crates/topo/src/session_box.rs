@@ -157,18 +157,13 @@ impl PastWalls {
 }
 
 impl core::fmt::Display for PastWalls {
-    /// "its +x face by 40 m, and its -y face by 3 m".
+    /// "+x by 40 m, -y by 3 m": each face, and how far past it.
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let last = self.0.len() - 1;
         for (i, past) in self.0.iter().enumerate() {
-            let join = match i {
-                0 => "",
-                _ if i == last => ", and ",
-                _ => ", ",
-            };
+            let join = if i == 0 { "" } else { ", " };
             write!(
                 f,
-                "{join}its {} face by {} m",
+                "{join}{} by {} m",
                 past.wall,
                 past.margin.readable_below_zero()
             )?;
@@ -218,15 +213,14 @@ impl core::fmt::Display for BoxFinding {
         match self {
             Self::Outside(walls) => write!(
                 f,
-                "the body reaches past the {extent:e} m session box, {walls}, which no \
+                "the body reaches past the {extent:e} m session box ({walls}), which no \
                  coordinate of a model may exceed (D4 ¶4)"
             ),
             Self::Unshown(walls) => write!(
                 f,
                 "the kernel's bound on the body's faces reaches past the {extent:e} m session \
-                 box, {walls}, and no point it reads on the body does: the body may lie inside \
-                 the box or past it, and a tighter bound, or a point read on such a face, is not \
-                 built yet"
+                 box ({walls}), though no point read on the body does: the body may lie inside \
+                 it, and a tighter bound is not built yet"
             ),
         }
     }
@@ -780,7 +774,7 @@ mod tests {
         assert!(
             found
                 .to_string()
-                .contains("its +x face by 40 m, and its -y face by 3 m"),
+                .contains("session box (+x by 40 m, -y by 3 m)"),
             "{found}"
         );
     }
@@ -814,7 +808,7 @@ mod tests {
         };
         let said = errors[0].to_string();
         assert!(
-            said.contains("1e3 m session box, its +x face by 1001 m,"),
+            said.contains("1e3 m session box (+x by 1001 m),"),
             "the sentence names the face and the overshoot: {said}"
         );
         let [past] = &walls.iter().collect::<Vec<_>>()[..] else {
