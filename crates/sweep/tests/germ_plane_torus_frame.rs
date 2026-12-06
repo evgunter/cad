@@ -850,6 +850,8 @@ fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
     let in_band = band.zero() < tie && tie < band.escalate();
     for &(label, op, swap) in &SIX {
         let (a, b) = if swap { (&p, &d) } else { (&d, &p) };
+        // MEASUREMENT ONLY: label the census door's asks by op.
+        topo::tmp_ask(1, label);
         if in_band {
             let got = run(op, a, b);
             assert!(

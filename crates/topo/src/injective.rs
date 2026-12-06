@@ -11936,8 +11936,10 @@ fn corner_extreme(
         // MEASUREMENT ONLY: TMP_FS_OFF reads PR 8377's bound (within vc).
         let within = past.vc.lo() <= reading.lo() && reading.hi() <= past.vc.hi();
         let fs_off = std::env::var_os("TMP_FS_OFF").is_some();
+        // MEASUREMENT ONLY: TMP_STRIP_ALL also bridges a strip-side miss.
+        let strip_all = std::env::var_os("TMP_STRIP_ALL").is_some();
         if !((along || past.leaves(step))
-            && past.short_of(reading)
+            && (strip_all || past.short_of(reading))
             && (!fs_off || !along || within))
         {
             return None;
@@ -11954,7 +11956,7 @@ fn corner_extreme(
         };
         let within = past.vc.lo() <= held.lo() && held.hi() <= past.vc.hi();
         let fs_off = std::env::var_os("TMP_FS_OFF").is_some();
-        (past.short_of(held)
+        (( std::env::var_os("TMP_STRIP_ALL").is_some() || past.short_of(held))
             && (!fs_off || within)
             && face_side(u, iso, b.orientation()) == Some(if past.high { -1.0 } else { 1.0 }))
         .then_some(held)
