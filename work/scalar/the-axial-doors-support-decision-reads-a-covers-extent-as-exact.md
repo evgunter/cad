@@ -2,8 +2,9 @@
 id: the-axial-doors-support-decision-reads-a-covers-extent-as-exact
 kind: issue
 title: The axial door's meeting-line support decision reads a cover's extent as exact, and escalates where a torus window is widened by the band
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-06
 priority: P1
 ---
 
@@ -63,3 +64,21 @@ One of, and it is a design choice between two units:
 - The cover's torus window stays tight under a bound a construction may
   read. DL5.3 says the band is that bound, so this one re-opens the rule
   PR 8186 enforces.
+
+## Closed by PR 8186 (2026-12-06)
+
+The first option. `offset_axial::supports_scope` decides the support
+on the greatest of the scope's faces' `cover::face_support_along`: each
+face's boundary (its edges' carriers over their own spans, hulled with
+their ends) and each critical point of its carrier along the normal
+that `contain::curved_face_placement` does not place `Out` of the face
+(a sphere's two poles, a torus's two extremes off its axis, a cone's
+apex; none on a plane or a cylinder). A face whose carrier has no
+closed-form critical set (a spindle, a spline, a torus along its own
+axis), and a margin in the indeterminate zone, prove nothing: the plane
+does not support, the line is read, and the door refuses typed where it
+crosses a wall, never escalates. The region's cover is read only as the
+bound from above of the scope's reach (`ScopeRegion::reach_from`).
+Pins: `sweep` `axial_meeting_line::shelling_the_sectioned_vessel_hollows`
+and `topo` `cover::face_support_rows`.
+
