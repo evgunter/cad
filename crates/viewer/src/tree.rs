@@ -116,8 +116,8 @@ use pncad::document::say;
 use pncad::document::{
     AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Coord, Doc,
     Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeResult,
-    NodeStanding, ProfileProgram, RecipeNodeId, Say, Sentence, Speaker, SplitSide, SpokenNode,
-    ValuePayload, held_by, node_kind_noun,
+    NodeStanding, ProfileProgram, ReadIndex, RecipeNodeId, Say, Sentence, Speaker, SplitSide,
+    SpokenNode, ValuePayload, held_by, node_kind_noun,
 };
 use pncad::prelude::StableName;
 use pncad::select::{
@@ -1179,34 +1179,45 @@ pub fn rows(
     files: &PartFiles,
 ) -> Vec<TreeRow> {
     let index = doc.read_index();
-    let mut rows = Vec::new();
-    for (id, node) in row_nodes(doc, evaluation) {
-        let status = status_of(doc, id, evaluation, files);
-        let (repair_at, readout) = match status {
-            RowStatus::Failed { .. } => (
-                evaluation.and_then(|ev| repair_of(id, ev).map(|at| doc.spoken(at))),
-                None,
-            ),
-            RowStatus::Ok => (
-                None,
-                evaluation.and_then(|ev| readout_of(doc, id, node, ev)),
-            ),
-            RowStatus::Poisoned { .. } | RowStatus::Unevaluated => (None, None),
-        };
-        rows.push(TreeRow {
-            id,
-            spoken: doc.spoken(id),
-            which: part_file(node, files),
-            placements: index.placements_of(id).to_vec(),
-            status,
-            repair_at,
-            readout,
-            offers: Vec::new(),
-            standing: None,
-            constraints: constraint_rows(id, node),
-        });
+    row_nodes(doc, evaluation)
+        .map(|(id, node)| row(doc, &index, id, node, evaluation, files))
+        .collect()
+}
+
+/// **The row of the node `node` at `id`**, as [`rows`] draws it, with
+/// `index` the document's [`Doc::read_index`].
+pub(crate) fn row(
+    doc: &Doc<ProfileProgram>,
+    index: &ReadIndex,
+    id: RecipeNodeId,
+    node: &Node<ProfileProgram>,
+    evaluation: Option<&Evaluation<f64>>,
+    files: &PartFiles,
+) -> TreeRow {
+    let status = status_of(doc, id, evaluation, files);
+    let (repair_at, readout) = match status {
+        RowStatus::Failed { .. } => (
+            evaluation.and_then(|ev| repair_of(id, ev).map(|at| doc.spoken(at))),
+            None,
+        ),
+        RowStatus::Ok => (
+            None,
+            evaluation.and_then(|ev| readout_of(doc, id, node, ev)),
+        ),
+        RowStatus::Poisoned { .. } | RowStatus::Unevaluated => (None, None),
+    };
+    TreeRow {
+        id,
+        spoken: doc.spoken(id),
+        which: part_file(node, files),
+        placements: index.placements_of(id).to_vec(),
+        status,
+        repair_at,
+        readout,
+        offers: Vec::new(),
+        standing: None,
+        constraints: constraint_rows(id, node),
     }
-    rows
 }
 
 /// **What `id`'s value says in `evaluation`** — asked only of a row
