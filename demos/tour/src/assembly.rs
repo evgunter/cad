@@ -104,8 +104,8 @@ use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
     Advisory, BodyRead, CancelToken, CheckEvidence, CheckId, ChecksConfig, Constraint, Coord,
     Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeValue,
-    FreeVar, LoopProgram, Mate, MateFault, MateRef, Node, OVERCONSTRAINED_RECOURSE, Operand,
-    PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sense, Sensed, Severity,
+    FreeVar, LoopProgram, Mate, MateFault, MateRef, MateSense, Node, OVERCONSTRAINED_RECOURSE,
+    Operand, PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, Severity,
     SitedFace, Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply, content_pin,
     evaluate, flatten, inline, load, mixed_pins, parse_formula, product_named, product_recorded,
     run_checks, run_checks_on, save, solve_document, split, stand,
@@ -252,7 +252,7 @@ fn rest(on: Operand, against: Operand) -> Mate<Formula> {
     Mate {
         on: on.into(),
         to: against.into(),
-        sensed: Some(Sensed::new(Sense::Opposed)),
+        sensed: Some(Sensed::new(MateSense::Opposed)),
     }
 }
 

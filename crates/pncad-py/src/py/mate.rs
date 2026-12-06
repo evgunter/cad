@@ -185,7 +185,7 @@ impl Mate {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(
     missing_docs,
-    reason = "each variant mirrors the documented `editor_core::Sense` variant of the same name"
+    reason = "each variant mirrors the documented `editor_core::MateSense` variant of the same name"
 )]
 pub(crate) enum Sense {
     Same,
@@ -193,17 +193,17 @@ pub(crate) enum Sense {
 }
 
 impl Sense {
-    pub(crate) fn from_kernel(sense: d::Sense) -> Self {
+    pub(crate) fn from_kernel(sense: d::MateSense) -> Self {
         match sense {
-            d::Sense::Same => Self::Same,
-            d::Sense::Opposed => Self::Opposed,
+            d::MateSense::Same => Self::Same,
+            d::MateSense::Opposed => Self::Opposed,
         }
     }
 
-    pub(crate) fn kernel(self) -> d::Sense {
+    pub(crate) fn kernel(self) -> d::MateSense {
         match self {
-            Self::Same => d::Sense::Same,
-            Self::Opposed => d::Sense::Opposed,
+            Self::Same => d::MateSense::Same,
+            Self::Opposed => d::MateSense::Opposed,
         }
     }
 

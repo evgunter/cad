@@ -451,7 +451,7 @@ pub use editor_core::{
 // Mates: a placement's constraints (`Constraint`, addressed by a
 // `MateRef`), each a `Mate` of two poses of one kind — `on` read off
 // the copy's geometry, `to` a pose of the space the placement places
-// into, with the `Sense` and the `Orientation` a mate fixing a
+// into, with the `MateSense` and the `Orientation` a mate fixing a
 // direction holds (`Sensed`) — or
 // a `Value` setting one freedom (`Coord`: a slide along one of the
 // target space's axes as `TargetAxis` names it, the spin about the
@@ -503,12 +503,12 @@ pub use editor_core::LeverRefusal;
 /// direction is written across ([`crate::pattern::linear_pattern`]).
 pub use editor_core::mate::slides_across;
 pub use editor_core::{
-    Composing, Constraint, ConstraintKind, Coord, FrameMove, Mate, MateFault, MateRef, MateSide,
-    Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal, Placed, Placing,
-    PoseRefusal, PoseSymmetry, ReachRefusal, Sense, Sensed, SignedAxis, SlideAxes, SolvedPoses,
-    Subgroup, SubgroupFamily, TargetAxis, UNPINNED_RECOURSE, Unobservable, Value, corner_frame,
-    corner_frame_in, head_face, head_of, in_space, member_of, member_reading, moved_frame,
-    relative_freedom_components, solve_document, stand, unobservable,
+    Composing, Constraint, ConstraintKind, Coord, FrameMove, Mate, MateFault, MateRef, MateSense,
+    MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal,
+    Placed, Placing, PoseRefusal, PoseSymmetry, ReachRefusal, Sensed, SignedAxis, SlideAxes,
+    SolvedPoses, Subgroup, SubgroupFamily, TargetAxis, UNPINNED_RECOURSE, Unobservable, Value,
+    corner_frame, corner_frame_in, head_face, head_of, in_space, member_of, member_reading,
+    moved_frame, relative_freedom_components, solve_document, stand, unobservable,
 };
 
 // **What the at-rest check reports** (A5): the census each `⊔` runs

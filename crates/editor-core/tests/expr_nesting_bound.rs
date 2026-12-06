@@ -184,7 +184,7 @@ fn pose_chain_document(levels: usize, slides: usize) -> Recorder {
         vec![Mate {
             on: cap(editor_core::CapEnd::Start).into(),
             to: to.into(),
-            sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
         }],
         Vec::new(),
     );

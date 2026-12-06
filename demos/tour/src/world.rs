@@ -234,7 +234,7 @@ pub fn on_axis(
         .into(),
         to: to.into(),
         sensed: Some(pncad::document::Sensed {
-            sense: pncad::document::Sense::Same,
+            sense: pncad::document::MateSense::Same,
             orient,
         }),
     };

@@ -383,7 +383,7 @@ fn box_resting_on(
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: top.into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let coords = [
         Coord::slide(TargetAxis::X),
@@ -507,7 +507,7 @@ fn a_slide_set_twice_refuses_though_a_turn_is_free() {
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: floor.into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let twice = editor_core::Placed {
         mates: vec![written],
@@ -564,7 +564,7 @@ fn box_on_the_wall(draft: f64, roll: f64) -> Affine3<f64> {
     let written = Mate {
         on: face.into(),
         to: wall.into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let doc = doc;
     let doc = seat(
@@ -678,7 +678,7 @@ fn a_cap_at_the_antipode_places_without_a_turn() {
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: down.into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let doc = seat(
         doc,
@@ -715,7 +715,7 @@ fn a_cap_at_the_antipode_places_without_a_turn() {
     let written = Mate {
         on: tilted.into(),
         to: down.into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let doc = seat(
         doc,
@@ -1009,7 +1009,7 @@ fn box_slid_by_a_parameter(nominal: f64) -> (ProfileDoc, RecipeNodeId, EvalOptio
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: floor.into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let slide = Formula::named(
         editor_core::VarName::new("s").expect("a name"),
@@ -1181,7 +1181,7 @@ fn a_seeded_copy_at_rest_has_the_value_lanes_bits_and_its_tangent() {
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: floor.into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let turn = Formula::named(
         editor_core::VarName::new("t").expect("a name"),
@@ -1267,7 +1267,7 @@ fn a_box_spanning_the_band_encloses_the_value_lane_at_its_corners() {
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: floor.into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let turn = Formula::named(
         editor_core::VarName::new("t").expect("a name"),
@@ -1819,7 +1819,7 @@ fn a_round_pins_spin_is_named(cx: f64, tilt: f64) -> bool {
     let written = Mate {
         on: on.into(),
         to: top.into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let coords = [
         Coord::slide(TargetAxis::X),

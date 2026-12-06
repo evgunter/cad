@@ -134,7 +134,7 @@ fn on_floor(
         fixture::opposed(fixture::plane(head(bottom)), floor)
     };
     mate.sensed = Some(editor_core::Sensed {
-        sense: editor_core::Sense::Opposed,
+        sense: editor_core::MateSense::Opposed,
         orient,
     });
     place(
@@ -213,7 +213,7 @@ fn hung_bundle(
     let top = fixture::fname(boss, RoleSeg::Cap(CapEnd::End));
     let mut mate = fixture::rest(head(top), head_at(b, bottom));
     mate.sensed = Some(editor_core::Sensed {
-        sense: editor_core::Sense::Opposed,
+        sense: editor_core::MateSense::Opposed,
         orient,
     });
     (
@@ -575,7 +575,7 @@ fn wedge_on_the_floor(
     );
     let mut mate = fixture::opposed(fixture::plane(head(slope)), floor);
     mate.sensed = Some(editor_core::Sensed {
-        sense: editor_core::Sense::Opposed,
+        sense: editor_core::MateSense::Opposed,
         orient: o,
     });
     place(

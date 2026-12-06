@@ -180,7 +180,7 @@ fn review_b_a_mates_far_side_reads_a_datums_zx_and_refuses_its_axis() {
     let wrong = editor_core::Mate {
         on: fixture::plane(start.clone()).into(),
         to: RoleRead::through(Operand::Var(frame), PoseRole::Z),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let placed = editor_core::Placed::of(
         &doc,
@@ -204,7 +204,7 @@ fn review_b_a_mates_far_side_reads_a_datums_zx_and_refuses_its_axis() {
     let mate = editor_core::Mate {
         on: fixture::plane(start).into(),
         to: RoleRead::through(Operand::Var(frame), PoseRole::Zx),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let (doc, _) = fixture::mated(doc, copy, mate, &[]);
     let ys: Vec<f64> = corners(&doc, copy).into_iter().map(|p| p[1]).collect();
@@ -258,7 +258,7 @@ fn review_b_a_datum_saves_and_loads_equal() {
     let mate = editor_core::Mate {
         on: RoleRead::through(Operand::Var(frame), PoseRole::Xy),
         to: fixture::plane(cap).into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let (doc, _) = fixture::mated(doc, datum, mate, &[]);
     let (doc, _) = fixture::insert(
@@ -358,7 +358,7 @@ fn review_b_a_datums_mate_on_another_datum_refuses() {
     let mate = editor_core::Mate {
         on: RoleRead::through(Operand::Var(b), PoseRole::Xy),
         to: RoleRead::through(Operand::Var(c), PoseRole::Xy),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let placed = editor_core::Placed::of(
         &doc,
@@ -390,7 +390,7 @@ fn review_b_a_datums_mate_to_its_own_frame_refuses() {
     let mate = editor_core::Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
         to: RoleRead::through(Operand::Var(own), PoseRole::Xy),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let placed = editor_core::Placed::of(
         &doc,
@@ -470,20 +470,20 @@ fn stacked(through_a_datum: bool) -> (ProfileDoc, RecipeNodeId) {
         let flush = editor_core::Mate {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
             to: top.into(),
-            sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
         };
         let (doc, _) = fixture::mated(doc, datum, flush, &[]);
         let rest = editor_core::Mate {
             on: fixture::plane(start).into(),
             to: RoleRead::through(Operand::Var(own), PoseRole::Xy),
-            sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
         };
         fixture::mated(doc, p1, rest, &[]).0
     } else {
         let rest = editor_core::Mate {
             on: fixture::plane(start).into(),
             to: top.into(),
-            sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
         };
         fixture::mated(doc, p1, rest, &[]).0
     };

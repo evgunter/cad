@@ -134,9 +134,9 @@ use pncad::document::pose::RoleRead;
 use pncad::document::say;
 use pncad::document::{
     Constraint, ConstraintId, ConstraintKind, Dimension, Doc, Evaluation, Formula, Mate, MateRef,
-    MateSide, Node, Operand, Orientation, Placed, ProfileProgram, RecipeNodeId, Said, Say, Sense,
-    Sensed, SitedRef, SlideAxes, SlotKind, Speaker, SpokenNode, Value, VarId, VarKind, member_of,
-    pose,
+    MateSense, MateSide, Node, Operand, Orientation, Placed, ProfileProgram, RecipeNodeId, Said,
+    Say, Sensed, SitedRef, SlideAxes, SlotKind, Speaker, SpokenNode, Value, VarId, VarKind,
+    member_of, pose,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -699,7 +699,7 @@ pub fn reads(kind: VarKind) -> Vec<EntityKind> {
 /// **The two senses a mate of `kind` may be read in**, as the editor
 /// words them, the default first, each with whether it turns `to` round:
 /// a plane, an axis or a direction mate's sense
-/// ([`editor_core::Sense::Opposed`] where turned), and a frame turned
+/// ([`editor_core::MateSense::Opposed`] where turned), and a frame turned
 /// over, a flip on its `to` (DESIGN `[placement.mates]`); `None` for a
 /// kind with no sense (a point, [`pose::PoseAdmits::Sensed`]).
 ///
@@ -986,7 +986,7 @@ impl MateRow {
     ) -> Self {
         let read = editor_core::mate::pin::side_kind(doc, &mate.on);
         let flip = match mate.sense() {
-            Some(sense) => sense == Sense::Opposed,
+            Some(sense) => sense == MateSense::Opposed,
             None => {
                 mate.to.role.is_none()
                     && matches!(
@@ -3790,9 +3790,9 @@ impl PlacementEditor {
         let (on, on_sites) = sided(MateSide::On)?;
         let (to, to_sites) = sided(MateSide::To)?;
         let sense = if row.flip {
-            Sense::Opposed
+            MateSense::Opposed
         } else {
-            Sense::Same
+            MateSense::Same
         };
         Ok(ProposedMate {
             mate: Mate {

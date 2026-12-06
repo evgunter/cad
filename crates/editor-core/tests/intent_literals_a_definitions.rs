@@ -1109,7 +1109,7 @@ fn measure_of_translation(r: &mut Recorder, param: &str) -> RecipeNodeId {
         editor_core::Mate {
             on: cap().into(),
             to: cap().into(),
-            sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
         },
         vec![
             (

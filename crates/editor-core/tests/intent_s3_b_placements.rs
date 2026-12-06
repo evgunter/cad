@@ -258,7 +258,7 @@ fn a_copy_pinned_against_a_body_of_another_space_is_in_that_space() {
             fixture::plane(target),
         );
         mate.sensed = Some(editor_core::Sensed {
-            sense: editor_core::Sense::Same,
+            sense: editor_core::MateSense::Same,
             orient,
         });
         fixture::write_bundle(doc, at, zeroed(mate)).0
@@ -356,7 +356,7 @@ fn a_place_copy_resting_on_the_world_asks_no_lever() {
         )))
         .into(),
         to: top.into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let (doc, place) = step(
         doc,

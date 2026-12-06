@@ -39,8 +39,8 @@
 //! `Unleverable`.
 
 use pncad::document::{
-    ConstraintId, DocumentId, LeverRefusal, MateFault, MateRef, MateSide, NoChartWhy, Orientation,
-    ReachRefusal, RecipeNodeId, Sense, VarKind,
+    ConstraintId, DocumentId, LeverRefusal, MateFault, MateRef, MateSense, MateSide, NoChartWhy,
+    Orientation, ReachRefusal, RecipeNodeId, VarKind,
 };
 
 use crate::tags::{lever_refusal_tag, node_error_tag};
@@ -98,7 +98,7 @@ pub struct MateFaultPayload<'a> {
     pub write: Option<Orientation>,
     /// The sense to write, where a side of a sensed mate reads its own
     /// reversed.
-    pub sense: Option<Sense>,
+    pub sense: Option<MateSense>,
 }
 
 impl<'a> MateFaultPayload<'a> {

@@ -8464,7 +8464,7 @@ impl Recording<'_, crate::ProfileProgram> {
             .collect();
         let chart = pin::chart_mate(doc, mates.iter().map(|&(_, m)| m)).map(|k| mates[k]);
         let chart_kept = chart.map(|(id, _)| id) == held_chart;
-        let chart_orient = chart.map(|(_, m)| m.orient);
+        let chart_orient = chart.map(|(_, m)| m.orient());
         let reread: Vec<bool> = whole
             .iter()
             .map(|c| {
@@ -11228,7 +11228,7 @@ mod tests {
         let mate = crate::mate::Mate {
             on: plane(crate::node::RecipeNodeId::new(0, 3)).into(),
             to: plane(crate::node::RecipeNodeId::new(0, 2)).into(),
-            sensed: Some(crate::mate::Sensed::new(crate::mate::Sense::Same)),
+            sensed: Some(crate::mate::Sensed::new(crate::mate::MateSense::Same)),
         };
         let constraint = crate::node::ConstraintId(crate::MintId::new(0, 4));
         let writing: [DocEdit<ProfileProgram>; 3] = [

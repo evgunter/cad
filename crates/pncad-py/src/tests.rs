@@ -895,7 +895,7 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
             mate: m(1),
             side: MateSide::To,
             var: pncad::document::VarId::new(0, 6),
-            write: pncad::document::Sense::Opposed,
+            write: pncad::document::MateSense::Opposed,
         },
         &["mate", "side", "sense"],
     );

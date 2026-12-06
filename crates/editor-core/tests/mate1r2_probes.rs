@@ -70,9 +70,9 @@ fn seat(
     upended: bool,
 ) -> (ProfileDoc, MateRef) {
     let sense = if facing {
-        editor_core::Sense::Opposed
+        editor_core::MateSense::Opposed
     } else {
-        editor_core::Sense::Same
+        editor_core::MateSense::Same
     };
     // Where the start cap faces the mated direction's opposite — the
     // same way as an end cap, or opposed to one an upended copy holds

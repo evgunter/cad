@@ -420,7 +420,7 @@ fn the_door_admits_a_bundle_with_no_mate_only_whole() {
     let mate = Mate {
         on: start_cap(b).into(),
         to: fixture::plane(Operand::select(Operand::output(base, 0), vec![top])).into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let mated = stood
         .doc
@@ -828,7 +828,7 @@ fn a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes(
     let mate = |to: Operand| Mate {
         on: start_cap(b).into(),
         to: to.into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let (level, flat, _) = fixture::floor(doc.clone(), Vec::new());
     let (by_spin, p_spin) = placed(
@@ -881,7 +881,7 @@ fn a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes(
         Mate {
             on: edge.into(),
             to: line.into(),
-            sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
         },
         vec![
             (Coord::slide(Z), zero(editor_core::Dimension::Length)),
@@ -1050,7 +1050,7 @@ fn a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run() {
     let mate = |on: Operand, to: Operand| Mate {
         on: on.into(),
         to: to.into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let (level, flat, _) = fixture::floor(doc.clone(), Vec::new());
     let mut cases: Vec<(&str, ProfileDoc, ProfileDoc, RecipeNodeId)> = Vec::new();

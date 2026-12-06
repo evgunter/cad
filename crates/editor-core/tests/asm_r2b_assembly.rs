@@ -1518,7 +1518,7 @@ fn a_mate_proves_its_faces_only_in_the_sense_it_states() {
 /// same way, under the orientation that turns the copy over about `x`.
 fn flush(mate: &mut Mate<Formula>) {
     mate.sensed = Some(editor_core::Sensed {
-        sense: editor_core::Sense::Same,
+        sense: editor_core::MateSense::Same,
         orient: editor_core::Orientation::new(
             editor_core::SignedAxis::PlusX,
             editor_core::SignedAxis::MinusZ,

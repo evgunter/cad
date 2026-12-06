@@ -92,7 +92,7 @@ fn hung_doc(tilt: f64, about: TargetAxis, orient: Orientation) -> (ProfileDoc, R
     let top = fixture::fname(boss, RoleSeg::Cap(CapEnd::End));
     let mut mate = fixture::rest(head(top), head_at(b, bottom));
     mate.sensed = Some(editor_core::Sensed {
-        sense: editor_core::Sense::Opposed,
+        sense: editor_core::MateSense::Opposed,
         orient,
     });
     let placed = Placed {
@@ -331,7 +331,7 @@ fn a_rest_spins_about_its_targets_direction_and_a_flip_on_a_side_refuses() {
         assert!(
             matches!(
                 fault,
-                MateFault::Reversed { side: s, write: editor_core::Sense::Opposed, .. } if s == side
+                MateFault::Reversed { side: s, write: editor_core::MateSense::Opposed, .. } if s == side
             ),
             "a flip on the {side:?} side refuses Reversed, naming the sense opposed: {fault:?}"
         );
@@ -468,7 +468,7 @@ fn a_standoff_runs_along_its_targets_own_direction() {
                 fault,
                 MateFault::Reversed {
                     side: editor_core::MateSide::To,
-                    write: editor_core::Sense::Opposed,
+                    write: editor_core::MateSense::Opposed,
                     ..
                 }
             ),
@@ -559,7 +559,7 @@ fn wall_and_box_on(
     let side = face(&doc, body, [at, 0.5, 0.5], [nx, 0.0, 0.0]);
     let mut mate = fixture::rest(head(side), head_at(w, wall_face));
     mate.sensed = Some(editor_core::Sensed {
-        sense: editor_core::Sense::Opposed,
+        sense: editor_core::MateSense::Opposed,
         orient,
     });
     (doc, placement, mate)

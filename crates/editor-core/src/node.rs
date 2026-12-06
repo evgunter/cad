@@ -1326,7 +1326,7 @@ impl SitedRef {
 /// ```
 /// use editor_core::pose::PoseDef;
 /// use editor_core::{
-///     EntityKind, FaceName, Formula, Mate, Operand, RecipeNodeId, Sense, Sensed, SitedFace,
+///     EntityKind, FaceName, Formula, Mate, Operand, RecipeNodeId, MateSense, Sensed, SitedFace,
 ///     StableName,
 /// };
 /// let face = FaceName::new(StableName {
@@ -1343,7 +1343,7 @@ impl SitedRef {
 /// let _: Mate<Formula> = Mate {
 ///     on: plane(face.clone()).into(),
 ///     to: plane(face).into(),
-///     sensed: Some(Sensed::new(Sense::Opposed)),
+///     sensed: Some(Sensed::new(MateSense::Opposed)),
 /// };
 /// ```
 ///

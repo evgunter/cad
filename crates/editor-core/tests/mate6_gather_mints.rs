@@ -680,7 +680,7 @@ fn a_mate_states_its_own_seat_and_no_other_row() {
         on: fixture::plane(fixture::head(on)).into(),
         to: fixture::plane(fixture::head(to)).into(),
         sensed: Some(editor_core::Sensed {
-            sense: editor_core::Sense::Same,
+            sense: editor_core::MateSense::Same,
             orient: editor_core::Orientation::new(
                 editor_core::SignedAxis::PlusX,
                 editor_core::SignedAxis::MinusZ,

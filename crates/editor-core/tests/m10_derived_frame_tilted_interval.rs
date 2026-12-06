@@ -130,9 +130,9 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
     // The boss's own start cap faces down, so it is rested on opposed;
     // the cube's end cap faces up, the start cap's way.
     let sense = if derived {
-        editor_core::Sense::Same
+        editor_core::MateSense::Same
     } else {
-        editor_core::Sense::Opposed
+        editor_core::MateSense::Opposed
     };
     let placement = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
         editor_core::Operand::from(boss),

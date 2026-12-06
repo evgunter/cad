@@ -313,7 +313,7 @@ fn a1_the_mate_follows_the_edited_face() {
     // Nothing stored twice: the target is the face's plane, opposed —
     // a read of the face, with no number of where it was.
     let mate = fixture::constraint(&s.doc, s.mate);
-    assert_eq!(mate.sense(), Some(editor_core::Sense::Opposed));
+    assert_eq!(mate.sense(), Some(editor_core::MateSense::Opposed));
     assert!(
         matches!(
             s.doc.var(mate.to.read).map(editor_core::Var::def),

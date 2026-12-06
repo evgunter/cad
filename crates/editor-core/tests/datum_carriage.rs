@@ -15,9 +15,9 @@
 use crate::fixture::{self, ang, len};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    CapEnd, Coord, DrawnOn, Evaluation, LoopProgram, Mate, MateFault, Node, NodeErrorKind,
-    NodeResult, Operand, Orientation, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, Sense,
-    Sensed, SignedAxis, TargetAxis, VarId,
+    CapEnd, Coord, DrawnOn, Evaluation, LoopProgram, Mate, MateFault, MateSense, Node,
+    NodeErrorKind, NodeResult, Operand, Orientation, ProfileDoc, ProfileProgram, RecipeNodeId,
+    RoleSeg, Sensed, SignedAxis, TargetAxis, VarId,
 };
 use geom_core::Tol;
 
@@ -82,7 +82,7 @@ fn datum_on(
         on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
         to: fixture::plane(cap).into(),
         sensed: Some(Sensed {
-            sense: Sense::Same,
+            sense: MateSense::Same,
             orient,
         }),
     };
@@ -159,7 +159,7 @@ fn cube_on(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileDoc, Re
     let mate = Mate {
         on: fixture::plane(start).into(),
         to,
-        sensed: Some(Sensed::new(Sense::Same)),
+        sensed: Some(Sensed::new(MateSense::Same)),
     };
     let (doc, _) = fixture::mated(doc, placement, mate, &[]);
     (doc, placement)
@@ -317,7 +317,7 @@ fn cube_on_oriented(
         on: fixture::plane(start).into(),
         to,
         sensed: Some(Sensed {
-            sense: Sense::Opposed,
+            sense: MateSense::Opposed,
             orient,
         }),
     };
@@ -449,14 +449,14 @@ fn a_datums_xy_on_another_datums_roll_carries_that_turn_at_the_readers_points() 
             on: RoleRead::through(Operand::Var(b), PoseRole::Z),
             to: RoleRead::through(Operand::Var(a), PoseRole::X),
             sensed: Some(Sensed {
-                sense: Sense::Same,
+                sense: MateSense::Same,
                 orient: Orientation::new(SignedAxis::PlusY, SignedAxis::PlusX).expect("two axes"),
             }),
         }),
         ("b.xy on a.yz", |a, b| Mate {
             on: RoleRead::through(Operand::Var(b), PoseRole::Xy),
             to: RoleRead::through(Operand::Var(a), PoseRole::Yz),
-            sensed: Some(Sensed::new(Sense::Same)),
+            sensed: Some(Sensed::new(MateSense::Same)),
         }),
     ];
     for (what, spelling) in spellings {
@@ -623,7 +623,7 @@ fn a_chain_of_datums_reading_each_other_twice_holds_each_chart_once() {
         let mate = Mate {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
             to: RoleRead::through(Operand::Var(before), PoseRole::Xy),
-            sensed: Some(Sensed::new(Sense::Same)),
+            sensed: Some(Sensed::new(MateSense::Same)),
         };
         let along = |role| Coord::SlideAlong(RoleRead::through(Operand::Var(before), role));
         let (next, _) = fixture::mated(
@@ -703,7 +703,7 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
         let mate = Mate {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
             to: fixture::plane(cap).into(),
-            sensed: Some(Sensed::new(Sense::Same)),
+            sensed: Some(Sensed::new(MateSense::Same)),
         };
         let turned = Operand::Pose(Box::new(PoseDef::Spin {
             pose: RoleRead::through(Operand::Var(fe), PoseRole::X),
@@ -1287,12 +1287,12 @@ fn slid_onto(placing: Placing, onto: Onto, slides: &[(&ReadOff, f64)]) -> Result
                 Onto::Cap => Mate {
                     on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
                     to: cap.into(),
-                    sensed: Some(Sensed::new(Sense::Same)),
+                    sensed: Some(Sensed::new(MateSense::Same)),
                 },
                 Onto::Axis => Mate {
                     on: RoleRead::through(Operand::Var(own), PoseRole::Z),
                     to: RoleRead::through(Operand::Var(frame), PoseRole::X),
-                    sensed: Some(Sensed::new(Sense::Same)),
+                    sensed: Some(Sensed::new(MateSense::Same)),
                 },
             };
             (doc, datum, mate)
@@ -1311,7 +1311,7 @@ fn slid_onto(placing: Placing, onto: Onto, slides: &[(&ReadOff, f64)]) -> Result
                     Mate {
                         on: fixture::plane(start).into(),
                         to: cap.into(),
-                        sensed: Some(Sensed::new(Sense::Opposed)),
+                        sensed: Some(Sensed::new(MateSense::Opposed)),
                     }
                 }
                 Onto::Axis => {
@@ -1320,7 +1320,7 @@ fn slid_onto(placing: Placing, onto: Onto, slides: &[(&ReadOff, f64)]) -> Result
                     Mate {
                         on: fixture::axis(Operand::select(Operand::from(body), vec![rim])).into(),
                         to: RoleRead::through(Operand::Var(frame), PoseRole::X),
-                        sensed: Some(Sensed::new(Sense::Same)),
+                        sensed: Some(Sensed::new(MateSense::Same)),
                     }
                 }
             };
@@ -1647,7 +1647,7 @@ fn a_turn_past_the_rounding_reach_refuses_as_its_lever_naming_no_orientation() {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
             to: fixture::plane(cap).into(),
             sensed: Some(Sensed {
-                sense: Sense::Same,
+                sense: MateSense::Same,
                 orient,
             }),
         };

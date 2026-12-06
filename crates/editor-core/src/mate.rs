@@ -92,14 +92,14 @@ impl MateSide {
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 #[serde(rename_all = "lowercase")]
-pub enum Sense {
+pub enum MateSense {
     /// The two directions run one way.
     Same,
     /// The two directions run against each other.
     Opposed,
 }
 
-impl Sense {
+impl MateSense {
     /// The other sense.
     #[must_use]
     pub fn reversed(self) -> Self {
@@ -143,7 +143,7 @@ impl Sense {
     }
 }
 
-impl core::fmt::Display for Sense {
+impl core::fmt::Display for MateSense {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(self.name())
     }
@@ -156,7 +156,7 @@ impl core::fmt::Display for Sense {
 #[serde(deny_unknown_fields)]
 pub struct Sensed {
     /// The contact's sense.
-    pub sense: Sense,
+    pub sense: MateSense,
     /// **The orientation** (D10 `[placement.values]`): where the copy's
     /// axes lie along the target space's, so where the copy's mated
     /// direction should point.
@@ -166,7 +166,7 @@ pub struct Sensed {
 impl Sensed {
     /// `sense` under the identity orientation.
     #[must_use]
-    pub fn new(sense: Sense) -> Self {
+    pub fn new(sense: MateSense) -> Self {
         Self {
             sense,
             orient: Orientation::IDENTITY,
@@ -221,7 +221,7 @@ impl<S: crate::Slot> Mate<S> {
 
     /// Its sense, where it holds one.
     #[must_use]
-    pub fn sense(&self) -> Option<Sense> {
+    pub fn sense(&self) -> Option<MateSense> {
         self.sensed.map(|s| s.sense)
     }
 
@@ -256,7 +256,7 @@ pub struct Mating {
     /// The pose it is equated with ([`Mate::to`]).
     pub to: crate::pose::RoleRead<crate::Operand>,
     /// The sense ([`Sensed::sense`]); `None` for a point or a frame mate.
-    pub sense: Option<Sense>,
+    pub sense: Option<MateSense>,
     /// The orientation as written; `None` where none is.
     pub orient: Option<Orientation>,
 }
@@ -281,10 +281,10 @@ impl Mating {
 impl From<Mate<crate::Formula>> for Mating {
     fn from(mate: Mate<crate::Formula>) -> Self {
         Self {
-            on: mate.on,
-            to: mate.to,
             sense: mate.sense(),
             orient: mate.sensed.map(|s| s.orient),
+            on: mate.on,
+            to: mate.to,
         }
     }
 }
@@ -356,7 +356,7 @@ pub(crate) fn poses_equated<P>(
     };
     let (on, on_flipped) = unwound(mate.on);
     let (to, to_flipped) = unwound(mate.to);
-    let opposed = mate.sense() == Some(Sense::Opposed);
+    let opposed = mate.sense() == Some(MateSense::Opposed);
     (on, to, opposed != (on_flipped != to_flipped))
 }
 
@@ -368,7 +368,7 @@ pub(crate) fn poses_equated<P>(
 /// pose's own. `None` for a mate that holds no sense, and for one whose
 /// sides each read their own sense.
 #[must_use]
-pub fn reversed_side<P>(doc: &crate::doc::Doc<P>, mate: &Mate) -> Option<(MateSide, Sense)> {
+pub fn reversed_side<P>(doc: &crate::doc::Doc<P>, mate: &Mate) -> Option<(MateSide, MateSense)> {
     let sense = mate.sense()?;
     [(MateSide::On, mate.on), (MateSide::To, mate.to)]
         .into_iter()
@@ -1302,7 +1302,7 @@ pub enum MateFault {
         /// The variable the side reads.
         var: crate::VarId,
         /// The sense to write, the side read unflipped.
-        write: Sense,
+        write: MateSense,
     },
     /// **A mate's pose did not evaluate**, in the evaluation layer's
     /// own words: the face it reads is gone or has no plane, a

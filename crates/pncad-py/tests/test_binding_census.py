@@ -1165,6 +1165,9 @@ BOUND_AS = {
     # sense and its orientation, are `Mate`'s own `sense=` and
     # `orient=`.
     "Sensed": "Mate.sense",
+    # A plane, axis or direction mate's sense is Python's `Sense`; the
+    # Rust name carries `Mate` beside the crossing's `Sense`.
+    "MateSense": "Sense",
     # A body's own frame at a corner it has, as a pose to read; a frame
     # it cannot read raises `EditError` under the pin refusal's own
     # word.

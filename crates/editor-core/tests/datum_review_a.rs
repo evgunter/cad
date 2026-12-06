@@ -141,7 +141,7 @@ fn review_a_flush_datum_slides_on_the_target_axes() {
     let mate = editor_core::Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
         to: fixture::plane(cap(block, CapEnd::End)).into(),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let (doc, _) = fixture::mated(
         doc,
@@ -192,7 +192,7 @@ fn review_a_near_sides_other_than_the_datums_own_refuse() {
         let mate = editor_core::Mate {
             on,
             to: to(),
-            sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
         };
         let placed = editor_core::Placed::of(&doc, vec![mate], Vec::new());
         mate_fault(set(&doc, b, placed.bundle()))
@@ -264,7 +264,7 @@ fn review_a_a_datum_mated_onto_another_spaces_datum_refuses() {
     let mate = editor_core::Mate {
         on: RoleRead::through(Operand::Var(b_own), PoseRole::Xy),
         to: RoleRead::through(Operand::Var(w_own), PoseRole::Xy),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let placed = editor_core::Placed::of(&doc, vec![mate], Vec::new());
     let r = set(&doc, b, placed.bundle());
@@ -286,7 +286,7 @@ fn review_a_a_far_side_through_a_role_its_variable_lacks() {
         let mate = editor_core::Mate {
             on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
             to: RoleRead::through(fixture::plane(cap(block, CapEnd::End)), role),
-            sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
         };
         let placed = editor_core::Placed::of(&doc, vec![mate], Vec::new());
         let r = set(&doc, datum, placed.bundle());
@@ -316,7 +316,7 @@ fn review_a_a_datums_far_side_reading_itself_refuses() {
     let mate = editor_core::Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
         to: RoleRead::through(Operand::Var(own), PoseRole::Yz),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let placed = editor_core::Placed::of(&doc, vec![mate], Vec::new());
     let r = set(&doc, datum, placed.bundle());
@@ -338,7 +338,7 @@ fn review_a_the_rest_on_a_datum_row_reads_points_the_mate_does_not_move() {
     let mate = editor_core::Mate {
         on: fixture::plane(start).into(),
         to: RoleRead::through(Operand::Var(own), PoseRole::Xy),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let (doc, _) = fixture::mated(doc, copy, mate, &[]);
     let lowest = corners(&doc, copy)

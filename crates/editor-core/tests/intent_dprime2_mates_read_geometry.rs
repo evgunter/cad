@@ -487,7 +487,7 @@ fn a_slide_value_sets_its_translation_with_no_width() {
         mates: vec![editor_core::Mate {
             on: fixture::plane(head(start)).into(),
             to: top.into(),
-            sensed: Some(editor_core::Sensed::new(editor_core::Sense::Opposed)),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
         }],
         values: vec![
             (Coord::slide(TargetAxis::X), len(3.0)),

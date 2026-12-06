@@ -615,9 +615,9 @@ pub fn placed_against_in(
     };
     // The two faces facing each other rest opposed; laid one way, flush.
     let sense = if m.dot(d) < 0.0 {
-        crate::mate::Sense::Opposed
+        crate::mate::MateSense::Opposed
     } else {
-        crate::mate::Sense::Same
+        crate::mate::MateSense::Same
     };
     let on = plane(body, copy_face);
     // The orientation nearest where `at` turns the copy, which puts its

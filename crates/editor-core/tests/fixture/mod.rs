@@ -263,7 +263,7 @@ pub fn mate(on: editor_core::Operand, to: editor_core::Operand) -> editor_core::
 pub fn sensed(
     on: impl Into<editor_core::pose::RoleRead<editor_core::Operand>>,
     to: impl Into<editor_core::pose::RoleRead<editor_core::Operand>>,
-    sense: editor_core::Sense,
+    sense: editor_core::MateSense,
 ) -> editor_core::Mate<Formula> {
     editor_core::Mate {
         on: on.into(),
@@ -277,7 +277,7 @@ pub fn same(
     on: impl Into<editor_core::pose::RoleRead<editor_core::Operand>>,
     to: impl Into<editor_core::pose::RoleRead<editor_core::Operand>>,
 ) -> editor_core::Mate<Formula> {
-    sensed(on, to, editor_core::Sense::Same)
+    sensed(on, to, editor_core::MateSense::Same)
 }
 
 /// [`sensed`], the two opposed.
@@ -285,7 +285,7 @@ pub fn opposed(
     on: impl Into<editor_core::pose::RoleRead<editor_core::Operand>>,
     to: impl Into<editor_core::pose::RoleRead<editor_core::Operand>>,
 ) -> editor_core::Mate<Formula> {
-    sensed(on, to, editor_core::Sense::Opposed)
+    sensed(on, to, editor_core::MateSense::Opposed)
 }
 
 /// **The placement whose copy an authored face side reads**: the node
@@ -2908,7 +2908,7 @@ impl Recorder {
                     .into(),
                     to: to.into(),
                     sensed: Some(editor_core::Sensed {
-                        sense: editor_core::Sense::Same,
+                        sense: editor_core::MateSense::Same,
                         orient,
                     }),
                 }],

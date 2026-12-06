@@ -1195,7 +1195,7 @@ fn a_sense_on_a_point_mate_refuses_at_the_door() {
     );
     let mut oriented = ball;
     oriented.sensed = Some(editor_core::Sensed {
-        sense: editor_core::Sense::Same,
+        sense: editor_core::MateSense::Same,
         orient: editor_core::Orientation::new(
             editor_core::SignedAxis::PlusY,
             editor_core::SignedAxis::PlusZ,

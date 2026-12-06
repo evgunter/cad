@@ -182,11 +182,11 @@ fn seated_as(
 /// faces the plane's normal, so the copy stands upended, its `z` along
 /// `−z`.
 fn seated(r: &mut Recorder, body: RecipeNodeId, to: editor_core::Operand) -> RecipeNodeId {
-    seated_as(r, body, to, upended(editor_core::Sense::Same))
+    seated_as(r, body, to, upended(editor_core::MateSense::Same))
 }
 
 /// `sense` under the orientation that stands a copy upended.
-fn upended(sense: editor_core::Sense) -> editor_core::Sensed {
+fn upended(sense: editor_core::MateSense) -> editor_core::Sensed {
     editor_core::Sensed {
         sense,
         orient: editor_core::Orientation::new(
@@ -212,7 +212,7 @@ fn raised(body: RecipeNodeId, by: Formula) -> editor_core::Operand {
 /// [`seated_as`] on [`raised`], opposed and upended.
 fn seated_raised(r: &mut Recorder, body: RecipeNodeId, by: Formula) -> RecipeNodeId {
     let to = raised(body, by);
-    seated_as(r, body, to, upended(editor_core::Sense::Opposed))
+    seated_as(r, body, to, upended(editor_core::MateSense::Opposed))
 }
 
 /// **The derived-placement document**: a unit box whose HEIGHT is the
@@ -293,7 +293,7 @@ pub(crate) fn transform_lifted_boss(half: f64) -> ProfileDoc {
         &mut r,
         boss,
         cap_plane(lifted, cube, CapEnd::End),
-        editor_core::Sensed::new(editor_core::Sense::Same),
+        editor_core::Sensed::new(editor_core::MateSense::Same),
     );
     r.doc
 }

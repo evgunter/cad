@@ -7207,7 +7207,7 @@ mod tag {
             SLIDE_ALONG = 10,
             SPIN_ABOUT = 11,
         }
-        /// A mate's sense ([`crate::mate::Sense`]).
+        /// A mate's sense ([`crate::mate::MateSense`]).
         sense {
             SAME = 1,
             OPPOSED = 2,
@@ -8641,8 +8641,8 @@ fn feed_bundle(
                     Some(sensed) => {
                         h.write_tag(tag::presence::PRESENT);
                         h.write_tag(match sensed.sense {
-                            crate::mate::Sense::Same => tag::sense::SAME,
-                            crate::mate::Sense::Opposed => tag::sense::OPPOSED,
+                            crate::mate::MateSense::Same => tag::sense::SAME,
+                            crate::mate::MateSense::Opposed => tag::sense::OPPOSED,
                         });
                         for word in orientation_words(sensed.orient) {
                             h.write_tag(word);
@@ -9719,7 +9719,7 @@ mod bundle_key {
     /// placements of one copy.
     #[test]
     fn a_mates_sense_moves_the_key() {
-        use crate::mate::{Sense, Sensed};
+        use crate::mate::{MateSense, Sensed};
         let sensed = |sensed| {
             key(&[Constraint::of_mate(
                 id(10),
@@ -9732,8 +9732,8 @@ mod bundle_key {
         };
         let keys = [
             sensed(None),
-            sensed(Some(Sensed::new(Sense::Same))),
-            sensed(Some(Sensed::new(Sense::Opposed))),
+            sensed(Some(Sensed::new(MateSense::Same))),
+            sensed(Some(Sensed::new(MateSense::Opposed))),
         ];
         for (i, a) in keys.iter().enumerate() {
             for b in &keys[i + 1..] {

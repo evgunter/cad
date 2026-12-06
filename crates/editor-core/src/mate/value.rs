@@ -132,7 +132,7 @@ pub fn flipped<P>(doc: &crate::doc::Doc<P>, pose: crate::pose::RoleRead<crate::V
 /// not ([`flipped`]), and not both.
 #[must_use]
 pub fn against<P>(doc: &crate::doc::Doc<P>, mate: &super::Mate) -> bool {
-    flipped(doc, mate.to) != (mate.sense() == Some(super::Sense::Opposed))
+    flipped(doc, mate.to) != (mate.sense() == Some(super::MateSense::Opposed))
 }
 
 /// **Whether a sensed mate's side reads its own sense reversed** (D10
@@ -1067,7 +1067,7 @@ pub fn mated_direction<T: geom_core::Real>(
 
 /// **A mate fixing a direction, as the chart reads it** ([`read_back`]):
 /// its two poses, `to` as the mate equates it (its sense applied,
-/// [`super::Sense::mated`]), whether that runs against the target's own
+/// [`super::MateSense::mated`]), whether that runs against the target's own
 /// direction ([`against`]), and its orientation.
 #[derive(Debug, Clone, Copy)]
 pub struct Charted<'a> {

@@ -6114,7 +6114,9 @@ fn asm_r2a_mated_assembly(
         Mate {
             on: plane(ids[1]).into(),
             to: plane(ids[0]).into(),
-            sensed: Some(pncad::document::Sensed::new(pncad::document::Sense::Same)),
+            sensed: Some(pncad::document::Sensed::new(
+                pncad::document::MateSense::Same,
+            )),
         },
         values,
     );

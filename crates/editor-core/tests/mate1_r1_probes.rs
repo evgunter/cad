@@ -422,7 +422,7 @@ fn r1_no_mate_can_give_one_copy_a_pose_apart_from_its_siblings() {
             mate: Box::new(editor_core::Mate {
                 on: plane(member_head(pattern, &[0], leg_part.cap(leg, CapEnd::End))).into(),
                 to: plane(member_head(pattern, &[1], leg_part.cap(leg, CapEnd::End))).into(),
-                sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+                sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
             }),
             fresh: Vec::new(),
         },

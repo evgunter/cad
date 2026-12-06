@@ -187,7 +187,7 @@ fn a_datum_picked_whole_is_a_mates_far_side_through_its_role() {
     );
     assert_eq!(
         (&mate.mate.to, mate.mate.sense()),
-        (&own, Some(pncad::document::Sense::Opposed)),
+        (&own, Some(pncad::document::MateSense::Opposed)),
         "the far side is the datum's xy plane, opposed to face the cap"
     );
     let outcome = session.perform(proposal.op());

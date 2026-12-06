@@ -482,7 +482,7 @@ fn a_datum_mated_to_two_members_of_one_family_of_splits_evaluates() {
     let mates = vec![editor_core::Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Z),
         to: RoleRead::plain(meet),
-        sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     }];
     let placed = editor_core::Placed::of(&doc, mates, Vec::<(Coord<Operand>, Formula)>::new());
     let (doc, _) = fixture::write_bundle(doc, datum, placed.bundle());
@@ -603,7 +603,7 @@ fn an_instance_mated_to_two_members_of_one_family_of_splits_evaluates() {
         editor_core::Mate {
             on: normal(own(instance_wall)),
             to: normal(member(1, member_wall)),
-            sensed: Some(editor_core::Sensed::new(editor_core::Sense::Same)),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
         },
     ];
     let placed = editor_core::Placed::of(

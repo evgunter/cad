@@ -475,9 +475,9 @@ fn placed_twin(
         fixture::insert(doc, fixture::stood(BodyRead::plain(Operand::from(source))));
     let own = |end| fixture::plane(Operand::select(source, vec![cap(source, end)]));
     let (on, sense) = if depth > 0.0 {
-        (own(CapEnd::Start), editor_core::Sense::Opposed)
+        (own(CapEnd::Start), editor_core::MateSense::Opposed)
     } else {
-        (own(CapEnd::End), editor_core::Sense::Same)
+        (own(CapEnd::End), editor_core::MateSense::Same)
     };
     let mate = Mate {
         on: on.into(),

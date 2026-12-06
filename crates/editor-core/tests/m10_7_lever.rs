@@ -177,7 +177,7 @@ fn measured(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId) {
             // The bottom cap faces the frame's `xy` normal the same way:
             // the upper plate stands upended, its `z` along `−z`.
             sensed: Some(editor_core::Sensed {
-                sense: editor_core::Sense::Same,
+                sense: editor_core::MateSense::Same,
                 orient: editor_core::Orientation::new(
                     editor_core::SignedAxis::PlusX,
                     editor_core::SignedAxis::MinusZ,

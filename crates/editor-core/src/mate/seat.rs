@@ -203,7 +203,7 @@ impl Seat {
 /// bundle in `doc` holds it as `id`: `on` in the copy's own coordinates
 /// (an instance's or a datum's reads its own output, which stands where
 /// the copy stood at `at`, so it is carried back), `to` as the mate
-/// equates it ([`super::Sense::mated`]), and whether that runs against the
+/// equates it ([`super::MateSense::mated`]), and whether that runs against the
 /// target's own direction.
 fn bound(
     doc: &ProfileDoc,
