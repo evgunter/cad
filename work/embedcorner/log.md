@@ -1844,3 +1844,8 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - The lane closed its P1 plane-tangent-to-a-hole row as superseded by 8469.
   - CI: kernel, corrupt input and mesh budget are green, and the cone-legs and plate reds are gone. Lint is red only on main's own `work.py lint` problem: PYDOOR's `python-authors-a-path-and-a-sweep` row is parked on a closed trigger. PYDOOR's open PR 8596 is the likely fix.
   - I told Ev on 8188. 8195's lane now merges the new 8188 (stacking, not waiting); 8191's lane merges 8195 after.
+
+- 2026-12-06 18:31Z — **8195 is re-stacked on the new 8188**, head `be40acb1ef`, and CI run 47683546773 is all green.
+  - I accept the resolutions. On the plate row, 8188's half-0 Budget pin is taken, with 8195's alone-asks assertion kept. The nextest comment and the EMBED vertex-spelling row keep both sections.
+  - 573 topo rows and the bore-rim sweep rows pass.
+  - 8195 waits only on 8188 (Ev's merge). 8191's lane now merges `be40acb1ef` and re-runs its rows and the plate row: does the one vertex reading move half 0?
