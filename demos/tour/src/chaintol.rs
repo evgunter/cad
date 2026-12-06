@@ -68,35 +68,16 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use pncad::analysis::{AnalysisPolicy, DriveConfig, ParamBox, analyzed_box, assertion_at, drive};
+use pncad::analysis::{
+    AnalysisPolicy, DriveConfig, ParamBox, SymbolicDials, analyzed_box, assertion_at, drive,
+};
 use pncad::document::{CancelToken, EvalOptions, Evaluation, NodeResult, ProfileDoc, evaluate};
-use pncad::geom_core::{Bounds, Interval, Sym, SymBudget, SymCounts, SymRules, Tol};
+use pncad::geom_core::{Bounds, Interval, Sym, SymCounts, Tol};
 
 use crate::chain::{CERTIFIED_PIN_BOX, Chain, LINKS, POSITION_BOUND, study};
 
 /// Metres to millimetres, for every printed number.
 const MM: f64 = 1e3;
-
-/// **The driver's own symbolic dials, read off its default config.**
-///
-/// `DriveConfig::symbolic` is a public field of a public type whose
-/// own type — `editor_core::drive::SymbolicDials` — is not on the
-/// façade, so a consumer can READ the driver's budget and rules but
-/// cannot name them, declare one, or build a modified copy. Reading
-/// the three fields off `DriveConfig::default()` is the whole of what
-/// is reachable from out here, and it is what this cell does rather
-/// than restating `4096` and `128` as literals.
-/// (`work/pydoor/the-drivers-symbolic-dials-have-no-name-on-the-facade`.)
-fn drive_dials() -> (SymBudget, SymRules) {
-    let dials = DriveConfig::default().symbolic;
-    (
-        SymBudget {
-            max_terms: dials.max_terms,
-            max_degree: dials.max_degree,
-        },
-        dials.rules,
-    )
-}
 
 /// One leaf's evaluation options over the WHOLE declared box, in the
 /// driver's own lane.
@@ -184,16 +165,17 @@ pub fn interval_leaf(links: usize, doc: &ProfileDoc) -> Row {
 }
 
 /// One leaf over the whole box at `Sym<Interval>`, under the driver's
-/// own budget and rules.
+/// own symbolic dials.
 pub fn sym_leaf(links: usize, doc: &ProfileDoc) -> Row {
     let opts = whole_box(doc);
-    let (budget, rules) = drive_dials();
+    let dials = SymbolicDials::default();
     let t0 = Instant::now();
-    let (bad, counts) = pncad::geom_core::sym::with_session_rules(budget, rules, || {
-        let ev: Evaluation<Sym<Interval>> =
-            evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness());
-        failures(&ev)
-    });
+    let (bad, counts) =
+        pncad::geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
+            let ev: Evaluation<Sym<Interval>> =
+                evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness());
+            failures(&ev)
+        });
     let cost = t0.elapsed();
     Row {
         links,
@@ -248,7 +230,7 @@ pub fn narration(tol: Tol) {
     );
     println!(
         "   ONE leaf over the WHOLE box per row (no splitting), in the driver's own lane \
-         (the driver's symbolic budget and rules):"
+         (the driver's symbolic dials):"
     );
     for links in 1..=LINKS {
         let built: Chain = study(links, tol);
@@ -414,50 +396,51 @@ pub fn drive_and_report(links: usize, tol: Tol) {
 pub fn certified_pin_boxes(links: usize, tol: Tol) -> Vec<(f64, f64)> {
     let built = study(links, tol);
     let opts = whole_box(&built.doc);
-    let (budget, rules) = drive_dials();
-    let (boxes, _) = pncad::geom_core::sym::with_session_rules(budget, rules, || {
-        let ev: Evaluation<Sym<Interval>> =
-            evaluate(&built.doc, None, &CancelToken::new(), &opts, Tol::witness());
-        // **The premise, checked here and not assumed by the caller.**
-        // An enclosure read off a leaf that refused is not an
-        // enclosure; the pins below would panic on a node that never
-        // evaluated, and the reason would be lost. Checked in this
-        // function so every caller gets it.
-        let bad = failures(&ev);
-        assert!(
-            bad.is_empty(),
-            "certified_pin_boxes asks for the enclosure over {links} link(s) over the \
+    let dials = SymbolicDials::default();
+    let (boxes, _) =
+        pncad::geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
+            let ev: Evaluation<Sym<Interval>> =
+                evaluate(&built.doc, None, &CancelToken::new(), &opts, Tol::witness());
+            // **The premise, checked here and not assumed by the caller.**
+            // An enclosure read off a leaf that refused is not an
+            // enclosure; the pins below would panic on a node that never
+            // evaluated, and the reason would be lost. Checked in this
+            // function so every caller gets it.
+            let bad = failures(&ev);
+            assert!(
+                bad.is_empty(),
+                "certified_pin_boxes asks for the enclosure over {links} link(s) over the \
              whole study, and that leaf does NOT certify — there is no certified box to \
              read. First refusal: {}",
-            bad.first().map_or("none", String::as_str)
-        );
-        built
-            .pins
-            .iter()
-            .enumerate()
-            .map(|(k, id)| {
-                let payload = &ev.value(*id).expect("the pin evaluated").payload;
-                let Some(Some(body)) = payload.one_body() else {
-                    panic!("a placed pin evaluates to a body, got {payload:?}");
-                };
-                // Where the pin stands in the world: its frame composed
-                // through the one door a picture composes by.
-                let placed = pncad::topo::Body::clone(
-                    &pncad::export::body_in_space(body, Tol::witness())
-                        .expect("a pin composes into the world"),
-                );
-                let (x, y) = crate::chain::pin_axis(&placed);
-                // The nominal is the enclosure's own centre only to
-                // within the widening, so the half-width is reported
-                // about the NOMINAL: that is what a reader compares the
-                // advisory cloud against.
-                let nominal = k as f64 * crate::chain::LINK_LENGTH;
-                (
-                    (x.hi() - nominal).abs().max((nominal - x.lo()).abs()),
-                    y.hi().abs().max(y.lo().abs()),
-                )
-            })
-            .collect::<Vec<_>>()
-    });
+                bad.first().map_or("none", String::as_str)
+            );
+            built
+                .pins
+                .iter()
+                .enumerate()
+                .map(|(k, id)| {
+                    let payload = &ev.value(*id).expect("the pin evaluated").payload;
+                    let Some(Some(body)) = payload.one_body() else {
+                        panic!("a placed pin evaluates to a body, got {payload:?}");
+                    };
+                    // Where the pin stands in the world: its frame composed
+                    // through the one door a picture composes by.
+                    let placed = pncad::topo::Body::clone(
+                        &pncad::export::body_in_space(body, Tol::witness())
+                            .expect("a pin composes into the world"),
+                    );
+                    let (x, y) = crate::chain::pin_axis(&placed);
+                    // The nominal is the enclosure's own centre only to
+                    // within the widening, so the half-width is reported
+                    // about the NOMINAL: that is what a reader compares the
+                    // advisory cloud against.
+                    let nominal = k as f64 * crate::chain::LINK_LENGTH;
+                    (
+                        (x.hi() - nominal).abs().max((nominal - x.lo()).abs()),
+                        y.hi().abs().max(y.lo().abs()),
+                    )
+                })
+                .collect::<Vec<_>>()
+        });
     boxes
 }
