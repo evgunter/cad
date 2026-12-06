@@ -817,6 +817,7 @@ jobs:
           scripts/budgeted-run.sh "${BUDGET_MIN}m" "${GRACE_MIN}m" \
             cargo nextest run --archive-file "$RUNNER_TEMP/archive/full-suite.tar.zst" \
             --workspace-remap "$GITHUB_WORKSPACE" \
+            --tool-config-file "nightly:$GITHUB_WORKSPACE/.config/nextest-nightly.toml" \
             --profile ci --ignore-default-filter --no-fail-fast \
             ${PARTITION:+--partition "$PARTITION"} || rc=$?
           kill "$sampler" || true

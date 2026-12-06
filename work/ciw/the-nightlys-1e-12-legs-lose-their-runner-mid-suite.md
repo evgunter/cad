@@ -51,4 +51,12 @@ through it. Options: a `threads-required` or test-group cap on the
 multi-GB rows at 1e-12, or more swap. Then the 1e-12 row reports whole,
 which `full suite coverage` checks.
 
+A lever to weigh (from PR 8430's review): `.config/nextest.toml`'s
+`priority = 100` override starts the heaviest rows of the 1e-12 order
+first. So in every shard the multi-GB rows it holds run together from t=0,
+which is where 1of3 died each night. PR 8430 adds
+`reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed`
+to that list. A lower priority, or a test group capping how many of those
+rows run at once, trades the leg's tail time for its memory peak.
+
 Signed: (GREEN lane `green-nightly-shards`)
