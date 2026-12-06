@@ -256,7 +256,8 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
         Vec3::new(1.0, 0.0, 0.0),
         1.0,
     );
-    match record.mint(None, Band::linear(Tol::witness()).unwrap()) {
+    let regulated = record.ruled::<()>().expect("a chamfer's band asks predicate 3 nothing");
+    match regulated.mint(Band::linear(Tol::witness()).unwrap()) {
         Err(Unminted::Size(refused)) => {
             assert_eq!(refused.size, ArmSize::Trim);
             // A trim radius is the kernel's number, not the request's:
@@ -306,7 +307,10 @@ fn a_frustum_along_or_across_its_axis_is_no_cone() {
     )
     .expect("the sheet's frame mints");
     let frustum = |normal: Vec3<f64>| {
-        chamfer_frustum(&sheet, Vec3::new(0.0, 1.0, 0.0), normal, normal, 0.25).mint(None, band)
+        chamfer_frustum(&sheet, Vec3::new(0.0, 1.0, 0.0), normal, normal, 0.25)
+            .ruled::<()>()
+            .expect("a chamfer's band asks predicate 3 nothing")
+            .mint(band)
     };
     match frustum(Vec3::new(1.0, 0.0, 0.0)) {
         Err(Unminted::HalfAngle(geom::HalfAngleRefusal::Zero { angle })) => {

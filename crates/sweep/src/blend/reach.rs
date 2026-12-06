@@ -3468,13 +3468,8 @@ pub fn band_reach_for_tests<T: geom_brep::ScalarLanes + Bounds>(
     }
     let (chains, _) =
         super::battery::split_at_decided_turns(req.body, super::chain::walk_chains(links), band)?;
-    let mut regular = Vec::new();
-    for link in chains.iter().flat_map(super::chain::Chain::links) {
-        regular.extend(super::battery::link_spine(link, |s, r, e| {
-            super::battery::spine_regularity(s, r, (e, band))
-        })?);
-    }
-    let chains = super::battery::minted(chains, regular, band)?;
+    let chains = super::battery::regulated(chains, true, band)?;
+    let chains = super::battery::minted(chains, band)?;
     band_reach(
         req.body,
         (&chains, &[], &[]),
