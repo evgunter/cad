@@ -2,11 +2,12 @@
 id: a-plane-face-pinched-at-a-vertex-by-four-line-edges-is-local-at-every-depth
 kind: issue
 title: A plane face whose loop passes a vertex twice, four line edges there, reads Local at every depth and is split to the depth floor
-status: dispatched
+status: review
 opened: 2026-12-06
 priority: P1
 cost: M
 branch: embedcorner/pinched-plane-vertex
+pr: 8651
 ---
 
 
