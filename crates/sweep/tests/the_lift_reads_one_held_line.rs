@@ -155,14 +155,14 @@ fn octant<T: Scalar>() -> Body<T> {
 /// kind, the lift)`.
 fn curved_lifts<T: Scalar>(body: &Body<T>) -> Vec<(FaceKey, &'static str, Lift<T>)> {
     let mut out = Vec::new();
-    for (fk, f) in body.faces() {
+    for (fk, _) in body.faces() {
         let kind = match body.face_surface(fk).unwrap() {
             Surface::Cylinder { .. } => "cylinder",
             Surface::Torus { .. } => "torus",
             Surface::Sphere { .. } => "sphere",
             _ => continue,
         };
-        for lk in core::iter::once(f.outer).chain(f.rings.iter().copied()) {
+        for (lk, _, _) in body.face(fk).expect("a face of the body").loops() {
             let lift = Lift::read(body, lk).expect("a finished body's curved loop has its lift");
             out.push((fk, kind, lift));
         }

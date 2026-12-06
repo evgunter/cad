@@ -224,7 +224,7 @@ fn a_loop_that_winds_joins_no_run_at_its_closure() {
 /// Red under `Pcurve::coordinate_line` reading iso images alone ("a corner").
 #[test]
 fn a_harmonic_row_meets_a_harmonic_column_at_the_meet() {
-    fn at<T: Decide + Bounds>(scalar: &str) {
+    fn at<T: Decide>(scalar: &str) {
         let f = T::from_f64;
         let turn = |phase: f64, winding: i32| Channel::Angle {
             phase: f(phase),
@@ -249,11 +249,10 @@ fn a_harmonic_row_meets_a_harmonic_column_at_the_meet() {
             "{scalar}: every joint is a corner"
         );
         let meet = lift.joint(1, &singular).point;
-        let bits = |p: Point2<T>| [p.x.lo(), p.x.hi(), p.y.lo(), p.y.hi()].map(f64::to_bits);
-        assert_eq!(
-            bits(meet),
-            bits(Point2::new(f(0.5 + 1.9), f(0.0))),
-            "{scalar}: the corner is the meet of the column's u and the row's v"
+        let want = Point2::new(f(0.5 + 1.9), f(0.0));
+        assert!(
+            meet.x.same_value(want.x) && meet.y.same_value(want.y),
+            "{scalar}: the corner is the meet of the column's u and the row's v: {meet:?}"
         );
         assert_eq!(
             runs(&lift, &singular),
