@@ -647,8 +647,11 @@ fn the_fat_corner_bars_lens_is_the_true_body() {
     }
 }
 
+/// The default whole-query budget the document door runs at.
+const BUDGET: usize = 65_536;
+
 /// **The embedding door's verdict on each solid of `body`**, at the
-/// default budgets.
+/// document door's budgets.
 pub(crate) fn solid_verdicts(body: &AtRestBody<f64>) -> Vec<topo::clearance::Embedding> {
     let tol = geom_core::Tol::witness();
     let body = body.clone().into_body();
@@ -661,7 +664,7 @@ pub(crate) fn solid_verdicts(body: &AtRestBody<f64>) -> Vec<topo::clearance::Emb
                 geom_core::Band::linear(tol).expect("the band"),
                 topo::clearance::Budgets {
                     max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
-                    max_cell_pairs: 1 << 16,
+                    max_cell_pairs: BUDGET,
                 },
             )
             .verdict

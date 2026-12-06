@@ -150,6 +150,17 @@ outside the face; the zero is cut only within `vc` or in the strip.
   band (the strip check skips the curve `ei` by index), so the band is
   not boundary-free.
 
+**Review B's counter (independent, accepted)** (`embedchart/square-run-t-review-B` @ ae614c1c5):
+- The band between `vc` and `O` is not empty: the curve's own span
+  crosses it, and so do the connector between the two edges' ends and a
+  sliver of the face.
+- `O` need not lie in `R`: the probe `revb_torus_far_side_gap` stops at
+  a gap of `1e-10` with `R`'s top at `1 + 5e-11`.
+- What bounds the gap is upstream (`Local` at a gap of `1e-9` on the
+  plane, `1e-8` on the torus, `on_vertex`'s band), which `corner_extreme`
+  never checks and no row pins. A revival must name that bound at the
+  claim and pin it with a row.
+
 Parked: the orchestrator's condition was a bridge with no concession.
 A sound form would have to bound the gap between the two readings by
 structure, not by `on_vertex`, and account for the curve in the band.
