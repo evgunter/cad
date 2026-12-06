@@ -41,3 +41,28 @@ same. The whole body does not: at 1e-12 it is then
 `Uncertified { S, stepR, Edge 4v1 }`, a pair the cut's gain certifies. Not traced: the cell chain that spends the budget is not
 recorded, nor whether the mirror's rows (re-derived by the finish)
 differ from the as-built body's.
+
+## 2026-12-06: the pair reads `Embedded` with the support in the carrier's frame (`embed/framed-support`)
+
+Cause: the distance arm's support read each partial of `S`'s cone chart
+enclosed over the cell in world coordinates before the dot with the
+direction, so the bound was loose by about `r·Δu²` once mirrored
+(`a-curved-cells-support-along-a-direction-loses-its-cancellation-off-the-axes`).
+With `geom::Surface::support_along` (each frame leg dotted with the
+direction first, the scalar's range enclosed directly), measured at
+`332c835a9d`, gate profile, one thread, the pair alone:
+
+| pose | ε | scalar | main `917cf7232` | branch |
+|---|---|---|---|---|
+| mirrored | 1e-9 | f64 | `Pairs{65536}`, 65 533 splits, 12.1 s | `Embedded`, 50 splits, 0.11 s |
+| mirrored | 1e-9 | Interval | `Pairs{65536}`, 65 533, 19.9 s | `Embedded`, 66, 0.13 s |
+| mirrored | 1e-12 | f64 | `Pairs{65536}`, 65 533, 14.0 s | `Embedded`, 50, 0.17 s |
+| mirrored | 1e-12 | Interval | `Pairs{65536}`, 65 533, 26.8 s | `Embedded`, 66, 0.16 s |
+| turned | 1e-9 | f64 | `Embedded`, 32 348, 6.6 s | `Embedded`, 41, 0.15 s |
+| as built | 1e-9 | f64 | `Embedded`, 16 | `Embedded`, 13 |
+
+Nothing of this row remains on the branch. The whole body mirrored
+reads `Embedded` except at `Interval` and 1e-12, where the walk now
+reaches a departure between `S` and `stepR` that main's pair budget
+stopped short of:
+`the-mirrored-revolved-notch-at-interval-and-1e-12-is-refused-at-a-departure-between-its-flat-cone-and-a-step-wall`.

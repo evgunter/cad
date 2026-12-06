@@ -112,7 +112,7 @@ impl Surface<Interval> {
 /// an interval operation, isotone in its operands.
 fn sinusoid(p: Interval, q: Interval, x: Interval) -> Interval {
     let mid = |i: Interval| f64::midpoint(i.lo(), i.hi());
-    let phase = Interval::from_f64(mid(q).atan2(mid(p)));
+    let phase = Interval::from_f64(geom_core::Real::atan2(mid(q), mid(p)));
     let (sin, cos) = phase.sin_cos();
     let (st, ct) = (x - phase).sin_cos();
     (p * cos + q * sin) * ct + (q * cos - p * sin) * st
@@ -120,7 +120,11 @@ fn sinusoid(p: Interval, q: Interval, x: Interval) -> Interval {
 
 #[cfg(test)]
 mod rows {
-    #![allow(clippy::panic, reason = "test rows fail by panicking")]
+    #![allow(
+        clippy::panic,
+        clippy::expect_used,
+        reason = "test rows fail by panicking"
+    )]
 
     use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
