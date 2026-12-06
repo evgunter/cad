@@ -5,7 +5,7 @@ title: A plane tangent to a hole's wall (8142's tangent-hole witness) refuses Ve
 status: open
 opened: 2026-12-06
 priority: P1
-cost: S
+cost: E
 ---
 
 
