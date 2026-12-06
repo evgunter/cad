@@ -1,0 +1,94 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use super::{Dir, Picture, Reading, Sector, Sign};
+use geom_core::{Band, Point3, Vec3};
+
+/// **A face hinged on a wedge's short ray, tilted `δ` off its plane,
+/// reads a probe of the wedge as the base's point does.** The wedge's
+/// rays run 1.6 along x and `h` along y; the face holds the short ray
+/// and stands `1.6·δ` off the wedge at the long ray's far end. A probe
+/// interpolated between the unit rays and read at the short arm would
+/// see about `h·δ` and refuse; the base's probe is the point on the
+/// chord between the two far points, `0.8·δ` off at the midpoint, and
+/// the direction picture's probe is that point's direction at the
+/// wedge's far side along it. Both pictures read every probe Negative,
+/// at every `h` and `δ` here.
+#[test]
+fn a_face_hinged_on_a_short_ray_reads_a_probe_as_the_base_does() {
+    let rd = Reading::plain(Band::new(1e-9, 1.5e-9).unwrap());
+    let p = Point3::<f64>::origin();
+    for h in [1e-1, 1e-2, 1e-3, 1e-4] {
+        for delta in [1e-6, 1e-7] {
+            let n = Vec3::new(-delta, 0.0, 1.0).normalize();
+            let (la, lb) = (Vec3::new(1.6, 0.0, 0.0), Vec3::new(0.0, h, 0.0));
+            let (a, b) = (Dir::row(la), Dir::row(lb));
+            let (pa, pb) = (p + la, p + lb);
+            for t in [0.25, 0.5, 0.75] {
+                let (dir, point) = if t == 0.5 {
+                    (a.mid(b), pa.mid(pb))
+                } else {
+                    (a.between(b, t), pa.between(pb, t))
+                };
+                let sd = Picture::side(
+                    dir,
+                    p,
+                    &Sector {
+                        outward: n,
+                        apex: p,
+                        wedges: vec![(b, b)],
+                        closed: false,
+                    },
+                    rd,
+                )
+                .ok();
+                let sp = Picture::side(
+                    point,
+                    p,
+                    &Sector {
+                        outward: n,
+                        apex: p,
+                        wedges: vec![(pb, pb)],
+                        closed: false,
+                    },
+                    rd,
+                )
+                .ok();
+                assert_eq!(
+                    sp,
+                    Some(Sign::Negative),
+                    "h {h:e} δ {delta:e} t {t}: the base"
+                );
+                assert_eq!(sd, sp, "h {h:e} δ {delta:e} t {t}: as the base");
+            }
+        }
+    }
+}
+
+/// **A wedge's mid lies on the wedge's plane however wide the wedge**
+/// (row R3). Two rays `π − δ` apart at arm 1e3: their unit sum has
+/// length `δ`, so a reading that divides by it inflates the units'
+/// rounding by `1/δ` (at `δ = 1e-6`, a decided side). The mid's side
+/// is `Σwᵢ(ûᵢ·m) / Σ(wᵢ/lᵢ)`, no norm divided: the units' rounding at
+/// the arm, Zero at every `δ` down to `1e-12`, where the form still
+/// does not refuse.
+#[test]
+fn a_wedges_mid_lies_on_the_wedges_plane() {
+    let rd = Reading::plain(Band::new(1e-9, 1.5e-9).unwrap());
+    let p = Point3::<f64>::origin();
+    let m = Vec3::new(1.0, 2.0, 3.0).normalize();
+    let u0 = Vec3::new(2.0, -1.0, 0.0).normalize();
+    let v = m.cross(u0);
+    for delta in [1e-3f64, 1e-6, 1e-8, 1e-10, 1e-12] {
+        let ang = core::f64::consts::PI - delta;
+        let u1 = u0 * ang.cos() + v * ang.sin();
+        let (a, b) = (Dir::row(u0 * 1e3), Dir::row(u1 * 1e3));
+        let plane = Sector {
+            outward: m,
+            apex: p,
+            wedges: vec![(a, b)],
+            closed: false,
+        };
+        let side = Picture::side(a.mid(b), p, &plane, rd);
+        assert_eq!(side.ok(), Some(Sign::Zero), "δ {delta:e}");
+    }
+}
